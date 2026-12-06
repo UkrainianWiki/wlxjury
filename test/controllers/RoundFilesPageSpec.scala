@@ -289,8 +289,8 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         DB.autoCommit(implicit s => sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${c.id}".update())
         val round = roundIn(c, Phase.Ready)
         val r     = round.getId
-        // a conflict of interest (a file by a board member of the contest) and a disqualified file: the page's two links
-        // to Disqualified files, its count of conflicts and, on the Disqualified tab, "Why they were disqualified…"
+        // a conflict of interest (a file by a board member of the contest) and a disqualified file: the In tab's count of
+        // conflicts, a link to the Disqualified tab's section, and that tab's tables with each file's large view
         User.create(User("board@example.com", "board@example.com", None, Set(User.BOARD_ROLE), Some("hash"), c.contest.id,
           wikiAccount = Some("Board member")))
         DB.autoCommit { implicit s =>
@@ -304,6 +304,10 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         val page1 = contentAsString(get(app, a.admin, s"${files(r)}?$q"))
         val page2 = contentAsString(get(app, a.admin, s"${files(r)}?tab=in&page=2&region=80&$q"))
         val dq    = contentAsString(get(app, a.admin, s"${files(r)}?tab=dq&$q"))
+        // the Disqualified tab of a stopped round with the same conflict and a disqualified file: its two forms
+        val stopped = roundIn(c, Phase.Stopped).getId
+        DB.autoCommit(implicit s => sql"UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq} WHERE round_id = $stopped AND page_id = ${c.id * 1000 + 3}".update())
+        val dqForms = contentAsString(get(app, a.admin, s"${files(stopped)}?tab=dq&$q"))
         val doc   = Jsoup.parse(page1)
         val large = doc.select("[data-largeUrl]").first.attr("data-largeUrl")
         val largePage = contentAsString(get(app, a.admin, large))
@@ -312,8 +316,12 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         val jsonUrls = ((json \ "all" \ "url").as[String] +: (json \ "regions").as[Seq[play.api.libs.json.JsObject]].map(o => (o \ "url").as[String]))
         val seen  = Seq(page1, page2, dq).flatMap(addresses) ++ addresses(largePage) ++ jsonUrls
         val ofIt  = seen.filter(ofRound(_, r, Set(next)))
+        val dqTab = addresses(dqForms)
         def kinds(p: String => Boolean) = ofIt.count(p)
-        (withoutFilter(seen, r, Set(next)) must beEmpty) and
+        (withoutFilter(seen, r, Set(next)) must beEmpty) and (withoutFilter(dqTab, stopped) must beEmpty) and
+          // the Disqualified tab's two forms and its files' large views, each with the filter (above)
+          (dqTab.count(_.startsWith(s"/admin/rounds/$stopped/conflicts/")) === 2) and
+          (dqTab.count(u => u.startsWith(s"${files(stopped)}/file/") && u.contains("back=dq")) must beGreaterThan(1)) and
           // not by seeing nothing: each kind of address is among them
           (kinds(u => u.contains("tab=deleted")) must beGreaterThan(0)) and
           (kinds(u => u.contains("page=2")) must beGreaterThan(0)) and
@@ -326,11 +334,13 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
           (kinds(u => u.contains(s"/admin/rounds/$r/entries")) must beGreaterThan(0)) and
           (kinds(u => u.startsWith("/admin/rounds/edit")) must beGreaterThan(0)) and
           (kinds(u => u.startsWith("/comment/")) must beGreaterThan(0)) and
-          // the two links to Disqualified files: the conflicts' count (every tab), why they were disqualified (its tab)
-          (Seq("#round-review-conflicts a", "#round-review-dq-why a").map(sel => Jsoup.parse(dq).select(sel).attr("href"))
-            .map(h => h.startsWith(s"/admin/rounds/$r/conflicts") && seen.contains(h)) === Seq(true, true)) and
+          // the conflicts' count links the Disqualified tab's section (on the other tabs; that tab has the section itself);
+          // no link to another page about why they were disqualified
+          (Jsoup.parse(page1).select("#round-review-conflicts a").attr("href") === s"${files(r)}?tab=dq&$q#coi") and
+          (Jsoup.parse(dq).select("#round-review-conflicts, #round-review-dq-why").size === 0) and
+          (Jsoup.parse(dq).select(s"#coi-disqualified a[href^='${files(r)}/file/${c.id * 1000 + 3}?tab=dq&back=dq']").size === 1) and
           // the crafted track never raw: encoded in every address, escaped in the page
-          forall(Seq(page1, page2, dq, largePage))(html => html must not(contain("<b>&order")))
+          forall(Seq(page1, page2, dq, dqForms, largePage))(html => html must not(contain("<b>&order")))
       }
     }
 

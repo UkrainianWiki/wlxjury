@@ -46,10 +46,10 @@
 
             @flash.get("error").map { err =>
                 <div class="alert alert-danger">@err
-                    @* "Leave out conflicts of interest" saved on an open round: where to disqualify them, the round's Disqualified
-                       files page at its conflicts of interest *@
+                    @* "Leave out conflicts of interest" saved on an open round: where to disqualify them, Matching files'
+                       Disqualified tab at its conflicts of interest *@
                     @for(rid <- flash.get("coiRound").flatMap(_.toLongOption)) {
-                        <a href="@controllers.RoundOrigin.link(routes.RoundConflictsController.page(rid).url + "#coi", controllers.RoundOrigin.Rounds, filter)" id="flash-coi-round">@Messages("coi.round.page.link")</a>
+                        <a href="@filter.addTo(routes.RoundReviewController.files(rid, db.scalikejdbc.RoundImageJdbc.Status.Dq).url)#coi" id="flash-coi-round">@Messages("coi.round.page.link")</a>
                     }
                 </div>
             }

@@ -36,7 +36,8 @@ class RoundActionsSpec extends Specification {
     }
     "know a model's other buttons of an action" in {
       RoundActions.buttons.contains("round-voting-save") must beFalse
-      RoundActions.buttons("coi-round-stop") must_== "round-start-stop"
+      // Disqualified files' own Stop went with the page (design D, step 4, part 2)
+      RoundActions.buttons.contains("coi-round-stop") must beFalse
       RoundActions.buttons("round-source-preview-again") must_== "round-source-preview-submit"
       RoundActions.all.forall(a => RoundActions.buttons(a) == a) must beTrue
     }

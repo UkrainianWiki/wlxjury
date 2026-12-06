@@ -207,8 +207,8 @@ are not: a job there is a row, never run). `RoundActionsParitySpec` compares `Ro
 actions whose decision is a function of the application, in every phase and for each account, with that function;
 `RoundActionsPagesSpec` opens today's pages for a round of every phase and holds the model's button rows to what
 they show (a submit that is disabled with its reason beside it counts as not shown). Some buttons' rows it does
-not open, and they are read from their templates (the conflicts page's two forms, a preview's two, root's
-Abandon). Both specs fail if they compared nothing: an action offered in no case, a button found on no page, an
+not open, and they are read from their templates (a preview's two forms, root's Abandon); Matching files'
+Disqualify and Requalify it opens on the Disqualified tab of rounds it gives a conflict and a disqualified file. Both specs fail if they compared nothing: an action offered in no case, a button found on no page, an
 account that opens no page it may. A page rebuilt on `RoundActions` gets its rows checked the same way, and then
 has no O1 finding. A rebuilt page's own spec loops over the phases too: `RoundJurorsPageSpec` opens "Jurors and
 voting" for a round of every phase from `RoundPhaseFixtures`, as its admin and root, checks which sections and

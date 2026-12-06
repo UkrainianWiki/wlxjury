@@ -430,7 +430,7 @@ class RoundController @Inject() (
     * ([[RoundConflicts.disqualify]]: only while the round is not open to its jurors, W7, and no
     * distribution of it is queued or running; on an open or frozen round only the flag is set).
     * Ticked on a round that already leaves them out: nothing, so a file requalified on the
-    * round's conflicts page stays (review finding 2); later matches are disqualified there.
+    * round's Disqualified tab of Matching files stays (review finding 2); later matches are disqualified there.
     * Unticked: stops leaving them out; files disqualified stay so, later distributions may add
     * the others.
     *
@@ -465,7 +465,7 @@ class RoundController @Inject() (
         if (files.isEmpty) Nil else Seq("success" -> messages("coi.disqualified", files.size, stored.number))
       // refused before the flag was set: said whether or not the round has conflicts
       case Some(RoundConflicts.Outcome.Distributing) => Seq("error" -> messages("coi.remove.distributing", stored.number))
-      // the flag is set, and a later save changes nothing: the round's conflicts page, linked
+      // the flag is set, and a later save changes nothing: the round's Disqualified tab of Matching files, linked
       // on the rounds list (`coiRound`), disqualifies them once the round is stopped
       case Some(RoundConflicts.Outcome.Open) =>
         val n = inRound.size
@@ -1131,10 +1131,9 @@ class RoundController @Inject() (
         )
   }
 
-  /** Starts or stops a round of a contest the user administers: back to the rounds list, or,
-    * with `returnTo=conflicts` (the round's conflicts page's "Stop the round"), to that page
-    * with a message. `returnTo` is a fixed word, never a path. Otherwise, with an origin (`from`, [[RoundOrigin]]: the
-    * round header's form, round/menu), back to that page of the round, as filtered, done or refused. While a job of the round's own holds it, the start or
+  /** Starts or stops a round of a contest the user administers: back to the rounds list, or, with an origin (`from`,
+    * [[RoundOrigin]]: the round header's form, round/menu), back to that page of the round, as filtered, on Matching
+    * files the tab it was pressed on ([[RoundOrigin.landing]]), done or refused. While a job of the round's own holds it, the start or
     * stop is saved for the job's end, with a message saying so ([[services.distribution.RoundJobHold]], F11).
     */
   def setRound(): EssentialAction = withAuth(rolePermission(User.ADMIN_ROLES, derived = true)) {
@@ -1147,18 +1146,14 @@ class RoundController @Inject() (
             selectRound.roundId.toLongOption.fold[Result](BadRequest) { id =>
               withAdminRound(user, id, roundNotFound(user), request) { round =>
                 val messages = messagesApi.preferred(request)
-                val toConflicts = request.body.asFormUrlEncoded.flatMap(_.get("returnTo")).exists(_.contains("conflicts"))
                 val back =
-                  // keeping the page that opened it and the filter (RoundOrigin, the form's hidden fields)
-                  if (toConflicts) Redirect(RoundOrigin.back(request).addTo(routes.RoundConflictsController.page(round.getId).url))
-                  else
-                    RoundOrigin.of(request) match {
-                      // the round header's Start or Stop (round/menu): back to the page it was pressed on, as filtered,
-                      // done or refused
-                      case Some(origin) => Redirect(RoundOrigin.url(origin, round, RoundOrigin.filterOf(request)))
-                      // back to the list as it was filtered (the form's hidden fields)
-                      case None => Redirect(RoundsFilter.fromForm(request).addTo(routes.RoundController.rounds(Some(round.contestId)).url))
-                    }
+                  RoundOrigin.of(request) match {
+                    // the round header's Start or Stop (round/menu): back to the page it was pressed on, as filtered, on
+                    // Matching files the tab it was pressed on (RoundOrigin.landing), done or refused
+                    case Some(origin) => Redirect(RoundOrigin.landing(origin, round, request))
+                    // back to the list as it was filtered (the form's hidden fields)
+                    case None => Redirect(RoundsFilter.fromForm(request).addTo(routes.RoundController.rounds(Some(round.contestId)).url))
+                  }
                 def blockedKey(r: Round, block: RoundStartBlock) =
                   RoundStartBlock.refusedKey(block, User.findRoundJurors(r.getId).nonEmpty,
                     RoundStartBlock.reviewFirst(roundsService.distributionJob(r.getId)))
@@ -1191,13 +1186,11 @@ class RoundController @Inject() (
                         messages(what))) +: noJuror(round).toSeq: _*)
                     case Round.StartStop.Done =>
                       import services.distribution.RoundJobHold
-                      val done = Option.when(toConflicts)("success" ->
-                        messages(if (selectRound.active) "coi.round.started" else "coi.round.stopped", round.number))
                       // stopped while a reassign of it is queued, not yet holding it: stopped now, and the reassign,
                       // which needs a running round, is refused when it runs; said so (F11)
                       val queued = Option.when(!selectRound.active)(RoundJobHold.queuedNeedingRunning(round)).flatten.map(j =>
                         RoundController.WarningFlash -> messages(RoundJobHold.QueuedKey, round.number, messages(RoundJobHold.whatKey(j))))
-                      val flashed = done.toSeq ++ noJuror(round) ++ queued
+                      val flashed = noJuror(round).toSeq ++ queued
                       if (flashed.isEmpty) back else back.flashing(flashed: _*)
                   }
               }
@@ -1527,7 +1520,7 @@ object RoundController {
 
   /** The flash key of a warning after a done action (DG10: warned, never refused): a juror
     * started in a stopped round, an open round left with no active juror, a round form's texts for the jurors of a
-    * round given out not changed. Shown on the rounds list, the round statistics, the round's conflicts page, Round
+    * round given out not changed. Shown on the rounds list, the round statistics, the round's Disqualified tab of Matching files, Round
     * info, the review page and Jurors and voting.
     */
   val WarningFlash = "warning"

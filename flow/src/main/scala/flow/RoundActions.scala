@@ -376,12 +376,11 @@ object RoundActions {
     */
   val all: Seq[String] = rules.map(_._1)
 
-  /** A model's buttons that are another action's on another page: its Stop on Disqualified files, "Preview again"
-    * on a preview. Every action is its own.
+  /** A model's buttons that are another action's on another page: "Preview again" on a preview. Every action is its
+    * own. (Disqualified files' own Stop, `coi-round-stop`, went with the page: design D, step 4, part 2.)
     */
   val buttons: Map[String, String] =
-    all.map(a => a -> a).toMap ++ Map("coi-round-stop" -> "round-start-stop",
-      "round-source-preview-again" -> "round-source-preview-submit")
+    all.map(a => a -> a).toMap ++ Map("round-source-preview-again" -> "round-source-preview-submit")
 
   /** Buttons of the models that act on no round yet. */
   val withoutRound: Set[String] = Set("round-form-save-find")

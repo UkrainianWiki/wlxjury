@@ -154,7 +154,7 @@ and facts the page read already; the new-round form `RoundHeader.forNewRound`), 
 passes. The header is the page's one `h1` (the round, `views.RoundLabel`), then the round's state and its buttons on
 one line: Start or Stop, in words, only for a round given out or held (`RoundHeader.StartStopPhases`), and every
 button (Start or Stop, root's release and abandon) as `flow.RoundActions` answers, each posting the page as its
-origin so that it lands back there. The page's title is a `views.PageTitle` (`RoundHeader.title`): the navbar names
+origin so that it lands back there (on Matching files also its tab of files, `tab`: `RoundOrigin.landing`). The page's title is a `views.PageTitle` (`RoundHeader.title`): the navbar names
 the page by its tab, the browser by the tab and the round (`RoundHeader.pageTitle`). The menu
 is a `nav` of links, not an ARIA tab list: the current tab is text with `aria-current`, never a link to the page
 itself; which tab a viewer gets in a phase is `flow.RoundMenuRule`, which `RoundMenuParitySpec` holds equal to what
@@ -166,15 +166,14 @@ of "Jurors and voting" (its directions and rating) and the review page's forward
 Each names a section or the next step, not the page. The model does not allow them: it lists each as a D1 finding,
 two links to one page. The header's help is the menu's topic (`round-menu`), right after the round's name and outside
 the `h1`, so the heading's words stay the round's; while a round is set up, the setup's steps (`setup-steps`) follow
-the state line's words. The pages of a tab (Round info and "Edit source and filters…" of File rules, Disqualified
-files and a list's lines of Matching files, a preview of the tab its Back leads to, `RoundHeader.tabOf`: File rules
+the state line's words. The pages of a tab (Round info and "Edit source and filters…" of File rules, a list's lines
+of Matching files, a preview of the tab its Back leads to, `RoundHeader.tabOf`: File rules
 from the round form or Round info, else Matching files) render the same header with the tab
 they belong to as `here`: there the tab is a link to the tab's page, marked `aria-current="true"` with the current
 tab's look, and text only where its address is the page itself (an organizer's File rules on Round info,
 `RoundHeader.ownPage`). Only a page an origin names passes its `origin` and has the header's buttons (Round info,
 `RoundOrigin.Info`); on the others (origin none) the header has none and reads no fact for them, and File rules
-carries another page as the form's way back (`RoundHeader.Passes`): Matching files from Disqualified files and a
-list's lines (`TabPage`), the page that opened them from the source edit and a preview (`PageBack`), never the form
+carries another page as the form's way back (`RoundHeader.Passes`): Matching files from a list's lines (`TabPage`), the page that opened them from the source edit and a preview (`PageBack`), never the form
 itself. Each
 such page's own name is its `h2` and its browser's title with the round (`RoundHeader.titleOf`). Everyone a round
 page opens for gets its header (`RoundMenuParitySpec`), so a page keeps no heading of its own for a missing header;

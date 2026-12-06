@@ -673,17 +673,19 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
       }
     }
 
-    "answer as before without an origin, and for the conflicts page's Stop" in {
+    "answer as before without an origin; the old Disqualified files page's returnTo read no more; Matching files' tab kept [design D, step 4, part 2]" in {
       testDbApp { app =>
         val c       = phaseContest()
         val r       = stored(roundIn(c, Phase.Open))
         val plain   = post(app, Some(c.admin), "/admin/setround", startStop(r, active = false, None))
         val started = post(app, Some(c.admin), "/admin/setround", startStop(r, active = true, None))
+        // the old page's Stop (returnTo=conflicts), from a page left open: the origin's page, as any header button
         val coi     = post(app, Some(c.admin), "/admin/setround", startStop(r, active = false, Some("stat"), "returnTo" -> "conflicts"))
+        val dq      = post(app, Some(c.admin), "/admin/setround", startStop(stored(r), active = true, Some("review"), "tab" -> "dq"))
         (redirectLocation(plain) must beSome(s"/admin/rounds?contestId=${c.id}&status=active&type=rated")) and
           (redirectLocation(started) must beSome(s"/admin/rounds?contestId=${c.id}&status=active&type=rated")) and
-          (redirectLocation(coi) must beSome(s"/admin/rounds/${r.getId}/conflicts?from=stat&status=active&type=rated")) and
-          (flash(coi).get("success") must beSome)
+          (redirectLocation(coi) must beSome(s"/roundstat/${r.getId}?status=active&type=rated")) and
+          (redirectLocation(dq) must beSome(s"/admin/rounds/${r.getId}/files?tab=dq&status=active&type=rated"))
       }
     }
 

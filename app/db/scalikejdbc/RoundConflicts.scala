@@ -8,7 +8,7 @@ import scalikejdbc._
   * (docs/plans/2026-11-02-round-images-two-step.md, §7 and P1b; D7, D8):
   *
   *  - **Disqualify** ("Leave out conflicts of interest" saved ticked on an existing round, or
-  *    the round's conflicts page): the files' votes move aside (`vote_aside`) with their ids,
+  *    Matching files' Disqualified tab): the files' votes move aside (`vote_aside`) with their ids,
   *    so their rates and `criteria_rate` rows are kept, and their `round_image` rows become
   *    `dq` (`dq_code = coi`, the matched account and role as `dq_detail`, who, when). The files
   *    leave the jurors' lists and the round's counts; a restore on Commons leaves their votes
@@ -23,7 +23,7 @@ import scalikejdbc._
   *
   * Each file disqualified or requalified is recorded in `round_image_event`
   * ([[RoundImageEventJdbc]]) in the action's transaction, after its row: the round's history on
-  * its conflicts page.
+  * Matching files' Disqualified tab.
   *
   * Both are structural writes (W2): the round is locked for update first, in the action's own
   * transaction, and they are allowed only while the round is not open to its jurors (W7 of
@@ -109,7 +109,7 @@ object RoundConflicts {
     *
     * @param by              the admin who asked: `dq_by` and the log line
     * @param distributionKey the dedupe key of the round's distribution jobs ([[gate]])
-    * @param only            only these of them (the conflicts page's selection), if given:
+    * @param only            only these of them (the Disqualified tab's selection), if given:
     *                        a file no longer a conflict is never disqualified
     * @param excludeCoi      also set the round's [[Round.excludeCoi]] (the round form), also
     *                        when the round is open or frozen (refused, but no distribution of
@@ -268,21 +268,27 @@ object RoundConflicts {
     outcome
   }
 
-  /** A disqualified file on the conflicts page: its row, title, and whether its author is a
+  /** A disqualified file on the Disqualified tab: its row, title, and whether its author is a
     * conflict of interest now (the re-check: a match that ended is offered for requalifying).
     */
   final case class DisqualifiedFile(row: DqRow, title: String, matchNow: Option[CoiMembers.Member])
 
-  /** The round's conflicts page (the re-check, plan §7): the files in it that are conflicts
-    * of interest now and not disqualified, and the disqualified ones, with whether they
-    * still match. Read only; nothing is automatic.
+  /** The round's conflicts (Matching files' Disqualified tab; the re-check, plan §7): the files in it that are
+    * conflicts of interest now and not disqualified, and the disqualified ones, with whether they still match; its
+    * history; each file's status in the round now. Read only; nothing is automatic.
     */
   final case class Review(
       matches: Seq[(Long, String, CoiMembers.Member)],
       disqualified: Seq[DisqualifiedFile],
-      history: Seq[HistoryEntry] = Nil
+      history: Seq[HistoryEntry] = Nil,
+      statuses: Map[Long, String] = Map.empty
   ) {
     def ended: Seq[DisqualifiedFile] = disqualified.filter(_.matchNow.isEmpty)
+
+    /** The file's status in the round now (`round_image`, read with the tables: [[RoundImageJdbc.Status]]), if it is in
+      * the round; None for one no longer in it (a history's file since taken out of the round).
+      */
+    def statusOf(pageId: Long): Option[String] = statuses.get(pageId)
   }
 
   /** An event of the round's history (`round_image_event`): the file's title (`#pageId` for an
@@ -291,7 +297,7 @@ object RoundConflicts {
     */
   final case class HistoryEntry(event: RoundImageEventJdbc.Event, title: String, byName: Option[String])
 
-  /** Events shown on the conflicts page, newest first. */
+  /** Events shown on the Disqualified tab, newest first. */
   val HistoryLimit = 500
 
   def review(round: Round)(implicit session: DBSession = AutoSession): Review = {
@@ -314,13 +320,17 @@ object RoundConflicts {
         sql"SELECT id, fullname FROM users WHERE id IN ($userIds) AND deleted_at IS NULL"
           .map(rs => rs.long(1) -> rs.stringOpt(2).getOrElse("")).list().toMap
     def title(pageId: Long) = files.get(pageId).map(_._1).getOrElse(s"#$pageId")
+    val matches = CoiMembers.roundFiles(round.getId, members)
+    // each file's status in the round now, in one read (chunked), for the tables' links to its large view
+    val statuses = RoundImageJdbc.statuses(round.getId, (matches.map(_._1) ++ pageIds).distinct)
     Review(
-      CoiMembers.roundFiles(round.getId, members),
+      matches,
       rows.map { row =>
         val (title, author) = files.getOrElse(row.pageId, (s"#${row.pageId}", None))
         DisqualifiedFile(row, title, CoiMembers.matchOf(members)(author))
       },
-      events.map(e => HistoryEntry(e, title(e.pageId), e.by.flatMap(names.get).map(_.trim).filter(_.nonEmpty)))
+      events.map(e => HistoryEntry(e, title(e.pageId), e.by.flatMap(names.get).map(_.trim).filter(_.nonEmpty))),
+      statuses
     )
   }
 }

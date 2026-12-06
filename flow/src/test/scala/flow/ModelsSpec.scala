@@ -12,7 +12,8 @@ class ModelsSpec extends Specification {
     }
     "be the pilot's pages and controls, the two buttons of the phases it left out, and Jurors and voting's, less the round form's Jurors panel, the jury's three pages and Statistics' links to them" in {
       val pages = models.AsBuilt.model.pages.filterNot(_.external)
-      pages.size must_== 11
+      // step 4, part 2: Disqualified files out (a tab of Matching files)
+      pages.size must_== 10
       // task 3 of docs/plans/2026-12-04-jurors-and-voting.md: the panel's five rows out, one line to the page in; a
       // link to the page on Rounds and Statistics; Round info's Add juror… out, its Rating group's link in. Task 5: the
       // add, reassign and jurors per file pages out (10 rows), their choices, confirms and Cancels the page's (12 rows
@@ -24,8 +25,9 @@ class ModelsSpec extends Specification {
       // 5: the round form's four (Round info, Round files, its step bar's two links). Task 6: the review page's five
       // (its step bar's two links, Edit round N, Open the round's statistics, Round info) and Jurors and voting's four
       // (its step bar's two links, Round files, Rounds). Part 2, task 8: Round info's nine, Disqualified files' five and
-      // the list's Matching files (the menu on them)
-      pages.map(_.controls.size).sum must_== 90
+      // the list's Matching files (the menu on them). Step 4, part 2: Disqualified files' three buttons out; Matching
+      // files' Disqualify and Requalify in, its "Why they were disqualified" out
+      pages.map(_.controls.size).sum must_== 88
     }
   }
 

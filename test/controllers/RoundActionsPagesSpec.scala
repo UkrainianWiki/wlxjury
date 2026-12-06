@@ -19,8 +19,9 @@ import scala.jdk.CollectionConverters._
   *
   * A form whose submit is disabled, with its reason beside it, is not shown: the reason is in the button's place.
   *
-  * Not checked here, their rows read from the templates: the conflicts page's Disqualify and Requalify (they need
-  * files with a conflict of interest); a preview's "Preview again" and "Apply the change" (they need a preview);
+  * Matching files' Disqualify and Requalify, on its Disqualified tab, under tables that have rows: each round gets a
+  * conflict of interest (a file by the contest's board member) and a disqualified file. Not checked here, their rows
+  * read from the templates: a preview's "Preview again" and "Apply the change" (they need a preview);
   * root's "Abandon the change" (it is a failed job's, `RoundMembershipAbandonSpec`). The round form has no Pause/Resume
   * (its Jurors panel went to "Jurors and voting", checked here).
   */
@@ -73,10 +74,14 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
         val c = phaseContest()
         val candidate = User.create(User("candidate@example.com", "candidate@example.com", None, Set("jury"), Some("hash"), c.contest.id))
         val accounts = Seq(Viewer.Root -> c.root, Viewer.Admin -> c.admin, Viewer.Organizer -> c.organizer, Viewer.Juror -> c.jurors.head)
+        // a conflict of interest in every round that has the contest's file 2 (its board member's): Disqualify's table
+        User.create(User("board@example.com", "board@example.com", None, Set(User.BOARD_ROLE), Some("hash"), c.contest.id,
+          wikiAccount = Some("Board member")))
+        scalikejdbc.DB.autoCommit(implicit s => scalikejdbc.SQL(s"UPDATE images SET author = 'Board member' WHERE page_id = ${c.id * 1000 + 2}").update.apply())
         val seen = for {
           phase <- Phase.all
           // rated: the Rating section's file score is a rated round's (a yes/no round's section has the vote type only)
-          round = rated(roundIn(c, phase))
+          round = withDisqualified(rated(roundIn(c, phase)), c.id * 1000 + 3)
           id    = round.getId
           row   = (d: Document) => Option(d.getElementById(s"round-$id"))
           pages = Seq(
@@ -107,8 +112,11 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
               Form(AsBuilt.Jurors, "round-juror-reassign-form", s"/admin/rounds/$id/reassign-juror"))),
             AsBuilt.Jurors -> (s"/admin/rounds/$id/jurors?perFile=${if (round.distribution == 1) 2 else 1}", Seq(
               Form(AsBuilt.Jurors, "round-quorum-form", s"/admin/rounds/$id/quorum"))),
-            AsBuilt.Conflicts -> (s"/admin/rounds/$id/conflicts", Seq(
-              Form(AsBuilt.Conflicts, "coi-round-stop", "/admin/setround"))),
+            // the Disqualified tab of Matching files (design D, step 4, part 2): its two forms (no Stop of its own:
+            // RoundFilesDisqualifiedSpec)
+            AsBuilt.Review -> (s"/admin/rounds/$id/files?tab=dq", Seq(
+              Form(AsBuilt.Review, "coi-disqualify", s"/admin/rounds/$id/conflicts/disqualify"),
+              Form(AsBuilt.Review, "coi-requalify", s"/admin/rounds/$id/conflicts/requalify"))),
             AsBuilt.SourceEdit -> (s"/admin/rounds/$id/source/edit", Seq(
               Form(AsBuilt.SourceEdit, "round-source-preview-submit", s"/admin/rounds/$id/source/preview"))))
           (viewer, account)    <- accounts
@@ -127,10 +135,24 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
           (buttons -- seen.collect { case (_, button, _, Viewer.Admin, _, true, _) => button } must_== Set("round-release-freeze")) and
           (buttons -- seen.collect { case (_, button, _, Viewer.Root, _, true, _) => button } must beEmpty) and
           (opened(Viewer.Admin) must_== opened(Viewer.Root)) and
-          (opened(Viewer.Organizer) must_== Set("stat", "conflicts")) and
+          (opened(Viewer.Organizer) must_== Set("stat", "review")) and
           (opened(Viewer.Juror) must beEmpty)
       }
     }
+  }
+
+  /** Whether `href` leads to round `id`'s Matching files, but to its Disqualified tab (`tab=dq`): that tab is the section
+    * of the round's disqualified files and conflicts of interest, which the pages link as a section (design D, step 4,
+    * part 2; the flow model's variant "the Disqualified tab").
+    */
+  private def toFilesPage(href: String, id: Long): Boolean =
+    href.startsWith(s"/admin/rounds/$id/files") && !href.contains("tab=dq")
+
+  /** `r` with its file `pageId`, if it has it, disqualified (left out by a change of its files): Requalify's table. */
+  private def withDisqualified(r: Round, pageId: Long): Round = {
+    scalikejdbc.DB.autoCommit(implicit s => scalikejdbc.SQL(s"UPDATE round_image SET status = 'dq', dq_code = 'source', " +
+      s"dq_detail = 'job 1', dq_at = NOW(3) WHERE round_id = ${r.getId} AND page_id = $pageId").update.apply())
+    roundDao.findById(r.getId).get
   }
 
   /** `r` made a 1-5 rating, as stored. */
@@ -249,9 +271,11 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
                 Option.when(d.select("#round-header-menu [aria-current]").asScala.map(_.id).toSeq != Seq("round-header-tab-stat"))(
                   s"$where: the current tab"),
                 // no link of the page's own to another tab's page: the review page, Round info or the round form are the
-                // header's tabs (its File rules tab is the one link to either)
+                // header's tabs (its File rules tab is the one link to either); a link to Matching files' Disqualified tab
+                // (its section of the round's disqualified files, design D step 4, part 2) is a section's, as the form's
+                // pointers to Jurors and voting's sections
                 Option.when(d.select("#round-setup-state").size > 0 || d.select("a[href]").asScala.exists(a =>
-                    !a.parents.asScala.exists(_.id == "round-header") && a.attr("href").startsWith(s"/admin/rounds/$id/files")) ||
+                    !a.parents.asScala.exists(_.id == "round-header") && toFilesPage(a.attr("href"), id)) ||
                     Seq(s"/admin/rounds/$id/info", "/admin/rounds/edit").flatMap(outsideHeader(d, _)).nonEmpty)(
                   s"$where: a removed link or line: ${Seq(s"/admin/rounds/$id/info", "/admin/rounds/edit").flatMap(outsideHeader(d, _))}"),
                 skippedHeading(d).map(h => s"$where: $h"),
@@ -380,7 +404,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
                   // info or the review page (the header's tab is the one), and the header outside the round form's form
                   Option.when(d.select(".wlx-setup-steps").size != 1 || d.select(s"a[href^='/admin/rounds/$id/info']").size > 0 ||
                       d.select("a[href]").asScala.exists(a => !a.parents.asScala.exists(_.id == "round-header") &&
-                        a.attr("href").startsWith(s"/admin/rounds/$id/files")))(
+                        toFilesPage(a.attr("href"), id)))(
                     s"$where: the step bar or a removed link"),
                   Option.when(d.select("#round-form #round-header").size > 0 || d.getElementById("round-form") == null)(
                     s"$where: the header inside the round form's form, or no form"),
@@ -582,11 +606,17 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
           phase   <- Phase.all
           round    = roundIn(c, phase)
           account <- accounts
+          // the first tab, and the Disqualified tab (design D, step 4, part 2), whose buttons post it
+          tab     <- Seq("in", "dq")
         } yield {
           val id    = round.getId
-          val where = s"${phase.id}, ${account.email}"
-          val shown = headerShown(app, c, account, round, s"/admin/rounds/$id/files", flow.MenuTab.Files, "review") { d =>
+          val where = s"${phase.id}, ${account.email}, $tab"
+          val path  = if (tab == "in") s"/admin/rounds/$id/files" else s"/admin/rounds/$id/files?tab=$tab"
+          val shown = headerShown(app, c, account, round, path, flow.MenuTab.Files, "review") { d =>
             Seq(
+              Option.when(d.select("#round-header form").asScala.exists(f =>
+                  f.select("input[type=hidden][name=tab]").asScala.map(_.attr("value")).toSeq != Seq(tab)))(
+                "a header button without the tab it was pressed on"),
               Option.when(Phase.setup(phase) != (d.select("#round-header + #round-files-help").size == 1) ||
                   Phase.setup(phase) && !Option(d.selectFirst("#round-files-help")).exists(_.text.startsWith(messages("round.files.help.setup"))))(
                 "the help line"),
@@ -606,6 +636,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
           (phase, account, shown.map(_._1.startStop).toOption, shown.fold(code => Seq(s"$where: refused ($code)"), _._2.map(p => s"$where: $p")))
         }
         (seen.flatMap(_._4) must beEmpty) and
+          (seen.size === Phase.all.size * accounts.size * 2) and
           foreach(Seq(c.root, c.admin, series)) { a =>
             seen.collect { case (phase, `a`, Some(flow.Availability.Offered), _) => phase }.toSet aka a.email must_==
               (Phase.givenOut ++ Phase.held)
@@ -654,7 +685,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
     }
   }
 
-  "the pages of a tab: Round info, Disqualified files, a list's lines, Edit source and filters, a preview [design D, step 3, part 2]" should {
+  "the pages of a tab: Round info, a list's lines, Edit source and filters, a preview [design D, step 3, part 2; Disqualified files a tab since step 4, part 2]" should {
 
     "show the round's header: its one h1, the page's name as its title and h2, the page's tab a link to the tab's page and marked (text on an organizer's Round info), the buttons on Round info only and exactly where RoundHeader offers them, no link of the page's own to a tab's page, no heading level skipped, no id twice; for a round of every phase, for an admin, root, a series admin and an organizer" in {
       testDbApp { app =>
@@ -674,8 +705,6 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
             ("info", s"/admin/rounds/$id/info", flow.MenuTab.Rules, "info", "round.info", "round-info-title",
               "#round-info-links, #round-info-stat, #round-info-review, #round-info-form, #round-info-jurors-stat, " +
                 "#round-info-files-link, #round-setup-state"),
-            ("conflicts", s"/admin/rounds/$id/conflicts", flow.MenuTab.Files, "", "coi.round.page.link", "coi-round-title",
-              "#coi-round-back, #round-setup-state, .wlx-round-start-state"),
             ("lines", s"/admin/rounds/source/$lines", flow.MenuTab.Files, "", "round.source.checked", "round-source-title",
               "#round-source-review"),
             ("srcedit", s"/admin/rounds/$id/source/edit", flow.MenuTab.Rules, "", "round.source.edit.title",
@@ -697,7 +726,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
             // or a section of Jurors and voting), a preview its Back
             val toTabs = own.filter { a =>
               val path = a.attr("href").takeWhile(ch => ch != '?' && ch != '#')
-              (path == s"/admin/rounds/$id/files" && !a.id.startsWith("round-source-preview-back") &&
+              (path == s"/admin/rounds/$id/files" && toFilesPage(a.attr("href"), id) && !a.id.startsWith("round-source-preview-back") &&
                 a.id != "round-source-edit-cancel") ||
                 path == s"/roundstat/$id" ||
                 (path == "/admin/rounds/edit" && !a.attr("href").contains("#")) ||
@@ -732,12 +761,12 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
           (seen.collect { case (page, _, _, Some(h), _) if page != "info" && h.origin.nonEmpty => page } must beEmpty) and
           (seen.collect { case (page, _, _, Some(h), _) if page != "info" &&
             Seq(h.startStop, h.release, h.abandon).exists(_ != flow.Availability.Hidden) => page } must beEmpty) and
-          // not by seeing nothing: each page opens for an admin somewhere, an organizer's Round info and Disqualified
-          // files in every phase
-          foreach(Seq("info", "conflicts", "lines", "srcedit", "preview", "preview from review")) { page =>
+          // not by seeing nothing: each page opens for an admin somewhere, an organizer's Round info in every phase
+          // (Disqualified files is Matching files' Disqualified tab since step 4, part 2: checked with that page above)
+          foreach(Seq("info", "lines", "srcedit", "preview", "preview from review")) { page =>
             opened(page, c.admin) aka page must not(beEmpty)
           } and
-          (opened("info", c.organizer) must_== Phase.all.toSet) and (opened("conflicts", c.organizer) must_== Phase.all.toSet)
+          (opened("info", c.organizer) must_== Phase.all.toSet)
       }
     }
 

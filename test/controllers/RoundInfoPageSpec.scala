@@ -111,8 +111,8 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
         (text(doc, "fileCount") must startWith("2 files, 1 disqualified")) and
           (doc.select("#round-info-files-link").size === 0) and
           (doc.select("a#round-header-tab-files").attr("href") === s"/admin/rounds/$r/files") and
-          // the disqualified ones to the Disqualified files page, which says why, back to Round info
-          (doc.select("#round-info-files-dq-link").attr("href") must startWith(s"/admin/rounds/$r/conflicts?from=info")) and
+          // the disqualified ones to Matching files' Disqualified tab, which says why
+          (doc.select("#round-info-files-dq-link").attr("href") === s"/admin/rounds/$r/files?tab=dq") and
           (text(legacy, "fileCount") must startWith("no files"))
       }
     }
@@ -156,7 +156,7 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
             (d.select("#round-info-links, #round-info-stat, #round-info-review, #round-info-form, #round-info-jurors-stat").size === 0) and
               (href(d, "#round-header-tab-stat") must beSome(s"/roundstat/${f.running.getId}")) and
               (href(d, "#round-header-tab-files") must beSome(s"/admin/rounds/${f.running.getId}/files")) and
-              (href(d, "#round-info-conflicts-link") must beSome(s"/admin/rounds/${f.running.getId}/conflicts?from=info#coi")) and
+              (href(d, "#round-info-conflicts-link") must beSome(s"/admin/rounds/${f.running.getId}/files?tab=dq#coi")) and
               (d.select("h1").asScala.map(_.id).toSeq === Seq("round-header-name")) and
               (d.select("h2#round-info-title").first.ownText === "Round info") and
               (d.select("a.help-link[data-help-topic=round-info]").size === 1)

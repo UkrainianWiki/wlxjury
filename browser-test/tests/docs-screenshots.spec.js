@@ -391,9 +391,9 @@ test.describe('the guides\' screenshots', () => {
         await expect(page.locator('table thead th').nth(10)).toHaveText(/Juror\s*6/);
       },
     });
-    // the Disqualified files page under the round's header (Matching files marked), its three parts: the conflict, no
-    // disqualified file, no history (conflicts.md)
-    await shot(contextAs, 'organizer', `/admin/rounds/${fixture.roundBinaryId}/conflicts`, 'organizer-conflicts',
+    // Disqualified files, Matching files' Disqualified tab (design D, step 4, part 2), under the round's header, its three
+    // parts: the conflict, no disqualified file, no history (conflicts.md)
+    await shot(contextAs, 'organizer', `/admin/rounds/${fixture.roundBinaryId}/files?tab=dq`, 'organizer-conflicts',
       { crop: ['#round-header', '#coi-matches', '#coi-disqualified-none, #coi-disqualified', '#coi-history-none, #coi-history'] });
     // the contest's files as an organizer sees them: no Import and cache button (admins only)
     await shot(contextAs, 'organizer', `/contest/${fixture.contestId}/files`, 'organizer-contest-files', {

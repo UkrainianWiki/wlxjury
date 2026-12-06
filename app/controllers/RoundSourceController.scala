@@ -54,7 +54,7 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
   }
 
   /** The viewer (as a member of the round's contest) may be shown a conflict-of-interest reason: they may open the
-    * round's conflicts page ([[User.canViewRoundConflicts]], RoundConflictsController's rule). Today everyone who may
+    * round's Disqualified tab of Matching files ([[User.canViewRoundConflicts]], RoundConflictsController's rule). Today everyone who may
     * open the list page may; the check keeps the two apart should either change.
     */
   private def showsCoi(user: User, round: Round): Boolean = user.canViewRoundConflicts(round.contestId)

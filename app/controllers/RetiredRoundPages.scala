@@ -12,8 +12,8 @@ import javax.inject.Inject
 /** The retired addresses of a round's pages (design D, docs/plans/2026-12-04-round-pages-d.md): each a GET that only
   * redirects (303) an address a round's page no longer has to where its content lives now. Nothing else belongs here:
   * no page, no state change, no POST (a form's POST stays with its page's controller). The steps of design D that
-  * retire a page add its redirect here (the Disqualified files page, a list's lines, the round form, Round info), never
-  * in the page's own controller.
+  * retire a page add its redirect here (the Disqualified files page, here since step 4's part 2; a list's lines, the
+  * round form, Round info), never in the page's own controller.
   *
   * Each action keeps the builder, the permission and the round check of the page it was (or of its old controller):
   * one who may not open the target gets the page's refusal (403, 404, the sign-in page), never a redirect that then
@@ -28,7 +28,8 @@ import javax.inject.Inject
   *  - the `round.retired` logger lines of `conf/logback.xml` and `conf/logback-production.xml`, and its sentence in
   *    docs/operations/practices.md §1.3;
   *  - this file's entry in `security.SeriesReachGuardSpec`'s derived opt-ins;
-  *  - the old-address examples of `controllers.RoundFilesPageSpec` ("the review page's old addresses"),
+  *  - the old-address examples of `controllers.RoundFilesPageSpec` ("the review page's old addresses") and
+  *    `RoundFilesDisqualifiedSpec` ("the retired page's address, …/conflicts", and its old address in two examples),
   *    `RoundJurorsAuthorizationSpec`, `RoundReassignAuthorizationSpec` and `RoundQuorumAuthorizationSpec` (their GETs of
   *    `…/add-juror`, `…/reassign-juror`, `…/quorum`).
   */
@@ -95,6 +96,29 @@ class RetiredRoundPages @Inject() (
       }
     }
 
+  /** The Disqualified files page's old address, `…/conflicts` (before design D's step 4, part 2): to Matching files'
+    * Disqualified tab (`…/files?tab=dq`), with the Rounds page's filter of the request; `from` and anything else dropped.
+    * The old page's own builder, permission and round check first ([[User.canViewRoundConflicts]]: the round's
+    * contest's admins and organizers, root, a series grant's derived role), so a refusal is the old page's. A link's
+    * fragment (`#coi`, the conflicts' section, which the tab has) is the browser's: it survives the redirect.
+    */
+  def conflicts(id: Long): EssentialAction =
+    withAuthOn(blocking)(rolePermission(User.RoundConflictsRoles, derived = true)) { sessionUser => implicit request =>
+      Round.findById(id) match {
+        case None =>
+          NotFound(views.html.errorPage(Some(sessionUser), "error.title", "error.round.not.found")(messagesApi.preferred(request), request))
+        case Some(round) =>
+          val user = Secured.inContest(sessionUser, round.contestId)
+          if (!user.canViewRoundConflicts(round.contestId))
+            onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.RoundConflictsRoles))
+          else {
+            used(Conflicts)
+            Redirect(RoundsFilter.fromRequest(request).addTo(
+              routes.RoundReviewController.files(round.getId, db.scalikejdbc.RoundImageJdbc.Status.Dq).url))
+          }
+      }
+    }
+
   /** The round, if `user` administers it ([[Secured.administersRound]]): `f` with the user in its contest; the 404
     * page for no round, the 403 page (logged) otherwise. As `RoundJurorsController`'s, whose old pages these were.
     */
@@ -147,6 +171,7 @@ object RetiredRoundPages {
   val Quorum        = "quorum"
   val Review        = "review"
   val ReviewFile    = "review-file"
+  val Conflicts     = "conflicts"
 
   /** Writes that the retired address `name` (one of the fixed names above) was used: never its query, nor the account. */
   def used(name: String): Unit = Log.info(s"retired_round_page name=$name")

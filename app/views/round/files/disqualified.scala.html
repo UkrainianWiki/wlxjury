@@ -1,0 +1,172 @@
+@import db.scalikejdbc.RoundConflicts
+@(tab: controllers.DisqualifiedTab)(implicit messages: Messages, req: RequestHeader)
+
+@* Matching files' Disqualified tab (design D, step 4, part 2; RoundReviewController.files with tab=dq), under the page's
+   header, head and tabs, in place of the gallery: the round's conflicts of interest (#coi, which the links about them
+   open), all its disqualified files for any reason (a conflict of interest, a change of the round's files, by hand) with
+   why and "now", and its history (round_image_event, V88), cut at RoundConflicts.HistoryLimit. Before design D the page
+   "Disqualified files" (…/conflicts, now a redirect here), with the same ids.
+
+   Disqualify and Requalify as flow.RoundActions answers them for the viewer now (DisqualifiedTab.disqualify, requalify;
+   round/jurors/action): where offered, the checkboxes (tied to the form by its form attribute) and the form; where
+   refused, the reason in the form's place and no checkbox (nothing to tick for); hidden (an organizer), neither. Shown
+   under a table that has rows. The forms post the Rounds page's filter (hidden fields) and land back here; no origin.
+   On an open round whose header offers its Stop, the note says to stop it (the page's own Stop went: the header's lands
+   back on this tab). Each file's name links its large view in the list it is in now, whose way back is this tab
+   (DisqualifiedTab.fileUrl, back=dq); a file in none of the lists is text. The tab has no h1 (the header's) and no
+   heading of its own beyond its three sections, each an h2, as the In tab's content starts under the page's tabs. Each
+   table is a scrollable region named by its heading, reachable by keyboard, so that a wide one scrolls inside it. *@
+@round = @{ tab.round }
+@filterFields = {@for((name, value) <- tab.filter.params) {<input type="hidden" name="@name" value="@value"/>}}
+@historyTime = @{ java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm") }
+@statusText(status: Option[String]) = @{ Messages("coi.status." + status.getOrElse("removed")) }
+@codeText(action: String, code: String) = @{
+    if (action == db.scalikejdbc.RoundImageEventJdbc.Action.Requalify) Messages("coi.requalify.reason." + code)
+    else Messages("coi.code." + code)
+}
+@* a file's name: a link to its large view where it is in one of the round's lists, else text *@
+@fileName(pageId: Long, title: String) = {@tab.fileUrl(pageId) match {
+    case Some(url) => {<a href="@url">@title</a>}
+    case None => {@title}
+}}
+<div id="round-files-dq">
+    <p id="coi-round-help">@Messages("coi.round.help")@snippets.helpLink("conflicts")</p>
+    @if(tab.stopNote) {
+        <div class="alert alert-warning" id="coi-stop-note">@Messages("coi.stop.note")</div>
+    }
+
+    <h2 class="h4 mt-4" id="coi">@Messages("coi.round.matches")@snippets.helpLink("conflicts-in-round")</h2>
+    @if(tab.review.matches.isEmpty) {
+        <p id="coi-matches-none">@Messages("coi.round.matches.none")</p>
+    } else {
+        <div class="table-responsive" tabindex="0" role="region" aria-labelledby="coi">
+        <table class="table table-striped table-sm" id="coi-matches">
+            <thead>
+                <tr>
+                    @if(tab.offered(tab.disqualify)) { <th scope="col"><span class="visually-hidden">@Messages("coi.select")</span></th> }
+                    <th scope="col">@Messages("coi.file")</th>
+                    <th scope="col">@Messages("coi.person")</th>
+                </tr>
+            </thead>
+            <tbody>
+            @for((pageId, title, member) <- tab.review.matches) {
+                <tr data-coi-match="@pageId">
+                    @if(tab.offered(tab.disqualify)) {
+                        <td><input type="checkbox" class="form-check-input" name="pageId[]" value="@pageId" checked
+                                   form="coi-disqualify" aria-label="@title"/></td>
+                    }
+                    <td class="text-break">@fileName(pageId, title)</td>
+                    <td>@member.label</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        </div>
+        @views.html.round.jurors.action(tab.disqualify, "coi-disqualify-refused", Seq(round.number)) {
+            <form method="post" action="@controllers.routes.RoundConflictsController.disqualify(round.getId)" id="coi-disqualify">
+                @csrfField()
+                @filterFields
+                <button type="submit" class="btn btn-warning">@Messages("coi.disqualify")</button>
+                <p class="form-text">@Messages("coi.disqualify.help")</p>
+            </form>
+        }
+    }
+
+    <h2 class="h4 mt-4" id="coi-disqualified-heading">@Messages("coi.round.disqualified")@snippets.helpLink("disqualified-files")</h2>
+    @if(tab.review.disqualified.isEmpty) {
+        <p id="coi-disqualified-none">@Messages("coi.round.disqualified.none")</p>
+    } else {
+        <div class="table-responsive" tabindex="0" role="region" aria-labelledby="coi-disqualified-heading">
+        <table class="table table-striped table-sm" id="coi-disqualified">
+            <thead>
+                <tr>
+                    @if(tab.offered(tab.requalify)) { <th scope="col"><span class="visually-hidden">@Messages("coi.select")</span></th> }
+                    <th scope="col">@Messages("coi.file")</th>
+                    <th scope="col">@Messages("coi.reason")</th>
+                    <th scope="col">@Messages("coi.disqualified.at")</th>
+                    <th scope="col">@Messages("coi.match.now")</th>
+                </tr>
+            </thead>
+            <tbody>
+            @for(file <- tab.review.disqualified) {
+                <tr data-dq="@file.row.pageId" data-dq-ended="@file.matchNow.isEmpty">
+                    @if(tab.offered(tab.requalify)) {
+                        <td><input type="checkbox" class="form-check-input" name="pageId[]" value="@file.row.pageId"
+                                   form="coi-requalify" aria-label="@file.title"/></td>
+                    }
+                    <td class="text-break">@fileName(file.row.pageId, file.title)</td>
+                    <td>@for(code <- file.row.code) {@Messages("coi.code." + code)}@for(detail <- file.row.detail) {: @{if (file.row.code.contains(db.scalikejdbc.RoundImageJdbc.DqCode.Coi)) db.scalikejdbc.CoiMembers.detailLabel(detail) else detail}}</td>
+                    <td>@for(at <- file.row.at) {@at.toLocalDate}</td>
+                    @* "Now", by why it was disqualified: a conflict of interest still or no longer one; a file left out for
+                       another reason (a change of the round's files, by hand) says only if it is one now, else nothing
+                       (a dash, its words for screen readers), never "no longer" (the maintainer, 2026-12-02) *@
+                    @defining(file.row.code.contains(db.scalikejdbc.RoundImageJdbc.DqCode.Coi)) { coi =>
+                    <td>@file.matchNow match {
+                        case Some(m) => {@Messages(if (coi) "coi.match.still" else "coi.match.now.is", m.label)}
+                        case None => {@if(coi) {@Messages("coi.match.ended")} else {<span aria-label="@Messages("coi.match.none")">—</span>}}
+                    }</td>
+                    }
+                </tr>
+            }
+            </tbody>
+        </table>
+        </div>
+        @views.html.round.jurors.action(tab.requalify, "coi-requalify-refused", Seq(round.number)) {
+            <form method="post" action="@controllers.routes.RoundConflictsController.requalify(round.getId)" id="coi-requalify">
+                @csrfField()
+                @filterFields
+                <div class="row g-2 align-items-end">
+                    <div class="col-auto">
+                        <label class="form-label" for="coi-requalify-reason">@Messages("coi.requalify.reason")</label>@snippets.helpLink("disqualify")
+                        <select class="form-select" name="reason" id="coi-requalify-reason" required>
+                            <option value="">—</option>
+                            @for(r <- RoundConflicts.RequalifyReason.All) {
+                                <option value="@r">@Messages("coi.requalify.reason." + r)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-auto">
+                        <button type="submit" class="btn btn-outline-primary">@Messages("coi.requalify")</button>
+                    </div>
+                </div>
+                <p class="form-text">@Messages("coi.requalify.help")</p>
+            </form>
+        }
+    }
+
+    <h2 class="h4 mt-4" id="coi-history-heading">@Messages("coi.history")@snippets.helpLink("disqualify-history")</h2>
+    @if(tab.review.history.isEmpty) {
+        <p id="coi-history-none">@Messages("coi.history.none")</p>
+    } else {
+        <p class="form-text">@Messages("coi.history.help")</p>
+        <div class="table-responsive" tabindex="0" role="region" aria-labelledby="coi-history-heading">
+        <table class="table table-striped table-sm" id="coi-history">
+            <thead>
+                <tr>
+                    <th scope="col">@Messages("coi.history.at")</th>
+                    <th scope="col">@Messages("coi.file")</th>
+                    <th scope="col">@Messages("coi.history.action")</th>
+                    <th scope="col">@Messages("coi.reason")</th>
+                    <th scope="col">@Messages("coi.history.status")</th>
+                    <th scope="col">@Messages("coi.history.by")</th>
+                </tr>
+            </thead>
+            <tbody>
+            @for(entry <- tab.review.history) {
+                <tr data-event="@entry.event.id" data-event-page="@entry.event.pageId" data-event-action="@entry.event.action">
+                    <td><time datetime="@entry.event.at.toOffsetDateTime">@entry.event.at.format(historyTime)</time></td>
+                    <td class="text-break">@fileName(entry.event.pageId, entry.title)</td>
+                    <td>@Messages("coi.event." + entry.event.action)</td>
+                    <td>@codeText(entry.event.action, entry.event.code)</td>
+                    <td>@statusText(Some(entry.event.priorStatus)) → @statusText(entry.event.newStatus)</td>
+                    <td>@entry.byName.getOrElse(entry.event.by.fold("—")(id => s"#$id"))</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        </div>
+        @if(tab.review.history.size >= RoundConflicts.HistoryLimit) {
+            <p class="form-text" id="coi-history-limited">@Messages("coi.history.limited", RoundConflicts.HistoryLimit)</p>
+        }
+    }
+</div>

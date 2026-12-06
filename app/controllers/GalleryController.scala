@@ -791,7 +791,10 @@ final case class ContestFilesView(
     reviewStatus: Option[String] = None,
     // the review list's Rounds page filter (design D, step 4), carried by every address it builds; the contest's own
     // files page has none
-    filter: RoundsFilter = RoundsFilter.Default
+    filter: RoundsFilter = RoundsFilter.Default,
+    // the review list's large view opened from Matching files' Disqualified tab (`back=dq`,
+    // RoundReviewController.backOf): its way back to the list leads there; its previous, next and comment form keep it
+    back: Option[String] = None
 ) {
 
   /** The page is a round's review ([[RoundReviewController]]), not the contest's files. */
@@ -857,19 +860,28 @@ final case class ContestFilesView(
           monument).url
     }
 
+  /** The large view's way back to the list ("back to the list" and Esc): this list's page; opened from Matching files'
+    * Disqualified tab (`back`), that tab, with the filter.
+    */
+  def listUrl(page: Int): String =
+    (round, back) match {
+      case (Some(r), Some(_)) if review => filter.addTo(routes.RoundReviewController.files(r.getId, RoundImageJdbc.Status.Dq).url)
+      case _                            => pageUrl(page)
+    }
+
   /** The large view of a file in this list. */
   def largeUrl(pageId: Long): String =
     (round, reviewStatus) match {
       case (Some(r), Some(status)) =>
-        filter.addTo(routes.RoundReviewController.file(r.getId, pageId, status, region.getOrElse("all"), country).url)
+        filter.addTo(routes.RoundReviewController.file(r.getId, pageId, status, region.getOrElse("all"), country, back).url)
       case _ =>
         routes.GalleryController.contestFileLarge(contest.getId, pageId, deletedOnly, roundId, region.getOrElse("all"),
           country, coi, author, monument).url
     }
 
   /** A comment on the file of a round's review list, from its large view, going back to it there
-    * ([[ImageDiscussionController.addComment]]: its tab (`review`), country and the Rounds page's filter as query
-    * parameters).
+    * ([[ImageDiscussionController.addComment]]: its tab (`review`), country, its way back (`back`) and the Rounds
+    * page's filter as query parameters).
     */
   def commentUrl(pageId: Long): Option[String] =
     for {
@@ -877,7 +889,8 @@ final case class ContestFilesView(
       status <- reviewStatus
     } yield {
       val path = routes.ImageDiscussionController.addComment(pageId, region.getOrElse("all"), r.id, None, None).url
-      val params = (ImageDiscussionController.ReviewParam -> status) +: country.map(RoundList.CountryParam -> _).toSeq
+      val params = (ImageDiscussionController.ReviewParam -> status) +: (country.map(RoundList.CountryParam -> _).toSeq ++
+        back.map(RoundReviewController.BackParam -> _))
       filter.addTo(path + (if (path.contains('?')) "&" else "?") +
         params.map { case (k, v) => k + "=" + java.net.URLEncoder.encode(v, java.nio.charset.StandardCharsets.UTF_8) }
           .mkString("&"))

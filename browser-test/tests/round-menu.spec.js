@@ -1,14 +1,14 @@
 // A round's header and menu (design D, step 3; docs/user/rounds.md "A round's header and menu", round-create.md "The
 // setup's steps"): the round's pages, File rules (the round form), Matching files (the review page), Jurors and voting
 // and Statistics, share one header (the round's name as the page's one h1, its state, Start or Stop) and a menu of
-// four tabs; the pages of a tab (Round info, Disqualified files, Edit source and filters, a preview) show the same
+// four tabs; the pages of a tab (Round info, Edit source and filters, a preview) show the same
 // header with their tab marked and a link back to the tab's page. An admin sets a round up through the three numbered
 // tabs, the header saying where the round is at each, distributes it, and starts and stops it from the header, each
 // press landing on the page it was made on (also on Round info); a round whose filters match no file keeps Jurors and
 // voting as text with its reason; an organizer gets three tabs, File rules opening Round info, and no Start or Stop,
-// and goes from Disqualified files back to Matching files by its tab. Review Focus 5 of the plan: a round named with
-// 200 characters without a space fits a 390 px wide window on each of the four tabs' pages, Round info, Disqualified
-// files, Edit source and filters and a preview, with one h1, and a 1366 px one; the header's screenshots at both
+// and goes from Matching files' Disqualified tab back to its first tab. Review Focus 5 of the plan: a round named with
+// 200 characters without a space fits a 390 px wide window on each of the four tabs' pages, Round info, Matching
+// files' Disqualified tab, Edit source and filters and a preview, with one h1, and a 1366 px one; the header's screenshots at both
 // widths are attached to the report for review. In Chromium the header is scanned for accessibility on each of these
 // pages (the page tour, pages.spec.js, has the four pages of a round given out and the new-round form, but the
 // fixture has no round being set up outside the guides' screenshot mode).
@@ -93,7 +93,7 @@ async function isLink(page, tab) {
   await expect(page.locator(`a#round-header-tab-${tab}[href]`)).toHaveCount(1);
 }
 
-/** On a page of a tab (Round info for an admin, Disqualified files, Edit source and filters, a preview): `tab` marked
+/** On a page of a tab (Round info for an admin, Edit source and filters, a preview): `tab` marked
   * aria-current="true" and a link to the tab's page, the only tab marked. */
 async function markedLink(page, tab) {
   await expect(page.locator(`a#round-header-tab-${tab}[href]`)).toHaveAttribute('aria-current', 'true');
@@ -291,7 +291,7 @@ test.describe('an admin', () => {
     });
 
   // Review Focus 5: the name wraps, the tabs wrap inside their bar, nothing widens the page. The four tabs' pages, Round
-  // info and Disqualified files while the round is set up; then, given out, Round info with its Stop, Edit source and
+  // info and Matching files' Disqualified tab while the round is set up; then, given out, Round info with its Stop, Edit source and
   // filters and a preview of a change (both open only once a round is given out). A list's lines are not here: the
   // fixture has no file list outside the guides' screenshot mode, and a list's lines are looked up on Commons. Round
   // info's Stop lands back on Round info, and the round is left stopped, as the first test leaves its own
@@ -331,7 +331,7 @@ test.describe('an admin', () => {
         ['Jurors and voting', `/admin/rounds/${roundId}/jurors`],
         ['Statistics', `/roundstat/${roundId}`],
         ['Round info', info],
-        ['Disqualified files', `/admin/rounds/${roundId}/conflicts`],
+        ['Matching files, Disqualified tab', `/admin/rounds/${roundId}/files?tab=dq`],
       ], 'a round being set up');
 
       // given out to two jurors no other test signs in as; a preview of a change that changes nothing (its source as
@@ -401,7 +401,7 @@ test.describe('an organizer', () => {
       for (const w of wrapped) expect(w.over, `${w.id}: its text inside it`).toBeLessThanOrEqual(1);
     });
 
-  test('moves between a round\'s Statistics, Matching files and File rules (read only) by the menu, and from Disqualified files back to Matching files, with no Jurors and voting tab and no Start or Stop',
+  test('moves between a round\'s Statistics, Matching files and File rules (read only) by the menu, and from Matching files\' Disqualified tab back to its first tab, with no Jurors and voting tab and no Start or Stop',
     { tag: ['@O-13'] }, async ({ page, fixture }) => {
       const id = fixture.roundBinaryId;
       await page.goto(`/roundstat/${id}`);
@@ -429,16 +429,18 @@ test.describe('an organizer', () => {
       await expect(page.getByRole('link', { name: 'Edit', exact: true })).toHaveCount(0);
       await expect(page.locator('#round-header form, #round-header-start-stop, #round-header-release, #round-header-abandon')).toHaveCount(0);
 
-      // Disqualified files, a page of Matching files: its three tabs, Matching files marked and a link back to the round's
-      // files, no button in the header, its own heading under it
-      await page.goto(`/admin/rounds/${id}/conflicts`);
+      // Disqualified files, now Matching files' Disqualified tab (design D, step 4, part 2): its three tabs, Matching files
+      // current as text (the page's own), no button in the header, its first section's heading under the page's tabs;
+      // back to the first tab of files by the page's own tabs
+      await page.goto(`/admin/rounds/${id}/files?tab=dq`);
       await expect(page.locator('h1')).toHaveCount(1);
       await tabsAre(page, ['rules', 'files', 'stat']);
-      await markedLink(page, 'files');
+      await current(page, 'files', 'page');
       await expect(page.locator('#round-header form, #round-header-start-stop')).toHaveCount(0);
-      await expect(page.locator('h2#coi-round-title')).toHaveText(/^Disqualified files and conflicts of interest/); // then its help link's hidden words
-      await page.locator('#round-header-tab-files').click();
-      await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${id}/files`);
+      await expect(page.locator('#round-review-tab-dq')).toHaveAttribute('aria-current', 'page');
+      await expect(page.locator('h2#coi')).toHaveText(/^Conflicts of interest in the round/); // then its help link's hidden words
+      await page.locator('#round-review-tab-in').click();
+      await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${id}/files` && !url.search.includes('tab='));
       await current(page, 'files', 'page');
 
       // and back to Statistics by its tab

@@ -36,15 +36,17 @@ class SeriesReachGuardSpec extends Specification {
       "decides)"),
     "app/controllers/RoundReviewController.scala" -> (7, "round review (Matching files, its place menu and large view); " +
       "\"Jurors and voting\" and its texts' and rating's saves (Secured.administersRound decides)"),
-    "app/controllers/RetiredRoundPages.scala" -> (5, "the retired addresses of a round's pages, each a redirect with " +
+    "app/controllers/RetiredRoundPages.scala" -> (6, "the retired addresses of a round's pages, each a redirect with " +
       "the check of the page it was: the add and reassign pages (Secured.administersRound decides), the jurors per file " +
-      "preview (organizers too), the review page and its large view (its check, RoundReviewController.mayOpen)"),
+      "preview (organizers too), the review page and its large view (its check, RoundReviewController.mayOpen), the " +
+      "Disqualified files page (its check, User.canViewRoundConflicts)"),
     "app/controllers/RoundSourceController.scala" -> (3, "browse a round's file list, download its line report and " +
       "the round's entries (R6a), each with round review visibility"),
     "app/controllers/RoundSourcePreviewController.scala" -> (4, "a distributed round's source preview: form, POST and " +
       "the apply's POST (R4) a coarse gate (Secured.realAdminOf decides, by a real row or account reach), the page with " +
       "round review visibility"),
-    "app/controllers/RoundConflictsController.scala" -> (3, "conflicts of interest"),
+    "app/controllers/RoundConflictsController.scala" -> (2, "conflicts of interest: disqualify and requalify (their page " +
+      "is Matching files' Disqualified tab)"),
     "app/controllers/RoundInfoController.scala" -> (1, "a round's info page (I2), with the statistics' visibility; its " +
       "Edit links by Secured.administersRound"),
     "app/controllers/ImageController.scala" -> (8, "imports, the image cache and the upload period (V121)"),

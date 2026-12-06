@@ -267,11 +267,11 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
     }
   }
 
-  "a round's Disqualified files page" should {
+  "a round's Disqualified files, Matching files' Disqualified tab" should {
     "link each of its parts" in {
       testDbApp { app =>
         val f = fixture()
-        val doc = page(app, f.admin, s"/admin/rounds/${f.round.getId}/conflicts")
+        val doc = page(app, f.admin, s"/admin/rounds/${f.round.getId}/files?tab=dq")
         (topics(doc) must containAllOf(Seq("conflicts", "conflicts-in-round", "disqualified-files", "disqualify-history"))) and
           linksRight(doc)
       }

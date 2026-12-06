@@ -159,7 +159,7 @@ case class User(
     hasContestRole(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, Some(refContestId))
 
   /** Whether the user may open a round's conflicts of interest page
-    * ([[controllers.RoundConflictsController.page]]): the contest's admins and organizers (only
+    * (Matching files' Disqualified tab, [[controllers.RoundReviewController.files]]): the contest's admins and organizers (only
     * its admins disqualify or requalify). The round's statistics page links it for them.
     */
   def canViewRoundConflicts(refContestId: Long): Boolean =

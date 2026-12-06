@@ -140,7 +140,7 @@ class RoundJurorsController @Inject() (
           RoundRebalanceHandler.adminLog.info(s"action=freeze_release accountId=${user.getId} contestId=${round.contestId} " +
             s"roundId=${round.getId} released=$released")
           val back = RoundOrigin.of(request).fold(routes.RoundController.rounds(Some(round.contestId)).url)(origin =>
-            RoundOrigin.url(origin, round, RoundOrigin.filterOf(request)))
+            RoundOrigin.landing(origin, round, request))
           Redirect(back).flashing(
             if (released > 0) "success" -> messages("round.freeze.released", round.number)
             else "error" -> messages("round.freeze.none", round.number))

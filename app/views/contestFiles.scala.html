@@ -16,6 +16,9 @@
    are not shown, nor their pager, until the search ends and the page reloads (job-status.js), so that they
    are never taken for its result (the maintainer, 2026-12-02) *@
 @searching = @{ review.exists(_.searching) }
+@* a round's Disqualified tab (RoundReview.disqualified, round/files/disqualified): its tables in place of the gallery,
+   with no pager, no place menu and no tiles *@
+@dqTab = @{ review.flatMap(_.disqualified) }
 @* the contest's files' import and local cache, for the contest's admins; the contest's authors with their files, for
    those who may see authors: in the contest files page's h1, and on a round's review page in a line of its own above
    its tabs of files (roundReviewHead; the page's h1 is the round's header's) *@
@@ -28,8 +31,8 @@
             }}
 @* the page's title: the contest's files; a round's review page, its tab for the navbar and the tab and the round for
    the browser ("Matching files: round 3", controllers.RoundHeader.title) *@
-@main(review.flatMap(_.header).fold(views.PageTitle("contest.files"))(_.title), user, gallery = true, pager = if (searching) Html("") else pagerNav(pager, view.pageUrl), contestId = view.contest.id,
-    filters = regionMenu(view.placeMenu), head = snippets.galleryScripts(), stickyBar = true) {
+@main(review.flatMap(_.header).fold(views.PageTitle("contest.files"))(_.title), user, gallery = true, pager = if (searching || dqTab.isDefined) Html("") else pagerNav(pager, view.pageUrl), contestId = view.contest.id,
+    filters = regionMenu(if (dqTab.isDefined) None else view.placeMenu), head = if (dqTab.isDefined) Html("") else snippets.galleryScripts(), stickyBar = true) {
 
     <div class="contest-files-head" id="contest-files-head">
         @review match {
@@ -113,7 +116,10 @@
         }
     </div>
 
-    @if(searching) {
+    @for(dq <- dqTab) {
+        <div class="contest-files-head">@views.html.round.files.disqualified(dq)</div>
+    }
+    @if(dqTab.isDefined) {} else if(searching) {
         <p class="contest-files-head text-muted" id="round-review-searching" role="status">@Messages("round.review.searching")</p>
     } else {
     @if(files.isEmpty) {

@@ -33,7 +33,7 @@ class ImageDiscussionController @Inject()(cc: ControllerComponents, galleryServi
     * staff ([[ImageDiscussionController.mayCommentInReview]]) on its files (`round_image`, any
     * status), from its review page's large view ([[RoundReviewController.file]]), which they go
     * back to (its tab and place from the request: [[ImageDiscussionController.ReviewParam]],
-    * `country`); anyone else is refused. They are ordinary round comments: its jurors see them
+    * `country`, and `back=dq`, the large view's way back to the Disqualified tab, kept); anyone else is refused. They are ordinary round comments: its jurors see them
     * once it is distributed, as any of its comments.
     */
   def addComment(pageId: Long,
@@ -102,8 +102,10 @@ class ImageDiscussionController @Inject()(cc: ControllerComponents, galleryServi
     val status = request.getQueryString(ImageDiscussionController.ReviewParam)
       .filter(RoundReviewController.Tabs.contains).getOrElse(db.scalikejdbc.RoundImageJdbc.Status.In)
     val country = request.getQueryString(RoundList.CountryParam).filter(_.nonEmpty)
-    // with the Rounds page's filter the review's large view carried in the form's address (ContestFilesView.commentUrl)
-    val back = RoundsFilter.fromRequest(request).addTo(routes.RoundReviewController.file(targetRound.getId, pageId, status, region, country).url)
+    // with the Rounds page's filter the review's large view carried in the form's address (ContestFilesView.commentUrl),
+    // and its way back to the Disqualified tab (`back=dq`, the one word read; anything else dropped)
+    val way  = RoundReviewController.backOf(request.getQueryString(RoundReviewController.BackParam))
+    val back = RoundsFilter.fromRequest(request).addTo(routes.RoundReviewController.file(targetRound.getId, pageId, status, region, country, way).url)
     editCommentForm.bindFromRequest().fold(
       _ => Redirect(back),
       commentBody => {

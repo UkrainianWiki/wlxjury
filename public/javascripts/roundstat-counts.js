@@ -9,7 +9,7 @@
  * counts follow), data-label-none, data-label-none-unknown (no author stored, but files without
  * one), the plural forms data-files-* (the conflicts') / data-disqualified-* / data-unknown-*
  * (one, few, many, other), data-history (the word its count follows) and data-history-limit (the
- * Disqualified files page lists that many of the latest events: more is shown as "500+", and the
+ * Disqualified tab of Matching files lists that many of the latest events: more is shown as "500+", and the
  * answer counts no further than one more). The page renders the links enabled, without counts;
  * this script changes a link's text, its counts after the name as snippets/count.scala.html draws
  * a count (a space, no brackets, muted: span.wlx-count; the maintainer's decision of 2026-11-16),

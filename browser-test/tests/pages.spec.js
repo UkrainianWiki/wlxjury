@@ -63,8 +63,8 @@ const TOUR = [
   // a round's info (round info plan, I2): the organizer's values only, the admin's with an Edit link per group
   ['round info', 'organizer', (f) => `/admin/rounds/${f.roundBinaryId}/info`],
   ['round info, admin', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/info`],
-  // a page of a tab under the round's header (design D, step 3, part 2): Matching files a link, marked
-  ['round disqualified files', 'organizer', (f) => `/admin/rounds/${f.roundBinaryId}/conflicts`],
+  // Disqualified files, Matching files' Disqualified tab (design D, step 4, part 2): its tables under the page's header
+  ['round disqualified files', 'organizer', (f) => `/admin/rounds/${f.roundBinaryId}/files?tab=dq`],
   ['by rate, all jurors', 'organizer', (f) => `/byrate/round/${f.roundRatingId}/user/0/page/1`],
   ['contest files', 'admin', (f) => `/contest/${f.contestId}/files`],
   ['contest file', 'admin', (f) => `/contest/${f.contestId}/files/${f.accounts.juror.pageId}`],

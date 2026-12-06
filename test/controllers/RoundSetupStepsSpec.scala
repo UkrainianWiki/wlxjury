@@ -225,7 +225,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         val r = round.getId
         val edit = page(app, "admin@example.com", s"/admin/rounds/edit?id=$r&contestId=${contest.getId}")
         val stat = page(app, "admin@example.com", s"/roundstat/$r")
-        val conflicts = page(app, "admin@example.com", s"/admin/rounds/$r/conflicts")
+        val conflicts = page(app, "admin@example.com", s"/admin/rounds/$r/files?tab=dq")
         // the form: the header (design D, step 3), File rules its current step, the steps behind the round done; its
         // state the header's, no step bar and no other line stating a step
         (edit.select("#round-setup-steps, #round-setup-state, #round-next-step").size === 0) and
@@ -266,7 +266,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         val r = round.getId
         val review = page(app, "organizer@example.com", s"/admin/rounds/$r/files")
         val stat = page(app, "organizer@example.com", s"/roundstat/$r")
-        val conflicts = page(app, "organizer@example.com", s"/admin/rounds/$r/conflicts")
+        val conflicts = page(app, "organizer@example.com", s"/admin/rounds/$r/files?tab=dq")
         // the review page's header: File rules (Round info) and its own step, no step to Jurors and voting
         (menuSteps(review) === Seq(("1", false, true, Some(s"/admin/rounds/$r/info")), ("2", true, true, None))) and
           (review.select(".round-next-distribute").size === 0) and
@@ -279,7 +279,8 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (stat.select(s"a[href='/admin/rounds/$r/jurors']").size === 0) and
           (stat.select("#round-setup-state, #round-header-start-stop").size === 0) and
           (conflicts.select("#round-setup-state, #round-setup-state-link").size === 0) and
-          (conflicts.select("a#round-header-tab-files[aria-current=true]").attr("href") === s"/admin/rounds/$r/files") and
+          // Matching files' own page since design D's step 4: its tab current (its step), as text
+          (conflicts.select("span#round-header-tab-files[aria-current]").size === 1) and
           (status(get(app, "organizer@example.com", s"/admin/rounds/$r/jurors")) === FORBIDDEN) and
           (status(get(app, "organizer@example.com", s"/admin/rounds/edit?id=$r&contestId=${contest.getId}")) === FORBIDDEN) and
           foreach(Seq(s"/admin/rounds/$r/files", s"/admin/rounds/$r/jurors", s"/roundstat/$r",
@@ -392,8 +393,8 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
               .selectFirst("#round-header-state")) === state) and
             // the statistics: the header's state; the current step is its tab (design D, step 3)
             (text(stat.selectFirst("#round-header-state")) === state) and
-            // Disqualified files: the header's state (design D, step 3, part 2)
-            (text(page(app, "admin@example.com", s"/admin/rounds/$id/conflicts").selectFirst("#round-header-state")) === state) and
+            // Disqualified files, now Matching files' Disqualified tab: the header's state (design D, step 3, part 2; step 4)
+            (text(page(app, "admin@example.com", s"/admin/rounds/$id/files?tab=dq").selectFirst("#round-header-state")) === state) and
             (stat.select(if (reapply) "#round-header-tab-rules" else "#round-header-tab-jurors").attr("href") must contain(
               if (reapply) s"/admin/rounds/edit?id=$id" else s"/admin/rounds/$id/jurors")) and
             // after a re-apply that did not finish, Jurors and voting is no link yet
