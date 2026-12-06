@@ -1186,12 +1186,13 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
   /** A round_conflicts job of `action` on files 1 and 2 of `round`, queued and never run (as a job a scheduler has not
     * taken yet), and the round frozen by it as its "pause" leaves it, unless `held` is false.
     */
-  private def queuedJob(round: Round, action: String, held: Boolean = true): Long = {
+  private def queuedJob(round: Round, action: String, held: Boolean = true,
+      ask: Option[services.distribution.NewFilesAsk] = None): Long = {
     val admin = User.findByEmail("admin@example.com").head
     val reason = Option.when(action == services.distribution.RoundConflictsHandler.Action.Requalify)(
       RoundConflicts.RequalifyReason.MistakenMatch)
     val id = DB.autoCommit(implicit s => services.jobs.JobJdbc.insert(services.distribution.RoundConflictsHandler.newJob(
-      round, action, Seq(1L, 2L), reason, services.distribution.RoundConflictsHandler.Source.Tab, admin.getId), owner = None))
+      round, action, Seq(1L, 2L), reason, services.distribution.RoundConflictsHandler.Source.Tab, admin.getId, ask), owner = None))
     // held: as its "pause" leaves it, the round frozen and listed in its state (its Cancel releases it)
     if (held) DB.localTx { implicit s =>
       Round.lock(Seq(round.getId)); Round.freeze(Seq(round.getId))
@@ -1315,6 +1316,21 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           (failedOrg.select("#coi-job").text must contain("Retry once it has finished")) and
           (failedOrg.select("#coi-job form").size === 0) and
           (done.select("#coi-job").size === 0) and (done.select("form#coi-disqualify").size === 1)
+      }
+    }
+
+    "say beside a failed job asked with the round form's distribution that those files are not distributed until a Retry finishes it [final review Y1]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        val ask = services.distribution.NewFilesAsk(newFiles = true, titles = Nil, topUpWaiting = false, extrasToContest = false)
+        val id = queuedJob(round, services.distribution.RoundConflictsHandler.Action.Disqualify, held = false, ask = Some(ask))
+        DB.autoCommit(implicit s => sql"""UPDATE job SET status = 'failed',
+          error = ${services.jobs.JobError(services.distribution.RoundConflictsHandler.FrozenKey, Seq("1")).encode} WHERE id = $id""".update())
+        val failed = doc(app, "admin@example.com", tab(r))
+        val org = doc(app, "organizer@example.com", tab(r))
+        (failed.select("#coi-job-then").text === "The new files asked for with it on the round form are not distributed: " +
+          "they are when a Retry finishes the job.") and (org.select("#coi-job-then").size === 1)
       }
     }
 

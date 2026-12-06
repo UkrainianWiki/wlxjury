@@ -46,6 +46,10 @@
             <div id="coi-job-label">@Messages(services.distribution.RoundConflictsHandler.titleKey(job), round.number)</div>
             <span id="coi-job-text">@views.JobStatusText.text(job)</span>
         }
+        @* asked with the round form's distribution: queued only when the job finishes (a Retry); said while it is failed *@
+        @if(job.isFailed && services.distribution.RoundConflictsHandler.thenOf(job).isDefined) {
+            <p class="mb-0 mt-1" id="coi-job-then">@Messages(services.distribution.RoundConflictsHandler.ThenWaitingKey)</p>
+        }
         </div>
     }
 

@@ -276,8 +276,6 @@ class RoundService @Inject() (
     // the previous rounds' rules and rating, read under their lock (RoundService.distributionSettings)
     val previous = if (round.previousIds.isEmpty) Nil else Round.findByIds(round.contestId, round.previousIds)
     val sourceVersion = if (listOnly || distribute) None else DistributionSource.currentSource(round.getId)
-    // a list's version, or a Commons category's (R6b): the job looks its lines up
-    val sourceId = sourceVersion.collect { case (id, mode) if RoundSourceSnapshot.Checked(mode) => id }
     jobs.enqueue(
       NewJob(
         kind = RoundDistributionHandler.Kind,
@@ -285,27 +283,10 @@ class RoundService @Inject() (
         subjectType = Some(RoundDistributionHandler.SubjectType),
         subjectId = round.id,
         dedupeKey = Some(RoundDistributionHandler.dedupeKey(round.getId)),
-        params = Json.obj(
-          "roundId" -> round.getId,
-          "completingCreation" -> completingCreation,
-          "mode" -> mode
-        ) ++ (if (distribute) Json.obj() else Json.obj("distributeAfter" -> distributeAfter)) ++
-          (if (fromReview) Json.obj("fromReview" -> true) else Json.obj()) ++
-          (if (reapply) Json.obj("reapply" -> true) else Json.obj()) ++
-          // "Also give out the waiting files" (round-editing plan §7): kept by the distribute it queues
-          (if (topUpWaiting) Json.obj("topUpWaiting" -> true) else Json.obj()) ++
-          (if (startLogged) Json.obj(RoundDistributionHandler.StartLoggedParam -> true) else Json.obj()) ++
-          (if (topNChecked && round.topImages.isDefined) Json.obj(RoundDistributionHandler.TopNCheckedParam -> true)
-           else Json.obj()) ++ Json.obj(
-          // for the record: the job reads the round, whose settings don't change once created;
-          // but prevAverageRule(s) and prevRejectedMode, which the job reads from here
-          // (RoundDistributionHandler.context)
-          "settings" -> RoundService.distributionSettings(round, previous)
-        ) ++ sourceId.fold(Json.obj())(id => Json.obj("sourceId" -> id)) ++
-          sourceVersion.fold(Json.obj()) { case (id, _) => Json.obj("sourceVersion" -> id) } ++ (if (titles.isEmpty) Json.obj()
-              else Json.obj("titles" -> titles, "titleCount" -> titles.size, "listOnly" -> listOnly)) ++
-          (if (toContest.extras && titles.nonEmpty) Json.obj(RoundDistributionHandler.ExtrasToContestParam -> true)
-           else Json.obj()),
+        params = RoundDistributionHandler.jobParams(round, previous, mode, completingCreation, distributeAfter,
+          fromReview = fromReview, reapply = reapply, topUpWaiting = topUpWaiting, startLogged = startLogged,
+          topNChecked = topNChecked, sourceVersion = sourceVersion, titles = titles, listOnly = listOnly,
+          extrasToContest = toContest.extras),
         state = state,
         progress = Progress(unit = Some("images")),
         createdBy = createdBy

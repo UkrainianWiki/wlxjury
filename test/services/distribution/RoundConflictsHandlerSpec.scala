@@ -39,7 +39,8 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
   /** The handler with hooks: a window that crashes once, code run after the commit of a given window, and the round's
     * flags as each window read them in its transaction.
     */
-  private class TestConflicts(config: Configuration) extends RoundConflictsHandler(config) {
+  private class TestConflicts(config: Configuration, distribution: RoundDistributionHandler)
+      extends RoundConflictsHandler(config, distribution) {
     val windows = new AtomicInteger()
     @volatile var crashAtWindow: Option[Int] = None
     val afterWindows: mutable.Map[Int, () => Unit] = mutable.Map.empty
@@ -74,7 +75,7 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
     */
   private final class Fixture(conflicts: Int, others: Int = 4, window: Int = 500) {
     val distribution: RoundDistributionHandler = TestRoundServices.handler()
-    val handler = new TestConflicts(Configuration("jobs.roundConflicts.chunkFiles" -> window))
+    val handler = new TestConflicts(Configuration("jobs.roundConflicts.chunkFiles" -> window), distribution)
     val scheduler: JobScheduler = TestRoundServices.inlineScheduler(distribution, handler)
     schedulers += scheduler
     val rounds = new RoundService(Round, scheduler, distribution)
@@ -105,10 +106,10 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
     def round: Round = Round.findById(r).get
 
     /** Queues the job (in its own transaction) and runs it inline to its end: the job as it ended. */
-    def run(action: String, pages: Seq[Long], reason: Option[String] = None): Job = {
+    def run(action: String, pages: Seq[Long], reason: Option[String] = None, ask: Option[NewFilesAsk] = None): Job = {
       val queued = DB.localTx(implicit s =>
         scheduler.enqueue(RoundConflictsHandler.newJob(round, action, pages, reason, RoundConflictsHandler.Source.Tab,
-          admin.getId))).toOption.get
+          admin.getId, ask))).toOption.get
       scheduler.started(queued.id)
       JobJdbc.findById(queued.id).get
     }
@@ -468,9 +469,11 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
     }
 
     "take its window size from the config, at least 1 and at most RoundImageJdbc.Chunk [review X4]" in {
-      def size(v: Int) = new RoundConflictsHandler(Configuration("jobs.roundConflicts.chunkFiles" -> v)).chunkFiles
+      def size(v: Int) = new RoundConflictsHandler(Configuration("jobs.roundConflicts.chunkFiles" -> v),
+        TestRoundServices.handler()).chunkFiles
       (size(0) === 1) and (size(-5) === 1) and (size(500) === 500) and (size(5000) === RoundImageJdbc.Chunk) and
-        (new RoundConflictsHandler(Configuration.empty).chunkFiles === RoundConflictsHandler.DefaultChunkFiles)
+        (new RoundConflictsHandler(Configuration.empty, TestRoundServices.handler()).chunkFiles ===
+          RoundConflictsHandler.DefaultChunkFiles)
     }
 
     "requalify after a crash in a window and a Retry: votes and criteria rates back exactly, one event per file; its counters [review X9]" in {
@@ -548,6 +551,72 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
         (roundState(r) === ((false, 1, Some(false)))) and (RoundFreezes.leftFrozen(Seq(f.round)) must not(beEmpty)) and
         (withStatus(r, "dq") must beEmpty) and (changes(r).map(_._1).filter(_.startsWith("coi")) must beEmpty) and
         (retry.left.map(_.messageKey) must beLeft(RoundConflictsHandler.StateKey))
+    }
+
+    /** File 5001 new in the contest's files, 5002 a stored file outside them (a pasted list's), not in the round. */
+    def newFiles(f: Fixture): Unit = {
+      val imgs = Seq(5001L, 5002L).map(i => Image(i, s"File:Image$i.jpg", Some(s"url$i"), None, 640, 480, Some(s"12-345-$i")))
+      imageDao.batchInsert(imgs)
+      CategoryLinkJdbc.addToCategory(contestDao.findById(f.contest.getId).get.categoryId.get, imgs.take(1))
+    }
+
+    val ask = NewFilesAsk(newFiles = true, titles = Seq("File:Image5002.jpg"), topUpWaiting = false, extrasToContest = false)
+
+    def followUps(r: Long, after: Long): Seq[Job] = DB.readOnly(implicit s =>
+      sql"""SELECT id FROM job WHERE kind = ${RoundDistributionHandler.Kind} AND subject_id = $r AND id > $after
+            ORDER BY id""".map(_.long(1)).list()).flatMap(JobJdbc.findById(_))
+
+    def perPage(r: Long): Map[Long, Int] = votes(sqls"vote", r).groupBy(_._2).map { case (p, v) => p -> v.size }
+
+    "queue the round form's distribution as its follow-up once it is done: the new files and the pasted list given out once [final review Y1]" in {
+      val f = new Fixture(conflicts = 4, window = 2)
+      val r = f.r
+      newFiles(f)
+      val job = f.run(Action.Disqualify, f.conflictIds, ask = Some(ask))
+      val next = followUps(r, job.id)
+      val start = changes(r).filter(_._1 == RoundChanges.Path.NewFiles)
+      // its fill, then the distribute the fill queues
+      (job.status === JobStatus.Done) and (next.map(_.status).distinct === Seq(JobStatus.Done)) and
+        (next.headOption.flatMap(_.createdBy) === f.admin.id) and
+        (perPage(r).get(5001L) must beSome(2)) and (perPage(r).get(5002L) must beSome(2)) and
+        (withStatus(r, "dq") === f.conflictIds.toSet) and
+        ((changes(r).filter(_._1 == RoundChanges.Path.CoiDisqualifyEnd).last._2 \ "ended" \ "newFiles").as[String] === "queued") and
+        // its start in the round's change log, once it was queued, with what was asked
+        (start.map(c => (c._2 \ "job").as[Long]) === next.take(1).map(_.id)) and
+        ((start.head._2 \ "newFiles" \ "listed").as[Int] === 1) and
+        (RoundImageInvariants.violations(r) must beEmpty)
+    }
+
+    "queue no follow-up when it fails, saying the files asked for were not distributed; a Retry that finishes queues it [final review Y1]" in {
+      val f = new Fixture(conflicts = 4, window = 2)
+      val r = f.r
+      newFiles(f)
+      f.handler.crashAtWindow = Some(2)
+      val failed = f.run(Action.Disqualify, f.conflictIds, ask = Some(ask))
+      val atFailure = (followUps(r, failed.id), perPage(r).get(5001L),
+        (changes(r).filter(_._1 == RoundChanges.Path.CoiDisqualifyEnd).last._2 \ "ended" \ "newFiles").asOpt[String])
+      val retried = f.scheduler.retry(failed.id, by = Some(f.admin.getId))
+      val next = followUps(r, failed.id)
+      (atFailure === ((Nil, None, Some("not_distributed")))) and (retried must beRight) and
+        (next.map(_.status).distinct === Seq(JobStatus.Done)) and (perPage(r).get(5001L) must beSome(2)) and
+        (perPage(r).get(5002L) must beSome(2)) and (RoundImageInvariants.violations(r) must beEmpty)
+    }
+
+    "queue no follow-up when cancelled: the note and the end entry say the files asked for were not distributed [final review Y1]" in {
+      val f = new Fixture(conflicts = 4, window = 2)
+      val r = f.r
+      newFiles(f)
+      val jobId = new java.util.concurrent.atomic.AtomicLong()
+      f.handler.afterWindows(1) = () => f.scheduler.cancel(jobId.get, by = Some(f.admin.getId)): Unit
+      val queued = DB.localTx(implicit s => f.scheduler.enqueue(RoundConflictsHandler.newJob(f.round, Action.Disqualify,
+        f.conflictIds, None, RoundConflictsHandler.Source.Form, f.admin.getId, Some(ask)))).toOption.get
+      jobId.set(queued.id)
+      f.scheduler.started(queued.id)
+      val job = JobJdbc.findById(queued.id).get
+      (job.status === JobStatus.Cancelled) and (followUps(r, job.id) must beEmpty) and (perPage(r).get(5001L) must beNone) and
+        (f.handler.cancelledNote(job).map(_.key) must beSome(RoundConflictsHandler.CancelledDisqualifyThenKey)) and
+        ((changes(r).last._2 \ "ended" \ "newFiles").as[String] === "not_distributed") and
+        (roundState(r) === Stopped) and (RoundImageInvariants.violations(r) must beEmpty)
     }
 
     "hold its round as a pausing kind: the round's key, the hold's words, priority" in {

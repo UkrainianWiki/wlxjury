@@ -686,3 +686,12 @@ holds.
   clamped to 1..`RoundImageJdbc.Chunk` with a WARN line; the log lines carry the action only if it is a known one;
   each disqualify's files with the member each matched are a `coi_matched` line (`round_image_event` has no column for
   the member, and no migration was wanted).
+- **The final review (Y1): the round form's combined save.** "Leave out conflicts of interest" ticked with
+  "Distribute new files", a pasted list or "Also give out the waiting files" queues the conflicts job with that ask in
+  its params (`params.then`, `NewFilesAsk`); the job queues the distribution as its follow-up when it is done
+  (`RoundDistributionHandler.newFilesFollowUp`, `StepResult.Done.followUp`), with the same checks as "Distribute new
+  files" read then; its start entry and its previous rounds' freeze once it is queued (`onFollowUpQueued` now receives
+  the queued job). A failed or cancelled job queues none: its end entry (`newFiles: not_distributed`), its cancel note
+  and the tab beside a failed job say the files asked for were not distributed; a Retry that finishes queues it. A
+  follow-up refused when the job ends (a check failing then) is said in the end entry with its reason.
+

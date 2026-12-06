@@ -453,7 +453,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
                 done.followUp.foreach { next =>
                   enqueue(next) match {
                     case Right(queued) =>
-                      done.onFollowUpQueued(s)
+                      done.onFollowUpQueued(queued, s)
                       ctx.afterCommit(started(queued.id))
                     case Left(active) =>
                       logger.warn(s"Job $jobId: its follow-up was not queued, job ${active.id} holds its key")

@@ -152,6 +152,13 @@ While the job runs:
 
 Organizers see the job's progress on the tab, without Cancel and Retry.
 
+If you save the round form with **Leave out conflicts of interest** ticked together with **Distribute new
+files**, a list of files to add, or **Also give out the waiting files**, the new files are distributed when
+the job has finished: the tool says both when you save. If the job fails or you cancel it, the new files are
+not distributed: the tab says so beside a failed job, the cancel's message says so, and so does the job's end
+in the round's change log. A **Retry** that finishes the job distributes them; after a Cancel, ask for them
+again on the round form.
+
 The round's change log on its statistics page records each job's start and end, with how many
 files were asked for and done.
 

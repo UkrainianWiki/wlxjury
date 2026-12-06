@@ -524,7 +524,7 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
       rankedNoCoi = None, rankedUnknownPass = None), removals = Removals(count = st.removals.count),
       unvotedAtCommit = Removals(count = st.unvotedAtCommit.count))
     StepResult.Done(Json.toJsObject(done), progress(done), followUp.map(_._1),
-      onFollowUpQueued = s => followUp.foreach(f => Round.freeze(f._2)(s)))
+      onFollowUpQueued = (_, s) => followUp.foreach(f => Round.freeze(f._2)(s)))
   }
 
   /** Ends the job out of date (the maintainer's decision of 2026-11-30), from "pause" or "commit" before either wrote

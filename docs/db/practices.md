@@ -498,7 +498,11 @@ once). Each `apply` window of a disqualify, `RoundConflicts.disqualifyLocked` wi
 `round_image_event`; of a requalify, `RoundConflicts.requalifyLocked`: `job` → `round` → `images` (the window's `dq`
 files for update, page order) → `vote` → `vote_aside` → `criteria_rate` → `round_image` → `round_image_event`. Its
 `verify`: `job` → `round` (the job's files' statuses read plainly, then its release) → `contest_change`; `onFailed`
-and `onCancelled`: `job` → `round` → `contest_change`. A Start or Stop of the held round (`Round.setActiveOutcome`)
+and `onCancelled`: `job` → `round` → `contest_change`. With the round form's distribution asked with it (final review Y1),
+its `verify` first locks the rounds that distribution locks (its previous rounds, the rounds it leaves out and those
+leaving it out, the round itself), in id order, then `round_source` (a Commons category read again), `contest_change`, the
+follow-up's insert (the scheduler's, once the job's row is done) and its previous rounds' freeze, as
+`RoundService.enqueueOrFail` takes them. A Start or Stop of the held round (`Round.setActiveOutcome`)
 locks the round first too, so it falls between two windows.
 The round's change log entries of a distribution's end and of the jury's changes (`RoundChanges.event`, an insert,
 no read) come after the round's lock and the locks the step takes on the round's own rows, as the entries above; no

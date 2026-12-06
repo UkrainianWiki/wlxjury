@@ -37,8 +37,8 @@ class RoundConflictsService @Inject() (jobs: JobScheduler) {
     *
     * @return the job, or why not: a refusal, no file to do ([[staleKey]]), a requalify's reason missing
     */
-  def queueIn(user: User, round: Round, action: String, selection: Selection, reason: Option[String], source: String)(
-      implicit session: DBSession): Either[JobError, Job] = {
+  def queueIn(user: User, round: Round, action: String, selection: Selection, reason: Option[String], source: String,
+      ask: Option[NewFilesAsk] = None)(implicit session: DBSession): Either[JobError, Job] = {
     val roundId = round.getId
     val n = round.number.toString
     RoundRebalanceHandler.lockRun(roundId) match {
@@ -57,7 +57,7 @@ class RoundConflictsService @Inject() (jobs: JobScheduler) {
               case Some(ids) if ids.isEmpty     => Left(JobError(staleKey(action), Seq(n)))
               case Some(ids) =>
                 jobs.enqueue(RoundConflictsHandler.newJob(now, action, ids, reason.filter(_ => requalify), source,
-                  user.getId)).left.map(_ => JobError("coi.action.busy", Seq(n)))
+                  user.getId, ask.filter(_ => !requalify))).left.map(_ => JobError("coi.action.busy", Seq(n)))
             }
         }
     }
@@ -67,11 +67,14 @@ class RoundConflictsService @Inject() (jobs: JobScheduler) {
     * a job of every conflict of interest of the round now ([[queueIn]], source `form`), and the flag
     * ([[Round.writeExcludeCoi]]) under the round's lock, unless a job holds the round's key, it is being set up, or a
     * change of it is half applied ([[FlagUnset]]): its later distributions read the flag, also on an open or frozen round
-    * and on one with no conflicts (review finding 4). The caller starts the job after its commit ([[started]]).
+    * and on one with no conflicts (review finding 4). The caller starts the job after its commit ([[started]]). `ask`: the
+    * form's "Distribute new files", "Add files" or "Also give out the waiting files" asked with the tick, which the job
+    * queues as its follow-up once done ([[NewFilesAsk]]): the job holds the round's key until then.
     */
-  def leaveOutIn(user: User, round: Round)(implicit session: DBSession): Either[JobError, Job] = {
+  def leaveOutIn(user: User, round: Round, ask: Option[NewFilesAsk] = None)(implicit
+      session: DBSession): Either[JobError, Job] = {
     val queued = queueIn(user, round, RoundConflictsHandler.Action.Disqualify, Selection.All, None,
-      RoundConflictsHandler.Source.Form)
+      RoundConflictsHandler.Source.Form, ask)
     if (queued.fold(e => !FlagUnset(e.key), _ => true)) Round.writeExcludeCoi(round.getId, excludeCoi = true)
     queued
   }

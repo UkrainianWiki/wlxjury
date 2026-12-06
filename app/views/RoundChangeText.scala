@@ -193,6 +193,12 @@ object RoundChangeText {
         number(e, "files", "filesGiven") ++ number(e, "jurors", "jurors") ++ number(e, "toppedUp", "toppedUp") ++
         number(e, "moved", "moved") ++ number(e, "waiting", "waiting") ++ number(e, "removed", "removed") ++
         number(e, "done", "coiDone") ++ number(e, "already", "coiAlready") ++ number(e, "skipped", "coiSkipped") ++
+        // a conflicts job's distribution asked on the round form with it: queued as its follow-up, or not distributed (why)
+        (e \ "newFiles").asOpt[String].map { v =>
+          val said = known("round.change.coi.newfiles." + v, v)
+          val why = (e \ "newFilesReason").asOpt[String].filter(messages.isDefinedAt).map(k => messages(k, RoundChangeText.number(c)))
+          plain("coiNewFiles", why.fold(said)(w => s"$said: $w"))
+        } ++
         (e \ "reference").asOpt[String].map(r => plain("reference", r))
     }
     // a disqualify's or requalify's start: the files asked, a requalify's reason by its words
@@ -231,7 +237,8 @@ object RoundChangeText {
 
   /** The labels of the items [[eventItems]] gives (`round.change.field.`), and the text of a reassign "to all". */
   val EventFields: Seq[String] = Seq("donors", "receivers", "filesGiven", "toppedUp", "moved", "waiting", "removed",
-    "reference", "newFiles", "listed", "topUpWaiting", "coiAsked", "coiReason", "coiDone", "coiAlready", "coiSkipped")
+    "reference", "newFiles", "listed", "topUpWaiting", "coiAsked", "coiReason", "coiDone", "coiAlready", "coiSkipped",
+    "coiNewFiles")
 
   /** The jurors per file's setting (`round.distribution`). */
   private val PerFileField = "distribution"
@@ -306,7 +313,7 @@ object RoundChangeText {
   val Keys: Seq[String] = ((PathKeys.values.toSeq :+ DistributedKeys :+ RestartKeys) ++ EndPaths.values.toSeq.flatMap {
     case (head, log) => RoundChanges.Outcome.All.map(o => (s"$head.$o", s"${log}_$o")) }).flatMap { case (head, log) =>
     Seq(head, "series.change." + log) } ++ ("jurors" +: EventFields).map("round.change.field." + _) :+
-    "round.change.all.jurors"
+    "round.change.all.jurors" :+ "round.change.coi.newfiles.queued" :+ "round.change.coi.newfiles.not_distributed"
 
   private def pathKeys(c: ContestChange): Option[(String, String)] = {
     val path = pathOf(c)

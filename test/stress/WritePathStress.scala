@@ -218,7 +218,7 @@ object WritePathStress {
     val commonsFiles = images.map(i => FakeFile(i.copy(width = 641)))
     val handler = TestRoundServices.handler(chunkRows = chunkRows, commons = new FakeCommonsSource(commonsFiles))
     val scheduler = new services.jobs.JobScheduler(Seq(handler, new RoundImageCheckHandler(),
-        new services.distribution.RoundConflictsHandler(play.api.Configuration.empty)),
+        new services.distribution.RoundConflictsHandler(play.api.Configuration.empty, handler)),
       services.jobs.JobScheduler.Settings(mode = services.jobs.JobScheduler.Mode.Inline))
     val service = new RoundService(Round, scheduler, handler)
     val ids = jurors.map(_.getId)

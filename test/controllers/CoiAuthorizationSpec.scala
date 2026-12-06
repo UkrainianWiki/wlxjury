@@ -238,6 +238,47 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
       }
     }
 
+    "distribute the new files and the pasted list asked with the tick once its conflicts job has finished, jobs in the background [final review Y1]" in {
+      testDbApp { app =>
+        // an app of its own (its jobs in the background): the tables emptied here, as the shared app's are
+        SharedTestDb.truncateAll()
+        val round = setUp()
+        val r = round.getId
+        val juror = User.findByEmail("juror@example.com").head
+        round.addUsers(Seq(RoundUser(r, juror.getId, "jury", active = true)))
+        Round.setActive(r, active = false)
+        // file 4 new in the contest's files, file 5 a stored file outside them (the pasted list)
+        imageDao.batchInsert(Seq(image(4), image(5)))
+        CategoryLinkJdbc.addToCategory(contestDao.findById(contestId).get.categoryId.get, Seq(image(4)))
+        val scheduler = app.injector.instanceOf[services.jobs.JobScheduler]
+        val result = save(app, "admin@example.com", saveRound(round, excludeCoi = true) ++
+          Seq("newImages" -> "true", "fileList" -> "File:Image5.jpg"))
+        val code = status(result) // the save done before its jobs are read
+        def jobsOf(kind: String) = DB.readOnly(implicit s =>
+          sql"SELECT id FROM job WHERE kind = $kind AND subject_id = $r ORDER BY id".map(_.long(1)).list())
+        val conflicts = jobsOf("round_conflicts")
+        val conflictsDone = conflicts.map(scheduler.await(_).status)
+        // its follow-up, queued as it ended
+        // the fill, and the distribute it queues as it ends: waited for until none is left running
+        def settled(): Seq[String] = {
+          val all = jobsOf(services.distribution.RoundDistributionHandler.Kind).map(scheduler.await(_))
+          if (jobsOf(services.distribution.RoundDistributionHandler.Kind).size > all.size) settled() else all.map(_.status)
+        }
+        val distributionsDone = settled()
+        val perPage = VoteJdbc.byRound(r).groupBy(_.pageId).map { case (p, vs) => p -> vs.size }
+        (code === SEE_OTHER) and (flash(result).get("error") must beNone) and
+          (flash(result).get("success") must beSome(contain("2 files are being disqualified"))) and
+          (flash(result).get("success") must beSome(contain("new files are distributed once that has finished"))) and
+          (conflictsDone === Seq(services.jobs.JobStatus.Done)) and
+          // its fill, then the distribute that fill queues
+          (distributionsDone.nonEmpty must beTrue) and (distributionsDone.forall(_ == services.jobs.JobStatus.Done) must beTrue) and
+          (RoundImageJdbc.disqualified(r).map(_.pageId) === Seq(1L, 2L)) and
+          // the new file and the pasted one given out once each, beside file 3
+          (perPage === Map(3L -> 1, 4L -> 1, 5L -> 1)) and
+          (RoundImageInvariants.violations(r) must beEmpty)
+      }(Map("jobs.mode" -> "background", "jobs.pollInterval" -> "100 milliseconds"))
+    }
+
     "not disqualify again on a later save, so a requalified file stays in (review finding 2)" in {
       testDbApp { app =>
         val round = setUp()

@@ -869,6 +869,73 @@ class RoundDistributionHandler @Inject() (
       progress = Progress(unit = Some("images")), createdBy = createdBy), round.previousIds)
   }
 
+  /** The rounds a `round_conflicts` job's follow-up locks (`newFilesFollowUp`), the round's own among them, for its
+    * last step to lock first, in id order (plain reads: what the round and its contest name now).
+    */
+  def followUpRounds(round: Round)(implicit session: DBSession): Seq[Long] = {
+    val excluders = services.RoundLineage.excluders(round, Round.findByContest(round.contestId)).flatMap(_.id)
+    (round.previousIds ++ round.excludeRounds ++ excluders :+ round.getId).distinct.sorted
+  }
+
+  /** The round form's "Distribute new files", "Add files" or "Also give out the waiting files", asked with its
+    * "Leave out conflicts of interest" tick on a stopped round: queued by the scheduler as the `round_conflicts` job's
+    * follow-up once that job is done and the round's key is free ([[StepResult.Done.followUp]]), as
+    * `RoundService.distributeNewFiles` would have queued it on a round with no job (the final review of part 1 of
+    * docs/plans/2026-12-06-disqualify-open-round.md, Y1). In the job's last step, which holds `followUpRounds` locked: the
+    * same checks, read now (a change half applied, a failed distribution waiting for its Retry, the rounds left out or
+    * leaving it out being distributed, the jurors, a previous round held by a job), a Commons category source read again
+    * as a new version, then the job. Its previous rounds are frozen, and its start written in the round's change log, only
+    * once it is queued (the caller's `onFollowUpQueued`, with the ids and the asked object returned).
+    *
+    * @return the job, the rounds to freeze and what was asked (the change log's [[RoundChanges.NewFilesAsked]]); or why
+    *         not, a message key: the files asked for are then not distributed, and the caller says so
+    */
+  def newFilesFollowUp(round: Round, createdBy: Option[Long], ask: NewFilesAsk)(implicit
+      session: DBSession): Either[JobError, (NewJob, Seq[Long], JsObject)] = {
+    val roundId = round.getId
+    val n = round.number.toString
+    try {
+      RoundJobGate.requireNotHalfApplied(round)
+      val latest = JobJdbc.latestBySubjects(Kind, SubjectType, Seq(roundId)).get(roundId)
+      // "Distribute new files" resumes a failed distribution instead; a follow-up can't: said, nothing queued
+      if (latest.exists(j => j.isFailed && !distributeMode(j))) Left(JobError(NewFilesAsk.FailedKey, Seq(n)))
+      else {
+        previousRounds(round)
+        requireNoExcluderBusy(round)
+        excludedRounds(round)
+        DistributeImages.checkJury(round, User.distributionJurors(roundId))
+        val topUpOnly = ask.topUpWaiting && !ask.newFiles && ask.titles.isEmpty
+        val listOnly = ask.titles.nonEmpty && !ask.newFiles
+        if (!listOnly) requireNoPreviousRebalance(round)
+        // a Commons category source (R6b): read again as a new version of the same source, as the save would have
+        if (ask.newFiles) for (by <- createdBy; (_, m) <- DistributionSource.currentSource(roundId)
+             if m == RoundSourceSnapshot.CommonsCategory)
+          RoundSourceSnapshot.write(roundId, round.contestId, by, m, None)
+        val previous = if (round.previousIds.isEmpty) Nil else Round.findByIds(round.contestId, round.previousIds)
+        val toppingUp = ask.topUpWaiting && !topUpOnly && round.distribution > 0
+        val sourceVersion = if (listOnly || topUpOnly) None else DistributionSource.currentSource(roundId)
+        val (state, freeze) =
+          if (listOnly) (Json.toJsObject(DistributionState(phase = Phase.List)), Nil)
+          else if (topUpOnly) (Json.toJsObject(DistributionState(phase = Phase.Assign)), Nil)
+          else (Json.toJsObject(DistributionState(phase = firstFillPhase(round, reapply = false), frozen = round.previousIds)),
+            round.previousIds)
+        val params = jobParams(round, previous, if (topUpOnly) Mode.Distribute else Mode.Fill, completingCreation = false,
+          distributeAfter = true, topUpWaiting = topUpOnly || toppingUp, startLogged = createdBy.isDefined,
+          sourceVersion = sourceVersion, titles = ask.titles, listOnly = listOnly, extrasToContest = ask.extrasToContest)
+        val asked = (if (listOnly || topUpOnly) Json.obj() else Json.obj("files" -> true)) ++
+          (if (ask.titles.nonEmpty) Json.obj("listed" -> ask.titles.size) else Json.obj()) ++
+          (if (topUpOnly || toppingUp) Json.obj("waiting" -> true) else Json.obj())
+        Right((NewJob(kind = Kind, contestId = Some(round.contestId), subjectType = Some(SubjectType), subjectId = Some(roundId),
+          dedupeKey = Some(dedupeKey(roundId)), params = params, state = state, progress = Progress(unit = Some("images")),
+          createdBy = createdBy), freeze, asked))
+      }
+    } catch {
+      case refused: ExcludeRoundsRefused => Left(JobError(refused.refusal.key, refused.refusal.args))
+      // the jurors can't take the files (DistributeImages.checkJury)
+      case _: IllegalArgumentException => Left(JobError(NewFilesAsk.JuryKey, Seq(n)))
+    }
+  }
+
   /** [[end]], with what its committed `link` chunks (or `list` steps) added to the contest's files and no entry logged
     * yet written to the round's change log first (V123, as [[onCancelled]]; CodeRabbit on #275), under the round's
     * lock taken here, in [[onCancelled]]'s order; the state keeps them marked logged, so a Retry or a Cancel doesn't log
@@ -1548,7 +1615,7 @@ class RoundDistributionHandler @Inject() (
         s"${st.pruned.uploads.late} late, ${st.pruned.uploads.unknown} unknown") +
       (if (followUp.isDefined) "; distributing them next" else if (distributing) "; held for review" else ""))
     StepResult.Done(Json.toJsObject(st.copy(frozen = Nil, prevFingerprint = fingerprint)), progress(st), followUp,
-      onFollowUpQueued = s => Round.freeze(prevIds)(s))
+      onFollowUpQueued = (_, s) => Round.freeze(prevIds)(s))
   }
 
   /** The end of a one-pass job or of a distribute: a creation shown to its jurors (`active`), its
@@ -1996,6 +2063,36 @@ object RoundDistributionHandler {
     * the contest's files (`RoundDistributionHandler.alsoToContest`); absent: round only, as before.
     */
   val ExtrasToContestParam = "extrasToContest"
+
+  /** A distribution job's params (`RoundService.enqueueOrFail`'s, and a `round_conflicts` job's follow-up,
+    * [[RoundDistributionHandler.newFilesFollowUp]]): the round, the mode, what to do after a fill, "Also give out the
+    * waiting files", whether its start is in the round's change log, the previous rounds' rules as read now, its source
+    * version (a list's or a Commons category's lines looked up), a pasted list (`titles`) and its "Also add these files to
+    * the contest's files".
+    */
+  def jobParams(round: Round, previous: Seq[Round], mode: String, completingCreation: Boolean, distributeAfter: Boolean,
+      fromReview: Boolean = false, reapply: Boolean = false, topUpWaiting: Boolean = false, startLogged: Boolean = false,
+      topNChecked: Boolean = false, sourceVersion: Option[(Long, String)] = None, titles: Seq[String] = Nil,
+      listOnly: Boolean = false, extrasToContest: Boolean = false): JsObject = {
+    val distribute = mode == Mode.Distribute
+    // a list's version, or a Commons category's (R6b): the job looks its lines up
+    val sourceId = sourceVersion.collect { case (id, m) if RoundSourceSnapshot.Checked(m) => id }
+    Json.obj("roundId" -> round.getId, "completingCreation" -> completingCreation, "mode" -> mode) ++
+      (if (distribute) Json.obj() else Json.obj("distributeAfter" -> distributeAfter)) ++
+      (if (fromReview) Json.obj("fromReview" -> true) else Json.obj()) ++
+      (if (reapply) Json.obj("reapply" -> true) else Json.obj()) ++
+      // "Also give out the waiting files" (round-editing plan §7): kept by the distribute it queues
+      (if (topUpWaiting) Json.obj("topUpWaiting" -> true) else Json.obj()) ++
+      (if (startLogged) Json.obj(StartLoggedParam -> true) else Json.obj()) ++
+      (if (topNChecked && round.topImages.isDefined) Json.obj(TopNCheckedParam -> true) else Json.obj()) ++
+      // for the record: the job reads the round, whose settings don't change once created; but prevAverageRule(s) and
+      // prevRejectedMode, which the job reads from here (RoundDistributionHandler.context)
+      Json.obj("settings" -> services.RoundService.distributionSettings(round, previous)) ++
+      sourceId.fold(Json.obj())(id => Json.obj("sourceId" -> id)) ++
+      sourceVersion.fold(Json.obj()) { case (id, _) => Json.obj("sourceVersion" -> id) } ++
+      (if (titles.isEmpty) Json.obj() else Json.obj("titles" -> titles, "titleCount" -> titles.size, "listOnly" -> listOnly)) ++
+      (if (extrasToContest && titles.nonEmpty) Json.obj(ExtrasToContestParam -> true) else Json.obj())
+  }
 
   /** A job's param: it is "Distribute new files" after R4's source edit ([[RoundDistributionHandler.sourceEditFollowUp]]);
     * its end queues no distribute when it added no file.

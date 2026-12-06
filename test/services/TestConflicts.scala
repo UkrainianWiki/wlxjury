@@ -13,8 +13,9 @@ import services.jobs.{JobScheduler, JobStatus}
   */
 object TestConflicts {
 
-  private val handler = new RoundConflictsHandler(Configuration.empty)
-  private val scheduler = new JobScheduler(Seq(handler), JobScheduler.Settings(mode = JobScheduler.Mode.Inline))
+  private val distribution = TestRoundServices.handler()
+  private val handler = new RoundConflictsHandler(Configuration.empty, distribution)
+  private val scheduler = new JobScheduler(Seq(handler, distribution), JobScheduler.Settings(mode = JobScheduler.Mode.Inline))
   private val service = new RoundConflictsService(scheduler)
 
   private def dq(roundId: Long): Set[Long] = RoundImageJdbc.disqualified(roundId).map(_.pageId).toSet
