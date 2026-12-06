@@ -475,25 +475,40 @@ object ImageJdbc extends CRUDMapper[Image]
     val s = sqls"s"
     val v = sqls"v"
     // The latest rows, not the snapshot's, locked as the DELETE locks them: a shared lock
-    // first would deadlock, on its upgrade, with a juror voting on one of them
-    val pairs = sql"SELECT DISTINCT s.round_id, s.page_id FROM vote s WHERE ${where(s)} FOR UPDATE"
-      .map(rs => rs.long(1) -> rs.long(2))
+    // first would deadlock, on its upgrade, with a juror voting on one of them. Their ids and keys, so that every
+    // statement after reads `vote` by its primary key only (refix V2: a subquery on `vote` in a write took shared locks
+    // on other rounds' rows, the optimizer's choice on small tables)
+    val rows = sql"SELECT s.id, s.round_id, s.page_id, s.jury_id FROM vote s WHERE ${where(s)} FOR UPDATE"
+      .map(rs => (rs.long(1), rs.long(2), rs.long(3), rs.long(4)))
       .list()
+    val pairs = rows.map(r => r._2 -> r._3).distinct
     val roundIds = pairs.map(_._1).distinct
     RoundWrites.requireRounds(roundIds)
-    // the rows aside that REPLACE drops: the same vote (page, juror, round) under another id,
-    // moved aside before the file was distributed to the juror again; locked, then their
-    // rates deleted. `where` on v: those rows have the moved rows' pages and rounds.
-    val replaced = sqls"""${where(v)} AND EXISTS (SELECT 1 FROM vote s WHERE s.id <> v.id
-                            AND s.page_id = v.page_id AND s.jury_id = v.jury_id AND s.round_id = v.round_id)"""
-    sql"SELECT COUNT(*) FROM vote_aside v WHERE $replaced FOR UPDATE".map(_.int(1)).single()
-    sql"DELETE cr FROM vote_aside v STRAIGHT_JOIN criteria_rate cr ON cr.vote_id = v.id WHERE $replaced"
-      .update()
-    sql"REPLACE INTO vote_aside SELECT s.* FROM vote s WHERE ${where(s)}".update()
-    sql"DELETE s FROM vote s WHERE ${where(s)}".update()
+    if (rows.nonEmpty) {
+      val ids = rows.map(_._1)
+      val keys = rows.map(r => (r._3, r._4, r._2)).toSet
+      // the rows aside that REPLACE drops: the same vote (page, juror, round) under another id, moved aside before the
+      // file was distributed to the juror again: read plainly (the round is locked: no writer of its rows runs), then
+      // locked by id, then their rates deleted
+      val idSet = ids.toSet
+      val replaced = sql"SELECT v.id, v.page_id, v.jury_id, v.round_id FROM vote_aside v WHERE ${where(v)}"
+        .map(rs => (rs.long(1), (rs.long(2), rs.long(3), rs.long(4)))).list()
+        .collect { case (id, key) if keys(key) && !idSet(id) => id }.sorted
+      replaced.grouped(MoveChunk).foreach { chunk =>
+        sql"SELECT id FROM vote_aside WHERE id IN ($chunk) ORDER BY id FOR UPDATE".map(_.long(1)).list()
+        sql"DELETE FROM criteria_rate WHERE vote_id IN ($chunk)".update()
+      }
+      ids.grouped(MoveChunk).foreach { chunk =>
+        sql"REPLACE INTO vote_aside SELECT s.* FROM vote s WHERE s.id IN ($chunk)".update()
+        sql"DELETE FROM vote WHERE id IN ($chunk)".update()
+      }
+    }
     RoundImageJdbc.syncPairs(pairs)
     roundIds
   }
+
+  /** Vote ids per statement of a vote move: an `IN` list read by the primary key. */
+  private val MoveChunk = 5000
 
   /** Moves back the vote rows of `pageIds` that [[archiveVotes]] moved aside, but a
     * disqualified file's ([[notDisqualified]], P1b: they stay aside until it is requalified)
@@ -533,12 +548,14 @@ object ImageJdbc extends CRUDMapper[Image]
     * `where` selects stays aside. Criteria rates follow their votes: the moved rows keep their
     * ids and so their rates; the rates of the rows replaced or dropped are deleted.
     *
-    * Lock order: the rounds ([[lockRoundsOfArchived]], by the caller: the `round` subquery
-    * below reads them with a shared lock) and the files before, then the files' vote rows
-    * (`votes`, on vote, and the gaps where theirs would go), then vote_aside, then
-    * criteria_rate, as [[moveVotesAside]], [[VoteJdbc.deleteVotes]] and [[RoundConflicts]]:
-    * locking vote_aside first deadlocked with them. Last, the files' rows in those rounds:
-    * `in` again ([[RoundImageJdbc.sync]]; a `dq` row stays `dq`), but those `requalify` names.
+    * Lock order: the rounds ([[lockRoundsOfArchived]], by the caller; read again plainly here) and the files before,
+    * then the files' vote rows (`votes`, on vote, for update), then vote_aside (the rows `where` selects, by id), then
+    * the same votes in `vote` of those rows (by the unique key, all its columns bound, for update: rows of the files'
+    * own rounds), then criteria_rate, as [[moveVotesAside]], [[VoteJdbc.deleteVotes]] and [[RoundConflicts]]: locking
+    * vote_aside first deadlocked with them. Every statement after the first two reads `vote`, `vote_aside` and
+    * `criteria_rate` by the ids read (refix V2): no subquery on `vote` in a write, which took shared locks on other
+    * rounds' rows. Last, the files' rows in those rounds: `in` again ([[RoundImageJdbc.sync]]; a `dq` row stays `dq`),
+    * but those `requalify` names.
     *
     * @param requalify the round and files being requalified, if any: their rows are left to the
     *                  caller, which lifts their `dq` next and records it
@@ -548,23 +565,31 @@ object ImageJdbc extends CRUDMapper[Image]
   private def moveVotesBack(where: SQLSyntax, votes: SQLSyntax, requalify: Option[(Long, Set[Long])])(implicit
       session: DBSession
   ): Seq[Long] = {
-    val sameVote = sqls"s.page_id = d.page_id AND s.jury_id = d.jury_id AND s.round_id = d.round_id"
-    val roundExists = sqls"EXISTS (SELECT 1 FROM round r WHERE r.id = d.round_id)"
     sql"SELECT COUNT(*) FROM vote WHERE $votes FOR UPDATE".map(_.int(1)).single()
-    val moved = sql"SELECT DISTINCT d.round_id, d.page_id FROM vote_aside d WHERE $where FOR UPDATE"
-      .map(rs => rs.long(1) -> rs.long(2))
+    // the rows aside, locked, with their keys: every statement after reads `vote` by its primary key or by its unique key
+    // with all its columns bound, for these rows only, and no subquery on `vote` in a write (refix V2: such a subquery
+    // took shared locks on other rounds' `vote` rows, scanning an index, the optimizer's choice on small tables)
+    val aside = sql"""SELECT d.id, d.round_id, d.page_id, d.jury_id, d.rate FROM vote_aside d WHERE $where
+                      ORDER BY d.id FOR UPDATE"""
+      .map(rs => (rs.long(1), rs.long(2), rs.long(3), rs.long(4), rs.int(5)))
       .list()
+    val moved = aside.map(a => a._2 -> a._3).distinct
     val roundIds = moved.map(_._1).distinct
     // the caller locked the rounds it read the votes aside in (lockRoundsOfArchived, unlocked
     // read); a round whose aside rows appeared since is locked now (W2's finding 3)
     RoundWrites.lockMissing(roundIds)
     RoundWrites.requireRounds(roundIds)
-    // the new unrated rows a rated moved one replaces, with their criteria rates: rated is a
-    // rate other than 0, or in a criteria round a criterion rated (a partly rated vote's rate
-    // is 0, U5, but it holds the juror's work)
-    val pairs = sql"""SELECT s.id, s.rate, d.id, d.rate FROM vote_aside d JOIN vote s ON $sameVote
-                      WHERE $where FOR UPDATE"""
-      .map(rs => (rs.long(1), rs.int(2), rs.long(3), rs.int(4))).list()
+    val asideIds = aside.map(_._1)
+    // the same vote (page, juror, round) in `vote` of each row aside: by the unique key, each row aside driving
+    // (STRAIGHT_JOIN), locked; the new unrated rows a rated moved one replaces, with their criteria rates: rated is a
+    // rate other than 0, or in a criteria round a criterion rated (a partly rated vote's rate is 0, U5, but it holds the
+    // juror's work)
+    val pairs = asideIds.grouped(MoveChunk).flatMap { chunk =>
+      sql"""SELECT s.id, s.rate, d.id, d.rate FROM vote_aside d STRAIGHT_JOIN vote s
+              ON s.page_id = d.page_id AND s.jury_id = d.jury_id AND s.round_id = d.round_id
+            WHERE d.id IN ($chunk) FOR UPDATE"""
+        .map(rs => (rs.long(1), rs.int(2), rs.long(3), rs.int(4))).list()
+    }.toSeq
     val byCriteria = VoteJdbc.votedByCriteria(pairs.flatMap { case (s, _, d, _) => Seq(s, d) })
     val replacedNew = pairs.collect {
       case (s, sRate, d, dRate) if sRate == 0 && !byCriteria(s) && (dRate != 0 || byCriteria(d)) => s
@@ -573,12 +598,17 @@ object ImageJdbc extends CRUDMapper[Image]
       sql"DELETE cr FROM vote s STRAIGHT_JOIN criteria_rate cr ON cr.vote_id = s.id WHERE s.id IN ($replacedNew)".update()
       sql"DELETE s FROM vote s WHERE s.id IN ($replacedNew)".update()
     }
-    sql"""INSERT INTO vote SELECT d.* FROM vote_aside d
-          WHERE $where AND $roundExists AND NOT EXISTS (SELECT 1 FROM vote s WHERE $sameVote)""".update()
-    // the rows not moved back, with their criteria rates
-    sql"""DELETE cr FROM vote_aside d STRAIGHT_JOIN criteria_rate cr ON cr.vote_id = d.id
-          WHERE $where AND NOT EXISTS (SELECT 1 FROM vote s WHERE s.id = d.id)""".update()
-    sql"DELETE d FROM vote_aside d WHERE $where".update()
+    // moved back: the rows aside of a round that still exists whose same vote is not in `vote` now (none, or the new
+    // unrated one just deleted); the others give way, with their criteria rates
+    val stays = pairs.collect { case (s, _, d, _) if !replacedNew.contains(s) => d }.toSet
+    val existing =
+      if (roundIds.isEmpty) Set.empty[Long]
+      else sql"SELECT id FROM round WHERE id IN ($roundIds)".map(_.long(1)).list().toSet
+    val back = aside.collect { case (id, roundId, _, _, _) if existing(roundId) && !stays(id) => id }
+    val notBack = asideIds.filterNot(back.toSet)
+    back.grouped(MoveChunk).foreach(chunk => sql"INSERT INTO vote SELECT d.* FROM vote_aside d WHERE d.id IN ($chunk)".update())
+    notBack.grouped(MoveChunk).foreach(chunk => sql"DELETE FROM criteria_rate WHERE vote_id IN ($chunk)".update())
+    asideIds.grouped(MoveChunk).foreach(chunk => sql"DELETE FROM vote_aside WHERE id IN ($chunk)".update())
     requalify match {
       // the requalified rows are the caller's to lift and record (RoundImageJdbc.requalifyRows)
       case Some((roundId, pages)) => RoundImageJdbc.syncPairs(moved.filterNot { case (r, p) => r == roundId && pages(p) })

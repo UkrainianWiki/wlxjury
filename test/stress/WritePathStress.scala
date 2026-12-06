@@ -522,7 +522,7 @@ object WritePathStress {
     val stuck = threads.filter(_.isAlive).map(_.getName)
     val after = root(status(_, statusNames))
     val log = SharedTestDb.container.container.getLogs().drop(logStart)
-    val deadlocks = DeadlockLog.parse(log)
+    val parsed = DeadlockLog.parse(log)
 
     // ── invariants ──
     // the counts brought up to date once the paths have stopped, as the next ticks would:
@@ -592,6 +592,10 @@ object WritePathStress {
       )
     }
     val retried = retriedSteps.asScala.toSeq
+    // each deadlock's victim as the paths saw it: a path's own deadlocks caught, and the steps the scheduler retried for
+    // a job path (refix V2: the server log's "WE ROLL BACK TRANSACTION (n)" did not name the side that was rolled back)
+    val seen = ps.map(p => p.name -> (stats(p.name).deadlocks.get + retried.count(_.startsWith(p.name + ":")))).toMap
+    val deadlocks = DeadlockLog.attribute(parsed, seen)
     val leaps = clockWarnings.asScala.toSeq
     val invalid = WallTimeCheck.invalidReason(seconds, elapsed, leaps)
     val json = Json.obj(
@@ -711,6 +715,21 @@ object DeadlockLog {
   private val User = """thread id \d+, OS thread handle \d+, query id \d+ \S+ s_([a-z_]+)""".r
   private val Lock = """index `?(\w+)`? of table `\w+`\.`(\w+)` trx id \d+ (.*?)(?: waiting)?$""".r
   private val Noise = """^\s*(\d+: (len|SQL)|Record lock|RECORD LOCKS space id .* heap no).*""".r
+
+  /** The deadlocks with their victims as the paths counted them (`seen`: per path, the deadlocks it caught and the job
+    * steps the scheduler retried for it), in order: a deadlock's victim is the one of its two paths with a count left
+    * (each count used once); `?` when neither or both have one. The server log's own "(n)" is not read: on MariaDB 10.6
+    * it named the other side.
+    */
+  def attribute(deadlocks: Seq[Deadlock], seen: Map[String, Long]): Seq[Deadlock] = {
+    val left = scala.collection.mutable.Map(seen.toSeq: _*)
+    deadlocks.map { d =>
+      d.paths.distinct.filter(p => left.getOrElse(p, 0L) > 0) match {
+        case Seq(one) => left(one) = left(one) - 1; d.copy(victim = one)
+        case _        => d.copy(victim = "?")
+      }
+    }
+  }
 
   def parse(log: String): Seq[Deadlock] =
     log.split("Transactions deadlock detected, dumping detailed information\\.").drop(1).toSeq.map { b =>

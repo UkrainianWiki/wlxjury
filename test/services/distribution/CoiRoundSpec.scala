@@ -615,6 +615,32 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
         (RoundImageInvariants.violations(r) must beEmpty)
     }
 
+    "requalify a file whose juror has a vote again in the round: the moved rated row replaces a new unrated one, an unrated moved one gives way to a rated one, with its criteria rates (refix V2)" in {
+      val (contest, jurors, _) = setUp()
+      val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
+      val r = round.getId
+      val Seq(j1, j2) = jurors
+      // file 2: juror 1's row rated, juror 2's unrated; with criteria rates
+      DB.autoCommit(implicit s => sql"UPDATE vote SET rate = 5 WHERE round_id = $r AND page_id = 2 AND jury_id = ${j1.getId}".update())
+      addCriteria(r)
+      val before = votes(sqls"vote", r).filter(_._2 == 2L)
+      stop(r)
+      disqualify(r, j1, only = Some(Set(2L)))
+      // written around the app (a broken round): juror 1 an unrated row again, juror 2 a rated one
+      DB.autoCommit { implicit s =>
+        sql"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES (2, ${j1.getId}, $r, 0), (2, ${j2.getId}, $r, 7)".update()
+      }
+      val j2New = votes(sqls"vote", r).find(v => v._2 == 2L && v._3 == j2.getId).get
+      val j2Aside = before.find(_._3 == j2.getId).get
+      requalifyLocked(r, Seq(2L), j1, openNow = false) === Seq(2L)
+      val after = votes(sqls"vote", r).filter(_._2 == 2L)
+      // juror 1: the rated row back with its id; juror 2: the new rated row kept, the old unrated one gone with its rates
+      (after === Set(before.find(_._3 == j1.getId).get, j2New)) and (votes(sqls"vote_aside", r).filter(_._2 == 2L) must beEmpty) and
+        (criteriaRates(r).map(_._1) must not(contain(j2Aside._1))) and
+        (criteriaRates(r).map(_._1) must contain(before.find(_._3 == j1.getId).get._1)) and
+        (RoundImageInvariants.violations(r) must beEmpty)
+    }
+
     "requalify the residual cases A and B (§15) with openNow as files never disqualified come out" in {
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))

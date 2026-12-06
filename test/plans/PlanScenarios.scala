@@ -187,6 +187,25 @@ object PlanScenarios {
     Seq(RoundStatScenario)
   }
 
+  val VoteMovesScenario = "vote moves"
+
+  /** A `round_conflicts` job's window on the corner round (refix V2): its files' votes moved aside, then back, as a
+    * disqualify's and a requalify's window move them (`ImageJdbc.moveVotesAsideInRound`, `moveVotesBackInRound`), the
+    * round locked first, in one transaction rolled back (the corner as it was for the stages after).
+    */
+  def voteMoves(corner: Corner): Seq[String] = {
+    within(VoteMovesScenario) {
+      scalikejdbc.DB.localTx { implicit s =>
+        db.scalikejdbc.RoundWrites.lock(Seq(corner.roundId))
+        val pages = (0 until 20).map(i => corner.pageId + i.toLong)
+        db.scalikejdbc.ImageJdbc.moveVotesAsideInRound(corner.roundId, pages)
+        db.scalikejdbc.ImageJdbc.moveVotesBackInRound(corner.roundId, pages)
+        s.connection.rollback()
+      }
+    }
+    Seq(VoteMovesScenario)
+  }
+
   val DistributionScenario = "distribution"
 
   /** Last (the plan's §5): a small round of the corner's contest filled by

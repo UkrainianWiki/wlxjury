@@ -494,9 +494,19 @@ rates deleted) → `round_image` (`syncPairs`). Each `fill` window, as the distr
 A round's conflicts of interest disqualified or requalified as a job (`round_conflicts`, `RoundConflictsHandler`, the
 round's dedupe key): its `pause`: `job` → `round` (`lockRun`, then its freeze) → `contest_change` (its start entry,
 once). Each `apply` window of a disqualify, `RoundConflicts.disqualifyLocked` with the window as `only`: `job` →
-`round` → `vote` (the window's conflicts' rows `FOR UPDATE`) → `vote_aside` → `criteria_rate` → `round_image` →
-`round_image_event`; of a requalify, `RoundConflicts.requalifyLocked`: `job` → `round` → `images` (the window's `dq`
-files for update, page order) → `vote` → `vote_aside` → `criteria_rate` → `round_image` → `round_image_event`. Its
+`round` → `vote` (the window's conflicts' rows `FOR UPDATE`, by `vote_round_page_rate_idx`: the round's own rows) →
+`vote_aside` (the rows `REPLACE` drops, read plainly, then locked by id) → `criteria_rate` (theirs, by `vote_id`) →
+`vote_aside` (`REPLACE … SELECT` from `vote` by id) → `vote` (deleted by id) → `round_image` → `round_image_event`
+(`ImageJdbc.moveVotesAside`); of a requalify, `RoundConflicts.requalifyLocked`: `job` → `round` → `images` (the
+window's `dq` files for update, page order) → `vote` (the files' rows in the round `FOR UPDATE`, by
+`vote_round_page_rate_idx`) → `vote_aside` (the files' rows aside `FOR UPDATE`, by id) → `vote` (the same votes of
+those rows, `FOR UPDATE` by `vote_page_jury_round_uidx` with all its columns bound, each aside row driving: rows of the
+round only) → `criteria_rate` → `vote` and `vote_aside` (inserted and deleted by id) → `round_image` →
+`round_image_event` (`ImageJdbc.moveVotesBack`). After its two first locking reads no statement of either reads `vote`
+in a subquery: each reaches `vote` by its primary key or its unique key, for the window's rows only, so neither locks
+another round's `vote` rows (refix V2: the `NOT EXISTS` subqueries of the restore took shared locks on other rounds'
+rows by `vote_round_rate_idx` at the stress fixture's size; `QueryPlanSpec` holds the plans). No shared lock on `vote`
+remains in either. Its
 `verify` (the invariants only: each window checked its own files): `job` → `round` (its release) → `contest_change`;
 the queueing transaction (`RoundConflictsService.queueIn`): `round` (`lockRun`) → the job's insert; `onRetry`: `job` →
 `round` (the refusals read, a freeze left by a failure released); `onFailed`
