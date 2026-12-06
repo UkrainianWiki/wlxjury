@@ -164,6 +164,73 @@ object PlanSeed {
 
   def analyze(c: Connection): Unit = rows(c, "ANALYZE TABLE vote")(_ => ())
 
+  /** The vote moves' fixture ([[moves]]): rounds `a` and `c` stopped, `b` and `d` open, each file with a vote of each
+    * of the three jurors in each of the four; the files each scenario moves ([[PlanScenarios.voteMoves]]).
+    */
+  final case class Moves(a: Long, b: Long, c: Long, d: Long, aside: Seq[Long], back: Seq[Long], archive: Seq[Long],
+      restore: Seq[Long])
+
+  /** Files of the vote moves' fixture: page ids above [[Images]]. */
+  val MoveFiles = 65
+
+  /** The fixture of the vote moves' plans (`ImageJdbc.moveVotesAside`, `moveVotesBack`; the conflicts job's review of
+    * 2026-12-06): [[MoveFiles]] files of their own, each in four rounds with three jurors, so that an index that
+    * starts with the file holds three other rounds' entries beside each moved one, and a small `vote_aside` of which
+    * a window's rows are a large share, with other rounds' rows of the same files in it. Made through the
+    * application's writers, committed, uncaptured (the caller pauses the capture):
+    *
+    *  - `aside` (20 files, moved aside in round `a` by the scenario): the first five are aside in round `c` already;
+    *    the first one was moved aside in `a` before and given out again, so an older row of each of its votes is aside
+    *    under another id;
+    *  - `back` (30 files, aside in round `a`, moved back by the scenario): the first five are aside in round `c` too;
+    *    the first one's first juror has a rated row aside and an unrated one in `vote` again, its second juror an
+    *    unrated row aside and a rated one in `vote`;
+    *  - `archive` (10 files, in `vote` in every round: the scenario moves their votes of the open rounds aside);
+    *  - `restore` (5 files, their votes of the open rounds aside: the scenario moves them back).
+    *
+    * After the main seed, so the corner's ids and vote's seeded statistics are as before.
+    */
+  def moves(): Moves = {
+    import db.scalikejdbc.{ImageJdbc, RoundWrites, VoteJdbc}
+    import org.intracer.wmua.{Image, Vote}
+    import scalikejdbc.DB
+
+    val contest = ContestJuryJdbc.create(None, "Query plans: vote moves", 2026, "Moves")
+    val jurors = (1 to 3).map(i =>
+      User.create(User(s"Moves juror $i", s"moves-juror-$i@plans.test", None, Set("jury"), contestId = contest.id)))
+    def round(number: Int, active: Boolean): Long = {
+      val r = Round.create(Round(None, number, Some(s"Moves round $number"), contest.getId, active = active))
+      r.addUsers(jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
+      r.getId
+    }
+    val (a, b, c, d) = (round(1, active = false), round(2, active = true), round(3, active = false), round(4, active = true))
+    val files = (1 to MoveFiles).map(i => (Images + i).toLong)
+    ImageJdbc.batchInsert(files.map(id => Image(id, s"File:Query plan move $id.jpg", None, None, 4000, 3000, None)))
+    VoteJdbc.batchInsert(for (r <- Seq(a, b, c, d); p <- files; j <- jurors) yield Vote(p, j.getId, r, 0))
+
+    val (aside, rest) = files.splitAt(20)
+    val (back, rest2) = rest.splitAt(30)
+    val (archive, restore) = rest2.splitAt(10)
+    def moveAside(round: Long, pages: Seq[Long]): Unit = DB.localTx { implicit s =>
+      RoundWrites.lock(Seq(round))
+      ImageJdbc.moveVotesAsideInRound(round, pages)
+      ()
+    }
+    // other rounds' rows aside of the files moved in round `a`
+    moveAside(c, aside.take(5) ++ back.take(5))
+    // an older row aside of each vote of the first file, under another id
+    moveAside(a, aside.take(1))
+    VoteJdbc.batchInsert(jurors.map(j => Vote(aside.head, j.getId, a, 0)))
+    // the back window: the first file's first juror rated, then all aside; then that juror's unrated row again and
+    // the second juror's rated one
+    VoteJdbc.rate(back.head, jurors.head.getId, a, 3)
+    moveAside(a, back)
+    VoteJdbc.batchInsert(Seq(Vote(back.head, jurors.head.getId, a, 0), Vote(back.head, jurors(1).getId, a, 4)))
+    // the restore window: deleted on Commons, its votes of the open rounds aside
+    DB.localTx { implicit s => services.imports.DeletedFiles.markDeleted(restore); () }
+    Moves(a, b, c, d, aside, back, archive, restore)
+  }
+
   /** vote's secondary indexes as `INDEX name (columns)` clauses, by name, from the server. */
   def secondaryIndexes(c: Connection): Seq[(String, String)] =
     rows(c, "SHOW INDEX FROM vote") { rs =>

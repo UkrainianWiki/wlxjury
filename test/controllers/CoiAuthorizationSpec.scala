@@ -374,8 +374,8 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
         val conflicts = DB.readOnly(implicit s => sql"""SELECT id FROM job WHERE kind = 'round_conflicts' AND subject_id = $r"""
           .map(_.long(1)).list()).flatMap(services.jobs.JobJdbc.findById(_))
         (status(result) === BAD_REQUEST) and
-          (page.text must contain("a failed distribution of round 1 waits for its Retry: retry it on its job page, " +
-            "then ask for these files again")) and
+          (page.text must contain("a failed distribution of round 1 waits for its Retry: retry it on the round form's page " +
+            "or on the Rounds page once the conflicts job has finished, then ask for these files again")) and
           (page.select("textarea[name=fileList]").text === "File:Image5.jpg") and
           (services.jobs.JobJdbc.findById(fill).map(_.status) must beSome(services.jobs.JobStatus.Failed)) and
           (conflicts.map(j => services.distribution.RoundConflictsHandler.thenOf(j).isDefined) === Seq(false)) and

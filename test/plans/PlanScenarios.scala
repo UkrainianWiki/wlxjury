@@ -187,23 +187,34 @@ object PlanScenarios {
     Seq(RoundStatScenario)
   }
 
-  val VoteMovesScenario = "vote moves"
+  val MoveAsideInRound = "vote moves: aside in a round"
+  val MoveBackInRound = "vote moves: back in a round"
+  val MoveArchive = "vote moves: archive of deleted files"
+  val MoveRestore = "vote moves: restore of deleted files"
 
-  /** A `round_conflicts` job's window on the corner round (refix V2): its files' votes moved aside, then back, as a
-    * disqualify's and a requalify's window move them (`ImageJdbc.moveVotesAsideInRound`, `moveVotesBackInRound`), the
-    * round locked first, in one transaction rolled back (the corner as it was for the stages after).
+  /** The scenarios whose statements read `vote` and `vote_aside` by round and file; [[MoveRestore]] reads them by file,
+    * in every round.
     */
-  def voteMoves(corner: Corner): Seq[String] = {
-    within(VoteMovesScenario) {
-      scalikejdbc.DB.localTx { implicit s =>
-        db.scalikejdbc.RoundWrites.lock(Seq(corner.roundId))
-        val pages = (0 until 20).map(i => corner.pageId + i.toLong)
-        db.scalikejdbc.ImageJdbc.moveVotesAsideInRound(corner.roundId, pages)
-        db.scalikejdbc.ImageJdbc.moveVotesBackInRound(corner.roundId, pages)
-        s.connection.rollback()
-      }
+  val MoveByRound: Seq[String] = Seq(MoveAsideInRound, MoveBackInRound, MoveArchive)
+
+  /** The vote moves on their fixture ([[PlanSeed.moves]]), each caller's shape in a transaction rolled back (the
+    * fixture stays as prepared, which is the state each statement is EXPLAINed in): a disqualify's and a requalify's
+    * window in a stopped round (`ImageJdbc.moveVotesAsideInRound`, `moveVotesBackInRound`, the round locked first; a
+    * source edit's removal runs the first too), the archive of files deleted on Commons and its restore
+    * (`services.imports.DeletedFiles`).
+    */
+  def voteMoves(m: PlanSeed.Moves): Seq[String] = {
+    import db.scalikejdbc.{ImageJdbc, RoundWrites}
+    import scalikejdbc.{DB, DBSession}
+    def rolledBack(name: String)(move: DBSession => Any): String = {
+      within(name)(DB.localTx { implicit s => move(s); s.connection.rollback() })
+      name
     }
-    Seq(VoteMovesScenario)
+    Seq(
+      rolledBack(MoveAsideInRound) { implicit s => RoundWrites.lock(Seq(m.a)); ImageJdbc.moveVotesAsideInRound(m.a, m.aside) },
+      rolledBack(MoveBackInRound) { implicit s => RoundWrites.lock(Seq(m.a)); ImageJdbc.moveVotesBackInRound(m.a, m.back) },
+      rolledBack(MoveArchive)(s => services.imports.DeletedFiles.markDeleted(m.archive)(s)),
+      rolledBack(MoveRestore)(s => services.imports.DeletedFiles.restore(m.restore)(s)))
   }
 
   val DistributionScenario = "distribution"

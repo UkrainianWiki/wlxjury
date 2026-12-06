@@ -641,6 +641,28 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
         (RoundImageInvariants.violations(r) must beEmpty)
     }
 
+    "requalify a file whose vote is in `vote` under the same id as its row aside (a broken round): the vote kept with its criteria rates, as before the job" in {
+      val (contest, jurors, _) = setUp()
+      val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
+      val r = round.getId
+      val j2 = jurors(1)
+      addCriteria(r)
+      val (id, _, _, _) = votes(sqls"vote", r).find(v => v._2 == 2L && v._3 == j2.getId).get
+      val rates = criteriaRates(r).filter(_._1 == id)
+      stop(r)
+      disqualify(r, jurors.head, only = Some(Set(2L)))
+      // written around the app: the juror's vote in `vote` again, rated, under the id its row aside has (its criteria
+      // rates, by vote id, are both rows')
+      DB.autoCommit { implicit s =>
+        sql"INSERT INTO vote (id, page_id, jury_id, round_id, rate) VALUES ($id, 2, ${j2.getId}, $r, 7)".update()
+      }
+      requalifyLocked(r, Seq(2L), jurors.head, openNow = false) === Seq(2L)
+      // the rated row stays (the row aside gives way to it), and its rates are not deleted with the row aside's
+      (rates must not(beEmpty)) and (votes(sqls"vote", r).filter(v => v._2 == 2L && v._3 == j2.getId) === Set((id, 2L, j2.getId, 7))) and
+        (votes(sqls"vote_aside", r).filter(_._2 == 2L) must beEmpty) and (criteriaRates(r).filter(_._1 == id) === rates) and
+        (RoundImageInvariants.violations(r) must beEmpty)
+    }
+
     "requalify the residual cases A and B (§15) with openNow as files never disqualified come out" in {
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))

@@ -243,9 +243,14 @@ object RoundImageJdbc {
       requalify: Set[Long],
       requalifiedDeleted: Set[Long]
   )(implicit session: DBSession): (SyncResult, Seq[(Long, Option[String])]) = {
-    val voted = sql"""SELECT DISTINCT page_id FROM vote WHERE round_id = $roundId AND page_id IN ($pageIds)
+    // each through its index that starts with the round, named: by the one that starts with the file (the optimizer's
+    // choice on some sizes) these two would read, and lock, the files' rows of every other round too (the vote moves
+    // end with this sync: ImageJdbc.moveVotesAside, moveVotesBack; `VoteMovesLockSpec`, `QueryPlanSpec`)
+    val voted = sql"""SELECT DISTINCT page_id FROM vote FORCE INDEX (vote_round_page_rate_idx)
+                      WHERE round_id = $roundId AND page_id IN ($pageIds)
                       LOCK IN SHARE MODE""".map(_.long(1)).list().toSet
-    val aside = sql"""SELECT DISTINCT page_id FROM vote_aside WHERE round_id = $roundId AND page_id IN ($pageIds)
+    val aside = sql"""SELECT DISTINCT page_id FROM vote_aside FORCE INDEX (vote_aside_round_page_rate_idx)
+                      WHERE round_id = $roundId AND page_id IN ($pageIds)
                       LOCK IN SHARE MODE""".map(_.long(1)).list().toSet
     val rows = sql"""SELECT page_id, status FROM round_image WHERE round_id = $roundId AND page_id IN ($pageIds)
                      FOR UPDATE""".map(rs => rs.long(1) -> rs.string(2)).list().toMap

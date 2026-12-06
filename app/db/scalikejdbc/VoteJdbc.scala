@@ -369,13 +369,21 @@ object VoteJdbc extends CRUDMapper[Vote] {
 
   private[scalikejdbc] val DeleteChunk = 5000
 
+  /** Vote ids per read of their criteria rates ([[votedByCriteria]]): below 1,000, see there. */
+  private val RatesChunk = 500
+
   /** Those of the votes `ids` with a criterion rated (a rate above 0), read with a shared
     * lock: votes whose rate is 0 but that hold a juror's work, in a criteria round (U5). The
-    * caller has locked the votes (their rates are written only then).
+    * caller has locked the votes (their rates are written only then). Through the rates' key by vote, named, and in
+    * lists shorter than the server's `in_predicate_conversion_threshold` (1,000: from there an `IN` list becomes a
+    * subquery, and the named index no longer decides the access): with 5,000 ids the optimizer read the whole table
+    * and share-locked every vote's rates (the stress run of 2026-12-06; a move back calls this, [[ImageJdbc]]'s
+    * `moveVotesBack`, db practices §7.3a).
     */
   private[scalikejdbc] def votedByCriteria(ids: Seq[Long])(implicit session: DBSession): Set[Long] =
-    ids.grouped(DeleteChunk).flatMap { chunk =>
-      sql"SELECT DISTINCT vote_id FROM criteria_rate WHERE vote_id IN ($chunk) AND rate > 0 LOCK IN SHARE MODE"
+    ids.grouped(RatesChunk).flatMap { chunk =>
+      sql"""SELECT DISTINCT vote_id FROM criteria_rate FORCE INDEX (criteria_rate_vote_criterion_uidx)
+            WHERE vote_id IN ($chunk) AND rate > 0 LOCK IN SHARE MODE"""
         .map(_.long(1)).list()
     }.toSet
 

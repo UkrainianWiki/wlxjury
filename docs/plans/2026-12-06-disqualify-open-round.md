@@ -713,10 +713,22 @@ holds.
   of the round is queued; the end entry stores its arguments (`newFilesArgs`) and the change log renders with them. With
   a follow-up asked, "verify" runs the invariants in a step of their own, then a step locks the follow-up's rounds and
   queues it (V4).
-- **The re-review (V2): the vote moves.** `ImageJdbc.moveVotesAside` and `moveVotesBack` lock their rows with one read
-  each, then reach `vote` by its primary key or by its unique key with all its columns bound, for the window's rows
-  only: no subquery on `vote` in a write (the restore's `NOT EXISTS` took shared locks on other rounds' rows).
-  `QueryPlanSpec` holds their plans; the harness attributes deadlock victims from the paths' own counts.
+- **The re-review (V2) and its review: the vote moves.** `ImageJdbc.moveVotesAside` and `moveVotesBack` are master's
+  statements with their access fixed: each reads `vote` and `vote_aside` through the index that starts with the
+  round, named in the statement (the restore of deleted files, which is by file in every round, through the one that
+  starts with the file), and reaches the same vote in `vote` from a row aside by the unique key with its three
+  columns bound, in a join of fixed order. No write reads `vote` in a subquery: which rows go back, and which rows'
+  criteria rates go, are read plainly once the locks are held, and the writes name them by id beside the move's own
+  predicate (the restore's two `NOT EXISTS` took shared locks on other rounds' rows). The locking reads select the
+  rows, not `DISTINCT` pairs (for those the server may lock one entry of each pair only). The sync both end with
+  (`RoundImageJdbc.syncChunk`) names the round's index in its two shared reads too, and the read of criteria rates
+  in a move back (`VoteJdbc.votedByCriteria`) names their key and asks 500 votes at a time. The first rewrite of V2 (by lists
+  of ids) is gone: it made the read of a disqualify's window go through the file's key (the same files' votes of
+  every round locked for the step) and scanned the small `vote_aside`. `QueryPlanSpec` holds each statement's access
+  to both tables on files that are in four rounds with three jurors; `VoteMovesLockSpec` holds that a juror's vote, a
+  delete and a move of the same file in another round are not blocked. One lock outside the round remains, the
+  engine's: a vote inserted again while the entry of its key is still marked deleted locks the next entry of the
+  unique key (db practices §6.2). The harness attributes deadlock victims from the paths' own counts.
 - **The final review (Y3, Y6).** The tab shows the round's latest `round_conflicts` job (`RoundPhases.Reading.latestConflicts`,
   read with the other pausing kinds' latest jobs: no statement more), so a failed one behind a newer job of another kind
   keeps its Retry. Whether the tab shows its polled status, Cancel and Retry is `JobController.mayManage`, the job page's

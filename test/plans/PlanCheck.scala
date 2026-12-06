@@ -103,6 +103,11 @@ object PlanCheck {
     else explainSql(shape, shape.template, shape.sample.getOrElse(Nil)).copy(withSample = true)
   }
 
+  /** EXPLAINs the shape's sample as it ran, with its own values: for statements whose rows are a fixture's of their
+    * own, not the corner's (the vote moves, [[QueryPlanRun.voteMoveFailures]]).
+    */
+  def explainAsRun(shape: Shape): Plan = explainSql(shape, shape.template, shape.sample.getOrElse(Nil))
+
   private def explainSql(shape: Shape, sql: String, params: Seq[Any]): Plan =
     StatementCapture.pausedFor {
       try {
@@ -120,6 +125,13 @@ object PlanCheck {
   def voteAliases(sql: String): Set[String] =
     "(?i)\\b(?:from|join|update|into)\\s+vote\\b(?!_)(?:\\s+(?:as\\s+)?(\\w+))?".r.findAllMatchIn(sql)
       .flatMap(m => Option(m.group(1))).filterNot(a => Keywords(a.toLowerCase)).toSet + "vote"
+
+  /** The names a statement reads or writes `table` under: its aliases there, and the table's own name. Also after
+    * `STRAIGHT_JOIN`, which [[voteAliases]]' word boundary leaves out.
+    */
+  def aliasesOf(sql: String, table: String): Set[String] =
+    s"(?i)(?:\\b(?:from|join|update|into)|straight_join)\\s+$table\\b(?!_)(?:\\s+(?:as\\s+)?(\\w+))?".r.findAllMatchIn(sql)
+      .flatMap(m => Option(m.group(1))).filterNot(a => Keywords(a.toLowerCase)).toSet + table
 
   private val Keywords = Set("where", "set", "on", "join", "left", "inner", "group", "order", "limit", "using", "for",
     "union", "values", "select", "straight_join", "force", "ignore", "use", "partition", "natural", "cross", "having")

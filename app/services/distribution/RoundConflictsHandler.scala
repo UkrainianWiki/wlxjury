@@ -578,11 +578,11 @@ object RoundConflictsHandler {
   val TitleDisqualifyKey: String = "round.conflicts.job.disqualify"
   val TitleRequalifyKey: String = "round.conflicts.job.requalify"
 
-  /** `action`'s title key ([[TitleDisqualifyKey]], [[TitleRequalifyKey]]). */
   /** The follow-up distribution refused at the end of a Done job ([[ConflictsState.followUpRefused]]), if it was. */
   def followUpRefused(job: Job): Option[RefusedFollowUp] =
     if (job.isDone) job.state.validate[ConflictsState].asOpt.flatMap(_.followUpRefused) else None
 
+  /** `action`'s title key ([[TitleDisqualifyKey]], [[TitleRequalifyKey]]). */
   def titleKey(job: Job): String = if (actionOf(job) == Action.Requalify) TitleRequalifyKey else TitleDisqualifyKey
 
   /** Keys of the refusals that are not `job.error.*` (shown as stored, [[JobError.RefusalKeys]]): a change half applied. */
