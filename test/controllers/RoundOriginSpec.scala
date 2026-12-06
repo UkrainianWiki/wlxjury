@@ -178,7 +178,9 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
         val r = f.stars.getId
         val doc = page(app, f.admin, form(f, "&type=rated"))
         val quorum = Option(doc.getElementById("round-quorum-form-link"))
-        (doc.select(s"a[href^='/admin/rounds/$r/files']:not([href*='tab=dq'])").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
+        // (its source line apart: a link to Matching files, the lines tab where the source has lines, design D step 4, task 7)
+        (doc.select(s"a[href^='/admin/rounds/$r/files']:not([href*='tab=dq']):not(.round-source-link)").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
+          (doc.select(s"#round-form-source a.round-source-link[href^='/admin/rounds/$r/files']").size === 1) and
           (doc.select("#round-header-tab-files[target]").size === 0) and
           (doc.select("#round-next-settings").size === 0) and
           (quorum.forall(a => a.attr("href") == s"/admin/rounds/$r/jurors?type=rated#round-jurors-per-file" && !a.hasAttr("target")) must beTrue) and

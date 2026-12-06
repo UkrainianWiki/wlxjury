@@ -177,7 +177,7 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "show its lines in step 2, eligible, not eligible and not found, to the contest's admins and organizers only [S7]" in {
+    "show its lines in step 2 on Matching files' lines tab, eligible, not eligible and not found, to the contest's admins and organizers only [S7]" in {
       val files = Seq(FakeFile(Image(101L, "File:One.jpg", Some("https://upload.wikimedia.org/wikipedia/commons/a/ab/One.jpg"),
         None, 2000, 1600)), FakeFile(Image(102L, "File:Small.jpg", None, None, 100, 80)))
       testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(files))) { implicit app =>
@@ -194,9 +194,11 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
         status(postAs(app, Some(admin.email), "/admin/rounds/save", fields)) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         val sourceId = DistributionSource.currentList(round.getId).get
-        val link = s"/admin/rounds/source/$sourceId"
+        // Matching files' lines tab (design D, step 4, part 3; the page /admin/rounds/source/{id} before, now a redirect:
+        // its answers to each account are RoundFilesLinesSpec's), the round's current version
+        val link = s"/admin/rounds/${round.getId}/files?tab=lines"
         val review = Jsoup.parse(contentAsString(getAs(app, organizer, s"/admin/rounds/${round.getId}/files")))
-        def lines(show: String) = Jsoup.parse(contentAsString(getAs(app, organizer, s"$link?show=$show")))
+        def lines(show: String) = Jsoup.parse(contentAsString(getAs(app, organizer, s"$link&show=$show")))
           .select("#round-source-lines tbody tr").asScala.map(_.attr("data-outcome")).toSeq
         val page = Jsoup.parse(contentAsString(getAs(app, admin, link)))
         def browse(user: Option[User], current: Long, path: String = link) = {
@@ -204,22 +206,22 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
           route(app, user.fold(request)(u => request.withSession(Secured.UserName -> u.email,
             Secured.CurrentContestId -> current.toString))).get
         }
-        val missing = status(browse(Some(admin), contest.getId, s"/admin/rounds/source/${sourceId + 1000}"))
+        val missing = status(browse(Some(admin), contest.getId, s"$link&version=${sourceId + 1000}"))
         val signedOut = browse(None, contest.getId)
         (review.select(s"a[href^='$link']").size must be_>=(1)) and
           (lines("all") === Seq("found", "found", "missing")) and (lines("eligible") === Seq("found")) and
           // All lines with its count too, also beside another tab, and what Line counts said (2026-12-02)
           (page.select("#round-source-tab-all").text must endWith("3")) and
-          (Jsoup.parse(contentAsString(getAs(app, organizer, s"$link?show=eligible"))).select("#round-source-tab-all").text must endWith("3")) and
+          (Jsoup.parse(contentAsString(getAs(app, organizer, s"$link&show=eligible"))).select("#round-source-tab-all").text must endWith("3")) and
           (page.select("#round-source-line-help").size === 1) and
           // its top bar sticky, the pager in it, as on the other paged pages
           (page.select("body.wlx-topbar-sticky").size === 1) and
           (lines("ineligible") === Seq("found")) and (lines("notfound") === Seq("missing")) and
           (page.select("img.source-thumbnail").size === 1) and
-          // anyone else gets the same 404 as for a version that doesn't exist
-          (missing === NOT_FOUND) and (status(browse(Some(juror), contest.getId)) === NOT_FOUND) and
-          (status(browse(Some(outsider), other.getId)) === NOT_FOUND) and
-          (status(browse(Some(inactive), other.getId)) === NOT_FOUND) and
+          // a version that doesn't exist: the 404 page; anyone else gets the page's refusal, as on its other tabs
+          (missing === NOT_FOUND) and (status(browse(Some(juror), contest.getId)) === FORBIDDEN) and
+          (status(browse(Some(outsider), other.getId)) === FORBIDDEN) and
+          (status(browse(Some(inactive), other.getId)) === FORBIDDEN) and
           (status(signedOut) === SEE_OTHER) and (redirectLocation(signedOut) must beSome(startWith("/auth")))
       }
     }
@@ -322,7 +324,8 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
         val (contest, admin) = contestWithFiles(Nil)
         status(postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, "File:One.jpg\n\nhttps://example.org/x"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
-        val link = s"/admin/rounds/source/${DistributionSource.currentList(round.getId).get}"
+        // its source line links Matching files' lines tab (design D, step 4, part 3)
+        val link = s"/admin/rounds/${round.getId}/files?tab=lines"
         val rounds = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds?contestId=${contest.getId}")))
         val edit = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}")))
         (rounds.select(s"a[href^='$link']").size must be_>=(1)) and
@@ -505,7 +508,7 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
         status(postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         val sourceId = DistributionSource.currentList(round.getId).get
-        val page = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/source/$sourceId")))
+        val page = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/files?tab=lines&version=$sourceId")))
         val label = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))("round.source.status.deleted")
         (dispositions(sourceId) === Seq(101L -> "deleted")) and (inRound(round.getId) must beEmpty) and
           (app.injector.instanceOf[RoundDistributionHandler].countNew(round.getId) === 0L) and

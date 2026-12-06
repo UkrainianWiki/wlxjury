@@ -258,7 +258,11 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
           (SourcePreview.stateOf(job).diff.ids(SourcePreview.Category.Unvoted) === Seq(1L, 2L)) and
           (status(shown) === OK) and (contentAsString(shown) must contain("data-page-id=\"1\"")) and
           (contentAsString(shown) must contain("id=\"round-source-preview-before\">6<")) and
-          (status(organizer) === OK) and (contentAsString(organizer) must contain("data-page-id=\"2\""))
+          (status(organizer) === OK) and (contentAsString(organizer) must contain("data-page-id=\"2\"")) and
+          // the source before and after: "now" a link to Matching files as everywhere; the proposed one, all the contest's
+          // files, has no lines of its own: text (its first tab would show the round's current files; final fix W9)
+          (org.jsoup.Jsoup.parse(contentAsString(shown)).select("#round-source-preview-source td").asScala.map(_.select("a.round-source-link").size).toSeq ===
+            Seq(1, 0))
       }
     }
 
@@ -411,20 +415,31 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
         val job = previews(r).head._1
         val version = RoundSourceSnapshot.proposedOf(job)
         val shown = contentAsString(get(app, Some("admin@example.com"), page(r, job, "added")))
+        // opened from Round info: the proposed source line passes the preview's origin to the tab (final fix W1)
+        val fromInfo = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, job, "added") + "&from=info")))
+          .select("#round-source-preview-source td a.round-source-link").asScala.map(_.attr("href")).toSeq
         val inReview = post(app, Some("admin@example.com"), submit(review.getId), narrowed: _*)
         val inReviewCode = status(inReview)
         (empty === BAD_REQUEST) and (emptyQueued must beEmpty) and
           (listCode === SEE_OTHER) and (previews(r).map(_._2) === Seq(JobStatus.Done)) and (version must beSome) and
           (DistributionSource.currentSource(r) must beNone) and
           (SourcePreview.stateOf(JobJdbc.findById(job).get).diff.ids(SourcePreview.Category.Added) === Seq(100L)) and
-          (shown must contain(s"/admin/rounds/source/${version.get}?")) and
+          // its proposed list's lines: Matching files' lines tab with the version (design D, step 4, part 3)
+          (shown must contain(s"/admin/rounds/$r/files?tab=lines&amp;version=${version.get}&amp;show=")) and
+          (shown must not(contain("/admin/rounds/source/"))) and
+          // the source before and after, each a link to Matching files (task 7): the proposed list its version's lines
+          (org.jsoup.Jsoup.parse(shown).select("#round-source-preview-source td a.round-source-link").asScala.map(_.attr("href")).toSeq ===
+            Seq(s"/admin/rounds/$r/files", s"/admin/rounds/$r/files?tab=lines&version=${version.get}")) and
+          // the round's own source line (before) without the origin: Matching files takes none but on a proposed list
+          (fromInfo === Seq(s"/admin/rounds/$r/files", s"/admin/rounds/$r/files?tab=lines&version=${version.get}&from=info")) and
           (shown must contain("id=\"round-source-preview-list\"")) and
           (inReviewCode === CONFLICT) and (previews(review.getId) must beEmpty)
       }
     }
 
-    "show a list preview's proposed version as its preview page does: 404 to a juror of the open round, another " +
-      "contest's admin and a juror, 403 to an inactive member; to its admins, organizers and root with a link back" in {
+    "show a list preview's proposed version on Matching files' lines tab: the page's 403 to another contest's admin, a " +
+      "juror and an inactive member, then 404 to a juror of the open round; to its admins, organizers and root with a " +
+      "link back; its line report as before" in {
       testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
         val (open, _, _) = setUp()
         val r = open.getId
@@ -435,15 +450,17 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
         val version = RoundSourceSnapshot.proposedOf(job).get
         Seq(judging, adminJudging).foreach(u => DB.autoCommit(implicit s =>
           sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${u.getId}, $r, 'jury', TRUE)".update()))
-        val browse = s"/admin/rounds/source/$version"
+        // Matching files' lines tab with the version (design D, step 4, part 3); its old address's answers (the 404s of
+        // the old page) are RoundFilesLinesSpec's
+        val browse = s"/admin/rounds/$r/files?tab=lines&version=$version"
         val before = jobCount
-        val admin = get(app, Some("admin@example.com"), browse + "?show=notfound")
+        val admin = get(app, Some("admin@example.com"), browse + "&show=notfound")
         // an inactive member (no role in the contest): refused by the action's role gate before the version is looked up (403), as for any list
         val emails = Seq("organizer@example.com", "root@example.com", "organizer-juror@example.com", "admin-juror@example.com",
           "juror@example.com", "inactive@example.com", "other-admin@example.com")
         val codes = emails.map(e => e -> status(get(app, Some(e), browse)))
         // its line report (R6a, #258) answers as its page: the own-votes 404 too
-        val report = s"$browse/report"
+        val report = s"/admin/rounds/source/$version/report"
         val reportCodes = emails.map(e => e -> status(get(app, Some(e), report)))
         val signedOut = get(app, None, browse)
         val reportSignedOut = get(app, None, report)
@@ -451,10 +468,15 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
           (contentAsString(admin) must contain(s"/admin/rounds/$r/source/preview/$job")) and
           (contentAsString(admin) must contain("File:Missing.jpg")) and
           (contentAsString(admin) must not(contain("id=\"round-source-review\""))) and
+          // the page's refusal first (a juror, an inactive member, another contest's admin: 403), then the version's 404
+          // (a staff member who judges the open round)
           (codes === Seq("organizer@example.com" -> OK, "root@example.com" -> OK, "organizer-juror@example.com" -> NOT_FOUND,
+            "admin-juror@example.com" -> NOT_FOUND, "juror@example.com" -> FORBIDDEN, "inactive@example.com" -> FORBIDDEN,
+            "other-admin@example.com" -> FORBIDDEN)) and
+          // the line report answers as the old page did: the own-votes 404 too
+          (reportCodes === Seq("organizer@example.com" -> OK, "root@example.com" -> OK, "organizer-juror@example.com" -> NOT_FOUND,
             "admin-juror@example.com" -> NOT_FOUND, "juror@example.com" -> NOT_FOUND, "inactive@example.com" -> FORBIDDEN,
             "other-admin@example.com" -> NOT_FOUND)) and
-          (reportCodes === codes) and
           (status(signedOut) === SEE_OTHER) and (status(reportSignedOut) === SEE_OTHER) and (jobCount === before)
       }
     }
@@ -468,9 +490,9 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
         status(post(app, Some("admin@example.com"), submit(r), listed("File:Image3.jpg\nFile:Small.jpg"): _*)) must_== SEE_OTHER
         val version = RoundSourceSnapshot.proposedOf(previews(r).head._1).get
         val m = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
-        def statuses(email: String) = org.jsoup.Jsoup.parse(contentAsString(get(app, Some(email), s"/admin/rounds/source/$version")))
+        def statuses(email: String) = org.jsoup.Jsoup.parse(contentAsString(get(app, Some(email), s"/admin/rounds/$r/files?tab=lines&version=$version")))
           .select("#round-source-lines tbody tr").asScala.map(tr => tr.select("td").get(3).select("a").text -> tr.select("td").get(2).text).toMap
-        def reasons(email: String) = org.jsoup.Jsoup.parse(contentAsString(get(app, Some(email), s"/admin/rounds/source/$version")))
+        def reasons(email: String) = org.jsoup.Jsoup.parse(contentAsString(get(app, Some(email), s"/admin/rounds/$r/files?tab=lines&version=$version")))
           .select("#round-source-reasons").text
         val shown = Map("File:Image3.jpg" -> m("round.source.status.eligible"),
           "File:Small.jpg" -> m("round.source.status.ineligible.mpx"))

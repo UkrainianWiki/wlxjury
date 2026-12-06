@@ -1,0 +1,19 @@
+@(round: db.scalikejdbc.Round, job: Option[services.jobs.Job], filter: controllers.RoundsFilter)(implicit messages: Messages, req: RequestHeader)
+@* Root's repair of the round's file list (a round_image_check job, RoundImageCheckController.checkRound), a section of
+   Matching files' first tab, In the round, for root only (RoundReview.repair; design D, step 4, task 7: on Round info
+   before, with the same words, as round-info-repair-*). In every phase: the action has no phase check, so a round being
+   set up has it too. The form posts this page as its origin (from=review) and the Rounds page's filter, and lands back
+   here with its flash; it submits once (submit-once.js). Under it, the round's latest repair: a summary when done, else
+   its job's status (snippets/imageCheckStatus). Its heading is an h2, under the header's h1. *@
+<section class="mt-4 mb-4" id="round-files-repair" aria-labelledby="round-files-repair-heading">
+    <h2 class="h5 mb-2 border-bottom" id="round-files-repair-heading">@Messages("round.images.check.title")@snippets.helpLink("image-check")</h2>
+    <form method="post" action="@routes.RoundImageCheckController.checkRound(round.getId)" id="round-files-repair-form" data-submit-once="true">
+        @csrfField()
+        @for((name, value) <- controllers.RoundOrigin.fields(controllers.RoundOrigin.Review, filter)) {<input type="hidden" name="@name" value="@value">}
+        <button type="submit" class="btn btn-outline-secondary btn-sm" id="round-files-repair-button"><i class="bi bi-wrench" aria-hidden="true"></i> @Messages("round.images.check")</button>
+    </form>
+    @for(j <- job) {
+        @snippets.imageCheckStatus(j, req.uri)
+    }
+    <script src="@routes.Assets.versioned("javascripts/submit-once.js")"></script>
+</section>

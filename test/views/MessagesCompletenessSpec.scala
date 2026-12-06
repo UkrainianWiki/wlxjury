@@ -109,14 +109,14 @@ class MessagesCompletenessSpec extends Specification {
     "coi.event." -> db.scalikejdbc.RoundImageEventJdbc.Action.All,                  // round/files/disqualified.scala.html
     "coi.status." -> (db.scalikejdbc.RoundImageJdbc.Status.All :+ "removed"),       // round/files/disqualified.scala.html
     "round.review.added." -> db.scalikejdbc.RoundImageJdbc.AddedHow.All,             // roundReviewHead.scala.html
-    "round.review.tab." -> controllers.RoundReviewController.Tabs,               // roundReviewHead.scala.html
+    "round.review.tab." -> controllers.RoundReviewController.PageTabs,           // roundReviewHead.scala.html
     "round.info.group." -> views.RoundInfoRows.Groups.map(_._1),                     // roundInfo.scala.html
     "round.review.match." -> views.Plural.Forms,                                     // roundReviewHead.scala.html, by N's plural form
     "round.distributed.files." -> views.Plural.Forms,                                // DistributedNotice: the files given out, by plural form
     "round.distributed.jurors." -> views.Plural.Forms,                               // DistributedNotice: to how many jurors, by plural form
     "round.source." -> services.distribution.RoundSourceSnapshot.Modes.filterNot(_ == "all"), // editRound: the source choices
     "round.source.all." -> views.Plural.Forms,                                       // editRound: all contest files, by N's plural form
-    "round.source.show." -> services.distribution.RoundSourceSnapshot.Show.Values,                // roundSource.scala.html's tabs
+    "round.source.show." -> services.distribution.RoundSourceSnapshot.Show.Values,                // round/files/lines' status tabs
     "round.source.reason." -> services.distribution.RoundSourceSnapshot.BreakdownCodes,           // snippets/sourceReasons (V124)
     "round.source.preview.tab." -> services.distribution.SourcePreview.Category.Tabs,       // round/sourcePreview's tabs
     "round.source.preview.about." -> services.distribution.SourcePreview.Category.Tabs,     // and each tab's line

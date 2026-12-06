@@ -151,7 +151,7 @@ POST        /theme                                                              
 GET         /admin/rounds                                                           @controllers.RoundController.rounds(contestId: Option[Long] ?= None)
 GET         /admin/rounds/edit                                                      @controllers.RoundController.editRound(id: Option[Long] ?= None, contestId: Long, topImages: Option[Int] ?= None, submitToken: Option[String] ?= None)
 POST        /admin/rounds/save                                                      @controllers.RoundController.saveRound()
-GET         /admin/rounds/source/:id                                                @controllers.RoundSourceController.browse(id: Long, page: Int ?= 1, show: String ?= "all")
+# (a list version's lines, `…/source/:id`: Matching files' lines tab; the old address in the block of retired round pages)
 # a list version's line report as CSV, and a round's entries as CSV (R6a): for those who see its review page
 GET         /admin/rounds/source/:id/report                                         @controllers.RoundSourceController.report(id: Long)
 GET         /admin/rounds/:id/entries                                               @controllers.RoundSourceController.entries(id: Long)
@@ -171,9 +171,10 @@ GET         /admin/rounds/:id/info                                              
 POST        /admin/rounds/:id/conflicts/disqualify                                  @controllers.RoundConflictsController.disqualify(id: Long)
 POST        /admin/rounds/:id/conflicts/requalify                                   @controllers.RoundConflictsController.requalify(id: Long)
 # a round's "Matching files" (P3; design D, step 4): its files by tab (`tab`: in, deleted, dq), its place menu's JSON and
-# their large view; `status`, `type`, `track`, `order`, `group` there are the Rounds page's filter (RoundsFilter)
+# their large view; `status`, `type`, `track`, `order`, `group` there are the Rounds page's filter (RoundsFilter); its
+# lines tab (`tab=lines`, step 4 part 3): a list version's lines, `version` (none: the round's current one) and `show`
 # the list's place (P3; the maintainer's decision of 2026-11-16): a region of a national contest, a country of an international one
-GET         /admin/rounds/:id/files                                                 @controllers.RoundReviewController.files(id: Long, tab: String ?= "in", page: Int ?= 1, region: String ?= "all", country: Option[String] ?= None)
+GET         /admin/rounds/:id/files                                                 @controllers.RoundReviewController.files(id: Long, tab: String ?= "in", page: Int ?= 1, region: String ?= "all", country: Option[String] ?= None, version: Option[Long] ?= None, show: String ?= "all")
 GET         /admin/rounds/:id/files/regions                                         @controllers.RoundReviewController.regions(id: Long, tab: String ?= "in", region: String ?= "all", country: Option[String] ?= None)
 GET         /admin/rounds/:id/files/file/:pageId                                    @controllers.RoundReviewController.file(id: Long, pageId: Long, tab: String ?= "in", region: String ?= "all", country: Option[String] ?= None, back: Option[String] ?= None)
 # (its old addresses, `…/review`: in the block of retired round pages below)
@@ -217,6 +218,8 @@ GET         /admin/rounds/:id/review                                            
 GET         /admin/rounds/:id/review/file/:pageId                                   @controllers.RetiredRoundPages.reviewFile(id: Long, pageId: Long, status: Option[String] ?= None, region: String ?= "all", country: Option[String] ?= None)
 # retired in 26.12.3 → …/files?tab=dq (Matching files' Disqualified tab; a #coi of the old link survives the redirect)
 GET         /admin/rounds/:id/conflicts                                             @controllers.RetiredRoundPages.conflicts(id: Long)
+# retired in 26.12.3 → …/files?tab=lines&version= (Matching files' lines tab; `show`, `page` and the Rounds page's filter kept)
+GET         /admin/rounds/source/:id                                                @controllers.RetiredRoundPages.sourceLines(id: Long, page: Int ?= 1, show: String ?= "all")
 # END OF RETIRED ROUND PAGES
 GET         /admin/rounds/newfiles                                                  @controllers.RoundController.newFilesCount(id: Long)
 # the reuse dry-run report (root; contest series plan §4.3, CY-0): the latest scan, queuing one, a contest's report

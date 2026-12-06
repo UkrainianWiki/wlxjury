@@ -19,7 +19,9 @@ import javax.inject.Inject
   * docs/plans/2026-11-02-round-images-two-step.md, §6 "UI"; P3-3 of
   * docs/plans/2026-11-16-round-editing.md): the round's files (`round_image`) laid out as the
   * contest files page ([[ImageJdbc.FileList.RoundImages]]: tiles, pager, place menu, large view),
-  * by status (in, deleted on Commons, disqualified), with a summary; and its **jurors form**
+  * by status (in, deleted on Commons, disqualified), with a summary, and a list version's lines on its List lines tab
+  * (`tab=lines`, [[linesVersion]], design D step 4, part 3), root's repair of its file list under the first tab's files
+  * ([[RoundReview.repair]]); and its **jurors form**
   * ([[jurors]], the maintainer's decision of 2026-11-16, superseding D4's checkbox), where its
   * admins choose the jurors and the file distribution and Distribute.
   *
@@ -61,12 +63,19 @@ class RoundReviewController @Inject() (
   private def mayDistribute(user: User, round: Round): Boolean = Secured.administersRound(user, round)
 
   /** "Matching files", the review page (design D, step 4: at `…/files`): the round's files of the tab `tab` (one of
-    * [[Tabs]], else 404), a page of them, in a region or of a country, or all. `status`, `type`, `track`, `order` and
-    * `group` are the Rounds page's filter ([[RoundsFilter.fromRequest]]), read whole and carried on.
+    * [[Tabs]]), a page of them, in a region or of a country, or all; or its lines tab ([[LinesTab]], step 4 part 3): a
+    * list version's lines, of the sub-tab `show`, a page of them ([[linesVersion]]: the version named, `version`, or the
+    * round's current one). Another `tab`: 404. `status`, `type`, `track`, `order` and `group` are the Rounds page's
+    * filter ([[RoundsFilter.fromRequest]]), read whole and carried on.
     */
-  def files(id: Long, tab: String, page: Int, region: String, country: Option[String]): EssentialAction =
+  def files(id: Long, tab: String, page: Int, region: String, country: Option[String], version: Option[Long],
+      show: String): EssentialAction =
     withAuthOn(blocking)(rolePermission(ViewRoles, derived = true)) { sessionUser => implicit request =>
       withRound(sessionUser, id) { (user, found) =>
+       // every answer of the lines tab after the page's own check is not stored, as the page of its own was: its 200, its
+       // 404s for a version or a round without lines and the page's own 404s (a country the contest has not); the other
+       // tabs as they are (CodeRabbit Q1)
+       val answer: Result = {
         // its latest distribution job, then the round read again: a distribute that ends between the two reads shows
         // the round as it left it, never its step 3 again beside the job done (a distribute writes the round and its
         // job in one transaction; one that ends after both reads is shown running, and its job status goes on)
@@ -80,21 +89,27 @@ class RoundReviewController @Inject() (
           case Some(job) => Redirect(RoundsFilter.fromRequest(request).addTo(routes.RoundController.roundStat(round.getId, Some(job.id)).url))
           case None =>
             val filter = RoundsFilter.fromRequest(request)
-            reviewView(round, tab, region, country, filter).fold(notFound(user, _), { view =>
+            // the round's source in one line (the head's), read before the tab's own data: the lines tab's current version
+            val source = services.distribution.RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId)
+            reviewView(round, tab, region, country, filter, PageTabs).fold(notFound(user, _), { view =>
+             linesVersion(sessionUser, user, round, tab, source, version).fold(identity, { linesAt =>
               val counts = RoundImageJdbc.statusCounts(round.getId)
               val list = view.list.get
               val status = view.reviewStatus.get
               // the Disqualified tab (design D, step 4, part 2): the tables of the round's conflicts, its disqualified
               // files and its history, no gallery; each tab reads its own data only
               val dqTab = status == RoundImageJdbc.Status.Dq
+              // the lines tab (part 3): a list version's lines, read for that tab only; no gallery there
+              val lines = linesAt.map { case (v, previewJob) =>
+                linesTabView(user, round, v, previewJob, version, show, page, source, filter, RoundOrigin.back(request)) }
               // the pager's total: of the place chosen, as its menu counts it (placeCounts), else the tab's
               lazy val listCount = (list, view.region) match {
                 case (ImageJdbc.FileList.RoundImages(roundId, st, country @ Some(_)), _) => ImageJdbc.roundImageCount(roundId, st, country)
                 case (_, Some(r)) => ImageJdbc.regionCounts(list).getOrElse(r, 0)
                 case _            => counts.getOrElse(status, 0)
               }
-              val pager = if (dqTab) Pager(1, 0) else Pager(math.max(page, 1), listCount)
-              val files = if (dqTab) Nil else ImageJdbc.listFiles(list, view.region, pager.pageSize, pager.offset)
+              val pager = lines.fold(if (dqTab) Pager(1, 0) else Pager(math.max(page, 1), listCount))(_.pager)
+              val files = if (dqTab || lines.isDefined) Nil else ImageJdbc.listFiles(list, view.region, pager.pageSize, pager.offset)
               // the round's header and menu (round/menu, design D step 3), Matching files current: read for the user the
               // action's builder passes (a series grant's derived role: RoundViewers.of), the facts only where it shows
               // a button; with the Rounds page's whole filter (the page's own tabs of files are `tab`, which its buttons
@@ -110,7 +125,11 @@ class RoundReviewController @Inject() (
                 if (dqTab) RoundActionFacts.withConflicts(round, base)(scalikejdbc.AutoSession) else base
               }
               val header = for (v <- viewer; r <- reading; h <- RoundHeader.of(round, v, r, facts, flow.MenuTab.Files,
-                Some(RoundOrigin.Review), filter, tab = Some(status))) yield h
+                Some(RoundOrigin.Review), filter,
+                // on a preview's proposed list no tab and no version (final fix W2): the buttons land on the page's first
+                // tab, since after a Start the list may be hidden from the one who pressed it (own votes)
+                tab = Option.unless(lines.exists(_.previewJob.isDefined))(status),
+                version = lines.filter(_.previewJob.isEmpty).flatMap(_.named))) yield h
               val disqualified = Option.when(dqTab) {
                 val (disqualify, requalify) = conflictActions(reading.map(_.phase), viewer, facts)
                 DisqualifiedTab(round, RoundConflicts.review(round), disqualify, requalify, filter)
@@ -120,7 +139,6 @@ class RoundReviewController @Inject() (
               // (its first page of the round's files in all places), not on every page or place of the list
               val mainView = page <= 1 && region == "all" && country.isEmpty && status == RoundImageJdbc.Status.In
               val nextStep = RoundNextStep.of(round, job, counts.getOrElse(RoundImageJdbc.Status.In, 0))
-              val source = services.distribution.RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId)
               // the fill whose left-out files the page shows: the round's latest, or, for a Commons category round whose
               // newest reading isn't done, the latest fill of the version it shows (R6b, decided 2026-11-30)
               // by the version the summary chose (not the current one read again: a re-read may have written one since);
@@ -184,12 +202,25 @@ class RoundReviewController @Inject() (
                 statsAfterJob = job.filter(_ => user.canViewOrgInfo(round)).flatMap(statsAfter(round, _)).map(filter.addTo),
                 header = header,
                 filter = filter,
-                disqualified = disqualified
+                disqualified = disqualified,
+                // the lines tab: listed where the round's current source has lines, and while a version named is shown
+                linesListed = lines.isDefined || source.exists(_.linesVersion.isDefined),
+                linesNamed = lines.flatMap(_.named),
+                lines = lines,
+                // root's repair of the round's file list (design D, step 4, task 7: Round info's before), on the first tab
+                // only, with the round's latest repair job: read for root on that tab only, in every phase (the action has
+                // no phase check)
+                repair = Option.when(sessionUser.isRoot && status == RoundImageJdbc.Status.In)(
+                  JobJdbc.latestBySubjects(services.distribution.RoundImageCheckHandler.Kind,
+                    services.distribution.RoundImageCheckHandler.SubjectType, Seq(round.getId)).get(round.getId))
               )
               Secured.switchingContest(sessionUser, user)(
                 Ok(views.html.contestFiles(user, files, pager, view, Some(summary))))
+             })
             })
         }
+       }
+       if (tab == LinesTab) answer.withHeaders(play.api.http.HeaderNames.CACHE_CONTROL -> "no-store") else answer
       }
     }
 
@@ -234,7 +265,7 @@ class RoundReviewController @Inject() (
   def file(id: Long, pageId: Long, tab: String, region: String, country: Option[String], back: Option[String]): EssentialAction =
     withAuthOn(blocking)(rolePermission(ViewRoles, derived = true)) { sessionUser => implicit request =>
       withRound(sessionUser, id) { (user, round) =>
-        reviewView(round, tab, region, country, RoundsFilter.fromRequest(request), backOf(back)).fold(notFound(user, _), { view =>
+        reviewView(round, tab, region, country, RoundsFilter.fromRequest(request), back = backOf(back)).fold(notFound(user, _), { view =>
           val list = view.list.get
           val offset = math.max(0, ImageJdbc.fileRank(list, view.region, pageId) - Neighbourhood.Side)
           val read = ImageJdbc.listFiles(list, view.region, Neighbourhood.Side + 1 + Neighbourhood.Following, offset)
@@ -537,6 +568,31 @@ class RoundReviewController @Inject() (
   private def notFound(user: User, key: String)(implicit request: Request[AnyContent]): Result =
     NotFound(views.html.errorPage(Some(user), "error.title", key))
 
+  /** The list version the lines tab shows (none for another tab), with its preview job if it is a source preview's
+    * proposed version; or the 404 page. The page's own check has passed (the round's contest's admins and organizers,
+    * root). Without `version`: the round's current version, or the one it shows while a newer Commons category reading
+    * is not done ([[services.distribution.RoundSourceSnapshot.Summary.linesVersion]]); a round whose source has no lines,
+    * 404. With `version`: a list version of this round (its round and contest the page's, never a `.get`), else 404; a
+    * proposed one only for a viewer who sees other jurors' votes in the round ([[RoundSourceController.proposedVisible]]:
+    * a staff member who judges the open round does not), else 404, logged as a denial as the page of its own logged it.
+    */
+  private def linesVersion(sessionUser: User, user: User, round: Round, tab: String,
+      source: Option[services.distribution.RoundSourceSnapshot.Summary], version: Option[Long])(implicit
+      request: Request[AnyContent]): Either[Result, Option[(Long, Option[Long])]] =
+    if (tab != LinesTab) Right(None)
+    else version match {
+      case None => source.flatMap(_.linesVersion).map(v => Option(v -> Option.empty[Long])).toRight(notFound(user, "error.not.found"))
+      case Some(v) =>
+        services.distribution.RoundSourceSnapshot.listRound(v)
+          .filter { case (roundId, contestId, _) => roundId == round.getId && contestId == round.contestId } match {
+          case None => Left(notFound(user, "error.not.found"))
+          case Some((_, _, previewJob)) if previewJob.isDefined && !RoundSourceController.proposedVisible(user, round) =>
+            Secured.logDenial(sessionUser, request, Secured.Denial.round(round, ViewRoles))
+            Left(notFound(user, "error.not.found"))
+          case Some((_, _, previewJob)) => Right(Some(v -> previewJob))
+        }
+    }
+
   /** The review list of the round's files of the tab `status` (one of [[Tabs]], a `round_image` status), in the region
     * ("all": every region) or of the country (an international contest's, [[PlaceScheme]]: one
     * not among the contest's files is not found); the message key of what isn't found otherwise.
@@ -544,8 +600,8 @@ class RoundReviewController @Inject() (
     * the Rounds page's `filter`.
     */
   private def reviewView(round: Round, status: String, region: String, country: Option[String], filter: RoundsFilter,
-      back: Option[String] = None): Either[String, ContestFilesView] =
-    if (!Tabs.contains(status)) Left("error.not.found")
+      tabs: Seq[String] = Tabs, back: Option[String] = None): Either[String, ContestFilesView] =
+    if (!tabs.contains(status)) Left("error.not.found")
     else
       ContestJuryJdbc.findById(round.contestId).toRight("error.contest.not.found").flatMap { contest =>
         val countries = country.filter(_ => PlaceScheme.byCountries(contest)).flatMap(_ => PlaceScheme.countries(contest))
@@ -762,6 +818,45 @@ object RoundReviewController {
     */
   val Tabs: Seq[String] = Seq(RoundImageJdbc.Status.In, RoundImageJdbc.Status.Deleted, RoundImageJdbc.Status.Dq)
 
+  /** Matching files' lines tab (`tab=lines`, design D step 4, part 3): a list version's lines, not a status of
+    * `round_image`, so not one of [[Tabs]].
+    */
+  val LinesTab = "lines"
+
+  /** The page's tabs (`tab`): its [[Tabs]] of files, then its lines tab. Only the page itself and the header's landing
+    * take the lines tab; its large view, its place menu's JSON and a comment's return take [[Tabs]] only.
+    */
+  val PageTabs: Seq[String] = Tabs :+ LinesTab
+
+  /** Matching files' lines tab of the list version `v` (its preview job if it is a proposed one), as the page of its own
+    * read it: the lines of the sub-tab `show` (one of `RoundSourceSnapshot.Show.Values`, else all), a page of them
+    * clamped to the list's, the count of all its lines, its summary (the round's `source` where it is the version shown,
+    * else the version's own: a proposed, retained or older one) and its not-eligible count by why, a conflict of
+    * interest only where [[RoundSourceController.showsCoi]]. `named`: the version the address names, kept by the tab's
+    * addresses; `back`: the request's origin and filter, which "Back to the preview" carries.
+    */
+  def linesTabView(user: User, round: Round, v: Long, previewJob: Option[Long], named: Option[Long], show: String, page: Int,
+      source: Option[services.distribution.RoundSourceSnapshot.Summary], filter: RoundsFilter, back: RoundOrigin.Back): LinesTabView = {
+    import services.distribution.RoundSourceSnapshot
+    val shown = RoundSourceSnapshot.Show.Values.find(_ == show).getOrElse(RoundSourceSnapshot.Show.All)
+    val count = RoundSourceSnapshot.lineCount(v, shown)
+    val last  = math.max(1, (count + Pager.pageSize - 1) / Pager.pageSize)
+    val pager = Pager(math.min(math.max(1, page), last), count)
+    val lines = RoundSourceSnapshot.linesPage(v, shown, pager.pageSize, pager.offset)
+    // All lines' count on its tab (the maintainer, 2026-12-02: without it, a page of lines read as the whole list)
+    val total = if (shown == RoundSourceSnapshot.Show.All) count else RoundSourceSnapshot.lineCount(v, RoundSourceSnapshot.Show.All)
+    // the round's current version, or the version it shows while a newer Commons category reading isn't done (R6b,
+    // decided 2026-11-30): the head's summary; the proposed one itself (never current); a retained or older version: its
+    // own mode and counts (its Commons category title and help kept)
+    val summary =
+      if (previewJob.isDefined) RoundSourceSnapshot.summaryOf(v)
+      else source.filter(s => s.shownId.orElse(s.id).contains(v)).orElse(RoundSourceSnapshot.summaryOf(v, own = true))
+    val showCoi = RoundSourceController.showsCoi(user, round)
+    // its files not eligible by why (V124), counted with the summary's counts (of this version)
+    val reasons = RoundSourceSnapshot.breakdown(summary.fold(Map.empty[(String, Option[String]), Int])(_.notEligible), showCoi)
+    LinesTabView(round, v, named, shown, pager, lines, summary, previewJob, total.toLong, showCoi, reasons, filter, back)
+  }
+
   /** The large view's parameter (and a comment's) that names the page its way back to the list leads to. */
   val BackParam = "back"
 
@@ -918,7 +1013,17 @@ final case class RoundReview(
     /** The Rounds page's filter, Status included, carried by the page's links into the round's other pages and back. */
     filter: RoundsFilter = RoundsFilter.Default,
     /** Its Disqualified tab's tables and actions, on that tab only. */
-    disqualified: Option[DisqualifiedTab] = None
+    disqualified: Option[DisqualifiedTab] = None,
+    /** Its lines tab is listed: the round's current source has lines, or a version named in the address is shown. */
+    linesListed: Boolean = false,
+    /** The version the lines tab's address names, while it is shown: the tab's link keeps it. */
+    linesNamed: Option[Long] = None,
+    /** Its lines tab's lines, on that tab only. */
+    lines: Option[LinesTabView] = None,
+    /** Root's "Repair the round's file list" ([[RoundImageCheckController.checkRound]]), with the round's latest repair
+      * job if any: root's only, on the first tab only (none for anyone else, and on the other tabs).
+      */
+    repair: Option[Option[services.jobs.Job]] = None
 ) {
   /** Its files given out (no longer `distributing`: open or stopped, also long ago or never reviewed): the review
     * page says so (its statistics are the header's tab), and keeps only "Edit source and filters…" of its edits.
@@ -956,6 +1061,50 @@ final case class DisqualifiedTab(round: Round, review: RoundConflicts.Review, di
   def fileUrl(pageId: Long): Option[String] =
     review.statusOf(pageId).filter(RoundReviewController.Tabs.contains).map(t =>
       filter.addTo(routes.RoundReviewController.file(round.getId, pageId, t, "all", None, Some(RoundImageJdbc.Status.Dq)).url))
+}
+
+/** Matching files' lines tab (design D, step 4, part 3; `round/files/lines`): a list version's lines (`sourceId`), as the
+  * page of its own (`/admin/rounds/source/{id}`, now a redirect) showed them ([[RoundReviewController.linesTabView]]).
+  * Its addresses carry the Rounds page's filter, the tab, the version the address named (`named`) and the sub-tab.
+  */
+final case class LinesTabView(round: Round, sourceId: Long, named: Option[Long], show: String, pager: Pager,
+    lines: Seq[services.distribution.RoundSourceSnapshot.Line], summary: Option[services.distribution.RoundSourceSnapshot.Summary],
+    previewJob: Option[Long], total: Long, showCoi: Boolean, reasons: Seq[(String, Int)], filter: RoundsFilter,
+    back: RoundOrigin.Back) {
+  import services.distribution.RoundSourceSnapshot.Show
+
+  /** `url` (an address of the tab itself) with the Rounds page's filter and, while a preview's proposed version is
+    * shown, the preview's origin (`from`), so that "Back to the preview" keeps it after a sub-tab, a page or the tab's
+    * own link (review V2); `from` rides on Matching files only then.
+    */
+  def addTo(url: String): String = if (previewJob.isDefined) back.addTo(url) else filter.addTo(url)
+
+  /** The tab at the sub-tab `show` and the page `page`, with the version named, the filter and a preview's origin. */
+  def url(show: String, page: Int): String =
+    addTo(routes.RoundReviewController.files(round.getId, RoundReviewController.LinesTab, page, version = named,
+      show = show).url)
+
+  /** The pager's page `page` of the sub-tab shown. */
+  def pageUrl(page: Int): String = url(show, page)
+
+  /** The version's line report (CSV), with the filter as the page's other links (the download ignores it). */
+  def reportUrl: String = filter.addTo(routes.RoundSourceController.report(sourceId).url)
+
+  /** A Commons category's files (R6b): named as such. */
+  def commonsCategory: Boolean = summary.exists(_.mode.contains(services.distribution.RoundSourceSnapshot.CommonsCategory))
+
+  /** A sub-tab's count, from the summary (All: the count of its lines). */
+  def counted(filter: String): Option[Long] =
+    summary.flatMap(s => filter match {
+      case Show.Eligible      => Some(s.eligible)
+      case Show.Ineligible    => Some(s.ineligible)
+      case Show.NotFoundLines => Some(s.notFound)
+      case Show.SkippedLines  => Some(s.skipped)
+      case _                  => None
+    }).map(_.toLong).orElse(Option.when(filter == Show.All)(total))
+
+  /** The sub-tabs: an entries export's rows not taken (Q8) only where there are some. */
+  def subTabs: Seq[String] = Show.Values.filter(f => f != Show.SkippedLines || summary.exists(_.skipped > 0))
 }
 
 /** The comments of a review list's file (its large view): the contest's on it, the names of the

@@ -59,7 +59,13 @@ header with its three tabs and the page's full name as its heading) and
 Disqualified files as a tab of Matching files (#345): `organizer-conflicts` (the tab's three parts,
 where the page was, a file's name now a link) and `organizer-round-statistics-link` and
 `organizer-stat-under-table` (the link reads **Matching files: disqualified files and conflicts of
-interest**); the others of that run were not copied. Text rendering
+interest**); the others of that run were not copied. Seven more the same day, for a list's lines
+as a tab of Matching files (#346): `admin-round-file-list-lines` (the **List lines** tab among the
+page's tabs, where the page was) and `admin-round-image-check` (root's repair on Matching files,
+where it was on Round info); and five in which the round's source line is now a link:
+`admin-rounds-actions`, `admin-rounds-list`, `admin-track-chips`, `admin-round-edit-locked` and
+`admin-source-preview` (its **Now** source a link, its **Proposed** one text). The others of that
+run were not copied. Text rendering
 depends on the operating system, so regenerate all the images together on CI and update this line.
 
 **Size:** 76 images, about 4.5 MiB in all. The largest are the by-rate results (about 710 KiB), the

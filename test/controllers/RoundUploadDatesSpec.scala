@@ -281,7 +281,8 @@ class RoundUploadDatesSpec extends PlaySpecification with PlayTestDb {
             .map(rs => rs.long(1) -> rs.string(2)).list())
         val resolved = dispositions
         val taken = inRound(round.getId)
-        val page = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/source/$sourceId?show=ineligible")))
+        // its lines on Matching files' lines tab (design D, step 4, part 3)
+        val page = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/files?tab=lines&version=$sourceId&show=ineligible")))
         val review = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/files")))
         commons.answers = commons.answers + (104L -> inside)
         app.injector.instanceOf[RoundService].distributeNewFiles(round.getId, admin.id)
@@ -321,7 +322,7 @@ class RoundUploadDatesSpec extends PlaySpecification with PlayTestDb {
         val dispositions = DB.readOnly(implicit s =>
           sql"SELECT page_id, disposition FROM round_source_file WHERE source_id = $sourceId ORDER BY page_id"
             .map(rs => rs.long(1) -> rs.string(2)).list())
-        val page = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/source/$sourceId?show=ineligible")))
+        val page = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${listed.getId}/files?tab=lines&version=$sourceId&show=ineligible")))
         (inRound(round.getId) === Set(1L)) and (tally.noTime === 1) and (tally.unknown === 1) and
           // 2 is never asked: Commons gave its history already; 3 (not checked) is
           (askedForRound.toSet === Set(3L)) and

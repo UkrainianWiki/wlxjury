@@ -163,7 +163,7 @@
                        in their input column, aligned with the inputs (the maintainer, 2026-12-03) *@
                     <div class="row mb-3" id="round-form-source">
                         <div class="col-md-4 col-form-label"><span class="wlx-field-label" id="round-form-source-label">@Messages("round.source.heading")</span></div>
-                        <div class="col-md-8 col-form-label" role="group" aria-labelledby="round-form-source-label">@snippets.roundSource(source)
+                        <div class="col-md-8 col-form-label" role="group" aria-labelledby="round-form-source-label">@snippets.roundSource(source, sourceRoundId, filter = roundsFilter, link = rounds.find(_.id.contains(sourceRoundId)).exists(controllers.RoundReviewController.mayOpen(user, _)))
                         @views.html.round.sourceEditNote(sourceRoundId, rounds.find(_.id.contains(sourceRoundId)).fold(0L)(_.number), edit.sourceEdit, "round-form", roundsFilter, asButton = true)
                         @* "Also add these files to the contest's files" (V123, Q7a), read only for a list or Commons
                            category source: changed with the source, on the apply page of "Edit source and filters…" *@

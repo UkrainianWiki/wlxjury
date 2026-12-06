@@ -353,7 +353,8 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         val path = s"/admin/rounds/source/$sourceId/report"
         val report = getAs(app, Some(organizer), path)
         val rows = contentAsString(report)(defaultAwaitTimeout, app.materializer).stripPrefix(Bom).split("\r\n").toSeq
-        val page = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/source/$sourceId")))
+        // its link on Matching files' lines tab (design D, step 4, part 3; the page /admin/rounds/source/{id} before)
+        val page = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/files?tab=lines")))
         (status(report) === OK) and (contentType(report) must beSome("text/csv")) and
           (header(CONTENT_DISPOSITION, report) must beSome(contain(".csv"))) and
           (rows.head === RoundSourceController.ReportHeader.mkString(",")) and
@@ -401,7 +402,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val againReview = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${again.getId}/files")))
         val againLines = Jsoup.parse(contentAsString(getAs(app, Some(admin),
-          s"/admin/rounds/source/${DistributionSource.currentList(again.getId).get}")))
+          s"/admin/rounds/${again.getId}/files?tab=lines")))
         (status(exported) === OK) and (rows.head === RoundSourceController.EntriesHeader.mkString(",")) and
           (rows(1) must startWith(s"'-minus.jpg,1,File:-minus.jpg,in,fill,")) and
           (rows(1) must contain(s",$sourceId,list,1,eligible,,")) and
@@ -411,14 +412,14 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
           (inRound(again.getId) === Set(1L, 2L)) and
           (RoundSourceSnapshot.allLines(DistributionSource.currentList(again.getId).get).map(_.shownOutcome) ===
             Seq("found", "found", "skipped_dq")) and
-          // counted apart from "not found", with its own filter on the lines page
+          // counted apart from "not found", with its own status tab on List lines
           (RoundSourceSnapshot.summaries(Seq(again.getId)).get(again.getId).map(s => s.notFound -> s.skipped) ===
             Some(0 -> 1)) and
           (RoundSourceSnapshot.lineCount(DistributionSource.currentList(again.getId).get,
             RoundSourceSnapshot.Show.SkippedLines) === 1) and
           (RoundSourceSnapshot.lineCount(DistributionSource.currentList(again.getId).get,
             RoundSourceSnapshot.Show.NotFoundLines) === 0) and
-          // rendered: the review page's summary and the lines page's tab
+          // rendered: the source line on Matching files and List lines' status tab
           (againReview.select("#round-review-source").text must contain(messages("round.source.summary.skipped", 1))) and
           (againLines.select("#round-source-tab-skipped").text === messages("round.source.show.skipped") + " 1") and
           (status(getAs(app, Some(admin), path)) === OK) and

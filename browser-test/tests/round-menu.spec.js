@@ -292,8 +292,9 @@ test.describe('an admin', () => {
 
   // Review Focus 5: the name wraps, the tabs wrap inside their bar, nothing widens the page. The four tabs' pages, Round
   // info and Matching files' Disqualified tab while the round is set up; then, given out, Round info with its Stop, Edit source and
-  // filters and a preview of a change (both open only once a round is given out). A list's lines are not here: the
-  // fixture has no file list outside the guides' screenshot mode, and a list's lines are looked up on Commons. Round
+  // filters and a preview of a change (both open only once a round is given out). Matching files' List lines tab is not
+  // here: the fixture has no file list outside the guides' screenshot mode, and a list (also a preview's proposed one)
+  // is looked up on Commons. Round
   // info's Stop lands back on Round info, and the round is left stopped, as the first test leaves its own
   test('fits a round named with 200 characters without a space into a 390 px and a 1366 px window on each of its pages, and stops it from Round info\'s header',
     { tag: ['@A-42'] }, async ({ page, fixture, browserName }, testInfo) => {

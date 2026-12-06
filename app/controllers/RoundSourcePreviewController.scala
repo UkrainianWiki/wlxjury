@@ -377,7 +377,7 @@ class RoundSourcePreviewController @Inject() (
       RoundController.ToContestView(services.ImageService.linkPlan(round.contestId), round.alsoToContest),
       // the round's header (design D, step 3, part 2): a page of File rules, its tab marked; no button, as no origin
       // names this page
-      RoundHeader.load(round, sessionUser, flow.MenuTab.Rules, None, back.filter, RoundHeader.Passes.PageBack(back.from)))
+      RoundHeader.load(round, sessionUser, flow.MenuTab.Rules, None, back.filter, back.from))
   }
 
   /** The form again with `key`, 400, logged as `form_refused`. */
@@ -564,7 +564,7 @@ class RoundSourcePreviewController @Inject() (
       // from the review page, else File rules), that tab marked; no button, as no origin names this page; for the user
       // the action's builder passes
       header = RoundHeader.load(round, sessionUser, RoundHeader.tabOf(RoundOrigin.of(request)), None,
-        RoundOrigin.filterOf(request), RoundHeader.Passes.PageBack(RoundOrigin.of(request))),
+        RoundOrigin.filterOf(request), RoundOrigin.of(request)),
       job = job,
       jobTitle = jobs.title(job),
       mayManage = mayApply,
@@ -839,7 +839,7 @@ object ApplyForm {
   * @param followUp  after the apply, its "Distribute new files" (the round's distribution job queued after it)
   * @param settings  the settings changed: label, before, after
   * @param proposedList a list preview's proposed version (V120) while it is kept: its counts, and its lines on
-  *                     [[RoundSourceController.browse]]
+  *                     Matching files' lines tab ([[RoundReviewController.linesTabView]])
   * @param tasks     a removal tab's files: (open tasks, cast votes)
   * @param addedHow  a removal tab's files: how each was added (older rows marked)
   * @param againRefused the page shows a refused "Preview again" (of a list preview): its refusal with "Edit source and

@@ -336,6 +336,12 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
           .map(Refused(_)) :+ Offered)
     }
 
+    "offer root's repair of the round's file list to root in every phase and to nobody else (the module's answer; the builder's refusals of every other account are RoundImageCheckAuthorizationSpec's) [design D, step 4, task 7]" in {
+      differences("round-files-repair") { c =>
+        if (c.session.hasRole(User.ROOT_ROLE)) Offered else Hidden
+      } must beEmpty
+    }
+
     "say of root's Release what RoundFreezes.leftFrozen says" in {
       differences("round-release-freeze") { c =>
         if (c.session.hasRole(User.ROOT_ROLE) && RoundFreezes.leftFrozen(Seq(c.round)).nonEmpty) Offered else Hidden

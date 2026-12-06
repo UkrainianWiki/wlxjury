@@ -136,7 +136,9 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
             (stateOf(html, r) must beSome(state -> "Step 2 of 3: check the files")) and
             (check(r).attr("href") === s"/admin/rounds/${r.getId}/files") and (check(r).text() === "Check the files") and
             (row(html, r).select("a.round-start-distribute").isEmpty must beTrue) and
-            (row(html, r).select(s"a[href='/admin/rounds/${r.getId}/files']").size() === 1)
+            // (and its source line, a link to Matching files too since design D's step 4, task 7)
+            (row(html, r).select(s"a[href='/admin/rounds/${r.getId}/files']:not(.round-source-link)").size() === 1) and
+            (row(html, r).select("a.round-source-link").size() === 1)
         }
       }
     }

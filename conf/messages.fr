@@ -1168,6 +1168,7 @@ round.review.distribute.not.in.review = Le tour {0} n''attend pas de vérificati
 round.review.tab.in = Dans le tour
 round.review.tab.deleted = Supprimées de Commons
 round.review.tab.dq = Disqualifiées
+round.review.tab.lines = Lignes de la liste
 rounds.images.ready = Fichiers correspondants : {0}
 round.review.job.failed = Sa dernière tâche a échoué. Les administrateurs du concours peuvent la relancer.
 round.juror.add.review = {0} est maintenant juré du tour {1}. Sa part lui sera donnée à la distribution du tour.
@@ -2386,7 +2387,6 @@ help.more.api-tokens = En savoir plus sur les jetons d''API
 
 round.review.rating.changed = Les paramètres de notation ont changé depuis l’ouverture de cette page. Vérifiez-les avant de distribuer.
 
-round.source.checked=Liste de fichiers du tour
 round.source.status=Admissibilité
 round.source.status.eligible=Admissible
 round.source.stale=La source de fichiers du tour a changé depuis que cette tâche a été mise en file.

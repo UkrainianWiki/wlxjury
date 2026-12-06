@@ -6,7 +6,7 @@ import org.intracer.wmua.Criterion
 import play.api.i18n.Messages
 import play.api.mvc.{ControllerComponents, EssentialAction, RequestHeader}
 import services.RoundService
-import services.distribution.{RoundImageCheckHandler, RoundSourceSnapshot}
+import services.distribution.RoundSourceSnapshot
 
 import javax.inject.Inject
 
@@ -18,9 +18,9 @@ import javax.inject.Inject
   * statistics: a juror, an inactive membership and another contest's member get the 403 page (logged on
   * `security.authz`), a missing round the 404 page. The check runs as the user in the round's contest
   * ([[Secured.inContest]]); the page, a GET, switches the session to it. The links that change something are for the
-  * contest's admins and root only ([[Secured.administersRound]]); the page itself changes nothing, but for root's
-  * "Repair the round's file list" ([[RoundImageCheckController.checkRound]], root only: [[RoundInfo.repair]]). Under the
-  * round's header (design D, step 3, part 2), whose Start, Stop and root's buttons post this page as their origin.
+  * contest's admins and root only ([[Secured.administersRound]]); the page itself changes nothing (root's "Repair the
+  * round's file list" is on Matching files since design D's step 4, task 7). Under the round's header (design D, step 3,
+  * part 2), whose Start, Stop and root's buttons post this page as their origin.
   */
 class RoundInfoController @Inject() (
     cc: ControllerComponents,
@@ -61,8 +61,6 @@ class RoundInfoController @Inject() (
   * @param visible     the contest's rounds the viewer may see (the tabs, the Status, Type and Order menus)
   * @param snapshot    the round's settings as the change log stores them, its criteria by name in the viewer's
   *                    language ([[views.RoundInfoRows.snapshot]])
-  * @param repair      root only (none for anyone else): "Repair the round's file list", with the round's latest repair
-  *                    job if any ([[RoundImageCheckController.checkRound]], the maintainer's decision of 2026-12-02)
   * @param header      the round's header and menu (round/menu, design D step 3, part 2), File rules marked, its buttons
   *                    landing back here ([[RoundOrigin.Info]]); for the user the action's builder passes
   */
@@ -79,7 +77,6 @@ final case class RoundInfo(
     setupStep: Option[RoundNextStep],
     visible: Seq[Round],
     snapshot: RoundChanges.Snapshot,
-    repair: Option[Option[services.jobs.Job]] = None,
     /** Its files by their state in the round (`round_image`: in, dq, deleted), the Files group's count (the maintainer,
       * 2026-12-02: the page said nothing about how many files the round has).
       */
@@ -160,9 +157,6 @@ object RoundInfo {
       snapshot = RoundChanges.values(round, criteria.map(_.name)),
       files = files,
       searching = reading.phase == flow.Phase.Matching,
-      // root's only, as the repair itself (RoundImageCheckController.checkRound) and its job's controls (mayManage)
-      repair = Option.when(sessionUser.isRoot)(services.jobs.JobJdbc.latestBySubjects(RoundImageCheckHandler.Kind,
-        RoundImageCheckHandler.SubjectType, Seq(round.getId)).get(round.getId)),
       // the round's header (design D, step 3, part 2): a page of File rules, its buttons landing back here; the facts
       // only where it shows a button, from the contest read above
       header = viewer.flatMap(v => RoundHeader.of(round, v, reading,

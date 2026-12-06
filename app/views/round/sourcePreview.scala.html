@@ -174,8 +174,8 @@
             <tbody>
                 <tr id="round-source-preview-source">
                     <th scope="row">@Messages("round.source.heading")</th>
-                    <td>@snippets.roundSource(v.sourceBefore)</td>
-                    <td>@snippets.roundSource(v.sourceAfter)</td>
+                    <td>@snippets.roundSource(v.sourceBefore, round.getId, filter = origin.filter, link = controllers.RoundReviewController.mayOpen(user, round))</td>
+                    <td>@snippets.roundSource(v.sourceAfter, round.getId, filter = origin.filter, named = true, link = controllers.RoundReviewController.mayOpen(user, round), addTo = Some(origin.addTo))</td>
                 </tr>
                 @* "Also add these files to the contest's files" (V123): chosen on the edit page, part of the change *@
                 @for((before, after) <- v.toContest) {
@@ -197,18 +197,20 @@
         </div>
         @if(v.settings.isEmpty) { <p id="round-source-preview-settings-none">@Messages("round.source.preview.settings.none")</p> }
 
-        @* a list's proposed version (V120): its lines not found and its files not eligible, paged on the list's page *@
+        @* a list's proposed version (V120): its lines not found and its files not eligible, paged on Matching files' lines tab
+           (design D, step 4, part 3) with the version, the sub-tab, the preview's origin and the Rounds page's filter,
+           which the tab's "Back to the preview" carries back here *@
         @for(list <- v.proposedList; sourceId <- list.id) {
             <section class="mb-3" id="round-source-preview-list" aria-labelledby="round-source-preview-list-heading">
                 <h3 class="h6" id="round-source-preview-list-heading">@Messages("round.source.preview.list")</h3>
                 <ul class="mb-0">
-                    <li><a id="round-source-preview-list-notfound" href="@routes.RoundSourceController.browse(sourceId, 1, RoundSourceSnapshot.Show.NotFoundLines)">@Messages("round.source.show.notfound")@snippets.count(list.notFound)</a></li>
-                    <li><a id="round-source-preview-list-ineligible" href="@routes.RoundSourceController.browse(sourceId, 1, RoundSourceSnapshot.Show.Ineligible)">@Messages("round.source.show.ineligible")@snippets.count(list.ineligible)</a></li>
+                    <li><a id="round-source-preview-list-notfound" href="@origin.addTo(routes.RoundReviewController.files(round.getId, controllers.RoundReviewController.LinesTab, version = Some(sourceId), show = RoundSourceSnapshot.Show.NotFoundLines).url)">@Messages("round.source.show.notfound")@snippets.count(list.notFound)</a></li>
+                    <li><a id="round-source-preview-list-ineligible" href="@origin.addTo(routes.RoundReviewController.files(round.getId, controllers.RoundReviewController.LinesTab, version = Some(sourceId), show = RoundSourceSnapshot.Show.Ineligible).url)">@Messages("round.source.show.ineligible")@snippets.count(list.ineligible)</a></li>
                     @* an entries export's rows not taken (Q8), where there are some *@
                     @if(list.skipped > 0) {
-                    <li><a id="round-source-preview-list-skipped" href="@routes.RoundSourceController.browse(sourceId, 1, RoundSourceSnapshot.Show.SkippedLines)">@Messages("round.source.show.skipped")@snippets.count(list.skipped)</a></li>
+                    <li><a id="round-source-preview-list-skipped" href="@origin.addTo(routes.RoundReviewController.files(round.getId, controllers.RoundReviewController.LinesTab, version = Some(sourceId), show = RoundSourceSnapshot.Show.SkippedLines).url)">@Messages("round.source.show.skipped")@snippets.count(list.skipped)</a></li>
                     }
-                    <li><a id="round-source-preview-list-all" href="@routes.RoundSourceController.browse(sourceId, 1, RoundSourceSnapshot.Show.All)">@Messages("round.source.show.all")</a></li>
+                    <li><a id="round-source-preview-list-all" href="@origin.addTo(routes.RoundReviewController.files(round.getId, controllers.RoundReviewController.LinesTab, version = Some(sourceId), show = RoundSourceSnapshot.Show.All).url)">@Messages("round.source.show.all")</a></li>
                 </ul>
             </section>
         }

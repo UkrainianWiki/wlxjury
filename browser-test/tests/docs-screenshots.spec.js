@@ -798,9 +798,11 @@ test.describe('the guides\' screenshots', () => {
         await expect(page.locator('#new-files-count')).not.toBeEmpty();
       },
     });
-    // F3: a file list's lines by status, under the round's header (Matching files marked; round-files.md, step 2)
-    await shot(contextAs, 'admin', `/admin/rounds/source/${docs.listSourceId}`, 'admin-round-file-list-lines',
-      { crop: ['#round-header', '#round-source-tabs', '#round-source-lines'] });
+    // F3: a file list's lines by status, Matching files' lines tab (design D, step 4, part 3; round-files.md, step 2)
+    // cropped from the page's row of tabs, List lines marked, to the lines: the head between the header and that row
+    // is the page's, not the list's
+    await shot(contextAs, 'admin', `/admin/rounds/${docs.listRoundId}/files?tab=lines`, 'admin-round-file-list-lines',
+      { crop: ['#round-review-tabs', '#round-source-tabs', '#round-source-lines'] });
     // round-review.md: F2's round at step 2, its heading to its Distribute button
     await shot(contextAs, 'admin', `/admin/rounds/${docs.setUpRoundId}/files`, 'admin-review-head', {
       // a round being set up: its header (design D, step 3) down to its next step's box (Next: jurors and voting)
@@ -942,18 +944,18 @@ test.describe('the guides\' screenshots', () => {
   // of a change of the yes/no round's files, not applied; a saved change for the change log
   test('the writing shots of 26.11.18', async ({ contextAs, fixture }) => {
     const contest = fixture.contestId;
-    // round-create.md #a-image-check: root's Repair the round's file list at the bottom of the round's info page,
-    // with its result line (the job runs inline on the fixture)
-    await shot(contextAs, 'root', `/admin/rounds/${fixture.roundBinaryId}/info`, 'admin-round-image-check', {
-      crop: '#round-info-repair',
+    // round-create.md #a-image-check: root's Repair the round's file list on Matching files' first tab (design D, step 4,
+    // task 7; Round info before), with its result line (the job runs inline on the fixture)
+    await shot(contextAs, 'root', `/admin/rounds/${fixture.roundBinaryId}/files`, 'admin-round-image-check', {
+      crop: '#round-files-repair',
       prepare: async (page) => {
-        if (await page.locator('#round-info-repair .image-check-status').count() === 0) {
+        if (await page.locator('#round-files-repair .image-check-status').count() === 0) {
           await page.getByRole('button', { name: 'Repair the round\'s file list' }).click();
           await page.waitForLoadState('networkidle');
         }
         await expect(async () => {
           await page.reload();
-          await expect(page.locator('#round-info-repair .image-check-summary')).toBeVisible({ timeout: 1_000 });
+          await expect(page.locator('#round-files-repair .image-check-summary')).toBeVisible({ timeout: 1_000 });
         }).toPass({ timeout: 60_000, intervals: [500, 1_000, 2_000] });
       },
     });

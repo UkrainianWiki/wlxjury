@@ -1145,6 +1145,7 @@ round.review.distribute.not.in.review = Раунд {0} не ждёт прове�
 round.review.tab.in = В раунде
 round.review.tab.deleted = Удалённые с Викисклада
 round.review.tab.dq = Дисквалифицированные
+round.review.tab.lines = Строки списка
 rounds.images.ready = Подходящих файлов: {0}
 round.review.job.failed = Его последняя задача завершилась ошибкой. Администраторы конкурса могут её повторить.
 round.juror.add.review = {0} теперь член жюри раунда {1}. Свою часть он получит при распределении раунда.
@@ -2363,7 +2364,6 @@ help.more.api-tokens = Подробнее об API-токенах
 
 round.review.rating.changed = Настройки оценивания изменились с момента открытия страницы. Проверьте их перед распределением.
 
-round.source.checked=Список файлов раунда
 round.source.status=Соответствие
 round.source.status.eligible=Подходит
 round.source.stale=Источник файлов раунда изменился после постановки этой задачи в очередь.

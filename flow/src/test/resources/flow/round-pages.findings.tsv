@@ -1,18 +1,14 @@
 A1	info	-	"Edit" opens "Jurors and voting" while the round is matching, nofiles, unfinished, when that page has nothing to do
-B1	lines	-	"Back to the preview" opens "Preview of a file change" without saying where from: its Back goes to "Matching files"
-B1	lines	-	"File rules" opens "File rules" with this page's own origin: its Back skips "File list of round N"
 B1	preview	-	"Edit source and filters…" opens "Edit source and filters…" with this page's own origin: its Back skips "Preview of a file change"
 B1	preview	-	"File rules" opens "File rules" with this page's own origin: its Back skips "Preview of a file change"
+B1	review	the lines tab of a proposed list is a side page of its preview: it returns to the preview as the preview was opened, with its own origin, so the preview's Back goes where it went (task 8, ruling A2)	"Back to the preview" opens "Preview of a file change" with this page's own origin: its Back skips "Matching files"
 B1	srcedit	-	"File rules" opens "File rules" with this page's own origin: its Back skips "Edit source and filters…"
-B2	info	-	opened from "File list of round N" ("File rules"), it has no link back there (for organizer)
 B2	info	-	opened from "Preview of a file change" ("File rules"), it has no link back there (for organizer)
 B2	jurors	-	opened from "Edit source and filters…" ("Jurors and voting"), it has no link back there (for admin)
-B2	jurors	-	opened from "File list of round N" ("Jurors and voting"), it has no link back there (for admin)
 B2	jurors	-	opened from "Preview of a file change" ("Jurors and voting"), it has no link back there (for admin)
 B2	jurors	-	opened from "Round info" ("Jurors and voting"), it has no link back there (for admin)
 B2	review	-	opened from "Round info" ("Matching files"), it has no link back there (for admin)
 B2	stat	-	opened from "Edit source and filters…" ("Statistics"), it has no link back there (for admin)
-B2	stat	-	opened from "File list of round N" ("Statistics"), it has no link back there (for admin, organizer)
 B2	stat	-	opened from "Preview of a file change" ("Statistics"), it has no link back there (for admin, organizer)
 B2	stat	-	opened from "Round info" ("Statistics"), it has no link back there (for admin)
 D1	form	-	2 links to "Jurors and voting": "Jurors and voting", "Jurors and voting" (while the round is open, stopped)
@@ -22,10 +18,8 @@ D1	rounds	-	2 links to "File rules": "Edit round N", "Edit round N" (while the r
 F1	add	-	"Round N on the Rounds list" goes to "Rounds" without the filter
 F1	form	-	"Round N on the Rounds list" goes to "Rounds" without the filter
 F1	form	-	"Round N" goes to "Statistics" without the filter
-F1	lines	-	"File list of round N" takes no filter, so it is lost on the way to "Preview of a file change"
 F1	rounds	-	"Release" goes to "Rounds" without the filter
 F1	stat	-	"Round N" goes to "Statistics" without the filter
-N1	lines	-	"File rules" opens "Round info"
 N1	preview	-	"File rules" opens "Round info"
 N1	review	-	"File rules" opens "Round info"
 N1	rounds	-	"Check the files" opens "Matching files"
@@ -34,7 +28,7 @@ N1	rounds	-	"Edit round N" opens "File rules"
 N1	rounds	-	"Info on round N" opens "Round info"
 N1	stat	-	"File rules" opens "Round info"
 N2	preview	-	the way back to "Preview of a file change" is named "Back to the preview"
-N3	info	-	"File rules" is a link to "File rules" (on Round info, Statistics, Matching files, Jurors and voting, Edit source and filters…, Preview of a file change, File list of round N) and a link to "Round info" (on Statistics, Matching files, Preview of a file change, File list of round N)
+N3	info	-	"File rules" is a link to "File rules" (on Round info, Statistics, Matching files, Jurors and voting, Edit source and filters…, Preview of a file change) and a link to "Round info" (on Statistics, Matching files, Preview of a file change)
 O1	srcedit	-	"Preview the change" is shown to admin, root while the round is held_open or held_stopped, where it would be refused (round.source.preview.busy)
 T1	add	-	"Round N on the Rounds list" opens "Rounds" in a new tab
 T1	form	-	"Round N on the Rounds list" opens "Rounds" in a new tab

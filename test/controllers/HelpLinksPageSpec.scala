@@ -102,7 +102,7 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "give an existing round's new files and image cache their help links, and no repair of its file list (root's, on Round info)" in {
+    "give an existing round's new files and image cache their help links, and no repair of its file list (root's, on Matching files)" in {
       testDbApp { app =>
         val f = fixture()
         val doc = page(app, f.admin, s"/admin/rounds/edit?contestId=${f.contest.getId}&id=${f.round.getId}")
@@ -287,6 +287,27 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
     }
   }
 
+  "a file list's lines, Matching files' List lines tab" should {
+    "link its name to the guide's file list's lines, a Commons category's to its own section, as the old page did" in {
+      testDbApp { app =>
+        val f = fixture()
+        def version(mode: String): Long = DB.autoCommit { implicit s =>
+          import scalikejdbc._
+          sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode)
+            VALUES (${f.round.getId}, ${f.contest.getId}, ${f.admin.getId}, $mode)""".updateAndReturnGeneratedKey()
+        }
+        val list = version("list")
+        val listTab = page(app, f.organizer, s"/admin/rounds/${f.round.getId}/files?tab=lines&version=$list")
+        val category = version(services.distribution.RoundSourceSnapshot.CommonsCategory)
+        val categoryTab = page(app, f.organizer, s"/admin/rounds/${f.round.getId}/files?tab=lines&version=$category")
+        (listTab.select("h2#round-source-title a.help-link").attr("data-help-topic") === "file-list-lines") and
+          linksRight(listTab) and
+          (categoryTab.select("h2#round-source-title a.help-link").attr("data-help-topic") === "commons-category") and
+          linksRight(categoryTab)
+      }
+    }
+  }
+
   "the role-specific help links" should {
     "hide staff help from a juror viewing their comments report and monument page" in {
       testDbApp { app =>
@@ -316,9 +337,10 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         val contests = page(app, root, "/contests")
         val series = page(app, root, "/admin/series")
         val rounds = page(app, root, s"/admin/rounds?contestId=${f.contest.getId}")
-        val info = page(app, root, s"/admin/rounds/${f.round.getId}/info")
+        val info = page(app, root, s"/admin/rounds/${f.round.getId}/files")
         (topics(contests) must contain("contest-settings")) and
-          (info.select("#round-info-repair-heading a.help-link").attr("data-help-topic") === "image-check") and
+          // the repair on Matching files' first tab (design D, step 4, task 7)
+          (info.select("#round-files-repair-heading a.help-link").attr("data-help-topic") === "image-check") and
           (topics(series) must contain("manage-series")) and
           (topics(rounds) must containAllOf(Seq("image-check", "normalize-authors", "rounds-list", "start-stop",
             "distribution", "rating-type", "distribution-job"))) and

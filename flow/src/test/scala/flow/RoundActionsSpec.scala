@@ -363,10 +363,14 @@ class RoundActionsSpec extends Specification {
     }
   }
 
-  "root's two (RoundFreezes.leftFrozen; RoundJobGate.abandonOffered)" should {
+  "root's three (RoundFreezes.leftFrozen; RoundJobGate.abandonOffered; the repair of the round's file list)" should {
     "be root's only" in {
-      (for (v <- Viewer.all if v != Viewer.Root; p <- Phase.all; a <- Seq("round-release-freeze", "round-job-abandon"))
+      (for (v <- Viewer.all if v != Viewer.Root; p <- Phase.all; a <- Seq("round-release-freeze", "round-job-abandon", "round-files-repair"))
         yield of(a, p, v, RoundFacts(abandonable = true))).distinct must_== Seq(Hidden)
+    }
+    "repair the round's file list in every phase, whatever the facts (RoundImageCheckController.checkRound: root, no phase check; design D, step 4, task 7)" in {
+      in("round-files-repair", Phase.all, Viewer.Root) must_== Seq(Offered)
+      in("round-files-repair", Phase.all, Viewer.Root, RoundFacts(busy = true, contestRetired = true, ownVotesOnly = true)) must_== Seq(Offered)
     }
     "release a round left frozen" in {
       of("round-release-freeze", LeftFrozen, Viewer.Root) must_== Offered

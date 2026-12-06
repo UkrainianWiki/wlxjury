@@ -29,11 +29,11 @@ class AsBuiltMenuSpec extends Specification {
 
   "the live model's round menu" should {
 
-    "be on the four tabs' pages: Statistics, the round form, Matching files and Jurors and voting, and on the pages of a tab: Round info, a list's lines, Edit source and filters and a preview (Disqualified files is Matching files' Disqualified tab since design D's step 4, part 2); not on the new-round form, whose header has no link and no button" in {
+    "be on the four tabs' pages: Statistics, the round form, Matching files and Jurors and voting, and on the pages of a tab: Round info, Edit source and filters and a preview (Disqualified files and a list's lines are Matching files' tabs since design D's step 4, parts 2 and 3); not on the new-round form, whose header has no link and no button" in {
       (menu.pages must_== Set(AsBuilt.Stat, AsBuilt.Form, AsBuilt.Review, AsBuilt.Jurors, AsBuilt.Info,
-        AsBuilt.Lines, AsBuilt.SourceEdit, AsBuilt.Preview)) and (menuControls(AsBuilt.Add) must beEmpty) and
+        AsBuilt.SourceEdit, AsBuilt.Preview)) and (menuControls(AsBuilt.Add) must beEmpty) and
         // the pages no origin names (controllers.RoundHeader's origin none): Round info has one
-        (menu.noOrigin must_== Set(AsBuilt.Lines, AsBuilt.SourceEdit, AsBuilt.Preview))
+        (menu.noOrigin must_== Set(AsBuilt.SourceEdit, AsBuilt.Preview))
     }
 
     "link a tab's page exactly where RoundMenuRule has the tab open, on every page that shows it" in {
@@ -64,16 +64,16 @@ class AsBuiltMenuSpec extends Specification {
       val onReview = menuControls(AsBuilt.Review).collect { case l: Link => l.id -> l.label.key }.toSet
       val onJurors = menuControls(AsBuilt.Jurors).collect { case l: Link => l.id -> l.label.key }.toSet
       // on Round info, every tab but an organizer's File rules, which is Round info itself (text); on a page of
-      // Matching files, every tab, Matching files a link to the review page
+      // Matching files (a preview opened from it), every tab, Matching files a link to the review page
       val onInfo      = menuControls(AsBuilt.Info).collect { case l: Link => l.id -> l.label.key }.toSet
-      val onLines     = menuControls(AsBuilt.Lines).collect { case l: Link => l.id -> l.label.key }.toSet
+      val onPreview   = menuControls(AsBuilt.Preview).collect { case l: Link => l.id -> l.label.key }.toSet
       (onForm must_== Set("menu-review" -> "round.tab.files", "menu-jurors" -> "round.tab.jurors", "menu-stat" -> "statistics")) and
       (onReview must_== Set("menu-form" -> "round.tab.rules", "menu-info" -> "round.tab.rules", "menu-jurors" -> "round.tab.jurors",
         "menu-stat" -> "statistics")) and
       (onJurors must_== Set("menu-form" -> "round.tab.rules", "menu-review" -> "round.tab.files", "menu-stat" -> "statistics")) and
       (onInfo must_== Set("menu-form" -> "round.tab.rules", "menu-review" -> "round.tab.files", "menu-jurors" -> "round.tab.jurors",
         "menu-stat" -> "statistics")) and
-      (onLines must_== Set("menu-form" -> "round.tab.rules", "menu-info" -> "round.tab.rules", "menu-review" -> "round.tab.files",
+      (onPreview must_== Set("menu-form" -> "round.tab.rules", "menu-info" -> "round.tab.rules", "menu-review" -> "round.tab.files",
         "menu-jurors" -> "round.tab.jurors", "menu-stat" -> "statistics")) and
       (links.map(l => l.id -> l.label.key).toSet must_== Set("menu-form" -> "round.tab.rules", "menu-info" -> "round.tab.rules",
         "menu-review" -> "round.tab.files", "menu-jurors" -> "round.tab.jurors")) and

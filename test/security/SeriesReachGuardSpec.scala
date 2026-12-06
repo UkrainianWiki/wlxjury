@@ -36,12 +36,12 @@ class SeriesReachGuardSpec extends Specification {
       "decides)"),
     "app/controllers/RoundReviewController.scala" -> (7, "round review (Matching files, its place menu and large view); " +
       "\"Jurors and voting\" and its texts' and rating's saves (Secured.administersRound decides)"),
-    "app/controllers/RetiredRoundPages.scala" -> (6, "the retired addresses of a round's pages, each a redirect with " +
+    "app/controllers/RetiredRoundPages.scala" -> (7, "the retired addresses of a round's pages, each a redirect with " +
       "the check of the page it was: the add and reassign pages (Secured.administersRound decides), the jurors per file " +
       "preview (organizers too), the review page and its large view (its check, RoundReviewController.mayOpen), the " +
-      "Disqualified files page (its check, User.canViewRoundConflicts)"),
-    "app/controllers/RoundSourceController.scala" -> (3, "browse a round's file list, download its line report and " +
-      "the round's entries (R6a), each with round review visibility"),
+      "Disqualified files page (its check, User.canViewRoundConflicts), a list's lines (RoundSourceController.visibleList)"),
+    "app/controllers/RoundSourceController.scala" -> (2, "download a round's file list's line report and the round's " +
+      "entries (R6a), each with round review visibility (its lines are Matching files' lines tab)"),
     "app/controllers/RoundSourcePreviewController.scala" -> (4, "a distributed round's source preview: form, POST and " +
       "the apply's POST (R4) a coarse gate (Secured.realAdminOf decides, by a real row or account reach), the page with " +
       "round review visibility"),
@@ -104,7 +104,7 @@ class SeriesReachGuardSpec extends Specification {
     "app/services/WikiTakenPanel.scala" -> (2, "the actor"),
     "app/services/imports/FirstUploadBackfillHandler.scala" -> (1, "the actor: root's job (mayManage)"),
     "app/services/distribution/RoundImageCheckHandler.scala" -> (1, "the actor: root's job, a round's too (mayManage)"),
-    "app/controllers/RoundInfoController.scala" -> (1, "the viewer: the repair of the round's file list is root's"),
+    "app/controllers/RoundReviewController.scala" -> (1, "the viewer: the repair of the round's file list is root's (Matching files' first tab)"),
     "app/services/diagnostics/ContestHealth.scala" -> (1, "the viewer"),
     "app/views/users.scala.html" -> (4, "display and hints; the POSTs check isProtectedTarget"),
     "app/views/rounds.scala.html" -> (6, "the viewer; first-upload backfill status and a source edit's Abandon are root-only"),
@@ -239,7 +239,8 @@ class SeriesReachGuardSpec extends Specification {
       "apply, the edit link (mayEditSource) and the review page's latest-change line (latestChange): its voted and unvoted " +
       "files and the tiles' tasks and votes (VoteJdbc.taskCounts) are other jurors' votes: 404 to a juror of the open round"),
     "app/controllers/RoundSourceController.scala" -> (1, "a source preview's proposed file list (V120): its preview page's " +
-      "visibility, 404 to a juror of the open round"),
+      "visibility, 404 to a juror of the open round (its line report, the retired page's address and, by proposedVisible, " +
+      "Matching files' lines tab)"),
     "app/views/roundStat.scala.html" -> (1, "the statistics' comments report link: the viewer's own list in an open round they judge"),
     "app/controllers/RoundController.scala" -> (2, "the statistics' entries of the round stopped, started again or closed by " +
       "a juror of it: none for a juror of the open round; the round form's cut control's link to the previous round's " +

@@ -17,6 +17,9 @@
    line that says where the round is: the help line while it is set up, the notice once given out, else its state.
    Links into the round's own pages carry this page as their way back and the Rounds page's whole filter
    (controllers.RoundOrigin, `r.filter`); the page's own tabs of files are `tab` (design D, step 4). *@
+@* whether the head links a preview: not on the lines tab of its own proposed list, whose "Back to the preview" is the
+   one link to it there (task 8, ruling A1) *@
+@linksPreview(jobId: Long) = @{ !r.lines.exists(_.previewJob.contains(jobId)) }
 <div id="round-review">
     @* everyone who opens the page gets the header (RoundMenuParitySpec): the page has no heading of its own *@
     @for(h <- r.header) {
@@ -38,19 +41,21 @@
     @snippets.roundDetails(r.round, showNote = r.showNote)
     @for(source <- r.source) {
         <p id="round-review-source">
-            @snippets.roundSource(source)
+            @snippets.roundSource(source, r.round.getId, filter = r.filter, onTab = view.reviewStatus, shownVersion = r.lines.map(_.sourceId))
             @* a distributed round's "Edit source and filters…" (R2b, R4), beside its source, for those who may change
                it (RoundSourcePreviewController.sourceEditState: a real admin or root who sees its other jurors' votes),
                or, while a change of its files is half applied, what to do (round/sourceEditNote) *@
             @views.html.round.sourceEditNote(r.round.getId, r.round.number, r.sourceEdit, "round-review", r.filter)
         </p>
-        @* its list's files not eligible by why (V124) *@
-        @if(r.sourceReasons.nonEmpty) {
+        @* its list's files not eligible by why (V124); not on the lines tab, which shows those of the version it shows
+           (#round-source-reasons: two counts of different versions read as a contradiction; review V3) *@
+        @if(r.sourceReasons.nonEmpty && r.lines.isEmpty) {
             <p class="mb-1" id="round-review-source-reasons">@snippets.sourceReasons(r.sourceReasons)</p>
         }
     }
     @* its latest change of source and filters, linking its preview (read only to its organizers): for those who see
-       its other jurors' votes (RoundSourcePreviewController.latestChange) *@
+       its other jurors' votes (RoundSourcePreviewController.latestChange). On the lines tab of that preview's proposed
+       list the line says it without its link: the tab's "Back to the preview" is the one link there (task 8, ruling A1) *@
     @for(change <- r.sourceChange) {
         <p id="round-review-source-change" data-preview="@change.previewJobId">
             @Messages(change.apply match {
@@ -62,13 +67,13 @@
                 case Some(a) if services.distribution.RoundMembershipHandler.stateOf(a).abandonedBy.isDefined => "round.review.source.change.abandoned"
                 case Some(_) => "round.review.source.change.cancelled"
             }, change.at.fold("")(t => java.time.format.DateTimeFormatter.ISO_LOCAL_DATE.format(t.atZone(java.time.ZoneOffset.UTC))))
-            <a class="text-decoration-underline" href="@controllers.RoundOrigin.link(routes.RoundSourcePreviewController.page(r.round.getId, change.previewJobId).url, controllers.RoundOrigin.Review, r.filter)">@Messages("round.review.source.change.view")</a>
+            @if(linksPreview(change.previewJobId)) {<a class="text-decoration-underline" href="@controllers.RoundOrigin.link(routes.RoundSourcePreviewController.page(r.round.getId, change.previewJobId).url, controllers.RoundOrigin.Review, r.filter)">@Messages("round.review.source.change.view")</a>}
         </p>
         @* a change previewed since the apply above, not applied: reached from here too (F24) *@
         @for(newer <- change.newer) {
             <p id="round-review-source-newer" data-preview="@newer.previewJobId">
                 @Messages("round.review.source.change.newer", newer.at.fold("")(t => java.time.format.DateTimeFormatter.ISO_LOCAL_DATE.format(t.atZone(java.time.ZoneOffset.UTC))))
-                <a class="text-decoration-underline" href="@controllers.RoundOrigin.link(routes.RoundSourcePreviewController.page(r.round.getId, newer.previewJobId).url, controllers.RoundOrigin.Review, r.filter)">@Messages("round.review.source.change.view")</a>
+                @if(linksPreview(newer.previewJobId)) {<a class="text-decoration-underline" href="@controllers.RoundOrigin.link(routes.RoundSourcePreviewController.page(r.round.getId, newer.previewJobId).url, controllers.RoundOrigin.Review, r.filter)">@Messages("round.review.source.change.view")</a>}
             </p>
         }
     }
@@ -198,7 +203,16 @@
             <a class="nav-link @if(view.reviewStatus.contains(status)) {active}" @if(view.reviewStatus.contains(status)) {aria-current="page"} id="round-review-tab-@status" href="@r.filter.addTo(routes.RoundReviewController.files(r.round.getId, status).url)">@Messages(s"round.review.tab.$status")@snippets.count(r.count(status))</a>
         </li>
     }
+    @* the lines tab (design D, step 4, part 3): where the round's current source has lines, and while a version named in
+       the address is shown (its link keeps it); no count (the source's summary counts files, not lines) *@
+    @if(r.linesListed) {
+        @defining(RoundReviewController.LinesTab) { lines =>
+        <li class="nav-item">
+            <a class="nav-link @if(view.reviewStatus.contains(lines)) {active}" @if(view.reviewStatus.contains(lines)) {aria-current="page"} id="round-review-tab-@lines" href="@{val u = routes.RoundReviewController.files(r.round.getId, lines, version = r.linesNamed).url; r.lines.fold(r.filter.addTo(u))(_.addTo(u))}">@Messages(s"round.review.tab.$lines")</a>
+        </li>
+        }
+    }
     </ul>
     @* the Disqualified tab's content, why each file was and requalifying it, is the tab itself (contestFiles,
-       round/files/disqualified; design D, step 4, part 2) *@
+       round/files/disqualified; design D, step 4, part 2); the lines tab's, a list's lines (round/files/lines, part 3) *@
 </div>

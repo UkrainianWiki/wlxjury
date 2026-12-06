@@ -22,8 +22,9 @@ import scala.jdk.CollectionConverters._
   * class, the block and this spec together.
   *
   * The rules of each redirect (what it carries, whom it refuses) are its page's specs': `RoundFilesPageSpec` for the
-  * review page's two, `RoundFilesDisqualifiedSpec` for the Disqualified files page's, `RoundJurorsAuthorizationSpec`, `RoundReassignAuthorizationSpec` and
-  * `RoundQuorumAuthorizationSpec` for the jurors page's three.
+  * review page's two, `RoundFilesDisqualifiedSpec` for the Disqualified files page's, `RoundFilesLinesSpec` for a list's
+  * lines, `RoundJurorsAuthorizationSpec`, `RoundReassignAuthorizationSpec` and `RoundQuorumAuthorizationSpec` for the
+  * jurors page's three.
   */
 class RetiredRoundPagesSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
 
@@ -106,8 +107,8 @@ class RetiredRoundPagesSpec extends PlaySpecification with PlayTestDb with Round
         (inside.filterNot(l => l.startsWith("GET ") && Target.findFirstIn(l).isDefined) must beEmpty) and
         (outside.filter(_.contains("RetiredRoundPages")) must beEmpty) and
         (routed.toSet === actions) and (routed.distinct.size === routed.size) and
-        // not vacuous: the six of design D's steps 2 and 4
-        (actions === Set("addJuror", "reassignJuror", "quorum", "review", "reviewFile", "conflicts"))
+        // not vacuous: the seven of design D's steps 2 and 4
+        (actions === Set("addJuror", "reassignJuror", "quorum", "review", "reviewFile", "conflicts", "sourceLines"))
     }
 
     "be linked by no template or script: no reverse route of RetiredRoundPages in app/, no retired address written as text in app/ or a script" in {
@@ -128,7 +129,7 @@ class RetiredRoundPagesSpec extends PlaySpecification with PlayTestDb with Round
     }
 
     "find a retired path written as text, and not a longer live path beside it: shown on a path that ends in its parameter" in {
-      // `/admin/rounds/source/:id` (part 3 retires it; `/admin/rounds/source/:id/report` stays): not added to the block
+      // `/admin/rounds/source/:id` (retired by step 4's part 3, in the block; `/admin/rounds/source/:id/report` stays live)
       val patterns = written("/admin/rounds/source/:id")
       def hit(text: String) = patterns.exists(_.findFirstIn(text).isDefined)
       (hit("""href="/admin/rounds/source/@version"""") must beTrue) and
@@ -136,6 +137,7 @@ class RetiredRoundPagesSpec extends PlaySpecification with PlayTestDb with Round
         (hit("""fetch('/admin/rounds/source/' + id)""") must beTrue) and
         (hit("""href="/admin/rounds/source/5/report"""") must beFalse) and
         (hit("""fetch('/admin/rounds/source/' + id + '/report')""") must beFalse) and
+        (retiredPaths must contain("/admin/rounds/source/:id")) and (retiredPaths must not(contain("/admin/rounds/source/:id/report"))) and
         // the paths of the block today, likewise
         (retiredPaths.flatMap(written).exists(_.findFirstIn("""fetch('/admin/rounds/' + id + '/review/file/' + page)""").isDefined) must beTrue) and
         (retiredPaths.flatMap(written).exists(_.findFirstIn("""href="/admin/rounds/7/review/notes"""").isDefined) must beFalse)
@@ -181,6 +183,7 @@ class RetiredRoundPagesSpec extends PlaySpecification with PlayTestDb with Round
         val r     = roundIn(c, Phase.Open).getId
         val file  = c.id * 1000 + 1
         val juror = c.jurors.head.getId
+        val lines = listVersion(c, Round.findById(r).get)
         val old = Seq(
           s"/admin/rounds/$r/add-juror",
           s"/admin/rounds/$r/reassign-juror",
@@ -188,7 +191,8 @@ class RetiredRoundPagesSpec extends PlaySpecification with PlayTestDb with Round
           s"/admin/rounds/$r/quorum?to=1",
           s"/admin/rounds/$r/review?status=deleted",
           s"/admin/rounds/$r/review/file/$file",
-          s"/admin/rounds/$r/conflicts?from=info&status=active")
+          s"/admin/rounds/$r/conflicts?from=info&status=active",
+          s"/admin/rounds/source/$lines?show=ineligible&page=2&status=active")
         val seen = old.map { path =>
           val res      = get(app, c.admin, c.id, path)
           val location = redirectLocation(res).getOrElse("")
@@ -217,10 +221,15 @@ class RetiredRoundPagesSpec extends PlaySpecification with PlayTestDb with Round
         } -> retiredLog(status(get(app, c.jurors.head, c.id, s"/admin/rounds/$r/review")))
         val conflicts = retiredLog(status(get(app, c.organizer, c.id, s"/admin/rounds/$r/conflicts?from=stat&status=active")))
         val refusedConflicts = retiredLog(status(get(app, c.jurors.head, c.id, s"/admin/rounds/$r/conflicts")))
+        val lines = listVersion(c, Round.findById(r).get)
+        val sourceLines = retiredLog(status(get(app, c.organizer, c.id, s"/admin/rounds/source/$lines?show=all&status=active")))
+        val refusedLines = retiredLog(status(get(app, c.jurors.head, c.id, s"/admin/rounds/source/$lines")))
         (used._1 === SEE_OTHER) and (used._2 === Seq("retired_round_page name=review")) and
           (refused._1 === FORBIDDEN) and (refused._2 must beEmpty) and
           (conflicts._1 === SEE_OTHER) and (conflicts._2 === Seq("retired_round_page name=conflicts")) and
-          (refusedConflicts._1 === FORBIDDEN) and (refusedConflicts._2 must beEmpty)
+          (refusedConflicts._1 === FORBIDDEN) and (refusedConflicts._2 must beEmpty) and
+          (sourceLines._1 === SEE_OTHER) and (sourceLines._2 === Seq("retired_round_page name=source-lines")) and
+          (refusedLines._1 === NOT_FOUND) and (refusedLines._2 must beEmpty)
       }
     }
   }

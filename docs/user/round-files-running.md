@@ -70,7 +70,8 @@ offered, the **Filters** section says why.
    You can also choose or change a [file list](round-files.md#a-file-list): type or paste it, or
    use **Or upload a CSV file** ([A CSV file as the list](round-files.md#a-file-list-csv), with the
    same limits and refusals as on the round form). The preview looks its lines up on Commons and
-   links them by status (not found, not eligible, all), as the review page does for a list round.
+   links them by status (not found, not eligible, all): each link opens the proposed list on the
+   **List lines** tab of the round's **Matching files**, whose **Back to the preview** brings you back.
    Applying the change makes that list the round's source.
 
    With a file list or a Commons category, the panel has [**Also add these files to the contest's

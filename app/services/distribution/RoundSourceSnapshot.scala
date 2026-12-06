@@ -37,6 +37,13 @@ object RoundSourceSnapshot {
 
     /** A list's files its round's upload-date rule left out (V121): counted among `ineligible`. */
     def dated: Boolean = early + late + unknown + noTime > 0
+
+    /** The version whose lines the round shows (Matching files' lines tab without a version, design D step 4, part 3):
+      * a list's or a Commons category's current version, or, while a newer Commons category reading is not done, the
+      * version read before it (`shownId`, R6b); none for a source without lines, or a Commons category never read.
+      */
+    def linesVersion: Option[Long] =
+      if (!mode.exists(Checked)) None else if (unread) shownId else id
   }
 
   /** A Commons category taken directly (R6b, V122): "Commons category (all its files)", beside "Category within
@@ -541,7 +548,7 @@ object RoundSourceSnapshot {
         .map(_.string(1)).list().mkString("\n")
     }
 
-  // ── a list version's page (RoundSourceController.browse) ────────────────────
+  // ── a list version's lines (Matching files' lines tab, RoundReviewController.linesTabView) ──
 
   /** A named file of a line: its checked information and whether the shared file information differed; `reason`, why
     * an `ineligible` one is not eligible (V124, [[org.intracer.wmua.cmd.FilterReason]]; None when decided before it).

@@ -73,6 +73,9 @@ const TOUR = [
   ['new round form', 'admin', (f) => `/admin/rounds/edit?contestId=${f.contestId}`],
   // a round's review page (P3): the organizer's read-only view, and a file's large view there
   ['round review', 'organizer', (f) => `/admin/rounds/${f.roundBinaryId}/files`],
+  // root's: the first tab with the repair of the round's file list under its files (design D, step 4, task 7; Round
+  // info's before)
+  ['round review, root', 'root', (f) => `/admin/rounds/${f.roundBinaryId}/files`],
   ['round review, a file', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/files/file/${f.accounts.juror.pageId}`],
   // Jurors and voting of a round given out (the fixture's): its jury, jurors per file, rating and texts
   ['round jurors and voting', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/jurors`],

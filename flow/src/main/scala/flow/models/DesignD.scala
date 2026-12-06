@@ -83,7 +83,9 @@ object DesignD {
         Link("round-review-source-change", Label("round.review.source.change.view"), Preview, Carries.OriginAndFilter, shown = Shown(phases = Some(Phase.givenOut), when = Some("its source or filters were changed, or a change previewed"))),
         Stay("round-review-tab", Label("round.review.tab", text = Some("its tabs (In the round, Deleted on Commons, Disqualified with why and the conflicts of interest, a file list's lines)"), generic = true), get = Some("RoundReviewController.files")),
         Button("coi-disqualify", Label("coi.disqualify"), "RoundConflictsController.disqualify", Landing.On(Files), Landing.On(Files), carries = Carries.Filter, shown = Shown(viewers = Some(Acting), phases = Some(Set[Phase](Phase.Stopped)), when = Some("on the Disqualified tab"))),
-        Button("coi-requalify", Label("coi.requalify"), "RoundConflictsController.requalify", Landing.On(Files), Landing.On(Files), carries = Carries.Filter, shown = Shown(viewers = Some(Acting), phases = Some(Set[Phase](Phase.Stopped)), when = Some("on the Disqualified tab")))
+        Button("coi-requalify", Label("coi.requalify"), "RoundConflictsController.requalify", Landing.On(Files), Landing.On(Files), carries = Carries.Filter, shown = Shown(viewers = Some(Acting), phases = Some(Set[Phase](Phase.Stopped)), when = Some("on the Disqualified tab"))),
+        // root's repair of the round's file list, on the first tab (design D, step 4, task 7, as built)
+        Button("round-files-repair", Label("round.images.check"), "RoundImageCheckController.checkRound", Landing.On(Files), Landing.On(Files), carries = Carries.OriginAndFilter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Root)), when = Some("on the first tab, In the round")))
       )),
       // Jurors
       Page(Jurors, "round.tab.jurors", "RoundReviewController.jurors", title = Some("Jurors and voting"), partOf = Some("round"), also = Seq("round.setup.step.3", "round.next.jurors"), takesFilter = true, viewers = Acting, phases = Phase.givenOut ++ Phase.held + Phase.Ready, controls = Seq(
