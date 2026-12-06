@@ -169,14 +169,15 @@ object RoundChangeText {
   private def plain(field: String, text: String)(implicit messages: Messages): Item =
     Item(field, label(field), None, text, None, text)
 
-  /** The items of an entry of a distribution's start by "Distribute new files" or its end, or of the jury's change
-    * (none for any other): the juror first, by name ([[account]]), then the other accounts and the counts, each with its
-    * label.
+  /** The items of an entry of a distribution's start by "Distribute new files" or its end, of the jury's change, or of a
+    * disqualify's or requalify's start or end (none for any other): the juror first, by name ([[account]]), then the
+    * other accounts and the counts, each with its label.
     */
   private def eventItems(c: ContestChange, names: Map[Long, String])(implicit messages: Messages): Seq[Item] = {
     val jury = (c.detail \ RoundChanges.Jury).asOpt[JsObject].filter(_ => JuryPaths(pathOf(c)))
     val ended = (c.detail \ RoundChanges.Ended).asOpt[JsObject].filter(_ => EndPaths.contains(pathOf(c)))
     val asked = (c.detail \ RoundChanges.NewFilesAsked).asOpt[JsObject].filter(_ => pathOf(c) == RoundChanges.Path.NewFiles)
+    val coi = (c.detail \ RoundChanges.Coi).asOpt[JsObject].filter(_ => CoiPaths(pathOf(c)))
     def accounts(field: String, list: Seq[Long]) =
       Option.when(list.nonEmpty)(plain(field, list.map(account(_, names)).mkString(", ")))
     def number(o: JsObject, field: String, label: String) =
@@ -191,14 +192,22 @@ object RoundChangeText {
       (e \ "juror").asOpt[Long].map(id => named("juror", account(id, names))).toSeq ++
         number(e, "files", "filesGiven") ++ number(e, "jurors", "jurors") ++ number(e, "toppedUp", "toppedUp") ++
         number(e, "moved", "moved") ++ number(e, "waiting", "waiting") ++ number(e, "removed", "removed") ++
+        number(e, "done", "coiDone") ++ number(e, "already", "coiAlready") ++ number(e, "skipped", "coiSkipped") ++
         (e \ "reference").asOpt[String].map(r => plain("reference", r))
+    }
+    // a disqualify's or requalify's start: the files asked, a requalify's reason by its words
+    val coiItems = coi.toSeq.flatMap { o =>
+      number(o, "asked", "coiAsked").toSeq ++ (o \ "reason").asOpt[String].map { code =>
+        val key = "coi.requalify.reason." + code
+        plain("coiReason", if (messages.isDefinedAt(key)) messages(key) else code)
+      }
     }
     val askedItems = asked.toSeq.flatMap { a =>
       (if ((a \ "files").asOpt[Boolean].contains(true)) Seq(plain("newFiles", messages("yes"))) else Nil) ++
         number(a, "listed", "listed") ++
         (if ((a \ "waiting").asOpt[Boolean].contains(true)) Seq(plain("topUpWaiting", messages("yes"))) else Nil)
     }
-    juryItems ++ endItems ++ askedItems
+    juryItems ++ endItems ++ askedItems ++ coiItems
   }
 
   private def pathOf(c: ContestChange): String = (c.detail \ "path").asOpt[String].getOrElse("")
@@ -207,17 +216,22 @@ object RoundChangeText {
   private val JuryPaths: Set[String] = Set(RoundChanges.Path.JurorAdd, RoundChanges.Path.JurorReassign,
     RoundChanges.Path.JurorPause, RoundChanges.Path.JurorResume)
 
+  /** The paths whose entry has a disqualify's or requalify's start ([[RoundChanges.Coi]]). */
+  private val CoiPaths: Set[String] = Set(RoundChanges.Path.CoiDisqualify, RoundChanges.Path.CoiRequalify)
+
   /** The end paths ([[RoundChanges.Ended]]): each with its `round.change.` key's stem and its `series.change.` suffix's,
     * followed by the outcome (".finished", "_finished").
     */
   private val EndPaths: Map[String, (String, String)] = Map(
     RoundChanges.Path.DistributionEnd -> ("round.change.distribution", "distribution"),
     RoundChanges.Path.JurorAddEnd -> ("round.change.juror.add", "juror_add"),
-    RoundChanges.Path.JurorReassignEnd -> ("round.change.juror.reassign", "juror_reassign"))
+    RoundChanges.Path.JurorReassignEnd -> ("round.change.juror.reassign", "juror_reassign"),
+    RoundChanges.Path.CoiDisqualifyEnd -> ("round.change.coi.disqualify", "coi_disqualify"),
+    RoundChanges.Path.CoiRequalifyEnd -> ("round.change.coi.requalify", "coi_requalify"))
 
   /** The labels of the items [[eventItems]] gives (`round.change.field.`), and the text of a reassign "to all". */
   val EventFields: Seq[String] = Seq("donors", "receivers", "filesGiven", "toppedUp", "moved", "waiting", "removed",
-    "reference", "newFiles", "listed", "topUpWaiting")
+    "reference", "newFiles", "listed", "topUpWaiting", "coiAsked", "coiReason", "coiDone", "coiAlready", "coiSkipped")
 
   /** The jurors per file's setting (`round.distribution`). */
   private val PerFileField = "distribution"
@@ -275,7 +289,10 @@ object RoundChangeText {
     RoundChanges.Path.JurorAdd -> ("round.change.juror.add", "juror_add"),
     RoundChanges.Path.JurorReassign -> ("round.change.juror.reassign", "juror_reassign"),
     RoundChanges.Path.JurorPause -> ("round.change.juror.pause", "juror_pause"),
-    RoundChanges.Path.JurorResume -> ("round.change.juror.resume", "juror_resume"))
+    RoundChanges.Path.JurorResume -> ("round.change.juror.resume", "juror_resume"),
+    // a disqualify's or requalify's start (a round_conflicts job's first "pause"); their ends are EndPaths'
+    RoundChanges.Path.CoiDisqualify -> ("round.change.coi.disqualify", "coi_disqualify"),
+    RoundChanges.Path.CoiRequalify -> ("round.change.coi.requalify", "coi_requalify"))
 
   /** An add that resumed a paused juror with a fair share ("Resume and give a fair share…": its jury's `restart`). */
   private val RestartKeys = ("round.change.juror.restart", "juror_restart")

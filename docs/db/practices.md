@@ -328,7 +328,9 @@ every round's and the criteria rates of no vote by root), `round_source_preview`
 its own dedupe key, R2b), `round_membership` (`RoundMembershipHandler`: a previewed source or filter change
 applied to a distributed round under the round's dedupe key, its round paused meanwhile, R4), `round_rebalance`
 (`RoundRebalanceHandler`: a juror's add, a reassign, and a change of the jurors per file, R5, under the round's
-dedupe key, its round paused meanwhile), and the import jobs. A round being
+dedupe key, its round paused meanwhile), `round_conflicts` (`RoundConflictsHandler`: a round's conflicts of interest
+disqualified, or its disqualified files requalified, `jobs.roundConflicts.chunkFiles` files a step, under the round's
+dedupe key, its round held meanwhile; docs/plans/2026-12-06-disqualify-open-round.md), and the import jobs. A round being
 created stays hidden from jurors (`round.distributing`) until its count check passes. A handler
 has a `kind` and a `step(job, ctx)` doing one bounded chunk in the transaction of its
 `StepContext` (the job's row locked), returning `Continue`/`Done`/`Failed(JobError, …)` with the
@@ -485,6 +487,15 @@ rates deleted) → `round_image` (`syncPairs`). Each `fill` window, as the distr
 `RoundTopUp.window`): `job` → `round` → `images` (share mode, page order) → `vote` (inserted) →
 `round_image` (`addVoted`). Root's Abandon of one failed after its commit: `job` → `round` →
 `contest_change` → the job's update.
+A round's conflicts of interest disqualified or requalified as a job (`round_conflicts`, `RoundConflictsHandler`, the
+round's dedupe key): its `pause`: `job` → `round` (`lockRun`, then its freeze) → `contest_change` (its start entry,
+once). Each `apply` window of a disqualify, `RoundConflicts.disqualifyLocked` with the window as `only`: `job` →
+`round` → `vote` (the window's conflicts' rows `FOR UPDATE`) → `vote_aside` → `criteria_rate` → `round_image` →
+`round_image_event`; of a requalify, `RoundConflicts.requalifyLocked`: `job` → `round` → `images` (the window's `dq`
+files for update, page order) → `vote` → `vote_aside` → `criteria_rate` → `round_image` → `round_image_event`. Its
+`verify`: `job` → `round` (the job's files' statuses read plainly, then its release) → `contest_change`; `onFailed`
+and `onCancelled`: `job` → `round` → `contest_change`. A Start or Stop of the held round (`Round.setActiveOutcome`)
+locks the round first too, so it falls between two windows.
 The round's change log entries of a distribution's end and of the jury's changes (`RoundChanges.event`, an insert,
 no read) come after the round's lock and the locks the step takes on the round's own rows, as the entries above; no
 lock is added. A juror's add or a reassign at its first `stop`: `job` → `round` → `users` (shared) → `round_user` →
