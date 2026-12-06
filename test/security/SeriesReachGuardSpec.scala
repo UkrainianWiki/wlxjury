@@ -79,7 +79,10 @@ class SeriesReachGuardSpec extends Specification {
     "app/controllers/DuplicateAccountsController.scala" -> (2, "duplicates: report, keep separate"),
     "app/controllers/AddFromContestController.scala" -> (2, "add people from another contest"),
     "app/controllers/RoundActionFacts.scala" -> (1, "the fact \"administers by a real row or account reach\" that " +
-      "flow.RoundActions asks for about a change of a round's files (RoundFacts.realAdmin); the adapter grants nothing")
+      "flow.RoundActions asks for about a change of a round's files (RoundFacts.realAdmin); the adapter grants nothing"),
+    "app/services/distribution/RoundConflictsHandler.scala" -> (1, "RoundConflictsHandler.mayManage: whether the " +
+      "Disqualified tab shows a conflicts job's polled status, Cancel and Retry, by JobController's own rule (adminOf), so " +
+      "the tab offers only what the job's actions take; it grants nothing")
   )
 
   /** The files where `.isRoot` or `is_root` may stay: actor checks, the root flag itself, display. */

@@ -1266,6 +1266,58 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
       }
     }
 
+    "show the job's status while it is queued or running, the buttons' places saying a job runs, the header's held state; Cancel and Retry for the admin, the status only for an organizer [Review Focus 4]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        val id = queuedJob(round, services.distribution.RoundConflictsHandler.Action.Disqualify)
+        val filtered = s"${tab(r)}&status=active"
+        val d = doc(app, "admin@example.com", filtered)
+        val o = doc(app, "organizer@example.com", filtered)
+        val status = d.select("#coi-job .job-status")
+        (status.size === 1) and (status.attr("data-status") === "queued") and
+          (status.attr("data-src") === s"/admin/jobs/$id") and
+          // on Done the page goes to the tab's own address with the filter, the new tables
+          (status.attr("data-done-url") === filtered) and
+          (d.select("#coi-job .job-status-label").text === "Disqualifying conflicts of interest in round 1") and
+          (d.select(s"#coi-job form.job-cancel[action=/admin/jobs/$id/cancel]").size === 1) and
+          (d.select(s"#coi-job form.job-retry[action=/admin/jobs/$id/retry]").size === 1) and
+          (d.select("script[src*=job-status]").size === 1) and
+          // the forms not offered meanwhile: a job holds the round's key
+          (d.select("form#coi-disqualify").size === 0) and (d.select("input[name='pageId[]']").size === 0) and
+          (d.select("#coi-disqualify-refused").text === "Round 1: a job is changing its files or jurors. Disqualify or " +
+            "requalify once it has finished.") and
+          (Option(d.getElementById("round-header-state")).map(_.text) must
+            beSome(startWith("Stopped – conflicts of interest are being disqualified"))) and
+          // an organizer: the job's label and state, no Cancel, no Retry, no poll (its status is for the admins)
+          (o.select("#coi-job").text must contain("Disqualifying conflicts of interest in round 1")) and
+          (o.select("#coi-job").text must contain("Queued")) and
+          (o.select("#coi-job form, #coi-job .job-status").size === 0) and
+          (o.select("script[src*=job-status]").size === 0)
+      }
+    }
+
+    "show a failed job with its Retry, the forms offered again; nothing for a job done or cancelled" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        val id = queuedJob(round, services.distribution.RoundConflictsHandler.Action.Requalify, held = false)
+        DB.autoCommit(implicit s => sql"""UPDATE job SET status = 'failed',
+          error = ${services.jobs.JobError(services.distribution.RoundConflictsHandler.FrozenKey, Seq("1")).encode} WHERE id = $id""".update())
+        val failed = doc(app, "admin@example.com", tab(r))
+        val failedOrg = doc(app, "organizer@example.com", tab(r))
+        DB.autoCommit(implicit s => sql"UPDATE job SET status = 'done', error = NULL WHERE id = $id".update())
+        val done = doc(app, "admin@example.com", tab(r))
+        (failed.select("#coi-job .job-status").attr("data-status") === "failed") and
+          (failed.select("#coi-job form.job-retry").attr("style") must contain("inline")) and
+          (failed.select("#coi-job .job-status-text").text must contain("Retry once it has finished")) and
+          (failed.select("form#coi-disqualify").size === 1) and
+          (failedOrg.select("#coi-job").text must contain("Retry once it has finished")) and
+          (failedOrg.select("#coi-job form").size === 0) and
+          (done.select("#coi-job").size === 0) and (done.select("form#coi-disqualify").size === 1)
+      }
+    }
+
     "let its contest's admin cancel it, the round released; refuse its status, Cancel and Retry to another contest's admin, an organizer, a juror, the board, an inactive membership and the signed out, nothing changed" in {
       testDbApp { app =>
         val (round, _) = setUp()

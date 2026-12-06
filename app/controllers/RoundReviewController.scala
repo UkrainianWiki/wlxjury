@@ -132,7 +132,12 @@ class RoundReviewController @Inject() (
                 version = lines.filter(_.previewJob.isEmpty).flatMap(_.named))) yield h
               val disqualified = Option.when(dqTab) {
                 val (disqualify, requalify) = conflictActions(reading.map(_.phase), viewer, facts)
-                DisqualifiedTab(round, RoundConflicts.review(round), disqualify, requalify, filter)
+                // the round's conflicts job while it is queued, running or failed (its latest job of the round's key, as
+                // the header read it: no statement of its own), its status with Cancel and Retry for those who may
+                val conflictsJob = reading.flatMap(_.latestJob)
+                  .filter(j => j.kind == services.distribution.RoundConflictsHandler.Kind && (j.isActive || j.isFailed))
+                DisqualifiedTab(round, RoundConflicts.review(round), disqualify, requalify, filter, conflictsJob,
+                  conflictsJob.exists(j => services.distribution.RoundConflictsHandler.mayManage(j, sessionUser)))
               }
               val lastFill = job.filter(j => j.isDone && RoundDistributionHandler.fillOnly(j))
               // D18's check reads the previous rounds' votes: once per page view, on the review's main view only
@@ -1050,7 +1055,12 @@ final case class RoundReview(
   * (an open round's says to stop it first), as on "Jurors and voting".
   */
 final case class DisqualifiedTab(round: Round, review: RoundConflicts.Review, disqualify: flow.Availability,
-    requalify: flow.Availability, filter: RoundsFilter) {
+    requalify: flow.Availability, filter: RoundsFilter, job: Option[services.jobs.Job] = None, mayManage: Boolean = false) {
+
+  /** The tab's own address with the Rounds page's filter: where the job's status goes when the job is done (the new
+    * tables).
+    */
+  def url: String = filter.addTo(routes.RoundReviewController.files(round.getId, RoundImageJdbc.Status.Dq).url)
 
   /** Whether the checkboxes and the form of an action are shown: where it is offered. */
   def offered(action: flow.Availability): Boolean = action == flow.Availability.Offered

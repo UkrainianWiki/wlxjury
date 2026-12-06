@@ -128,9 +128,7 @@ class RoundConflictsHandler @Inject() (config: Configuration) extends JobHandler
   /** As the source edit's ([[RoundMembershipHandler.mayManage]]): not a juror of the open round, who sees only their
     * own votes there.
     */
-  override def mayManage(job: Job, user: User): Boolean =
-    job.subjectId.flatMap(Round.findById(_)).exists(round =>
-      !services.GalleryService.ownVotesOnlyRounds(user, Seq(round)).contains(round.getId))
+  override def mayManage(job: Job, user: User): Boolean = RoundConflictsHandler.ownVotesAllowed(job, user)
 
   // ── hooks for tests ────────────────────────────────────────────────────────
 
@@ -456,4 +454,15 @@ object RoundConflictsHandler {
   def byOf(job: Job): Long = job.createdBy.getOrElse(throw new IllegalStateException(s"Job ${job.id}: no account"))
 
   def stateOf(job: Job): ConflictsState = job.state.validate[ConflictsState].getOrElse(ConflictsState())
+
+  /** Not a juror of the open round, who sees only their own votes there (the handler's [[RoundConflictsHandler.mayManage]]). */
+  def ownVotesAllowed(job: Job, user: User): Boolean =
+    job.subjectId.flatMap(Round.findById(_)).exists(round =>
+      !services.GalleryService.ownVotesOnlyRounds(user, Seq(round)).contains(round.getId))
+
+  /** Whether `user` may see the job's status poll, Cancel and Retry ([[controllers.JobController]]'s rule): a real admin of
+    * its contest ([[controllers.Secured.realAdminOf]]), not one who sees only their own votes in its round.
+    */
+  def mayManage(job: Job, user: User): Boolean =
+    controllers.Secured.realAdminOf(user, job.contestId) && ownVotesAllowed(job, user)
 }
