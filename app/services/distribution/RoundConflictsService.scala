@@ -83,7 +83,7 @@ class RoundConflictsService @Inject() (jobs: JobScheduler) {
   def started(job: Job): Unit = {
     logger.info(s"coi_job_queued roundId=${RoundConflictsHandler.roundIdOf(job)} jobId=${job.id} " +
       s"action=${RoundConflictsHandler.loggedAction(job)} accountId=${job.createdBy.getOrElse(0L)} " +
-      s"asked=${RoundConflictsHandler.askedOf(job)} source=${RoundConflictsHandler.sourceOf(job)}")
+      s"asked=${RoundConflictsHandler.askedOf(job)} source=${RoundConflictsHandler.loggedSource(job)}")
     jobs.started(job.id)
   }
 }
@@ -132,14 +132,6 @@ object RoundConflictsService {
     */
   def staleKey(action: String): String =
     if (action == RoundConflictsHandler.Action.Requalify) "coi.requalify.stale" else "coi.disqualify.stale"
-
-  /** Why the admin's press would be refused now, from the round as read (plain reads, no lock), in the tab's words: the
-    * parity spec's, and the tab's own view of the round is `flow.RoundActions`'.
-    */
-  def refusalOf(round: Round)(implicit session: DBSession = AutoSession): Option[JobError] =
-    RoundConflictsHandler.refusal(round,
-      RoundRebalanceHandler.RoundRun(round.active, round.distributing, round.freezeCount, activeBeforeFreeze = false),
-      frozenByUs = false).map(pressed)
 
   /** The files of `selection` as they are now, under the caller's round lock (plain reads: every writer of the round's
     * rows holds it); None for a selection the action doesn't take (people for a requalify).

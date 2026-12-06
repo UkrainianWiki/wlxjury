@@ -133,8 +133,9 @@ requalify, the tool says so and changes nothing.
 <a id="a-disqualify-job"></a>
 ### While the files are disqualified or requalified
 
-Disqualifying and requalifying run as a job, a few hundred files at a time, so a round with
-thousands of conflicts works too. After you press the button (or save the round form ticked), the
+Disqualifying and requalifying run as a job, a few hundred files at a time: the round form's tick
+takes every conflict of the round, however many. On the tab you can tick at most 2,000 files at a
+time; for more, repeat. After you press the button (or save the round form ticked), the
 tool says that the files are being disqualified or requalified, and the Disqualified tab shows the
 job's progress above the lists. When the job has finished, the tab shows the new lists.
 
@@ -150,7 +151,9 @@ While the job runs:
 - If the job fails, the round is released as it was, the tab shows why, and **Retry** goes on
   from where it stopped. Each file is checked again before it is changed.
 
-Organizers see the job's progress on the tab, without Cancel and Retry.
+Organizers see a line with the job's state on the tab, as of when the page was loaded (it is not
+refreshed), without Cancel and Retry. An admin who may not manage the job sees the same line: one
+whose admin right comes from a contest series' role without its account rules, for example.
 
 If you save the round form with **Leave out conflicts of interest** ticked together with **Distribute new
 files**, a list of files to add, or **Also give out the waiting files**, the new files are distributed when

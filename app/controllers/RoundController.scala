@@ -33,7 +33,8 @@ class RoundController @Inject() (
     roundsService: RoundService,
     blocking: BlockingExecutionContext,
     formFiles: FormFileParser,
-    criteriaSwitch: services.CriteriaSwitch
+    criteriaSwitch: services.CriteriaSwitch,
+    conflicts: RoundConflictsService
 ) extends Secured(cc)
     with I18nSupport
     with Logging {
@@ -449,7 +450,7 @@ class RoundController @Inject() (
     } else if (excluding) None
     else {
       // the job, and the flag under the round's lock unless a job holds its key or it is being set up
-      Some(roundsService.conflicts.leaveOutIn(user, stored, ask))
+      Some(conflicts.leaveOutIn(user, stored, ask))
     }
   }
 
@@ -463,7 +464,7 @@ class RoundController @Inject() (
     outcome match {
       case None => Nil
       case Some(Right(job)) =>
-        roundsService.conflicts.started(job)
+        conflicts.started(job)
         // with the distribution asked on the form: queued as the job's follow-up (it holds the round's key until then)
         val next = RoundConflictsHandler.thenOf(job).fold("")(_ => " " + messages("coi.then.distribute"))
         Seq("success" -> (messages("coi.disqualified", RoundConflictsHandler.askedOf(job), stored.number) + next))

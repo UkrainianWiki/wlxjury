@@ -694,4 +694,10 @@ holds.
   the queued job). A failed or cancelled job queues none: its end entry (`newFiles: not_distributed`), its cancel note
   and the tab beside a failed job say the files asked for were not distributed; a Retry that finishes queues it. A
   follow-up refused when the job ends (a check failing then) is said in the end entry with its reason.
+- **The final review (Y3, Y6).** The tab shows the round's latest `round_conflicts` job (`RoundPhases.Reading.latestConflicts`,
+  read with the other pausing kinds' latest jobs: no statement more), so a failed one behind a newer job of another kind
+  keeps its Retry. Whether the tab shows its polled status, Cancel and Retry is `JobController.mayManage`, the job page's
+  own rule (a real admin of the contest, `Secured.realAdminOf`, and the handler's `mayManage`). **Open point for the
+  maintainer:** an admin by a contest series' derived role without its account rules may start the job (the POSTs'
+  permission is unchanged) and then sees only the static line, without Cancel and Retry, as for a juror's add today.
 

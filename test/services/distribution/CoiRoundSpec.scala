@@ -255,7 +255,7 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
       asidePages(round.getId) === conflicts
       statuses(other.getId).get(6L) === Some("in")
       // a second disqualify finds nothing new
-      disqualify(round.getId, admin) === Right(Nil)
+      disqualify(round.getId, admin) === Left("coi.disqualify.stale")
       Seq(round, other).flatMap(r => RoundImageInvariants.violations(r.getId)) must beEmpty
     }
 
@@ -493,8 +493,8 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
       disqualify(r, jurors.head)
       RoundImageEventJdbc.byRound(r).size === conflicts.size
       // again: nothing new; a requalify of files not disqualified: nothing
-      disqualify(r, jurors.head) === Right(Nil)
-      requalify(r, Seq(8L), jurors.head) === Right(Nil)
+      disqualify(r, jurors.head) === Left("coi.disqualify.stale")
+      requalify(r, Seq(8L), jurors.head) === Left("coi.requalify.stale")
       RoundImageEventJdbc.byRound(r).size === conflicts.size
       // a requalify refused on an open round records nothing
       Round.setActiveGuarded(r, active = true) must beTrue
@@ -573,7 +573,7 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
         (reads.map(_._2.count(_.toString.toLongOption.exists(_ >= 100000L))) === Seq(RoundImageJdbc.Chunk - 2, 3))
     }
 
-    "log the re-apply's disqualify by counts and ids, no file listed (a job logs its own end)" in {
+    "log the re-apply's disqualify by counts and ids, and who each file matched by ids and role codes (a job logs its own)" in {
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       val r = round.getId

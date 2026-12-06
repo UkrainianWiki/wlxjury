@@ -68,7 +68,8 @@ class SeriesReachGuardSpec extends Specification {
   private val AccountReach: Map[String, (Int, String)] = Map(
     "app/controllers/Secured.scala" -> (4, "the permission's definition; realAdminOf's definition (two lines)"),
     // realAdminOf: a real Admin row or account reach, checked on inContestReal (Secured.realAdminOf)
-    "app/controllers/JobController.scala" -> (1, "a job's poll, Cancel and Retry (adminOf)"),
+    "app/controllers/JobController.scala" -> (1, "a job's poll, Cancel and Retry (JobController.mayManage, which the " +
+      "Disqualified tab of Matching files asks too, to show a conflicts job's buttons)"),
     "app/controllers/RoundController.scala" -> (1, "the cut list posted from a distributed round's source edit page"),
     "app/controllers/RoundSourcePreviewController.scala" -> (2, "a source preview's form, POST and apply (withAdminRound's " +
       "403 or 404); mayEditSource: those, the page's job buttons and apply form, and the round form's and review page's " +
@@ -79,10 +80,7 @@ class SeriesReachGuardSpec extends Specification {
     "app/controllers/DuplicateAccountsController.scala" -> (2, "duplicates: report, keep separate"),
     "app/controllers/AddFromContestController.scala" -> (2, "add people from another contest"),
     "app/controllers/RoundActionFacts.scala" -> (1, "the fact \"administers by a real row or account reach\" that " +
-      "flow.RoundActions asks for about a change of a round's files (RoundFacts.realAdmin); the adapter grants nothing"),
-    "app/services/distribution/RoundConflictsHandler.scala" -> (1, "RoundConflictsHandler.mayManage: whether the " +
-      "Disqualified tab shows a conflicts job's polled status, Cancel and Retry, by JobController's own rule (adminOf), so " +
-      "the tab offers only what the job's actions take; it grants nothing")
+      "flow.RoundActions asks for about a change of a round's files (RoundFacts.realAdmin); the adapter grants nothing")
   )
 
   /** The files where `.isRoot` or `is_root` may stay: actor checks, the root flag itself, display. */

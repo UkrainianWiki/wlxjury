@@ -497,7 +497,9 @@ once). Each `apply` window of a disqualify, `RoundConflicts.disqualifyLocked` wi
 `round` → `vote` (the window's conflicts' rows `FOR UPDATE`) → `vote_aside` → `criteria_rate` → `round_image` →
 `round_image_event`; of a requalify, `RoundConflicts.requalifyLocked`: `job` → `round` → `images` (the window's `dq`
 files for update, page order) → `vote` → `vote_aside` → `criteria_rate` → `round_image` → `round_image_event`. Its
-`verify`: `job` → `round` (the job's files' statuses read plainly, then its release) → `contest_change`; `onFailed`
+`verify` (the invariants only: each window checked its own files): `job` → `round` (its release) → `contest_change`;
+the queueing transaction (`RoundConflictsService.queueIn`): `round` (`lockRun`) → the job's insert; `onRetry`: `job` →
+`round` (the refusals read, a freeze left by a failure released); `onFailed`
 and `onCancelled`: `job` → `round` → `contest_change`. With the round form's distribution asked with it (final review Y1),
 its `verify` first locks the rounds that distribution locks (its previous rounds, the rounds it leaves out and those
 leaving it out, the round itself), in id order, then `round_source` (a Commons category read again), `contest_change`, the

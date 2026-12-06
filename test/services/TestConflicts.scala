@@ -7,9 +7,10 @@ import services.jobs.{JobScheduler, JobStatus}
 
 /** Disqualifying and requalifying a round's conflicts of interest in a spec as the app does it since part 1 of
   * docs/plans/2026-12-06-disqualify-open-round.md: [[RoundConflictsService]] queues a `round_conflicts` job under the
-  * round's lock and an inline scheduler runs it to its end, in the caller's thread. The answer is what the job did: the
-  * files it disqualified (or requalified), or the refusal's key in the tab's words; none of the files asked left to do
-  * is `Right(Nil)`, as the one-transaction actions this replaces answered it.
+  * round's lock and an inline scheduler runs it to its end, in the caller's thread. The answer says what happened, and
+  * each caller asserts what it expects: `Right` the files the job disqualified (or requalified), it having ended Done;
+  * `Left` a key: the refusal in the tab's words, none of the files asked left to do (`coi.disqualify.stale`,
+  * `coi.requalify.stale`), or the job's failure. Nothing is turned into success.
   */
 object TestConflicts {
 
@@ -45,8 +46,6 @@ object TestConflicts {
       case Some(round) =>
         val before = dq(roundId)
         WriteTx.write(s => queue(round, s)) match {
-          case Left(e) if e.key == RoundConflictsService.staleKey(RoundConflictsHandler.Action.Disqualify) ||
-              e.key == RoundConflictsService.staleKey(RoundConflictsHandler.Action.Requalify) => Right(Nil)
           case Left(e) => Left(e.key)
           case Right(job) =>
             scheduler.started(job.id)

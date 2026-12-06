@@ -32,8 +32,9 @@ import scalikejdbc._
   * (the refusals) and the job's.
   *
   * Each action is a log line on the `coi` logger, written at INFO (`conf/logback.xml` and
-  * production's `conf/logback-production.xml`), with ids, codes and counts only: no file list (the round's history,
-  * `round_image_event`, has the files).
+  * production's `conf/logback-production.xml`), with ids, codes and counts only (the round's history,
+  * `round_image_event`, has the files and their titles), and each disqualify's files with the member each matched, as
+  * page id, account id and role code (`coi_matched`, [[matchedLine]]), in lines of at most `RoundImageJdbc.Chunk` files.
   */
 object RoundConflicts {
 
@@ -85,13 +86,15 @@ object RoundConflicts {
     if (files.nonEmpty) {
       RoundImageCounts.invalidate(roundId)
       logger.info(s"coi_disqualified roundId=$roundId accountId=$by files=${files.size}")
-      logger.info(matchedLine(roundId, None, files))
+      // who each file matched, in lines of at most a chunk of files, as a job's windows are (a round in review may have
+      // thousands of conflicts)
+      files.grouped(RoundImageJdbc.Chunk).foreach(chunk => logger.info(matchedLine(roundId, None, chunk)))
     }
 
   /** Who each disqualified file matched, as a log line (`coi_matched roundId= jobId= files=pageId:userId:role,…`): ids
     * and role codes only, never a name or a title. The record of it: `round_image_event` holds no member, and the row's
-    * `dq_detail` goes with a requalify. Bounded by its caller: a job's window (at most `RoundImageJdbc.Chunk` files), a
-    * re-apply's conflicts.
+    * `dq_detail` goes with a requalify. Bounded by its callers: a job's window and the re-apply's lines are at most
+    * `RoundImageJdbc.Chunk` files each.
     */
   def matchedLine(roundId: Long, jobId: Option[Long], files: Seq[(Long, String, CoiMembers.Member)]): String =
     s"coi_matched roundId=$roundId jobId=${jobId.fold("-")(_.toString)} files=" +

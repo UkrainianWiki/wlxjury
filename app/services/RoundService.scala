@@ -25,8 +25,8 @@ class RoundService @Inject() (
   /** A job's title, as its status partial's label (snippets/jobStatus). */
   def jobTitle(job: Job): String = jobs.title(job)
 
-  /** Disqualifying and requalifying a round's conflicts of interest as a job, on this scheduler (the round form's tick). */
-  lazy val conflicts: services.distribution.RoundConflictsService = new services.distribution.RoundConflictsService(jobs)
+  /** The handler of a job's kind (its `mayManage`, for a page that shows the job's Cancel and Retry). */
+  def jobHandler(kind: String): Option[services.jobs.JobHandler] = jobs.handler(kind)
 
   /** Creates the round and distributes its images, waiting for the distribution (scripts,
     * the API, tests): [[submit]], then the job's end.

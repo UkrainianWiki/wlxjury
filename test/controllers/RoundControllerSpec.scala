@@ -48,7 +48,8 @@ class RoundControllerSpec extends PlaySpecification {
         mock[RoundService],
         mock[BlockingExecutionContext],
         mock[FormFileParser],
-        services.CriteriaSwitch.of(enabled = true)
+        services.CriteriaSwitch.of(enabled = true),
+        mock[services.distribution.RoundConflictsService]
       )
 
       val editRound = EditRound(round, Nil, None, newImages = true)

@@ -1230,8 +1230,8 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           // run inline here: done, its files disqualified
           (dqJobs.head.status === services.jobs.JobStatus.Done) and
           (redirectLocation(back) must beSome(tab(r))) and
-          (backFlash must beSome("Round 1: 1 files are being requalified, their votes back as they were; its progress is on " +
-            "the Disqualified tab of the round's Matching files.")) and
+          (backFlash must beSome("Round 1: 1 file is being requalified, back with their votes (a file deleted on Commons " +
+            "stays out, its votes kept aside); its progress is on the Disqualified tab of the round's Matching files.")) and
           (all.size === 2) and (param(all.last, "action") must beSome("\"requalify\"")) and
           (param(all.last, "reason") must beSome("\"mistaken_match\"")) and
           (all.last.status === services.jobs.JobStatus.Done) and
@@ -1331,6 +1331,24 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
         val org = doc(app, "organizer@example.com", tab(r))
         (failed.select("#coi-job-then").text === "The new files asked for with it on the round form are not distributed: " +
           "they are when a Retry finishes the job.") and (org.select("#coi-job-then").size === 1)
+      }
+    }
+
+    "show a failed conflicts job also behind a newer job of another kind, its Retry kept [final review Y3]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        val id = queuedJob(round, services.distribution.RoundConflictsHandler.Action.Disqualify, held = false)
+        DB.autoCommit { implicit s =>
+          sql"""UPDATE job SET status = 'failed',
+            error = ${services.jobs.JobError(services.distribution.RoundConflictsHandler.FrozenKey, Seq("1")).encode} WHERE id = $id""".update()
+          // a newer job of another pausing kind on the round, done
+          sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
+            VALUES (${services.distribution.RoundRebalanceHandler.Kind}, $contestId, 'round', $r, 'done', '{"add": 1}', '{}')""".update()
+        }
+        val d = doc(app, "admin@example.com", tab(r))
+        (d.select("#coi-job .job-status").attr("data-src") === s"/admin/jobs/$id") and
+          (d.select("#coi-job form.job-retry").attr("style") must contain("inline"))
       }
     }
 

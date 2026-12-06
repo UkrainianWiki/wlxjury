@@ -132,12 +132,12 @@ class RoundReviewController @Inject() (
                 version = lines.filter(_.previewJob.isEmpty).flatMap(_.named))) yield h
               val disqualified = Option.when(dqTab) {
                 val (disqualify, requalify) = conflictActions(reading.map(_.phase), viewer, facts)
-                // the round's conflicts job while it is queued, running or failed (its latest job of the round's key, as
-                // the header read it: no statement of its own), its status with Cancel and Retry for those who may
-                val conflictsJob = reading.flatMap(_.latestJob)
-                  .filter(j => j.kind == services.distribution.RoundConflictsHandler.Kind && (j.isActive || j.isFailed))
+                // the round's latest conflicts job while it is queued, running or failed (as the header read it, with the
+                // other pausing kinds' latest: no statement of its own, final review Y3), its status with Cancel and Retry
+                // for those JobController lets manage it (its own rule, final review Y6)
+                val conflictsJob = reading.flatMap(_.latestConflicts).filter(j => j.isActive || j.isFailed)
                 DisqualifiedTab(round, RoundConflicts.review(round), disqualify, requalify, filter, conflictsJob,
-                  conflictsJob.exists(j => services.distribution.RoundConflictsHandler.mayManage(j, sessionUser)))
+                  conflictsJob.exists(j => JobController.mayManage(sessionUser, j, roundsService.jobHandler(j.kind))))
               }
               val lastFill = job.filter(j => j.isDone && RoundDistributionHandler.fillOnly(j))
               // D18's check reads the previous rounds' votes: once per page view, on the review's main view only

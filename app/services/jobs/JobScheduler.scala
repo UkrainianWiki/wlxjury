@@ -569,8 +569,9 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
 
 object JobScheduler {
 
-  /** A job's fields of the `job_done`, `job_failed` and `job_crashed` lines (INFO / WARN /
-    * ERROR on `services.jobs`, operations §1): key-value, `-` for a job of no contest.
+  /** A job's fields of the `job_done`, `job_failed`, `job_crashed` and `job_check_failed` lines (INFO / WARN / ERROR /
+    * ERROR on `services.jobs`, operations §1): key-value, `-` for a job of no contest. A step's failed check
+    * ([[StepCheckFailed]]) is `job_check_failed` only: neither `job_failed` nor `job_crashed`.
     */
   def jobFields(job: Job): String =
     s"job=${job.id} kind=${job.kind} contestId=${job.contestId.getOrElse("-")}"

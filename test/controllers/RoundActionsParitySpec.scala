@@ -92,12 +92,26 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
   /** For those who administer the round; hidden from the others. */
   private def acting(c: Case)(answer: => Availability): Availability = if (c.administers) answer else Hidden
 
-  /** What a press of Disqualify or Requalify is answered on the round as stored now (part 1 of
-    * docs/plans/2026-12-06-disqualify-open-round.md): refused in the tab's words, or offered (a job would be queued).
+  /** What a press of Disqualify or Requalify is really answered on the round as stored now (part 1 of
+    * docs/plans/2026-12-06-disqualify-open-round.md): `RoundConflictsService.queueIn` itself, as the account, with no file
+    * ticked, in a transaction rolled back: refused in the tab's words, or offered (it gets as far as "no file to do",
+    * nothing queued).
     */
-  private def refusal(round: Round): Availability =
-    services.distribution.RoundConflictsService.refusalOf(Round.findById(round.getId).get)(AutoSession)
-      .fold[Availability](Offered)(e => Refused(e.key))
+  private def refusal(c: Case): Availability = {
+    val service = new services.distribution.RoundConflictsService(
+      new services.jobs.JobScheduler(Nil, services.jobs.JobScheduler.Settings(mode = services.jobs.JobScheduler.Mode.Inline)))
+    DB.localTx { implicit s =>
+      val answer = service.queueIn(c.session, Round.findById(c.round.getId).get,
+        services.distribution.RoundConflictsHandler.Action.Disqualify, services.distribution.RoundConflictsService.Selection.Pages(Nil),
+        None, services.distribution.RoundConflictsHandler.Source.Tab)
+      s.connection.rollback()
+      answer
+    } match {
+      case Left(e) if e.key == "coi.disqualify.stale" => Offered
+      case Left(e)                                   => Refused(e.key)
+      case Right(job)                                => sys.error(s"a job queued for no file: $job")
+    }
+  }
 
   "RoundActions" should {
     "agree with the fixtures on each round's phase" in {
@@ -225,8 +239,8 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
       } must beEmpty
     }
 
-    "say of disqualifying and requalifying what a press is answered (RoundConflictsService.refusalOf, the tab's words)" in {
-      def gate(c: Case): Availability = acting(c)(refusal(c.round))
+    "say of disqualifying and requalifying what a press is answered (RoundConflictsService.queueIn, the tab's words)" in {
+      def gate(c: Case): Availability = acting(c)(refusal(c))
       val all = cases()
       (differences("coi-disqualify", all)(gate) ++ differences("coi-requalify", all)(gate)) must beEmpty
     }
@@ -252,7 +266,7 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
         val (disqualify, requalify) = RoundReviewController.conflictActions(Some(reading.phase), cs.viewer, facts)
         if (action == 0) disqualify else requalify
       }
-      def gate(cs: Case): Availability = acting(cs)(refusal(cs.round))
+      def gate(cs: Case): Availability = acting(cs)(refusal(cs))
       val diffs = all.flatMap { cs =>
         val (d, r, g) = (tab(cs, 0), tab(cs, 1), gate(cs))
         Option.when(d != g || r != g)(s"${cs.phase.id} (round ${cs.round.getId}), ${cs.account}: the tab says $d and $r, the gate $g")

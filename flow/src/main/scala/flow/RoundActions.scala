@@ -258,8 +258,9 @@ object RoundActions {
     }
   }
 
-  /** RoundConflicts.gate, under the round's lock, in its order: being created (`distributing`) or a job on its key;
-    * a change half applied; frozen; open. RoundConflictsController.refusal has the words.
+  /** RoundConflictsHandler.refusal, read by RoundConflictsService.queueIn under the round's lock, in its order: being
+    * set up (`distributing`) or a job on its key; a change half applied; frozen; open. RoundConflictsService.TabKeys has
+    * the words.
     */
   private val conflicts: Rule = acting { (phase, facts) =>
     // a job on the round's key, or one that holds it (a distribution, a change of its files, jurors or jurors per

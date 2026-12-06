@@ -168,8 +168,9 @@ class RoundConflictsHandler @Inject() (config: Configuration, distribution: Roun
   def step(job: Job, ctx: StepContext): StepResult = readState(job) match {
     // a state this binary can't read: failed at once, nothing touched (a round it held stays frozen, left frozen)
     case None =>
-      val n = Round.findById(roundIdOf(job))(ctx.session).fold(roundIdOf(job).toString)(_.number.toString)
-      StepResult.Failed(JobError(StateKey, Seq(n)), job.state, Progress())
+      // its progress kept as it was (final review Y10)
+      StepResult.Failed(JobError(StateKey, Seq(roundNumber(job)(ctx.session))), job.state,
+        Progress(job.progressDone, job.progressTotal, job.progressUnit))
     case Some(st) => stepOf(job, ctx, st)
   }
 
@@ -233,22 +234,31 @@ class RoundConflictsHandler @Inject() (config: Configuration, distribution: Roun
       // the window's statuses and rows before its writes, under the round's lock (every writer of its rows holds it;
       // while the job holds the round no vote is written: the round's gate, Round.voteGate)
       val before = RoundImageJdbc.statuses(roundId, window)
-      val votesBefore = rowsPerPage(sqls"vote", roundId, window)
-      val asideBefore = rowsPerPage(sqls"vote_aside", roundId, window)
+      val votesBefore = jurorsPerPage(sqls"vote", roundId, window)
+      // what a file not changed by the window keeps: its status before
+      def othersChanged(changed: Set[Long], statuses: Map[Long, String]): Seq[Long] =
+        window.filterNot(changed).filter(p => statuses.get(p) != before.get(p))
       val next = actionOf(job) match {
         case Action.Requalify =>
+          val asideBefore = jurorsPerPage(sqls"vote_aside", roundId, window)
           val back = RoundConflicts.requalifyLocked(roundId, window, reasonOf(job).getOrElse(""), by, openNow = openNow(run))
           afterWindow(roundId, window)
           checkWindow(job, round, window, (statuses, votes, aside) => {
-            val stillDq = back.filter(p => statuses.get(p).contains(RoundImageJdbc.Status.Dq))
-            // back `in`: exactly the rows it had aside, none left aside; `deleted`: its rows still aside
-            val wrongRows = back.filter { p =>
+            // its files out of `dq`, the window's other files as they were
+            val wrongStatus = back.filter(p => statuses.get(p).contains(RoundImageJdbc.Status.Dq)) ++
+              othersChanged(back.toSet, statuses)
+            // a file back `in`: what the move leaves (ImageJdbc.moveVotesBack: each juror's row aside back, merged with a
+            // juror's row already there, as on a round broken before the job), none left aside; a file kept `deleted`:
+            // its rows aside and in `vote` as they were
+            val wrongRows = back.filterNot(wrongStatus.contains).filter { p =>
               if (statuses.get(p).contains(RoundImageJdbc.Status.In))
-                votes.getOrElse(p, 0L) != asideBefore.getOrElse(p, 0L) || aside.getOrElse(p, 0L) != 0L
-              else aside.getOrElse(p, 0L) != asideBefore.getOrElse(p, 0L)
+                votes.getOrElse(p, Set.empty) != (asideBefore.getOrElse(p, Set.empty) ++ votesBefore.getOrElse(p, Set.empty)) ||
+                  aside.getOrElse(p, Set.empty).nonEmpty
+              else aside.getOrElse(p, Set.empty) != asideBefore.getOrElse(p, Set.empty) ||
+                votes.getOrElse(p, Set.empty) != votesBefore.getOrElse(p, Set.empty)
             }
-            Option.when(stillDq.nonEmpty || wrongRows.nonEmpty)(
-              (back.size - stillDq.size - wrongRows.size, back.size, s"stillDq=${stillDq.size} wrongRows=${wrongRows.size}"))
+            if (wrongStatus.nonEmpty) Some((VerifyKey, wrongStatus.distinct.size, s"status=${wrongStatus.distinct.size}"))
+            else Option.when(wrongRows.nonEmpty)((VerifyVotesKey, wrongRows.size, s"rows=${wrongRows.size}"))
           })
           val inRound = window.count(before.contains)
           st.copy(done = st.done + back.size, already = st.already + (inRound - back.size),
@@ -259,42 +269,47 @@ class RoundConflictsHandler @Inject() (config: Configuration, distribution: Roun
           val dqBefore = window.count(p => before.get(p).contains(RoundImageJdbc.Status.Dq))
           afterWindow(roundId, window)
           checkWindow(job, round, window, (statuses, votes, _) => {
-            val dqNow = window.count(p => statuses.get(p).contains(RoundImageJdbc.Status.Dq))
-            val votesLeft = files.count(p => votes.getOrElse(p, 0L) > 0)
-            Option.when(dqNow != dqBefore + files.size || votesLeft > 0)(
-              (dqNow, dqBefore + files.size, s"votesLeft=$votesLeft"))
+            // each file it disqualified `dq` now, each other file of the window as it was (by file, not by count:
+            // CodeRabbit Z1); then no `vote` row left for those it disqualified
+            val wrongStatus = files.filterNot(p => statuses.get(p).contains(RoundImageJdbc.Status.Dq)) ++
+              othersChanged(files.toSet, statuses)
+            val votesLeft = files.filter(p => votes.getOrElse(p, Set.empty).nonEmpty)
+            if (wrongStatus.nonEmpty) Some((VerifyKey, wrongStatus.distinct.size, s"status=${wrongStatus.distinct.size}"))
+            else Option.when(votesLeft.nonEmpty)((VerifyVotesKey, votesLeft.size, s"votesLeft=${votesLeft.size}"))
           })
           // who each file matched (the event records no member, and the row's detail goes with a requalify): one line
           // per window, ids and role codes only, after the commit
           if (disqualified.nonEmpty) ctx.afterCommit(coiLog.info(RoundConflicts.matchedLine(roundId, Some(job.id), disqualified)))
           st.copy(done = st.done + files.size, already = st.already + dqBefore,
             skipped = st.skipped + (window.size - files.size - dqBefore),
-            votesAside = st.votesAside + files.map(votesBefore.getOrElse(_, 0L)).sum)
+            votesAside = st.votesAside + files.map(votesBefore.getOrElse(_, Set.empty).size.toLong).sum)
       }
       if (next.done > st.done) ctx.afterCommit(RoundImageCounts.invalidate(roundId))
       continue(job, next.copy(cursor = window.last, phase = if (window.last == pages.last) Phase.Verify else Phase.Apply))
     }
   }
 
-  /** The window's own check, in its transaction after its writes: its statuses and rows read again and given to
-    * `mismatch`, which answers (found, expected, what) when they are not as written. A mismatch is thrown, so that the
-    * window's writes and its cursor roll back together, and the job fails with [[VerifyKey]].
+  /** The window's own check, in its transaction after its writes: its statuses and rows (each file's jurors in `vote` and
+    * in `vote_aside`) read again and given to `mismatch`, which answers the failure's key ([[VerifyKey]]: files not in the
+    * status written; [[VerifyVotesKey]]: files without the rows left them), how many files, and what for the log, when
+    * they are not as written. A mismatch is thrown, so that the window's writes and its cursor roll back together, and the
+    * job fails with that key, the round's number, the files and the window's size.
     */
   private def checkWindow(job: Job, round: Round, window: Seq[Long],
-      mismatch: (Map[Long, String], Map[Long, Long], Map[Long, Long]) => Option[(Int, Int, String)])(implicit
+      mismatch: (Map[Long, String], Map[Long, Set[Long]], Map[Long, Set[Long]]) => Option[(String, Int, String)])(implicit
       session: DBSession): Unit = {
     val roundId = round.getId
-    mismatch(RoundImageJdbc.statuses(roundId, window), rowsPerPage(sqls"vote", roundId, window),
-      rowsPerPage(sqls"vote_aside", roundId, window)).foreach { case (found, expected, what) =>
-      throw JobScheduler.StepCheckFailed(JobError(VerifyKey, Seq(round.number.toString, found.toString, expected.toString)),
-        s"roundId=$roundId jobId=${job.id} window=${window.head}-${window.last} found=$found expected=$expected $what")
+    mismatch(RoundImageJdbc.statuses(roundId, window), jurorsPerPage(sqls"vote", roundId, window),
+      jurorsPerPage(sqls"vote_aside", roundId, window)).foreach { case (key, wrong, what) =>
+      throw JobScheduler.StepCheckFailed(JobError(key, Seq(round.number.toString, wrong.toString, window.size.toString)),
+        s"roundId=$roundId jobId=${job.id} window=${window.head}-${window.last} files=${window.size} $what")
     }
   }
 
-  /** The vote rows of each of the round's files `pages`, in `table` (`vote` or `vote_aside`). */
-  private def rowsPerPage(table: SQLSyntax, roundId: Long, pages: Seq[Long])(implicit session: DBSession): Map[Long, Long] =
-    sql"""SELECT page_id, COUNT(*) FROM $table WHERE round_id = $roundId AND page_id IN ($pages) GROUP BY page_id"""
-      .map(rs => rs.long(1) -> rs.long(2)).list().toMap
+  /** Each of the round's files `pages`' jurors with a row in `table` (`vote` or `vote_aside`). */
+  private def jurorsPerPage(table: SQLSyntax, roundId: Long, pages: Seq[Long])(implicit session: DBSession): Map[Long, Set[Long]] =
+    sql"""SELECT page_id, jury_id FROM $table WHERE round_id = $roundId AND page_id IN ($pages)"""
+      .map(rs => rs.long(1) -> rs.long(2)).list().groupMap(_._1)(_._2).view.mapValues(_.toSet).toMap
 
   /** "verify": the invariants against the baseline (each window checked its own files); then the round released, the
     * end entry, Done; with the round form's distribution asked ([[NewFilesAsk]]), that distribution as the job's
@@ -398,7 +413,11 @@ class RoundConflictsHandler @Inject() (config: Configuration, distribution: Roun
     implicit val session: DBSession = ctx.session
     forget(job.id)
     val roundId = roundIdOf(job)
-    val st = readState(job).getOrElse(throw JobScheduler.RetryRefusal(StateKey, Seq(roundId.toString)))
+    val st = readState(job).getOrElse(throw JobScheduler.RetryRefusal(StateKey, Seq(roundNumber(job))))
+    // a job failed for an action or a reason this binary doesn't know is refused, not queued again (final review Y10)
+    if (!Action.All.contains(actionOf(job))) throw JobScheduler.RetryRefusal(ActionKey, Seq(roundNumber(job)))
+    if (actionOf(job) == Action.Requalify && !reasonOf(job).exists(RoundConflicts.RequalifyReason.All.contains))
+      throw JobScheduler.RetryRefusal(ReasonKey, Seq(roundNumber(job)))
     val run = RoundRebalanceHandler.lockRun(roundId)
     val round = Round.findById(roundId)
     (run, round) match {
@@ -455,6 +474,7 @@ object RoundConflictsHandler {
   object Source {
     val Form: String = "form"
     val Tab: String = "tab"
+    val All: Seq[String] = Seq(Form, Tab)
   }
 
   /** The audit lines (ids and counts only): the `coi` logger, as [[RoundConflicts.logger]]. */
@@ -477,6 +497,8 @@ object RoundConflictsHandler {
   val ActionKey: String = "job.error.coi.action"
   /** An "apply" window's own check found its files not as it wrote them: the window undone, with the reference. */
   val VerifyKey: String = "job.error.coi.verify"
+  /** An "apply" window's own check found files of it without the vote rows it left them: the window undone. */
+  val VerifyVotesKey: String = "job.error.coi.verify.votes"
   /** The job's state doesn't read (a later binary's, or damaged): failed, nothing touched. */
   val StateKey: String = "job.error.coi.state"
 
@@ -501,7 +523,7 @@ object RoundConflictsHandler {
   lazy val RefusalKeys: Set[String] = RoundJobGate.HalfAppliedKeys
 
   /** Every key the job is shown with (the messages files' completeness check). */
-  val Keys: Seq[String] = Seq(MissingKey, SetupKey, BusyKey, FrozenKey, OpenKey, ReasonKey, ActionKey, VerifyKey, StateKey,
+  val Keys: Seq[String] = Seq(MissingKey, SetupKey, BusyKey, FrozenKey, OpenKey, ReasonKey, ActionKey, VerifyKey, VerifyVotesKey, StateKey,
     CancelledDisqualifyKey, CancelledRequalifyKey, CancelledDisqualifyThenKey, CancelledThenKey, ThenWaitingKey,
     TitleDisqualifyKey, TitleRequalifyKey, NewFilesAsk.FailedKey, NewFilesAsk.JuryKey)
 
@@ -563,6 +585,10 @@ object RoundConflictsHandler {
     s"$event roundId=${roundIdOf(job)} jobId=${job.id} action=${loggedAction(job)} accountId=${job.createdBy.getOrElse(0L)} " +
       s"asked=${askedOf(job)} done=${st.done} already=${st.already} skipped=${st.skipped} votesAside=${st.votesAside}"
 
+  /** The job's round's number as the messages name it, or its id if it is gone. */
+  def roundNumber(job: Job)(implicit session: DBSession): String =
+    Round.findById(roundIdOf(job)).fold(roundIdOf(job).toString)(_.number.toString)
+
   def roundIdOf(job: Job): Long =
     (job.params \ "roundId").asOpt[Long].orElse(job.subjectId).getOrElse(throw new IllegalStateException(s"Job ${job.id}: no round"))
 
@@ -579,6 +605,9 @@ object RoundConflictsHandler {
   def thenOf(job: Job): Option[NewFilesAsk] = (job.params \ ThenParam).asOpt[NewFilesAsk]
 
   def sourceOf(job: Job): String = (job.params \ "source").asOpt[String].getOrElse(Source.Tab)
+
+  /** The source as a log line carries it: one of [[Source.All]], else `unknown` (never a raw parameter). */
+  def loggedSource(job: Job): String = Source.All.find(_ == sourceOf(job)).getOrElse("unknown")
 
   def pagesParam(job: Job): Removals = (job.params \ "pages").asOpt[Removals].getOrElse(Removals())
 
@@ -607,9 +636,4 @@ object RoundConflictsHandler {
     job.subjectId.flatMap(Round.findById(_)).exists(round =>
       !services.GalleryService.ownVotesOnlyRounds(user, Seq(round)).contains(round.getId))
 
-  /** Whether `user` may see the job's status poll, Cancel and Retry ([[controllers.JobController]]'s rule): a real admin of
-    * its contest ([[controllers.Secured.realAdminOf]]), not one who sees only their own votes in its round.
-    */
-  def mayManage(job: Job, user: User): Boolean =
-    controllers.Secured.realAdminOf(user, job.contestId) && ownVotesAllowed(job, user)
 }
