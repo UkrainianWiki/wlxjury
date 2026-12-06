@@ -78,8 +78,8 @@ object RoundHeader {
     *
     * @param labelKey  its name's message key
     * @param url       where it leads; None: not open (a `NotYet` tab, or a new round's steps)
-    * @param current   the page that shows the header is this tab's, its own page or a page of it (Round info, a list's
-    *                  lines, ...): marked
+    * @param current   the page that shows the header is this tab's, its own page or a page of it (Round info, the source
+    *                  edit, a preview): marked
     * @param own       its address is the page that shows the header ([[RoundHeader.ownPage]]): shown as text, not as a
     *                  link to itself; a current tab that is not its page's own (a page of the tab) is a link to the
     *                  tab's page, marked
@@ -102,19 +102,6 @@ object RoundHeader {
     * number), not by its number under a heading that names it by its name.
     */
   case object TheRound
-
-  /** What "File rules" (the round form, for those who administer the round) names as the form's way back on a page no
-    * origin names, which can't name itself: on one with a Back of its own (Edit source and filters, a preview) the page
-    * that opened it ([[Passes.PageBack]], none without one); on one without (a list's lines) the
-    * page of the tab it belongs to ([[Passes.TabPage]]: Matching files), so that the form's Cancel lands there. A page an
-    * origin names passes itself.
-    */
-  sealed trait Passes
-
-  object Passes {
-    case object TabPage extends Passes
-    final case class PageBack(from: Option[RoundOrigin]) extends Passes
-  }
 
   /** The state of a round frozen while a job of another round reads it: no page has a text of its own for it. */
   val FrozenForOtherKey = "round.state.frozen.other"
@@ -161,19 +148,16 @@ object RoundHeader {
     * Status included, since its own tabs of files are `tab` (design D, step 4). File rules of those who administer the round,
     * the round form, also names the page it is on (`from`, its `origin`), as the links it replaced did, so that the
     * form's Save and Cancel come back there; on the form itself none (a page is never its own way back). A page no
-    * origin names passes another ([[Passes]]): a list's lines the page of its tab (Matching
-    * files), Edit source and filters and a preview the page that opened them, none without one; never the form. An
-    * organizer's, Round info, takes no origin: the filter, as the link it replaced.
+    * origin names (Edit source and filters, a preview, which have a Back of their own) passes the page that opened it
+    * (`passes`), none without one; never the form. An organizer's, Round info, takes no origin: the filter, as the link
+    * it replaced.
     */
   def url(tab: MenuTab, round: Round, administers: Boolean, filter: RoundsFilter, origin: Option[RoundOrigin],
-      here: MenuTab = MenuTab.Rules, passes: Passes = Passes.TabPage): String =
+      passes: Option[RoundOrigin] = None): String =
     tab match {
       case MenuTab.Rules if administers && !origin.contains(RoundOrigin.Form) =>
         val form = routes.RoundController.editRound(round.id, round.contestId).url
-        val back = origin.orElse(passes match {
-          case Passes.TabPage        => Some(originOf(here, administers))
-          case Passes.PageBack(from) => from
-        }).filterNot(_ == RoundOrigin.Form)
+        val back = origin.orElse(passes).filterNot(_ == RoundOrigin.Form)
         back.fold(filter.addTo(form))(RoundOrigin.link(form, _, filter))
       case _ => RoundOrigin.url(originOf(tab, administers), round, filter)
     }
@@ -220,7 +204,7 @@ object RoundHeader {
 
   /** The tabs of the menu for a viewer, `here` marked, a link but on its own page (`origin`, [[ownPage]]). */
   def tabsOf(round: Round, phase: Phase, menu: Seq[(MenuTab, TabState)], administers: Boolean, here: MenuTab,
-      filter: RoundsFilter, origin: Option[RoundOrigin], passes: Passes = Passes.TabPage): Seq[Tab] = {
+      filter: RoundsFilter, origin: Option[RoundOrigin], passes: Option[RoundOrigin] = None): Seq[Tab] = {
     // the setup's step the round is at: its files checked (ready), the jurors next; else its files
     val reached = if (phase == Phase.Ready) 3 else 2
     menu.collect {
@@ -229,7 +213,7 @@ object RoundHeader {
         Tab(
           tab = tab,
           labelKey = labelKey(tab),
-          url = Option.when(state == TabState.Open)(url(tab, round, administers, filter, origin, here, passes)),
+          url = Option.when(state == TabState.Open)(url(tab, round, administers, filter, origin, passes)),
           current = tab == here,
           own = ownPage(tab, administers, origin),
           step = step,
@@ -274,7 +258,7 @@ object RoundHeader {
     * list version the address named, which they post too.
     */
   def of(round: Round, viewer: Viewer, reading: RoundPhases.Reading, facts: Option[flow.RoundFacts], here: MenuTab,
-      origin: Option[RoundOrigin], filter: RoundsFilter, passes: Passes = Passes.TabPage,
+      origin: Option[RoundOrigin], filter: RoundsFilter, passes: Option[RoundOrigin] = None,
       tab: Option[String] = None, version: Option[Long] = None): Option[RoundHeader] =
     RoundMenuRule.of(reading.phase, viewer).map { menu =>
       val phase       = reading.phase
@@ -314,7 +298,7 @@ object RoundHeader {
     * [[of]], the user the action's builder passes.
     */
   def load(round: Round, user: User, here: MenuTab, origin: Option[RoundOrigin], filter: RoundsFilter,
-      passes: Passes = Passes.TabPage)(implicit session: DBSession = AutoSession): Option[RoundHeader] =
+      passes: Option[RoundOrigin] = None)(implicit session: DBSession = AutoSession): Option[RoundHeader] =
     RoundViewers.of(user, round).flatMap(viewer => loadFor(round, viewer, RoundPhases.reading(round), here, origin, filter, passes))
 
   /** [[load]], with the phase's reading as the page read it already (the round form's latest distribution job is the
@@ -322,10 +306,10 @@ object RoundHeader {
     */
   def load(round: Round, user: User, here: MenuTab, origin: Option[RoundOrigin], filter: RoundsFilter,
       reading: RoundPhases.Reading)(implicit session: DBSession): Option[RoundHeader] =
-    RoundViewers.of(user, round).flatMap(viewer => loadFor(round, viewer, reading, here, origin, filter, Passes.TabPage))
+    RoundViewers.of(user, round).flatMap(viewer => loadFor(round, viewer, reading, here, origin, filter, None))
 
   private def loadFor(round: Round, viewer: Viewer, reading: RoundPhases.Reading, here: MenuTab,
-      origin: Option[RoundOrigin], filter: RoundsFilter, passes: Passes)(implicit session: DBSession): Option[RoundHeader] =
+      origin: Option[RoundOrigin], filter: RoundsFilter, passes: Option[RoundOrigin])(implicit session: DBSession): Option[RoundHeader] =
     RoundMenuRule.of(reading.phase, viewer).flatMap { _ =>
       val facts = Option.when(origin.isDefined && factsNeeded(viewer, reading.phase))(
         RoundActionFacts.forHeader(round, reading.latestJob))

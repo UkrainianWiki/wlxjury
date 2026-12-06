@@ -680,10 +680,11 @@ object UiShotsServer {
       sql"""UPDATE round_image SET added_how = ${db.scalikejdbc.RoundImageJdbc.AddedHow.Fill}
             WHERE round_id = ${f.roundBinaryId} AND added_how = ${db.scalikejdbc.RoundImageJdbc.AddedHow.Manual}""".update()
 
-      // F3: a file-list round, its version's lines with each status
+      // F3: a file-list round, its version's lines with each status (its current source: Matching files' lines tab shows
+      // it without a version, so the shots need only the round's id)
       val listRound = named("File list").getOrElse(Round.create(Round(None, nextNumber, Some("File list"), contestId,
         active = false)))
-      val sourceId = sql"SELECT MAX(id) FROM round_source WHERE round_id = ${listRound.getId} AND mode = 'list'"
+      sql"SELECT MAX(id) FROM round_source WHERE round_id = ${listRound.getId} AND mode = 'list'"
         .map(_.longOpt(1)).single().flatten.getOrElse {
           val files = sql"SELECT page_id, title FROM images ORDER BY page_id LIMIT 4 OFFSET 40"
             .map(r => (r.long(1), r.string(2))).list()
@@ -761,7 +762,7 @@ object UiShotsServer {
           name = User.findById(author).map(_.fullname).getOrElse("Juror")
         } org.intracer.wmua.CommentJdbc.create(author, name, f.roundBinaryId, Some(contestId), page, body)
 
-      s"""{"setUpRoundId": ${setUp.getId}, "listRoundId": ${listRound.getId}, "listSourceId": $sourceId, """ +
+      s"""{"setUpRoundId": ${setUp.getId}, "listRoundId": ${listRound.getId}, """ +
         s""""pausedRoundId": ${paused.getId}, "ratingRoundId": ${ratingChanged.getId}, """ +
         s""""commentPageIds": [${commentFiles.mkString(", ")}]}"""
     }

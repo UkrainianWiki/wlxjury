@@ -2379,7 +2379,6 @@ help.more.api-tokens = Докладніше про API-токени
 
 round.review.rating.changed = Налаштування оцінювання змінилися з часу відкриття сторінки. Перевірте їх перед розподілом.
 
-round.source.checked=Список файлів раунду
 round.source.status=Відповідність
 round.source.status.eligible=Відповідає
 round.source.stale=Джерело файлів раунду змінилося після того, як цю задачу поставлено в чергу.

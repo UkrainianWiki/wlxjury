@@ -2403,7 +2403,6 @@ help.more.api-tokens = More about API tokens
 
 round.review.rating.changed = The rating settings changed since this page was opened. Check them again before distributing.
 
-round.source.checked=Round file list
 round.source.status=Eligibility
 round.source.status.eligible=Eligible
 round.source.stale=The file source of the round has changed since this job was queued.

@@ -265,7 +265,7 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
         // Round info: an admin's File rules is the form (from=info), a link, marked; an organizer's is Round info itself
         val infoAdmin     = at(open, c.admin, MenuTab.Rules, Some(RoundOrigin.Info))
         val infoOrganizer = at(open, c.organizer, MenuTab.Rules, Some(RoundOrigin.Info))
-        // a page no origin names, of Matching files (a list's lines)
+        // a page no origin names, of Matching files (a preview opened from it, its origin not passed here)
         val unnamed       = at(open, c.admin, MenuTab.Files, None)
         val unnamedReady  = at(ready, c.admin, MenuTab.Files, None)
         val unnamedRoot   = at(open, c.root, MenuTab.Files, None)
@@ -286,10 +286,10 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
           // Round info's buttons as on the tabs' pages, posting Round info as their origin
           (infoAdmin.startStop === Availability.Offered) and (infoAdmin.origin must beSome[RoundOrigin](RoundOrigin.Info)) and
           (shown(render(app, infoAdmin), "round-header-start-stop", infoAdmin.startStop, RoundOrigin.Info, messages(_, label)) must beNone) and
-          // no origin: Matching files a link to the review page, marked; File rules the form, its way back the review
-          // page (fix round 1, item 4)
+          // no origin: Matching files a link to the review page, marked; File rules the form, with no way back passed
+          // (since a list's lines are a tab of Matching files, design D step 4 task 8, no page passes its tab's page)
           (marked(render(app, unnamed)) === Seq(("round-header-tab-files", "a", "true", s"/admin/rounds/$id/files?$q"))) and
-          (unnamed.tabs.find(_.tab == MenuTab.Rules).flatMap(_.url) must beSome(s"$form&from=review&$q")) and
+          (unnamed.tabs.find(_.tab == MenuTab.Rules).flatMap(_.url) must beSome(s"$form&$q")) and
           // set up: the step's tab marked the same way, as a link
           (marked(render(app, unnamedReady)) === Seq(("round-header-tab-files", "a", "true", s"/admin/rounds/${ready.getId}/files?$q"))) and
           // no button and no form, the state kept; and no fact read for it
@@ -305,23 +305,23 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
       }
     }
 
-    "lead File rules from a page no origin names to the round form with a way back: the review page from a list's lines, the source edit's and a preview's own origin, none without one, never the form itself [fix round 1, item 4]" in {
+    "lead File rules from a page no origin names to the round form with a way back: the source edit's and a preview's own origin, none without one, never the form itself [fix round 1, item 4]" in {
       testDbApp { app =>
         val c    = phaseContest()
         val open = stored(roundIn(c, Phase.Open))
         val id   = open.getId
         val q    = "status=active&type=rated"
         val form = s"/admin/rounds/edit?id=$id&contestId=${c.id}"
-        def rules(here: MenuTab, passes: RoundHeader.Passes, account: User = c.admin) =
+        def rules(here: MenuTab, passes: Option[RoundOrigin], account: User = c.admin) =
           RoundHeader.load(open, builderUser(account, c.id), here, None, filter, passes).toSeq.flatMap(_.tabs)
             .find(_.tab == MenuTab.Rules).flatMap(_.url)
-        (rules(MenuTab.Files, RoundHeader.Passes.TabPage) must beSome(s"$form&from=review&$q")) and
-          (rules(MenuTab.Rules, RoundHeader.Passes.PageBack(Some(RoundOrigin.Info))) must beSome(s"$form&from=info&$q")) and
-          (rules(MenuTab.Files, RoundHeader.Passes.PageBack(Some(RoundOrigin.Review))) must beSome(s"$form&from=review&$q")) and
-          (rules(MenuTab.Rules, RoundHeader.Passes.PageBack(None)) must beSome(s"$form&$q")) and
-          (rules(MenuTab.Rules, RoundHeader.Passes.PageBack(Some(RoundOrigin.Form))) must beSome(s"$form&$q")) and
+        (rules(MenuTab.Rules, Some(RoundOrigin.Info)) must beSome(s"$form&from=info&$q")) and
+          (rules(MenuTab.Files, Some(RoundOrigin.Review)) must beSome(s"$form&from=review&$q")) and
+          (rules(MenuTab.Rules, None) must beSome(s"$form&$q")) and
+          (rules(MenuTab.Files, None) must beSome(s"$form&$q")) and
+          (rules(MenuTab.Rules, Some(RoundOrigin.Form)) must beSome(s"$form&$q")) and
           // an organizer's File rules: Round info with the filter, as everywhere
-          (rules(MenuTab.Files, RoundHeader.Passes.TabPage, c.organizer) must beSome(s"/admin/rounds/$id/info?$q"))
+          (rules(MenuTab.Files, None, c.organizer) must beSome(s"/admin/rounds/$id/info?$q"))
       }
     }
 

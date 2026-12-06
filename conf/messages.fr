@@ -2387,7 +2387,6 @@ help.more.api-tokens = En savoir plus sur les jetons d''API
 
 round.review.rating.changed = Les paramètres de notation ont changé depuis l’ouverture de cette page. Vérifiez-les avant de distribuer.
 
-round.source.checked=Liste de fichiers du tour
 round.source.status=Admissibilité
 round.source.status.eligible=Admissible
 round.source.stale=La source de fichiers du tour a changé depuis que cette tâche a été mise en file.
