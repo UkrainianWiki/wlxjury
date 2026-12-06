@@ -90,8 +90,9 @@ contest's files, and of the round's files, are conflicts. What the tick does dep
 - On a new round, these files are left out when its files are given to jurors.
 - On an existing round, saving the form with the box ticked disqualifies the round's conflicts,
   keeping their votes aside. This happens only on a stopped round. On an open round the tick only
-  leaves conflicts out of later distributions, and the tool shows a link to the Disqualified tab
-  of the round's **Matching files**.
+  leaves conflicts out of later distributions, and the tool says to stop the round first to
+  disqualify them. On the Rounds page a link to the Disqualified tab of the round's **Matching
+  files** follows.
 
 <a id="a-disqualify"></a>
 ## Disqualifying and requalifying

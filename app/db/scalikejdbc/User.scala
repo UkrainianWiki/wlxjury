@@ -212,7 +212,8 @@ object User extends CRUDMapper[User] {
   val ADMIN_ROLE = "admin"
   val ROOT_ROLE = "root"
   val ADMIN_ROLES = Set(ADMIN_ROLE, ROOT_ROLE)
-  /** Who may open a round's conflicts of interest page ([[User.canViewRoundConflicts]]). */
+  /** Who may see a round's conflicts of interest ([[User.canViewRoundConflicts]]): the links to Matching files'
+    * Disqualified tab, and the tab's old address (`RetiredRoundPages.conflicts`). */
   val RoundConflictsRoles: Set[String] = ADMIN_ROLES ++ ORG_COM_ROLES
   val USER_ID_PREFIX = "USER_ID_"
   /** The edit form's "no role": a member of the contest without access to it. */

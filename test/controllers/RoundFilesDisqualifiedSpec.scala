@@ -401,6 +401,8 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           Secured.CurrentContestId -> c.id.toString).withFormUrlEncodedBody("id" -> "0", "text" -> "a note").withCSRFToken).get
         val inAction = form(view(a.admin, s"${files(o)}/file/$inFile?tab=in"))
         val organizerForm = form(view(a.organizer, s"${files(o)}/file/$inFile?tab=in"))
+        val viewCodes = Seq(s"${files(o)}/file/$dqFile?tab=dq&back=dq", s"${files(o)}/file/$deletedFile?tab=deleted")
+          .map(p => status(getAs(app, a.admin, p)))
         val dqView = view(a.admin, s"${files(o)}/file/$dqFile?tab=dq&back=dq")
         val deletedView = view(a.admin, s"${files(o)}/file/$deletedFile?tab=deleted")
         // a crafted POST for those files, from the in-file's form: refused as today
@@ -413,12 +415,55 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
         // a round in review: as before, its staff's form
         val ready = roundIn(c, Phase.Ready)
         val readyForm = form(view(a.admin, s"${files(ready.getId)}/file/${c.id * 1000 + 1}?tab=in"))
-        (inAction must beSome) and (organizerForm must beSome) and (accepted must beSome(SEE_OTHER)) and
+        (viewCodes === Seq(OK, OK)) and
+          (inAction must beSome) and (organizerForm must beSome) and (accepted must beSome(SEE_OTHER)) and
           (form(dqView) must beNone) and (form(deletedView) must beNone) and (crafted === Seq(FORBIDDEN, FORBIDDEN)) and
           (form(stoppedView) must beNone) and (stoppedPost must beSome(FORBIDDEN)) and
           (readyForm must beSome) and
           // the comments stay shown where there is no form (the accepted one above, on the stopped round's view)
           (stoppedView.select("section.large-comments").text must contain("a note"))
+      }
+    }
+  }
+
+  "the comment form on the files' large view, against its POST [re-review R2]" should {
+
+    "be rendered exactly where the POST takes the comment (303), for every staff account, a round of every given-out phase and one in review, a file in the round, a deleted one and a disqualified one; each large view answering 200" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = accounts(c)
+        val phases = Seq(Phase.Open, Phase.Stopped, Phase.HeldOpen, Phase.HeldStopped, Phase.FrozenForOther, Phase.LeftFrozen,
+          Phase.Ready)
+        val rounds = phases.map(phase => phase -> roundIn(c, phase))
+        val (inFile, deletedFile, dqFile) = (c.id * 1000 + 1, c.id * 1000 + 4, c.id * 1000 + 3)
+        DB.autoCommit { implicit s =>
+          rounds.foreach { case (_, r) =>
+            sql"UPDATE round_image SET status = 'deleted' WHERE round_id = ${r.getId} AND page_id = $deletedFile".update()
+            sql"""UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3)
+                  WHERE round_id = ${r.getId} AND page_id = $dqFile""".update()
+          }
+        }
+        val staff = Seq(a.admin, a.root, a.organizer, a.adminJuror, a.seriesAdmin, a.seriesOrganizer)
+        val files3 = Seq("in" -> inFile, "deleted" -> deletedFile, "dq" -> dqFile)
+        val seen = for ((phase, round) <- rounds; who <- staff; (t, p) <- files3) yield {
+          val r      = round.getId
+          val res    = getAs(app, who, s"${files(r)}/file/$p?tab=$t")
+          val code   = status(res)
+          val form   = Option(Jsoup.parse(contentAsString(res)).selectFirst("form#addComment")).isDefined
+          // the comment's POST as the form would send it (its address for this file), whether or not it is rendered
+          val action = s"/comment/region/all/pageid/$p?round=$r&review=$t"
+          val posted = status(route(app, who.user.fold(FakeRequest(POST, action))(u => FakeRequest(POST, action).withSession(
+            (Seq(Secured.UserName -> u.email) ++ who.current.map(Secured.CurrentContestId -> _.toString)): _*))
+            .withFormUrlEncodedBody("id" -> "0", "text" -> "a note").withCSRFToken).get)
+          (phase, who.name, t, code, form, posted)
+        }
+        val differences = seen.collect { case (phase, who, t, code, form, posted) if code != OK || form != (posted == SEE_OTHER) =>
+          s"${phase.id}, $who, $t: the view $code, form $form, the POST $posted" }
+        (differences must beEmpty) and
+          // not by seeing nothing: forms on an open round's file in it and on a round in review; none elsewhere given out
+          (seen.collect { case (Phase.Open, _, "in", _, true, _) => 1 }.size === staff.size) and
+          (seen.collect { case (Phase.Ready, _, _, _, true, _) => 1 }.size === staff.size * 3) and
+          (seen.collect { case (phase, _, _, _, true, _) if phase != Phase.Open && phase != Phase.Ready => phase } must beEmpty)
       }
     }
   }
@@ -501,11 +546,12 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
       testDbApp { app =>
         val (round, _) = setUp()
         val r = round.getId
-        status(post(app, Some("admin@example.com"), disqualify(r), "pageId[]" -> "1")) === SEE_OTHER
+        val disqualified = status(post(app, Some("admin@example.com"), disqualify(r), "pageId[]" -> "1"))
         val d = doc(app, "admin@example.com", tab(r))
-        d.select("#round-files-dq [role=region]").asScala.map(e =>
-          Option(d.getElementById(e.attr("aria-labelledby"))).map(_.text).getOrElse("")).toSeq ===
-          Seq("Conflicts of interest in the round", "Disqualified files", "History")
+        (disqualified === SEE_OTHER) and
+          (d.select("#round-files-dq [role=region]").asScala.map(e =>
+            Option(d.getElementById(e.attr("aria-labelledby"))).map(_.text).getOrElse("")).toSeq ===
+            Seq("Conflicts of interest in the round", "Disqualified files", "History"))
       }
     }
 

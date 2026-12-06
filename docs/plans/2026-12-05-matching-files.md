@@ -516,7 +516,8 @@ at `…/review` before, admin 36 and organizer 32 at `…/files` after task 3. N
 
 Built on `feature/matching-files-disqualified` (2026-12-06), on part 1's head: task 4 (`ae1c8453`), the merge of
 part 1's review fixes (`5e93970d`), the rulings on task 4's concerns (`666f4b5d`), task 5, the guide (`f22f5ba8`),
-and the review fixes C1–C5 (`1abadf01`); PR #345. Where the build differs from the tasks above, this section holds.
+the review fixes C1–C5 (`1abadf01`), the final fix wave after the branch's review (`1e71823f`) and the fixes after
+its re-review (the commit after `3b1b0f78`); PR #345. Where the build differs from the tasks above, this section holds.
 
 **What was built:**
 
@@ -557,6 +558,11 @@ and the review fixes C1–C5 (`1abadf01`); PR #345. Where the build differs from
   round's conflicts of interest" (a preview), and the Statistics link's text with nothing to count, `coi.round.none`
   "Matching files: no disqualified files and no conflicts of interest". Every link into the old page leads to the
   tab (`#coi` where it had it), with the filter, no origin.
+- **The files' large view's comment form follows the POST's own condition** (`ImageDiscussionController.takesComment`,
+  which the POST's accepting branches read too): for a round given out it shows only where the comment would be
+  accepted (the round open, the file in the round). It was shown, and its POST refused with the text lost, for a
+  disqualified or deleted file and in a stopped or frozen round. Nobody's POST changed. Its cost: for staff on an
+  open round two statements more per large view (the contest's rounds, one `round_image` row), none on a list.
 - **The guide** (`conflicts.md` and ten other pages, `whats-new-26.12.md`), the stories O-13, A-10, A-42, the
   browser tests' doc, the changelog fragment; the help topics `conflicts`, `conflicts-in-round`,
   `disqualified-files`, `disqualify-history` and `disqualify` are on the tab where the old page had them, their
@@ -574,12 +580,17 @@ browser's and survives the redirect.
 
 **Messages (four files):**
 
-- Added: `coi.action.busy`, `coi.disqualify.stale`, `coi.requalify.stale`.
+- Added: `coi.action.busy` ("Round {0}: a job is changing its files or jurors. Disqualify or requalify once it has
+  finished."), `coi.disqualify.stale` ("Round {0}: none of the ticked files is left to disqualify: each is already
+  disqualified or no longer a conflict of interest. Nothing changed.": both causes), `coi.requalify.stale` ("Round
+  {0}: none of the ticked files is disqualified now. Nothing changed.").
 - Added in task 4 and removed by the rulings: `coi.stop.note`.
 - Removed (no reader left): `coi.round.stop.help`, `coi.round.stop.confirm`, `coi.round.stopped`,
   `coi.round.started`, `round.review.dq.why`.
-- Reworded: `coi.disqualify.open`, `coi.exclude.edit` (they named the page); `coi.round.page.link`,
-  `coi.round.link`, `round.source.preview.conflicts`, `coi.round.none` (the page's name first).
+- Reworded: `coi.exclude.edit` (it named the page); `coi.disqualify.open`, which now ends "To disqualify them, stop
+  the round first." (the Rounds page's link to the tab follows it); `coi.round.page.link`, `coi.round.link`,
+  `round.source.preview.conflicts`, `coi.round.none` (the page's name first); `help.more.conflicts` ("More about the
+  Disqualified tab of Matching files").
 - `coi.remove.distributing` stays: the round form's save reads it.
 
 **The model's findings on today's pages: 58 before part 2, 45 after task 4, 40 after the rulings; the merge and C1
@@ -613,9 +624,11 @@ is pinned for `tab=in`; this spec pins that `tab=in` reads no history and `tab=d
 
 **Open points for the maintainer:**
 
-- **A comment from the files' large view of a round given out** lands on the round's voting large view, without the
-  filter and without `back=dq`; in a stopped round it is refused, with the denial page's way back there. Older than
-  this step, not changed by it.
+- **A comment from the files' large view of a round given out:** a comment accepted from an open round (a file in the
+  round) lands on the round's voting large view, without the filter and `back=dq`. Whether it should return to the
+  files' large view is the maintainer's to say.
+- **The open-round message of the round form's save** (`coi.disqualify.open`) no longer says where to disqualify:
+  outside the Rounds page no link follows it. The header's Matching files tab and Stop are on those pages.
 - **File rules opened from the Disqualified tab** carries `from=review`: the round form's Save and Cancel land on
   Matching files' first tab, not the Disqualified tab. Only the header's buttons land on the tab. Design D's step 5
   rebuilds File rules (review C6).
