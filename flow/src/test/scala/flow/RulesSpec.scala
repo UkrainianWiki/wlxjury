@@ -154,6 +154,17 @@ class RulesSpec extends Specification {
       (one.map(_.page) must_== Seq("dst")) and (one.map(_.accepted) must_== Seq(None)) and
         (both.map(_.accepted) must_== Seq(Some("why x")))
     }
+    "B2: ask no link back for a viewer the link's own page is not open to [review of #344]" in {
+      // src is open to an admin only; its link also names an organizer, who never sees src; dst links back for the admin
+      val (src, dst) = (PageId("src"), PageId("dst"))
+      val both       = Set[Viewer](Viewer.Admin, Viewer.Organizer)
+      val pages = Seq(
+        Page(src, "list", "Rounds.src", viewers = Set[Viewer](Viewer.Admin),
+          controls = Seq(Link("to-dst", Label("files"), dst, shown = Shown(viewers = Some(both))))),
+        Page(dst, "files", "Rounds.dst", viewers = both,
+          controls = Seq(Link("to-src", Label("list"), src, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)))))))
+      Rules.check(small.copy(pages = small.pages ++ pages), texts).filter(_.rule == "B2") must beEmpty
+    }
     "D1: name two links of one page to one target" in {
       broken("D1")(withControls(List)(_ :+ Link("again", Label("step.2"), Files2, Carries.Filter))) must_== Seq("list")
     }
