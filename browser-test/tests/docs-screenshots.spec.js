@@ -942,18 +942,18 @@ test.describe('the guides\' screenshots', () => {
   // of a change of the yes/no round's files, not applied; a saved change for the change log
   test('the writing shots of 26.11.18', async ({ contextAs, fixture }) => {
     const contest = fixture.contestId;
-    // round-create.md #a-image-check: root's Repair the round's file list at the bottom of the round's info page,
-    // with its result line (the job runs inline on the fixture)
-    await shot(contextAs, 'root', `/admin/rounds/${fixture.roundBinaryId}/info`, 'admin-round-image-check', {
-      crop: '#round-info-repair',
+    // round-create.md #a-image-check: root's Repair the round's file list on Matching files' first tab (design D, step 4,
+    // task 7; Round info before), with its result line (the job runs inline on the fixture)
+    await shot(contextAs, 'root', `/admin/rounds/${fixture.roundBinaryId}/files`, 'admin-round-image-check', {
+      crop: '#round-files-repair',
       prepare: async (page) => {
-        if (await page.locator('#round-info-repair .image-check-status').count() === 0) {
+        if (await page.locator('#round-files-repair .image-check-status').count() === 0) {
           await page.getByRole('button', { name: 'Repair the round\'s file list' }).click();
           await page.waitForLoadState('networkidle');
         }
         await expect(async () => {
           await page.reload();
-          await expect(page.locator('#round-info-repair .image-check-summary')).toBeVisible({ timeout: 1_000 });
+          await expect(page.locator('#round-files-repair .image-check-summary')).toBeVisible({ timeout: 1_000 });
         }).toPass({ timeout: 60_000, intervals: [500, 1_000, 2_000] });
       },
     });

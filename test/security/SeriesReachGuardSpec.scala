@@ -104,7 +104,7 @@ class SeriesReachGuardSpec extends Specification {
     "app/services/WikiTakenPanel.scala" -> (2, "the actor"),
     "app/services/imports/FirstUploadBackfillHandler.scala" -> (1, "the actor: root's job (mayManage)"),
     "app/services/distribution/RoundImageCheckHandler.scala" -> (1, "the actor: root's job, a round's too (mayManage)"),
-    "app/controllers/RoundInfoController.scala" -> (1, "the viewer: the repair of the round's file list is root's"),
+    "app/controllers/RoundReviewController.scala" -> (1, "the viewer: the repair of the round's file list is root's (Matching files' first tab)"),
     "app/services/diagnostics/ContestHealth.scala" -> (1, "the viewer"),
     "app/views/users.scala.html" -> (4, "display and hints; the POSTs check isProtectedTarget"),
     "app/views/rounds.scala.html" -> (6, "the viewer; first-upload backfill status and a source edit's Abandon are root-only"),

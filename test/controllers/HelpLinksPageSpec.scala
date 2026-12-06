@@ -316,9 +316,10 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         val contests = page(app, root, "/contests")
         val series = page(app, root, "/admin/series")
         val rounds = page(app, root, s"/admin/rounds?contestId=${f.contest.getId}")
-        val info = page(app, root, s"/admin/rounds/${f.round.getId}/info")
+        val info = page(app, root, s"/admin/rounds/${f.round.getId}/files")
         (topics(contests) must contain("contest-settings")) and
-          (info.select("#round-info-repair-heading a.help-link").attr("data-help-topic") === "image-check") and
+          // the repair on Matching files' first tab (design D, step 4, task 7)
+          (info.select("#round-files-repair-heading a.help-link").attr("data-help-topic") === "image-check") and
           (topics(series) must contain("manage-series")) and
           (topics(rounds) must containAllOf(Seq("image-check", "normalize-authors", "rounds-list", "start-stop",
             "distribution", "rating-type", "distribution-job"))) and

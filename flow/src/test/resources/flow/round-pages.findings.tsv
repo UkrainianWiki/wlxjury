@@ -19,7 +19,6 @@ D1	rounds	-	2 links to "File rules": "Edit round N", "Edit round N" (while the r
 F1	add	-	"Round N on the Rounds list" goes to "Rounds" without the filter
 F1	form	-	"Round N on the Rounds list" goes to "Rounds" without the filter
 F1	form	-	"Round N" goes to "Statistics" without the filter
-F1	form	-	"The list's lines" goes to "Matching files" without the filter
 F1	rounds	-	"Release" goes to "Rounds" without the filter
 F1	stat	-	"Round N" goes to "Statistics" without the filter
 N1	preview	-	"File rules" opens "Round info"

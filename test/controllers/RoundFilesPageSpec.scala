@@ -450,4 +450,153 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
       }
     }
   }
+
+  /** A version of `r`'s source (`mode`) with `lines` lines, each naming the round's file 1 (eligible), as a fill leaves
+    * a list; written after the round's others: its current source.
+    */
+  private def sourceVersion(c: PhaseContest, r: Round, mode: String, lines: Int = 0): Long = DB.autoCommit { implicit s =>
+    val v = sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode)
+      VALUES (${r.getId}, ${c.id}, ${c.admin.getId}, $mode)""".updateAndReturnGeneratedKey()
+    (1 to lines).foreach { i =>
+      sql"""INSERT INTO round_source_input (source_id, line_number, submitted, outcome, page_id)
+        VALUES ($v, $i, ${s"File:Listed $i.jpg"}, 'found', ${c.id * 1000 + 1})""".update()
+    }
+    if (lines > 0) {
+      val info = play.api.libs.json.Json.stringify(play.api.libs.json.Json.toJson(org.intracer.wmua.Image(c.id * 1000 + 1,
+        "File:Listed 1.jpg"))(services.distribution.RoundSourceSnapshot.imageFormat))
+      sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, checked_info, disposition)
+        VALUES ($v, ${c.id * 1000 + 1}, 'File:Listed 1.jpg', $info, 'eligible')""".update()
+    }
+    v
+  }
+
+  "the source line [task 7]" should {
+
+    "link Matching files for every kind of source, its lines tab where the source has lines, with the filter: on the Rounds page, Round info and the round form; on Matching files the lines tab from its other tabs, text where it would lead to the tab it is on" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = accounts(c)
+        // a round given out of each kind (the round form shows the source of a round given out)
+        def given(mode: Option[String], lines: Int = 0) = {
+          val r = roundIn(c, Phase.Open)
+          mode.foreach(m => sourceVersion(c, r, m, lines))
+          r
+        }
+        val commons = services.distribution.RoundSourceSnapshot.CommonsCategory
+        // kind -> (round, has lines)
+        val kinds = Seq(
+          "list" -> (given(Some("list"), 2), true),
+          "commons category" -> (given(Some(commons), 2), true),
+          "commons category not read" -> (given(Some(commons)), false),
+          "all" -> (given(Some("all")), false),
+          "category" -> (given(Some("category")), false),
+          "previous" -> (given(Some("previous")), false),
+          "not recorded (its settings')" -> (given(None), false))
+        // the Rounds page's filter, plain: one that lists the rounds
+        val plain = Seq("type" -> "binary", "order" -> "newest")
+        val q     = query(plain)
+        def target(r: Round, lines: Boolean) =
+          (if (lines) s"${files(r.getId)}?tab=lines" else files(r.getId)) + (if (lines) "&" else "?") + q
+        def links(doc: org.jsoup.nodes.Document, scope: String) = doc.select(s"$scope a.round-source-link").asScala.map(_.attr("href")).toSeq
+        val rounds = Jsoup.parse(contentAsString(get(app, a.admin, s"/admin/rounds?contestId=${c.id}&$q")))
+        val seen = kinds.flatMap { case (kind, (r, lines)) =>
+          val id = r.getId
+          val info  = Jsoup.parse(contentAsString(get(app, a.organizer, s"/admin/rounds/$id/info?$q")))
+          val form  = Jsoup.parse(contentAsString(get(app, a.admin, s"/admin/rounds/edit?id=$id&contestId=${c.id}&$q")))
+          def onFiles(tab: String) = Jsoup.parse(contentAsString(get(app, a.admin,
+            if (tab == "in") s"${files(id)}?$q" else s"${files(id)}?tab=$tab&$q")))
+          val tabs = Seq("in", "deleted", "dq") ++ (if (lines) Seq("lines") else Nil)
+          val expected = Seq(
+            "Rounds" -> Seq(target(r, lines)), "Round info" -> Seq(target(r, lines)), "the round form" -> Seq(target(r, lines))) ++
+            tabs.map(t => s"Matching files, tab $t" -> (if (lines && t != "lines") Seq(target(r, lines)) else Nil))
+          val got = Seq("Rounds" -> links(rounds, s"#round-$id .round-source-summary"), "Round info" -> links(info, "#round-info-row-source"),
+            "the round form" -> links(form, "#round-form-source")) ++
+            tabs.map(t => s"Matching files, tab $t" -> links(onFiles(t), "#round-review-source"))
+          expected.zip(got).collect { case ((where, want), (_, have)) if want != have => s"$kind, $where: $have, expected $want" }
+        }
+        (seen must beEmpty) and
+          // the texts are the line's own, whatever the link: the source line on the Rounds page still reads "Source: …"
+          (rounds.select(s"#round-${kinds.head._2._1.getId} .round-source-summary a.round-source-link").text must startWith("Source"))
+      }
+    }
+  }
+
+  "root's repair of the round's file list [task 7]" should {
+
+    "be a section of Matching files' first tab for root only, in every phase, posting from=review and the filter; on no other tab, for no other account, not on Round info" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = accounts(c)
+        val q = query(FilterQuery)
+        val seen = for (phase <- Phase.all) yield {
+          val r = roundIn(c, phase)
+          val id = r.getId
+          sourceVersion(c, r, "list", 1)
+          val root = Jsoup.parse(contentAsString(get(app, a.root, s"${files(id)}?$q")))
+          val form = Option(root.selectFirst("#round-files-repair form#round-files-repair-form"))
+          def hidden(name: String) = form.flatMap(f => Option(f.selectFirst(s"input[type=hidden][name=$name]"))).map(_.attr("value"))
+          val others = Seq("deleted", "dq", "lines").map(t => Jsoup.parse(contentAsString(get(app, a.root, s"${files(id)}?tab=$t&$q"))))
+          val notRoot = Seq(a.admin, a.organizer, a.seriesAdmin).map(w => Jsoup.parse(contentAsString(get(app, w, s"${files(id)}?$q"))))
+          val info = Jsoup.parse(contentAsString(get(app, a.root, s"/admin/rounds/$id/info")))
+          Seq(
+            Option.when(form.isEmpty)("no form on the first tab"),
+            Option.when(!form.exists(f => f.attr("method") == "post" && f.attr("action") == s"/admin/rounds/$id/check-images" &&
+              f.select("input[name=csrfToken]").size == 1 && f.attr("data-submit-once") == "true"))("the form"),
+            Option.when(hidden("from") != Some("review") || hidden("status") != Some("active") || hidden("track") != Some(Crafted))("its hidden fields"),
+            Option.when(root.select("#round-files-repair-heading a.help-link").attr("data-help-topic") != "image-check")("its help"),
+            Option.when(root.select("#round-files-repair-button").text != "Repair the round's file list")("its button"),
+            Option.when(others.exists(_.select("#round-files-repair").size > 0))("on another tab"),
+            Option.when(notRoot.exists(d => d.select("#round-files-repair").size > 0 || d.html.contains(s"/admin/rounds/$id/check-images")))("for another account"),
+            Option.when(info.select("#round-info-repair, #round-files-repair").size > 0 || info.html.contains("/check-images"))("on Round info")
+          ).flatten.map(p => s"${phase.id}: $p")
+        }
+        seen.flatten must beEmpty
+      }
+    }
+
+    "show the latest repair's state there, read for root on the first tab only; land the POST there with the filter and its flash, queued and already queued" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = accounts(c)
+        val r = roundIn(c, Phase.Stopped)
+        val id = r.getId
+        def statements(who: Who, path: String): Seq[String] = {
+          status(get(app, who, path))
+          val seen     = scala.collection.mutable.ListBuffer.empty[String]
+          val previous = GlobalSettings.queryCompletionListener
+          GlobalSettings.queryCompletionListener = (sql, params, ms) => {
+            seen.synchronized(seen += (sql + " " + params.mkString("[", ", ", "]"))); previous(sql, params, ms)
+          }
+          try status(get(app, who, path))
+          finally GlobalSettings.queryCompletionListener = previous
+          seen.synchronized(seen.toList)
+        }
+        def repairs(s: Seq[String]) = s.count(_.contains(services.distribution.RoundImageCheckHandler.Kind))
+        // a repair queued and never run: the next POST finds it queued
+        val queued = DB.autoCommit { implicit s =>
+          services.jobs.JobJdbc.insert(services.distribution.RoundImageCheckHandler.roundJob(id, c.id, c.root), owner = None)
+        }
+        val page = Jsoup.parse(contentAsString(get(app, a.root, files(id))))
+        def press(fields: (String, String)*) = route(app, FakeRequest(POST, s"/admin/rounds/$id/check-images")
+          .withFormUrlEncodedBody(fields: _*).withSession(Secured.UserName -> c.root.email, Secured.CurrentContestId -> c.id.toString)
+          .withCSRFToken).get
+        val running = press("from" -> "review", "status" -> "active")
+        // the press done before the queued repair ends (a request runs apart from the spec's thread)
+        status(running)
+        DB.autoCommit(implicit s => sql"UPDATE job SET status = 'done' WHERE id = $queued".update())
+        val done = press("from" -> "review", "status" -> "active")
+        status(done)
+        val plainPost = press()
+        (page.select("#round-files-repair .image-check-status").size === 1) and
+          (page.select(s"#round-files-repair a[href='/admin/jobs/$queued']").size === 1) and
+          (repairs(statements(a.root, files(id))) === 1) and (repairs(statements(a.root, s"${files(id)}?tab=deleted")) === 0) and
+          (repairs(statements(a.admin, files(id))) === 0) and
+          (redirectLocation(running) must beSome(s"${files(id)}?status=active")) and
+          (flash(running).get("error") must beSome(s"A repair of the round's file list is already queued or running (job $queued)")) and
+          (redirectLocation(done) must beSome(s"${files(id)}?status=active")) and (flash(done).get("success") must beSome) and
+          // its default landing: Matching files
+          (redirectLocation(plainPost) must beSome(files(id)))
+      }
+    }
+  }
 }

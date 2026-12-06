@@ -9,7 +9,8 @@ import services.distribution.{ImageCheckState, RoundImageCheckHandler}
 import services.jobs.{JobJdbc, JobStatus, NewJob, Progress}
 
 /** The file list repair job's progress and outcome on the page that started it, root's only: every round's on the
-  * rounds page, a round's on its Round info page (not the round form, not its contest's admins), as a summary line
+  * rounds page, a round's on its Matching files' first tab (design D, step 4, task 7; Round info before; not the round
+  * form, not its contest's admins), as a summary line
   * when done and as the polled job status otherwise.
   */
 class RoundImageCheckResultPageSpec extends PlaySpecification with PlayTestDb {
@@ -107,12 +108,12 @@ class RoundImageCheckResultPageSpec extends PlaySpecification with PlayTestDb {
     }
   }
 
-  "the Round info page" should {
+  "Matching files' first tab" should {
 
     "show root the round's latest repair: a summary when done, the job status when running" in {
       testDbApp { app =>
         val round = setUp()
-        val path = s"/admin/rounds/${round.getId}/info"
+        val path = s"/admin/rounds/${round.getId}/files"
         val done = jobWith(RoundImageCheckHandler.roundJob(round.getId, contestId, root), JobStatus.Done,
           ImageCheckState(rounds = 1L, removed = 3L, orphansArchived = 1L))
         val doneText = page(app, "root@example.com", path)
@@ -133,7 +134,7 @@ class RoundImageCheckResultPageSpec extends PlaySpecification with PlayTestDb {
         val round = setUp()
         val done = jobWith(RoundImageCheckHandler.roundJob(round.getId, contestId, root), JobStatus.Done,
           ImageCheckState(rounds = 0L, skipped = Seq(round.getId)))
-        val text = page(app, "root@example.com", s"/admin/rounds/${round.getId}/info")
+        val text = page(app, "root@example.com", s"/admin/rounds/${round.getId}/files")
         (plain(text) must contain(s"Repair of the round's file list (job $done, ")) and
           (text must contain("1 round skipped (distribution running)")) and (text must not(contain("no mismatches")))
       }
@@ -144,20 +145,21 @@ class RoundImageCheckResultPageSpec extends PlaySpecification with PlayTestDb {
         val round = setUp()
         val failed = jobWith(RoundImageCheckHandler.roundJob(round.getId, contestId, root), JobStatus.Failed,
           ImageCheckState())
-        val text = page(app, "root@example.com", s"/admin/rounds/${round.getId}/info")
+        val text = page(app, "root@example.com", s"/admin/rounds/${round.getId}/files")
         (text must contain(s"""data-status="failed"""")) and (text must contain(s"""href="/admin/jobs/$failed""""))
       }
     }
 
-    "not show the contest's admin the round's repair, there or on the round form" in {
+    "not show the contest's admin the round's repair, there or on the round form; root not on the round form nor Round info" in {
       testDbApp { app =>
         val round = setUp()
         val done = jobWith(RoundImageCheckHandler.roundJob(round.getId, contestId, root), JobStatus.Done,
           ImageCheckState(rounds = 1L, removed = 3L))
-        val info = page(app, "admin@example.com", s"/admin/rounds/${round.getId}/info")
+        val info = page(app, "admin@example.com", s"/admin/rounds/${round.getId}/files")
+        val rootInfo = page(app, "root@example.com", s"/admin/rounds/${round.getId}/info")
         val form = page(app, "admin@example.com", s"/admin/rounds/edit?contestId=$contestId&id=${round.getId}")
         val rootForm = page(app, "root@example.com", s"/admin/rounds/edit?contestId=$contestId&id=${round.getId}")
-        forall(Seq(info, form, rootForm)) { text =>
+        forall(Seq(info, form, rootForm, rootInfo)) { text =>
           (text must not(contain("image-check-status"))) and (text must not(contain(s"job $done"))) and
             (text must not(contain("rows removed")))
         }

@@ -16,7 +16,8 @@ import scala.concurrent.Future
   * maintainer's decision of 2026-12-02); refused to the round's contest's own admin, another contest's admin, an
   * organizer, a juror, an inactive membership, the signed out, and without the CSRF token, each refusal logged on
   * `security.authz`. Nothing is queued when refused. The round's job's status and controls are root's too; the button
-  * is on Round info for root only, never on the round form.
+  * is on Matching files' first tab for root only (design D, step 4, task 7; on Round info before), never on the round
+  * form nor on Round info.
   */
 class RoundImageCheckAuthorizationSpec extends PlaySpecification with PlayTestDb {
 
@@ -80,7 +81,7 @@ class RoundImageCheckAuthorizationSpec extends PlaySpecification with PlayTestDb
 
   "repairing a round's file list [A-11]" should {
 
-    "be queued for root only, in the round's contest, and run; back to Round info with the filter" in {
+    "be queued for root only, in the round's contest, and run; back to the page it was pressed on (Matching files by default) with the filter" in {
       testDbApp { app =>
         val (round, other) = setUp()
         val r = round.getId
@@ -89,11 +90,16 @@ class RoundImageCheckAuthorizationSpec extends PlaySpecification with PlayTestDb
           .withSession(Secured.UserName -> "root@example.com", Secured.CurrentContestId -> contestId.toString)
           .withCSRFToken).get
         (status(fromInfo) === SEE_OTHER) and
+          // an origin still named (a page left open across the deploy): back there
           (redirectLocation(fromInfo) must beSome(s"/admin/rounds/$r/info?status=active")) and
           (flash(fromInfo).get("success") must beSome(s"Repair of the round's file list queued (job ${jobIds().last})")) and
           (status(post(app, Some("root@example.com"), checkRound(other.getId))) === SEE_OTHER) and
           (jobs() === Seq(Some(contestId) -> Some(r), Some(20L) -> Some(other.getId))) and
-          (DB.readOnly(implicit s => sql"SELECT DISTINCT status FROM job".map(_.string(1)).list()) === List("done"))
+          (DB.readOnly(implicit s => sql"SELECT DISTINCT status FROM job".map(_.string(1)).list()) === List("done")) and
+          // from Matching files, where the button is (design D, step 4, task 7): back there with the filter
+          (redirectLocation(route(app, FakeRequest(POST, checkRound(r)).withFormUrlEncodedBody("from" -> "review", "type" -> "rated")
+            .withSession(Secured.UserName -> "root@example.com", Secured.CurrentContestId -> contestId.toString)
+            .withCSRFToken).get) must beSome(s"/admin/rounds/$r/files?type=rated"))
       }
     }
 
@@ -178,21 +184,23 @@ class RoundImageCheckAuthorizationSpec extends PlaySpecification with PlayTestDb
       }
     }
 
-    "show the buttons to root only: a round's on its Round info page, never on the round form; every round's on the rounds page" in {
+    "show the buttons to root only: a round's on its Matching files' first tab, never on the round form nor on Round info; every round's on the rounds page" in {
       testDbApp { app =>
         val (round, _) = setUp()
         def page(email: String, path: String) = contentAsString(route(app, FakeRequest(GET, path)
           .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString).withCSRFToken).get)
         val form = s"/admin/rounds/edit?contestId=$contestId&id=${round.getId}"
         val info = s"/admin/rounds/${round.getId}/info"
+        val files = s"/admin/rounds/${round.getId}/files"
         (page("admin@example.com", form) must not(contain(checkRound(round.getId)))) and
           (page("root@example.com", form) must not(contain(checkRound(round.getId)))) and
-          (page("root@example.com", form) must not(contain("round-info-repair"))) and
-          (page("root@example.com", info) must contain(s"""action="${checkRound(round.getId)}"""")) and
-          (org.jsoup.Jsoup.parse(page("root@example.com", info)).select("#round-info-repair-button").text() ===
+          (page("root@example.com", form) must not(contain("round-files-repair"))) and
+          (page("root@example.com", info) must not(contain(checkRound(round.getId)))) and
+          (page("root@example.com", files) must contain(s"""action="${checkRound(round.getId)}"""")) and
+          (org.jsoup.Jsoup.parse(page("root@example.com", files)).select("#round-files-repair-button").text() ===
             "Repair the round's file list") and
-          (page("admin@example.com", info) must not(contain(checkRound(round.getId)))) and
-          (page("organizer@example.com", info) must not(contain(checkRound(round.getId)))) and
+          (page("admin@example.com", files) must not(contain(checkRound(round.getId)))) and
+          (page("organizer@example.com", files) must not(contain(checkRound(round.getId)))) and
           (page("admin@example.com", s"/admin/rounds?contestId=$contestId") must not(contain(checkAll))) and
           (page("root@example.com", s"/admin/rounds?contestId=$contestId") must contain(checkAll))
       }

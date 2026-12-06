@@ -9,8 +9,9 @@
    statistics, then the round's header (round/menu, design D step 3, part 2): the round as the page's one h1, its state,
    Start or Stop and root's buttons landing back here (from=info), and its tabs, File rules marked: for an organizer this
    page (text), for those who administer the round a link to the round form; the statistics, Matching files and the form
-   are linked by the tabs only (Q5's links went). The page's name is its h2, its groups h3. No form but root's repair of
-   the round's file list (at the bottom) and the header's buttons: the page changes nothing else. *@
+   are linked by the tabs only (Q5's links went). The page's name is its h2, its groups h3. No form but the header's
+   buttons: the page changes nothing else (root's repair of the round's file list is on Matching files' first tab since
+   design D's step 4, task 7). The file source links Matching files (snippets/roundSource). *@
 
 @round = @{ info.round }
 @edit = @{ info.edit }
@@ -152,7 +153,7 @@
                they're being searched *@
             @row("fileCount", Messages("round.info.files"), None) {@if(info.searching) {@Messages("round.review.searching")} else {@defining(info.files.getOrElse(db.scalikejdbc.RoundImageJdbc.Status.In, 0)) { in =>@Messages("round.info.files.in", in)@for(n <- info.files.get(db.scalikejdbc.RoundImageJdbc.Status.Dq).filter(_ > 0)) {, @if(user.canViewRoundConflicts(round.contestId)) {<a id="round-info-files-dq-link" href="@filter.addTo(routes.RoundReviewController.files(round.getId, db.scalikejdbc.RoundImageJdbc.Status.Dq).url)">@Messages("round.info.files.dq", n)</a>} else {@Messages("round.info.files.dq", n)}@snippets.helpLink("disqualified-files")}@for(n <- info.files.get(db.scalikejdbc.RoundImageJdbc.Status.Deleted).filter(_ > 0)) {, @Messages("round.info.files.deleted", n)}}}}
             @row("source", Messages("round.source.heading"), Some(RoundInfoRows.SourceTopic)) {@info.source match {
-                case Some(source) => {@snippets.roundSource(source, round.getId, bare = true)}
+                case Some(source) => {@snippets.roundSource(source, round.getId, bare = true, filter = filter, link = controllers.RoundReviewController.mayOpen(user, round))}
                 case None => {@views.RoundSourceText.text("round.source.summary.legacy", Nil, bare = true)}
             }}
             @for(f <- RoundInfoRows.Files if RoundInfoRows.shown(f, info, snap)) {
@@ -203,23 +204,6 @@
                     case _ => { @setting(f) {@RoundInfoRows.text(f, info, snap)} }
                 }
             }
-        }
-
-        @* root's only (RoundInfo.repair): the repair of the round's file list from its votes (a round_image_check job,
-           RoundImageCheckController.checkRound), back here with the filter; its latest job's status or result *@
-        @for(job <- info.repair) {
-            <section class="mb-4" id="round-info-repair" aria-labelledby="round-info-repair-heading">
-                <h3 class="h5 mb-2 border-bottom" id="round-info-repair-heading">@Messages("round.images.check.title")@snippets.helpLink("image-check")</h3>
-                <form method="post" action="@routes.RoundImageCheckController.checkRound(round.getId)" id="round-info-repair-form" data-submit-once="true">
-                    @csrfField()
-                    @for((name, value) <- controllers.RoundOrigin.fields(controllers.RoundOrigin.Info, filter)) {<input type="hidden" name="@name" value="@value">}
-                    <button type="submit" class="btn btn-outline-secondary btn-sm" id="round-info-repair-button"><i class="bi bi-wrench" aria-hidden="true"></i> @Messages("round.images.check")</button>
-                </form>
-                @for(j <- job) {
-                    @snippets.imageCheckStatus(j, req.uri)
-                }
-                <script src="@routes.Assets.versioned("javascripts/submit-once.js")"></script>
-            </section>
         }
     </div>
 }

@@ -174,8 +174,8 @@
             <tbody>
                 <tr id="round-source-preview-source">
                     <th scope="row">@Messages("round.source.heading")</th>
-                    <td>@snippets.roundSource(v.sourceBefore, round.getId)</td>
-                    <td>@snippets.roundSource(v.sourceAfter, round.getId, named = true)</td>
+                    <td>@snippets.roundSource(v.sourceBefore, round.getId, filter = origin.filter, link = controllers.RoundReviewController.mayOpen(user, round))</td>
+                    <td>@snippets.roundSource(v.sourceAfter, round.getId, filter = origin.filter, named = true, link = controllers.RoundReviewController.mayOpen(user, round))</td>
                 </tr>
                 @* "Also add these files to the contest's files" (V123): chosen on the edit page, part of the change *@
                 @for((before, after) <- v.toContest) {

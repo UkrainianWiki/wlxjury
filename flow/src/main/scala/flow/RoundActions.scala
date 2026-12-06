@@ -302,6 +302,12 @@ object RoundActions {
           Hidden
       }
 
+  /** Root's: the repair of the round's file list from its votes (RoundImageCheckController.checkRound: root only, no
+    * phase check; a repair already queued is not queued again, said after the press). On Matching files' first tab
+    * (design D, step 4, task 7).
+    */
+  private val filesRepair: Rule = (_, viewer, _) => if (viewer == Viewer.Root) Offered else Hidden
+
   /** Root's: RoundJobGate.abandonOffered, a change of a round given out that failed after saving. */
   private val abandon: Rule = (phase, viewer, facts) =>
     if (viewer != Viewer.Root || !facts.abandonable) Hidden
@@ -370,7 +376,8 @@ object RoundActions {
     "coi-requalify"               -> conflicts,
     "round-cache-start"           -> imageCache,
     "round-release-freeze"        -> releaseFreeze,
-    "round-job-abandon"           -> abandon
+    "round-job-abandon"           -> abandon,
+    "round-files-repair"          -> filesRepair
   )
 
   /** Every action of a round, by its button's id in the models. (A new round's "Save and find matching files" is

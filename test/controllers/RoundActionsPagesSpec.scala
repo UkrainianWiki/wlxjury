@@ -114,6 +114,9 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
               Form(AsBuilt.Jurors, "round-quorum-form", s"/admin/rounds/$id/quorum"))),
             // the Disqualified tab of Matching files (design D, step 4, part 2): its two forms (no Stop of its own:
             // RoundFilesDisqualifiedSpec)
+            // root's repair of the round's file list, on the page's first tab (design D, step 4, task 7)
+            AsBuilt.Review -> (s"/admin/rounds/$id/files", Seq(
+              Form(AsBuilt.Review, "round-files-repair", s"/admin/rounds/$id/check-images"))),
             AsBuilt.Review -> (s"/admin/rounds/$id/files?tab=dq", Seq(
               Form(AsBuilt.Review, "coi-disqualify", s"/admin/rounds/$id/conflicts/disqualify"),
               Form(AsBuilt.Review, "coi-requalify", s"/admin/rounds/$id/conflicts/requalify"))),
@@ -132,7 +135,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
         val buttons = seen.map(_._2).toSet
         // not by seeing nothing: every button's form is found somewhere, and each account opens what it may
         (differences must beEmpty) and
-          (buttons -- seen.collect { case (_, button, _, Viewer.Admin, _, true, _) => button } must_== Set("round-release-freeze")) and
+          (buttons -- seen.collect { case (_, button, _, Viewer.Admin, _, true, _) => button } must_== Set("round-release-freeze", "round-files-repair")) and
           (buttons -- seen.collect { case (_, button, _, Viewer.Root, _, true, _) => button } must beEmpty) and
           (opened(Viewer.Admin) must_== opened(Viewer.Root)) and
           (opened(Viewer.Organizer) must_== Set("stat", "review")) and
@@ -404,7 +407,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
                   // info or the review page (the header's tab is the one), and the header outside the round form's form
                   Option.when(d.select(".wlx-setup-steps").size != 1 || d.select(s"a[href^='/admin/rounds/$id/info']").size > 0 ||
                       d.select("a[href]").asScala.exists(a => !a.parents.asScala.exists(_.id == "round-header") &&
-                        toFilesPage(a.attr("href"), id)))(
+                        !a.hasClass("round-source-link") && toFilesPage(a.attr("href"), id)))(
                     s"$where: the step bar or a removed link"),
                   Option.when(d.select("#round-form #round-header").size > 0 || d.getElementById("round-form") == null)(
                     s"$where: the header inside the round form's form, or no form"),
@@ -733,7 +736,10 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
             // or a section of Jurors and voting), a preview its Back
             val toTabs = own.filter { a =>
               val path = a.attr("href").takeWhile(ch => ch != '?' && ch != '#')
+              // the source line links Matching files on purpose (design D, step 4, task 7: its lines tab where the source
+              // has lines), as the links to the Disqualified tab
               (path == s"/admin/rounds/$id/files" && toFilesPage(a.attr("href"), id) && !a.id.startsWith("round-source-preview-back") &&
+                !a.hasClass("round-source-link") &&
                 a.id != "round-source-edit-cancel") ||
                 path == s"/roundstat/$id" ||
                 (path == "/admin/rounds/edit" && !a.attr("href").contains("#")) ||

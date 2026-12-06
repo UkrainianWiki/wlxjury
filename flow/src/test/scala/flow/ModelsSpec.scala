@@ -26,8 +26,10 @@ class ModelsSpec extends Specification {
       // (its step bar's two links, Edit round N, Open the round's statistics, Round info) and Jurors and voting's four
       // (its step bar's two links, Round files, Rounds). Part 2, task 8: Round info's nine, Disqualified files' five and
       // the list's Matching files (the menu on them). Step 4, part 2: Disqualified files' three buttons out; Matching
-      // files' Disqualify and Requalify in, its "Why they were disqualified" out
-      pages.map(_.controls.size).sum must_== 88
+      // files' Disqualify and Requalify in, its "Why they were disqualified" out. Part 3, task 6: the list's page and its
+      // two rows out, both on Matching files' lines tab; task 7: the source line on the Rounds page, Round info and a
+      // preview, and root's repair on Matching files (four in)
+      pages.map(_.controls.size).sum must_== 92
     }
   }
 

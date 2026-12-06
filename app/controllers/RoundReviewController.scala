@@ -196,7 +196,13 @@ class RoundReviewController @Inject() (
                 // the lines tab: listed where the round's current source has lines, and while a version named is shown
                 linesListed = lines.isDefined || source.exists(_.linesVersion.isDefined),
                 linesNamed = lines.flatMap(_.named),
-                lines = lines
+                lines = lines,
+                // root's repair of the round's file list (design D, step 4, task 7: Round info's before), on the first tab
+                // only, with the round's latest repair job: read for root on that tab only, in every phase (the action has
+                // no phase check)
+                repair = Option.when(sessionUser.isRoot && status == RoundImageJdbc.Status.In)(
+                  JobJdbc.latestBySubjects(services.distribution.RoundImageCheckHandler.Kind,
+                    services.distribution.RoundImageCheckHandler.SubjectType, Seq(round.getId)).get(round.getId))
               )
               val result = Secured.switchingContest(sessionUser, user)(
                 Ok(views.html.contestFiles(user, files, pager, view, Some(summary))))
@@ -1003,7 +1009,11 @@ final case class RoundReview(
     /** The version the lines tab's address names, while it is shown: the tab's link keeps it. */
     linesNamed: Option[Long] = None,
     /** Its lines tab's lines, on that tab only. */
-    lines: Option[LinesTabView] = None
+    lines: Option[LinesTabView] = None,
+    /** Root's "Repair the round's file list" ([[RoundImageCheckController.checkRound]]), with the round's latest repair
+      * job if any: root's only, on the first tab only (none for anyone else, and on the other tabs).
+      */
+    repair: Option[Option[services.jobs.Job]] = None
 ) {
   /** Its files given out (no longer `distributing`: open or stopped, also long ago or never reviewed): the review
     * page says so (its statistics are the header's tab), and keeps only "Edit source and filters…" of its edits.

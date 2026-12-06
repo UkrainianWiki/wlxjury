@@ -161,4 +161,8 @@
         </div>
     </div>
     }
+    @* root's repair of the round's file list, on a round's first tab only (RoundReview.repair; design D, step 4, task 7) *@
+    @for(r <- review; job <- r.repair) {
+        <div class="contest-files-head">@views.html.round.files.repair(r.round, job, r.filter)</div>
+    }
 }

@@ -38,7 +38,7 @@
     @snippets.roundDetails(r.round, showNote = r.showNote)
     @for(source <- r.source) {
         <p id="round-review-source">
-            @snippets.roundSource(source, r.round.getId, filter = r.filter)
+            @snippets.roundSource(source, r.round.getId, filter = r.filter, onTab = view.reviewStatus)
             @* a distributed round's "Edit source and filters…" (R2b, R4), beside its source, for those who may change
                it (RoundSourcePreviewController.sourceEditState: a real admin or root who sees its other jurors' votes),
                or, while a change of its files is half applied, what to do (round/sourceEditNote) *@

@@ -1,53 +1,69 @@
 @(source: services.distribution.RoundSourceSnapshot.Summary, roundId: Long, bare: Boolean = false,
-  filter: controllers.RoundsFilter = controllers.RoundsFilter.Default, named: Boolean = false)(implicit messages: Messages)
-@* A round's file source in one line (the review page, the Rounds page): a list with its counts and a
-   link to its lines (Matching files' lines tab, design D step 4 part 3: `linesUrl`), being checked while its fill looks them up; a round
-   from before sources were recorded, the source its settings establish, or "not recorded"; a Commons
-   category's files (R6b) as a list's, with its counts and page, or, not listed yet, its reading's state *@
+  filter: controllers.RoundsFilter = controllers.RoundsFilter.Default, named: Boolean = false, link: Boolean = true,
+  onTab: Option[String] = None)(implicit messages: Messages)
+@* A round's file source in one line (Matching files, the Rounds page, Round info, the round form, a preview): a list with
+   its counts, being checked while its fill looks them up; a round from before sources were recorded, the source its
+   settings establish, or "not recorded"; a Commons category's files (R6b) as a list's, with its counts, or, not listed
+   yet, its reading's state. The line links the round's Matching files (design D, step 4, task 7), for every kind of
+   source: its lines tab where the source has lines (Summary.linesVersion: a list, a Commons category read), else its
+   first tab, with the caller's Rounds filter (`filter`, none by default). Text instead for a viewer who may not open
+   Matching files (`link` false: the caller checks RoundReviewController.mayOpen) and on Matching files itself (`onTab`,
+   the tab shown) where it would lead to the tab the viewer is on: on the lines tab, and on another tab for a source
+   without lines (it would lead to the page it is on). The texts do not change with the link. *@
 @* a text of the line; `bare` (the Round info page's row labelled "File source"): without its "Source: " *@
 @say(key: String, args: Any*) = @{ views.RoundSourceText.text(key, args, bare) }
-@* the lines tab of round `roundId` with the caller's Rounds filter (none by default); the version `v` named only where the
-   caller asks (`named`: a preview's proposed source, which is not the round's current one), else the tab's own choice,
-   the version the round shows *@
-@linesUrl(v: Long) = @{ filter.addTo(routes.RoundReviewController.files(roundId, controllers.RoundReviewController.LinesTab,
-    version = Option.when(named)(v)).url) }
+@* where the line leads: the lines tab (of the version the round shows, the tab's own choice; where the caller asks,
+   `named`, a preview's proposed source, not the round's current one, this version, named in the address), else the
+   first tab; none where it is text *@
+@target = @{
+    def linesUrl(v: Long) = filter.addTo(routes.RoundReviewController.files(roundId, controllers.RoundReviewController.LinesTab,
+        version = Option.when(named)(v)).url)
+    if (!link) None
+    else onTab match {
+        case Some(t) => if (t == controllers.RoundReviewController.LinesTab) None else source.linesVersion.map(linesUrl)
+        case None    => Some(source.linesVersion.fold(filter.addTo(routes.RoundReviewController.files(roundId).url))(linesUrl))
+    }
+}
+@* the line's words, a link to `target` where it has one *@
+@linked(content: Html) = {@target match {
+    case Some(url) => {<a class="round-source-link" href="@url">@content</a>}
+    case None => {@content}
+}}
+@* a Commons category's reading not done yet: its state *@
+@state(prefix: String) = {@source.reading match {
+    case Some(services.distribution.RoundSourceSnapshot.Reading.Failed(failure, _)) => {<span class="round-source-unread text-danger">@say(prefix + "failed", failure.message)</span>}
+    case Some(services.distribution.RoundSourceSnapshot.Reading.Underway) => {<span class="round-source-unread">@say(prefix + "reading")</span>}
+    case _ => {<span class="round-source-unread">@say(prefix + "unread")</span>}
+}}
 @(source.mode, source.id) match {
-    case (Some("list"), Some(id)) => {
+    case (Some("list"), Some(_)) => {
         @if(source.pending > 0) {
-            <a href="@linesUrl(id)">@say("round.source.summary.list.pending")</a>
+            @linked {@say("round.source.summary.list.pending")}
         } else {
-            <a href="@linesUrl(id)">@say("round.source.summary.list", source.eligible, source.ineligible, source.notFound)@if(source.skipped > 0) {; @say("round.source.summary.skipped", source.skipped)}</a>
+            @linked {@say("round.source.summary.list", source.eligible, source.ineligible, source.notFound)@if(source.skipped > 0) {; @say("round.source.summary.skipped", source.skipped)}}
         }
     }
-    case (Some("commons_category"), Some(id)) => {
-        @* not listed yet (review F51, G3): the round's last version read, if any, with its counts and page, and the
+    case (Some("commons_category"), Some(_)) => {
+        @* not listed yet (review F51, G3): the round's last version read, if any, with its counts and its lines, and the
            newest reading's state: under way, failed (its reason; Retry is beside the round's job status, for its
-           admins), or not read; no link to a page with no line *@
+           admins), or not read; with no version read, the state is the line (a link to the first tab) *@
         @if(source.unread) {
-            @for(shown <- source.shownId) {
-                <a href="@linesUrl(shown)">@say("round.source.summary.commons_category", source.eligible, source.ineligible, source.notFound)</a>
-            }
-            @defining(if (source.shownId.isDefined) "round.source.summary.commons_category.newest." else "round.source.summary.commons_category.") { prefix =>
-            @source.reading match {
-                case Some(services.distribution.RoundSourceSnapshot.Reading.Failed(failure, jobId)) => {
-                    <span class="round-source-unread text-danger">@say(prefix + "failed", failure.message)</span>
-                }
-                case Some(services.distribution.RoundSourceSnapshot.Reading.Underway) => {
-                    <span class="round-source-unread">@say(prefix + "reading")</span>
-                }
-                case _ => { <span class="round-source-unread">@say(prefix + "unread")</span> }
-            }
+            @if(source.shownId.isDefined) {
+                @linked {@say("round.source.summary.commons_category", source.eligible, source.ineligible, source.notFound)}
+                @state("round.source.summary.commons_category.newest.")
+            } else {
+                @linked(state("round.source.summary.commons_category."))
             }
         } else {
             @if(source.pending > 0) {
-                <a href="@linesUrl(id)">@say("round.source.summary.commons_category.pending")</a>
+                @linked {@say("round.source.summary.commons_category.pending")}
             } else {
-                <a href="@linesUrl(id)">@say("round.source.summary.commons_category", source.eligible, source.ineligible, source.notFound)</a>
+                @linked {@say("round.source.summary.commons_category", source.eligible, source.ineligible, source.notFound)}
             }
         }
     }
-    case (Some("all"), _) => { @say("round.source.summary.all") }
-    case (Some("category"), _) => { @say("round.source.summary.category") }
-    case (Some("previous"), _) => { @say("round.source.summary.previous") }
-    case _ => { @say("round.source.summary.legacy") }
+    case (Some("all"), _) => { @linked {@say("round.source.summary.all")} }
+    case (Some("category"), _) => { @linked {@say("round.source.summary.category")} }
+    case (Some("previous"), _) => { @linked {@say("round.source.summary.previous")} }
+    case _ => { @linked {@say("round.source.summary.legacy")} }
 }

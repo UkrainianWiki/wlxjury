@@ -52,7 +52,6 @@ object AsBuilt {
     ),
     unmodelled = Seq(
       Unmodelled("rounds", Seq("RoundImageCheckController.checkAll", "AuthorNormalizeController.start", "FirstUploadBackfillController.start"), "root's maintenance jobs"),
-      Unmodelled("roundInfo", Seq("RoundImageCheckController.checkRound"), "root's repair of the round's file list"),
       Unmodelled("editRound", Seq("RoundController.editRound", "RoundController.rounds"), "the form's own URL (Reset) and the Rounds page's as the default of Cancel and of its jobs' return: Cancel is modelled as a Back"),
       Unmodelled("roundStat", Seq("RoundController.roundStat"), "the page's own URL for its filter bar and round menu"),
       Unmodelled("round/jurors/texts", Seq("RoundReviewController.jurors"), "the page's own URL (the texts' Reset form)"),
@@ -99,6 +98,8 @@ object AsBuilt {
         Link("round-start-check-files", Label("round.next.files"), Review, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Matching, Phase.NoFiles)))),
         Link("round-start-settings", Label("edit.round.n"), Form, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Unfinished)))),
         Link("round-start-distribute", Label("round.next.jurors"), Jurors, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Ready)))),
+        // each round's source line: its Matching files, its lines tab where the source has lines, with the filter (design D, step 4, task 7)
+        Link("round-source-summary", Label("round.source.lines", generic = true), Review, Carries.Filter, variant = Some("the source line"), shown = Shown(when = Some("the round's source line: its lines tab where the source has lines, else the first tab"), view = Some("snippets/roundSource"))),
         Link("round-review", Label("round.review"), Review, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Ready)), when = Some("beside \"Matching files: N\""))),
         Button("round-start-stop", Label("rounds.action.start"), "RoundController.setRound", Landing.On(Rounds), Landing.On(Rounds), carries = Carries.Filter, becomes = Some(Becomes.Toggle), shown = Shown(phases = Some(Phase.givenOut ++ Phase.held))),
         // the links to the round's disqualified files and conflicts of interest: Matching files' Disqualified tab (design D, step 4, part 2; before, the page "Disqualified files"), with the filter, no origin
@@ -123,8 +124,8 @@ object AsBuilt {
         Link("round-form-source-edit", Label("round.source.edit.link"), SourceEdit, Carries.OriginAndFilter, shown = Shown(phases = Some(Phase.givenOut), view = Some("round/sourceEditNote"))),
         Link("round-form-to-contest-edit", Label("round.to.contest.state.change"), SourceEdit, Carries.OriginAndFilter, shown = Shown(phases = Some(Phase.givenOut), when = Some("a file list or a Commons category is the source"))),
         Link("round-filters-source-edit", Label("round.source.edit.link"), SourceEdit, Carries.OriginAndFilter, shown = Shown(phases = Some(Phase.givenOut), when = Some("in the Filters section"))),
-        // the source line: Matching files' lines tab (design D, step 4, part 3)
-        Link("round-form-source-lines", Label("round.source.lines", generic = true), Review, variant = Some("the lines tab"), shown = Shown(when = Some("a file list is the source"), view = Some("snippets/roundSource"))),
+        // the source line: Matching files, its lines tab where the source has lines, with the filter (design D, step 4, tasks 6 and 7)
+        Link("round-form-source-lines", Label("round.source.lines", generic = true), Review, Carries.Filter, variant = Some("the source line"), shown = Shown(phases = Some(Phase.givenOut), when = Some("the source line: its lines tab where the source has lines, else the first tab"), view = Some("snippets/roundSource"))),
         Link("round-quorum-form-link", Label("round.quorum.change", generic = true), Jurors, Carries.Filter, shown = Shown(phases = Some(Phase.givenOut), when = Some("at the Jurors per file field: at their section"), view = Some("round/edit/quorumChange"))),
         // no Jurors panel (part 1 of docs/plans/2026-12-04-jurors-and-voting.md): the jury and the texts for the jurors are on Jurors and voting
         Link("round-form-texts-link", Label("round.tab.jurors"), Jurors, Carries.Filter, shown = Shown(phases = Some(Phase.givenOut), when = Some("in the place of the directions, the coordinator note and the deadline"))),
@@ -154,6 +155,8 @@ object AsBuilt {
         Link("round-info-about-edit-texts", Label("edit", generic = true), Jurors, Carries.Filter, variant = Some("texts"), shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.givenOut), when = Some("About group: at the texts' section"))),
         Link("round-info-rating-edit", Label("edit", generic = true), Jurors, Carries.Filter, variant = Some("rating"), shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.givenOut), when = Some("Rating group: at Jurors and voting's Rating section"))),
         Link("round-info-conflicts-link", Label("coi.round.link"), Review, Carries.Filter, variant = Some("the Disqualified tab")),
+        // the file source: Matching files, its lines tab where the source has lines, with the filter (design D, step 4, task 7)
+        Link("round-info-source", Label("round.source.lines", generic = true), Review, Carries.Filter, variant = Some("the source line"), shown = Shown(when = Some("the file source row: its lines tab where the source has lines, else the first tab"), view = Some("snippets/roundSource"))),
         Link("round-info-jurors-edit", Label("edit", generic = true), Jurors, Carries.Filter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.setup ++ Phase.givenOut), when = Some("Jurors group; given out, at the jurors' section"))),
         Link("round-info-quorum-link", Label("round.quorum.change", generic = true), Jurors, Carries.Filter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.givenOut), when = Some("beside the jurors per file: at their section"))),
         Stay("round-info-rounds", Label("round.links.round", generic = true), get = Some("RoundInfoController.page"), shown = Shown(when = Some("its previous rounds, on their Round info")))
@@ -175,12 +178,12 @@ object AsBuilt {
       // Statistics and the form: the header's buttons are shown there in each phase they are offered in
       // its Disqualified tab (design D, step 4, part 2): the tables of the page "Disqualified files" before it, with Disqualify and Requalify where flow.RoundActions offers them (a stopped round), their reason in their place elsewhere; the header's Stop lands back on the tab
       // its lines tab (design D, step 4, part 3): a list version's lines, the page "File list of round N" before it (its address a redirect); a proposed list's "Back to the preview"; the header's buttons land back on the tab
-      Page(Review, "round.tab.files", "RoundReviewController.files", backKey = Some("round.back.review"), views = Seq("roundReviewHead", "round/nextStep", "round/files/disqualified", "round/files/lines"), takesFilter = true, viewers = Acting + Viewer.Organizer, phases = Phase.all.toSet, controls = Seq(
+      Page(Review, "round.tab.files", "RoundReviewController.files", backKey = Some("round.back.review"), views = Seq("roundReviewHead", "round/nextStep", "round/files/disqualified", "round/files/lines", "round/files/repair"), takesFilter = true, viewers = Acting + Viewer.Organizer, phases = Phase.all.toSet, controls = Seq(
         // the step's own Next button (design D keeps it, round-review-next), beside the menu's step 3
         Link("round-review-distribute-link", Label("round.next.jurors"), Jurors, Carries.Filter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Set[Phase](Phase.Ready)), view = Some("round/nextStep"))),
         Link("round-review-source-edit", Label("round.source.edit.link"), SourceEdit, Carries.OriginAndFilter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.givenOut), view = Some("round/sourceEditNote"))),
         Link("round-review-source-change", Label("round.review.source.change.view"), Preview, Carries.OriginAndFilter, shown = Shown(phases = Some(Phase.givenOut), when = Some("its source or filters were changed, or a change previewed"))),
-        Stay("round-review-source-lines", Label("round.source.lines", generic = true), get = Some("RoundReviewController.files"), carries = Carries.Filter, shown = Shown(when = Some("a file list is the source: its lines tab"), view = Some("snippets/roundSource"))),
+        Stay("round-review-source-lines", Label("round.source.lines", generic = true), get = Some("RoundReviewController.files"), carries = Carries.Filter, shown = Shown(when = Some("the source line, where the source has lines, on the other tabs: the lines tab; text on the lines tab and for a source without lines"), view = Some("snippets/roundSource"))),
         // the lines tab's own: back to a proposed list's preview, with the origin and the filter the preview passed; its sub-tabs and pager
         Link("round-source-preview", Label("round.source.preview.back"), Preview, Carries.PassAndFilter, shown = Shown(phases = Some(Phase.givenOut), when = Some("on the lines tab: a preview's proposed list"), view = Some("round/files/lines"))),
         Stay("round-source-tab", Label("round.source.tab", text = Some("the lines tab's sub-tabs"), generic = true), get = Some("RoundReviewController.files"), carries = Carries.Filter, shown = Shown(view = Some("round/files/lines"))),
@@ -191,7 +194,9 @@ object AsBuilt {
         // view scan's V2 compares no `round-links` row (the round form's, the statistics' and this one); controllers.
         // RoundFilesPageSpec holds this page's, with the filter
         Link("round-links", Label("round.links.round", generic = true), Stat, Carries.Filter, shown = Shown(when = Some("the rounds it was created from, and those created from it"), view = Some("snippets/roundLinks"))),
-        Stay("round-review-tab", Label("round.review.tab", text = Some("its tabs (In the round, Deleted on Commons, Disqualified, List lines)"), generic = true), get = Some("RoundReviewController.files"))
+        Stay("round-review-tab", Label("round.review.tab", text = Some("its tabs (In the round, Deleted on Commons, Disqualified, List lines)"), generic = true), get = Some("RoundReviewController.files")),
+        // root's repair of the round's file list (design D, step 4, task 7; Round info's before), on the first tab, in every phase
+        Button("round-files-repair", Label("round.images.check"), "RoundImageCheckController.checkRound", Landing.On(Review), Landing.On(Review), carries = Carries.OriginAndFilter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Root)), when = Some("on the first tab, In the round, with the latest repair's state"), view = Some("round/files/repair")))
       )),
       // Jurors
       Page(Jurors, "round.tab.jurors", "RoundReviewController.jurors", backKey = Some("round.back.jurors"), also = Seq("round.setup.step.3", "round.next.jurors"), views = Seq("round/jurorsForm", "round/jurors/juryTable", "round/jurors/addJuror", "round/jurors/reassignJuror", "round/jurors/perFile", "round/jurors/quorum", "round/jurors/share", "round/jurors/rating", "round/jurors/texts"), takesFilter = true, viewers = Acting, phases = Phase.givenOut ++ Phase.held + Phase.Ready, controls = Seq(
@@ -233,6 +238,8 @@ object AsBuilt {
         Button("round-source-preview-again", Label("round.source.preview.again"), "RoundSourcePreviewController.preview", Landing.On(Preview), Landing.On(Preview), carries = Carries.PassAndFilter, shown = Shown(viewers = Some(Acting), when = Some("the preview is out of date"))),
         Button("round-source-apply-submit", Label("round.source.apply.submit"), "RoundSourcePreviewController.applyChange", Landing.On(Preview), Landing.On(Preview), carries = Carries.PassAndFilter, shown = Shown(viewers = Some(Acting), phases = Some(Free - Phase.FrozenForOther), view = Some("round/applyForm"))),
         // a proposed list's lines: Matching files' lines tab with the version (design D, step 4, part 3), the preview's own origin passed for its Back to the preview
+        // the source before and after: Matching files, its lines tab where the source has lines (the proposed list's version named), with the filter (design D, step 4, task 7)
+        Link("round-source-preview-source", Label("round.source.lines", generic = true), Review, Carries.Filter, variant = Some("the source line"), shown = Shown(when = Some("the source before and after"), view = Some("snippets/roundSource"))),
         Link("round-source-preview-list", Label("round.source.show.all", generic = true), Review, Carries.PassAndFilter, variant = Some("the lines tab"), shown = Shown(when = Some("a file list is the proposed source"))),
         Link("round-source-preview-conflicts", Label("round.source.preview.conflicts"), Review, Carries.Filter, variant = Some("the Disqualified tab"), shown = Shown(when = Some("on the conflicts tab"))),
         Stay("round-source-preview-tab", Label("round.source.preview.tab", text = Some("its tabs"), generic = true), get = Some("RoundSourcePreviewController.page"))

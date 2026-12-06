@@ -42,16 +42,18 @@ class StatsSpec extends Specification {
       // Requalify); on Matching files the two buttons in, its count of conflicts a reload of its own (a Stay, no longer a
       // link) and its "Why they were disqualified" out. Part 3 (a list's lines a tab of Matching files): the page and its
       // template out, its Back to the preview and its tabs on Matching files' lines tab; Matching files' link to the list
-      // a reload of its own (a Stay)
-      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((9, 9, 96, 50, 27, 17))
+      // a reload of its own (a Stay). Task 7: the source line a link to Matching files on the Rounds page, Round info and a
+      // preview (three links in; the round form's had one), root's repair of the round's file list a button of Matching
+      // files (an action of RoundActions; Round info's, unmodelled, before)
+      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((9, 9, 100, 53, 28, 18))
       // task 4 of step 3: Statistics' Edit round and its setup line's Edit round N, which named the page, out; task 6:
       // the review page's step 1 link and its box's Edit round N; task 8: Round info's Edit round N and its setup line's
       // out (Disqualified files still takes an origin, with no Back: its fix round 1; not counted as a page with a Back
       // to the page that opened it since the final fix wave). Step 4, part 2: the links to Disqualified files, which named
       // the page they were on, lead to Matching files' Disqualified tab with the filter only, and the page's own links
       // (its menu's File rules) are gone with it. Part 3: a preview's link to its proposed list's lines and the lines tab's
-      // Back to the preview pass the preview's own origin (two in)
-      (today.originPages, today.originLinks) must_== ((4, 15))
+      // Back to the preview pass the preview's own origin (two in); task 7: root's repair posts this page as its origin
+      (today.originPages, today.originLinks) must_== ((4, 16))
       // task 6: Jurors and voting's four rows out, the menu's three links and three buttons in
       (today.busiest, today.busiestPage) must_== ((20, "Jurors and voting"))
       // flow/src/test/resources/flow/round-pages.findings.tsv: among them 9 of the rule O1, buttons the pages show
@@ -97,12 +99,13 @@ class StatsSpec extends Specification {
       // and Statistics opened from it, its F1, its N1 of File rules; N3 reworded without it), three come: B1 of the tab's
       // Back to the preview, which passes the preview's own origin; D1 of Matching files' two links to a preview (its
       // latest change's and a proposed list's Back), shown apart; F1 of the round form's source line, which takes no
-      // filter until task 7
-      (today.findings, today.accepted) must_== ((36, 0))
+      // filter until task 7. Task 7: that F1 gone (the source line carries the filter)
+      (today.findings, today.accepted) must_== ((35, 0))
     }
     "be the pilot's for design D, with the same two buttons" in {
-      // part 3 of the jurors and voting plan: the Rating section's Save on Jurors and voting
-      (d.pages, d.views, d.controls) must_== ((3, 7, 51))
+      // part 3 of the jurors and voting plan: the Rating section's Save on Jurors and voting; design D step 4, task 7:
+      // root's repair of the round's file list on Matching files, as built
+      (d.pages, d.views, d.controls) must_== ((3, 7, 52))
       (d.busiest, d.busiestPage) must_== ((13, "Jurors and voting"))
       (d.findings, d.accepted) must_== ((0, 1))
     }
@@ -110,7 +113,7 @@ class StatsSpec extends Specification {
 
   "a round menu" should {
     "have its links counted once among the links, and its button once among the buttons" in {
-      (d.links, d.buttons, d.actions) must_== ((20, 22, 17))
+      (d.links, d.buttons, d.actions) must_== ((20, 23, 18))
       val menu = small.menu.get
       val none = Stats.of(small.copy(menu = None), Fixtures.texts, Nil)
       val all  = Stats.of(small, Fixtures.texts, Nil)

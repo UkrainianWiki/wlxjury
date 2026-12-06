@@ -420,6 +420,9 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
           // its proposed list's lines: Matching files' lines tab with the version (design D, step 4, part 3)
           (shown must contain(s"/admin/rounds/$r/files?tab=lines&amp;version=${version.get}&amp;show=")) and
           (shown must not(contain("/admin/rounds/source/"))) and
+          // the source before and after, each a link to Matching files (task 7): the proposed list its version's lines
+          (org.jsoup.Jsoup.parse(shown).select("#round-source-preview-source td a.round-source-link").asScala.map(_.attr("href")).toSeq ===
+            Seq(s"/admin/rounds/$r/files", s"/admin/rounds/$r/files?tab=lines&version=${version.get}")) and
           (shown must contain("id=\"round-source-preview-list\"")) and
           (inReviewCode === CONFLICT) and (previews(review.getId) must beEmpty)
       }
