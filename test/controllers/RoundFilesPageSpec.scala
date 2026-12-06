@@ -577,6 +577,11 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
           services.jobs.JobJdbc.insert(services.distribution.RoundImageCheckHandler.roundJob(id, c.id, c.root), owner = None)
         }
         val page = Jsoup.parse(contentAsString(get(app, a.root, files(id))))
+        // the GETs' statements counted first, in the state the assertions name (one repair queued), before any POST
+        // runs: a POST's own statements are never among them (CodeRabbit Q5)
+        val rootFirst   = repairs(statements(a.root, files(id)))
+        val rootDeleted = repairs(statements(a.root, s"${files(id)}?tab=deleted"))
+        val adminFirst  = repairs(statements(a.admin, files(id)))
         def press(fields: (String, String)*) = route(app, FakeRequest(POST, s"/admin/rounds/$id/check-images")
           .withFormUrlEncodedBody(fields: _*).withSession(Secured.UserName -> c.root.email, Secured.CurrentContestId -> c.id.toString)
           .withCSRFToken).get
@@ -587,10 +592,10 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         val done = press("from" -> "review", "status" -> "active")
         status(done)
         val plainPost = press()
+        status(plainPost)
         (page.select("#round-files-repair .image-check-status").size === 1) and
           (page.select(s"#round-files-repair a[href='/admin/jobs/$queued']").size === 1) and
-          (repairs(statements(a.root, files(id))) === 1) and (repairs(statements(a.root, s"${files(id)}?tab=deleted")) === 0) and
-          (repairs(statements(a.admin, files(id))) === 0) and
+          (rootFirst === 1) and (rootDeleted === 0) and (adminFirst === 0) and
           (redirectLocation(running) must beSome(s"${files(id)}?status=active")) and
           (flash(running).get("error") must beSome(s"A repair of the round's file list is already queued or running (job $queued)")) and
           (redirectLocation(done) must beSome(s"${files(id)}?status=active")) and (flash(done).get("success") must beSome) and

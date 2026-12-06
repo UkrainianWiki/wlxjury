@@ -676,8 +676,9 @@ section holds.
   version named opens whatever the round's current source is; the tab is listed where the round's current source
   has lines and while a version named is shown, its label "List lines" with no count (the summary counts files, not
   lines). A `version` that is no number is Play's 400 (the route's binder).
-- **The landing with a version:** the header's buttons on the lines tab post `tab=lines` and the version shown
-  (`RoundHeader.version`, `RoundOrigin.VersionField`); `RoundOrigin.landing` lands back on the tab with it (a
+- **The landing with a version:** the header's buttons on the lines tab post `tab=lines` and the version its address
+  named (`RoundHeader.version`, `RoundOrigin.VersionField`; none on the unversioned tab, which means the round's current
+  list before and after the button); `RoundOrigin.landing` lands back on the tab with it (a
   non-number ignored; the tab checks it again). On the lines tab of a preview's proposed version they post neither
   and land on the page's first tab with their flash (final fix W2): after a Start the proposed list can be hidden from
   the one who pressed it (a staff member who is a juror: own votes), and the landing kept no preview's origin.

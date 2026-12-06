@@ -77,7 +77,7 @@ object AsBuilt {
         MenuItem(Stat, Label("statistics"))
       ),
       // on Matching files the buttons post the tab they are pressed on and land back on it (on its lines tab with the
-      // version shown); on the lines tab of a preview's proposed list they post neither and land on the page's first tab
+      // version its address named); on the lines tab of a preview's proposed list they post neither and land on the page's first tab
       // (the list may be hidden from the one who pressed Start: own votes; final fix W2)
       buttons = Seq(
         Button("round-start-stop", Label("round.start"), "RoundController.setRound", Landing.Origin, Landing.Origin, carries = Carries.OriginAndFilter, becomes = Some(Becomes.Toggle), shown = Shown(viewers = Some(Acting), phases = Some(Phase.givenOut ++ Phase.held))),

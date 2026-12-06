@@ -22,7 +22,7 @@
    the round is set up, the setup's steps (the step bar's help before) after the state line's words, outside
    #round-header-state, which the release's aria-describedby and the specs read; a new round's after its steps' list. *@
 @import helper._
-@* on Matching files also its tab (header.tab) and, on its lines tab, the version shown (header.version), so that a button
+@* on Matching files also its tab (header.tab) and, on its lines tab, the version its address named (header.version), so that a button
    lands back on that tab (RoundOrigin.landing) *@
 @originFields = {@for(origin <- header.origin.toSeq; (name, value) <- controllers.RoundOrigin.fields(origin, header.filter)) {<input type="hidden" name="@name" value="@value">}@for(t <- header.tab) {<input type="hidden" name="@controllers.RoundOrigin.TabField" value="@t">}@for(v <- header.version) {<input type="hidden" name="@controllers.RoundOrigin.VersionField" value="@v">}}
 @stateArg(arg: Any) = @{ arg match {

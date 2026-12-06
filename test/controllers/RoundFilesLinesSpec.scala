@@ -313,6 +313,40 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
+    "not store any answer of the lines tab after the page's own check, also the page's 404 for a country the contest has not (CodeRabbit Q1)" in {
+      testDbApp { app =>
+        // a contest of many countries, its file 1 in Armenia: the place menu's countries
+        val c = phaseContest("WLE", "international")
+        val admin = Who("admin", Some(c.admin), Some(c.id))
+        val prefix = services.imports.ContestCountries.prefixes(c.contest).head
+        DB.autoCommit(implicit s => CategoryLinkJdbc.addCountries(Seq((c.id * 1000 + 1) -> (prefix + "Armenia"))))
+        val round = roundIn(c, Phase.Stopped)
+        val r = round.getId
+        version(c, round, five(c))
+        val unknown = get(app, admin, s"${tab(r)}&country=Atlantis")
+        val other = get(app, admin, s"${files(r)}?country=Atlantis")
+        (answer(unknown) === "404") and (header(CACHE_CONTROL, unknown) must beSome("no-store")) and
+          // the other tabs as they were
+          (status(other) === NOT_FOUND) and (header(CACHE_CONTROL, other) must beNone)
+      }
+    }
+
+    "make the source line text on an older or a proposed list of a round whose current source has no lines, as for a source without lines on the other tabs (CodeRabbit Q3)" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = accounts(c)
+        val round = roundIn(c, Phase.Stopped)
+        val r = round.getId
+        val older = version(c, round, five(c))
+        version(c, round, Nil, mode = "all")
+        val proposed = version(c, round, five(c).take(1), preview = Some(previewJob(c, round)))
+        forall(Seq(tab(r, older), tab(r, proposed), files(r))) { path =>
+          val d = doc(app, a.admin, path)
+          (d.select("#round-review-source").size === 1) and (d.select("#round-review-source a.round-source-link").size === 0)
+        }
+      }
+    }
+
     "open a proposed and an older list of a round whose current source has no lines, and be the 404 page there without `version`; the tab listed only while one is shown [question 6, addition of 2026-12-05]" in {
       testDbApp { app =>
         val c = phaseContest()

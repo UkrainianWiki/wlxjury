@@ -80,13 +80,14 @@ object RoundOrigin {
     */
   val TabField = "tab"
 
-  /** The hidden field by which they post, on the lines tab, the list version shown ([[RoundHeader.version]]). */
+  /** The hidden field by which they post, on the lines tab, the list version its address named ([[RoundHeader.version]]). */
   val VersionField = "version"
 
   /** Where a round header's button (Start or Stop, root's release and abandon) lands, done or refused: the page that
     * posted it (`origin`), with the filter; on Matching files the tab it was pressed on (`tab`), if it is one of
     * [[RoundReviewController.PageTabs]], else the page's first (an unknown word or a URL is ignored, never echoed), and
-    * on its lines tab the version it showed (`version`, a number; the tab checks it again). Every other page ignores a
+    * on its lines tab the version its address named (`version`, a number; the tab checks it again; none on the
+    * unversioned tab, which means the round's current list before and after the button). Every other page ignores a
     * posted tab and version. The one rule of the header's landings.
     */
   def landing(origin: RoundOrigin, round: Round, tab: Option[String], filter: RoundsFilter,

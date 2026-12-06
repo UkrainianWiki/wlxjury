@@ -72,6 +72,10 @@ class RoundReviewController @Inject() (
       show: String): EssentialAction =
     withAuthOn(blocking)(rolePermission(ViewRoles, derived = true)) { sessionUser => implicit request =>
       withRound(sessionUser, id) { (user, found) =>
+       // every answer of the lines tab after the page's own check is not stored, as the page of its own was: its 200, its
+       // 404s for a version or a round without lines and the page's own 404s (a country the contest has not); the other
+       // tabs as they are (CodeRabbit Q1)
+       val answer: Result = {
         // its latest distribution job, then the round read again: a distribute that ends between the two reads shows
         // the round as it left it, never its step 3 again beside the job done (a distribute writes the round and its
         // job in one transaction; one that ends after both reads is shown running, and its job status goes on)
@@ -88,9 +92,7 @@ class RoundReviewController @Inject() (
             // the round's source in one line (the head's), read before the tab's own data: the lines tab's current version
             val source = services.distribution.RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId)
             reviewView(round, tab, region, country, filter, PageTabs).fold(notFound(user, _), { view =>
-             // the lines tab's own 404s are not stored either, as the page of its own (review V4)
-             linesVersion(sessionUser, user, round, tab, source, version).fold(
-               _.withHeaders(play.api.http.HeaderNames.CACHE_CONTROL -> "no-store"), { linesAt =>
+             linesVersion(sessionUser, user, round, tab, source, version).fold(identity, { linesAt =>
               val counts = RoundImageJdbc.statusCounts(round.getId)
               val list = view.list.get
               val status = view.reviewStatus.get
@@ -212,13 +214,13 @@ class RoundReviewController @Inject() (
                   JobJdbc.latestBySubjects(services.distribution.RoundImageCheckHandler.Kind,
                     services.distribution.RoundImageCheckHandler.SubjectType, Seq(round.getId)).get(round.getId))
               )
-              val result = Secured.switchingContest(sessionUser, user)(
+              Secured.switchingContest(sessionUser, user)(
                 Ok(views.html.contestFiles(user, files, pager, view, Some(summary))))
-              // a list's lines are not stored, as the page of its own did (noStore)
-              if (lines.isDefined) result.withHeaders(play.api.http.HeaderNames.CACHE_CONTROL -> "no-store") else result
              })
             })
         }
+       }
+       if (tab == LinesTab) answer.withHeaders(play.api.http.HeaderNames.CACHE_CONTROL -> "no-store") else answer
       }
     }
 
