@@ -3,8 +3,8 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** draft, questions open. The tasks are written for the recommendations below; a different answer
-changes the tasks it names.
+**Status:** decided (the maintainer, 2026-12-06: selection by person, question 9, and "other recommendations
+too", on all eighteen questions below). The tasks are written for the recommendations. Part 1 is being built.
 
 **Goal:** An admin disqualifies a round's conflicts of interest, and requalifies disqualified files, on an open
 round as on a stopped one: the tool pauses the round, applies the change as a background job in steps of one
@@ -181,6 +181,9 @@ pause a round for a change. Now:
    held by another job of its own; a round being set up.
 
 ## Questions for the maintainer
+
+**Decided, 2026-12-06:** the maintainer took the recommendation of each of the eighteen (question 9, selection
+by person, by name).
 
 Each has a recommendation, and the tasks below assume it.
 
