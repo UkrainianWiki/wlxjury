@@ -112,11 +112,11 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
               Form(AsBuilt.Jurors, "round-juror-reassign-form", s"/admin/rounds/$id/reassign-juror"))),
             AsBuilt.Jurors -> (s"/admin/rounds/$id/jurors?perFile=${if (round.distribution == 1) 2 else 1}", Seq(
               Form(AsBuilt.Jurors, "round-quorum-form", s"/admin/rounds/$id/quorum"))),
-            // the Disqualified tab of Matching files (design D, step 4, part 2): its two forms (no Stop of its own:
-            // RoundFilesDisqualifiedSpec)
             // root's repair of the round's file list, on the page's first tab (design D, step 4, task 7)
             AsBuilt.Review -> (s"/admin/rounds/$id/files", Seq(
               Form(AsBuilt.Review, "round-files-repair", s"/admin/rounds/$id/check-images"))),
+            // the Disqualified tab of Matching files (design D, step 4, part 2): its two forms (no Stop of its own:
+            // RoundFilesDisqualifiedSpec)
             AsBuilt.Review -> (s"/admin/rounds/$id/files?tab=dq", Seq(
               Form(AsBuilt.Review, "coi-disqualify", s"/admin/rounds/$id/conflicts/disqualify"),
               Form(AsBuilt.Review, "coi-requalify", s"/admin/rounds/$id/conflicts/requalify"))),
@@ -572,7 +572,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
         Option.when(twice.nonEmpty)(s"ids twice: ${twice.mkString(", ")}"),
         Option.when(tabs != header.tabs.map(t => s"round-header-tab-${t.tab.id}"))(s"tabs $tabs"),
         // the page's tab marked: as text on the tab's own page; on a page of the tab that is not its own (Round info for
-        // those who administer the round, a list's lines, ...), a link to the tab's page, marked aria-current="true"
+        // those who administer the round, the source edit, a preview), a link to the tab's page, marked aria-current="true"
         Option.when(current.map(_.id) != Seq(s"round-header-tab-${here.id}") ||
             (if (header.tabs.exists(t => t.current && t.own)) current.exists(_.tagName == "a")
              else !current.forall(e => e.tagName == "a" && e.hasAttr("href") && e.attr("aria-current") == "true")))(

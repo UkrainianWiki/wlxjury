@@ -19,7 +19,9 @@ import javax.inject.Inject
   * docs/plans/2026-11-02-round-images-two-step.md, §6 "UI"; P3-3 of
   * docs/plans/2026-11-16-round-editing.md): the round's files (`round_image`) laid out as the
   * contest files page ([[ImageJdbc.FileList.RoundImages]]: tiles, pager, place menu, large view),
-  * by status (in, deleted on Commons, disqualified), with a summary; and its **jurors form**
+  * by status (in, deleted on Commons, disqualified), with a summary, and a list version's lines on its List lines tab
+  * (`tab=lines`, [[linesVersion]], design D step 4, part 3), root's repair of its file list under the first tab's files
+  * ([[RoundReview.repair]]); and its **jurors form**
   * ([[jurors]], the maintainer's decision of 2026-11-16, superseding D4's checkbox), where its
   * admins choose the jurors and the file distribution and Distribute.
   *
@@ -121,7 +123,11 @@ class RoundReviewController @Inject() (
                 if (dqTab) RoundActionFacts.withConflicts(round, base)(scalikejdbc.AutoSession) else base
               }
               val header = for (v <- viewer; r <- reading; h <- RoundHeader.of(round, v, r, facts, flow.MenuTab.Files,
-                Some(RoundOrigin.Review), filter, tab = Some(status), version = lines.flatMap(_.named))) yield h
+                Some(RoundOrigin.Review), filter,
+                // on a preview's proposed list no tab and no version (final fix W2): the buttons land on the page's first
+                // tab, since after a Start the list may be hidden from the one who pressed it (own votes)
+                tab = Option.unless(lines.exists(_.previewJob.isDefined))(status),
+                version = lines.filter(_.previewJob.isEmpty).flatMap(_.named))) yield h
               val disqualified = Option.when(dqTab) {
                 val (disqualify, requalify) = conflictActions(reading.map(_.phase), viewer, facts)
                 DisqualifiedTab(round, RoundConflicts.review(round), disqualify, requalify, filter)

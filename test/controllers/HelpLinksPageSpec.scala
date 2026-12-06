@@ -292,8 +292,9 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val f = fixture()
         def version(mode: String): Long = DB.autoCommit { implicit s =>
-          scalikejdbc.SQL(s"INSERT INTO round_source (round_id, contest_id, checked_by, mode) " +
-            s"VALUES (${f.round.getId}, ${f.contest.getId}, ${f.admin.getId}, '$mode')").updateAndReturnGeneratedKey.apply()
+          import scalikejdbc._
+          sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode)
+            VALUES (${f.round.getId}, ${f.contest.getId}, ${f.admin.getId}, $mode)""".updateAndReturnGeneratedKey()
         }
         val list = version("list")
         val listTab = page(app, f.organizer, s"/admin/rounds/${f.round.getId}/files?tab=lines&version=$list")

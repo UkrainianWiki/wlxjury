@@ -76,6 +76,9 @@ object AsBuilt {
         MenuItem(Jurors, Label("round.tab.jurors")),
         MenuItem(Stat, Label("statistics"))
       ),
+      // on Matching files the buttons post the tab they are pressed on and land back on it (on its lines tab with the
+      // version shown); on the lines tab of a preview's proposed list they post neither and land on the page's first tab
+      // (the list may be hidden from the one who pressed Start: own votes; final fix W2)
       buttons = Seq(
         Button("round-start-stop", Label("round.start"), "RoundController.setRound", Landing.Origin, Landing.Origin, carries = Carries.OriginAndFilter, becomes = Some(Becomes.Toggle), shown = Shown(viewers = Some(Acting), phases = Some(Phase.givenOut ++ Phase.held))),
         Button("round-release-freeze", Label("round.freeze.release"), "RoundJurorsController.releaseFreeze", Landing.Origin, Landing.Origin, carries = Carries.OriginAndFilter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Root)), phases = Some(Set[Phase](Phase.LeftFrozen)))),
@@ -84,7 +87,7 @@ object AsBuilt {
       on = Set(Stat, Form, Review, Jurors, Info, SourceEdit, Preview),
       // no RoundOrigin names them (an origin is a fixed word; a preview is addressed by an id): no button in their
       // header, and File rules passes on another page as the form's way back: the source edit's and a preview's own
-      // origin (controllers.RoundHeader.Passes)
+      // origin (controllers.RoundHeader.url's `passes`)
       noOrigin = Set(SourceEdit, Preview)
     )),
     pages = Seq(
@@ -183,11 +186,11 @@ object AsBuilt {
         Link("round-review-distribute-link", Label("round.next.jurors"), Jurors, Carries.Filter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Set[Phase](Phase.Ready)), view = Some("round/nextStep"))),
         Link("round-review-source-edit", Label("round.source.edit.link"), SourceEdit, Carries.OriginAndFilter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.givenOut), view = Some("round/sourceEditNote"))),
         Link("round-review-source-change", Label("round.review.source.change.view"), Preview, Carries.OriginAndFilter, shown = Shown(phases = Some(Phase.givenOut), when = Some("its source or filters were changed, or a change previewed; not on the lines tab of that preview's proposed list, where the line has no link"))),
-        Stay("round-review-source-lines", Label("round.source.lines", generic = true), get = Some("RoundReviewController.files"), carries = Carries.Filter, shown = Shown(when = Some("the source line, where the source has lines, on the other tabs: the lines tab; text on the lines tab and for a source without lines"), view = Some("snippets/roundSource"))),
+        Stay("round-review-source-lines", Label("round.source.lines", generic = true), get = Some("RoundReviewController.files"), carries = Carries.Filter, shown = Shown(when = Some("the source line, where the source has lines: from the other tabs the lines tab; on the lines tab of an older or a proposed version the current version's lines; text on the lines tab of the current version and for a source without lines"), view = Some("snippets/roundSource"))),
         // the lines tab's own: back to a proposed list's preview, with the origin and the filter the preview passed; its sub-tabs and pager
         // its own variant: on that tab the head's latest-change line about the same preview drops its link (task 8, ruling A1), so the page never links one preview twice
         Link("round-source-preview", Label("round.source.preview.back"), Preview, Carries.PassAndFilter, variant = Some("a proposed list's own preview"), shown = Shown(phases = Some(Phase.givenOut), when = Some("on the lines tab: a preview's proposed list (the head's latest-change line about that preview without its link there)"), view = Some("round/files/lines"), accept = Some("the lines tab of a proposed list is a side page of its preview: it returns to the preview as the preview was opened, with its own origin, so the preview's Back goes where it went (task 8, ruling A2)"))),
-        Stay("round-source-tab", Label("round.source.tab", text = Some("the lines tab's sub-tabs"), generic = true), get = Some("RoundReviewController.files"), carries = Carries.Filter, shown = Shown(view = Some("round/files/lines"))),
+        Stay("round-source-tab", Label("round.source.tab", text = Some("the lines tab's sub-tabs"), generic = true), get = Some("RoundReviewController.files"), carries = Carries.Filter, shown = Shown(when = Some("with the version named and the sub-tab; while a proposed list is shown also the preview's origin (with its pager and its link in the page's tabs)"), view = Some("round/files/lines"))),
         Stay("round-review-conflicts", Label("round.review.conflicts", generic = true), get = Some("RoundReviewController.files"), carries = Carries.Filter, shown = Shown(when = Some("conflicts of interest among its files, on the In and Deleted tabs: the Disqualified tab's section of them"))),
         Button("coi-disqualify", Label("coi.disqualify"), "RoundConflictsController.disqualify", Landing.On(Review), Landing.On(Review), carries = Carries.Filter, shown = Shown(viewers = Some(Acting), phases = Some(Set[Phase](Phase.Stopped)), when = Some("on the Disqualified tab, under its files with a conflict of interest; refused, the reason in its place"), view = Some("round/files/disqualified"))),
         Button("coi-requalify", Label("coi.requalify"), "RoundConflictsController.requalify", Landing.On(Review), Landing.On(Review), carries = Carries.Filter, shown = Shown(viewers = Some(Acting), phases = Some(Set[Phase](Phase.Stopped)), when = Some("on the Disqualified tab, under its disqualified files; refused, the reason in its place"), view = Some("round/files/disqualified"))),
@@ -240,7 +243,9 @@ object AsBuilt {
         Button("round-source-apply-submit", Label("round.source.apply.submit"), "RoundSourcePreviewController.applyChange", Landing.On(Preview), Landing.On(Preview), carries = Carries.PassAndFilter, shown = Shown(viewers = Some(Acting), phases = Some(Free - Phase.FrozenForOther), view = Some("round/applyForm"))),
         // a proposed list's lines: Matching files' lines tab with the version (design D, step 4, part 3), the preview's own origin passed for its Back to the preview
         // the source before and after: Matching files, its lines tab where the source has lines (the proposed list's version named), with the filter (design D, step 4, task 7)
-        Link("round-source-preview-source", Label("round.source.lines", generic = true), Review, Carries.Filter, variant = Some("the source line"), shown = Shown(when = Some("the source before and after"), view = Some("snippets/roundSource"))),
+        Link("round-source-preview-source", Label("round.source.lines", generic = true), Review, Carries.Filter, variant = Some("the source line"), shown = Shown(when = Some("the source now"), view = Some("snippets/roundSource"))),
+        // the proposed source: its proposed version's lines, with the preview's own origin for the tab's Back to the preview (final fix W1); without lines of its own, text (W9)
+        Link("round-source-preview-proposed", Label("round.source.lines", generic = true), Review, Carries.PassAndFilter, variant = Some("the proposed source line"), shown = Shown(when = Some("the proposed source, where it has lines of its own"), view = Some("snippets/roundSource"))),
         Link("round-source-preview-list", Label("round.source.show.all", generic = true), Review, Carries.PassAndFilter, variant = Some("the lines tab"), shown = Shown(when = Some("a file list is the proposed source"))),
         Link("round-source-preview-conflicts", Label("round.source.preview.conflicts"), Review, Carries.Filter, variant = Some("the Disqualified tab"), shown = Shown(when = Some("on the conflicts tab"))),
         Stay("round-source-preview-tab", Label("round.source.preview.tab", text = Some("its tabs"), generic = true), get = Some("RoundSourcePreviewController.page"))

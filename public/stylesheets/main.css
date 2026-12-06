@@ -7,6 +7,15 @@ ol, ul {
 body.gallery {
     background-color: var(--wlx-image-bg);
 }
+/* Matching files' tables (its Disqualified and List lines tabs: round/files/disqualified and lines) sit on the page's
+   own background, the galleries' grey, not on a panel of the body's colour (Bootstrap's --bs-table-bg: white in light
+   mode, a darker grey in dark); their muted texts (the caption, the counts) stay above 4.5:1 on it: --color-subtle
+   5.5:1 light, 6.8:1 dark */
+#round-files-dq .table, #round-files-lines .table { --bs-table-bg: transparent; }
+/* the round's source line (snippets/roundSource), a link in running content wherever it is shown: underlined at rest as
+   a link in a sentence (codex-theme.css), also where that rule doesn't reach it, a preview's table cell and the round
+   form's field column (links standing alone in tables keep their hover-only underline: this link only) */
+a.round-source-link[href] { text-decoration: underline; text-underline-offset: .16em; }
 
 /* the navbar's links a little apart (the page's own link or menu button is marked with the
    selected highlight, codex-theme.css) */

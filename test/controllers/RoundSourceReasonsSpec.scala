@@ -35,7 +35,7 @@ class RoundSourceReasonsSpec extends PlaySpecification with PlayTestDb {
 
   "a list round's not-eligible files" should {
 
-    "say why on the list page and in the summaries, a conflict of interest to those who see the round's conflicts, " +
+    "say why on Matching files' List lines tab and in the summaries, a conflict of interest to those who see the round's conflicts, " +
       "and stay hidden from everyone else" in {
       testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(files))) { implicit app =>
         val contest = contestDao.create(None, "WLE", 2026, "Nepal")

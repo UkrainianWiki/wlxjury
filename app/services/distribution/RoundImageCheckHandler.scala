@@ -60,7 +60,7 @@ object ImageCheckState {
   * kind `round_image_check` (docs/plans/2026-11-02-round-images-two-step.md, §5): after a
   * deploy of a release that changes how they are written, or after running an older release
   * (which ignores the table) and coming back. Queued by root only, "Repair the round's file list" (one round, from
-  * its Round info page, `params.roundId`) or "Repair every round's file list" (every round, then the criteria rates
+  * its Matching files' first tab, `params.roundId`) or "Repair every round's file list" (every round, then the criteria rates
   * of no vote: `params.all`); its status, Cancel and Retry are root's too ([[mayManage]]).
   *
   * Each step is one short transaction: a window of the round's page ids (up to

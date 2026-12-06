@@ -44,16 +44,18 @@ class StatsSpec extends Specification {
       // template out, its Back to the preview and its tabs on Matching files' lines tab; Matching files' link to the list
       // a reload of its own (a Stay). Task 7: the source line a link to Matching files on the Rounds page, Round info and a
       // preview (three links in; the round form's had one), root's repair of the round's file list a button of Matching
-      // files (an action of RoundActions; Round info's, unmodelled, before)
-      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((9, 9, 100, 53, 28, 18))
+      // files (an action of RoundActions; Round info's, unmodelled, before). The final fix wave: a preview's proposed source
+      // line a row of its own (it passes the preview's origin; W1, W9)
+      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((9, 9, 101, 54, 28, 18))
       // task 4 of step 3: Statistics' Edit round and its setup line's Edit round N, which named the page, out; task 6:
       // the review page's step 1 link and its box's Edit round N; task 8: Round info's Edit round N and its setup line's
       // out (Disqualified files still takes an origin, with no Back: its fix round 1; not counted as a page with a Back
       // to the page that opened it since the final fix wave). Step 4, part 2: the links to Disqualified files, which named
       // the page they were on, lead to Matching files' Disqualified tab with the filter only, and the page's own links
       // (its menu's File rules) are gone with it. Part 3: a preview's link to its proposed list's lines and the lines tab's
-      // Back to the preview pass the preview's own origin (two in); task 7: root's repair posts this page as its origin
-      (today.originPages, today.originLinks) must_== ((4, 16))
+      // Back to the preview pass the preview's own origin (two in); task 7: root's repair posts this page as its origin;
+      // the final fix wave: a preview's proposed source line passes the preview's origin too
+      (today.originPages, today.originLinks) must_== ((4, 17))
       // task 6: Jurors and voting's four rows out, the menu's three links and three buttons in
       (today.busiest, today.busiestPage) must_== ((20, "Jurors and voting"))
       // flow/src/test/resources/flow/round-pages.findings.tsv: among them 9 of the rule O1, buttons the pages show

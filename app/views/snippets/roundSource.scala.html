@@ -1,6 +1,7 @@
 @(source: services.distribution.RoundSourceSnapshot.Summary, roundId: Long, bare: Boolean = false,
   filter: controllers.RoundsFilter = controllers.RoundsFilter.Default, named: Boolean = false, link: Boolean = true,
-  onTab: Option[String] = None, shownVersion: Option[Long] = None)(implicit messages: Messages)
+  onTab: Option[String] = None, shownVersion: Option[Long] = None,
+  addTo: Option[String => String] = None)(implicit messages: Messages)
 @* A round's file source in one line (Matching files, the Rounds page, Round info, the round form, a preview): a list with
    its counts, being checked while its fill looks them up; a round from before sources were recorded, the source its
    settings establish, or "not recorded"; a Commons category's files (R6b) as a list's, with its counts, or, not listed
@@ -10,21 +11,28 @@
    Matching files (`link` false: the caller checks RoundReviewController.mayOpen) and on Matching files itself (`onTab`,
    the tab shown) where it would lead to the tab the viewer is on: on the lines tab where it shows the version the line
    would link (`shownVersion`; on another version's, a link to the current version's lines: review V3), and on another
-   tab for a source without lines (it would lead to the page it is on). The texts do not change with the link. *@
+   tab for a source without lines (it would lead to the page it is on). The texts do not change with the link.
+   A preview's proposed source (`named`) links only its own lines, text without them (W9).
+   `addTo`: how the caller completes the address (default: the filter's); a preview passes its origin's for its
+   proposed source, so that the tab's "Back to the preview" keeps it (final fix W1). *@
 @* a text of the line; `bare` (the Round info page's row labelled "File source"): without its "Source: " *@
 @say(key: String, args: Any*) = @{ views.RoundSourceText.text(key, args, bare) }
 @* where the line leads: the lines tab (of the version the round shows, the tab's own choice; where the caller asks,
    `named`, a preview's proposed source, not the round's current one, this version, named in the address), else the
    first tab; none where it is text *@
 @target = @{
-    def linesUrl(v: Long) = filter.addTo(routes.RoundReviewController.files(roundId, controllers.RoundReviewController.LinesTab,
+    def complete(url: String) = addTo.fold(filter.addTo(url))(_(url))
+    def linesUrl(v: Long) = complete(routes.RoundReviewController.files(roundId, controllers.RoundReviewController.LinesTab,
         version = Option.when(named)(v)).url)
     if (!link) None
     else onTab match {
         case Some(t) if t == controllers.RoundReviewController.LinesTab =>
             source.linesVersion.filterNot(v => shownVersion.contains(v)).map(linesUrl)
         case Some(_) => source.linesVersion.map(linesUrl)
-        case None    => Some(source.linesVersion.fold(filter.addTo(routes.RoundReviewController.files(roundId).url))(linesUrl))
+        // a preview's proposed source (`named`): only its own lines; without lines, text, since the page's first tab shows
+        // the round's current files, not the proposed ones (final fix W9)
+        case None if named => source.linesVersion.map(linesUrl)
+        case None          => Some(source.linesVersion.fold(complete(routes.RoundReviewController.files(roundId).url))(linesUrl))
     }
 }
 @* the line's words, a link to `target` where it has one *@

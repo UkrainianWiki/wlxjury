@@ -43,9 +43,9 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   - When you press **Save and find matching files**, the round's search for files lists the
     category's files on Commons and checks each file as it checks a [file list](#a-file-list)'s
     lines: the same filters, upload dates and conflicts of interest.
-  - On step 2, the counts link the **List lines** tab, by status, as for a file list: **Eligible**, **Not
-    eligible** (marked deleted on Commons, left out by a filter, or outside the upload dates) and
-    **Not found** (a file the category lists but Commons no longer has).
+  - On step 2, the source line with its counts opens the **List lines** tab, as for a file list. Its
+    status tabs are **Eligible**, **Not eligible** (marked deleted on Commons, left out by a filter, or
+    outside the upload dates) and **Not found** (a file the category lists but Commons no longer has).
   - Under the choice, **Also add these files to the contest's files** decides whether the files
     from outside the contest join the contest's files ([what that does](#a-files-to-contest)).
   - **Distribute new files** reads the category again, so the round takes files added to it on
@@ -85,8 +85,8 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   rounds it leaves out. There is no way to take a file these rules leave out.
 
   <a id="a-file-list-lines"></a>The list's lines are the **List lines** tab of the round's **Matching files**,
-  step 2 of the round's setup. The round's source line opens it, on the Rounds page, **Round info**, the round
-  form and a preview, and so does the tab itself on **Matching files**. It shows each line with what was found
+  step 2 of the round's setup. The round's source line opens it, on the Rounds page, **Round info** (its
+  **File source** row), the round form and a preview, and so does the tab itself on **Matching files**. It shows each line with what was found
   for it, by status, each status a tab of its own with its count:
 
   - **Eligible**: the round takes the file
@@ -111,9 +111,9 @@ you, and a round can't be saved without one. Each choice shows its own settings 
 
   <a id="a-file-list-reasons"></a>A file that isn't eligible says which of the round's rules left it out,
   and the files that aren't eligible are counted by reason: under the status tabs of **List lines**, and
-  beside the round's source on **Matching files** once every line has been looked up (while lines are still
-  being looked up, **List lines** says so and counts the files checked so far, and the source shows no count
-  by reason). If a
+  beside the round's source on the other tabs of **Matching files** once every line has been looked up (while
+  lines are still being looked up, **List lines** says so and counts the files checked so far, and the source
+  shows no count by reason). If a
   file breaks several rules, it shows the first one in the order of this list:
 
   - **Not eligible: conflict of interest (the author is one of the contest's members, series admins or

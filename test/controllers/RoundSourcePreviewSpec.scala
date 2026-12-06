@@ -258,7 +258,11 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
           (SourcePreview.stateOf(job).diff.ids(SourcePreview.Category.Unvoted) === Seq(1L, 2L)) and
           (status(shown) === OK) and (contentAsString(shown) must contain("data-page-id=\"1\"")) and
           (contentAsString(shown) must contain("id=\"round-source-preview-before\">6<")) and
-          (status(organizer) === OK) and (contentAsString(organizer) must contain("data-page-id=\"2\""))
+          (status(organizer) === OK) and (contentAsString(organizer) must contain("data-page-id=\"2\"")) and
+          // the source before and after: "now" a link to Matching files as everywhere; the proposed one, all the contest's
+          // files, has no lines of its own: text (its first tab would show the round's current files; final fix W9)
+          (org.jsoup.Jsoup.parse(contentAsString(shown)).select("#round-source-preview-source td").asScala.map(_.select("a.round-source-link").size).toSeq ===
+            Seq(1, 0))
       }
     }
 
@@ -411,6 +415,9 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
         val job = previews(r).head._1
         val version = RoundSourceSnapshot.proposedOf(job)
         val shown = contentAsString(get(app, Some("admin@example.com"), page(r, job, "added")))
+        // opened from Round info: the proposed source line passes the preview's origin to the tab (final fix W1)
+        val fromInfo = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, job, "added") + "&from=info")))
+          .select("#round-source-preview-source td a.round-source-link").asScala.map(_.attr("href")).toSeq
         val inReview = post(app, Some("admin@example.com"), submit(review.getId), narrowed: _*)
         val inReviewCode = status(inReview)
         (empty === BAD_REQUEST) and (emptyQueued must beEmpty) and
@@ -423,6 +430,8 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
           // the source before and after, each a link to Matching files (task 7): the proposed list its version's lines
           (org.jsoup.Jsoup.parse(shown).select("#round-source-preview-source td a.round-source-link").asScala.map(_.attr("href")).toSeq ===
             Seq(s"/admin/rounds/$r/files", s"/admin/rounds/$r/files?tab=lines&version=${version.get}")) and
+          // the round's own source line (before) without the origin: Matching files takes none but on a proposed list
+          (fromInfo === Seq(s"/admin/rounds/$r/files", s"/admin/rounds/$r/files?tab=lines&version=${version.get}&from=info")) and
           (shown must contain("id=\"round-source-preview-list\"")) and
           (inReviewCode === CONFLICT) and (previews(review.getId) must beEmpty)
       }

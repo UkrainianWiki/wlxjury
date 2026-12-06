@@ -163,7 +163,7 @@ trait RoundPhaseFixtures { self: TestDb =>
       r.id, Some(services.distribution.SourcePreview.dedupeKey(r.getId)), createdBy = c.admin.id), owner = None)
   }
 
-  /** A list version of `r`'s source with no line (`round_source`, V117): its page of lines opens, empty. */
+  /** A list version of `r`'s source with no line (`round_source`, V117): Matching files' List lines tab opens, empty. */
   def listVersion(c: PhaseContest, r: Round): Long = DB.autoCommit { implicit s =>
     sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode)
       VALUES (${r.getId}, ${c.id}, ${c.admin.getId}, 'list')""".updateAndReturnGeneratedKey()

@@ -214,7 +214,7 @@ case class SpecialNominationFilter(specialNominationName: String) extends ImageF
 }
 
 /** Why a file a round's rules leave out is not eligible: a list's or Commons category's file (V124,
-  * `round_source_file.reason`, shown on the round's file list page). Each of the round's per-file filters names its
+  * `round_source_file.reason`, shown on the List lines tab of the round's Matching files). Each of the round's per-file filters names its
   * reason ([[ImageFilterGen.reason]]); the list step adds [[ExcludedRound]] for a file in a round this round leaves
   * out. A file failing several gets the first in [[Order]]: those the admin can act on first (a conflict of interest:
   * the Disqualified tab of the round's Matching files; a round left out: the round form's setting), then the source's category rule, the subject

@@ -659,7 +659,9 @@ section holds.
   the preview", the CSV link, the pending state, the status sub-tabs with their counts, the not-eligible count by
   reason (a conflict of interest only where `RoundSourceController.showsCoi`: today every viewer of the page), the
   line help and the table; the bar's pager is the lines'. No gallery, place menu or gallery scripts. Not stored
-  (`no-store`). Every address of the tab carries the Rounds filter, `tab=lines`, the version named and `show`; while
+  (`no-store`): the tab's 200 and its own 404s for a version or a round without lines, and the retired redirect; the
+  page's own refusals (403, the sign-in page) as on every tab. The tables (its and the Disqualified tab's) sit on the
+  page's grey (final fix W11). Every address of the tab carries the Rounds filter, `tab=lines`, the version named and `show`; while
   a proposed version is shown, also the preview's `from` (V2).
 - **The page's tabs and the tabs of files:** `RoundReviewController.Tabs` stays the three tabs of files (a
   `round_image` status: the page's reading, the large view, the place menu's JSON, the comment's return, a messages
@@ -676,14 +678,20 @@ section holds.
   lines). A `version` that is no number is Play's 400 (the route's binder).
 - **The landing with a version:** the header's buttons on the lines tab post `tab=lines` and the version shown
   (`RoundHeader.version`, `RoundOrigin.VersionField`); `RoundOrigin.landing` lands back on the tab with it (a
-  non-number ignored; the tab checks it again).
+  non-number ignored; the tab checks it again). On the lines tab of a preview's proposed version they post neither
+  and land on the page's first tab with their flash (final fix W2): after a Start the proposed list can be hidden from
+  the one who pressed it (a staff member who is a juror: own votes), and the landing kept no preview's origin.
 - **The source line** (`snippets/roundSource`, task 7): a link for every kind of source, with the caller's Rounds
   filter, on the Rounds page, Round info, the round form and a preview: a list or a Commons category read (also one
-  whose newer reading is not done) to the lines tab (a preview's proposed source with its version named), a Commons
+  whose newer reading is not done) to the lines tab (a preview's proposed source with its version named and the
+  preview's origin, W1; a proposed source without lines of its own is text, W9), a Commons
   category never read, all files, a category, previous rounds, not recorded to the first tab. Text for a viewer who
   may not open Matching files (none reaches those pages today). On Matching files: the lines tab from the other tabs
   for a source with lines; text for a source without lines; on the lines tab text only where it shows the version
-  the line would link, else a link to the current version's lines (V3). The texts are unchanged.
+  the line would link, else a link to the current version's lines (V3). The texts are unchanged. Its link is
+  underlined at rest everywhere (`a.round-source-link`, W10: the theme underlines a link at rest only inside `p`,
+  `small`, `.form-text`, `.alert` and `dd`, so the round form's field column and a preview's table cell showed it by
+  colour alone).
 - **The head on the lines tab:** the latest-change line about the preview whose proposed list the tab shows keeps
   its words without its link ("Back to the preview" is the one link to it there; V1, ruling A1); the head's reasons
   of the current version (`#round-review-source-reasons`) are not shown there (the tab shows its version's, V3).
@@ -711,7 +719,8 @@ section holds.
 **Messages (four files):** added `round.review.tab.lines` (List lines); removed `round.source.checked` (the page's
 name, no reader).
 
-**The model's findings on today's pages: 40 before part 3, 36 after task 6, 35 after task 7, 33 after the rulings.**
+**The model's findings on today's pages: 40 before part 3, 36 after task 6, 35 after task 7, 34 rows after the
+rulings: 33 and one accepted** (the final fix wave changed none; a preview's proposed source line is a row of its own).
 Design D: 0 (1 accepted) throughout.
 
 - Task 6, gone (7): the list page's two B1 (Back to the preview without its origin; File rules skipping the page),
@@ -739,10 +748,9 @@ names passes the page that opened it as `passes: Option[RoundOrigin]`; the key `
 
 **Open points for the maintainer:**
 
-- **A header button pressed on the lines tab of a proposed version can land on the 404 page** after its action
-  succeeded: an admin who is a juror of a stopped round presses Start (the round opens and its proposed list is
-  hidden from them by the own-votes rule), or the version was deleted meanwhile. The action is done; its flash is not
-  seen. The tab's 404 stays the same for every reason, so the landing is left as it is (review V6).
+- **A header button's landing on the lines tab:** for a preview's proposed list the header lands on the page's first
+  tab (W2). For an older version deleted between the page and the press the landing is the 404 page, its flash not
+  seen: left as it is (the tab's 404 stays the same for every reason).
 - The Matching files tab row has no count for List lines (no query added for a label).
 - The lines tab of a round with no file list cannot be in the browser tests (the fixture has no file list outside
   the guides' screenshots; a list is looked up on Commons), so `round-menu.spec.js`'s long name is not tried on it.

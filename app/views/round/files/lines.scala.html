@@ -60,7 +60,7 @@
                 <td>@Messages(line.statusKeyFor(tab.showCoi))@if(line.outcome == "renamed") { <span class="text-body-secondary">(@Messages("round.source.outcome.renamed"))</span>}</td>
                 <td class="text-break">
                 @for(file <- line.file) {
-                    @for(src <- RoundSourceController.thumbnail(file)) { <img class="source-thumbnail" src="@src" alt="" loading="lazy"> }
+                    @for(src <- RoundSourceController.thumbnail(file)) { <img class="source-thumbnail" src="@src" alt="" loading="lazy" decoding="async"> }
                     <a href="@Global.commonsPageUrl(Image(file.pageId, file.title))" target="_blank" rel="noopener">@file.title</a>
                     @if(file.localDifferent) { <span data-metadata-diff="true">@Messages("round.source.local.diff")</span> }
                 }

@@ -130,9 +130,11 @@ Under a round's name:
     eligible, N lines not found)**, or **Source: file list (being checked)** while its lines are
     looked up (see [File source](round-files.md#a-file-source))
 
-  The line is a link to the round's **Matching files**: for a file list or a Commons category, to its
-  [**List lines**](round-files.md#a-file-list-lines) tab; for any other source, to its first tab. The
-  round's info page, the round form and a preview show the same line, with the same link.
+  The line is a link to the round's **Matching files**: for a file list or a Commons category read, to its
+  [**List lines**](round-files.md#a-file-list-lines) tab; for any other source, a Commons category not
+  read yet among them, to its first tab. The round form and a preview show the same line with the same
+  link, and **Round info** shows it in its **File source** row. On a preview, the proposed source's line
+  opens the proposed list's lines; a proposed source without lines of its own is text.
 
   A round made before the tool recorded sources shows the source its settings give: previous
   rounds if it has them, a category if it takes files only from one, otherwise **Source: all
@@ -231,7 +233,9 @@ files or of its jurors per file that failed after it was saved.
 
 These buttons are in the header of the four tabs' pages and of the round's info page. The other
 pages show the header without them; use a tab to reach them. On **Matching files**, a button
-brings you back to the tab of files you pressed it on, the **Disqualified** tab for example.
+brings you back to the tab you pressed it on, the **Disqualified** tab for example, or **List lines**
+with the version it showed; on **List lines** showing a preview's proposed list, to the page's first
+tab.
 
 <img src="images/admin-round-menu-open.png" alt="The header and menu of an open round, for an admin: the round's name with its question mark, Active with the button Stop the round, and the four tabs with Statistics marked" width="1280">
 

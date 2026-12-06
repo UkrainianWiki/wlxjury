@@ -343,7 +343,10 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
         val r = round.getId
         val older = version(c, round, five(c).take(2))
         val current = version(c, round, five(c))
-        val proposed = version(c, round, five(c).take(1), preview = Some(previewJob(c, round)))
+        val job = previewJob(c, round)
+        // done: the round's latest change, which the head shows to those who see other jurors' votes (final fix W3)
+        DB.autoCommit(implicit s => sql"UPDATE job SET status = 'done', finished_at = NOW(3) WHERE id = $job".update())
+        val proposed = version(c, round, five(c).take(1), preview = Some(job))
         val seen = for {
           (kind, path) <- Seq("current" -> tab(r), "current named" -> tab(r, current), "older" -> tab(r, older),
             "proposed" -> tab(r, proposed))
@@ -361,12 +364,28 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
         // the 404 of a proposed version the viewer may not see is logged as a denial, the account by its id only
         val (refused, denials) = authzLog(answer(get(app, a.adminJuror, tab(r, proposed))))
         val judging = c.adminJuror
+        // and nothing of the proposed list or its preview on the pages they open; its 404 the same as for no version
+        val judgingPages = Seq(tab(r), tab(r, current), files(r)).map(p => contentAsString(get(app, a.adminJuror, p)))
+        val hidden  = get(app, a.adminJuror, tab(r, proposed))
+        val missing = get(app, a.adminJuror, tab(r, 987654321L))
+        // the staff who see other jurors' votes get the latest change's line (not vacuous)
+        val adminPage = Jsoup.parse(contentAsString(get(app, a.admin, files(r))))
         (seen.flatten must beEmpty) and
           (answer(get(app, a.admin, tab(99999))) === "404") and
           (answer(get(app, a.admin, tab(99999, current))) === "404") and
           (refused === "404") and (denials.size === 1) and
           (denials.head must contain(s"accountId=${judging.getId}")) and (denials.head must contain(s"round:$r")) and
-          (denials.head must not(contain(judging.email))) and (denials.head must not(contain(judging.fullname)))
+          (denials.head must not(contain(judging.email))) and (denials.head must not(contain(judging.fullname))) and
+          (adminPage.select("#round-review-source-change").size === 1) and
+          forall(judgingPages) { html =>
+            val d = Jsoup.parse(html)
+            (d.select("#round-review-source-change").size === 0) and (html must not(contain("/source/preview/"))) and
+              (html must not(contain(s"version=$proposed"))) and (html must not(contain(s"/source/$proposed")))
+          } and
+          (status(hidden) === status(missing)) and
+          (header(CACHE_CONTROL, hidden) === header(CACHE_CONTROL, missing)) and
+          (Jsoup.parse(contentAsString(hidden)).select("main, #content, body").first.text ===
+            Jsoup.parse(contentAsString(missing)).select("main, #content, body").first.text)
       }
     }
 
@@ -538,6 +557,49 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
           Option.when(got != expected)(s"${who.name}, $kind: $got, expected $expected")
         }
         seen.flatten must beEmpty
+      }
+    }
+  }
+
+  "the header's buttons on a preview's proposed list [final fix W2]" should {
+
+    "post no tab and no version there, so that Start and Stop land on the page's first tab with the filter (and their flash, where they give one); on the current version's tab, as before" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = accounts(c)
+        val stopped = roundIn(c, Phase.Stopped)
+        val r = stopped.getId
+        val current = version(c, stopped, five(c))
+        val proposed = version(c, stopped, five(c).take(1), preview = Some(previewJob(c, stopped)))
+        /** The header's Start or Stop form on `path` for `who`, posted with its own fields; its landing and flash. */
+        def press(who: Who, path: String): (Map[String, String], Future[Result]) = {
+          val d = doc(app, who, path)
+          val form = d.selectFirst("#round-header-start-stop form")
+          val fields = form.select("input[type=hidden]").asScala.map(i => i.attr("name") -> i.attr("value")).toMap
+          val res = route(app, FakeRequest(POST, form.attr("action")).withFormUrlEncodedBody(fields.toSeq: _*)
+            .withSession(Secured.UserName -> who.user.get.email, Secured.CurrentContestId -> c.id.toString).withCSRFToken).get
+          (fields, res)
+        }
+        // an admin who is a juror of the round: Start opens it, and the proposed list is then hidden from them (own votes)
+        val (startFields, started) = press(a.adminJuror, s"${tab(r, proposed)}&$qs")
+        val startedAt = redirectLocation(started).getOrElse("")
+        status(started)
+        val landed = get(app, a.adminJuror, startedAt)
+        // a Start with active jurors says nothing in a flash; the round is open and the first tab shows it so
+        val openedByStart = Round.findById(r).exists(_.active)
+        val landedState = Jsoup.parse(contentAsString(landed)).select("#round-header-state").text
+        // Stop pressed on the proposed list by its admin
+        val (stopFields, stoppedRes) = press(a.admin, s"${tab(r, proposed)}&$qs")
+        status(stoppedRes)
+        // on the current version's tab: the tab again, as before
+        val (currentFields, onCurrent) = press(a.admin, s"${tab(r, current)}&$qs")
+        (startFields.get("tab") must beNone) and (startFields.get("version") must beNone) and
+          (startFields.get("from") must beSome("review")) and
+          (startedAt === s"${files(r)}?$qs") and (status(landed) === OK) and openedByStart and
+          (landedState === "Active") and
+          (stopFields.get("tab") must beNone) and (redirectLocation(stoppedRes) must beSome(s"${files(r)}?$qs")) and
+          (currentFields.get("tab") must beSome("lines")) and (currentFields.get("version") must beSome(current.toString)) and
+          (redirectLocation(onCurrent) must beSome(s"${tab(r, current)}&$qs"))
       }
     }
   }
