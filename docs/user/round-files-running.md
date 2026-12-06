@@ -172,7 +172,7 @@ saved, it can only finish, or, after a failure, be retried from where it stopped
 While a saved change waits for its Retry, the tool blocks every change its Retry depends on:
 
 - no other change of the round's files or jurors per file starts;
-- the Disqualified files page's **Disqualify** and **Requalify** are refused;
+- **Disqualify** and **Requalify** on the Disqualified tab of **Matching files** are refused;
 - **Re-apply filters** on the round form is refused.
 
 While the change waits, a save of the round form that changes **Leave out conflicts of

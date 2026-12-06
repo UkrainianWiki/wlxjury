@@ -150,7 +150,7 @@ menu, opens this section.
 
 **Save** and **Cancel** go back to the page you opened the form from: the rounds list, the
 statistics, the info page, **Matching files** or **Jurors and voting**. Opened with **File rules**
-from the Disqualified files page or a file list's lines, they go to **Matching files**; from **Edit
+from a file list's lines, they go to **Matching files**; from **Edit
 source and filters…** or a preview, to the page you opened that one from (the rounds list if there is
 none, or if that page was the round form itself). The rounds list's choices
 (Status, Type, Track, Order) are kept, and after **Save** the page shows its message; **Cancel**
@@ -187,8 +187,9 @@ review page is **Matching files** in the round's menu.
 
 At the bottom of the form of a distributed round there is also **Download images locally**, which
 fills the [local image cache](contest-files.md#a-image-cache) with this round's files. The form of
-any existing round ends with the button **Conflicts of interest of this round**, which opens that
-part of the round's [Disqualified files page](conflicts.md#o-conflicts-page).
+any existing round ends with the button **Matching files: conflicts of interest of this round**,
+which opens that part of the [Disqualified tab](conflicts.md#o-conflicts-page) of the round's
+**Matching files**.
 
 <a id="a-edit-setup-round"></a>**A round being set up.** Before a new round is distributed (while it
 waits at step 2 or 3), its form is step 1's, as for a new round: the name, the track label and what

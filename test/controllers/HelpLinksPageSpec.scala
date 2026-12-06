@@ -272,8 +272,17 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val f = fixture()
         val doc = page(app, f.admin, s"/admin/rounds/${f.round.getId}/files?tab=dq")
+        // stopped, with a disqualified file: Requalify's reason, and its help, as the old page offered them
+        Round.setActive(f.round.getId, active = false)
+        DB.autoCommit { implicit s =>
+          scalikejdbc.SQL(s"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) " +
+            s"WHERE round_id = ${f.round.getId} AND page_id = 1").update.apply()
+        }
+        val stopped = page(app, f.admin, s"/admin/rounds/${f.round.getId}/files?tab=dq")
         (topics(doc) must containAllOf(Seq("conflicts", "conflicts-in-round", "disqualified-files", "disqualify-history"))) and
-          linksRight(doc)
+          linksRight(doc) and
+          (topics(stopped) must containAllOf(Seq("conflicts", "conflicts-in-round", "disqualified-files", "disqualify-history",
+            "disqualify"))) and linksRight(stopped)
       }
     }
   }

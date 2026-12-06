@@ -391,10 +391,11 @@ test.describe('the guides\' screenshots', () => {
         await expect(page.locator('table thead th').nth(10)).toHaveText(/Juror\s*6/);
       },
     });
-    // Disqualified files, Matching files' Disqualified tab (design D, step 4, part 2), under the round's header, its three
-    // parts: the conflict, no disqualified file, no history (conflicts.md)
+    // Disqualified files, Matching files' Disqualified tab (design D, step 4, part 2): its three parts, from the first
+    // part's heading (not the round's header, the page's head and its tabs): the conflict, no disqualified file, no
+    // history (conflicts.md)
     await shot(contextAs, 'organizer', `/admin/rounds/${fixture.roundBinaryId}/files?tab=dq`, 'organizer-conflicts',
-      { crop: ['#round-header', '#coi-matches', '#coi-disqualified-none, #coi-disqualified', '#coi-history-none, #coi-history'] });
+      { crop: ['#coi', '#coi-matches', '#coi-disqualified-none, #coi-disqualified', '#coi-history-none, #coi-history'] });
     // the contest's files as an organizer sees them: no Import and cache button (admins only)
     await shot(contextAs, 'organizer', `/contest/${fixture.contestId}/files`, 'organizer-contest-files', {
       rows: 1,
@@ -410,10 +411,10 @@ test.describe('the guides\' screenshots', () => {
     await expect(stat.locator('#round-conflicts-link a')).toBeVisible();
     await stat.waitForLoadState('networkidle');
     // the docs fixture's conflict (UiShotsServer): the counts keep it a link, as the guide says
-    await expect(stat.locator('#round-conflicts-link a[href] .wlx-count'), 'the Disqualified files link, with its count').toBeVisible();
+    await expect(stat.locator('#round-conflicts-link a[href] .wlx-count'), 'the link to the Disqualified tab, with its count').toBeVisible();
     const lastRow = await stat.locator('table tbody tr').last().boundingBox();
     const link = await stat.locator('#round-conflicts-link').boundingBox();
-    expect(lastRow && link, 'the statistics table\'s last row and the Disqualified files link are shown').toBeTruthy();
+    expect(lastRow && link, 'the statistics table\'s last row and the link to the Disqualified tab are shown').toBeTruthy();
     await stat.screenshot({ path: path.join(OUT_DIR, 'organizer-round-statistics-link.png'), fullPage: true,
       clip: { x: 0, y: lastRow.y - 2, width: VIEWPORT.width, height: link.y + link.height - lastRow.y + 22 } });
     await context.close();

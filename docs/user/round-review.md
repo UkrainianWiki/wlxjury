@@ -16,12 +16,14 @@ being found, or if none matches, that button is disabled and says why.
 
 The rounds list shows a round being set up as **Step 2 of 3: check the files** (with **Check the
 files**) or **Step 3 of 3: choose jurors** (with **Next: jurors and voting**) in place of Start.
-The header of the round's pages shows the same step, and the round's info and Disqualified files
-pages show it with a link to it.
+The header of the round's pages, its info page among them, shows the same step.
 
-The review page shows the round's files as the contest's files page does (tiles, pages, the place
-menu, the large view), with tabs for the files **In the round**, **Deleted on Commons** and
-**Disqualified**, each with its number of files after its name. Above them are how the files were
+The review page has tabs for the files **In the round**, **Deleted on Commons** and
+**Disqualified**, each with its number of files after its name. The first two show the round's
+files as the contest's files page does (tiles, pages, the place menu, the large view). The
+**Disqualified** tab lists the round's disqualified files, its conflicts of interest and their
+history, where admins disqualify and requalify files ([The Disqualified tab of Matching
+files](conflicts.md#o-conflicts-page)). Above the tabs are how the files were
 added (for example by the round's filters or with **Add extra files**), the round's conflicts of
 interest, if it has any, and its jurors. Under the header, as on the round's statistics, are the
 rounds it was created from (**Created from:**), its deadline, its directions for jurors and, for

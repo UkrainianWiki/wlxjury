@@ -468,7 +468,7 @@ The details:
   refuses the round's other changes until it is retried:
   - adding or reassigning a juror, or another change of the number
   - a change of its files, **Distribute new files**, and **Disqualify** and **Requalify** on the
-    Disqualified files page
+    Disqualified tab of **Matching files**
   - a round form save that changes **Leave out conflicts of interest**, or a save that changes the
     file score of a round whose files this round takes (refused as a whole)
   - a change of the round's vote type or highest rate

@@ -14,32 +14,36 @@ can't check a member without one. An admin sets the wiki account, see [The conte
 
 The admins can leave these files out of a round, and disqualify them from a stopped round,
 keeping their votes aside, see [Leaving conflicts of interest out of a
-round](#a-leave-out-conflicts). A round's disqualified files, for this or any other reason, are on its
-[Disqualified files page](#o-conflicts-page).
+round](#a-leave-out-conflicts). A round's disqualified files, for this or any other reason, are on
+the [Disqualified tab](#o-conflicts-page) of its **Matching files**.
 
 <a id="o-conflicts-page"></a>
-## The Disqualified files page
+## The Disqualified tab of Matching files
 
-The **Disqualified files** page lists a round's disqualified files and its conflicts of interest;
-its heading is **Disqualified files and conflicts of interest**, as the links to it say. It starts
-with the round's [header and menu](rounds.md#a-round-menu), with **Matching files** marked: that
-tab takes you back to the round's files. You can open the page from:
+A round's disqualified files and its conflicts of interest are on the **Disqualified** tab of the
+round's **Matching files** page, beside **In the round** and **Deleted on Commons**. To get there,
+open **Matching files** in the round's [menu](rounds.md#a-round-menu), then the tab
+**Disqualified**. These links open the tab too:
 
-- the link **Disqualified files and conflicts of interest**, under the table on the round's
-  **Statistics** page;
-- the number of the round's disqualified files on the round's info page;
-- **Why they were disqualified, and requalifying them** on the **Disqualified** tab of the round's
-  review page (**Matching files**).
+- **Matching files: disqualified files and conflicts of interest**, under the table on the round's
+  **Statistics** page, and on the Rounds page after a save that left conflicts of interest in an
+  open round;
+- the number of the round's disqualified files on the round's info page.
 
-The links about conflicts of interest open it at its part **Conflicts of interest in the round**:
+The links about conflicts of interest open the tab at its part **Conflicts of interest in the
+round**:
 
-- the button **Conflicts of interest of this round** on the round form;
+- the button **Matching files: conflicts of interest of this round** on the round form;
 - the link of the same name by **Leave out conflicts of interest** on the round's info page;
-- **Conflicts of interest among them** on the round's review page.
+- **Conflicts of interest among them** on the other tabs of **Matching files**;
+- **Matching files: the round's conflicts of interest** on the preview of a change of the round's
+  files.
 
-<img src="images/organizer-round-statistics-link.png" alt="The end of the statistics table, with the link Disqualified files and conflicts of interest and its count, 1 conflict" width="1280">
+An old link or bookmark to the round's Disqualified files page opens the tab.
 
-The page has:
+<img src="images/organizer-round-statistics-link.png" alt="The end of the statistics table, with the link Matching files: disqualified files and conflicts of interest and its count, 1 conflict" width="1280">
+
+The tab shows no tiles, pages or place menu. It has:
 
 - <a id="o-conflicts-in-round"></a>**Conflicts of interest in the round**: the files whose author is a conflicted member now,
   each with its author and reason.
@@ -50,12 +54,16 @@ The page has:
   taken out for another reason shows **A conflict of interest** with its reason when it is one now,
   otherwise a dash.
 - <a id="o-disqualify-history"></a>**History**: every disqualification and requalification, newest first: when, which file, the
-  reason, the status before and after, and who did it.
+  reason, the status before and after, and who did it. Only the latest 500 are shown.
 
 <!-- Not offered yet: applying a change of a running round's files is not linked in the tool. When
 it is, add here: a file that a change of the round's files took out shows the reason **Left out by
 a change of the round's files**, under Disqualified files and in the History, with a link to the
 section "Changing the files of a running round" (round-files-running.md, a-edit-source). -->
+
+A file's name opens its large view, in the tab the file is on now: **In the round**, **Deleted on
+Commons** or **Disqualified**. There, **Back to gallery** (or Esc) brings you back to the
+Disqualified tab. A file that is no longer in the round has no link.
 
 For a round that is still being set up (not distributed to its jurors yet), the header says the
 round's setup step, for example **Setting up – step 2 of 3: check the files**, and the menu's
@@ -66,10 +74,10 @@ creation didn't finish**.
 In the picture, one of the round's files is a juror's own photo; no file is disqualified yet
 and there is no history. An empty part says so.
 
-Admins also have the controls to disqualify and requalify files on the page, see [Disqualifying
-and requalifying](#a-disqualify); for organizers the page is read only.
+Admins also have the controls to disqualify and requalify files on the tab, see [Disqualifying
+and requalifying](#a-disqualify); for organizers the tab is read only.
 
-<img src="images/organizer-conflicts.png" alt="The Disqualified files page of a round, for an organizer: the round's header with its three tabs and Matching files marked, the heading Disqualified files and conflicts of interest, one file by a juror that is a conflict of interest, no disqualified files and no history" width="1280">
+<img src="images/organizer-conflicts.png" alt="The Disqualified tab of a round's Matching files, for an organizer: Conflicts of interest in the round with one file by a juror, no disqualified files and no history" width="1280">
 
 <a id="a-leave-out-conflicts"></a>
 ## Leaving conflicts of interest out of a round
@@ -82,8 +90,8 @@ contest's files, and of the round's files, are conflicts. What the tick does dep
 - On a new round, these files are left out when its files are given to jurors.
 - On an existing round, saving the form with the box ticked disqualifies the round's conflicts,
   keeping their votes aside. This happens only on a stopped round. On an open round the tick only
-  leaves conflicts out of later distributions, and the tool shows a link to the round's
-  Disqualified files page.
+  leaves conflicts out of later distributions, and the tool shows a link to the Disqualified tab
+  of the round's **Matching files**.
 
 <a id="a-disqualify"></a>
 ## Disqualifying and requalifying
@@ -91,17 +99,18 @@ contest's files, and of the round's files, are conflicts. What the tick does dep
 > **For admins.**
 
 Disqualifying and requalifying work **only while the round is stopped**. Admins do both on the
-round's [Disqualified files page](#o-conflicts-page), which the button **Conflicts of interest of
-this round** at the bottom of the round form opens. On an open round the page offers **Stop the
-round**, with a confirmation.
+[Disqualified tab](#o-conflicts-page) of the round's **Matching files**, which the button
+**Matching files: conflicts of interest of this round** at the bottom of the round form opens.
 
-The page has no **Back to …** link: the tabs of the round's menu lead to the round's other pages.
-The header has no Start or Stop on this page: the page's own **Stop the round** stops an open
-round.
+The checkboxes and the buttons show only on a stopped round. Otherwise the tool says why, under
+each list, in their place. On an open round it says that the round is open to its jurors and must
+be stopped first. To stop it, press **Stop the round** in the round's header: it brings you back to
+the Disqualified tab.
 
-A round still being set up is not open: its jurors don't see it yet. The page says so, and that
-its files can't be disqualified or requalified until it has been distributed. The tool refuses to
-disqualify or requalify a file of such a round, with the same message.
+A round still being set up is not open: its jurors don't see it yet. The tab says so, and that
+its files can't be disqualified or requalified until it has been distributed. The tool also says
+when a job is reading or changing the round's files, or a change of its files or jurors is half
+applied: try again once it has finished.
 
 On a stopped round:
 
