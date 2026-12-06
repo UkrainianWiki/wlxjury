@@ -35,6 +35,9 @@ class ImageDiscussionController @Inject()(cc: ControllerComponents, galleryServi
     * back to (its tab and place from the request: [[ImageDiscussionController.ReviewParam]],
     * `country`, and `back=dq`, the large view's way back to the Disqualified tab, kept); anyone else is refused. They are ordinary round comments: its jurors see them
     * once it is distributed, as any of its comments.
+    *
+    * A comment on an open round's file posted from that large view goes back there in the same way, as does a refusal's
+    * way back ([[returnUrl]]); any other goes back to the file's large view in the list it was made in.
     */
   def addComment(pageId: Long,
                  region: String = "all",
@@ -63,14 +66,14 @@ class ImageDiscussionController @Inject()(cc: ControllerComponents, galleryServi
               onUnAuthorized(user, request, Secured.Denial.round(targetRound, commenterRoles))
             )(state => roundStateResult(user, targetRound, state, galleryService.viewerRounds(user, targetRound),
               json = Secured.isScriptRequest(request),
-              back = Some(listOf(user, targetRound, region, asUserId).largeUrl(pageId)), commentLost = true))
+              back = Some(returnUrl(user, targetRound, pageId, region, asUserId)), commentLost = true))
           else {
             // it may comment on the file, and the round is stopped (takesComment's other half)
             val denial = Secured.Denial.round(targetRound, commenterRoles)
               .copy(reason = Some(ImageDiscussionController.RoundStopped))
             if (Secured.isScriptRequest(request)) onUnAuthorizedJson(user, request, denial)
             else onUnAuthorized(user, request, denial,
-              back = Some(listOf(user, targetRound, region, asUserId).largeUrl(pageId)))
+              back = Some(returnUrl(user, targetRound, pageId, region, asUserId)))
           }
         }
   }
@@ -87,19 +90,46 @@ class ImageDiscussionController @Inject()(cc: ControllerComponents, galleryServi
     RoundList.of(round, user, viewed.getOrElse(user.getId), region, GalleryView.of(request))
   }
 
+  /** The file's large view on Matching files ([[RoundReviewController.file]]) the comment was made in: its tab
+    * ([[ImageDiscussionController.ReviewParam]], one of [[RoundReviewController.Tabs]], else `in`), region and country,
+    * with the Rounds page's filter the large view carried in the form's address (ContestFilesView.commentUrl) and its
+    * way back to the Disqualified tab (`back=dq`, the one word read; anything else dropped). Built by the reverse router
+    * from the parsed values, never from the request's text.
+    */
+  private def filesLargeUrl(targetRound: Round, pageId: Long, region: String)(implicit request: Request[AnyContent]): String = {
+    val status = request.getQueryString(ImageDiscussionController.ReviewParam)
+      .filter(RoundReviewController.Tabs.contains).getOrElse(db.scalikejdbc.RoundImageJdbc.Status.In)
+    val country = request.getQueryString(RoundList.CountryParam).filter(_.nonEmpty)
+    val way     = RoundReviewController.backOf(request.getQueryString(RoundReviewController.BackParam))
+    RoundsFilter.fromRequest(request).addTo(routes.RoundReviewController.file(targetRound.getId, pageId, status, region, country, way).url)
+  }
+
+  /** Whether the comment was posted from Matching files' large view: the request carries that form's own parameter
+    * ([[ImageDiscussionController.ReviewParam]], one of [[RoundReviewController.Tabs]]) and `user` (in the round's
+    * contest) may open the round's files page ([[RoundReviewController.mayOpen]]). A crafted `review` from anyone else
+    * is not: nobody is sent to a page that refuses them.
+    */
+  private def fromFiles(user: User, targetRound: Round)(implicit request: Request[AnyContent]): Boolean =
+    request.getQueryString(ImageDiscussionController.ReviewParam).exists(RoundReviewController.Tabs.contains) &&
+      RoundReviewController.mayOpen(user, targetRound)
+
+  /** Where a comment on the file goes back to (and a refusal's way back): the file's large view on Matching files for
+    * a round in review, or for one given out when posted from there ([[fromFiles]]; the maintainer, 2026-12-06); else
+    * the file's large view in the list it was made in ([[listOf]]).
+    */
+  private def returnUrl(user: User, targetRound: Round, pageId: Long, region: String, asUserId: Option[Long])(implicit
+      request: Request[AnyContent]
+  ): String =
+    if (targetRound.distributing || fromFiles(user, targetRound)) filesLargeUrl(targetRound, pageId, region)
+    else listOf(user, targetRound, region, asUserId).largeUrl(pageId)
+
   /** Adds the comment on a file of a round in review, then goes back to the file's large view on
-    * the review page, in the tab and place it was made in.
+    * the review page, in the tab and place it was made in ([[returnUrl]]).
     */
   private def addReviewComment(user: User, targetRound: Round, pageId: Long, region: String)(implicit
       request: Request[AnyContent]
   ): Result = {
-    val status = request.getQueryString(ImageDiscussionController.ReviewParam)
-      .filter(RoundReviewController.Tabs.contains).getOrElse(db.scalikejdbc.RoundImageJdbc.Status.In)
-    val country = request.getQueryString(RoundList.CountryParam).filter(_.nonEmpty)
-    // with the Rounds page's filter the review's large view carried in the form's address (ContestFilesView.commentUrl),
-    // and its way back to the Disqualified tab (`back=dq`, the one word read; anything else dropped)
-    val way  = RoundReviewController.backOf(request.getQueryString(RoundReviewController.BackParam))
-    val back = RoundsFilter.fromRequest(request).addTo(routes.RoundReviewController.file(targetRound.getId, pageId, status, region, country, way).url)
+    val back = returnUrl(user, targetRound, pageId, region, None)
     editCommentForm.bindFromRequest().fold(
       _ => Redirect(back),
       commentBody => {
@@ -112,17 +142,17 @@ class ImageDiscussionController @Inject()(cc: ControllerComponents, galleryServi
     )
   }
 
-  /** Adds the comment, then goes back to the file's large view in the list it was made in
-    * ([[listOf]]).
+  /** Adds the comment, then goes back to the file's large view it was made in ([[returnUrl]]): on Matching files if
+    * posted from there, else in the list it was made in.
     */
   private def addCommentTo(user: User, targetRound: Round, pageId: Long, region: String, asUserId: Option[Long])(implicit
       request: Request[AnyContent]
   ): Result = {
     val roundId = targetRound.getId
-    val list = listOf(user, targetRound, region, asUserId)
+    val back = returnUrl(user, targetRound, pageId, region, asUserId)
 
     editCommentForm.bindFromRequest().fold(
-      _ => Redirect(list.largeUrl(pageId)),
+      _ => Redirect(back),
       commentBody => {
         // the author's account re-checked under its row lock (A-4): retired meanwhile, nothing written
         CommentJdbc.createLive(
@@ -133,7 +163,7 @@ class ImageDiscussionController @Inject()(cc: ControllerComponents, galleryServi
           pageId,
           commentBody.text
         )
-        Redirect(list.largeUrl(pageId) + "#comments")
+        Redirect(back + "#comments")
       }
     )
   }
