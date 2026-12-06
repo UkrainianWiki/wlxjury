@@ -504,9 +504,10 @@ at `…/review` before, admin 36 and organizer 32 at `…/files` after task 3. N
   large view. That is older than this step and unchanged by it. Part 2 does not change it either: its `back=dq`
   is kept by the comment form only where the comment returns to the files' large view (a round in review).
   Whether a round given out should return there too is the maintainer's to say; it is listed in part 2's PR.
-  Decided by the maintainer on 2026-12-06: it returns to the files' large view, in its tab, region and country,
-  with the filter and `back=dq`, whatever the round's state; built on the branch `fix/files-comment-return`
-  (`ImageDiscussionController.returnUrl`).
+  Decided by the maintainer on 2026-12-06: for those who may open Matching files it returns to the files' large
+  view, in its tab, region and country, with the filter and `back=dq`, for a round in review and for an open
+  one; for a stopped round the comment is refused as before, and the refusal's way back is that view. Built on
+  the branch `fix/files-comment-return` (`ImageDiscussionController.returnUrl`).
 - **For part 3:** `RoundReviewController.Tabs` is read as "a status of `round_image`" by the page's reading, the
   comment's return and a messages spec. The lines tab must not join that list: a separate list of the tabs of
   files and of the page's tabs.

@@ -105,7 +105,9 @@ class FilesCommentReturnSpec extends PlaySpecification with PlayTestDb with Roun
       }
     }
 
-    "with an empty text, return to the same large view" in {
+    // an empty text binds (the form's `text`), and the ordinary comment path saves it, as before this change: only
+    // where the request returns is held here
+    "return to the same large view also for an empty text (which is saved, as before)" in {
       testDbApp { app =>
         val c     = phaseContest()
         val round = roundIn(c, Phase.Open)
@@ -131,6 +133,8 @@ class FilesCommentReturnSpec extends PlaySpecification with PlayTestDb with Roun
         (action must contain("back=dq")) and (action must contain("review=in")) and
           (craftedBack must startWith(s"${files(r)}/file/$p?")) and
           (craftedBack must not(contain("evil"))) and (craftedBack must not(contain("back="))) and
+          // an unknown tab is not the files' form's: the round's voting large view, as for any other request
+          (craftedReview must startWith(s"/large/round/$r/")) and
           (craftedReview must not(contain("evil"))) and (craftedReview must not(contain("review=")))
       }
     }
