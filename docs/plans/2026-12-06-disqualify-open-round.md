@@ -4,7 +4,8 @@
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Status:** decided (the maintainer, 2026-12-06: selection by person, question 9, and "other recommendations
-too", on all eighteen questions below). The tasks are written for the recommendations. Part 1 is being built.
+too", on all eighteen questions below). The tasks are written for the recommendations. Part 1 is in review
+(#349); parts 2 and 3 are to come.
 
 **Goal:** An admin disqualifies a round's conflicts of interest, and requalifies disqualified files, on an open
 round as on a stopped one: the tool pauses the round, applies the change as a background job in steps of one
@@ -641,7 +642,7 @@ Then the review, the full suite, CI and the screenshots as for part 1.
 
 Built on `feature/coi-job` (2026-12-06), stacked on #346's head, then on master after its merge: task 1 (`23c7e978`),
 task 2 (`806aa755`), task 3 (`38ef08a0`), task 4 (`a851e61b`), task 5 (this section, the guide, the stories, the
-fragment) and the fixes of the review of tasks 1 and 2. Where the build differs from the tasks above, this section
+fragment) and the fixes of the review of tasks 1 and 2; PR #349. Where the build differs from the tasks above, this section
 holds.
 
 **What was built:**
