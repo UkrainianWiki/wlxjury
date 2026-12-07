@@ -788,3 +788,67 @@ holds.
     (`b665e420`).
   - **The harness's `remove_unrated`** named its votes by ids alone, and each deadlock of the conflicts job in the
     stress runs was with it. It names its round now (`TestVoteWrites.removeUnrated`).
+
+## As built: part 2
+
+Built on `feature/coi-tab-selection` (2026-12-07), on master after #349: task 6 (`7edf8a88`, the code) and task 7
+(this section, the guide, the stories, the fragment). Where the build differs from tasks 6 and 7 above, this section holds.
+
+**What was built:**
+
+- **What is posted, and how it becomes files.** Disqualify posts `person[]` (the people ticked, account ids) or `all`,
+  exactly one of the two; a file's id (`pageId[]`) on Disqualify, both rules at once or a malformed id is refused with
+  `error.invalid`, none ticked with `coi.people.none.selected`. Requalify posts the files ticked on one page
+  (`pageId[]`, at most `RoundConflicts.PageSize`, 100: more is refused whole with `error.invalid`, never cut) with a
+  reason, or `ended` (no id, the reason `conflict_ended`; `ended` with ids is refused). Under the round's lock
+  `RoundConflictsService.filesOf` turns the rule into page ids, which the job keeps (question 8): `People` matches the
+  ids among the contest's own people (`CoiMembers.forContest`) in memory and reads the round's conflicts of those
+  accounts only, so an id of another contest's account, of someone with no conflict or of no account selects nothing
+  (`coi.disqualify.people.stale`); `Ended` (new) reads the round's files disqualified as conflicts (`dq_code = coi`)
+  whose author matches no one now (`RoundConflicts.endedFiles`), none: `coi.requalify.ended.stale`. Nothing of the
+  request reaches SQL but numbers (the people's ids are not bound at all).
+- **The tab** (`round/files/disqualified`): the people whose files are conflicts (account, role, number of files),
+  each ticked by default where Disqualify is offered, the account its box's label; "Disqualify the files of the ticked
+  people (N files)", N every person's files as rendered, said again as boxes change by `coi-people.js` (progressive
+  enhancement, Jest `coi-people.test.js`, the plural forms of `views.Plural`); under it **Their files** (an h3), 100 a
+  page, each with whose, no checkbox. The disqualified files 100 a page, a checkbox each for Requalify, and "Requalify
+  the N files whose conflict has ended" (its own form, `coi-requalify-ended`) while there are any. No "select all": the
+  people start ticked, and a person is one tick.
+- **Paging.** `coiPage` and `dqPage`, read as typed form fields (`DisqualifiedTab.TabPages`, not route parameters: the
+  page's reverse routes stay as they are), below 1 or not a number the first page, past the last the last
+  (`RoundConflicts.pageWithin`). Each table's pager under it: the project's `pageLinks`, which takes an id now
+  (`pagenav` stays the navbar's), in a `nav` named by what it pages (`coi.pager.matches`, `coi.pager.disqualified`);
+  its links keep the other table's page, `tab=dq` and the Rounds page's filter, and lead to their table's heading. The
+  forms post both pages (hidden fields) and land on them; the job's way on (`DisqualifiedTab.url`) keeps them. A file's
+  large view does not: its way back is the tab's first pages.
+- **Reads per GET of the tab** (`RoundConflicts.review`): the contest's people, the people with their counts in one
+  grouped read (`CoiMembers.roundPeople`, `GROUP BY BINARY i.author`, matched as `matchOf` does), one page of the
+  conflicts (`CoiMembers.roundFilesPage`, `BINARY … IN` so that a page holds 100 and the pages add up to the counts),
+  one page of the disqualified files (`RoundImageJdbc.disqualifiedPage`), the ended count (`RoundConflicts.endedCount`,
+  grouped by author), the history and its files' titles and statuses; the conflicts' total is the people's sum and the
+  disqualified files' the page's status counts. The statistics' counts (`RoundStatLinks`) read their own totals, as
+  before. Statements per GET of the tab with 3,002 conflicts of three people and 1,500 disqualified files
+  (`RoundFilesDisqualifiedSpec`): before, admin 42 and organizer 36, one of them with 2,001 parameters (the statuses
+  of every conflict and disqualified file, in chunks of 2,000); after, admin 41 and organizer 35, at most 100
+  parameters in one. With the small fixture of the older example, 42 and 35 before, 43 and 36 after (the grouped read).
+  The plans, `EXPLAIN` in the spec's database (MariaDB 10.6) on that fixture, each held by the spec: the people, the
+  conflicts' page and the ended count read `round_image` by its primary key, `ref` on the round (the round's rows only;
+  the two grouped ones with a temporary table and a sort of their few groups), and `images` by its primary key
+  (`eq_ref`); the disqualified files' page reads `round_image` by its primary key, `ref` on the round. No scan of
+  `images`, no read of another round's rows.
+- **Messages:** new `coi.people.person`, `coi.people.role`, `coi.people.files`, `coi.round.files.heading`,
+  `coi.disqualify.people.{one,few,many,other}`, `coi.disqualify.people.stale`, `coi.people.none.selected`,
+  `coi.requalify.ended.{one,few,many,other}`, `coi.requalify.ended.help`, `coi.requalify.ended.stale`,
+  `coi.pager.matches`, `coi.pager.disqualified`; reworded `coi.disqualify`, `coi.disqualify.help`, `coi.requalify`,
+  `coi.requalify.help`; gone `coi.too.many.selected` (and `RoundConflictsController.MaxFiles`). Four files each.
+- **The flow model** (`AsBuilt`): Disqualify and Requalify keep their ids and actions; the third button,
+  `coi-requalify-ended`, is Requalify's action (`RoundActions.buttons`, as "Preview again" is the preview's), shown in
+  a stopped round while there are such files; the two pagers a reload of the page (`round-dq-pager`). 33 findings and
+  one accepted, as before; the report and `compare.md` count 103 controls, 29 buttons, 18 actions.
+- **The browser tests' fixture** (`UiShotsServer`): the binary round's conflict of interest (a juror's file), which
+  only the guides' screenshots had, is in the browser tests' run too, so that the tour (`pages.spec.js`) scans the
+  table of people, the organizer's and the admin's.
+
+**Not done:** keeping the tab's pages in a file's large view's way back; a "select all" box; the tab's own browser test
+of a disqualify by person (the fixture's round is open). The screenshot `organizer-conflicts` shows the table of people
+now: to be made again on CI and looked at.

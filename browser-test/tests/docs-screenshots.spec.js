@@ -393,10 +393,11 @@ test.describe('the guides\' screenshots', () => {
       },
     });
     // Disqualified files, Matching files' Disqualified tab (design D, step 4, part 2): its three parts, from the first
-    // part's heading (not the round's header, the page's head and its tabs): the conflict, no disqualified file, no
-    // history (conflicts.md)
+    // part's heading (not the round's header, the page's head and its tabs): the person whose file is a conflict (the
+    // table of people, part 2 of docs/plans/2026-12-06-disqualify-open-round.md) and the file under it, no disqualified
+    // file, no history (conflicts.md)
     await shot(contextAs, 'organizer', `/admin/rounds/${fixture.roundBinaryId}/files?tab=dq`, 'organizer-conflicts',
-      { crop: ['#coi', '#coi-matches', '#coi-disqualified-none, #coi-disqualified', '#coi-history-none, #coi-history'] });
+      { crop: ['#coi', '#coi-people', '#coi-matches', '#coi-disqualified-none, #coi-disqualified', '#coi-history-none, #coi-history'] });
     // the contest's files as an organizer sees them: no Import and cache button (admins only)
     await shot(contextAs, 'organizer', `/contest/${fixture.contestId}/files`, 'organizer-contest-files', {
       rows: 1,
