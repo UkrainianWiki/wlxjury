@@ -122,13 +122,20 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
     }
     timed("vote moves") {
       val fixture = StatementCapture.pausedFor(PlanSeed.moves())
-      moveScenarios = PlanScenarios.voteMoves(fixture)
-      val moved = moveShapes
       // the three tables' own statistics, as production's recalculation would have them (it is off in this container)
-      PlanDb.rows(c, "ANALYZE TABLE vote, vote_aside, criteria_rate")(_ => ())
-      explainAsRun(MovesReal, moved)
+      def analyze(): Unit = { PlanDb.rows(c, "ANALYZE TABLE vote, vote_aside, criteria_rate")(_ => ()); () }
+      // the moves by round, EXPLAINed on the small vote_aside; then the restore's files archived, and the restore
+      val byRound = PlanScenarios.voteMovesByRound(fixture)
+      moveScenarios = byRound
+      analyze()
+      explainAsRun(MovesReal, moveShapes)
+      val before = moveShapes.map(_.id).toSet
+      StatementCapture.pausedFor(PlanSeed.movesRestore(fixture))
+      moveScenarios = byRound ++ PlanScenarios.voteMoveRestore(fixture)
+      analyze()
+      explainAsRun(MovesReal, moveShapes.filterNot(s => before(s.id)))
       inject(c, "vote moves")
-      explainAsRun(MovesInjected, moved)
+      explainAsRun(MovesInjected, moveShapes)
     }
   }
 
@@ -222,6 +229,11 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
   private val FileFirst = Map("vote" -> "vote_page_jury_round_uidx", "vote_aside" -> "vote_aside_page_jury_round_uidx")
   private val RateOfVote = "criteria_rate_vote_criterion_uidx"
 
+  /** `key_len` of a read by round and file through an index that starts with the round: `round_id` (a nullable INT,
+    * 5 bytes) and `page_id` (a nullable BIGINT, 9). Less is the round alone: every row of the round read, and locked.
+    */
+  private val RoundAndFile = 14
+
   /** A scenario's shapes with their plans of a stage. */
   private def movePlans(stageName: String, scenario: String): Seq[Plan] =
     stage(stageName).filter(p => VoteMoveGroups(p.shape.group) && p.shape.contexts.contains(scenario))
@@ -236,7 +248,8 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
     * access is the optimizer's choice by the tables' sizes: a lookup, or the whole table read first); a scan; another
     * index than the one that starts with the round, or (in a restore, not `byRound`) with the file; the key of one vote without its three
     * columns bound; the primary key other than as a lookup of one row (an `IN` list of ids is a range or a scan by the
-    * table's size).
+    * table's size); the round's index with the round alone bound (a list of 1,000 files and more becomes a subquery,
+    * and the read is then the whole round's).
     */
   private def moveRowFailure(table: String, r: PlanCheck.Row, byRound: Boolean): Option[String] = {
     val scan = Set("ALL", "index", "index_merge")(r.accessType)
@@ -250,8 +263,9 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
       case Seq(k) if k == FileFirst(table) && byRound =>
         Some(s"$k as ${r.accessType}: by file, through every round's entries of the files")
       case Seq(k) if k == FileFirst(table) => None
-      // one round's entries, also in a restore (the sync of each round's rows)
-      case Seq(k) if k == RoundFirst(table) => None
+      // one round's entries of the files, also in a restore (the sync of each round's rows); not the round alone
+      case Seq(k) if k == RoundFirst(table) =>
+        Option.when(r.keyBytes < RoundAndFile)(s"$k with ${r.keyBytes} bytes of its key bound, the round alone: every row of the round")
       case other => Some(s"key ${other.mkString(",")}, not ${if (byRound) RoundFirst(table) else FileFirst(table)}")
     }
   }

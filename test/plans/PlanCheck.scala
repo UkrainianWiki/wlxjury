@@ -26,10 +26,12 @@ object PlanCheck {
   }
 
   final case class Row(id: String, selectType: String, table: String, accessType: String, possibleKeys: String,
-      key: String, ref: String, rows: String, extra: String) {
+      key: String, ref: String, rows: String, extra: String, keyLen: String = null) {
+    /** The bytes of the key the access binds (`key_len`), 0 if none. */
+    def keyBytes: Int = Option(keyLen).flatMap(_.split(",").headOption).flatMap(_.trim.toIntOption).getOrElse(0)
     def keys: Seq[String] = Option(key).toSeq.flatMap(_.split(",").map(_.trim)).filter(_.nonEmpty)
     def intersect: Boolean = accessType == "index_merge" && Option(extra).exists(_.contains("intersect("))
-    def line: String = s"$id $selectType $table $accessType key=${Option(key).getOrElse("-")} ref=${Option(ref).getOrElse("-")} rows=$rows ${Option(extra).getOrElse("")}".trim
+    def line: String = s"$id $selectType $table $accessType key=${Option(key).getOrElse("-")} len=${Option(keyLen).getOrElse("-")} ref=${Option(ref).getOrElse("-")} rows=$rows ${Option(extra).getOrElse("")}".trim
   }
 
   /** A shape's plan; `withSample`: EXPLAINed with its own sample's values, as the corner's left
@@ -114,7 +116,8 @@ object PlanCheck {
         val rows = DB.readOnly { implicit s =>
           SQL("EXPLAIN " + sql).bind(params.toSeq: _*).map { rs =>
             Row(rs.string("id"), rs.string("select_type"), rs.string("table"), rs.string("type"),
-              rs.string("possible_keys"), rs.string("key"), rs.string("ref"), rs.string("rows"), rs.string("Extra"))
+              rs.string("possible_keys"), rs.string("key"), rs.string("ref"), rs.string("rows"), rs.string("Extra"),
+              rs.string("key_len"))
           }.list()
         }
         Plan(shape, sql, rows, None)

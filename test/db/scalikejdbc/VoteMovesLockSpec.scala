@@ -1,6 +1,6 @@
 package db.scalikejdbc
 
-import org.intracer.wmua.{ContestJury, Image}
+import org.intracer.wmua.{ContestJury, Image, Vote}
 import org.specs2.mutable.Specification
 import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
@@ -9,21 +9,27 @@ import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future}
 
-/** The vote moves ([[ImageJdbc.moveVotesAsideInRound]], [[ImageJdbc.moveVotesBackInRound]]) read and lock the rows of
-  * their own round only (db practices §7.1): while a move of round A's file is held open in its transaction, the
-  * writers of the same file's rows in another round are not blocked. Each of those examples ends with
-  * `done without waiting` ([[LockWaits.lockWait]]: no transaction of the server waited for a lock before the other
-  * writer was done), the opposite of the other lock specs' `LOCK WAIT`.
+/** The vote moves ([[ImageJdbc.moveVotesAsideInRound]], [[ImageJdbc.moveVotesBackInRound]], the archive of files
+  * deleted on Commons and its restore) read and lock the rows of their own round and files only (db practices §7.1,
+  * §7.3a): while a move of round A's file is held open in its transaction, the writers of the same file's rows in
+  * another round are not blocked, nor, by a move of 1,200 files, the rows of other files. Each of those examples ends
+  * with `done without waiting` ([[LockWaits.lockWait]]: no transaction of the server waited for a lock before the
+  * other writer was done), the opposite of the other lock specs' `LOCK WAIT`.
   *
   * The file is in three rounds with two jurors each, so that an index of `vote` or of `vote_aside` that starts with
   * the file (`vote_page_jury_round_uidx`) holds the other rounds' entries beside the moved ones: a move that reads
   * through it locks them (the conflicts job's review of 2026-12-06, I1 and I2).
   *
-  * Before a move is held, InnoDB's purge is waited for ([[purged]]): an insert into a unique index that finds the
+  * Before a move is held, InnoDB's purge is waited for ([[purged]]): an insert into a unique index that finds an
   * entry of its own key still marked deleted (the same vote moved the other way a moment ago) checks for duplicates
-  * past it, and holds the next entry of the index locked until its commit, which is another round's vote of the file
-  * and juror. That lock is the engine's, taken by any statement that inserts the row; the last example holds it: a
-  * delete of that one vote waits for the move's commit, a juror's vote on it does not.
+  * past it. It takes next-key locks (the entry and the gap before it), shared for the `INSERT` into `vote`, exclusive
+  * for the `REPLACE` into `vote_aside`, on each entry it passes that is marked deleted and on the entry after them, the
+  * next one present in key order: the same juror's vote of the file in the next round, else the next juror's, else
+  * the next file's first vote, in any round. Until the move's commit a delete or a move aside of that vote waits, and
+  * so does an insert into a locked gap (a move back of the same file in a neighbouring round, a distribution's new
+  * row there); a juror's vote does not. Two moves of the same files in two rounds can deadlock that way (one is
+  * rolled back and retried, no vote lost). The lock is the engine's, taken by any statement that inserts the row,
+  * and master has it (db practices §6.2). The last two examples hold two typical cases of it, not every one.
   */
 class VoteMovesLockSpec extends Specification with TestDb with BeforeAll with BeforeEach {
 
@@ -131,6 +137,31 @@ class VoteMovesLockSpec extends Specification with TestDb with BeforeAll with Be
 
   private val NotBlocked = "done without waiting"
 
+  /** `n` files, each with an unrated vote of one juror in round A (stopped) and in round B (open). */
+  private def setUpMany(n: Int): (Long, Long) = {
+    implicit val contest: ContestJury = createContests(10).head
+    val juror = createUsers("jury", 1).head.getId
+    imageDao.batchInsert((1L to n.toLong).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, None)))
+    def round(number: Int, active: Boolean): Long = {
+      val id = roundDao.create(Round(None, number, Some(s"R$number"), contest.getId, active = active)).getId
+      selectionDao.batchInsert((1L to n.toLong).map(p => Vote(p, juror, id, 0)))
+      id
+    }
+    (round(1, active = false), round(2, active = true))
+  }
+
+  /** The row `id` of `table` locked for update by its id alone, in a transaction of its own: its id, once it has it. */
+  private def lockRow(table: SQLSyntax, id: Long): Option[Long] =
+    DB.localTx(implicit s => sql"SELECT id FROM $table WHERE id = $id FOR UPDATE".map(_.long(1)).single())
+
+  private def rowId(table: SQLSyntax, round: Long, page: Long): Long = DB.readOnly { implicit s =>
+    sql"SELECT id FROM $table WHERE round_id = $round AND page_id = $page".map(_.long(1)).single().get
+  }
+
+  private def count(table: SQLSyntax, round: Long): Int = DB.readOnly { implicit s =>
+    sql"SELECT COUNT(*) FROM $table WHERE round_id = $round".map(_.int(1)).single().getOrElse(0)
+  }
+
   "a move aside of a round's file (a disqualify's window, a source edit's removal), held open" should {
 
     "not block a juror's vote on the same file in another round" in withPool { implicit ec =>
@@ -164,6 +195,32 @@ class VoteMovesLockSpec extends Specification with TestDb with BeforeAll with Be
       (waited must startWith(NotBlocked)) and (moved === Seq(r.b)) and
         (votes(sqls"vote_aside", r.a, 1L) === 2) and (votes(sqls"vote", r.b, 1L) === 2) and
         (votes(sqls"vote_aside", r.b, 1L) === 0)
+    }
+  }
+
+  // from 1,000 values the server turns an IN list into a subquery (in_predicate_conversion_threshold), and a statement
+  // that names its files in one such list reads its whole round, or all of vote_aside: the moves take 500 files at a time
+  "a move of 1,200 files, held open" should {
+
+    "as the archive of files deleted on Commons: not lock the votes of the round's other files" in withPool { implicit ec =>
+      val (a, b) = setUpMany(1300)
+      val other = rowId(sqls"vote", b, 1250L)
+      val (waited, locked) = beside(s => services.imports.DeletedFiles.markDeleted(1L to 1200L)(s))(lockRow(sqls"vote", other))
+      // the open round's votes of the 1,200 files aside, the others and the stopped round's as they were
+      (waited must startWith(NotBlocked)) and (locked must beSome(other)) and
+        (count(sqls"vote_aside", b) === 1200) and (count(sqls"vote", b) === 100) and
+        (count(sqls"vote", a) === 1300) and (count(sqls"vote_aside", a) === 0)
+    }
+
+    "as their restore: not lock another round's rows aside" in withPool { implicit ec =>
+      val (a, b) = setUpMany(1300)
+      DB.localTx { implicit s => services.imports.DeletedFiles.markDeleted(1L to 1200L); aside(a, 1250L) }
+      val other = rowId(sqls"vote_aside", a, 1250L)
+      val (waited, locked) = beside(s => services.imports.DeletedFiles.restore(1L to 1200L)(s))(lockRow(sqls"vote_aside", other))
+      // every vote back in the open round, the other round's row aside as it was
+      (waited must startWith(NotBlocked)) and (locked must beSome(other)) and
+        (count(sqls"vote", b) === 1300) and (count(sqls"vote_aside", b) === 0) and
+        (count(sqls"vote_aside", a) === 1) and (count(sqls"vote", a) === 1299)
     }
   }
 
@@ -204,8 +261,36 @@ class VoteMovesLockSpec extends Specification with TestDb with BeforeAll with Be
         (votes(sqls"vote", r.a, 1L) === 2) and (votes(sqls"vote_aside", r.b, 1L) === 2)
     }
 
-    // the engine's lock, not a statement's read (the class doc): held here so that it is known, and seen if it goes
-    "right after the same votes were moved aside (their key's entries not purged), make a delete of the next round's vote of the file and juror wait for its commit, but no juror's vote" in
+    // the engine's lock, not a statement's read (the class doc): two typical cases of it held here, so that it is known,
+    // and seen if it goes. Not every case: the entry after may be another juror's or another file's, and the waits
+    // can close a cycle (a deadlock, retried)
+    "right after the same votes were moved aside (their key's entries not purged), make a move back of the same file in the next round wait for its commit: an insert into the gap its duplicate check holds (a typical case of the limit)" in
+      withPool { implicit ec =>
+        val r = setUp()
+        beforePurge {
+          DB.localTx { implicit s => aside(r.a, 1L); aside(r.b, 1L) }
+          val ready = new CountDownLatch(1)
+          val go = new CountDownLatch(1)
+          val mover = new LockWaits.Connection
+          val holder = Future(DB.localTx { implicit s =>
+            mover.record()
+            try back(r.a, 1L) finally ready.countDown()
+            go.await(30, TimeUnit.SECONDS)
+          })
+          try {
+            ready.await(30, TimeUnit.SECONDS)
+            val other = Future(DB.localTx(implicit s => back(r.b, 1L)))
+            val waited = LockWaits.waitsFor(mover, "vote", "X", other)
+            go.countDown()
+            Await.result(holder, 30.seconds)
+            (waited === "LOCK WAIT") and (Await.result(other, 30.seconds) === Seq(r.b)) and
+              (votes(sqls"vote", r.a, 1L) === 2) and (votes(sqls"vote", r.b, 1L) === 2) and
+              (votes(sqls"vote_aside", r.a, 1L) === 0) and (votes(sqls"vote_aside", r.b, 1L) === 0)
+          } finally go.countDown()
+        }
+      }
+
+    "right after the same votes were moved aside, make a delete of the next round's vote of the file and juror wait for its commit, but no juror's vote (a typical case of the limit)" in
       withPool { implicit ec =>
         val r = setUp()
         val juror = r.jurors.head

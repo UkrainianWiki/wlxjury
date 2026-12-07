@@ -165,19 +165,23 @@ object PlanSeed {
   def analyze(c: Connection): Unit = rows(c, "ANALYZE TABLE vote")(_ => ())
 
   /** The vote moves' fixture ([[moves]]): rounds `a` and `c` stopped, `b` and `d` open, each file with a vote of each
-    * of the three jurors in each of the four; the files each scenario moves ([[PlanScenarios.voteMoves]]).
+    * of the three jurors in each of the four; the files each scenario moves ([[PlanScenarios.voteMovesByRound]],
+    * [[PlanScenarios.voteMoveRestore]]).
     */
-  final case class Moves(a: Long, b: Long, c: Long, d: Long, aside: Seq[Long], back: Seq[Long], archive: Seq[Long],
-      restore: Seq[Long])
+  final case class Moves(a: Long, b: Long, c: Long, d: Long, jurors: Seq[Long], aside: Seq[Long], back: Seq[Long],
+      archive: Seq[Long], restore: Seq[Long])
 
-  /** Files of the vote moves' fixture: page ids above [[Images]]. */
-  val MoveFiles = 65
+  /** Files of the vote moves' fixture, page ids above [[Images]]: the two windows in a round, then the archive's and
+    * the restore's, each above 1,000 files (from there the server turns an `IN` list into a subquery: a move that
+    * passed its files in one list would read a whole round, or all of `vote_aside`).
+    */
+  val MoveWindows: (Int, Int, Int, Int) = (20, 30, 1100, 1100)
 
   /** The fixture of the vote moves' plans (`ImageJdbc.moveVotesAside`, `moveVotesBack`; the conflicts job's review of
-    * 2026-12-06): [[MoveFiles]] files of their own, each in four rounds with three jurors, so that an index that
-    * starts with the file holds three other rounds' entries beside each moved one, and a small `vote_aside` of which
-    * a window's rows are a large share, with other rounds' rows of the same files in it. Made through the
-    * application's writers, committed, uncaptured (the caller pauses the capture):
+    * 2026-12-06): files of their own, each in four rounds with three jurors, so that an index that starts with the
+    * file holds three other rounds' entries beside each moved one, and a small `vote_aside` of which a window's rows
+    * are a large share, with other rounds' rows of the same files in it. Made through the application's writers,
+    * committed, uncaptured (the caller pauses the capture):
     *
     *  - `aside` (20 files, moved aside in round `a` by the scenario): the first five are aside in round `c` already;
     *    the first one was moved aside in `a` before and given out again, so an older row of each of its votes is aside
@@ -185,8 +189,8 @@ object PlanSeed {
     *  - `back` (30 files, aside in round `a`, moved back by the scenario): the first five are aside in round `c` too;
     *    the first one's first juror has a rated row aside and an unrated one in `vote` again, its second juror an
     *    unrated row aside and a rated one in `vote`;
-    *  - `archive` (10 files, in `vote` in every round: the scenario moves their votes of the open rounds aside);
-    *  - `restore` (5 files, their votes of the open rounds aside: the scenario moves them back).
+    *  - `archive` (1,100 files, in `vote` in every round: the scenario moves their votes of the open rounds aside);
+    *  - `restore` (1,100 files, in `vote` in every round until [[movesRestore]]).
     *
     * After the main seed, so the corner's ids and vote's seeded statistics are as before.
     */
@@ -204,13 +208,15 @@ object PlanSeed {
       r.getId
     }
     val (a, b, c, d) = (round(1, active = false), round(2, active = true), round(3, active = false), round(4, active = true))
-    val files = (1 to MoveFiles).map(i => (Images + i).toLong)
+    val (nAside, nBack, nArchive, nRestore) = MoveWindows
+    val files = (1 to nAside + nBack + nArchive + nRestore).map(i => (Images + i).toLong)
     ImageJdbc.batchInsert(files.map(id => Image(id, s"File:Query plan move $id.jpg", None, None, 4000, 3000, None)))
-    VoteJdbc.batchInsert(for (r <- Seq(a, b, c, d); p <- files; j <- jurors) yield Vote(p, j.getId, r, 0))
+    (for (r <- Seq(a, b, c, d); p <- files; j <- jurors) yield Vote(p, j.getId, r, 0)).grouped(5000)
+      .foreach(VoteJdbc.batchInsert(_))
 
-    val (aside, rest) = files.splitAt(20)
-    val (back, rest2) = rest.splitAt(30)
-    val (archive, restore) = rest2.splitAt(10)
+    val (aside, rest) = files.splitAt(nAside)
+    val (back, rest2) = rest.splitAt(nBack)
+    val (archive, restore) = rest2.splitAt(nArchive)
     def moveAside(round: Long, pages: Seq[Long]): Unit = DB.localTx { implicit s =>
       RoundWrites.lock(Seq(round))
       ImageJdbc.moveVotesAsideInRound(round, pages)
@@ -226,9 +232,21 @@ object PlanSeed {
     VoteJdbc.rate(back.head, jurors.head.getId, a, 3)
     moveAside(a, back)
     VoteJdbc.batchInsert(Seq(Vote(back.head, jurors.head.getId, a, 0), Vote(back.head, jurors(1).getId, a, 4)))
-    // the restore window: deleted on Commons, its votes of the open rounds aside
-    DB.localTx { implicit s => services.imports.DeletedFiles.markDeleted(restore); () }
-    Moves(a, b, c, d, aside, back, archive, restore)
+    Moves(a, b, c, d, jurors.map(_.getId), aside, back, archive, restore)
+  }
+
+  /** The restore's part of the fixture, after the moves in a round were EXPLAINed on the small `vote_aside`: the
+    * `restore` files deleted on Commons, their votes of the open rounds aside (6,600 rows); the first file's first
+    * juror had rated in round `b` and has an unrated vote there again, its second juror a rated one beside an unrated
+    * row aside, so the restore runs its deletes of a replaced new row and of a dropped row's rates too.
+    */
+  def movesRestore(m: Moves): Unit = {
+    import db.scalikejdbc.VoteJdbc
+    import org.intracer.wmua.Vote
+    import scalikejdbc.DB
+    VoteJdbc.rate(m.restore.head, m.jurors.head, m.b, 3)
+    DB.localTx { implicit s => services.imports.DeletedFiles.markDeleted(m.restore); () }
+    VoteJdbc.batchInsert(Seq(Vote(m.restore.head, m.jurors.head, m.b, 0), Vote(m.restore.head, m.jurors(1), m.b, 4)))
   }
 
   /** vote's secondary indexes as `INDEX name (columns)` clauses, by name, from the server. */

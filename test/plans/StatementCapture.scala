@@ -110,13 +110,15 @@ object StatementCapture {
   private val idLiteral =
     ("(?i)\\b((?:\\w+\\.)?(?:" + IdColumns.mkString("|") + "|id))\\s*=\\s*\\d+").r
   private val idLiteralList =
-    ("(?i)\\b((?:\\w+\\.)?(?:" + IdColumns.mkString("|") + "|id))\\s+in\\s*\\(\\s*\\d+(?:\\s*,\\s*\\d+)*\\s*\\)").r
+    ("(?i)\\b((?:\\w+\\.)?(?:" + IdColumns.mkString("|") + "|id))\\s+in\\s*\\(\\s*\\d+(?:\\s*,\\s*\\d+)*+\\s*\\)").r
 
   /** One line; `(?, ?, …)` lists of any length as one; numbers compared with id columns as `#`
-    * (`ImageDbNew.regionRateCounts` inlines the juror and round), other literals kept (`active = 1`).
+    * (`ImageDbNew.regionRateCounts` inlines the juror and round), other literals kept (`active = 1`). The lists'
+    * repetitions are possessive (`++`, `*+`): a greedy group recurses once per value in java.util.regex, and a list
+    * of 1,100 values overflowed the stack (the vote moves' archive scenario).
     */
   def normalize(sql: String): String = {
-    val line = oneLine(sql).replaceAll("\\(\\s*\\?(?:\\s*,\\s*\\?)+\\s*\\)", "(?...)")
+    val line = oneLine(sql).replaceAll("\\(\\s*\\?(?:\\s*,\\s*\\?)++\\s*\\)", "(?...)")
     idLiteralList.replaceAllIn(idLiteral.replaceAllIn(line, m => s"${m.group(1)} = #"), m => s"${m.group(1)} in (#...)")
   }
 

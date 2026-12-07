@@ -38,7 +38,12 @@ class ReadinessController @Inject()(
             "set db.default.hikaricp.transactionIsolation = TRANSACTION_READ_COMMITTED")
         // "commons": the Commons login's last state, for the post-deploy check; it never makes
         // the app unready (imports work anonymously) and names no account
-        if (isolated && check.schemaVersion().contains(expected))
+        // on the build's schema: the indexes the vote moves name in their statements (a schema without one fails
+        // every move); the refusal names them in the log, never in the answer
+        val missing = if (isolated && check.schemaVersion().contains(expected)) Some(check.missingMoveIndexes()) else None
+        missing.filter(_.nonEmpty).foreach(m =>
+          ReadinessController.logger.error(s"readiness: ${db.scalikejdbc.VoteMoveIndexes.missingText(m)}"))
+        if (missing.exists(_.isEmpty))
           Ok(identity + ("commons" -> JsString(commons.state))).withHeaders(CACHE_CONTROL -> "no-store")
         else ServiceUnavailable(Json.obj("status" -> "unavailable")).withHeaders(CACHE_CONTROL -> "no-store")
       } catch {

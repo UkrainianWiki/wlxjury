@@ -29,5 +29,21 @@ class ReadinessDatabaseSpec extends Specification {
         SharedTestDb.reregisterDefault()
       }
     }
+    "find the indexes the vote moves name, and name one that is missing" in {
+      SharedPlayApp.init()
+      implicit val session: DBSession = AutoSession
+      val check = SharedPlayApp.app.injector.instanceOf[ReadinessCheck]
+      val present = check.missingMoveIndexes()
+      // a schema without one of them (renamed, as a migration that forgot the statements would leave it)
+      sql"ALTER TABLE vote_aside RENAME INDEX vote_aside_round_page_rate_idx TO vote_aside_round_page_rate_gone".update.apply()
+      val missing =
+        try check.missingMoveIndexes()
+        finally {
+          sql"ALTER TABLE vote_aside RENAME INDEX vote_aside_round_page_rate_gone TO vote_aside_round_page_rate_idx".update.apply()
+          SharedTestDb.reregisterDefault()
+        }
+      (present must beEmpty) and (missing === Seq("vote_aside.vote_aside_round_page_rate_idx")) and
+        (check.missingMoveIndexes() must beEmpty)
+    }
   }
 }

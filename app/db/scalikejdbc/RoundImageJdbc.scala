@@ -243,14 +243,19 @@ object RoundImageJdbc {
       requalify: Set[Long],
       requalifiedDeleted: Set[Long]
   )(implicit session: DBSession): (SyncResult, Seq[(Long, Option[String])]) = {
-    // each through its index that starts with the round, named: by the one that starts with the file (the optimizer's
-    // choice on some sizes) these two would read, and lock, the files' rows of every other round too (the vote moves
-    // end with this sync: ImageJdbc.moveVotesAside, moveVotesBack; `VoteMovesLockSpec`, `QueryPlanSpec`)
-    val voted = sql"""SELECT DISTINCT page_id FROM vote FORCE INDEX (vote_round_page_rate_idx)
-                      WHERE round_id = $roundId AND page_id IN ($pageIds)
+    // each from the files (VoteMoveIndexes.files) to the table through its index that starts with the round, named: one
+    // lookup by round and file for each file. As a list of files in the WHERE these two read, by the optimizer's choice,
+    // the whole round, or through the index that starts with the file the files' rows of every other round, and
+    // share-locked them (the vote moves end with this sync: ImageJdbc.moveVotesAside, moveVotesBack;
+    // `VoteMovesLockSpec`, `QueryPlanSpec`; db practices §7.3a)
+    val files = VoteMoveIndexes.files(pageIds)
+    val voted = sql"""SELECT DISTINCT f.page_id FROM $files
+                      STRAIGHT_JOIN vote s FORCE INDEX (${VoteMoveIndexes.VoteByRound.sql})
+                        ON s.round_id = $roundId AND s.page_id = f.page_id
                       LOCK IN SHARE MODE""".map(_.long(1)).list().toSet
-    val aside = sql"""SELECT DISTINCT page_id FROM vote_aside FORCE INDEX (vote_aside_round_page_rate_idx)
-                      WHERE round_id = $roundId AND page_id IN ($pageIds)
+    val aside = sql"""SELECT DISTINCT f.page_id FROM $files
+                      STRAIGHT_JOIN vote_aside d FORCE INDEX (${VoteMoveIndexes.AsideByRound.sql})
+                        ON d.round_id = $roundId AND d.page_id = f.page_id
                       LOCK IN SHARE MODE""".map(_.long(1)).list().toSet
     val rows = sql"""SELECT page_id, status FROM round_image WHERE round_id = $roundId AND page_id IN ($pageIds)
                      FOR UPDATE""".map(rs => rs.long(1) -> rs.string(2)).list().toMap

@@ -713,22 +713,28 @@ holds.
   of the round is queued; the end entry stores its arguments (`newFilesArgs`) and the change log renders with them. With
   a follow-up asked, "verify" runs the invariants in a step of their own, then a step locks the follow-up's rounds and
   queues it (V4).
-- **The re-review (V2) and its review: the vote moves.** `ImageJdbc.moveVotesAside` and `moveVotesBack` are master's
-  statements with their access fixed: each reads `vote` and `vote_aside` through the index that starts with the
-  round, named in the statement (the restore of deleted files, which is by file in every round, through the one that
-  starts with the file), and reaches the same vote in `vote` from a row aside by the unique key with its three
-  columns bound, in a join of fixed order. No write reads `vote` in a subquery: which rows go back, and which rows'
-  criteria rates go, are read plainly once the locks are held, and the writes name them by id beside the move's own
-  predicate (the restore's two `NOT EXISTS` took shared locks on other rounds' rows). The locking reads select the
-  rows, not `DISTINCT` pairs (for those the server may lock one entry of each pair only). The sync both end with
-  (`RoundImageJdbc.syncChunk`) names the round's index in its two shared reads too, and the read of criteria rates
-  in a move back (`VoteJdbc.votedByCriteria`) names their key and asks 500 votes at a time. The first rewrite of V2 (by lists
-  of ids) is gone: it made the read of a disqualify's window go through the file's key (the same files' votes of
-  every round locked for the step) and scanned the small `vote_aside`. `QueryPlanSpec` holds each statement's access
-  to both tables on files that are in four rounds with three jurors; `VoteMovesLockSpec` holds that a juror's vote, a
-  delete and a move of the same file in another round are not blocked. One lock outside the round remains, the
-  engine's: a vote inserted again while the entry of its key is still marked deleted locks the next entry of the
-  unique key (db practices §6.2). The harness attributes deadlock victims from the paths' own counts.
+- **The re-review (V2) and its reviews: the vote moves.** `ImageJdbc.moveVotesAside` and `moveVotesBack` do what
+  master's statements did, with their access fixed (db practices §7.3a). Each statement joins from its files, a table
+  of one bound value (`VoteMoveIndexes.files`), to `vote` or `vote_aside` through the index that starts with the
+  round, named in the statement, the round bound: one lookup by round and file for each file (the restore of deleted
+  files, which is by file in every round, through the unique key that starts with the file). The same vote in `vote`
+  of a row aside is reached by the unique key with its three columns bound, in a join of fixed order. No write reads
+  `vote` in a subquery: which rows go back, and which rows' criteria rates go, are read plainly once the locks are
+  held, and the writes name them by id beside the join (the restore's two `NOT EXISTS` took shared locks on other
+  rounds' rows). The locking reads select the rows, not `DISTINCT` pairs (for those the server may lock one entry of
+  each pair only). A move takes 500 files at a time (the archive and the restore pass any number), and the archive
+  moves one round at a time. The sync both end with (`RoundImageJdbc.syncChunk`) reads the two tables the same way,
+  and the read of criteria rates in a move back (`VoteJdbc.votedByCriteria`) names their key and asks 500 votes at a
+  time. Two earlier shapes are gone. The first rewrite of V2 (by lists of ids) made the read of a disqualify's window
+  go through the file's key (the same files' votes of every round locked for the step) and scanned the small
+  `vote_aside`. The named index with the files as an `IN` list still read a whole round, or all of `vote_aside`, at
+  some sizes and from 1,000 files. `QueryPlanSpec` holds each statement's access to both tables (the index, the
+  access type, round and file bound) on files that are in four rounds with three jurors, and for an archive and a
+  restore of 1,100 files; `VoteMovesLockSpec` holds that a juror's vote, a delete and a move of the same file in
+  another round are not blocked, nor other files' rows by a move of 1,200 files. The names of the five indexes are one
+  list, checked at the application's start and in its readiness. The locks outside the round that remain are the
+  engine's (the first open point below; db practices §6.2). The harness attributes deadlock victims from the paths'
+  own counts.
 - **The final review (Y3, Y6).** The tab shows the round's latest `round_conflicts` job (`RoundPhases.Reading.latestConflicts`,
   read with the other pausing kinds' latest jobs: no statement more), so a failed one behind a newer job of another kind
   keeps its Retry. Whether the tab shows its polled status, Cancel and Retry is `JobController.mayManage`, the job page's
@@ -736,20 +742,31 @@ holds.
   maintainer:** an admin by a contest series' derived role without its account rules may start the job (the POSTs'
   permission is unchanged) and then sees only the static line, without Cancel and Retry, as for a juror's add today.
 - **Open points for the maintainer (the vote moves' review, 2026-12-07).**
-  - **The one lock a vote move takes outside its round** (db practices §6.2; accepted as a documented limit,
-    2026-12-07). A vote moved back to `vote` soon after it was moved aside finds the entry of its key in
-    `vote_page_jury_round_uidx` still marked deleted. The insert then checks for duplicates past that entry and holds
-    the next entry of the key share-locked until its commit. That entry is another vote of the same file: the same
-    juror's in the next round, or the next juror's. A delete or a move of that one vote waits for the move's commit; a
-    juror's vote on it does not. A move aside soon after a move back does the same on `vote_aside`, with an exclusive
-    lock. It bites only while the entry is not purged: in a test, in the stress harness, or while an old read is open
-    on the server. Master has it too. Two ways out, neither built: the two unique keys starting with the round (a
-    migration of `vote` and `vote_aside`; `vote_page_id_fk` then needs an index that starts with the file again), or
-    not moving rows between two tables.
-  - **Other code with the shape the vote moves had.** `RoundRebalanceHandler` and `RoundImageCheckHandler` lock
-    `vote_aside` and `vote` by lists of ids. On a small table such a statement can read the whole table and ask for
-    every round's rows. With the lock above it can close the same cycle with a requalify's window. Their plans are to
-    be checked before part 3 (open rounds).
+  - **The locks a vote move takes outside its round** (db practices §6.2; accepted as a documented limit,
+    2026-12-07). When: a vote is moved back to `vote` while an entry of its key in `vote_page_jury_round_uidx` is
+    still marked deleted (it was moved aside and purge has not removed the entry: a few milliseconds after a commit,
+    longer while an old read is open on the server). What is locked: the insert checks for duplicates past that entry
+    and takes shared next-key locks (the entry and the gap before it) on each entry marked deleted that it passes and
+    on the entry after them, the next one present in key order: the same juror's vote of the file in the next round,
+    else the next juror's, else the next file's first vote, in any round. What waits, until the move's commit: a
+    delete or a move aside of that vote, and an insert into a locked gap (a move back of the same file in a
+    neighbouring round, a distribution's new row for the file in another round). A juror's vote does not wait. A move
+    aside soon after a move back does the same on `vote_aside`, with exclusive locks. It can deadlock, not only wait:
+    two workers moving the same 10 files back and aside in rounds 2 and 3, 150 times each, had 4 deadlocks, also
+    without a held read. No vote is lost: the victim is rolled back and retried (the job scheduler, `WriteTx`). Master
+    has it too. Two ways out, neither built: the two unique keys starting with the round (a migration of `vote` and
+    `vote_aside`; `vote_page_id_fk` then needs an index that starts with the file again), or not moving rows between
+    two tables.
+  - **Other code with the shapes the vote moves had.** To be checked with their plans before part 3 (open rounds):
+    - `RoundRebalanceHandler` and `RoundImageCheckHandler` lock `vote_aside` and `vote` by lists of ids. On a small
+      table such a statement can read the whole table and ask for every round's rows. With the locks above it can
+      close the same cycle with a requalify's window.
+    - `RoundRebalanceHandler` has four `SELECT DISTINCT vote_id FROM criteria_rate WHERE vote_id IN (…) … LOCK IN
+      SHARE MODE` without a named index or a bound on the list (the read `VoteJdbc.votedByCriteria` had).
+    - `VoteJdbc.lockPairs` (`deleteVotes`; test callers only) is still `SELECT DISTINCT … FOR UPDATE`, which may lock
+      one entry of each pair only.
+    - `RoundImageJdbc.syncChunk` reads its `round_image` rows `FOR UPDATE` by a list of files; in the plan spec it
+      read the round's rows alone (`ref` by round): every row of the round locked, the round's own.
   - **The stress harness's distributions.** `distribute_new` and `distribute_list` fail 1 to 6 times a run with
     `job.error.count.mismatch` (thirteen runs of 90 s). They did in the run before the re-review's fixes too
     (`53f11450`). Not compared with master.

@@ -153,8 +153,12 @@ finds them):
 **2.1 `/health/ready` is for the deploy tools.** `GET /health/ready` answers only a literal
 loopback address (`ReadinessController.isLocal`; a request through Apache carries
 `X-Forwarded-For` and gets 404): 200 with the release identity (`wlxjury-build.json`) when the
-database's Flyway version equals the build's `schemaVersion` **and** the pool runs at READ
-COMMITTED; otherwise 503 `{status: unavailable}`. The 200 answer adds `commons`, the Commons login's
+database's Flyway version equals the build's `schemaVersion`, the pool runs at READ
+COMMITTED **and** the schema has the five indexes the vote moves name in their statements
+(`db.scalikejdbc.VoteMoveIndexes`: without one of them every such statement fails with error 1176, rolled back, at
+the next import, round start or disqualify); otherwise 503 `{status: unavailable}`. A missing index is named in an
+ERROR line on `readiness` at each refusal, and once at the application's start (`db.Migrations`, which goes on
+starting): add the index back (`SHOW CREATE TABLE` against the migrations), no restart needed. The 200 answer adds `commons`, the Commons login's
 last state (`CommonsLogin.state`: "logged in, apihighlimits: yes", "refused at …, next try at … at
 the earliest", "could not check Commons at …, next check at …", "anonymous (no account
 configured)", "not checked yet"), which never makes the app unready and names no account; the app
@@ -334,7 +338,7 @@ secure-coding §18. A new pool, worker count or limit is checked against those b
 | 1.5 SQL logged as templates | `SqlLoggingSpec` | enforced |
 | 1.5 driver text redacted (R227-1) | a spec logging a duplicate-key error (db §10, proposed 2) | planned |
 | 1.6 the release ships the production logback | `sbt dist` (the `Universal / mappings` check), `ProductionConfigSpec`, `test_database_restore` (starts the ZIP with it) | enforced; production uses it once the infra unit points at it |
-| 2.1 readiness: local only, schema and READ COMMITTED | `ReadinessControllerSpec`, `ReadinessDatabaseSpec` | enforced |
+| 2.1 readiness: local only, schema, READ COMMITTED and the vote moves' indexes | `ReadinessControllerSpec`, `ReadinessDatabaseSpec` | enforced |
 | 3.3 restore path | `test_database_restore`, `test_release_script` (`deployment.yml`) | enforced on every PR; at a release build `test_database_restore` always, `test_release_script` when `scripts/deployment/` changed |
 | 3.3a retention: prune keeps what a restore needs | `test_release_script` (the prune tests) | enforced on every PR; at a release build when `scripts/deployment/` changed |
 | The image cache is the service user's and not group- or world-writable | `wlxjury-release deploy` refuses; `test_release_script` | enforced at each deploy |

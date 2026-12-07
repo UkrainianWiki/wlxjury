@@ -197,25 +197,28 @@ object PlanScenarios {
     */
   val MoveByRound: Seq[String] = Seq(MoveAsideInRound, MoveBackInRound, MoveArchive)
 
-  /** The vote moves on their fixture ([[PlanSeed.moves]]), each caller's shape in a transaction rolled back (the
-    * fixture stays as prepared, which is the state each statement is EXPLAINed in): a disqualify's and a requalify's
-    * window in a stopped round (`ImageJdbc.moveVotesAsideInRound`, `moveVotesBackInRound`, the round locked first; a
-    * source edit's removal runs the first too), the archive of files deleted on Commons and its restore
-    * (`services.imports.DeletedFiles`).
+  private def rolledBack(name: String)(move: scalikejdbc.DBSession => Any): String = {
+    within(name)(scalikejdbc.DB.localTx { implicit s => move(s); s.connection.rollback() })
+    name
+  }
+
+  /** The vote moves by round and file on their fixture ([[PlanSeed.moves]]), each caller's shape in a transaction
+    * rolled back (the fixture stays as prepared, which is the state each statement is EXPLAINed in): a disqualify's
+    * and a requalify's window in a stopped round (`ImageJdbc.moveVotesAsideInRound`, `moveVotesBackInRound`, the round
+    * locked first; a source edit's removal runs the first too), and the archive of 1,100 files deleted on Commons
+    * (`services.imports.DeletedFiles.markDeleted`).
     */
-  def voteMoves(m: PlanSeed.Moves): Seq[String] = {
+  def voteMovesByRound(m: PlanSeed.Moves): Seq[String] = {
     import db.scalikejdbc.{ImageJdbc, RoundWrites}
-    import scalikejdbc.{DB, DBSession}
-    def rolledBack(name: String)(move: DBSession => Any): String = {
-      within(name)(DB.localTx { implicit s => move(s); s.connection.rollback() })
-      name
-    }
     Seq(
       rolledBack(MoveAsideInRound) { implicit s => RoundWrites.lock(Seq(m.a)); ImageJdbc.moveVotesAsideInRound(m.a, m.aside) },
       rolledBack(MoveBackInRound) { implicit s => RoundWrites.lock(Seq(m.a)); ImageJdbc.moveVotesBackInRound(m.a, m.back) },
-      rolledBack(MoveArchive)(s => services.imports.DeletedFiles.markDeleted(m.archive)(s)),
-      rolledBack(MoveRestore)(s => services.imports.DeletedFiles.restore(m.restore)(s)))
+      rolledBack(MoveArchive)(s => services.imports.DeletedFiles.markDeleted(m.archive)(s)))
   }
+
+  /** The restore of 1,100 deleted files ([[PlanSeed.movesRestore]]: by file, in every round), rolled back. */
+  def voteMoveRestore(m: PlanSeed.Moves): Seq[String] =
+    Seq(rolledBack(MoveRestore)(s => services.imports.DeletedFiles.restore(m.restore)(s)))
 
   val DistributionScenario = "distribution"
 

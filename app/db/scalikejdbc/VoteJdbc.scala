@@ -382,7 +382,7 @@ object VoteJdbc extends CRUDMapper[Vote] {
     */
   private[scalikejdbc] def votedByCriteria(ids: Seq[Long])(implicit session: DBSession): Set[Long] =
     ids.grouped(RatesChunk).flatMap { chunk =>
-      sql"""SELECT DISTINCT vote_id FROM criteria_rate FORCE INDEX (criteria_rate_vote_criterion_uidx)
+      sql"""SELECT DISTINCT vote_id FROM criteria_rate FORCE INDEX (${VoteMoveIndexes.RatesByVote.sql})
             WHERE vote_id IN ($chunk) AND rate > 0 LOCK IN SHARE MODE"""
         .map(_.long(1)).list()
     }.toSet

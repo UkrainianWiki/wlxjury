@@ -172,8 +172,9 @@ statements' query plans on a seeded corner with production-scaled statistics:
 `sbt -Dwlxjury.query-plans=true "testOnly plans.QueryPlanSpec"`, about 1 min, in a forked JVM and
 MariaDB container (datadir on disk) of its own (`Test / testGrouping`). It also checks the vote moves
 (`ImageJdbc.moveVotesAside`, `moveVotesBack`, db §7.3a) on a fixture of their own: files in four rounds with three
-jurors each and a small `vote_aside`, every statement EXPLAINed with the values it ran with, its access to `vote`
-and to `vote_aside` held to the move's own index (no other round's entries, no scan, no subquery, no list of ids). Without the property,
+jurors each and a small `vote_aside`, then an archive and a restore of 1,100 files; every statement EXPLAINed with
+the values it ran with, its access to `vote` and to `vote_aside` held to the move's own index with round and file
+bound (no other round's entries, no scan, no subquery, no list of ids, not the round alone). Without the property,
 `sbt test` and `testOnly` leave it out and say so: it runs where it guards a release, CI's master
 pushes, weekly and manual runs, `release/*` PRs and PRs labelled `query-plans` (one that changes
 queries or indexes; the maintainer, 2026-12-02). Outside its group, or on 10.11, it skips and says
