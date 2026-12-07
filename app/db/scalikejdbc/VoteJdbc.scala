@@ -403,7 +403,7 @@ object VoteJdbc extends CRUDMapper[Vote] {
     val touched = Seq(sqls"vote", sqls"vote_aside").map { table =>
       val pairs = lockPairs(table, where)
       RoundWrites.requireRounds(pairs.map(_._1))
-      // from the votes to their rates by criteria_rate_vote_id_idx: from criteria_rate, the
+      // from the votes to their rates by criteria_rate_vote_criterion_uidx: from criteria_rate, the
       // statement would lock (and scan) every rate
       sql"DELETE cr FROM $table v STRAIGHT_JOIN criteria_rate cr ON cr.vote_id = v.id WHERE $where".update()
       pairs -> sql"DELETE v FROM $table v WHERE $where".update()

@@ -735,4 +735,26 @@ holds.
   own rule (a real admin of the contest, `Secured.realAdminOf`, and the handler's `mayManage`). **Open point for the
   maintainer:** an admin by a contest series' derived role without its account rules may start the job (the POSTs'
   permission is unchanged) and then sees only the static line, without Cancel and Retry, as for a juror's add today.
-
+- **Open points for the maintainer (the vote moves' review, 2026-12-07).**
+  - **The one lock a vote move takes outside its round** (db practices §6.2; accepted as a documented limit,
+    2026-12-07). A vote moved back to `vote` soon after it was moved aside finds the entry of its key in
+    `vote_page_jury_round_uidx` still marked deleted. The insert then checks for duplicates past that entry and holds
+    the next entry of the key share-locked until its commit. That entry is another vote of the same file: the same
+    juror's in the next round, or the next juror's. A delete or a move of that one vote waits for the move's commit; a
+    juror's vote on it does not. A move aside soon after a move back does the same on `vote_aside`, with an exclusive
+    lock. It bites only while the entry is not purged: in a test, in the stress harness, or while an old read is open
+    on the server. Master has it too. Two ways out, neither built: the two unique keys starting with the round (a
+    migration of `vote` and `vote_aside`; `vote_page_id_fk` then needs an index that starts with the file again), or
+    not moving rows between two tables.
+  - **Other code with the shape the vote moves had.** `RoundRebalanceHandler` and `RoundImageCheckHandler` lock
+    `vote_aside` and `vote` by lists of ids. On a small table such a statement can read the whole table and ask for
+    every round's rows. With the lock above it can close the same cycle with a requalify's window. Their plans are to
+    be checked before part 3 (open rounds).
+  - **The stress harness's distributions.** `distribute_new` and `distribute_list` fail 1 to 6 times a run with
+    `job.error.count.mismatch` (thirteen runs of 90 s). They did in the run before the re-review's fixes too
+    (`53f11450`). Not compared with master.
+  - **`views.RoundStatTableViewSpec`** fails when no spec before it has started the test database ("Connection pool is
+    not yet initialized": it reads `Round.openIds` through `GalleryService`). The same before the vote moves' fix
+    (`b665e420`).
+  - **The harness's `remove_unrated`** named its votes by ids alone, and each deadlock of the conflicts job in the
+    stress runs was with it. It names its round now (`TestVoteWrites.removeUnrated`).
