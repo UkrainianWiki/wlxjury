@@ -140,7 +140,8 @@ On a stopped round:
   has ended**. The button shows while there are such files.
 
 The files are fixed when you press the button: a file of a ticked person that becomes a conflict
-of interest later is not taken. If none of them is left to disqualify (each is already
+of interest later is not taken. The number on the button is the one the page showed; the message
+after the press says how many files were taken. If none of them is left to disqualify (each is already
 disqualified, for example by another admin, or no longer a conflict of interest), or none is
 disqualified any more when you requalify, the tool says so and changes nothing.
 

@@ -84,10 +84,10 @@ object UiShotsServer {
     // and the binary round has a conflict of interest: its last file is by Juror 12 (its author
     // that juror's wiki account), so that its statistics page's "Matching files: disqualified files
     // and conflicts of interest" stays a link with a count (with none, roundstat-counts.js makes it
-    // plain text) and Matching files' Disqualified tab, which the organizer guide shows next, lists the file and its
-    // person (the people table of part 2 of docs/plans/2026-12-06-disqualify-open-round.md, which the browser tests'
-    // tour scans too: in both runs since then)
-    locally {
+    // plain text) and Matching files' Disqualified tab, which the organizer guide shows next, lists the file. In this run's container
+    // only; the browser tests' rounds have no conflicts (a left-out conflict takes the round form's cut its link to the
+    // rated round's view: cut-picker.spec.js; their table of people is the conflicts round's, below)
+    if (sys.props.get("ui.images").contains("docs")) {
       val (coiEmail, coiAccount) = ("juror12@gatling.test", "Juror 12")
       val coiJuror = f.jurors.find(_._2 == coiEmail).map(_._1).getOrElse(sys.error(s"No juror $coiEmail"))
       val coiPage = sql"""SELECT MAX(page_id) FROM round_image WHERE round_id = ${f.roundBinaryId}
@@ -407,6 +407,36 @@ object UiShotsServer {
       }
       round.getId -> juror
     }
+    // the Disqualified tab's table of people (pages.spec.js's tour; part 2 of
+    // docs/plans/2026-12-06-disqualify-open-round.md): a stopped yes/no round in a contest of its own, whose files of
+    // their own (new images, so no other contest's authors or files change) are by two of its members with a wiki
+    // account, a juror with two and an organizer with one: conflicts of interest of no other contest, round or spec.
+    // Root opens it. Not in the guides' screenshot mode, whose tab is the fixture round's (above)
+    val conflictsRound: Option[Long] = Option.when(f.docsPhotos.isEmpty) {
+      import db.scalikejdbc.{ContestJuryJdbc, Round, RoundUser, User, VoteJdbc}
+      val name = "UI conflicts of interest"
+      val contest = ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
+        .getOrElse(ContestJuryJdbc.create(None, name, 2026, "Ukraine").getId)
+      def member(fullname: String, email: String, role: String, wiki: String) =
+        User.findByEmail(email).headOption.map(_.getId).getOrElse(
+          User.create(User(fullname, email, None, Set(role), None, Some(contest), wikiAccount = Some(wiki))).getId)
+      val juror = member("Conflicts Juror", "conflicts-juror@ui-shots.test", User.JURY_ROLE, "Conflicts tour juror")
+      member("Conflicts Organizer", "conflicts-organizer@ui-shots.test", "organizer", "Conflicts tour organizer")
+      val round = Round.findByContest(contest).headOption.getOrElse {
+        val r = Round.create(Round(None, 1, name = Some("Conflicts of interest"), contestId = contest, distribution = 1,
+          active = false))
+        r.addUsers(Seq(RoundUser(r.getId, juror, User.JURY_ROLE, active = true)))
+        val files = Seq(990000001L -> "Conflicts tour juror", 990000002L -> "Conflicts tour juror",
+          990000003L -> "Conflicts tour organizer")
+        files.foreach { case (p, author) =>
+          sql"""INSERT IGNORE INTO images (page_id, title, width, height, author)
+                VALUES ($p, ${s"File:Conflicts tour $p.jpg"}, 640, 480, $author)""".update()
+          VoteJdbc.create(p, 0, juror, r.getId)
+        }
+        r
+      }
+      round.getId
+    }
     // the comments report's Back checks (gallery-back.spec.js): a running yes/no round of one juror
     // with six files, in a contest of its own, so that the comments the spec writes on them (as
     // root, once per server) never reach another spec's files, lists or menus (comments are the
@@ -616,6 +646,7 @@ object UiShotsServer {
          |  "docs": ${docs.getOrElse("null")},
          |  "closedRoundJurors": [${closedRoundJurors.mkString(", ")}],
          |  "aloneRound": ${aloneRound.fold("null") { case (r, j) => s"""{"roundId": $r, "jurorId": $j}""" }},
+         |  "conflictsRoundId": ${conflictsRound.getOrElse(0L)},
          |  "commentFile": {"juror": $commentJuror, "pageId": $commentPage, "otherRounds": $commentOthers},
          |  "pauseJurors": [${pauseJurors.mkString(", ")}],
          |  "anchorRound": ${anchorRound.fold("null") { case (r, j, files) => s"""{"roundId": $r, "jurorId": $j, "pageIds": [${files.mkString(", ")}]}""" }},

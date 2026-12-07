@@ -1531,7 +1531,12 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           (past === pages(2)) and
           (o.select("#coi-people tbody tr").size === 3) and (o.select("#coi-people input, #coi-matches input").size === 0) and
           (o.select("form#coi-disqualify, form#coi-requalify, form#coi-requalify-ended").size === 0) and
-          (o.select("#coi-matches tbody tr").size === 100)
+          (o.select("#coi-matches tbody tr").size === 100) and
+          // what coi-people.js reads: each box's files its row's count, the button's language and its label's templates
+          forall(d.select("#coi-people tbody tr").asScala.toSeq)(tr =>
+            tr.select("input[data-coi-files]").attr("data-coi-files") === tr.select("td").last.text) and
+          (d.select("#coi-disqualify-submit").attr("data-lang") === "en") and
+          forall(views.Plural.Forms)(form => d.select("#coi-disqualify-submit").attr(s"data-label-$form") must contain("{0}"))
       }
     }
 
@@ -1540,11 +1545,25 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
         val (round, _) = setUp()
         val r = round.getId
         val c = crowd(round, byBoard = 3, byJuror = 4, byOrganizer = 2)
-        val two = sent(app, Some("admin@example.com"), disqualify(r), boardPerson, "person[]" -> idOf("juror-one@example.com").toString)
+        // another contest's admin with a wiki account and a file of theirs in this round (no conflict here), and a
+        // member of this contest with a wiki account and no file in the round: neither adds a file
+        val otherAdmin = idOf("other-admin@example.com")
+        User.setWikiAccount(otherAdmin, Some("Other admin"))
+        member("no-files@example.com", "jury", account = Some("No files"))
+        DB.autoCommit { implicit s =>
+          sql"INSERT INTO images (page_id, title, width, height, author) VALUES (9001, 'File:Other admin.jpg', 640, 480, 'Other admin')".update()
+          sql"INSERT INTO round_image (round_id, page_id, status, added_how) VALUES ($r, 9001, 'in', 'legacy')".update()
+        }
+        val two = sent(app, Some("admin@example.com"), disqualify(r), boardPerson, "person[]" -> idOf("juror-one@example.com").toString,
+          // a person twice, another contest's admin, a negative id: the two people's files only
+          boardPerson, "person[]" -> otherAdmin.toString, "person[]" -> "-5")
         val twoJobs = conflictJobs(r)
-        // another contest's admin, an account without a wiki account, one that does not exist: nobody's files
-        val nobody = sent(app, Some("admin@example.com"), disqualify(r), "person[]" -> idOf("other-admin@example.com").toString,
-          "person[]" -> idOf("organizer@example.com").toString, "person[]" -> "999999")
+        // another contest's admin, a member with no file, an account without a wiki account, one that does not exist:
+        // nobody's files
+        val nobody = sent(app, Some("admin@example.com"), disqualify(r), "person[]" -> otherAdmin.toString,
+          "person[]" -> idOf("no-files@example.com").toString, "person[]" -> idOf("organizer@example.com").toString,
+          "person[]" -> "999999")
+        val huge = sent(app, Some("admin@example.com"), disqualify(r), "person[]" -> "99999999999999999999")
         val pageIds = sent(app, Some("admin@example.com"), disqualify(r), "pageId[]" -> c.organizer.head.toString)
         val bothRules = sent(app, Some("admin@example.com"), disqualify(r), boardPerson, "all" -> "true")
         val none = sent(app, Some("admin@example.com"), disqualify(r), "status" -> "active")
@@ -1553,6 +1572,8 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
         (redirectLocation(two) must beSome(tab(r))) and (flash(two).get("success") must beSome(contain("9 files"))) and
           (twoJobs.size === 1) and
           (services.distribution.RoundConflictsHandler.pagesParam(twoJobs.head).ids === (c.board ++ c.juror).sorted) and
+          (services.distribution.RoundConflictsHandler.pagesParam(twoJobs.head).ids must not(contain(9001L))) and
+          (flash(huge).get("error") must beSome("Invalid value")) and
           (flash(nobody).get("error") must beSome(contain("none of the ticked people's files is left to disqualify"))) and
           (flash(pageIds).get("error") must beSome("Invalid value")) and
           (flash(bothRules).get("error") must beSome("Invalid value")) and
@@ -1576,7 +1597,10 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           (c.still.take(101).map(p => "pageId[]" -> p.toString) :+ mistaken): _*)
         val endedAndPages = sent(app, Some("admin@example.com"), requalify(r), "ended" -> "true", "pageId[]" -> c.ended.head.toString)
         val refusedJobs = conflictJobs(r).size
-        val ended = sent(app, Some("admin@example.com"), requalify(r), "ended" -> "true")
+        // a reason posted with `ended`: not a code, refused; a code, the rule's own reason all the same
+        val endedUnknown = sent(app, Some("admin@example.com"), requalify(r), "ended" -> "true", "reason" -> "because")
+        val unknownJobs = conflictJobs(r).size
+        val ended = sent(app, Some("admin@example.com"), requalify(r), "ended" -> "true", mistaken)
         val endedJob = conflictJobs(r).last
         val again = sent(app, Some("admin@example.com"), requalify(r), "ended" -> "true")
         val page = sent(app, Some("admin@example.com"), requalify(r), (c.still.take(100).map(p => "pageId[]" -> p.toString) :+ mistaken): _*)
@@ -1587,6 +1611,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           (d.select("form#coi-requalify-ended select, form#coi-requalify-ended input[name='pageId[]']").size === 0) and
           (flash(tooMany).get("error") must beSome("Invalid value")) and
           (flash(endedAndPages).get("error") must beSome("Invalid value")) and (refusedJobs === 0) and
+          (flash(endedUnknown).get("error") must beSome) and (unknownJobs === 0) and
           (flash(ended).get("success") must beSome(contain("30 files"))) and
           (services.distribution.RoundConflictsHandler.pagesParam(endedJob).ids === c.ended) and
           (services.distribution.RoundConflictsHandler.reasonOf(endedJob) must beSome(RoundConflicts.RequalifyReason.ConflictEnded)) and
@@ -1600,21 +1625,27 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
       testDbApp { app =>
         val (round, _) = setUp()
         val r = round.getId
-        crowd(round, byBoard = 200, byJuror = 0, byOrganizer = 0, still = 150)
+        crowd(round, byBoard = 200, byJuror = 0, byOrganizer = 0, ended = 5, still = 145)
         val d = doc(app, "admin@example.com", s"${tab(r)}&coiPage=2&dqPage=9&status=active")
         val coiPager = d.select("nav#coi-matches-pager")
         val dqPager  = d.select("nav#coi-disqualified-pager")
         def links(nav: org.jsoup.select.Elements) =
           nav.select("a[href]").asScala.map(_.attr("href")).toSeq ++ nav.select("form[data-page-url]").asScala.map(_.attr("data-page-url"))
-        val forms = d.select("form#coi-disqualify, form#coi-requalify").asScala.toSeq
+        val forms = d.select("form#coi-disqualify, form#coi-requalify, form#coi-requalify-ended").asScala.toSeq
         def hidden(f: org.jsoup.nodes.Element, name: String) = f.select(s"input[type=hidden][name=$name]").attr("value")
+        val crafted = doc(app, "admin@example.com", s"${tab(r)}&coiPage=x&dqPage=-3")
         val landed = sent(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "10300", mistaken, "coiPage" -> "2",
           "dqPage" -> "2", "status" -> "active")
-        val crafted = doc(app, "admin@example.com", s"${tab(r)}&coiPage=x&dqPage=-3")
+        val endedLanded = sent(app, Some("admin@example.com"), requalify(r), "ended" -> "true", "coiPage" -> "2",
+          "dqPage" -> "2", "status" -> "active")
         (coiPager.size === 1) and (dqPager.size === 1) and
           (coiPager.attr("aria-label") must not(beEmpty)) and (coiPager.attr("aria-label") !== dqPager.attr("aria-label")) and
           // beside their tables, after each one
-          (d.select("#coi-matches ~ nav, div:has(#coi-matches) ~ nav#coi-matches-pager").size must beGreaterThan(0)) and
+          (d.select("div:has(#coi-matches) + nav#coi-matches-pager").size === 1) and
+          (d.select("div:has(#coi-disqualified) + nav#coi-disqualified-pager").size === 1) and
+          // each pager's links lead to its own table's heading: the conflicts' files (under the people), the disqualified
+          forall(links(coiPager))(u => u must endWith("#coi-files")) and (d.select("h3#coi-files").size === 1) and
+          forall(links(dqPager))(u => u must endWith("#coi-disqualified-heading")) and
           (d.select("#coi-matches-pager [aria-current], #coi-matches-pager .pager-range").text must contain("101")) and
           // the files of the pages asked for: the second of the conflicts, the last (second) of the disqualified
           // (the conflicts in page order: 1, 2, then 10,000 on; the disqualified files 10,200 on)
@@ -1625,8 +1656,10 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           forall(links(dqPager))(u => u must contain("coiPage=2")) and
           (links(coiPager).exists(_.contains("coiPage=3")) must beTrue) and
           (links(dqPager).exists(u => !u.contains("dqPage=")) must beTrue) and
-          (forms.size === 2) and forall(forms)(f => (hidden(f, "coiPage") === "2") and (hidden(f, "dqPage") === "2")) and
+          (forms.size === 3) and forall(forms)(f => (hidden(f, "coiPage") === "2") and (hidden(f, "dqPage") === "2")) and
           (redirectLocation(landed) must beSome(s"${tab(r)}&coiPage=2&dqPage=2&status=active")) and
+          (redirectLocation(endedLanded) must beSome(s"${tab(r)}&coiPage=2&dqPage=2&status=active")) and
+          (flash(endedLanded).get("success") must beSome(contain("5 files"))) and
           (rowIds(crafted, "data-coi-match").head === 1L) and (rowIds(crafted, "data-dq").head === 10200L)
       }
     }
@@ -1654,8 +1687,10 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           s"organizer ${organizer.size}; the most parameters of one ${(admin ++ organizer).map(_._2.size).max}")
         // the tab's reads of the round's rows (the people, a page of each table, the ended count), each EXPLAINed in this
         // database: round_image by its primary key, the round's rows only; images by its primary key, never scanned
-        val tabReads = admin.filter { case (sql, _) =>
-          "FROM round_image(?!_)".r.findFirstIn(sql).isDefined && (sql.contains("GROUP BY BINARY") || sql.contains("LIMIT")) }
+        // each by a fragment of its own: the people, the conflicts' page, the disqualified files' page, the ended count
+        val fragments = Seq("SELECT MIN(i.author), COUNT(*) FROM round_image ri", "AND BINARY i.author IN",
+          "UNIX_TIMESTAMP(dq_at) FROM round_image", "rd.dq_code = ?")
+        val tabReads = fragments.flatMap(f => admin.find(_._1.replaceAll("\\s+", " ").contains(f)))
         val plans = tabReads.map { case (sql, params) =>
           sql.replaceAll("\\s+", " ").take(120) -> DB.readOnly(implicit s => SQL("EXPLAIN " + sql).bind(params: _*)
             .map(rs => (rs.string("table"), rs.string("type"), rs.stringOpt("key"), rs.stringOpt("ref"), rs.long("rows"),
@@ -1668,7 +1703,9 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           (d.select("#coi-matches tbody tr").size === 100) and (d.select("#coi-disqualified tbody tr").size === 100) and
           // no list of a table's every file reaches SQL: at most a page of ids, and the history's (none here)
           ((admin ++ organizer).map(_._2.size).max must beLessThan(150)) and
-          (plans.size === 4) and
+          (plans.size === 4) and (tabReads.distinct.size === 4) and
+          // the ended count only for a viewer offered its button: not for the organizer
+          (organizer.exists(_._1.contains("rd.dq_code")) must beFalse) and
           forall(plans.flatMap(_._2)) { case (table, access, key, _, _, _) =>
             (key must beSome("PRIMARY")) and (access must not(beEqualTo("ALL"))) and
               (if (table == "i") access === "eq_ref" else access must beOneOf("ref", "range"))

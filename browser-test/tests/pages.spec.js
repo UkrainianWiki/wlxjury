@@ -40,8 +40,8 @@ const KNOWN = {
 const A11Y_DIR = path.join(OUT, 'a11y');
 
 /** (name, role, path[, menu[, follow[, shows]]]) of the tour: role null is signed out; path from the
-  * fixture; menu, a navbar menu opened before the scan (its expanded items scanned too); follow, a
-  * link followed first if the page has one (a comment author's funnel: the list filtered by them,
+  * fixture (null: the fixture has none, skipped); menu, a navbar menu opened before the scan (its
+  * expanded items scanned too); follow, a link followed first if the page has one (a comment author's funnel: the list filtered by them,
   * its funnel filled; without a comment yet, voting.spec.js writes it, the page as it is); shows, what
   * must be on the page before the scan. */
 const TOUR = [
@@ -64,14 +64,14 @@ const TOUR = [
   // a round's info (round info plan, I2): the organizer's values only, the admin's with an Edit link per group
   ['round info', 'organizer', (f) => `/admin/rounds/${f.roundBinaryId}/info`],
   ['round info, admin', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/info`],
-  // Disqualified files, Matching files' Disqualified tab (design D, step 4, part 2): its tables under the page's header,
-  // the people whose files are conflicts first (the fixture's one: Juror 12, UiShotsServer; part 2 of
-  // docs/plans/2026-12-06-disqualify-open-round.md), read only for the organizer; the admin's with the round open, so
-  // without checkboxes, the reason in the buttons' place
-  ['round disqualified files', 'organizer', (f) => `/admin/rounds/${f.roundBinaryId}/files?tab=dq`, null, null,
-    '#coi-people tbody tr[data-coi-person]'],
-  ['round disqualified files, admin', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/files?tab=dq`, null, null,
-    '#coi-people tbody tr[data-coi-person]'],
+  // Disqualified files, Matching files' Disqualified tab (design D, step 4, part 2): its tables under the page's header
+  ['round disqualified files', 'organizer', (f) => `/admin/rounds/${f.roundBinaryId}/files?tab=dq`],
+  // its table of people whose files are conflicts of interest (part 2 of docs/plans/2026-12-06-disqualify-open-round.md),
+  // with their checkboxes and Disqualify: the conflicts round's, a stopped round of a contest of its own (UiShotsServer:
+  // the fixture's main contest has no conflict, which would take the round form's cut its link), as root
+  ['round disqualified files, people', 'root',
+    (f) => (f.conflictsRoundId ? `/admin/rounds/${f.conflictsRoundId}/files?tab=dq` : null), null, null,
+    '#coi-people tbody tr[data-coi-person] input[name="person[]"]'],
   ['by rate, all jurors', 'organizer', (f) => `/byrate/round/${f.roundRatingId}/user/0/page/1`],
   ['contest files', 'admin', (f) => `/contest/${f.contestId}/files`],
   ['contest file', 'admin', (f) => `/contest/${f.contestId}/files/${f.accounts.juror.pageId}`],
@@ -123,6 +123,7 @@ test.describe('the page tour', { tag: '@S-04' }, () => {
       const context = await contextAs(role);
       const page = await context.newPage();
       const target = pathOf(fixture);
+      test.skip(!target, "the fixture has no such page (the guides' screenshot mode)");
       const response = await page.goto(target);
       expect(response.status()).toBe(200);
       await expect(page.locator('h1'), 'one h1 (UI §4.2)').toHaveCount(1);

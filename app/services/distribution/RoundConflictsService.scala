@@ -160,8 +160,9 @@ object RoundConflictsService {
 
   /** The files of `selection` as they are now, under the caller's round lock (plain reads: every writer of the round's
     * rows holds it); None for a selection the action doesn't take (people for a requalify, ended for a disqualify).
-    * Nothing of the request reaches SQL but page ids: the people are matched among the contest's own in memory, and
-    * only their accounts, as stored, are read by.
+    * Nothing of the request reaches SQL but numbers (page ids) and the requalify reason's code, one of a fixed list
+    * (stored with the job): the people are matched among the contest's own in memory, and only their accounts, as
+    * stored, are read by.
     */
   private[distribution] def filesOf(round: Round, action: String, selection: Selection)(implicit session: DBSession): Option[Seq[Long]] = {
     val roundId = round.getId

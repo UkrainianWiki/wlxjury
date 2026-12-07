@@ -18,9 +18,9 @@ import javax.inject.Inject
   * still match, and the history. Its old page, `…/conflicts`, redirects there ([[RetiredRoundPages.conflicts]]).
   *
   * A press writes no file: it posts a rule (the people ticked or every conflict; a page's ticked files or those whose
-  * conflict has ended: docs/plans/2026-12-06-disqualify-open-round.md, part 2), which [[RoundConflictsService.queue]]
-  * turns into the files under the round's lock and queues a `round_conflicts` job of (part 1), which disqualifies or
-  * requalifies them a window at a time, holding the round; the tab shows its status. The forms: the round's contest's
+  * conflict has ended: docs/plans/2026-12-06-disqualify-open-round.md, part 2). [[RoundConflictsService.queue]] turns
+  * the rule into the files under the round's lock and queues a `round_conflicts` job of them (part 1), which disqualifies
+  * or requalifies them a window at a time, holding the round; the tab shows its status. The forms: the round's contest's
   * admins and root, the round checked in its own contest ([[Secured.inContest]]), 404 if there is none; POSTs with the CSRF token, never switching the
   * session's contest; refused while the round is open to its jurors (W7), being set up or held by a job of its key, or
   * while a change of its files or jurors per file is half applied (its Retry would undo them; decision Q2), in the tab's

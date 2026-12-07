@@ -206,6 +206,7 @@ object RoundConflicts {
     * @param dqPage            the page of the disqualified files shown, from 1, within their pages
     * @param disqualifiedTotal the round's disqualified files, every page's
     * @param ended             of them, those disqualified as conflicts of interest whose author no longer matches anyone
+    *                          (counted only where asked: [[review]]'s `withEnded`)
     */
   final case class Review(
       matches: Seq[(Long, String, CoiMembers.Member)],
@@ -271,10 +272,12 @@ object RoundConflicts {
     * the files' titles and who did it, and the statuses of the history's files; never every conflict or every
     * disqualified file of the round.
     *
-    * @param dqTotal the round's disqualified files, if the caller read them already (the page's status counts)
+    * @param dqTotal   the round's disqualified files, if the caller read them already (the page's status counts)
+    * @param withEnded whether to count the files whose conflict has ended ([[endedCount]]): for a viewer offered their
+    *                  button only (Requalify offered); 0 otherwise
     */
-  def review(round: Round, coiPage: Int = 1, dqPage: Int = 1, dqTotal: Option[Int] = None)(implicit
-      session: DBSession = AutoSession): Review = {
+  def review(round: Round, coiPage: Int = 1, dqPage: Int = 1, dqTotal: Option[Int] = None, withEnded: Boolean = true)(
+      implicit session: DBSession = AutoSession): Review = {
     val roundId = round.getId
     val members = CoiMembers.forContest(round.contestId)
     val people  = CoiMembers.roundPeople(roundId, members)
@@ -284,7 +287,7 @@ object RoundConflicts {
     val dqCount = dqTotal.getOrElse(RoundImageJdbc.statusCounts(roundId).getOrElse(Status.Dq, 0))
     val dqAt    = pageWithin(dqPage, dqCount)
     val rows    = if (dqCount == 0) Nil else RoundImageJdbc.disqualifiedPage(roundId, (dqAt - 1) * PageSize, PageSize)
-    val ended   = if (dqCount == 0) 0 else endedCount(roundId, members)
+    val ended   = if (dqCount == 0 || !withEnded) 0 else endedCount(roundId, members)
     val events  = RoundImageEventJdbc.byRound(roundId, HistoryLimit)
     val pageIds = (rows.map(_.pageId) ++ events.map(_.pageId)).distinct
     val files =

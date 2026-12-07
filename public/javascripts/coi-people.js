@@ -73,8 +73,10 @@
                 update(document);
             }
         });
-        // a box restored by the browser on Back or a reload (the form keeps its state): the label as the boxes are
+        // the label as the boxes are when the page is shown: at once, and again on `pageshow`, for boxes the browser
+        // restored on Back or a reload without a change event (a form keeps its state)
         update(document);
+        window.addEventListener('pageshow', function () { update(document); });
     }
 
     if (typeof module !== 'undefined') {

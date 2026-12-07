@@ -75,6 +75,14 @@ describe("coi-people", () => {
         expect(label(button, 3)).toBe("$& 3");
     });
 
+    test("counts the boxes again when the page is shown again (Back, a reload that restores the boxes)", () => {
+        const button = page();
+        // the browser restored a box unticked, without a change event
+        document.getElementById("coi-person-1").checked = false;
+        window.dispatchEvent(new Event("pageshow"));
+        expect(button.textContent).toBe("Disqualify the files of the ticked people (1,002 files)");
+    });
+
     test("ignores other checkboxes, and a page without the button", () => {
         const button = page();
         document.body.insertAdjacentHTML("beforeend",

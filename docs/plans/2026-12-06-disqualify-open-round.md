@@ -806,7 +806,8 @@ Built on `feature/coi-tab-selection` (2026-12-07), on master after #349: task 6 
   accounts only, so an id of another contest's account, of someone with no conflict or of no account selects nothing
   (`coi.disqualify.people.stale`); `Ended` (new) reads the round's files disqualified as conflicts (`dq_code = coi`)
   whose author matches no one now (`RoundConflicts.endedFiles`), none: `coi.requalify.ended.stale`. Nothing of the
-  request reaches SQL but numbers (the people's ids are not bound at all).
+  request reaches SQL but numbers and the requalify reason's code, one of a fixed list (the people's ids are not bound
+  at all). A reason posted with `ended` is refused if it is no code, and otherwise ignored for `conflict_ended`.
 - **The tab** (`round/files/disqualified`): the people whose files are conflicts (account, role, number of files),
   each ticked by default where Disqualify is offered, the account its box's label; "Disqualify the files of the ticked
   people (N files)", N every person's files as rendered, said again as boxes change by `coi-people.js` (progressive
@@ -818,24 +819,29 @@ Built on `feature/coi-tab-selection` (2026-12-07), on master after #349: task 6 
   page's reverse routes stay as they are), below 1 or not a number the first page, past the last the last
   (`RoundConflicts.pageWithin`). Each table's pager under it: the project's `pageLinks`, which takes an id now
   (`pagenav` stays the navbar's), in a `nav` named by what it pages (`coi.pager.matches`, `coi.pager.disqualified`);
-  its links keep the other table's page, `tab=dq` and the Rounds page's filter, and lead to their table's heading. The
+  its links keep the other table's page, `tab=dq` and the Rounds page's filter, and lead to their table's heading (the
+  conflicts' pager to **Their files**, `#coi-files`, under the table of people; the other to the section's `h2`). The
   forms post both pages (hidden fields) and land on them; the job's way on (`DisqualifiedTab.url`) keeps them. A file's
   large view does not: its way back is the tab's first pages.
 - **Reads per GET of the tab** (`RoundConflicts.review`): the contest's people, the people with their counts in one
   grouped read (`CoiMembers.roundPeople`, `GROUP BY BINARY i.author`, matched as `matchOf` does), one page of the
   conflicts (`CoiMembers.roundFilesPage`, `BINARY … IN` so that a page holds 100 and the pages add up to the counts),
   one page of the disqualified files (`RoundImageJdbc.disqualifiedPage`), the ended count (`RoundConflicts.endedCount`,
-  grouped by author), the history and its files' titles and statuses; the conflicts' total is the people's sum and the
+  grouped by author; only for a viewer offered its button, Requalify offered: the fix round's G8), the history and its files' titles and statuses; the conflicts' total is the people's sum and the
   disqualified files' the page's status counts. The statistics' counts (`RoundStatLinks`) read their own totals, as
   before. Statements per GET of the tab with 3,002 conflicts of three people and 1,500 disqualified files
   (`RoundFilesDisqualifiedSpec`): before, admin 42 and organizer 36, one of them with 2,001 parameters (the statuses
-  of every conflict and disqualified file, in chunks of 2,000); after, admin 41 and organizer 35, at most 100
-  parameters in one. With the small fixture of the older example, 42 and 35 before, 43 and 36 after (the grouped read).
+  of every conflict and disqualified file, in chunks of 2,000); after, admin 41 and organizer 34 (no ended count for
+  the organizer), at most 100 parameters in one. With the small fixture of the older example (an open round: no ended
+  count), 42 and 35 before and after.
   The plans, `EXPLAIN` in the spec's database (MariaDB 10.6) on that fixture, each held by the spec: the people, the
   conflicts' page and the ended count read `round_image` by its primary key, `ref` on the round (the round's rows only;
   the two grouped ones with a temporary table and a sort of their few groups), and `images` by its primary key
   (`eq_ref`); the disqualified files' page reads `round_image` by its primary key, `ref` on the round. No scan of
-  `images`, no read of another round's rows.
+  `images`, no read of another round's rows. At scale (the reviewer's measure: a round of 60,000 files with 2,500
+  conflicts and 1,000 disqualified files, in a contest of 500,000 images): the people's read about 85 ms, the
+  conflicts' last page about 80 ms, the disqualified files' page and the ended count about 18 ms each; the round's rows
+  by its primary key, `images` by its primary key, no filesort on the paged reads.
 - **Messages:** new `coi.people.person`, `coi.people.role`, `coi.people.files`, `coi.round.files.heading`,
   `coi.disqualify.people.{one,few,many,other}`, `coi.disqualify.people.stale`, `coi.people.none.selected`,
   `coi.requalify.ended.{one,few,many,other}`, `coi.requalify.ended.help`, `coi.requalify.ended.stale`,
@@ -845,9 +851,20 @@ Built on `feature/coi-tab-selection` (2026-12-07), on master after #349: task 6 
   `coi-requalify-ended`, is Requalify's action (`RoundActions.buttons`, as "Preview again" is the preview's), shown in
   a stopped round while there are such files; the two pagers a reload of the page (`round-dq-pager`). 33 findings and
   one accepted, as before; the report and `compare.md` count 103 controls, 29 buttons, 18 actions.
-- **The browser tests' fixture** (`UiShotsServer`): the binary round's conflict of interest (a juror's file), which
-  only the guides' screenshots had, is in the browser tests' run too, so that the tour (`pages.spec.js`) scans the
-  table of people, the organizer's and the admin's.
+- **The browser tests' fixture** (`UiShotsServer`): a contest of its own, "UI conflicts of interest", with a stopped
+  yes/no round whose three new images are by two of its members with a wiki account (a juror with two, an organizer
+  with one): the tour (`pages.spec.js`) scans its Disqualified tab as root, the table of people with its checkboxes.
+  Not in the guides' screenshot mode, whose tab is the fixture's binary round's, with its one conflict there, as before.
+  The first build gave the binary round that conflict in the browser tests' run too, and `cut-picker.spec.js` failed
+  (CI, Chromium): with "Leave out conflicts of interest" ticked (a new round's default) the picker leaves the conflict
+  out of the rated round's files, so `RoundDistributionHandler.cutViewData` finds `ranking.listed != ranking.keys.size`
+  and `RoundService.cutViewable` gives the cuts no link to the rated round's view (on purpose, `CutPicker.viewable`'s
+  doc; `CutPickerRankingSpec`, "count conflicts of interest … only when they leave a file out"). The main contest is
+  back without a conflict, as on master.
+- **The table of people** is as wide as the files' table under it: the account takes the width left and wraps, the
+  checkbox, the role and the number of files as wide as their contents (`.wlx-col-fit`), each column after the first
+  with a wider gap (`.wlx-coi-people`); a long name in the files' "Whose" wraps too. `coi-people.js` counts the boxes
+  again on `pageshow`.
 
 **Not done:** keeping the tab's pages in a file's large view's way back; a "select all" box; the tab's own browser test
 of a disqualify by person (the fixture's round is open). The screenshot `organizer-conflicts` shows the table of people

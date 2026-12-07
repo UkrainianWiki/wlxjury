@@ -143,8 +143,10 @@ class RoundReviewController @Inject() (
                 // each clamped to its last page; the disqualified files' total is the counts' read above
                 val pages = DisqualifiedTab.TabPages.of(name =>
                   DisqualifiedTab.TabPages.form(name).bindFromRequest().fold(_ => None, identity))
+                // the files whose conflict has ended counted only where their button can show: Requalify offered
                 DisqualifiedTab(round, RoundConflicts.review(round, pages.coi, pages.dq,
-                    Some(counts.getOrElse(RoundImageJdbc.Status.Dq, 0))), disqualify, requalify, filter, conflictsJob,
+                    Some(counts.getOrElse(RoundImageJdbc.Status.Dq, 0)), withEnded = requalify == flow.Availability.Offered),
+                  disqualify, requalify, filter, conflictsJob,
                   conflictsJob.exists(j => JobController.mayManage(sessionUser, j, roundsService.jobHandler(j.kind))))
               }
               val lastFill = job.filter(j => j.isDone && RoundDistributionHandler.fillOnly(j))
@@ -1078,10 +1080,10 @@ final case class DisqualifiedTab(round: Round, review: RoundConflicts.Review, di
   def url: String = DisqualifiedTab.urlOf(round, filter, pages)
 
   /** The conflicts' pager (under their table): its pages' addresses keep the disqualified files' page, and lead to the
-    * conflicts' section.
+    * table they page, under its heading "Their files" (not the section's: the people's table is above it).
     */
   def coiPager: Pager = Pager(review.coiPage, review.matchesTotal, RoundConflicts.PageSize)
-  def coiPageUrl(page: Int): String = DisqualifiedTab.urlOf(round, filter, pages.copy(coi = page)) + "#coi"
+  def coiPageUrl(page: Int): String = DisqualifiedTab.urlOf(round, filter, pages.copy(coi = page)) + "#coi-files"
 
   /** The disqualified files' pager (under their table): its pages' addresses keep the conflicts' page. */
   def dqPager: Pager = Pager(review.dqPage, review.disqualifiedTotal, RoundConflicts.PageSize)

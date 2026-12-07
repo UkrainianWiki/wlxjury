@@ -85,27 +85,27 @@
         @* the people whose files are conflicts, each with their files on every page; Disqualify takes the files of
            those ticked (all by default), whatever page of the files below is shown *@
         <div class="table-responsive" tabindex="0" role="region" aria-labelledby="coi-label">
-        <table class="table table-striped table-sm w-auto" id="coi-people">
+        <table class="table table-striped table-sm wlx-coi-people" id="coi-people">
             <thead>
                 <tr>
-                    @if(tab.offered(tab.disqualify)) { <th scope="col"><span class="visually-hidden">@Messages("coi.select")</span></th> }
+                    @if(tab.offered(tab.disqualify)) { <th scope="col" class="wlx-col-fit"><span class="visually-hidden">@Messages("coi.select")</span></th> }
                     <th scope="col">@Messages("coi.people.person")</th>
-                    <th scope="col">@Messages("coi.people.role")</th>
-                    <th scope="col" class="text-end">@Messages("coi.people.files")</th>
+                    <th scope="col" class="wlx-col-fit">@Messages("coi.people.role")</th>
+                    <th scope="col" class="wlx-col-fit text-end">@Messages("coi.people.files")</th>
                 </tr>
             </thead>
             <tbody>
             @for(person <- tab.review.people) {
                 <tr data-coi-person="@person.member.userId">
                     @if(tab.offered(tab.disqualify)) {
-                        <td><input type="checkbox" class="form-check-input" name="person[]" value="@person.member.userId" checked
+                        <td class="wlx-col-fit"><input type="checkbox" class="form-check-input" name="person[]" value="@person.member.userId" checked
                                    form="coi-disqualify" id="coi-person-@person.member.userId" data-coi-files="@person.files"/></td>
                         <th scope="row" class="fw-normal text-break"><label for="coi-person-@person.member.userId">@person.member.account</label></th>
                     } else {
                         <th scope="row" class="fw-normal text-break">@person.member.account</th>
                     }
-                    <td>@person.member.roleName</td>
-                    <td class="text-end">@views.Count.format(person.files)</td>
+                    <td class="wlx-col-fit">@person.member.roleName</td>
+                    <td class="wlx-col-fit text-end">@views.Count.format(person.files)</td>
                 </tr>
             }
             </tbody>
@@ -125,7 +125,7 @@
             <script src="@controllers.routes.Assets.versioned("javascripts/coi-people.js")"></script>
         }
 
-        <h3 class="h5 mt-3"><span id="coi-files-label">@Messages("coi.round.files.heading")</span></h3>
+        <h3 class="h5 mt-3" id="coi-files"><span id="coi-files-label">@Messages("coi.round.files.heading")</span></h3>
         <div class="table-responsive" tabindex="0" role="region" aria-labelledby="coi-files-label">
         <table class="table table-striped table-sm" id="coi-matches">
             <thead>
@@ -138,7 +138,7 @@
             @for((pageId, title, member) <- tab.review.matches) {
                 <tr data-coi-match="@pageId">
                     <td class="text-break">@fileName(pageId, title)</td>
-                    <td>@member.label</td>
+                    <td class="text-break">@member.label</td>
                 </tr>
             }
             </tbody>
