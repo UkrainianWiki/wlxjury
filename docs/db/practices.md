@@ -530,7 +530,13 @@ files to `vote` and to `vote_aside` through the index that starts with the round
 by round and file for each file (§7.3a): the round's own rows of those files, at any size of the tables. Two reads
 are not through that index, and reach single rows: the same vote in `vote` of a row aside, by the unique key with
 its three columns bound, and, in the plain read of the rows whose rates go, `vote` by id. The locks either takes
-outside its round are the engine's (§6.2: the insert of a row whose key's entry is still marked deleted). Its
+outside its round are the engine's (§6.2: the insert of a row whose key's entry is still marked deleted). A move of
+more than 500 files repeats the order within its transaction: `vote` → `vote_aside` → `criteria_rate` → `round_image`
+once per 500 files (`ImageJdbc`'s `inChunks`), the archive of deleted files once per round as well, with
+`RoundImageJdbc.markVotelessDeleted` between a round's chunks and the next round's (the restore:
+`restoreVoteless` between its chunks), so a later chunk's `vote` comes after an earlier one's `round_image`: safe,
+because every writer of these rows holds the round's lock, and overlapping archives or restores serialise on the
+round and image rows before any vote lock. Its
 `verify` (the invariants only: each window checked its own files): `job` → `round` (its release) → `contest_change`;
 the queueing transaction (`RoundConflictsService.queueIn`): `round` (`lockRun`) → the job's insert; `onRetry`: `job` →
 `round` (the refusals read, a freeze left by a failure released); `onFailed`
@@ -628,7 +634,9 @@ from another table's row names the unique key and binds its three columns. Besid
   too.
 - **A named index is part of the schema's contract.** The names are one list (`db.scalikejdbc.VoteMoveIndexes`): the
   statements take them from it, and the application checks at its start (an ERROR line) and in its readiness (503)
-  that the schema has them ([operations](../operations/practices.md) §2.1). A migration that renames or drops one
+  that the schema has them, each with its columns in their order ([operations](../operations/practices.md) §2.1): an
+  index of the name with other columns fails no statement, it makes the statement read other rows (the round's index
+  without the file: every row of the round). A migration that renames, drops or rebuilds one
   changes the list in the same PR (the statements fail otherwise, error 1176). Name only an index the migrations
   create under one name on every schema (V82's, V83's `criteria_rate_vote_criterion_uidx`), never `PRIMARY` (V82:
   production's id keys differ, a `UNIQUE KEY id` instead of or beside it).
@@ -637,7 +645,8 @@ from another table's row names the unique key and binds its three columns. Besid
 read of criteria rates in a move back (`VoteJdbc.votedByCriteria`).
 *Checked by:* `QueryPlanSpec`'s vote moves (each statement's access to both tables: the index, the access type and
 the bytes of the key bound, round and file; on files that are in four rounds with three jurors, a small `vote_aside`,
-and an archive and a restore of 1,100 files), `VoteMovesLockSpec` (a juror's vote, a delete and a move of the same
+and an archive and a restore of 1,100 files; a statement that several scenarios run is EXPLAINed for each, with that
+scenario's own files, and a scenario that left no plan of its own move's statements fails by name), `VoteMovesLockSpec` (a juror's vote, a delete and a move of the same
 file in another round are not blocked by a move held open; nor are the round's other files' votes, or another
 round's rows aside, by an archive or a restore of 1,200 files). *Why:* the conflicts job's reviews of 2026-12-06 and
 12-07: master's restore read `vote` in two subqueries of its writes (shared locks on other rounds' rows, about

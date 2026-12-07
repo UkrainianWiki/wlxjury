@@ -637,6 +637,10 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
       // juror 1: the rated row back with its id; juror 2: the new rated row kept, the old unrated one gone with its rates
       (after === Set(before.find(_._3 == j1.getId).get, j2New)) and (votes(sqls"vote_aside", r).filter(_._2 == 2L) must beEmpty) and
         (criteriaRates(r).map(_._1) must not(contain(j2Aside._1))) and
+        // asked of the table itself: the helper above joins the rates to the votes that are left, so it would not
+        // show rates left without their vote, and the invariants don't look at them
+        (DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM criteria_rate WHERE vote_id = ${j2Aside._1}"
+          .map(_.int(1)).single()) === Some(0)) and
         (criteriaRates(r).map(_._1) must contain(before.find(_._3 == j1.getId).get._1)) and
         (RoundImageInvariants.violations(r) must beEmpty)
     }

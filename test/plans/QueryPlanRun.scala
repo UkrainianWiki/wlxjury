@@ -128,14 +128,14 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
       val byRound = PlanScenarios.voteMovesByRound(fixture)
       moveScenarios = byRound
       analyze()
-      explainAsRun(MovesReal, moveShapes)
-      val before = moveShapes.map(_.id).toSet
+      explainMoves(MovesReal, byRound)
       StatementCapture.pausedFor(PlanSeed.movesRestore(fixture))
-      moveScenarios = byRound ++ PlanScenarios.voteMoveRestore(fixture)
+      val restore = PlanScenarios.voteMoveRestore(fixture)
+      moveScenarios = byRound ++ restore
       analyze()
-      explainAsRun(MovesReal, moveShapes.filterNot(s => before(s.id)))
+      explainMoves(MovesReal, restore)
       inject(c, "vote moves")
-      explainAsRun(MovesInjected, moveShapes)
+      explainMoves(MovesInjected, moveScenarios)
     }
   }
 
@@ -143,9 +143,20 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
   def moveShapes: Seq[Shape] =
     StatementCapture.all.filter(s => VoteMoveGroups(s.group) && moveScenarios.exists(s.contexts.contains))
 
-  private def explainAsRun(stage: String, of: Seq[Shape]): Unit = {
+  /** The vote moves' plans, per stage and scenario: shape id -> the plan of the statement as it ran in that scenario
+    * (`Shape.samples`: a shape that several scenarios run, such as the move aside of a window and of an archive, or the
+    * sync, has a plan for each, with that scenario's own files).
+    */
+  val movePlansBy: mutable.Map[(String, String), mutable.LinkedHashMap[String, Plan]] = mutable.LinkedHashMap.empty
+
+  private def explainMoves(stage: String, scenarios: Seq[String]): Unit = {
     val stagePlans = plans.getOrElseUpdate(stage, mutable.LinkedHashMap.empty)
-    of.filter(_.sample.isDefined).foreach(s => stagePlans(s.id) = PlanCheck.explainAsRun(s))
+    for (scenario <- scenarios; shape <- moveShapes; (sql, values) <- shape.samples.get(scenario)) {
+      val plan = PlanCheck.explainAsRun(shape, sql, values)
+      movePlansBy.getOrElseUpdate((stage, scenario), mutable.LinkedHashMap.empty)(shape.id) = plan
+      // the catalog's one plan per shape and stage: the last scenario's
+      stagePlans(shape.id) = plan
+    }
   }
 
   // ---- verdicts ----------------------------------------------------------------------------
@@ -234,9 +245,9 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
     */
   private val RoundAndFile = 14
 
-  /** A scenario's shapes with their plans of a stage. */
+  /** A scenario's statements with their plans of a stage, each as it ran in that scenario. */
   private def movePlans(stageName: String, scenario: String): Seq[Plan] =
-    stage(stageName).filter(p => VoteMoveGroups(p.shape.group) && p.shape.contexts.contains(scenario))
+    movePlansBy.get((stageName, scenario)).toSeq.flatMap(_.values)
 
   /** A plan's rows on `table`: by the names the statement gives it. */
   private def rowsOn(plan: Plan, table: String): Seq[PlanCheck.Row] = {
@@ -276,13 +287,15 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
       stageName <- Seq(MovesReal, MovesInjected)
       scenario <- moveScenarios
       p <- movePlans(stageName, scenario)
-    } yield s"[$stageName] $scenario: ${p.shape.template.take(110)}\n" + p.error.fold(
+    } yield s"[$stageName] $scenario: ${p.sql.take(110)}\n" + p.error.fold(
       p.rows.map("      " + _.line).mkString("\n"))(e => s"      error: $e")
 
   /** Each statement of the vote moves reads `vote` and `vote_aside` by the move's own key, never another round's rows
     * and never by a scan ([[moveRowFailure]]), and `criteria_rate` by the votes' ids through its unique key; with the
     * tables' own statistics and with vote's injected. A scenario that captured fewer than four statements on the two
-    * tables fails too: the check would see nothing.
+    * tables fails too: the check would see nothing; and so does one without a plan of its own function's statements
+    * (`PlanScenarios.MoveGroupOf`: the move aside for the window aside and the archive, the move back for the window
+    * back and the restore), each named: the sync's plans, which every scenario has, do not stand for the move's.
     */
   def voteMoveFailures: Seq[String] =
     if (moveScenarios.isEmpty) Seq("the vote moves were not run")
@@ -293,15 +306,19 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
       ps = movePlans(stageName, scenario)
       failure <- {
         val onTables = ps.count(p => Seq("vote", "vote_aside").exists(rowsOn(p, _).nonEmpty))
+        // the move's own function: its plans on the two tables, apart from the sync's and the rates' read
+        val ofMove = PlanScenarios.MoveGroupOf.get(scenario).filterNot(group =>
+          ps.exists(p => p.shape.group == group && p.error.isEmpty && Seq("vote", "vote_aside").exists(rowsOn(p, _).nonEmpty)))
         Option.when(onTables < 4)(s"only $onTables statements on vote or vote_aside captured").toSeq ++
+          ofMove.map(group => s"no plan of $group on vote or vote_aside: its statements were not captured, or not EXPLAINed") ++
           ps.flatMap { p =>
-            p.error.map(e => s"not EXPLAINed ($e) [${p.shape.template.take(110)}]").toSeq ++
-              Option.when(p.unbound)(s"no rows for its values: ${p.summary} [${p.shape.template.take(110)}]") ++
+            p.error.map(e => s"not EXPLAINed ($e) [${p.sql.take(110)}]").toSeq ++
+              Option.when(p.unbound)(s"no rows for its values: ${p.summary} [${p.sql.take(110)}]") ++
               Seq("vote", "vote_aside").flatMap(t => rowsOn(p, t).flatMap(r => moveRowFailure(t, r, byRound).map(_ -> r))).map {
-                case (why, r) => s"$why: ${r.line} [${p.shape.template.take(110)}]"
+                case (why, r) => s"$why: ${r.line} [${p.sql.take(110)}]"
               } ++
               rowsOn(p, "criteria_rate").filterNot(r => r.keys == Seq(RateOfVote) && Set("ref", "eq_ref", "range")(r.accessType)).map(r =>
-                s"criteria_rate not by its votes' ids ($RateOfVote): ${r.line} [${p.shape.template.take(110)}]")
+                s"criteria_rate not by its votes' ids ($RateOfVote): ${r.line} [${p.sql.take(110)}]")
           }
       }
     } yield s"[$stageName] $scenario: $failure"

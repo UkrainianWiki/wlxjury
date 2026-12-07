@@ -33,14 +33,16 @@
     <p id="coi-round-help">@Messages("coi.round.help")@snippets.helpLink("conflicts")</p>
     @* the round's conflicts job while it is queued, running or failed (part 1 of
        docs/plans/2026-12-06-disqualify-open-round.md): its status, polled, with Cancel and Retry, for those who may manage
-       it (DisqualifiedTab.mayManage, JobController's rule); done, the page goes to the tab's own address, the new tables.
+       it (DisqualifiedTab.mayManage, JobController's rule); done, the page goes to the tab's own address, the new tables;
+       failed while the tab is open, the tab is opened again once: the notice below of a distribution that waits, and
+       the tables with the files it had done.
        Others (an organizer) read its label and state, not polled (its status JSON is the admins'). No live region: the
        progress changes often (accessibility: no announcement of interstitial states) *@
     @for(job <- tab.job) {
         <div id="coi-job" class="mb-3">
         @if(tab.mayManage) {
             @snippets.jobStatus(job, req.uri, label = Some(Messages(services.distribution.RoundConflictsHandler.titleKey(job), round.number)),
-                doneUrl = Some(tab.url))
+                doneUrl = Some(tab.url), reloadOnFailed = true)
             <script src="@controllers.routes.Assets.versioned("javascripts/job-status.js")"></script>
         } else {
             <div id="coi-job-label">@Messages(services.distribution.RoundConflictsHandler.titleKey(job), round.number)</div>

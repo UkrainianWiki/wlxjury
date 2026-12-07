@@ -1281,6 +1281,9 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           (status.attr("data-src") === s"/admin/jobs/$id") and
           // on Done the page goes to the tab's own address with the filter, the new tables
           (status.attr("data-done-url") === filtered) and
+          // failed while the tab is open, the tab is opened again once: the notice of a distribution that waits is the
+          // server's (CodeRabbit C3)
+          (status.attr("data-reload-on-failed") === "true") and
           (d.select("#coi-job .job-status-label").text === "Disqualifying conflicts of interest in round 1") and
           (d.select(s"#coi-job form.job-cancel[action=/admin/jobs/$id/cancel]").size === 1) and
           (d.select(s"#coi-job form.job-retry[action=/admin/jobs/$id/retry]").size === 1) and
@@ -1357,6 +1360,35 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           "has finished. Distribute them from the round form.") and
           (done.select("#coi-job .job-status").attr("data-status") === "done") and
           (org.select("#coi-job-then-refused").size === 1) and
+          (later.select("#coi-job").size === 0) and (later.select("#coi-job-then-refused").size === 0)
+      }
+    }
+
+    "show the refusal of a job that ended after a distribution with a larger id: a Retry keeps the job's id, so the distribution that ran before its end does not hide it" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        val ask = services.distribution.NewFilesAsk(newFiles = true, titles = Nil, topUpWaiting = false, extrasToContest = false)
+        // the conflicts job failed; a distribution of the round was then queued and done (a larger id); a Retry then
+        // finished the conflicts job, its follow-up refused at that end
+        val id = queuedJob(round, services.distribution.RoundConflictsHandler.Action.Disqualify, held = false, ask = Some(ask))
+        val between = DB.autoCommit(implicit s => services.jobs.JobJdbc.insert(services.jobs.NewJob(
+          services.distribution.RoundDistributionHandler.Kind, Some(round.contestId),
+          Some(services.distribution.RoundDistributionHandler.SubjectType), Some(r)), owner = None))
+        val state = """{"phase": "done", "started": true, "followUpRefused": {"key": "job.error.coi.then.jury", "args": ["1"]}}"""
+        DB.autoCommit { implicit s =>
+          sql"""UPDATE job SET status = 'done', created_at = NOW(3) - INTERVAL 2 HOUR, finished_at = NOW(3) - INTERVAL 1 HOUR
+                WHERE id = $between""".update()
+          sql"""UPDATE job SET status = 'done', state = $state, created_at = NOW(3) - INTERVAL 3 HOUR, finished_at = NOW(3)
+                WHERE id = $id""".update()
+        }
+        val shown = doc(app, "admin@example.com", tab(r))
+        // a distribution queued after the job's end: the files asked for are being distributed, the line gone
+        DB.autoCommit(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state, created_at)
+          VALUES (${services.distribution.RoundDistributionHandler.Kind}, ${round.contestId},
+            ${services.distribution.RoundDistributionHandler.SubjectType}, $r, 'queued', '{}', '{}', NOW(3) + INTERVAL 1 SECOND)""".update())
+        val later = doc(app, "admin@example.com", tab(r))
+        (between must be_>(id)) and (shown.select("#coi-job-then-refused").size === 1) and
           (later.select("#coi-job").size === 0) and (later.select("#coi-job-then-refused").size === 0)
       }
     }

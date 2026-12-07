@@ -17,7 +17,7 @@ object TestVoteWrites {
   def removeImage(pageId: Long, roundId: Long): Unit = {
     WriteTx.write { implicit session =>
       RoundWrites.lock(Seq(roundId))
-      VoteJdbc.deleteVotes(sqls"v.page_id = $pageId AND v.round_id = $roundId")
+      VoteJdbc.deleteVotes(sqls"v.page_id = $pageId AND v.round_id = $roundId", byRoundAndFile = true)
     }
     RoundImageCounts.invalidate(roundId)
   }

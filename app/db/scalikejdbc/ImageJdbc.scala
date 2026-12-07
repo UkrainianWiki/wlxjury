@@ -827,7 +827,9 @@ object ImageJdbc extends CRUDMapper[Image]
       session: DBSession = AutoSession
   ): Int = {
     val votes = juryId.fold(sqls"vote v ON v.page_id = i.page_id AND v.round_id = $roundId")(id =>
-      sqls"vote v FORCE INDEX (vote_page_jury_round_uidx) ON v.page_id = i.page_id AND v.jury_id = $id AND v.round_id = $roundId")
+      // the name from the list the application checks at its start and in its readiness (VoteMoveIndexes)
+      sqls"""vote v FORCE INDEX (${VoteMoveIndexes.VoteByFile.sql})
+               ON v.page_id = i.page_id AND v.jury_id = $id AND v.round_id = $roundId""")
     sql"""SELECT COUNT(DISTINCT i.page_id) FROM images i STRAIGHT_JOIN $votes
           WHERE i.monument_id = $monumentId AND BINARY i.monument_id = $monumentId"""
       .map(_.int(1))

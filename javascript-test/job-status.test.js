@@ -277,6 +277,55 @@ describe("pollJobStatus", () => {
         }
     });
 
+    test("reloads a page that asks for it (data-reload-on-failed) once when a job it saw running fails, never to the done URL", async () => {
+        respond({ status: "running", title: "Disqualifying" }, { status: "failed", error: "boom" });
+        const location = { reload: jest.fn(), replace: jest.fn() };
+        global.window = { location: location };
+        try {
+            const tab = fakeElement("running", { "data-reload-on-failed": "true", "data-done-url": "/rounds/5/files?tab=dq" });
+            await pollJobStatus(tab, { interval: 1000 });
+            expect(location.reload).not.toHaveBeenCalled();
+            await jest.advanceTimersByTimeAsync(1000);
+            for (let i = 0; i < 10; i++) await Promise.resolve();
+            expect(location.reload).toHaveBeenCalledTimes(1);
+            expect(location.replace).not.toHaveBeenCalled();
+            // the poll has stopped: nothing asks again, nothing reloads again
+            await jest.advanceTimersByTimeAsync(5000);
+            expect(global.fetch).toHaveBeenCalledTimes(2);
+            expect(location.reload).toHaveBeenCalledTimes(1);
+        } finally {
+            delete global.window;
+        }
+    });
+
+    test("opens a page a POST rendered at its GET URL when a job fails on a page with data-reload-on-failed", async () => {
+        respond({ status: "running", title: "Disqualifying" }, { status: "failed", error: "boom" });
+        const location = { reload: jest.fn(), replace: jest.fn() };
+        global.window = { location: location };
+        try {
+            const posted = fakeElement("queued", { "data-reload-on-failed": "true", "data-reload-url": "/rounds/5/files?tab=dq" });
+            await pollJobStatus(posted, { interval: 1000 });
+            await jest.advanceTimersByTimeAsync(1000);
+            for (let i = 0; i < 10; i++) await Promise.resolve();
+            expect(location.replace).toHaveBeenCalledWith("/rounds/5/files?tab=dq");
+            expect(location.reload).not.toHaveBeenCalled();
+        } finally {
+            delete global.window;
+        }
+    });
+
+    test("with data-reload-on-failed, doesn't reload a page that showed an already failed job, nor for a cancelled one", async () => {
+        const reloadFailed = jest.fn();
+        respond({ status: "failed", error: "boom" });
+        await pollJobStatus(fakeElement("failed", { "data-reload-on-failed": "true" }), { reload: jest.fn(), reloadFailed: reloadFailed });
+        respond({ status: "running", title: "Disqualifying" }, { status: "cancelled" });
+        await pollJobStatus(fakeElement("running", { "data-reload-on-failed": "true" }),
+            { reload: jest.fn(), reloadFailed: reloadFailed, interval: 1000 });
+        await jest.advanceTimersByTimeAsync(1000);
+        for (let i = 0; i < 10; i++) await Promise.resolve();
+        expect(reloadFailed).not.toHaveBeenCalled();
+    });
+
     test("doesn't reload a page that showed an already finished job", async () => {
         respond({ status: "done" });
         const reload = jest.fn();

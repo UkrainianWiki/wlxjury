@@ -274,13 +274,15 @@ class RoundConflictsHandler @Inject() (config: Configuration, distribution: Roun
       // the window's statuses and rows before its writes, under the round's lock (every writer of its rows holds it;
       // while the job holds the round no vote is written: the round's gate, Round.voteGate)
       val before = RoundImageJdbc.statuses(roundId, window)
-      val votesBefore = jurorsPerPage(sqls"vote", roundId, window)
+      val votesBefore = rowsPerPage(sqls"vote", roundId, window)
       // what a file not changed by the window keeps: its status before
       def othersChanged(changed: Set[Long], statuses: Map[Long, String]): Seq[Long] =
         window.filterNot(changed).filter(p => statuses.get(p) != before.get(p))
       val next = actionOf(job) match {
         case Action.Requalify =>
-          val asideBefore = jurorsPerPage(sqls"vote_aside", roundId, window)
+          val asideBefore = rowsPerPage(sqls"vote_aside", roundId, window)
+          // what the move must leave in `vote` of each file, by the rows as they are now (expectedBack)
+          val expected = expectedBack(votesBefore, asideBefore)
           val decided = RoundConflicts.requalifyDecided(roundId, window, reasonOf(job).getOrElse(""), by, openNow = openNow(run))
           val back = decided.files
           afterWindow(roundId, window)
@@ -289,13 +291,13 @@ class RoundConflictsHandler @Inject() (config: Configuration, distribution: Roun
             // at all, refix V3), the window's other files as they were
             val wrongStatus = back.filterNot(p => statuses.get(p).contains(decided.statusOf(p))) ++
               othersChanged(back.toSet, statuses)
-            // a file back `in`: what the move leaves (ImageJdbc.moveVotesBack: each juror's row aside back, merged with a
-            // juror's row already there, as on a round broken before the job), none left aside; a file kept `deleted`:
-            // its rows aside and in `vote` as they were
+            // a file back `in`: the rows the move leaves (ImageJdbc.moveVotesBack: each juror's row aside back, merged
+            // with a juror's row already there, as on a round broken before the job), each by its id, its juror and its
+            // rate (the same jurors with another row of the two is a vote lost: CodeRabbit C2), none left aside; a file
+            // kept `deleted`: its rows aside and in `vote` as they were
             val wrongRows = back.filterNot(wrongStatus.contains).filter { p =>
               if (statuses.get(p).contains(RoundImageJdbc.Status.In))
-                votes.getOrElse(p, Set.empty) != (asideBefore.getOrElse(p, Set.empty) ++ votesBefore.getOrElse(p, Set.empty)) ||
-                  aside.getOrElse(p, Set.empty).nonEmpty
+                votes.getOrElse(p, Set.empty) != expected.getOrElse(p, Set.empty) || aside.getOrElse(p, Set.empty).nonEmpty
               else aside.getOrElse(p, Set.empty) != asideBefore.getOrElse(p, Set.empty) ||
                 votes.getOrElse(p, Set.empty) != votesBefore.getOrElse(p, Set.empty)
             }
@@ -307,20 +309,19 @@ class RoundConflictsHandler @Inject() (config: Configuration, distribution: Roun
             skipped = st.skipped + (window.size - inRound))
         case _ =>
           // the window's vote rows by id: each must reach `vote_aside` (refix V3)
-          val voteIdsBefore = idsPerPage(sqls"vote", roundId, window)
+          val voteIdsBefore = votesBefore.view.mapValues(_.map(_.id)).toMap
           val disqualified = RoundConflicts.disqualifyLocked(roundId, round.contestId, by, only = Some(window))
           val files = disqualified.map(_._1)
           val dqBefore = window.count(p => before.get(p).contains(RoundImageJdbc.Status.Dq))
           afterWindow(roundId, window)
-          checkWindow(job, round, window, (statuses, votes, _) => {
+          checkWindow(job, round, window, (statuses, votes, aside) => {
             // each file it disqualified `dq` now, each other file of the window as it was (by file, not by count:
             // CodeRabbit Z1); then no `vote` row left for those it disqualified
             val wrongStatus = files.filterNot(p => statuses.get(p).contains(RoundImageJdbc.Status.Dq)) ++
               othersChanged(files.toSet, statuses)
             // and each of their rows aside now, by id (one deleted without arriving aside is a row lost)
-            val asideNow = if (files.isEmpty) Map.empty[Long, Set[Long]] else idsPerPage(sqls"vote_aside", roundId, files)
             val votesLeft = files.filter(p => votes.getOrElse(p, Set.empty).nonEmpty ||
-              !voteIdsBefore.getOrElse(p, Set.empty).subsetOf(asideNow.getOrElse(p, Set.empty)))
+              !voteIdsBefore.getOrElse(p, Set.empty).subsetOf(aside.getOrElse(p, Set.empty).map(_.id)))
             if (wrongStatus.nonEmpty) Some((VerifyKey, wrongStatus.distinct.size, s"status=${wrongStatus.distinct.size}"))
             else Option.when(votesLeft.nonEmpty)((VerifyVotesKey, votesLeft.size, s"rowsNotAside=${votesLeft.size}"))
           })
@@ -336,32 +337,59 @@ class RoundConflictsHandler @Inject() (config: Configuration, distribution: Roun
     }
   }
 
-  /** The window's own check, in its transaction after its writes: its statuses and rows (each file's jurors in `vote` and
-    * in `vote_aside`) read again and given to `mismatch`, which answers the failure's key ([[VerifyKey]]: files not in the
-    * status written; [[VerifyVotesKey]]: files without the rows left them), how many files, and what for the log, when
-    * they are not as written. A mismatch is thrown, so that the window's writes and its cursor roll back together, and the
-    * job fails with that key, the round's number, the files and the window's size.
+  /** The window's own check, in its transaction after its writes: its statuses and rows (each file's rows in `vote` and
+    * in `vote_aside`: [[VoteRow]]) read again and given to `mismatch`, which answers the failure's key ([[VerifyKey]]:
+    * files not in the status written; [[VerifyVotesKey]]: files without the rows left them), how many files, and what
+    * for the log, when they are not as written. A mismatch is thrown, so that the window's writes and its cursor roll
+    * back together, and the job fails with that key, the round's number, the files and the window's size.
     */
   private def checkWindow(job: Job, round: Round, window: Seq[Long],
-      mismatch: (Map[Long, String], Map[Long, Set[Long]], Map[Long, Set[Long]]) => Option[(String, Int, String)])(implicit
+      mismatch: (Map[Long, String], Map[Long, Set[VoteRow]], Map[Long, Set[VoteRow]]) => Option[(String, Int, String)])(implicit
       session: DBSession): Unit = {
     val roundId = round.getId
-    mismatch(RoundImageJdbc.statuses(roundId, window), jurorsPerPage(sqls"vote", roundId, window),
-      jurorsPerPage(sqls"vote_aside", roundId, window)).foreach { case (key, wrong, what) =>
+    mismatch(RoundImageJdbc.statuses(roundId, window), rowsPerPage(sqls"vote", roundId, window),
+      rowsPerPage(sqls"vote_aside", roundId, window)).foreach { case (key, wrong, what) =>
       throw JobScheduler.StepCheckFailed(JobError(key, Seq(round.number.toString, wrong.toString, window.size.toString)),
         s"roundId=$roundId jobId=${job.id} window=${window.head}-${window.last} files=${window.size} $what")
     }
   }
 
-  /** Each of the round's files `pages`' row ids in `table` (`vote` or `vote_aside`). */
-  private def idsPerPage(table: SQLSyntax, roundId: Long, pages: Seq[Long])(implicit session: DBSession): Map[Long, Set[Long]] =
-    sql"""SELECT page_id, id FROM $table WHERE round_id = $roundId AND page_id IN ($pages)"""
-      .map(rs => rs.long(1) -> rs.long(2)).list().groupMap(_._1)(_._2).view.mapValues(_.toSet).toMap
+  /** Each of the round's files `pages`' rows in `table` (`vote` or `vote_aside`). */
+  private def rowsPerPage(table: SQLSyntax, roundId: Long, pages: Seq[Long])(implicit session: DBSession): Map[Long, Set[VoteRow]] =
+    sql"""SELECT page_id, id, jury_id, rate FROM $table WHERE round_id = $roundId AND page_id IN ($pages)"""
+      .map(rs => rs.long(1) -> VoteRow(rs.long(2), rs.long(3), rs.int(4))).list().groupMap(_._1)(_._2).view.mapValues(_.toSet).toMap
 
-  /** Each of the round's files `pages`' jurors with a row in `table` (`vote` or `vote_aside`). */
-  private def jurorsPerPage(table: SQLSyntax, roundId: Long, pages: Seq[Long])(implicit session: DBSession): Map[Long, Set[Long]] =
-    sql"""SELECT page_id, jury_id FROM $table WHERE round_id = $roundId AND page_id IN ($pages)"""
-      .map(rs => rs.long(1) -> rs.long(2)).list().groupMap(_._1)(_._2).view.mapValues(_.toSet).toMap
+  /** What a move back must leave in `vote` of each file that has a row before it (`votes`: in `vote`; `aside`: in
+    * `vote_aside`), by the move's rule, stated here a second time and from the rows before the move, so that the
+    * window's check does not ask the move what it should have done ([[db.scalikejdbc.ImageJdbc.moveVotesBackInRound]]):
+    * a juror's row aside goes back; where the juror has a row in `vote` too (the file given to the juror again
+    * meanwhile), the rated one of the two stays, the row in `vote` when both are rated or neither is. Rated is a rate
+    * other than 0, or a criterion rated (a partly rated criteria vote's rate is 0). The rates by criteria are read
+    * only for the jurors with a row in both tables: none on a round as the job expects it.
+    */
+  private def expectedBack(votes: Map[Long, Set[VoteRow]], aside: Map[Long, Set[VoteRow]])(implicit
+      session: DBSession): Map[Long, Set[VoteRow]] = {
+    // each juror's (row in vote, row aside) of a file, where the juror has both
+    val both = aside.toSeq.flatMap { case (page, rows) =>
+      val inVote = votes.getOrElse(page, Set.empty).map(v => v.juror -> v).toMap
+      rows.toSeq.flatMap(a => inVote.get(a.juror).map(v => (page, v, a)))
+    }
+    val byCriteria = ratedByCriteria(both.flatMap { case (_, v, a) => Seq(v.id, a.id) }.distinct)
+    def rated(row: VoteRow): Boolean = row.rate != 0 || byCriteria(row.id)
+    val replaced = both.collect { case (page, v, a) if !rated(v) && rated(a) => page -> v }.toSet
+    val dropped = both.collect { case (page, v, a) if rated(v) || !rated(a) => page -> a }.toSet
+    (votes.keySet ++ aside.keySet).map { page =>
+      page -> (votes.getOrElse(page, Set.empty).filterNot(v => replaced(page -> v)) ++
+        aside.getOrElse(page, Set.empty).filterNot(a => dropped(page -> a)))
+    }.toMap
+  }
+
+  /** Those of the votes `ids` with a criterion rated, read plainly (the round is held: no juror writes a rate). */
+  private def ratedByCriteria(ids: Seq[Long])(implicit session: DBSession): Set[Long] =
+    ids.grouped(RatesChunk).flatMap { chunk =>
+      sql"""SELECT DISTINCT vote_id FROM criteria_rate FORCE INDEX (${VoteMoveIndexes.RatesByVote.sql})
+            WHERE vote_id IN ($chunk) AND rate > 0""".map(_.long(1)).list()
+    }.toSet
 
   /** "verify": the invariants against the baseline (each window checked its own files); then the round released, the
     * end entry, Done; with the round form's distribution asked ([[NewFilesAsk]]), that distribution as the job's
@@ -581,6 +609,24 @@ object RoundConflictsHandler {
   /** The follow-up distribution refused at the end of a Done job ([[ConflictsState.followUpRefused]]), if it was. */
   def followUpRefused(job: Job): Option[RefusedFollowUp] =
     if (job.isDone) job.state.validate[ConflictsState].asOpt.flatMap(_.followUpRefused) else None
+
+  /** Whether a Done job's refused follow-up ([[followUpRefused]]) is still to be said on the tab: no distribution of
+    * the round was queued since the job ended. By time, not by id: a Retry keeps the job's id, so a distribution queued
+    * and done between its failure and the Retry that finished it has a larger id and yet ran before the refusal. A job
+    * with no end time recorded is compared by id.
+    *
+    * @param latestDistribution the round's latest distribution job, if any
+    */
+  def refusalStands(job: Job, latestDistribution: Option[Job]): Boolean =
+    followUpRefused(job).isDefined && latestDistribution.forall { d =>
+      job.finishedAt.orElse(job.updatedAt).fold(d.id < job.id)(end => d.createdAt.isBefore(end))
+    }
+
+  /** A row of `vote` or `vote_aside` as a window's check compares it: its id, its juror and its rate (0 for none). */
+  private final case class VoteRow(id: Long, juror: Long, rate: Int)
+
+  /** Vote ids per read of their criteria rates: below the 1,000 from which an `IN` list becomes a subquery. */
+  private val RatesChunk = 500
 
   /** `action`'s title key ([[TitleDisqualifyKey]], [[TitleRequalifyKey]]). */
   def titleKey(job: Job): String = if (actionOf(job) == Action.Requalify) TitleRequalifyKey else TitleDisqualifyKey

@@ -192,6 +192,13 @@ object PlanScenarios {
   val MoveArchive = "vote moves: archive of deleted files"
   val MoveRestore = "vote moves: restore of deleted files"
 
+  /** The function of the move itself in each scenario (`StatementCapture`'s group): a scenario must leave a plan of
+    * its own function's statements, not only of the sync's or the rates' read, which every scenario runs.
+    */
+  val MoveGroupOf: Map[String, String] = Map(
+    MoveAsideInRound -> "ImageJdbc.moveVotesAside", MoveArchive -> "ImageJdbc.moveVotesAside",
+    MoveBackInRound -> "ImageJdbc.moveVotesBack", MoveRestore -> "ImageJdbc.moveVotesBack")
+
   /** The scenarios whose statements read `vote` and `vote_aside` by round and file; [[MoveRestore]] reads them by file,
     * in every round.
     */

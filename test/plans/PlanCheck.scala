@@ -105,10 +105,11 @@ object PlanCheck {
     else explainSql(shape, shape.template, shape.sample.getOrElse(Nil)).copy(withSample = true)
   }
 
-  /** EXPLAINs the shape's sample as it ran, with its own values: for statements whose rows are a fixture's of their
-    * own, not the corner's (the vote moves, [[QueryPlanRun.voteMoveFailures]]).
+  /** EXPLAINs the shape as it ran in one scenario, with that statement's text and values (`Shape.samples`): for
+    * statements whose rows are a fixture's of their own, not the corner's (the vote moves,
+    * [[QueryPlanRun.voteMoveFailures]]).
     */
-  def explainAsRun(shape: Shape): Plan = explainSql(shape, shape.template, shape.sample.getOrElse(Nil))
+  def explainAsRun(shape: Shape, sql: String, values: Seq[Any]): Plan = explainSql(shape, sql, values)
 
   private def explainSql(shape: Shape, sql: String, params: Seq[Any]): Plan =
     StatementCapture.pausedFor {
@@ -124,16 +125,15 @@ object PlanCheck {
       } catch { case e: Exception => Plan(shape, sql, Nil, Some(e.getMessage.linesIterator.nextOption().getOrElse(e.toString))) }
     }
 
-  /** The aliases of vote in a statement (and `vote` itself). */
-  def voteAliases(sql: String): Set[String] =
-    "(?i)\\b(?:from|join|update|into)\\s+vote\\b(?!_)(?:\\s+(?:as\\s+)?(\\w+))?".r.findAllMatchIn(sql)
-      .flatMap(m => Option(m.group(1))).filterNot(a => Keywords(a.toLowerCase)).toSet + "vote"
+  /** The aliases of vote in a statement (and `vote` itself), also after `STRAIGHT_JOIN`. */
+  def voteAliases(sql: String): Set[String] = aliasesOf(sql, "vote")
 
-  /** The names a statement reads or writes `table` under: its aliases there, and the table's own name. Also after
-    * `STRAIGHT_JOIN`, which [[voteAliases]]' word boundary leaves out.
+  /** The names a statement reads or writes `table` under: its aliases there, and the table's own name. `STRAIGHT_JOIN`
+    * is named apart: the word boundary before `join` is not one after its underscore, and a vote alias joined that way
+    * would be no row of vote's to any rule (a scan of it with no key would pass).
     */
   def aliasesOf(sql: String, table: String): Set[String] =
-    s"(?i)(?:\\b(?:from|join|update|into)|straight_join)\\s+$table\\b(?!_)(?:\\s+(?:as\\s+)?(\\w+))?".r.findAllMatchIn(sql)
+    s"(?i)(?:\\b(?:from|join|update|into)|\\bstraight_join)\\s+$table\\b(?!_)(?:\\s+(?:as\\s+)?(\\w+))?".r.findAllMatchIn(sql)
       .flatMap(m => Option(m.group(1))).filterNot(a => Keywords(a.toLowerCase)).toSet + table
 
   private val Keywords = Set("where", "set", "on", "join", "left", "inner", "group", "order", "limit", "using", "for",

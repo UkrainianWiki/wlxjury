@@ -763,10 +763,23 @@ holds.
       close the same cycle with a requalify's window.
     - `RoundRebalanceHandler` has four `SELECT DISTINCT vote_id FROM criteria_rate WHERE vote_id IN (…) … LOCK IN
       SHARE MODE` without a named index or a bound on the list (the read `VoteJdbc.votedByCriteria` had).
-    - `VoteJdbc.lockPairs` (`deleteVotes`; test callers only) is still `SELECT DISTINCT … FOR UPDATE`, which may lock
-      one entry of each pair only.
+    - `VoteJdbc.lockPairs` (`deleteVotes`; test callers only) was `SELECT DISTINCT … FOR UPDATE`, which may lock one
+      entry of each pair only. Done in the last points' commit: it selects the rows, and a delete by round and file
+      names the round's index (`byRoundAndFile`).
     - `RoundImageJdbc.syncChunk` reads its `round_image` rows `FOR UPDATE` by a list of files; in the plan spec it
       read the round's rows alone (`ref` by round): every row of the round locked, the round's own.
+  - **`images_page_monument_idx` is named in two statements and not checked.** `ImageJdbc` (`PageMonumentIndex`) and
+    `ImageDbNew` name it in a `FORCE INDEX`. Without it those statements fail with error 1176 (reads: nothing is
+    lost). The readiness check covers the vote moves' five indexes only (`VoteMoveIndexes`, names and columns), and
+    `vote_page_jury_round_uidx` in `ImageJdbc.roundMonumentFileCount`, which takes the name from that list. Open:
+    whether the check should cover every index a statement names.
+  - **The tab's notice of a refused distribution** (a conflicts job done, its follow-up refused at its end). The tab
+    reads the round's latest conflicts job only. The notice stays until a distribution of the round is queued after
+    the job's end, or another disqualify or requalify is started. The round's change log keeps the record. Ruling of
+    2026-12-07: no second read for an older job's refusal; the user guide says what happens.
+  - **The requalify window's check restates the move's rule** (`RoundConflictsHandler.expectedBack`): which of a
+    juror's two rows stays. A change of the rule in `ImageJdbc.moveVotesBack` is made in both places; the handler's
+    spec fails otherwise.
   - **The stress harness's distributions.** `distribute_new` and `distribute_list` fail 1 to 6 times a run with
     `job.error.count.mismatch` (thirteen runs of 90 s). They did in the run before the re-review's fixes too
     (`53f11450`). Not compared with master.

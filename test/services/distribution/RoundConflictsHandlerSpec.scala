@@ -464,6 +464,32 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
         (job.failure.map(_.args) must beSome(Seq("1", "1", "2"))) and (withStatus(r, "dq") === f.conflictIds.toSet)
     }
 
+    "fail a requalify window that left a juror the wrong one of two rows: the new unrated vote where the rated row aside wins, undone" in {
+      val f = new Fixture(conflicts = 2, window = 2)
+      val r = f.r
+      f.run(Action.Disqualify, f.conflictIds).status must_== JobStatus.Done
+      val page = f.conflictIds.head
+      // a juror's row aside rated, and an unrated vote of that juror in `vote` again (written around the app): the
+      // move's rule gives the rated row aside back and drops the new one
+      val (asideId, _, juror, _) = votes(sqls"vote_aside", r).filter(_._2 == page).minBy(_._1)
+      DB.autoCommit { implicit s =>
+        sql"UPDATE vote_aside SET rate = 5 WHERE id = $asideId".update()
+        sql"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES ($page, $juror, $r, 0)".update()
+      }
+      val newVote = votes(sqls"vote", r).filter(v => v._2 == page && v._3 == juror)
+      f.handler.windows.set(0)
+      // inside the window, after its writes: the winner swapped (the juror still has one row, an unrated one)
+      f.handler.tamperAtWindow(1) = (round, _, session) => {
+        sql"DELETE FROM vote WHERE id = $asideId".update()(session)
+        sql"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES ($page, $juror, $round, 0)".update()(session): Unit
+      }
+      val job = f.run(Action.Requalify, f.conflictIds, Some(RoundConflicts.RequalifyReason.MistakenMatch))
+      (job.status === JobStatus.Failed) and (job.failure.map(_.key) must beSome(RoundConflictsHandler.VerifyVotesKey)) and
+        (job.failure.map(_.args) must beSome(Seq("1", "1", "2"))) and (withStatus(r, "dq") === f.conflictIds.toSet) and
+        (votes(sqls"vote", r).filter(v => v._2 == page && v._3 == juror) === newVote) and
+        (votes(sqls"vote_aside", r).filter(_._1 == asideId).map(_._4) === Set(5))
+    }
+
     "requalify a dq file that already had vote rows (a broken round) by what the move leaves, not as a failure [final review Y4]" in {
       val f = new Fixture(conflicts = 2, window = 2)
       val r = f.r
