@@ -208,14 +208,14 @@ class RoundStatCountsSpec extends PlaySpecification with PlayTestDb {
         val e = okCounts(app, f.empty, f.admin)
         // contest B has no conflict-of-interest people: its file by A's organizer is none
         val b = okCounts(app, f.roundB, f.adminB)
-        ((r \ "conflicts").as[Int] === review.matches.size) and (review.matches.map(_._1) === Seq(7L, 8L)) and
-          ((r \ "disqualified").as[Int] === review.disqualified.size) and (review.disqualified.size === 1) and
+        ((r \ "conflicts").as[Int] === review.matchesTotal) and (review.matches.map(_._1) === Seq(7L, 8L)) and
+          ((r \ "disqualified").as[Int] === review.disqualifiedTotal) and (review.disqualifiedTotal === 1) and
           // the history is read only with neither a conflict nor a disqualified file
           ((r \ "history").toOption must beNone) and
           ((h \ "conflicts").as[Int] === 0) and ((h \ "disqualified").as[Int] === 0) and
           ((h \ "history").as[Int] === RoundConflicts.review(f.history).history.size) and ((h \ "history").as[Int] === 2) and
           ((e \ "history").as[Int] === 0) and
-          ((b \ "conflicts").as[Int] === RoundConflicts.review(f.roundB).matches.size) and ((b \ "conflicts").as[Int] === 0) and
+          ((b \ "conflicts").as[Int] === RoundConflicts.review(f.roundB).matchesTotal) and ((b \ "conflicts").as[Int] === 0) and
           ((b \ "authors").as[Int] === 1)
       }
     }

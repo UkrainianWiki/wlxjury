@@ -84,9 +84,10 @@ object UiShotsServer {
     // and the binary round has a conflict of interest: its last file is by Juror 12 (its author
     // that juror's wiki account), so that its statistics page's "Matching files: disqualified files
     // and conflicts of interest" stays a link with a count (with none, roundstat-counts.js makes it
-    // plain text) and Matching files' Disqualified tab, which the organizer guide shows next, lists the file. In this run's container
-    // only; the browser tests' rounds have no conflicts
-    if (sys.props.get("ui.images").contains("docs")) {
+    // plain text) and Matching files' Disqualified tab, which the organizer guide shows next, lists the file and its
+    // person (the people table of part 2 of docs/plans/2026-12-06-disqualify-open-round.md, which the browser tests'
+    // tour scans too: in both runs since then)
+    locally {
       val (coiEmail, coiAccount) = ("juror12@gatling.test", "Juror 12")
       val coiJuror = f.jurors.find(_._2 == coiEmail).map(_._1).getOrElse(sys.error(s"No juror $coiEmail"))
       val coiPage = sql"""SELECT MAX(page_id) FROM round_image WHERE round_id = ${f.roundBinaryId}

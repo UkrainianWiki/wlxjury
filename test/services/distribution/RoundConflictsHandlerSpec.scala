@@ -894,10 +894,32 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
         Some(RoundConflicts.RequalifyReason.MistakenMatch))
       (pages(all) must beRight(Seq(1001L, 1002L, 1003L, 1004L))) and (pages(board) must beRight(Seq(1001L, 1002L))) and
         (pages(staff) must beRight(Seq(1003L, 1004L))) and (pages(ticked) must beRight(Seq(1002L, 1004L))) and
-        (nobody.left.map(_.key) must beLeft("coi.disqualify.stale")) and
+        (nobody.left.map(_.key) must beLeft("coi.disqualify.people.stale")) and
         (peopleRequalify.left.map(_.key) must beLeft("error.invalid")) and
         // queued only, nothing written yet
         (withStatus(f.r, "dq") must beEmpty)
+    }
+
+    "fix a requalify of the files whose conflict has ended: disqualified as conflicts, no one's now; none for a disqualify [part 2, task 6]" in {
+      val f = new Fixture(conflicts = 4, window = 2)
+      // all four disqualified as conflicts (the job, run inline), then 1003 and 1004 by an account of no one now, and
+      // file 1 disqualified for another reason, by no one's account either
+      f.run(Action.Disqualify, f.conflictIds)
+      DB.autoCommit { implicit s =>
+        sql"UPDATE images SET author = 'Former member' WHERE page_id IN (1, 1003, 1004)".update()
+        sql"""UPDATE round_image SET status = 'dq', dq_code = 'source', dq_detail = 'job 1', dq_at = NOW(3)
+              WHERE round_id = ${f.r} AND page_id = 1""".update() // read only: never requalified here
+      }
+      def pages(e: Either[JobError, Job]) = e.map(RoundConflictsHandler.pagesParam(_).ids)
+      val asDisqualify = queue(f, Action.Disqualify, RoundConflictsService.Selection.Ended)
+      val ended = queue(f, Action.Requalify, RoundConflictsService.Selection.Ended, Some(RoundConflicts.RequalifyReason.ConflictEnded))
+      val counted = DB.readOnly(implicit s => RoundConflicts.endedCount(f.r, CoiMembers.forContest(f.contest.getId)))
+      DB.autoCommit(implicit s => sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind}".update())
+      DB.autoCommit(implicit s => sql"UPDATE images SET author = 'Board member' WHERE page_id IN (1003, 1004)".update())
+      val none = queue(f, Action.Requalify, RoundConflictsService.Selection.Ended, Some(RoundConflicts.RequalifyReason.ConflictEnded))
+      (asDisqualify.left.map(_.key) must beLeft("error.invalid")) and
+        (pages(ended) must beRight(Seq(1003L, 1004L))) and (counted === 2) and
+        (none.left.map(e => (e.key, e.args)) must beLeft(("coi.requalify.ended.stale", Seq("1"))))
     }
 
     "refuse in the tab's words, and find the first job on a second press" in {
