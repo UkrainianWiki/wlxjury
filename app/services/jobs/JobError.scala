@@ -89,7 +89,9 @@ object JobError {
     // R4's apply of a source edit refused as it runs (its preview out of date, the round no longer editable)
     services.distribution.RoundMembershipHandler.RefusalKeys ++
     // R5's change of the jurors per file refused as it runs (the round finished, its N changed, too few jurors)
-    services.distribution.RoundQuorum.RefusalKeys
+    services.distribution.RoundQuorum.RefusalKeys ++
+    // a disqualify or requalify of conflicts of interest refused as it runs: a change of the round half applied
+    services.distribution.RoundConflictsHandler.RefusalKeys
 
   /** A stored `job.error`; anything that isn't one of ours (an older row's exception text)
     * reads as [[UnknownKey]], so it is never shown.

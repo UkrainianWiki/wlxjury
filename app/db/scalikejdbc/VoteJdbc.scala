@@ -369,13 +369,21 @@ object VoteJdbc extends CRUDMapper[Vote] {
 
   private[scalikejdbc] val DeleteChunk = 5000
 
+  /** Vote ids per read of their criteria rates ([[votedByCriteria]]): below 1,000, see there. */
+  private val RatesChunk = 500
+
   /** Those of the votes `ids` with a criterion rated (a rate above 0), read with a shared
     * lock: votes whose rate is 0 but that hold a juror's work, in a criteria round (U5). The
-    * caller has locked the votes (their rates are written only then).
+    * caller has locked the votes (their rates are written only then). Through the rates' key by vote, named, and in
+    * lists shorter than the server's `in_predicate_conversion_threshold` (1,000: from there an `IN` list becomes a
+    * subquery, and the named index no longer decides the access): with 5,000 ids the optimizer read the whole table
+    * and share-locked every vote's rates (the stress run of 2026-12-06; a move back calls this, [[ImageJdbc]]'s
+    * `moveVotesBack`, db practices §7.3a).
     */
   private[scalikejdbc] def votedByCriteria(ids: Seq[Long])(implicit session: DBSession): Set[Long] =
-    ids.grouped(DeleteChunk).flatMap { chunk =>
-      sql"SELECT DISTINCT vote_id FROM criteria_rate WHERE vote_id IN ($chunk) AND rate > 0 LOCK IN SHARE MODE"
+    ids.grouped(RatesChunk).flatMap { chunk =>
+      sql"""SELECT DISTINCT vote_id FROM criteria_rate FORCE INDEX (${VoteMoveIndexes.RatesByVote.sql})
+            WHERE vote_id IN ($chunk) AND rate > 0 LOCK IN SHARE MODE"""
         .map(_.long(1)).list()
     }.toSet
 
@@ -389,28 +397,38 @@ object VoteJdbc extends CRUDMapper[Vote] {
     * file with no votes left there keeps its row and status, P3-1). A structural
     * write: the caller has locked the votes' rounds first ([[RoundWrites]]; checked).
     *
+    * @param byRoundAndFile `where` binds the round and the file (`v.round_id = … AND v.page_id …`): the statements
+    *                       then name the table's index that starts with the round ([[VoteMoveIndexes]]), so the
+    *                       locking read and the deletes go through the round's entries of the files, as the vote
+    *                       moves do (db practices §7.3a); without it the access is the optimizer's by `where`
     * @return the votes deleted
     */
-  def deleteVotes(where: SQLSyntax)(implicit session: DBSession): Int = {
-    val touched = Seq(sqls"vote", sqls"vote_aside").map { table =>
-      val pairs = lockPairs(table, where)
+  def deleteVotes(where: SQLSyntax, byRoundAndFile: Boolean = false)(implicit session: DBSession): Int = {
+    val tables: Seq[(SQLSyntax, VoteMoveIndexes.Named)] =
+      Seq((sqls"vote", VoteMoveIndexes.VoteByRound), (sqls"vote_aside", VoteMoveIndexes.AsideByRound))
+    val touched = tables.map { case (table, byRound) =>
+      val hint = if (byRoundAndFile) sqls"FORCE INDEX (${byRound.sql})" else SQLSyntax.empty
+      val pairs = lockPairs(table, hint, where)
       RoundWrites.requireRounds(pairs.map(_._1))
-      // from the votes to their rates by criteria_rate_vote_id_idx: from criteria_rate, the
+      // from the votes to their rates by criteria_rate_vote_criterion_uidx: from criteria_rate, the
       // statement would lock (and scan) every rate
-      sql"DELETE cr FROM $table v STRAIGHT_JOIN criteria_rate cr ON cr.vote_id = v.id WHERE $where".update()
-      pairs -> sql"DELETE v FROM $table v WHERE $where".update()
+      sql"DELETE cr FROM $table v $hint STRAIGHT_JOIN criteria_rate cr ON cr.vote_id = v.id WHERE $where".update()
+      pairs -> sql"DELETE v FROM $table v $hint WHERE $where".update()
     }
     RoundImageJdbc.syncPairs(touched.flatMap(_._1).distinct)
     touched.map(_._2).sum
   }
 
-  /** Locks the votes `where` selects (on alias `v`) in `table` for an update, as
-    * [[lockVotes]] does: their (round id, page id) pairs.
+  /** Locks the votes `where` selects (on alias `v`) in `table` for an update, as [[lockVotes]] does, through the index
+    * `hint` names if any, and answers their (round id, page id) pairs. Every row is read and the pairs made distinct
+    * here: `SELECT DISTINCT … FOR UPDATE` may read one entry of each pair through an index and lock that one alone
+    * (db practices §7.3a; as [[ImageJdbc]]'s `moveVotesAside`).
     */
-  private[scalikejdbc] def lockPairs(table: SQLSyntax, where: SQLSyntax)(implicit session: DBSession): Seq[(Long, Long)] =
-    sql"SELECT DISTINCT v.round_id, v.page_id FROM $table v WHERE $where FOR UPDATE"
+  private[scalikejdbc] def lockPairs(table: SQLSyntax, hint: SQLSyntax, where: SQLSyntax)(implicit
+      session: DBSession): Seq[(Long, Long)] =
+    sql"SELECT v.round_id, v.page_id FROM $table v $hint WHERE $where FOR UPDATE"
       .map(rs => rs.long(1) -> rs.long(2))
-      .list()
+      .list().distinct
 
   /** Locks the votes `where` selects (on alias `v`) in `table` for an update: `COUNT(*)`
     * locks every row it reads and sends none.

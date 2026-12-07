@@ -48,7 +48,8 @@ object RoundPhases {
     * distribution job (read with it) and the job of its own holding it, for a caller that needs them too (the facts,
     * [[RoundActionFacts.read]]; the round's header, [[RoundHeader.of]]) without reading them again.
     */
-  final case class Reading(phase: Phase, latestJob: Option[Job], latestDistribution: Option[Job], hold: Option[RoundJobHold])
+  final case class Reading(phase: Phase, latestJob: Option[Job], latestDistribution: Option[Job], hold: Option[RoundJobHold],
+      latestConflicts: Option[Job] = None)
 
   /** [[of]], its inputs read now, with them. */
   def reading(round: Round)(implicit session: DBSession = AutoSession): Reading =
@@ -73,8 +74,12 @@ object RoundPhases {
     val jobs      = RoundStartBlock.latestOf(byKind)
     val latestJob = round.id.flatMap(jobs.get)
     val hold      = round.id.flatMap(RoundJobHold.of(Seq(round), jobs).get)
+    def latestOfKind(kind: String) = round.id.flatMap(id => byKind.get(kind).flatMap(_.get(id)))
+    // the round's latest conflicts job, read with the other pausing kinds' (no statement of its own): the Disqualified
+    // tab shows it, also behind a newer job of another kind (a failed one keeps its Retry)
     Reading(of(round, latestJob, hold, RoundFreezes.leftFrozen(Seq(round)).nonEmpty, filesIn),
-      latestJob, round.id.flatMap(id => byKind.get(services.distribution.RoundDistributionHandler.Kind).flatMap(_.get(id))), hold)
+      latestJob, latestOfKind(services.distribution.RoundDistributionHandler.Kind), hold,
+      latestOfKind(services.distribution.RoundConflictsHandler.Kind))
   }
 
   /** [[of]], its inputs read now. */

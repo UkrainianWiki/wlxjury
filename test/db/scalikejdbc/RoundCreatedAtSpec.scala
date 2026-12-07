@@ -78,20 +78,28 @@ class RoundCreatedAtSpec extends Specification with TestDb with BeforeAll with B
       (createdAt(id) === Past) and (Round.findById(id).map(_.excludeCoi) must beSome(true))
     }
 
-    "stay as it was through the Disqualified tab's disqualify with the flag, on a stopped round" in {
+    "stay as it was through the round form's tick (the flag and a round_conflicts job, done), on a stopped round" in {
       val id = pastRound()
+      // one conflict of interest with a juror's vote: the job has a file to disqualify (final review Y5)
+      val contestId = Round.findById(id).get.contestId
+      imageDao.batchInsert(Seq(org.intracer.wmua.Image(1L, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"),
+        author = Some("Board member"))))
+      User.create(User("Board", "", None, Set(User.BOARD_ROLE), Some("h"), Some(contestId), wikiAccount = Some("Board member")))
+      val juror = User.create(User("Juror", "juror@example.com", None, Set("jury"), Some("h"), Some(contestId)))
+      selectionDao.create(1L, rate = 0, juryId = juror.getId, roundId = id)
       Round.setActive(id, active = false)
       reset(id)
-      val outcome = RoundConflicts.disqualify(id, admin(id), s"round-$id", excludeCoi = true)
-      (outcome must beAnInstanceOf[RoundConflicts.Outcome.Disqualified]) and (createdAt(id) === Past) and
+      val outcome = services.TestConflicts.disqualify(id, admin(id), excludeCoi = true)
+      val jobs = sql"SELECT status FROM job WHERE kind = 'round_conflicts' AND subject_id = $id".map(_.string(1)).list()
+      (outcome must beRight(Seq(1L))) and (jobs === Seq("done")) and (createdAt(id) === Past) and
         (Round.findById(id).map(_.excludeCoi) must beSome(true))
     }
 
-    "stay as it was through the flag set on an open round, whose disqualify is refused (disqualifyIn's setFlag)" in {
+    "stay as it was through the flag set on an open round, whose disqualify is refused (RoundConflictsService.leaveOutIn)" in {
       val id = pastRound()
       reset(id)
-      val outcome = RoundConflicts.disqualify(id, admin(id), s"round-$id", excludeCoi = true)
-      (outcome === RoundConflicts.Outcome.Open) and (createdAt(id) === Past) and
+      val outcome = services.TestConflicts.disqualify(id, admin(id), excludeCoi = true)
+      (outcome === Left("coi.action.open")) and (createdAt(id) === Past) and
         (Round.findById(id).map(_.excludeCoi) must beSome(true))
     }
 

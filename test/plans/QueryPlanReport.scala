@@ -49,6 +49,7 @@ object QueryPlanReport {
     val r1 = run.r1Failures
     val r3 = run.r3Failures
     val canary = run.canaryFailures
+    val moves = run.voteMoveFailures
     val shapes = run.shapes
     val onVote = shapes.filter(s => PlanCheck.onVote(s.template))
     val noContext = shapes.filter(_.contexts.contains(StatementCapture.NoContext))
@@ -70,11 +71,13 @@ object QueryPlanReport {
     md ++= s"| Canary: V100's indexes back, snapshot injected | ${mark(canary)}: $canaryIntersects plans with the intersection |\n"
     md ++= s"| Canary with real statistics (seed size, decision 2) | $realIntersects plans with the intersection; " +
       run.canaryReal.toSeq.sortBy(_._1).map { case (g, fired) => s"$g ${if (fired) "fires" else "doesn't"}" }.mkString(", ") + " |\n"
+    md ++= s"| The vote moves read vote and vote_aside by their own key | ${mark(moves)}: ${run.moveShapes.size} statements in " +
+      s"${run.moveScenarios.size} scenarios, with the tables' own statistics and with vote's injected |\n"
     md ++= s"| Statistics read back | ${run.injections.size} injections (${run.injections.map(_._1).mkString(", ")}); " +
       "a read-back that differed would have stopped the run |\n\n"
     md ++= s"$KnownLimits\n\n"
 
-    val failures = r1 ++ r3 ++ canary
+    val failures = r1 ++ r3 ++ canary ++ moves
     if (failures.nonEmpty) {
       md ++= "### Failures\n\n"
       failures.foreach(f => md ++= s"- ${oneLine(f)}\n")
@@ -90,7 +93,9 @@ object QueryPlanReport {
       md ++= s"| `${n.group}` | ${now.size} | ${keys(now)} | ${if (n.canary) keys(can) else "—"} |\n"
     }
 
-    md ++= s"\n### Capture\n\n${shapes.size} shapes (${onVote.size} on vote or round_image) in ${run.scenarios.size + 1} scenarios; " +
+    md ++= "\n### Vote moves\n\n```\n" + run.voteMovePlans.mkString("\n") + "\n```\n"
+    md ++= s"\n### Capture\n\n${shapes.size} shapes (${onVote.size} on vote or round_image) in " +
+      s"${run.scenarios.size + 1 + run.moveScenarios.size} scenarios; " +
       s"${noContext.size} with statements outside any scenario (\"no context\"); ${batches.size} batches without a sample; " +
       s"${failedShapes.size} with failed statements.\n\n"
     md ++= "### Times\n\n| Step | Time |\n|---|---|\n"
@@ -101,7 +106,8 @@ object QueryPlanReport {
     write("summary.md", md.toString)
     // one line in the test log too
     println(f"[query-plans] R1 ${if (r1.isEmpty) "pass" else s"FAIL ${r1.size}"}, R3 ${if (r3.isEmpty) "pass" else s"FAIL ${r3.size}"}, " +
-      f"canary ${if (canary.isEmpty) "pass" else s"FAIL ${canary.size}"} ($canaryIntersects plans; real statistics $realIntersects); " +
+      f"canary ${if (canary.isEmpty) "pass" else s"FAIL ${canary.size}"} ($canaryIntersects plans; real statistics $realIntersects), " +
+      f"vote moves ${if (moves.isEmpty) "pass" else s"FAIL ${moves.size}"}; " +
       f"${shapes.size} shapes; start $startSeconds%.1fs, migrations $migrateSeconds%.1fs, insert ${t.insertSeconds}%.1fs, " +
       f"index build ${t.indexSeconds}%.1fs, " + run.seconds.map { case (k, v) => f"$k $v%.1fs" }.mkString(", "))
 
@@ -115,7 +121,8 @@ object QueryPlanReport {
         "group" -> s.group, "hash" -> s.hash, "count" -> s.count, "failures" -> s.failures, "batch" -> s.batch,
         "contexts" -> JsObject(s.contexts.toSeq.map { case (k, v) => k -> JsNumber(v) }),
         "sql" -> s.template, "sample" -> s.sample.map(_.map(v => String.valueOf(unwrap(v)))),
-        "plans" -> JsObject(Seq("v100", "canary-real", "canary", "distribution").flatMap(st => plan(st).map(st -> _)))
+        "plans" -> JsObject(Seq("v100", "canary-real", "canary", "distribution", run.MovesReal, run.MovesInjected)
+          .flatMap(st => plan(st).map(st -> _)))
       ).toString
     }
     write("catalog.jsonl", catalog.mkString("", "\n", "\n"))

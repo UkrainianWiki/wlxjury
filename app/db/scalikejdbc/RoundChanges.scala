@@ -98,6 +98,16 @@ object RoundChanges {
     val JurorReassign = "juror_reassign"
     /** A reassign's job ended: finished, failed or cancelled ([[Ended]]). */
     val JurorReassignEnd = "juror_reassign_end"
+    /** A round's conflicts of interest being disqualified ([[Coi]]): a `round_conflicts` job's first "pause"
+      * ([[services.distribution.RoundConflictsHandler]]), with the job, the files asked and where it was asked.
+      */
+    val CoiDisqualify = "coi_disqualify"
+    /** A disqualify's job ended: finished, failed or cancelled ([[Ended]]), with its counts. */
+    val CoiDisqualifyEnd = "coi_disqualify_end"
+    /** A round's disqualified files being requalified ([[Coi]], with the reason code): as [[CoiDisqualify]]. */
+    val CoiRequalify = "coi_requalify"
+    /** A requalify's job ended: finished, failed or cancelled ([[Ended]]), with its counts. */
+    val CoiRequalifyEnd = "coi_requalify_end"
     /** A juror paused by the jurors' table's Pause ([[Jury]]). */
     val JurorPause = "juror_pause"
     /** A juror resumed by the jurors' table's Resume ([[Jury]]). */
@@ -105,7 +115,8 @@ object RoundChanges {
 
     val All: Seq[String] = Seq(Create, Edit, Reapply, Start, Stop, StartDuringJob, StopDuringJob, Jurors, Rating, Reinstate, Cancel, SourceEdit, SourceEditAbandoned,
       SourceEditOutOfDate, Quorum, QuorumAbandoned, ToContest, NewFiles, DistributionEnd, JurorAdd, JurorAddEnd,
-      JurorReassign, JurorReassignEnd, JurorPause, JurorResume)
+      JurorReassign, JurorReassignEnd, JurorPause, JurorResume, CoiDisqualify, CoiDisqualifyEnd, CoiRequalify,
+      CoiRequalifyEnd)
   }
 
   /** The track label (V115, round lineage slice A): its change is an entry of its own kind,
@@ -327,6 +338,16 @@ object RoundChanges {
     * entry (`{"juror": id, ...}`): accounts by their ids only, never a name or an email (the page names them).
     */
   val Jury = "jury"
+
+  /** A [[Path.CoiDisqualify]] or [[Path.CoiRequalify]] entry's object of what was asked (`{"asked": n, "source":
+    * "form" | "tab", "reason": code}`): how many files, where the admin asked, a requalify's reason code. Never a file
+    * list (the round's history, `round_image_event`, has the files).
+    */
+  val Coi = "coi"
+
+  /** A [[Coi]] object. */
+  def coi(asked: Long, source: String, reason: Option[String]): JsObject =
+    Json.obj(Coi -> (Json.obj("asked" -> asked, "source" -> source) ++ reason.fold(Json.obj())(r => Json.obj("reason" -> r))))
 
   /** A [[Path.NewFiles]] entry's object of what was asked (`{"files": true}` the round's new matching files, `"listed":
     * n` files of a pasted list, `"waiting": true` the files waiting for a juror also given out).

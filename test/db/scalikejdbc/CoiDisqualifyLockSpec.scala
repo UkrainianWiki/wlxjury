@@ -58,7 +58,7 @@ class CoiDisqualifyLockSpec extends Specification with TestDb with BeforeAll wit
 
     "wait for a restore from Commons holding the file (round → images → vote), and both commit" in withPool { implicit ec =>
       val (round, juror, admin) = setUp()
-      RoundConflicts.disqualify(round, admin, key(round))
+      services.TestConflicts.disqualify(round, admin)
       // file 1 deleted on Commons, then found again by an import
       DB.localTx(implicit s => services.imports.DeletedFiles.markDeleted(Seq(1L)))
       val held = new CountDownLatch(1)
@@ -71,12 +71,11 @@ class CoiDisqualifyLockSpec extends Specification with TestDb with BeforeAll wit
         restored
       })
       held.await(30, TimeUnit.SECONDS) must beTrue
-      val back = Future(RoundConflicts.requalify(round, Seq(1L), RoundConflicts.RequalifyReason.ConflictEnded, admin,
-        key(round)))
+      val back = Future(services.TestConflicts.requalify(round, Seq(1L), admin, RoundConflicts.RequalifyReason.ConflictEnded))
       (LockWaits.rowLockWaits("images", 1L, Seq("X"), back) === "LOCK WAIT") and {
         go.countDown()
         (Await.result(restore, 30.seconds) must beEmpty) and
-          (Await.result(back, 30.seconds) === RoundConflicts.Outcome.Requalified(Seq(1L))) and
+          (Await.result(back, 30.seconds) === Right(Seq(1L))) and
           (ImageJdbc.isDeleted(1L) must beFalse) and
           (VoteJdbc.findBy(1L, juror.getId, round).map(_.rate) === Some(0)) and
           (RoundImageJdbc.find(round, 1L).map(_.status) === Some("in")) and
@@ -106,19 +105,19 @@ class CoiDisqualifyLockSpec extends Specification with TestDb with BeforeAll wit
           rated
         })
         held.await(30, TimeUnit.SECONDS) must beTrue
-        val dq = Future(RoundConflicts.disqualify(round, admin, key(round)))
+        val dq = Future(services.TestConflicts.disqualify(round, admin))
         (gated === Left(Round.VoteGate.Closed)) and (LockWaits.waitsFor(voter, "vote", "X", dq) === "LOCK WAIT") and {
           go.countDown()
           (Await.result(vote, 30.seconds) === 1) and
             (Await.result(dq, 30.seconds) must beLike {
-              case RoundConflicts.Outcome.Disqualified(files) => files.map(_._1) === Seq(1L, 2L)
+              case Right(files) => files === Seq(1L, 2L)
             }) and
             (asideRate(round, 1L) === Some(5)) and (RoundImageInvariants.violations(round) must beEmpty) and
             // the event (V88), in the disqualify's transaction after the rows: was `in`
             (RoundImageEventJdbc.ofFile(round, 1L).map(e => (e.action, e.priorStatus, e.newStatus, e.by)) ===
               Seq(("disqualify", "in", Some("dq"), admin.id))) and
-            (RoundConflicts.requalify(round, Seq(1L), RoundConflicts.RequalifyReason.MistakenMatch, admin, key(round)) ===
-              RoundConflicts.Outcome.Requalified(Seq(1L))) and
+            (services.TestConflicts.requalify(round, Seq(1L), admin) ===
+              Right(Seq(1L))) and
             (VoteJdbc.findBy(1L, juror.getId, round).map(_.rate) === Some(5)) and
             (RoundImageEventJdbc.ofFile(round, 1L).map(e => (e.action, e.code, e.newStatus)) ===
               Seq(("disqualify", "coi", Some("dq")), ("requalify", "mistaken_match", Some("in")))) and
@@ -128,7 +127,7 @@ class CoiDisqualifyLockSpec extends Specification with TestDb with BeforeAll wit
 
     "leave a juror's vote that comes after it nothing to change" in {
       val (round, juror, admin) = setUp()
-      RoundConflicts.disqualify(round, admin, key(round))
+      services.TestConflicts.disqualify(round, admin)
       // the gallery's vote, refused in the closed round by its gate; the ungated writer finds nothing to change
       (VoteJdbc.rateIfOpen(1L, juror.getId, round, 5, PageRates) === Left(Round.VoteGate.Closed)) and
         (VoteJdbc.rate(1L, juror.getId, round, 5) === 0) and (asideRate(round, 1L) === Some(0)) and
@@ -147,12 +146,12 @@ class CoiDisqualifyLockSpec extends Specification with TestDb with BeforeAll wit
           go.await(30, TimeUnit.SECONDS)
         })
         held.await(30, TimeUnit.SECONDS) must beTrue
-        val dq = Future(RoundConflicts.disqualify(round, admin, key(round)))
+        val dq = Future(services.TestConflicts.disqualify(round, admin))
         (LockWaits.rowLockWaits("round", round, Seq("X"), dq) === "LOCK WAIT") and {
           go.countDown()
           Await.result(chunk, 30.seconds)
           (Await.result(dq, 30.seconds) must beLike {
-            case RoundConflicts.Outcome.Disqualified(files) => files.map(_._1) === Seq(1L, 2L, 4L)
+            case Right(files) => files === Seq(1L, 2L, 4L)
           }) and
             (RoundImageJdbc.byRound(round).map(r => r.pageId -> r.status) ===
               Seq(1L -> "dq", 2L -> "dq", 3L -> "in", 4L -> "dq")) and
@@ -177,11 +176,11 @@ class CoiDisqualifyLockSpec extends Specification with TestDb with BeforeAll wit
         go.await(30, TimeUnit.SECONDS)
       })
       held.await(30, TimeUnit.SECONDS) must beTrue
-      val dq = Future(RoundConflicts.disqualify(round, admin, key(round)))
+      val dq = Future(services.TestConflicts.disqualify(round, admin))
       (LockWaits.rowLockWaits("round", round, Seq("X"), dq) === "LOCK WAIT") and {
         go.countDown()
         Await.result(chunk, 30.seconds)
-        (Await.result(dq, 30.seconds) === RoundConflicts.Outcome.Distributing) and
+        (Await.result(dq, 30.seconds) === Left("coi.action.busy")) and
           (RoundImageJdbc.disqualified(round) must beEmpty) and (RoundImageEventJdbc.byRound(round) must beEmpty) and
           (VoteJdbc.byRound(round).map(_.pageId).toSet === Set(1L, 2L, 3L, 4L)) and
           (RoundImageInvariants.violations(round) must beEmpty)

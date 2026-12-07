@@ -6,26 +6,31 @@ import play.api.data.Form
 import play.api.data.Forms.{longNumber, optional, seq, text, tuple}
 import play.api.i18n.Messages
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, RequestHeader, Result}
-import services.distribution.RoundDistributionHandler
+import services.distribution.{RoundConflictsHandler, RoundConflictsService}
+import services.jobs.{Job, JobError}
 
 import javax.inject.Inject
 
 /** A round's conflicts of interest (docs/plans/2026-11-02-round-images-two-step.md, §7 and
-  * P1b): disqualify and requalify ([[RoundConflicts]]), the forms of Matching files' Disqualified tab
+  * P1b): disqualify and requalify, the forms of Matching files' Disqualified tab
   * (`…/files?tab=dq`, design D step 4: [[RoundReviewController.files]], `round/files/disqualified`), which lists the
   * files in the round that are conflicts now (the re-check), the disqualified ones with their reason and whether they
   * still match, and the history. Its old page, `…/conflicts`, redirects there ([[RetiredRoundPages.conflicts]]).
   *
-  * The forms: the round's contest's admins and root, the round checked in its own contest ([[Secured.inContest]]),
-  * 404 if there is none; POSTs with the CSRF token, never switching the session's contest; refused while the round is
-  * open to its jurors (W7) or being distributed, or while a change of its files or jurors per file is half applied (its
-  * Retry would undo them; decision Q2). The tab shows them only where `flow.RoundActions` offers them; a POST that
+  * A press writes no file: it queues a `round_conflicts` job of the files ticked ([[RoundConflictsService.queue]],
+  * docs/plans/2026-12-06-disqualify-open-round.md, part 1), which disqualifies or requalifies them a window at a time,
+  * holding the round; the tab shows its status. The forms: the round's contest's admins and root, the round checked in
+  * its own contest ([[Secured.inContest]]), 404 if there is none; POSTs with the CSRF token, never switching the
+  * session's contest; refused while the round is open to its jurors (W7), being set up or held by a job of its key, or
+  * while a change of its files or jurors per file is half applied (its Retry would undo them; decision Q2), in the tab's
+  * words ([[RoundConflictsService.pressed]]). The tab shows them only where `flow.RoundActions` offers them; a POST that
   * arrives anyway (a stale tab, a crafted request) is refused here with the reason. Every outcome lands on the tab with
   * the Rounds page's filter the form posted.
   */
 class RoundConflictsController @Inject() (
     cc: ControllerComponents,
-    blocking: BlockingExecutionContext
+    blocking: BlockingExecutionContext,
+    conflicts: RoundConflictsService
 ) extends Secured(cc)
     with play.api.i18n.I18nSupport {
 
@@ -33,43 +38,40 @@ class RoundConflictsController @Inject() (
   private def mayEdit(user: User, round: Round): Boolean =
     contestPermission(User.ADMIN_ROLES, Some(round.contestId))(user)
 
-  /** "Disqualify" of the files ticked (`pageId[]`): those still conflicts of interest. */
+  /** "Disqualify" of the files ticked (`pageId[]`): a job of those still conflicts of interest. */
   def disqualify(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
       withRound(sessionUser, id, User.ADMIN_ROLES, mayEdit) { (user, round) =>
         val messages = messagesApi.preferred(request)
         withFiles(round, messages) { (pageIds, _) =>
-          RoundConflicts.disqualify(round.getId, user, RoundDistributionHandler.dedupeKey(round.getId),
-            only = Some(pageIds.toSet)) match {
-            // ticked, but none a conflict of interest any more (a stale tab): nothing changed, and why
-            case RoundConflicts.Outcome.Disqualified(Nil) =>
-              back(round).flashing("error" -> messages("coi.disqualify.stale", round.number))
-            case RoundConflicts.Outcome.Disqualified(files) =>
-              back(round).flashing("success" -> messages("coi.disqualified", files.size, round.number))
-            case refused => refusal(round, refused)(messages)
-          }
+          answer(round, conflicts.queue(user, round, RoundConflictsHandler.Action.Disqualify,
+            RoundConflictsService.Selection.Pages(pageIds), None, RoundConflictsHandler.Source.Tab), "coi.disqualified")(messages)
         }
       }
     }
 
-  /** "Requalify" of the files ticked (`pageId[]`), with a reason (`reason`, a code). */
+  /** "Requalify" of the files ticked (`pageId[]`), with a reason (`reason`, a code): a job of those disqualified now. */
   def requalify(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
       withRound(sessionUser, id, User.ADMIN_ROLES, mayEdit) { (user, round) =>
         val messages = messagesApi.preferred(request)
         withFiles(round, messages) {
           case (_, None) => back(round).flashing("error" -> messages("coi.requalify.reason.missing"))
-          case (pageIds, Some(code)) =>
-            RoundConflicts.requalify(round.getId, pageIds, code, user, RoundDistributionHandler.dedupeKey(round.getId)) match {
-              // ticked, but none disqualified any more (requalified meanwhile): nothing changed, and why
-              case RoundConflicts.Outcome.Requalified(Nil) =>
-                back(round).flashing("error" -> messages("coi.requalify.stale", round.number))
-              case RoundConflicts.Outcome.Requalified(files) =>
-                back(round).flashing("success" -> messages("coi.requalified", files.size, round.number))
-              case refused => refusal(round, refused)(messages)
-            }
+          case (pageIds, reason @ Some(_)) =>
+            answer(round, conflicts.queue(user, round, RoundConflictsHandler.Action.Requalify,
+              RoundConflictsService.Selection.Pages(pageIds), reason, RoundConflictsHandler.Source.Tab), "coi.requalified")(messages)
         }
       }
+    }
+
+  /** Back to the tab: the job queued, said with `queuedKey` (its files, the round), or why not (a refusal in the tab's
+    * words, nothing left to do: a stale tab), each a message key.
+    */
+  private def answer(round: Round, queued: Either[JobError, Job], queuedKey: String)(messages: Messages)(implicit
+      request: RequestHeader): Result =
+    queued match {
+      case Right(job)  => back(round).flashing("success" -> messages(queuedKey, RoundConflictsHandler.askedOf(job), round.number))
+      case Left(error) => back(round).flashing("error" -> error.message(messages))
     }
 
   /** The forms' fields, bound by [[filesForm]]: `f` with the files ticked (at least one, at most
@@ -107,22 +109,6 @@ class RoundConflictsController @Inject() (
         if (allowed(inRound, round)) f(inRound, round)
         else onUnAuthorized(user, request, Secured.Denial.round(round, roles))
     }
-
-  private def refusal(round: Round, outcome: RoundConflicts.Outcome)(messages: Messages)(implicit
-      request: RequestHeader
-  ): Result = {
-    val text = outcome match {
-      case RoundConflicts.Outcome.Open         => messages("coi.action.open", round.number)
-      case RoundConflicts.Outcome.Frozen       => messages("coi.disqualify.frozen", round.number)
-      // being set up (a round in review has no job running): not "its images are being distributed"
-      case RoundConflicts.Outcome.Distributing if round.distributing => messages("coi.action.setup", round.number)
-      case RoundConflicts.Outcome.Distributing => messages("coi.action.busy", round.number)
-      // its Retry would undo the action (decision Q2): the half-applied message, its Retry first
-      case RoundConflicts.Outcome.HalfApplied(key) => messages(key, round.number)
-      case _                                   => messages("error.round.not.found")
-    }
-    back(round).flashing("error" -> text)
-  }
 
   /** Back to Matching files' Disqualified tab, with the Rounds page's filter its forms posted (hidden fields); no
     * origin (the tab takes none).

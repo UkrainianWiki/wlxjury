@@ -543,7 +543,7 @@ class CriteriaRateSpec extends Specification with TestDb with BeforeAll with Bef
             RoundWrites.lock(Seq(round.getId))
             held.countDown()
             removeVotes.await(30, TimeUnit.SECONDS)
-            VoteJdbc.deleteVotes(sqls"v.round_id = ${round.getId} AND v.page_id IN (${Seq(1L)})")
+            VoteJdbc.deleteVotes(sqls"v.round_id = ${round.getId} AND v.page_id IN (${Seq(1L)})", byRoundAndFile = true)
           } finally sql"SET SESSION innodb_lock_wait_timeout = DEFAULT".execute.apply(): Unit
         })
         held.await(30, TimeUnit.SECONDS) must beTrue

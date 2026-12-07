@@ -132,7 +132,15 @@ class RoundReviewController @Inject() (
                 version = lines.filter(_.previewJob.isEmpty).flatMap(_.named))) yield h
               val disqualified = Option.when(dqTab) {
                 val (disqualify, requalify) = conflictActions(reading.map(_.phase), viewer, facts)
-                DisqualifiedTab(round, RoundConflicts.review(round), disqualify, requalify, filter)
+                // the round's latest conflicts job while it is queued, running or failed (as the header read it, with the
+                // other pausing kinds' latest: no statement of its own, final review Y3), its status with Cancel and Retry
+                // for those JobController lets manage it (its own rule, final review Y6); or Done with its follow-up
+                // distribution refused at its end, while no distribution of the round was queued since that end (refix V1;
+                // by time, RoundConflictsHandler.refusalStands): the files asked for were not distributed, said with why
+                val conflictsJob = reading.flatMap(r => r.latestConflicts.filter(j => j.isActive || j.isFailed ||
+                  services.distribution.RoundConflictsHandler.refusalStands(j, r.latestDistribution)))
+                DisqualifiedTab(round, RoundConflicts.review(round), disqualify, requalify, filter, conflictsJob,
+                  conflictsJob.exists(j => JobController.mayManage(sessionUser, j, roundsService.jobHandler(j.kind))))
               }
               val lastFill = job.filter(j => j.isDone && RoundDistributionHandler.fillOnly(j))
               // D18's check reads the previous rounds' votes: once per page view, on the review's main view only
@@ -1050,7 +1058,12 @@ final case class RoundReview(
   * (an open round's says to stop it first), as on "Jurors and voting".
   */
 final case class DisqualifiedTab(round: Round, review: RoundConflicts.Review, disqualify: flow.Availability,
-    requalify: flow.Availability, filter: RoundsFilter) {
+    requalify: flow.Availability, filter: RoundsFilter, job: Option[services.jobs.Job] = None, mayManage: Boolean = false) {
+
+  /** The tab's own address with the Rounds page's filter: where the job's status goes when the job is done (the new
+    * tables).
+    */
+  def url: String = filter.addTo(routes.RoundReviewController.files(round.getId, RoundImageJdbc.Status.Dq).url)
 
   /** Whether the checkboxes and the form of an action are shown: where it is offered. */
   def offered(action: flow.Availability): Boolean = action == flow.Availability.Offered

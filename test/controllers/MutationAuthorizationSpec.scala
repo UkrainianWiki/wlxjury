@@ -36,7 +36,8 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
       services.TestRoundServices.roundService(),
       new BlockingExecutionContext(app.actorSystem),
       app.injector.instanceOf[FormFileParser],
-      app.injector.instanceOf[services.CriteriaSwitch]
+      app.injector.instanceOf[services.CriteriaSwitch],
+      app.injector.instanceOf[services.distribution.RoundConflictsService]
     )
 
   // "Jurors and voting", the round's jury page, a GET of the same builder the round form's Jurors panel's table had

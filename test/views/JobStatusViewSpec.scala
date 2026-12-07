@@ -98,6 +98,16 @@ class JobStatusViewSpec extends PlaySpecification {
       render(job(JobStatus.Queued, None, None, None), Some(title)).select(".job-status-text").text must_== "Queued"
     }
 
+    "ask for a reload when the job fails only where the page says so, which only the conflicts tab does" in {
+      val running = job(JobStatus.Running, Some(3L), Some(7L), Some("steps"))
+      val asked = Jsoup.parse(views.html.snippets.jobStatus(running, "/admin/import", label = Some(title), reloadOnFailed = true).body)
+        .selectFirst(".job-status")
+      val asking = partialCalls.filter(_._2.contains("reloadOnFailed")).map(_._1.toString.replace('\\', '/'))
+      (render(running, Some(title)).hasAttr("data-reload-on-failed") must beFalse) and
+        (asked.attr("data-reload-on-failed") must_== "true") and
+        (asking must_== Seq("app/views/round/files/disqualified.scala.html"))
+    }
+
     "be labelled on every page, so that the first render reads as job-status.js's poll does" in {
       // without a label the poll puts the job's title before the progress, which the first render can't
       val calls = partialCalls

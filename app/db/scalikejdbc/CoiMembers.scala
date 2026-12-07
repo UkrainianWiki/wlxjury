@@ -131,22 +131,30 @@ object CoiMembers {
   /** The round's files that are conflicts of interest and not disqualified (P1b), those with
     * votes moved aside as deleted on Commons too: every file with a row in the round
     * (round_image, V84) of one of `statuses` (`in` and `deleted` by default): page id, title
-    * and the person each is by, as [[files]] finds them.
+    * and the person each is by, as [[files]] finds them, in page order.
+    *
+    * @param only only these files (a window of a `round_conflicts` job, the Disqualified tab's selection), if given:
+    *             the query reads them alone (`ri.page_id IN`, in chunks of [[RoundImageJdbc.Chunk]]), not the round's
+    *             every conflict filtered after
     */
   def roundFiles(
       roundId: Long,
       members: Map[String, Member],
-      statuses: Seq[String] = Seq(RoundImageJdbc.Status.In, RoundImageJdbc.Status.Deleted)
-  )(implicit session: DBSession = AutoSession): Seq[(Long, String, Member)] =
-    if (members.isEmpty || statuses.isEmpty) Nil
-    else
+      statuses: Seq[String] = Seq(RoundImageJdbc.Status.In, RoundImageJdbc.Status.Deleted),
+      only: Option[Seq[Long]] = None
+  )(implicit session: DBSession = AutoSession): Seq[(Long, String, Member)] = {
+    def read(pages: Option[Seq[Long]]): Seq[(Long, String, Member)] =
       sql"""SELECT i.page_id, i.title, i.author
             FROM round_image ri STRAIGHT_JOIN images i ON i.page_id = ri.page_id
             WHERE ri.round_id = $roundId AND ri.status IN ($statuses) AND i.author IN (${members.keys.toSeq})
+              ${pages.fold(sqls"")(p => sqls"AND ri.page_id IN ($p)")}
             ORDER BY ri.page_id"""
         .map(rs => (rs.long(1), rs.string(2), rs.string(3)))
         .list()
         .flatMap { case (pageId, title, author) => matchOf(members)(Some(author)).map((pageId, title, _)) }
+    if (members.isEmpty || statuses.isEmpty || only.exists(_.isEmpty)) Nil
+    else only.fold(read(None))(_.distinct.sorted.grouped(RoundImageJdbc.Chunk).flatMap(c => read(Some(c))).toSeq)
+  }
 
   /** The files of the contest's category without a stored author: imported before the author
     * was, or by a contest that fetched no page text, which an import of the contest stores;

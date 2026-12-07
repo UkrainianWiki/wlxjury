@@ -538,11 +538,10 @@ class RoundReviewFlowSpec extends Specification with TestDb with BeforeAll with 
       }
       DB.autoCommit(implicit s => sql"DELETE FROM vote_aside WHERE round_id = $r AND page_id = 2".update())
       val admin = User("Admin", "admin@example.com", id = Some(1L))
-      val requalified = RoundConflicts.requalify(r, Seq(2L), RoundConflicts.RequalifyReason.MistakenMatch, admin,
-        RoundDistributionHandler.dedupeKey(r))
+      val requalified = services.TestConflicts.requalify(r, Seq(2L), admin)
       val status = RoundImageJdbc.find(r, 2L).map(_.status)
       service.distributeNewImages(r)
-      (requalified must beAnInstanceOf[RoundConflicts.Outcome.Requalified]) and (status === Some("in")) and
+      (requalified must beRight(Seq(2L))) and (status === Some("in")) and
         (VoteJdbc.byRound(r).count(_.pageId == 2L) === 2)
     }
 

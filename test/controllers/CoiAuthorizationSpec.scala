@@ -165,6 +165,48 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
       .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
       .withCSRFToken).get
 
+  /** The combined save of the Y1 scenario (refix V1): round 1 stopped, its juror's jury row, file 4 new in the contest's
+    * files and file 5 a stored file outside them pasted, "Leave out conflicts of interest" ticked with "Distribute new
+    * files" and the list. The tables emptied first (an app of its own).
+    */
+  private def combinedSave(app: Application): (Long, Future[Result]) = {
+    SharedTestDb.truncateAll()
+    val round = setUp()
+    val r = round.getId
+    val juror = User.findByEmail("juror@example.com").head
+    round.addUsers(Seq(RoundUser(r, juror.getId, "jury", active = true)))
+    Round.setActive(r, active = false)
+    imageDao.batchInsert(Seq(image(4), image(5)))
+    CategoryLinkJdbc.addToCategory(contestDao.findById(contestId).get.categoryId.get, Seq(image(4)))
+    r -> save(app, "admin@example.com", saveRound(round, excludeCoi = true) ++
+      Seq("newImages" -> "true", "fileList" -> "File:Image5.jpg"))
+  }
+
+  private def jobsOf(r: Long, kind: String): Seq[Long] = DB.readOnly(implicit s =>
+    sql"SELECT id FROM job WHERE kind = $kind AND subject_id = $r ORDER BY id".map(_.long(1)).list())
+
+  /** The round's fills: its distribution jobs of mode `fill`. */
+  private def fills(r: Long): Int = jobsOf(r, services.distribution.RoundDistributionHandler.Kind)
+    .flatMap(services.jobs.JobJdbc.findById(_)).count(j => (j.params \ "mode").asOpt[String].contains("fill"))
+
+  /** The round's change log entries of a distribution's start ("Distribute new files"). */
+  private def starts(r: Long): Int = DB.readOnly(implicit s => sql"""SELECT COUNT(*) FROM contest_change
+    WHERE JSON_EXTRACT(detail, '$$.round') = $r AND JSON_EXTRACT(detail, '$$.path') = ${RoundChanges.Path.NewFiles}"""
+    .map(_.int(1)).single().get)
+
+  /** The round's distribution jobs waited for until none is left running (a fill queues its distribute as it ends). */
+  private def settled(scheduler: services.jobs.JobScheduler, r: Long): Seq[String] = {
+    val all = jobsOf(r, services.distribution.RoundDistributionHandler.Kind).map(scheduler.await(_))
+    if (jobsOf(r, services.distribution.RoundDistributionHandler.Kind).size > all.size) settled(scheduler, r)
+    else all.map(_.status)
+  }
+
+  /** The admin's POST to a job's Retry or Cancel. */
+  private def jobPost(app: Application, path: String): Future[Result] =
+    route(app, FakeRequest(POST, path).withFormUrlEncodedBody("returnTo" -> "/")
+      .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
+      .withCSRFToken).get
+
   "the round form's \"Leave out conflicts of interest\" of an existing round" should {
 
     "show the round's own count, and ask before disqualifying them: on a stopped round only" in {
@@ -215,7 +257,14 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
         Round.setActive(round.getId, active = false)
         val result = save(app, "admin@example.com", saveRound(round, excludeCoi = true))
         status(result) === SEE_OTHER
-        flash(result).get("success") must beSome(contain("2"))
+        flash(result).get("success") must beSome(contain("Round 1: 2 files are being disqualified as conflicts of interest"))
+        // one round_conflicts job of the round's conflicts, from the form, by the admin (run inline here), then its effect
+        val jobs = DB.readOnly(implicit s => sql"""SELECT id FROM job WHERE kind = 'round_conflicts'
+          AND subject_id = ${round.getId}""".map(_.long(1)).list()).flatMap(services.jobs.JobJdbc.findById(_))
+        jobs.map(j => ((j.params \ "action").as[String], (j.params \ "source").as[String], (j.params \ "asked").as[Long])) ===
+          Seq(("disqualify", "form", 2L))
+        jobs.map(_.createdBy) === Seq(User.findByEmail("admin@example.com").head.id)
+        jobs.map(_.status) === Seq(services.jobs.JobStatus.Done)
         VoteJdbc.byRound(round.getId).map(_.pageId).toSet === Set(3L)
         RoundImageJdbc.disqualified(round.getId).map(_.pageId) === Seq(1L, 2L)
         DB.readOnly(implicit s => sql"SELECT page_id FROM vote_aside WHERE round_id = ${round.getId}".map(_.long(1)).list())
@@ -231,6 +280,150 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
       }
     }
 
+    "distribute the new files and the pasted list asked with the tick once its conflicts job has finished, jobs in the background [final review Y1]" in {
+      testDbApp { app =>
+        // an app of its own (its jobs in the background): the tables emptied here, as the shared app's are
+        SharedTestDb.truncateAll()
+        val round = setUp()
+        val r = round.getId
+        val juror = User.findByEmail("juror@example.com").head
+        round.addUsers(Seq(RoundUser(r, juror.getId, "jury", active = true)))
+        Round.setActive(r, active = false)
+        // file 4 new in the contest's files, file 5 a stored file outside them (the pasted list)
+        imageDao.batchInsert(Seq(image(4), image(5)))
+        CategoryLinkJdbc.addToCategory(contestDao.findById(contestId).get.categoryId.get, Seq(image(4)))
+        val scheduler = app.injector.instanceOf[services.jobs.JobScheduler]
+        val result = save(app, "admin@example.com", saveRound(round, excludeCoi = true) ++
+          Seq("newImages" -> "true", "fileList" -> "File:Image5.jpg"))
+        val code = status(result) // the save done before its jobs are read
+        def jobsOf(kind: String) = DB.readOnly(implicit s =>
+          sql"SELECT id FROM job WHERE kind = $kind AND subject_id = $r ORDER BY id".map(_.long(1)).list())
+        val conflicts = jobsOf("round_conflicts")
+        val conflictsDone = conflicts.map(scheduler.await(_).status)
+        // its follow-up, queued as it ended
+        // the fill, and the distribute it queues as it ends: waited for until none is left running
+        def settled(): Seq[String] = {
+          val all = jobsOf(services.distribution.RoundDistributionHandler.Kind).map(scheduler.await(_))
+          if (jobsOf(services.distribution.RoundDistributionHandler.Kind).size > all.size) settled() else all.map(_.status)
+        }
+        val distributionsDone = settled()
+        val perPage = VoteJdbc.byRound(r).groupBy(_.pageId).map { case (p, vs) => p -> vs.size }
+        (code === SEE_OTHER) and (flash(result).get("error") must beNone) and
+          (flash(result).get("success") must beSome(contain("2 files are being disqualified"))) and
+          (flash(result).get("success") must beSome(contain("The distribution asked for with it is queued once that has finished"))) and
+          (conflictsDone === Seq(services.jobs.JobStatus.Done)) and
+          // its fill, then the distribute that fill queues
+          (distributionsDone.nonEmpty must beTrue) and (distributionsDone.forall(_ == services.jobs.JobStatus.Done) must beTrue) and
+          (RoundImageJdbc.disqualified(r).map(_.pageId) === Seq(1L, 2L)) and
+          // the new file and the pasted one given out once each, beside file 3
+          (perPage === Map(3L -> 1, 4L -> 1, 5L -> 1)) and
+          (RoundImageInvariants.violations(r) must beEmpty)
+      }(Map("jobs.mode" -> "background", "jobs.pollInterval" -> "100 milliseconds"))
+    }
+
+    "refuse the distribution asked with the tick at the save when the jurors can't take the files: the form again with the list, the job queued without it [refix V1]" in {
+      testDbApp { app =>
+        val round = setUp()
+        val r = round.getId
+        // given out three per file to three jurors, one of them deactivated since, and stopped
+        val jurors = User.findByEmail("juror@example.com").head +: (2 to 3).map(i => member(s"juror$i@example.com", "jury"))
+        round.addUsers(jurors.map(j => RoundUser(r, j.getId, "jury", active = true)))
+        DB.autoCommit(implicit s => sql"UPDATE round SET distribution = 3 WHERE id = $r".update())
+        RoundUser.setActive(r, jurors.last.getId, active = false)
+        Round.setActive(r, active = false)
+        val pasted = (101 to 300).map(i => s"File:Pasted$i.jpg").mkString("\n")
+        val result = save(app, "admin@example.com", saveRound(round, excludeCoi = true).map {
+          case ("distribution", _) => "distribution" -> "3"
+          case other               => other
+        } ++ Seq("fileList" -> pasted))
+        val page = org.jsoup.Jsoup.parse(contentAsString(result))
+        val conflicts = DB.readOnly(implicit s => sql"""SELECT id FROM job WHERE kind = 'round_conflicts' AND subject_id = $r"""
+          .map(_.long(1)).list()).flatMap(services.jobs.JobJdbc.findById(_))
+        val distributions = DB.readOnly(implicit s => sql"""SELECT COUNT(*) FROM job WHERE kind =
+          ${services.distribution.RoundDistributionHandler.Kind} AND subject_id = $r""".map(_.int(1)).single().get)
+        (status(result) === BAD_REQUEST) and
+          (page.text must contain("Round 1 is saved. Its new files weren’t distributed:")) and
+          (page.text must contain("round 1's jurors can't take the files")) and
+          // nothing promised; the job started is said
+          (page.text must not(contain("queued once that has finished"))) and
+          (page.text must contain("2 files are being disqualified")) and
+          (page.select("textarea[name=fileList]").text.split("\\s+").toSeq.size === 200) and
+          (conflicts.map(j => services.distribution.RoundConflictsHandler.thenOf(j).isDefined) === Seq(false)) and
+          (conflicts.map((j: services.jobs.Job) => j.status) === Seq(services.jobs.JobStatus.Done)) and (distributions === 0) and
+          (RoundImageJdbc.disqualified(r).map(_.pageId) === Seq(1L, 2L))
+      }
+    }
+
+    "refuse the distribution asked with the tick at the save while a failed fill waits for its Retry: nothing resumed, the job queued without it, said [refix V1]" in {
+      testDbApp { app =>
+        val round = setUp()
+        val r = round.getId
+        val juror = User.findByEmail("juror@example.com").head
+        round.addUsers(Seq(RoundUser(r, juror.getId, "jury", active = true)))
+        Round.setActive(r, active = false)
+        val fill = DB.autoCommit { implicit s =>
+          val id = services.jobs.JobJdbc.insert(services.jobs.NewJob(services.distribution.RoundDistributionHandler.Kind,
+            Some(contestId), Some(services.distribution.RoundDistributionHandler.SubjectType), Some(r),
+            params = play.api.libs.json.Json.obj("roundId" -> r, "mode" -> "fill")), owner = None)
+          sql"UPDATE job SET status = 'failed', active_dedupe_key = NULL WHERE id = $id".update()
+          id
+        }
+        val result = save(app, "admin@example.com", saveRound(round, excludeCoi = true) ++
+          Seq("newImages" -> "true", "fileList" -> "File:Image5.jpg"))
+        val page = org.jsoup.Jsoup.parse(contentAsString(result))
+        val conflicts = DB.readOnly(implicit s => sql"""SELECT id FROM job WHERE kind = 'round_conflicts' AND subject_id = $r"""
+          .map(_.long(1)).list()).flatMap(services.jobs.JobJdbc.findById(_))
+        (status(result) === BAD_REQUEST) and
+          (page.text must contain("a failed distribution of round 1 waits for its Retry: retry it on the round form's page " +
+            "or on the Rounds page once the conflicts job has finished, then ask for these files again")) and
+          (page.select("textarea[name=fileList]").text === "File:Image5.jpg") and
+          (services.jobs.JobJdbc.findById(fill).map(_.status) must beSome(services.jobs.JobStatus.Failed)) and
+          (conflicts.map(j => services.distribution.RoundConflictsHandler.thenOf(j).isDefined) === Seq(false)) and
+          (RoundImageJdbc.disqualified(r).map(_.pageId) === Seq(1L, 2L))
+      }
+    }
+
+    "after a failure through the form, jobs in the background: no fill until a Retry finishes the job, then exactly one fill and one start entry [refix V1]" in {
+      CoiFormCrash.crashes.set(1)
+      testDbAppWith(play.api.inject.bind[services.distribution.RoundConflictsHandler].to[CoiFormCrash]) { app =>
+        val (r, result) = combinedSave(app)
+        val code = status(result)
+        val scheduler = app.injector.instanceOf[services.jobs.JobScheduler]
+        val conflicts = jobsOf(r, "round_conflicts")
+        val failed = conflicts.map(scheduler.await(_).status)
+        val atFailure = (fills(r), starts(r))
+        status(jobPost(app, s"/admin/jobs/${conflicts.head}/retry")) === SEE_OTHER
+        val retried = scheduler.await(conflicts.head).status
+        val distributions = settled(scheduler, r)
+        (code === SEE_OTHER) and (failed === Seq(services.jobs.JobStatus.Failed)) and (atFailure === ((0, 0))) and
+          (retried === services.jobs.JobStatus.Done) and (distributions.forall(_ == services.jobs.JobStatus.Done) must beTrue) and
+          (fills(r) === 1) and (starts(r) === 1) and
+          (VoteJdbc.byRound(r).groupBy(_.pageId).map { case (p, vs) => p -> vs.size } === Map(3L -> 1, 4L -> 1, 5L -> 1)) and
+          (RoundImageInvariants.violations(r) must beEmpty)
+      }(Map("jobs.mode" -> "background", "jobs.pollInterval" -> "100 milliseconds"))
+    }
+
+    "after a failure and a Cancel through the form, jobs in the background: no fill, no start entry, the end entry says so [refix V1]" in {
+      CoiFormCrash.crashes.set(1)
+      testDbAppWith(play.api.inject.bind[services.distribution.RoundConflictsHandler].to[CoiFormCrash]) { app =>
+        val (r, result) = combinedSave(app)
+        val code = status(result)
+        val scheduler = app.injector.instanceOf[services.jobs.JobScheduler]
+        val conflicts = jobsOf(r, "round_conflicts")
+        val failed = conflicts.map(scheduler.await(_).status)
+        status(jobPost(app, s"/admin/jobs/${conflicts.head}/cancel")) === SEE_OTHER
+        val ends = DB.readOnly(implicit s => sql"""SELECT detail FROM contest_change
+          WHERE JSON_EXTRACT(detail, '$$.round') = $r AND JSON_EXTRACT(detail, '$$.path') = 'coi_disqualify_end' ORDER BY id"""
+          .map(rs => play.api.libs.json.Json.parse(rs.string(1))).list())
+        (code === SEE_OTHER) and (failed === Seq(services.jobs.JobStatus.Failed)) and
+          (services.jobs.JobJdbc.findById(conflicts.head).map(_.status) must beSome(services.jobs.JobStatus.Cancelled)) and
+          (fills(r) === 0) and (starts(r) === 0) and (jobsOf(r, services.distribution.RoundDistributionHandler.Kind) must beEmpty) and
+          (ends.map(e => (e \ "ended" \ "outcome").as[String]) === Seq("failed", "cancelled")) and
+          (ends.map(e => (e \ "ended" \ "newFiles").as[String]).distinct === Seq("not_distributed")) and
+          (RoundImageInvariants.violations(r) must beEmpty)
+      }(Map("jobs.mode" -> "background", "jobs.pollInterval" -> "100 milliseconds"))
+    }
+
     "not disqualify again on a later save, so a requalified file stays in (review finding 2)" in {
       testDbApp { app =>
         val round = setUp()
@@ -238,9 +431,12 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
         Round.setActive(r, active = false)
         status(save(app, "admin@example.com", saveRound(round, excludeCoi = true))) === SEE_OTHER
         RoundImageJdbc.disqualified(r).map(_.pageId) === Seq(1L, 2L)
-        val admin = User.findByEmail("admin@example.com").head
-        RoundConflicts.requalify(r, Seq(1L), RoundConflicts.RequalifyReason.MistakenMatch, admin,
-          services.distribution.RoundDistributionHandler.dedupeKey(r)) === RoundConflicts.Outcome.Requalified(Seq(1L))
+        // file 1 requalified on the tab (a job)
+        status(route(app, FakeRequest(POST, s"/admin/rounds/$r/conflicts/requalify")
+          .withFormUrlEncodedBody("pageId[]" -> "1", "reason" -> "mistaken_match")
+          .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
+          .withCSRFToken).get) === SEE_OTHER
+        RoundImageJdbc.disqualified(r).map(_.pageId) === Seq(2L)
         // the form, the flag set: no confirm, and a save changes nothing
         contentAsString(page(app, "admin@example.com", s"/admin/rounds/edit?id=$r&contestId=$contestId")) must
           contain("data-coi-round-files=\"0\"")
@@ -346,4 +542,19 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
       }
     }
   }
+}
+
+/** The `round_conflicts` handler with its first windows crashing, as many as [[CoiFormCrash.crashes]] says (refix V1: a
+  * failure of the job queued by the round form's combined save, jobs in the background).
+  */
+@javax.inject.Singleton
+class CoiFormCrash @javax.inject.Inject() (config: play.api.Configuration,
+    distribution: services.distribution.RoundDistributionHandler)
+    extends services.distribution.RoundConflictsHandler(config, distribution) {
+  override protected def afterWindow(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit =
+    if (CoiFormCrash.crashes.getAndUpdate(n => math.max(0, n - 1)) > 0) throw new RuntimeException("simulated crash")
+}
+
+object CoiFormCrash {
+  val crashes = new java.util.concurrent.atomic.AtomicInteger()
 }

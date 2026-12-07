@@ -26,7 +26,7 @@ class JobFollowUpSpec extends Specification with BeforeAll with BeforeEach {
     val kind = "first"
     def step(job: Job, ctx: StepContext): StepResult =
       StepResult.Done(job.state, Progress(), Some(NewJob(kind = "second", dedupeKey = Some("follow:1"))),
-        onFollowUpQueued = _ => { queuedCallbacks.incrementAndGet(); () })
+        onFollowUpQueued = (_, _) => { queuedCallbacks.incrementAndGet(); () })
   }
 
   private class SecondHandler extends JobHandler {

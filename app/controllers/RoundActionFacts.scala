@@ -40,7 +40,7 @@ object RoundActionFacts {
     RoundFacts(contestRetired = contest.retired, abandonable = latestJob.exists(RoundJobGate.abandonOffered))
 
   /** `facts` (the header's, [[forHeader]]) with what Disqualify and Requalify look at in
-    * `flow.RoundActions` beside the phase (`coi-disqualify`, `coi-requalify`: RoundConflicts.gate's order): a job on the
+    * `flow.RoundActions` beside the phase (`coi-disqualify`, `coi-requalify`: RoundConflictsHandler.refusal's order): a job on the
     * round's key (`busy`) and a change half applied (`halfApplied`), read as [[read]] reads them; two statements. For
     * Matching files' Disqualified tab, which reads them where the header reads its facts.
     */
