@@ -591,25 +591,18 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
         (RoundImageInvariants.violations(r) must beEmpty)
     }
 
-    "refuse a Retry bound to fail, nothing written: the round started meanwhile, a change of it half applied [review X2]" in {
+    "refuse a Retry bound to fail, nothing written: a change of it half applied [review X2; the round started meanwhile is taken since part 3]" in {
       val f = new Fixture(conflicts = 6, window = 2)
       val r = f.r
       f.handler.crashAtWindow = Some(2)
       val failed = f.run(Action.Disqualify, f.conflictIds)
-      val entries = changes(r).size
-      require(Round.setActiveGuarded(r, active = true))
-      val open = f.scheduler.retry(failed.id, by = Some(f.admin.getId))
-      val afterOpen = (changes(r).size, roundState(r), JobJdbc.findById(failed.id).get.status)
-      require(Round.setActiveGuarded(r, active = false))
       val entries2 = changes(r).size
       DB.autoCommit(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
         VALUES (${RoundMembershipHandler.Kind}, ${f.contest.getId}, 'round', $r, 'failed',
           ${s"""{"roundId": $r, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Why"}"""},
           '{"phase": "remove", "committed": true}')""".update())
       val half = f.scheduler.retry(failed.id, by = Some(f.admin.getId))
-      (open.left.map(_.messageKey) must beLeft(RoundConflictsHandler.OpenKey)) and
-        (afterOpen === ((entries, Open, JobStatus.Failed))) and
-        (half.left.map(_.messageKey) must beLeft(RoundMembershipHandler.HalfAppliedKey)) and
+      (half.left.map(_.messageKey) must beLeft(RoundMembershipHandler.HalfAppliedKey)) and
         (changes(r).size === entries2) and (roundState(r) === Stopped) and
         (JobJdbc.findById(failed.id).get.status === JobStatus.Failed)
     }
@@ -636,13 +629,130 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
         (f.handler.windows.get === 0) and (RoundImageInvariants.violations(r) must beEmpty)
     }
 
-    "fail at pause on an open round (part 1), nothing written" in {
+    "disqualify an open round's conflicts, held open meanwhile: paused for its jurors, a vote round_paused and nothing written; open again after, a vote on a disqualified file finding no vote of theirs [part 3]" in {
       val f = new Fixture(conflicts = 6, window = 2)
       val r = f.r
       require(Round.setActiveGuarded(r, active = true))
+      val before = votes(sqls"vote", r)
+      val juror = User.findInContest(f.jurors(1).getId, f.contest.getId).get
+      val other = f.otherIds.head
+      // after the first window: the round as its jurors meet it (the paused page's rule, a vote's gate)
+      val seen = mutable.Buffer.empty[(Boolean, Boolean, Either[Round.VoteGate, Int])]
+      f.handler.afterWindows(1) = () => seen += ((Round.isPaused(r), new services.GalleryService().pausedFor(juror, f.round),
+        VoteJdbc.rateIfOpen(other, juror.getId, r, 1, PageRates)))
       val job = f.run(Action.Disqualify, f.conflictIds)
-      (job.status === JobStatus.Failed) and (job.failure.map(_.key) must beSome(RoundConflictsHandler.OpenKey)) and
-        (roundState(r) === Open) and (withStatus(r, "dq") must beEmpty) and (events(r) must beEmpty) and
+      val otherAfter = votes(sqls"vote", r).filter(_._2 == other)
+      // after: a vote on a disqualified file finds no row (the controller's 404 not_found), one on another file is taken
+      val onDisqualified = VoteJdbc.rateIfOpen(f.conflictIds.head, juror.getId, r, 1, PageRates)
+      val onOther = VoteJdbc.rateIfOpen(other, juror.getId, r, 1, PageRates)
+      (job.status === JobStatus.Done) and (f.handler.windows.get === 3) and
+        // held by the job in every window: frozen, inactive; open after, as it was
+        (f.handler.during.toSeq === Seq.fill(3)((false, 1))) and (roundState(r) === Open) and
+        (seen.toSeq === Seq((true, true, Left(Round.VoteGate.Paused)))) and
+        // the vote refused while paused wrote nothing
+        (otherAfter === before.filter(_._2 == other)) and
+        (withStatus(r, "dq") === f.conflictIds.toSet) and
+        (votes(sqls"vote_aside", r) === before.filter(_._2 > 1000)) and
+        (onDisqualified must beRight(0)) and (onOther must beRight(1)) and
+        (changes(r).map(_._1).filter(_.startsWith("coi")) === Seq(RoundChanges.Path.CoiDisqualify, RoundChanges.Path.CoiDisqualifyEnd)) and
+        (RoundImageInvariants.violations(r) must beEmpty)
+    }
+
+    "requalify on an open round, held open meanwhile: the votes back exactly, the tasks open to their jurors again, the round open after [part 3]" in {
+      val f = new Fixture(conflicts = 6, window = 2)
+      val r = f.r
+      val before = votes(sqls"vote", r)
+      val rates = criteriaRates(r)
+      f.run(Action.Disqualify, f.conflictIds).status === JobStatus.Done
+      require(Round.setActiveGuarded(r, active = true))
+      f.handler.windows.set(0)
+      f.handler.during.clear()
+      val paused = mutable.Buffer.empty[Boolean]
+      f.handler.afterWindows(1) = () => paused += Round.isPaused(r)
+      val job = f.run(Action.Requalify, f.conflictIds, Some(RoundConflicts.RequalifyReason.MistakenMatch))
+      val after = votes(sqls"vote", r)
+      // the second juror's task of a requalified file (rate 0): open to them again
+      val task = before.find(v => v._2 == f.conflictIds.head && v._3 == f.jurors(1).getId).get
+      val vote = VoteJdbc.rateIfOpen(task._2, task._3, r, 1, PageRates)
+      (job.status === JobStatus.Done) and (f.handler.during.toSeq === Seq.fill(3)((false, 1))) and
+        (paused.toSeq === Seq(true)) and (roundState(r) === Open) and
+        (after === before) and (votes(sqls"vote_aside", r) must beEmpty) and (criteriaRates(r) === rates) and
+        (withStatus(r, "dq") must beEmpty) and (task._4 === 0) and (vote must beRight(1)) and
+        (RoundImageInvariants.violations(r) must beEmpty)
+    }
+
+    "end stopped when a Stop is saved while it holds an open round [part 3, Review Focus 1]" in {
+      val f = new Fixture(conflicts = 6, window = 2)
+      val r = f.r
+      require(Round.setActiveGuarded(r, active = true))
+      val stopped = new java.util.concurrent.atomic.AtomicReference[Round.StartStop]()
+      f.handler.afterWindows(1) = () => stopped.set(Round.setActiveOutcome(r, active = false, by = Some(f.admin.getId)))
+      val job = f.run(Action.Disqualify, f.conflictIds)
+      (job.status === JobStatus.Done) and (stopped.get === Round.StartStop.SavedForJob) and
+        (f.handler.during.toSeq === Seq.fill(3)((false, 1))) and (roundState(r) === Stopped) and
+        (withStatus(r, "dq") === f.conflictIds.toSet) and (RoundImageInvariants.violations(r) must beEmpty)
+    }
+
+    "keep a file deleted on Commons since its disqualify deleted, its votes aside, when requalified on an open round, whatever its status before [part 3, question 7]" in {
+      val f = new Fixture(conflicts = 4, window = 2)
+      val r = f.r
+      val Seq(c1, c2, _, _) = f.conflictIds
+      val before = votes(sqls"vote", r)
+      f.run(Action.Disqualify, f.conflictIds).status === JobStatus.Done
+      // c1 disqualified as `in`, deleted on Commons while disqualified; the round opened
+      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(c1)))
+      require(Round.setActiveGuarded(r, active = true))
+      val job = f.run(Action.Requalify, Seq(c1, c2), Some(RoundConflicts.RequalifyReason.MistakenMatch))
+      (job.status === JobStatus.Done) and (roundState(r) === Open) and
+        (statuses(r).get(c1) === Some("deleted")) and (statuses(r).get(c2) === Some("in")) and
+        (votes(sqls"vote_aside", r).filter(_._2 == c1) === before.filter(_._2 == c1)) and
+        (votes(sqls"vote", r).filter(_._2 == c2) === before.filter(_._2 == c2)) and
+        (RoundImageInvariants.violations(r) must beEmpty)
+    }
+
+    "reopen an open round after a failed window: its jurors vote on the files not done; Retry pauses it again and finishes [part 3, Review Focus 3]" in {
+      val f = new Fixture(conflicts = 6, window = 2)
+      val r = f.r
+      require(Round.setActiveGuarded(r, active = true))
+      val before = votes(sqls"vote", r)
+      f.handler.crashAtWindow = Some(2)
+      val failed = f.run(Action.Disqualify, f.conflictIds)
+      val atFailure = (failed.status, roundState(r), withStatus(r, "dq"))
+      // released, open: the second juror votes on a file of the third window
+      val voted = f.conflictIds(5)
+      val vote = VoteJdbc.rateIfOpen(voted, f.jurors(1).getId, r, 1, PageRates)
+      f.handler.during.clear()
+      val retried = f.scheduler.retry(failed.id, by = Some(f.admin.getId))
+      val done = JobJdbc.findById(failed.id).get
+      val votedRow = before.find(v => v._2 == voted && v._3 == f.jurors(1).getId).get
+      (atFailure === ((JobStatus.Failed, Open, f.conflictIds.take(2).toSet))) and (vote must beRight(1)) and
+        (retried must beRight) and (done.status === JobStatus.Done) and
+        // held again by the Retry's windows, open after
+        (f.handler.during.toSeq.distinct === Seq((false, 1))) and (roundState(r) === Open) and
+        (withStatus(r, "dq") === f.conflictIds.toSet) and
+        (votes(sqls"vote_aside", r) === (before.filter(_._2 > 1000) - votedRow + votedRow.copy(_4 = 1))) and
+        (RoundImageInvariants.violations(r) must beEmpty)
+    }
+
+    "refuse an admin who judges the open round at pause and on Retry, nothing written, managing its job neither; take the same admin's job once the round is stopped [part 3, question 4 (5)]" in {
+      val f = new Fixture(conflicts = 4, window = 2)
+      val r = f.r
+      f.round.addUsers(Seq(RoundUser(r, f.admin.getId, "jury", active = true)))
+      require(Round.setActiveGuarded(r, active = true))
+      val failed = f.run(Action.Disqualify, f.conflictIds)
+      val atFailure = (failed.status, failed.failure.map(_.key), roundState(r), withStatus(r, "dq"),
+        changes(r).map(_._1).filter(_.startsWith("coi")))
+      val retryOpen = f.scheduler.retry(failed.id, by = Some(f.admin.getId))
+      val admin = User.findInContest(f.admin.getId, f.contest.getId).get
+      val managesOpen = f.handler.mayManage(failed, admin)
+      require(Round.setActiveGuarded(r, active = false))
+      val managesStopped = f.handler.mayManage(failed, admin)
+      val retryStopped = f.scheduler.retry(failed.id, by = Some(f.admin.getId))
+      (atFailure === ((JobStatus.Failed, Some(RoundConflictsHandler.OwnVotesKey), Open, Set.empty[Long], Nil))) and
+        (retryOpen.left.map(_.messageKey) must beLeft(RoundConflictsHandler.OwnVotesKey)) and
+        (managesOpen must beFalse) and (managesStopped must beTrue) and
+        (retryStopped must beRight) and (JobJdbc.findById(failed.id).get.status === JobStatus.Done) and
+        (withStatus(r, "dq") === f.conflictIds.toSet) and (roundState(r) === Stopped) and
         (RoundImageInvariants.violations(r) must beEmpty)
     }
 
@@ -929,10 +1039,20 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
       val noReason = queue(f, Action.Requalify, RoundConflictsService.Selection.All)
       DB.autoCommit(implicit s => sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind}".update())
       require(Round.setActiveGuarded(f.r, active = true))
+      // an open round: queued (part 3)
       val open = queue(f, Action.Disqualify, RoundConflictsService.Selection.All)
+      DB.autoCommit(implicit s => sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind}".update())
+      // its juror, an admin too: refused in the source change's words, on the open round only
+      val judging = DB.localTx(implicit s => new RoundConflictsService(f.scheduler).queueIn(f.jurors.head, f.round,
+        Action.Disqualify, RoundConflictsService.Selection.All, None, RoundConflictsHandler.Source.Tab))
+      require(Round.setActiveGuarded(f.r, active = false))
+      val judgingStopped = DB.localTx(implicit s => new RoundConflictsService(f.scheduler).queueIn(f.jurors.head, f.round,
+        Action.Disqualify, RoundConflictsService.Selection.All, None, RoundConflictsHandler.Source.Tab))
       (first must beRight) and (second.left.map(_.key) must beLeft("coi.action.busy")) and
         (noReason.left.map(_.key) must beLeft("coi.requalify.reason.missing")) and
-        (open.left.map(e => (e.key, e.args)) must beLeft(("coi.action.open", Seq("1"))))
+        (open must beRight) and
+        (judging.left.map(e => (e.key, e.args)) must beLeft(("round.own.votes.changes", Seq("1")))) and
+        (judgingStopped must beRight) and (withStatus(f.r, "dq") must beEmpty)
     }
   }
 }

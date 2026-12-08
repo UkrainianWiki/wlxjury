@@ -264,4 +264,11 @@ object GalleryService {
       val open = Round.openIds(rounds.flatMap(_.id))
       if (open.isEmpty) Set.empty else User.roundsJuredIn(id, open.toSeq)
     }
+
+  /** [[ownVotesOnlyRounds]]'s rule for one round whose openness the caller read already, as it holds the round's lock
+    * (`open`), on the caller's connection: the account `userId` is a juror of the round ([[User.roundsJuredIn]]) and it
+    * is open. A disqualify or requalify of the round's files asks it (`RoundConflictsHandler.refusal`).
+    */
+  def ownVotesOnlyIn(userId: Long, roundId: Long, open: Boolean)(implicit session: scalikejdbc.DBSession): Boolean =
+    open && User.roundsJuredIn(userId, Seq(roundId)).nonEmpty
 }

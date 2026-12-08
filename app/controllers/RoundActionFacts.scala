@@ -41,13 +41,16 @@ object RoundActionFacts {
 
   /** `facts` (the header's, [[forHeader]]) with what Disqualify and Requalify look at in
     * `flow.RoundActions` beside the phase (`coi-disqualify`, `coi-requalify`: RoundConflictsHandler.refusal's order): a job on the
-    * round's key (`busy`) and a change half applied (`halfApplied`), read as [[read]] reads them; two statements. For
-    * Matching files' Disqualified tab, which reads them where the header reads its facts.
+    * round's key (`busy`) and a change half applied (`halfApplied`), read as [[read]] reads them, two statements; in an
+    * open round (`phase`) also whether `sessionUser` judges it (`ownVotesOnly`, [[ownVotesOnly]]: two more), whom the
+    * two actions refuse there (part 3 of docs/plans/2026-12-06-disqualify-open-round.md). For Matching files'
+    * Disqualified tab, which reads them where the header reads its facts.
     */
-  def withConflicts(round: Round, facts: RoundFacts)(implicit session: DBSession): RoundFacts =
+  def withConflicts(sessionUser: User, round: Round, phase: flow.Phase, facts: RoundFacts)(implicit session: DBSession): RoundFacts =
     facts.copy(
       busy = JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).isDefined,
-      halfApplied = RoundJobGate.halfApplied(round.getId).map(RoundJobGate.keyOf))
+      halfApplied = RoundJobGate.halfApplied(round.getId).map(RoundJobGate.keyOf),
+      ownVotesOnly = phase == flow.Phase.Open && ownVotesOnly(sessionUser, round))
 
   def read(sessionUser: User, round: Round)(implicit session: DBSession = AutoSession): RoundFacts = {
     val byKind = RoundStartBlock.latestByKind(round.id.toSeq)

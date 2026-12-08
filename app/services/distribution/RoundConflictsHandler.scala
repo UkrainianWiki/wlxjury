@@ -101,7 +101,9 @@ object NewFilesAsk {
   * files a step, any number of files. It shares the round's dedupe key ([[RoundDistributionHandler.dedupeKey]]): it
   * never runs beside a fill, distribution, juror's add, reassign, change of the jurors per file or source edit of the
   * round, and a second request finds it. It is one of the kinds that hold a round
-  * ([[RoundRebalanceHandler.PausingKinds]]).
+  * ([[RoundRebalanceHandler.PausingKinds]]): an open round is held open, paused for its jurors (the paused page,
+  * `round_paused`), and opens again at the end; a stopped one stays stopped; a Start or Stop pressed meanwhile is saved
+  * for the end and wins (part 3 of the plan).
   *
   * The job's files (`params.pages`, [[Removals]]) were fixed when the admin asked; each window checks each file again.
   *
@@ -114,8 +116,8 @@ object NewFilesAsk {
   *     disqualify: those still conflicts of interest now and `in` or `deleted` ([[RoundConflicts.disqualifyLocked]]
   *     with the window as `only`): `job` → `round` → `vote` → `vote_aside` → `criteria_rate` → `round_image` →
   *     `round_image_event`. A requalify: those `dq` now ([[RoundConflicts.requalifyLocked]], `openNow` read from the
-  *     round as locked, [[Round.openCond]]: a Start saved while the job holds the round opens it at the release, so a
-  *     window after it keeps a file deleted on Commons `deleted`): `job` → `round` → `images` (page order) → `vote` →
+  *     round as locked, [[Round.openCond]]: a round held open, or one a Start saved while the job holds it opens at the
+  *     release, keeps a file deleted on Commons `deleted`, its votes aside): `job` → `round` → `images` (page order) → `vote` →
   *     `vote_aside` → `criteria_rate` → `round_image` → `round_image_event`. The writes and the new cursor commit
   *     together; a file already in the target state is skipped, so a window run again writes nothing twice. **Each
   *     window checks itself** in its transaction, after its writes (the review of tasks 1 and 2, X1; final review Y4,
@@ -229,7 +231,7 @@ class RoundConflictsHandler @Inject() (config: Configuration, distribution: Roun
     held match {
       case None => failed(job, st, JobError(MissingKey, Seq(roundId.toString)))
       case Some((run, round)) =>
-        refusal(round, run, frozenByUs = st.frozen.contains(roundId), self = Some(job.id)) match {
+        refusal(round, run, frozenByUs = st.frozen.contains(roundId), self = Some(job.id), by = job.createdBy) match {
           case Some(error) => failed(job, st, error)
           case None =>
             st.phase match {
@@ -509,7 +511,8 @@ class RoundConflictsHandler @Inject() (config: Configuration, distribution: Roun
     val round = Round.findById(roundId)
     (run, round) match {
       case (Some(r), Some(found)) if job.contestId.contains(found.contestId) =>
-        refusal(found, r, frozenByUs = st.frozen.contains(roundId)).foreach(e => throw JobScheduler.RetryRefusal(e.key, e.args))
+        refusal(found, r, frozenByUs = st.frozen.contains(roundId), by = job.createdBy)
+          .foreach(e => throw JobScheduler.RetryRefusal(e.key, e.args))
       case _ => throw JobScheduler.RetryRefusal(MissingKey, Seq(roundId.toString))
     }
     Round.release(st.frozen, close = false) // nothing, normally: a failure released it
@@ -576,8 +579,11 @@ object RoundConflictsHandler {
   val BusyKey: String = "job.error.coi.busy"
   /** Frozen for another round's job (a next round's distribution reading its votes), or left frozen. */
   val FrozenKey: String = "job.error.coi.frozen"
-  /** Open to its jurors (part 1: only a stopped round). */
-  val OpenKey: String = "job.error.coi.open"
+  /** The account that asked judges the round while it is open (sees only their own votes in it): another admin, or
+    * root, disqualifies or requalifies its files (part 3, question 4 (5); the tab says [[RoundConflictsService.TabKeys]]'s
+    * `round.own.votes.changes`).
+    */
+  val OwnVotesKey: String = "job.error.coi.own.votes"
   /** A requalify's reason not one of [[RoundConflicts.RequalifyReason.All]]. */
   val ReasonKey: String = "job.error.coi.reason"
   /** An action this binary doesn't know (a later one's job). */
@@ -635,7 +641,7 @@ object RoundConflictsHandler {
   lazy val RefusalKeys: Set[String] = RoundJobGate.HalfAppliedKeys
 
   /** Every key the job is shown with (the messages files' completeness check). */
-  val Keys: Seq[String] = Seq(MissingKey, SetupKey, BusyKey, FrozenKey, OpenKey, ReasonKey, ActionKey, VerifyKey, VerifyVotesKey, StateKey,
+  val Keys: Seq[String] = Seq(MissingKey, SetupKey, BusyKey, FrozenKey, OwnVotesKey, ReasonKey, ActionKey, VerifyKey, VerifyVotesKey, StateKey,
     CancelledDisqualifyKey, CancelledRequalifyKey, CancelledDisqualifyThenKey, CancelledThenKey, ThenWaitingKey, ThenRefusedKey,
     TitleDisqualifyKey, TitleRequalifyKey, NewFilesAsk.FailedKey, NewFilesAsk.JuryKey,
     NewFilesAsk.TopUpKey, NewFilesAsk.PreviousKey)
@@ -658,22 +664,27 @@ object RoundConflictsHandler {
   /** Why the job can't hold the round now, if it can't (the plan's question 4), in this order: being set up
     * ([[SetupKey]]); another job on the round's key ([[BusyKey]]); a change of its files or jurors per file half applied
     * (its own key, [[RoundJobGate]]: its Retry would undo the job's files); frozen for another round's job, or left
-    * frozen ([[FrozenKey]]); open to its jurors ([[OpenKey]], part 1: a round the job froze while stopped and that was
-    * started since goes on to its end, F11). A retired contest is not refused (its rounds can't be started: stopped).
+    * frozen ([[FrozenKey]]); the account `by` judges the round while it is open ([[OwnVotesKey]]: a juror of it, who sees
+    * only their own votes there, [[services.GalleryService.ownVotesOnlyIn]]; as a source change refuses them). An open
+    * round and a stopped one are both taken (part 3): the job freezes it at "pause" and releases it as it was, or as a
+    * Start or Stop saved meanwhile says (F11). A retired contest is not refused (its rounds can't be started: stopped).
     * Plain reads under the caller's round lock.
     *
-    * @param frozenByUs the job holds the round frozen (its own pause)
+    * @param frozenByUs the job holds the round frozen (its own pause): "open" is then what it will be at the release,
+    *                   not a refusal (a Start saved meanwhile does not stop the job)
     * @param self       the job checking: its own key is no refusal
+    * @param by         the account that asks (the press's, or the job's creator: the job runs as them)
     */
-  def refusal(round: Round, run: RoundRebalanceHandler.RoundRun, frozenByUs: Boolean, self: Option[Long] = None)(implicit
-      session: DBSession): Option[JobError] = {
+  def refusal(round: Round, run: RoundRebalanceHandler.RoundRun, frozenByUs: Boolean, self: Option[Long] = None,
+      by: Option[Long] = None)(implicit session: DBSession): Option[JobError] = {
     val n = round.number.toString
     if (run.distributing) Some(JobError(SetupKey, Seq(n)))
     else if (services.jobs.JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).exists(j => !self.contains(j.id)))
       Some(JobError(BusyKey, Seq(n)))
     else RoundJobGate.refusal(round).orElse(
       if (run.frozenByOther(frozenByUs)) Some(JobError(FrozenKey, Seq(n)))
-      else if (!frozenByUs && run.running) Some(JobError(OpenKey, Seq(n)))
+      else if (!frozenByUs && by.exists(services.GalleryService.ownVotesOnlyIn(_, round.getId, open = run.running)))
+        Some(JobError(OwnVotesKey, Seq(n)))
       else None)
   }
 
