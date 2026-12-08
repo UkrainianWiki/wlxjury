@@ -1081,5 +1081,6 @@ stories, the notes, the fragment). Where the build differs from tasks 8 to 11 ab
 - The plan `2026-12-06-round-tabs-frame-and-file-rules.md` (a draft on another branch): its question B2 names the
   save's open-round message `coi.disqualify.open`, which went; the tick now also has the judging admin's lock, and
   its keys list (around its line 794) names `coi.disqualify.open`.
-- "Other code with the shapes the vote moves had" (part 1's open points) is left as it is: another branch checks it.
+- "Other code with the shapes the vote moves had" (part 1's open points) was checked and fixed on its own branch
+  (#353, merged before this part); what it left open is listed there.
 
