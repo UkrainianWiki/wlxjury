@@ -179,7 +179,9 @@ While the job runs:
   requalified); the others are as they were, and the tool says how many were done.
 - If the job fails, the round is released as it was (an open round opens again, and its jurors
   vote on the files not done yet), the tab shows why, and **Retry** pauses it again and goes on from
-  where it stopped. Each file is checked again before it is changed.
+  where it stopped. Each file is checked again before it is changed. One exception: if the admin
+  who started the job is a juror of the open round, Retry is refused for everyone. An admin or root
+  who is not one of its jurors cancels that job and presses Disqualify or Requalify again.
 
 Organizers see a line with the job's state on the tab, as of when the page was loaded (it is not
 refreshed), without Cancel and Retry. An admin who may not manage the job sees the same line: one

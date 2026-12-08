@@ -25,8 +25,8 @@ juror's list, and their votes are kept aside. If a file is requalified later, it
 your vote, unless it was deleted on Commons: such a file can stay out, its votes kept aside.
 
 While they do this in an open round, the round is paused for you: its gallery and large view show
-the page [Round paused](juror-rounds.md#j-round-paused) for a minute or two, and a vote is refused
-with a message to reload shortly. Then the round is open again, unless an admin stopped it
+the page [Round paused](juror-rounds.md#j-round-paused), which can last a few minutes for many
+files, and a vote is refused with a message to reload shortly. Then the round is open again, unless an admin stopped it
 meanwhile.
 
 If you upload photos to the contest yourself, make sure your profile shows your **Wiki

@@ -255,8 +255,9 @@ Each has a recommendation, and the tasks below assume it.
    to jurors that files left (a source edit gives none either). The alternative is a notice like the one the rating
    change shows on the galleries.
    *Note, 2026-12-08 (the fix round of part 3, H1):* a vote from an old large view, which got the generic "The page
-   you asked for was not found.", now gets a 404 page with the gallery's words, "This file is no longer assigned to
-   you.", and a link back to the juror's files of the round; a file never theirs gets the same page.
+   you asked for was not found.", now gets a 404 page that says the vote could not be saved (the file is no longer
+   assigned to them, or the round's criteria have changed: `vote.error.not.found.page`), with a link back to the
+   juror's files of the round; a file never theirs gets the same page.
 7. **Requalify on an open round.** The file returns to the jurors' lists with its old votes and open tasks (exact
    rates and criteria rates, `moveVotesBackInRound`). No vote can collide with them: a `dq` file has no `vote` rows
    (invariant 3, `addVoted`'s refusal), the distribution's anti-join never gives it out again, and while the job
