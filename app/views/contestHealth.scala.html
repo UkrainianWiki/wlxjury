@@ -157,7 +157,8 @@
                         <td>@f.distribution match {
                             case Some(d) => {<div class="health-distribution" data-job="@d.job.id">@Messages("health.distribution.job", d.job.id.toString, Messages("health.job.status." + d.job.status), ContestHealth.time(d.job.createdAt))</div>
                                 <div>@Messages("health.distribution.counts", d.candidatesSeen, d.imagesAdded)</div>
-                                @for((count, expected) <- d.mismatch) {<div class="health-count-mismatch">@Messages("health.distribution.mismatch", count, expected)</div>}}
+                                @for((count, expected) <- d.mismatch) {<div class="health-count-mismatch">@Messages("health.distribution.mismatch", count, expected)</div>}
+                                @for(e <- d.endCheck) {<div class="health-end-check">@e.message</div>}}
                             case None => {<span class="text-body-secondary">@Messages("health.none")</span>}
                         }</td>
                     </tr>

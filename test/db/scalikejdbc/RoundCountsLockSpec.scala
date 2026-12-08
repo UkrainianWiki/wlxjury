@@ -193,6 +193,57 @@ class RoundCountsLockSpec extends Specification with TestDb with BeforeAll with 
     }
   }
 
+  "a full recount left part-way by a busy round" should {
+    "end at the generation it started from: a bulk write since leaves the round not clean, with stale counts, until " +
+      "the next pass recounts it from its first window" in withPool(3) { implicit ec =>
+      implicit val contest: ContestJury = createContests(10).head
+      val (r, Seq(_)) = setUp(1) // files 1 and 2: a recount of two windows (the two rows, then none)
+      DB.localTx { implicit s => RoundWrites.lock(Seq(r)); RoundCounts.markRounds(Seq(r)) }
+      val genAtStart = RoundCounts.state(r).map(_.gen)
+      // file 1's row held: the recount's first window takes the round, then waits for the row
+      val rowHeld = new CountDownLatch(1)
+      val releaseRow = new CountDownLatch(1)
+      val rowHolder = Future(DB.localTx { implicit s =>
+        sql"SELECT page_id FROM round_image WHERE round_id = $r AND page_id = 1 FOR UPDATE".map(_.long(1)).single()
+        rowHeld.countDown()
+        releaseRow.await(60, TimeUnit.SECONDS)
+        ()
+      })
+      rowHeld.await(30, TimeUnit.SECONDS) must beTrue
+      // without a budget: how long the row is held decides nothing (a tick's 2 s would end it after its first window)
+      val tick = Future(recompute.runOnce(budget = None))
+      val firstWindowWaits = LockWaits.lockWait(tick)
+      // a bulk writer of the round (a file's votes removed, the round's generation bumped) queues on the round behind
+      // that window, and keeps the round until the tick has ended: the recount's second window finds it busy
+      val tickEnded = new CountDownLatch(1)
+      val writer = Future(DB.localTx { implicit s =>
+        RoundWrites.lock(Seq(r))
+        val removed = VoteJdbc.deleteVotes(sqls"v.round_id = $r AND v.page_id = 1", byRoundAndFile = true)
+        tickEnded.await(60, TimeUnit.SECONDS)
+        removed
+      })
+      val writerWaits = LockWaits.lockWaits(2, writer)
+      releaseRow.countDown()
+      Await.result(rowHolder, 30.seconds)
+      val partWay = Await.result(tick, 30.seconds)
+      tickEnded.countDown()
+      val removed = Await.result(writer, 30.seconds)
+      // the same recompute's next pass ends the recount it had begun, at its old generation
+      val ended = recompute.untilClean()
+      val afterEnd = (RoundCounts.state(r).map(st => st.genDone -> st.gen), RoundCounts.isClean(r),
+        RoundCounts.cleanGeneration(r), RoundCounts.drift(r).map(d => (d.pageId, d.stored.assigned, d.actual.assigned)))
+      // the pass after it starts anew
+      val again = recompute.untilClean()
+      (firstWindowWaits === "LOCK WAIT") and (writerWaits === "LOCK WAIT") and (removed === 1) and
+        (partWay.windows === 1) and (partWay.busy === 1) and (partWay.roundsRecounted === 0) and
+        (ended.roundsRecounted === 1) and
+        // not clean, so the lists read the votes (no clean generation) and invariant 5 doesn't apply yet
+        (afterEnd === ((genAtStart.map(g => g -> (g + 1)), false, None, Seq((1L, 1, 0))))) and
+        (again.roundsRecounted === 1) and (RoundCounts.isClean(r) must beTrue) and (RoundCounts.drift(r) must beEmpty) and
+        (RoundImageInvariants.violations(r) must beEmpty)
+    }
+  }
+
   "a file window" should {
     "skip a round being created, keeping its marks, and count them once it is live" in {
       implicit val contest: ContestJury = createContests(10).head

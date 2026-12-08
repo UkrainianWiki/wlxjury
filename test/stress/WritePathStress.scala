@@ -9,7 +9,7 @@ import play.api.libs.json.{JsObject, Json}
 import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundImageCheckHandler}
 import services.imports.{DeletedFiles, FakeCommonsSource, FakeFile}
-import services.jobs.JobJdbc
+import services.jobs.{Job, JobError, JobJdbc}
 import services.{RoundService, TestRoundServices}
 
 import java.io.{File, PrintWriter}
@@ -55,6 +55,29 @@ import scala.util.control.NonFatal
   * of the app's code, after its own retries; failed jobs); job steps retried by the
   * scheduler; and the invariants at the end (round_image's, the criteria rates', the monument
   * id copies', the rounds' freeze state).
+  *
+  * A distribute's end check (`job.error.distribute.left`, in phase "complete": files of the round left without
+  * votes after its second pass; `job.error.count.mismatch` with a last argument 0 in the results before that key).
+  * The test-only removals (`remove_image`, `set_round`, `remove_unrated`) take a file's votes and keep its row `in`
+  * beside a running distribution, which no production writer does (the jobs that may leave a file without votes
+  * hold the round's dedupe key, as a distribution does): a file they leave so behind a distribute's cursor, in its
+  * first pass and again in its second, fails that job's check (`services.distribution.DistributeEndCheckSpec`), also
+  * through a Commons restore of a file they had left without votes. Such a failure is told from any other exactly:
+  *  - each removal marks the files whose votes it took, in its own transaction (`stress_stripped`, a table of the
+  *    harness; `TestVoteWrites.Witness`), and whatever gives a file votes again (a distribution's chunk, a move into
+  *    the round) takes its mark off in its transaction; every one of them holds the round's lock;
+  *  - the step that fails the check reads the files left and their marks in its own transaction, under the round's
+  *    lock (`WatchedDistribution`): a failure whose files left are all marked is counted by job on a line of its own,
+  *    not as its path's failure; one with a file no removal had stripped since it last had votes is a path's
+  *    failure, printed with the files;
+  *  - a window of a distribute's pass that leaves a file it went over without votes is reported on its own line
+  *    (`passSkips`: a marked file skipped by a pass would otherwise look like one stripped after it).
+  * What a run can and cannot show: with the removals, a distribute has files to give in almost every job, and a file
+  * left for another reason than a removal fails its path; without them (`-Dstress.paths`) nothing leaves a file of a
+  * round without votes, so the distributes have no file to give and the end check cannot fail whatever the code
+  * does: such a run shows that the removals are needed for the failures, not that a distribution gives out every
+  * file. `-Dstress.unmarked=<paths>` is the classification's own check: those removals leave no mark, so the end
+  * checks they cause must show as path failures.
   *
   * Wall time: a variant runs for `stress.seconds` by `Thread.sleep`, which doesn't count time the
   * host spent asleep, while its elapsed time is measured with `System.nanoTime`, which does. A
@@ -173,6 +196,117 @@ object WritePathStress {
   /** `round_conflicts` jobs the conflicts path ran to Done (the report's own line: its `ok` counts pairs). */
   private val coiJobsDone = new java.util.concurrent.atomic.AtomicLong
 
+  // ── a distribute's end check ───────────────────────────────────────────────
+
+  /** The removals that leave no mark (`stress.unmarked`, a regex of path names; none by default): the classification's
+    * own check, see the object's comment.
+    */
+  private val unmarkedPaths = prop("unmarked", "^$").r
+
+  /** The files whose votes a test-only removal took and that got none since: a table of the harness, written in the
+    * removal's own transaction and in the transaction that gives the file votes again, each under the round's lock,
+    * and rolled back with them. Read by the step that fails an end check, in its transaction.
+    */
+  private object Stripped extends TestVoteWrites.Witness {
+    val Table = "stress_stripped"
+
+    def create(c: Connection): Unit = {
+      exec(c, s"CREATE TABLE IF NOT EXISTS $Table (round_id BIGINT NOT NULL, page_id BIGINT NOT NULL, " +
+        "PRIMARY KEY (round_id, page_id)) ENGINE=InnoDB")
+      exec(c, s"TRUNCATE TABLE $Table")
+    }
+
+    private val table = SQLSyntax.createUnsafely(Table)
+
+    def stripped(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit =
+      pageIds.grouped(2000).foreach { chunk =>
+        sql"""INSERT INTO $table (round_id, page_id) SELECT $roundId, i.page_id FROM images i WHERE i.page_id IN ($chunk)
+              ON DUPLICATE KEY UPDATE round_id = VALUES(round_id)""".update()
+      }
+
+    def given(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit =
+      pageIds.grouped(2000).foreach(chunk =>
+        sql"DELETE FROM $table WHERE round_id = $roundId AND page_id IN ($chunk)".update())
+
+    /** Of the round's files `pageIds`, those with no mark. */
+    def unmarked(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Seq[Long] =
+      pageIds.grouped(2000).flatMap { chunk =>
+        val marked = sql"SELECT page_id FROM $table WHERE round_id = $roundId AND page_id IN ($chunk)".map(_.long(1)).list().toSet
+        chunk.filterNot(marked)
+      }.toSeq
+
+    /** The witness of the removal path `name`: none if it is to leave no mark. */
+    def witnessOf(name: String): TestVoteWrites.Witness = if (unmarkedPaths.matches(name)) TestVoteWrites.Witness.None else this
+  }
+
+  /** A failed end check as its step saw it: the files left, and those of them with no mark. */
+  private final case class EndCheck(roundId: Long, left: Int, unexplained: Seq[Long]) {
+    def explained: Boolean = unexplained.isEmpty
+    def describe: String =
+      s"$left files left, ${unexplained.size} of them not stripped by a removal: ${unexplained.take(20).mkString(", ")}"
+  }
+
+  /** The distribution handler, watched from inside its steps' transactions (each holds its round's lock):
+    *  - a chunk that gives files votes takes their marks off ([[Stripped]]);
+    *  - a window of a distribute's pass ("assign") must leave no file it went over without votes: else `passSkips`;
+    *  - the step that fails the end check records the files left and which of them have no mark (`endChecks`).
+    */
+  private final class WatchedDistribution(config: play.api.Configuration, commons: services.imports.CommonsSource)
+      extends RoundDistributionHandler(new org.intracer.wmua.cmd.DistributeImages(ImageJdbc), config, commons) {
+    import RoundDistributionHandler.{Phase, stateOf}
+    val endChecks = new ConcurrentHashMap[Long, EndCheck]()
+    val passSkips = new ConcurrentLinkedQueue[String]()
+
+    override protected def afterInsert(round: Round, rows: Seq[org.intracer.wmua.Vote])(implicit session: DBSession): Unit =
+      Stripped.given(round.getId, rows.map(_.pageId).distinct)
+
+    override def step(job: Job, ctx: services.jobs.StepContext): services.jobs.StepResult = {
+      val before = stateOf(job)
+      val result = super.step(job, ctx)
+      implicit val session: DBSession = ctx.session
+      val roundId = RoundDistributionHandler.roundIdOf(job)
+      result match {
+        case services.jobs.StepResult.Continue(state, _) if before.phase == Phase.Assign =>
+          val after = state.as[services.distribution.DistributionState]
+          if (after.phase == Phase.Assign && after.cursor > before.cursor) {
+            val skipped = RoundImageJdbc.undistributedWindow(roundId, before.cursor, 50).filter(_ <= after.cursor)
+            if (skipped.nonEmpty)
+              passSkips.add(s"job ${job.id} round $roundId, pages ${before.cursor + 1}..${after.cursor}: ${skipped.mkString(", ")}")
+          }
+        case services.jobs.StepResult.Failed(error, _, _) if error.key == JobError.DistributeLeftKey =>
+          val left = RoundImageJdbc.undistributedWindow(roundId, 0L, 1000000)
+          endChecks.put(job.id, EndCheck(roundId, left.size, Stripped.unmarked(roundId, left)))
+        case _ => ()
+      }
+      result
+    }
+  }
+
+  /** A failed distribute whose failure is its end check: in phase "complete", files of its round were left without
+    * votes after its second pass (`JobError.DistributeLeftKey`). Not a fill's count check, nor a top-up's.
+    */
+  private def isEndCheck(job: Job): Boolean =
+    job.kind == RoundDistributionHandler.Kind && job.isFailed && RoundDistributionHandler.distributeMode(job) &&
+      job.failure.exists(_.key == JobError.DistributeLeftKey) &&
+      RoundDistributionHandler.stateOf(job).phase == RoundDistributionHandler.Phase.Complete
+
+  private def mentionsEndCheck(e: Throwable): Boolean =
+    Iterator.iterate(e)(_.getCause).takeWhile(_ != null).take(4)
+      .exists(x => Option(x.getMessage).exists(_.contains(JobError.DistributeLeftKey)))
+
+  /** The round's newest failed distribution, if it failed its end check. */
+  private def newestFailedEndCheck(roundId: Long): Option[Job] = {
+    val newest = DB.readOnly { implicit s =>
+      sql"""SELECT id FROM job WHERE kind = ${RoundDistributionHandler.Kind} AND subject_id = $roundId
+            AND status = 'failed' ORDER BY id DESC LIMIT 1""".map(_.long(1)).single()
+    }
+    newest.flatMap(JobJdbc.findById(_)).filter(isEndCheck)
+  }
+
+  private def describe(job: Job): String =
+    s"job ${job.id} ${job.kind} of ${job.subjectType.getOrElse("?")} ${job.subjectId.fold("?")(_.toString)}, phase " +
+      s"${(job.state \ "phase").asOpt[String].getOrElse("?")}: ${job.failure.fold("?")(_.describe)}"
+
   /** Of them, those on the open round (part 3 of docs/plans/2026-12-06-disqualify-open-round.md: held open, reopened). */
   private val coiOpenJobsDone = new java.util.concurrent.atomic.AtomicLong
 
@@ -227,7 +361,8 @@ object WritePathStress {
       coiRound: Long,
       // an open round of the conflicts paths (part 3): the job holds it open, its jurors' gated votes answered round_paused
       coiOpen: Long,
-      conflicts: TimedConflicts
+      conflicts: TimedConflicts,
+      distribution: WatchedDistribution
   ) {
     def distributed: Seq[Long] = Seq(binary, rated, criteria, toggled)
     def all: Seq[Long] = distributed :+ target
@@ -256,7 +391,7 @@ object WritePathStress {
 
     // the list phase reads Commons: every file, 1 px wider than stored (a changed stored file)
     val commonsFiles = images.map(i => FakeFile(i.copy(width = 641)))
-    val handler = TestRoundServices.handler(chunkRows = chunkRows, commons = new FakeCommonsSource(commonsFiles))
+    val handler = new WatchedDistribution(TestRoundServices.config(chunkRows), new FakeCommonsSource(commonsFiles))
     val conflicts = new TimedConflicts(handler)
     val scheduler = new services.jobs.JobScheduler(Seq(handler, new RoundImageCheckHandler(), conflicts),
       services.jobs.JobScheduler.Settings(mode = services.jobs.JobScheduler.Mode.Inline))
@@ -276,7 +411,7 @@ object WritePathStress {
     // given out and open: its jurors vote through the gate (vote_coi_open), the conflicts path disqualifies there too
     val coiOpen = round(7, base.copy(number = 7, name = Some("Conflicts open")))
     Fixture(contest, jurors, admin, binary, rated, criteria, toggled, target, images, service, scheduler, commonsFiles,
-      coiRound, coiOpen, conflicts)
+      coiRound, coiOpen, conflicts, handler)
   }
 
   // ── the paths ──────────────────────────────────────────────────────────────
@@ -325,6 +460,17 @@ object WritePathStress {
         case Left(_) => false
       }
     }
+    // a distribution of the round: a no-op when it, or the one it waited for, failed its end check with every file
+    // left stripped by a removal (counted by job at the end); with a file left that no removal had stripped, its
+    // failure, with the files
+    def distribution(roundId: Long)(run: => Boolean): Boolean =
+      try run catch { case NonFatal(e) if mentionsEndCheck(e) =>
+        newestFailedEndCheck(roundId).flatMap(job => Option(f.distribution.endChecks.get(job.id)).map(job -> _)) match {
+          case Some((_, check)) if check.explained => false
+          case Some((job, check)) => throw Visible(s"distribute ${job.id} of round $roundId: ${check.describe}")
+          case None => throw e
+        }
+      }
     Seq(
       // juror votes (request threads): the gallery's and large view's
       Path("vote_binary", voteThreads, voteThinkMs, "request: GalleryController.selectWS / LargeViewController.rateByPageId",
@@ -414,29 +560,33 @@ object WritePathStress {
         }),
       // distribution jobs (job steps, inline here: one step per transaction, retried 3x)
       Path("distribute_new", 1, adminThinkMs, "job: round_distribution (Distribute, Verify), \"Distribute new files\"",
-        (_, rnd) => f.service.distributeNewImages(f.distributed(rnd.nextInt(4))) >= 0),
+        (_, rnd) => { val r = f.distributed(rnd.nextInt(4)); distribution(r)(f.service.distributeNewImages(r) >= 0) }),
       Path("distribute_list", 1, adminThinkMs * 2, "job: round_distribution list phase (listOnly: lockRounds, insertIgnore, updateStored, insert)",
         (_, rnd) => {
           val r = f.distributed(rnd.nextInt(4))
           val titles = pages(rnd, 30).map(p => f.images((p - 1).toInt).title)
-          val start = f.service.distributeNewFiles(r, titles = titles, newFiles = false)
-          val done = f.scheduler.await(start.job.id)
-          if (done.isFailed) throw Visible(s"list job failed: ${done.failure.map(_.describe)}")
-          true
+          distribution(r) {
+            val start = f.service.distributeNewFiles(r, titles = titles, newFiles = false)
+            val done = f.scheduler.await(start.job.id)
+            if (done.isFailed) throw Visible(s"list job failed: ${done.failure.map(_.describe)}")
+            true
+          }
         }),
       Path("check_job", 1, adminThinkMs * 4, "job: round_image_check of one round (sync, monument, deleted-count steps)",
         (_, rnd) => runJob(RoundImageCheckHandler.roundJob(f.all(rnd.nextInt(f.all.size)), f.contest.getId, f.admin))),
       // file removals and moves (test-only today; P3's D16a makes removeImage an admin action)
       Path("remove_image", 1, adminThinkMs, "test-only: VoteJdbc.removeImage (P3: an admin action)",
-        (_, rnd) => { TestVoteWrites.removeImage(page(rnd), f.distributed(rnd.nextInt(4))); true }),
+        (_, rnd) => { TestVoteWrites.removeImage(page(rnd), f.distributed(rnd.nextInt(4)), Stripped.witnessOf("remove_image")); true }),
       Path("set_round", 1, adminThinkMs, "test-only: VoteJdbc.setRound (toggled round <-> target round)",
         (_, rnd) => {
           val p = page(rnd)
-          if (rnd.nextBoolean()) TestVoteWrites.setRound(p, f.toggled, f.target) else TestVoteWrites.setRound(p, f.target, f.toggled)
+          val witness = Stripped.witnessOf("set_round")
+          if (rnd.nextBoolean()) TestVoteWrites.setRound(p, f.toggled, f.target, witness)
+          else TestVoteWrites.setRound(p, f.target, f.toggled, witness)
           true
         }),
       Path("remove_unrated", 1, adminThinkMs * 20, "test-only: VoteJdbc.removeUnrated (the in-memory distribution)",
-        (_, _) => { TestVoteWrites.removeUnrated(f.toggled); true }),
+        (_, _) => { TestVoteWrites.removeUnrated(f.toggled, Stripped.witnessOf("remove_unrated")); true }),
       // Commons: the image import's page write (ImageImportHandler.writeImages: restore with the
       // changed files, then each changed file in the listing's order) and its monument-id mode
       // (writeMonumentIds: in page id order), and the file check (CommonsFileCheck.write)
@@ -509,6 +659,7 @@ object WritePathStress {
     // new connections take the global level: a fresh pool
     registerPool()
     SharedTestDb.truncateAll()
+    root(Stripped.create)
     deletedPool.clear()
     retriedSteps.clear()
     clockWarnings.clear()
@@ -584,8 +735,24 @@ object WritePathStress {
 
     // ── invariants ──
     // the counts brought up to date once the paths have stopped, as the next ticks would:
-    // invariant 5 is then checked for every round that is clean
-    val finalRecount = { val previous = tag.get; tag.set("harness"); try recompute.untilClean() finally tag.set(previous) }
+    // invariant 5 is then checked for every round that is clean. By a recompute of its own: the `recount` path's
+    // may hold a recount part-way (a window found its round busy), which its next pass ends at the generation it
+    // began from; a round a bulk writer changed since then stays not clean, with stale counts, until the pass
+    // after that (`RoundCountsLockSpec`), and this is one pass
+    val finalRecount = {
+      val previous = tag.get
+      tag.set("harness")
+      try new services.counts.RoundCountsRecompute(services.counts.RoundCountsRecompute.Settings(background = false)).untilClean()
+      finally tag.set(previous)
+    }
+    // the failed jobs: the distributes that failed their end check with every file left stripped by a removal, as
+    // their failing steps recorded it, and the others (an end check with a file left unexplained, or with no record)
+    val (endChecks, otherFailed) = DB.readOnly { implicit s =>
+      sql"SELECT id FROM job WHERE status = 'failed' ORDER BY id".map(_.long(1)).list().flatMap(JobJdbc.findById(_))
+    }.partition(job => isEndCheck(job) && Option(f.distribution.endChecks.get(job.id)).exists(_.explained))
+    def failed(job: Job): String =
+      describe(job) + Option(f.distribution.endChecks.get(job.id)).fold("")(check => s" (${check.describe})")
+    val passSkips = f.distribution.passSkips.asScala.toSeq
     val checks = DB.readOnly { implicit s =>
       val ri = RoundImageInvariants.all()
       val criteriaRates = sql"""SELECT COUNT(*) FROM vote v
@@ -613,13 +780,20 @@ object WritePathStress {
         .map(r => s"round ${r.long(1)} freeze ${r.int(2)} distributing ${r.boolean(3)}").list()
       val jobs = sql"SELECT status, COUNT(*) FROM job GROUP BY status".map(r => r.string(1) -> r.long(2)).list().toMap
       val votes = sql"SELECT COUNT(*) FROM vote".map(_.long(1)).single().get
-      val notClean = f.all.filterNot(RoundCounts.isClean(_))
-      val countDrift = f.all.map(r => r.toString -> RoundCounts.drift(r).size).filter(_._2 > 0).toMap
+      // every round with counts, the conflicts rounds too
+      val counted = f.all ++ Seq(f.coiRound, f.coiOpen)
+      val notClean = counted.filterNot(RoundCounts.isClean(_))
+      // a round left not clean: its generation, the generation of its last recount, its files marked
+      val countsState = notClean.map(r => r.toString ->
+        RoundCounts.state(r).fold("gone")(st => s"gen ${st.gen} done ${st.genDone} dirty ${st.dirtyFiles}")).toMap
+      val countDrift = counted.map(r => r.toString -> RoundCounts.drift(r).size).filter(_._2 > 0).toMap
       Json.obj(
         "countsNotClean" -> notClean,
+        "countsState" -> countsState,
         "countDrift" -> countDrift,
         "finalRecount" -> Json.obj("windows" -> finalRecount.windows, "files" -> finalRecount.files,
-          "changed" -> finalRecount.changed, "recounted" -> finalRecount.roundsRecounted, "skipped" -> finalRecount.skipped),
+          "changed" -> finalRecount.changed, "recounted" -> finalRecount.roundsRecounted, "skipped" -> finalRecount.skipped,
+          "busy" -> finalRecount.busy),
         "roundImageViolations" -> ri.groupBy(_.invariant).map { case (k, v) => k.toString -> v.size },
         "roundImageViolationSamples" -> ri.take(10).map(_.toString),
         "criteriaVoteRateWrong" -> criteriaRates,
@@ -631,7 +805,11 @@ object WritePathStress {
         "votesAtStart" -> votesAtStart,
         "votesAtEnd" -> votes,
         "roundConflictsJobsDone" -> coiJobsDone.get, "roundConflictsOpenJobsDone" -> coiOpenJobsDone.get,
-        "coiOpenVotesPaused" -> coiOpenVotesPaused.get
+        "coiOpenVotesPaused" -> coiOpenVotesPaused.get,
+        "distributeEndChecksFailed" -> endChecks.size,
+        "distributeEndChecksFilesLeft" -> endChecks.flatMap(job => Option(f.distribution.endChecks.get(job.id))).map(_.left).sum,
+        "otherFailedJobs" -> otherFailed.map(failed),
+        "passSkips" -> passSkips
       )
     }
 
@@ -701,6 +879,11 @@ object WritePathStress {
     deadlocks.groupBy(_.locks.replaceAll("\\d+", "N")).toSeq.sortBy(-_._2.size).take(25).foreach { case (k, v) =>
       text ++= s"  ${v.size}x $k\n"
     }
+    text ++= s"distributes that failed their end check, every file left stripped by a test-only removal since it last " +
+      s"had votes: ${endChecks.size}${if (endChecks.isEmpty) "" else endChecks.map(_.id).mkString(" (jobs ", ", ", ")")}\n"
+    text ++= s"windows of a distribute's pass that left a file they went over without votes: ${passSkips.size}\n"
+    passSkips.take(20).foreach(skip => text ++= s"  skipped: $skip\n")
+    otherFailed.foreach(job => text ++= s"  failed: ${failed(job)}\n")
     text ++= s"invariants: ${Json.stringify(checks)}\n"
     (checks \ "monumentCopyWrongRows").asOpt[Seq[String]].getOrElse(Nil).foreach(row => text ++= s"  stale monument copy: $row\n")
     if (stuck.nonEmpty) text ++= s"STUCK threads: ${stuck.mkString(", ")}\n"

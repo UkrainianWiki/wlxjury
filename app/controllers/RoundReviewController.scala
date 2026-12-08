@@ -92,7 +92,7 @@ class RoundReviewController @Inject() (
             // the round's source in one line (the head's), read before the tab's own data: the lines tab's current version
             val source = services.distribution.RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId)
             reviewView(round, tab, region, country, filter, PageTabs).fold(notFound(user, _), { view =>
-             linesVersion(sessionUser, user, round, tab, source, version).fold(identity, { linesAt =>
+             linesVersion(user, round, tab, source, version).fold(identity, { linesAt =>
               val counts = RoundImageJdbc.statusCounts(round.getId)
               val list = view.list.get
               val status = view.reviewStatus.get
@@ -126,11 +126,7 @@ class RoundReviewController @Inject() (
                 if (dqTab) RoundActionFacts.withConflicts(sessionUser, round, r.phase, base)(scalikejdbc.AutoSession) else base
               }
               val header = for (v <- viewer; r <- reading; h <- RoundHeader.of(round, v, r, facts, flow.MenuTab.Files,
-                Some(RoundOrigin.Review), filter,
-                // on a preview's proposed list no tab and no version (final fix W2): the buttons land on the page's first
-                // tab, since after a Start the list may be hidden from the one who pressed it (own votes)
-                tab = Option.unless(lines.exists(_.previewJob.isDefined))(status),
-                version = lines.filter(_.previewJob.isEmpty).flatMap(_.named))) yield h
+                Some(RoundOrigin.Review), filter, tab = Some(status), version = lines.flatMap(_.named))) yield h
               val disqualified = Option.when(dqTab) {
                 val (disqualify, requalify) = conflictActions(reading.map(_.phase), viewer, facts)
                 // the round's latest conflicts job while it is queued, running or failed (as the header read it, with the
@@ -589,10 +585,11 @@ class RoundReviewController @Inject() (
     * root). Without `version`: the round's current version, or the one it shows while a newer Commons category reading
     * is not done ([[services.distribution.RoundSourceSnapshot.Summary.linesVersion]]); a round whose source has no lines,
     * 404. With `version`: a list version of this round (its round and contest the page's, never a `.get`), else 404; a
-    * proposed one only for a viewer who sees other jurors' votes in the round ([[RoundSourceController.proposedVisible]]:
-    * a staff member who judges the open round does not), else 404, logged as a denial as the page of its own logged it.
+    * source preview's proposed one for everyone who may open the page, also a staff member who judges the open round
+    * (the maintainer, 2026-12-08: its lines show no vote of the round; its preview stays hidden from them, and
+    * [[linesTabView]] links it only for those who may open it).
     */
-  private def linesVersion(sessionUser: User, user: User, round: Round, tab: String,
+  private def linesVersion(user: User, round: Round, tab: String,
       source: Option[services.distribution.RoundSourceSnapshot.Summary], version: Option[Long])(implicit
       request: Request[AnyContent]): Either[Result, Option[(Long, Option[Long])]] =
     if (tab != LinesTab) Right(None)
@@ -602,9 +599,6 @@ class RoundReviewController @Inject() (
         services.distribution.RoundSourceSnapshot.listRound(v)
           .filter { case (roundId, contestId, _) => roundId == round.getId && contestId == round.contestId } match {
           case None => Left(notFound(user, "error.not.found"))
-          case Some((_, _, previewJob)) if previewJob.isDefined && !RoundSourceController.proposedVisible(user, round) =>
-            Secured.logDenial(sessionUser, request, Secured.Denial.round(round, ViewRoles))
-            Left(notFound(user, "error.not.found"))
           case Some((_, _, previewJob)) => Right(Some(v -> previewJob))
         }
     }
@@ -849,7 +843,9 @@ object RoundReviewController {
     * clamped to the list's, the count of all its lines, its summary (the round's `source` where it is the version shown,
     * else the version's own: a proposed, retained or older one) and its not-eligible count by why, a conflict of
     * interest only where [[RoundSourceController.showsCoi]]. `named`: the version the address names, kept by the tab's
-    * addresses; `back`: the request's origin and filter, which "Back to the preview" carries.
+    * addresses; `back`: the request's origin and filter, which "Back to the preview" carries. A proposed version links
+    * its preview only for a viewer who may open it ([[RoundSourcePreviewController.othersVotesSeen]]: not a staff member
+    * who judges the open round, the maintainer's decision of 2026-12-08).
     */
   def linesTabView(user: User, round: Round, v: Long, previewJob: Option[Long], named: Option[Long], show: String, page: Int,
       source: Option[services.distribution.RoundSourceSnapshot.Summary], filter: RoundsFilter, back: RoundOrigin.Back): LinesTabView = {
@@ -870,7 +866,9 @@ object RoundReviewController {
     val showCoi = RoundSourceController.showsCoi(user, round)
     // its files not eligible by why (V124), counted with the summary's counts (of this version)
     val reasons = RoundSourceSnapshot.breakdown(summary.fold(Map.empty[(String, Option[String]), Int])(_.notEligible), showCoi)
-    LinesTabView(round, v, named, shown, pager, lines, summary, previewJob, total.toLong, showCoi, reasons, filter, back)
+    val previewOpen = previewJob.isDefined && RoundSourcePreviewController.othersVotesSeen(user, round)
+    LinesTabView(round, v, named, shown, pager, lines, summary, previewJob, total.toLong, showCoi, reasons, filter, back,
+      previewOpen)
   }
 
   /** The large view's parameter (and a comment's) that names the page its way back to the list leads to. */
@@ -1139,18 +1137,19 @@ object DisqualifiedTab {
 /** Matching files' lines tab (design D, step 4, part 3; `round/files/lines`): a list version's lines (`sourceId`), as the
   * page of its own (`/admin/rounds/source/{id}`, now a redirect) showed them ([[RoundReviewController.linesTabView]]).
   * Its addresses carry the Rounds page's filter, the tab, the version the address named (`named`) and the sub-tab.
+  * `previewOpen`: a proposed version (`previewJob`) whose preview the viewer may open, linked by "Back to the preview".
   */
 final case class LinesTabView(round: Round, sourceId: Long, named: Option[Long], show: String, pager: Pager,
     lines: Seq[services.distribution.RoundSourceSnapshot.Line], summary: Option[services.distribution.RoundSourceSnapshot.Summary],
     previewJob: Option[Long], total: Long, showCoi: Boolean, reasons: Seq[(String, Int)], filter: RoundsFilter,
-    back: RoundOrigin.Back) {
+    back: RoundOrigin.Back, previewOpen: Boolean) {
   import services.distribution.RoundSourceSnapshot.Show
 
   /** `url` (an address of the tab itself) with the Rounds page's filter and, while a preview's proposed version is
-    * shown, the preview's origin (`from`), so that "Back to the preview" keeps it after a sub-tab, a page or the tab's
-    * own link (review V2); `from` rides on Matching files only then.
+    * shown with its "Back to the preview" ([[previewOpen]]), the preview's origin (`from`), so that the link keeps it
+    * after a sub-tab, a page or the tab's own link (review V2); `from` rides on Matching files only then.
     */
-  def addTo(url: String): String = if (previewJob.isDefined) back.addTo(url) else filter.addTo(url)
+  def addTo(url: String): String = if (previewOpen) back.addTo(url) else filter.addTo(url)
 
   /** The tab at the sub-tab `show` and the page `page`, with the version named, the filter and a preview's origin. */
   def url(show: String, page: Int): String =

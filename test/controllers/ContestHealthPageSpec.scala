@@ -6,6 +6,7 @@ import play.api.mvc.Result
 import play.api.test._
 import services.diagnostics.HealthFixtures
 import services.imports.ImportState
+import services.jobs.{JobError, JobStatus}
 
 import scala.concurrent.Future
 
@@ -60,6 +61,25 @@ class ContestHealthPageSpec extends PlaySpecification with PlayTestDb {
           n.contest.getId)
         status(asRoot) === OK
         contentAsString(asRoot) must contain("Round 2 has no files.")
+      }
+    }
+
+    "show a failed distribute's end check in the job's own words, escaped, and not under a cancelled job" in {
+      testDbApp { implicit app =>
+        val n = HealthFixtures.nepal()
+        val error = Some(JobError(JobError.DistributeLeftKey, Seq("<i>9</i>", "2")).encode)
+        HealthFixtures.distributionJob(HealthFixtures.round(n.contest, 9, "Left"), JobStatus.Failed, 5, 5, error = error)
+        HealthFixtures.distributionJob(HealthFixtures.round(n.contest, 10, "Cancelled"), JobStatus.Cancelled, 5, 5, error = error)
+        val one = Some(JobError(JobError.DistributeWaitingKey, Seq("11", "1")).encode)
+        HealthFixtures.distributionJob(HealthFixtures.round(n.contest, 11, "Waiting"), JobStatus.Failed, 5, 5, error = one)
+        val html = contentAsString(page(Some(n.admin), n.contest.getId, n.contest.id))
+        html must contain("<div class=\"health-end-check\">round &lt;i&gt;9&lt;/i&gt;: 2 files were left without jurors " +
+          "when the distribution ended. Retry to give out the rest.</div>")
+        html must contain("<div class=\"health-end-check\">round 11: 1 file waiting for a juror could still be given out " +
+          "when the distribution ended. Retry to give out the rest.</div>")
+        html must not(contain("<i>9</i>"))
+        // the failed jobs' two lines; none for the cancelled one, which keeps its error
+        "health-end-check".r.findAllIn(html).size === 2
       }
     }
 
