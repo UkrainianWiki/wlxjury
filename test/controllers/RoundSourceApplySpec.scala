@@ -1044,7 +1044,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
             contain("which you can't use now")) and
           // the admin who is a juror of the open round is told why (F26); the organizer, who may not edit it, isn't
           (judgingNotes._1 must contain("You are a juror of this round")) and
-          (judgingNotes._2 must contain("another admin, or root, changes its source")) and
+          (judgingNotes._2 must contain("an admin or root who is not one of its jurors changes its source")) and
           (contentAsString(organizer) must not(contain("round-review-source-juror"))) and
           (status(inReview) === OK) and (contentAsString(inReview) must not(contain("/source/edit"))) and
           (status(finalized) === OK) and (contentAsString(finalized) must not(contain("/source/edit")))

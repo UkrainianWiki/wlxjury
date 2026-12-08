@@ -230,11 +230,15 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
         (withRows === (Phase.all.toSet -- Set[Phase](Phase.NoFiles, Phase.CreationFailed, Phase.CreationCancelled,
           Phase.CreationIncomplete))) and
         (seen.filter(_._3 != OK).map(s => s"${s._1.id}, ${s._2}: ${s._3}") must beEmpty) and (problems must beEmpty) and
-          // not by seeing nothing: the forms in a stopped round, a reason in an open one, for its admin
+          // not by seeing nothing: the forms in a stopped round and in an open one (part 3) for its admin, the reason in
+          // the open one for the admin who judges it
           (Jsoup.parse(contentAsString(getAs(app, a.admin, tab(rounds.toMap.apply(Phase.Stopped).getId))))
             .select("form#coi-disqualify, form#coi-requalify").size === 2) and
           (Jsoup.parse(contentAsString(getAs(app, a.admin, tab(rounds.toMap.apply(Phase.Open).getId))))
-            .select("#coi-disqualify-refused, #coi-requalify-refused").size === 2) and
+            .select("form#coi-disqualify, form#coi-requalify").size === 2) and
+          (Jsoup.parse(contentAsString(getAs(app, a.adminJuror, tab(rounds.toMap.apply(Phase.Open).getId))))
+            .select("#coi-disqualify-refused, #coi-requalify-refused").asScala.map(_.text).toSeq.distinct ===
+            Seq(m("round.own.votes.changes"))) and
           (offered(Viewer.Admin) must not(beEmpty)) and
           // a round held by a job of its own: the tab's own words, about its job (review C1)
           (Jsoup.parse(contentAsString(getAs(app, a.admin, tab(rounds.toMap.apply(Phase.HeldOpen).getId))))
@@ -500,21 +504,22 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
 
   "a POST from the tab refused or out of date [Review Focus 3]" should {
 
-    "land on the tab again with the reason and the filter, nothing changed: the round started meanwhile, a person with no conflict left, a file no longer disqualified, more than a page ticked" in {
+    "land on the tab again with the reason and the filter, nothing changed: the round frozen for another round's job meanwhile, a person with no conflict left, a file no longer disqualified, more than a page ticked" in {
       testDbApp { app =>
         val (round, _) = setUp()
         val r = round.getId
         val filter = Seq("status" -> "active", "type" -> "rated")
         val landing = s"${tab(r)}&status=active&type=rated"
-        // the page shown with the forms, then the round started
+        // the page shown with the forms, then the round frozen by a next round's distribution (an open round is taken
+        // since part 3)
         val shown = doc(app, "admin@example.com", s"${tab(r)}&status=active&type=rated")
-        Round.setActive(r, active = true)
+        DB.autoCommit(implicit s => sql"UPDATE round SET freeze_count = 1, active_before_freeze = 0 WHERE id = $r".update())
         val started = post(app, Some("admin@example.com"), disqualify(r), (boardPerson +: filter): _*)
         val startedFlash = flash(started).get("error")
         val again = Jsoup.parse(contentAsString(route(app, FakeRequest(GET, landing)
           .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
           .withFlash("error" -> startedFlash.getOrElse("")).withCSRFToken).get))
-        Round.setActive(r, active = false)
+        DB.autoCommit(implicit s => sql"UPDATE round SET freeze_count = 0, active_before_freeze = NULL WHERE id = $r".update())
         // file 1 no longer a conflict (its author changed since the page was shown): the person ticked, file 2 only
         DB.autoCommit(implicit s => sql"UPDATE images SET author = 'Someone else' WHERE page_id = 1".update())
         val first  = post(app, Some("admin@example.com"), disqualify(r), (boardPerson +: filter): _*)
@@ -528,8 +533,8 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
         val staleText = "Round 1: none of the ticked people's files is left to disqualify: each is already disqualified or no " +
           "longer a conflict of interest. Nothing changed."
         (shown.select("form#coi-disqualify").size === 1) and
-          (redirectLocation(started) must beSome(landing)) and (startedFlash must beSome(contain("stop it first"))) and
-          (again.select("#flash-error").text must contain("stop it first")) and
+          (redirectLocation(started) must beSome(landing)) and (startedFlash must beSome(contain("Try again once it has finished"))) and
+          (again.select("#flash-error").text must contain("Try again once it has finished")) and
           // announced (review C3): an error as an alert
           (again.select("#flash-error").attr("role") === "alert") and
           (again.select("#round-review-tabs [aria-current]").asScala.map(_.id).toSeq === Seq("round-review-tab-dq")) and
@@ -919,25 +924,127 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
       }
     }
 
-    "be refused while the round is open to its jurors (W7), saying so, nothing written; the tab says it once per table, in the buttons' place, and nothing else about stopping" in {
+    "be offered on an open round (part 3): each POST queues the job, said paused for its jurors meanwhile; the round open after, the files disqualified with their votes aside, then back, a task open to its juror again; a juror's vote on a disqualified file answered as no longer theirs" in {
       testDbApp { app =>
         val (round, _) = setUp()
         val r = round.getId
+        val juror = idOf("juror@example.com")
+        // file 1 an open task of the juror's (rate 0)
+        DB.autoCommit(implicit s => sql"UPDATE vote SET rate = 0 WHERE round_id = $r AND page_id = 1".update())
         Round.setActive(r, active = true)
-        val result = post(app, Some("admin@example.com"), disqualify(r), boardPerson)
+        def vote(p: Long) = route(app, FakeRequest(POST, s"/rate/round/$r/pageid/$p/select/1?rates=${round.rates.id}")
+          .withSession(Secured.UserName -> "juror@example.com", Secured.CurrentContestId -> contestId.toString)
+          .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken).get
+        val before = doc(app, "admin@example.com", tab(r))
+        val first = sent(app, Some("admin@example.com"), disqualify(r), boardPerson)
+        val firstFlash = flash(first).get("success")
+        val afterDq = (Round.findById(r).map(x => (x.active, x.freezeCount)), disqualified(round), voted(round))
+        // the gallery's script vote and the large view's on the disqualified file, each answered before the requalify;
+        // the large view's on a file that was never the juror's (file 4, in no round) answered the same (H1)
+        val onDq = vote(1L)
+        val onDqAnswer = (status(onDq), contentAsString(onDq))
+        imageDao.batchInsert(Seq(Image(4L, "File:Image4.jpg", None, None, 640, 480, Some("12-345-4"))))
+        def largeVote(p: Long) = route(app, FakeRequest(POST, s"/large/round/$r/pageid/$p/select/1")
+          .withSession(Secured.UserName -> "juror@example.com", Secured.CurrentContestId -> contestId.toString)
+          .withFormUrlEncodedBody(LargeViewController.RatesField -> round.rates.id.toString).withCSRFToken).get
+        def largeAnswer(p: Long) = { val res = largeVote(p); (status(res), Jsoup.parse(contentAsString(res))) }
+        val (largeDqCode, largeDq) = largeAnswer(1L)
+        val (largeNeverCode, largeNever) = largeAnswer(4L)
+        val m = messages(app)
+        val back = sent(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", mistaken)
+        val backFlash = flash(back).get("success")
+        val afterBack = (Round.findById(r).map(x => (x.active, x.freezeCount)), disqualified(round), voted(round),
+          VoteJdbc.findBy(1L, juror, r).map(_.rate))
+        val onBack = vote(1L)
+        (before.select("form#coi-disqualify").size === 1) and (before.select("#coi-disqualify-refused").size === 0) and
+          (firstFlash must beSome(endWith("Round 1 is paused for its jurors meanwhile."))) and
+          (conflictJobs(r).map(_.status) === Seq(services.jobs.JobStatus.Done, services.jobs.JobStatus.Done)) and
+          (afterDq === ((Some((true, 0)), Seq(1L, 2L), Set(3L)))) and
+          (onDqAnswer._1 === NOT_FOUND) and (onDqAnswer._2 must contain("not_found")) and
+          // the large view: a 404 page saying what the gallery says, with the way back to the juror's files of the round;
+          // the same for a file never theirs, so that nothing is revealed
+          (largeDqCode === NOT_FOUND) and (largeDq.select(".alert p").first.text === m("vote.error.not.found.page")) and
+          (largeDq.select(s".alert a[href*=/round/$r]").text === m("vote.error.not.found.back")) and
+          (largeNeverCode === NOT_FOUND) and (largeNever.select(".alert").outerHtml === largeDq.select(".alert").outerHtml) and
+          (backFlash must beSome(endWith("Round 1 is paused for its jurors meanwhile."))) and
+          (afterBack === ((Some((true, 0)), Seq(2L), Set(1L, 3L), Some(0)))) and
+          (status(onBack) === OK) and (VoteJdbc.findBy(1L, juror, r).map(_.rate) must beSome(1)) and
+          (RoundImageInvariants.violations(r) must beEmpty)
+      }
+    }
+
+    "requalify on an open round a file deleted on Commons since its disqualify: it stays deleted, its votes aside; the other back with its votes [part 3, question 7]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        status(sent(app, Some("admin@example.com"), disqualify(r), boardPerson)) === SEE_OTHER
+        // file 1 deleted on Commons while disqualified (the round stopped), then the round opened
+        DB.localTx(implicit s => services.imports.DeletedFiles.markDeleted(Seq(1L)))
+        Round.setActive(r, active = true)
+        val back = sent(app, Some("admin@example.com"), requalify(r), both :+ mistaken: _*)
+        val aside = DB.readOnly(implicit s => sql"SELECT page_id FROM vote_aside WHERE round_id = $r".map(_.long(1)).list())
+        (redirectLocation(back) must beSome(tab(r))) and (flash(back).get("success") must beSome) and
+          (DB.readOnly(implicit s => RoundImageJdbc.statuses(r, Seq(1L, 2L))) === Map(1L -> RoundImageJdbc.Status.Deleted, 2L -> RoundImageJdbc.Status.In)) and
+          (aside === Seq(1L)) and (voted(round) === Set(2L, 3L)) and (disqualified(round) must beEmpty) and
+          (Round.findById(r).map(_.active) must beSome(true)) and (RoundImageInvariants.violations(r) must beEmpty)
+      }
+    }
+
+    "refuse the admin who judges the open round at each of the tab's POSTs, saying why, nothing queued, the reason in the buttons' place; its job's status, Cancel and Retry too; the same admin offered all on the stopped round [part 3, question 4 (5)]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        val admin = User.findByEmail("admin@example.com").head
+        round.addUsers(Seq(RoundUser(r, admin.getId, "jury", active = true)))
+        val m = messages(app)
+        // on the stopped round: offered, done
+        val stopped = sent(app, Some("admin@example.com"), disqualify(r), boardPerson)
+        // file 2's conflict ended since
+        DB.autoCommit(implicit s => sql"UPDATE images SET author = 'Former member' WHERE page_id = 2".update())
+        Round.setActive(r, active = true)
+        val refused = Seq(
+          post(app, Some("admin@example.com"), disqualify(r), "all" -> "true"),
+          post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", mistaken),
+          post(app, Some("admin@example.com"), requalify(r), "ended" -> "true")).map(res => flash(res).get("error"))
         val d = doc(app, "admin@example.com", tab(r))
-        val open = "Round 1 is open to its jurors: stop it first to disqualify or requalify files."
-        (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(tab(r))) and
-          (flash(result).get("error") must beSome(contain("stop it"))) and
-          (disqualified(round) must beEmpty) and (voted(round) === Set(1L, 2L, 3L)) and
-          (d.select("#coi-disqualify-refused").text === open) and (d.select("form#coi-disqualify").size === 0) and
-          (d.select("input[name='pageId[]'], input[name='person[]']").size === 0) and
-          // the one message, once per table that has rows (no disqualified file here: no Requalify, no reason for it);
-          // no note of its own
-          (d.select("#coi-requalify-refused").size === 0) and
-          (d.select("#round-files-dq").text.split("stop it first", -1).length - 1 === 1) and
-          (d.select("#round-files-dq .alert").size === 0) and
-          (doc(app, "organizer@example.com", tab(r)).select("#coi-disqualify-refused, #coi-requalify-refused").size === 0)
+        // its job, failed: neither its status nor Cancel nor Retry while the round is open
+        val id = queuedJob(round, services.distribution.RoundConflictsHandler.Action.Requalify, held = false)
+        DB.autoCommit(implicit s => sql"""UPDATE job SET status = 'failed',
+          error = ${services.jobs.JobError(services.distribution.RoundConflictsHandler.FrozenKey, Seq("1")).encode} WHERE id = $id""".update())
+        val job = (status(get(app, "admin@example.com", s"/admin/jobs/$id")),
+          status(post(app, Some("admin@example.com"), s"/admin/jobs/$id/cancel", "returnTo" -> tab(r))),
+          status(post(app, Some("admin@example.com"), s"/admin/jobs/$id/retry", "returnTo" -> tab(r))))
+        val jobTab = doc(app, "admin@example.com", tab(r))
+        Round.setActive(r, active = false)
+        val jobStopped = status(get(app, "admin@example.com", s"/admin/jobs/$id"))
+        (status(stopped) === SEE_OTHER) and (flash(stopped).get("success") must beSome) and
+          (refused === Seq.fill(3)(Some(m("round.own.votes.changes")))) and
+          (conflictJobs(r).size === 2) and (disqualified(round) === Seq(1L, 2L)) and
+          (d.select("#coi-requalify-refused").text === m("round.own.votes.changes")) and
+          (d.select("form#coi-requalify, form#coi-requalify-ended, form#coi-disqualify").size === 0) and
+          (job._1 must not(beEqualTo(OK))) and (job._2 must not(beEqualTo(SEE_OTHER))) and (job._3 must not(beEqualTo(SEE_OTHER))) and
+          (jobStatusOf(id) === services.jobs.JobStatus.Failed) and
+          (jobTab.select("#coi-job form, #coi-job .job-status").size === 0) and
+          (jobStopped === OK)
+      }
+    }
+
+    "keep every refusal of the two POSTs on an open round: a juror, an organizer, the board, another contest's admin, an inactive membership, signed out; nothing queued [part 3]" in {
+      testDbApp { app =>
+        val (round, other) = setUp()
+        val r = round.getId
+        val former = member("former@example.com", "admin")
+        UserContestJdbc.updateRole(former.getId, contestId, User.NO_ROLE)
+        Round.setActive(r, active = true)
+        val refused = for {
+          email <- Seq("juror@example.com", "organizer@example.com", "board@example.com", "other-admin@example.com", "former@example.com")
+          path <- Seq(disqualify(r), requalify(r))
+        } yield (email, path, status(post(app, Some(email), path, (if (path == disqualify(r)) Seq(boardPerson) else both :+ mistaken): _*)))
+        val signedOut = Seq(post(app, None, disqualify(r), boardPerson), post(app, None, requalify(r), both :+ mistaken: _*))
+        (refused.filter(_._3 != FORBIDDEN) must beEmpty) and
+          (status(post(app, Some("admin@example.com"), disqualify(other.getId), boardPerson)) === FORBIDDEN) and
+          forall(signedOut)(res => (redirectLocation(res) must not(beSome(tab(r)))) and (status(res) must not(beEqualTo(OK)))) and
+          (conflictJobs(r) must beEmpty) and (disqualified(round) must beEmpty) and (voted(round) === Set(1L, 2L, 3L))
       }
     }
 
@@ -1152,6 +1259,27 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
   }
 
   "the tab's forms" should {
+
+    "need the CSRF token on an open round too [part 3]" in {
+      withCsrfApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        Round.setActive(r, active = true)
+        val sessionToken = token(app)
+        def send(path: String, body: (String, String)*) =
+          route(app, FakeRequest(POST, path)
+            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+            .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString,
+              "csrfToken" -> sessionToken)
+            .withFormUrlEncodedBody(body: _*)).get
+        (status(send(disqualify(r), boardPerson)) === FORBIDDEN) and
+          (status(send(disqualify(r), boardPerson, "csrfToken" -> "forged")) === FORBIDDEN) and
+          (status(send(requalify(r), "pageId[]" -> "1", mistaken)) === FORBIDDEN) and
+          (conflictJobs(r) must beEmpty) and (disqualified(round) must beEmpty) and
+          (status(send(disqualify(r), boardPerson, "csrfToken" -> sessionToken)) === SEE_OTHER) and
+          (disqualified(round) === Seq(1L, 2L)) and (Round.findById(r).map(_.active) must beSome(true))
+      }
+    }
 
     "need the CSRF token" in {
       withCsrfApp { app =>
@@ -1446,6 +1574,50 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
 
 
   // ---------------------------------------------------------------------------------------------------------------
+  // Part 3 of docs/plans/2026-12-06-disqualify-open-round.md, task 8: an open round, with the jobs in the background as in
+  // production (the POST's transaction queues the job; a worker of the scheduler takes it after the commit and runs its
+  // steps, "pause" first), the worker held after the pause's commit ([[CoiPauseLatch]]) while the spec looks at the round.
+
+  "the tab's Disqualify on an open round, jobs in the background (part 3) [J-29]" should {
+
+    "queue only in the request; once the job's pause has committed, show its juror the paused page and answer a vote round_paused, writing nothing; then open again, the files disqualified with their votes aside" in {
+      CoiPauseLatch.reset()
+      testDbAppWith(play.api.inject.bind[services.distribution.RoundConflictsHandler].to[CoiPauseLatch]) { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        val juror = idOf("juror@example.com")
+        round.addUsers(Seq(RoundUser(r, juror, "jury", active = true)))
+        Round.setActive(r, active = true)
+        val scheduler = app.injector.instanceOf[services.jobs.JobScheduler]
+        try {
+          val result = post(app, Some("admin@example.com"), disqualify(r), boardPerson)
+          val code = status(result)
+          val paused = CoiPauseLatch.paused.await(30, java.util.concurrent.TimeUnit.SECONDS)
+          val jobs = conflictJobs(r)
+          val gallery = contentAsString(get(app, "juror@example.com", s"/gallery/round/$r/user/$juror/page/1"))
+          val vote = route(app, FakeRequest(POST, s"/rate/round/$r/pageid/3/select/1?rates=${round.rates.id}")
+            .withSession(Secured.UserName -> "juror@example.com", Secured.CurrentContestId -> contestId.toString)
+            .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken).get
+          val voteAnswer = (status(vote), contentAsString(vote))
+          val during = (Round.isPaused(r), Round.findById(r).map(x => (x.active, x.freezeCount)), disqualified(round),
+            VoteJdbc.findBy(3L, juror, r).map(_.rate))
+          CoiPauseLatch.release.countDown()
+          val done = jobs.map(j => scheduler.await(j.id).status)
+          (code === SEE_OTHER) and (paused must beTrue) and (jobs.size === 1) and
+            (gallery must contain("id=\"round-paused\"")) and
+            (voteAnswer._1 === CONFLICT) and (voteAnswer._2 must contain("round_paused")) and
+            (during === ((true, Some((false, 1)), Nil, Some(3)))) and
+            (done === Seq(services.jobs.JobStatus.Done)) and
+            (Round.findById(r).map(x => (x.active, x.freezeCount)) must beSome((true, 0))) and
+            (disqualified(round) === Seq(1L, 2L)) and (voted(round) === Set(3L)) and
+            (RoundImageInvariants.violations(r) must beEmpty)
+        } finally CoiPauseLatch.release.countDown()
+      }(Map("jobs.mode" -> "background", "jobs.pollInterval" -> "100 milliseconds"))
+    }
+  }
+
+
+  // ---------------------------------------------------------------------------------------------------------------
   // Part 2 of docs/plans/2026-12-06-disqualify-open-round.md, task 6: the people whose files are conflicts, both tables
   // 100 a page (`coiPage`, `dqPage`), and the rules posted (`person[]` or `all`; a page's `pageId[]` or `ended`).
 
@@ -1713,4 +1885,31 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
       }
     }
   }
+}
+
+/** The conflicts job with its worker held after the commit of its "pause" (jobs in the background), until the spec
+  * releases it: the round as its jurors meet it while the job holds it open.
+  */
+class CoiPauseLatch @javax.inject.Inject() (config: play.api.Configuration,
+    distribution: services.distribution.RoundDistributionHandler)
+    extends services.distribution.RoundConflictsHandler(config, distribution) {
+  override def step(job: services.jobs.Job, ctx: services.jobs.StepContext): services.jobs.StepResult = {
+    val result = super.step(job, ctx)
+    if (services.distribution.RoundConflictsHandler.stateOf(job).phase == services.distribution.RoundConflictsHandler.Phase.Pause)
+      result match {
+        case _: services.jobs.StepResult.Continue =>
+          ctx.afterCommit {
+            CoiPauseLatch.paused.countDown()
+            CoiPauseLatch.release.await(30, java.util.concurrent.TimeUnit.SECONDS): Unit
+          }
+        case _ => ()
+      }
+    result
+  }
+}
+
+object CoiPauseLatch {
+  @volatile var paused  = new java.util.concurrent.CountDownLatch(1)
+  @volatile var release = new java.util.concurrent.CountDownLatch(1)
+  def reset(): Unit = { paused = new java.util.concurrent.CountDownLatch(1); release = new java.util.concurrent.CountDownLatch(1) }
 }

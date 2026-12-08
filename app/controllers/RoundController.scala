@@ -219,7 +219,7 @@ class RoundController @Inject() (
       contestSpecialNominations(contestId),
       submitToken,
       job,
-      Some(coiCounts(contestId, round.id)),
+      Some(coiCounts(contestId, round.id, judges = edit.ownVotesOnly)),
       CriterionJdbc.all(),
       // only where the form shows the score rule: neither being set up (its jurors form) nor given out (Jurors and voting)
       round.id.filter(_ => !edit.settingUp && !edit.givenOut).flatMap(id => RoundController.ScoreRuleWarning.of(id, rounds)),
@@ -420,24 +420,28 @@ class RoundController @Inject() (
   }
 
   /** The round form's conflicts of interest: the contest's files that are, the round's too
-    * for an existing round, and the contest's files without a stored author.
+    * for an existing round, and the contest's files without a stored author. `judges`: the viewer judges the open round
+    * (its save refuses them the disqualify: nothing to confirm).
     */
-  private def coiCounts(contestId: Long, roundId: Option[Long]): CoiCounts = {
+  private def coiCounts(contestId: Long, roundId: Option[Long], judges: Boolean): CoiCounts = {
     val members = CoiMembers.forContest(contestId)
     ContestJuryJdbc.findById(contestId).flatMap(_.categoryId).fold(CoiCounts(0, None, 0L)) { categoryId =>
       val round = roundId.flatMap(Round.findById)
       CoiCounts(CoiMembers.files(categoryId, members).size, roundId.map(CoiMembers.roundFiles(_, members).size),
         CoiMembers.filesWithoutAuthor(categoryId), excluded = round.exists(_.excludeCoi),
-        open = round.exists(r => r.active || r.distributing || r.freezeCount > 0))
+        refused = judges || round.exists(r => r.distributing || r.freezeCount > 0))
     }
   }
 
   /** The round form's "Leave out conflicts of interest" saved for an existing round. Ticked on a round that didn't leave
     * them out: queues a `round_conflicts` job of its conflict-of-interest files as they are now
-    * ([[services.distribution.RoundConflictsService.queueIn]]: only while the round is stopped, not being set up, held or
-    * frozen, nothing half applied), which disqualifies them a window at a time, keeping their votes aside, and leaves
-    * them out of its later distributions (the flag). On an open or frozen round only the flag is set; with a job on its
-    * key or being set up, nothing (the flag neither). Ticked on a round that already leaves them out: nothing, so a file
+    * ([[services.distribution.RoundConflictsService.queueIn]]: on a round open or stopped, not being set up, held or
+    * frozen, nothing half applied), which disqualifies them a window at a time, keeping their votes aside, an open round
+    * paused for its jurors meanwhile (part 3 of docs/plans/2026-12-06-disqualify-open-round.md), and leaves them out of
+    * its later distributions (the flag). On a round frozen for another round's job only the flag is set, for any admin
+    * (the frozen refusal comes before the own-votes one: also for an admin who judges a round frozen while open); with
+    * a job on its key, being set up, or for an admin who judges the round while it runs, nothing (the flag neither).
+    * Ticked on a round that already leaves them out: nothing, so a file
     * requalified on the round's Disqualified tab of Matching files stays (review finding 2); later matches are
     * disqualified there. Unticked: stops leaving them out; files disqualified stay so, later distributions may add the
     * others.
@@ -473,18 +477,16 @@ class RoundController @Inject() (
         conflicts.started(job)
         // with the distribution asked on the form: queued as the job's follow-up (it holds the round's key until then)
         val next = RoundConflictsHandler.thenOf(job).fold("")(_ => " " + messages("coi.then.distribute"))
-        Seq("success" -> (messages("coi.disqualified", RoundConflictsHandler.askedOf(job), stored.number) + next))
+        Seq("success" -> (messages("coi.disqualified", RoundConflictsHandler.askedOf(job), stored.number) +
+          RoundConflictsService.pausedNote(stored)(messages) + next))
       // refused before the flag was set: said whether or not the round has conflicts
       case Some(Left(e)) if e.key == "coi.action.busy" || e.key == "coi.action.setup" =>
         Seq("error" -> messages("coi.remove.distributing", stored.number))
+      // an admin who judges the open round: the flag not set, said why
+      case Some(Left(e)) if e.key == RoundConflictsService.OwnVotesKey => Seq("error" -> messages(e.key))
       // the flag is set, and a later save changes nothing: the Disqualified tab of the round's Matching files disqualifies
-      // them once the round is stopped. The message ends with its sentence ("stop the round first"); the Rounds page
-      // follows it with its link to the tab (`coiRound`), the round's other pages (where a save may land) with nothing:
-      // their header has the round's Stop and its Matching files tab
-      case Some(Left(e)) if e.key == "coi.action.open" =>
-        val n = inRound.size
-        if (n == 0) Nil
-        else Seq("error" -> messages("coi.disqualify.open", stored.number, n), "coiRound" -> roundId.toString)
+      // them once the other round's job has finished; the Rounds page follows the message with its link to the tab
+      // (`coiRound`), the round's other pages (where a save may land) with nothing: their header has its Matching files tab
       case Some(Left(e)) if e.key == "coi.disqualify.frozen" =>
         if (inRound.isEmpty) Nil
         else Seq("error" -> messages("coi.disqualify.frozen", stored.number), "coiRound" -> roundId.toString)
@@ -2098,18 +2100,17 @@ final case class RoundFormState(
   def header: Option[RoundHeader] = frame.map(_.header)
 }
 
-/** The round form's conflict-of-interest counts: the contest's files that are conflicts of
-  * interest, an existing round's (`inRound`), and the contest's files without a stored author.
-  */
 /** The round form's conflicts of interest ([[RoundController]]): the contest's, the round's,
   * those without an author; whether the round leaves them out already (saving it ticked then
-  * changes nothing, so nothing is confirmed) and is open or frozen (saving only sets the flag).
+  * changes nothing, so nothing is confirmed), and whether a save would not disqualify them (`refused`: being set up or
+  * frozen, where it sets the flag at most, or the viewer judges the open round). An open round is asked as a stopped
+  * one: the question says it is paused for its jurors meanwhile.
   */
 final case class CoiCounts(conflicts: Int, inRound: Option[Int], withoutAuthor: Long, excluded: Boolean = false,
-    open: Boolean = false) {
+    refused: Boolean = false) {
 
   /** The files a save of the ticked box would disqualify, for the browser's confirm. */
-  def toConfirm: Int = if (excluded || open) 0 else inRound.getOrElse(0)
+  def toConfirm: Int = if (excluded || refused) 0 else inRound.getOrElse(0)
 
   def describe(implicit messages: play.api.i18n.Messages): String =
     inRound.fold(messages("coi.count", conflicts))(n => messages("coi.count.round", n, conflicts) + " " +
