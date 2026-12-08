@@ -123,7 +123,8 @@ offered, the **Filters** section says why.
    <img src="images/admin-source-apply.png" alt="Apply this change: the counts of files added, leaving, voted and unchanged, the warning about the cast votes, the choice for the voted files that no longer match, Reason for the change and the button Apply the change" width="1270">
 
    Pressing **Apply the change** then starts a job:
-   - The round is paused for its jurors while the job runs. When the job ends, the round is open
+   - The round is paused for its jurors while the job runs, as it is while a juror is added or
+     files are disqualified on its Disqualified tab. When the job ends, the round is open
      or stopped again as it was; if someone starts or stops it meanwhile, that choice stays.
    - <a id="a-apply-out-of-date"></a>The job checks the round again first. If the round changed
      since the preview, nothing changes. It has changed when a file that would leave without votes

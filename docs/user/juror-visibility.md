@@ -20,10 +20,13 @@ A file is a conflict of interest when its author is a member of the contest, a j
 example, or a tool administrator. The tool finds these files by the members' wiki accounts.
 
 Contest admins can leave such files out of a round when they create it, so they never reach you.
-They can also disqualify them in a stopped round: the files then leave every juror's list, and
-their votes are kept aside. If a file is requalified later, it comes back with your vote.
+They can also disqualify them later, in an open or a stopped round: the files then leave every
+juror's list, and their votes are kept aside. If a file is requalified later, it comes back with
+your vote.
 
-Your round may disappear for a while when the contest admins stop it to do this.
+While they do this in an open round, the round is paused for you: its gallery and large view show
+the page [Round paused](juror-rounds.md#j-round-paused) for a minute or two, and a vote is refused
+with a message to reload shortly. Then the round is open again.
 
 If you upload photos to the contest yourself, make sure your profile shows your **Wiki
 account**. Without it the tool can't recognise your files. If the field is empty, or to change a
@@ -34,4 +37,5 @@ wiki account that is already set, ask a contest admin.
 
 A disqualified file leaves your list, and the counts in your votes menu change with it. You don't
 need to do anything. If you had voted on it, your vote is kept and comes back if the file is
-requalified.
+requalified. A vote from a page you loaded before is answered "This file is no longer assigned to
+you. Reload the page."

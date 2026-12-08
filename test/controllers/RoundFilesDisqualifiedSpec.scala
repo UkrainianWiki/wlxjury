@@ -1562,7 +1562,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
   // production (the POST's transaction queues the job; a worker of the scheduler takes it after the commit and runs its
   // steps, "pause" first), the worker held after the pause's commit ([[CoiPauseLatch]]) while the spec looks at the round.
 
-  "the tab's Disqualify on an open round, jobs in the background [part 3]" should {
+  "the tab's Disqualify on an open round, jobs in the background (part 3) [J-29]" should {
 
     "queue only in the request; once the job's pause has committed, show its juror the paused page and answer a vote round_paused, writing nothing; then open again, the files disqualified with their votes aside" in {
       CoiPauseLatch.reset()
