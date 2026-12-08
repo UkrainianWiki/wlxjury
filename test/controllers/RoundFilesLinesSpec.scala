@@ -20,7 +20,8 @@ import scala.jdk.CollectionConverters._
   * task 6): a file list's lines (or a Commons category's files) as the retired page `/admin/rounds/source/{id}` showed
   * them, inside the page (its header, its head, its tabs). Without `version` the round's current version (the one it
   * shows while a newer Commons category reading is not done); with `version` any list version of this round, a preview's
-  * proposed one only for a viewer who sees other jurors' votes in the round. Who opens it: the page's check first (as for
+  * proposed one too (for everyone who may open the page, a staff member who judges the open round included: the
+  * maintainer, 2026-12-08; its preview stays hidden from them). Who opens it: the page's check first (as for
   * every tab), then the version's 404s. The old address answers a redirect after the old page's own check, a 404 exactly
   * where the old page gave one. The examples of the old page's specs that are about the page itself are here or at the
   * tab in their own specs (`RoundSourceCheckSpec`, `RoundSourceReasonsSpec`, `CommonsCategorySourceSpec`,
@@ -369,7 +370,7 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
-    "answer the page's refusal first, then the version's 404: every kind of account, the current, an older and a proposed version [who may see it]" in {
+    "answer the page's refusal first, then the version's 404: every kind of account, the current, an older and a proposed version, a proposed one for all the page's staff, a juror of the open round too, with no denial logged (the maintainer, 2026-12-08) [who may see it]" in {
       testDbApp { app =>
         val c = phaseContest()
         val a = accounts(c)
@@ -389,37 +390,82 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
           val expected =
             if (who == a.signedOut) "sign-in"
             else if (!a.staff(who)) "403"
-            // a staff member who judges the open round sees only their own votes: no proposed list
-            else if (who == a.adminJuror && kind == "proposed") "404"
+            // a proposed list's lines follow the page's own access (the maintainer, 2026-12-08): also for a staff
+            // member who judges the open round, who sees only their own votes (its preview stays hidden from them)
             else "200"
           val got = answer(get(app, who, path))
           Option.when(got != expected)(s"${who.name}, $kind: $got, expected $expected")
         }
-        // the 404 of a proposed version the viewer may not see is logged as a denial, the account by its id only
-        val (refused, denials) = authzLog(answer(get(app, a.adminJuror, tab(r, proposed))))
-        val judging = c.adminJuror
-        // and nothing of the proposed list or its preview on the pages they open; its 404 the same as for no version
+        // no denial logged for the lines any more
+        val (opened, denials) = authzLog(answer(get(app, a.adminJuror, tab(r, proposed))))
+        // nothing of the proposed list or its preview on their other pages: no line leads to it
         val judgingPages = Seq(tab(r), tab(r, current), files(r)).map(p => contentAsString(get(app, a.adminJuror, p)))
-        val hidden  = get(app, a.adminJuror, tab(r, proposed))
-        val missing = get(app, a.adminJuror, tab(r, 987654321L))
         // the staff who see other jurors' votes get the latest change's line (not vacuous)
         val adminPage = Jsoup.parse(contentAsString(get(app, a.admin, files(r))))
         (seen.flatten must beEmpty) and
           (answer(get(app, a.admin, tab(99999))) === "404") and
           (answer(get(app, a.admin, tab(99999, current))) === "404") and
-          (refused === "404") and (denials.size === 1) and
-          (denials.head must contain(s"accountId=${judging.getId}")) and (denials.head must contain(s"round:$r")) and
-          (denials.head must not(contain(judging.email))) and (denials.head must not(contain(judging.fullname))) and
+          (answer(get(app, a.adminJuror, tab(r, 987654321L))) === "404") and
+          (opened === "200") and (denials must beEmpty) and
           (adminPage.select("#round-review-source-change").size === 1) and
           forall(judgingPages) { html =>
             val d = Jsoup.parse(html)
             (d.select("#round-review-source-change").size === 0) and (html must not(contain("/source/preview/"))) and
               (html must not(contain(s"version=$proposed"))) and (html must not(contain(s"/source/$proposed")))
-          } and
-          (status(hidden) === status(missing)) and
-          (header(CACHE_CONTROL, hidden) === header(CACHE_CONTROL, missing)) and
-          (Jsoup.parse(contentAsString(hidden)).select("main, #content, body").first.text ===
-            Jsoup.parse(contentAsString(missing)).select("main, #content, body").first.text)
+          }
+      }
+    }
+
+    "show a proposed list's lines to a staff member who judges the open round (an admin, an organizer) without anything of its preview: no Back to the preview, no latest-change line, no link to a preview, no preview's origin on the tab's links, none of the preview's counts; the old address and the CSV too; the preview itself still the 404, its apply refused (the maintainer, 2026-12-08)" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = accounts(c)
+        val round = roundIn(c, Phase.Open)
+        val r = round.getId
+        version(c, round, five(c))
+        val job = previewJob(c, round)
+        // done: the round's latest change, which the head shows to those who see other jurors' votes
+        DB.autoCommit(implicit s => sql"UPDATE job SET status = 'done', finished_at = NOW(3) WHERE id = $job".update())
+        val proposed = version(c, round, five(c).take(2), preview = Some(job))
+        // an organizer who is a juror of the open round, beside the fixture's admin who is one
+        val orgJuror = User.create(User("organizer-juror@example.com", "organizer-juror@example.com", None,
+          Set(User.ORG_COM_ROLES.head), Some("hash"), c.contest.id))
+        round.addUsers(Seq(RoundUser(r, orgJuror.getId, "jury", active = true)))
+        val judging = Seq(a.adminJuror, Who("organizer-juror", Some(orgJuror), Some(c.id)))
+        val m = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+        val previewWords = Seq("round.source.preview.tab.voted", "round.source.preview.tab.unvoted",
+          "round.source.preview.counts.after.kept", "round.source.preview.counts.after.disqualified").map(m(_))
+        def jobs = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job".map(_.long(1)).single().getOrElse(0L))
+        val opened = judging.map { who =>
+          val res = get(app, who, s"${tab(r, proposed)}&from=info&$qs")
+          (who, res, contentAsString(res))
+        }
+        def own(d: Document) = (d.select("#round-files-lines a[href^='/admin/rounds/']").asScala ++
+          d.select("#round-review-tab-lines").asScala ++ d.select("a.page-link[href]").asScala)
+          .map(_.attr("href")).toSeq.filter(_.contains("tab=lines"))
+        val before = jobs
+        val applied: Seq[Future[Result]] = judging.map(who => route(app, FakeRequest(POST, s"/admin/rounds/$r/source/apply/$job")
+          .withFormUrlEncodedBody("reason" -> "a change", "voted" -> "keep")
+          .withSession(Secured.UserName -> who.user.get.email, Secured.CurrentContestId -> c.id.toString).withCSRFToken).get)
+        // the admin who sees other jurors' votes: the Back link, as before (not vacuous)
+        val admin = doc(app, a.admin, s"${tab(r, proposed)}&from=info&$qs")
+        forall(opened) { case (who, res, html) =>
+          val d = Jsoup.parse(html)
+          (s"${who.name}: ${status(res)}" === s"${who.name}: 200") and (rows(d) === Seq("File:Eligible.jpg", "File:Small.jpg")) and
+            (d.select("#round-source-proposed").size === 1) and (d.select("#round-source-preview").size === 0) and
+            (d.select("#round-review-source-change, #round-review-source-newer").size === 0) and
+            (d.select("[id^=round-source-preview], [id^=round-source-apply]").size === 0) and
+            (html must not(contain("/source/preview/"))) and (html must not(contain("/source/apply/"))) and
+            (own(d) must not(beEmpty)) and forall(own(d))(u => (u must not(contain("from="))) and (u must contain(qs))) and
+            forall(previewWords)(w => html must not(contain(w))) and
+            // the old address and the CSV
+            (answer(get(app, who, old(proposed))) === s"303 to ${tab(r, proposed)}") and
+            (status(get(app, who, s"/admin/rounds/source/$proposed/report")) === OK) and
+            // the preview itself: still the 404
+            (answer(get(app, who, s"/admin/rounds/$r/source/preview/$job")) === "404")
+        } and
+          forall(applied)(res => status(res) must beOneOf(FORBIDDEN, NOT_FOUND)) and (jobs === before) and
+          (admin.select("#round-source-preview").attr("href") === s"/admin/rounds/$r/source/preview/$job?from=info&$qs")
       }
     }
 
@@ -567,7 +613,7 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
-    "refuse exactly where the old page refused: a 404 for a juror, another contest's admin and a staff member who judges the open round (a proposed list), a 403 for an inactive membership, the sign-in page signed out [Review Focus 1]" in {
+    "refuse exactly where the old page refused: a 404 for a juror and another contest's admin, a 403 for an inactive membership, the sign-in page signed out; a proposed list for all the page's staff, a juror of the open round too (the maintainer, 2026-12-08) [Review Focus 1]" in {
       testDbApp { app =>
         val c = phaseContest()
         val a = accounts(c)
@@ -585,7 +631,6 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
             if (who == a.signedOut) "sign-in"
             else if (who == a.inactive) "403"
             else if (who == a.juror || who == a.otherAdmin) "404"
-            else if (who == a.adminJuror && kind == "proposed") "404"
             else s"303 to ${files(r)}?tab=lines&page=2&version=$v&show=ineligible&status=active"
           val got = answer(get(app, who, path))
           Option.when(got != expected)(s"${who.name}, $kind: $got, expected $expected")
@@ -595,9 +640,9 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
     }
   }
 
-  "the header's buttons on a preview's proposed list [final fix W2]" should {
+  "the header's buttons on a preview's proposed list" should {
 
-    "post no tab and no version there, so that Start and Stop land on the page's first tab with the filter (and their flash, where they give one); on the current version's tab, as before" in {
+    "post the tab and the version named there too, so that Start and Stop land back on the proposed list with the filter: an admin's Stop, and the Start of an admin who judges the round, who still sees the list after it (the maintainer, 2026-12-08; final fix W2's first tab gone)" in {
       testDbApp { app =>
         val c = phaseContest()
         val a = accounts(c)
@@ -605,7 +650,7 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
         val r = stopped.getId
         val current = version(c, stopped, five(c))
         val proposed = version(c, stopped, five(c).take(1), preview = Some(previewJob(c, stopped)))
-        /** The header's Start or Stop form on `path` for `who`, posted with its own fields; its landing and flash. */
+        /** The header's Start or Stop form on `path` for `who`, posted with its own fields; its landing. */
         def press(who: Who, path: String): (Map[String, String], Future[Result]) = {
           val d = doc(app, who, path)
           val form = d.selectFirst("#round-header-start-stop form")
@@ -614,24 +659,24 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
             .withSession(Secured.UserName -> who.user.get.email, Secured.CurrentContestId -> c.id.toString).withCSRFToken).get
           (fields, res)
         }
-        // an admin who is a juror of the round: Start opens it, and the proposed list is then hidden from them (own votes)
+        // an admin who is a juror of the round: Start opens it, and the proposed list stays theirs to see
         val (startFields, started) = press(a.adminJuror, s"${tab(r, proposed)}&$qs")
         val startedAt = redirectLocation(started).getOrElse("")
         status(started)
         val landed = get(app, a.adminJuror, startedAt)
-        // a Start with active jurors says nothing in a flash; the round is open and the first tab shows it so
         val openedByStart = Round.findById(r).exists(_.active)
-        val landedState = Jsoup.parse(contentAsString(landed)).select("#round-header-state").text
+        val landedDoc = Jsoup.parse(contentAsString(landed))
         // Stop pressed on the proposed list by its admin
         val (stopFields, stoppedRes) = press(a.admin, s"${tab(r, proposed)}&$qs")
         status(stoppedRes)
         // on the current version's tab: the tab again, as before
         val (currentFields, onCurrent) = press(a.admin, s"${tab(r, current)}&$qs")
-        (startFields.get("tab") must beNone) and (startFields.get("version") must beNone) and
+        (startFields.get("tab") must beSome("lines")) and (startFields.get("version") must beSome(proposed.toString)) and
           (startFields.get("from") must beSome("review")) and
-          (startedAt === s"${files(r)}?$qs") and (status(landed) === OK) and openedByStart and
-          (landedState === "Active") and
-          (stopFields.get("tab") must beNone) and (redirectLocation(stoppedRes) must beSome(s"${files(r)}?$qs")) and
+          (startedAt === s"${tab(r, proposed)}&$qs") and (status(landed) === OK) and openedByStart and
+          (landedDoc.select("#round-header-state").text === "Active") and (rows(landedDoc) === Seq("File:Eligible.jpg")) and
+          (stopFields.get("tab") must beSome("lines")) and (stopFields.get("version") must beSome(proposed.toString)) and
+          (redirectLocation(stoppedRes) must beSome(s"${tab(r, proposed)}&$qs")) and
           (currentFields.get("tab") must beSome("lines")) and (currentFields.get("version") must beSome(current.toString)) and
           (redirectLocation(onCurrent) must beSome(s"${tab(r, current)}&$qs"))
       }
