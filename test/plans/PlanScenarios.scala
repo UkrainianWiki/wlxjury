@@ -227,6 +227,42 @@ object PlanScenarios {
   def voteMoveRestore(m: PlanSeed.Moves): Seq[String] =
     Seq(rolledBack(MoveRestore)(s => services.imports.DeletedFiles.restore(m.restore)(s)))
 
+  val HandlerLocks = "handler locks: a round's files and votes by their ids"
+
+  /** The locking statements of the jobs that move or remove votes by their ids (`RoundRebalanceHandler`'s move,
+    * reassign, aside and trim; `RoundImageCheckHandler`'s monument step and its rates of no vote), on the vote moves'
+    * fixture, in the order a step runs them, in a transaction rolled back: 600 files of round `a` (more than one
+    * statement's 500), each in four rounds with three jurors; the first juror's votes of them removed.
+    */
+  def handlerLocks(m: PlanSeed.Moves): Seq[String] = {
+    import db.scalikejdbc.{ImageJdbc, RoundImageJdbc, RoundWrites, VoteJdbc}
+    import scalikejdbc._
+    Seq(rolledBack(HandlerLocks) { implicit s =>
+      RoundWrites.lock(Seq(m.a))
+      val files = m.archive.take(600)
+      ImageJdbc.lockShared(files)
+      val votes = VoteJdbc.lockInRound(m.a, files)
+      val ids = votes.map(_._1)
+      // a move's and a reassign's rows by their ids: the first juror's of these files, and the round's rows aside
+      VoteJdbc.lockInRoundByIds(m.a, votes.collect { case (id, page, juror, _) if juror == m.jurors.head => id -> page })
+      VoteJdbc.lockInRoundByIds(m.a,
+        sql"SELECT id, page_id FROM vote_aside WHERE round_id = ${m.a} ORDER BY id".map(rs => rs.long(1) -> rs.long(2)).list(),
+        aside = true)
+      VoteJdbc.votedByCriteria(ids)
+      // the check's rates of no vote: the fixture's rates of the first archive file's votes (found, left) and of
+      // three vote ids that are in neither table (archived)
+      VoteJdbc.archiveOrphanRates(
+        sql"""SELECT cr.id, cr.vote_id FROM criteria_rate cr LEFT JOIN vote s ON s.id = cr.vote_id
+              WHERE (s.round_id = ${m.a} AND s.page_id = ${m.archive.head}) OR cr.vote_id >= ${PlanSeed.AbsentVotes}
+              ORDER BY cr.id""".map(rs => rs.long(1) -> rs.long(2)).list(),
+        "query plans")
+      val gone = votes.filter(_._3 == m.jurors.head)
+      VoteJdbc.deleteRates(m.a, gone.map(_._1))
+      VoteJdbc.deleteInRound(m.a, gone.map(v => v._1 -> v._2))
+      RoundImageJdbc.syncPairs(files.map(m.a -> _))
+    })
+  }
+
   val DistributionScenario = "distribution"
 
   /** Last (the plan's §5): a small round of the corner's contest filled by

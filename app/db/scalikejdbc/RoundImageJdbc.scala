@@ -257,7 +257,11 @@ object RoundImageJdbc {
                       STRAIGHT_JOIN vote_aside d FORCE INDEX (${VoteMoveIndexes.AsideByRound.sql})
                         ON d.round_id = $roundId AND d.page_id = f.page_id
                       LOCK IN SHARE MODE""".map(_.long(1)).list().toSet
-    val rows = sql"""SELECT page_id, status FROM round_image WHERE round_id = $roundId AND page_id IN ($pageIds)
+    // the files' rows of the round the same way, through its primary key, named: as a list of files in the WHERE the
+    // read was the round alone and, from 1,000 files, kept every row of the round locked (never another round's)
+    val rows = sql"""SELECT ri.page_id, ri.status FROM $files
+                     STRAIGHT_JOIN round_image ri FORCE INDEX (${VoteMoveIndexes.RoundImageByRound.sql})
+                       ON ri.round_id = $roundId AND ri.page_id = f.page_id
                      FOR UPDATE""".map(rs => rs.long(1) -> rs.string(2)).list().toMap
 
     // None: no votes anywhere; a row there keeps its status (P3-1), none is added

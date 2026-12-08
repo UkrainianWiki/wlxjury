@@ -40,9 +40,8 @@ object RoundTopUp {
     if (listed.isEmpty) Window(Nil, Map.empty, Nil, Nil)
     else {
       val pages = listed.map(_._1)
-      val images = sql"""SELECT page_id, monument_id, author, deleted_at IS NOT NULL FROM images WHERE page_id IN ($pages)
-                         ORDER BY page_id LOCK IN SHARE MODE"""
-        .map(rs => rs.long(1) -> (rs.stringOpt(2), rs.stringOpt(3), rs.boolean(4))).list().toMap
+      // each file's row by one lookup (a list of files in the WHERE read the whole table from 1,000 files)
+      val images = ImageJdbc.lockShared(pages).map(f => f.pageId -> ((f.monumentId, f.author, f.deleted))).toMap
       val ids = jurors.map(_.getId)
       val holders = RoundReassign.holders(roundId, pages, ids)
       val members = RoundQuorum.authors(jurors)
