@@ -109,7 +109,9 @@ cancelled, the round stays at step 3 of its setup, and **Distribute to jurors** 
 - **Cancel** stops the job. It shows while the job runs and after it fails.
 - **Retry** runs a failed job again, from where it stopped. It shows only for a failed job.
 
-If a job fails, the state shows why. A message with a **reference** is for [root](root.md), the
+If a job fails, the state shows why. A distribution that ended with files left without jurors
+(a file came back on Commons while it ran, for example) says how many: **Retry** gives them out.
+A message with a **reference** is for [root](root.md), the
 tool's administrators: send them the reference. If the tool restarts during a job, it resumes the
 job by itself.
 
