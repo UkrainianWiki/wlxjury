@@ -115,8 +115,10 @@ class StatsSpec extends Specification {
     }
     "be the pilot's for design D, with the same two buttons" in {
       // part 3 of the jurors and voting plan: the Rating section's Save on Jurors and voting; design D step 4, task 7:
-      // root's repair of the round's file list on Matching files, as built
-      (d.pages, d.views, d.controls) must_== ((3, 7, 52))
+      // root's repair of the round's file list on Matching files, as built; design D step 5 (task B1 of
+      // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): File rules without the criteria catalogue's link, the
+      // criteria being on Jurors and voting's Rating section
+      (d.pages, d.views, d.controls) must_== ((3, 7, 51))
       (d.busiest, d.busiestPage) must_== ((13, "Jurors and voting"))
       (d.findings, d.accepted) must_== ((0, 1))
     }
@@ -124,7 +126,7 @@ class StatsSpec extends Specification {
 
   "a round menu" should {
     "have its links counted once among the links, and its button once among the buttons" in {
-      (d.links, d.buttons, d.actions) must_== ((20, 23, 18))
+      (d.links, d.buttons, d.actions) must_== ((19, 23, 18))
       val menu = small.menu.get
       val none = Stats.of(small.copy(menu = None), Fixtures.texts, Nil)
       val all  = Stats.of(small, Fixtures.texts, Nil)

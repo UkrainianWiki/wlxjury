@@ -1372,6 +1372,7 @@ round.tab.rules = File rules
 round.tab.files = Matching files
 round.menu.label = Round pages
 round.menu.jurors.not.yet = Open once the round’s files are found and checked
+round.menu.jurors.admins = The contest’s admins choose the jurors
 round.rules.help = Which files this round takes
 round.jurors.help = Who judges this round, how they vote and what they are told
 round.files.help.setup = Check the matching files, then go on to the jurors

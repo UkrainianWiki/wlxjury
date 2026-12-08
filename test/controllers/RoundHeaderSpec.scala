@@ -119,7 +119,11 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
               val current = doc.select("#round-header-menu [aria-current]").asScala.toSeq
               Seq(
                 Option.when(RoundPhases.read(r) != phase)(s"phase ${RoundPhases.read(r).id}"),
-                Option.when(tabs != menu.filter(_._2 != TabState.Hidden))(s"tabs $tabs"),
+                // a tab shown as text, not open yet or not this viewer's (question B8), is text with its reason alike
+                Option.when(tabs != menu.filter(_._2 != TabState.Hidden).map {
+                  case (t, TabState.Text(key)) => t -> TabState.NotYet(key)
+                  case other                   => other
+                })(s"tabs $tabs"),
                 Option.when(!h.state.exists(s => messages.isDefinedAt(s.key) && s.afterKey.forall(messages.isDefinedAt)))(
                   s"state ${h.state}"),
                 // before the round is given out, the refusals are the Rounds page's texts ("its row"): the state line

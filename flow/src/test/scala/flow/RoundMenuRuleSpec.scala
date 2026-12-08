@@ -55,10 +55,19 @@ class RoundMenuRuleSpec extends Specification {
       wrong must beEmpty
     }
 
-    "give an organizer File rules, Matching files and Statistics, never Jurors and voting" in {
-      val want = Map[MenuTab, TabState](Rules -> Open, Files -> Open, Jurors -> Hidden, Statistics -> Open)
-      val wrong = Phase.all.filterNot(phase => tabs(phase, Viewer.Organizer).contains(want))
-      wrong must beEmpty
+    "give an organizer File rules, Matching files and Statistics, never Jurors and voting as a link: while the round is set up its step 3 as text with the reason that the contest's admins choose the jurors, hidden otherwise (question B8)" in {
+      val wrong = for {
+        phase <- Phase.all
+        jurors = if (Phase.setup(phase)) Text("round.menu.jurors.admins") else Hidden
+        want   = Map[MenuTab, TabState](Rules -> Open, Files -> Open, Jurors -> jurors, Statistics -> Open)
+        got    = tabs(phase, Viewer.Organizer) if !got.contains(want)
+      } yield s"${phase.id}: $got"
+      (wrong must beEmpty) and (RoundMenuRule.JurorsAdminsKey === "round.menu.jurors.admins")
+    }
+
+    "keep a tab shown as text apart from a tab not open yet: the one's page refuses its viewer, the other's opens with its own \"not yet\" content" in {
+      (Text("k") must not(beEqualTo(NotYet("k")))) and
+        (Phase.all.flatMap(p => RoundMenuRule.of(p, Viewer.Organizer).toSeq.flatten).collect { case (_, n: NotYet) => n } must beEmpty)
     }
   }
 

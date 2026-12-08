@@ -1356,6 +1356,7 @@ round.tab.rules = Règles des fichiers
 round.tab.files = Fichiers correspondants
 round.menu.label = Pages du tour
 round.menu.jurors.not.yet = Disponible une fois les fichiers du tour trouvés et vérifiés
+round.menu.jurors.admins = Les administrateurs du concours choisissent les jurés
 round.rules.help = Quels fichiers ce tour retient
 round.jurors.help = Qui juge ce tour, comment ils votent et ce qu’on leur dit
 round.files.help.setup = Vérifiez les fichiers correspondants, puis passez aux jurés

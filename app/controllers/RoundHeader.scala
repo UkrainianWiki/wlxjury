@@ -88,7 +88,7 @@ object RoundHeader {
     *                  tab's page, marked
     * @param step      its number while the round is set up
     * @param done      a step behind the round's current one
-    * @param notYetKey why it is not a link yet
+    * @param notYetKey why it is not a link: not open yet, or not this viewer's (`flow.TabState.Text`)
     */
   final case class Tab(tab: MenuTab, labelKey: String, url: Option[String], current: Boolean, step: Option[Int],
       done: Boolean, notYetKey: Option[String], own: Boolean = false)
@@ -125,7 +125,8 @@ object RoundHeader {
   /** Every key the header shows besides those of `RoundStartBlock`, `RoundJobHold` and `flow.RoundActions` (the
     * messages files' completeness check).
     */
-  val Keys: Seq[String] = MenuTab.all.map(labelKey) ++ Seq(MenuLabelKey, TitleKey, RoundMenuRule.JurorsNotYetKey, FrozenForOtherKey,
+  val Keys: Seq[String] = MenuTab.all.map(labelKey) ++ Seq(MenuLabelKey, TitleKey, RoundMenuRule.JurorsNotYetKey,
+    RoundMenuRule.JurorsAdminsKey, FrozenForOtherKey,
     "round.setup.state.2", "round.setup.state.3", "round.badge.active", "round.badge.inactive", "round.freeze.left",
     "round.setup.step.done", "add.round", "round.links.round")
 
@@ -221,8 +222,10 @@ object RoundHeader {
           own = ownPage(tab, administers, origin),
           step = step,
           done = step.exists(_ < reached),
+          // the reason of a tab shown as text: not open yet, or not this viewer's (an organizer's step 3 while set up)
           notYetKey = state match {
             case TabState.NotYet(key) => Some(key)
+            case TabState.Text(key)   => Some(key)
             case _                    => None
           }
         )

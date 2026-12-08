@@ -1333,6 +1333,7 @@ round.tab.rules = Правила файлов
 round.tab.files = Подходящие файлы
 round.menu.label = Страницы раунда
 round.menu.jurors.not.yet = Откроется, когда файлы раунда будут найдены и проверены
+round.menu.jurors.admins = Жюри выбирают администраторы конкурса
 round.rules.help = Какие файлы берёт этот раунд
 round.jurors.help = Кто судит этот раунд, как судьи голосуют и что им сообщают
 round.files.help.setup = Проверьте подходящие файлы, затем перейдите к жюри

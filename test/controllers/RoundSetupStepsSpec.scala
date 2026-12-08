@@ -267,13 +267,20 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         val review = page(app, "organizer@example.com", s"/admin/rounds/$r/files")
         val stat = page(app, "organizer@example.com", s"/roundstat/$r")
         val conflicts = page(app, "organizer@example.com", s"/admin/rounds/$r/files?tab=dq")
-        // the review page's header: File rules (Round info) and its own step, no step to Jurors and voting
-        (menuSteps(review) === Seq(("1", false, true, Some(s"/admin/rounds/$r/info")), ("2", true, true, None))) and
+        // the review page's header: File rules (Round info) and its own step, and step 3 as text with the reason that the
+        // contest's admins choose the jurors (question B8 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md)
+        (menuSteps(review) === Seq(("1", false, true, Some(s"/admin/rounds/$r/info")), ("2", true, true, None),
+          ("3", false, false, None))) and
+        (review.select("#round-header-tab-jurors").first.tagName must_!= "a") and
+        (text(review.selectFirst("#round-header-menu")) must contain("Jurors and voting")) and
+        (review.select("#round-header-menu .wlx-round-header-menu-why").text === "(The contest’s admins choose the jurors)") and
           (review.select(".round-next-distribute").size === 0) and
-          // the statistics: the header's state, its tabs File rules (Round info), Matching files and Statistics
+          // the statistics: the header's state, its tabs File rules (Round info), Matching files, step 3 as text and
+          // Statistics
           (text(stat.selectFirst("#round-header-state")) === "Setting up – step 3 of 3: choose jurors") and
           (stat.select("#round-header-menu [id^=round-header-tab-]").asScala.map(_.id).toSeq ===
-            Seq("round-header-tab-rules", "round-header-tab-files", "round-header-tab-stat")) and
+            Seq("round-header-tab-rules", "round-header-tab-files", "round-header-tab-jurors", "round-header-tab-stat")) and
+          (stat.select("a#round-header-tab-jurors").size === 0) and
           (stat.select("#round-header-tab-rules").attr("href") === s"/admin/rounds/$r/info") and
           (stat.select("#round-header-tab-files").attr("href") === s"/admin/rounds/$r/files") and
           (stat.select(s"a[href='/admin/rounds/$r/jurors']").size === 0) and

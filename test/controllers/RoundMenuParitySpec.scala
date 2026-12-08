@@ -127,6 +127,10 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
     case MenuTab.Statistics => Seq(Stat)
   }
 
+  /** The state `RoundMenuRule` gives `who` for `tab` of `r` in `phase` (None: no menu). */
+  private def stateOf(who: Who, r: Round, phase: Phase, tab: MenuTab): Option[flow.TabState] =
+    who.sessionUser.flatMap(RoundViewers.of(_, r)).flatMap(RoundMenuRule.of(phase, _)).flatMap(_.find(_._1 == tab)).map(_._2)
+
   /** What a page answers today to an account that gets no tab for it, from the pages' own checks:
     *  - signed out: every page sends to the sign-in page (`Secured`);
     *  - a juror, another contest's admin, an inactive membership: 403 from every page (the round form's contest
@@ -222,6 +226,19 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
                 val got    = answer(result)
                 val opened = got == "200" && ofRound(pageOf(url), r, Jsoup.parse(contentAsString(result)))
                 Seq("open" -> Option.when(!opened)(s"$where: ${tab.id} is a link to $url, which answers $got"))
+              case Some(t) if stateOf(who, r, phase, tab).exists(_.isInstanceOf[flow.TabState.Text]) =>
+                // text, not this viewer's (question B8: an organizer's step 3 while the round is set up): its reason in
+                // the header, and its page refuses them as today
+                val key      = t.notYetKey.getOrElse("")
+                val doc      = Jsoup.parse(views.html.round.menu(header.get)(messages, FakeRequest(GET, "/").withCSRFToken).body)
+                val shown    = Option(doc.getElementById(s"round-header-tab-${tab.id}"))
+                val expected = refusal(who, a)
+                val got      = answer(get(app, who, address(addresses(tab, organizers(who), menu = true).head, r)))
+                Seq("text" -> Option.when(!(
+                  key == RoundMenuRule.JurorsAdminsKey && shown.exists(e => e.tagName != "a" && !e.hasAttr("title")) &&
+                    doc.select("#round-header-menu .wlx-round-header-menu-why").text.contains(messages(key)) &&
+                    got == expected && got != "200"))(
+                  s"$where: ${tab.id} as text ($key): shown ${shown.map(_.outerHtml.take(200))}, its page answers $got, today's refusal is $expected"))
               case Some(t) =>
                 // not yet: text with its reason in the header; the page as it answers in that phase today
                 val key     = t.notYetKey.getOrElse("")
@@ -251,7 +268,8 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
         val links    = a.all.map(w => w.name -> count(w, "open")).toMap
         val notYet   = Phase.all.count(p => RoundMenuRule.of(p, flow.Viewer.Admin).exists(_.exists(_._2.isInstanceOf[flow.TabState.NotYet])))
         // not by seeing nothing: those who administer the round follow every tab of every phase but the three "not yet";
-        // organizers three tabs in every phase; nobody else a link, and every hidden tab tried
+        // organizers three tabs in every phase, and their step 3 as text in the four phases of the setup (refused at its
+        // address); nobody else a link, and every hidden tab tried
         (problems must beEmpty) and
           (links === Map(
             "admin" -> (4 * Phase.all.size - notYet), "root" -> (4 * Phase.all.size - notYet),
@@ -260,7 +278,9 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
             "juror" -> 0, "other-admin" -> 0, "inactive" -> 0, "signed-out" -> 0)) and
           (notYet === 3) and
           (Seq(a.admin, a.root, a.adminJuror, a.seriesAdmin).map(count(_, "not yet")) === Seq(3, 3, 3, 3)) and
-          (Seq(a.organizer, a.seriesOrganizer).map(count(_, "refused")) === Seq(Phase.all.size, Phase.all.size)) and
+          (Seq(a.organizer, a.seriesOrganizer).map(count(_, "refused")) === Seq.fill(2)(Phase.all.size - Phase.setup.size)) and
+          (Seq(a.organizer, a.seriesOrganizer).map(count(_, "text")) === Seq.fill(2)(Phase.setup.size)) and
+          (a.all.filterNot(organizers).map(count(_, "text")).sum === 0) and
           (Seq(a.juror, a.otherAdmin, a.inactive, a.signedOut).map(count(_, "refused")) === Seq.fill(4)(5 * Phase.all.size)) and
           (seen.collect { case (_, w, true, _) => w.name }.toSet ===
             Set("admin", "root", "admin-juror", "series-admin", "organizer", "series-organizer"))
