@@ -132,9 +132,11 @@ object ContestHealth {
     def expected: Long = imagesBefore.getOrElse(0L) + imagesAdded - removed
 
     /** A distribute's failed end check (files left without jurors, or waiting files a juror could still take): the
-      * job's own error, shown in its words; no count check.
+      * job's own error, shown in its words; no count check. Only of a job that is failed now: one cancelled after
+      * the check failed keeps its error, and has no Retry to offer.
       */
-    def endCheck: Option[JobError] = job.failure.filter(e => JobError.DistributeEndKeys(e.key))
+    def endCheck: Option[JobError] =
+      if (job.isFailed) job.failure.filter(e => JobError.DistributeEndKeys(e.key)) else None
   }
 
   /** A round of the contest as the report shows it. `flagged`: the codes of the checks that

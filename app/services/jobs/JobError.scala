@@ -42,16 +42,18 @@ object JobError {
   /** A text stored before job errors were keys (an exception's message): not shown. */
   val UnknownKey = "job.error.unknown"
 
-  /** The round has another number of images than the distribution added (a fill's count check; args: the round,
-    * its files, the files expected).
+  /** The round has another number of images than the distribution added (a fill's count check; args: the round's
+    * id, its files, the files expected).
     */
   val CountMismatchKey = "job.error.count.mismatch"
 
-  /** A distribute ended with files of its round left without jurors (its end check; args: the round, the files). */
+  /** A distribute ended with files of its round left without jurors (its end check; args: the round's number, the
+    * files).
+    */
   val DistributeLeftKey = "job.error.distribute.left"
 
   /** A distribute's "Also give out the files waiting for a juror" ended with waiting files a juror could still
-    * take (args: the round, the files).
+    * take (args: the round's number, the files).
     */
   val DistributeWaitingKey = "job.error.distribute.waiting"
 

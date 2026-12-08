@@ -1004,7 +1004,9 @@ class RoundDistributionHandler @Inject() (
 
   /** Freezes the previous rounds again and resumes. After a failed count check the round is
     * rescanned from the start with fresh accounting, as "Distribute new files" would: the
-    * images already in it are skipped, the missing ones added. After any other failure it
+    * images already in it are skipped, the missing ones added. After a distribute's failed end check
+    * (or its top-up's) the Retry has the two passes of a first run again ([[Passes.rescanned]],
+    * [[Passes.topUpRescanned]] reset). After any other failure it
     * resumes from its cursor, and its next step moves `imagesBefore` by the change of the
     * files others added ([[DistributionState.othersBefore]], `rebase`): the round's count may
     * have changed meanwhile (a file removed from the round, a repair), and the old baseline
@@ -1054,7 +1056,10 @@ class RoundDistributionHandler @Inject() (
           pruned = st.pruned.copy(count = 0L, leftOut = 0L, leftOutTitles = Nil, uploads = UploadTally()),
           imagesAdded = 0L, rowsAdded = 0L, imagesBefore = None, othersBefore = None, ownBefore = None,
           rebase = false, verifyFailed = false, listIndex = 0, missing = 0L,
-          missingTitles = Nil, coiLeftOut = 0L, coiTitles = Nil, passes = st.passes.copy(recounted = true))
+          missingTitles = Nil, coiLeftOut = 0L, coiTitles = Nil,
+          // a Retry gets the two passes of a first run: its end check and its top-up's go over the round once more
+          // before they fail again
+          passes = st.passes.copy(recounted = true, rescanned = false, topUpRescanned = false))
     Json.toJsObject(resumed.copy(frozen = prevIds))
   }
 
@@ -1325,7 +1330,7 @@ class RoundDistributionHandler @Inject() (
         else if (left > 0)
           // files left without jurors after the second pass: its own key, not the fill's count check's
           StepResult.Failed(
-            JobError(JobError.DistributeLeftKey, Seq(roundId, left).map(_.toString)),
+            JobError(JobError.DistributeLeftKey, Seq(c.round.number, left).map(_.toString)),
             Json.toJsObject(st.copy(verifyFailed = true)),
             progress(st)
           )
@@ -1543,7 +1548,7 @@ class RoundDistributionHandler @Inject() (
       val left = RoundTopUp.takeable(roundId, perFile, c.jurors)
       if (left > 0 && !st.passes.topUpRescanned) continue(st.copy(cursor = 0L, passes = st.passes.copy(topUpRescanned = true)))
       else if (left > 0)
-        StepResult.Failed(JobError(JobError.DistributeWaitingKey, Seq(roundId, left).map(_.toString)),
+        StepResult.Failed(JobError(JobError.DistributeWaitingKey, Seq(c.round.number, left).map(_.toString)),
           Json.toJsObject(st.copy(verifyFailed = true)), progress(st))
       else continue(st.copy(phase = Phase.Complete, cursor = 0L))
     } else {

@@ -242,9 +242,16 @@ class ContestHealthSpec extends Specification with TestDb with BeforeAll with Be
       distributionJob(waiting, JobStatus.Failed, 5, 5,
         error = Some(JobError(JobError.DistributeWaitingKey, Seq(waiting.getId.toString, "1")).encode))
 
+      // cancelled after its end check failed: it keeps the error, and is no failed job to retry
+      val cancelled = round(contest, 3, "Cancelled", files = 1L to 5L, jurors = Seq(juror))
+      distributionJob(cancelled, JobStatus.Cancelled, 5, 5,
+        error = Some(JobError(JobError.DistributeLeftKey, Seq(cancelled.number.toString, "2")).encode))
+
       val report = ContestHealth.report(contest, root)
       def distribution(r: Round) = report.rounds.find(_.round.id == r.id).flatMap(_.distribution)
-      (distribution(left).flatMap(_.mismatch) must beNone) and
+      (distribution(cancelled).flatMap(_.job.failure).map(_.key) must beSome(JobError.DistributeLeftKey)) and
+        (distribution(cancelled).flatMap(_.endCheck) must beNone) and
+        (distribution(left).flatMap(_.mismatch) must beNone) and
         (distribution(left).flatMap(_.endCheck) must beSome(JobError(JobError.DistributeLeftKey, Seq(left.getId.toString, "2")))) and
         (distribution(waiting).flatMap(_.mismatch) must beNone) and
         (distribution(waiting).flatMap(_.endCheck).map(_.key) must beSome(JobError.DistributeWaitingKey))
