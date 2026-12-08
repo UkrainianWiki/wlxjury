@@ -701,7 +701,24 @@ a `main`, opt-in, never in `sbt test`): 17 production write paths on threads (th
 recompute, `recount`, since P2a), each as its own MariaDB user so a printed deadlock names its
 pair, invariants checked at the end (5, the counts, after a final recount). Run it for a
 change to a write path's locks; compare variants in one JVM (write-path §3; §11: 0, 1, 0
-deadlocks over three 90 s runs).
+deadlocks over three 90 s runs). Two of its results are its own, not the code's:
+- **A distribute's failed end check** (`job.error.count.mismatch` in phase `complete`: the round,
+  the files left without votes, 0) is counted by job on its own line, not as a path's failure,
+  while a test-only removal runs (`remove_image`, `set_round`, `remove_unrated`:
+  `TestVoteWrites`). They take a file's votes and keep its row `in` beside a running
+  distribution, which no production writer does (the jobs that may leave a file without votes
+  hold the round's dedupe key); a file left so behind a distribute's cursor in its first pass and again in its second
+  fails that job's check, also through a Commons restore of a file they had left without votes
+  (`DistributeEndCheckSpec`; 2 to 4 jobs in each of 6 runs of 90 s, none of 2,567 jobs in 2 runs
+  without those paths, 2026-12-08). Without them (`-Dstress.paths`) it is a path's failure. Any
+  other failed job is listed.
+- **The final recount is a recompute of its own.** The `recount` path's may hold a full recount
+  part-way (a window found its round busy), which its next pass ends at the generation it began
+  from: a round a bulk writer changed since stays not clean, its stored counts stale, until the
+  pass after that (`RoundCountsLockSpec`), as in production, where the lists read the votes
+  meanwhile (`RoundCounts.cleanGeneration`) and the next tick recounts. One `untilClean` on that
+  recompute left such a round "not clean" with a drift of 2 to 1,997 files in 3 of 10 runs
+  (2026-12-08).
 
 ## 8. Migrations
 

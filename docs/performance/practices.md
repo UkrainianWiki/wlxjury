@@ -152,7 +152,8 @@ MariaDB user, invariants checked at the end (db practices §7.7). Its numbers ar
 between variants of one harness: it uses 600-row chunks (production 15,000), runs jobs inline
 without worker limits, and every statement is a round trip to the Docker VM, so a five-statement
 vote shows 10 ms p50 there and 1.5 ms on the app path. Count deadlocks and invariant breaks; don't
-quote its latencies as production's.
+quote its latencies as production's. Its line of distributes that failed their end check is
+expected while its test-only removals run, and it is not a path's failure (db practices §7.7).
 
 ## 3. Optimization
 
