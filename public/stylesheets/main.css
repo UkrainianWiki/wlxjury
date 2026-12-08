@@ -12,11 +12,10 @@ body.gallery {
    frame's width (tables, the gallery), its forms in a column of 60rem from the frame's start edge, not centred, so that
    the content's start edge stays where the header's is from tab to tab */
 .wlx-round-content-form { max-inline-size: 60rem; }
-/* the window's scrollbar's room kept on a round's tabs whether the page scrolls or not (a short Statistics page did
-   not), so that the top bar's items and its wrapping are the same on the four tabs. A page holding the frame only:
-   where :has() is newer than the browser (Firefox before 121) the room follows the scrollbar, as on the other pages */
-/* stylelint-disable-next-line plugin/no-unsupported-browser-features -- cosmetic: Firefox 115-120 skip the rule (above) */
-html:has(#round-frame) { scrollbar-gutter: stable; }
+/* the window's scrollbar's room kept on every page a round's tabs lead to (the four tabs, an organizer's Round info:
+   layout's `rootClass`, server-rendered) whether the page scrolls or not (a short page did not), so that the window's
+   layout width, the top bar's items and its wrapping are the same on the tabs */
+html.wlx-round-tab { scrollbar-gutter: stable; }
 /* Matching files' tiles (its In the round and Deleted on Commons tabs) on the galleries' grey, in a panel at the
    frame's width: the frame, the head's lines and the other tabs' tables on the page's own colour, as on the round's
    other tabs (the contest's files page keeps the grey page, body.gallery); its links darker in light mode
@@ -197,7 +196,9 @@ a.round-source-link[href] { text-decoration: underline; text-underline-offset: .
    window and never with a horizontal scrollbar (it scrolls down, as the region menu: below): a
    name too long for the window cut with an ellipsis on a desktop (wlx-item-text,
    dropDownSelection), wrapped on a phone */
-.dropdown-menu.wlx-round-menu { max-width: calc(100vw - 1rem); overflow-x: hidden; }
+/* --wlx-window-width: the window's layout width (menu-fit.js), not 100vw, which counts the scrollbar's room in some
+   engines (a menu so capped ran past the layout and was clipped by its bar) */
+.dropdown-menu.wlx-round-menu { max-width: calc(var(--wlx-window-width, 100vw) - 1rem); overflow-x: hidden; }
 /* the round menu grouped by track (dropDownSelection groups): each track's name a small header
    before its rounds, as the round tabs' labels */
 .dropdown-menu.wlx-round-menu .dropdown-header { font-size: .8125rem; padding-top: .375rem; padding-bottom: .125rem; }
@@ -205,13 +206,13 @@ a.round-source-link[href] { text-decoration: underline; text-underline-offset: .
 @media (max-width: 575.98px) {
     .dropdown-item.wlx-round-item { white-space: normal; }
     /* wider than Bootstrap's 10rem, so a name wraps by lines, not word by word */
-    .dropdown-menu.wlx-round-menu { min-width: min(20rem, calc(100vw - 1rem)); }
+    .dropdown-menu.wlx-round-menu { min-width: min(20rem, calc(var(--wlx-window-width, 100vw) - 1rem)); }
     /* the top bar's menus on a phone (the maintainer's decision of 2026-11-20): no wider than the
        window less 1 rem, an open one moved inside it by menu-fit.js. A menu opening from its
        toggle's left edge is as wide as its longest item, as before, up to that, its items then
        wrapped (width: max-content, not the narrow toggle's width); the round menu keeps its own
        rules above, a right-aligned menu (the account's) its width */
-    .navbar .dropdown-menu { max-width: calc(100vw - 1rem); }
+    .navbar .dropdown-menu { max-width: calc(var(--wlx-window-width, 100vw) - 1rem); }
     /* a menu is measured where Bootstrap opens it before menu-fit.js moves it: clipped sideways at
        the bar's edge meanwhile, so that it never widens the page (a phone's browser widened its
        layout for good once a menu had run past the edge, and the page scrolled sideways); the
@@ -428,8 +429,9 @@ a.round-source-link[href] { text-decoration: underline; text-underline-offset: .
 }
 /* the Pages button's name on a round's tab (navbar.scala.html pageName): the names of the viewer's tabs in one grid
    cell, the page's own shown, the others hidden (and aria-hidden), so that the button takes the widest one's room on
-   each tab and the top bar is the same on the four, whatever the language */
-.wlx-nav-label-names { display: inline-grid; max-inline-size: 100%; }
+   each tab and the top bar is the same on the four, whatever the language; the shown name at the cell's start, right
+   after the icon, as on every other page (the caret at the reserved room's end) */
+.wlx-nav-label-names { display: inline-grid; justify-items: start; text-align: start; max-inline-size: 100%; }
 .wlx-nav-label-name { grid-area: 1 / 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 .wlx-nav-label-name[aria-hidden="true"] { visibility: hidden; }
 /* shorter in the organisers' results bar, which has the most menus (its juror's name, its region,
@@ -1364,7 +1366,7 @@ div.thumb_small.wlx-thumb-failed .wlx-video-mark {
     /* stylelint-disable-next-line plugin/no-unsupported-browser-features -- max-content works in
        every supported browser (Firefox 66, Chrome 46); caniuse's "partial" is about stretch */
     width: max-content;
-    max-width: min(20rem, calc(100vw - 2rem));
+    max-width: min(20rem, calc(var(--wlx-window-width, 100vw) - 2rem));
 }
 
 /* the signed-out pages' logo (snippets/wordmark): the serif W in the text colour, the ✓ and ✗

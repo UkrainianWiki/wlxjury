@@ -6,6 +6,9 @@
 // the left edge (main.css caps its width at the window's less 1 rem there, wrapping long items),
 // and fitted again while it is open as its size changes (the region menu fills itself after
 // opening) or the window's does; closing it clears that. In a wider window nothing changes.
+// It also keeps the window's layout width (its clientWidth: without the scrollbar, and without the scrollbar's kept
+// room on a round's tabs) in --wlx-window-width on the root, which main.css caps the bars' menus by: 100vw counts the
+// scrollbar's room in some engines (a menu so capped was wider than a round's tab's layout and clipped by its bar).
 (function () {
   'use strict';
 
@@ -61,8 +64,14 @@
       return !!(toggle && toggle.closest && toggle.closest('.navbar'));
     }
 
+    /** Sets --wlx-window-width to the window's layout width. */
+    function measure() {
+      doc.documentElement.style.setProperty('--wlx-window-width', doc.documentElement.clientWidth + 'px');
+    }
+
     function onShown(event) {
       if (!inBar(event.target)) return;
+      measure();
       var menu = menuOf(event.target);
       if (!menu) return;
       fit(menu);
@@ -85,15 +94,17 @@
     }
 
     function onResize() {
+      measure();
       Array.prototype.forEach.call(doc.querySelectorAll('.navbar .dropdown-menu.show'), fit);
     }
 
-    return { fit: fit, onShown: onShown, onHidden: onHidden, onResize: onResize };
+    return { fit: fit, onShown: onShown, onHidden: onHidden, onResize: onResize, measure: measure };
   }
 
   /** Listens on the page: Bootstrap 5 dispatches shown/hidden.bs.dropdown on the toggle; they bubble. */
   function start(win) {
     var state = create(win);
+    state.measure();
     win.document.addEventListener('shown.bs.dropdown', state.onShown);
     win.document.addEventListener('hidden.bs.dropdown', state.onHidden);
     win.addEventListener('resize', state.onResize);

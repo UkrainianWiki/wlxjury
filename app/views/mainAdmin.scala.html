@@ -19,7 +19,8 @@
    Rounds page's Status, Type and Order menus (navbar.scala.html); `filters`, `orders`: a page's own
    menus in the navbar's filter and order groups (the contests page's); `stickyBar`: the
    navbar stays at the window's top from 576 px wide, as main's (topbar.js), on the lists *@
-@layout(title.browser.getOrElse(Messages(title.name)), bodyClass = Seq(if (gallery) "gallery" else "", if (stickyBar) "wlx-topbar-sticky" else "").filter(_.nonEmpty).mkString(" ")) {
+@layout(title.browser.getOrElse(Messages(title.name)), bodyClass = Seq(if (gallery) "gallery" else "", if (stickyBar) "wlx-topbar-sticky" else "").filter(_.nonEmpty).mkString(" "),
+    rootClass = if (roundFilter.exists(_.pageNames.nonEmpty)) "wlx-round-tab" else "") {
         @* the top bar's menus kept inside a phone's window (menu-fit.js) *@
         <script src="@routes.Assets.versioned("javascripts/menu-fit.js")"></script>
         @if(stickyBar) {

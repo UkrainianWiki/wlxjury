@@ -33,8 +33,11 @@
    its dialog (snippets/roundDirections, the galleries a juror votes in), in the navbar, with its
    script. `title` (views.PageTitle; a plain message key converts to one): the key of the page's name, which the
    navbar's Pages button shows where no item of it is the page, and the browser's title where it says more, composed
-   from a key: a round's page with its header, "Statistics: round 3" (RoundHeader.title). Never a user's text alone. *@
-@layout(title.browser.getOrElse(Messages(title.name)), bodyClass = Seq(if (gallery) "gallery" else "", if (stickyBar) "wlx-topbar-sticky" else "").filter(_.nonEmpty).mkString(" ")) {
+   from a key: a round's page with its header, "Statistics: round 3" (RoundHeader.title). Never a user's text alone.
+   A page whose top bar carries a round's tabs' names (`roundFilter`'s `pageNames`: a round's tabs, an organizer's Round
+   info) marks its root `wlx-round-tab` (layout's `rootClass`), where main.css keeps the scrollbar's room. *@
+@layout(title.browser.getOrElse(Messages(title.name)), bodyClass = Seq(if (gallery) "gallery" else "", if (stickyBar) "wlx-topbar-sticky" else "").filter(_.nonEmpty).mkString(" "),
+    rootClass = if (roundFilter.exists(_.pageNames.nonEmpty)) "wlx-round-tab" else "") {
         <script src="@routes.Assets.versioned("javascripts/region-menu.js")"></script>
         <script src="@routes.Assets.versioned("javascripts/menu-fit.js")"></script>
         <script src="@routes.Assets.versioned("javascripts/pager-jump.js")"></script>

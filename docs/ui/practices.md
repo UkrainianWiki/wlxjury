@@ -169,8 +169,10 @@ tab is for, with its guide's topic; the statistics' help is there, not in the to
 only where the tab has tools), then the tab's content at the frame's width or in the forms' column (§3.4). The top bar
 is the same on the four tabs, its items in the same boxes: the Pages button names the page but takes the room of the
 widest of the viewer's tabs' names (`RoundFrame.pageNameKeys`, the names laid in one grid cell, the others hidden and
-`aria-hidden`), and the window's scrollbar's room is kept on a round's tabs (`scrollbar-gutter`, where `:has()` is
-supported); the frame's markup above the content is the same but for the current tab's mark, the
+`aria-hidden`; the shown one at the button's start), and the window's scrollbar's room is kept on every page a
+round's tabs lead to (`scrollbar-gutter: stable` on `html.wlx-round-tab`, which `main` sets where the top bar carries
+the tabs' names); the bars' menus are capped by the window's layout width (`--wlx-window-width`, `menu-fit.js`), never
+`100vw`, which counts the scrollbar's room in some engines; the frame's markup above the content is the same but for the current tab's mark, the
 help line's words and its `data-tab` (`RoundFrameSpec`, `round-frame.spec.js`). A new round's form has the frame
 without the bar of rounds (no round yet), and so does a page of a tab (a preview). The header inside it is `round/menu`
 (`views.html.round.menu`), from one value, `controllers.RoundHeader`, that the controller builds once

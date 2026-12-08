@@ -864,8 +864,12 @@ Branch `feature/round-frame`, PR #358: four commits (tasks A1 to A4) and a fix r
   window (out over the frame's gutters: the fix round's F1; inset, it clipped the place menu's right edge on a phone).
 - The fix round: the Pages button reserves the room of the widest of the viewer's tabs' names
   (`RoundFrame.pageNameKeys`, carried by the bar's `RoundsFilterBar.pageNames`; Round info too, for an organizer), and
-  a round's tabs keep the window's scrollbar's room (`scrollbar-gutter: stable` on a page holding the frame, by
-  `:has()`; a short Statistics page had none), so that the top bar's items have the same boxes on the tabs at every
+  every page a round's tabs lead to (an organizer's Round info included) keeps the window's scrollbar's room
+  (`scrollbar-gutter: stable` on `html.wlx-round-tab`, which layout's `rootClass` sets server-side where the top bar
+  carries the tabs' names, also in Firefox 115; a short page had none, and Round info, without the frame, none either:
+  CI's Chromium, with classic scrollbars, found it 15 px wider), the bars' menus capped by the window's layout width
+  (`--wlx-window-width` from `menu-fit.js`, not `100vw`, which counts that room in some engines: a menu so capped was
+  clipped by the tools row at 320 px), the Pages button's shown name at its start, so that the top bar's items have the same boxes on the tabs at every
   width in the four languages (before: the bar wrapped on some tabs only, en 640 to 700 px, uk 768, fr 576 and 800 to
   840, ru 576 and 800 to 840, moving the header by 40 px); the help line's tooltip one layer above the sticky tools row;
   the current step underlined in forced colours.

@@ -356,13 +356,26 @@ class RoundFrameSpec extends PlaySpecification with PlayTestDb with RoundPhaseFi
       }
     }
 
+    "mark the root of every page the viewer's tabs lead to, the organizer's Round info too, so that each keeps the window's scrollbar's room; no other page" in {
+      testDbApp { app =>
+        val t = three()
+        def marked(d: Document) = d.selectFirst("html").hasClass("wlx-round-tab")
+        val admin = AdminTabs.map(tab => s"admin ${tab.id}" -> marked(page(app, t.c.admin, url(tab, t.open))))
+        val organizer = Seq(s"/admin/rounds/${t.open.getId}/info", url(Files, t.open), url(Stat, t.open))
+          .map(p => s"organizer $p" -> marked(page(app, t.c.organizer, p)))
+        val others = Seq(s"/admin/users?contestId=${t.c.id}", s"/contest/${t.c.id}/files", s"/admin/rounds?contestId=${t.c.id}")
+          .map(p => p -> marked(page(app, t.c.admin, p)))
+        ((admin ++ organizer).filterNot(_._2) must beEmpty) and (others.filter(_._2) must beEmpty)
+      }
+    }
+
     "wrap the frame in the same elements on every tab: the layout's fluid container, nothing narrower [F7]" in {
       testDbApp { app =>
         val t = three()
         def chain(d: Document) = d.getElementById("round-frame").parents.asScala.toSeq
           .map(e => (e.tagName +: e.classNames.asScala.toSeq.sorted).mkString("."))
         val chains = AdminTabs.map(tab => tab.id -> chain(page(app, t.c.admin, url(tab, t.open))))
-        (chains.head._2 === Seq("div.container-fluid", "body.wlx-topbar-sticky", "html")) and
+        (chains.head._2 === Seq("div.container-fluid", "body.wlx-topbar-sticky", "html.wlx-round-tab")) and
           forall(chains) { case (id, c) => (id, c) === ((id, chains.head._2)) }
       }
     }

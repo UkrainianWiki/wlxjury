@@ -175,3 +175,31 @@ test("finds a toggle's menu among its siblings, none without one", () => {
     menu.remove();
     expect(menuFit.menuOf(toggle)).toBeNull();
 });
+
+// The window's layout width (its clientWidth: without the scrollbar, and without its kept room on a round's tabs,
+// scrollbar-gutter) is --wlx-window-width on the root, the menus' width cap in main.css: 100vw counts the scrollbar's
+// room in some engines, and a menu capped by it was wider than the window's layout and clipped by its bar
+// (round-frame.spec.js, Chromium at 320 px). Set at the start, on a resize, and before an opened menu is fitted.
+describe("the window's layout width", () => {
+    const prop = () => document.documentElement.style.getPropertyValue("--wlx-window-width");
+
+    test("is set at the start and again on a resize", () => {
+        setUp({ left: 20, right: 300 });
+        Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: 305 });
+        const win = fakeWindow(true);
+        menuFit.start(win);
+        expect(prop()).toBe("305px");
+        Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: 375 });
+        win.fire("resize");
+        expect(prop()).toBe("375px");
+    });
+
+    test("is measured again when a menu opens", () => {
+        const { toggle, menu } = setUp({ left: 20, right: 300 });
+        const win = fakeWindow(true);
+        menuFit.start(win);
+        Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: 290 });
+        open(toggle, menu);
+        expect(prop()).toBe("290px");
+    });
+});
