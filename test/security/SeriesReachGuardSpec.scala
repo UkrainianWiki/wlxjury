@@ -237,11 +237,11 @@ class SeriesReachGuardSpec extends Specification {
       "which shows them no figures); its mayPreview, read in the round's own contest, also decides the round form's " +
       "\"Change…\" (a juror of the round: the reason instead)"),
     "app/controllers/RoundSourcePreviewController.scala" -> (1, "othersVotesSeen: a source preview's page, form, POST and " +
-      "apply, the edit link (mayEditSource) and the review page's latest-change line (latestChange): its voted and unvoted " +
-      "files and the tiles' tasks and votes (VoteJdbc.taskCounts) are other jurors' votes: 404 to a juror of the open round"),
-    "app/controllers/RoundSourceController.scala" -> (1, "a source preview's proposed file list (V120): its preview page's " +
-      "visibility, 404 to a juror of the open round (its line report, the retired page's address and, by proposedVisible, " +
-      "Matching files' lines tab)"),
+      "apply, the edit link (mayEditSource), the review page's latest-change line (latestChange) and the lines tab's " +
+      "Back to the preview (RoundReviewController.linesTabView): its voted and unvoted files and the tiles' tasks and votes " +
+      "(VoteJdbc.taskCounts) are other jurors' votes: 404 to a juror of the open round. A preview's proposed file list " +
+      "itself (V120: its lines tab, line report and retired address) is no longer behind the rule (the maintainer, " +
+      "2026-12-08): its lines show no vote of the round, so it follows Matching files' own access"),
     "app/views/roundStat.scala.html" -> (1, "the statistics' comments report link: the viewer's own list in an open round they judge"),
     "app/controllers/RoundController.scala" -> (2, "the statistics' entries of the round stopped, started again or closed by " +
       "a juror of it: none for a juror of the open round; the round form's cut control's link to the previous round's " +

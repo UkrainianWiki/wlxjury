@@ -7,12 +7,14 @@
    category's files, R6b) with what the round's fill found for each, paged; all of them or those of one status, each
    status sub-tab with its count. Before design D the page /admin/rounds/source/{id} (now a redirect here), with the same
    ids. A source preview's proposed list (tab.previewJob, V120) says so and links back to its preview, with the origin
-   and the filter the tab was opened with. A file not eligible says why (V124), a conflict of interest only if
+   and the filter the tab was opened with, for a viewer who may open the preview (tab.previewOpen); a staff member who
+   judges the open round gets the list without the link (the preview shows which files are voted; the maintainer,
+   2026-12-08). A file not eligible says why (V124), a conflict of interest only if
    tab.showCoi (the viewer may see the round's conflicts); tab.reasons, the not-eligible count by why
    (RoundSourceSnapshot.breakdown), under the sub-tabs. A list still being looked up says so (#round-source-pending):
    only this tab reads its lines. The list's name is the tab's h2 (the header's h1 the page's one); every address of the
    tab carries the Rounds page's filter, the tab, the version its address named and the sub-tab, and, while a proposed
-   list is shown, the preview's origin (LinesTabView.addTo, review V2). The
+   list is shown with its link back, the preview's origin (LinesTabView.addTo, review V2). The
    table is a scrollable region named by its caption, reachable by keyboard, so that a wide one scrolls inside it. *@
 <div id="round-files-lines">
     @* R6b: a Commons category's files are its lines *@
@@ -21,10 +23,12 @@
     } else {
         <h2 class="h4" id="round-source-title">@Messages("round.source.page.title", views.RoundLabel.of(tab.round))@snippets.helpLink("file-list-lines")</h2>
     }
-    @* a preview's proposed list: back to its preview *@
+    @* a preview's proposed list: says so; back to its preview for those who may open it *@
     @for(job <- tab.previewJob) {
         <p id="round-source-proposed">@Messages("round.source.proposed")</p>
-        <p><a id="round-source-preview" href="@tab.back.addTo(routes.RoundSourcePreviewController.page(tab.round.getId, job).url)">@Messages("round.source.preview.back")</a></p>
+        @if(tab.previewOpen) {
+            <p><a id="round-source-preview" href="@tab.back.addTo(routes.RoundSourcePreviewController.page(tab.round.getId, job).url)">@Messages("round.source.preview.back")</a></p>
+        }
     }
     <p><a id="round-source-report" href="@tab.reportUrl" download>@Messages("round.source.report.download")</a></p>
     @for(s <- tab.summary if s.pending > 0) {
