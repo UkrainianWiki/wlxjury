@@ -1080,6 +1080,10 @@ stories, the notes, the fragment). Where the build differs from tasks 8 to 11 ab
   (`flow.RoundActions.addJuror` and `reassign` ask no own-votes rule), while the source change, the jurors per file,
   the rating and now the conflicts are refused to them. Whether those two previews show such an admin other jurors'
   counts was not checked. Open: refuse them too, or say why not (secure-coding §22 lists what is refused today).
+  **Decided, 2026-12-08 (the maintainer): not refused.** A contest's only admin who also judges must be able to
+  administer it, assigning files included. Checked by a spec (`OwnVotesJurorChangesSpec`): both flows show such an
+  admin the jurors' progress the table already gives them, plus a juror's set-aside votes and, for an account that
+  can receive files itself, which files a juror has not voted on; both accepted. secure-coding §22 says so.
 - A stress run of 40 s at the fix round's head (the review's) had one server deadlock: a juror's activation and a
   conflicts job, both in `REPLACE INTO vote_aside`, on `vote_aside_page_jury_round_uidx`: the shape of part 1's
   first open point (db practices §6.2). Nothing failed, the invariants were clean. The builder's two runs of 90 s
