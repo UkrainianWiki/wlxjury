@@ -206,8 +206,8 @@ step's handler time (the step's work in its transaction, without the job row's u
 scheduler does after it), disqualify and requalify, at `jobs.roundConflicts.chunkFiles`: 500 files (5,000 vote rows) a median of
 282 and 339 ms (max 571 and 356 ms, six steps each); 1,000 files 506 and 602 ms (max 585 and 657 ms); 2,000 files
 (not clamped: `RoundImageJdbc.Chunk` is 2,000; 20,000 vote rows, over db §5.5's 15,000) up to 1,001 and 1,194 ms.
-"pause" 58–193 ms, "verify" 58–209 ms. Heap: one GC in all those steps, 59 MB after it; 51–52 MB live after a GC
-forced at each step's end. *Again at `-Xmx512m`* (commit `c59a8cda`, GCs matched to steps by their own start time):
+"pause" 58–193 ms, "verify" 58–209 ms. Heap: one GC in all those steps, 59 MB after it (that run matched a GC to a step by when its notice arrived, so it
+may have been a forced one); 51–52 MB live after a GC forced at each step's end. *Again at `-Xmx512m`* (commit `c59a8cda`, GCs matched to steps by their own start time):
 500 files 313 and 323 ms (max 682 and 387 ms), 1,000 files 496 and 601 ms, 2,000 files up to 933 and 1,099 ms; a job
 of 2,706 files 1.9–2.9 s from the press to Done; no `OutOfMemoryError`, one GC in the steps (60 MB after it, a
 2,000-file requalify), 50–51 MB live. The default stays 500 (docs/plans/2026-12-06-disqualify-open-round.md, "As

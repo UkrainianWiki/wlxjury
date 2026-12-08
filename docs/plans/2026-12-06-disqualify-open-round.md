@@ -956,7 +956,8 @@ stories, the notes, the fragment). Where the build differs from tasks 8 to 11 ab
   No `OutOfMemoryError`; one GC started in a step (60 MB after it, a 2,000-file requalify); 50–51 MB live after the
   forced GCs. "pause" 60–196 ms, "verify" 61–200 ms.
 
-  "pause" 58–193 ms, "verify" 58–209 ms. Heap: one GC ran during the steps, 59 MB after it (a 2,000-file requalify);
+  "pause" 58–193 ms, "verify" 58–209 ms. Heap: one GC ran during the steps, 59 MB after it (a 2,000-file requalify; that run
+  matched a GC to a step by when its notice arrived, so it may have been a forced one);
   51–52 MB live after a GC forced at each step's end (the JVM with the fixture's app). The round was open, not
   frozen, after each job. **The default stays 500:** each step well under a second; at 2,000 a step passes a second
   and db §5.5's 15,000 vote rows. Limits: one run, each size once, in the order 500, 1,000, 2,000 (the first cold),
