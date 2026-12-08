@@ -16,7 +16,9 @@ the other rounds, pages and contests.
 <a id="o-round-row"></a>
 ### The row of rounds
 
-The row of round names above the statistics table switches round. An icon before each name shows
+The row of round names above the round's header switches round. It is on each of a round's tabs
+(see [A round's header and menu](rounds.md#o-round-menu)): on the statistics it opens each round's
+statistics, on **Matching files** each round's files, and so on. An icon before each name shows
 its type: a tick and a cross for **Yes/No**, a star for **Rated**, and none for a comments-only
 round. The icon is in colour for a started round and in grey for a stopped one, whose name is grey
 too. Point at the icon for its type and state. Under the row of rounds are the round's header and
@@ -89,7 +91,8 @@ The contest menu at the top of the page switches contest, if you are in more tha
 
 At the top, the round's header names the round and says its state, for example **Active**,
 **Inactive** or **Setting up – step 2 of 3: check the files**. Under it, the round's menu opens the
-round's other pages (see [A round's header and menu](rounds.md#o-round-menu)):
+round's other pages (see [A round's header and menu](rounds.md#o-round-menu)); under the menu, "The
+votes of each juror and the totals" with its question mark opens this section:
 
 - **File rules**: the round's [info page](rounds.md#o-round-info), all its settings read only; for
   admins, the round form

@@ -203,7 +203,7 @@ class RoundFrameSpec extends PlaySpecification with PlayTestDb with RoundPhaseFi
       }
     }
 
-    "render the same frame above the content on the four tabs of one round for an admin: the same elements, ids and classes in the same order, the same body classes and the same top bar [the acceptance test]" in {
+    "render the same frame above the content on the four tabs of one round for an admin: the same elements, ids and classes in the same order, the same body classes and the same top bar [the acceptance test] [A-43]" in {
       testDbApp { app =>
         val t     = three()
         val pages = AdminTabs.map(tab => tab.id -> page(app, t.c.admin, url(tab, t.open)))

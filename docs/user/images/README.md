@@ -72,7 +72,9 @@ depends on the operating system, so regenerate all the images together on CI and
 **Review pictures** are not guide images: the spec writes them to `docs/user/images/review/`
 (git-ignored), the run uploads them in that folder of its artifact, unshrunk, and they are looked at
 in a PR's review, never copied here. Today: the round's four tabs as one page (`frame-<tab>-1366.png`
-and `frame-<tab>-390.png` for an admin, `frame-organizer-<tab>-1366.png` for an organizer).
+and `frame-<tab>-390.png` for an admin, `frame-organizer-<tab>-1366.png` for an organizer,
+`frame-files-dq-1366.png` and `frame-files-lines-1366.png` for Matching files' tabs without tools and
+with a pager only, `frame-files-scrolled-1366.png` and `frame-jurors-scrolled-1366.png` scrolled down).
 
 **Size:** 76 images, about 4.5 MiB in all. The largest are the by-rate results (about 710 KiB), the
 contest's files (about 660 KiB), the yes/no large view with its photo (about 320 KiB), the two

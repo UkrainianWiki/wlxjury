@@ -214,7 +214,14 @@ test.describe('the guides\' screenshots', () => {
         if (await page.locator(selector).first().evaluate((el) => !!el.closest('nav.navbar'))) inNavbar = true;
       }
       const navBox = !inNavbar && await page.locator('nav.navbar').count() ? await page.locator('nav.navbar').first().boundingBox() : null;
-      const navBottom = navBox ? Math.ceil(navBox.y + navBox.height) + 1 : 0;
+      // a round's tab's tools row (Matching files: round/tools) sticks under the bar: a crop of what is below the row (at
+      // the page's top, where the boxes are measured first) is kept below it too, as below the bar
+      const firstTop = (await measure()).top;
+      const toolsHeight = !inNavbar ? await page.evaluate((top) => {
+        const row = document.querySelector('#round-tools');
+        return row && getComputedStyle(row).position === 'sticky' && top >= row.getBoundingClientRect().bottom ? row.offsetHeight : 0;
+      }, firstTop) : 0;
+      const navBottom = navBox ? Math.ceil(navBox.y + navBox.height + toolsHeight) + 1 : 0;
       // (`cropTop`: a smaller margin above where the photo's edge is close, as in the comment box)
       const above = cropTop ?? margin;
       // (`margin`: 0 where the margin would show what is around, as a modal's page or the next column)
@@ -997,7 +1004,9 @@ test.describe('the guides\' screenshots', () => {
   // docs/user/images/review/ (git-ignored, uploaded with the run's artifact in its own folder, not shrunk, never
   // copied into the guide's set, which is the folder's own *.png): for one round given out, an admin's four tabs at
   // 1366 and 390 px wide and an organizer's three at 1366, each the top of the page: the top bar, the bar of rounds, the
-  // header, the tabs, the help line and the start of the content.
+  // header, the tabs, the help line, the tools row where the tab has one and the start of the content; Matching files'
+  // Disqualified and List lines tabs at 1366; Matching files and Jurors and voting at 1366 scrolled down (the sticky
+  // rows).
   test('the round\'s tabs as one page, for review', async ({ contextAs, fixture }) => {
     const reviewDir = path.join(OUT_DIR, 'review');
     fs.mkdirSync(reviewDir, { recursive: true });
@@ -1019,9 +1028,9 @@ test.describe('the guides\' screenshots', () => {
       await page.waitForLoadState('networkidle');
       await anonymize(page);
       await page.evaluate(() => window.scrollTo({ top: 0, left: 0, behavior: 'instant' }));
-      // down to the help line (Round info has none: its header) and 240 px of the content under it
+      // down to the tools row or the help line (Round info has neither: its header) and 240 px of the content under it
       const bottom = await page.evaluate(() => {
-        const last = document.querySelector('#round-tab-help') ?? document.querySelector('#round-header');
+        const last = document.querySelector('#round-tools') ?? document.querySelector('#round-tab-help') ?? document.querySelector('#round-header');
         return Math.ceil(last.getBoundingClientRect().bottom + window.scrollY) + 240;
       });
       await page.screenshot({ path: path.join(reviewDir, `${name}.png`), fullPage: true,
@@ -1033,6 +1042,23 @@ test.describe('the guides\' screenshots', () => {
     }
     for (const [tab, target] of Object.entries(organizerTabs)) {
       await frameTop('organizer', target, `frame-organizer-${tab}-1366`, 1366);
+    }
+    // Matching files' tabs without tools (Disqualified) and with only a pager (List lines: the docs state's file-list
+    // round), at 1366 (task A3: the tools row)
+    await frameTop('admin', `${tabs.files}?tab=dq`, 'frame-files-dq-1366', 1366);
+    await frameTop('admin', `/admin/rounds/${docsStates(fixture).listRoundId}/files?tab=lines`, 'frame-files-lines-1366', 1366);
+    // scrolled down at 1366: the top bar, and on Matching files its tools row under it, in place over the content
+    for (const [tab, target] of [['files', tabs.files], ['jurors', tabs.jurors]]) {
+      const context = await contextAs('admin', { viewport: { width: 1366, height: 900 }, deviceScaleFactor: 1 });
+      await context.addCookies([{ name: 'theme', value: 'dark', url: baseUrl }]);
+      const page = await context.newPage();
+      await page.goto(target);
+      await expect(page.locator('#round-header')).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      await anonymize(page);
+      await page.evaluate(() => window.scrollTo({ top: 700, left: 0, behavior: 'instant' }));
+      await page.screenshot({ path: path.join(reviewDir, `frame-${tab}-scrolled-1366.png`) });
+      await context.close();
     }
   });
 });

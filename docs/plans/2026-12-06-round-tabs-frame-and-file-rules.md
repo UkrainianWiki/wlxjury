@@ -825,3 +825,65 @@ For the maintainer to order after step 6:
 - The preview's own tabs for a proposed list (step 4's question 6).
 - Stories as paths in the model (design D's plan §9, 9).
 - The move to Scala 3 (design D's plan §4.1, §9, 8).
+
+## As built: part A
+
+Branch `feature/round-frame`, four commits (tasks A1 to A4), master merged in once (with #352).
+
+**What was built.**
+
+- `controllers.RoundFrame` (the header, the bar of rounds with its top-bar menus, the tab's help line, the content's
+  width) and `views.html.round.frame`, with `round/framed` (the frame where a controller built one, else the content
+  alone) and `round/tools` (a tab's tools row). Each tab's controller builds the frame from the contest's rounds and the
+  contest it read already: `RoundController.roundStat` and `roundFormView`, `RoundReviewController.files`, and
+  `RoundReviewController.jurorsFrame` (Jurors and voting's GET and the refused Distribute that shows its form again).
+- The bar of rounds (`#round-stat-rounds`) and its Status, Type, Track and Order menus on the four tabs; each round's
+  link is the same tab of that round with the filter (`RoundFrame.tabUrl`), each menu item this round or the first one
+  its filter keeps (`RoundsFilter.statRound`).
+- One help line, `#round-tab-help`, on every tab: the keys `round.files.help` and `round.stat.help` are new, the
+  statistics' help left the top bar (`#nav-page-help` and its styles went).
+- File rules and Jurors and voting in `main`; the frame at the window's width; the forms in `.wlx-round-content-form`
+  (60rem from the start edge); the round form's mis-nested column fixed; Jurors and voting's jurors' table at the
+  frame's width, in a `.table-responsive` box as on the statistics, so that it scrolls in its own box on a phone.
+- Matching files without `body.gallery`: the grey only in `.wlx-image-panel` behind the tiles (In the round, Deleted);
+  the W11 rule went; the contest's own files page unchanged.
+- The current tab without `font-weight` (A9).
+- Task A3: Matching files' place menu and pager in `nav#round-tools.navbar.wlx-round-tools` under the help line (the List
+  lines tab's pager too; no row on the Disqualified tab or another tab without tools); the top bar the same on the four
+  tabs. `stickyBar` on the two forms' tabs: the top bar sticks on all four from 576 px, the tools row under it
+  (`top: var(--wlx-topbar-height)`). `topbar.js` keeps `--wlx-topbar-height` (the bar's) and the new
+  `--wlx-sticky-height` (the bar and the tools row; the bar alone without the row), the root's `scroll-padding-top`.
+  `menu-fit.js` needed no change: it acts in any `.navbar`, which the row is.
+- Task A4: `browser-test/tests/round-frame.spec.js` (question A10 and Review Focus 4, on a new fixture contest of 30
+  rounds on four tracks, one named with 200 characters: `UiShotsServer`'s `frameContest`), the guide (`rounds.md`,
+  `statistics.md`, `round-review.md`), the story A-43, the fragment, review pictures of the frame in the
+  `docs_screenshots` run.
+
+**Where it differs from tasks A1 to A4.**
+
+- The flow model's `RoundMenu` has an `accept` (a finding about a menu link on a page to a page, accepted for a
+  reason): the preview's two B2 findings (question A7) are about menu links, which had no `accept` of their own.
+- The bar's links are rows of the model on all four tabs (a `Stay` each, no route for the view scan, as the menu's
+  links), Statistics included; its `Unmodelled` entry for its own URL went.
+- Jurors and voting's texts' draft is kept by the forms of `#round-frame` (`data-round-draft-keep="round-frame"`), since
+  the header left `#round-jurors`.
+- A new round's form has the frame without the bar of rounds (no round yet), as a preview has.
+- The `docs_screenshots` run uploads review pictures (`docs/user/images/review/`, git-ignored, never copied into the
+  guide) beside the guide's images: `.github/workflows/browser.yml`.
+- The bar drops a track the contest does not have (RoundsFilter's rule, as on the statistics before), while the
+  header's tabs keep the filter as given.
+
+**Statements per GET** (an admin, an open round of three; `RoundFrameSpec`): File rules 46, Matching files 37, Jurors
+and voting 98, Statistics 63, before part A and after each task.
+
+**Findings of the model:** 33 and one accepted before; 31 and three accepted after (the preview's two B2 accepted, none
+came).
+
+**Open points for the maintainer.**
+
+- The frame's chrome on a phone is tall: at 390 px the top bar takes three rows (the pages menu; Status and Type with the
+  theme and account menus; Order) and the bar of rounds four rows for seven rounds, so the round's name starts about
+  260 px down (the review pictures of `9a5a1050`). As decided (the bar and its menus on every tab); the tools row adds
+  one row where it fits.
+- Matching files, once given out, shows two help marks close together: the help line's and the green notice's (polish).
+- The bar drops a track the contest does not have, the header's tabs keep it (above).

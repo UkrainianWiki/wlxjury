@@ -58,7 +58,8 @@ round, the latest search for files counted them, and the first files not checked
 name. A later search for files ("Distribute new files", re-applying the filters) asks Commons
 about those again; files with no upload time on Commons are not asked again.
 
-- The **place menu** in the bar lists the contest's places with the files of the tab shown in each:
+- The **place menu**, with the pager, is in the row under the tabs' line (in a wide window it stays
+  under the top bar while you scroll), not in the top bar. It lists the contest's places with the files of the tab shown in each:
   the countries of an international contest (by the contest's country categories), the regions of
   a national one. Open it to check that each country (region) has the number of files it should;
   choosing a place shows only its files.

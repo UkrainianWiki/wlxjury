@@ -101,6 +101,9 @@ export function fixtureFor(browserName) {
     // are on Quality, Quantity, Main and a nomination's track, their ids in order; null in the
     // guides' screenshot mode
     tracksContest: s.tracksContest || null,
+    // the round's four tabs under stress (round-frame.spec.js): a contest of its own with 30 rounds on four tracks, one
+    // named with 200 characters (its id, longRoundId); null in the guides' screenshot mode
+    frameContest: s.frameContest || null,
     // the guides' screenshots only: a running round with criteria in the fixture's contest, with
     // the juror above, and the juror's file rated on every criterion; null in other runs
     docsCriteria: s.docsCriteria || null,
