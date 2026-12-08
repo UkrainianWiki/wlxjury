@@ -337,9 +337,13 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
     */
   val HandlerGroups: Seq[(String, Seq[String])] = Seq(
     "ImageJdbc.lockShared" -> Seq("images"), "VoteJdbc.lockInRound" -> Seq("vote"),
+    "VoteJdbc.lockInRoundByIds" -> Seq("vote", "vote_aside"),
     "VoteJdbc.votedByCriteria" -> Seq("criteria_rate"), "VoteJdbc.lockByIds" -> Seq("vote", "vote_aside"),
-    "VoteJdbc.archiveRates" -> Seq("criteria_rate"), "VoteJdbc.deleteRates" -> Seq("criteria_rate"),
+    "VoteJdbc.archiveOrphanRates" -> Seq("criteria_rate"), "VoteJdbc.deleteRates" -> Seq("criteria_rate"),
     "VoteJdbc.deleteInRound" -> Seq("vote"), "RoundImageJdbc.syncChunk" -> Seq("round_image"))
+
+  /** The functions that reach a row by its id alone, a statement for each id (`WHERE id = ?`). */
+  private val ByOneId = Set("VoteJdbc.lockByIds", "VoteJdbc.archiveOrphanRates")
 
   /** Per stage, shape id -> the plan of the statement as it ran in the handlers' scenario. */
   val handlerPlansBy: mutable.Map[String, mutable.LinkedHashMap[String, Plan]] = mutable.LinkedHashMap.empty
@@ -351,13 +355,23 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
       (sql, values) <- shape.samples.get(scenario)
     } handlerPlansBy.getOrElseUpdate(stage, mutable.LinkedHashMap.empty)(shape.id) = PlanCheck.explainAsRun(shape, sql, values)
 
-  private val FileOfImages = "images_page_monument_idx"
+  /** A statement by one id whose id has no row: the server answers from the id key alone ("Impossible WHERE noticed
+    * after reading const tables"), which is the one lookup the rule asks for; its plan has no row of the table.
+    */
+  private def constMiss(p: Plan): Boolean =
+    ByOneId(p.shape.group) && p.rows.exists(r => Option(r.extra).exists(_.contains("const table")))
+
+  /** Whether the plan is one of `table`: a row of it, or a [[constMiss]] of a statement that reads it. */
+  private def planOn(p: Plan, table: String): Boolean =
+    rowsOn(p, table).nonEmpty || (constMiss(p) && PlanCheck.aliasesOf(p.sql, table).nonEmpty && p.sql.contains(s"FROM $table WHERE"))
 
   /** Why a row of a handler's statement is not one lookup of its own row, if it isn't. `vote` and `vote_aside` as a
     * vote move's by round and file ([[moveRowFailure]]: the round's index with round and file bound, or one row by the
-    * id key). `criteria_rate` by its votes' ids through its named key (a lookup for each id; the read of
+    * id key), and only as a lookup (`ref`, `eq_ref`, `const`): a range of the round's index with round and file bound
+    * is the files as a list in the `WHERE` again (the review's K4: master's trim read passed the vote moves' rule so).
+    * `criteria_rate` by its votes' ids through its named key (a lookup for each id; the read of
     * [[db.scalikejdbc.VoteJdbc.votedByCriteria]] alone as a range over a list of at most 500), or one row by its id.
-    * `images` by the page through its named index. `round_image` in a locking read by round and file, one row.
+    * `images` one row by its primary key. `round_image` in a locking read by round and file, one row.
     */
   private def handlerRowFailure(group: String, table: String, r: PlanCheck.Row, locking: Boolean): Option[String] = {
     val lookup = Set("ref", "eq_ref", "const")(r.accessType)
@@ -365,15 +379,17 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
     def not(what: String) = Some(s"$table not $what")
     if (!Set("SIMPLE", "PRIMARY")(r.selectType)) Some(s"read in a subquery (${r.selectType})")
     else table match {
-      case "vote" | "vote_aside" => moveRowFailure(table, r, byRound = true)
+      case "vote" | "vote_aside" =>
+        moveRowFailure(table, r, byRound = true).orElse(
+          Option.when(!lookup)(s"$table as ${r.accessType}, not a lookup for each file or id: a list as the access"))
       case "criteria_rate" => r.keys match {
         case Seq(RateOfVote) if lookup || (r.accessType == "range" && group == "VoteJdbc.votedByCriteria") => None
         // a statement by one id: `const`, and a single-table delete's `range` of one row
-        case Seq("PRIMARY") if oneRow || (r.accessType == "range" && r.rows == "1" && group == "VoteJdbc.archiveRates") => None
+        case Seq("PRIMARY") if oneRow || (r.accessType == "range" && r.rows == "1" && group == "VoteJdbc.archiveOrphanRates") => None
         case _ => not(s"by its votes' ids ($RateOfVote, a lookup for each) or one row by its id")
       }
       case "images" =>
-        if (r.keys == Seq(FileOfImages) && lookup && r.keyBytes == 8) None else not(s"one file's lookup through $FileOfImages")
+        if (r.keys == Seq("PRIMARY") && oneRow && r.keyBytes == 8) None else not("one file's row by its primary key")
       case "round_image" =>
         if (!locking || (r.keys == Seq("PRIMARY") && oneRow && r.keyBytes == 16)) None
         else not("one row's lookup by round and file through its primary key")
@@ -401,12 +417,12 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
       ps = handlerPlansBy.get(stageName).toSeq.flatMap(_.values)
       tables = Seq("images", "vote", "vote_aside", "criteria_rate", "round_image")
       failure <- HandlerGroups.flatMap { case (group, on) =>
-        on.filterNot(t => ps.exists(p => p.shape.group == group && p.error.isEmpty && rowsOn(p, t).nonEmpty))
+        on.filterNot(t => ps.exists(p => p.shape.group == group && p.error.isEmpty && planOn(p, t)))
           .map(t => s"no plan of $group on $t: its statements were not captured, or not EXPLAINed")
       } ++ ps.flatMap { p =>
         val locking = p.sql.contains("FOR UPDATE") || p.sql.contains("LOCK IN SHARE MODE")
         p.error.map(e => s"not EXPLAINed ($e) [${p.sql.take(110)}]").toSeq ++
-          Option.when(p.unbound)(s"no rows for its values: ${p.summary} [${p.sql.take(110)}]") ++
+          Option.when(p.unbound && !constMiss(p))(s"no rows for its values: ${p.summary} [${p.sql.take(110)}]") ++
           tables.flatMap(t => rowsOn(p, t).flatMap(r => handlerRowFailure(p.shape.group, t, r, locking).map(_ -> r))).map {
             case (why, r) => s"${p.shape.group}: $why: ${r.line} [${p.sql.take(110)}]"
           }

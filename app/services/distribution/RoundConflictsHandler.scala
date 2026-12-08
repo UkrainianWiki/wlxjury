@@ -384,12 +384,8 @@ class RoundConflictsHandler @Inject() (config: Configuration, distribution: Roun
     }.toMap
   }
 
-  /** Those of the votes `ids` with a criterion rated, read plainly (the round is held: no juror writes a rate). */
-  private def ratedByCriteria(ids: Seq[Long])(implicit session: DBSession): Set[Long] =
-    ids.grouped(RatesChunk).flatMap { chunk =>
-      sql"""SELECT DISTINCT vote_id FROM criteria_rate FORCE INDEX (${VoteMoveIndexes.RatesByVote.sql})
-            WHERE vote_id IN ($chunk) AND rate > 0""".map(_.long(1)).list()
-    }.toSet
+  /** Those of the votes `ids` with a criterion rated: the move's own read ([[VoteJdbc.votedByCriteria]]). */
+  private def ratedByCriteria(ids: Seq[Long])(implicit session: DBSession): Set[Long] = VoteJdbc.votedByCriteria(ids)
 
   /** "verify": the invariants against the baseline (each window checked its own files); then the round released, the
     * end entry, Done; with the round form's distribution asked ([[NewFilesAsk]]), that distribution as the job's
@@ -624,9 +620,6 @@ object RoundConflictsHandler {
 
   /** A row of `vote` or `vote_aside` as a window's check compares it: its id, its juror and its rate (0 for none). */
   private final case class VoteRow(id: Long, juror: Long, rate: Int)
-
-  /** Vote ids per read of their criteria rates: below the 1,000 from which an `IN` list becomes a subquery. */
-  private val RatesChunk = 500
 
   /** `action`'s title key ([[TitleDisqualifyKey]], [[TitleRequalifyKey]]). */
   def titleKey(job: Job): String = if (actionOf(job) == Action.Requalify) TitleRequalifyKey else TitleDisqualifyKey

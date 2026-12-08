@@ -40,8 +40,7 @@ class StructuralWritesSpec extends Specification {
       ("requireRounds (RoundRebalanceHandler's move, reassign and trim: the round FOR UPDATE first, lockRun, then images " +
         "shared, then the vote rows, then criteria_rate)"),
     "app/db/scalikejdbc/VoteJdbc.scala#deleteRates" ->
-      ("the rates of votes its caller holds locked, in a step that has its round FOR UPDATE (RoundRebalanceHandler's " +
-        "move, reassign, aside and trim call requireRounds before it)"),
+      "requireRounds (the rates of the round's votes its caller holds locked: RoundRebalanceHandler's move, reassign, aside and trim)",
     "app/services/distribution/RoundRebalanceHandler.scala#reassignStep" ->
       ("requireRounds (a reassign's aside step: the round FOR UPDATE first, lockRun, then images shared, then the " +
         "vote_aside rows by id, then criteria_rate)"),
@@ -55,9 +54,10 @@ class StructuralWritesSpec extends Specification {
       "entries of a round that no longer exists (none to lock); else the round shared first (lockRound)",
     "app/services/distribution/RoundImageCheckHandler.scala#monumentStep" ->
       "the repair job's monument fix: the round FOR UPDATE (lockRound), then images in share mode, then round_image by key",
-    "app/db/scalikejdbc/VoteJdbc.scala#archiveRates" ->
-      ("criteria rates of no vote (RoundImageCheckHandler's orphans step): their votes looked up FOR UPDATE first " +
-        "(lockByIds); no round has them"),
+    // its own guard: no round has a rate of no vote
+    "app/db/scalikejdbc/VoteJdbc.scala#archiveOrphanRates" ->
+      ("criteria rates of no vote: it looks their votes up itself FOR UPDATE first, in vote and in vote_aside, and " +
+        "leaves a rate whose vote it finds; one caller, RoundImageCheckHandler's orphans step"),
     // a juror's own vote: row-level by design (never the round for update; rateIfOpen / rateCriterionIfOpen share it
     // first, the airtight pause, and only they are called from app/: JurorVoteWritesSpec)
     "app/db/scalikejdbc/VoteJdbc.scala#rateIn" -> "the juror's vote row by primary key, then round_user and round_criterion shared",

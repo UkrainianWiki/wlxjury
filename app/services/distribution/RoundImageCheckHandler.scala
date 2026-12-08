@@ -83,10 +83,13 @@ object ImageCheckState {
   * window of their ids: candidates read plainly, then their votes looked up with locks (vote,
   * then vote_aside: one moved meanwhile is found), then the rates still of no vote locked,
   * archived and deleted. A rate is written only while its vote row is locked, so one of no
-  * vote is written by nobody.
+  * vote is written by nobody. A step archives at most [[RoundImageCheckHandler.OrphanBatch]] rates
+  * (each is a few statements of its own, [[db.scalikejdbc.VoteJdbc.archiveOrphanRates]]): a window with
+  * more goes on from the last one taken in the next step.
   */
 @Singleton
-class RoundImageCheckHandler(windowRows: Int, orphanWindow: Int) extends JobHandler with Logging {
+class RoundImageCheckHandler(windowRows: Int, orphanWindow: Int, orphanBatch: Int = RoundImageCheckHandler.OrphanBatch)
+    extends JobHandler with Logging {
 
   import RoundImageCheckHandler._
 
@@ -262,23 +265,21 @@ class RoundImageCheckHandler(windowRows: Int, orphanWindow: Int) extends JobHand
         val candidates = sql"""SELECT cr.id, cr.vote_id FROM criteria_rate cr
                                WHERE cr.id > ${st.cursor} AND cr.id <= $last
                                  AND NOT EXISTS (SELECT 1 FROM vote v WHERE v.id = cr.vote_id)
-                                 AND NOT EXISTS (SELECT 1 FROM vote_aside d WHERE d.id = cr.vote_id)"""
+                                 AND NOT EXISTS (SELECT 1 FROM vote_aside d WHERE d.id = cr.vote_id)
+                               ORDER BY cr.id"""
           .map(rs => rs.long(1) -> rs.long(2)).list()
-        val archived =
-          if (candidates.isEmpty) 0
-          else {
-            val voteIds = candidates.map(_._2).distinct.sorted
-            // their votes, if moved or written meanwhile, locked: vote, then vote_aside; each id by a statement of
-            // its own (VoteJdbc.lockByIds: as a list of ids the read was a whole index of a small table, every
-            // vote of every round locked)
-            val found = Seq(sqls"vote", sqls"vote_aside").flatMap(table => VoteJdbc.lockByIds(table, voteIds)).toSet
-            val ids = candidates.filterNot(c => found(c._2)).map(_._1).sorted
-            // the rates still of no vote locked, archived and deleted, each by its id alone, as the votes above
-            VoteJdbc.archiveRates(ids, OrphanReason)
-          }
+        // at most `orphanBatch` of them a step: each is up to five statements (its vote looked up with a lock in vote
+        // and in vote_aside, each id by a statement of its own: as a list of ids that read was a whole index of a
+        // small table, every vote of every round locked; then the rate locked, archived and deleted by its id), and a
+        // step holds its locks for well under a second (db practices §5.5). With more in the window, the next step
+        // goes on after the last one taken
+        val batch = candidates.take(orphanBatch)
+        val upTo = if (candidates.size > orphanBatch) batch.last._1 else last
+        // VoteJdbc.archiveOrphanRates looks the votes up itself and leaves a rate whose vote it finds
+        val archived = if (batch.isEmpty) 0 else VoteJdbc.archiveOrphanRates(batch, OrphanReason)
         if (archived > 0)
-          logger.warn(s"round_image_check: archived and deleted $archived criteria rates of no vote (ids up to $last)")
-        continue(st.copy(cursor = last, orphansArchived = st.orphansArchived + archived))
+          logger.warn(s"round_image_check: archived and deleted $archived criteria rates of no vote (ids up to $upTo)")
+        continue(st.copy(cursor = upTo, orphansArchived = st.orphansArchived + archived))
     }
   }
 
@@ -316,6 +317,11 @@ object RoundImageCheckHandler {
 
   /** Criteria rates per orphans step. */
   val OrphanWindow = 5000
+
+  /** Criteria rates of no vote archived per orphans step, at most: up to five statements each, 1,250 a step (about
+    * 0.1 s measured; 5,000 rates in one step, 25,000 statements, took 1.1 to 2.1 s).
+    */
+  val OrphanBatch = 250
 
   val MaxDrift = 100
 

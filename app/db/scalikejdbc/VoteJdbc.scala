@@ -404,6 +404,30 @@ object VoteJdbc extends CRUDMapper[Vote] {
             FOR UPDATE""".map(rs => (rs.long(1), rs.long(2), rs.long(3), rs.int(4))).list()
     }.toSeq.sortBy(_._1)
 
+  /** The round's votes `votes` (id -> page id, as a plain read of the round found them) locked for update, in `vote`
+    * or (`aside`) in `vote_aside`: those still there, as (id, page id, juror, rate, monument id), by id. Joined from
+    * their files through the table's index that starts with the round, named, the ids beside it, 500 votes at a time,
+    * as [[deleteInRound]]: the rows of these ids are locked, and of the same files' other votes in the round the
+    * entries of that index; no row of another round or file is read.
+    *
+    * By a list of ids alone (`… WHERE id IN (…) ORDER BY id FOR UPDATE`, up to 2,000 ids) the read was a range of the
+    * id key under 1,000 ids; from 1,000, where the ids were more than about half of the table, it read the table whole
+    * through that key and kept every row locked, and waited for a row of another round that another writer held (the
+    * review of 2026-12-08, K1; the same where the id key is `UNIQUE KEY id`).
+    */
+  def lockInRoundByIds(roundId: Long, votes: Seq[(Long, Long)], aside: Boolean = false)(implicit
+      session: DBSession): Seq[(Long, Long, Long, Int, Option[String])] = {
+    val (table, byRound) =
+      if (aside) (sqls"vote_aside", VoteMoveIndexes.AsideByRound) else (sqls"vote", VoteMoveIndexes.VoteByRound)
+    votes.distinct.sortBy { case (id, pageId) => (pageId, id) }.grouped(RatesChunk).flatMap { chunk =>
+      sql"""SELECT s.id, s.page_id, s.jury_id, s.rate, s.monument_id FROM ${VoteMoveIndexes.files(chunk.map(_._2))}
+            STRAIGHT_JOIN $table s FORCE INDEX (${byRound.sql})
+              ON s.round_id = $roundId AND s.page_id = f.page_id
+            WHERE s.id IN (${chunk.map(_._1)})
+            FOR UPDATE""".map(rs => (rs.long(1), rs.long(2), rs.long(3), rs.int(4), rs.stringOpt(5))).list()
+    }.toSeq.sortBy(_._1)
+  }
+
   /** Deletes the round's votes `votes` (id -> page id; rows the caller holds locked): joined from their files through
     * the index that starts with the round, named, the ids beside it, 500 votes at a time. By a list of ids alone
     * the delete read the whole table where the list was a quarter of it and more, and waited for a row of another
@@ -424,20 +448,24 @@ object VoteJdbc extends CRUDMapper[Vote] {
       }.sum
     }
 
-  /** Deletes the criteria rates of the votes `voteIds` (rows of `vote` or `vote_aside` the caller holds locked: a rate
-    * is written only while its vote is). Joined from the ids ([[VoteMoveIndexes.ids]]) through the rates' key by
-    * vote, named, 500 votes at a time: a delete by a list of vote ids read the whole table where it was small beside
-    * the list (with the index named too), and waited for a rate of another round's vote that a juror's criteria vote
-    * held.
+  /** Deletes the criteria rates of the round's votes `voteIds` (rows of `vote` or `vote_aside` the caller holds
+    * locked: a rate is written only while its vote is). Joined from the ids ([[VoteMoveIndexes.ids]]) through the
+    * rates' key by vote, named, 500 votes at a time: a delete by a list of vote ids read the whole table where it was
+    * small beside the list (with the index named too), and waited for a rate of another round's vote that a juror's
+    * criteria vote held. A structural write: the caller has locked the round first ([[RoundWrites]]; checked).
     *
     * @return the rates deleted
     */
-  def deleteRates(voteIds: Seq[Long])(implicit session: DBSession): Int =
-    voteIds.distinct.sorted.grouped(RatesChunk).map { chunk =>
-      sql"""DELETE cr FROM ${VoteMoveIndexes.ids(chunk)}
-            STRAIGHT_JOIN criteria_rate cr FORCE INDEX (${VoteMoveIndexes.RatesByVote.sql}) ON cr.vote_id = v.id"""
-        .update()
-    }.sum
+  def deleteRates(roundId: Long, voteIds: Seq[Long])(implicit session: DBSession): Int =
+    if (voteIds.isEmpty) 0
+    else {
+      RoundWrites.requireRounds(Seq(roundId))
+      voteIds.distinct.sorted.grouped(RatesChunk).map { chunk =>
+        sql"""DELETE cr FROM ${VoteMoveIndexes.ids(chunk)}
+              STRAIGHT_JOIN criteria_rate cr FORCE INDEX (${VoteMoveIndexes.RatesByVote.sql}) ON cr.vote_id = v.id"""
+          .update()
+      }.sum
+    }
 
   /** Of the vote ids `ids`, those that have a row in `table` (`vote` or `vote_aside`), each locked for update, in id
     * order. One statement for each id: a row by its id alone is one lookup of the table's id key at any size (`const`),
@@ -445,26 +473,33 @@ object VoteJdbc extends CRUDMapper[Vote] {
     * [[VoteMoveIndexes]]). By a list of ids in one statement the read was a whole index of the table where the table
     * was small beside the list (`vote_aside` from 1,000 ids of 3,200 rows, `vote` in a test): every row of every
     * round locked, none of them the list's; and a join from the ids with no index named read a table of one row
-    * whole. Its callers ask for few ids, or rarely ([[archiveRates]]).
+    * whole. Its one caller bounds the ids ([[archiveOrphanRates]]).
     */
-  def lockByIds(table: SQLSyntax, ids: Seq[Long])(implicit session: DBSession): Seq[Long] =
+  private def lockByIds(table: SQLSyntax, ids: Seq[Long])(implicit session: DBSession): Seq[Long] =
     ids.distinct.sorted.flatMap(id => sql"SELECT id FROM $table WHERE id = $id FOR UPDATE".map(_.long(1)).single())
 
-  /** Archives the criteria rates `ids` in `criteria_rate_orphan` (with `reason`, as V78 did) and deletes them: rates
-    * of no vote, which the caller found after looking their votes up with locks ([[lockByIds]]). Each rate is locked
-    * for update, archived and deleted by its id alone, in id order, a statement at a time as [[lockByIds]]: by a list
-    * of ids these statements read a whole index, or the whole table, where the table was small beside the list.
-    * Only the repair of every round calls this, for rates that should not exist.
+  /** Of the criteria rates `rates` (rate id -> the vote id it names), archives in `criteria_rate_orphan` (with
+    * `reason`, as V78 did) and deletes those of no vote. Its own guard, in place of a round's lock (a rate of no vote
+    * has no round): it looks the votes up itself with locks first, in `vote`, then in `vote_aside` ([[lockByIds]]:
+    * one moved or written meanwhile is found), and leaves every rate whose vote is in either. Each rate is then
+    * locked for update, archived and deleted by its id alone, in id order, a statement at a time as [[lockByIds]]:
+    * by a list of ids these statements read a whole index, or the whole table, where the table was small beside the
+    * list. Five statements a rate at most, so the caller passes a bounded number
+    * (`RoundImageCheckHandler.OrphanBatch`: the repair of every round is the one caller, for rates that should not
+    * exist).
     *
     * @return the rates deleted
     */
-  def archiveRates(ids: Seq[Long], reason: String)(implicit session: DBSession): Int =
-    ids.distinct.sorted.map { id =>
+  def archiveOrphanRates(rates: Seq[(Long, Long)], reason: String)(implicit session: DBSession): Int = {
+    val voteIds = rates.map(_._2).distinct.sorted
+    val found = Seq(sqls"vote", sqls"vote_aside").flatMap(table => lockByIds(table, voteIds)).toSet
+    rates.collect { case (id, voteId) if !found(voteId) => id }.distinct.sorted.map { id =>
       sql"SELECT id FROM criteria_rate WHERE id = $id FOR UPDATE".map(_.long(1)).single()
       sql"""INSERT INTO criteria_rate_orphan (id, vote_id, criteria, rate, reason)
             SELECT id, vote_id, criterion_id, rate, $reason FROM criteria_rate WHERE id = $id""".update()
       sql"DELETE FROM criteria_rate WHERE id = $id".update()
     }.sum
+  }
 
   /** Deletes the votes `where` selects (on alias `v`), in vote and in vote_aside,
     * with their criteria rates (criteria_rate.vote_id has no foreign key, and a cascade

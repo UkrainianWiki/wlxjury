@@ -213,6 +213,46 @@ class HandlerLocksSpec extends Specification with TestDb with BeforeAll with Bef
     }
   }
 
+  // from 1,000 ids that are most of the table, the server read the table whole for a list of ids (the review of
+  // 2026-12-08, K1): the juror's 1,100 rows are every row of the table but the other round's three
+  "a reassign of a juror's 1,100 files that are nearly the whole table" should {
+
+    /** A round of 1,100 files, each with one juror; the second juror's files given to the first, who then has them all. */
+    def allWithOne(): (Round, Seq[User], User) = {
+      val (round, js, _, admin) = own(1100, perFile = 1, jurors = 2)
+      reassign(service(plain), round, js(1), Seq(js.head), admin)
+      require(rows(round.getId, js.head.getId) == 1100, "the first juror has every file")
+      (Round.findById(round.getId).get, js, admin)
+    }
+
+    "not wait for a vote of another round that another writer holds" in withPool { implicit ec =>
+      val (round, js, admin) = allWithOne()
+      val o = other()
+      val (waited, job) = whileHeld(sqls"vote WHERE id = ${o.votes.last}")(
+        reassign(service(plain), round, js.head, Seq(js(1)), admin))
+      (waited must startWith(NotBlocked)) and (job.status === JobStatus.Done) and (rows(round.getId, js.head.getId) === 0) and
+        (rows(round.getId, js(1).getId) === 1100)
+    }
+
+    "not wait, for its rows set aside, for a row aside of another round that another writer holds" in withPool { implicit ec =>
+      val (round, js, admin) = allWithOne()
+      val o = other()
+      // every file's vote aside in the round, and a file's votes aside in the other round
+      DB.localTx { implicit autoSession =>
+        RoundWrites.lock(Seq(round.getId, o.round))
+        ImageJdbc.moveVotesAsideInRound(round.getId, 1L to 1100L)
+        ImageJdbc.moveVotesAsideInRound(o.round, Seq(o.file))
+      }
+      val held = sql"SELECT id FROM vote_aside WHERE round_id = ${o.round} ORDER BY id LIMIT 1".map(_.long(1)).single().get
+      def aside(juror: User): Int =
+        sql"SELECT COUNT(*) FROM vote_aside WHERE round_id = ${round.getId} AND jury_id = ${juror.getId}".map(_.int(1)).single().get
+      val (waited, job) = whileHeld(sqls"vote_aside WHERE id = $held")(
+        reassign(service(plain), round, js.head, Seq(js(1)), admin))
+      (waited must startWith(NotBlocked)) and (job.status === JobStatus.Done) and (aside(js.head) === 0) and
+        (aside(js(1)) === 1100)
+    }
+  }
+
   "a change of the jurors per file from 2 to 1, its trim of 1,000 files" should {
 
     "not wait for a vote of another round that another writer holds" in withPool { implicit ec =>
@@ -255,10 +295,12 @@ class HandlerLocksSpec extends Specification with TestDb with BeforeAll with Bef
       }
     }
 
-    "not block a juror's vote, nor a writer of a row aside" in withPool { implicit ec =>
-      val (round, js, _, _) = own(12, perFile = 0, jurors = 2)
+    /** A round with a file's two votes aside (their first id), another round, 25 rates of votes that are in neither
+      * table, and the check of every round, run inline by `run`, its orphans step held by the handler.
+      */
+    def fixture(): (Other, Long, HeldCheck, () => Job) = {
+      val (round, _, _, _) = own(12, perFile = 0, jurors = 2)
       val o = other()
-      // a file's votes aside in the own round, and 25 rates of votes that are in neither table
       DB.localTx { implicit autoSession => RoundWrites.lock(Seq(round.getId)); ImageJdbc.moveVotesAsideInRound(round.getId, Seq(1L)) }
       val aside = sql"SELECT id FROM vote_aside WHERE round_id = ${round.getId} ORDER BY id LIMIT 1".map(_.long(1)).single().get
       DB.localTx { implicit autoSession =>
@@ -271,14 +313,26 @@ class HandlerLocksSpec extends Specification with TestDb with BeforeAll with Bef
         scheduler.started(job.id)
         JobJdbc.findById(job.id).get
       }
-      val (waited, job, (voted, locked)) = beside(h.ready, h.go)(run()) {
-        // a juror's criteria vote in the other round: its vote row for update, by id
-        val vote = CriteriaRate.updateRate(o.votes.last, 1L, 5)
-        (vote, DB.localTx(implicit autoSession => sql"SELECT id FROM vote_aside WHERE id = $aside FOR UPDATE".map(_.long(1)).single()))
-      }
-      (waited must startWith(NotBlocked)) and (voted must beTrue) and (locked must beSome(aside)) and (job.status === JobStatus.Done) and
-        (sql"SELECT COUNT(*) FROM criteria_rate_orphan".map(_.int(1)).single() must beSome(25)) and
-        (sql"SELECT COUNT(*) FROM criteria_rate WHERE vote_id > 900000".map(_.int(1)).single() must beSome(0))
+      (o, aside, h, () => run())
+    }
+
+    def archived: Option[Int] = sql"SELECT COUNT(*) FROM criteria_rate_orphan".map(_.int(1)).single()
+    def left: Option[Int] = sql"SELECT COUNT(*) FROM criteria_rate WHERE vote_id > 900000".map(_.int(1)).single()
+
+    "not block a juror's vote" in withPool { implicit ec =>
+      val (o, _, h, run) = fixture()
+      // a juror's criteria vote in the other round: its vote row for update, by id
+      val (waited, job, voted) = beside(h.ready, h.go)(run())(CriteriaRate.updateRate(o.votes.last, 1L, 5))
+      (waited must startWith(NotBlocked)) and (voted must beTrue) and (job.status === JobStatus.Done) and
+        (archived must beSome(25)) and (left must beSome(0))
+    }
+
+    "not block a writer of a row aside" in withPool { implicit ec =>
+      val (_, aside, h, run) = fixture()
+      val (waited, job, locked) = beside(h.ready, h.go)(run())(
+        DB.localTx(implicit autoSession => sql"SELECT id FROM vote_aside WHERE id = $aside FOR UPDATE".map(_.long(1)).single()))
+      (waited must startWith(NotBlocked)) and (locked must beSome(aside)) and (job.status === JobStatus.Done) and
+        (archived must beSome(25)) and (left must beSome(0))
     }
   }
 }

@@ -243,17 +243,21 @@ object PlanScenarios {
       ImageJdbc.lockShared(files)
       val votes = VoteJdbc.lockInRound(m.a, files)
       val ids = votes.map(_._1)
+      // a move's and a reassign's rows by their ids: the first juror's of these files, and the round's rows aside
+      VoteJdbc.lockInRoundByIds(m.a, votes.collect { case (id, page, juror, _) if juror == m.jurors.head => id -> page })
+      VoteJdbc.lockInRoundByIds(m.a,
+        sql"SELECT id, page_id FROM vote_aside WHERE round_id = ${m.a} ORDER BY id".map(rs => rs.long(1) -> rs.long(2)).list(),
+        aside = true)
       VoteJdbc.votedByCriteria(ids)
-      // the check's look-up of votes by their ids, in both tables, and a rate by its id (rows that exist: the
-      // fixture's rates of the first archive file's votes)
-      VoteJdbc.lockByIds(sqls"vote", ids.take(3))
-      VoteJdbc.lockByIds(sqls"vote_aside", sql"SELECT id FROM vote_aside ORDER BY id LIMIT 3".map(_.long(1)).list())
-      VoteJdbc.archiveRates(
-        sql"""SELECT cr.id FROM criteria_rate cr JOIN vote s ON s.id = cr.vote_id
-              WHERE s.round_id = ${m.a} AND s.page_id = ${m.archive.head} ORDER BY cr.id""".map(_.long(1)).list(),
+      // the check's rates of no vote: the fixture's rates of the first archive file's votes (found, left) and of
+      // three vote ids that are in neither table (archived)
+      VoteJdbc.archiveOrphanRates(
+        sql"""SELECT cr.id, cr.vote_id FROM criteria_rate cr LEFT JOIN vote s ON s.id = cr.vote_id
+              WHERE (s.round_id = ${m.a} AND s.page_id = ${m.archive.head}) OR cr.vote_id >= ${PlanSeed.AbsentVotes}
+              ORDER BY cr.id""".map(rs => rs.long(1) -> rs.long(2)).list(),
         "query plans")
       val gone = votes.filter(_._3 == m.jurors.head)
-      VoteJdbc.deleteRates(gone.map(_._1))
+      VoteJdbc.deleteRates(m.a, gone.map(_._1))
       VoteJdbc.deleteInRound(m.a, gone.map(v => v._1 -> v._2))
       RoundImageJdbc.syncPairs(files.map(m.a -> _))
     })

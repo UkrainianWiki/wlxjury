@@ -731,7 +731,8 @@ holds.
   some sizes and from 1,000 files. `QueryPlanSpec` holds each statement's access to both tables (the index, the
   access type, round and file bound) on files that are in four rounds with three jurors, and for an archive and a
   restore of 1,100 files; `VoteMovesLockSpec` holds that a juror's vote, a delete and a move of the same file in
-  another round are not blocked, nor other files' rows by a move of 1,200 files. The names of the five indexes are one
+  another round are not blocked, nor other files' rows by a move of 1,200 files. The names of the indexes (five then,
+  eight since the handlers' check below) are one
   list, checked at the application's start and in its readiness. The locks outside the round that remain are the
   engine's (the first open point below; db practices §6.2). The harness attributes deadlock victims from the paths'
   own counts.
@@ -767,7 +768,9 @@ holds.
       file's row: a requalify of any round and the marking of a deleted file waited. With `deleted_at IS NULL` and 200
       to 999 files they read through the index of `deleted_at` and locked the entry of every file not deleted. A short
       list of page ids alone was read from an index without the rows: the row itself was not locked. They are
-      `ImageJdbc.lockShared` now: joined from the files through `images_page_monument_idx`, named, 500 at a time.
+      `ImageJdbc.lockShared` now: joined from the files through the table's primary key, named, 500 at a time (the
+      review of 2026-12-08, K3: through `images_page_monument_idx`, as first built, the read took the index entry and
+      then the row, and deadlocked with a writer that held the row and then changed the monument id).
     - **`RoundRebalanceHandler`'s four reads of `criteria_rate` by vote ids.** From 1,000 ids, on a table small beside
       the list, they read the whole table and share-locked the rates of every round's votes: a juror's criteria vote
       in another round waited, and so did a delete of a vote's rates there. With the engine's lock of the point above
@@ -788,30 +791,38 @@ holds.
     - **`RoundImageCheckHandler`'s step for the criteria rates of no vote** (root's repair of every round): `vote`,
       `vote_aside` and `criteria_rate` by lists of ids. Where the table was small beside the list (`vote_aside` with
       1,000 ids of 3,240 rows, `vote` in a test) it read a whole index and kept every row of every round locked, none
-      of them its own. Each id is a statement of its own now (`VoteJdbc.lockByIds`, `archiveRates`): a row by its id
-      alone is one lookup at any size. The id keys can't be named in a join (production's differ), and a join from
-      the ids with no index named read a table of one row whole (`QueryPlanSpec`'s first run of it). The step runs
-      only for rates that should not exist.
+      of them its own. Each id is a statement of its own now (`VoteJdbc.archiveOrphanRates`, which looks the votes
+      up itself and leaves a rate whose vote it finds): a row by its id alone is one lookup at any size. The id keys
+      can't be named in a join (production's differ), and a join from the ids with no index named read a table of one
+      row whole (`QueryPlanSpec`'s first run of it). A step archives at most 250 rates (up to 1,250 statements; 5,000
+      rates in one step were 25,000). The step runs only for rates that should not exist.
     - **`RoundImageJdbc.syncChunk`'s `round_image … FOR UPDATE` by a list of files** read no other round's row at any
       size. From 1,000 files it kept every row of its round locked. Every other writer of those rows holds the round
       first, so nothing waited for it. It is joined from the files now, as the sync's two other reads, through the
       table's primary key (V84's, named).
-    - **Not changed, clean at every size and list tried:** `RoundRebalanceHandler`'s reads of `vote` and of
-      `vote_aside` by ids `FOR UPDATE` (the primary key: a range, or from 1,000 ids one lookup for each).
+    - **`RoundRebalanceHandler`'s reads of `vote` and of `vote_aside` by ids `FOR UPDATE`** (a move's and a
+      reassign's rows, up to 2,000 ids). First reported clean: a range of the id key, or from 1,000 ids one lookup
+      for each, at every size then tried. The review of 2026-12-08 (K1) found the size that was missing: from 1,000
+      ids that are more than about half of the table, the server read the table whole through the id key, kept every
+      row locked and waited for another round's row that another writer held (1,000 ids of 1,003 rows and of 1,700;
+      not 2,000 of 3,900; the same where the id key is `UNIQUE KEY id`). They are `VoteJdbc.lockInRoundByIds` now:
+      joined from the votes' files through the round's index, the ids beside it, 500 votes at a time.
     - `VoteJdbc.lockPairs` (`deleteVotes`; test callers only) was `SELECT DISTINCT … FOR UPDATE`, which may lock one
       entry of each pair only. Done in the last points' commit: it selects the rows, and a delete by round and file
       names the round's index (`byRoundAndFile`).
-    - `HandlerLocksSpec` holds seven waits master had (each failed on master's statement); `QueryPlanSpec` holds each
-      changed statement's access on the vote moves' fixture.
+    - `HandlerLocksSpec` holds ten waits (each failed on the statement it replaced); `QueryPlanSpec` holds each
+      changed statement's access on the vote moves' fixture, as a lookup for each file or id.
+    - **Not covered by the stress harness.** It has no path that adds a juror, reassigns a juror's files or changes
+      the jurors per file, so its runs say nothing about `RoundRebalanceHandler`.
     - **Open: the same list shapes elsewhere, not checked.** `ImageJdbc.lockFiles` (`images … FOR UPDATE` by a list
       of files: every structural writer that starts from files), `RoundDistributionHandler` and
       `RoundMembershipHandler` (`images` in share mode, the texts the handlers above had), `AuthorNormalizeHandler`,
       and `round_image` by a list of files in `RoundCounts` and in `RoundImageJdbc.disqualify`, `markVotelessDeleted`
       and `restoreVoteless`.
-  - **`images_page_monument_idx` is checked now; other named indexes are not.** `VoteMoveIndexes` lists it (and
-    `round_image`'s primary key) with the vote moves' five, so the start and the readiness check them, names and
-    columns. `ImageJdbc` takes the name from that list; `ImageDbNew` names it itself. Open: whether the check should
-    cover every index a statement names.
+  - **`images_page_monument_idx` is checked now; other named indexes are not.** `VoteMoveIndexes` lists eight: the
+    vote moves' five, `images_page_monument_idx`, and the primary keys of `images` and of `round_image`. The start
+    and the readiness check them, names and columns. `ImageJdbc` takes the name from that list; `ImageDbNew` names it
+    itself. Open: whether the check should cover every index a statement names.
   - **The tab's notice of a refused distribution** (a conflicts job done, its follow-up refused at its end). The tab
     reads the round's latest conflicts job only. The notice stays until a distribution of the round is queued after
     the job's end, or another disqualify or requalify is started. The round's change log keeps the record. Ruling of

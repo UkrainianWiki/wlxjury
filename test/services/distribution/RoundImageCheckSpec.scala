@@ -116,6 +116,43 @@ class RoundImageCheckSpec extends Specification with TestDb with BeforeAll with 
         ((d \ "orphansArchived").as[Long] === 0L)
     }
 
+    // each rate of no vote is up to five statements of its own (VoteJdbc.archiveOrphanRates), so a step takes a
+    // bounded number of them (db practices §5.5): 600 rates of 600 votes that are in neither table, the windows as
+    // in production
+    "archive at most OrphanBatch rates of no vote a step, and all of them in the end" in {
+      setUp()
+      exec(sqls"INSERT INTO criteria_rate (vote_id, criterion_id, rate) SELECT 900000 + seq, 6, 3 FROM seq_1_to_600")
+      // a vote's own rate in the same window: left
+      exec(sqls"INSERT INTO criteria_rate (vote_id, criterion_id, rate) SELECT id, 6, 3 FROM vote ORDER BY id LIMIT 1")
+      val steps = scala.collection.mutable.Buffer.empty[(Long, Long)] // rates archived, milliseconds
+      val bounded = new RoundImageCheckHandler(RoundImageCheckHandler.WindowRows, RoundImageCheckHandler.OrphanWindow) {
+        override def step(job: Job, ctx: services.jobs.StepContext): services.jobs.StepResult = {
+          val before = RoundImageCheckHandler.stateOf(job)
+          val t0 = System.nanoTime()
+          val result = super.step(job, ctx)
+          val after = result match {
+            case c: services.jobs.StepResult.Continue => c.state.validate[ImageCheckState].asOpt
+            case d: services.jobs.StepResult.Done     => d.state.validate[ImageCheckState].asOpt
+            case _                                    => None
+          }
+          if (before.phase == RoundImageCheckHandler.Phase.Orphans)
+            steps += ((after.fold(0L)(_.orphansArchived - before.orphansArchived), (System.nanoTime() - t0) / 1000000))
+          result
+        }
+      }
+      val s = TestRoundServices.inlineScheduler(bounded, distribution)
+      val queued = DB.localTx(implicit session => s.enqueue(RoundImageCheckHandler.allJob(root))).toOption.get
+      s.started(queued.id)
+      val job = JobJdbc.findById(queued.id).get
+      // the measure of the worst step, for the record (db practices §5.5b): never asserted
+      println(s"round_image_check: ${steps.count(_._1 > 0)} steps archived rates of no vote, at most ${steps.map(_._1).max} " +
+        s"a step; the slowest took ${steps.map(_._2).max} ms")
+      (job.status === JobStatus.Done) and ((bounded.details(job) \ "orphansArchived").as[Long] === 600L) and
+        (steps.map(_._1).max === RoundImageCheckHandler.OrphanBatch.toLong) and
+        (steps.map(_._1).filter(_ > 0).toSeq === Seq(250L, 250L, 100L)) and
+        (DB.readOnly(implicit session => sql"SELECT COUNT(*) FROM criteria_rate".map(_.int(1)).single()) must beSome(1))
+    }
+
     "leave out a round whose distribution is queued or running" in {
       val (r1, r2) = setUp()
       drift(r1)
