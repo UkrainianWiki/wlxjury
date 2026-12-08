@@ -734,6 +734,19 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
         (RoundImageInvariants.violations(r) must beEmpty)
     }
 
+    "finish the job of an admin who judges the round, asked on the stopped round, when a Start is saved while it holds it: the round open after (F11; the refusal is not asked of a round the job holds) [part 3 fix round, H3]" in {
+      val f = new Fixture(conflicts = 6, window = 2)
+      val r = f.r
+      f.round.addUsers(Seq(RoundUser(r, f.admin.getId, "jury", active = true)))
+      val started = new java.util.concurrent.atomic.AtomicReference[Round.StartStop]()
+      f.handler.afterWindows(1) = () => started.set(Round.setActiveOutcome(r, active = true, by = Some(f.admin.getId)))
+      val job = f.run(Action.Disqualify, f.conflictIds)
+      (job.failure.map(_.key) must beNone) and (job.status === JobStatus.Done) and
+        (started.get === Round.StartStop.SavedForJob) and (f.handler.windows.get === 3) and
+        (roundState(r) === Open) and (withStatus(r, "dq") === f.conflictIds.toSet) and
+        (RoundImageInvariants.violations(r) must beEmpty)
+    }
+
     "refuse an admin who judges the open round at pause and on Retry, nothing written, managing its job neither; take the same admin's job once the round is stopped [part 3, question 4 (5)]" in {
       val f = new Fixture(conflicts = 4, window = 2)
       val r = f.r

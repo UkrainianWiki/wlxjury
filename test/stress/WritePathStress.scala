@@ -181,8 +181,11 @@ object WritePathStress {
 
   /** The conflicts job with each run's hold recorded: the server's time (`NOW(3)`) in the step that froze the round and
     * in the step that released it, both before their commits. A gated vote waits for the freeze's commit and is taken
-    * only after the release's (the vote's gate, `Round.voteGate`), so no vote of the round has a `voted_at` strictly
-    * between the two.
+    * only after the release's (the vote's gate, `Round.voteGate`), so no row of the round should keep a `voted_at`
+    * strictly between the two. What that check sees is each row's `voted_at` as it is when read, not a history of the
+    * writes: it cannot see a vote cleared to 0 during the hold (`voted_at` set to NULL), the same rate given again
+    * (`voted_at` kept), nor a vote in the hold whose `voted_at` a later vote overwrote before the read. The airtight
+    * gate itself is `CoiDisqualifyLockSpec`'s.
     */
   private final class TimedConflicts(distribution: RoundDistributionHandler)
       extends services.distribution.RoundConflictsHandler(play.api.Configuration.empty, distribution) {
@@ -380,9 +383,11 @@ object WritePathStress {
               coiJobsDone.incrementAndGet()
               if (open) {
                 coiOpenJobsDone.incrementAndGet()
-                // what holds on the open round now: open again after the job (held open by a later job counts as
-                // open, Round.openCond), and no vote written while this job held it
-                if (Round.openIds(Seq(roundId)).isEmpty) throw Visible(s"coi job ${job.id}: the open round is not open after it")
+                // what holds on the open round now: released and taking votes again (active, not frozen, not being set
+                // up: no other path holds this round), and no row's voted_at inside this job's hold (TimedConflicts:
+                // what that check can and cannot see)
+                val flags = Round.findById(roundId).map(x => (x.active, x.freezeCount, x.distributing))
+                if (!flags.contains((true, 0, false))) throw Visible(s"coi job ${job.id}: the open round not open after it: $flags")
                 Option(f.conflicts.held.remove(job.id)).foreach { case (from, to) =>
                   if (from == null || to == null) throw Visible(s"coi job ${job.id}: its hold not recorded")
                   implicit val s: DBSession = AutoSession

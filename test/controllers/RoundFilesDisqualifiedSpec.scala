@@ -939,7 +939,18 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
         val first = sent(app, Some("admin@example.com"), disqualify(r), boardPerson)
         val firstFlash = flash(first).get("success")
         val afterDq = (Round.findById(r).map(x => (x.active, x.freezeCount)), disqualified(round), voted(round))
+        // the gallery's script vote and the large view's on the disqualified file, each answered before the requalify;
+        // the large view's on a file that was never the juror's (file 4, in no round) answered the same (H1)
         val onDq = vote(1L)
+        val onDqAnswer = (status(onDq), contentAsString(onDq))
+        imageDao.batchInsert(Seq(Image(4L, "File:Image4.jpg", None, None, 640, 480, Some("12-345-4"))))
+        def largeVote(p: Long) = route(app, FakeRequest(POST, s"/large/round/$r/pageid/$p/select/1")
+          .withSession(Secured.UserName -> "juror@example.com", Secured.CurrentContestId -> contestId.toString)
+          .withFormUrlEncodedBody(LargeViewController.RatesField -> round.rates.id.toString).withCSRFToken).get
+        def largeAnswer(p: Long) = { val res = largeVote(p); (status(res), Jsoup.parse(contentAsString(res))) }
+        val (largeDqCode, largeDq) = largeAnswer(1L)
+        val (largeNeverCode, largeNever) = largeAnswer(4L)
+        val m = messages(app)
         val back = sent(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", mistaken)
         val backFlash = flash(back).get("success")
         val afterBack = (Round.findById(r).map(x => (x.active, x.freezeCount)), disqualified(round), voted(round),
@@ -949,7 +960,12 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           (firstFlash must beSome(endWith("Round 1 is paused for its jurors meanwhile."))) and
           (conflictJobs(r).map(_.status) === Seq(services.jobs.JobStatus.Done, services.jobs.JobStatus.Done)) and
           (afterDq === ((Some((true, 0)), Seq(1L, 2L), Set(3L)))) and
-          (status(onDq) === NOT_FOUND) and (contentAsString(onDq) must contain("not_found")) and
+          (onDqAnswer._1 === NOT_FOUND) and (onDqAnswer._2 must contain("not_found")) and
+          // the large view: a 404 page saying what the gallery says, with the way back to the juror's files of the round;
+          // the same for a file never theirs, so that nothing is revealed
+          (largeDqCode === NOT_FOUND) and (largeDq.select(".alert p").first.text === m("vote.error.not.found.page")) and
+          (largeDq.select(s".alert a[href*=/round/$r]").text === m("vote.error.not.found.back")) and
+          (largeNeverCode === NOT_FOUND) and (largeNever.select(".alert").outerHtml === largeDq.select(".alert").outerHtml) and
           (backFlash must beSome(endWith("Round 1 is paused for its jurors meanwhile."))) and
           (afterBack === ((Some((true, 0)), Seq(2L), Set(1L, 3L), Some(0)))) and
           (status(onBack) === OK) and (VoteJdbc.findBy(1L, juror, r).map(_.rate) must beSome(1)) and

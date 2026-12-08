@@ -129,7 +129,7 @@ final case class RoundEditState(
     * ticked only: unticking stays theirs, as the save takes it (part 3 of docs/plans/2026-12-06-disqualify-open-round.md).
     */
   def coiJudged: Boolean =
-    ownVotesOnly && stored.exists(r => !r.excludeCoi && services.distribution.RoundRebalanceHandler.RoundRun.of(r).running)
+    ownVotesOnly && stored.exists(r => !r.excludeCoi && services.distribution.RoundRebalanceHandler.RoundRun.running(r))
 
   /** Distributed: running or stopped after its first distribution ([[SourcePreview.editable]]). */
   def distributed: Boolean = stored.exists(SourcePreview.editable)

@@ -673,10 +673,11 @@ object RoundConflictsHandler {
     * @param frozenByUs the job holds the round frozen (its own pause): "open" is then what it will be at the release,
     *                   not a refusal (a Start saved meanwhile does not stop the job)
     * @param self       the job checking: its own key is no refusal
-    * @param by         the account that asks (the press's, or the job's creator: the job runs as them)
+    * @param by         the account that asks (the press's, or the job's creator: the job runs as them); no default, so
+    *                   that no caller leaves the own-votes clause out by omission
     */
   def refusal(round: Round, run: RoundRebalanceHandler.RoundRun, frozenByUs: Boolean, self: Option[Long] = None,
-      by: Option[Long] = None)(implicit session: DBSession): Option[JobError] = {
+      by: Option[Long])(implicit session: DBSession): Option[JobError] = {
     val n = round.number.toString
     if (run.distributing) Some(JobError(SetupKey, Seq(n)))
     else if (services.jobs.JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).exists(j => !self.contains(j.id)))

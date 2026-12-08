@@ -432,8 +432,10 @@ class RoundController @Inject() (
     * ([[services.distribution.RoundConflictsService.queueIn]]: on a round open or stopped, not being set up, held or
     * frozen, nothing half applied), which disqualifies them a window at a time, keeping their votes aside, an open round
     * paused for its jurors meanwhile (part 3 of docs/plans/2026-12-06-disqualify-open-round.md), and leaves them out of
-    * its later distributions (the flag). On a round frozen for another round's job only the flag is set; with a job on
-    * its key, being set up, or for an admin who judges the open round, nothing (the flag neither). Ticked on a round that already leaves them out: nothing, so a file
+    * its later distributions (the flag). On a round frozen for another round's job only the flag is set, for any admin
+    * (the frozen refusal comes before the own-votes one: also for an admin who judges a round frozen while open); with
+    * a job on its key, being set up, or for an admin who judges the round while it runs, nothing (the flag neither).
+    * Ticked on a round that already leaves them out: nothing, so a file
     * requalified on the round's Disqualified tab of Matching files stays (review finding 2); later matches are
     * disqualified there. Unticked: stops leaving them out; files disqualified stay so, later distributions may add the
     * others.

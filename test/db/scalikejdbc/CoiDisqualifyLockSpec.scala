@@ -130,7 +130,10 @@ class CoiDisqualifyLockSpec extends Specification with TestDb with BeforeAll wit
         val vote = Future(VoteJdbc.rateIfOpen(1L, juror.getId, round, 1, PageRates))
         (LockWaits.rowLockWaits("round", round, Seq("S"), vote) === "LOCK WAIT") and {
           go.countDown()
-          (Await.result(vote, 30.seconds) === Left(Round.VoteGate.Paused)) and {
+          // Paused once the freeze has committed, or Busy if that commit came after the gate's own wait
+          // (Round.VoteGateWaitSeconds): both answered round_paused to the juror, nothing written. The lock order is the
+          // LOCK WAIT above, not this answer's timing (CodeRabbit, PR #352)
+          (Await.result(vote, 30.seconds) must beOneOf(Left(Round.VoteGate.Paused), Left(Round.VoteGate.Busy))) and {
             handler.hold = None
             Await.result(run, 30.seconds)
             (JobJdbc.findById(job.id).map(_.status) must beSome(services.jobs.JobStatus.Done)) and

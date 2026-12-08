@@ -7,7 +7,8 @@
     reference: Option[String] = None,
     time: Option[String] = None,
     signIn: Boolean = false,
-    back: Option[String] = None
+    back: Option[String] = None,
+    backKey: String = "error.back.form"
 )(implicit messages: Messages, request: RequestHeader)
 
 @* Any error but an authorization denial (accessDenied): a message from conf/messages,
@@ -22,9 +23,11 @@
         @if(signIn) {
             <p><a class="btn btn-primary" href="@routes.LoginController.login()">@Messages("signin.signin")</a></p>
         }
-        @* the form a refused round save came from (ErrorHandler.formBack: a same-host round form path) *@
+        @* the form a refused round save came from (ErrorHandler.formBack: a same-host round form path), or another page of
+           this host the error leads back to, named by backKey (a large view's vote on a file no longer the juror's:
+           their files of the round) *@
         @for(b <- back) {
-            <p><a class="btn btn-primary" href="@b">@Messages("error.back.form")</a></p>
+            <p><a class="btn btn-primary" href="@b">@Messages(backKey)</a></p>
         }
         <p><a href="/">@Messages("error.home")</a></p>
         @for(ref <- reference) {
