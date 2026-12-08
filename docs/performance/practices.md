@@ -152,7 +152,9 @@ MariaDB user, invariants checked at the end (db practices §7.7). Its numbers ar
 between variants of one harness: it uses 600-row chunks (production 15,000), runs jobs inline
 without worker limits, and every statement is a round trip to the Docker VM, so a five-statement
 vote shows 10 ms p50 there and 1.5 ms on the app path. Count deadlocks and invariant breaks; don't
-quote its latencies as production's.
+quote its latencies as production's. Its conflicts path disqualifies and requalifies on a stopped round and on an open one, whose
+jurors vote through the gate (`vote_coi_open`): it checks that the open round is open again after each job
+and that no vote was written while the job held it.
 
 ## 3. Optimization
 
@@ -194,6 +196,15 @@ memory change: no `OutOfMemoryError` and no full GC at `-Xmx512m`, max heap afte
 half of `-Xmx`. *Measured:* one distribution job 62–64 MB per step; 10 concurrent admins
 131–161 MB at 1g, 200 MB at 512m (background distribution); the production-like suite 521 MB max
 at 1g (prod-like benchmark).
+
+*Measured (the conflicts job, `CoiJobBenchmark`, 2026-12-08, one run on the fixture at `-Xmx1g`, SQL logging
+off):* the fixture's author of 2,706 files made a juror, the binary round open, 10 vote rows a file. Each "apply"
+step, disqualify and requalify, at `jobs.roundConflicts.chunkFiles`: 500 files (5,000 vote rows) a median of
+282 and 339 ms (max 571 and 356 ms, six steps each); 1,000 files 506 and 602 ms (max 585 and 657 ms); 2,000 files
+(not clamped: `RoundImageJdbc.Chunk` is 2,000; 20,000 vote rows, over db §5.5's 15,000) up to 1,001 and 1,194 ms.
+"pause" 58–193 ms, "verify" 58–209 ms. Heap: one GC in all those steps, 59 MB after it; 51–52 MB live after a GC
+forced at each step's end. The default stays 500 (docs/plans/2026-12-06-disqualify-open-round.md, "As built:
+part 3").
 
 **4.2 Out of memory ends the JVM.** Production runs `-XX:+ExitOnOutOfMemoryError` with systemd
 `Restart=on-failure` (`conf/systemd/wlxjury.service.d/deployment.conf`): a clean restart beats a

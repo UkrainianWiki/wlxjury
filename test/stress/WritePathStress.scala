@@ -173,6 +173,35 @@ object WritePathStress {
   /** `round_conflicts` jobs the conflicts path ran to Done (the report's own line: its `ok` counts pairs). */
   private val coiJobsDone = new java.util.concurrent.atomic.AtomicLong
 
+  /** Of them, those on the open round (part 3 of docs/plans/2026-12-06-disqualify-open-round.md: held open, reopened). */
+  private val coiOpenJobsDone = new java.util.concurrent.atomic.AtomicLong
+
+  /** The gated votes on the open conflicts round answered `round_paused` (the job held it). */
+  private val coiOpenVotesPaused = new java.util.concurrent.atomic.AtomicLong
+
+  /** The conflicts job with each run's hold recorded: the server's time (`NOW(3)`) in the step that froze the round and
+    * in the step that released it, both before their commits. A gated vote waits for the freeze's commit and is taken
+    * only after the release's (the vote's gate, `Round.voteGate`), so no vote of the round has a `voted_at` strictly
+    * between the two.
+    */
+  private final class TimedConflicts(distribution: RoundDistributionHandler)
+      extends services.distribution.RoundConflictsHandler(play.api.Configuration.empty, distribution) {
+    val held = new ConcurrentHashMap[Long, (java.sql.Timestamp, java.sql.Timestamp)]()
+    override def step(job: services.jobs.Job, ctx: services.jobs.StepContext): services.jobs.StepResult = {
+      val result = super.step(job, ctx)
+      def now = { implicit val s: DBSession = ctx.session; sql"SELECT NOW(3)".map(_.timestamp(1)).single().get }
+      val phase = services.distribution.RoundConflictsHandler.stateOf(job).phase
+      result match {
+        case _: services.jobs.StepResult.Continue if phase == services.distribution.RoundConflictsHandler.Phase.Pause =>
+          held.put(job.id, (now, held.getOrDefault(job.id, (null, null))._2))
+        case _: services.jobs.StepResult.Done | _: services.jobs.StepResult.Failed =>
+          Option(held.get(job.id)).foreach { case (from, _) => held.put(job.id, (from, now)) }
+        case _ => ()
+      }
+      result
+    }
+  }
+
   /** Thrown by an operation whose caller would see a failure without an exception. */
   private final case class Visible(what: String) extends RuntimeException(what)
 
@@ -191,8 +220,11 @@ object WritePathStress {
       service: RoundService,
       scheduler: services.jobs.JobScheduler,
       commonsFiles: Seq[FakeFile],
-      // a stopped round of the conflicts paths: disqualify and requalify run there as jobs (part 1: a stopped round only)
-      coiRound: Long
+      // a stopped round of the conflicts paths: disqualify and requalify run there as jobs
+      coiRound: Long,
+      // an open round of the conflicts paths (part 3): the job holds it open, its jurors' gated votes answered round_paused
+      coiOpen: Long,
+      conflicts: TimedConflicts
   ) {
     def distributed: Seq[Long] = Seq(binary, rated, criteria, toggled)
     def all: Seq[Long] = distributed :+ target
@@ -222,8 +254,8 @@ object WritePathStress {
     // the list phase reads Commons: every file, 1 px wider than stored (a changed stored file)
     val commonsFiles = images.map(i => FakeFile(i.copy(width = 641)))
     val handler = TestRoundServices.handler(chunkRows = chunkRows, commons = new FakeCommonsSource(commonsFiles))
-    val scheduler = new services.jobs.JobScheduler(Seq(handler, new RoundImageCheckHandler(),
-        new services.distribution.RoundConflictsHandler(play.api.Configuration.empty, handler)),
+    val conflicts = new TimedConflicts(handler)
+    val scheduler = new services.jobs.JobScheduler(Seq(handler, new RoundImageCheckHandler(), conflicts),
       services.jobs.JobScheduler.Settings(mode = services.jobs.JobScheduler.Mode.Inline))
     val service = new RoundService(Round, scheduler, handler)
     val ids = jurors.map(_.getId)
@@ -238,8 +270,10 @@ object WritePathStress {
     // given out, then stopped: every 40th file is a conflict of interest (juror 1's)
     val coiRound = round(6, base.copy(number = 6, name = Some("Conflicts")))
     require(Round.setActiveGuarded(coiRound, active = false), "the conflicts round stopped")
+    // given out and open: its jurors vote through the gate (vote_coi_open), the conflicts path disqualifies there too
+    val coiOpen = round(7, base.copy(number = 7, name = Some("Conflicts open")))
     Fixture(contest, jurors, admin, binary, rated, criteria, toggled, target, images, service, scheduler, commonsFiles,
-      coiRound)
+      coiRound, coiOpen, conflicts)
   }
 
   // ── the paths ──────────────────────────────────────────────────────────────
@@ -270,7 +304,7 @@ object WritePathStress {
   private val deletedPool = ConcurrentHashMap.newKeySet[java.lang.Long]()
 
   private def paths(f: Fixture, recompute: services.counts.RoundCountsRecompute): Seq[Path] = {
-    val caches = f.all.map(r => r -> new VoteCache(r)).toMap
+    val caches = (f.all :+ f.coiOpen).map(r => r -> new VoteCache(r)).toMap
     def page(rnd: Random): Long = f.images(rnd.nextInt(f.images.size)).pageId
     def pages(rnd: Random, n: Int): Seq[Long] = Seq.fill(n)(page(rnd)).distinct
     @volatile var criteriaOfRound: Seq[Long] = Seq(1L, 2L, 3L)
@@ -293,6 +327,15 @@ object WritePathStress {
       Path("vote_binary", voteThreads, voteThinkMs, "request: GalleryController.selectWS / LargeViewController.rateByPageId",
         (_, rnd) => caches(f.binary).pick(rnd).exists { case (_, p, j) =>
           VoteJdbc.rate(p, j, f.binary, rnd.nextInt(3) - 1) > 0 }),
+      // the open conflicts round's votes through the gallery's gate (VoteJdbc.rateIfOpen): taken, or round_paused while
+      // the conflicts job holds it (a no-op here)
+      Path("vote_coi_open", 1, voteThinkMs, "request: GalleryController.selectWS (VoteJdbc.rateIfOpen) on the open conflicts round",
+        (_, rnd) => caches(f.coiOpen).pick(rnd).exists { case (_, p, j) =>
+          VoteJdbc.rateIfOpen(p, j, f.coiOpen, rnd.nextInt(3) - 1, Round.binaryRound.id) match {
+            case Right(n) => n > 0
+            case Left(Round.VoteGate.Paused | Round.VoteGate.Busy) => coiOpenVotesPaused.incrementAndGet(); false
+            case Left(other) => throw Visible(s"a vote on the open conflicts round refused: $other")
+          } }),
       Path("vote_rated", voteThreads, voteThinkMs, "request: VoteJdbc.rate on a rated round",
         (_, rnd) => caches(f.rated).pick(rnd).exists { case (_, p, j) => VoteJdbc.rate(p, j, f.rated, rnd.nextInt(6)) > 0 }),
       Path("vote_criteria", voteThreads, voteThinkMs, "request: CriteriaRate.updateRate (READ COMMITTED, retried once)",
@@ -320,40 +363,48 @@ object WritePathStress {
         }),
       Path("coi_disqualify", 1, adminThinkMs * 6,
         "request: RoundConflictsController -> RoundConflictsService.queue: a round_conflicts job (inline here) disqualifying " +
-          "the stopped round's conflicts, then one requalifying them; an open round's press, refused (part 1)",
+          "the round's conflicts, then one requalifying them; on the stopped round, or on the open one (part 3: held open, " +
+          "its gated votes round_paused, reopened)",
         (_, rnd) => {
           import services.distribution.{RoundConflictsHandler => H, RoundConflictsService => S}
           val conflicts = new S(f.scheduler)
-          // an expected refusal or nothing left to do: a no-op (not ok, not a failure); a job that fails: visible
-          val expected = Set("coi.action.open", "coi.action.busy", "coi.disqualify.frozen", "coi.disqualify.stale",
-            "coi.requalify.stale")
+          // an expected refusal or nothing left to do: a no-op (not ok, not a failure); a job that fails: visible. The
+          // harness's admin judges no round, so the admin-who-judges refusal (round.own.votes.changes) never comes
+          val expected = Set("coi.action.busy", "coi.disqualify.frozen", "coi.disqualify.stale", "coi.requalify.stale")
+          val open = rnd.nextBoolean()
+          val roundId = if (open) f.coiOpen else f.coiRound
           def finished(queued: Either[services.jobs.JobError, services.jobs.Job]): Option[services.jobs.Job] = queued match {
             case Right(job) =>
               val done = f.scheduler.await(job.id)
               if (!done.isDone) throw Visible(s"coi job ${job.id} ended ${done.status}: ${done.failure.map(_.describe)}")
               coiJobsDone.incrementAndGet()
+              if (open) {
+                coiOpenJobsDone.incrementAndGet()
+                // what holds on the open round now: open again after the job (held open by a later job counts as
+                // open, Round.openCond), and no vote written while this job held it
+                if (Round.openIds(Seq(roundId)).isEmpty) throw Visible(s"coi job ${job.id}: the open round is not open after it")
+                Option(f.conflicts.held.remove(job.id)).foreach { case (from, to) =>
+                  if (from == null || to == null) throw Visible(s"coi job ${job.id}: its hold not recorded")
+                  implicit val s: DBSession = AutoSession
+                  val written = sql"""SELECT (SELECT COUNT(*) FROM vote WHERE round_id = $roundId AND voted_at > $from AND voted_at < $to) +
+                                             (SELECT COUNT(*) FROM vote_aside WHERE round_id = $roundId AND voted_at > $from AND voted_at < $to)"""
+                    .map(_.long(1)).single().get
+                  if (written > 0) throw Visible(s"coi job ${job.id}: $written votes written while it held the open round")
+                }
+              }
               Some(done)
             case Left(e) if expected(e.key) => None
             case Left(e)                    => throw Visible(s"coi press refused unexpectedly: ${e.key}")
           }
-          if (rnd.nextInt(4) == 0)
-            // an open round: refused, nothing queued
-            finished(conflicts.queue(f.admin, Round.findById(f.binary).get, H.Action.Disqualify, S.Selection.All, None,
-              H.Source.Tab)) match {
-              case Some(job) => throw Visible(s"coi job ${job.id} ran on an open round")
-              case None      => false
-            }
-          else {
-            val r = Round.findById(f.coiRound).get
-            val before = RoundImageJdbc.disqualified(r.getId).map(_.pageId).toSet
-            finished(conflicts.queue(f.admin, r, H.Action.Disqualify, S.Selection.All, None, H.Source.Tab)) match {
-              case None => false
-              case Some(_) =>
-                val files = (RoundImageJdbc.disqualified(r.getId).map(_.pageId).toSet -- before).toSeq.sorted
-                if (files.isEmpty) throw Visible("coi job done, no file disqualified")
-                finished(conflicts.queue(f.admin, r, H.Action.Requalify, S.Selection.Pages(files),
-                  Some(RoundConflicts.RequalifyReason.MistakenMatch), H.Source.Tab)).isDefined
-            }
+          val r = Round.findById(roundId).get
+          val before = RoundImageJdbc.disqualified(r.getId).map(_.pageId).toSet
+          finished(conflicts.queue(f.admin, r, H.Action.Disqualify, S.Selection.All, None, H.Source.Tab)) match {
+            case None => false
+            case Some(_) =>
+              val files = (RoundImageJdbc.disqualified(r.getId).map(_.pageId).toSet -- before).toSeq.sorted
+              if (files.isEmpty) throw Visible("coi job done, no file disqualified")
+              finished(conflicts.queue(f.admin, Round.findById(roundId).get, H.Action.Requalify, S.Selection.Pages(files),
+                Some(RoundConflicts.RequalifyReason.MistakenMatch), H.Source.Tab)).isDefined
           }
         }),
       // distribution jobs (job steps, inline here: one step per transaction, retried 3x)
@@ -441,6 +492,8 @@ object WritePathStress {
     val rc = !parts.contains("rr")
     val retryAll = parts.contains("retry")
     coiJobsDone.set(0L) // per variant
+    coiOpenJobsDone.set(0L)
+    coiOpenVotesPaused.set(0L)
 
     root { c =>
       exec(c, "SET GLOBAL innodb_print_all_deadlocks = ON")
@@ -572,7 +625,8 @@ object WritePathStress {
         "jobs" -> jobs,
         "votesAtStart" -> votesAtStart,
         "votesAtEnd" -> votes,
-        "roundConflictsJobsDone" -> coiJobsDone.get
+        "roundConflictsJobsDone" -> coiJobsDone.get, "roundConflictsOpenJobsDone" -> coiOpenJobsDone.get,
+        "coiOpenVotesPaused" -> coiOpenVotesPaused.get
       )
     }
 
@@ -626,7 +680,8 @@ object WritePathStress {
     text ++= s"== $variant${if (invalid.isDefined) " (INVALID)" else ""}: ${f"$elapsed%.0f"} s, ${ps.map(_.threads).sum} threads, " +
       s"server deadlocks ${after("Innodb_deadlocks") - before("Innodb_deadlocks")}, " +
       s"row lock waits ${after("Innodb_row_lock_waits") - before("Innodb_row_lock_waits")}, steps retried ${retried.size}, " +
-      s"round_conflicts jobs done ${coiJobsDone.get}\n"
+      s"round_conflicts jobs done ${coiJobsDone.get} (on the open round ${coiOpenJobsDone.get}; its votes answered " +
+      s"round_paused ${coiOpenVotesPaused.get})\n"
     text ++= f"${"path"}%-18s ${"ops"}%7s ${"noop"}%6s ${"/s"}%7s ${"p50"}%7s ${"p95"}%8s ${"max"}%8s ${"dl"}%4s ${"lwt"}%4s ${"fail"}%5s ${"retry"}%5s\n"
     ps.foreach { p =>
       val st = stats(p.name)
