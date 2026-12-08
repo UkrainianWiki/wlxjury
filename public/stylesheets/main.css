@@ -7,11 +7,21 @@ ol, ul {
 body.gallery {
     background-color: var(--wlx-image-bg);
 }
-/* Matching files' tables (its Disqualified and List lines tabs: round/files/disqualified and lines) sit on the page's
-   own background, the galleries' grey, not on a panel of the body's colour (Bootstrap's --bs-table-bg: white in light
-   mode, a darker grey in dark); their muted texts (the caption, the counts) stay above 4.5:1 on it: --color-subtle
-   5.5:1 light, 6.8:1 dark */
-#round-files-dq .table, #round-files-lines .table { --bs-table-bg: transparent; }
+/* a round's four tabs as one page (round/frame.scala.html; docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md,
+   part A): the frame at the window's width (main's fluid container), the same on each tab; a tab's content at the
+   frame's width (tables, the gallery), its forms in a column of 60rem from the frame's start edge, not centred, so that
+   the content's start edge stays where the header's is from tab to tab */
+.wlx-round-content-form { max-inline-size: 60rem; }
+/* Matching files' tiles (its In the round and Deleted on Commons tabs) on the galleries' grey, in a panel at the
+   frame's width: the frame, the head's lines and the other tabs' tables on the page's own colour, as on the round's
+   other tabs (the contest's files page keeps the grey page, body.gallery); its links darker in light mode
+   (codex-theme.css) */
+.wlx-image-panel {
+    background-color: var(--wlx-image-bg);
+    border-radius: var(--bs-border-radius);
+    padding-inline: calc(var(--bs-gutter-x, 1.5rem) * .5);
+    padding-block: .5rem;
+}
 /* the round's source line (snippets/roundSource), a link in running content wherever it is shown: underlined at rest as
    a link in a sentence (codex-theme.css), also where that rule doesn't reach it, a preview's table cell and the round
    form's field column (links standing alone in tables keep their hover-only underline: this link only) */
@@ -295,7 +305,9 @@ a.round-source-link[href] { text-decoration: underline; text-underline-offset: .
     border-color: var(--bs-success-border-subtle);
     color: var(--bs-success-text-emphasis);
 }
-.wlx-setup-current { color: var(--bs-body-color); font-weight: 600; }
+/* the current tab's text: no bolder weight, which would widen it and move the tabs after it from tab to tab (the Modern
+   Web Guidance's tabs guide); its mark is the underline below (and, while set up, its filled number) */
+.wlx-setup-current { color: var(--bs-body-color); }
 .wlx-setup-current .wlx-setup-num {
     background: var(--bs-primary);
     border-color: var(--bs-primary);
@@ -306,8 +318,8 @@ a.round-source-link[href] { text-decoration: underline; text-underline-offset: .
    a reason that names the round) wraps anywhere, and its flex items may shrink below their content, so nothing
    overflows a narrow screen (WCAG 1.4.10). Its menu is the list above, with a separator before each numbered step but
    the first: none before the unnumbered Statistics, and none at all once the round is given out, when the tabs are no
-   steps. The current tab is underlined by a border as well as bold, not
-   told by colour alone (WCAG 1.4.1); the border is the text's colour, so it shows in forced-colours mode too */
+   steps. The current tab is underlined by a border, not told by colour alone (WCAG 1.4.1), and not bold (its width the
+   same on every tab); the border is the text's colour, so it shows in forced-colours mode too */
 #round-header { overflow-wrap: anywhere; }
 #round-header .wlx-round-header-status > *, #round-header .wlx-round-header-actions > * { min-inline-size: 0; }
 .wlx-round-header-status {
@@ -330,8 +342,8 @@ a.round-source-link[href] { text-decoration: underline; text-underline-offset: .
 }
 /* on a page of a tab that is not the tab's own (Round info, a list's lines, the source edit, a
    preview), the tab is a link to its page marked aria-current="true", with the same look: underlined by the border
-   (its link's own underline off) once the round is given out; while it is set up, bold with its number filled, as the
-   step's own page (.wlx-setup-current) */
+   (its link's own underline off) once the round is given out; while it is set up, its number filled, as the step's own
+   page (.wlx-setup-current) */
 .wlx-round-header-menu [aria-current="page"],
 .wlx-round-header-menu[data-setup="false"] [aria-current="true"] {
     border-block-end: 2px solid currentColor;

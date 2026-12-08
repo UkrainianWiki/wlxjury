@@ -164,10 +164,11 @@ final case class MenuItem(to: PageId, label: Label, setupLabel: Option[Label] = 
   * menu page, every item but its own is a link. `noOrigin`: the pages of the menu no origin names (a button pressed
   * there could not land back on it): their header has no button, and an item that would name its page as the way back
   * (`Carries.OriginAndFilter`) passes on another page instead (`Carries.PassAndFilter`: the page that opened it), which
-  * the form's Back then goes to.
+  * the form's Back then goes to. `accept`: a finding about the menu's link on a page to a page (the pair), accepted
+  * for the reason given, as a control's own `accept`.
   */
 final case class RoundMenu(items: Seq[MenuItem], buttons: Seq[Button] = Nil, on: Set[PageId] = Set.empty,
-    noOrigin: Set[PageId] = Set.empty) {
+    noOrigin: Set[PageId] = Set.empty, accept: Map[(PageId, PageId), String] = Map.empty) {
 
   /** The pages that show the menu. */
   def pages: Set[PageId] = if (on.isEmpty) items.map(_.to).toSet else on
@@ -247,7 +248,8 @@ final case class FlowModel(
             // opened it (controllers.RoundHeader.url's `passes`)
             carries = item.carries.map(c => if (m.noOrigin(p.id) && c.namesThisPage) Carries.PassAndFilter else c)
               .getOrElse(if (target.takesFilter) Carries.Filter else Carries.Nothing),
-            shown = Shown(viewers = Some(viewers), phases = Some(shownIn), view = Some(FlowModel.MenuView), fromMenu = true)
+            shown = Shown(viewers = Some(viewers), phases = Some(shownIn), view = Some(FlowModel.MenuView),
+              accept = m.accept.get(p.id -> item.to), fromMenu = true)
           )
           // a page no origin names has no header button: it could not land back on it
           val buttons = for {

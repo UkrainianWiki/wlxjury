@@ -3,7 +3,7 @@ package controllers
 import db.scalikejdbc._
 import flow.Phase
 import org.jsoup.Jsoup
-import org.jsoup.nodes.Document
+import org.jsoup.nodes.{Document, Element}
 import play.api.Application
 import play.api.i18n.{Lang, Messages, MessagesApi}
 import play.api.mvc.Result
@@ -76,6 +76,33 @@ class RoundFrameSpec extends PlaySpecification with PlayTestDb with RoundPhaseFi
     def stored(r: Round) = roundDao.findById(r.getId).get
     Three(c, stored(open), stored(stopped), stored(ready))
   }
+
+  /** The frame's markup above the tab's content, as its elements in document order (tag, id and classes), without
+    * what tells the tabs apart: the current tab's mark (text on its own page, a link on the others; its classes and
+    * `aria-current`, which are attributes) and the hidden fields of the header's forms (Matching files' buttons post
+    * the tab of files they are pressed on), which render nothing.
+    */
+  private def frameShape(d: Document): Seq[String] = {
+    val frame = d.getElementById("round-frame")
+    def inContent(e: Element) = e.hasClass("wlx-round-content") || e.parents.asScala.exists(_.hasClass("wlx-round-content"))
+    frame.select("*").asScala.toSeq.filterNot(inContent).filterNot(e => e.tagName == "input" && e.attr("type") == "hidden").map { e =>
+      val tab = e.id.startsWith("round-header-tab-")
+      val classes = e.classNames.asScala.toSeq
+        .filterNot(Set("wlx-setup-current", "wlx-round-header-menu-link", "wlx-round-header-menu-text")).sorted
+      s"${if (tab) "tab" else e.tagName}#${e.id}.${classes.mkString(".")}"
+    }
+  }
+
+  /** The top bar's items by id; the place menus (on Matching files' In the round and Deleted tabs) are left out until
+    * task A3 moves them into the tools row under the tabs.
+    */
+  private def topBarIds(d: Document): Seq[String] =
+    d.select("body > nav.navbar [id]").asScala.toSeq.map(_.id)
+      .filterNot(Set("regionmenu", "countrymenu")) // until A3: Matching files' place menu, in the tools row then
+
+  /** The body's classes; the sticky top bar's is left out until task A3 puts it on the two forms' tabs. */
+  private def bodyClasses(d: Document): Set[String] =
+    d.body.classNames.asScala.toSet - "wlx-topbar-sticky" // until A3: File rules and Jurors and voting get stickyBar
 
   "the round's tabs" should {
 
@@ -174,6 +201,85 @@ class RoundFrameSpec extends PlaySpecification with PlayTestDb with RoundPhaseFi
         }
         seen.flatten must beEmpty
       }
+    }
+
+    "render the same frame above the content on the four tabs of one round for an admin: the same elements, ids and classes in the same order, the same body classes and the same top bar, but what task A3 moves [the acceptance test]" in {
+      testDbApp { app =>
+        val t     = three()
+        val pages = AdminTabs.map(tab => tab.id -> page(app, t.c.admin, url(tab, t.open)))
+        val shapes = pages.map { case (id, d) => id -> frameShape(d) }
+        val first  = shapes.head._2
+        // the frame's content is its last child, and the page's one h1 is the header's
+        def contentLast(d: Document) = Option(d.getElementById("round-frame")).flatMap(f => Option(f.children.last))
+          .exists(_.hasClass("wlx-round-content"))
+        (first must not(beEmpty)) and
+          forall(shapes.tail) { case (id, shape) => (id, shape) === ((id, first)) } and
+          forall(pages) { case (id, d) =>
+            ((id, contentLast(d), d.select("h1").asScala.map(_.id).toSeq) === ((id, true, Seq("round-header-name")))) and
+              ((id, bodyClasses(d)) === ((id, bodyClasses(pages.head._2)))) and
+              ((id, topBarIds(d)) === ((id, topBarIds(pages.head._2))))
+          }
+      }
+    }
+
+    "put each tab's content in the frame, the forms in their column with the round form's sections after its form, the gallery's grey only behind a round's tiles, the contest's files page as it was; a preview in the frame without the bar [task A2]" in {
+      testDbApp { app =>
+        val t     = three()
+        val id    = t.open.getId
+        val pages = AdminTabs.map(tab => tab.id -> page(app, t.c.admin, url(tab, t.open))).toMap
+        val form  = pages("rules")
+        // the round form's column: the form, then the image cache and the conflicts' link after it, all in the forms'
+        // column (the centred row and column closed inside the form's body before, so the sections after the form
+        // were wider than it, left of it)
+        val column = Option(form.selectFirst("#round-frame > .wlx-round-content.wlx-round-content-form"))
+        def at(c: Element, selector: String) = c.children.asScala.indexWhere(e => e.is(selector) || e.select(selector).size > 0)
+        val formShape = Seq(
+          Option.when(column.isEmpty)("no forms' column"),
+          Option.when(!column.exists(_.select("#round-form").size == 1))("the form outside the column"),
+          Option.when(!column.exists(_.select("#round-cache-status").size == 1))("the image cache outside the column"),
+          Option.when(!column.exists(_.select(s"a[href^='/admin/rounds/$id/files?tab=dq']").size == 1))("the conflicts' link outside the column"),
+          Option.when(form.select(".row.justify-content-center, .col-md-8 #round-form").size != 0)("the centred column"),
+          Option.when(!column.exists(c => at(c, "#round-form") >= 0 && at(c, "#round-form") < at(c, "#round-cache-status")))(
+            "the image cache not after the form")
+        ).flatten
+        val tabShape = AdminTabs.flatMap { tab =>
+          val d = pages(tab.id)
+          Seq(
+            Option.when(d.select("#round-frame").size != 1 || d.select("h1").size != 1 || d.select("#round-frame h1").size != 1)(
+              s"${tab.id}: the frame and its one h1"),
+            Option.when(d.select("#round-frame > .wlx-round-content").size != 1)(s"${tab.id}: the content"),
+            Option.when(d.select(".container-xxl, .col-md-10").size != 0)(s"${tab.id}: a narrower container or column"),
+            Option.when(d.body.hasClass("gallery"))(s"${tab.id}: the grey page")
+          ).flatten
+        }
+        // Jurors and voting: the jurors' table at the frame's width, its sections with fields in the forms' column; the
+        // texts' draft kept by the frame's forms (the header's buttons among them)
+        val jurors = pages("jurors")
+        val jurorsShape = Seq(
+          Option.when(jurors.select("#round-frame > .wlx-round-content > #round-jurors").size != 1)("its content outside the frame"),
+          Option.when(jurors.select(".wlx-round-content-form #round-jurors-jurors").size != 0)("the jurors' table in the forms' column"),
+          Option.when(jurors.select(".wlx-round-content-form #round-texts-save").size != 1)("the texts' form outside the forms' column"),
+          Option.when(jurors.select("#round-texts-save[data-round-draft-keep=round-frame]").size != 1)("the texts' draft not kept by the frame's forms")
+        ).flatten
+        // Matching files: the grey panel around the tiles on its In the round and Deleted tabs only
+        def files(tab: String) = page(app, t.c.admin, s"/admin/rounds/$id/files?tab=$tab")
+        val panels = Seq("in", "deleted", "dq").map(tab => tab -> files(tab).select(".wlx-image-panel #gallery").size).toMap
+        val contestFiles = page(app, t.c.admin, s"/contest/${t.c.id}/files")
+        // a preview: the frame without the bar and the help line, its own name its h2
+        val preview = page(app, t.c.admin, s"/admin/rounds/$id/source/preview/${previewJob(t.c, t.open)}")
+        (formShape must beEmpty) and (tabShape must beEmpty) and (jurorsShape must beEmpty) and
+          (panels === Map("in" -> 1, "deleted" -> 1, "dq" -> 0)) and
+          (contestFiles.body.hasClass("gallery") must beTrue) and (contestFiles.select("#round-frame, .wlx-image-panel").size === 0) and
+          (preview.select("#round-frame > #round-header").size === 1) and
+          (preview.select("#round-stat-rounds, #round-tab-help").size === 0) and
+          (preview.select("#round-frame > .wlx-round-content #round-source-preview-title").size === 1)
+      }
+    }
+
+    "mark the current tab by its underline and aria-current, not by a bolder weight, which would change its width [task A2]" in {
+      val css  = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("public/stylesheets/main.css")), StandardCharsets.UTF_8)
+      val rule = "\\.wlx-setup-current\\s*\\{([^}]*)\\}".r.findAllMatchIn(css).map(_.group(1)).toSeq
+      (rule must not(beEmpty)) and (rule.exists(_.contains("font-weight")) must beFalse)
     }
 
     "read no more statements on a GET of each tab than before the frame" in {

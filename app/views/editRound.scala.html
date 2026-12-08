@@ -120,7 +120,7 @@
 
 @* the page's title: a round's tab and the round for the browser ("File rules: round 3"), File rules for the navbar
    (RoundHeader.title); a new round's Add round *@
-@mainAdmin(if (newRound) views.PageTitle("add.round") else header.fold(views.PageTitle("edit.round"))(_.title), user, user.getId,
+@main(if (newRound) views.PageTitle("add.round") else header.fold(views.PageTitle("edit.round"))(_.title), user, user.getId,
     contestId = contestId, head = formScripts, roundFilter = state.frame.flatMap(_.bar)) {
     <script type="application/json" id="round-form-texts">{"multiSelect": @views.JsTexts.multiSelect, "distribution": @views.JsTexts(
         "all" -> Messages("each.file.to.all.jurors"),
@@ -131,13 +131,11 @@
        round", as the page's one h1, its state, Start or Stop landing back on the form, from=form, and its tabs, File
        rules current; while the round is set up, the first of the numbered steps; a new round's three steps, none a
        link), the tab's help line (a new round's "Creating a round", an existing one's "Changing a round": round flow
-       plan D2), then the form. Without a frame, the form's own heading:
+       plan D2), then the form and the sections after it in the forms' column. Without a frame, the form's own heading:
        a refused save shown again after the round was deleted (RoundController.formHeader); a new round always has its
        steps *@
     @views.html.round.framed(state.frame) {
             @if(state.frame.isEmpty) {<h1 class="h3">@Messages("edit.round.n", editRoundForm("number").value.getOrElse(""))</h1>}
-    <div class="row justify-content-center">
-        <div class="col-md-8">
 
             @* back at step 1 of a round being set up with its filters editable, what saving does: its files found again,
                step 2 again (the setup steps plan D3) *@
@@ -521,9 +519,6 @@
                                 data-reset-url="@url" data-reset-confirm="@Messages("round.form.draft.reset.confirm")">@Messages("round.form.draft.reset")</button>
                     }
                 </div>
-            </div>
-
-    </div>
 }
 
             <script src="@routes.Assets.versioned("javascripts/category-filter.js")"></script>

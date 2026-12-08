@@ -87,7 +87,11 @@ object AsBuilt {
       // no RoundOrigin names them (an origin is a fixed word; a preview is addressed by an id): no button in their
       // header, and File rules passes on another page as the form's way back: the source edit's and a preview's own
       // origin (controllers.RoundHeader.url's `passes`)
-      noOrigin = Set(SourceEdit, Preview)
+      noOrigin = Set(SourceEdit, Preview),
+      // a preview in the round's frame without the bar of rounds (question A7 of
+      // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): the tabs it links have no link back to it, by design
+      accept = Seq(Jurors, Stat).map(to => (Preview, to) ->
+        "a preview is reopened from Matching files' line of the latest change; the tabs link no preview (question A7)").toMap
     )),
     pages = Seq(
       // Rounds

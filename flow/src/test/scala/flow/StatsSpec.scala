@@ -109,7 +109,9 @@ class StatsSpec extends Specification {
       // filter until task 7. Task 7: that F1 gone (the source line carries the filter). Task 8 (the rulings): the D1 gone
       // (on a proposed list's lines tab the head's latest-change line about that preview has no link, so "Back to the
       // preview" is a use of its own, a variant), the B1 of "Back to the preview" accepted (a side page of the preview)
-      (today.findings, today.accepted) must_== ((33, 1))
+      // The round's frame (part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, task A2, question A7): the
+      // two B2 of a preview (Jurors and voting and Statistics opened from it) accepted
+      (today.findings, today.accepted) must_== ((31, 3))
     }
     "be the pilot's for design D, with the same two buttons" in {
       // part 3 of the jurors and voting plan: the Rating section's Save on Jurors and voting; design D step 4, task 7:

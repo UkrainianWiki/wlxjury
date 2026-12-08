@@ -424,7 +424,10 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docs-screenshots-attempt-${{ github.run_attempt }}
-          path: docs/user/images/*.png
+          # the guide's images, and in review/ the pictures made for a PR's review only (never copied into the guide)
+          path: |
+            docs/user/images/*.png
+            docs/user/images/review/*.png
           if-no-files-found: error
           retention-days: 7
 

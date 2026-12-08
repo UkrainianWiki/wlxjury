@@ -32,10 +32,12 @@
    apply or Preview again), whose path is POST only *@
 @back = @{ views.ReturnTo.here(origin.addTo(routes.RoundSourcePreviewController.page(round.getId, v.job.id).url)) }
 @* the page's title: the browser's its name and the round ("Preview of a file change: round 3"), the navbar's its name *@
-@mainAdmin(v.header.fold(views.PageTitle("round.source.preview.title"))(_.titleOf("round.source.preview.title")), user, contestId = Some(round.contestId),
+@main(v.header.fold(views.PageTitle("round.source.preview.title"))(_.titleOf("round.source.preview.title")), user, contestId = Some(round.contestId),
     pager = pagerNav(v.pager, page => pageUrl(v.tab, page)), stickyBar = true) {
-    @* the round's header and menu: everyone who opens the page gets it (RoundMenuParitySpec), its h1 the page's one *@
-    @for(h <- v.header) {@views.html.round.menu(h)}
+    @* the round's frame without the bar of rounds (round/frame; a page of a tab, question A7 of
+       docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): the round's header and menu at the frame's start edge
+       and width, as on the tabs; everyone who opens the page gets it (RoundMenuParitySpec), its h1 the page's one *@
+    @views.html.round.framed(v.frame) {
     <h2 class="h4" id="round-source-preview-title">@Messages("round.source.preview.title")@snippets.helpLink("edit-source")</h2>
     <p id="round-source-preview-help">@Messages("round.source.preview.help")</p>
     <p id="round-source-preview-back"><a id="round-source-preview-back-link" href="@origin.url(round, controllers.RoundOrigin.Review)">@Messages(origin.key(controllers.RoundOrigin.Review))</a></p>
@@ -291,4 +293,5 @@
     @if(v.apply.isDefined || v.again.isDefined) {
         <script src="@routes.Assets.versioned("javascripts/submit-once.js")"></script>
     }
+}
 }

@@ -991,4 +991,48 @@ test.describe('the guides\' screenshots', () => {
   test('root pages', async ({ contextAs }) => {
     await shot(contextAs, 'root', '/contests', 'admin-contests');
   });
+
+  // Review pictures, not guide images: the round's four tabs as one page (the round's frame,
+  // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, part A), looked at side by side in the PR. Written to
+  // docs/user/images/review/ (git-ignored, uploaded with the run's artifact in its own folder, not shrunk, never
+  // copied into the guide's set, which is the folder's own *.png): for one round given out, an admin's four tabs at
+  // 1366 and 390 px wide and an organizer's three at 1366, each the top of the page: the top bar, the bar of rounds, the
+  // header, the tabs, the help line and the start of the content.
+  test('the round\'s tabs as one page, for review', async ({ contextAs, fixture }) => {
+    const reviewDir = path.join(OUT_DIR, 'review');
+    fs.mkdirSync(reviewDir, { recursive: true });
+    const id = fixture.roundBinaryId;
+    const tabs = {
+      rules: `/admin/rounds/edit?id=${id}&contestId=${fixture.contestId}`,
+      files: `/admin/rounds/${id}/files`,
+      jurors: `/admin/rounds/${id}/jurors`,
+      stat: `/roundstat/${id}`,
+    };
+    // the organizer's File rules is Round info until part B makes the round form the tab
+    const organizerTabs = { rules: `/admin/rounds/${id}/info`, files: tabs.files, stat: tabs.stat };
+    const frameTop = async (role, target, name, width) => {
+      const context = await contextAs(role, { viewport: { width, height: 900 }, deviceScaleFactor: 1 });
+      await context.addCookies([{ name: 'theme', value: 'dark', url: baseUrl }]);
+      const page = await context.newPage();
+      await page.goto(target);
+      await expect(page.locator('#round-header')).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      await anonymize(page);
+      await page.evaluate(() => window.scrollTo({ top: 0, left: 0, behavior: 'instant' }));
+      // down to the help line (Round info has none: its header) and 240 px of the content under it
+      const bottom = await page.evaluate(() => {
+        const last = document.querySelector('#round-tab-help') ?? document.querySelector('#round-header');
+        return Math.ceil(last.getBoundingClientRect().bottom + window.scrollY) + 240;
+      });
+      await page.screenshot({ path: path.join(reviewDir, `${name}.png`), fullPage: true,
+        clip: { x: 0, y: 0, width, height: bottom } });
+      await context.close();
+    };
+    for (const width of [1366, 390]) {
+      for (const [tab, target] of Object.entries(tabs)) await frameTop('admin', target, `frame-${tab}-${width}`, width);
+    }
+    for (const [tab, target] of Object.entries(organizerTabs)) {
+      await frameTop('organizer', target, `frame-organizer-${tab}-1366`, 1366);
+    }
+  });
 });

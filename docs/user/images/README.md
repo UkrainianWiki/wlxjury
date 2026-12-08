@@ -69,6 +69,11 @@ run were not copied. One more on 2026-12-08, for the Disqualified tab by person 
 `organizer-conflicts` (the table of people above their files). Text rendering
 depends on the operating system, so regenerate all the images together on CI and update this line.
 
+**Review pictures** are not guide images: the spec writes them to `docs/user/images/review/`
+(git-ignored), the run uploads them in that folder of its artifact, unshrunk, and they are looked at
+in a PR's review, never copied here. Today: the round's four tabs as one page (`frame-<tab>-1366.png`
+and `frame-<tab>-390.png` for an admin, `frame-organizer-<tab>-1366.png` for an organizer).
+
 **Size:** 76 images, about 4.5 MiB in all. The largest are the by-rate results (about 710 KiB), the
 contest's files (about 660 KiB), the yes/no large view with its photo (about 320 KiB), the two
 galleries' two tiles each (about 290 and 200 KiB) and a file list's lines (about 180 KiB); the other

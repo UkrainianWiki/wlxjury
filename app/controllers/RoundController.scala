@@ -234,9 +234,9 @@ class RoundController @Inject() (
         // tab's help line. A new round's: its three steps, no bar
         frame = RoundController.formHeader(round, stored, user, back.filter, reading).map { h =>
           val help = Some(RoundFrame.Help.rules(newRound = round.id.isEmpty))
-          stored.fold(RoundFrame.withoutBar(h, help, RoundFrame.Width.Full))(s =>
+          stored.fold(RoundFrame.withoutBar(h, help, RoundFrame.Width.Form))(s =>
             RoundFrame.of(h, user, s, rounds, contest.map(services.RoundLineage.of(rounds, _)), back.filter, help,
-              RoundFrame.Width.Full))
+              RoundFrame.Width.Form))
         },
         resolveUrl = resolveUrl,
         // refused to wait for another round's job (Q7): that job's live progress at the top
