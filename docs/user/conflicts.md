@@ -210,9 +210,9 @@ files were asked for and done.
 
 Jurors don't need to do anything. While the job holds an open round, its gallery and large view
 show the page [Round paused](juror-rounds.md#j-round-paused), and a vote is refused with a message
-to reload shortly. Afterwards, a disqualified file has left their lists and counts. A vote from a
-gallery loaded before is answered "This file is no longer assigned to you. Reload the page."; one
-from a large view loaded before opens a page that says "This file is no longer assigned to you."
+to reload shortly. Afterwards, a disqualified file has left their lists and counts. In the round
+open again, a vote from a gallery loaded before is answered "This file is no longer assigned to you.
+Reload the page."; one from a large view loaded before opens a page that says "This vote could not be saved: the file is no longer assigned to you, or the round's criteria have changed."
 with a link back to their files of the round. A requalified file comes back with their vote, or as
 a file to vote on, unless it was deleted on Commons meanwhile and the round is open: then it stays
 out, its votes kept aside.

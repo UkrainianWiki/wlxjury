@@ -4,4 +4,4 @@ section: Features
 
 section: Fixes
 
-- Large view: a vote on a file that is no longer assigned to you says so, with a link back to your files (#352).
+- Large view: a vote that can no longer be saved (the file left your list) says why, with a link back to your files (#352).

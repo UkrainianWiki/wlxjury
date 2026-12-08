@@ -956,8 +956,9 @@ stories, the notes, the fragment). Where the build differs from tasks 8 to 11 ab
   No `OutOfMemoryError`; one GC started in a step (60 MB after it, a 2,000-file requalify); 50–51 MB live after the
   forced GCs. "pause" 60–196 ms, "verify" 61–200 ms.
 
-  "pause" 58–193 ms, "verify" 58–209 ms. Heap: one GC ran during the steps, 59 MB after it (a 2,000-file requalify; that run
-  matched a GC to a step by when its notice arrived, so it may have been a forced one);
+  The first run (`-Xmx1g`, the first table) again: "pause" 58–193 ms, "verify" 58–209 ms. Heap: one GC ran during
+  the steps, 59 MB after it (a 2,000-file requalify; that run matched a GC to a step by when its notice arrived, so
+  it may have been a forced one);
   51–52 MB live after a GC forced at each step's end (the JVM with the fixture's app). The round was open, not
   frozen, after each job. **The default stays 500:** each step well under a second; at 2,000 a step passes a second
   and db §5.5's 15,000 vote rows. Limits: one run, each size once, in the order 500, 1,000, 2,000 (the first cold),
@@ -980,7 +981,9 @@ stories, the notes, the fragment). Where the build differs from tasks 8 to 11 ab
 **The fix round** (the whole-branch review and CodeRabbit on #352, H1 to H12, 2026-12-08):
 
 - H1: a vote from an old large view on a file no longer the juror's (or never theirs: the same answer) is a 404 page
-  with the gallery's words, "This file is no longer assigned to you.", and a link back to their files of the round
+  that says the vote could not be saved (the file is no longer assigned to them, or the round's criteria have
+  changed: the same branch answers a vote for a criterion the round no longer has), with a link back to their files
+  of the round
   (`vote.error.not.found.page`, `vote.error.not.found.back`; `errorPage`'s link takes its label, `backKey`).
 - H2, H8: `refusal`'s `by` has no default; `RoundRun.of` became `RoundRun.running(round)`, a Boolean.
 - H3: a spec holds that the own-votes clause is not asked of a round the job holds (a Start saved while a juror-admin's
@@ -999,7 +1002,7 @@ stories, the notes, the fragment). Where the build differs from tasks 8 to 11 ab
 - H9: `RoundController`'s comment says that a round frozen for another round's job gets the flag set for any admin,
   the admin who judges it included (the frozen refusal comes first, question 10).
 - H10: `round.own.votes.changes` and `job.error.coi.own.votes` say "an admin or root who is not one of its jurors";
-  the failed job's text tells the other admins to press again themselves and cancel it, and to ask again for files
+  the failed job's text tells the other admins to cancel it and then press again themselves, and to ask again for files
   asked for with it on the round form.
 - H11, H12: the guide's sentences corrected; `docs/security/secure-coding.md` §22 states the rule for a juror of an
   open round whatever their role, with the changes and job statuses it refuses.
@@ -1019,8 +1022,6 @@ stories, the notes, the fragment). Where the build differs from tasks 8 to 11 ab
   had none.
 - `round.rates.locked.own.votes` (the rating's lock) still says "another admin, or root"; root who judges the round
   is refused too.
-- A criteria round's vote from the large view for a criterion the round no longer has is answered with the new "This
-  file is no longer assigned to you." page too, as the gallery's script says it.
 
 - The plan `2026-12-06-round-tabs-frame-and-file-rules.md` (a draft on another branch): its question B2 names the
   save's open-round message `coi.disqualify.open`, which went; the tick now also has the judging admin's lock, and
