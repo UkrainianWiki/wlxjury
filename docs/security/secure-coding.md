@@ -838,9 +838,10 @@ preview of it, whose page shows which files are voted (`RoundSourcePreviewContro
 `security.SeriesReachGuardSpec` lists every place that applies the rule). A preview's proposed file list is not among
 them (the maintainer, 2026-12-08): its lines, its counts and its CSV hold no vote of the round, so they follow Matching
 files' own access (`RoundReviewController.mayOpen`), without the link back to the preview for those it is hidden from.
-A listed file's eligibility and its reason "previous" come from the previous rounds' votes, also under a threshold
-the round does not have yet; that is accepted on purpose, as the current and older lists show the same to every
-viewer of the page ([Matching files' plan](../plans/2026-12-05-matching-files.md), "As built: part 3").
+A list version's dispositions and reasons are decided without any vote, of this round or of another: a list takes no
+previous rounds (`RoundService.sourceRefusal`) and its step asks the round's filters with no votes. A change that lets
+a list take previous rounds, or passes votes to that step, makes this a new question
+([Matching files' plan](../plans/2026-12-05-matching-files.md), "As built: part 3").
 
 Jurors don't open the contest files page, its large view or its region and country menus: all
 four take `contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, …)`, the set of

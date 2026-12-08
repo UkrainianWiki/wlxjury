@@ -79,7 +79,8 @@ Each has a recommendation, and the tasks below assume it.
 - **Authorization:** no permission changes. The page and each tab are GETs and may switch the session's contest;
   a POST never does (`Secured.inContest`). Who opens the page today opens it after (admins, root, organizers:
   `RoundReviewController.ViewRoles`, derived roles); Disqualify, Requalify and the header's buttons stay with
-  those who administer; a proposed version's lines keep their extra check (`GalleryService.othersVotesVisible`).
+  those who administer; a proposed version's lines keep their extra check (`GalleryService.othersVotesVisible`:
+  until 2026-12-08; since then they follow the page's own access, "As built: part 3", the proposed list for all staff).
   A juror, another contest's admin, an inactive membership and a signed-out request are refused as today, each
   with a test, for the page, each tab, each redirecting old address and each POST.
 - **Own votes:** nothing on the page shows a vote; the conflict-of-interest reason among a list's reasons shows
@@ -671,7 +672,8 @@ section holds.
   (`no-store`): the tab's 200 and its own 404s for a version or a round without lines, and the retired redirect; the
   page's own refusals (403, the sign-in page) as on every tab. The tables (its and the Disqualified tab's) sit on the
   page's grey (final fix W11). Every address of the tab carries the Rounds filter, `tab=lines`, the version named and `show`; while
-  a proposed version is shown, also the preview's `from` (V2).
+  a proposed version is shown with its "Back to the preview" (to a viewer who may open the preview), also the
+  preview's `from` (V2).
 - **The page's tabs and the tabs of files:** `RoundReviewController.Tabs` stays the three tabs of files (a
   `round_image` status: the page's reading, the large view, the place menu's JSON, the comment's return, a messages
   spec); `PageTabs = Tabs :+ LinesTab` is what `files` and the header's landing accept. `…/files/file/…?tab=lines` and
@@ -760,21 +762,25 @@ and older versions' lines do.
   `RoundSourcePreviewController.othersVotesSeen`); the others get the note that it is a proposed list
   (`#round-source-proposed`) and its lines. The head's latest-change line is not rendered for them (`latestChange`
   is None). The preview page, its apply, `mayEditSource` and `latestChange` keep `othersVotesSeen`.
-- **The premise, checked (the earlier attempt's finding, accepted):** a listed file's eligibility and its reason
-  "previous" (`FilterReason.Previous`, `round.source.reason.previous`) come from the previous rounds' votes
-  (`DistributeImages.perImageFilters`: `SelectMinAvgRating`, `SelectedAtLeast`, the rejections), and a proposed
-  version can apply a threshold the round does not have yet; a previous round can be open and judged by the same
-  person. The maintainer ruled on 2026-12-08 to accept it: previous rounds' results by threshold are staff
-  information that the current and older versions' lines already show to every viewer of the page, and the proposed
-  list's lines show the same kind of thing. Nothing else of a proposed version (its tab, its counts, its CSV) reads
-  the open round's own votes or which of its files are voted: the lines (`RoundSourceSnapshot.linesPage`,
-  `linesAfter`), the counts (`summaryOf`, `breakdown`) and the dispositions (`RoundDistributionHandler`'s list step:
-  the round's filters, the previous rounds, the rounds it leaves out, Commons) read `round_source_input` and
-  `round_source_file` only.
+- **The premise, checked twice.** The first attempt at this change stopped because it read a listed file's
+  eligibility and its reason "previous" (`FilterReason.Previous`) as coming from the previous rounds' votes; the
+  maintainer ruled on 2026-12-08 to accept that. The review of this change then showed that the exposure does not
+  exist: a list (a File list or a Commons category) takes no previous rounds (`RoundService.sourceRefusal`, asked at
+  the round's save, at a re-apply and at the preview's POST), without a previous round the filters hold no vote
+  filter (`DistributeImages.perImageFilters`), and the list step asks the filters with no votes at all
+  (`ImageWithRating(image, Nil)` in `RoundDistributionHandler`'s list step). So **a list version's dispositions and
+  reasons are decided without any vote,** of this round or of another. What they are decided from: the round's
+  per-file filters, conflicts of interest, the rounds it leaves out (`round_image` of those rounds: membership, not
+  votes), files marked deleted and the first uploads' dates. The ruling covers only what was put to the maintainer;
+  a later change that lets a list take previous rounds, or passes votes to the list step, is a new question, not one
+  already ruled on. The lines (`RoundSourceSnapshot.linesPage`, `linesAfter`) and the counts (`summaryOf`,
+  `breakdown`) read `round_source_input` and `round_source_file`.
 - **The header's buttons** on a proposed list's lines post `tab=lines` and the version named, and land back on it, as
-  on every tab (W2's first tab gone).
+  on every tab (W2's first tab gone). The landing carries the filter, the tab and the version, not the preview's
+  `from`: after a header button, "Back to the preview" leads to the preview without the page it was opened from
+  (navigation only; W2's second reason, accepted with its removal).
 
- as its source, the second request,
+**Statements per GET** (an open round of `RoundPhaseFixtures` with a 5-line list as its source, the second request,
 `GlobalSettings.queryCompletionListener` in `RoundFilesLinesSpec`; "before" the same example on part 2's code):
 
 | GET | before part 3 | after |
