@@ -125,8 +125,9 @@ class RetiredRoundPages @Inject() (
     * `RoundSourceSnapshot.Show.Values`, else none: all), its `page` as the route parses it (the tab clamps it) and the
     * Rounds page's filter of the request; `from` and anything else dropped. The old page's own builder (any member of a
     * contest, so that the check below answers everyone else alike) and check first
-    * ([[RoundSourceController.visibleList]]): the 404 page for everyone it refuses (a version of no list, of a round the
-    * user may not see, a proposed one the user may not see, logged as a denial as before), never a 403 but the builder's.
+    * ([[RoundSourceController.visibleList]]): the 404 page for everyone it refuses (a version of no list, or of a round
+    * whose review page the user may not open, logged as a denial as before; a proposed version as any other since the
+    * maintainer's decision of 2026-12-08), never a 403 but the builder's.
     * Not stored (`noStore`), as the page was.
     */
   def sourceLines(id: Long, page: Int, show: String): EssentialAction = noStore(

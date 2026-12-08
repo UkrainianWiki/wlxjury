@@ -839,6 +839,16 @@ series' admin with a jury membership), which files a juror has not voted on, whe
 `OwnVotesJurorChangesSpec` pins what each page, message and job answer shows such an admin beside one who does not
 judge the round.
 
+**What such a viewer still sees.** Not the round's statistics by vote, its galleries of all jurors, nor a source
+preview of it, whose page shows which files are voted (`RoundSourcePreviewController.othersVotesSeen`;
+`security.SeriesReachGuardSpec` lists every place that applies the rule). A preview's proposed file list is not among
+them (the maintainer, 2026-12-08): its lines, its counts and its CSV hold no vote of the round, so they follow Matching
+files' own access (`RoundReviewController.mayOpen`), without the link back to the preview for those it is hidden from.
+A list version's dispositions and reasons are decided without any vote, of this round or of another: a list takes no
+previous rounds (`RoundService.sourceRefusal`) and its step asks the round's filters with no votes. A change that lets
+a list take previous rounds, or passes votes to that step, makes this a new question
+([Matching files' plan](../plans/2026-12-05-matching-files.md), "As built: part 3").
+
 Jurors don't open the contest files page, its large view or its region and country menus: all
 four take `contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, …)`, the set of
 `User.canViewContestFiles` (the maintainer's decision of 2026-11-14, which reverses D9 of
