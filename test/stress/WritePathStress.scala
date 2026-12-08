@@ -65,7 +65,8 @@ import scala.util.control.NonFatal
   * in its first pass and again in its second, fails that job's check
   * (`services.distribution.DistributeEndCheckSpec`), also through a Commons restore of a file they had left without
   * votes. Without them (`-Dstress.paths`) such a failure is a path's failure as any other. Every other failed job
-  * is listed.
+  * is listed: a `round_conflicts` job, and a distribution of a round the removals don't work on (the conflicts
+  * rounds), whatever its failure.
   *
   * Wall time: a variant runs for `stress.seconds` by `Thread.sleep`, which doesn't count time the
   * host spent asleep, while its elapsed time is measured with `System.nanoTime`, which does. A
@@ -647,7 +648,7 @@ object WritePathStress {
     // the failed jobs: the distributes that failed their end check, and the others
     val (endChecks, otherFailed) = DB.readOnly { implicit s =>
       sql"SELECT id FROM job WHERE status = 'failed' ORDER BY id".map(_.long(1)).list().flatMap(JobJdbc.findById(_))
-    }.partition(isEndCheck)
+    }.partition(job => isEndCheck(job) && job.subjectId.exists(id => f.distributed.contains(id))) // the removals' rounds only
     val checks = DB.readOnly { implicit s =>
       val ri = RoundImageInvariants.all()
       val criteriaRates = sql"""SELECT COUNT(*) FROM vote v
@@ -675,11 +676,13 @@ object WritePathStress {
         .map(r => s"round ${r.long(1)} freeze ${r.int(2)} distributing ${r.boolean(3)}").list()
       val jobs = sql"SELECT status, COUNT(*) FROM job GROUP BY status".map(r => r.string(1) -> r.long(2)).list().toMap
       val votes = sql"SELECT COUNT(*) FROM vote".map(_.long(1)).single().get
-      val notClean = f.all.filterNot(RoundCounts.isClean(_))
+      // every round with counts, the conflicts rounds too
+      val counted = f.all ++ Seq(f.coiRound, f.coiOpen)
+      val notClean = counted.filterNot(RoundCounts.isClean(_))
       // a round left not clean: its generation, the generation of its last recount, its files marked
       val countsState = notClean.map(r => r.toString ->
         RoundCounts.state(r).fold("gone")(st => s"gen ${st.gen} done ${st.genDone} dirty ${st.dirtyFiles}")).toMap
-      val countDrift = f.all.map(r => r.toString -> RoundCounts.drift(r).size).filter(_._2 > 0).toMap
+      val countDrift = counted.map(r => r.toString -> RoundCounts.drift(r).size).filter(_._2 > 0).toMap
       Json.obj(
         "countsNotClean" -> notClean,
         "countsState" -> countsState,

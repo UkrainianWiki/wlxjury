@@ -842,6 +842,12 @@ holds.
     distributions on that round; a drift of a few files is frequent in earlier runs, that size is not. Not tied to
     a commit and not ruled out. Open: find the cause of `job.error.count.mismatch` under the harness (a harness
     artifact, or a defect of the distribution under concurrent writers).
+    **Found 2026-12-08: a harness artifact, both.** The failures are the distribute's end check: the harness's
+    test-only removals leave files without votes behind a running distribute's cursor (none of 2,567 jobs failed
+    without them). The rounds not clean, the 1,997 files too, were a recount the harness's `recount` path had left
+    part-way, ended by its one final pass at its old generation. The harness now counts the first on a line of its
+    own and runs its final recount on a recompute of its own; the end check answers with a key of its own
+    (`job.error.distribute.left`). Details: db practices §7.7, `DistributeEndCheckSpec`, `RoundCountsLockSpec`.
   - **`views.RoundStatTableViewSpec`** fails when no spec before it has started the test database ("Connection pool is
     not yet initialized": it reads `Round.openIds` through `GalleryService`). The same before the vote moves' fix
     (`b665e420`).
