@@ -47,6 +47,8 @@ Each has a recommendation, and the tasks below assume it.
    refused when the round is open, held, frozen or being set up (eight findings of the flow model). Recommended:
    as on "Jurors and voting": the button where `RoundActions` offers it (a stopped round), its reason in its
    place otherwise. (Task 4.)
+   *Note, 2026-12-08:* since part 3 of [Disqualify and Requalify on an open round](2026-12-06-disqualify-open-round.md)
+   `RoundActions` offers both in an open round too (refused to an admin who judges it). "Offered means allowed" stays.
 4. **Stopping the round from the Disqualified tab.** The page's own "Stop the round" with its question goes;
    the header's Stop serves, as on every tab, and lands back on the Disqualified tab. Recommended: no question on
    the header's Stop there either (it asks none anywhere else); the tab's note says "Stop the round to disqualify
@@ -537,7 +539,8 @@ its re-review (the commit after `3b1b0f78`); PR #345. Where the build differs fr
 - **The buttons' rule:** Disqualify and Requalify as `flow.RoundActions` answers them (`coi-disqualify`,
   `coi-requalify`), from the header's reading plus the two facts they read (`RoundActionFacts.withConflicts`:
   a job on the round's key, a change half applied), via `RoundReviewController.conflictActions`. Offered (admin,
-  root, a series admin, in a stopped round free of jobs): the checkboxes and the form. Refused: the reason in the
+  root, a series admin, in a stopped round free of jobs; since 2026-12-08 an open one too, part 3 of
+  [Disqualify and Requalify on an open round](2026-12-06-disqualify-open-round.md)): the checkboxes and the form. Refused: the reason in the
   form's place, under each table that has rows, no checkbox; it is the one message (no separate note to stop the
   round). Hidden (organizers): neither. The reasons: `coi.action.setup` (setup and creation phases),
   `coi.action.busy` (held by a job of its own, or a job on its key), `coi.disqualify.frozen` (frozen for another

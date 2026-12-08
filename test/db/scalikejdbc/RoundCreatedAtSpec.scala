@@ -95,11 +95,11 @@ class RoundCreatedAtSpec extends Specification with TestDb with BeforeAll with B
         (Round.findById(id).map(_.excludeCoi) must beSome(true))
     }
 
-    "stay as it was through the flag set on an open round, whose disqualify is refused (RoundConflictsService.leaveOutIn)" in {
+    "stay as it was through the flag set on an open round with no conflict to disqualify (RoundConflictsService.leaveOutIn)" in {
       val id = pastRound()
       reset(id)
       val outcome = services.TestConflicts.disqualify(id, admin(id), excludeCoi = true)
-      (outcome === Left("coi.action.open")) and (createdAt(id) === Past) and
+      (outcome === Left("coi.disqualify.stale")) and (createdAt(id) === Past) and
         (Round.findById(id).map(_.excludeCoi) must beSome(true))
     }
 
