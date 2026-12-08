@@ -1351,6 +1351,7 @@ round.jurors.help = Хто судить цей раунд, як судді го�
 round.files.help.setup = Перевірте відповідні файли, потім перейдіть до журі
 round.files.help = Файли раунду за їхнім статусом
 round.stat.help = Голоси кожного члена журі та підсумки
+round.tools.label = Інструменти вкладки
 round.page.title = {0}: раунд {1}
 round.state.frozen.other = Утримується завданням іншого раунду
 round.jurors.section.jurors = Члени журі

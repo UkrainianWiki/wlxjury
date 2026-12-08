@@ -1,7 +1,8 @@
-@(frame: Option[controllers.RoundFrame])(content: Html)(implicit messages: Messages, req: RequestHeader)
-@* A tab's content in the round's frame (round/frame) where its controller built one; without one (a viewer the round's
-   menu is not for, a refused save of a round deleted meanwhile) the content alone *@
+@(frame: Option[controllers.RoundFrame], tools: Html = play.twirl.api.HtmlFormat.empty)(content: Html)(implicit messages: Messages, req: RequestHeader)
+@* A tab's content in the round's frame (round/frame), with the tab's tools row (round/tools), where its controller built
+   one; without one (a viewer the round's menu is not for, a refused save of a round deleted meanwhile) the content
+   alone, a page's tools then in the top bar (contestFiles) *@
 @frame match {
-    case Some(f) => {@views.html.round.frame(f)(content)}
+    case Some(f) => {@views.html.round.frame(f, tools)(content)}
     case None => {@content}
 }

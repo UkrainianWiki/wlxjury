@@ -121,7 +121,7 @@
 @* the page's title: a round's tab and the round for the browser ("File rules: round 3"), File rules for the navbar
    (RoundHeader.title); a new round's Add round *@
 @main(if (newRound) views.PageTitle("add.round") else header.fold(views.PageTitle("edit.round"))(_.title), user, user.getId,
-    contestId = contestId, head = formScripts, roundFilter = state.frame.flatMap(_.bar)) {
+    contestId = contestId, head = formScripts, roundFilter = state.frame.flatMap(_.bar), stickyBar = state.frame.isDefined) {
     <script type="application/json" id="round-form-texts">{"multiSelect": @views.JsTexts.multiSelect, "distribution": @views.JsTexts(
         "all" -> Messages("each.file.to.all.jurors"),
         "some" -> Messages("each.file.to.i.juror.s", "$X"))}</script>

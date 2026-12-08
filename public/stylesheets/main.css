@@ -1368,18 +1368,40 @@ div.thumb_small.wlx-thumb-failed .wlx-video-mark {
 :root { --wlx-file-anchor-offset: 0px; }
 [data-file-anchor] { scroll-margin-top: var(--wlx-file-anchor-offset); }
 
+/* A round's tab's tools row (round/tools: Matching files' place menu and pager), under the tab's help line, apart from
+   the content by a line as the top bar is */
+.wlx-round-tools { border-block-end: var(--bs-border-width) solid var(--bs-border-color); margin-block-end: .5rem; }
+
 /* The sticky top bar (the maintainer's decision of 2026-11-23, as MediaWiki's sticky header): on a
-   page that opts in (the layouts' stickyBar: the galleries and lists, not the large views or the
-   forms) the navbar stays at the window's top while the user scrolls, from 576 px wide, on the
-   page's own background (the galleries' grey, body.gallery), above the tiles and their menus
-   (Bootstrap's sticky layer, under its modals and tooltips). Below 576 px (a phone: the bar
-   wraps to about 200 px) it scrolls away with the page. --wlx-topbar-height (topbar.js, set on
-   the root only on such a page) is the bar's height: the root's scroll-padding-top, so that what
-   the browser scrolls into view (a focused element, a fragment's target, a found text, a file Back
-   to gallery scrolls to) lands below the bar (WCAG 2.4.11), and what the window leaves for a menu
-   of the bar, which scrolls inside itself rather than end below the window. */
+   page that opts in (the layouts' stickyBar: the galleries and lists, a round's four tabs, forms included; not the
+   large views nor the other forms) the navbar stays at the window's top while the user scrolls, from 576 px wide, on
+   the page's own background (the galleries' grey, body.gallery), above the tiles and their menus
+   (Bootstrap's sticky layer, under its modals and tooltips), and a round's tab's tools row sticks under it (its
+   menus under the bar's). Below 576 px (a phone: the bar wraps to about 200 px) both scroll away with the page; the
+   bar of rounds, the round's header and its tabs always do. --wlx-topbar-height (topbar.js, set on the root only on
+   such a page) is the bar's height, the tools row's top; --wlx-sticky-height the bar's and the tools row's together
+   (the bar's alone without the row): the root's scroll-padding-top, so that what the browser scrolls into view (a
+   focused element, a fragment's target, a found text, a file Back to gallery scrolls to) lands below both (WCAG
+   2.4.11), and what the window leaves for a menu of either, which scrolls inside itself rather than end below the
+   window. No restyling once stuck: scroll-state queries are newer than the browser floor (UI practices §6.1a). */
 @media (min-width: 576px) {
-    html { scroll-padding-top: var(--wlx-topbar-height, 0px); }
+    html { scroll-padding-top: var(--wlx-sticky-height, var(--wlx-topbar-height, 0px)); }
+    body.wlx-topbar-sticky .wlx-round-tools {
+        position: sticky;
+        top: var(--wlx-topbar-height, 0px);
+        z-index: 1019;
+        background-color: var(--bs-body-bg);
+    }
+    body.wlx-topbar-sticky .wlx-round-tools .dropdown-menu {
+        max-height: calc(100vh - var(--wlx-sticky-height, 0px) - .5rem);
+        max-height: calc(100dvh - var(--wlx-sticky-height, 0px) - .5rem);
+        overflow-x: hidden;
+        overflow-y: auto;
+    }
+    body.wlx-topbar-sticky .wlx-round-tools .dropdown-menu.region-menu-list {
+        max-height: min(70vh, calc(100vh - var(--wlx-sticky-height, 0px) - .5rem));
+        max-height: min(70dvh, calc(100dvh - var(--wlx-sticky-height, 0px) - .5rem));
+    }
     body.wlx-topbar-sticky {
         --wlx-file-anchor-offset: .5rem;
     }

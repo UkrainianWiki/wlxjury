@@ -39,7 +39,7 @@
    docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): in the round's frame (round/frame: the bar of rounds, whose
    Status, Type, Track and Order menus are in the top bar, the round's header and menu, the tab's help line), on the
    page's own colour, the galleries' grey only behind the tiles (.wlx-image-panel); the contest's files page keeps the
-   grey page (body.gallery). Its place menu and pager stay in the top bar until the tab's tools row (task A3) *@
+   grey page (body.gallery). Its place menu and pager are in the frame's tools row under its tabs (round/tools) *@
 @frame = @{ review.flatMap(_.frame) }
 @* the files' tiles (unitegallery, gallery-scripts) *@
 @tiles = {
@@ -71,10 +71,16 @@
         </div>
     </div>
 }
-@main(review.flatMap(_.header).fold(views.PageTitle("contest.files"))(_.title), user, gallery = review.isEmpty, pager = linesTab.fold(if (searching || dqTab.isDefined) Html("") else pagerNav(pager, view.pageUrl))(t => pagerNav(t.pager, t.pageUrl)), contestId = view.contest.id,
-    filters = regionMenu(if (noGallery) None else view.placeMenu), head = if (noGallery) Html("") else snippets.galleryScripts(),
+@* the page's tools: its place menu (not on the Disqualified and List lines tabs) and its pager (the List lines tab's
+   own; none on the Disqualified tab or while the files are searched); a round's in its tools row under its tabs
+   (round/tools, task A3), the contest's files page's in the top bar *@
+@places = @{ regionMenu(if (noGallery) None else view.placeMenu) }
+@pages = @{ linesTab.fold(if (searching || dqTab.isDefined) Html("") else pagerNav(pager, view.pageUrl))(t => pagerNav(t.pager, t.pageUrl)) }
+@main(review.flatMap(_.header).fold(views.PageTitle("contest.files"))(_.title), user, gallery = review.isEmpty,
+    pager = if (frame.isDefined) Html("") else pages, contestId = view.contest.id,
+    filters = if (frame.isDefined) Html("") else places, head = if (noGallery) Html("") else snippets.galleryScripts(),
     roundFilter = frame.flatMap(_.bar), stickyBar = true) {
-@views.html.round.framed(frame) {
+@views.html.round.framed(frame, views.html.round.tools(places, pages)) {
 
     <div class="contest-files-head" id="contest-files-head">
         @review match {

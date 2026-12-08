@@ -115,7 +115,10 @@ New forms use them, not hand-written markup.
 **3.4 Buttons and widths.** One `btn-primary` per form or page for its main action,
 `btn-outline-secondary` for the others, `btn-danger` only for destructive actions; real
 `<button>`s for actions. Galleries and the large view use the full width; admin pages and tables
-`container-xxl`.
+`container-xxl`. A round's four tabs (File rules, Matching files, Jurors and voting, Statistics) are one page at the
+window's width (`main`'s fluid container, the round's frame of §3.7): their tables and the gallery at the frame's
+width, their forms in a column of `max-inline-size: 60rem` that starts at the frame's start edge, never centred
+(`.wlx-round-content-form`), so that the content starts where the header does on every tab.
 
 **3.5 Unchanged behaviour is part of a UI change.** Gallery vote buttons, the region menu, the
 pager's page box, the round form's dependent fields, the large view's keys and failed or deleted
@@ -123,14 +126,18 @@ thumbnails still work after any restyling; the screenshots (§5) and the specs s
 
 **3.6 The sticky top bar (2026-11-23).** A gallery or list page opts in with `stickyBar = true`
 on `main` or `mainAdmin` (the body class `wlx-topbar-sticky`; on now: the galleries, by-rate, file
-list, comments report, contest files, Rounds, round statistics, Round info, Contests, Users). From 576 px wide
+list, comments report, contest files, Rounds, a round's four tabs, the forms of File rules and Jurors and voting
+included, Round info, a preview, Contests, Users). From 576 px wide
 its navbar is `position: sticky; top: 0` and never hides, as MediaWiki's Vector 2022 header; below
 576 px (a phone, the bar wraps to about 200 px) it scrolls away with the page. Not in the large
-views, nor on forms. `topbar.js` only keeps the bar's height in `--wlx-topbar-height` on the root,
-which is the root's `scroll-padding-top` from 576 px: a focused element, a fragment's target or
-Back to gallery's file lands below the bar (WCAG 2.4.11). Something else sticky at the top of such
-a page must sit below the bar (`top: var(--wlx-topbar-height)`). A menu in the bar stays above the
-content (z-index), fits the window and scrolls inside itself (main.css). *Why:* the bar's menus
+views, nor on the other forms. A round's tab with tools (Matching files: its place menu and pager, `round/tools`) has
+them in a row under its help line, `nav#round-tools.navbar.wlx-round-tools`, which sticks under the bar
+(`top: var(--wlx-topbar-height)`) from 576 px; the bar of rounds, the round's header and its tabs scroll away.
+`topbar.js` only keeps two heights on the root: `--wlx-topbar-height`, the bar's, and `--wlx-sticky-height`, the bar's
+and the tools row's together (the bar's alone on a page without the row), which is the root's `scroll-padding-top`
+from 576 px: a focused element, a fragment's target or Back to gallery's file lands below both (WCAG 2.4.11).
+Something else sticky at the top of such a page must sit below them. A menu in the bar or the tools row stays above
+the content (z-index), fits the window and scrolls inside itself (main.css). *Why:* the bar's menus and a tab's tools
 within reach on long pages (`topbar.test.js`, `topbar.spec.js`).
 
 **3.7 The round pages follow a model.** Which round page offers which link, button, Back or Cancel, to whom and in
@@ -148,16 +155,27 @@ else, changes `RoundActions` first, with its example. A link's row is listed for
 six phases of a round being set up or given out, until its page is rebuilt.
 
 A page of the round's menu (the round form, "File rules"; the review page, "Matching files"; "Jurors and voting";
-the statistics) renders the round's header and menu, `round/menu` (`views.html.round.menu`), from one value,
-`controllers.RoundHeader`, that its controller builds once (`RoundHeader.load`, or `RoundHeader.of` with the phase
-and facts the page read already; the new-round form `RoundHeader.forNewRound`), for the user its `Secured` builder
-passes. The header is the page's one `h1` (the round, `views.RoundLabel`), then the round's state and its buttons on
+the statistics) is one of four tabs of one page: it renders the round's frame, `round/frame`
+(`views.html.round.frame`), from one value, `controllers.RoundFrame`, that its controller builds once from what it
+read already (the contest's rounds and its lineage), inside `main`, which gets the frame's menus and nothing else of
+it (docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, part A). The frame is the bar of rounds
+(`snippets/roundTabs`, `#round-stat-rounds`: each round's link to the same tab of that round, the Rounds page's filter
+kept, nothing of the page's tab of files, page or place; its Status, Type, Track and Order menus in the top bar; on
+Statistics as before, now on every tab), the round's header and menu, the tab's help line (`#round-tab-help`: what the
+tab is for, with its guide's topic; the statistics' help is there, not in the top bar), the tab's tools row (§3.6;
+only where the tab has tools), then the tab's content at the frame's width or in the forms' column (§3.4). The top bar
+is the same on the four tabs; the frame's markup above the content is the same but for the current tab's mark, the
+help line's words and its `data-tab` (`RoundFrameSpec`, `round-frame.spec.js`). A new round's form has the frame
+without the bar of rounds (no round yet), and so does a page of a tab (a preview). The header inside it is `round/menu`
+(`views.html.round.menu`), from one value, `controllers.RoundHeader`, that the controller builds once
+(`RoundHeader.load`, or `RoundHeader.of` with the phase and facts the page read already; the new-round form
+`RoundHeader.forNewRound`), for the user its `Secured` builder passes. The header is the page's one `h1` (the round, `views.RoundLabel`), then the round's state and its buttons on
 one line: Start or Stop, in words, only for a round given out or held (`RoundHeader.StartStopPhases`), and every
 button (Start or Stop, root's release and abandon) as `flow.RoundActions` answers, each posting the page as its
 origin so that it lands back there (on Matching files also its tab, `tab`, and on its List lines tab the version its address named, `version`, none on the unversioned tab, which means the round's current list before and after the button: `RoundOrigin.landing`; on the List lines tab of a preview's proposed list neither, so they land on the page's first tab). On Matching files `from` rides only on the List lines tab's own links while a preview's proposed list is shown (its "Back to the preview" keeps the preview's origin). The page's title is a `views.PageTitle` (`RoundHeader.title`): the navbar names
 the page by its tab, the browser by the tab and the round (`RoundHeader.pageTitle`). The menu
 is a `nav` of links, not an ARIA tab list: the current tab is text with `aria-current`, never a link to the page
-itself; which tab a viewer gets in a phase is `flow.RoundMenuRule`, which `RoundMenuParitySpec` holds equal to what
+itself, marked by its underline, never by a bolder weight, which would change its width from tab to tab; which tab a viewer gets in a phase is `flow.RoundMenuRule`, which `RoundMenuParitySpec` holds equal to what
 each tab's page lets that viewer open; while a round is set up its first three tabs are the numbered steps, and
 there is no step bar of its own. Links between a round's pages go through the menu: a page's own link to another
 tab's page is a finding of the flow model (D1, one link per target; the model's `RoundMenu` puts the menu's links

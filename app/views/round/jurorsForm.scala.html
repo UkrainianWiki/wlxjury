@@ -60,7 +60,7 @@
 @* the page's title: the browser's the tab's name and the round ("Jurors and voting: round 3"), the navbar's the page's
    name (RoundHeader.title) *@
 @main(frame.fold(views.PageTitle("round.tab.jurors"))(_.header.title), user, user.getId, contestId = Some(v.round.contestId), head = scripts,
-    roundFilter = frame.flatMap(_.bar)) {
+    roundFilter = frame.flatMap(_.bar), stickyBar = true) {
     @views.html.round.framed(frame) {
         <div id="round-jurors">
 

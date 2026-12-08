@@ -1,5 +1,6 @@
 // The top bar's menus on a phone (the maintainer's decision of 2026-11-20; menu-fit.js, main.css):
-// at 390 and 412 px every menu of the bar, opened, stays inside the window, and the page does not
+// at 390 and 412 px every menu of the bar (and of a round's tab's tools row, a .navbar too), opened, stays inside the
+// window, and the page does not
 // scroll sideways. Before, the Comments and Region menus opened past the right edge on the
 // galleries, file lists, comments report and contest files (the organisers' region menu by 153 px).
 // Chromium only: the fix is layout and script alone, the same in every engine; topbar.spec.js
@@ -12,7 +13,7 @@ const HEIGHT = 844;
 const WIDTHS = [390, 412];
 
 /** The pages, by role: the galleries and lists (Comments and Region menus), the contest files,
-  * the Rounds, statistics, Contests and users pages. The Rounds page is the round icons
+  * the Rounds, a round's four tabs (Matching files' tools row), Contests and users pages. The Rounds page is the round icons
   * contest's, as root, never the fixture contest's: review.spec.js and round-form-back.spec.js
   * add rounds there as they run (in another worker), and the page reloads itself when such a
   * round's background job ends (job-status.js), which lost the page under this test. No spec
@@ -35,6 +36,11 @@ function pages(fixture) {
       `/comments/round/${binary}/user/0/page/1`,
       `/contest/${contestId}/files`,
       `/roundstat/${binary}`,
+      // a round's other tabs: the same top bar; Matching files' place menu and pager in its tools row under its tabs
+      // (#round-tools, a .navbar too: menu-fit.js fits its menus as the bar's)
+      `/admin/rounds/${binary}/files`,
+      `/admin/rounds/${binary}/jurors`,
+      `/admin/rounds/edit?id=${binary}&contestId=${contestId}`,
       `/admin/users?contestId=${contestId}`,
     ],
     organizer: [galleryPath(rated, 0), `/roundstat/${rated}`],

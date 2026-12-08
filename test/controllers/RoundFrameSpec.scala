@@ -93,16 +93,16 @@ class RoundFrameSpec extends PlaySpecification with PlayTestDb with RoundPhaseFi
     }
   }
 
-  /** The top bar's items by id; the place menus (on Matching files' In the round and Deleted tabs) are left out until
-    * task A3 moves them into the tools row under the tabs.
+  /** The top bar's items by id, and its groups (the pages, the filters, the order, the pager: `ul.navbar-nav`'s classes).
+    * A round's tab's own tools (Matching files' place menu and pager) are in its tools row under the tabs (task A3),
+    * never in the top bar.
     */
-  private def topBarIds(d: Document): Seq[String] =
-    d.select("body > nav.navbar [id]").asScala.toSeq.map(_.id)
-      .filterNot(Set("regionmenu", "countrymenu")) // until A3: Matching files' place menu, in the tools row then
+  private def topBar(d: Document): (Seq[String], Seq[String]) =
+    (d.select("body > nav.navbar [id]").asScala.toSeq.map(_.id),
+      d.select("body > nav.navbar ul.navbar-nav").asScala.toSeq.map(_.classNames.asScala.toSeq.filter(_.startsWith("wlx-nav-")).sorted.mkString(".")))
 
-  /** The body's classes; the sticky top bar's is left out until task A3 puts it on the two forms' tabs. */
-  private def bodyClasses(d: Document): Set[String] =
-    d.body.classNames.asScala.toSet - "wlx-topbar-sticky" // until A3: File rules and Jurors and voting get stickyBar
+  /** The body's classes. */
+  private def bodyClasses(d: Document): Set[String] = d.body.classNames.asScala.toSet
 
   "the round's tabs" should {
 
@@ -203,7 +203,7 @@ class RoundFrameSpec extends PlaySpecification with PlayTestDb with RoundPhaseFi
       }
     }
 
-    "render the same frame above the content on the four tabs of one round for an admin: the same elements, ids and classes in the same order, the same body classes and the same top bar, but what task A3 moves [the acceptance test]" in {
+    "render the same frame above the content on the four tabs of one round for an admin: the same elements, ids and classes in the same order, the same body classes and the same top bar [the acceptance test]" in {
       testDbApp { app =>
         val t     = three()
         val pages = AdminTabs.map(tab => tab.id -> page(app, t.c.admin, url(tab, t.open)))
@@ -217,7 +217,7 @@ class RoundFrameSpec extends PlaySpecification with PlayTestDb with RoundPhaseFi
           forall(pages) { case (id, d) =>
             ((id, contentLast(d), d.select("h1").asScala.map(_.id).toSeq) === ((id, true, Seq("round-header-name")))) and
               ((id, bodyClasses(d)) === ((id, bodyClasses(pages.head._2)))) and
-              ((id, topBarIds(d)) === ((id, topBarIds(pages.head._2))))
+              ((id, topBar(d)) === ((id, topBar(pages.head._2))))
           }
       }
     }
@@ -280,6 +280,38 @@ class RoundFrameSpec extends PlaySpecification with PlayTestDb with RoundPhaseFi
       val css  = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("public/stylesheets/main.css")), StandardCharsets.UTF_8)
       val rule = "\\.wlx-setup-current\\s*\\{([^}]*)\\}".r.findAllMatchIn(css).map(_.group(1)).toSeq
       (rule must not(beEmpty)) and (rule.exists(_.contains("font-weight")) must beFalse)
+    }
+
+    "put Matching files' place menu and pager in a tools row under its tabs, sticky with the top bar on all four tabs; none on a tab without tools; the contest's files page as it was [task A3]" in {
+      testDbApp { app =>
+        val t  = three()
+        val id = t.open.getId
+        // a contest of monuments: its files by region, Matching files' place menu (the region menu)
+        scalikejdbc.DB.autoCommit { implicit s =>
+          scalikejdbc.SQL("UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ?").bind(t.c.id).update.apply()
+        }
+        def files(tab: String) = page(app, t.c.admin, s"/admin/rounds/$id/files?tab=$tab")
+        val in = files("in")
+        val tools = Option(in.selectFirst("#round-frame > #round-tab-help + nav#round-tools.navbar.wlx-round-tools"))
+        val withoutTools = Seq(files("dq")) ++ AdminTabs.filter(_ != Files).map(tab => page(app, t.c.admin, url(tab, t.open)))
+        val contestFiles = page(app, t.c.admin, s"/contest/${t.c.id}/files")
+        val seen = Seq(
+          Option.when(tools.isEmpty)("no tools row under the help line"),
+          Option.when(!tools.exists(_.attr("aria-label") == en(app)("round.tools.label")))("the row's name"),
+          Option.when(!tools.exists(_.select("#regionmenu, #countrymenu").size == 1))("the place menu not in the row"),
+          Option.when(files("deleted").select("#round-tools #regionmenu, #round-tools #countrymenu").size != 1)("the Deleted tab's place menu"),
+          Option.when(in.select("body > nav.navbar #regionmenu, body > nav.navbar #countrymenu, body > nav.navbar .wlx-nav-pager").size != 0)(
+            "a tool in the top bar"),
+          Option.when(withoutTools.exists(_.select("#round-tools").size != 0))("a tools row on a tab without tools"),
+          // the List lines tab: its pager, where it has pages, in its tools row too, never in the top bar
+          Option.when(files(s"lines&version=${listVersion(t.c, t.open)}").select("body > nav.navbar .wlx-nav-pager, body > nav.navbar #pagenav").size != 0)(
+            "the lines tab's pager in the top bar"),
+          Option.when((in +: withoutTools).exists(d => !d.body.hasClass("wlx-topbar-sticky")))("a tab without the sticky bar"),
+          Option.when(contestFiles.select("#round-tools").size != 0 ||
+            contestFiles.select("body > nav.navbar #regionmenu, body > nav.navbar #countrymenu").size != 1)("the contest's files page changed")
+        ).flatten
+        seen must beEmpty
+      }
     }
 
     "read no more statements on a GET of each tab than before the frame" in {
