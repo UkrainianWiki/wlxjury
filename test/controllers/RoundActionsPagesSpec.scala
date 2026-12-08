@@ -417,7 +417,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
                   Option.when(d.select("#round-form #round-header").size > 0 || d.getElementById("round-form") == null)(
                     s"$where: the header inside the round form's form, or no form"),
                   skippedHeading(d).map(h => s"$where: $h"),
-                  Option.when(!Option(d.selectFirst("#round-header + #round-rules-help")).exists(_.text.startsWith(messages("round.rules.help"))))(
+                  Option.when(!Option(d.selectFirst("#round-header + #round-tab-help")).exists(_.text.startsWith(messages("round.rules.help"))))(
                     s"$where: no help line under the menu"),
                   Option.when(!(d.getElementById("round-header-state") != null && h.state.nonEmpty))(s"$where: no state"),
                   button("start-stop", h.startStop, "/admin/setround"),
@@ -482,7 +482,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
               Seq(("1", 1), ("2", 0), ("3", 0))) and
             (d.select("#round-header-menu a:not(.help-link), #round-header form, #round-header-state").size === 0) and
             (d.select("#round-setup-steps").size === 0) and
-            (views.HelpLinksCheck.visibleText(d.selectFirst("#round-header + #round-rules-help")) === "Which files this round takes") and
+            (views.HelpLinksCheck.visibleText(d.selectFirst("#round-header + #round-tab-help")) === "Which files this round takes") and
             (skippedHeading(d) must beNone)
         }
       }
@@ -635,8 +635,10 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
               Option.when(tab == "lines" && d.select("#round-header form").asScala.exists(f =>
                   f.select("input[type=hidden][name=version]").asScala.map(_.attr("value")).toSeq != Seq(lines.toString)))(
                 "a header button on the lines tab without the version shown"),
-              Option.when(Phase.setup(phase) != (d.select("#round-header + #round-files-help").size == 1) ||
-                  Phase.setup(phase) && !Option(d.selectFirst("#round-files-help")).exists(_.text.startsWith(messages("round.files.help.setup"))))(
+              // the tab's help line (the round's frame, part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md):
+              // in every phase, its step's words while the round is set up
+              Option.when(!Option(d.selectFirst("#round-header + #round-tab-help")).exists(_.text.startsWith(
+                  messages(if (Phase.setup(phase)) "round.files.help.setup" else "round.files.help"))))(
                 "the help line"),
               // the other tabs' pages linked by the header only: no Round info, Edit round N, statistics' or Jurors and
               // voting link of the page's own, but the step's own Next button (design D keeps it, below)
@@ -684,7 +686,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
                 s"links outside the header: ${Seq(s"/admin/rounds/$id/files", s"/admin/rounds/$id/info").flatMap(outsideHeader(d, _))}"),
               // Rounds is the top bar's first item: no link of the page's own to it
               Option.when(d.select("#round-jurors a[href^='/admin/rounds?']").size > 0)("a link to Rounds"),
-              Option.when(d.select("#round-header + #round-jurors-help a.help-link").size != 1)("the help line"),
+              Option.when(d.select("#round-header + #round-tab-help a.help-link").size != 1)("the help line"),
               // the job's hold said by the header's state
               Option.when(d.getElementById("round-jurors-hold") != null)("the hold's own line")
             )

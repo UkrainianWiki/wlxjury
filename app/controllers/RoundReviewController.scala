@@ -154,6 +154,7 @@ class RoundReviewController @Inject() (
               // (its first page of the round's files in all places), not on every page or place of the list
               val mainView = page <= 1 && region == "all" && country.isEmpty && status == RoundImageJdbc.Status.In
               val nextStep = RoundNextStep.of(round, job, counts.getOrElse(RoundImageJdbc.Status.In, 0))
+              val contestRounds = Round.findByContest(round.contestId)
               // the fill whose left-out files the page shows: the round's latest, or, for a Commons category round whose
               // newest reading isn't done, the latest fill of the version it shows (R6b, decided 2026-11-30)
               // by the version the summary chose (not the current one read again: a re-read may have written one since);
@@ -181,8 +182,8 @@ class RoundReviewController @Inject() (
                 },
                 // a re-apply failed or cancelled: its filters saved, its files half chosen (Distribute refuses)
                 reapplyUnfinished = reapplyUnfinished(round, job),
-                // one read of the contest's rounds
-                links = services.RoundLineage.links(round, Round.findByContest(round.contestId)).visibleTo(user),
+                // one read of the contest's rounds, the frame's bar's too
+                links = services.RoundLineage.links(round, contestRounds).visibleTo(user),
                 // being set up: its next step, and Distribute's state (#186)
                 nextStep = nextStep,
                 // step 2's heading once the matching has ended: the contest's files (a count over its
@@ -215,7 +216,12 @@ class RoundReviewController @Inject() (
                   .filter(p => p.toContest > 0 || p.toContestShared || p.toContestSwitched),
                 // its distribute running from the review: its statistics when it ends (decided 2026-12-01)
                 statsAfterJob = job.filter(_ => user.canViewOrgInfo(round)).flatMap(statsAfter(round, _)).map(filter.addTo),
-                header = header,
+                // the round's frame (part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): the bar of
+                // rounds, each its Matching files' first tab, from the contest's rounds read above with the lineage of
+                // the contest the view read; the header; the tab's help line, its step while the round is set up
+                frame = header.map(h => RoundFrame.of(h, user, round, contestRounds,
+                  Some(services.RoundLineage.of(contestRounds, view.contest)), filter,
+                  Some(RoundFrame.Help.files(h.setup)), RoundFrame.Width.Full)),
                 filter = filter,
                 disqualified = disqualified,
                 // the lines tab: listed where the round's current source has lines, and while a version named is shown
@@ -518,7 +524,8 @@ class RoundReviewController @Inject() (
               .fold(back.flashing("error" -> text)) { v =>
                 val form = v.form.copy(data = v.form.data ++ RoundReviewController.detailsData(posted.data))
                 FormRefusal.refused(RoundReviewController.JurorsFormId, user, Some(round.contestId), round.id,
-                  Seq(key))(BadRequest(views.html.round.jurorsForm(user, v.copy(form = form, error = Some(text)), None, header)))
+                  Seq(key))(BadRequest(views.html.round.jurorsForm(user, v.copy(form = form, error = Some(text)), None,
+                  jurorsFrame(user, v, header, givenOut = false, filter))))
               }
           if (!mayDistribute(user, round)) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
           // the vote type or the highest rate refused (RatingChoice), while they can be chosen, or a text for the jurors
@@ -529,7 +536,7 @@ class RoundReviewController @Inject() (
               .filter(v => v.ratesEditable || !posted.errors.exists(RatingChoice.isRatingError))
               .fold(back.flashing("error" -> messages("error.invalid")))(v =>
                 FormRefusal.badRequest(RoundReviewController.JurorsFormId, user, Some(round.contestId), round.id, posted)(
-                  views.html.round.jurorsForm(user, v.copy(form = posted), None, header)))
+                  views.html.round.jurorsForm(user, v.copy(form = posted), None, jurorsFrame(user, v, header, givenOut = false, filter))))
           else if (bound.isEmpty) back.flashing("error" -> messages("error.invalid"))
           // no file matched: nothing to give out (the pages show Distribute disabled, RoundNextStep)
           else if (RoundNextStep.of(round, RoundService.latestJob(round), RoundNextStep.inCount(round))
@@ -717,9 +724,22 @@ object RoundReviewController {
       nextStep = RoundNextStep.of(round, job, inCount),
       // the highest rate's prefill: 5, or its previous rounds' largest rated one
       ratePrefill = RatingChoice.prefill(if (round.previousIds.isEmpty) Nil else Round.findByIds(round.contestId, round.previousIds)),
-      block = block
+      block = block,
+      contestRounds = contestRounds,
+      contest = Some(contest)
     )
   }
+
+  /** "Jurors and voting"'s frame (part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): the bar of rounds,
+    * each its Jurors and voting, from the contest's rounds `v` read, with their lineage; the round's header; the tab's
+    * help line, the guide's page of the tab once the round is given out (`givenOut`: the page's sections shown). As
+    * `user`, in the round's contest; the Rounds page's `filter`. None without a header.
+    */
+  def jurorsFrame(user: User, v: JurorsFormView, header: Option[RoundHeader], givenOut: Boolean,
+      filter: RoundsFilter): Option[RoundFrame] =
+    header.map(h => RoundFrame.of(h, user, v.round, v.contestRounds,
+      v.contest.map(services.RoundLineage.of(v.contestRounds, _)), filter, Some(RoundFrame.Help.jurors(givenOut)),
+      RoundFrame.Width.Full))
 
   /** A re-apply failed or cancelled: its filters saved, its files half chosen (Distribute refuses). */
   def reapplyUnfinished(round: Round, job: Option[Job]): Boolean =
@@ -754,7 +774,7 @@ object RoundReviewController {
         Option.when(RoundHeader.factsNeeded(v, r.reading.phase))(r.facts), flow.MenuTab.Jurors, Some(RoundOrigin.Jurors),
         RoundOrigin.filterOf(request)))
       views.html.round.jurorsForm(user, if (page.isEmpty) view.copy(error = notice.map(_.text).orElse(view.error)) else view,
-        page, header)(request.flash, messages, request)
+        page, jurorsFrame(user, view, header, page.isDefined, RoundOrigin.filterOf(request)))(request.flash, messages, request)
     }
 
   /** "Jurors and voting"'s reading of `round` for `sessionUser` (the user as the action's builder passes them): the
@@ -1021,10 +1041,11 @@ final case class RoundReview(
     toContest: Option[services.distribution.Passes] = None,
     /** Its distribute from the review running: the statistics page its job status opens when it ends. */
     statsAfterJob: Option[String] = None,
-    /** The round's header and menu (design D, step 3), Matching files current; None for a viewer with no menu (none
-      * of those who open the page).
+    /** The round's frame (part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): the bar of rounds, its
+      * header and menu (design D, step 3), Matching files current, and the tab's help line; None for a viewer with no
+      * menu (none of those who open the page).
       */
-    header: Option[RoundHeader] = None,
+    frame: Option[RoundFrame] = None,
     /** The Rounds page's filter, Status included, carried by the page's links into the round's other pages and back. */
     filter: RoundsFilter = RoundsFilter.Default,
     /** Its Disqualified tab's tables and actions, on that tab only. */
@@ -1040,6 +1061,9 @@ final case class RoundReview(
       */
     repair: Option[Option[services.jobs.Job]] = None
 ) {
+  /** The round's header and menu, the frame's. */
+  def header: Option[RoundHeader] = frame.map(_.header)
+
   /** Its files given out (no longer `distributing`: open or stopped, also long ago or never reviewed): the review
     * page says so (its statistics are the header's tab), and keeps only "Edit source and filters…" of its edits.
     */
@@ -1228,5 +1252,9 @@ final case class JurorsFormView(
     /** The highest rate's prefill ([[RatingChoice.prefill]] of its previous rounds). */
     ratePrefill: Int = RatingChoice.DefaultMax,
     /** A refused Distribute shown on the form again, its texts for the jurors kept (the refusal's text). */
-    error: Option[String] = None
+    error: Option[String] = None,
+    /** The contest's rounds, as the page read them (the score rule's later rounds; the frame's bar of rounds). */
+    contestRounds: Seq[Round] = Nil,
+    /** The round's contest, for its rounds' lineage (the frame's bar). */
+    contest: Option[ContestJury] = None
 )

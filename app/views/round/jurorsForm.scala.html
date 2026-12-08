@@ -1,7 +1,7 @@
 @import controllers.JurorsFormView
 @import db.scalikejdbc.User
 @(user: User, v: JurorsFormView, page: Option[controllers.RoundJurorsPage] = None,
-  header: Option[controllers.RoundHeader] = None)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+  frame: Option[controllers.RoundFrame] = None)(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
 @* A round's jurors form (RoundReviewController.jurors; the maintainer's decision of 2026-11-16,
    superseding D4's checkbox): for the round's contest's admins. While its fill runs, the job's
@@ -22,20 +22,18 @@
    section (`page.add`, `reassign`, `quorum`) with its confirm (preview-confirm.js), a refused confirm's reason there,
    and a change's success message (and the texts' Save's) in the section its redirect lands on, not at the top.
 
-   `header`: the round's header and menu (round/menu, design D step 3), Jurors and voting current: the round as the page's
-   one h1, its state (a job's hold said there, with what happens when it ends), its Start or Stop landing back here
-   (from=jurors), and the tabs to its other pages, which this page links no other way (Rounds is the top bar's first
-   item). It is the first thing in #round-jurors, the element whose forms come back to this page
-   (data-round-draft-keep, round/jurors/texts): its buttons keep the texts' draft and ask nothing, as Pause/Resume does;
-   a tab to another page asks. Under it the page's help. Everyone who opens the page gets the header
-   (RoundMenuParitySpec): the page has no heading of its own. *@
+   `frame`: the round's frame (round/frame, controllers.RoundFrame; part A of
+   docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): the bar of rounds, each its Jurors and voting, the round's
+   header and menu (round/menu, design D step 3), Jurors and voting current: the round as the page's one h1, its state (a
+   job's hold said there, with what happens when it ends), its Start or Stop landing back here (from=jurors), and the
+   tabs to its other pages, which this page links no other way (Rounds is the top bar's first item); under it the tab's
+   help line. #round-frame is the element whose forms come back to this page (data-round-draft-keep of
+   round/jurors/texts): the header's buttons keep the texts' draft and ask nothing, as Pause/Resume does; a tab or a round of
+   the bar asks. Everyone who opens the page gets the header (RoundMenuParitySpec): the page has no heading of its own. *@
 @implicitLayout = @{ bs.Layout.horizontal("col-md-3", "col-md-9") }
 @* the Rounds page's filter, from the link that opened the page (round flow plan D3): kept by the header's tabs and by
    Distribute (in its action), to the statistics or back here *@
 @filter = @{ controllers.RoundOrigin.filterOf(req) }
-@* the page's help, under the header: the guide's choosing the jurors; a round given out (`page`), the guide's Jurors and
-   voting (each topic written out: HelpLinksSpec reads them in the templates) *@
-@pageHelp = {@if(page.isDefined) {@snippets.helpLink("jurors-and-voting")} else {@snippets.helpLink("round-jurors")}}
 @scripts = {
     <script src="@routes.Assets.versioned("javascripts/submit-once.js")"></script>
     @* a change's preview and its confirm, which stays disabled while the choice differs from the one shown *@
@@ -59,14 +57,11 @@
 }
 @* the page's title: the browser's the tab's name and the round ("Jurors and voting: round 3"), the navbar's the page's
    name (RoundHeader.title) *@
-@mainAdmin(header.fold(views.PageTitle("round.tab.jurors"))(_.title), user, user.getId, contestId = Some(v.round.contestId), head = scripts) {
+@mainAdmin(frame.fold(views.PageTitle("round.tab.jurors"))(_.header.title), user, user.getId, contestId = Some(v.round.contestId), head = scripts,
+    roundFilter = frame.flatMap(_.bar)) {
+    @views.html.round.framed(frame) {
     <div class="row">
         <div class="col-md-10" id="round-jurors">
-            @for(h <- header) {
-                @views.html.round.menu(h)
-                @* under the menu what the tab is for, as the round form's and Matching files' lines, with the page's help *@
-                <p class="form-text mb-3" id="round-jurors-help">@Messages("round.jurors.help")@pageHelp</p>
-            }
 
             @* a success that landed at a section (RoundJurorsPage.successOf) is shown there instead *@
             @flash.get("success").filter(_ => page.forall(_.success.isEmpty)).map { msg => <div class="alert alert-info" role="status" id="flash-success">@msg</div> }
@@ -256,4 +251,5 @@
 
         </div>
     </div>
+    }
 }

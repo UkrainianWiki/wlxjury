@@ -286,21 +286,21 @@ test.describe('the by-rate lists do not scroll sideways', () => {
   }
 });
 
-// The round statistics' page help sits right after the page's name, at the bar's start (the maintainer, 2026-12-04):
-// its tooltip (the link's ::after, main.css) opens toward the page's end and stays inside the window, on a desktop
-// and a phone (below 576 px it hangs below the whole bar); the bar's other help links, at its end, open toward its
-// start.
+// The round statistics' page help is the help line under the round's tabs, as on the round's other tabs (the round's
+// frame, docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, part A; in the top bar before): its tooltip (the
+// link's ::after, main.css) opens toward the page's end and stays inside the window, on a desktop and a phone (below
+// 576 px it hangs below the whole line).
 for (const width of [1280, 390, 320]) {
   test(`the statistics' help tooltip stays inside the window at ${width} px`, { tag: '@O-02' },
     async ({ contextAs, fixture }) => {
       const context = await contextAs('organizer', { viewport: { width, height: 800 } });
       const page = await context.newPage();
       await page.goto(`/roundstat/${fixture.roundBinaryId}`);
-      const link = page.locator('#pages-menu + #nav-page-help a.help-link');
+      const link = page.locator('#round-header + #round-tab-help a.help-link');
       await expect(link).toHaveCount(1);
       await link.hover();
       const box = await link.evaluate((a) => {
-        // the tooltip's box is placed in its containing block: the link, or on a phone the bar (main.css)
+        // the tooltip's box is placed in its containing block: the link, or on a phone the help line (main.css)
         const holder = getComputedStyle(a).position === 'static' ? a.offsetParent : a;
         const r = holder.getBoundingClientRect();
         const tip = getComputedStyle(a, '::after');

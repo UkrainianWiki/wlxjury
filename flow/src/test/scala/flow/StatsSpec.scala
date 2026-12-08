@@ -47,8 +47,10 @@ class StatsSpec extends Specification {
       // files (an action of RoundActions; Round info's, unmodelled, before). The final fix wave: a preview's proposed source
       // line a row of its own (it passes the preview's origin; W1, W9). Part 2 of docs/plans/2026-12-06-disqualify-open-round.md:
       // the Disqualified tab's "Requalify the N files whose conflict has ended" (Requalify's action, another selection: no
-      // action more) and its two pagers (a reload of its own, a Stay)
-      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((9, 9, 103, 54, 29, 18))
+      // action more) and its two pagers (a reload of its own, a Stay). The round's frame (part A of
+      // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, task A1): the bar of rounds a reload of each of the four
+      // tabs (a Stay each, four in)
+      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((9, 9, 107, 54, 29, 18))
       // task 4 of step 3: Statistics' Edit round and its setup line's Edit round N, which named the page, out; task 6:
       // the review page's step 1 link and its box's Edit round N; task 8: Round info's Edit round N and its setup line's
       // out (Disqualified files still takes an origin, with no Back: its fix round 1; not counted as a page with a Back
@@ -58,8 +60,9 @@ class StatsSpec extends Specification {
       // Back to the preview pass the preview's own origin (two in); task 7: root's repair posts this page as its origin;
       // the final fix wave: a preview's proposed source line passes the preview's origin too
       (today.originPages, today.originLinks) must_== ((4, 17))
-      // task 6: Jurors and voting's four rows out, the menu's three links and three buttons in
-      (today.busiest, today.busiestPage) must_== ((20, "Jurors and voting"))
+      // task 6: Jurors and voting's four rows out, the menu's three links and three buttons in; the round's frame: its
+      // bar of rounds in
+      (today.busiest, today.busiestPage) must_== ((21, "Jurors and voting"))
       // flow/src/test/resources/flow/round-pages.findings.tsv: among them 9 of the rule O1, buttons the pages show
       // where they would not be done (task 6: Statistics' Pause/Resume follows flow.RoundActions, its O1 gone with
       // the D1 and three N1 of its links of the jury's changes), and none of O2 since task 8 (the Rating section's Save)

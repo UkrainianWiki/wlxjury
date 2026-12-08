@@ -35,8 +35,15 @@
             }}
 @* the page's title: the contest's files; a round's review page, its tab for the navbar and the tab and the round for
    the browser ("Matching files: round 3", controllers.RoundHeader.title) *@
+@* a round's review page, Matching files, is one of the round's four tabs (part A of
+   docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): in the round's frame (round/frame: the bar of rounds, whose
+   Status, Type, Track and Order menus are in the top bar, the round's header and menu, the tab's help line). Its
+   place menu and pager stay in the top bar until the tab's tools row (task A3) *@
+@frame = @{ review.flatMap(_.frame) }
 @main(review.flatMap(_.header).fold(views.PageTitle("contest.files"))(_.title), user, gallery = true, pager = linesTab.fold(if (searching || dqTab.isDefined) Html("") else pagerNav(pager, view.pageUrl))(t => pagerNav(t.pager, t.pageUrl)), contestId = view.contest.id,
-    filters = regionMenu(if (noGallery) None else view.placeMenu), head = if (noGallery) Html("") else snippets.galleryScripts(), stickyBar = true) {
+    filters = regionMenu(if (noGallery) None else view.placeMenu), head = if (noGallery) Html("") else snippets.galleryScripts(),
+    roundFilter = frame.flatMap(_.bar), stickyBar = true) {
+@views.html.round.framed(frame) {
 
     <div class="contest-files-head" id="contest-files-head">
         @review match {
@@ -165,4 +172,5 @@
     @for(r <- review; job <- r.repair) {
         <div class="contest-files-head">@views.html.round.files.repair(r.round, job, r.filter)</div>
     }
+}
 }

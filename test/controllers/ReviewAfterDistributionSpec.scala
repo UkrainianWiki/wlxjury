@@ -320,8 +320,10 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
             (review.select("#round-review-distributed a[data-help-topic=review]").size === 1) and
             (review.select("#round-review-distributed a:not(.help-link)").size === 0) and
             (review.select(s"a[href^='/roundstat/$r']").asScala.map(_.id).toSeq === Seq("round-header-tab-stat")) and
-            // the notice first, under the header
-            (review.selectFirst("#round-header").nextElementSibling().id === "round-review-distributed") and
+            // the notice first, under the header and the tab's help line (the round's frame, part A of
+            // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): the first of the tab's content
+            (review.selectFirst("#round-header").nextElementSibling().id === "round-tab-help") and
+            (review.selectFirst("#round-frame > .wlx-round-content #round-review").child(0).id === "round-review-distributed") and
             (review.select("#round-review-state").size === 1) and
             // the round form linked by the header's File rules tab only (an organizer's is Round info)
             (review.select("a[href^='/admin/rounds/edit']:not(#round-header-tab-rules), #round-next-step, #round-review-distribute-link").size === 0)
@@ -359,7 +361,7 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
           // being set up: the form is the header's step 1, File rules, which comes back here (design D, step 3)
           (review.select("a[href^='/admin/rounds/edit']").asScala.map(a => a.id -> a.attr("href")).toSeq ===
             Seq("round-header-tab-rules" -> s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}&from=review")) and
-          (text(review.selectFirst("#round-header + #round-files-help")) === "Check the matching files, then go on to the jurors") and
+          (text(review.selectFirst("#round-header + #round-tab-help")) === "Check the matching files, then go on to the jurors") and
           (review.select("#round-review-distribute-link").size === 1) and
           (review.select("#round-review-distributed").size === 0) and
           // the contest's Import and Authors buttons on a line of their own, under the header and its help line, above

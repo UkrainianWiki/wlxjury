@@ -442,10 +442,6 @@
                 }
             </ul>
         </li>
-        @* the round statistics' own help (the maintainer, 2026-12-04): right after the page's name, as another page's
-           help follows its heading's text, never in the round's actions row beside the jurors per file's help;
-           for its viewers who see the organisers' information, as the page shows it to them *@
-        @if(request.path.startsWith("/roundstat") && selectedRound.exists(r => user.canViewOrgInfo(r))) {<li class="nav-item small" id="nav-page-help">@snippets.helpLink("statistics")</li>}
         }
         }
         }

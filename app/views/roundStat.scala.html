@@ -7,7 +7,7 @@
   filter: controllers.RoundsFilter = controllers.RoundsFilter.Default, noActiveJuror: Boolean = false,
   roundChanges: Seq[(db.scalikejdbc.ContestChange, String)] = Nil,
   lineage: Option[services.RoundLineage.Lineage] = None,
-  header: Option[controllers.RoundHeader] = None,
+  frame: Option[controllers.RoundFrame] = None,
   pause: flow.Availability = flow.Availability.Hidden,
   distributed: Option[controllers.DistributedNotice] = None,
   names: Map[Long, String] = Map.empty)(implicit flash: Flash, messages: Messages, req: RequestHeader)
@@ -24,41 +24,18 @@
 @countsUrl = @{ Option.when(RoundStatLinks.mayView(user, round))(routes.RoundController.roundStatCounts(round.getId).url) }
 @countsScript = {@if(countsUrl.nonEmpty) {<script src="@routes.Assets.versioned("javascripts/roundstat-counts.js")"></script>}}
 
-@* The round menu's rounds: those whose statistics the viewer may see, the ones the navbar's Status
-   and Type menus keep, in its Order menu's order (RoundsFilter, the maintainer's decisions of
-   2026-11-18), the links to each and to the Rounds page keeping the filter. Each Status, Type and
-   Order item opens this round if its filter keeps it, else the first round it keeps in its order,
-   else (none) this round (RoundsFilter.statRound, the maintainer's decision of 2026-11-19: no
-   redirect, no script). This round always in the row, in its place in that order and selected:
-   opened with a filter that leaves it out (a saved or shared link), its chip marked as outside
-   the filter (`outside`: a dashed outline, main.css; a tooltip, the item's title, so that the
-   link's description doesn't repeat the words its name has for screen readers); and if no round
-   matches, a note with a link to all rounds *@
-@visible = @{ stat.rounds.filter(user.canViewOrgInfo) }
-@listed = @{ filter.sort(visible.filter(r => filter.matches(r) || r.id == round.id)) }
-@outside = @{ !filter.matches(round) }
-@statUrl(f: controllers.RoundsFilter) = @{ f.addTo(routes.RoundController.roundStat(f.statRound(round, visible).getId).url) }
+@* the page's title: the browser's the tab's name and the round, the navbar's the page's name, Statistics
+   (RoundHeader.title); the top bar's Status, Type, Track and Order menus are the frame's bar's *@
+@pageTitle = @{ frame.fold(views.PageTitle("statistics"))(_.header.title) }
+@* the round's frame (round/frame, controllers.RoundFrame; part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md):
+   the bar of rounds (the statistics' alone before: the rounds whose statistics the viewer may see, kept and ordered by
+   the top bar's menus, RoundsFilter), the round's header and menu (round/menu, design D step 3: its Start or Stop
+   landing back here, from=stat, and the tabs to its other pages, which the page links no other way) and the tab's help
+   line, which was in the top bar; then the page's content at the frame's width *@
 
-    @* the page's title: the browser's the tab's name and the round, the navbar's the page's name, Statistics
-       (RoundHeader.title), with its help (by the page's path) *@
-    @main(header.fold(views.PageTitle("statistics"))(_.title), user, user.getId, Some(round), stat.rounds, gallery = false, head = countsScript,
-        roundFilter = Some(controllers.RoundsFilterBar(filter, statUrl, visible, lineage, tabs = true)), stickyBar = true) {
-
-        @* the round tabs (snippets/roundTabs, shared with the authors page): grouped by track as the
-           Order menu says (RoundsFilter.grouped), the current round marked if outside the filter *@
-        @if(user.canViewOrgInfo(round)) {
-            @snippets.roundTabs(views.RoundTabs("round-stat-rounds", listed, round.id,
-                r => filter.addTo(routes.RoundController.roundStat(r.getId).url), lineage, filter.grouped(lineage),
-                outside = r => outside), Messages("rounds"))
-            @if(filter(visible).isEmpty) {
-                <p class="text-muted text-center" id="rounds-filter-none">@Messages("rounds.filter.none")
-                    <a href="@statUrl(controllers.RoundsFilter.Default.withOrder(filter.order).withGroup(filter.group))" id="rounds-filter-reset">@Messages("rounds.filter.reset")</a></p>
-            }
-        }
-        @* the round's header and menu (round/menu, design D step 3): the round as the page's h1, its state, its Start
-           or Stop landing back here (from=stat), and the tabs to its other pages, under the bar of rounds; the page
-           links none of those pages itself *@
-        @for(h <- header) {@views.html.round.menu(h)}
+    @main(pageTitle, user, user.getId, Some(round), stat.rounds, gallery = false, head = countsScript,
+        roundFilter = frame.flatMap(_.bar), stickyBar = true) {
+    @views.html.round.framed(frame) {
 
         @* the round's jurors per file as text (round/statActions), above the jurors table, not under it (the
            maintainer, 2026-12-03). A page to read: the jury's changes are made on "Jurors and voting" only (part 2 of
@@ -186,4 +163,5 @@
                 </div>
             </div>
         }
+    }
     }

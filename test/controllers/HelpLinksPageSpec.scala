@@ -74,7 +74,7 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         val jurors = page(app, f.admin, s"/admin/rounds/${review.getId}/jurors")
         // the page's help on the help line under the round's header (design D, step 3); the setup's steps' help
         // ("setup-steps", the step bar's before) once, after the header's numbered steps
-        (doc.select("#round-rules-help a.help-link").attr("data-help-topic") === "create-round") and
+        (doc.select("#round-header + #round-tab-help a.help-link").attr("data-help-topic") === "create-round") and
           (topics(doc).count(_ == "setup-steps") === 1) and
           (doc.select("#round-header-menu a.help-link").attr("data-help-topic") === "setup-steps") and
           (topics(doc) must containAllOf(Seq("create-round", "tracks", "choose-files", "categories", "top-files",
@@ -83,7 +83,7 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
           (topics(jurors) must containAllOf(Seq("round-jurors", "rating-type", "score-rule", "worst-mark", "criteria"))) and
           // the page's help under the round's header (design D, step 3; its h1 is the round's) and the Jurors field to
           // "Choosing the jurors", the vote type to the rating type
-          (jurors.select("#round-header + #round-jurors-help a.help-link").attr("data-help-topic") === "round-jurors") and
+          (jurors.select("#round-header + #round-tab-help a.help-link").attr("data-help-topic") === "round-jurors") and
           (jurors.select("h1 a.help-link").size === 0) and
           (jurors.select("#voteType_field a.help-link").attr("data-help-topic") === "rating-type") and
           // the field links in the fields' help, which describes the field
@@ -115,7 +115,7 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
           (doc.select("#distribution_field a.help-link").attr("data-help-topic") === "distribution") and
           (topics(doc) must not(contain("image-check"))) and
           (topics(doc) must not(contain("create-round"))) and
-          (doc.select("#round-rules-help a.help-link").attr("data-help-topic") === "edit-round") and
+          (doc.select("#round-header + #round-tab-help a.help-link").attr("data-help-topic") === "edit-round") and
           (doc.select("h1 a.help-link").size === 0) and
           (doc.select("#round-form #round-quorum-form-link").size === 1) and
           (doc.select("#round-header-menu a[target], #round-form #round-quorum-form-link[target]").size === 0) and
@@ -131,9 +131,9 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         val doc = page(app, f.admin, s"/admin/rounds/${f.round.getId}/jurors")
         def topic(heading: String) = doc.select(s"#$heading a.help-link").attr("data-help-topic")
         // the page's help under the round's header (design D, step 3)
-        (doc.select("#round-header + #round-jurors-help a.help-link").attr("data-help-topic") === "jurors-and-voting") and
+        (doc.select("#round-header + #round-tab-help a.help-link").attr("data-help-topic") === "jurors-and-voting") and
           // a line of words carrying it, as the other two pages have under the menu
-          (views.HelpLinksCheck.visibleText(doc.selectFirst("#round-jurors-help")) ===
+          (views.HelpLinksCheck.visibleText(doc.selectFirst("#round-tab-help")) ===
             "Who judges this round, how they vote and what they are told") and
           // the header's own help is the menu's, after the round's name ("the round's header" below)
           (doc.select("#round-header a.help-link").asScala.map(_.attr("data-help-topic")).toSeq === Seq("round-menu")) and
@@ -198,10 +198,14 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         val admin = page(app, f.admin, s"/roundstat/${f.round.getId}")
         (topics(org) must contain("statistics")) and (topics(org) must not(contain("pause-juror"))) and
           (topics(admin) must containAllOf(Seq("statistics", "pause-juror", "score"))) and
-          // the page's help in the top bar after the page's name (the maintainer, 2026-12-04), not in the round's
-          // actions row beside the jurors per file, nor in the round's header (design D, step 3), nor in the table's N column
-          (org.select("#pages-menu + #nav-page-help a.help-link").attr("data-help-topic") === "statistics") and
-          (admin.select("#pages-menu + #nav-page-help a.help-link").attr("data-help-topic") === "statistics") and
+          // the page's help on the tab's help line under the round's header, as on the round's other tabs (the round's
+          // frame, part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md; in the top bar before), not in
+          // the round's actions row beside the jurors per file, nor in the round's header, nor in the table's N column
+          (Seq(org, admin).map(_.select("#round-header + #round-tab-help a.help-link").attr("data-help-topic")) ===
+            Seq("statistics", "statistics")) and
+          (Seq(org, admin).map(d => views.HelpLinksCheck.visibleText(d.selectFirst("#round-tab-help"))) ===
+            Seq.fill(2)("The votes of each juror and the totals")) and
+          (Seq(org, admin).map(_.select("#nav-page-help").size) === Seq(0, 0)) and
           (admin.select("#round-quorum-line").size === 1) and
           (admin.select("#round-quorum-line").parents.first.select("a.help-link[data-help-topic=statistics]").size === 0) and
           (Seq(org, admin).map(_.select("#round-header a.help-link[data-help-topic=statistics]").size) === Seq(0, 0)) and

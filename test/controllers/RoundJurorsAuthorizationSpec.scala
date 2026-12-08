@@ -567,9 +567,12 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
               (b must contain("files are distributed again")) and
               (b must contain("<p class=\"text-muted\" id=\"round-juror-add-next\">"))
           }.reduce(_ and _) and
-          // round 3 has round 4 created from it too
-          (semiPages.head must contain(s"""data-round="${other.getId}"""")) and
-          (semiPages.head must not(contain(s"""data-round="${semi.getId}"""")))
+          // round 3 has round 4 created from it too (in the line itself: the round's frame's bar of rounds lists every
+          // round of the contest)
+          {
+            val next = org.jsoup.Jsoup.parse(semiPages.head).select("#round-juror-add-next [data-round]").asScala.map(_.attr("data-round")).toSeq
+            (next must contain(other.getId.toString)) and (next must not(contain(semi.getId.toString)))
+          }
       }
     }
 

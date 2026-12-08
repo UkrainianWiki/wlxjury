@@ -121,22 +121,21 @@
 @* the page's title: a round's tab and the round for the browser ("File rules: round 3"), File rules for the navbar
    (RoundHeader.title); a new round's Add round *@
 @mainAdmin(if (newRound) views.PageTitle("add.round") else header.fold(views.PageTitle("edit.round"))(_.title), user, user.getId,
-    contestId = contestId, head = formScripts) {
+    contestId = contestId, head = formScripts, roundFilter = state.frame.flatMap(_.bar)) {
     <script type="application/json" id="round-form-texts">{"multiSelect": @views.JsTexts.multiSelect, "distribution": @views.JsTexts(
         "all" -> Messages("each.file.to.all.jurors"),
         "some" -> Messages("each.file.to.i.juror.s", "$X"))}</script>
-    @* the round's header and menu (round/menu, design D step 3), across the page as on the round's other tabs: the
-       round, or "Add round", as the page's one h1, its state, Start or Stop landing back on the form (from=form), and
-       its tabs, File rules current (while the round is set up, the first of the numbered steps; a new round's three
-       steps, none a link). Without one, the form's own heading: a refused save shown again after the round was deleted
-       (RoundController.formHeader); a new round always has its steps *@
-    @header match {
-        case Some(h) => {@views.html.round.menu(h)}
-        case None => {<h1 class="h3">@Messages("edit.round.n", editRoundForm("number").value.getOrElse(""))</h1>}
-    }
-    @* under the menu, what the tab is for (design D's plan §9, 4), with the page's help: a new round's "Creating a
-       round", an existing one's "Changing a round" (round flow plan D2) *@
-    <p class="form-text mb-3" id="round-rules-help">@Messages("round.rules.help")@if(newRound) {@snippets.helpLink("create-round")} else {@snippets.helpLink("edit-round")}</p>
+    @* the round's frame (round/frame, controllers.RoundFrame; part A of
+       docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md), as on the round's other tabs: the bar of rounds, each its
+       File rules (none for a new round), the round's header and menu (round/menu, design D step 3: the round, or "Add
+       round", as the page's one h1, its state, Start or Stop landing back on the form, from=form, and its tabs, File
+       rules current; while the round is set up, the first of the numbered steps; a new round's three steps, none a
+       link), the tab's help line (a new round's "Creating a round", an existing one's "Changing a round": round flow
+       plan D2), then the form. Without a frame, the form's own heading:
+       a refused save shown again after the round was deleted (RoundController.formHeader); a new round always has its
+       steps *@
+    @views.html.round.framed(state.frame) {
+            @if(state.frame.isEmpty) {<h1 class="h3">@Messages("edit.round.n", editRoundForm("number").value.getOrElse(""))</h1>}
     <div class="row justify-content-center">
         <div class="col-md-8">
 
@@ -554,4 +553,5 @@
               <h2 class="h4">@Messages("coi.files")@snippets.helpLink("conflicts")</h2>
               @snippets.button(Call("GET", roundsFilter.addTo(routes.RoundReviewController.files(rid, db.scalikejdbc.RoundImageJdbc.Status.Dq).url) + "#coi"), "coi.round.link")
             }
+    }
 }

@@ -475,7 +475,7 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
         val v = version(c, round, (1 to 40).map(i => L(s"File:Missing $i.jpg", "missing")))
         def numbers(path: String) = doc(app, a.admin, path).select("#round-source-lines tbody tr").asScala.map(_.select("td").first.text.toInt).toSeq
         val base = s"${tab(r, v)}&show=notfound&$qs"
-        val pager = doc(app, a.admin, s"$base&page=2").select("a.page-link[href]").asScala.map(_.attr("href")).toSeq
+        val pager = doc(app, a.admin, s"$base&page=2").select("a.page-link[href]").asScala.filterNot(_.parents.asScala.exists(_.id == "round-stat-rounds")).map(_.attr("href")).toSeq
           .filter(_.startsWith(files(r)))
         (numbers(s"$base&page=2") === (16 to 30)) and (numbers(s"$base&page=99") === (31 to 40)) and
           (numbers(s"$base&page=0") === (1 to 15)) and (numbers(s"$base&page=-3") === (1 to 15)) and
