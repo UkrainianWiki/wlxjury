@@ -828,10 +828,16 @@ creator at its "pause" and on Retry; the round form's tick locked, `RoundEditSta
 `job.error.coi.own.votes`). They are refused those jobs' status, Cancel and
 Retry too (`JobHandler.mayManage` of `round_membership`, `round_rebalance` and `round_conflicts`). Negative tests:
 `RoundFilesDisqualifiedSpec`, `CoiAuthorizationSpec`, `RoundConflictsHandlerSpec`, `RoundActionsParitySpec`. *Why:*
-the counts a job or a preview shows (files voted, votes moved aside) tell what the other jurors did. **Not refused
-today:** adding a juror and reassigning a juror's files (`flow.RoundActions.addJuror` and `reassign` ask no such
-rule); whether they should be is open, recorded in docs/plans/2026-12-06-disqualify-open-round.md ("As built: part
-3").
+the counts a job or a preview shows (files voted, votes moved aside) tell what the other jurors did. **Not refused,
+on purpose (the maintainer, 2026-12-08):** adding a juror, resuming one and reassigning a juror's files
+(`flow.RoundActions.addJuror` and `reassign` ask no such rule): a contest's only admin, who also judges, must be able
+to administer it, the giving out of files included. What these flows show such an admin is each juror's progress
+(files, rated, unrated, and their sums in previews, messages and job statuses), which the jurors' table gives them
+already and which is not "how a juror voted". Two things go beyond the table and are accepted with it: a juror's
+votes set aside, in the reassign's preview; and, for an account that is itself an eligible receiver (root or a
+series' admin with a jury membership), which files a juror has not voted on, when it reassigns them to itself.
+`OwnVotesJurorChangesSpec` pins what each page, message and job answer shows such an admin beside one who does not
+judge the round.
 
 Jurors don't open the contest files page, its large view or its region and country menus: all
 four take `contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, …)`, the set of

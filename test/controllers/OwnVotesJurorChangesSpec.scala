@@ -20,8 +20,9 @@ import scala.jdk.CollectionConverters._
   * their own votes in it (docs/security/secure-coding.md §22, `GalleryService.othersVotesVisible`), beside an admin who
   * does not judge it. A characterisation: it pins what the pages, the confirmations and the jobs' answers say today.
   * The jurors per file, the source and filters and the rating are refused to such an admin; these two changes are not
-  * (docs/plans/2026-12-04-jurors-and-voting.md, Review Focus 3). A decision to refuse them too changes this spec with
-  * it.
+  * (docs/plans/2026-12-04-jurors-and-voting.md, Review Focus 3), on purpose (the maintainer, 2026-12-08: a contest's
+  * only admin who also judges must be able to administer it, assigning files included; secure-coding §22). A change
+  * of what these flows show such an admin changes this spec with it.
   *
   * Through the router, jobs run inline. Three open rounds of one contest, each judged by two jurors and by an admin:
   *  - `all`: yes/no, every file to every juror (8 files); juror1 selected 2 and rejected 1, juror2 selected 1;
