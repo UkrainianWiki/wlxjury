@@ -404,7 +404,7 @@ figures of another number, choose it and press **Preview the change**; if you ch
 after showing the figures, the confirm button is greyed out until you show them again.
 
 An admin who is also a juror of a running round sees only their own votes in it, so they get no
-**Change…**: the section says that another admin, or root, changes its jurors per file.
+**Change…**: the section says that an admin or root who is not one of its jurors changes its jurors per file.
 
 The page first says, under **What the change does**:
 

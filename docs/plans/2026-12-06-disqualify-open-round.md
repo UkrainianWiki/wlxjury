@@ -1009,6 +1009,18 @@ stories, the notes, the fragment). Where the build differs from tasks 8 to 11 ab
 - An admin who judges a round frozen for another round's job while it is open: the tick sets the flag, as for any
   admin (the frozen refusal comes before the own-votes one; question 10, "Frozen for another round: as today"). Their
   later Disqualify is refused by the own-votes clause once the round runs again.
+- An admin who judges an open round may still add a juror to it and reassign a juror's files
+  (`flow.RoundActions.addJuror` and `reassign` ask no own-votes rule), while the source change, the jurors per file,
+  the rating and now the conflicts are refused to them. Whether those two previews show such an admin other jurors'
+  counts was not checked. Open: refuse them too, or say why not (secure-coding §22 lists what is refused today).
+- A stress run of 40 s at the fix round's head (the review's) had one server deadlock: a juror's activation and a
+  conflicts job, both in `REPLACE INTO vote_aside`, on `vote_aside_page_jury_round_uidx`: the shape of part 1's
+  first open point (db practices §6.2). Nothing failed, the invariants were clean. The builder's two runs of 90 s
+  had none.
+- `round.rates.locked.own.votes` (the rating's lock) still says "another admin, or root"; root who judges the round
+  is refused too.
+- A criteria round's vote from the large view for a criterion the round no longer has is answered with the new "This
+  file is no longer assigned to you." page too, as the gallery's script says it.
 
 - The plan `2026-12-06-round-tabs-frame-and-file-rules.md` (a draft on another branch): its question B2 names the
   save's open-round message `coi.disqualify.open`, which went; the tick now also has the judging admin's lock, and
