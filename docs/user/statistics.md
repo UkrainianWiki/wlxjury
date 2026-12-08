@@ -142,7 +142,8 @@ admins [add a juror](round-jurors.md#a-add-juror), [reassign a juror's unrated
 files](round-jurors.md#a-reassign-juror) and change the jurors per file on **Jurors and voting**.
 
 While the tool updates the round's files (a juror being added, a juror's files reassigned, a
-change of the jurors per file or of the round's files), the round is paused for its jurors: a few
+change of the jurors per file or of the round's files, conflicts of interest being disqualified or
+files requalified), the round is paused for its jurors: a few
 seconds when a juror is added, a few minutes on a large round when its files change. You still see
 its files.
 

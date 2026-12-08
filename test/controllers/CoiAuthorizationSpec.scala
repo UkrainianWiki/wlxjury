@@ -209,16 +209,25 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
 
   "the round form's \"Leave out conflicts of interest\" of an existing round" should {
 
-    "show the round's own count, and ask before disqualifying them: on a stopped round only" in {
+    "show the round's own count, and ask before disqualifying them, on an open round too, saying it is paused meanwhile; not the admin who judges it [part 3]" in {
       testDbApp { app =>
         val round = setUp()
-        def html = contentAsString(page(app, "admin@example.com", s"/admin/rounds/edit?id=${round.getId}&contestId=$contestId"))
-        // open: saving only sets the flag, nothing to confirm
-        html must contain("2 of this round")
-        html must contain("data-coi-round-files=\"0\"")
+        def form(email: String) = org.jsoup.Jsoup.parse(contentAsString(page(app, email,
+          s"/admin/rounds/edit?id=${round.getId}&contestId=$contestId"))).select("input[name=excludeCoi]")
+        val open = form("admin@example.com")
+        // its juror, an admin too: the save would refuse them, nothing to confirm
+        val judge = member("judge@example.com", "admin")
+        round.addUsers(Seq(RoundUser(round.getId, judge.getId, "jury", active = true)))
+        val judging = form("judge@example.com")
         Round.setActive(round.getId, active = false)
-        html must contain("data-coi-round-files=\"2\"")
-        html must not(contain("remove-conflicts"))
+        val stopped = form("admin@example.com")
+        val judgingStopped = form("judge@example.com")
+        (contentAsString(page(app, "admin@example.com", s"/admin/rounds/edit?id=${round.getId}&contestId=$contestId")) must
+          contain("2 of this round")) and
+          (open.attr("data-coi-round-files") === "2") and
+          (open.attr("data-coi-confirm") must endWith("If the round is open, it is paused for its jurors meanwhile.")) and
+          (judging.attr("data-coi-round-files") === "0") and
+          (stopped.attr("data-coi-round-files") === "2") and (judgingStopped.attr("data-coi-round-files") === "2")
       }
     }
 
@@ -233,21 +242,44 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
       }
     }
 
-    "only set the flag of an open round, saying to stop it first (W7)" in {
+    "queue the job on an open round at the save, saying the round is paused for its jurors meanwhile: open again after, the files disqualified with their votes aside, the flag set [part 3, question 10]" in {
       testDbApp { app =>
         val round = setUp()
+        val r = round.getId
         val result = save(app, "admin@example.com", saveRound(round, excludeCoi = true))
-        status(result) === SEE_OTHER
-        flash(result).get("error") must beSome(contain("stop the round"))
-        // a later save does nothing: the rounds list links Matching files' Disqualified tab
-        flash(result).get("coiRound") must beSome(round.getId.toString)
-        contentAsString(route(app, FakeRequest(GET, s"/admin/rounds?contestId=$contestId")
-          .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
-          .withFlash("error" -> "x", "coiRound" -> round.getId.toString).withCSRFToken).get) must
-          contain(s"/admin/rounds/${round.getId}/files?tab=dq#coi")
-        VoteJdbc.byRound(round.getId).map(_.pageId).toSet === Set(1L, 2L, 3L)
-        RoundImageJdbc.disqualified(round.getId) must beEmpty
-        roundDao.findById(round.getId).get.excludeCoi must beTrue
+        status(result) // the save done before its job is read
+        val jobs = DB.readOnly(implicit s => sql"""SELECT id FROM job WHERE kind = 'round_conflicts' AND subject_id = $r"""
+          .map(_.long(1)).list()).flatMap(services.jobs.JobJdbc.findById(_))
+        (status(result) === SEE_OTHER) and (flash(result).get("error") must beNone) and
+          (flash(result).get("success") must beSome(contain("Round 1: 2 files are being disqualified as conflicts of interest"))) and
+          (flash(result).get("success") must beSome(contain("Round 1 is paused for its jurors meanwhile."))) and
+          (flash(result).get("coiRound") must beNone) and
+          (jobs.map(j => ((j.params \ "source").as[String], j.status)) === Seq(("form", services.jobs.JobStatus.Done))) and
+          (Round.findById(r).map(x => (x.active, x.freezeCount)) must beSome((true, 0))) and
+          (RoundImageJdbc.disqualified(r).map(_.pageId) === Seq(1L, 2L)) and
+          (VoteJdbc.byRound(r).map(_.pageId).toSet === Set(3L)) and
+          (roundDao.findById(r).get.excludeCoi must beTrue) and (RoundImageInvariants.violations(r) must beEmpty)
+      }
+    }
+
+    "refuse the tick to the admin who judges the open round, saying why: nothing queued, the flag not set; their other settings saved (a crafted POST: the form locks the box for them, RoundEditStateLoadSpec) [part 3, question 4 (5)]" in {
+      testDbApp { app =>
+        val round = setUp()
+        val r = round.getId
+        val judge = member("judge@example.com", "admin")
+        round.addUsers(Seq(RoundUser(r, judge.getId, "jury", active = true)))
+        val result = save(app, "judge@example.com", saveRound(round, excludeCoi = true).map {
+          case ("name", _) => "name" -> "Renamed"
+          case other       => other
+        })
+        val m = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+        status(result) // the save done before its job is counted
+        val jobs = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job WHERE kind = 'round_conflicts' AND subject_id = $r"
+          .map(_.int(1)).single().get)
+        (status(result) === SEE_OTHER) and (flash(result).get("error") must beSome(m("round.own.votes.changes"))) and
+          (jobs === 0) and (roundDao.findById(r).get.excludeCoi must beFalse) and
+          (roundDao.findById(r).get.name must beSome("Renamed")) and
+          (RoundImageJdbc.disqualified(r) must beEmpty) and (VoteJdbc.byRound(r).map(_.pageId).toSet === Set(1L, 2L, 3L))
       }
     }
 
@@ -317,6 +349,33 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
           (RoundImageJdbc.disqualified(r).map(_.pageId) === Seq(1L, 2L)) and
           // the new file and the pasted one given out once each, beside file 3
           (perPage === Map(3L -> 1, 4L -> 1, 5L -> 1)) and
+          (RoundImageInvariants.violations(r) must beEmpty)
+      }(Map("jobs.mode" -> "background", "jobs.pollInterval" -> "100 milliseconds"))
+    }
+
+    "distribute the new files and the pasted list asked with the tick on an open round once its conflicts job has finished, jobs in the background: open again after both [part 3, question 10]" in {
+      testDbApp { app =>
+        SharedTestDb.truncateAll()
+        val round = setUp()
+        val r = round.getId
+        val juror = User.findByEmail("juror@example.com").head
+        round.addUsers(Seq(RoundUser(r, juror.getId, "jury", active = true)))
+        imageDao.batchInsert(Seq(image(4), image(5)))
+        CategoryLinkJdbc.addToCategory(contestDao.findById(contestId).get.categoryId.get, Seq(image(4)))
+        val scheduler = app.injector.instanceOf[services.jobs.JobScheduler]
+        val result = save(app, "admin@example.com", saveRound(round, excludeCoi = true) ++
+          Seq("newImages" -> "true", "fileList" -> "File:Image5.jpg"))
+        val code = status(result)
+        val conflictsDone = jobsOf(r, "round_conflicts").map(scheduler.await(_).status)
+        val distributions = settled(scheduler, r)
+        (code === SEE_OTHER) and (flash(result).get("error") must beNone) and
+          (flash(result).get("success") must beSome(contain("Round 1 is paused for its jurors meanwhile."))) and
+          (flash(result).get("success") must beSome(contain("The distribution asked for with it is queued once that has finished"))) and
+          (conflictsDone === Seq(services.jobs.JobStatus.Done)) and
+          (distributions.nonEmpty must beTrue) and (distributions.forall(_ == services.jobs.JobStatus.Done) must beTrue) and
+          (RoundImageJdbc.disqualified(r).map(_.pageId) === Seq(1L, 2L)) and
+          (VoteJdbc.byRound(r).groupBy(_.pageId).map { case (p, vs) => p -> vs.size } === Map(3L -> 1, 4L -> 1, 5L -> 1)) and
+          (Round.findById(r).map(x => (x.active, x.freezeCount, x.distributing)) must beSome((true, 0, false))) and
           (RoundImageInvariants.violations(r) must beEmpty)
       }(Map("jobs.mode" -> "background", "jobs.pollInterval" -> "100 milliseconds"))
     }

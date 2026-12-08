@@ -117,12 +117,13 @@ class RoundReviewController @Inject() (
               // before the round, in that order on purpose), so the header and the page say the same, and its buttons'
               // facts from the contest the view read; only the pausing kinds' latest jobs, the hold and the freeze are
               // read for it. On the Disqualified tab the facts also hold what Disqualify and Requalify look at (a job on
-              // the round's key, a change half applied): the tab asks flow.RoundActions with the header's reading
+              // the round's key, a change half applied, in an open round whether the viewer judges it): the tab asks
+              // flow.RoundActions with the header's reading
               val viewer  = RoundViewers.of(sessionUser, round)
               val reading = viewer.map(_ => RoundPhases.reading(round, job, counts.getOrElse(RoundImageJdbc.Status.In, 0))(scalikejdbc.AutoSession))
               val facts = for (v <- viewer; r <- reading if RoundHeader.factsNeeded(v, r.phase)) yield {
                 val base = RoundActionFacts.forHeader(view.contest, r.latestJob)
-                if (dqTab) RoundActionFacts.withConflicts(round, base)(scalikejdbc.AutoSession) else base
+                if (dqTab) RoundActionFacts.withConflicts(sessionUser, round, r.phase, base)(scalikejdbc.AutoSession) else base
               }
               val header = for (v <- viewer; r <- reading; h <- RoundHeader.of(round, v, r, facts, flow.MenuTab.Files,
                 Some(RoundOrigin.Review), filter,
@@ -1061,8 +1062,8 @@ final case class RoundReview(
 
 /** Matching files' Disqualified tab (design D, step 4, part 2; `round/files/disqualified`): the round's conflicts of
   * interest, disqualified files and history ([[RoundConflicts.review]]), Disqualify and Requalify as `flow.RoundActions`
-  * answers them ([[RoundReviewController.conflictActions]]): where refused, the reason in their place is the one message
-  * (an open round's says to stop it first), as on "Jurors and voting". Its two tables a page each
+  * answers them ([[RoundReviewController.conflictActions]]; an open round offers them as a stopped one, part 3): where
+  * refused, the reason in their place is the one message, as on "Jurors and voting". Its two tables a page each
   * ([[RoundConflicts.PageSize]]; part 2 of docs/plans/2026-12-06-disqualify-open-round.md): the conflicts at `coiPage`,
   * the disqualified files at `dqPage`, each with its pager under it; every address of the tab itself (the pagers', the
   * forms' landing, the job's way on) keeps both pages, the tab and the Rounds page's filter.

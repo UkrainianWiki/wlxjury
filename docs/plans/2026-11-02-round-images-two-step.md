@@ -1132,6 +1132,7 @@ followups tree with P1, the robustness batch and the practices), 2026-11-03. No 
   than stopping the round itself. **Decided (user, 2026-11-03), as recommended:** no one-step
   "stop and disqualify". A separate "Stop the round" button with its own confirm on the
   conflicts page is optional, and goes with the event-table batch.
+  *Note, 2026-12-08:* Taken back (the maintainer, 2026-12-06): disqualifying and requalifying work on an open round, the tool pausing it as a job and reopening it; built in part 3 of [Disqualify and Requalify on an open round](2026-12-06-disqualify-open-round.md) (2026-12-08).
 - A file deleted on Commons meanwhile is requalified `in` (review finding 1), not `deleted`
   as §5 first said: the gate only admits rounds that aren't open, which keep deleted files'
   votes until they open.
@@ -1370,6 +1371,8 @@ distribution (the job records them, `added_by_job_id`). P3's D16a (`removeImage`
   CSRF; only the redirect target is chosen by a fixed form word. The round's status flow is
   unchanged; disqualifying stays a second, explicit step (§14: no one-step "stop and
   disqualify").
+  *Note, 2026-12-08:* Taken back (the maintainer, 2026-12-06): disqualifying and requalifying work on an open round, the tool pausing it as a job and reopening it; built in part 3 of [Disqualify and Requalify on an open round](2026-12-06-disqualify-open-round.md) (2026-12-08). W7 holds in substance: the job writes while the round is frozen and no
+  vote passes its gate.
 - The history shows the account's full name (D20, §14: organizers see who acted): account data
   shown to the round's admins and organizers, no request text; a soft-deleted account shows as
   `#id`. The log lines stay ids and codes (secure-coding §13).

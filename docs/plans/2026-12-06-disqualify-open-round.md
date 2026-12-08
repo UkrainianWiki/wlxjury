@@ -4,8 +4,8 @@
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Status:** decided (the maintainer, 2026-12-06: selection by person, question 9, and "other recommendations
-too", on all eighteen questions below). The tasks are written for the recommendations. Part 1 is in review
-(#349); parts 2 and 3 are to come.
+too", on all eighteen questions below). The tasks are written for the recommendations. Part 1 is merged (#349),
+part 2 too (#351); part 3 is built on `feature/coi-open-round` ("As built: part 3").
 
 **Goal:** An admin disqualifies a round's conflicts of interest, and requalifies disqualified files, on an open
 round as on a stopped one: the tool pauses the round, applies the change as a background job in steps of one
@@ -254,6 +254,10 @@ Each has a recommendation, and the tasks below assume it.
    first page on reload. The juror's own counts drop by the votes moved aside, and come back on requalify. No notice
    to jurors that files left (a source edit gives none either). The alternative is a notice like the one the rating
    change shows on the galleries.
+   *Note, 2026-12-08 (the fix round of part 3, H1):* a vote from an old large view, which got the generic "The page
+   you asked for was not found.", now gets a 404 page that says the vote could not be saved (the file is no longer
+   assigned to them, or the round's criteria have changed: `vote.error.not.found.page`), with a link back to the
+   juror's files of the round; a file never theirs gets the same page.
 7. **Requalify on an open round.** The file returns to the jurors' lists with its old votes and open tasks (exact
    rates and criteria rates, `moveVotesBackInRound`). No vote can collide with them: a `dq` file has no `vote` rows
    (invariant 3, `addVoted`'s refusal), the distribution's anti-join never gives it out again, and while the job
@@ -924,3 +928,160 @@ Built on `feature/coi-tab-selection` (2026-12-07), on master after #349: task 6 
 **Not done:** keeping the tab's pages in a file's large view's way back; a "select all" box; the tab's own browser test
 of a disqualify by person (the fixture's round is open). The screenshot `organizer-conflicts` shows the table of people
 now: to be made again on CI and looked at.
+
+## As built: part 3
+
+Built on `feature/coi-open-round` (2026-12-08), on master after #351: task 8 (`ddcd79f9`), task 9 (`0d6bbaa3`),
+the coordinator's ruling on the tick (`0543438d`), task 10 (`ef7fdde4`) and task 11 (this section, the guide, the
+stories, the notes, the fragment). Where the build differs from tasks 8 to 11 above, this section holds.
+
+**What was built:**
+
+- **The rule (task 8).** `RoundConflictsHandler.refusal` refuses an open round no more. In question 4's order, after
+  "frozen", it refuses an admin who judges the open round: the account that asks (the press's, or the job's creator,
+  as whom the job runs) is a juror of the round while it runs (`RoundRun.running`: active, not frozen, not being set
+  up), by `GalleryService.ownVotesOnlyIn`, the juror half of `ownVotesOnlyRounds` read on the caller's connection with
+  the openness as locked. Its key is the job's own, `job.error.coi.own.votes` (a failed job's status is read by
+  other admins, to whom "You are a juror of this round" would be wrong); `RoundConflictsService.TabKeys` gives the
+  tab and the round form `round.own.votes.changes`, a source change's words. The check is not asked while the job
+  holds the round (`frozenByUs`): a Start saved while an admin-juror's job holds a stopped round does not fail it
+  (F11). `mayManage` is unchanged (part 1 had made it the source edit's). `flow.RoundActions.conflicts` offers both
+  actions in `Open` as in `Stopped`, refused there with `round.own.votes.changes` to one who judges it, after a job
+  on the key and a change half applied. The parity spec holds the rule, `queueIn` and the tab together for every
+  phase and viewer. `coi.action.open`, `coi.disqualify.open`, `job.error.coi.open` and `OpenKey` went.
+- **The entry points.** The tab's two POSTs and the round form's tick queue the job on an open round as on a stopped
+  one; "queued" is followed by `coi.paused.meanwhile` ("Round N is paused for its jurors meanwhile.") when the round
+  was open at the press (read by the request, a message only). The round form's question asks on an open round too
+  (`CoiCounts.toConfirm`: not where the save would not disqualify: being set up, frozen, or the viewer judges the
+  open round); `coi.exclude.confirm` says the round is paused meanwhile. The combined save (the tick with
+  "Distribute new files" or a list) works on an open round: `newFilesRefusal` says nothing of open or stopped; at
+  the job's end `Round.release` reopens the round, then the follow-up is queued and runs on the open round
+  (`CoiAuthorizationSpec`, jobs in the background: the round open and not frozen after both).
+- **The tick for an admin who judges the open round** (the coordinator's ruling on concern 4, 2026-12-08: a box
+  that can be ticked and is refused at the save is the pattern design D removes). `RoundEditState.excludeCoi` is
+  `Locked(round.own.votes.changes)` where the save would refuse them the tick (`coiJudged`: they judge the round, it
+  runs by `RoundRun.of(round).running`, the box is not ticked); the form renders it as the half-applied lock
+  (disabled, held at its stored value, the reason as its help), and Round info says the reason in the group's place.
+  Unticking stays theirs (the save takes it). A change half applied keeps its own reason first. The save's refusal
+  stays the server's rule: a crafted POST is refused, nothing queued, the flag not set (`RoundConflictsService.FlagUnset`
+  has `round.own.votes.changes`).
+- **Requalify on an open round.** Part 1's `openNow`, read from the locked round in each window, now meets an open
+  round by the ordinary path: a file deleted on Commons stays `deleted` with its votes aside, whatever its status
+  before (`RoundFilesDisqualifiedSpec`, through the tab).
+- **What a juror sees** is what exists: during, the paused page and `round_paused`; after, the file gone from the
+  lists and counts, a vote from an old page answered `404 not_found`; requalified, the vote or the task back.
+  `RoundFilesDisqualifiedSpec` shows it with the jobs in the background as in production (the POST's transaction
+  queues the job; a worker takes it after the commit; the spec holds the worker after the pause's commit,
+  `CoiPauseLatch`); `RoundConflictsHandlerSpec` drives the steps one by one (requalify, a Stop saved meanwhile, a
+  failed window then Retry).
+- **The models (task 9).** `AsBuilt`: Disqualify, Requalify and "Requalify the N files whose conflict has ended" in
+  `Open` and `Stopped`; `DesignD`: Disqualify and Requalify likewise; `flow.Stats.tasks`' "Disqualify files" in
+  `Phase.Open`. No finding went or came (as built 33 and one accepted, design D none and one accepted); "Disqualify
+  files" 2 clicks in both, before and after. `flow/test` fails at task 8's commit alone (`ActionsMatrixSpec`, O2) and
+  passes from task 9's: the PR is squashed (the coordinator's ruling).
+- **The tab's reads** (the coordinator's ruling on concern 3: accepted). On an open round, for an admin, 45 statements
+  per GET (42 in part 2): `RoundActionFacts.withConflicts` reads whether the viewer judges the round, in `Open` only
+  (two statements: `Round.openIds`, `User.roundsJuredIn`), and Requalify, now offered there, reads the ended count
+  (one). The organizer 35, as before. A stopped round's counts are part 2's (admin 41, organizer 34 with 3,002
+  conflicts).
+- **Locks (task 10).** `CoiDisqualifyLockSpec`, on an open round: a vote holding the round in share mode (its gate)
+  when "pause" runs, the pause waits on the round's row, the vote commits, its row moves aside with the file; a vote
+  that comes while "pause" holds the round waits for the freeze's commit and is answered `round_paused`, nothing
+  written. Both fail with the gate's `LOCK IN SHARE MODE` taken out (run 2026-12-08): the first finds no wait on the
+  round (the job waits on the vote's row instead), the second is done without waiting, the vote written.
+- **The benchmark (task 10, `CoiJobBenchmark`, one run on the fixture, 2026-12-08, `-Xmx1g`, SQL logging off,
+  MariaDB 10.6.22).** The fixture's author of 2,706 files made a juror of the contest, the binary round (383,670 vote
+  rows) open; their files have 10 vote rows each. Per "apply" step, the handler's time (its transaction's work,
+  without the job row's update and the commit: fix round, H6), median (min–max), disqualify / requalify:
+
+  | Files a window | Steps | Vote rows a step | Disqualify ms | Requalify ms |
+  |---|---|---|---|---|
+  | 500 | 6 | 5,000 | 282 (122–571) | 339 (130–356) |
+  | 1,000 | 3 | 10,000 | 506 (406–585) | 602 (453–657) |
+  | 2,000 (as asked: `RoundImageJdbc.Chunk` is 2,000) | 2 | up to 20,000 | 669 (338–1,001) | 795 (397–1,194) |
+
+  Again at `-Xmx512m` (fix round, H6; commit `c59a8cda`; GCs matched to steps by their own start time, the forced ones
+  left out; log `target/checks/20261208-130913-396738.log`, results `target/gatling/coi-job-bench-20261208-130923`):
+
+  | Files a window | Disqualify ms | Requalify ms | Job total, disqualify / requalify (press to Done) |
+  |---|---|---|---|
+  | 500 | 313 (130–682) | 323 (135–387) | 2,906 / 2,524 ms |
+  | 1,000 | 496 (352–520) | 601 (556–647) | 1,949 / 2,365 ms |
+  | 2,000 | 639 (344–933) | 769 (439–1,099) | 1,859 / 2,032 ms |
+
+  No `OutOfMemoryError`; one GC started in a step (60 MB after it, a 2,000-file requalify); 50–51 MB live after the
+  forced GCs. "pause" 60–196 ms, "verify" 61–200 ms.
+
+  The first run (`-Xmx1g`, the first table) again: "pause" 58–193 ms, "verify" 58–209 ms. Heap: one GC ran during
+  the steps, 59 MB after it (a 2,000-file requalify; that run matched a GC to a step by when its notice arrived, so
+  it may have been a forced one);
+  51–52 MB live after a GC forced at each step's end (the JVM with the fixture's app). The round was open, not
+  frozen, after each job. **The default stays 500:** each step well under a second; at 2,000 a step passes a second
+  and db §5.5's 15,000 vote rows. Limits: one run, each size once, in the order 500, 1,000, 2,000 (the first cold),
+  the Docker VM's database. Log `target/checks/20261208-115714-153161.log`, results
+  `target/gatling/coi-job-bench-20261208-115749/summary.txt`.
+- **The stress harness (task 10).** `coi_disqualify` runs on the stopped round and on an open one (round 7), whose
+  jurors vote through the gate (`vote_coi_open`). After each job on the open round it checks that the round is open
+  again (`Round.openIds` in this run; released and taking votes, active and not frozen, since the fix round, H5) and
+  that no vote row of the round keeps a `voted_at` between the server's time in the step that froze it and in the step
+  that released it (the harness's handler records both; a check of the timestamps as read, not of every write: see
+  the fix round, H5). The harness's admin judges no
+  round, so the admin-who-judges refusal never comes there. One run of 90 s, baseline (2026-12-08): 176 conflicts
+  jobs done, 88 of them on the open round; 196 gated votes answered `round_paused`; 0 deadlocks; 0 steps retried;
+  `round_image` invariants clean, no round left frozen; 6 distribution jobs failed with `job.error.count.mismatch`,
+  5 of them seen by the `distribute_new` path (known, older); round 1's counts not clean at the end with a drift of 2 files, as in part 1's runs on disk (2 to 4 files on
+  round 1 or 3). Part 1's baseline (two runs of 90 s): about 140 conflicts jobs each, 0 and 1 deadlock. Row lock
+  waits 6,072 (part 1's runs 3,596 to 4,049): the new path's gated votes wait for the conflicts job's steps.
+  Results `target/stress/write-paths-20261208-115505`.
+
+**The fix round** (the whole-branch review and CodeRabbit on #352, H1 to H12, 2026-12-08):
+
+- H1: a vote from an old large view on a file no longer the juror's (or never theirs: the same answer) is a 404 page
+  that says the vote could not be saved (the file is no longer assigned to them, or the round's criteria have
+  changed: the same branch answers a vote for a criterion the round no longer has), with a link back to their files
+  of the round
+  (`vote.error.not.found.page`, `vote.error.not.found.back`; `errorPage`'s link takes its label, `backKey`).
+- H2, H8: `refusal`'s `by` has no default; `RoundRun.of` became `RoundRun.running(round)`, a Boolean.
+- H3: a spec holds that the own-votes clause is not asked of a round the job holds (a Start saved while a juror-admin's
+  job holds a stopped round: Done, the round open); it fails with the review's mutation (the clause asked with
+  `openNow`), run 2026-12-08.
+- H4, H7: the specs' timing: a vote awaited before the requalify; the lock spec takes `Paused` or `Busy` after the
+  observed lock wait (both answered `round_paused`).
+- H5: the stress harness checks the released flags after each job on the open round, and its time check is
+  described as a check of the timestamps as read (not a vote cleared to 0, the same rate again, a timestamp
+  overwritten). Its run of 90 s with the new check (2026-12-08, `target/stress/write-paths-20261208-131022`): 180
+  conflicts jobs, 90 on the open round, 195 gated votes `round_paused`, 0 deadlocks, 0 steps retried, the invariants
+  clean (the counts too), no round left frozen; 2 distribution jobs failed with `job.error.count.mismatch` (the
+  paths counted 3 failures: 2 by `distribute_new`, 1 by `distribute_list`).
+- H6: the benchmark's step time is the handler's, each job's total added, GCs matched by start time, the commit id
+  recorded, a run at `-Xmx512m` (above).
+- H9: `RoundController`'s comment says that a round frozen for another round's job gets the flag set for any admin,
+  the admin who judges it included (the frozen refusal comes first, question 10).
+- H10: `round.own.votes.changes` and `job.error.coi.own.votes` say "an admin or root who is not one of its jurors";
+  the failed job's text tells the other admins to cancel it and then press again themselves, and to ask again for files
+  asked for with it on the round form.
+- H11, H12: the guide's sentences corrected; `docs/security/secure-coding.md` §22 states the rule for a juror of an
+  open round whatever their role, with the changes and job statuses it refuses.
+
+**Open points for the maintainer:**
+
+- An admin who judges a round frozen for another round's job while it is open: the tick sets the flag, as for any
+  admin (the frozen refusal comes before the own-votes one; question 10, "Frozen for another round: as today"). Their
+  later Disqualify is refused by the own-votes clause once the round runs again.
+- An admin who judges an open round may still add a juror to it and reassign a juror's files
+  (`flow.RoundActions.addJuror` and `reassign` ask no own-votes rule), while the source change, the jurors per file,
+  the rating and now the conflicts are refused to them. Whether those two previews show such an admin other jurors'
+  counts was not checked. Open: refuse them too, or say why not (secure-coding §22 lists what is refused today).
+- A stress run of 40 s at the fix round's head (the review's) had one server deadlock: a juror's activation and a
+  conflicts job, both in `REPLACE INTO vote_aside`, on `vote_aside_page_jury_round_uidx`: the shape of part 1's
+  first open point (db practices §6.2). Nothing failed, the invariants were clean. The builder's two runs of 90 s
+  had none.
+- `round.rates.locked.own.votes` (the rating's lock) still says "another admin, or root"; root who judges the round
+  is refused too.
+
+- The plan `2026-12-06-round-tabs-frame-and-file-rules.md` (a draft on another branch): its question B2 names the
+  save's open-round message `coi.disqualify.open`, which went; the tick now also has the judging admin's lock, and
+  its keys list (around its line 794) names `coi.disqualify.open`.
+- "Other code with the shapes the vote moves had" (part 1's open points) was checked and fixed on its own branch
+  (#353, merged before this part); what it left open is listed there.
+

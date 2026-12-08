@@ -33,7 +33,7 @@ object Stats {
     ("Reassign a juror's files", Phase.Open, "round-juror-reassign-form"),
     ("Change the jurors per file", Phase.Open, "round-quorum-form"),
     ("Change the source or filters", Phase.Open, "round-source-apply-submit"),
-    ("Disqualify files", Phase.Stopped, "coi-disqualify")
+    ("Disqualify files", Phase.Open, "coi-disqualify")
   )
 
   /** The numbers of `model` as written, with the findings of its rules (the accepted ones among them). */

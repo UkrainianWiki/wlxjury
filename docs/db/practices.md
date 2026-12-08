@@ -333,7 +333,8 @@ applied to a distributed round under the round's dedupe key, its round paused me
 (`RoundRebalanceHandler`: a juror's add, a reassign, and a change of the jurors per file, R5, under the round's
 dedupe key, its round paused meanwhile), `round_conflicts` (`RoundConflictsHandler`: a round's conflicts of interest
 disqualified, or its disqualified files requalified, `jobs.roundConflicts.chunkFiles` files a step, under the round's
-dedupe key, its round held meanwhile, queued under the round's lock by `RoundConflictsService` for the Disqualified
+dedupe key, its round held meanwhile (an open one paused for its jurors, as the other kinds that hold a round: part 3),
+queued under the round's lock by `RoundConflictsService` for the Disqualified
 tab's buttons and the round form's tick; docs/plans/2026-12-06-disqualify-open-round.md: each window checks its own
 files in its transaction after its writes and, on a mismatch, throws `JobScheduler.StepCheckFailed`, so that the
 window's writes and its cursor roll back together and the job fails with the check's key and a reference; never a

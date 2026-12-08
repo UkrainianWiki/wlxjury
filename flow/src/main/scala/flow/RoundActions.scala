@@ -259,8 +259,10 @@ object RoundActions {
   }
 
   /** RoundConflictsHandler.refusal, read by RoundConflictsService.queueIn under the round's lock, in its order: being
-    * set up (`distributing`) or a job on its key; a change half applied; frozen; open. RoundConflictsService.TabKeys has
-    * the words.
+    * set up (`distributing`) or a job on its key; a change half applied; frozen; one who judges the open round
+    * (`ownVotesOnly`: as a source change, `round.own.votes.changes`). Offered in an open round as in a stopped one: the
+    * job pauses an open round for its jurors and reopens it (docs/plans/2026-12-06-disqualify-open-round.md, part 3).
+    * RoundConflictsService.TabKeys has the words.
     */
   private val conflicts: Rule = acting { (phase, facts) =>
     // a job on the round's key, or one that holds it (a distribution, a change of its files, jurors or jurors per
@@ -273,7 +275,7 @@ object RoundActions {
         Refused("coi.action.setup")
       case HeldOpen | HeldStopped => JobActive
       case FrozenForOther | LeftFrozen => halfAppliedOr(Refused("coi.disqualify.frozen"))
-      case Open                   => halfAppliedOr(Refused("coi.action.open"))
+      case Open                   => halfAppliedOr(if (facts.ownVotesOnly) Refused(OwnVotes) else Offered)
       case Stopped                => halfAppliedOr(Offered)
     }
   }

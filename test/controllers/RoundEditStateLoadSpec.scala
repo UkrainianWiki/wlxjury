@@ -70,6 +70,39 @@ class RoundEditStateLoadSpec extends PlaySpecification with PlayTestDb {
     }
   }
 
+  "\"Leave out conflicts of interest\" for an admin who judges the round (part 3 of docs/plans/2026-12-06-disqualify-open-round.md)" should {
+
+    "be locked with its reason while the round is open and the box unticked, on the form as the round form renders it; on the form once the round is stopped, and for another admin" in {
+      testDbApp { implicit app =>
+        val contest = contestDao.create(None, "Wiki Loves Earth", 2026, "Nepal")
+        val c = contest.getId
+        def admin(email: String) = User.create(User(email, email, None, Set(User.ADMIN_ROLE), Some("hash"), Some(c)))
+        val judge = admin("judge@example.com")
+        val other = admin("admin@example.com")
+        val round = roundDao.create(Round(None, 1, Some("R"), c, active = true, status = Some(Round.Status.Active)))
+        round.addUsers(Seq(db.scalikejdbc.RoundUser(round.getId, judge.getId, "jury", active = true)))
+        def state(u: User) = RoundEditState.load(Secured.withSeries(u, Some(c.toString)), Round.findById(round.getId).get,
+          Round.findByContest(c), criteriaEnabled = true)
+        def box(u: User) = Jsoup.parse(contentAsString(route(app, FakeRequest(GET, s"/admin/rounds/edit?id=${round.getId}&contestId=$c")
+          .withSession(Secured.UserName -> u.email, Secured.CurrentContestId -> c.toString).withCSRFToken).get))
+        val messages = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+        val open = (state(judge).excludeCoi, state(other).excludeCoi)
+        val openBox = box(judge)
+        val otherBox = box(other)
+        Round.setActive(round.getId, active = false)
+        val stopped = state(judge).excludeCoi
+        val stoppedBox = box(judge)
+        (open === ((Locked(RoundEditState.OwnVotesKey), Editable))) and (stopped === Editable) and
+          // locked as the half-applied lock renders: disabled, its reason as the help, no box ticked
+          (openBox.select("input[name=excludeCoi][type=checkbox]").hasAttr("disabled") must beTrue) and
+          (openBox.select("input[name=excludeCoi][type=checkbox]").hasAttr("checked") must beFalse) and
+          (openBox.select("#excludeCoi_field .form-text").text === messages(RoundEditState.OwnVotesKey)) and
+          (otherBox.select("input[name=excludeCoi][type=checkbox]").hasAttr("disabled") must beFalse) and
+          (stoppedBox.select("input[name=excludeCoi][type=checkbox]").hasAttr("disabled") must beFalse)
+      }
+    }
+  }
+
   "the rating's lock (RoundService.ratingChangeRefusal: until the first cast vote, the maintainer's decisions of 2026-12-01 and 2026-12-04)" should {
 
     "be the rule's reason per state, rows of rate 0 no votes, and on Jurors and voting for a round given out with none cast" in {

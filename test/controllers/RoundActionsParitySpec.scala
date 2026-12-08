@@ -239,7 +239,7 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
       } must beEmpty
     }
 
-    "say of disqualifying and requalifying what a press is answered (RoundConflictsService.queueIn, the tab's words)" in {
+    "say of disqualifying and requalifying what a press is answered (RoundConflictsService.queueIn, the tab's words), for every phase and viewer, the admin who judges the open round included [part 3]" in {
       def gate(c: Case): Availability = acting(c)(refusal(c))
       val all = cases()
       (differences("coi-disqualify", all)(gate) ++ differences("coi-requalify", all)(gate)) must beEmpty
@@ -262,7 +262,8 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
       def tab(cs: Case, action: Int): Availability = {
         val reading = RoundPhases.reading(cs.round)
         val facts = cs.viewer.filter(RoundHeader.factsNeeded(_, reading.phase)).map(_ =>
-          RoundActionFacts.withConflicts(cs.round, RoundActionFacts.forHeader(cs.round, reading.latestJob)(AutoSession))(AutoSession))
+          RoundActionFacts.withConflicts(cs.session, cs.round, reading.phase,
+            RoundActionFacts.forHeader(cs.round, reading.latestJob)(AutoSession))(AutoSession))
         val (disqualify, requalify) = RoundReviewController.conflictActions(Some(reading.phase), cs.viewer, facts)
         if (action == 0) disqualify else requalify
       }
@@ -276,7 +277,11 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
         // not by seeing nothing: the three extra rounds are refused by their job and their half-applied change
         (admin.take(2) must_== Seq(Refused("coi.action.busy"), Refused("coi.action.busy"))) and
         (admin(2) must_== Refused(RoundJobGate.keyOf(RoundJobGate.halfApplied(half.getId).get))) and
-        (all.exists(cs => cs.phase == Phase.Stopped && gate(cs) == Offered) must beTrue)
+        (all.exists(cs => cs.phase == Phase.Stopped && gate(cs) == Offered) must beTrue) and
+        // part 3: an open round offered as a stopped one, and refused to the admin who judges it (as a source change)
+        (all.filter(cs => cs.phase == Phase.Open && cs.round.getId == rounds.find(_._1 == Phase.Open).get._2.getId)
+          .map(cs => cs.account -> gate(cs)).toMap.view.filterKeys(Set("admin", "root", "admin who judges it")).toMap must_==
+          Map[String, Availability]("admin" -> Offered, "root" -> Offered, "admin who judges it" -> Refused(OwnVotes)))
     }
 
     "say of the round form's two saves and its image cache what the form decides (RoundService.reapplyable; settingUp)" in {
