@@ -812,7 +812,13 @@ For the maintainer to order after step 6:
 
 - `round.rates.locked.own.votes` says "another admin, or root"; root who judges the round is refused too.
 - An admin who judges an open round may still add a juror and reassign a juror's files; the other changes of the round
-  are refused to them (secure-coding §22). Being checked on its own.
+  are refused to them (secure-coding §22). Decided 2026-12-08: they stay offered (a contest's only admin must be
+  able to administer it). The check found, for this list: the Rounds page renders a job's status line with Cancel
+  without asking the job's `mayManage` (a jurors-per-file job's line reached an admin whose status poll is refused);
+  root's contest change log on the series page is not withheld from a root who judges the open round, while the
+  round's own log on Statistics is; the own-votes rule is asked under three names in three orders with two kinds of
+  answer (a 404, or the page with the reason); `round.own.votes.changes` names two changes only and lacks "while it
+  is open".
 - The distribution's end check answers with `job.error.count.mismatch`'s words ("round N has 1 of 0 files after the
   distribution"): its own text is planned as a small change.
 - A proposed list's lines are shown to all the round's staff (the maintainer, 2026-12-08: accepted that its reason
