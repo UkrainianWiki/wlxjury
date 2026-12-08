@@ -176,7 +176,10 @@ jurors each and a small `vote_aside`, then an archive and a restore of 1,100 fil
 the values it ran with in each scenario that ran it (the first of a scenario's runs of it: an archive's first 500
 files), its access to `vote` and to `vote_aside` held to the move's own index with round and file
 bound (no other round's entries, no scan, no subquery, no list of ids, not the round alone); a scenario without a
-plan of its own move's statements fails by name. The rules on made-up plans, without a database:
+plan of its own move's statements fails by name. On the same fixture it checks the locking statements of the jobs
+that move or remove votes by their ids (`RoundRebalanceHandler`, `RoundImageCheckHandler`: `PlanScenarios.handlerLocks`
+runs their DAO functions on 600 files of a round): `images`, `vote`, `vote_aside`, `criteria_rate` and `round_image`
+each by one lookup of the statement's own row, and every function must have left a plan. The rules on made-up plans, without a database:
 `plans.PlanCheckSpec`, in the default group. Without the property,
 `sbt test` and `testOnly` leave it out and say so: it runs where it guards a release, CI's master
 pushes, weekly and manual runs, `release/*` PRs and PRs labelled `query-plans` (one that changes

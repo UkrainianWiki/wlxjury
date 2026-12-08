@@ -329,6 +329,32 @@ object ImageJdbc extends CRUDMapper[Image]
         .map(_.long(1))
         .list(): Unit
 
+  /** A file's row as [[lockShared]] read it under its lock: marked deleted on Commons or not. */
+  final case class LockedFile(pageId: Long, monumentId: Option[String], author: Option[String], deleted: Boolean)
+
+  /** The files' rows locked in share mode, in page order (the lock order's `images`, before the files' votes), as
+    * committed now: of `pageIds`, those that exist, by page id. Joined from the files ([[VoteMoveIndexes.files]])
+    * through the table's primary key, named: one lookup for each file, its row locked and no other, 500 files at a
+    * time (db practices §7.3, §7.3a). By primary key, as [[lockFiles]] and every writer of a file's row take it: read
+    * through `images_page_monument_idx` (its entry, then the row) this deadlocked with a writer that held the row and
+    * then changed the monument id (the row, then the entry).
+    *
+    * As a list of files in the `WHERE` (`SELECT … FROM images WHERE page_id IN (…) … LOCK IN SHARE MODE`) the read
+    * was the optimizer's by the table's size and the select list: from 1,000 files it read the whole table where the
+    * table was small beside the list (every file's row share-locked: a requalify of any round, an import and the
+    * marking of a deleted file waited); with `deleted_at IS NULL` and some hundred files it read through the index of
+    * `deleted_at` (the entry of every file not deleted locked: no file could be marked deleted meanwhile); and a
+    * short list of page ids alone was read from `images_page_monument_idx` without the rows (the row itself not
+    * locked).
+    */
+  def lockShared(pageIds: Seq[Long])(implicit session: DBSession): Seq[LockedFile] =
+    pageIds.distinct.sorted.grouped(MoveChunk).flatMap { chunk =>
+      sql"""SELECT i.page_id, i.monument_id, i.author, i.deleted_at IS NOT NULL FROM ${VoteMoveIndexes.files(chunk)}
+            STRAIGHT_JOIN images i FORCE INDEX (${VoteMoveIndexes.ImagesByPage.sql}) ON i.page_id = f.page_id
+            LOCK IN SHARE MODE"""
+        .map(rs => LockedFile(rs.long(1), rs.stringOpt(2), rs.stringOpt(3), rs.boolean(4))).list()
+    }.toSeq.sortBy(_.pageId)
+
   /** Of `pageIds`, those marked deleted or with votes moved aside, but for a disqualified
     * file's ([[notDisqualified]]): those to restore.
     */
@@ -966,7 +992,7 @@ object ImageJdbc extends CRUDMapper[Image]
   }
 
   /** The images' (page_id, monument_id) index (V66). */
-  private val PageMonumentIndex = sqls"images_page_monument_idx"
+  private val PageMonumentIndex = VoteMoveIndexes.ImagesPageMonument.sql
 
   /** `FROM ... WHERE` of the list's files marked deleted (`i`), found from the few of them
     * (V64's index); not for all a category's files.

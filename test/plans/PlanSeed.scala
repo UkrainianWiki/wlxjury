@@ -177,6 +177,9 @@ object PlanSeed {
     */
   val MoveWindows: (Int, Int, Int, Int) = (20, 30, 1100, 1100)
 
+  /** Vote ids from here on are of no vote, in `vote` or in `vote_aside`: the fixture's rates of no vote name them. */
+  val AbsentVotes: Long = 2000000000L
+
   /** The fixture of the vote moves' plans (`ImageJdbc.moveVotesAside`, `moveVotesBack`; the conflicts job's review of
     * 2026-12-06): files of their own, each in four rounds with three jurors, so that an index that starts with the
     * file holds three other rounds' entries beside each moved one, and a small `vote_aside` of which a window's rows
@@ -232,6 +235,14 @@ object PlanSeed {
     VoteJdbc.rate(back.head, jurors.head.getId, a, 3)
     moveAside(a, back)
     VoteJdbc.batchInsert(Seq(Vote(back.head, jurors.head.getId, a, 0), Vote(back.head, jurors(1).getId, a, 4)))
+    // criteria rates of 0 of the first archive file's votes in round `a` (no vote is rated by them), and three of
+    // votes that are in neither table: rows for the check's rates of no vote (PlanScenarios.handlerLocks)
+    DB.localTx { implicit s =>
+      import scalikejdbc._
+      sql"""INSERT INTO criteria_rate (vote_id, criterion_id, rate)
+            SELECT id, 1, 0 FROM vote WHERE round_id = $a AND page_id = ${archive.head}""".update()
+      (0 to 2).foreach(i => sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (${AbsentVotes + i}, 1, 0)".update())
+    }
     Moves(a, b, c, d, jurors.map(_.getId), aside, back, archive, restore)
   }
 
