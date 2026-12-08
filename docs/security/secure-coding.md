@@ -816,6 +816,16 @@ round's jurors see these, is ignored (no form ever set it; dropped by the multi-
 migration). Judging is still not anonymous: a file's Commons page, which the large view links
 to, names its author. *Why:* votes and authors are the organizers' information.
 
+A staff member (admin, organizer, root) who is a juror of an open round sees only their own votes in it
+(`GalleryService.othersVotesVisible`; `security.SeriesReachGuardSpec` lists every place that applies it): not
+the round's statistics by vote, its galleries of all jurors, nor a source preview of it, whose page shows which files
+are voted (`RoundSourcePreviewController.othersVotesSeen`). A preview's proposed file list is not among them (the
+maintainer, 2026-12-08): its lines, its counts and its CSV hold no vote of the round, so they follow Matching files'
+own access (`RoundReviewController.mayOpen`), without the link back to the preview for those it is hidden from. A
+listed file's eligibility and its reason "previous" come from the previous rounds' votes, also under a threshold the
+round does not have yet; that is accepted on purpose, as the current and older lists show the same to every viewer of
+the page ([Matching files' plan](../plans/2026-12-05-matching-files.md), "As built: part 3").
+
 Jurors don't open the contest files page, its large view or its region and country menus: all
 four take `contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, …)`, the set of
 `User.canViewContestFiles` (the maintainer's decision of 2026-11-14, which reverses D9 of

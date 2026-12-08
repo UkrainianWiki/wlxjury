@@ -234,9 +234,8 @@ files or of its jurors per file that failed after it was saved.
 These buttons are in the header of the four tabs' pages and of the round's info page. The other
 pages show the header without them; use a tab to reach them. On **Matching files**, a button
 brings you back to the tab you pressed it on, the **Disqualified** tab for example, or **List lines**
-with the version its address named (none: the round's current list); on **List lines** showing a
-preview's proposed list, to the page's first
-tab.
+with the version its address named (none: the round's current list), also a preview's proposed
+list.
 
 <img src="images/admin-round-menu-open.png" alt="The header and menu of an open round, for an admin: the round's name with its question mark, Active with the button Stop the round, and the four tabs with Statistics marked" width="1280">
 

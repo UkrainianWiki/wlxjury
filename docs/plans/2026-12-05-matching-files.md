@@ -677,17 +677,17 @@ section holds.
   without `version`, the round's current version or the one it shows while a newer Commons category reading is not
   done (`Summary.linesVersion`), else the 404 page; with `version`, a list version of this round (its round and
   contest the page's, `listRound`; a version of another round, of another contest, a number that is no version, a
-  version of a source without lines: the 404 page), a proposed one only for a viewer who sees other jurors' votes
-  (`RoundSourceController.proposedVisible`; else the 404 page, logged on `security.authz` by the account's id). A
+  version of a source without lines: the 404 page), a proposed one too, for everyone who may open the page (see "A
+  proposed list's lines for all the page's staff" below). A
   version named opens whatever the round's current source is; the tab is listed where the round's current source
   has lines and while a version named is shown, its label "List lines" with no count (the summary counts files, not
   lines). A `version` that is no number is Play's 400 (the route's binder).
 - **The landing with a version:** the header's buttons on the lines tab post `tab=lines` and the version its address
   named (`RoundHeader.version`, `RoundOrigin.VersionField`; none on the unversioned tab, which means the round's current
   list before and after the button); `RoundOrigin.landing` lands back on the tab with it (a
-  non-number ignored; the tab checks it again). On the lines tab of a preview's proposed version they post neither
-  and land on the page's first tab with their flash (final fix W2): after a Start the proposed list can be hidden from
-  the one who pressed it (a staff member who is a juror: own votes), and the landing kept no preview's origin.
+  non-number ignored; the tab checks it again), a preview's proposed version included. (Final fix W2 had them post
+  neither there and land on the page's first tab, since a Start could hide the list from the one who pressed it; gone
+  with the decision below, as the list no longer disappears for them.)
 - **The source line** (`snippets/roundSource`, task 7): a link for every kind of source, with the caller's Rounds
   filter, on the Rounds page, Round info, the round form and a preview: a list or a Commons category read (also one
   whose newer reading is not done) to the lines tab (a preview's proposed source with its version named and the
@@ -739,7 +739,39 @@ Design D: 0 (1 accepted) throughout.
   a variant); the B1 accepted: "the lines tab of a proposed list is a side page of its preview: it returns to the
   preview as the preview was opened, with its own origin, so the preview's Back goes where it went".
 
-**Statements per GET** (an open round of `RoundPhaseFixtures` with a 5-line list as its source, the second request,
+**A proposed list's lines for all the page's staff (the maintainer, 2026-12-06 and 2026-12-08; branch
+`feature/proposed-lists-staff`):** a preview's proposed list was first hidden, with its preview page, from a staff
+member who is a juror of the open round (`RoundSourceController.proposedVisible`, `GalleryService.othersVotesVisible`:
+the 404 page, logged as a denial). The preview page shows which of the round's files are voted (other jurors'
+votes), so it stays hidden from them; the proposed list's lines show none of the round's votes, so they now follow
+the page's own access (`RoundReviewController.mayOpen`: the contest's admins and organizers, root), as the current
+and older versions' lines do.
+
+- **What changed:** `linesVersion` no longer checks the viewer for a proposed version, nor logs a denial;
+  `RoundSourceController.visibleList` (the CSV, `report`, and the retired address, `RetiredRoundPages.sourceLines`)
+  takes the page's roles alone; `proposedVisible` is gone. The other 404s are as they were (a version of another round
+  or contest, no version, a version with no lines; without `version` a round whose current source has no lines), and
+  so is the 404 of the CSV and the retired address for everyone else (a juror, another contest's admin).
+- **Nothing of the preview reaches them:** "Back to the preview" (`#round-source-preview`) and the preview's `from` on
+  the tab's own links only for a viewer who may open the preview (`LinesTabView.previewOpen`,
+  `RoundSourcePreviewController.othersVotesSeen`); the others get the note that it is a proposed list
+  (`#round-source-proposed`) and its lines. The head's latest-change line is not rendered for them (`latestChange`
+  is None). The preview page, its apply, `mayEditSource` and `latestChange` keep `othersVotesSeen`.
+- **The premise, checked (the earlier attempt's finding, accepted):** a listed file's eligibility and its reason
+  "previous" (`FilterReason.Previous`, `round.source.reason.previous`) come from the previous rounds' votes
+  (`DistributeImages.perImageFilters`: `SelectMinAvgRating`, `SelectedAtLeast`, the rejections), and a proposed
+  version can apply a threshold the round does not have yet; a previous round can be open and judged by the same
+  person. The maintainer ruled on 2026-12-08 to accept it: previous rounds' results by threshold are staff
+  information that the current and older versions' lines already show to every viewer of the page, and the proposed
+  list's lines show the same kind of thing. Nothing else of a proposed version (its tab, its counts, its CSV) reads
+  the open round's own votes or which of its files are voted: the lines (`RoundSourceSnapshot.linesPage`,
+  `linesAfter`), the counts (`summaryOf`, `breakdown`) and the dispositions (`RoundDistributionHandler`'s list step:
+  the round's filters, the previous rounds, the rounds it leaves out, Commons) read `round_source_input` and
+  `round_source_file` only.
+- **The header's buttons** on a proposed list's lines post `tab=lines` and the version named, and land back on it, as
+  on every tab (W2's first tab gone).
+
+ as its source, the second request,
 `GlobalSettings.queryCompletionListener` in `RoundFilesLinesSpec`; "before" the same example on part 2's code):
 
 | GET | before part 3 | after |
@@ -755,9 +787,9 @@ names passes the page that opened it as `passes: Option[RoundOrigin]`; the key `
 
 **Open points for the maintainer:**
 
-- **A header button's landing on the lines tab:** for a preview's proposed list the header lands on the page's first
-  tab (W2). For an older version deleted between the page and the press the landing is the 404 page, its flash not
-  seen: left as it is (the tab's 404 stays the same for every reason).
+- **A header button's landing on the lines tab:** for a version deleted between the page and the press (an older one,
+  or a proposed one a newer preview replaced) the landing is the 404 page, its flash not seen: left as it is (the
+  tab's 404 stays the same for every reason).
 - The Matching files tab row has no count for List lines (no query added for a label).
 - The lines tab of a round with no file list cannot be in the browser tests (the fixture has no file list outside
   the guides' screenshots; a list is looked up on Commons), so `round-menu.spec.js`'s long name is not tried on it.

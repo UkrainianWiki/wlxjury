@@ -438,8 +438,8 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
     }
 
     "show a list preview's proposed version on Matching files' lines tab: the page's 403 to another contest's admin, a " +
-      "juror and an inactive member, then 404 to a juror of the open round; to its admins, organizers and root with a " +
-      "link back; its line report as before" in {
+      "juror and an inactive member; to its admins, organizers and root with a link back, to a staff member who judges " +
+      "the open round without it (the maintainer, 2026-12-08); its line report the same" in {
       testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
         val (open, _, _) = setUp()
         val r = open.getId
@@ -455,11 +455,12 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
         val browse = s"/admin/rounds/$r/files?tab=lines&version=$version"
         val before = jobCount
         val admin = get(app, Some("admin@example.com"), browse + "&show=notfound")
+        val judged = contentAsString(get(app, Some("admin-juror@example.com"), browse + "&show=notfound"))
         // an inactive member (no role in the contest): refused by the action's role gate before the version is looked up (403), as for any list
         val emails = Seq("organizer@example.com", "root@example.com", "organizer-juror@example.com", "admin-juror@example.com",
           "juror@example.com", "inactive@example.com", "other-admin@example.com")
         val codes = emails.map(e => e -> status(get(app, Some(e), browse)))
-        // its line report (R6a, #258) answers as its page: the own-votes 404 too
+        // its line report (R6a, #258) answers as its page
         val report = s"/admin/rounds/source/$version/report"
         val reportCodes = emails.map(e => e -> status(get(app, Some(e), report)))
         val signedOut = get(app, None, browse)
@@ -468,14 +469,16 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
           (contentAsString(admin) must contain(s"/admin/rounds/$r/source/preview/$job")) and
           (contentAsString(admin) must contain("File:Missing.jpg")) and
           (contentAsString(admin) must not(contain("id=\"round-source-review\""))) and
-          // the page's refusal first (a juror, an inactive member, another contest's admin: 403), then the version's 404
-          // (a staff member who judges the open round)
-          (codes === Seq("organizer@example.com" -> OK, "root@example.com" -> OK, "organizer-juror@example.com" -> NOT_FOUND,
-            "admin-juror@example.com" -> NOT_FOUND, "juror@example.com" -> FORBIDDEN, "inactive@example.com" -> FORBIDDEN,
+          // a staff member who judges the open round: the lines, nothing of the preview
+          (judged must contain("File:Missing.jpg")) and (judged must contain("id=\"round-source-proposed\"")) and
+          (judged must not(contain("/source/preview/"))) and
+          // the page's refusal (a juror, an inactive member, another contest's admin: 403); the page's staff all open it
+          (codes === Seq("organizer@example.com" -> OK, "root@example.com" -> OK, "organizer-juror@example.com" -> OK,
+            "admin-juror@example.com" -> OK, "juror@example.com" -> FORBIDDEN, "inactive@example.com" -> FORBIDDEN,
             "other-admin@example.com" -> FORBIDDEN)) and
-          // the line report answers as the old page did: the own-votes 404 too
-          (reportCodes === Seq("organizer@example.com" -> OK, "root@example.com" -> OK, "organizer-juror@example.com" -> NOT_FOUND,
-            "admin-juror@example.com" -> NOT_FOUND, "juror@example.com" -> NOT_FOUND, "inactive@example.com" -> FORBIDDEN,
+          // the line report answers as the old page did (its 404 for a juror and another contest's admin)
+          (reportCodes === Seq("organizer@example.com" -> OK, "root@example.com" -> OK, "organizer-juror@example.com" -> OK,
+            "admin-juror@example.com" -> OK, "juror@example.com" -> NOT_FOUND, "inactive@example.com" -> FORBIDDEN,
             "other-admin@example.com" -> NOT_FOUND)) and
           (status(signedOut) === SEE_OTHER) and (status(reportSignedOut) === SEE_OTHER) and (jobCount === before)
       }

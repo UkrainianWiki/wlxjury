@@ -13,10 +13,10 @@ import scala.concurrent.Future
   * version's lines are shown on Matching files' lines tab (design D, step 4, part 3:
   * [[RoundReviewController.files]] with `tab=lines`; the page of its own, `/admin/rounds/source/{id}`, is
   * [[RetiredRoundPages.sourceLines]] now). Who sees a version ([[RoundSourceController.visibleList]]): the round's
-  * contest's admins and organizers, as its review page; a source preview's proposed version (R2b PR 2, V120) with its
-  * preview page's visibility ([[RoundSourcePreviewController.page]]): besides those roles, only a viewer who sees other
-  * jurors' votes in the round ([[services.GalleryService.othersVotesVisible]]: not a juror of the open round); anyone
-  * else gets the same 404 as for a version that doesn't exist, so the downloads tell nobody else whether it does.
+  * contest's admins and organizers and root, as its review page, a source preview's proposed version (R2b PR 2, V120)
+  * too: its lines show no vote of the round, so also a staff member who judges the open round sees them, though not
+  * its preview page (the maintainer, 2026-12-08); anyone else gets the same 404 as for a version that doesn't exist,
+  * so the downloads tell nobody else whether it does.
   *
   * Why a file is not eligible (V124) is shown to every viewer, but a conflict of interest (its author is one of the
   * contest's people) only to those who may see the round's conflicts ([[RoundSourceController.showsCoi]]); the others
@@ -105,37 +105,28 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
 object RoundSourceController {
 
   /** The list version `id` with its round, its preview job if it is a source preview's proposed version (V120),
-    * and the user as a member of the round's contest, if they may see it (the review page's roles there; a
-    * proposed version as its preview page: also seeing other jurors' votes in the round); anyone else is
-    * logged as denied and gets None, as for a version that doesn't exist. The line report's check, and that of the
-    * retired page's address ([[RetiredRoundPages.sourceLines]]).
+    * and the user as a member of the round's contest, if they may see it (the review page's roles there, for a
+    * proposed version too: the maintainer, 2026-12-08); anyone else is logged as denied and gets None, as for a
+    * version that doesn't exist. The line report's check, and that of the retired page's address
+    * ([[RetiredRoundPages.sourceLines]]).
     */
   def visibleList(sessionUser: User, id: Long)(implicit request: RequestHeader): Option[(Round, Option[Long], User)] =
     RoundSourceSnapshot.listRound(id)
       .flatMap { case (roundId, contestId, previewJob) =>
         Round.findById(roundId).filter(_.contestId == contestId).map(_ -> previewJob) }
       .flatMap { case (round, previewJob) =>
-        // a preview's proposed list: as its preview page (CLAUDE.md "own votes")
-        visibleRound(sessionUser, round, extra = user => previewJob.isEmpty || proposedVisible(user, round))
-          .map { case (r, user) => (r, previewJob, user) }
+        visibleRound(sessionUser, round).map { case (r, user) => (r, previewJob, user) }
       }
 
-  /** The round with the user as a member of its contest, if they may see its review page (and pass `extra`);
-    * else logged as a denial (security.authz) and None.
+  /** The round with the user as a member of its contest, if they may see its review page; else logged as a denial
+    * (security.authz) and None.
     */
-  def visibleRound(sessionUser: User, round: Round, extra: User => Boolean = _ => true)(implicit
-      request: RequestHeader): Option[(Round, User)] = {
+  def visibleRound(sessionUser: User, round: Round)(implicit request: RequestHeader): Option[(Round, User)] = {
     val user = Secured.inContest(sessionUser, round.contestId)
-    val allowed = Secured.ContestPermission(RoundReviewController.ViewRoles, Some(round.contestId))(user) && extra(user)
+    val allowed = RoundReviewController.mayOpen(user, round)
     if (!allowed) Secured.logDenial(sessionUser, request, Secured.Denial.round(round, RoundReviewController.ViewRoles))
     Option.when(allowed)(round -> user)
   }
-
-  /** Whether `user` (in the round's contest) may see a source preview's proposed list of the round: as its preview page,
-    * only one who sees other jurors' votes in it ([[services.GalleryService.othersVotesVisible]]; CLAUDE.md "own
-    * votes").
-    */
-  def proposedVisible(user: User, round: Round): Boolean = services.GalleryService.othersVotesVisible(user, round)
 
   /** The viewer (as a member of the round's contest) may be shown a conflict-of-interest reason: they may see the round's
     * conflicts of interest ([[User.canViewRoundConflicts]], the check of the links to Matching files' Disqualified tab,
