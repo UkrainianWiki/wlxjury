@@ -67,7 +67,7 @@ class RoundJobChangesSpec extends Specification with TestDb with BeforeAll with 
       else super.step(job, ctx)
   }
 
-  /** A distribution handler whose distribute fails its count check once at "complete", as a file left to give would
+  /** A distribution handler whose distribute fails its end check once at "complete", as a file left to give would
     * (`verifyFailed`): its Retry rescans with fresh counts.
     */
   private class FailingCount extends RoundDistributionHandler(new DistributeImages(ImageJdbc), TestRoundServices.config(100),
@@ -77,7 +77,7 @@ class RoundJobChangesSpec extends Specification with TestDb with BeforeAll with 
       val st = RoundDistributionHandler.stateOf(job)
       if (once && RoundDistributionHandler.distributeMode(job) && st.phase == RoundDistributionHandler.Phase.Complete) {
         once = false
-        StepResult.Failed(JobError(JobError.CountMismatchKey, Seq("1", "1", "0")), Json.toJsObject(st.copy(verifyFailed = true)),
+        StepResult.Failed(JobError(JobError.DistributeLeftKey, Seq("1", "1")), Json.toJsObject(st.copy(verifyFailed = true)),
           Progress())
       } else super.step(job, ctx)
     }
@@ -157,7 +157,7 @@ class RoundJobChangesSpec extends Specification with TestDb with BeforeAll with 
       val failed = JobJdbc.findById(job.id).get
       val retried = scheduler.retry(job.id, by = Some(admin.getId))
       val logged = entries(r, contest.getId)
-      (failed.failure.map(_.key) must beSome(JobError.CountMismatchKey)) and (retried.map(_.status) must beRight(JobStatus.Done)) and
+      (failed.failure.map(_.key) must beSome(JobError.DistributeLeftKey)) and (retried.map(_.status) must beRight(JobStatus.Done)) and
         (logged.map(path) === Seq(RoundChanges.Path.Jurors, RoundChanges.Path.DistributionEnd, RoundChanges.Path.DistributionEnd)) and
         // a count check's failure carries no reference
         (ended(logged(1)) === Json.obj("outcome" -> "failed")) and
