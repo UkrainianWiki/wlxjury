@@ -213,6 +213,19 @@ a.round-source-link[href] { text-decoration: underline; text-underline-offset: .
     }
 }
 .table > tbody > tr.wlx-round-inactive > * { color: var(--bs-secondary-color); }
+/* Matching files' Disqualified tab, its table of people whose files are conflicts of interest
+   (round/files/disqualified.scala.html): as wide as the files' table under it, the person's account
+   taking the width left (it wraps, text-break), the checkbox, the role and the number of files as
+   wide as their contents, on one line, the number at the end; each column after the first kept
+   apart by a wider gap than table-sm's, so that a short account, its role and its count don't read
+   as one ("Juror 12 Juror 1") */
+.wlx-col-fit {
+    width: 1%;
+    white-space: nowrap;
+}
+.wlx-coi-people > * > tr > :not(:first-child) {
+    padding-inline-start: 1.5rem;
+}
 /* the Rounds table (rounds.scala.html): the Number, Actions, Active, Jurors per file, Rating type
    and Images columns as wide as their contents, on one line, so that the name takes the width left
    (it wrapped over four or five lines beside a wide Number column: the maintainer, 2026-11-19); the

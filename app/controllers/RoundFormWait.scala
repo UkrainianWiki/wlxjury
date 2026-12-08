@@ -8,8 +8,9 @@ import services.jobs.{Job, JobJdbc}
 
 /** A round form refused because it has to wait for another round's job (UI-path plan §5 Q7, the
   * maintainer's decision of 2026-11-25): a round to leave out is still being distributed
-  * (`error.exclude.rounds.busy`), or a previous round has a juror being added or a juror's files
-  * reassigned (`error.previous.round.rebalancing`). The save stays refused; the form, kept as
+  * (`error.exclude.rounds.busy`), or a previous round is held by a job of the pausing kinds: a juror being added, a
+  * juror's files reassigned, a change of its files or jurors per file, its conflicts of interest disqualified or
+  * requalified (`error.previous.round.rebalancing`). The save stays refused; the form, kept as
   * entered, shows that job's live progress at the top (round/edit/waitBox.scala.html, polled by
   * round-form-wait.js from [[JobController.status]], the jobs' JSON for their contest's admins), and
   * says when it has finished, Save enabled again.

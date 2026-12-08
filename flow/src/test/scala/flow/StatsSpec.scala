@@ -45,8 +45,10 @@ class StatsSpec extends Specification {
       // a reload of its own (a Stay). Task 7: the source line a link to Matching files on the Rounds page, Round info and a
       // preview (three links in; the round form's had one), root's repair of the round's file list a button of Matching
       // files (an action of RoundActions; Round info's, unmodelled, before). The final fix wave: a preview's proposed source
-      // line a row of its own (it passes the preview's origin; W1, W9)
-      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((9, 9, 101, 54, 28, 18))
+      // line a row of its own (it passes the preview's origin; W1, W9). Part 2 of docs/plans/2026-12-06-disqualify-open-round.md:
+      // the Disqualified tab's "Requalify the N files whose conflict has ended" (Requalify's action, another selection: no
+      // action more) and its two pagers (a reload of its own, a Stay)
+      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((9, 9, 103, 54, 29, 18))
       // task 4 of step 3: Statistics' Edit round and its setup line's Edit round N, which named the page, out; task 6:
       // the review page's step 1 link and its box's Edit round N; task 8: Round info's Edit round N and its setup line's
       // out (Disqualified files still takes an origin, with no Back: its fix round 1; not counted as a page with a Back

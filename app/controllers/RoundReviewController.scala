@@ -4,7 +4,7 @@ import db.scalikejdbc.{ContestChangeJdbc, ContestJuryJdbc, ImageJdbc, MonumentJd
 import modules.BlockingExecutionContext
 import org.intracer.wmua.{CommentJdbc, ContestJury}
 import play.api.data.Form
-import play.api.data.Forms.{boolean, mapping, number, of, optional, seq, text}
+import play.api.data.Forms.{boolean, mapping, number, of, optional, seq, single, text}
 import play.api.i18n.Messages
 import play.api.libs.json.Json
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, RequestHeader, Result}
@@ -132,7 +132,22 @@ class RoundReviewController @Inject() (
                 version = lines.filter(_.previewJob.isEmpty).flatMap(_.named))) yield h
               val disqualified = Option.when(dqTab) {
                 val (disqualify, requalify) = conflictActions(reading.map(_.phase), viewer, facts)
-                DisqualifiedTab(round, RoundConflicts.review(round), disqualify, requalify, filter)
+                // the round's latest conflicts job while it is queued, running or failed (as the header read it, with the
+                // other pausing kinds' latest: no statement of its own, final review Y3), its status with Cancel and Retry
+                // for those JobController lets manage it (its own rule, final review Y6); or Done with its follow-up
+                // distribution refused at its end, while no distribution of the round was queued since that end (refix V1;
+                // by time, RoundConflictsHandler.refusalStands): the files asked for were not distributed, said with why
+                val conflictsJob = reading.flatMap(r => r.latestConflicts.filter(j => j.isActive || j.isFailed ||
+                  services.distribution.RoundConflictsHandler.refusalStands(j, r.latestDistribution)))
+                // its two tables a page each (coiPage, dqPage: part 2 of docs/plans/2026-12-06-disqualify-open-round.md),
+                // each clamped to its last page; the disqualified files' total is the counts' read above
+                val pages = DisqualifiedTab.TabPages.of(name =>
+                  DisqualifiedTab.TabPages.form(name).bindFromRequest().fold(_ => None, identity))
+                // the files whose conflict has ended counted only where their button can show: Requalify offered
+                DisqualifiedTab(round, RoundConflicts.review(round, pages.coi, pages.dq,
+                    Some(counts.getOrElse(RoundImageJdbc.Status.Dq, 0)), withEnded = requalify == flow.Availability.Offered),
+                  disqualify, requalify, filter, conflictsJob,
+                  conflictsJob.exists(j => JobController.mayManage(sessionUser, j, roundsService.jobHandler(j.kind))))
               }
               val lastFill = job.filter(j => j.isDone && RoundDistributionHandler.fillOnly(j))
               // D18's check reads the previous rounds' votes: once per page view, on the review's main view only
@@ -1047,10 +1062,33 @@ final case class RoundReview(
 /** Matching files' Disqualified tab (design D, step 4, part 2; `round/files/disqualified`): the round's conflicts of
   * interest, disqualified files and history ([[RoundConflicts.review]]), Disqualify and Requalify as `flow.RoundActions`
   * answers them ([[RoundReviewController.conflictActions]]): where refused, the reason in their place is the one message
-  * (an open round's says to stop it first), as on "Jurors and voting".
+  * (an open round's says to stop it first), as on "Jurors and voting". Its two tables a page each
+  * ([[RoundConflicts.PageSize]]; part 2 of docs/plans/2026-12-06-disqualify-open-round.md): the conflicts at `coiPage`,
+  * the disqualified files at `dqPage`, each with its pager under it; every address of the tab itself (the pagers', the
+  * forms' landing, the job's way on) keeps both pages, the tab and the Rounds page's filter.
   */
 final case class DisqualifiedTab(round: Round, review: RoundConflicts.Review, disqualify: flow.Availability,
-    requalify: flow.Availability, filter: RoundsFilter) {
+    requalify: flow.Availability, filter: RoundsFilter, job: Option[services.jobs.Job] = None, mayManage: Boolean = false) {
+  import DisqualifiedTab.TabPages
+
+  /** The pages of its two tables shown. */
+  def pages: TabPages = TabPages(review.coiPage, review.dqPage)
+
+  /** The tab's own address at its pages, with the Rounds page's filter: where the job's status goes when the job is
+    * done (the new tables).
+    */
+  def url: String = DisqualifiedTab.urlOf(round, filter, pages)
+
+  /** The conflicts' pager (under their table): its pages' addresses keep the disqualified files' page, and lead to the
+    * table they page, under its heading "Their files" (not the section's: the people's table is above it).
+    */
+  def coiPager: Pager = Pager(review.coiPage, review.matchesTotal, RoundConflicts.PageSize)
+  def coiPageUrl(page: Int): String = DisqualifiedTab.urlOf(round, filter, pages.copy(coi = page)) + "#coi-files"
+
+  /** The disqualified files' pager (under their table): its pages' addresses keep the conflicts' page. */
+  def dqPager: Pager = Pager(review.dqPage, review.disqualifiedTotal, RoundConflicts.PageSize)
+  def dqPageUrl(page: Int): String =
+    DisqualifiedTab.urlOf(round, filter, pages.copy(dq = page)) + "#coi-disqualified-heading"
 
   /** Whether the checkboxes and the form of an action are shown: where it is offered. */
   def offered(action: flow.Availability): Boolean = action == flow.Availability.Offered
@@ -1061,6 +1099,40 @@ final case class DisqualifiedTab(round: Round, review: RoundConflicts.Review, di
   def fileUrl(pageId: Long): Option[String] =
     review.statusOf(pageId).filter(RoundReviewController.Tabs.contains).map(t =>
       filter.addTo(routes.RoundReviewController.file(round.getId, pageId, t, "all", None, Some(RoundImageJdbc.Status.Dq)).url))
+}
+
+object DisqualifiedTab {
+
+  /** The pages of the tab's two tables: the conflicts' (`coiPage`) and the disqualified files' (`dqPage`), from 1. */
+  final case class TabPages(coi: Int = 1, dq: Int = 1) {
+
+    /** The parameters of the pages other than the first, in that order. */
+    def params: Seq[(String, String)] =
+      Seq(Option.when(coi > 1)(TabPages.Coi -> coi.toString), Option.when(dq > 1)(TabPages.Dq -> dq.toString)).flatten
+
+    /** `url` with [[params]] added to its query. */
+    def addTo(url: String): String =
+      if (params.isEmpty) url
+      else url + (if (url.contains('?')) "&" else "?") + params.map { case (k, v) => s"$k=$v" }.mkString("&")
+  }
+
+  object TabPages {
+    val Coi = "coiPage"
+    val Dq  = "dqPage"
+
+    /** A page's parameter as a typed field (secure-coding §1): a number, or none (also for anything else). */
+    def form(name: String): Form[Option[Int]] = Form(single(name -> optional(number)))
+
+    /** The pages `read` gives for the two names (a page's GET or a form's hidden fields), 1 where it gives none or
+      * less; past the last, [[RoundConflicts.review]] clamps it.
+      */
+    def of(read: String => Option[Int]): TabPages =
+      TabPages(read(Coi).fold(1)(math.max(_, 1)), read(Dq).fold(1)(math.max(_, 1)))
+  }
+
+  /** The tab's address at `pages`, with the Rounds page's filter. */
+  def urlOf(round: Round, filter: RoundsFilter, pages: TabPages): String =
+    filter.addTo(pages.addTo(routes.RoundReviewController.files(round.getId, RoundImageJdbc.Status.Dq).url))
 }
 
 /** Matching files' lines tab (design D, step 4, part 3; `round/files/lines`): a list version's lines (`sourceId`), as the

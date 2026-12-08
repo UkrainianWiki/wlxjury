@@ -43,6 +43,7 @@ class ReadinessControllerSpec extends PlaySpecification with Mockito with JuryTe
     val check = mock[ReadinessCheck]
     check.schemaVersion() returns Some((identity \ "schemaVersion").as[String])
     check.isolation() returns "READ-COMMITTED"
+      check.missingMoveIndexes() returns Nil
     check
   }
 
@@ -57,6 +58,7 @@ class ReadinessControllerSpec extends PlaySpecification with Mockito with JuryTe
       val check = mock[ReadinessCheck]
       check.schemaVersion() returns Some((identity \ "schemaVersion").as[String])
       check.isolation() returns "READ-COMMITTED"
+      check.missingMoveIndexes() returns Nil
       val result = new ReadinessController(stubControllerComponents(), check, noAccount, ec).ready.apply(FakeRequest())
       status(result) mustEqual OK
       contentAsJson(result) mustEqual identity.as[JsObject] + ("commons" -> JsString("anonymous (no account configured)"))
@@ -66,6 +68,7 @@ class ReadinessControllerSpec extends PlaySpecification with Mockito with JuryTe
       val check = mock[ReadinessCheck]
       check.schemaVersion() returns Some("53")
       check.isolation() returns "READ-COMMITTED"
+      check.missingMoveIndexes() returns Nil
       val result = new ReadinessController(stubControllerComponents(), check, noAccount, ec).ready.apply(FakeRequest())
       status(result) mustEqual SERVICE_UNAVAILABLE
     }
@@ -73,6 +76,16 @@ class ReadinessControllerSpec extends PlaySpecification with Mockito with JuryTe
       val check = mock[ReadinessCheck]
       check.schemaVersion() returns Some((identity \ "schemaVersion").as[String])
       check.isolation() returns "REPEATABLE-READ"
+      check.missingMoveIndexes() returns Nil
+      val result = new ReadinessController(stubControllerComponents(), check, noAccount, ec).ready.apply(FakeRequest())
+      status(result) mustEqual SERVICE_UNAVAILABLE
+      contentAsJson(result) mustEqual Json.obj("status" -> "unavailable")
+    }
+    "refuse a schema without an index the vote moves name (their statements would fail, error 1176)" in {
+      val check = mock[ReadinessCheck]
+      check.schemaVersion() returns Some((identity \ "schemaVersion").as[String])
+      check.isolation() returns "READ-COMMITTED"
+      check.missingMoveIndexes() returns Seq("vote_aside.vote_aside_round_page_rate_idx")
       val result = new ReadinessController(stubControllerComponents(), check, noAccount, ec).ready.apply(FakeRequest())
       status(result) mustEqual SERVICE_UNAVAILABLE
       contentAsJson(result) mustEqual Json.obj("status" -> "unavailable")
@@ -81,6 +94,7 @@ class ReadinessControllerSpec extends PlaySpecification with Mockito with JuryTe
       val check = mock[ReadinessCheck]
       // the isolation check passes, so the request reaches the schema query that throws
       check.isolation() returns "READ-COMMITTED"
+      check.missingMoveIndexes() returns Nil
       check.schemaVersion() throws new RuntimeException("password=private")
       val result = new ReadinessController(stubControllerComponents(), check, noAccount, ec).ready.apply(FakeRequest())
       status(result) mustEqual SERVICE_UNAVAILABLE

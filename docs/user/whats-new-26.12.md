@@ -180,7 +180,10 @@ Root:
   lines its **List lines** tab; old links to the two pages open the tabs. **Disqualify**
   and **Requalify** show only for a stopped round, with the reason in their place otherwise. The
   Disqualified files page's own **Stop the round** is gone: stop the round with the header's **Stop the round**, which
-  brings you back to the tab. See [Disqualifying and requalifying](conflicts.md#a-disqualify).
+  brings you back to the tab. Disqualifying and requalifying now run as a job, any number of files: the tab lists the people whose
+  files are conflicts of interest, and **Disqualify the files of the ticked people** takes all of their files; its
+  lists are 100 files to a page, and **Requalify the N files whose conflict has ended** takes those on every page. The
+  tab shows the job's progress, with **Cancel** and **Retry**. See [Disqualifying and requalifying](conflicts.md#a-disqualify).
 - **The "thumbnail urls" links**: they and their lists are gone. Nothing needs them.
 - **Repairing a round's file list**: admins no longer have the repair button on the round
   form; root has it, on the round's **Matching files**. See [Repairing a round's file

@@ -254,6 +254,15 @@ entries in its change log):
   of an add or a reassign leave their numbers out;
 - **Round 3: juror paused by** a name and **Round 3: juror resumed by** a name, followed by the
   juror: **Pause** and **Resume** in the round's jurors table;
+- **Round 3: disqualifying conflicts of interest, started by** a name, with **Files asked**: the
+  [Disqualify](conflicts.md#a-disqualify) button on the Disqualified tab, or the round form saved with
+  **Leave out conflicts of interest** ticked; **Round 3: requalifying files, started by** a name, with
+  **Files asked** and its **Reason**: the Requalify button. The entry is added when the job starts;
+  **… finished**, **… failed** (with its **Reference** when a step crashed or its check failed; a refusal
+  has none) or **… cancelled by** a name follows when it
+  ends, with **Files changed**, **Files already as asked** and **Files skipped** (no longer a conflict
+  of interest, or no longer in the round), and, when new files were asked for with it on the round form,
+  **New files asked for with it**: distributed next, or not distributed (and why). A Retry adds no new start;
 - **Round 3: filters re-applied by** a name: **Re-apply filters** on a round held for
   [review](round-review.md#a-review);
 - **Round 3: source and filters changed by** a name: a change applied with [Edit source and

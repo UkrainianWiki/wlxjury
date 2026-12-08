@@ -7,17 +7,35 @@
    why and "now", and its history (round_image_event, V88), cut at RoundConflicts.HistoryLimit. Before design D the page
    "Disqualified files" (…/conflicts, now a redirect here), with the same ids.
 
+   Part 2 of docs/plans/2026-12-06-disqualify-open-round.md: the conflicts start with the people whose files they are
+   (person, role, number of files), each ticked by default, and "Disqualify the files of the ticked people (N files)"
+   (N for the boxes as rendered: every person's; coi-people.js says it again as boxes change), which posts the people
+   (person[]), never files; under it their files, a page of 100 (coiPage), each with whose it is, no checkbox. The
+   disqualified files a page of 100 (dqPage), a checkbox each for Requalify (at most a page's ids posted), and
+   "Requalify the N files whose conflict has ended" (ended: a rule, every page's), shown while there are any. Each
+   table's pager under it, named by what it pages (DisqualifiedTab.coiPager, dqPager), its links keeping the other
+   table's page, the tab and the filter.
+
    Disqualify and Requalify as flow.RoundActions answers them for the viewer now (DisqualifiedTab.disqualify, requalify;
-   round/jurors/action): where offered, the checkboxes (tied to the form by its form attribute) and the form; where
-   refused, the reason in the form's place and no checkbox (nothing to tick for); hidden (an organizer), neither. Shown
-   under a table that has rows. The forms post the Rounds page's filter (hidden fields) and land back here; no origin.
+   round/jurors/action): where offered, the checkboxes (tied to the form by its form attribute) and the forms; where
+   refused, the reason in the forms' place and no checkbox (nothing to tick for); hidden (an organizer), neither. Shown
+   under a table that has rows. The forms post the Rounds page's filter and the two tables' pages (hidden fields) and
+   land back here; no origin.
    The reason is the one message (an open round's says to stop it first), no note of its own; the page's own Stop went:
    the header's lands back on this tab (RoundOrigin.landing). Each file's name links its large view in the list it is in now, whose way back is this tab
    (DisqualifiedTab.fileUrl, back=dq); a file in none of the lists is text. The tab has no h1 (the header's) and no
-   heading of its own beyond its three sections, each an h2, as the In tab's content starts under the page's tabs. Each
-   table is a scrollable region named by its heading's own words (a span: not its help link's), reachable by keyboard, so that a wide one scrolls inside it. *@
+   heading of its own beyond its three sections, each an h2 (the conflicts' files an h3 under theirs), as the In tab's
+   content starts under the page's tabs. Each table is a scrollable region named by its heading's own words (a span: not
+   its help link's), reachable by keyboard, so that a wide one scrolls inside it; only a cell of a long text (a person's
+   account, a file's title) wraps. *@
 @round = @{ tab.round }
 @filterFields = {@for((name, value) <- tab.filter.params) {<input type="hidden" name="@name" value="@value"/>}}
+@* the pages of the two tables shown, which the forms land on again *@
+@pageFields = {<input type="hidden" name="@controllers.DisqualifiedTab.TabPages.Coi" value="@tab.pages.coi"/><input type="hidden" name="@controllers.DisqualifiedTab.TabPages.Dq" value="@tab.pages.dq"/>}
+@* a table's pager, under it (the page has two: each named by what it pages), if it has more than one page *@
+@pager(id: String, label: String, p: Pager, pageUrl: Int => String) = {@if(p.display) {
+    <nav class="mb-3" id="@id" aria-label="@Messages(label)">@pageLinks(p, pageUrl, id + "-links")</nav>
+}}
 @historyTime = @{ java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm") }
 @statusText(status: Option[String]) = @{ Messages("coi.status." + status.getOrElse("removed")) }
 @codeText(action: String, code: String) = @{
@@ -31,29 +49,63 @@
 }}
 <div id="round-files-dq">
     <p id="coi-round-help">@Messages("coi.round.help")@snippets.helpLink("conflicts")</p>
+    @* the round's conflicts job while it is queued, running or failed (part 1 of
+       docs/plans/2026-12-06-disqualify-open-round.md): its status, polled, with Cancel and Retry, for those who may manage
+       it (DisqualifiedTab.mayManage, JobController's rule); done, the page goes to the tab's own address, the new tables;
+       failed while the tab is open, the tab is opened again once: the notice below of a distribution that waits, and
+       the tables with the files it had done.
+       Others (an organizer) read its label and state, not polled (its status JSON is the admins'). No live region: the
+       progress changes often (accessibility: no announcement of interstitial states) *@
+    @for(job <- tab.job) {
+        <div id="coi-job" class="mb-3">
+        @if(tab.mayManage) {
+            @snippets.jobStatus(job, req.uri, label = Some(Messages(services.distribution.RoundConflictsHandler.titleKey(job), round.number)),
+                doneUrl = Some(tab.url), reloadOnFailed = true)
+            <script src="@controllers.routes.Assets.versioned("javascripts/job-status.js")"></script>
+        } else {
+            <div id="coi-job-label">@Messages(services.distribution.RoundConflictsHandler.titleKey(job), round.number)</div>
+            <span id="coi-job-text">@views.JobStatusText.text(job)</span>
+        }
+        @* asked with the round form's distribution: queued only when the job finishes (a Retry); said while it is failed *@
+        @if(job.isFailed && services.distribution.RoundConflictsHandler.thenOf(job).isDefined) {
+            <p class="mb-0 mt-1" id="coi-job-then">@Messages(services.distribution.RoundConflictsHandler.ThenWaitingKey)</p>
+        }
+        @* Done, the distribution asked with it refused at its end (refix V1): why, and what to do *@
+        @for(refused <- services.distribution.RoundConflictsHandler.followUpRefused(job)) {
+            <p class="mb-0 mt-1" id="coi-job-then-refused">@Messages(services.distribution.RoundConflictsHandler.ThenRefusedKey,
+                Messages(refused.key, refused.args: _*).stripSuffix("."))</p>
+        }
+        </div>
+    }
 
     <h2 class="h4 mt-4" id="coi"><span id="coi-label">@Messages("coi.round.matches")</span>@snippets.helpLink("conflicts-in-round")</h2>
-    @if(tab.review.matches.isEmpty) {
+    @if(tab.review.people.isEmpty) {
         <p id="coi-matches-none">@Messages("coi.round.matches.none")</p>
     } else {
+        @* the people whose files are conflicts, each with their files on every page; Disqualify takes the files of
+           those ticked (all by default), whatever page of the files below is shown *@
         <div class="table-responsive" tabindex="0" role="region" aria-labelledby="coi-label">
-        <table class="table table-striped table-sm" id="coi-matches">
+        <table class="table table-striped table-sm wlx-coi-people" id="coi-people">
             <thead>
                 <tr>
-                    @if(tab.offered(tab.disqualify)) { <th scope="col"><span class="visually-hidden">@Messages("coi.select")</span></th> }
-                    <th scope="col">@Messages("coi.file")</th>
-                    <th scope="col">@Messages("coi.person")</th>
+                    @if(tab.offered(tab.disqualify)) { <th scope="col" class="wlx-col-fit"><span class="visually-hidden">@Messages("coi.select")</span></th> }
+                    <th scope="col">@Messages("coi.people.person")</th>
+                    <th scope="col" class="wlx-col-fit">@Messages("coi.people.role")</th>
+                    <th scope="col" class="wlx-col-fit text-end">@Messages("coi.people.files")</th>
                 </tr>
             </thead>
             <tbody>
-            @for((pageId, title, member) <- tab.review.matches) {
-                <tr data-coi-match="@pageId">
+            @for(person <- tab.review.people) {
+                <tr data-coi-person="@person.member.userId">
                     @if(tab.offered(tab.disqualify)) {
-                        <td><input type="checkbox" class="form-check-input" name="pageId[]" value="@pageId" checked
-                                   form="coi-disqualify" aria-label="@title"/></td>
+                        <td class="wlx-col-fit"><input type="checkbox" class="form-check-input" name="person[]" value="@person.member.userId" checked
+                                   form="coi-disqualify" id="coi-person-@person.member.userId" data-coi-files="@person.files"/></td>
+                        <th scope="row" class="fw-normal text-break"><label for="coi-person-@person.member.userId">@person.member.account</label></th>
+                    } else {
+                        <th scope="row" class="fw-normal text-break">@person.member.account</th>
                     }
-                    <td class="text-break">@fileName(pageId, title)</td>
-                    <td>@member.label</td>
+                    <td class="wlx-col-fit">@person.member.roleName</td>
+                    <td class="wlx-col-fit text-end">@views.Count.format(person.files)</td>
                 </tr>
             }
             </tbody>
@@ -63,10 +115,36 @@
             <form method="post" action="@controllers.routes.RoundConflictsController.disqualify(round.getId)" id="coi-disqualify">
                 @csrfField()
                 @filterFields
-                <button type="submit" class="btn btn-warning">@Messages("coi.disqualify")</button>
+                @pageFields
+                @defining(tab.review.matchesTotal) { total =>
+                <button type="submit" class="btn btn-warning" id="coi-disqualify-submit" data-lang="@messages.lang.language"
+                    @for(form <- views.Plural.Forms) { data-label-@form="@Messages(s"coi.disqualify.people.$form", "{0}")"}>@Messages(s"coi.disqualify.people.${views.Plural.form(total, messages.lang.language)}", total)</button>
+                }
                 <p class="form-text">@Messages("coi.disqualify.help")</p>
             </form>
+            <script src="@controllers.routes.Assets.versioned("javascripts/coi-people.js")"></script>
         }
+
+        <h3 class="h5 mt-3" id="coi-files"><span id="coi-files-label">@Messages("coi.round.files.heading")</span></h3>
+        <div class="table-responsive" tabindex="0" role="region" aria-labelledby="coi-files-label">
+        <table class="table table-striped table-sm" id="coi-matches">
+            <thead>
+                <tr>
+                    <th scope="col">@Messages("coi.file")</th>
+                    <th scope="col">@Messages("coi.person")</th>
+                </tr>
+            </thead>
+            <tbody>
+            @for((pageId, title, member) <- tab.review.matches) {
+                <tr data-coi-match="@pageId">
+                    <td class="text-break">@fileName(pageId, title)</td>
+                    <td class="text-break">@member.label</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        </div>
+        @pager("coi-matches-pager", "coi.pager.matches", tab.coiPager, tab.coiPageUrl)
     }
 
     <h2 class="h4 mt-4" id="coi-disqualified-heading"><span id="coi-disqualified-label">@Messages("coi.round.disqualified")</span>@snippets.helpLink("disqualified-files")</h2>
@@ -108,10 +186,12 @@
             </tbody>
         </table>
         </div>
+        @pager("coi-disqualified-pager", "coi.pager.disqualified", tab.dqPager, tab.dqPageUrl)
         @views.html.round.jurors.action(tab.requalify, "coi-requalify-refused", Seq(round.number)) {
             <form method="post" action="@controllers.routes.RoundConflictsController.requalify(round.getId)" id="coi-requalify">
                 @csrfField()
                 @filterFields
+                @pageFields
                 <div class="row g-2 align-items-end">
                     <div class="col-auto">
                         <label class="form-label" for="coi-requalify-reason">@Messages("coi.requalify.reason")</label>@snippets.helpLink("disqualify")
@@ -128,6 +208,17 @@
                 </div>
                 <p class="form-text">@Messages("coi.requalify.help")</p>
             </form>
+            @* the files disqualified as conflicts whose author is no one's now, every page's: a rule, not ids *@
+            @if(tab.review.ended > 0) {
+                <form method="post" action="@controllers.routes.RoundConflictsController.requalify(round.getId)" id="coi-requalify-ended">
+                    @csrfField()
+                    @filterFields
+                    @pageFields
+                    <input type="hidden" name="ended" value="true"/>
+                    <button type="submit" class="btn btn-outline-primary">@Messages(s"coi.requalify.ended.${views.Plural.form(tab.review.ended, messages.lang.language)}", tab.review.ended)</button>
+                    <p class="form-text">@Messages("coi.requalify.ended.help")</p>
+                </form>
+            }
         }
     }
 

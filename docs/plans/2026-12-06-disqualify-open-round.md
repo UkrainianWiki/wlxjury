@@ -4,7 +4,8 @@
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Status:** decided (the maintainer, 2026-12-06: selection by person, question 9, and "other recommendations
-too", on all eighteen questions below). The tasks are written for the recommendations. Part 1 is being built.
+too", on all eighteen questions below). The tasks are written for the recommendations. Part 1 is in review
+(#349); parts 2 and 3 are to come.
 
 **Goal:** An admin disqualifies a round's conflicts of interest, and requalifies disqualified files, on an open
 round as on a stopped one: the tool pauses the round, applies the change as a background job in steps of one
@@ -323,7 +324,7 @@ Each has a recommendation, and the tasks below assume it.
     three entry points on it, the round form's single transaction and the tab's direct writes gone, the open round
     still refused. Part 2, the tab's selection and paging, the 2,000 limit gone. Part 3, the open round. Which
     release each reaches is the maintainer's; recommended: 26.12.3 is not held for any of them. The Matching files
-    plan's part 3 (the lines tab) touches the same page but not this tab; either may go first.
+    plan's part 3 (the lines tab, merged as #346) touches the same page but not this tab.
 17. **What it reverses** (each changed in part 3, task 11, unless named):
     - the decision of 2026-11-03, two-step plan §14 ("no one-step stop and disqualify") and §15 ("disqualifying
       stays a second, explicit step"): a note under each, pointing here. W7 of the write-path plan (structural
@@ -593,7 +594,7 @@ Branch `feature/coi-open-round`, on part 2.
 `StatsSpec`.
 
 - [ ] **Step 1:** render and expected for both models; `flow/test`; the commit message lists every finding that
-  went or came (40 on today's pages before this plan, design D 1). A new finding of design D is a question for the
+  went or came (33 on today's pages before this plan, and one accepted since #346; design D 1). A new finding of design D is a question for the
   maintainer: stop and report it. Commit.
 
 ### Task 10: performance, locks, stress
@@ -636,3 +637,290 @@ Then the review, the full suite, CI and the screenshots as for part 1.
   is a later change.
 - Overrides ("author X is not account Y", two-step plan §7) and a notice to jurors that files left.
 - Reading the pausing kinds' latest jobs in one statement (question 1).
+
+## As built: part 1
+
+Built on `feature/coi-job` (2026-12-06), stacked on #346's head, then on master after its merge: task 1 (`23c7e978`),
+task 2 (`806aa755`), task 3 (`38ef08a0`), task 4 (`a851e61b`), task 5 (this section, the guide, the stories, the
+fragment), the fixes of the review of tasks 1 and 2, the final review's (Y1 to Y10, CodeRabbit's Z1 to Z4) and the
+re-review's (V1 to V6); PR #349. Where the build differs from the tasks above, this section
+holds.
+
+**What was built:**
+
+- **Task 1, the writes in windows:** `CoiMembers.roundFiles(…, only)` reads only the files given (`ri.page_id IN`,
+  in chunks of `RoundImageJdbc.Chunk`); `RoundConflicts.disqualifyLocked(roundId, contestId, by: Long, only:
+  Option[Seq[Long]], excludeCoi)`; `RoundConflicts.requalifyLocked(roundId, pageIds, reason, by, openNow)`, where
+  `openNow` keeps every file deleted on Commons now `deleted`, its votes aside. The `coi` log lines carry counts and
+  ids only (`coi_disqualified`, `coi_requalified` until task 3, then the job's `coi_job_queued`, `coi_job_done`,
+  `coi_job_failed`, `coi_job_cancelled`).
+- **Task 2, the job:** `RoundConflictsHandler` (`round_conflicts`, priority, the round's dedupe key, among
+  `RoundRebalanceHandler.PausingKinds`), phases `pause`, `apply` (`jobs.roundConflicts.chunkFiles`, 500), `verify`;
+  the refusals in question 4's order with its own `job.error.coi.*` keys (a change half applied keeps its key);
+  `openNow` read from the round as locked in each requalify window already in part 1 (Review Focus 1: a Start saved
+  while it holds a stopped round); the change log paths `coi_disqualify`, `coi_requalify`, `coi_disqualify_end`,
+  `coi_requalify_end`; `RoundJobHold`'s clauses `round.held.coi.disqualify`, `round.held.coi.requalify`. One
+  statement more on each round page: the header 5 to 6 (open) and 6 to 7 (held), "Jurors and voting" 97 to 98,
+  the Rounds page 15 to 16.
+- **Task 3, the entry points:** `RoundConflictsService` (`queueIn`, `queue`, `leaveOutIn`, `started`,
+  `Selection.All | People | Pages`): under the round's lock the refusal, in the tab's words through one mapping
+  (`TabKeys`: `coi.action.setup`, `coi.action.busy`, the half-applied key, `coi.disqualify.frozen`, `coi.action.open`),
+  the files fixed as they are now, then the job; the parity spec presses `queueIn` itself (no file asked) and compares
+  its answer with `flow.RoundActions` (`refusalOf` went in the final review). The
+  tab's two POSTs and the round form's tick queue it; `RoundConflicts.disqualify`, `disqualifyIn`, `requalify`, `gate`
+  and `Outcome` went (no caller left); the re-apply of a round held in review keeps `disqualifyLocked` in its own
+  transaction, with its own text `coi.disqualified.reapply`. `coi.disqualified` and `coi.requalified` say the work is
+  queued. The plan's `coi.disqualify.queued` / `coi.requalify.queued` were not added: the two reworded keys serve.
+  `Selection.People` is for part 2, tested at the service. Specs that used the removed functions drive the job through
+  `services.TestConflicts`; the stress harness's `coi_disqualify` queues and runs it.
+- **Task 4, the job on the tab:** the round's latest `round_conflicts` job (`RoundPhases.Reading.latestConflicts`,
+  final review Y3) while it is queued, running or failed, or done with its follow-up refused (V1, below), as the header
+  reads it (no statement of its own): its polled status with Cancel and Retry for those `JobController.mayManage`
+  admits (the job page's own rule, Y6), its label and state only for others; done, the tab's own address with the
+  filter. The Rounds page shows the kind already. The flow model has no rows for
+  job statuses on any page, so none was added; its findings are unchanged.
+- **The review of tasks 1 and 2 (X1 to X9), as later reviews left it:** each "apply" window checks its own files in its
+  transaction after its writes, by file (Z1), not by count: a disqualify's files it disqualified `dq`, the window's
+  other files as they were, no `vote` row left for those it disqualified and each of their rows from before the window
+  in `vote_aside` now, by id (V3); a requalify's files each in the status `RoundConflicts.requalifyDecided` gave it
+  (`in`, or `deleted` with its votes aside, also a file with no row at all: V3), one back `in` with what the move
+  leaves (each juror's row aside back, merged with one already in `vote`: Y4) and none aside, one kept `deleted` with
+  its rows as they were. On a mismatch it throws `JobScheduler.StepCheckFailed`, new, so that the window's writes and
+  cursor roll back and the job fails with `job.error.coi.verify` (a status) or `job.error.coi.verify.votes` (the
+  rows, Y4) and a reference; "verify" checks only the invariants. The hold counters of task 2 went. A
+  Retry bound to fail is refused at once (`onRetry` runs the refusals); a state that does not read fails the job at once
+  and touches nothing (`job.error.coi.state`; a round it held stays frozen, flagged as left frozen); `chunkFiles` is
+  clamped to 1..`RoundImageJdbc.Chunk` with a WARN line; the log lines carry the action only if it is a known one;
+  each disqualify's files with the member each matched are a `coi_matched` line (`round_image_event` has no column for
+  the member, and no migration was wanted).
+- **The final review (Y1): the round form's combined save.** "Leave out conflicts of interest" ticked with
+  "Distribute new files", a pasted list or "Also give out the waiting files" queues the conflicts job with that ask in
+  its params (`params.then`, `NewFilesAsk`); the job queues the distribution as its follow-up when it is done
+  (`RoundDistributionHandler.newFilesFollowUp`, `StepResult.Done.followUp`), with the same checks as "Distribute new
+  files" read then; its start entry and its previous rounds' freeze once it is queued (`onFollowUpQueued` now receives
+  the queued job). A failed or cancelled job queues none: its end entry (`newFiles: not_distributed`), its cancel note
+  and the tab beside a failed job say the files asked for were not distributed; a Retry that finishes queues it. Where
+  master's "Distribute new files" would resume a failed fill, the follow-up refuses (`job.error.coi.then.failed`): a
+  resumed fill would take the round's key the conflicts job holds.
+- **The re-review (V1): the combined save checked at the save.** `RoundConflictsService.leaveOutIn` runs the
+  follow-up's checks as a dry run under the round's lock (`RoundDistributionHandler.newFilesRefusal`, the one function
+  the job's last step asks too: a change half applied, a failed fill waiting, a top-up alone with no waiting files,
+  the previous rounds unreadable, a round it leaves out or one leaving it out being distributed, the jurors unable to
+  take the files, a previous round held). Refused, the job is queued without the ask and the save answers with the form
+  again, the list kept, "Round N is saved. Its new files weren't distributed:", the refusal's words, then the job
+  started; no promise. A refusal at the job's end (a round busy by then) is kept in its Done state
+  (`ConflictsState.followUpRefused`, key and arguments) and shown on the tab (`coi.then.refused`) until a distribution
+  of the round is queued; the end entry stores its arguments (`newFilesArgs`) and the change log renders with them. With
+  a follow-up asked, "verify" runs the invariants in a step of their own, then a step locks the follow-up's rounds and
+  queues it (V4).
+- **The re-review (V2) and its reviews: the vote moves.** `ImageJdbc.moveVotesAside` and `moveVotesBack` do what
+  master's statements did, with their access fixed (db practices §7.3a). Each statement joins from its files, a table
+  of one bound value (`VoteMoveIndexes.files`), to `vote` or `vote_aside` through the index that starts with the
+  round, named in the statement, the round bound: one lookup by round and file for each file (the restore of deleted
+  files, which is by file in every round, through the unique key that starts with the file). The same vote in `vote`
+  of a row aside is reached by the unique key with its three columns bound, in a join of fixed order. No write reads
+  `vote` in a subquery: which rows go back, and which rows' criteria rates go, are read plainly once the locks are
+  held, and the writes name them by id beside the join (the restore's two `NOT EXISTS` took shared locks on other
+  rounds' rows). The locking reads select the rows, not `DISTINCT` pairs (for those the server may lock one entry of
+  each pair only). A move takes 500 files at a time (the archive and the restore pass any number), and the archive
+  moves one round at a time. The sync both end with (`RoundImageJdbc.syncChunk`) reads the two tables the same way,
+  and the read of criteria rates in a move back (`VoteJdbc.votedByCriteria`) names their key and asks 500 votes at a
+  time. Two earlier shapes are gone. The first rewrite of V2 (by lists of ids) made the read of a disqualify's window
+  go through the file's key (the same files' votes of every round locked for the step) and scanned the small
+  `vote_aside`. The named index with the files as an `IN` list still read a whole round, or all of `vote_aside`, at
+  some sizes and from 1,000 files. `QueryPlanSpec` holds each statement's access to both tables (the index, the
+  access type, round and file bound) on files that are in four rounds with three jurors, and for an archive and a
+  restore of 1,100 files; `VoteMovesLockSpec` holds that a juror's vote, a delete and a move of the same file in
+  another round are not blocked, nor other files' rows by a move of 1,200 files. The names of the indexes (five then,
+  eight since the handlers' check below) are one
+  list, checked at the application's start and in its readiness. The locks outside the round that remain are the
+  engine's (the first open point below; db practices §6.2). The harness attributes deadlock victims from the paths'
+  own counts.
+- **The final review (Y3, Y6).** The tab shows the round's latest `round_conflicts` job (`RoundPhases.Reading.latestConflicts`,
+  read with the other pausing kinds' latest jobs: no statement more), so a failed one behind a newer job of another kind
+  keeps its Retry. Whether the tab shows its polled status, Cancel and Retry is `JobController.mayManage`, the job page's
+  own rule (a real admin of the contest, `Secured.realAdminOf`, and the handler's `mayManage`). **Open point for the
+  maintainer:** an admin by a contest series' derived role without its account rules may start the job (the POSTs'
+  permission is unchanged) and then sees only the static line, without Cancel and Retry, as for a juror's add today.
+- **Open points for the maintainer (the vote moves' review, 2026-12-07).**
+  - **The locks a vote move takes outside its round** (db practices §6.2; accepted as a documented limit,
+    2026-12-07). When: a vote is moved back to `vote` while an entry of its key in `vote_page_jury_round_uidx` is
+    still marked deleted (it was moved aside and purge has not removed the entry: a few milliseconds after a commit,
+    longer while an old read is open on the server). What is locked: the insert checks for duplicates past that entry
+    and takes shared next-key locks (the entry and the gap before it) on each entry marked deleted that it passes and
+    on the entry after them, the next one present in key order: the same juror's vote of the file in the next round,
+    else the next juror's, else the next file's first vote, in any round. What waits, until the move's commit: a
+    delete or a move aside of that vote, and an insert into a locked gap (a move back of the same file in a
+    neighbouring round, a distribution's new row for the file in another round). A juror's vote does not wait. A move
+    aside soon after a move back does the same on `vote_aside`, with exclusive locks. It can deadlock, not only wait:
+    two workers moving the same 10 files back and aside in rounds 2 and 3, 150 times each, had 4 deadlocks, also
+    without a held read. No vote is lost: the victim is rolled back and retried (the job scheduler, `WriteTx`). Master
+    has it too. Two ways out, neither built: the two unique keys starting with the round (a migration of `vote` and
+    `vote_aside`; `vote_page_id_fk` then needs an index that starts with the file again), or not moving rows between
+    two tables.
+  - **Other code with the shapes the vote moves had.** Checked on 2026-12-08, before part 3: each statement's plan
+    and its locks on a MariaDB 10.6.22 at READ COMMITTED with the project's migrations, on tables of 48 votes, of
+    30,000 and of 1.5 million, with the list lengths the code can pass. A statement was changed where it read or
+    locked rows that are not its own (db practices §7.3a):
+    - **The share-mode reads of `images` by a list of files** (`RoundRebalanceHandler`'s six,
+      `RoundImageCheckHandler`'s monument step, and `RoundTopUp.window`, which a change of the jurors per file runs).
+      From 1,000 files, where the table was small beside the list, they read the whole table and share-locked every
+      file's row: a requalify of any round and the marking of a deleted file waited. With `deleted_at IS NULL` and 200
+      to 999 files they read through the index of `deleted_at` and locked the entry of every file not deleted. A short
+      list of page ids alone was read from an index without the rows: the row itself was not locked. They are
+      `ImageJdbc.lockShared` now: joined from the files through the table's primary key, named, 500 at a time (the
+      review of 2026-12-08, K3: through `images_page_monument_idx`, as first built, the read took the index entry and
+      then the row, and deadlocked with a writer that held the row and then changed the monument id).
+    - **`RoundRebalanceHandler`'s four reads of `criteria_rate` by vote ids.** From 1,000 ids, on a table small beside
+      the list, they read the whole table and share-locked the rates of every round's votes: a juror's criteria vote
+      in another round waited, and so did a delete of a vote's rates there. With the engine's lock of the point above
+      that can close a cycle with a requalify's window on the same file (the handler: `criteria_rate` shared, then its
+      insert into `vote`; the window: its insert's duplicate check in `vote`, then its delete of rates). The two waits
+      on `criteria_rate` were measured; the cycle itself was not reproduced. They are `VoteJdbc.votedByCriteria` now
+      (the index named, 500 ids at a time), which selects the
+      rows without `DISTINCT`; with it the read locked every rate of its votes too (measured).
+    - **Its deletes by lists of ids** (`criteria_rate` by vote ids, `vote` by ids). Where the list was a quarter of a
+      small table and more, they read the whole table and waited for a row of another round that another writer held;
+      they kept only their own rows locked. They are `VoteJdbc.deleteRates` (joined from the ids, the rates' key
+      named: with the key named and the ids as a list the delete still read the table) and `VoteJdbc.deleteInRound`
+      (joined from the files through the round's index, the ids beside it; it locks every vote of those files in the
+      round, the round's own).
+    - **The trim's read of `vote` by round and a list of files** (a change of the jurors per file). It locked the
+      whole round's index entries at some sizes, and from 1,000 files it read the whole table. It is
+      `VoteJdbc.lockInRound` now.
+    - **`RoundImageCheckHandler`'s step for the criteria rates of no vote** (root's repair of every round): `vote`,
+      `vote_aside` and `criteria_rate` by lists of ids. Where the table was small beside the list (`vote_aside` with
+      1,000 ids of 3,240 rows, `vote` in a test) it read a whole index and kept every row of every round locked, none
+      of them its own. Each id is a statement of its own now (`VoteJdbc.archiveOrphanRates`, which looks the votes
+      up itself and leaves a rate whose vote it finds): a row by its id alone is one lookup at any size. The id keys
+      can't be named in a join (production's differ), and a join from the ids with no index named read a table of one
+      row whole (`QueryPlanSpec`'s first run of it). A step archives at most 250 rates (up to 1,250 statements; 5,000
+      rates in one step were 25,000). The step runs only for rates that should not exist.
+    - **`RoundImageJdbc.syncChunk`'s `round_image … FOR UPDATE` by a list of files** read no other round's row at any
+      size. From 1,000 files it kept every row of its round locked. Every other writer of those rows holds the round
+      first, so nothing waited for it. It is joined from the files now, as the sync's two other reads, through the
+      table's primary key (V84's, named).
+    - **`RoundRebalanceHandler`'s reads of `vote` and of `vote_aside` by ids `FOR UPDATE`** (a move's and a
+      reassign's rows, up to 2,000 ids). First reported clean: a range of the id key, or from 1,000 ids one lookup
+      for each, at every size then tried. The review of 2026-12-08 (K1) found the size that was missing: from 1,000
+      ids that are more than about half of the table, the server read the table whole through the id key, kept every
+      row locked and waited for another round's row that another writer held (1,000 ids of 1,003 rows and of 1,700;
+      not 2,000 of 3,900; the same where the id key is `UNIQUE KEY id`). They are `VoteJdbc.lockInRoundByIds` now:
+      joined from the votes' files through the round's index, the ids beside it, 500 votes at a time.
+    - `VoteJdbc.lockPairs` (`deleteVotes`; test callers only) was `SELECT DISTINCT … FOR UPDATE`, which may lock one
+      entry of each pair only. Done in the last points' commit: it selects the rows, and a delete by round and file
+      names the round's index (`byRoundAndFile`).
+    - `HandlerLocksSpec` holds ten waits (each failed on the statement it replaced); `QueryPlanSpec` holds each
+      changed statement's access on the vote moves' fixture, as a lookup for each file or id.
+    - **Not covered by the stress harness.** It has no path that adds a juror, reassigns a juror's files or changes
+      the jurors per file, so its runs say nothing about `RoundRebalanceHandler`.
+    - **Open: the same list shapes elsewhere, not checked.** `ImageJdbc.lockFiles` (`images … FOR UPDATE` by a list
+      of files: every structural writer that starts from files), `RoundDistributionHandler` and
+      `RoundMembershipHandler` (`images` in share mode, the texts the handlers above had), `AuthorNormalizeHandler`,
+      and `round_image` by a list of files in `RoundCounts` and in `RoundImageJdbc.disqualify`, `markVotelessDeleted`
+      and `restoreVoteless`.
+  - **`images_page_monument_idx` is checked now; other named indexes are not.** `VoteMoveIndexes` lists eight: the
+    vote moves' five, `images_page_monument_idx`, and the primary keys of `images` and of `round_image`. The start
+    and the readiness check them, names and columns. `ImageJdbc` takes the name from that list; `ImageDbNew` names it
+    itself. Open: whether the check should cover every index a statement names.
+  - **The tab's notice of a refused distribution** (a conflicts job done, its follow-up refused at its end). The tab
+    reads the round's latest conflicts job only. The notice stays until a distribution of the round is queued after
+    the job's end, or another disqualify or requalify is started. The round's change log keeps the record. Ruling of
+    2026-12-07: no second read for an older job's refusal; the user guide says what happens.
+  - **The requalify window's check restates the move's rule** (`RoundConflictsHandler.expectedBack`): which of a
+    juror's two rows stays. A change of the rule in `ImageJdbc.moveVotesBack` is made in both places; the handler's
+    spec fails otherwise.
+  - **The stress harness's distributions.** `distribute_new` and `distribute_list` fail 1 to 6 times a run with
+    `job.error.count.mismatch` (thirteen runs of 90 s). They did in the run before the re-review's fixes too
+    (`53f11450`). Not compared with master.
+    In the review's runs of this plan's lock fix (2026-12-08, four variants of 92 s) one variant ended with two
+    rounds not clean after the final recount, one of them with 1,997 files of drift, after five failed
+    distributions on that round; a drift of a few files is frequent in earlier runs, that size is not. Not tied to
+    a commit and not ruled out. Open: find the cause of `job.error.count.mismatch` under the harness (a harness
+    artifact, or a defect of the distribution under concurrent writers).
+  - **`views.RoundStatTableViewSpec`** fails when no spec before it has started the test database ("Connection pool is
+    not yet initialized": it reads `Round.openIds` through `GalleryService`). The same before the vote moves' fix
+    (`b665e420`).
+  - **The harness's `remove_unrated`** named its votes by ids alone, and each deadlock of the conflicts job in the
+    stress runs was with it. It names its round now (`TestVoteWrites.removeUnrated`).
+
+## As built: part 2
+
+Built on `feature/coi-tab-selection` (2026-12-07), on master after #349: task 6 (`7edf8a88`, the code) and task 7
+(this section, the guide, the stories, the fragment). Where the build differs from tasks 6 and 7 above, this section holds.
+
+**What was built:**
+
+- **What is posted, and how it becomes files.** Disqualify posts `person[]` (the people ticked, account ids) or `all`,
+  exactly one of the two; a file's id (`pageId[]`) on Disqualify, both rules at once or a malformed id is refused with
+  `error.invalid`, none ticked with `coi.people.none.selected`. Requalify posts the files ticked on one page
+  (`pageId[]`, at most `RoundConflicts.PageSize`, 100: more is refused whole with `error.invalid`, never cut) with a
+  reason, or `ended` (no id, the reason `conflict_ended`; `ended` with ids is refused). Under the round's lock
+  `RoundConflictsService.filesOf` turns the rule into page ids, which the job keeps (question 8): `People` matches the
+  ids among the contest's own people (`CoiMembers.forContest`) in memory and reads the round's conflicts of those
+  accounts only, so an id of another contest's account, of someone with no conflict or of no account selects nothing
+  (`coi.disqualify.people.stale`); `Ended` (new) reads the round's files disqualified as conflicts (`dq_code = coi`)
+  whose author matches no one now (`RoundConflicts.endedFiles`), none: `coi.requalify.ended.stale`. Nothing of the
+  request reaches SQL but numbers and the requalify reason's code, one of a fixed list (the people's ids are not bound
+  at all). A reason posted with `ended` is refused if it is no code, and otherwise ignored for `conflict_ended`.
+- **The tab** (`round/files/disqualified`): the people whose files are conflicts (account, role, number of files),
+  each ticked by default where Disqualify is offered, the account its box's label; "Disqualify the files of the ticked
+  people (N files)", N every person's files as rendered, said again as boxes change by `coi-people.js` (progressive
+  enhancement, Jest `coi-people.test.js`, the plural forms of `views.Plural`); under it **Their files** (an h3), 100 a
+  page, each with whose, no checkbox. The disqualified files 100 a page, a checkbox each for Requalify, and "Requalify
+  the N files whose conflict has ended" (its own form, `coi-requalify-ended`) while there are any. No "select all": the
+  people start ticked, and a person is one tick.
+- **Paging.** `coiPage` and `dqPage`, read as typed form fields (`DisqualifiedTab.TabPages`, not route parameters: the
+  page's reverse routes stay as they are), below 1 or not a number the first page, past the last the last
+  (`RoundConflicts.pageWithin`). Each table's pager under it: the project's `pageLinks`, which takes an id now
+  (`pagenav` stays the navbar's), in a `nav` named by what it pages (`coi.pager.matches`, `coi.pager.disqualified`);
+  its links keep the other table's page, `tab=dq` and the Rounds page's filter, and lead to their table's heading (the
+  conflicts' pager to **Their files**, `#coi-files`, under the table of people; the other to the section's `h2`). The
+  forms post both pages (hidden fields) and land on them; the job's way on (`DisqualifiedTab.url`) keeps them. A file's
+  large view does not: its way back is the tab's first pages.
+- **Reads per GET of the tab** (`RoundConflicts.review`): the contest's people, the people with their counts in one
+  grouped read (`CoiMembers.roundPeople`, `GROUP BY BINARY i.author`, matched as `matchOf` does), one page of the
+  conflicts (`CoiMembers.roundFilesPage`, `BINARY … IN` so that a page holds 100 and the pages add up to the counts),
+  one page of the disqualified files (`RoundImageJdbc.disqualifiedPage`), the ended count (`RoundConflicts.endedCount`,
+  grouped by author; only for a viewer offered its button, Requalify offered: the fix round's G8), the history and its files' titles and statuses; the conflicts' total is the people's sum and the
+  disqualified files' the page's status counts. The statistics' counts (`RoundStatLinks`) read their own totals, as
+  before. Statements per GET of the tab with 3,002 conflicts of three people and 1,500 disqualified files
+  (`RoundFilesDisqualifiedSpec`): before, admin 42 and organizer 36, one of them with 2,001 parameters (the statuses
+  of every conflict and disqualified file, in chunks of 2,000); after, admin 41 and organizer 34 (no ended count for
+  the organizer), at most 100 parameters in one. With the small fixture of the older example (an open round: no ended
+  count), 42 and 35 before and after.
+  The plans, `EXPLAIN` in the spec's database (MariaDB 10.6) on that fixture, each held by the spec: the people, the
+  conflicts' page and the ended count read `round_image` by its primary key, `ref` on the round (the round's rows only;
+  the two grouped ones with a temporary table and a sort of their few groups), and `images` by its primary key
+  (`eq_ref`); the disqualified files' page reads `round_image` by its primary key, `ref` on the round. No scan of
+  `images`, no read of another round's rows. At scale (the reviewer's measure: a round of 60,000 files with 2,500
+  conflicts and 1,000 disqualified files, in a contest of 500,000 images): the people's read about 85 ms, the
+  conflicts' last page about 80 ms, the disqualified files' page and the ended count about 18 ms each; the round's rows
+  by its primary key, `images` by its primary key, no filesort on the paged reads.
+- **Messages:** new `coi.people.person`, `coi.people.role`, `coi.people.files`, `coi.round.files.heading`,
+  `coi.disqualify.people.{one,few,many,other}`, `coi.disqualify.people.stale`, `coi.people.none.selected`,
+  `coi.requalify.ended.{one,few,many,other}`, `coi.requalify.ended.help`, `coi.requalify.ended.stale`,
+  `coi.pager.matches`, `coi.pager.disqualified`; reworded `coi.disqualify`, `coi.disqualify.help`, `coi.requalify`,
+  `coi.requalify.help`; gone `coi.too.many.selected` (and `RoundConflictsController.MaxFiles`). Four files each.
+- **The flow model** (`AsBuilt`): Disqualify and Requalify keep their ids and actions; the third button,
+  `coi-requalify-ended`, is Requalify's action (`RoundActions.buttons`, as "Preview again" is the preview's), shown in
+  a stopped round while there are such files; the two pagers a reload of the page (`round-dq-pager`). 33 findings and
+  one accepted, as before; the report and `compare.md` count 103 controls, 29 buttons, 18 actions.
+- **The browser tests' fixture** (`UiShotsServer`): a contest of its own, "UI conflicts of interest", with a stopped
+  yes/no round whose three new images are by two of its members with a wiki account (a juror with two, an organizer
+  with one): the tour (`pages.spec.js`) scans its Disqualified tab as root, the table of people with its checkboxes.
+  Not in the guides' screenshot mode, whose tab is the fixture's binary round's, with its one conflict there, as before.
+  The first build gave the binary round that conflict in the browser tests' run too, and `cut-picker.spec.js` failed
+  (CI, Chromium): with "Leave out conflicts of interest" ticked (a new round's default) the picker leaves the conflict
+  out of the rated round's files, so `RoundDistributionHandler.cutViewData` finds `ranking.listed != ranking.keys.size`
+  and `RoundService.cutViewable` gives the cuts no link to the rated round's view (on purpose, `CutPicker.viewable`'s
+  doc; `CutPickerRankingSpec`, "count conflicts of interest … only when they leave a file out"). The main contest is
+  back without a conflict, as on master.
+- **The table of people** is as wide as the files' table under it: the account takes the width left and wraps, the
+  checkbox, the role and the number of files as wide as their contents (`.wlx-col-fit`), each column after the first
+  with a wider gap (`.wlx-coi-people`); a long name in the files' "Whose" wraps too. `coi-people.js` counts the boxes
+  again on `pageshow`.
+
+**Not done:** keeping the tab's pages in a file's large view's way back; a "select all" box; the tab's own browser test
+of a disqualify by person (the fixture's round is open). The screenshot `organizer-conflicts` shows the table of people
+now: to be made again on CI and looked at.

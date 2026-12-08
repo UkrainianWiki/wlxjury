@@ -17,13 +17,16 @@ object TestVoteWrites {
   def removeImage(pageId: Long, roundId: Long): Unit = {
     WriteTx.write { implicit session =>
       RoundWrites.lock(Seq(roundId))
-      VoteJdbc.deleteVotes(sqls"v.page_id = $pageId AND v.round_id = $roundId")
+      VoteJdbc.deleteVotes(sqls"v.page_id = $pageId AND v.round_id = $roundId", byRoundAndFile = true)
     }
     RoundImageCounts.invalidate(roundId)
   }
 
   /** Removes the round's unrated votes, also those moved aside (V63), as [[removeImage]]. A
-    * partly rated criteria vote (its rate 0 until every criterion is rated, U5) is kept.
+    * partly rated criteria vote (its rate 0 until every criterion is rated, U5) is kept. The delete names its round
+    * beside the ids, as a production writer would (db practices §7.3a): by the ids alone, 5,000 at a time, its
+    * statements read `vote_aside` whole on a small table and asked for every round's rows aside (the stress runs of
+    * 2026-12-06: each deadlock of the conflicts job was with this path).
     */
   def removeUnrated(roundId: Long): Unit = {
     WriteTx.write { implicit session =>
@@ -33,7 +36,8 @@ object TestVoteWrites {
       tables.foreach(VoteJdbc.lockVotes(_, unrated))
       val ids = tables.flatMap(t => sql"SELECT v.id FROM $t v WHERE $unrated FOR UPDATE".map(_.long(1)).list())
       val partial = VoteJdbc.votedByCriteria(ids)
-      ids.filterNot(partial).grouped(VoteJdbc.DeleteChunk).foreach(chunk => VoteJdbc.deleteVotes(sqls"v.id IN ($chunk)"))
+      ids.filterNot(partial).grouped(VoteJdbc.DeleteChunk).foreach(chunk =>
+        VoteJdbc.deleteVotes(sqls"v.round_id = $roundId AND v.id IN ($chunk)"))
     }
     RoundImageCounts.invalidate(roundId)
   }

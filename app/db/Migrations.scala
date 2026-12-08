@@ -116,6 +116,7 @@ object Migrations {
         if (settings.validateOnStart) fw.validate()
       }
       warnIfGalleryIndexOutdated(url, user, password)
+      errorIfMoveIndexMissing(url, user, password)
     }
 
   private val logger = play.api.Logger(getClass)
@@ -161,6 +162,19 @@ object Migrations {
     */
   def galleryIndexLeftAscending(url: String, user: String, password: String): Boolean =
     galleryIndexState(url, user, password).leftAscending
+
+  /** The indexes the vote moves name in their statements that the schema lacks ([[scalikejdbc.VoteMoveIndexes]]). */
+  def moveIndexesMissing(url: String, user: String, password: String): Seq[String] =
+    scala.util.Using.resource(java.sql.DriverManager.getConnection(url, user, password))(db.scalikejdbc.VoteMoveIndexes.missing)
+
+  /** At start: an ERROR line naming a missing index of the vote moves (their statements fail without it). The start
+    * goes on; `/health/ready` answers 503 until the index is there (`ReadinessCheck.missingMoveIndexes`).
+    */
+  private def errorIfMoveIndexMissing(url: String, user: String, password: String): Unit =
+    scala.util.Try(moveIndexesMissing(url, user, password)) match {
+      case scala.util.Success(missing) => if (missing.nonEmpty) logger.error(db.scalikejdbc.VoteMoveIndexes.missingText(missing))
+      case scala.util.Failure(e) => logger.warn(s"Could not check the vote moves' indexes: ${e.getClass.getSimpleName}")
+    }
 
   /** The start's backstop for V99's re-run: a WARN, never a failed start. */
   private def warnIfGalleryIndexOutdated(url: String, user: String, password: String): Unit =

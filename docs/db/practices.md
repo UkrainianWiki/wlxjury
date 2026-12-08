@@ -294,7 +294,10 @@ what to lock (`RoundWrites.lockForFiles`' unlocked lookup, then `lockMissing` fo
 missed).
 
 **5.5 Short transactions.** A step holds its locks for well under a second: 15,000 vote rows
-(`jobs.roundDistribution.chunkRows`), import pages of 500 files (with `apihighlimits`; 50 without, `CommonsSource.maxIdsPerRequest`), `sync` in 2,000-page groups.
+(`jobs.roundDistribution.chunkRows`), import pages of 500 files (with `apihighlimits`; 50 without, `CommonsSource.maxIdsPerRequest`), `sync` in 2,000-page groups,
+250 criteria rates of no vote in a step of the file list repair (`RoundImageCheckHandler.OrphanBatch`: each rate is up
+to five statements of its own, §7.3a; the worst step, 1,250 statements, measured 103 ms on the tests' database, where
+5,000 rates in one step, 25,000 statements, took 1.1 to 2.1 s).
 A request transaction does one action. The Hikari pool has 30 connections
 (`conf/application.conf:67`); a request waiting on a round row holds one while it waits.
 
@@ -328,7 +331,13 @@ every round's and the criteria rates of no vote by root), `round_source_preview`
 its own dedupe key, R2b), `round_membership` (`RoundMembershipHandler`: a previewed source or filter change
 applied to a distributed round under the round's dedupe key, its round paused meanwhile, R4), `round_rebalance`
 (`RoundRebalanceHandler`: a juror's add, a reassign, and a change of the jurors per file, R5, under the round's
-dedupe key, its round paused meanwhile), and the import jobs. A round being
+dedupe key, its round paused meanwhile), `round_conflicts` (`RoundConflictsHandler`: a round's conflicts of interest
+disqualified, or its disqualified files requalified, `jobs.roundConflicts.chunkFiles` files a step, under the round's
+dedupe key, its round held meanwhile, queued under the round's lock by `RoundConflictsService` for the Disqualified
+tab's buttons and the round form's tick; docs/plans/2026-12-06-disqualify-open-round.md: each window checks its own
+files in its transaction after its writes and, on a mismatch, throws `JobScheduler.StepCheckFailed`, so that the
+window's writes and its cursor roll back together and the job fails with the check's key and a reference; never a
+`StepResult.Failed` after a step's writes, which would commit them with the old state), and the import jobs. A round being
 created stays hidden from jurors (`round.distributing`) until its count check passes. A handler
 has a `kind` and a `step(job, ctx)` doing one bounded chunk in the transaction of its
 `StepContext` (the job's row locked), returning `Continue`/`Done`/`Failed(JobError, …)` with the
@@ -371,6 +380,29 @@ another level it writes nothing and logs `round_counts_skipped reason=isolation`
   it, and a child row's FK check share-locks the parent (`vote.page_id` → `images`). So
   neighbouring upserts can still deadlock: the criteria vote's upsert
   (`CriteriaRate.scala:63-64`) is why its sum is a plain read (`:65-69`).
+- **The vote moves' accepted limit: the duplicate check past an entry not purged yet.** It is the locks a vote move
+  takes outside its own rounds (accepted, 2026-12-07; master has it too; no statement can avoid it while a vote moves
+  between two tables with the key `(page_id, jury_id, round_id)`):
+  - **When.** A vote is inserted into `vote` (a move back) or into `vote_aside` (a move aside) while an entry of its
+    key in the unique index is still marked deleted: the same vote was moved the other way and InnoDB's purge has
+    not removed the entry. Purge lags a few milliseconds behind a commit, and longer while an old read is open on the
+    server.
+  - **What is locked.** The insert checks for duplicates past that entry and takes next-key locks (the entry and
+    the gap before it) on each entry marked deleted that it passes, and on the entry after them: the next one present
+    in key order. That is the same juror's vote of the file in the next round, else the next juror's, else the next
+    file's first vote, in any round. Shared locks for the `INSERT` into `vote`, exclusive for the `REPLACE` into
+    `vote_aside`; held until the move's commit.
+  - **What waits.** A delete or a move aside of the vote that entry belongs to; and an insert into a locked gap: a
+    move back of the same file in a neighbouring round (a requalify there), a distribution's new row for the file in
+    another round. A juror's vote does not wait (its `UPDATE` doesn't write that index).
+  - **It can deadlock, not only wait** (the review's probe of 2026-12-07). Two workers moving the same 10 files back
+    and aside, one in round 2 and one in round 3, 150 times each: 4 deadlocks, also without a held read. One's `DELETE … FROM vote_aside` of round 3
+    waited for an entry of `vote_aside`'s key the other's `REPLACE` check held, while that one's `DELETE … FROM vote`
+    of round 2 waited for an entry of `vote`'s key the first's `INSERT` check held. No vote is lost: the victim is
+    rolled back whole and retried (`JobScheduler`'s transient retry, `WriteTx`).
+  - `VoteMovesLockSpec`'s last two examples hold two typical cases (a move back in the next round and a delete of the
+    next round's vote wait; a juror's vote does not), with purge held back; its other examples wait for purge first.
+    The two ways out, neither built, are in the conflicts job's plan ("As built: part 1", open points).
 - **Each statement sees the latest commit.** Two plain reads in one transaction can disagree;
   a value a write depends on is read with a lock (§7.4) or re-checked in the write's `WHERE`.
 - **Subqueries in writes don't lock.** `INSERT … SELECT` and `UPDATE … WHERE (SELECT …)` read
@@ -475,16 +507,53 @@ a job failed after `commit` (`RoundMembershipService.abandon`, its own transacti
 `round_source` (the versions past the three kept pruned) → `contest_change` → the job's update. The
 planned undo (docs/plans/2026-11-30-round-membership-apply.md §8) would take `job` → the round(s) →
 `images` (for update, page order) → `vote` → `vote_aside` → `criteria_rate` → `round_image` →
-`round_image_event`, as `RoundConflicts.requalify`, then `round_source` and `contest_change`.
+`round_image_event`, as `RoundConflicts.requalifyLocked`, then `round_source` and `contest_change`.
 R5's change of a round's jurors per file (a `round_rebalance` job of action `quorum`, the round's dedupe key,
 docs/plans/2026-11-30-round-quorum.md): its queueing transaction locks the round, reads the figures plainly,
 then inserts the job. Its `stop` (the commit): `job` → `round` (`lockRun`, then its freeze and its new N) →
 `contest_change`. Each `trim` window: `job` → `round` → `images` (the window's files, share mode, page order) →
-`vote` (all their rows `FOR UPDATE`, by id) → `criteria_rate` (share-locked, then the removed rows' rate-0
+`vote` (all their rows in the round `FOR UPDATE`, each file by one lookup) → `criteria_rate` (share-locked, then the removed rows' rate-0
 rates deleted) → `round_image` (`syncPairs`). Each `fill` window, as the distribution's top-up (both through
 `RoundTopUp.window`): `job` → `round` → `images` (share mode, page order) → `vote` (inserted) →
 `round_image` (`addVoted`). Root's Abandon of one failed after its commit: `job` → `round` →
 `contest_change` → the job's update.
+A round's conflicts of interest disqualified or requalified as a job (`round_conflicts`, `RoundConflictsHandler`, the
+round's dedupe key): its `pause`: `job` → `round` (`lockRun`, then its freeze) → `contest_change` (its start entry,
+once). Each `apply` window of a disqualify, `RoundConflicts.disqualifyLocked` with the window as `only`: `job` →
+`round` → `vote` (the window's conflicts' rows `FOR UPDATE`) → `vote_aside` (the rows `REPLACE` drops: an older row of
+a moved vote under another id, joined from the rows aside to `vote` by its unique key) → `criteria_rate` (theirs) →
+`vote_aside` (`REPLACE … SELECT` from `vote`) → `vote` (deleted) → `round_image` (`RoundImageJdbc.syncPairs`: `vote` and
+`vote_aside` share-locked for the files, then their rows) → `round_image_event` (`ImageJdbc.moveVotesAside`); of a
+requalify, `RoundConflicts.requalifyLocked`: `job` → `round` → `images` (the window's `dq` files for update, page
+order) → `vote` (the files' rows in the round `FOR UPDATE`) → `vote_aside` (the files' rows aside `FOR UPDATE`) →
+`vote` (the same votes of those rows, by `vote_page_jury_round_uidx` with all its columns bound, each row aside
+driving) → `criteria_rate` → `vote` (the rows back, inserted) → `criteria_rate` → `vote_aside` (deleted) →
+`round_image` → `round_image_event` (`ImageJdbc.moveVotesBack`). Each statement of both joins from the window's
+files to `vote` and to `vote_aside` through the index that starts with the round, named in the statement, one lookup
+by round and file for each file (§7.3a): the round's own rows of those files, at any size of the tables. Two reads
+are not through that index, and reach single rows: the same vote in `vote` of a row aside, by the unique key with
+its three columns bound, and, in the plain read of the rows whose rates go, `vote` by id. The locks either takes
+outside its round are the engine's (§6.2: the insert of a row whose key's entry is still marked deleted). A move of
+more than 500 files repeats the order within its transaction: `vote` → `vote_aside` → `criteria_rate` → `round_image`
+once per 500 files (`ImageJdbc`'s `inChunks`), the archive of deleted files once per round as well, with
+`RoundImageJdbc.markVotelessDeleted` between a round's chunks and the next round's (the restore:
+`restoreVoteless` between its chunks), so a later chunk's `vote` comes after an earlier one's `round_image`: safe,
+because every writer of these rows holds the round's lock, and overlapping archives or restores serialise on the
+round and image rows before any vote lock. Its
+`verify` (the invariants only: each window checked its own files): `job` → `round` (its release) → `contest_change`;
+the queueing transaction (`RoundConflictsService.queueIn`): `round` (`lockRun`) → the job's insert; `onRetry`: `job` →
+`round` (the refusals read, a freeze left by a failure released); `onFailed`
+and `onCancelled`: `job` → `round` → `contest_change`. With the round form's distribution asked with it (final review Y1),
+its `verify` runs the invariants in a step of their own, under the round's lock only (refix V4); the step after first
+locks the rounds that distribution locks (its previous rounds, the rounds it leaves out and those leaving it out, the
+round itself), in id order, then `round_source` (a Commons category read again), `contest_change`, the follow-up's
+insert (the scheduler's, once the job's row is done) and its previous rounds' freeze, as `RoundService.enqueueOrFail`
+takes them. Those rounds are held `FOR UPDATE` for that step: a vote in one of them that is open waits for its commit
+(the vote's gate, `LOCK IN SHARE MODE` on its round); unavoidable in id order, since the round's own lock comes among
+them, so the step does only the release, the end entry and the queueing. The save's dry run of that distribution
+(`RoundConflictsService.leaveOutIn`, `RoundDistributionHandler.newFilesRefusal`) reads under the round's lock the
+save holds, and plain reads only. A Start or Stop of the held round (`Round.setActiveOutcome`)
+locks the round first too, so it falls between two windows.
 The round's change log entries of a distribution's end and of the jury's changes (`RoundChanges.event`, an insert,
 no read) come after the round's lock and the locks the step takes on the round's own rows, as the entries above; no
 lock is added. A juror's add or a reassign at its first `stop`: `job` → `round` → `users` (shared) → `round_user` →
@@ -536,6 +605,94 @@ index still meets the juror's statement), so the juror vote keeps `WriteTx`'s re
 `ORDER BY <key> FOR UPDATE` (`ImageJdbc.scala:311`), never row by row in listing order
 (break 3, h2).
 
+**7.3a A statement that locks or writes votes by round and file joins from its files, through a named index.**
+`vote` and `vote_aside` each have an index that
+starts with the round (`vote_round_page_rate_idx`, `vote_aside_round_page_rate_idx`: `round_id, page_id, rate`) and one
+that starts with the file (`vote_page_jury_round_uidx`, `vote_aside_page_jury_round_uidx`: `page_id, jury_id,
+round_id`). Both serve `round_id = ? AND page_id IN (…)`, and the second holds every round's entries of the files: a
+locking read or a write through it locks them, and their rows, and keeps the locks until commit, at READ COMMITTED
+too (a row that fails the rest of the `WHERE` is not released when it was read through a covering secondary index).
+Which of the two the optimizer takes changes with the tables' sizes and with the select list (one more column made
+the file's index the only covering one). Naming the round's index (`FORCE INDEX (…)`) is not enough while the files
+are an `IN (…)` list: under the name the optimizer still chose, by size and statistics, to read the round alone (500
+files of a round of 1,300 votes: every vote of the round locked) or, for a list by file, the whole index (200 files of
+1,200 rows aside: every row aside of every round locked). So the statement **joins from its files**: the files are a
+table of one bound value (`VoteMoveIndexes.files`: `JSON_TABLE` of a JSON array of the ids, as `f`), and
+`STRAIGHT_JOIN vote s FORCE INDEX (vote_round_page_rate_idx) ON s.round_id = ? AND s.page_id = f.page_id` reads each
+file by one lookup of round and file (`ref`, both columns bound), whatever the sizes. A join that reaches one vote
+from another table's row names the unique key and binds its three columns. Beside it:
+- **No subquery on `vote` or `vote_aside` in a write.** Whether it is a lookup per row or the whole table read first
+  is the optimizer's choice, and in a write its rows are share-locked. Read the keys plainly first, once the locks
+  are held, or join in a fixed order (`STRAIGHT_JOIN`).
+- **No access by an `IN` list of ids.** A range or a scan by the table's size (90 ids of 153 rows: a scan of an index
+  of `vote_aside`, every row locked). Keep the join from the files as the access, the ids as a filter beside it
+  (`VoteJdbc.deleteInRound`, and the locking read of a round's votes by their ids, `lockInRoundByIds`). A vote's
+  criteria rates are joined from the votes' ids, a table of one bound value too (`VoteMoveIndexes.ids`, as `v`),
+  through the rates' named key: one lookup for each id (`VoteJdbc.deleteRates`). A row by its own id, where that is
+  all a statement has (a vote that may be in either table, a rate of no vote), is a statement for each id
+  (`VoteJdbc.archiveOrphanRates`: `WHERE id = ?` is one lookup at any size; the id key has no name to give, and a
+  join from the ids with none read a table of one row whole), and its caller bounds how many a step takes (250 rates:
+  §5.5). Measured on the jobs that had the lists (2026-12-08):
+  - `SELECT … FROM vote WHERE id IN (…) ORDER BY id FOR UPDATE` (and the same on `vote_aside`) was a range of the id
+    key under 1,000 ids; from 1,000 ids that were more than about half of the table it read the table whole through
+    that key (`index`), kept every row locked and waited for another round's row that another writer held (1,000 ids
+    of 1,003 rows and of 1,700, 2,000 of 3,500; not 2,000 of 3,900), also where the id key is `UNIQUE KEY id`;
+  - `DELETE FROM vote WHERE id IN (…)` read the whole table where the list was a quarter of it, and waited for
+    another round's row that another writer held;
+  - `SELECT id FROM vote_aside WHERE id IN (…) FOR UPDATE` with 1,000 ids of 3,240 rows read a whole index and kept
+    every row of every round locked;
+  - a delete of `criteria_rate` by a list of vote ids read the whole table also with its index named.
+- **The files' rows of `images` are locked the same way, by primary key** (`ImageJdbc.lockShared`: joined from the
+  files through the table's `PRIMARY`, named; §7.3). Not through `images_page_monument_idx`: a locking read through
+  it takes the index entry, then the row, and a writer that holds the row by primary key and then changes
+  `monument_id` (`ImageJdbc.lockFiles`, then `updateIn`) takes the row, then the entry: error 1213 where the read
+  by primary key only waits. `SELECT … FROM images WHERE page_id IN (…) … LOCK IN SHARE MODE` was, by the
+  table's size and the select list: the whole table from 1,000 files (every file's row share-locked: a requalify of
+  any round and the marking of a deleted file waited); with `deleted_at IS NULL`, the index of `deleted_at` (the
+  entry of every file not deleted locked); for a short list of page ids alone, an index entry without the row.
+- **No `SELECT DISTINCT … FOR UPDATE` to lock a set.** The server may read one index entry of each group ("Using index
+  for group-by") and lock only those: select the rows, de-duplicate in the code.
+- **Lists are kept under 1,000 values, and a move takes 500 files at a time.** From
+  `in_predicate_conversion_threshold` (1,000) the server turns an `IN` list into a subquery, and a named index no
+  longer decides the access: `VoteJdbc.votedByCriteria` read the whole of `criteria_rate` for 5,000 vote ids, every
+  vote's rates share-locked, and asks 500 at a time now; a restore of 1,000 files as one list read `vote_aside` whole.
+  The moves' callers pass any number of files (`ImageJdbc.archiveVotes`, `restoreVotes`, the moves in a round): each
+  500 run the same statements, in the caller's transaction, and the lists of vote ids that filter a write are 500
+  too.
+- **A named index is part of the schema's contract.** The names are one list (`db.scalikejdbc.VoteMoveIndexes`): the
+  statements take them from it, and the application checks at its start (an ERROR line) and in its readiness (503)
+  that the schema has them, each with its columns in their order ([operations](../operations/practices.md) §2.1): an
+  index of the name with other columns fails no statement, it makes the statement read other rows (the round's index
+  without the file: every row of the round). A migration that renames, drops or rebuilds one
+  changes the list in the same PR (the statements fail otherwise, error 1176). Name only an index every schema has
+  under one name (V82's, V83's `criteria_rate_vote_criterion_uidx`, V66's `images_page_monument_idx`, the primary
+  keys of `images` and of `round_image`, which the migrations' schema and production's both have), never the
+  `PRIMARY` of `vote` or `vote_aside` (V82: production's id keys differ, a `UNIQUE KEY id`): a locking statement
+  that reaches a row by such an id alone takes one id (`WHERE id = ?`).
+
+*Example:* `ImageJdbc.moveVotesAside`, `moveVotesBack`, the sync they end with (`RoundImageJdbc.syncChunk`, its
+`round_image` rows too) and the read of criteria rates in a move back (`VoteJdbc.votedByCriteria`); the steps of
+`RoundRebalanceHandler` (an added juror, a reassign, a change of the jurors per file) and of
+`RoundImageCheckHandler`, through `ImageJdbc.lockShared` and `VoteJdbc.lockInRound`, `lockInRoundByIds`,
+`votedByCriteria`, `deleteRates`, `deleteInRound` and `archiveOrphanRates`. None of their locking statements has a
+list of ids or of files as its access, but one: `votedByCriteria` reads the rates of at most 500 votes as a range of
+their key (measured: its own votes' rates only, at 5 of 8 up to 499 of 500 votes).
+*Checked by:* `QueryPlanSpec`'s vote moves (each statement's access to both tables: the index, the access type and
+the bytes of the key bound, round and file; on files that are in four rounds with three jurors, a small `vote_aside`,
+and an archive and a restore of 1,100 files; a statement that several scenarios run is EXPLAINed for each, with that
+scenario's own files, and a scenario that left no plan of its own move's statements fails by name), `VoteMovesLockSpec` (a juror's vote, a delete and a move of the same
+file in another round are not blocked by a move held open; nor are the round's other files' votes, or another
+round's rows aside, by an archive or a restore of 1,200 files); `QueryPlanSpec`'s handler locks (each of the
+functions above on the same fixture: one lookup of its own row, no scan, no list as the access) and
+`HandlerLocksSpec` (a juror's criteria vote in another round, a writer of another file's `images` row and the
+marking of a deleted file are not blocked by a step held open; a step does not wait for another round's vote or
+rate that another writer holds). *Why:* the conflicts job's reviews of 2026-12-06 and
+12-07: master's restore read `vote` in two subqueries of its writes (shared locks on other rounds' rows, about
+18,000 on the stress fixture); its rewrite by id lists made the page-first key the read's choice (the same files'
+votes of every round locked for the step, a juror's vote in another round among them) and scanned the small
+`vote_aside`; the statements with a named index and the files as a list still read a whole round, or a whole index,
+at some sizes.
+
 **7.4 `FOR UPDATE` or `LOCK IN SHARE MODE`.** Under READ COMMITTED a plain read holds nothing.
 `FOR UPDATE`: rows the transaction writes, and parent rows that serialise writers (the round).
 `LOCK IN SHARE MODE`: rows read to decide that must not change until commit, while other
@@ -555,7 +712,9 @@ thread, wait until it blocks (`information_schema.INNODB_TRX`, `trx_state = 'LOC
 polled every 200 ms since the view refreshes only after 100 ms unread, 20 s at most, read as
 root for PROCESS), assert nothing changed, release, assert the outcome. No sleeps. Check that
 the spec fails without the lock (C1 M3). *Examples:* `CriteriaRateSpec`, `RoundImageLockSpec`,
-`WritePathLockSpec`. Every lock spec waits through `LockWaits`. Its first read waits 200 ms too: a
+`WritePathLockSpec`; `VoteMovesLockSpec` asserts the opposite, that a writer is not blocked (`LockWaits.lockWait`
+answers `done without waiting`), after InnoDB's purge has caught up (`SET GLOBAL innodb_max_purge_lag_wait = 0`: an
+index entry still marked deleted makes an insert of its key lock the next entry, §6.2). Every lock spec waits through `LockWaits`. Its first read waits 200 ms too: a
 read within 100 ms of the last one gets that one's rows, so the lock wait the example before saw,
 seen again, once ended the wait before the waiter had asked for its lock (`RoundRatingChangeSpec`,
 2026-12-05). Where the example knows what its waiter must wait for (always where the order of two

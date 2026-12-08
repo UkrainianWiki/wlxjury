@@ -18,7 +18,9 @@ import scala.util.Using
   *     statistics (recorded: the seed size's measure), the snapshot injected and read back, the
   *     shapes EXPLAINed again: the canary groups must show the intersection;
   *  5. V100 itself run again, ANALYZE, the snapshot injected;
-  *  6. last, the distribution captured, injected again, its vote shapes EXPLAINed: R1.
+  *  6. the distribution captured, injected again, its vote shapes EXPLAINed: R1;
+  *  7. last, the vote moves on a fixture of their own (PlanSeed.moves), each statement EXPLAINed with the values it
+  *     ran with: with the tables' own statistics, then with the snapshot injected.
   */
 final class QueryPlanRun(val rules: Rules, val server: String) {
 
@@ -30,7 +32,9 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
   var snapshot: StatsSnapshot = _
   val injections: mutable.ArrayBuffer[(String, Injected)] = mutable.ArrayBuffer.empty
   var scenarios: Seq[String] = Nil
-  /** Shape id -> its plan, per stage: "v100", "canary-real", "canary", "distribution". */
+  /** The vote moves' scenarios run (PlanScenarios.voteMoves). */
+  var moveScenarios: Seq[String] = Nil
+  /** Shape id -> its plan, per stage: "v100", "canary-real", "canary", "distribution", "moves-real", "moves". */
   val plans: mutable.Map[String, mutable.LinkedHashMap[String, Plan]] = mutable.LinkedHashMap.empty
   var shapes: Seq[Shape] = Nil
   var voteIndexes: Set[String] = Set.empty
@@ -116,6 +120,46 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
       inject(c, "after the distribution")
       explainAll("distribution", voteShapes(s => !before(s.id) || s.contexts.contains(PlanScenarios.DistributionScenario)))
     }
+    timed("vote moves") {
+      val fixture = StatementCapture.pausedFor(PlanSeed.moves())
+      // the three tables' own statistics, as production's recalculation would have them (it is off in this container)
+      def analyze(): Unit = { PlanDb.rows(c, "ANALYZE TABLE vote, vote_aside, criteria_rate")(_ => ()); () }
+      // the moves by round, EXPLAINed on the small vote_aside; then the restore's files archived, and the restore
+      val byRound = PlanScenarios.voteMovesByRound(fixture)
+      moveScenarios = byRound
+      handlerScenarios = PlanScenarios.handlerLocks(fixture)
+      analyze()
+      explainMoves(MovesReal, byRound)
+      explainHandlers(MovesReal)
+      StatementCapture.pausedFor(PlanSeed.movesRestore(fixture))
+      val restore = PlanScenarios.voteMoveRestore(fixture)
+      moveScenarios = byRound ++ restore
+      analyze()
+      explainMoves(MovesReal, restore)
+      inject(c, "vote moves")
+      explainMoves(MovesInjected, moveScenarios)
+      explainHandlers(MovesInjected)
+    }
+  }
+
+  /** The vote moves' statements: captured in a scenario of theirs, inside the two functions. */
+  def moveShapes: Seq[Shape] =
+    StatementCapture.all.filter(s => VoteMoveGroups(s.group) && moveScenarios.exists(s.contexts.contains))
+
+  /** The vote moves' plans, per stage and scenario: shape id -> the plan of the statement as it ran in that scenario
+    * (`Shape.samples`: a shape that several scenarios run, such as the move aside of a window and of an archive, or the
+    * sync, has a plan for each, with that scenario's own files).
+    */
+  val movePlansBy: mutable.Map[(String, String), mutable.LinkedHashMap[String, Plan]] = mutable.LinkedHashMap.empty
+
+  private def explainMoves(stage: String, scenarios: Seq[String]): Unit = {
+    val stagePlans = plans.getOrElseUpdate(stage, mutable.LinkedHashMap.empty)
+    for (scenario <- scenarios; shape <- moveShapes; (sql, values) <- shape.samples.get(scenario)) {
+      val plan = PlanCheck.explainAsRun(shape, sql, values)
+      movePlansBy.getOrElseUpdate((stage, scenario), mutable.LinkedHashMap.empty)(shape.id) = plan
+      // the catalog's one plan per shape and stage: the last scenario's
+      stagePlans(shape.id) = plan
+    }
   }
 
   // ---- verdicts ----------------------------------------------------------------------------
@@ -177,6 +221,213 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
       s"${n.group}: no index-merge intersection with V100's indexes back (${ps.size} shape(s)): " +
         ps.map(_.summary).mkString("; "))
   }
+
+  // ---- the vote moves ----------------------------------------------------------------------
+
+  /** The two functions every vote move runs in (`ImageJdbc.moveVotesAside`, `moveVotesBack`), the sync of the files'
+    * rows each ends with (`RoundImageJdbc.syncChunk`: it reads both tables with shared locks), and the read of the
+    * votes' criteria rates in a move back (`VoteJdbc.votedByCriteria`).
+    */
+  val VoteMoveGroups: Set[String] =
+    Set("ImageJdbc.moveVotesBack", "ImageJdbc.moveVotesAside", "RoundImageJdbc.syncChunk", "VoteJdbc.votedByCriteria")
+
+  /** The moves' stages: the tables' own statistics, and vote's injected from the snapshot. */
+  val MovesReal = "moves-real"
+  val MovesInjected = "moves"
+
+  /** The index of each table that starts with the round, which a move by round and file reads it through; and the one
+    * that starts with the file, which a restore (by file, in every round) reads it through and a join reaches one vote
+    * by, all three columns bound.
+    */
+  private val RoundFirst = Map("vote" -> "vote_round_page_rate_idx", "vote_aside" -> "vote_aside_round_page_rate_idx")
+  private val FileFirst = Map("vote" -> "vote_page_jury_round_uidx", "vote_aside" -> "vote_aside_page_jury_round_uidx")
+  private val RateOfVote = "criteria_rate_vote_criterion_uidx"
+
+  /** `key_len` of a read by round and file through an index that starts with the round: `round_id` (a nullable INT,
+    * 5 bytes) and `page_id` (a nullable BIGINT, 9). Less is the round alone: every row of the round read, and locked.
+    */
+  private val RoundAndFile = 14
+
+  /** A scenario's statements with their plans of a stage, each as it ran in that scenario. */
+  private def movePlans(stageName: String, scenario: String): Seq[Plan] =
+    movePlansBy.get((stageName, scenario)).toSeq.flatMap(_.values)
+
+  /** A plan's rows on `table`: by the names the statement gives it. */
+  private def rowsOn(plan: Plan, table: String): Seq[PlanCheck.Row] = {
+    val names = PlanCheck.aliasesOf(plan.sql, table)
+    plan.rows.filter(r => names(r.table))
+  }
+
+  /** Why a move's row on `vote` or `vote_aside` is not an access by the move's own key, if it isn't: a subquery (its
+    * access is the optimizer's choice by the tables' sizes: a lookup, or the whole table read first); a scan; another
+    * index than the one that starts with the round, or (in a restore, not `byRound`) with the file; the key of one vote without its three
+    * columns bound; the primary key other than as a lookup of one row (an `IN` list of ids is a range or a scan by the
+    * table's size); the round's index with the round alone bound (a list of 1,000 files and more becomes a subquery,
+    * and the read is then the whole round's).
+    */
+  private def moveRowFailure(table: String, r: PlanCheck.Row, byRound: Boolean): Option[String] = {
+    val scan = Set("ALL", "index", "index_merge")(r.accessType)
+    val oneRow = Set("eq_ref", "const")(r.accessType)
+    val bound = Option(r.ref).fold(0)(_.split(",").count(_.trim.nonEmpty))
+    if (!Set("SIMPLE", "PRIMARY")(r.selectType)) Some(s"read in a subquery (${r.selectType})")
+    else if (scan || r.keys.isEmpty) Some(s"a scan (${r.accessType})")
+    else r.keys match {
+      case Seq("PRIMARY") => Option.when(!oneRow)(s"the primary key as ${r.accessType}, not one row's lookup")
+      case Seq(k) if k == FileFirst(table) && oneRow => Option.when(bound != 3)(s"$k with $bound of its 3 columns bound")
+      case Seq(k) if k == FileFirst(table) && byRound =>
+        Some(s"$k as ${r.accessType}: by file, through every round's entries of the files")
+      case Seq(k) if k == FileFirst(table) => None
+      // one round's entries of the files, also in a restore (the sync of each round's rows); not the round alone
+      case Seq(k) if k == RoundFirst(table) =>
+        Option.when(r.keyBytes < RoundAndFile)(s"$k with ${r.keyBytes} bytes of its key bound, the round alone: every row of the round")
+      case other => Some(s"key ${other.mkString(",")}, not ${if (byRound) RoundFirst(table) else FileFirst(table)}")
+    }
+  }
+
+  /** The vote moves' plans, each row on `vote`, `vote_aside` and `criteria_rate`: the report's lines. */
+  def voteMovePlans: Seq[String] =
+    for {
+      stageName <- Seq(MovesReal, MovesInjected)
+      scenario <- moveScenarios
+      p <- movePlans(stageName, scenario)
+    } yield s"[$stageName] $scenario: ${p.sql.take(110)}\n" + p.error.fold(
+      p.rows.map("      " + _.line).mkString("\n"))(e => s"      error: $e")
+
+  /** Each statement of the vote moves reads `vote` and `vote_aside` by the move's own key, never another round's rows
+    * and never by a scan ([[moveRowFailure]]), and `criteria_rate` by the votes' ids through its unique key; with the
+    * tables' own statistics and with vote's injected. A scenario that captured fewer than four statements on the two
+    * tables fails too: the check would see nothing; and so does one without a plan of its own function's statements
+    * (`PlanScenarios.MoveGroupOf`: the move aside for the window aside and the archive, the move back for the window
+    * back and the restore), each named: the sync's plans, which every scenario has, do not stand for the move's.
+    */
+  def voteMoveFailures: Seq[String] =
+    if (moveScenarios.isEmpty) Seq("the vote moves were not run")
+    else for {
+      stageName <- Seq(MovesReal, MovesInjected)
+      scenario <- moveScenarios
+      byRound = PlanScenarios.MoveByRound.contains(scenario)
+      ps = movePlans(stageName, scenario)
+      failure <- {
+        val onTables = ps.count(p => Seq("vote", "vote_aside").exists(rowsOn(p, _).nonEmpty))
+        // the move's own function: its plans on the two tables, apart from the sync's and the rates' read
+        val ofMove = PlanScenarios.MoveGroupOf.get(scenario).filterNot(group =>
+          ps.exists(p => p.shape.group == group && p.error.isEmpty && Seq("vote", "vote_aside").exists(rowsOn(p, _).nonEmpty)))
+        Option.when(onTables < 4)(s"only $onTables statements on vote or vote_aside captured").toSeq ++
+          ofMove.map(group => s"no plan of $group on vote or vote_aside: its statements were not captured, or not EXPLAINed") ++
+          ps.flatMap { p =>
+            p.error.map(e => s"not EXPLAINed ($e) [${p.sql.take(110)}]").toSeq ++
+              Option.when(p.unbound)(s"no rows for its values: ${p.summary} [${p.sql.take(110)}]") ++
+              Seq("vote", "vote_aside").flatMap(t => rowsOn(p, t).flatMap(r => moveRowFailure(t, r, byRound).map(_ -> r))).map {
+                case (why, r) => s"$why: ${r.line} [${p.sql.take(110)}]"
+              } ++
+              rowsOn(p, "criteria_rate").filterNot(r => r.keys == Seq(RateOfVote) && Set("ref", "eq_ref", "range")(r.accessType)).map(r =>
+                s"criteria_rate not by its votes' ids ($RateOfVote): ${r.line} [${p.sql.take(110)}]")
+          }
+      }
+    } yield s"[$stageName] $scenario: $failure"
+
+  // ---- the jobs that move or remove votes by their ids ---------------------------------------
+
+  /** The handlers' scenarios run (PlanScenarios.handlerLocks). */
+  var handlerScenarios: Seq[String] = Nil
+
+  /** The functions the locking statements of `RoundRebalanceHandler` and `RoundImageCheckHandler` are in, each with
+    * the tables it must leave a plan on: a function whose statements were not captured, or not EXPLAINed, fails by
+    * name.
+    */
+  val HandlerGroups: Seq[(String, Seq[String])] = Seq(
+    "ImageJdbc.lockShared" -> Seq("images"), "VoteJdbc.lockInRound" -> Seq("vote"),
+    "VoteJdbc.lockInRoundByIds" -> Seq("vote", "vote_aside"),
+    "VoteJdbc.votedByCriteria" -> Seq("criteria_rate"), "VoteJdbc.lockByIds" -> Seq("vote", "vote_aside"),
+    "VoteJdbc.archiveOrphanRates" -> Seq("criteria_rate"), "VoteJdbc.deleteRates" -> Seq("criteria_rate"),
+    "VoteJdbc.deleteInRound" -> Seq("vote"), "RoundImageJdbc.syncChunk" -> Seq("round_image"))
+
+  /** The functions that reach a row by its id alone, a statement for each id (`WHERE id = ?`). */
+  private val ByOneId = Set("VoteJdbc.lockByIds", "VoteJdbc.archiveOrphanRates")
+
+  /** Per stage, shape id -> the plan of the statement as it ran in the handlers' scenario. */
+  val handlerPlansBy: mutable.Map[String, mutable.LinkedHashMap[String, Plan]] = mutable.LinkedHashMap.empty
+
+  private def explainHandlers(stage: String): Unit =
+    for {
+      scenario <- handlerScenarios
+      shape <- StatementCapture.all if HandlerGroups.exists(_._1 == shape.group)
+      (sql, values) <- shape.samples.get(scenario)
+    } handlerPlansBy.getOrElseUpdate(stage, mutable.LinkedHashMap.empty)(shape.id) = PlanCheck.explainAsRun(shape, sql, values)
+
+  /** A statement by one id whose id has no row: the server answers from the id key alone ("Impossible WHERE noticed
+    * after reading const tables"), which is the one lookup the rule asks for; its plan has no row of the table.
+    */
+  private def constMiss(p: Plan): Boolean =
+    ByOneId(p.shape.group) && p.rows.exists(r => Option(r.extra).exists(_.contains("const table")))
+
+  /** Whether the plan is one of `table`: a row of it, or a [[constMiss]] of a statement that reads it. */
+  private def planOn(p: Plan, table: String): Boolean =
+    rowsOn(p, table).nonEmpty || (constMiss(p) && PlanCheck.aliasesOf(p.sql, table).nonEmpty && p.sql.contains(s"FROM $table WHERE"))
+
+  /** Why a row of a handler's statement is not one lookup of its own row, if it isn't. `vote` and `vote_aside` as a
+    * vote move's by round and file ([[moveRowFailure]]: the round's index with round and file bound, or one row by the
+    * id key), and only as a lookup (`ref`, `eq_ref`, `const`): a range of the round's index with round and file bound
+    * is the files as a list in the `WHERE` again (the review's K4: master's trim read passed the vote moves' rule so).
+    * `criteria_rate` by its votes' ids through its named key (a lookup for each id; the read of
+    * [[db.scalikejdbc.VoteJdbc.votedByCriteria]] alone as a range over a list of at most 500), or one row by its id.
+    * `images` one row by its primary key. `round_image` in a locking read by round and file, one row.
+    */
+  private def handlerRowFailure(group: String, table: String, r: PlanCheck.Row, locking: Boolean): Option[String] = {
+    val lookup = Set("ref", "eq_ref", "const")(r.accessType)
+    val oneRow = Set("eq_ref", "const")(r.accessType)
+    def not(what: String) = Some(s"$table not $what")
+    if (!Set("SIMPLE", "PRIMARY")(r.selectType)) Some(s"read in a subquery (${r.selectType})")
+    else table match {
+      case "vote" | "vote_aside" =>
+        moveRowFailure(table, r, byRound = true).orElse(
+          Option.when(!lookup)(s"$table as ${r.accessType}, not a lookup for each file or id: a list as the access"))
+      case "criteria_rate" => r.keys match {
+        case Seq(RateOfVote) if lookup || (r.accessType == "range" && group == "VoteJdbc.votedByCriteria") => None
+        // a statement by one id: `const`, and a single-table delete's `range` of one row
+        case Seq("PRIMARY") if oneRow || (r.accessType == "range" && r.rows == "1" && group == "VoteJdbc.archiveOrphanRates") => None
+        case _ => not(s"by its votes' ids ($RateOfVote, a lookup for each) or one row by its id")
+      }
+      case "images" =>
+        if (r.keys == Seq("PRIMARY") && oneRow && r.keyBytes == 8) None else not("one file's row by its primary key")
+      case "round_image" =>
+        if (!locking || (r.keys == Seq("PRIMARY") && oneRow && r.keyBytes == 16)) None
+        else not("one row's lookup by round and file through its primary key")
+      case _ => None
+    }
+  }
+
+  /** The handlers' plans, each row on the tables they lock: the report's lines. */
+  def handlerPlans: Seq[String] =
+    for {
+      stageName <- Seq(MovesReal, MovesInjected)
+      p <- handlerPlansBy.get(stageName).toSeq.flatMap(_.values)
+    } yield s"[$stageName] ${p.shape.group}: ${p.sql.take(110)}\n" + p.error.fold(
+      p.rows.map("      " + _.line).mkString("\n"))(e => s"      error: $e")
+
+  /** Each locking statement of the jobs that move or remove votes by their ids reads `images`, `vote`, `vote_aside`,
+    * `criteria_rate` and `round_image` by one lookup of its own row ([[handlerRowFailure]]): no scan, no list of ids
+    * or of files as the access, no subquery; with the tables' own statistics and with vote's injected. Every function
+    * of [[HandlerGroups]] must have left a plan on each of its tables.
+    */
+  def handlerLockFailures: Seq[String] =
+    if (handlerScenarios.isEmpty) Seq("the handlers' statements were not run")
+    else for {
+      stageName <- Seq(MovesReal, MovesInjected)
+      ps = handlerPlansBy.get(stageName).toSeq.flatMap(_.values)
+      tables = Seq("images", "vote", "vote_aside", "criteria_rate", "round_image")
+      failure <- HandlerGroups.flatMap { case (group, on) =>
+        on.filterNot(t => ps.exists(p => p.shape.group == group && p.error.isEmpty && planOn(p, t)))
+          .map(t => s"no plan of $group on $t: its statements were not captured, or not EXPLAINed")
+      } ++ ps.flatMap { p =>
+        val locking = p.sql.contains("FOR UPDATE") || p.sql.contains("LOCK IN SHARE MODE")
+        p.error.map(e => s"not EXPLAINed ($e) [${p.sql.take(110)}]").toSeq ++
+          Option.when(p.unbound && !constMiss(p))(s"no rows for its values: ${p.summary} [${p.sql.take(110)}]") ++
+          tables.flatMap(t => rowsOn(p, t).flatMap(r => handlerRowFailure(p.shape.group, t, r, locking).map(_ -> r))).map {
+            case (why, r) => s"${p.shape.group}: $why: ${r.line} [${p.sql.take(110)}]"
+          }
+      }
+    } yield s"[$stageName] $failure"
 
   /** The canary with the real statistics (no injection): the seed size's measure (decision 2). */
   def canaryReal: Map[String, Boolean] =

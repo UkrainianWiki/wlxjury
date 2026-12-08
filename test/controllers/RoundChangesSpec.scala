@@ -353,6 +353,44 @@ class RoundChangesSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "read a conflicts job's start and end by their own lines, with the files asked, the reason and the counts" in {
+      testDbApp { app =>
+        val round = setUp()
+        val admin = User.findByEmail("admin@example.com").head
+        def entry(path: String, more: play.api.libs.json.JsObject) = scalikejdbc.DB.localTx { implicit s =>
+          ContestChangeJdbc.create(Some(contestId), None, admin.getId, ContestChangeJdbc.RoundChanged,
+            detail = play.api.libs.json.Json.obj("round" -> round.getId, "number" -> 1, "path" -> path,
+              "changed" -> play.api.libs.json.Json.obj()) ++ more)
+        }
+        import play.api.libs.json.Json.obj
+        entry(RoundChanges.Path.CoiDisqualify, obj("job" -> 5, "coi" -> obj("asked" -> 1200, "source" -> "tab")))
+        entry(RoundChanges.Path.CoiDisqualifyEnd, obj("job" -> 5, "ended" -> obj("outcome" -> "finished", "done" -> 1199,
+          "already" -> 0, "skipped" -> 1)))
+        entry(RoundChanges.Path.CoiRequalify, obj("job" -> 6, "coi" -> obj("asked" -> 3, "source" -> "tab",
+          "reason" -> "conflict_ended")))
+        entry(RoundChanges.Path.CoiRequalifyEnd, obj("job" -> 6, "ended" -> obj("outcome" -> "failed", "done" -> 2,
+          "already" -> 0, "skipped" -> 0, "reference" -> "ref7")))
+        entry(RoundChanges.Path.CoiRequalifyEnd, obj("job" -> 7, "ended" -> obj("outcome" -> "cancelled", "done" -> 1,
+          "already" -> 1, "skipped" -> 0)))
+        val lines = Jsoup.parse(contentAsString(page(app, "admin@example.com", s"/roundstat/${round.getId}")))
+          .select("#round-setting-changes li.round-setting-change").eachText().asScala.map(_.replaceFirst("^.* UTC — ", ""))
+          .toSeq.reverse
+        val by = "admin@example.com"
+        val skipped = "Files skipped (no longer a conflict of interest, or no longer in the round)"
+        User.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
+        val log = Jsoup.parse(contentAsString(page(app, "root@example.com", s"/admin/contests/$contestId/series")))
+          .select("tr.contest-change[data-kind=round_changed]").asScala.map(row => row.select("td").get(1).text).toSeq.reverse
+        (lines === Seq(
+          s"Round 1: disqualifying conflicts of interest, started by $by: Files asked: 1200",
+          s"Round 1: disqualifying conflicts of interest finished: Files changed: 1199; Files already as asked: 0; $skipped: 1",
+          s"Round 1: requalifying files, started by $by: Files asked: 3; Reason: The conflict has ended",
+          s"Round 1: requalifying files failed: Files changed: 2; Files already as asked: 0; $skipped: 0; Reference: ref7",
+          s"Round 1: requalifying files cancelled by $by: Files changed: 1; Files already as asked: 1; $skipped: 0")) and
+          (log === Seq("Round conflicts of interest disqualifying started", "Round conflicts of interest disqualifying finished",
+            "Round files requalifying started", "Round files requalifying failed", "Round files requalifying cancelled"))
+      }
+    }
+
     "name an account with no name by its wiki account, else by its id, never its email" in {
       testDbApp { app =>
         val round = setUp()

@@ -276,6 +276,37 @@ class JobSchedulerSpec extends Specification with BeforeAll with BeforeEach with
       done.error must beNone
     }
 
+    "fail a job whose step's own check fails (StepCheckFailed): its writes and state rolled back, onFailed once with the key and a reference, no after-commit action, no transient retry, its claim given back [final review Y2]" in {
+      val steps = new AtomicInteger()
+      val afterCommits = new AtomicInteger()
+      val failedWith = new CopyOnWriteArrayList[Option[JobError]]()
+      val h = new JobHandler {
+        val kind = "checking"
+        def step(job: Job, ctx: StepContext): StepResult = {
+          steps.incrementAndGet()
+          val done = (job.state \ "done").asOpt[Int].getOrElse(0) + 1
+          if (done == 2) {
+            // a write, an after-commit action, then the check fails
+            sql"UPDATE job SET progress_unit = 'written' WHERE id = ${job.id}".update()(ctx.session)
+            ctx.afterCommit(afterCommits.incrementAndGet(): Unit)
+            throw JobScheduler.StepCheckFailed(JobError("job.error.check", Seq("1")), "found=1 expected=2")
+          }
+          StepResult.Continue(Json.obj("done" -> done), Progress(Some(done.toLong), Some(3L), Some("steps")))
+        }
+        override def onFailed(job: Job, ctx: StepContext): JsObject = { failedWith.add(job.failure); job.state }
+      }
+      val s = new JobScheduler(Seq(h), JobScheduler.Settings(mode = JobScheduler.Mode.Inline))
+      val queued = DB.localTx(implicit session => s.enqueue(newJob("checking", 3))).toOption.get
+      s.started(queued.id)
+      val job = JobJdbc.findById(queued.id).get
+      (job.status === JobStatus.Failed) and (job.failure.map(_.key) must beSome("job.error.check")) and
+        (job.failure.map(_.args) must beSome(Seq("1"))) and (job.failure.flatMap(_.reference) must beSome) and
+        ((job.state \ "done").as[Int] === 1) and (job.progressDone === Some(1L)) and (job.progressUnit === Some("steps")) and
+        (steps.get === 2) and (afterCommits.get === 0) and
+        (failedWith.asScala.toSeq.map(_.map(e => (e.key, e.reference.isDefined))) === Seq(Some(("job.error.check", true)))) and
+        (job.owner must beNone) and (job.attempts === math.max(queued.attempts - 1, 0))
+    }
+
     "take over a running job whose lease expired (its instance died), but not a live one" in {
       val h = new CountingHandler("count")
       val dead = enqueue(background(Seq(h)), newJob("count", 3))

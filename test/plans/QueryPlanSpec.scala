@@ -13,7 +13,10 @@ import org.specs2.specification.BeforeAfterAll
   *  - **R3**: the named groups' constant-bound single-table vote access uses its expected key
   *    (test/resources/plans/rules.json);
   *  - **the canary**: with V100's four indexes back (and ANALYZE, the snapshot injected and read
-  *    back) the canary groups show the intersection; so the check can see what V100 fixed.
+  *    back) the canary groups show the intersection; so the check can see what V100 fixed;
+  *  - **the vote moves** (`ImageJdbc.moveVotesAside`, `moveVotesBack`): on a fixture of files in four rounds with
+  *    three jurors each and a small `vote_aside` ([[PlanSeed.moves]]), every statement of a move reads `vote` and
+  *    `vote_aside` by the move's own key ([[QueryPlanRun.voteMoveFailures]]).
   *
   * In its own forked JVM (build.sbt, `Test / testGrouping`) with its own container
   * ([[PlanDb]]), thrown away with it; in any other JVM it skips, saying why. MariaDB 10.6 only
@@ -72,5 +75,20 @@ class QueryPlanSpec extends Specification with BeforeAfterAll {
     "R3: read vote by the expected key in the named groups" in check(_.r3Failures)
 
     "show the intersection with V100's four indexes back (the canary)" in check(_.canaryFailures)
+
+    // QueryPlanRun.voteMoveFailures: the fixture's files are in four rounds with three jurors each, and vote_aside is
+    // small (PlanSeed.moves)
+    "read vote and vote_aside in every statement of the vote moves by the move's own key: no other round's rows, no scan, no subquery" in
+      check { run =>
+        run.voteMovePlans.foreach(p => println(s"VOTEMOVE $p"))
+        run.voteMoveFailures
+      }
+
+    // QueryPlanRun.handlerLockFailures: the same fixture, 600 files of a round (PlanScenarios.handlerLocks)
+    "read images, vote, vote_aside, criteria_rate and round_image in the locking statements of the jobs that move or remove votes by their ids by one lookup of their own row: no scan, no list as the access (the bounded read of criteria rates apart), no subquery" in
+      check { run =>
+        run.handlerPlans.foreach(p => println(s"HANDLERLOCK $p"))
+        run.handlerLockFailures
+      }
   }
 }

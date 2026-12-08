@@ -131,22 +131,83 @@ object CoiMembers {
   /** The round's files that are conflicts of interest and not disqualified (P1b), those with
     * votes moved aside as deleted on Commons too: every file with a row in the round
     * (round_image, V84) of one of `statuses` (`in` and `deleted` by default): page id, title
-    * and the person each is by, as [[files]] finds them.
+    * and the person each is by, as [[files]] finds them, in page order.
+    *
+    * @param only only these files (a window of a `round_conflicts` job, the Disqualified tab's selection), if given:
+    *             the query reads them alone (`ri.page_id IN`, in chunks of [[RoundImageJdbc.Chunk]]), not the round's
+    *             every conflict filtered after
     */
   def roundFiles(
       roundId: Long,
       members: Map[String, Member],
-      statuses: Seq[String] = Seq(RoundImageJdbc.Status.In, RoundImageJdbc.Status.Deleted)
-  )(implicit session: DBSession = AutoSession): Seq[(Long, String, Member)] =
-    if (members.isEmpty || statuses.isEmpty) Nil
-    else
+      statuses: Seq[String] = Seq(RoundImageJdbc.Status.In, RoundImageJdbc.Status.Deleted),
+      only: Option[Seq[Long]] = None
+  )(implicit session: DBSession = AutoSession): Seq[(Long, String, Member)] = {
+    def read(pages: Option[Seq[Long]]): Seq[(Long, String, Member)] =
       sql"""SELECT i.page_id, i.title, i.author
             FROM round_image ri STRAIGHT_JOIN images i ON i.page_id = ri.page_id
             WHERE ri.round_id = $roundId AND ri.status IN ($statuses) AND i.author IN (${members.keys.toSeq})
+              ${pages.fold(sqls"")(p => sqls"AND ri.page_id IN ($p)")}
             ORDER BY ri.page_id"""
         .map(rs => (rs.long(1), rs.string(2), rs.string(3)))
         .list()
         .flatMap { case (pageId, title, author) => matchOf(members)(Some(author)).map((pageId, title, _)) }
+    if (members.isEmpty || statuses.isEmpty || only.exists(_.isEmpty)) Nil
+    else only.fold(read(None))(_.distinct.sorted.grouped(RoundImageJdbc.Chunk).flatMap(c => read(Some(c))).toSeq)
+  }
+
+  /** A person whose files are conflicts of interest in a round, and how many of them ([[roundPeople]]). */
+  final case class RoundPerson(member: Member, files: Int)
+
+  /** The people whose files are the round's conflicts of interest ([[roundFiles]]'s files, every one), each with the
+    * number of their files, by account name: one grouped read of the round's rows of `statuses` by their files' exact
+    * author (`BINARY`: "Ivan" and "ivan" are two groups, as [[matchOf]] tells them apart), the authors' index finding
+    * the candidates (`IN`, case-insensitive), then each group matched as [[matchOf]] does. A person's files of two
+    * groups (none today: one account a person) are added up. None without members.
+    */
+  def roundPeople(
+      roundId: Long,
+      members: Map[String, Member],
+      statuses: Seq[String] = Seq(RoundImageJdbc.Status.In, RoundImageJdbc.Status.Deleted)
+  )(implicit session: DBSession = AutoSession): Seq[RoundPerson] =
+    if (members.isEmpty || statuses.isEmpty) Nil
+    else
+      sql"""SELECT MIN(i.author), COUNT(*)
+            FROM round_image ri STRAIGHT_JOIN images i ON i.page_id = ri.page_id
+            WHERE ri.round_id = $roundId AND ri.status IN ($statuses) AND i.author IN (${members.keys.toSeq})
+            GROUP BY BINARY i.author"""
+        .map(rs => rs.stringOpt(1) -> rs.int(2))
+        .list()
+        .flatMap { case (author, n) => matchOf(members)(author).map(_ -> n) }
+        .groupMapReduce(_._1.userId)(identity) { case ((m, a), (_, b)) => (m, a + b) }
+        .values.toSeq
+        .map { case (m, n) => RoundPerson(m, n) }
+        .sortBy(p => (p.member.account.toLowerCase(java.util.Locale.ROOT), p.member.userId))
+
+  /** A page of [[roundFiles]]: `limit` of the round's conflicts of interest after the first `offset`, in page order,
+    * with their status in the round (`in` or `deleted`). The exact match is the database's (`BINARY … IN`, as
+    * [[filesCount]] has it), so that a page holds `limit` conflicts and the pages add up to [[roundPeople]]'s counts.
+    * One range of the round's rows (round_image's primary key, in its order), each file's row by its key.
+    */
+  def roundFilesPage(
+      roundId: Long,
+      members: Map[String, Member],
+      offset: Int,
+      limit: Int,
+      statuses: Seq[String] = Seq(RoundImageJdbc.Status.In, RoundImageJdbc.Status.Deleted)
+  )(implicit session: DBSession = AutoSession): Seq[(Long, String, Member, String)] =
+    if (members.isEmpty || statuses.isEmpty || limit <= 0) Nil
+    else {
+      val accounts = members.keys.toSeq
+      sql"""SELECT ri.page_id, i.title, i.author, ri.status
+            FROM round_image ri STRAIGHT_JOIN images i ON i.page_id = ri.page_id
+            WHERE ri.round_id = $roundId AND ri.status IN ($statuses)
+              AND i.author IN ($accounts) AND BINARY i.author IN ($accounts)
+            ORDER BY ri.page_id LIMIT $limit OFFSET ${math.max(offset, 0)}"""
+        .map(rs => (rs.long(1), rs.string(2), rs.string(3), rs.string(4)))
+        .list()
+        .flatMap { case (pageId, title, author, status) => matchOf(members)(Some(author)).map((pageId, title, _, status)) }
+    }
 
   /** The files of the contest's category without a stored author: imported before the author
     * was, or by a contest that fetched no page text, which an import of the contest stores;

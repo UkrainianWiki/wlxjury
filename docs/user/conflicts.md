@@ -43,12 +43,13 @@ An old link or bookmark to the round's Disqualified files page opens the tab.
 
 <img src="images/organizer-round-statistics-link.png" alt="The end of the statistics table, with the link Matching files: disqualified files and conflicts of interest and its count, 1 conflict" width="1280">
 
-The tab shows no tiles, pages or place menu. It has:
+The tab shows no tiles or place menu. It has:
 
-- <a id="o-conflicts-in-round"></a>**Conflicts of interest in the round**: the files whose author is a conflicted member now,
-  each with its author and reason.
+- <a id="o-conflicts-in-round"></a>**Conflicts of interest in the round**: first a table of the people whose files are
+  conflicts of interest now, each with their role and their number of files. Under it, **Their files**: the files,
+  each with whose it is and the role, 100 to a page.
 - <a id="o-disqualified-files"></a>**Disqualified files**: every file taken out of the round, whatever the reason (a conflict of
-  interest, a change of the round's files, by hand), with the reason and when. **Now** says whether
+  interest, a change of the round's files, by hand), with the reason and when, 100 to a page. **Now** says whether
   the file is a conflict of interest today. A file taken out for a conflict of interest shows
   **Still a conflict of interest** with its reason, or **No longer a conflict of interest**. A file
   taken out for another reason shows **A conflict of interest** with its reason when it is one now,
@@ -61,6 +62,10 @@ it is, add here: a file that a change of the round's files took out shows the re
 a change of the round's files**, under Disqualified files and in the History, with a link to the
 section "Changing the files of a running round" (round-files-running.md, a-edit-source). -->
 
+A list of more than 100 files has its own page links under it: the first, previous, next and last
+page, and the files shown, which open a box to go to a page by its number. Paging one list keeps
+the other list at its page.
+
 A file's name opens its large view, in the tab the file is on now: **In the round**, **Deleted on
 Commons** or **Disqualified**. There, **Back to gallery** (or Esc) brings you back to the
 Disqualified tab. A file that is no longer in the round has no link.
@@ -71,13 +76,14 @@ numbered tabs open the steps. A round with no setup step (being distributed, or 
 failed, was cancelled or didn't finish) shows its state there instead, such as **Not started – its
 creation didn't finish**.
 
-In the picture, one of the round's files is a juror's own photo; no file is disqualified yet
-and there is no history. An empty part says so.
+In the picture, one of the round's files is a juror's own photo: the juror is in the table of
+people with 1 file, and the file is listed under it. No file is disqualified yet and there is no
+history. An empty part says so.
 
 Admins also have the controls to disqualify and requalify files on the tab, see [Disqualifying
 and requalifying](#a-disqualify); for organizers the tab is read only.
 
-<img src="images/organizer-conflicts.png" alt="The Disqualified tab of a round's Matching files, for an organizer: Conflicts of interest in the round with one file by a juror, no disqualified files and no history" width="1280">
+<img src="images/organizer-conflicts.png" alt="The Disqualified tab of a round's Matching files, for an organizer: Conflicts of interest in the round with one person, a juror with 1 file, and that file, no disqualified files and no history" width="1280">
 
 <a id="a-leave-out-conflicts"></a>
 ## Leaving conflicts of interest out of a round
@@ -88,8 +94,9 @@ Tick **Leave out conflicts of interest** on the round form. The form shows how m
 contest's files, and of the round's files, are conflicts. What the tick does depends on the round:
 
 - On a new round, these files are left out when its files are given to jurors.
-- On an existing round, saving the form with the box ticked disqualifies the round's conflicts,
-  keeping their votes aside. This happens only on a stopped round. On an open round the tick only
+- On an existing round, saving the form with the box ticked starts disqualifying the round's
+  conflicts, keeping their votes aside, as a job (see [below](#a-disqualify-job)). This happens
+  only on a stopped round. On an open round the tick only
   leaves conflicts out of later distributions, and the tool says to stop the round first to
   disqualify them. On the Rounds page a link to the Disqualified tab of the round's **Matching
   files** follows.
@@ -119,14 +126,70 @@ and if that isn't possible, ask the tool's administrators to abandon it.
 
 On a stopped round:
 
-- Select files and press **Disqualify the selected files**. They leave every juror's list and
-  the results. Their votes are kept aside. **Distribute new files** never adds them again.
-- Select files in **Disqualified files**, choose **Why** (**A mistaken match** or **The conflict
-  has ended**) and press **Requalify the selected files**. The files come back with their votes.
-  A file that was deleted on Commons while the round was open stays out.
+- In the table of people, every person is ticked. Untick those whose files should stay, and press
+  **Disqualify the files of the ticked people**, which says how many files that is. Every file of
+  each ticked person is disqualified, on every page of the list. The files leave every juror's list
+  and the results. Their votes are kept aside. **Distribute new files** never adds them again.
+- Tick files in **Disqualified files**, choose **Why** (**A mistaken match** or **The conflict
+  has ended**) and press **Requalify the ticked files**. This takes the files ticked on the page
+  shown, up to 100; for more, requalify one page after another. The files come back with their
+  votes. A file that was deleted on Commons while the round was open stays out.
+- **Requalify the N files whose conflict has ended** takes every file disqualified as a conflict of
+  interest whose author is no longer one of the contest's people with a conflict of interest (its
+  **Now** says **No longer a conflict of interest**), on every page, with the reason **The conflict
+  has ended**. The button shows while there are such files.
 
-If none of the files you ticked is left to disqualify (each is already disqualified, for example by
-a second press or another admin, or no longer a conflict of interest), or none is disqualified any
-more when you requalify, the tool says so and changes nothing.
+The files are fixed when you press the button: a file of a ticked person that becomes a conflict
+of interest later is not taken. The number on the button is the one the page showed; the message
+after the press says how many files were taken. If none of them is left to disqualify (each is already
+disqualified, for example by another admin, or no longer a conflict of interest), or none is
+disqualified any more when you requalify, the tool says so and changes nothing.
+
+<a id="a-disqualify-job"></a>
+### While the files are disqualified or requalified
+
+Disqualifying and requalifying run as a job, a few hundred files at a time, however many files
+there are: the round form's tick takes every conflict of the round, and a person ticked on the tab
+all of their files. After you press the button (or save the round form ticked), the
+tool says that the files are being disqualified or requalified, and the Disqualified tab shows the
+job's progress above the lists. When the job has finished, the tab shows the new lists.
+
+While the job runs:
+
+- The round is held by the job. A stopped round stays stopped; the header and the Rounds page
+  say **Stopped – conflicts of interest are being disqualified** (or **files are being
+  requalified**). Pressing **Start** meanwhile starts the round when the job ends.
+- The buttons are not offered: the tab says that a job is changing the round's files. A second
+  press, or another admin's, finds the job and starts nothing.
+- **Cancel** stops the job between two steps. The files it has done stay disqualified (or
+  requalified); the others are as they were, and the tool says how many were done.
+- If the job fails, the round is released as it was, the tab shows why, and **Retry** goes on
+  from where it stopped. Each file is checked again before it is changed.
+
+Organizers see a line with the job's state on the tab, as of when the page was loaded (it is not
+refreshed), without Cancel and Retry. An admin who may not manage the job sees the same line: one
+whose admin right comes from a contest series' role without its account rules, for example.
+
+If you save the round form with **Leave out conflicts of interest** ticked together with **Distribute new
+files**, a list of files to add, or **Also give out the waiting files**, that distribution is checked when you
+save. What happens to it:
+
+- **It can be done:** the tool says both when you save, and the distribution starts when the job has finished.
+- **It can't be done now** (the round's jurors can't take the files, a failed distribution of the round waits
+  for its **Retry**, a round it leaves out or one leaving it out is being distributed, or a previous round is
+  held by a job): the form comes back with your list, saying the round is saved and why its new files weren't
+  distributed. The job is started without the distribution. Ask for the files again on the round form once the
+  reason is gone.
+- **It is refused when the job has finished** (another round became busy meanwhile): the tab shows the finished
+  job with why, and so does the job's end in the round's change log. Distribute the files from the round form.
+  The tab's notice stays until a distribution of the round is queued or another disqualify or requalify is
+  started; the change log keeps the record.
+- **The job fails:** the new files are not distributed. The tab says so beside the failed job, and so does the
+  job's end in the round's change log. A **Retry** that finishes the job distributes them.
+- **You cancel the job:** the new files are not distributed. The cancel's message says so, and so does the job's
+  end in the round's change log. Ask for them again on the round form.
+
+The round's change log on its statistics page records each job's start and end, with how many
+files were asked for and done.
 
 Jurors don't need to do anything. Their round may disappear for a while, while it is stopped.

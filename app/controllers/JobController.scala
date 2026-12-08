@@ -61,7 +61,7 @@ class JobController @Inject() (cc: ControllerComponents, jobs: JobScheduler, blo
     */
   private def withJob(user: User, id: Long, request: RequestHeader, json: Boolean = false)(f: Job => Result): Result =
     JobJdbc.findById(id) match {
-      case Some(job) if adminOf(user, job.contestId) && jobs.handler(job.kind).forall(_.mayManage(job, user)) => f(job)
+      case Some(job) if JobController.mayManage(user, job, jobs.handler(job.kind)) => f(job)
       case Some(job) =>
         Secured.logDenial(user, request, Secured.Denial(job.contestId, Some(s"job:${job.id}"), User.ADMIN_ROLES))
         notFound(user, request, json)
@@ -73,11 +73,6 @@ class JobController @Inject() (cc: ControllerComponents, jobs: JobScheduler, blo
     if (json) NotFound(Json.obj("error" -> "job not found"))
     else NotFound(views.html.errorPage(Some(user), "error.title", "error.not.found")(cc.messagesApi.preferred(request), request))
 
-  /** Whether the user administers the job's contest by a real Admin row, or by a live series grant
-    * that reaches it for the account rules (CA17): [[Secured.realAdminOf]], never a merged role
-    * (contest series plan §3.3, account-kind jobs).
-    */
-  private def adminOf(user: User, contestId: Option[Long]): Boolean = Secured.realAdminOf(user, contestId)
 
   /** Back to the page the button was on (a local path only), else the contest's rounds. */
   private def back(request: Request[AnyContent], job: Job): Result = {
@@ -89,6 +84,15 @@ class JobController @Inject() (cc: ControllerComponents, jobs: JobScheduler, blo
 }
 
 object JobController {
+
+  /** Whether `user` may see the job's status, Cancel and Retry: the job page's one rule ([[JobController]]'s `withJob`),
+    * which a page showing a job's buttons asks too (Matching files' Disqualified tab), so that the two never drift. The user
+    * administers the job's contest by a real Admin row, or by a live series grant that reaches it for the account rules
+    * (CA17): [[Secured.realAdminOf]], never a merged role (contest series plan §3.3, account-kind jobs); and the job's
+    * handler allows it ([[services.jobs.JobHandler.mayManage]]).
+    */
+  def mayManage(user: User, job: Job, handler: Option[services.jobs.JobHandler]): Boolean =
+    Secured.realAdminOf(user, job.contestId) && handler.forall(_.mayManage(job, user))
 
   /** `error` is the failure's message (a key and a log reference: [[services.jobs.JobError]]),
     * `errorKey` and `errorReference` the same as data; never an exception's text.

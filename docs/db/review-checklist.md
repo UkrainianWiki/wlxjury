@@ -70,6 +70,10 @@ quotes the lines they checked; each item points to its section of
   the lock order of §7.1 holds; a new raw writer is listed in `StructuralWritesSpec` (§7.2).
 - [ ] Single rows locked by primary key, sets by one ordered locking read; `FOR UPDATE` for rows
   written, share mode for rows read to decide (§7.3, §7.4).
+- [ ] A statement that locks or writes `vote` / `vote_aside` rows by round and file joins from its files
+  (`VoteMoveIndexes.files`) through a named index (`FORCE INDEX`, a name of `VoteMoveIndexes`), round and file bound;
+  no `SELECT DISTINCT … FOR UPDATE`; no subquery on the two tables in a write; no access by a list of ids; lists
+  under 1,000 values; its plan is in `QueryPlanSpec`'s vote moves (§7.3a).
 - [ ] Retry only 1213, only at the owner, only an idempotent body (§7.5).
 - [ ] A new lock or a changed order has a lock spec (`INNODB_TRX` wait, no sleeps) that fails
   without it; the stress harness run for a changed write path (§7.6, §7.7).

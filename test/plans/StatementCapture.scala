@@ -31,6 +31,11 @@ object StatementCapture {
     @volatile var sample: Option[Seq[Any]] = None
     @volatile var batch = false
     val contexts: mutable.Map[String, Int] = mutable.TreeMap.empty
+    /** Per scenario, the first statement of the shape that ran in it: its text (a list's length is the statement's
+      * own, not [[template]]'s) and its bound values. For a shape several scenarios run with other values (the vote
+      * moves: a window of 20 files in a round, an archive of 1,100), each EXPLAINed as it ran there.
+      */
+    val samples: mutable.Map[String, (String, Seq[Any])] = mutable.TreeMap.empty
     def id: String = s"$group#$hash"
   }
 
@@ -96,7 +101,10 @@ object StatementCapture {
         val ctx = Option(context.get).getOrElse(NoContext)
         shape.contexts.update(ctx, shape.contexts.getOrElse(ctx, 0) + 1)
         if (placeholders(sql) > 0 && params.isEmpty) shape.batch = true
-        else if (shape.sample.isEmpty && !failed) shape.sample = Some(params.toSeq)
+        else if (!failed) {
+          if (shape.sample.isEmpty) shape.sample = Some(params.toSeq)
+          if (!shape.samples.contains(ctx)) shape.samples.update(ctx, oneLine(sql) -> params.toSeq)
+        }
       }
     }
 
@@ -110,13 +118,15 @@ object StatementCapture {
   private val idLiteral =
     ("(?i)\\b((?:\\w+\\.)?(?:" + IdColumns.mkString("|") + "|id))\\s*=\\s*\\d+").r
   private val idLiteralList =
-    ("(?i)\\b((?:\\w+\\.)?(?:" + IdColumns.mkString("|") + "|id))\\s+in\\s*\\(\\s*\\d+(?:\\s*,\\s*\\d+)*\\s*\\)").r
+    ("(?i)\\b((?:\\w+\\.)?(?:" + IdColumns.mkString("|") + "|id))\\s+in\\s*\\(\\s*\\d+(?:\\s*,\\s*\\d+)*+\\s*\\)").r
 
   /** One line; `(?, ?, …)` lists of any length as one; numbers compared with id columns as `#`
-    * (`ImageDbNew.regionRateCounts` inlines the juror and round), other literals kept (`active = 1`).
+    * (`ImageDbNew.regionRateCounts` inlines the juror and round), other literals kept (`active = 1`). The lists'
+    * repetitions are possessive (`++`, `*+`): a greedy group recurses once per value in java.util.regex, and a list
+    * of 1,100 values overflowed the stack (the vote moves' archive scenario).
     */
   def normalize(sql: String): String = {
-    val line = oneLine(sql).replaceAll("\\(\\s*\\?(?:\\s*,\\s*\\?)+\\s*\\)", "(?...)")
+    val line = oneLine(sql).replaceAll("\\(\\s*\\?(?:\\s*,\\s*\\?)++\\s*\\)", "(?...)")
     idLiteralList.replaceAllIn(idLiteral.replaceAllIn(line, m => s"${m.group(1)} = #"), m => s"${m.group(1)} in (#...)")
   }
 

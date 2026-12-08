@@ -34,6 +34,13 @@ class ReadinessCheck @Inject()(dbApi: DBApi) {
       finally rows.close()
     } finally statement.close()
   }
+
+  /** The indexes the vote moves name in their statements that the schema lacks, as `table.index`
+    * ([[db.scalikejdbc.VoteMoveIndexes]]): empty on a migrated schema. With one missing every such statement fails
+    * (error 1176), so the application is not ready.
+    */
+  def missingMoveIndexes(): Seq[String] =
+    dbApi.database("default").withConnection(db.scalikejdbc.VoteMoveIndexes.missing(_))
 }
 
 object ReadinessCheck {
