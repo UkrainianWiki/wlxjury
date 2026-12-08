@@ -197,7 +197,10 @@ final case class RoundsFilterBar(
     lineage: Option[services.RoundLineage.Lineage] = None,
     // the page shows round tabs (views.RoundTabs): its Order menu has "Group by track"
     tabs: Boolean = false,
-    trackOnly: Boolean = false
+    trackOnly: Boolean = false,
+    // a round's tab's (the round's frame, RoundFrame.pageNameKeys): the names (message keys) of the viewer's tabs, whose
+    // widest one's room the Pages button reserves on each, so that the top bar is the same on the tabs
+    pageNames: Seq[String] = Nil
 ) {
 
   /** The Order menu's "Group by track": on a page with round tabs, in a contest that shows tracks. */

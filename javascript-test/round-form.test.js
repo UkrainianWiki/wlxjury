@@ -594,8 +594,8 @@ describe("\"Jurors and voting\"'s Rating section (part 3 of docs/plans/2026-12-0
     function jurorsPage({ voteType = "binary", rated = false, locked = false } = {}) {
         const option = (value, text) => `<option value="${value}"${value === voteType ? " selected" : ""}>${text}</option>`;
         document.body.innerHTML = `
-          <div id="round-jurors">
-            <form method="post" id="round-texts-save" data-round-draft-keep="round-jurors">
+          <div id="round-frame"><div class="wlx-round-content"><div id="round-jurors">
+            <form method="post" id="round-texts-save" data-round-draft-keep="round-frame">
               <textarea id="directions" name="directions">Look at the light</textarea>
               <input type="date" id="deadline" name="deadline" value="2026-12-15">
               <button type="submit">Save</button>
@@ -627,7 +627,7 @@ describe("\"Jurors and voting\"'s Rating section (part 3 of docs/plans/2026-12-0
                 <button type="submit" id="round-rating-save-button">Save</button>
               </form>
             </section>
-          </div>`;
+          </div></div></div>`;
         init(document);
     }
     const sent = () => new FormData(document.getElementById("round-rating-save"));

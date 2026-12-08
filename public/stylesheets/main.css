@@ -12,6 +12,11 @@ body.gallery {
    frame's width (tables, the gallery), its forms in a column of 60rem from the frame's start edge, not centred, so that
    the content's start edge stays where the header's is from tab to tab */
 .wlx-round-content-form { max-inline-size: 60rem; }
+/* the window's scrollbar's room kept on a round's tabs whether the page scrolls or not (a short Statistics page did
+   not), so that the top bar's items and its wrapping are the same on the four tabs. A page holding the frame only:
+   where :has() is newer than the browser (Firefox before 121) the room follows the scrollbar, as on the other pages */
+/* stylelint-disable-next-line plugin/no-unsupported-browser-features -- cosmetic: Firefox 115-120 skip the rule (above) */
+html:has(#round-frame) { scrollbar-gutter: stable; }
 /* Matching files' tiles (its In the round and Deleted on Commons tabs) on the galleries' grey, in a panel at the
    frame's width: the frame, the head's lines and the other tabs' tables on the page's own colour, as on the round's
    other tabs (the contest's files page keeps the grey page, body.gallery); its links darker in light mode
@@ -272,8 +277,8 @@ a.round-source-link[href] { text-decoration: underline; text-underline-offset: .
     min-width: 24px; min-height: 24px; padding: .125rem .375rem; line-height: 1;
 }
 /* the list of the round header's menu (round/menu.scala.html, design D step 3; the setup's step bar before it): its
-   tabs in a row, wrapping on a phone; while the round is set up, numbered steps, the page's step bold with its number
-   filled, the steps done ticked */
+   tabs in a row, wrapping on a phone; while the round is set up, numbered steps, the page's step with its number
+   filled (not bold: no tab changes width), the steps done ticked */
 .wlx-setup-steps {
     display: flex;
     flex-wrap: wrap;
@@ -349,6 +354,15 @@ a.round-source-link[href] { text-decoration: underline; text-underline-offset: .
     border-block-end: 2px solid currentColor;
     text-decoration: none;
 }
+/* the current step's mark in forced colours, which drop its number's filled background (its only mark there): the
+   underline as on the other tabs, in the text's system colour, its width unchanged (a border under inline text) */
+@media (forced-colors: active) {
+    .wlx-round-header-menu [aria-current="step"],
+    .wlx-round-header-menu[data-setup="true"] [aria-current="true"] {
+        border-block-end: 2px solid currentColor;
+        text-decoration: none;
+    }
+}
 /* the start/stop button first, its Yes/No after it, a little apart (snippets/startStop) */
 .wlx-start-stop-text { margin-inline-start: .35em; }
 .dropdown-item.wlx-round-inactive:not(.active),
@@ -412,6 +426,12 @@ a.round-source-link[href] { text-decoration: underline; text-underline-offset: .
     white-space: nowrap;
     vertical-align: bottom;
 }
+/* the Pages button's name on a round's tab (navbar.scala.html pageName): the names of the viewer's tabs in one grid
+   cell, the page's own shown, the others hidden (and aria-hidden), so that the button takes the widest one's room on
+   each tab and the top bar is the same on the four, whatever the language */
+.wlx-nav-label-names { display: inline-grid; max-inline-size: 100%; }
+.wlx-nav-label-name { grid-area: 1 / 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.wlx-nav-label-name[aria-hidden="true"] { visibility: hidden; }
 /* shorter in the organisers' results bar, which has the most menus (its juror's name, its region,
    the author chip) */
 .wlx-nav-results .wlx-truncate { max-width: 8rem; }
@@ -1369,8 +1389,17 @@ div.thumb_small.wlx-thumb-failed .wlx-video-mark {
 [data-file-anchor] { scroll-margin-top: var(--wlx-file-anchor-offset); }
 
 /* A round's tab's tools row (round/tools: Matching files' place menu and pager), under the tab's help line, apart from
-   the content by a line as the top bar is */
-.wlx-round-tools { border-block-end: var(--bs-border-width) solid var(--bs-border-color); margin-block-end: .5rem; }
+   the content by a line as the top bar is. As wide as the window, as the top bar (out over the frame's gutters), so that
+   menu-fit.js, which fits an open menu inside its .navbar, fits the row's menus inside the window, and so that the row
+   clips nothing of them on a phone (.navbar's overflow-x: clip); its padding puts the first control's text at the
+   frame's start edge (the controls' own .6rem padding, main.css), never under 3 px, so that the first control's focus
+   ring (3 px, codex-theme.css) stays whole */
+.wlx-round-tools {
+    margin-inline: calc(var(--bs-gutter-x, 1.5rem) * -.5);
+    padding-inline: max(3px, calc(var(--bs-gutter-x, 1.5rem) * .5 - .6rem));
+    border-block-end: var(--bs-border-width) solid var(--bs-border-color);
+    margin-block-end: .5rem;
+}
 
 /* The sticky top bar (the maintainer's decision of 2026-11-23, as MediaWiki's sticky header): on a
    page that opts in (the layouts' stickyBar: the galleries and lists, a round's four tabs, forms included; not the
@@ -1389,9 +1418,12 @@ div.thumb_small.wlx-thumb-failed .wlx-video-mark {
     body.wlx-topbar-sticky .wlx-round-tools {
         position: sticky;
         top: var(--wlx-topbar-height, 0px);
-        z-index: 1019;
+        z-index: 1018;
         background-color: var(--bs-body-bg);
     }
+    /* the tab's help line's tooltip (.help-link::after), shown while its link is pointed at or focused, over the tools
+       row under the line (one layer above the row's), and still under the top bar and its menus */
+    #round-tab-help .help-link:hover, #round-tab-help .help-link:focus-visible { z-index: 1019; }
     body.wlx-topbar-sticky .wlx-round-tools .dropdown-menu {
         max-height: calc(100vh - var(--wlx-sticky-height, 0px) - .5rem);
         max-height: calc(100dvh - var(--wlx-sticky-height, 0px) - .5rem);

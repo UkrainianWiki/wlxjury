@@ -285,8 +285,10 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
         val jurors = page(app, "admin@example.com", s"/admin/rounds/$r/jurors")
         val form = page(app, "admin@example.com", s"/admin/rounds/edit?id=$r&contestId=${contest.getId}")
         def label(d: Document) = d.selectFirst("#pages-menu .wlx-nav-label")
-        // the button's label is the tab's name and cut with the project's truncation class; its whole text in its title
-        (Seq(review, stat, jurors, form).map(d => Option(label(d)).map(_.text)) ===
+        // the button's label is the tab's name (the other tabs' names it reserves the room of are aria-hidden: the
+        // round's frame, part A's fix round) and cut with the project's truncation class; its whole text in its title
+        def shown(e: org.jsoup.nodes.Element) = { val c = e.clone(); c.select("[aria-hidden=true]").remove(); c.text }
+        (Seq(review, stat, jurors, form).map(d => Option(label(d)).map(shown)) ===
           Seq(Some("Matching files"), Some("Statistics"), Some("Jurors and voting"), Some("File rules"))) and
           (Seq(review, stat, jurors, form).map(d => label(d).hasClass("wlx-truncate")).distinct === Seq(true)) and
           (review.selectFirst("#pages-menu > button").attr("title") === "Go to: Matching files") and

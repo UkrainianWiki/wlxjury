@@ -30,6 +30,8 @@ import services.jobs.Job
   * @param tab         on Matching files, the tab shown (`tab`): the buttons post it, so that they land back on it
   *                    ([[RoundOrigin.landing]]); none on every other page
   * @param version     on Matching files' lines tab, the list version its address named: the buttons post it too
+  * @param administers  the viewer administers the round (an admin, root): their File rules is the round form, an
+  *                    organizer's Round info
   */
 final case class RoundHeader(
     round: Option[Round],
@@ -45,7 +47,8 @@ final case class RoundHeader(
     whenJobEnds: Boolean = false,
     abandonJob: Option[Job] = None,
     tab: Option[String] = None,
-    version: Option[Long] = None
+    version: Option[Long] = None,
+    administers: Boolean = false
 ) {
 
   /** The round is being set up (or created in the new-round form): its first three tabs are numbered steps. */
@@ -288,7 +291,8 @@ object RoundHeader {
         // the job the facts found abandonable (the same latest job): the form posts to it
         abandonJob = reading.latestJob.filter(_ => abandon == Availability.Offered),
         tab = tab.filter(_ => origin.contains(RoundOrigin.Review)),
-        version = version.filter(_ => origin.contains(RoundOrigin.Review) && tab.contains(RoundReviewController.LinesTab))
+        version = version.filter(_ => origin.contains(RoundOrigin.Review) && tab.contains(RoundReviewController.LinesTab)),
+        administers = administers
       )
     }
 
@@ -332,6 +336,7 @@ object RoundHeader {
       release = Availability.Hidden,
       abandon = Availability.Hidden,
       origin = Some(RoundOrigin.Form),
-      filter = filter
+      filter = filter,
+      administers = true
     )
 }

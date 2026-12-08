@@ -684,7 +684,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
             Seq(
               Option.when(Seq(s"/admin/rounds/$id/files", s"/admin/rounds/$id/info").flatMap(outsideHeader(d, _)).nonEmpty)(
                 s"links outside the header: ${Seq(s"/admin/rounds/$id/files", s"/admin/rounds/$id/info").flatMap(outsideHeader(d, _))}"),
-              // Rounds is the top bar's first item: no link of the page's own to it
+              // Rounds is in the top bar's Pages menu: no link of the page's own to it
               Option.when(d.select("#round-jurors a[href^='/admin/rounds?']").size > 0)("a link to Rounds"),
               Option.when(d.select("#round-header + #round-tab-help a.help-link").size != 1)("the help line"),
               // the job's hold said by the header's state

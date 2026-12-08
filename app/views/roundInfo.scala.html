@@ -86,9 +86,12 @@
    given files, and why not now, said there) *@
 @jurorsAction = {@if(info.administers) {@if(round.inReview) {@editLink("jurors", filter.addTo(routes.RoundReviewController.jurors(round.getId).url))} else {@for(url <- info.jurorsPageUrl("round-jurors-jurors")) {@editLink("jurors", url)}}}}
 
-@* the page's title: the browser's its name and the round ("Round info: round 3"), the navbar's its name *@
+@* the page's title: the browser's its name and the round ("Round info: round 3"), the navbar's its name; for an
+   organizer, whose File rules it is (one of their three tabs), the Pages button reserves the room of their tabs' names,
+   as on the round's other tabs (controllers.RoundFrame.pageNameKeys) *@
 @main(info.header.fold(views.PageTitle("round.info"))(_.titleOf("round.info")), user, user.getId, Some(round), info.rounds, gallery = false,
-    roundFilter = Some(controllers.RoundsFilterBar(filter, infoUrl, visible, info.lineage, tabs = true)), stickyBar = true) {
+    roundFilter = Some(controllers.RoundsFilterBar(filter, infoUrl, visible, info.lineage, tabs = true,
+      pageNames = info.header.filterNot(_.administers).fold(Seq.empty[String])(controllers.RoundFrame.pageNameKeys))), stickyBar = true) {
 
     @snippets.roundTabs(views.RoundTabs("round-info-rounds", listed, round.id,
         r => filter.addTo(routes.RoundInfoController.page(r.getId).url), info.lineage, filter.grouped(info.lineage),

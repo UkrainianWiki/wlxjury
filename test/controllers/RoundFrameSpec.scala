@@ -39,6 +39,14 @@ class RoundFrameSpec extends PlaySpecification with PlayTestDb with RoundPhaseFi
     Jsoup.parse(contentAsString(result))
   }
 
+  /** A page in a language (its Accept-Language). */
+  private def pageIn(app: Application, user: User, path: String, lang: String): Document = {
+    val result = route(app, FakeRequest(GET, path).withSession(Secured.UserName -> user.email)
+      .withHeaders("Accept-Language" -> lang).withCSRFToken).get
+    status(result) aka s"GET $path in $lang" must_== OK
+    Jsoup.parse(contentAsString(result))
+  }
+
   /** The tabs, each with the round page that is its address (the round form is File rules for those who administer the
     * round) and the help line's key and topic for a round given out.
     */
@@ -312,6 +320,81 @@ class RoundFrameSpec extends PlaySpecification with PlayTestDb with RoundPhaseFi
         ).flatten
         seen must beEmpty
       }
+    }
+
+    "give the Pages button the same box on each tab: the names of all the viewer's tabs laid over each other, the current one shown, the others hidden from sight and from screen readers, in each of the four languages [F2]" in {
+      testDbApp { app =>
+        val t = three()
+        val messagesApi = app.injector.instanceOf[MessagesApi]
+        def names(d: Document) = d.select("body > nav.navbar #pages-menu .wlx-nav-label-name").asScala.toSeq
+        val seen = for {
+          lang <- Seq("en", "fr", "ru", "uk")
+          m     = messagesApi.preferred(Seq(Lang(lang)))
+          (who, tabs, keys) <- Seq(
+            (t.c.admin, AdminTabs.map(tab => tab -> url(tab, t.open)),
+              Seq("round.tab.rules", "round.tab.files", "round.tab.jurors", "statistics")),
+            // an organizer's File rules is Round info until part B: its page names itself so
+            (t.c.organizer, Seq(Rules -> s"/admin/rounds/${t.open.getId}/info", Files -> url(Files, t.open), Stat -> url(Stat, t.open)),
+              Seq("round.info", "round.tab.files", "statistics")))
+          ((tab, path), i) <- tabs.zipWithIndex
+        } yield {
+          val d     = pageIn(app, who, path, lang)
+          val ns    = names(d)
+          val shown = ns.filterNot(_.hasAttr("aria-hidden"))
+          val where = s"$lang, ${who.email}, ${tab.id}"
+          Seq(
+            Option.when(ns.map(_.text) != keys.map(m(_)))(s"$where: the names ${ns.map(_.text)}"),
+            Option.when(shown.map(_.text) != Seq(m(keys(i))))(s"$where: the shown name ${shown.map(_.text)}"),
+            Option.when(ns.filter(_.hasAttr("aria-hidden")).exists(_.attr("aria-hidden") != "true"))(s"$where: aria-hidden"),
+            Option.when(ns.exists(n => n.hasAttr("tabindex") || n.select("a, button, [tabindex]").size > 0))(s"$where: a focusable name")
+          ).flatten
+        }
+        // the other pages' Pages button as it was: one name
+        val users = page(app, t.c.admin, s"/admin/users?contestId=${t.c.id}")
+        (seen.flatten must beEmpty) and (names(users).size === 0) and
+          (users.select("body > nav.navbar #pages-menu .wlx-nav-label").size === 1)
+      }
+    }
+
+    "wrap the frame in the same elements on every tab: the layout's fluid container, nothing narrower [F7]" in {
+      testDbApp { app =>
+        val t = three()
+        def chain(d: Document) = d.getElementById("round-frame").parents.asScala.toSeq
+          .map(e => (e.tagName +: e.classNames.asScala.toSeq.sorted).mkString("."))
+        val chains = AdminTabs.map(tab => tab.id -> chain(page(app, t.c.admin, url(tab, t.open))))
+        (chains.head._2 === Seq("div.container-fluid", "body.wlx-topbar-sticky", "html")) and
+          forall(chains) { case (id, c) => (id, c) === ((id, chains.head._2)) }
+      }
+    }
+
+    "keep the Rounds page's whole filter, its type and track too, on the bar's links of each tab [F7]" in {
+      testDbApp { app =>
+        val t = three()
+        // two tracks: the open and the stopped round on Quality, the one held in review on Main
+        scalikejdbc.DB.autoCommit { implicit s =>
+          scalikejdbc.SQL("UPDATE round SET track = 'Quality' WHERE id IN (?, ?)").bind(t.open.getId, t.stopped.getId).update.apply()
+          scalikejdbc.SQL("UPDATE round SET track = 'Main' WHERE id = ?").bind(t.ready.getId).update.apply()
+        }
+        val seen = for (tab <- AdminTabs) yield {
+          val u    = url(tab, t.open)
+          val d    = page(app, t.c.admin, s"$u${if (u.contains('?')) "&" else "?"}type=binary&track=label%3AQuality&order=newest")
+          val bar  = d.select("#round-frame > #round-stat-rounds a.page-link").asScala.toSeq.map(_.attr("href"))
+          val menu = d.select("body > nav.navbar #rounds-order-menu a.dropdown-item").asScala.toSeq.map(_.attr("href"))
+          def carries(h: String) = params(h).get("type").contains("binary") && params(h).get("track").contains("label:Quality")
+          Seq(
+            Option.when(bar.isEmpty || !bar.forall(carries))(s"${tab.id}: the bar's links $bar"),
+            Option.when(menu.isEmpty || !menu.forall(carries))(s"${tab.id}: the Order menu's links $menu")
+          ).flatten
+        }
+        seen.flatten must beEmpty
+      }
+    }
+
+    "mark the current step in forced colours too, where its number's filled background is dropped: underlined, as the other tabs [F5]" in {
+      val css   = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("public/stylesheets/main.css")), StandardCharsets.UTF_8)
+      val start = css.indexOf("@media (forced-colors: active)")
+      val block = if (start < 0) "" else css.substring(start, css.indexOf("\n}", start))
+      (block must contain("[aria-current=\"step\"]")) and (block must contain("border-block-end: 2px solid currentColor"))
     }
 
     "read no more statements on a GET of each tab than before the frame" in {

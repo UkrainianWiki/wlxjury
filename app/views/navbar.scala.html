@@ -419,6 +419,11 @@
    (wlx-nav-pages-inline, main.css), the Pages menu below it; each link's id its item's with
    "page-" for "menu-" (page-users for menu-users).
    Signed out: nothing (the wordmark is the page's own, snippets/brandHeading) *@
+@* The page's name on the Pages button; on a round's tab (its bar's `pageNames`, RoundFrame.pageNameKeys) over the names of the
+   viewer's other tabs, laid in one grid cell, those hidden from sight (visibility) and from screen readers
+   (aria-hidden), not focusable: the button as wide on each tab, so that the top bar is the same on the four (main.css
+   .wlx-nav-label-names); its accessible name the page's alone, as before *@
+@pageName(here: String) = {@defining(roundFilter.fold(Seq.empty[String])(_.pageNames).map(Messages(_))) { names =>@if(names.isEmpty) {@here} else {<span class="wlx-nav-label-names">@if(!names.contains(here)) {<span class="wlx-nav-label-name">@here</span>}@for(n <- names) {<span class="wlx-nav-label-name"@if(n != here) { aria-hidden="true"}>@n</span>}</span>}}}
 @pageLinks(inline: Boolean) = {
     @if(user != null) {
         @defining(pageItems) { items =>
@@ -433,7 +438,7 @@
         @defining(items.find(item => isCurrent(item._1, item._2)).fold(Messages(title))(item => Messages(item._2))) { here =>
         <li class="nav-item dropdown" id="pages-menu">
             <button type="button" class="nav-link dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"
-                title="@Messages("nav.pages"): @here"><i class="bi bi-list" aria-hidden="true"></i> <span class="visually-hidden">@Messages("nav.pages"): </span><span class="wlx-nav-label wlx-truncate">@here</span></button>
+                title="@Messages("nav.pages"): @here"><i class="bi bi-list" aria-hidden="true"></i> <span class="visually-hidden">@Messages("nav.pages"): </span><span class="wlx-nav-label wlx-truncate">@pageName(here)</span></button>
             <ul class="dropdown-menu">
                 @for((url, key, icon, itemId) <- items) {
                 @defining(isCurrent(url, key)) { current =>

@@ -74,7 +74,9 @@ depends on the operating system, so regenerate all the images together on CI and
 in a PR's review, never copied here. Today: the round's four tabs as one page (`frame-<tab>-1366.png`
 and `frame-<tab>-390.png` for an admin, `frame-organizer-<tab>-1366.png` for an organizer,
 `frame-files-dq-1366.png` and `frame-files-lines-1366.png` for Matching files' tabs without tools and
-with a pager only, `frame-files-scrolled-1366.png` and `frame-jurors-scrolled-1366.png` scrolled down).
+with a pager only, `frame-files-scrolled-1366.png` and `frame-jurors-scrolled-1366.png` scrolled down,
+`frame-uk-<tab>-768.png` in Ukrainian at 768 px, `frame-files-place-menu-390.png` with the place menu open
+and `frame-files-help-tooltip-1366.png` with the help line's tooltip shown).
 
 **Size:** 76 images, about 4.5 MiB in all. The largest are the by-rate results (about 710 KiB), the
 contest's files (about 660 KiB), the yes/no large view with its photo (about 320 KiB), the two

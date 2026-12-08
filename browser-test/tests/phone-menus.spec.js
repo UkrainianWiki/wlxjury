@@ -1,6 +1,6 @@
 // The top bar's menus on a phone (the maintainer's decision of 2026-11-20; menu-fit.js, main.css):
 // at 390 and 412 px every menu of the bar (and of a round's tab's tools row, a .navbar too), opened, stays inside the
-// window, and the page does not
+// window and inside its bar (never clipped by it), and the page does not
 // scroll sideways. Before, the Comments and Region menus opened past the right edge on the
 // galleries, file lists, comments report and contest files (the organisers' region menu by 153 px).
 // Chromium only: the fix is layout and script alone, the same in every engine; topbar.spec.js
@@ -54,8 +54,10 @@ async function checkMenus(page, url, width) {
   await page.goto(url);
   await page.waitForLoadState('load');
   // the page's own width with every menu closed (an organisers' gallery's tiles end 2 px past a
-  // 390 px window, not a menu's doing): an open menu adds nothing to it
-  const own = Math.max(width, await page.evaluate(() => document.documentElement.scrollWidth));
+  // 390 px window, not a menu's doing): an open menu adds nothing to it. A round's tab (the round's frame) is never
+  // wider than the window: there the window's width is the limit itself
+  const roundTab = await page.locator('#round-frame').count() > 0;
+  const own = roundTab ? width : Math.max(width, await page.evaluate(() => document.documentElement.scrollWidth));
   const toggles = page.locator('nav.navbar [data-bs-toggle="dropdown"]');
   const count = await toggles.count();
   let opened = 0;
@@ -82,6 +84,11 @@ async function checkMenus(page, url, width) {
       .toBeLessThanOrEqual(own);
     expect(await page.evaluate(() => window.innerWidth), `${name}: the layout not widened`).toBeLessThanOrEqual(own);
     expect(await menu.evaluate((l) => l.scrollWidth <= l.clientWidth), `${name}: not scrolled sideways inside`).toBe(true);
+    // not clipped by its .navbar (which clips sideways below 576 px): wholly inside the bar's box
+    expect(await menu.evaluate((l) => {
+      const [m, bar] = [l.getBoundingClientRect(), l.closest('.navbar').getBoundingClientRect()];
+      return m.left >= bar.left - 0.5 && m.right <= bar.right + 0.5;
+    }), `${name}: not clipped by its bar`).toBe(true);
     opened++;
     await page.keyboard.press('Escape');
     await expect(menu, name).toBeHidden();

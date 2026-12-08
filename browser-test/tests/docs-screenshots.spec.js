@@ -1006,7 +1006,7 @@ test.describe('the guides\' screenshots', () => {
   // 1366 and 390 px wide and an organizer's three at 1366, each the top of the page: the top bar, the bar of rounds, the
   // header, the tabs, the help line, the tools row where the tab has one and the start of the content; Matching files'
   // Disqualified and List lines tabs at 1366; Matching files and Jurors and voting at 1366 scrolled down (the sticky
-  // rows).
+  // rows); the four tabs in Ukrainian at 768; Matching files' place menu open at 390 and its help line's tooltip at 1366.
   test('the round\'s tabs as one page, for review', async ({ contextAs, fixture }) => {
     const reviewDir = path.join(OUT_DIR, 'review');
     fs.mkdirSync(reviewDir, { recursive: true });
@@ -1019,8 +1019,9 @@ test.describe('the guides\' screenshots', () => {
     };
     // the organizer's File rules is Round info until part B makes the round form the tab
     const organizerTabs = { rules: `/admin/rounds/${id}/info`, files: tabs.files, stat: tabs.stat };
-    const frameTop = async (role, target, name, width) => {
-      const context = await contextAs(role, { viewport: { width, height: 900 }, deviceScaleFactor: 1 });
+    const frameTop = async (role, target, name, width, lang) => {
+      const context = await contextAs(role, { viewport: { width, height: 900 }, deviceScaleFactor: 1,
+        ...(lang ? { locale: lang, extraHTTPHeaders: { 'Accept-Language': lang } } : {}) });
       await context.addCookies([{ name: 'theme', value: 'dark', url: baseUrl }]);
       const page = await context.newPage();
       await page.goto(target);
@@ -1058,6 +1059,40 @@ test.describe('the guides\' screenshots', () => {
       await anonymize(page);
       await page.evaluate(() => window.scrollTo({ top: 700, left: 0, behavior: 'instant' }));
       await page.screenshot({ path: path.join(reviewDir, `frame-${tab}-scrolled-1366.png`) });
+      await context.close();
+    }
+    // the four tabs in Ukrainian at 768 px (a width where the top bar wrapped on some tabs only before the Pages button
+    // kept one box on each)
+    for (const [tab, target] of Object.entries(tabs)) await frameTop('admin', target, `frame-uk-${tab}-768`, 768, 'uk');
+    // Matching files: the place menu open in the tools row on a phone (390 px), the window's top down to the open menu;
+    // the help line's tooltip shown at 1366 px (pointed at), over the tools row
+    {
+      const context = await contextAs('admin', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+      await context.addCookies([{ name: 'theme', value: 'dark', url: baseUrl }]);
+      const page = await context.newPage();
+      await page.goto(tabs.files);
+      await expect(page.locator('#round-tools')).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      await anonymize(page);
+      const place = page.locator('#round-tools .region-menu').first();
+      await place.locator('> button').click();
+      const list = place.locator('> .dropdown-menu');
+      await expect(list).toBeVisible();
+      await expect.poll(() => list.locator('a.dropdown-item').count()).toBeGreaterThan(1);
+      await page.screenshot({ path: path.join(reviewDir, 'frame-files-place-menu-390.png') });
+      await context.close();
+    }
+    {
+      const context = await contextAs('admin', { viewport: { width: 1366, height: 900 }, deviceScaleFactor: 1 });
+      await context.addCookies([{ name: 'theme', value: 'dark', url: baseUrl }]);
+      const page = await context.newPage();
+      await page.goto(tabs.files);
+      await expect(page.locator('#round-tab-help a.help-link')).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      await anonymize(page);
+      await page.locator('#round-tab-help a.help-link').hover();
+      const bottom = await page.evaluate(() => Math.ceil(document.querySelector('#round-tools').getBoundingClientRect().bottom) + 120);
+      await page.screenshot({ path: path.join(reviewDir, 'frame-files-help-tooltip-1366.png'), clip: { x: 0, y: 0, width: 1366, height: bottom } });
       await context.close();
     }
   });

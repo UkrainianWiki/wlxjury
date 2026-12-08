@@ -18,31 +18,45 @@ const adminTabs = (contestId, id) => ({
 });
 const organizerTabs = (id) => ({ rules: `/admin/rounds/${id}/info`, files: `/admin/rounds/${id}/files`, stat: `/roundstat/${id}` });
 
-/** What must be the same on every tab: the header's and its menu's boxes (x, y, width; rounded), the backgrounds, the
-  * top bar's item ids; and what each must have: the bar of rounds (its rounds, so that a round added meanwhile by
-  * another test is seen), no sideways overflow of the page. */
+/** What must be the same on every tab: the header's and its menu's boxes (x, y, width; rounded), the page's background
+  * and the one under the header (the first opaque background of it or an ancestor: a tab on the galleries' grey again
+  * would differ), the top bar's height and each of its items' box (its id or its text, x, y, width, height: the Pages
+  * button's name and a bar that wraps on some tabs only moved them); and what each must have: the bar of rounds (its
+  * rounds, so that a round added meanwhile by another test is seen), no sideways overflow of the page. */
 async function read(page) {
   return page.evaluate(() => {
     const box = (sel) => {
       const r = document.querySelector(sel)?.getBoundingClientRect();
       return r ? { x: Math.round(r.x), y: Math.round(r.y + window.scrollY), width: Math.round(r.width) } : null;
     };
+    const opaque = (el) => {
+      for (let e = el; e; e = e.parentElement) {
+        const c = getComputedStyle(e).backgroundColor;
+        if (c !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(c)) return c;
+      }
+      return getComputedStyle(document.documentElement).backgroundColor;
+    };
+    const nav = document.querySelector('body > nav.navbar');
     const bar = document.querySelector('#round-stat-rounds, #round-info-rounds');
     return {
       header: box('#round-header'),
       menu: box('#round-header-menu'),
       body: getComputedStyle(document.body).backgroundColor,
-      headerBg: getComputedStyle(document.querySelector('#round-header')).backgroundColor,
-      topBar: [...document.querySelectorAll('body > nav.navbar [id]')].map((e) => e.id),
+      under: opaque(document.querySelector('#round-header')),
+      topBar: [Math.round(nav.getBoundingClientRect().height), ...[...nav.querySelectorAll('.navbar-nav > li')].map((li) => {
+        const r = li.getBoundingClientRect();
+        return [li.id || li.textContent.trim().slice(0, 20), Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)];
+      })],
       rounds: bar ? [...bar.querySelectorAll('.page-item[data-round]')].map((li) => li.dataset.round) : null,
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     };
   });
 }
 
-/** Reads every tab of `tabs` as `role` at `width` and compares them. */
-async function sameOnEveryTab(contextAs, role, tabs, id, width) {
-  const context = await contextAs(role, { viewport: { width, height: 900 } });
+/** Reads every tab of `tabs` as `role` at `width` (in `lang`, the browser's language) and compares them. */
+async function sameOnEveryTab(contextAs, role, tabs, id, width, lang) {
+  const context = await contextAs(role, { viewport: { width, height: 900 },
+    ...(lang ? { locale: lang, extraHTTPHeaders: { 'Accept-Language': lang } } : {}) });
   const page = await context.newPage();
   // other tests add rounds to the fixture's contest as they run: read all the tabs again until their bars list the
   // same rounds, then compare
@@ -67,8 +81,8 @@ async function sameOnEveryTab(contextAs, role, tabs, id, width) {
     expect(s.header, `${tab}: the header where ${first[0]}'s is`).toEqual(first[1].header);
     expect(s.menu, `${tab}: the tabs where ${first[0]}'s are`).toEqual(first[1].menu);
     expect(s.body, `${tab}: the page's background`).toBe(first[1].body);
-    expect(s.headerBg, `${tab}: the header's background`).toBe(first[1].headerBg);
-    expect(s.topBar, `${tab}: the same top bar`).toEqual(first[1].topBar);
+    expect(s.under, `${tab}: the background under the header`).toBe(first[1].under);
+    expect(s.topBar, `${tab}: the same top bar, each item in the same box`).toEqual(first[1].topBar);
   }
   await context.close();
 }
@@ -81,6 +95,12 @@ for (const width of WIDTHS) {
     await sameOnEveryTab(contextAs, 'organizer', organizerTabs(fixture.roundBinaryId), fixture.roundBinaryId, width);
   });
 }
+
+// In Ukrainian at 768 px, inside the band of widths where the top bar wrapped on some tabs only when the Pages button
+// was as wide as the page's own name (its widest name's room is now reserved on each tab: navbar.scala.html)
+test("admin: the round's four tabs are one page in Ukrainian at 768 px", { tag: '@A-43' }, async ({ contextAs, fixture }) => {
+  await sameOnEveryTab(contextAs, 'admin', adminTabs(fixture.contestId, fixture.roundBinaryId), fixture.roundBinaryId, 768, 'uk');
+});
 
 test.describe('the frame under stress [Review Focus 4]', () => {
   test('30 rounds on four tracks, one named with 200 characters: every tab of it fits a 390 px window', { tag: '@A-43' },
@@ -109,9 +129,9 @@ test.describe('the frame under stress [Review Focus 4]', () => {
       await context.close();
     });
 
-  test("Matching files' place menu, open in the tools row, stays inside the window: stuck under the bar at 1366, on a phone at 390",
+  test("Matching files' place menu, open in the tools row, stays inside the window: stuck under the bar at 1366, on a phone at 320, 390 and 412",
     { tag: '@A-43' }, async ({ contextAs, fixture }) => {
-      for (const viewport of [{ width: 1366, height: 600 }, { width: 390, height: 844 }]) {
+      for (const viewport of [{ width: 1366, height: 600 }, { width: 320, height: 844 }, { width: 390, height: 844 }, { width: 412, height: 844 }]) {
         const context = await contextAs('admin', { viewport });
         const page = await context.newPage();
         await page.goto(`/admin/rounds/${fixture.roundBinaryId}/files`);
@@ -136,6 +156,22 @@ test.describe('the frame under stress [Review Focus 4]', () => {
           const b = await list.boundingBox();
           return b.x >= 0 && b.x + b.width <= viewport.width && (!stuck || b.y + b.height <= viewport.height + 1);
         }, `${viewport.width} px: the open menu inside the window`).toBe(true);
+        // and not clipped by the row (a .navbar clips sideways below 576 px): wholly inside the row's box, which is as
+        // wide as the window; the row's first control with room for its 3 px focus ring, its text at the frame's start
+        // edge, where the help line's starts
+        const fit = await page.evaluate(() => {
+          const row = document.querySelector('#round-tools');
+          const menu = row.querySelector('.region-menu > .dropdown-menu');
+          const [r, m] = [row.getBoundingClientRect(), menu.getBoundingClientRect()];
+          const first = row.querySelector('[data-bs-toggle="dropdown"]');
+          const f = first.getBoundingClientRect();
+          return { inRow: m.left >= r.left - 0.5 && m.right <= r.right + 0.5, ring: f.left - r.left,
+            text: f.left + parseFloat(getComputedStyle(first).paddingLeft),
+            help: document.querySelector('#round-tab-help').getBoundingClientRect().left };
+        });
+        expect(fit.inRow, `${viewport.width} px: the open menu not clipped by the row`).toBe(true);
+        expect(fit.ring, `${viewport.width} px: room for the first control's focus ring`).toBeGreaterThanOrEqual(3);
+        expect(Math.abs(fit.text - fit.help), `${viewport.width} px: the row's content at the frame's start edge`).toBeLessThanOrEqual(1.5);
         // stuck, above the content that scrolls under the row (z-index): the element at the list's top is the list's
         if (stuck) {
           expect(await list.evaluate((l) => {
@@ -147,6 +183,39 @@ test.describe('the frame under stress [Review Focus 4]', () => {
           `${viewport.width} px: no sideways scroll`).toBeLessThanOrEqual(0);
         await page.keyboard.press('Escape');
         await expect(list).toBeHidden();
+        await context.close();
+      }
+    });
+
+  test("Matching files: the help line's tooltip, pointed at or focused, shows whole over the tools row, in light and dark mode",
+    { tag: '@A-43' }, async ({ contextAs, fixture, baseURL }) => {
+      for (const mode of ['light', 'dark']) {
+        const context = await contextAs('admin', { viewport: { width: 1366, height: 700 } });
+        await context.addCookies([{ name: 'theme', value: mode, url: baseURL }]);
+        const page = await context.newPage();
+        await page.goto(`/admin/rounds/${fixture.roundBinaryId}/files`);
+        await page.waitForLoadState('load');
+        const link = page.locator('#round-header + #round-tab-help a.help-link');
+        // the points of the tooltip (the link's ::after) that something else covers: none
+        const covered = () => link.evaluate((a) => {
+          const r = a.getBoundingClientRect();
+          const tip = getComputedStyle(a, '::after');
+          if (tip.display !== 'block') return -1;
+          let n = 0;
+          for (let y = Math.ceil(r.bottom) + 1; y < r.bottom + parseFloat(tip.height) - 1; y += 2) {
+            const el = document.elementFromPoint(r.left + 20, y);
+            if (el !== a && !a.contains(el)) n++;
+          }
+          return n;
+        });
+        await link.hover();
+        await expect.poll(covered, `${mode}: pointed at, the tooltip whole`).toBe(0);
+        // focused by the keyboard (:focus-visible): Tab from the header's last tab
+        await page.mouse.move(5, 690);
+        await page.locator('#round-header-menu a').last().focus();
+        for (let i = 0; i < 5 && !(await link.evaluate((a) => document.activeElement === a)); i++) await page.keyboard.press('Tab');
+        await expect(link, `${mode}: the help line's link focused`).toBeFocused();
+        await expect.poll(covered, `${mode}: focused, the tooltip whole`).toBe(0);
         await context.close();
       }
     });

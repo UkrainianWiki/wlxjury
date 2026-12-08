@@ -96,8 +96,16 @@ object RoundFrame {
       help: Option[Help], width: Width): RoundFrame = {
     val bars = Option.when(user.canViewOrgInfo(round))(
       bar(header.here, round, rounds.filter(user.canViewOrgInfo), lineage, lineage.fold(filter)(filter.withLineage)))
-    RoundFrame(header, bars.map(_._1), bars.map(_._2), help, width)
+    RoundFrame(header, bars.map(_._1), bars.map(_._2.copy(pageNames = pageNameKeys(header))), help, width)
   }
+
+  /** The names the top bar's Pages button shows on the viewer's tabs of a round (message keys, in the tabs' order): each
+    * tab's page names itself, Statistics by the Pages menu's own item; an organizer's File rules is Round info until
+    * part B. The button reserves the widest one's room on each of them (navbar.scala.html), so that the top bar is the
+    * same on the tabs, its height included: a page's own name made the bar wrap on some tabs only.
+    */
+  def pageNameKeys(header: RoundHeader): Seq[String] =
+    header.tabs.map(t => if (t.tab == MenuTab.Rules && !header.administers) "round.info" else t.labelKey)
 
   /** The frame of a page without the bar of rounds: a new round's form, a page of a tab (a preview, question A7). */
   def withoutBar(header: RoundHeader, help: Option[Help], width: Width): RoundFrame =
