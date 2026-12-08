@@ -165,11 +165,17 @@ test.describe('the frame under stress [Review Focus 4]', () => {
           const [r, m] = [row.getBoundingClientRect(), menu.getBoundingClientRect()];
           const first = row.querySelector('[data-bs-toggle="dropdown"]');
           const f = first.getBoundingClientRect();
+          const cs = getComputedStyle(menu);
           return { inRow: m.left >= r.left - 0.5 && m.right <= r.right + 0.5, ring: f.left - r.left,
             text: f.left + parseFloat(getComputedStyle(first).paddingLeft),
-            help: document.querySelector('#round-tab-help').getBoundingClientRect().left };
+            help: document.querySelector('#round-tab-help').getBoundingClientRect().left,
+            // what the failure message says (CI's Chromium at 320 px, classic scrollbars)
+            numbers: `menu ${m.left.toFixed(1)}..${m.right.toFixed(1)}, row ${r.left.toFixed(1)}..${r.right.toFixed(1)}, ` +
+              `clientWidth ${document.documentElement.clientWidth}, innerWidth ${window.innerWidth}, ` +
+              `--wlx-window-width '${getComputedStyle(document.documentElement).getPropertyValue('--wlx-window-width').trim()}', ` +
+              `menu max-width ${cs.maxWidth}, min-width ${cs.minWidth}, width ${cs.width}, transform ${cs.transform}` };
         });
-        expect(fit.inRow, `${viewport.width} px: the open menu not clipped by the row`).toBe(true);
+        expect(fit.inRow, `${viewport.width} px: the open menu not clipped by the row (${fit.numbers})`).toBe(true);
         expect(fit.ring, `${viewport.width} px: room for the first control's focus ring`).toBeGreaterThanOrEqual(3);
         expect(Math.abs(fit.text - fit.help), `${viewport.width} px: the row's content at the frame's start edge`).toBeLessThanOrEqual(1.5);
         // stuck, above the content that scrolls under the row (z-index): the element at the list's top is the list's
@@ -185,6 +191,35 @@ test.describe('the frame under stress [Review Focus 4]', () => {
         await expect(list).toBeHidden();
         await context.close();
       }
+    });
+
+  test("Matching files' place menu, opened at the page's top on a desktop (the row on screen, not stuck yet), ends inside the window and scrolls inside itself",
+    { tag: '@A-43' }, async ({ contextAs, fixture }) => {
+      // 800 px high: the fixture's tools row is then on screen at the page's top (at 600 it starts below the window's
+      // edge, about 580 to 610 px down, and a click scrolls it up first), not stuck, with less room under it than the
+      // stylesheet's cap (70% of the window) leaves the menu
+      const HEIGHT = 800;
+      const context = await contextAs('admin', { viewport: { width: 1366, height: HEIGHT } });
+      const page = await context.newPage();
+      await page.goto(`/admin/rounds/${fixture.roundBinaryId}/files`);
+      await page.waitForLoadState('load');
+      const place = page.locator('#round-tools .region-menu').first();
+      const toggle = place.locator('> button');
+      expect(await page.evaluate(() => window.scrollY), 'at the page\'s top').toBe(0);
+      const at = await toggle.boundingBox();
+      expect(at.y + at.height, 'the place menu\'s button on screen at the page\'s top').toBeLessThanOrEqual(HEIGHT);
+      expect(at.y + at.height + 0.7 * HEIGHT, 'less room under it than the stylesheet\'s cap').toBeGreaterThan(HEIGHT);
+      await toggle.click();
+      const list = place.locator('> .dropdown-menu');
+      await expect(list).toBeVisible();
+      await expect.poll(() => list.locator('a.dropdown-item').count(), 'the places listed').toBeGreaterThan(1);
+      await expect.poll(async () => {
+        const b = await list.boundingBox();
+        return Math.round(b.y + b.height);
+      }, 'the open menu ends inside the window').toBeLessThanOrEqual(HEIGHT);
+      expect(await list.evaluate((l) => getComputedStyle(l).overflowY), 'it scrolls inside itself').toBe('auto');
+      expect(await page.evaluate(() => window.scrollY), 'the page not scrolled').toBe(0);
+      await context.close();
     });
 
   test("Matching files: the help line's tooltip, pointed at or focused, shows whole over the tools row, in light and dark mode",

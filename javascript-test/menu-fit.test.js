@@ -187,19 +187,83 @@ describe("the window's layout width", () => {
         setUp({ left: 20, right: 300 });
         Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: 305 });
         const win = fakeWindow(true);
-        menuFit.start(win);
+        startOn(win);
         expect(prop()).toBe("305px");
         Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: 375 });
         win.fire("resize");
         expect(prop()).toBe("375px");
     });
 
+    test("is the root's own box where clientWidth counts the scrollbar's kept room (Chromium, scrollbar-gutter: stable)", () => {
+        // Playwright's Chromium at a 320 px window with the gutter kept: clientWidth 320, the root's box 305
+        const { toggle, menu } = setUp({ left: 8, right: 312 }, true, { left: 0, right: 305 });
+        Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: 320 });
+        const root = document.documentElement.getBoundingClientRect;
+        document.documentElement.getBoundingClientRect = () => ({ left: 0, right: 305, width: 305, top: 0, bottom: 800 });
+        try {
+            startOn(fakeWindow(true));
+            expect(prop()).toBe("305px");
+            open(toggle, menu);
+            expect(prop()).toBe("305px");
+        } finally {
+            document.documentElement.getBoundingClientRect = root;
+        }
+    });
+
     test("is measured again when a menu opens", () => {
         const { toggle, menu } = setUp({ left: 20, right: 300 });
         const win = fakeWindow(true);
-        menuFit.start(win);
+        startOn(win);
         Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: 290 });
         open(toggle, menu);
         expect(prop()).toBe("290px");
+    });
+});
+
+// A round's tab's tools row (round/tools, a .navbar under the round's header): stuck under the top bar from 576 px
+// (main.css caps its menus by the window less both bars), it is lower in the page at the page's top, where an open
+// menu could run below the window. There its height is capped by the room under its own top (less a margin), and it
+// scrolls inside itself; stuck, main.css's cap stands; closed, nothing stays (CodeRabbit on #358).
+describe("a tools row's menu not stuck", () => {
+    const HEIGHT = 600;
+    function setUpRow(menuTop, rowTop, { sticky = true, topbar = 49 } = {}) {
+        document.body.className = sticky ? "wlx-topbar-sticky" : "";
+        document.documentElement.style.setProperty("--wlx-topbar-height", topbar + "px");
+        document.body.innerHTML =
+            '<nav class="navbar wlx-round-tools" id="round-tools"><ul class="navbar-nav"><li class="nav-item dropdown">' +
+            '<button id="toggle" class="nav-link dropdown-toggle">Region</button>' +
+            '<ul class="dropdown-menu" id="menu"><li><a class="dropdown-item" href="#">All regions</a></li></ul></li></ul></nav>';
+        Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: 1366 });
+        const menu = document.getElementById("menu");
+        menu.getBoundingClientRect = () => ({ left: 10, right: 300, top: menuTop, bottom: menuTop + 900 });
+        document.getElementById("round-tools").getBoundingClientRect = () => ({ left: 0, right: 1366, top: rowTop, bottom: rowTop + 49 });
+        return { toggle: document.getElementById("toggle"), menu };
+    }
+    const wide = () => Object.assign(fakeWindow(false), { innerHeight: HEIGHT });
+
+    test("at the page's top: its height capped by the room under its top, scrolling inside itself; cleared on close", () => {
+        const { toggle, menu } = setUpRow(380, 330);
+        startOn(wide());
+        open(toggle, menu);
+        expect(menu.style.maxHeight).toBe(`${HEIGHT - 380 - 8}px`);
+        expect(menu.style.overflowY).toBe("auto");
+        close(toggle, menu);
+        expect(menu.style.maxHeight).toBe("");
+        expect(menu.style.overflowY).toBe("");
+    });
+
+    test("stuck under the top bar: main.css's cap stands, nothing set", () => {
+        const { toggle, menu } = setUpRow(98, 49);
+        startOn(wide());
+        open(toggle, menu);
+        expect(menu.style.maxHeight).toBe("");
+    });
+
+    test("a top bar's own menu is left as it was", () => {
+        const { toggle, menu } = setUp({ left: 8, right: 300 });
+        menu.getBoundingClientRect = () => ({ left: 8, right: 300, top: 400, bottom: 1300 });
+        startOn(Object.assign(fakeWindow(false), { innerHeight: HEIGHT }));
+        open(toggle, menu);
+        expect(menu.style.maxHeight).toBe("");
     });
 });
