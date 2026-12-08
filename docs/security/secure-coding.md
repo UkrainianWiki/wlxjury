@@ -816,6 +816,19 @@ round's jurors see these, is ignored (no form ever set it; dropped by the multi-
 migration). Judging is still not anonymous: a file's Commons page, which the large view links
 to, names its author. *Why:* votes and authors are the organizers' information.
 
+**Rule: a juror of an open round sees only their own votes there, whatever their role.** An admin, organizer or root
+who is a juror of a round sees only their own votes in it while it is open (`GalleryService.othersVotesVisible`,
+`ownVotesOnlyRounds`; open by `Round.openCond`); once it is closed, its results as any admin. While it runs, such an
+admin also changes nothing whose counts or outcome tell others' votes: its source and filters
+(`RoundSourcePreviewController.sourceEditState`, `RoundMembershipHandler.mayManage`), its jurors per file
+(`RoundQuorumController.mayPreview`), its vote type and highest rate (`round.rates.locked.own.votes`), and the
+disqualifying or requalifying of its files (`RoundConflictsHandler.refusal`, asked of the press and of the job's
+creator at its "pause" and on Retry; the round form's tick locked, `RoundEditState.excludeCoi`): refused with
+`round.own.votes.changes` (a failed job: `job.error.coi.own.votes`). They are refused those jobs' status, Cancel and
+Retry too (`JobHandler.mayManage` of `round_membership`, `round_rebalance` and `round_conflicts`). Negative tests:
+`RoundFilesDisqualifiedSpec`, `CoiAuthorizationSpec`, `RoundConflictsHandlerSpec`, `RoundActionsParitySpec`. *Why:*
+the counts a job or a preview shows (files voted, votes moved aside) tell what the other jurors did.
+
 Jurors don't open the contest files page, its large view or its region and country menus: all
 four take `contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, …)`, the set of
 `User.canViewContestFiles` (the maintainer's decision of 2026-11-14, which reverses D9 of

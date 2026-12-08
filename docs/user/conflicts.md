@@ -99,12 +99,13 @@ contest's files, and of the round's files, are conflicts. What the tick does dep
   the save, the browser asks you to confirm how many files that is; on an open round the question and
   the message after the save say that the round is paused for its jurors meanwhile.
 - While another round's job reads the round's files (a next round being distributed, for example),
-  the tick only leaves conflicts out of later distributions. The tool says so, and on the Rounds
-  page a link to the Disqualified tab of the round's **Matching files** follows: disqualify them
-  there once that job has finished.
+  the tick only leaves conflicts out of later distributions. The tool says that a job is reading or
+  changing the round's files and to try again once it has finished; the box stays ticked, so a later
+  save disqualifies nothing. On the Rounds page a link to the Disqualified tab of the round's
+  **Matching files** follows: disqualify them there once that job has finished.
 - If you are a juror of the round yourself, you see only your own votes in it while it is open. The
-  box is then locked, with that reason, until the round is stopped: another admin, or root,
-  disqualifies the round's files. You can still untick a box that is ticked.
+  box is then locked, with that reason, until the round is stopped: an admin or root who is not
+  one of its jurors disqualifies the round's files. You can still untick a box that is ticked.
 
 <a id="a-disqualify"></a>
 ## Disqualifying and requalifying
@@ -121,7 +122,7 @@ Where they can't be done now, the checkboxes and the buttons don't show: the too
 each list, in their place.
 
 If you are a juror of the open round yourself, you see only your own votes in it, and the tab says
-that another admin, or root, disqualifies or requalifies its files. Once the round is stopped, you
+that an admin or root who is not one of its jurors disqualifies or requalifies its files. Once the round is stopped, you
 can do it yourself.
 
 A round still being set up is not open: its jurors don't see it yet. The tab says so, and that
@@ -209,6 +210,9 @@ files were asked for and done.
 
 Jurors don't need to do anything. While the job holds an open round, its gallery and large view
 show the page [Round paused](juror-rounds.md#j-round-paused), and a vote is refused with a message
-to reload shortly. Afterwards, a disqualified file has left their lists and counts; a vote from a
-page loaded before is answered "This file is no longer assigned to you. Reload the page." A
-requalified file comes back with their vote, or as a file to vote on.
+to reload shortly. Afterwards, a disqualified file has left their lists and counts. A vote from a
+gallery loaded before is answered "This file is no longer assigned to you. Reload the page."; one
+from a large view loaded before opens a page that says "This file is no longer assigned to you."
+with a link back to their files of the round. A requalified file comes back with their vote, or as
+a file to vote on, unless it was deleted on Commons meanwhile and the round is open: then it stays
+out, its votes kept aside.

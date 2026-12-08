@@ -22,11 +22,13 @@ example, or a tool administrator. The tool finds these files by the members' wik
 Contest admins can leave such files out of a round when they create it, so they never reach you.
 They can also disqualify them later, in an open or a stopped round: the files then leave every
 juror's list, and their votes are kept aside. If a file is requalified later, it comes back with
-your vote.
+your vote, unless it was deleted on Commons meanwhile and the round is open: then it stays out, its
+votes kept aside.
 
 While they do this in an open round, the round is paused for you: its gallery and large view show
 the page [Round paused](juror-rounds.md#j-round-paused) for a minute or two, and a vote is refused
-with a message to reload shortly. Then the round is open again.
+with a message to reload shortly. Then the round is open again, unless an admin stopped it
+meanwhile.
 
 If you upload photos to the contest yourself, make sure your profile shows your **Wiki
 account**. Without it the tool can't recognise your files. If the field is empty, or to change a
@@ -37,5 +39,6 @@ wiki account that is already set, ask a contest admin.
 
 A disqualified file leaves your list, and the counts in your votes menu change with it. You don't
 need to do anything. If you had voted on it, your vote is kept and comes back if the file is
-requalified. A vote from a page you loaded before is answered "This file is no longer assigned to
-you. Reload the page."
+requalified. A vote from a gallery you loaded before is answered "This file is no longer assigned to
+you. Reload the page." A vote from a large view you loaded before opens a page that says "This file
+is no longer assigned to you.", with a link back to your files in the round.

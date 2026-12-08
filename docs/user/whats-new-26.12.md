@@ -181,7 +181,8 @@ Root:
   **Stop the round** is gone. Disqualifying and requalifying now work on an open round too, and run as a job, any
   number of files: the tool pauses an open round for its jurors meanwhile and opens it again, and the round form's
   **Leave out conflicts of interest** disqualifies on an open round as on a stopped one. An admin who is a juror of
-  the open round sees the reason in place of the buttons and of the tick. The tab lists the people whose
+  the open round sees the reason in place of the buttons, and **Leave out conflicts of interest** shown locked with
+  the reason under it; a box already ticked can still be unticked. The tab lists the people whose
   files are conflicts of interest, and **Disqualify the files of the ticked people** takes all of their files; its
   lists are 100 files to a page, and **Requalify the N files whose conflict has ended** takes those on every page. The
   tab shows the job's progress, with **Cancel** and **Retry**. See [Disqualifying and requalifying](conflicts.md#a-disqualify).

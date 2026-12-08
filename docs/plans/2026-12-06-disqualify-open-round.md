@@ -254,6 +254,9 @@ Each has a recommendation, and the tasks below assume it.
    first page on reload. The juror's own counts drop by the votes moved aside, and come back on requalify. No notice
    to jurors that files left (a source edit gives none either). The alternative is a notice like the one the rating
    change shows on the galleries.
+   *Note, 2026-12-08 (the fix round of part 3, H1):* a vote from an old large view, which got the generic "The page
+   you asked for was not found.", now gets a 404 page with the gallery's words, "This file is no longer assigned to
+   you.", and a link back to the juror's files of the round; a file never theirs gets the same page.
 7. **Requalify on an open round.** The file returns to the jurors' lists with its old votes and open tasks (exact
    rates and criteria rates, `moveVotesBackInRound`). No vote can collide with them: a `dq` file has no `vote` rows
    (invariant 3, `addVoted`'s refusal), the distribution's anti-join never gives it out again, and while the job
@@ -932,13 +935,26 @@ stories, the notes, the fragment). Where the build differs from tasks 8 to 11 ab
   round (the job waits on the vote's row instead), the second is done without waiting, the vote written.
 - **The benchmark (task 10, `CoiJobBenchmark`, one run on the fixture, 2026-12-08, `-Xmx1g`, SQL logging off,
   MariaDB 10.6.22).** The fixture's author of 2,706 files made a juror of the contest, the binary round (383,670 vote
-  rows) open; their files have 10 vote rows each. Per "apply" step, median (min–max), disqualify / requalify:
+  rows) open; their files have 10 vote rows each. Per "apply" step, the handler's time (its transaction's work,
+  without the job row's update and the commit: fix round, H6), median (min–max), disqualify / requalify:
 
   | Files a window | Steps | Vote rows a step | Disqualify ms | Requalify ms |
   |---|---|---|---|---|
   | 500 | 6 | 5,000 | 282 (122–571) | 339 (130–356) |
   | 1,000 | 3 | 10,000 | 506 (406–585) | 602 (453–657) |
   | 2,000 (as asked: `RoundImageJdbc.Chunk` is 2,000) | 2 | up to 20,000 | 669 (338–1,001) | 795 (397–1,194) |
+
+  Again at `-Xmx512m` (fix round, H6; commit `c59a8cda`; GCs matched to steps by their own start time, the forced ones
+  left out; log `target/checks/20261208-130913-396738.log`, results `target/gatling/coi-job-bench-20261208-130923`):
+
+  | Files a window | Disqualify ms | Requalify ms | Job total, disqualify / requalify (press to Done) |
+  |---|---|---|---|
+  | 500 | 313 (130–682) | 323 (135–387) | 2,906 / 2,524 ms |
+  | 1,000 | 496 (352–520) | 601 (556–647) | 1,949 / 2,365 ms |
+  | 2,000 | 639 (344–933) | 769 (439–1,099) | 1,859 / 2,032 ms |
+
+  No `OutOfMemoryError`; one GC started in a step (60 MB after it, a 2,000-file requalify); 50–51 MB live after the
+  forced GCs. "pause" 60–196 ms, "verify" 61–200 ms.
 
   "pause" 58–193 ms, "verify" 58–209 ms. Heap: one GC ran during the steps, 59 MB after it (a 2,000-file requalify);
   51–52 MB live after a GC forced at each step's end (the JVM with the fixture's app). The round was open, not
@@ -948,17 +964,50 @@ stories, the notes, the fragment). Where the build differs from tasks 8 to 11 ab
   `target/gatling/coi-job-bench-20261208-115749/summary.txt`.
 - **The stress harness (task 10).** `coi_disqualify` runs on the stopped round and on an open one (round 7), whose
   jurors vote through the gate (`vote_coi_open`). After each job on the open round it checks that the round is open
-  again (`Round.openIds`) and that no vote of the round has a `voted_at` between the server's time in the step that
-  froze it and in the step that released it (the harness's handler records both). The harness's admin judges no
+  again (`Round.openIds` in this run; released and taking votes, active and not frozen, since the fix round, H5) and
+  that no vote row of the round keeps a `voted_at` between the server's time in the step that froze it and in the step
+  that released it (the harness's handler records both; a check of the timestamps as read, not of every write: see
+  the fix round, H5). The harness's admin judges no
   round, so the admin-who-judges refusal never comes there. One run of 90 s, baseline (2026-12-08): 176 conflicts
   jobs done, 88 of them on the open round; 196 gated votes answered `round_paused`; 0 deadlocks; 0 steps retried;
-  `round_image` invariants clean, no round left frozen; 6 distributions failed with `job.error.count.mismatch`
-  (known, older); round 1's counts not clean at the end with a drift of 2 files, as in part 1's runs on disk (2 to 4 files on
+  `round_image` invariants clean, no round left frozen; 6 distribution jobs failed with `job.error.count.mismatch`,
+  5 of them seen by the `distribute_new` path (known, older); round 1's counts not clean at the end with a drift of 2 files, as in part 1's runs on disk (2 to 4 files on
   round 1 or 3). Part 1's baseline (two runs of 90 s): about 140 conflicts jobs each, 0 and 1 deadlock. Row lock
   waits 6,072 (part 1's runs 3,596 to 4,049): the new path's gated votes wait for the conflicts job's steps.
   Results `target/stress/write-paths-20261208-115505`.
 
+**The fix round** (the whole-branch review and CodeRabbit on #352, H1 to H12, 2026-12-08):
+
+- H1: a vote from an old large view on a file no longer the juror's (or never theirs: the same answer) is a 404 page
+  with the gallery's words, "This file is no longer assigned to you.", and a link back to their files of the round
+  (`vote.error.not.found.page`, `vote.error.not.found.back`; `errorPage`'s link takes its label, `backKey`).
+- H2, H8: `refusal`'s `by` has no default; `RoundRun.of` became `RoundRun.running(round)`, a Boolean.
+- H3: a spec holds that the own-votes clause is not asked of a round the job holds (a Start saved while a juror-admin's
+  job holds a stopped round: Done, the round open); it fails with the review's mutation (the clause asked with
+  `openNow`), run 2026-12-08.
+- H4, H7: the specs' timing: a vote awaited before the requalify; the lock spec takes `Paused` or `Busy` after the
+  observed lock wait (both answered `round_paused`).
+- H5: the stress harness checks the released flags after each job on the open round, and its time check is
+  described as a check of the timestamps as read (not a vote cleared to 0, the same rate again, a timestamp
+  overwritten). Its run of 90 s with the new check (2026-12-08, `target/stress/write-paths-20261208-131022`): 180
+  conflicts jobs, 90 on the open round, 195 gated votes `round_paused`, 0 deadlocks, 0 steps retried, the invariants
+  clean (the counts too), no round left frozen; 2 distribution jobs failed with `job.error.count.mismatch` (the
+  paths counted 3 failures: 2 by `distribute_new`, 1 by `distribute_list`).
+- H6: the benchmark's step time is the handler's, each job's total added, GCs matched by start time, the commit id
+  recorded, a run at `-Xmx512m` (above).
+- H9: `RoundController`'s comment says that a round frozen for another round's job gets the flag set for any admin,
+  the admin who judges it included (the frozen refusal comes first, question 10).
+- H10: `round.own.votes.changes` and `job.error.coi.own.votes` say "an admin or root who is not one of its jurors";
+  the failed job's text tells the other admins to press again themselves and cancel it, and to ask again for files
+  asked for with it on the round form.
+- H11, H12: the guide's sentences corrected; `docs/security/secure-coding.md` §22 states the rule for a juror of an
+  open round whatever their role, with the changes and job statuses it refuses.
+
 **Open points for the maintainer:**
+
+- An admin who judges a round frozen for another round's job while it is open: the tick sets the flag, as for any
+  admin (the frozen refusal comes before the own-votes one; question 10, "Frozen for another round: as today"). Their
+  later Disqualify is refused by the own-votes clause once the round runs again.
 
 - The plan `2026-12-06-round-tabs-frame-and-file-rules.md` (a draft on another branch): its question B2 names the
   save's open-round message `coi.disqualify.open`, which went; the tick now also has the judging admin's lock, and
