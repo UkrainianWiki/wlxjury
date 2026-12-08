@@ -1521,6 +1521,13 @@ object RoundRebalanceHandler {
     def running: Boolean = !distributing && active && freezeCount == 0
   }
 
+  object RoundRun {
+
+    /** A round's flags as read (not locked): what a page shows from them. */
+    def of(round: Round): RoundRun =
+      RoundRun(round.active, round.distributing, round.freezeCount, activeBeforeFreeze = false)
+  }
+
   /** Locks the round for update (the lock order's first, [[RoundWrites]]) and reads its flags. */
   def lockRun(roundId: Long)(implicit session: DBSession): Option[RoundRun] = {
     val run = sql"""SELECT active, distributing, freeze_count, active_before_freeze FROM round WHERE id = $roundId FOR UPDATE"""

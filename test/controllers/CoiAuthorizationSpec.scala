@@ -262,7 +262,7 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
       }
     }
 
-    "refuse the tick to the admin who judges the open round, saying why: nothing queued, the flag not set; their other settings saved [part 3, question 4 (5)]" in {
+    "refuse the tick to the admin who judges the open round, saying why: nothing queued, the flag not set; their other settings saved (a crafted POST: the form locks the box for them, RoundEditStateLoadSpec) [part 3, question 4 (5)]" in {
       testDbApp { app =>
         val round = setUp()
         val r = round.getId

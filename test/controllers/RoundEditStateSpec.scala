@@ -207,6 +207,23 @@ class RoundEditStateSpec extends Specification {
     "be on a new round's form whatever job is given" in {
       RoundEditState.NewRound.copy(halfApplied = Some(job())).excludeCoi must_== Editable
     }
+
+    "be locked with its reason for one who judges the open round, where the save would refuse the tick: not ticked yet, the round open to its jurors [part 3 of docs/plans/2026-12-06-disqualify-open-round.md]" in {
+      val judging = saved(open).copy(ownVotesOnly = true)
+      (judging.excludeCoi must_== Locked(RoundEditState.OwnVotesKey)) and (judging.coiHeld must beSome(false))
+    }
+
+    "stay on the form for one who judges the round where the save takes it: ticked already (unticking is theirs), the round stopped, held by a job or frozen for another's" in {
+      val ticked = saved(open.copy(excludeCoi = true)).copy(ownVotesOnly = true)
+      // ownVotesOnly is false on a stopped round (load reads it so); given here to show the round's flags decide too
+      val stopped = saved(binary).copy(ownVotesOnly = true)
+      val held = saved(binary.copy(freezeCount = 1)).copy(ownVotesOnly = true)
+      Seq(ticked, stopped, held).map(s => (s.excludeCoi, s.coiHeld)) must_== Seq.fill(3)((Editable, None))
+    }
+
+    "give a change half applied its own reason before the judging one (question 4's order)" in {
+      saved(open).copy(ownVotesOnly = true, halfApplied = Some(job())).excludeCoi must_== Locked(RoundEditState.CoiLockedKey)
+    }
   }
 
   "the file score" should {

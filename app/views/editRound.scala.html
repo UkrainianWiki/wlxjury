@@ -286,8 +286,9 @@
                            their votes kept (RoundController.leaveOutConflictsIn: a job, an open round paused for its
                            jurors meanwhile): asked first when it has some and the save would disqualify them
                            (CoiCounts.toConfirm).
-                           While a change to it is half applied (edit.excludeCoi, the save's own test), read only
-                           at its stored value (edit.coiHeld), whatever a refused save posted (decision Q2), and said why *@
+                           While a change to it is half applied (edit.excludeCoi, the save's own test), or for one who
+                           judges the open round where the save would refuse them the tick, read only at its stored value
+                           (edit.coiHeld), whatever a refused save posted (decision Q2), and said why *@
                         @defining(!edit.excludeCoi.editable) { coiHeld =>
                         @bs.checkbox(field = editRoundForm("excludeCoi"), (Seq(
                             Symbol("_label") -> Messages("coi.exclude"),
