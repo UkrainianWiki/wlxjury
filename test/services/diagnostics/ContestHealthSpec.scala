@@ -226,9 +226,28 @@ class ContestHealthSpec extends Specification with TestDb with BeforeAll with Be
       h9.head._3(1) must beBetween(44L, 46L)
       keys(report, "H10") === Seq((Outcome.Fail, "health.h10.fail", Seq(4L)))
       report.rounds.find(_.round.id == failed.id).flatMap(_.distribution.flatMap(_.mismatch)) must beSome((3L, 4L))
+      report.rounds.find(_.round.id == failed.id).flatMap(_.distribution.flatMap(_.endCheck)) must beNone
       // a round being created is no empty round (H7), and no round of every file (H8: no mix)
       report.check("H7").map(_.outcome) must beSome(Outcome.Pass: Outcome)
       report.check("H8").map(_.outcome) must beSome(Outcome.Pass: Outcome)
+    }
+
+    "show a distribute's failed end check as the job's own error, not as a count check" in {
+      val contest = contestWithFiles("Wiki Loves Earth", 2026, "", None, 1L to 5L)
+      val juror = User.create(User("J", "j@example.org", None, Set("jury"), contestId = contest.id))
+      val left = round(contest, 1, "Left", files = 1L to 5L, jurors = Seq(juror))
+      distributionJob(left, JobStatus.Failed, 5, 5,
+        error = Some(JobError(JobError.DistributeLeftKey, Seq(left.getId.toString, "2")).encode))
+      val waiting = round(contest, 2, "Waiting", files = 1L to 5L, jurors = Seq(juror))
+      distributionJob(waiting, JobStatus.Failed, 5, 5,
+        error = Some(JobError(JobError.DistributeWaitingKey, Seq(waiting.getId.toString, "1")).encode))
+
+      val report = ContestHealth.report(contest, root)
+      def distribution(r: Round) = report.rounds.find(_.round.id == r.id).flatMap(_.distribution)
+      (distribution(left).flatMap(_.mismatch) must beNone) and
+        (distribution(left).flatMap(_.endCheck) must beSome(JobError(JobError.DistributeLeftKey, Seq(left.getId.toString, "2")))) and
+        (distribution(waiting).flatMap(_.mismatch) must beNone) and
+        (distribution(waiting).flatMap(_.endCheck).map(_.key) must beSome(JobError.DistributeWaitingKey))
     }
 
     "warn on a round its filters left almost empty, not on a next round by votes nor a nomination (H7)" in {

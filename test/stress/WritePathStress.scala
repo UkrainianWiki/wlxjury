@@ -56,8 +56,9 @@ import scala.util.control.NonFatal
   * scheduler; and the invariants at the end (round_image's, the criteria rates', the monument
   * id copies', the rounds' freeze state).
   *
-  * A distribute that fails its end check (`job.error.count.mismatch` in phase "complete": the round, the files
-  * left without votes, 0) is counted on a line of its own, by job, not as its path's failure, while one of the
+  * A distribute that fails its end check (`job.error.distribute.left`, in phase "complete": the round, the files
+  * left without votes; `job.error.count.mismatch` with a last argument 0 in the results before that key) is counted
+  * on a line of its own, by job, not as its path's failure, while one of the
   * test-only removals runs (`remove_image`, `set_round`, `remove_unrated`). They take a file's votes and keep its
   * row `in` beside a running distribution, which no production writer does (the jobs that may leave a file without
   * votes hold the round's dedupe key, as a distribution does): a file they leave so behind a distribute's cursor,
@@ -192,16 +193,16 @@ object WritePathStress {
   private val endCheckExpected = testOnlyRemovals.exists(pathFilter.matches)
 
   /** A failed distribute whose failure is its end check: in phase "complete", files of its round were left without
-    * votes after its second pass. Not a fill's count check (phase "verify"), nor a top-up's.
+    * votes after its second pass (`JobError.DistributeLeftKey`). Not a fill's count check, nor a top-up's.
     */
   private def isEndCheck(job: Job): Boolean =
     job.kind == RoundDistributionHandler.Kind && job.isFailed && RoundDistributionHandler.distributeMode(job) &&
-      job.failure.exists(_.key == JobError.CountMismatchKey) &&
+      job.failure.exists(_.key == JobError.DistributeLeftKey) &&
       RoundDistributionHandler.stateOf(job).phase == RoundDistributionHandler.Phase.Complete
 
-  private def mentionsCountCheck(e: Throwable): Boolean =
+  private def mentionsEndCheck(e: Throwable): Boolean =
     Iterator.iterate(e)(_.getCause).takeWhile(_ != null).take(4)
-      .exists(x => Option(x.getMessage).exists(_.contains(JobError.CountMismatchKey)))
+      .exists(x => Option(x.getMessage).exists(_.contains(JobError.DistributeLeftKey)))
 
   /** Whether the round's newest failed distribution failed its end check, where that is expected. */
   private def expectedEndCheck(roundId: Long): Boolean = endCheckExpected && {
@@ -334,7 +335,7 @@ object WritePathStress {
     // a distribution of the round: a no-op when it, or the one it waited for, failed its end check where the
     // test-only removals make that expected (counted by job at the end)
     def distribution(roundId: Long)(run: => Boolean): Boolean =
-      try run catch { case NonFatal(e) if mentionsCountCheck(e) && expectedEndCheck(roundId) => false }
+      try run catch { case NonFatal(e) if mentionsEndCheck(e) && expectedEndCheck(roundId) => false }
     Seq(
       // juror votes (request threads): the gallery's and large view's
       Path("vote_binary", voteThreads, voteThinkMs, "request: GalleryController.selectWS / LargeViewController.rateByPageId",

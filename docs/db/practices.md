@@ -740,8 +740,9 @@ recompute, `recount`, since P2a), each as its own MariaDB user so a printed dead
 pair, invariants checked at the end (5, the counts, after a final recount). Run it for a
 change to a write path's locks; compare variants in one JVM (write-path §3; §11: 0, 1, 0
 deadlocks over three 90 s runs). Two of its results are its own, not the code's:
-- **A distribute's failed end check** (`job.error.count.mismatch` in phase `complete`: the round,
-  the files left without votes, 0) is counted by job on its own line, not as a path's failure,
+- **A distribute's failed end check** (`job.error.distribute.left`, in phase `complete`: the
+  round, the files left without votes; in results before that key, `job.error.count.mismatch`
+  with a last argument 0) is counted by job on its own line, not as a path's failure,
   while a test-only removal runs (`remove_image`, `set_round`, `remove_unrated`:
   `TestVoteWrites`). They take a file's votes and keep its row `in` beside a running
   distribution, which no production writer does (the jobs that may leave a file without votes

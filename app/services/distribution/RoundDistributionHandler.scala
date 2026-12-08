@@ -50,7 +50,8 @@ import scala.util.control.NonFatal
   * @param total          the number of candidates, for the progress
   * @param ranked         top-N: the chosen images, ascending
   * @param frozen         the previous rounds this job holds frozen
-  * @param verifyFailed   the count check failed: a retry rescans with fresh accounting
+  * @param verifyFailed   the count check, or a distribute's end check (files left without jurors, or waiting
+  *                       files a juror could still take), failed: a retry rescans with fresh accounting
   * @param listIndex      the next title of the pasted list (phase "list")
   * @param missing        titles of the pasted list that neither the database nor Commons
   *                       has a file of
@@ -1322,8 +1323,9 @@ class RoundDistributionHandler @Inject() (
         // a file restored on Commons below the cursor meanwhile: once more over the round
         if (left > 0 && !st.rescanned) continue(st.copy(phase = Phase.Assign, cursor = 0L, passes = st.passes.copy(rescanned = true)))
         else if (left > 0)
+          // files left without jurors after the second pass: its own key, not the fill's count check's
           StepResult.Failed(
-            JobError(JobError.CountMismatchKey, Seq(roundId, left, 0L).map(_.toString)),
+            JobError(JobError.DistributeLeftKey, Seq(roundId, left).map(_.toString)),
             Json.toJsObject(st.copy(verifyFailed = true)),
             progress(st)
           )
@@ -1541,7 +1543,7 @@ class RoundDistributionHandler @Inject() (
       val left = RoundTopUp.takeable(roundId, perFile, c.jurors)
       if (left > 0 && !st.passes.topUpRescanned) continue(st.copy(cursor = 0L, passes = st.passes.copy(topUpRescanned = true)))
       else if (left > 0)
-        StepResult.Failed(JobError(JobError.CountMismatchKey, Seq(roundId, left, 0L).map(_.toString)),
+        StepResult.Failed(JobError(JobError.DistributeWaitingKey, Seq(roundId, left).map(_.toString)),
           Json.toJsObject(st.copy(verifyFailed = true)), progress(st))
       else continue(st.copy(phase = Phase.Complete, cursor = 0L))
     } else {

@@ -14,8 +14,9 @@ import services.{RoundService, TestRoundServices}
   * under the round's lock, so such a writer is never inside a step, but it may commit between two.
   *
   * The check goes over the round once more for a file found after its windows (a file restored on Commons below
-  * the cursor), and fails `job.error.count.mismatch` (the round, the files left, 0) when one is left after that
-  * pass too. No production writer takes a file's votes and leaves its row `in` beside a running distribution (the
+  * the cursor), and fails `job.error.distribute.left` (the round, the files left) when one is left after that
+  * pass too. Its top-up ("Also give out the files waiting for a juror") ends the same way, with
+  * `job.error.distribute.waiting`. No production writer takes a file's votes and leaves its row `in` beside a running distribution (the
   * jobs that may leave a file without votes hold the round's dedupe key, as a distribution does); the test-only ones
   * do ([[TestVoteWrites]]), and the stress harness runs them beside the distributions
   * (`db.stress.WritePathStress`: its `distribute_new` and `distribute_list` failures on the round of `set_round`
@@ -38,14 +39,20 @@ class DistributeEndCheckSpec extends Specification with TestDb with BeforeAll wi
     @volatile var beforeEndCheck: List[() => Unit] = Nil
     val endChecks = new java.util.concurrent.atomic.AtomicInteger()
 
+    /** Run before the n-th step in phase "topup" (from 1), as [[beforeEndCheck]]. */
+    @volatile var beforeTopUp: Map[Int, () => Unit] = Map.empty
+    val topUps = new java.util.concurrent.atomic.AtomicInteger()
+
     override def step(job: Job, ctx: StepContext): StepResult = {
-      if (RoundDistributionHandler.stateOf(job).phase == RoundDistributionHandler.Phase.Complete) {
+      val phase = RoundDistributionHandler.stateOf(job).phase
+      if (phase == RoundDistributionHandler.Phase.Complete) {
         endChecks.incrementAndGet()
         beforeEndCheck match {
           case first :: rest => beforeEndCheck = rest; first()
           case Nil           => ()
         }
       }
+      if (phase == RoundDistributionHandler.Phase.TopUp) beforeTopUp.get(topUps.incrementAndGet()).foreach(_())
       super.step(job, ctx)
     }
   }
@@ -70,6 +77,16 @@ class DistributeEndCheckSpec extends Specification with TestDb with BeforeAll wi
     JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(roundId)).get(roundId).get
 
   private def votesOf(roundId: Long, pageId: Long): Int = VoteJdbc.byRound(roundId).count(_.pageId == pageId)
+
+  /** Takes one of the file's two vote rows, as a writer of the round does (its lock, then its row's sync): the
+    * file waits for a juror.
+    */
+  private def makeWaiting(roundId: Long, pageId: Long): Unit = DB.localTx { implicit s =>
+    RoundWrites.lock(Seq(roundId))
+    val newest = sql"SELECT MAX(id) FROM vote WHERE round_id = $roundId AND page_id = $pageId".map(_.long(1)).single()
+    sql"DELETE FROM vote WHERE id = $newest".update()
+    RoundImageJdbc.syncPairs(Seq(roundId -> pageId))
+  }
 
   /** Each of the round's six files with its two jurors, none twice. */
   private def givenOnce(roundId: Long) = {
@@ -107,10 +124,34 @@ class DistributeEndCheckSpec extends Specification with TestDb with BeforeAll wi
       scheduler.started(failed.id)
       failure and (retried must beRight) and (failed.status === JobStatus.Failed) and (RoundDistributionHandler.distributeMode(failed) must beTrue) and
         (RoundDistributionHandler.stateOf(failed).phase === RoundDistributionHandler.Phase.Complete) and
-        (failed.failure must beSome(JobError(JobError.CountMismatchKey, Seq(r.toString, "1", "0")))) and
+        (failed.failure must beSome(JobError(JobError.DistributeLeftKey, Seq(r.toString, "1")))) and
         (checks === 2) and (left === ((2, 0, 1L, 6L))) and (open must beSome(true)) and
         (JobJdbc.findById(failed.id).map(_.status) === Some(JobStatus.Done)) and givenOnce(r) and
         (RoundImageJdbc.undistributedCount(r) === 0L) and (RoundImageInvariants.violations(r) must beEmpty)
+    }
+  }
+
+  "a distribute's top-up" should {
+
+    "fail its own check when a writer leaves a file waiting for a juror behind its cursor in its first pass and " +
+      "again in its second; its Retry gives the file its juror" in {
+      val (h, scheduler, service, r) = distributed()
+      makeWaiting(r, 3L)
+      // the top-up's steps: 1 gives file 3 its juror; before 2 (no window left) file 1 waits: once more over the
+      // round; 3 gives file 1 its juror; before 4 (no window left after file 1) file 1 waits again
+      h.beforeTopUp = Map(2 -> (() => makeWaiting(r, 1L)), 4 -> (() => makeWaiting(r, 1L)))
+      service.distributeNewFiles(r, newFiles = false, topUpWaiting = true)
+      val failed = job(r)
+      val steps = h.topUps.get
+      val left = (votesOf(r, 1L), votesOf(r, 3L), RoundReassign.waitingCount(Round.findById(r).get))
+      val retried = scheduler.retry(failed.id)
+      scheduler.started(failed.id)
+      (failed.status === JobStatus.Failed) and (RoundDistributionHandler.topUpWaiting(failed) must beTrue) and
+        (RoundDistributionHandler.stateOf(failed).phase === RoundDistributionHandler.Phase.TopUp) and
+        (failed.failure must beSome(JobError(JobError.DistributeWaitingKey, Seq(r.toString, "1")))) and
+        (steps === 4) and (left === ((1, 2, Some(1L)))) and (retried must beRight) and
+        (JobJdbc.findById(failed.id).map(_.status) === Some(JobStatus.Done)) and givenOnce(r) and
+        (RoundImageInvariants.violations(r) must beEmpty)
     }
   }
 }
