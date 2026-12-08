@@ -154,9 +154,11 @@ finds them):
 loopback address (`ReadinessController.isLocal`; a request through Apache carries
 `X-Forwarded-For` and gets 404): 200 with the release identity (`wlxjury-build.json`) when the
 database's Flyway version equals the build's `schemaVersion`, the pool runs at READ
-COMMITTED **and** the schema has the five indexes the vote moves name in their statements
-(`db.scalikejdbc.VoteMoveIndexes`: without one of them every such statement fails with error 1176, rolled back, at
-the next import, round start or disqualify), each with its columns in their order (one rebuilt with other columns
+COMMITTED **and** the schema has the seven indexes the vote moves and the jobs that remove votes name in their
+statements (`db.scalikejdbc.VoteMoveIndexes`: five of `vote`, `vote_aside` and `criteria_rate`,
+`images_page_monument_idx` and `round_image`'s primary key; without one of them every such statement fails with
+error 1176, rolled back, at the next import, round start, disqualify or juror change), each with its columns in
+their order (one rebuilt with other columns
 fails no statement: a move then reads, and locks, rows that are not its own); otherwise 503
 `{status: unavailable}`. A missing index is named in an
 ERROR line on `readiness` at each refusal, and once at the application's start (`db.Migrations`, which goes on

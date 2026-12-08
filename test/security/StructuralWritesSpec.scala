@@ -36,14 +36,15 @@ class StructuralWritesSpec extends Specification {
     "app/db/scalikejdbc/AccountJoinJdbc.scala#moveRound" ->
       ("requireRounds (an account join's round step and sweep: both users rows, then the round FOR UPDATE, then " +
         "its rows), or rows of a round that no longer exists (none to lock: no foreign key on vote.round_id)"),
-    "app/services/distribution/RoundRebalanceHandler.scala#move" ->
-      "requireRounds (an added juror's move: the round FOR UPDATE first, lockRun, then images shared, then the votes by id)",
-    "app/services/distribution/RoundRebalanceHandler.scala#quorumTrim" ->
-      ("requireRounds (a quorum change's trim: the round FOR UPDATE first, lockRun, then images shared, then the vote " +
-        "rows by id, then criteria_rate)"),
+    "app/db/scalikejdbc/VoteJdbc.scala#deleteInRound" ->
+      ("requireRounds (RoundRebalanceHandler's move, reassign and trim: the round FOR UPDATE first, lockRun, then images " +
+        "shared, then the vote rows, then criteria_rate)"),
+    "app/db/scalikejdbc/VoteJdbc.scala#deleteRates" ->
+      ("the rates of votes its caller holds locked, in a step that has its round FOR UPDATE (RoundRebalanceHandler's " +
+        "move, reassign, aside and trim call requireRounds before it)"),
     "app/services/distribution/RoundRebalanceHandler.scala#reassignStep" ->
-      ("requireRounds (a reassign's move and aside steps: the round FOR UPDATE first, lockRun, then images shared, then " +
-        "the vote or vote_aside rows by id, then criteria_rate)"),
+      ("requireRounds (a reassign's aside step: the round FOR UPDATE first, lockRun, then images shared, then the " +
+        "vote_aside rows by id, then criteria_rate)"),
     // their own round lock, recorded
     "app/db/scalikejdbc/CriterionJdbc.scala#updateIn" -> "the round FOR UPDATE first, then its votes (RoundCriterion.update)",
     "app/db/scalikejdbc/CriterionJdbc.scala#insert" -> "a new round's criteria, in its creating transaction (the inserted round row)",
@@ -54,8 +55,9 @@ class StructuralWritesSpec extends Specification {
       "entries of a round that no longer exists (none to lock); else the round shared first (lockRound)",
     "app/services/distribution/RoundImageCheckHandler.scala#monumentStep" ->
       "the repair job's monument fix: the round FOR UPDATE (lockRound), then images in share mode, then round_image by key",
-    "app/services/distribution/RoundImageCheckHandler.scala#orphansStep" ->
-      "criteria rates of no vote: their votes looked up FOR UPDATE first; no round has them",
+    "app/db/scalikejdbc/VoteJdbc.scala#archiveRates" ->
+      ("criteria rates of no vote (RoundImageCheckHandler's orphans step): their votes looked up FOR UPDATE first " +
+        "(lockByIds); no round has them"),
     // a juror's own vote: row-level by design (never the round for update; rateIfOpen / rateCriterionIfOpen share it
     // first, the airtight pause, and only they are called from app/: JurorVoteWritesSpec)
     "app/db/scalikejdbc/VoteJdbc.scala#rateIn" -> "the juror's vote row by primary key, then round_user and round_criterion shared",
@@ -68,7 +70,8 @@ class StructuralWritesSpec extends Specification {
   private val statement =
     ("""(?i)(INSERT( IGNORE)? INTO|REPLACE INTO|UPDATE|DELETE( \w+)? FROM)\s+""" +
       """(vote|vote_aside|criteria_rate|round_image|round_image_event|round_image_dirty|round_criterion)\b""" +
-      """|UPDATE \$table|DELETE \w+ FROM \$table|UPDATE images SET monument_id""").r
+      // a multi-table delete names its tables in an interpolated join (the vote moves, the deletes by round and file)
+      """|UPDATE \$table|DELETE \w+ FROM \$\{?\w+|UPDATE images SET monument_id""").r
 
   /** An object's or class's member def: two spaces in, so a local def inside it doesn't count. */
   private val member = """(?m)^  (?:(?:private|protected)(?:\[\w+\])? |override |final )*def\s+(\w+)""".r

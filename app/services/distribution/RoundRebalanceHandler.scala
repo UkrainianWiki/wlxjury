@@ -430,12 +430,12 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
         else {
           // the files' images in share mode, in page order (h6): the rows carry the monument id as
           // committed now; one marked deleted on Commons since the window's read is left out, and one whose author
-          // is the juror as committed now (Q6: the window's plain read checked it before the lock)
+          // is the juror as committed now (Q6: the window's plain read checked it before the lock); each file's row
+          // by one lookup (ImageJdbc.lockShared: a list of files in the WHERE locked other files' rows too)
           val own = RoundReassign.accountOf(jurorId)
-          val images = sql"""SELECT page_id, monument_id, author FROM images WHERE page_id IN ($ids) AND deleted_at IS NULL
-                             ORDER BY page_id LOCK IN SHARE MODE"""
-            .map(rs => (rs.long(1), rs.stringOpt(2), rs.stringOpt(3))).list()
-            .collect { case (pageId, monumentId, author) if !authoredBy(own, author) => pageId -> monumentId }
+          val images = ImageJdbc.lockShared(ids).collect {
+            case f if !f.deleted && !authoredBy(own, f.author) => f.pageId -> f.monumentId
+          }
           val rows = images.map { case (pageId, monumentId) =>
             Vote(pageId = pageId, juryId = jurorId, roundId = roundId, rate = 0, monumentId = monumentId)
           }
@@ -506,9 +506,9 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
       val pages = window.map(_._1)
       // the author as committed now too (Q6: the window's plain read checked it before the lock)
       val own = RoundReassign.accountOf(jurorId)
-      val images = sql"""SELECT page_id, monument_id, author FROM images WHERE page_id IN ($pages) AND deleted_at IS NULL
-                         ORDER BY page_id LOCK IN SHARE MODE""".map(rs => (rs.long(1), rs.stringOpt(2), rs.stringOpt(3))).list()
-        .collect { case (pageId, monumentId, author) if !authoredBy(own, author) => pageId -> monumentId }
+      val images = ImageJdbc.lockShared(pages).collect {
+        case f if !f.deleted && !authoredBy(own, f.author) => f.pageId -> f.monumentId
+      }
       val rows = images.map { case (pageId, monumentId) =>
         Vote(pageId = pageId, juryId = jurorId, roundId = roundId, rate = 0, monumentId = monumentId)
       }
@@ -564,10 +564,7 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
     val pages = candidates.map(_._2).distinct.sorted
     // the lock order: the round (held), the files' images in share mode, then the rows by id; a file whose author
     // is the new juror as committed now stays with its donor (Q6: the candidates' plain read checked it before the lock)
-    val ownPages =
-      if (pages.isEmpty) Set.empty[Long]
-      else sql"SELECT page_id, author FROM images WHERE page_id IN ($pages) ORDER BY page_id LOCK IN SHARE MODE"
-        .map(rs => rs.long(1) -> rs.stringOpt(2)).list().collect { case (p, author) if authoredBy(account, author) => p }.toSet
+    val ownPages = ImageJdbc.lockShared(pages).collect { case f if authoredBy(account, f.author) => f.pageId }.toSet
     val ids = candidates.map(_._1).sorted
     val locked =
       if (ids.isEmpty) Nil
@@ -575,10 +572,7 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
         sql"""SELECT id, page_id, jury_id, rate, monument_id FROM vote WHERE id IN ($ids) ORDER BY id FOR UPDATE"""
           .map(rs => (rs.long(1), rs.long(2), rs.long(3), rs.int(4), rs.stringOpt(5))).list()
     // rated meanwhile (its rate, or a criterion), or no longer the donor's: skipped
-    val criteriaRated =
-      if (ids.isEmpty) Set.empty[Long]
-      else sql"SELECT DISTINCT vote_id FROM criteria_rate WHERE vote_id IN ($ids) AND rate > 0 LOCK IN SHARE MODE"
-        .map(_.long(1)).list().toSet
+    val criteriaRated = VoteJdbc.votedByCriteria(ids)
     val byDonor = windows.map(_._1).toSet
     val moving = locked.filter { case (id, page, jury, rate, _) =>
         rate == 0 && byDonor(jury) && !criteriaRated(id) && !ownPages(page) }
@@ -592,10 +586,11 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
         Vote(pageId = page, juryId = jurorId, roundId = roundId, rate = 0, monumentId = monument)
       }, RoundImageJdbc.Origin.Manual)
       val movedIds = moving.map(_._1)
-      // a structural write: the round is locked first (lockRun, recorded)
+      // a structural write: the round is locked first (lockRun, recorded); the rates by their votes' ids and the
+      // rows by round and file, each by one lookup (a list of ids alone read the whole of a small table)
       RoundWrites.requireRounds(Seq(roundId))
-      sql"DELETE FROM criteria_rate WHERE vote_id IN ($movedIds)".update()
-      sql"DELETE FROM vote WHERE id IN ($movedIds)".update()
+      VoteJdbc.deleteRates(movedIds)
+      VoteJdbc.deleteInRound(roundId, moving.map(r => r._1 -> r._2))
       RoundImageJdbc.syncPairs(movingPages.map(roundId -> _))
       afterMove(roundId, movingPages)
       // the check: each file keeps its number of vote rows; otherwise the whole step rolls back
@@ -762,12 +757,11 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
           beforeLock(roundId, candidates.map(_._1))
           // the lock order: the round (held), the files' images in share mode, then the rows by id
           val pages = candidates.map(_._2).distinct.sorted
-          sql"SELECT page_id FROM images WHERE page_id IN ($pages) ORDER BY page_id LOCK IN SHARE MODE".map(_.long(1)).list()
+          ImageJdbc.lockShared(pages)
           val ids = candidates.map(_._1).sorted
           val locked = sql"""SELECT id, page_id, jury_id, rate, monument_id FROM vote WHERE id IN ($ids) ORDER BY id FOR UPDATE"""
             .map(rs => (rs.long(1), rs.long(2), rs.long(3), rs.int(4), rs.stringOpt(5))).list()
-          val criteriaRated = sql"SELECT DISTINCT vote_id FROM criteria_rate WHERE vote_id IN ($ids) AND rate > 0 LOCK IN SHARE MODE"
-            .map(_.long(1)).list().toSet
+          val criteriaRated = VoteJdbc.votedByCriteria(ids)
           // rated just before its lock (the juror's vote in flight before the stop): it stays
           val open = locked.filter { case (id, _, jury, rate, _) => rate == 0 && jury == from && !criteriaRated(id) }
           val keep = keptOf(open.map(_._2).distinct)
@@ -785,8 +779,8 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
             }, RoundImageJdbc.Origin.Manual)
             val movedIds = moving.map(_._1)
             RoundWrites.requireRounds(Seq(roundId))
-            sql"DELETE FROM criteria_rate WHERE vote_id IN ($movedIds)".update()
-            sql"DELETE FROM vote WHERE id IN ($movedIds)".update()
+            VoteJdbc.deleteRates(movedIds)
+            VoteJdbc.deleteInRound(roundId, moving.map(r => r._1 -> r._2))
             // a file left with no vote keeps its row and status (P3-1): it waits for a juror
             RoundImageJdbc.syncPairs(movingPages.map(roundId -> _))
             afterMove(roundId, movingPages)
@@ -826,12 +820,11 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
         if (plain.isEmpty) reassignContinue(st.copy(phase = Phase.Verify))
         else {
           val pages = plain.map(_._2).distinct.sorted
-          sql"SELECT page_id FROM images WHERE page_id IN ($pages) ORDER BY page_id LOCK IN SHARE MODE".map(_.long(1)).list()
+          ImageJdbc.lockShared(pages)
           val ids = plain.map(_._1).sorted
           val locked = sql"SELECT id, page_id, jury_id, rate FROM vote_aside WHERE id IN ($ids) ORDER BY id FOR UPDATE"
             .map(rs => (rs.long(1), rs.long(2), rs.long(3), rs.int(4))).list()
-          val criteriaRated = sql"SELECT DISTINCT vote_id FROM criteria_rate WHERE vote_id IN ($ids) AND rate > 0 LOCK IN SHARE MODE"
-            .map(_.long(1)).list().toSet
+          val criteriaRated = VoteJdbc.votedByCriteria(ids)
           val open = locked.filter { case (id, _, jury, rate) => rate == 0 && jury == from && !criteriaRated(id) }
           val keep = keptOf(open.map(_._2).distinct)
           val rows = open.filterNot(r => keep(r._2))
@@ -842,7 +835,7 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
           val ofRows = rows.map(_._1)
           if (ofRows.nonEmpty) {
             RoundWrites.requireRounds(Seq(roundId))
-            sql"DELETE FROM criteria_rate WHERE vote_id IN ($ofRows)".update()
+            VoteJdbc.deleteRates(ofRows)
             rows.foreach { case (id, page, _, _) =>
               receiverOf.get(page).flatten match {
                 case Some(r) => sql"UPDATE vote_aside SET jury_id = $r WHERE id = $id".update()
@@ -1016,15 +1009,13 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
             HAVING n > $to ORDER BY ri.page_id LIMIT $chunkRows""".map(rs => rs.long(1) -> rs.int(2)).list(), chunkRows)
     if (window.isEmpty) return quorumContinue(st.copy(phase = Phase.Fill, cursor = 0L))
     beforeQuorumLock(roundId, window)
-    // the lock order: the round (held), the files' images in share mode, the rows by id, their criteria rates
-    sql"SELECT page_id FROM images WHERE page_id IN ($window) ORDER BY page_id LOCK IN SHARE MODE".map(_.long(1)).list()
-    val locked = sql"""SELECT id, page_id, jury_id, rate FROM vote WHERE round_id = $roundId AND page_id IN ($window)
-                       ORDER BY id FOR UPDATE""".map(rs => (rs.long(1), rs.long(2), rs.long(3), rs.int(4))).list()
+    // the lock order: the round (held), the files' images in share mode, their rows in the round, their criteria
+    // rates; each file by one lookup (ImageJdbc.lockShared, VoteJdbc.lockInRound: a list of files in the WHERE read
+    // the whole round, or from 1,000 files the whole table)
+    ImageJdbc.lockShared(window)
+    val locked = VoteJdbc.lockInRound(roundId, window)
     val ids = locked.map(_._1)
-    val criteriaRated =
-      if (ids.isEmpty) Set.empty[Long]
-      else sql"SELECT DISTINCT vote_id FROM criteria_rate WHERE vote_id IN ($ids) AND rate > 0 LOCK IN SHARE MODE"
-        .map(_.long(1)).list().toSet
+    val criteriaRated = VoteJdbc.votedByCriteria(ids)
     val eligible = RoundQuorum.eligibleJurors(round).map(_.getId).toSet
     val load = scala.collection.mutable.Map.from(unratedCounts(roundId, locked.map(_._3).distinct))
     val byPage = locked.groupBy(_._2)
@@ -1046,8 +1037,8 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
       val ratedBefore = ratedPerPage(roundId, pages)
       // a structural write: the round is locked first (lockRun, recorded)
       RoundWrites.requireRounds(Seq(roundId))
-      sql"DELETE FROM criteria_rate WHERE vote_id IN ($chosenIds)".update()
-      sql"DELETE FROM vote WHERE id IN ($chosenIds)".update()
+      VoteJdbc.deleteRates(chosenIds)
+      VoteJdbc.deleteInRound(roundId, chosen.map(r => r._1 -> r._2))
       RoundImageJdbc.syncPairs(pages.map(roundId -> _))
       // the check: rated rows unchanged, each file's rows less exactly those removed; else the step rolls back
       val after = votesPerPage(roundId, pages)

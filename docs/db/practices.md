@@ -509,7 +509,7 @@ R5's change of a round's jurors per file (a `round_rebalance` job of action `quo
 docs/plans/2026-11-30-round-quorum.md): its queueing transaction locks the round, reads the figures plainly,
 then inserts the job. Its `stop` (the commit): `job` → `round` (`lockRun`, then its freeze and its new N) →
 `contest_change`. Each `trim` window: `job` → `round` → `images` (the window's files, share mode, page order) →
-`vote` (all their rows `FOR UPDATE`, by id) → `criteria_rate` (share-locked, then the removed rows' rate-0
+`vote` (all their rows in the round `FOR UPDATE`, each file by one lookup) → `criteria_rate` (share-locked, then the removed rows' rate-0
 rates deleted) → `round_image` (`syncPairs`). Each `fill` window, as the distribution's top-up (both through
 `RoundTopUp.window`): `job` → `round` → `images` (share mode, page order) → `vote` (inserted) →
 `round_image` (`addVoted`). Root's Abandon of one failed after its commit: `job` → `round` →
@@ -622,7 +622,21 @@ from another table's row names the unique key and binds its three columns. Besid
   is the optimizer's choice, and in a write its rows are share-locked. Read the keys plainly first, once the locks
   are held, or join in a fixed order (`STRAIGHT_JOIN`).
 - **No access by an `IN` list of ids.** A range or a scan by the table's size (90 ids of 153 rows: a scan of an index
-  of `vote_aside`, every row locked). Keep the join from the files as the access, the ids as a filter beside it.
+  of `vote_aside`, every row locked). Keep the join from the files as the access, the ids as a filter beside it
+  (`VoteJdbc.deleteInRound`). A vote's criteria rates are joined from the votes' ids, a table of one bound value too
+  (`VoteMoveIndexes.ids`, as `v`), through the rates' named key: one lookup for each id (`VoteJdbc.deleteRates`).
+  A row by its own id, where that is all a statement has (a vote that may be in either table, a rate of no vote), is a
+  statement for each id (`VoteJdbc.lockByIds`, `archiveRates`: `WHERE id = ?` is one lookup at any size; the id key
+  has no name to give, and a join from the ids with none read a table of one row whole). Measured on the jobs that had the lists
+  (2026-12-08): `DELETE FROM vote WHERE id IN (…)` read the whole table where the list was a quarter of it, and
+  waited for another round's row that another writer held; `SELECT id FROM vote_aside WHERE id IN (…) FOR UPDATE`
+  with 1,000 ids of 3,240 rows read a whole index and kept every row of every round locked; a delete of
+  `criteria_rate` by a list of vote ids read the whole table also with its index named.
+- **The files' rows of `images` are locked the same way** (`ImageJdbc.lockShared`: joined from the files through
+  `images_page_monument_idx`, named). `SELECT … FROM images WHERE page_id IN (…) … LOCK IN SHARE MODE` was, by the
+  table's size and the select list: the whole table from 1,000 files (every file's row share-locked: a requalify of
+  any round and the marking of a deleted file waited); with `deleted_at IS NULL`, the index of `deleted_at` (the
+  entry of every file not deleted locked); for a short list of page ids alone, an index entry without the row.
 - **No `SELECT DISTINCT … FOR UPDATE` to lock a set.** The server may read one index entry of each group ("Using index
   for group-by") and lock only those: select the rows, de-duplicate in the code.
 - **Lists are kept under 1,000 values, and a move takes 500 files at a time.** From
@@ -638,17 +652,28 @@ from another table's row names the unique key and binds its three columns. Besid
   index of the name with other columns fails no statement, it makes the statement read other rows (the round's index
   without the file: every row of the round). A migration that renames, drops or rebuilds one
   changes the list in the same PR (the statements fail otherwise, error 1176). Name only an index the migrations
-  create under one name on every schema (V82's, V83's `criteria_rate_vote_criterion_uidx`), never `PRIMARY` (V82:
-  production's id keys differ, a `UNIQUE KEY id` instead of or beside it).
+  create under one name on every schema (V82's, V83's `criteria_rate_vote_criterion_uidx`, V66's
+  `images_page_monument_idx`, the primary key V84 creates `round_image` with), never the `PRIMARY` of `vote`,
+  `vote_aside` or `criteria_rate` (V82: production's id keys differ, a `UNIQUE KEY id` instead of or beside it): a
+  locking statement that reaches a row by such an id alone takes one id (`WHERE id = ?`).
 
-*Example:* `ImageJdbc.moveVotesAside`, `moveVotesBack`, the sync they end with (`RoundImageJdbc.syncChunk`) and the
-read of criteria rates in a move back (`VoteJdbc.votedByCriteria`).
+*Example:* `ImageJdbc.moveVotesAside`, `moveVotesBack`, the sync they end with (`RoundImageJdbc.syncChunk`, its
+`round_image` rows too) and the read of criteria rates in a move back (`VoteJdbc.votedByCriteria`); the steps of
+`RoundRebalanceHandler` (an added juror, a reassign, a change of the jurors per file) and of
+`RoundImageCheckHandler`, through `ImageJdbc.lockShared` and `VoteJdbc.lockInRound`, `votedByCriteria`,
+`deleteRates`, `deleteInRound`, `lockByIds` and `archiveRates`. Two reads of those steps keep a list of ids, measured
+clean at every size tried (a range of the primary key, or one lookup for each id): the move's and the reassign's
+`vote` and `vote_aside` rows `FOR UPDATE`.
 *Checked by:* `QueryPlanSpec`'s vote moves (each statement's access to both tables: the index, the access type and
 the bytes of the key bound, round and file; on files that are in four rounds with three jurors, a small `vote_aside`,
 and an archive and a restore of 1,100 files; a statement that several scenarios run is EXPLAINed for each, with that
 scenario's own files, and a scenario that left no plan of its own move's statements fails by name), `VoteMovesLockSpec` (a juror's vote, a delete and a move of the same
 file in another round are not blocked by a move held open; nor are the round's other files' votes, or another
-round's rows aside, by an archive or a restore of 1,200 files). *Why:* the conflicts job's reviews of 2026-12-06 and
+round's rows aside, by an archive or a restore of 1,200 files); `QueryPlanSpec`'s handler locks (each of the
+functions above on the same fixture: one lookup of its own row, no scan, no list as the access) and
+`HandlerLocksSpec` (a juror's criteria vote in another round, a writer of another file's `images` row and the
+marking of a deleted file are not blocked by a step held open; a step does not wait for another round's vote or
+rate that another writer holds). *Why:* the conflicts job's reviews of 2026-12-06 and
 12-07: master's restore read `vote` in two subqueries of its writes (shared locks on other rounds' rows, about
 18,000 on the stress fixture); its rewrite by id lists made the page-first key the read's choice (the same files'
 votes of every round locked for the step, a juror's vote in another round among them) and scanned the small

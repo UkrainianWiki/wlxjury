@@ -227,6 +227,38 @@ object PlanScenarios {
   def voteMoveRestore(m: PlanSeed.Moves): Seq[String] =
     Seq(rolledBack(MoveRestore)(s => services.imports.DeletedFiles.restore(m.restore)(s)))
 
+  val HandlerLocks = "handler locks: a round's files and votes by their ids"
+
+  /** The locking statements of the jobs that move or remove votes by their ids (`RoundRebalanceHandler`'s move,
+    * reassign, aside and trim; `RoundImageCheckHandler`'s monument step and its rates of no vote), on the vote moves'
+    * fixture, in the order a step runs them, in a transaction rolled back: 600 files of round `a` (more than one
+    * statement's 500), each in four rounds with three jurors; the first juror's votes of them removed.
+    */
+  def handlerLocks(m: PlanSeed.Moves): Seq[String] = {
+    import db.scalikejdbc.{ImageJdbc, RoundImageJdbc, RoundWrites, VoteJdbc}
+    import scalikejdbc._
+    Seq(rolledBack(HandlerLocks) { implicit s =>
+      RoundWrites.lock(Seq(m.a))
+      val files = m.archive.take(600)
+      ImageJdbc.lockShared(files)
+      val votes = VoteJdbc.lockInRound(m.a, files)
+      val ids = votes.map(_._1)
+      VoteJdbc.votedByCriteria(ids)
+      // the check's look-up of votes by their ids, in both tables, and a rate by its id (rows that exist: the
+      // fixture's rates of the first archive file's votes)
+      VoteJdbc.lockByIds(sqls"vote", ids.take(3))
+      VoteJdbc.lockByIds(sqls"vote_aside", sql"SELECT id FROM vote_aside ORDER BY id LIMIT 3".map(_.long(1)).list())
+      VoteJdbc.archiveRates(
+        sql"""SELECT cr.id FROM criteria_rate cr JOIN vote s ON s.id = cr.vote_id
+              WHERE s.round_id = ${m.a} AND s.page_id = ${m.archive.head} ORDER BY cr.id""".map(_.long(1)).list(),
+        "query plans")
+      val gone = votes.filter(_._3 == m.jurors.head)
+      VoteJdbc.deleteRates(gone.map(_._1))
+      VoteJdbc.deleteInRound(m.a, gone.map(v => v._1 -> v._2))
+      RoundImageJdbc.syncPairs(files.map(m.a -> _))
+    })
+  }
+
   val DistributionScenario = "distribution"
 
   /** Last (the plan's §5): a small round of the corner's contest filled by

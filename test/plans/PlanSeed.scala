@@ -232,6 +232,13 @@ object PlanSeed {
     VoteJdbc.rate(back.head, jurors.head.getId, a, 3)
     moveAside(a, back)
     VoteJdbc.batchInsert(Seq(Vote(back.head, jurors.head.getId, a, 0), Vote(back.head, jurors(1).getId, a, 4)))
+    // criteria rates of 0 of the first archive file's votes in round `a` (no vote is rated by them): rows for the
+    // statements that reach a rate by its own id (PlanScenarios.handlerLocks)
+    DB.localTx { implicit s =>
+      import scalikejdbc._
+      sql"""INSERT INTO criteria_rate (vote_id, criterion_id, rate)
+            SELECT id, 1, 0 FROM vote WHERE round_id = $a AND page_id = ${archive.head}""".update()
+    }
     Moves(a, b, c, d, jurors.map(_.getId), aside, back, archive, restore)
   }
 
