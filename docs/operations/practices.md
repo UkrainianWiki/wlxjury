@@ -154,11 +154,17 @@ finds them):
 loopback address (`ReadinessController.isLocal`; a request through Apache carries
 `X-Forwarded-For` and gets 404): 200 with the release identity (`wlxjury-build.json`) when the
 database's Flyway version equals the build's `schemaVersion`, the pool runs at READ
-COMMITTED **and** the schema has the five indexes the vote moves name in their statements
-(`db.scalikejdbc.VoteMoveIndexes`: without one of them every such statement fails with error 1176, rolled back, at
-the next import, round start or disqualify), each with its columns in their order (one rebuilt with other columns
-fails no statement: a move then reads, and locks, rows that are not its own); otherwise 503
-`{status: unavailable}`. A missing index is named in an
+COMMITTED **and** the schema has the eight indexes that statements name from one list
+(`db.scalikejdbc.VoteMoveIndexes`), each with its columns in their order:
+`vote.vote_round_page_rate_idx` and `vote_aside.vote_aside_round_page_rate_idx` (a round's votes of a file: the vote
+moves, the sync, the juror changes), `vote.vote_page_jury_round_uidx` and
+`vote_aside.vote_aside_page_jury_round_uidx` (one vote by file, juror and round; the restore of deleted files),
+`criteria_rate.criteria_rate_vote_criterion_uidx` (a vote's criteria rates), `images.PRIMARY` (a file's row locked
+before its votes are written: the juror changes, the file list repair), `images.images_page_monument_idx` (the
+contest file lists; no lock is taken through it) and `round_image.PRIMARY` (a round's row of a file: the sync);
+otherwise 503 `{status: unavailable}`. Without one of them every statement that names it fails with error 1176,
+rolled back, at the next import, round start, disqualify or juror change; one rebuilt with other columns fails no
+statement: a move then reads, and locks, rows that are not its own. A missing index is named in an
 ERROR line on `readiness` at each refusal, and once at the application's start (`db.Migrations`, which goes on
 starting), one with other columns as `table.index (has …; expected …)`: add the index back, or rebuild it with the
 expected columns (`SHOW CREATE TABLE` against the migrations), no restart needed. The 200 answer adds `commons`, the Commons login's
