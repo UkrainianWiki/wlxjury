@@ -198,20 +198,26 @@ test.describe('the frame under stress [Review Focus 4]', () => {
 
   test("Matching files' place menu, opened at the page's top on a desktop (the row on screen, not stuck yet), ends inside the window and scrolls inside itself",
     { tag: '@A-43' }, async ({ contextAs, fixture }) => {
-      // 800 px high: the fixture's tools row is then on screen at the page's top (at 600 it starts below the window's
-      // edge, about 580 to 610 px down, and a click scrolls it up first), not stuck, with less room under it than the
-      // stylesheet's cap (70% of the window) leaves the menu
-      const HEIGHT = 800;
-      const context = await contextAs('admin', { viewport: { width: 1366, height: HEIGHT } });
+      // The window's height is set from where the place menu's button really is, so that the case holds however many
+      // rounds other specs have added to the fixture contest (its row of rounds wraps above the tools row): the row on
+      // screen at the page's top, not stuck, with 320 px under the button: more room than menu-fit.js asks before it
+      // caps (12rem), less than the stylesheet's cap (70% of the window) would give the menu
+      const ROOM = 320;
+      const context = await contextAs('admin', { viewport: { width: 1366, height: 2000 } });
       const page = await context.newPage();
       await page.goto(`/admin/rounds/${fixture.roundBinaryId}/files`);
       await page.waitForLoadState('load');
       const place = page.locator('#round-tools .region-menu').first();
       const toggle = place.locator('> button');
+      const tall = await toggle.boundingBox();
+      const HEIGHT = Math.round(tall.y + tall.height) + ROOM;
+      await page.setViewportSize({ width: 1366, height: HEIGHT });
       expect(await page.evaluate(() => window.scrollY), 'at the page\'s top').toBe(0);
       const at = await toggle.boundingBox();
-      expect(at.y + at.height, 'the place menu\'s button on screen at the page\'s top').toBeLessThanOrEqual(HEIGHT);
-      expect(at.y + at.height + 0.7 * HEIGHT, 'less room under it than the stylesheet\'s cap').toBeGreaterThan(HEIGHT);
+      const room = HEIGHT - (at.y + at.height);
+      const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+      expect(room, 'room under the button: at least what menu-fit.js asks before it caps').toBeGreaterThanOrEqual(12 * rem + 8);
+      expect(room, 'less room under it than the stylesheet\'s cap').toBeLessThan(0.7 * HEIGHT);
       await toggle.click();
       const list = place.locator('> .dropdown-menu');
       await expect(list).toBeVisible();

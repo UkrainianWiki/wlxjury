@@ -66,7 +66,21 @@ where it was on Round info); and five in which the round's source line is now a 
 `admin-rounds-actions`, `admin-rounds-list`, `admin-track-chips`, `admin-round-edit-locked` and
 `admin-source-preview` (its **Now** source a link, its **Proposed** one text). The others of that
 run were not copied. One more on 2026-12-08, for the Disqualified tab by person (#351):
-`organizer-conflicts` (the table of people above their files). Text rendering
+`organizer-conflicts` (the table of people above their files). Thirty-two more on 2026-12-09, for
+the round's four tabs as one page (#358): the forms in a column at the frame's left edge, the tables
+at the frame's width, Matching files' place menu and pager in the row under the tabs, the help line
+under the tabs, the current tab without bold, the Pages button as wide on every tab:
+`admin-jurors-form-texts`, `admin-jurors-form`, `admin-jurors-page-rating`,
+`admin-jurors-page-share`, `admin-jurors-per-file`, `admin-pause-juror`, `admin-review-head`,
+`admin-review-latest-change`, `admin-round-add-files`, `admin-round-commons-category`,
+`admin-round-edit-locked`, `admin-round-file-list-csv`, `admin-round-file-list-lines`,
+`admin-round-filters-source-edit`, `admin-round-filters`, `admin-round-image-check`,
+`admin-round-info`, `admin-round-menu-open`, `admin-round-menu-setup`, `admin-round-new-files`,
+`admin-round-previous`, `admin-round-source`, `admin-round-steps`, `admin-round-upload-dates`,
+`admin-score-rule-warning`, `admin-track-label`, `organizer-conflicts`, `organizer-round-details`,
+`organizer-round-statistics-link`, `organizer-round-statistics`, `organizer-round-tabs`,
+`organizer-stat-under-table`. Five that differ only by clock times, tokens and references were not
+copied. Text rendering
 depends on the operating system, so regenerate all the images together on CI and update this line.
 
 **Review pictures** are not guide images: the spec writes them to `docs/user/images/review/`
