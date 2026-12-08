@@ -195,23 +195,63 @@ object RoundConflicts {
     */
   final case class DisqualifiedFile(row: DqRow, title: String, matchNow: Option[CoiMembers.Member])
 
-  /** The round's conflicts (Matching files' Disqualified tab; the re-check, plan §7): the files in it that are
-    * conflicts of interest now and not disqualified, and the disqualified ones, with whether they still match; its
-    * history; each file's status in the round now. Read only; nothing is automatic.
+  /** The round's conflicts (Matching files' Disqualified tab; the re-check, plan §7), a page of each table at a time
+    * (docs/plans/2026-12-06-disqualify-open-round.md, part 2): the people whose files are conflicts of interest now and
+    * not disqualified, with how many each ([[CoiMembers.roundPeople]], every page's), a page of those files
+    * ([[CoiMembers.roundFilesPage]]), a page of the disqualified files with whether they still match, how many are
+    * disqualified in all and how many of those disqualified as conflicts no longer match ([[endedCount]]); its history;
+    * each shown file's status in the round now. Read only; nothing is automatic.
+    *
+    * @param coiPage           the page of the conflicts shown, from 1, within their pages
+    * @param dqPage            the page of the disqualified files shown, from 1, within their pages
+    * @param disqualifiedTotal the round's disqualified files, every page's
+    * @param ended             of them, those disqualified as conflicts of interest whose author no longer matches anyone
+    *                          (counted only where asked: [[review]]'s `withEnded`)
     */
   final case class Review(
       matches: Seq[(Long, String, CoiMembers.Member)],
       disqualified: Seq[DisqualifiedFile],
       history: Seq[HistoryEntry] = Nil,
-      statuses: Map[Long, String] = Map.empty
+      statuses: Map[Long, String] = Map.empty,
+      people: Seq[CoiMembers.RoundPerson] = Nil,
+      coiPage: Int = 1,
+      dqPage: Int = 1,
+      disqualifiedTotal: Int = 0,
+      ended: Int = 0
   ) {
-    def ended: Seq[DisqualifiedFile] = disqualified.filter(_.matchNow.isEmpty)
+
+    /** The round's conflicts of interest, every page's: the sum of the people's files. */
+    def matchesTotal: Int = people.map(_.files).sum
 
     /** The file's status in the round now (`round_image`, read with the tables: [[RoundImageJdbc.Status]]), if it is in
       * the round; None for one no longer in it (a history's file since taken out of the round).
       */
     def statusOf(pageId: Long): Option[String] = statuses.get(pageId)
   }
+
+  /** The page `page` asks for, within the pages of `total` items ([[PageSize]] a page): one past the last is the last,
+    * anything below 1 the first.
+    */
+  def pageWithin(page: Int, total: Int): Int = math.min(math.max(page, 1), math.max(1, (total + PageSize - 1) / PageSize))
+
+  /** How many of the round's files disqualified as conflicts of interest (`dq_code = coi`) no longer match anyone of
+    * `members` ([[CoiMembers.matchOf]]: their author is no one's account now): those "Requalify the files whose conflict
+    * has ended" takes. One grouped read of the round's disqualified rows by their exact author.
+    */
+  def endedCount(roundId: Long, members: Map[String, CoiMembers.Member])(implicit session: DBSession): Int =
+    sql"""SELECT MIN(i.author), COUNT(*) FROM round_image rd STRAIGHT_JOIN images i ON i.page_id = rd.page_id
+          WHERE rd.round_id = $roundId AND rd.status = ${Status.Dq} AND rd.dq_code = ${DqCode.Coi}
+          GROUP BY BINARY i.author"""
+      .map(rs => rs.stringOpt(1) -> rs.int(2)).list()
+      .collect { case (author, n) if CoiMembers.matchOf(members)(author).isEmpty => n }.sum
+
+  /** The files [[endedCount]] counts, in page order: for a requalify of them, under the round's lock. */
+  def endedFiles(roundId: Long, members: Map[String, CoiMembers.Member])(implicit session: DBSession): Seq[Long] =
+    sql"""SELECT rd.page_id, i.author FROM round_image rd STRAIGHT_JOIN images i ON i.page_id = rd.page_id
+          WHERE rd.round_id = $roundId AND rd.status = ${Status.Dq} AND rd.dq_code = ${DqCode.Coi}
+          ORDER BY rd.page_id"""
+      .map(rs => rs.long(1) -> rs.stringOpt(2)).list()
+      .collect { case (pageId, author) if CoiMembers.matchOf(members)(author).isEmpty => pageId }
 
   /** An event of the round's history (`round_image_event`): the file's title (`#pageId` for an
     * image no longer stored) and the name of who did it, if their account is still there and
@@ -222,10 +262,33 @@ object RoundConflicts {
   /** Events shown on the Disqualified tab, newest first. */
   val HistoryLimit = 500
 
-  def review(round: Round)(implicit session: DBSession = AutoSession): Review = {
+  /** Files a page of each of the Disqualified tab's two tables (its conflicts, its disqualified files), and the most
+    * files a requalify posts: a page's (docs/plans/2026-12-06-disqualify-open-round.md, part 2).
+    */
+  val PageSize = 100
+
+  /** The Disqualified tab's tables ([[Review]]): the people with their counts in one grouped read, a page of their
+    * files, a page of the disqualified files, how many of those ended, the history (the latest [[HistoryLimit]]) with
+    * the files' titles and who did it, and the statuses of the history's files; never every conflict or every
+    * disqualified file of the round.
+    *
+    * @param dqTotal   the round's disqualified files, if the caller read them already (the page's status counts)
+    * @param withEnded whether to count the files whose conflict has ended ([[endedCount]]): for a viewer offered their
+    *                  button only (Requalify offered); 0 otherwise
+    */
+  def review(round: Round, coiPage: Int = 1, dqPage: Int = 1, dqTotal: Option[Int] = None, withEnded: Boolean = true)(
+      implicit session: DBSession = AutoSession): Review = {
+    val roundId = round.getId
     val members = CoiMembers.forContest(round.contestId)
-    val rows = RoundImageJdbc.disqualified(round.getId)
-    val events = RoundImageEventJdbc.byRound(round.getId, HistoryLimit)
+    val people  = CoiMembers.roundPeople(roundId, members)
+    val coiAt   = pageWithin(coiPage, people.map(_.files).sum)
+    val matches =
+      if (people.isEmpty) Nil else CoiMembers.roundFilesPage(roundId, members, (coiAt - 1) * PageSize, PageSize)
+    val dqCount = dqTotal.getOrElse(RoundImageJdbc.statusCounts(roundId).getOrElse(Status.Dq, 0))
+    val dqAt    = pageWithin(dqPage, dqCount)
+    val rows    = if (dqCount == 0) Nil else RoundImageJdbc.disqualifiedPage(roundId, (dqAt - 1) * PageSize, PageSize)
+    val ended   = if (dqCount == 0 || !withEnded) 0 else endedCount(roundId, members)
+    val events  = RoundImageEventJdbc.byRound(roundId, HistoryLimit)
     val pageIds = (rows.map(_.pageId) ++ events.map(_.pageId)).distinct
     val files =
       if (pageIds.isEmpty) Map.empty[Long, (String, Option[String])]
@@ -242,17 +305,23 @@ object RoundConflicts {
         sql"SELECT id, fullname FROM users WHERE id IN ($userIds) AND deleted_at IS NULL"
           .map(rs => rs.long(1) -> rs.stringOpt(2).getOrElse("")).list().toMap
     def title(pageId: Long) = files.get(pageId).map(_._1).getOrElse(s"#$pageId")
-    val matches = CoiMembers.roundFiles(round.getId, members)
-    // each file's status in the round now, in one read (chunked), for the tables' links to its large view
-    val statuses = RoundImageJdbc.statuses(round.getId, (matches.map(_._1) ++ pageIds).distinct)
+    // each shown file's status in the round now, for the tables' links to its large view: the pages' from their own
+    // reads, the history's other files in one read (chunked)
+    val known    = matches.map { case (p, _, _, st) => p -> st }.toMap ++ rows.map(_.pageId -> Status.Dq)
+    val statuses = known ++ RoundImageJdbc.statuses(roundId, events.map(_.pageId).distinct.filterNot(known.contains))
     Review(
-      matches,
+      matches.map { case (p, t, m, _) => (p, t, m) },
       rows.map { row =>
         val (title, author) = files.getOrElse(row.pageId, (s"#${row.pageId}", None))
         DisqualifiedFile(row, title, CoiMembers.matchOf(members)(author))
       },
       events.map(e => HistoryEntry(e, title(e.pageId), e.by.flatMap(names.get).map(_.trim).filter(_.nonEmpty))),
-      statuses
+      statuses,
+      people,
+      coiAt,
+      dqAt,
+      dqCount,
+      ended
     )
   }
 }

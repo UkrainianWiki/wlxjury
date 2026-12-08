@@ -65,7 +65,8 @@ page's tabs, where the page was) and `admin-round-image-check` (root's repair on
 where it was on Round info); and five in which the round's source line is now a link:
 `admin-rounds-actions`, `admin-rounds-list`, `admin-track-chips`, `admin-round-edit-locked` and
 `admin-source-preview` (its **Now** source a link, its **Proposed** one text). The others of that
-run were not copied. Text rendering
+run were not copied. One more on 2026-12-08, for the Disqualified tab by person (#351):
+`organizer-conflicts` (the table of people above their files). Text rendering
 depends on the operating system, so regenerate all the images together on CI and update this line.
 
 **Size:** 76 images, about 4.5 MiB in all. The largest are the by-rate results (about 710 KiB), the

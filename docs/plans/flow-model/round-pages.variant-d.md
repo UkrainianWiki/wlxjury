@@ -205,8 +205,8 @@ admin, root, organizer; takes the filter.
 | Next: jurors and voting | → "Jurors and voting" | filter | admin; ready |
 | View the preview | → "Preview of a file change" | this page as the way back, filter | given; its source or filters were changed, or a change previewed |
 | its tabs (In the round, Deleted on Commons, Disqualified with why and the conflicts of interest, a file list's lines) | this page again |  |  |
-| Disqualify the selected files | button: done → "Matching files" | filter | admin, root; stopped; on the Disqualified tab |
-| Requalify the selected files | button: done → "Matching files" | filter | admin, root; stopped; on the Disqualified tab |
+| Disqualify the files of the ticked people | button: done → "Matching files" | filter | admin, root; stopped; on the Disqualified tab |
+| Requalify the ticked files | button: done → "Matching files" | filter | admin, root; stopped; on the Disqualified tab |
 | Repair the round's file list | button: done → "Matching files" | this page as the way back, filter | root; on the first tab, In the round |
 | *the round menu* | → the round's other pages | filter | |
 

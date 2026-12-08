@@ -632,6 +632,16 @@ object RoundImageJdbc {
         DbTime.instantOpt(rs, 5).map(DbTime.local))) // whatever the zones (DbTime)
       .list()
 
+  /** A page of [[disqualified]]: `limit` of the round's disqualified files after the first `offset`, by page id (the
+    * Disqualified tab's table). One range of the primary key, the round's rows only.
+    */
+  def disqualifiedPage(roundId: Long, offset: Int, limit: Int)(implicit session: DBSession = AutoSession): Seq[DqRow] =
+    sql"""SELECT page_id, dq_code, dq_detail, dq_by, UNIX_TIMESTAMP(dq_at) FROM round_image
+          WHERE round_id = $roundId AND status = ${Status.Dq} ORDER BY page_id LIMIT $limit OFFSET ${math.max(offset, 0)}"""
+      .map(rs => DqRow(rs.long(1), rs.stringOpt(2), rs.stringOpt(3), rs.longOpt(4),
+        DbTime.instantOpt(rs, 5).map(DbTime.local)))
+      .list()
+
   private def row(rs: WrappedResultSet): Row =
     Row(rs.long(1), rs.long(2), rs.string(3), rs.string(4), rs.longOpt(5), rs.stringOpt(6), rs.stringOpt(7))
 }

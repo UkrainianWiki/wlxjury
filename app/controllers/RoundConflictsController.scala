@@ -1,11 +1,11 @@
 package controllers
 
-import db.scalikejdbc.{Round, RoundConflicts, RoundImageJdbc, User}
+import db.scalikejdbc.{Round, RoundConflicts, User}
 import modules.BlockingExecutionContext
 import play.api.data.Form
-import play.api.data.Forms.{longNumber, optional, seq, text, tuple}
+import play.api.data.Forms.{boolean, longNumber, optional, seq, text, tuple}
 import play.api.i18n.Messages
-import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, RequestHeader, Result}
+import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, Result}
 import services.distribution.{RoundConflictsHandler, RoundConflictsService}
 import services.jobs.{Job, JobError}
 
@@ -17,15 +17,16 @@ import javax.inject.Inject
   * files in the round that are conflicts now (the re-check), the disqualified ones with their reason and whether they
   * still match, and the history. Its old page, `…/conflicts`, redirects there ([[RetiredRoundPages.conflicts]]).
   *
-  * A press writes no file: it queues a `round_conflicts` job of the files ticked ([[RoundConflictsService.queue]],
-  * docs/plans/2026-12-06-disqualify-open-round.md, part 1), which disqualifies or requalifies them a window at a time,
-  * holding the round; the tab shows its status. The forms: the round's contest's admins and root, the round checked in
-  * its own contest ([[Secured.inContest]]), 404 if there is none; POSTs with the CSRF token, never switching the
+  * A press writes no file: it posts a rule (the people ticked or every conflict; a page's ticked files or those whose
+  * conflict has ended: docs/plans/2026-12-06-disqualify-open-round.md, part 2). [[RoundConflictsService.queue]] turns
+  * the rule into the files under the round's lock and queues a `round_conflicts` job of them (part 1), which disqualifies
+  * or requalifies them a window at a time, holding the round; the tab shows its status. The forms: the round's contest's
+  * admins and root, the round checked in its own contest ([[Secured.inContest]]), 404 if there is none; POSTs with the CSRF token, never switching the
   * session's contest; refused while the round is open to its jurors (W7), being set up or held by a job of its key, or
   * while a change of its files or jurors per file is half applied (its Retry would undo them; decision Q2), in the tab's
   * words ([[RoundConflictsService.pressed]]). The tab shows them only where `flow.RoundActions` offers them; a POST that
-  * arrives anyway (a stale tab, a crafted request) is refused here with the reason. Every outcome lands on the tab with
-  * the Rounds page's filter the form posted.
+  * arrives anyway (a stale tab, a crafted request) is refused here with the reason. Every outcome lands on the tab at
+  * the pages of its tables and with the Rounds page's filter the form posted.
   */
 class RoundConflictsController @Inject() (
     cc: ControllerComponents,
@@ -38,29 +39,55 @@ class RoundConflictsController @Inject() (
   private def mayEdit(user: User, round: Round): Boolean =
     contestPermission(User.ADMIN_ROLES, Some(round.contestId))(user)
 
-  /** "Disqualify" of the files ticked (`pageId[]`): a job of those still conflicts of interest. */
+  /** "Disqualify the files of the ticked people": a job of their files that are conflicts of interest now (`person[]`,
+    * the people's account ids), or of every conflict of interest of the round now (`all`); one of the two, never a
+    * file's id (the tab ticks people, not files: docs/plans/2026-12-06-disqualify-open-round.md, part 2).
+    */
   def disqualify(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
       withRound(sessionUser, id, User.ADMIN_ROLES, mayEdit) { (user, round) =>
         val messages = messagesApi.preferred(request)
-        withFiles(round, messages) { (pageIds, _) =>
-          answer(round, conflicts.queue(user, round, RoundConflictsHandler.Action.Disqualify,
-            RoundConflictsService.Selection.Pages(pageIds), None, RoundConflictsHandler.Source.Tab), "coi.disqualified")(messages)
-        }
+        disqualifyForm.bindFromRequest().fold(
+          _ => back(round).flashing("error" -> messages("error.invalid")),
+          {
+            case (people, all, pageIds) if pageIds.nonEmpty || (all && people.nonEmpty) =>
+              back(round).flashing("error" -> messages("error.invalid"))
+            case (Nil, false, _) => back(round).flashing("error" -> messages("coi.people.none.selected"))
+            case (people, all, _) =>
+              val selection =
+                if (all) RoundConflictsService.Selection.All else RoundConflictsService.Selection.People(people.distinct)
+              answer(round, conflicts.queue(user, round, RoundConflictsHandler.Action.Disqualify, selection, None,
+                RoundConflictsHandler.Source.Tab), "coi.disqualified")(messages)
+          }
+        )
       }
     }
 
-  /** "Requalify" of the files ticked (`pageId[]`), with a reason (`reason`, a code): a job of those disqualified now. */
+  /** "Requalify" of the files ticked on a page of the tab (`pageId[]`, at most [[RoundConflicts.PageSize]]: more is
+    * refused whole, never cut), with a reason (`reason`, a code): a job of those disqualified now; or "Requalify the
+    * files whose conflict has ended" (`ended`, no file's id): a job of the files disqualified as conflicts of interest
+    * whose author is no one's now, with the reason `conflict_ended`.
+    */
   def requalify(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
       withRound(sessionUser, id, User.ADMIN_ROLES, mayEdit) { (user, round) =>
         val messages = messagesApi.preferred(request)
-        withFiles(round, messages) {
-          case (_, None) => back(round).flashing("error" -> messages("coi.requalify.reason.missing"))
-          case (pageIds, reason @ Some(_)) =>
-            answer(round, conflicts.queue(user, round, RoundConflictsHandler.Action.Requalify,
-              RoundConflictsService.Selection.Pages(pageIds), reason, RoundConflictsHandler.Source.Tab), "coi.requalified")(messages)
-        }
+        def queue(selection: RoundConflictsService.Selection, reason: String) =
+          answer(round, conflicts.queue(user, round, RoundConflictsHandler.Action.Requalify, selection, Some(reason),
+            RoundConflictsHandler.Source.Tab), "coi.requalified")(messages)
+        requalifyForm.bindFromRequest().fold(
+          errors => {
+            val reason = errors.errors("reason").nonEmpty && errors.errors("pageId").isEmpty
+            back(round).flashing("error" -> messages(if (reason) "coi.requalify.reason.missing" else "error.invalid"))
+          },
+          {
+            case (pageIds, true, _) if pageIds.nonEmpty => back(round).flashing("error" -> messages("error.invalid"))
+            case (_, true, _)          => queue(RoundConflictsService.Selection.Ended, RoundConflicts.RequalifyReason.ConflictEnded)
+            case (Nil, _, _)           => back(round).flashing("error" -> messages("coi.none.selected"))
+            case (_, _, None)          => back(round).flashing("error" -> messages("coi.requalify.reason.missing"))
+            case (pageIds, _, Some(r)) => queue(RoundConflictsService.Selection.Pages(pageIds.distinct), r)
+          }
+        )
       }
     }
 
@@ -68,33 +95,11 @@ class RoundConflictsController @Inject() (
     * words, nothing left to do: a stale tab), each a message key.
     */
   private def answer(round: Round, queued: Either[JobError, Job], queuedKey: String)(messages: Messages)(implicit
-      request: RequestHeader): Result =
+      request: Request[AnyContent]): Result =
     queued match {
       case Right(job)  => back(round).flashing("success" -> messages(queuedKey, RoundConflictsHandler.askedOf(job), round.number))
       case Left(error) => back(round).flashing("error" -> error.message(messages))
     }
-
-  /** The forms' fields, bound by [[filesForm]]: `f` with the files ticked (at least one, at most
-    * [[RoundConflictsController.MaxFiles]]: more is refused, never cut) and the reason, if it is
-    * one of the codes; otherwise back to the page with the error.
-    */
-  private def withFiles(round: Round, messages: Messages)(f: (Seq[Long], Option[String]) => Result)(implicit
-      request: Request[AnyContent]
-  ): Result =
-    filesForm.bindFromRequest().fold(
-      errors => {
-        val tooMany = errors.errors("pageId").exists(_.message == "coi.too.many.selected")
-        val reason  = errors.errors("reason").nonEmpty && errors.errors("pageId").isEmpty
-        back(round).flashing("error" ->
-          (if (tooMany) messages("coi.too.many.selected", RoundConflictsController.MaxFiles)
-           else if (reason) messages("coi.requalify.reason.missing")
-           else messages("error.invalid")))
-      },
-      {
-        case (Nil, _)            => back(round).flashing("error" -> messages("coi.none.selected"))
-        case (pageIds, reason)   => f(pageIds.distinct, reason)
-      }
-    )
 
   /** The round, checked in its own contest by `allowed` (root needs no membership): `f` with
     * the user in that contest; 404 for no round, 403 (logged, naming `roles`) otherwise.
@@ -110,23 +115,28 @@ class RoundConflictsController @Inject() (
         else onUnAuthorized(user, request, Secured.Denial.round(round, roles))
     }
 
-  /** Back to Matching files' Disqualified tab, with the Rounds page's filter its forms posted (hidden fields); no
-    * origin (the tab takes none).
+  /** Back to Matching files' Disqualified tab, at the pages of its two tables and with the Rounds page's filter its
+    * forms posted (hidden fields: [[DisqualifiedTab.TabPages]], the filter); no origin (the tab takes none).
     */
-  private def back(round: Round)(implicit request: RequestHeader): Result =
-    Redirect(RoundOrigin.filterOf(request).addTo(routes.RoundReviewController.files(round.getId, RoundImageJdbc.Status.Dq).url))
+  private def back(round: Round)(implicit request: Request[AnyContent]): Result =
+    Redirect(DisqualifiedTab.urlOf(round, RoundOrigin.filterOf(request), DisqualifiedTab.TabPages.of(name =>
+      DisqualifiedTab.TabPages.form(name).bindFromRequest().fold(_ => None, identity))))
 
-  /** The ticked files (`pageId[]`, page ids) and requalify's reason (one of the codes;
-    * disqualify sends none), as typed form fields (secure-coding §1).
+  /** Disqualify's rule, as typed form fields (secure-coding §1): the people ticked (`person[]`, account ids) or `all`;
+    * a file's id (`pageId[]`) only to refuse it.
     */
-  private val filesForm: Form[(Seq[Long], Option[String])] = Form(tuple(
-    "pageId" -> seq(longNumber).verifying("coi.too.many.selected", _.distinct.size <= RoundConflictsController.MaxFiles),
+  private val disqualifyForm: Form[(Seq[Long], Boolean, Seq[Long])] = Form(tuple(
+    "person" -> seq(longNumber),
+    "all"    -> boolean,
+    "pageId" -> seq(longNumber)
+  ))
+
+  /** Requalify's rule: the files ticked on a page (`pageId[]`, page ids, at most a page's) with a reason (one of the
+    * codes), or `ended`.
+    */
+  private val requalifyForm: Form[(Seq[Long], Boolean, Option[String])] = Form(tuple(
+    "pageId" -> seq(longNumber).verifying("error.invalid", _.size <= RoundConflicts.PageSize),
+    "ended"  -> boolean,
     "reason" -> optional(text.verifying("coi.requalify.reason.missing", RoundConflicts.RequalifyReason.All.contains _))
   ))
-}
-
-object RoundConflictsController {
-
-  /** Files per action: a round's conflicts are tens, not thousands. */
-  val MaxFiles = 2000
 }

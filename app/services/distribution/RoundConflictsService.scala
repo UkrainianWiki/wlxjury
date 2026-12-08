@@ -54,7 +54,7 @@ class RoundConflictsService @Inject() (jobs: JobScheduler) {
           case None =>
             filesOf(now, action, selection) match {
               case None                         => Left(JobError("error.invalid"))
-              case Some(ids) if ids.isEmpty     => Left(JobError(staleKey(action), Seq(n)))
+              case Some(ids) if ids.isEmpty     => Left(JobError(staleKey(action, selection), Seq(n)))
               case Some(ids) =>
                 jobs.enqueue(RoundConflictsHandler.newJob(now, action, ids, reason.filter(_ => requalify), source,
                   user.getId, ask.filter(_ => !requalify))).left.map(_ => JobError("coi.action.busy", Seq(n)))
@@ -112,10 +112,17 @@ object RoundConflictsService {
     /** Every one: a disqualify's every conflict of interest of the round now, a requalify's every disqualified file. */
     case object All extends Selection
 
-    /** A disqualify's conflicts of interest whose author is one of these people (account ids; part 2's selection by
-      * person). Not for a requalify.
+    /** A disqualify's conflicts of interest whose author is one of these people (account ids: the Disqualified tab's
+      * people ticked, part 2). Only the contest's people with a conflict of interest are matched: an id of anyone else
+      * (another contest's account, someone with no conflict, no account) selects nothing. Not for a requalify.
       */
     final case class People(userIds: Seq[Long]) extends Selection
+
+    /** A requalify's files disqualified as conflicts of interest whose conflict has ended: their author is no one's
+      * account of the contest's people now ([[RoundConflicts.endedFiles]]; the tab's "Requalify the files whose
+      * conflict has ended", part 2). Not for a disqualify.
+      */
+    case object Ended extends Selection
 
     /** These files (the tab's ticked ones): a disqualify's those that are conflicts of interest now and `in` or
       * `deleted`; a requalify's those disqualified now. Any other (another round's, crafted, stale) is left out.
@@ -140,28 +147,41 @@ object RoundConflictsService {
   /** A refusal of the job ([[RoundConflictsHandler.refusal]]) in the tab's words ([[TabKeys]]). */
   def pressed(error: JobError): JobError = error.copy(key = TabKeys.getOrElse(error.key, error.key))
 
-  /** Nothing to do: none of the files asked is a conflict of interest now (a disqualify) or disqualified now (a
-    * requalify).
+  /** Nothing to do: none of the files asked is a conflict of interest now (a disqualify; of the people ticked, for
+    * theirs) or disqualified now (a requalify; none whose conflict has ended, for those).
     */
-  def staleKey(action: String): String =
-    if (action == RoundConflictsHandler.Action.Requalify) "coi.requalify.stale" else "coi.disqualify.stale"
+  def staleKey(action: String, selection: Selection = Selection.All): String =
+    (action == RoundConflictsHandler.Action.Requalify, selection) match {
+      case (true, Selection.Ended)      => "coi.requalify.ended.stale"
+      case (true, _)                    => "coi.requalify.stale"
+      case (false, Selection.People(_)) => "coi.disqualify.people.stale"
+      case (false, _)                   => "coi.disqualify.stale"
+    }
 
   /** The files of `selection` as they are now, under the caller's round lock (plain reads: every writer of the round's
-    * rows holds it); None for a selection the action doesn't take (people for a requalify).
+    * rows holds it); None for a selection the action doesn't take (people for a requalify, ended for a disqualify).
+    * Nothing of the request reaches SQL but numbers (page ids) and the requalify reason's code, one of a fixed list
+    * (stored with the job): the people are matched among the contest's own in memory, and only their accounts, as
+    * stored, are read by.
     */
   private[distribution] def filesOf(round: Round, action: String, selection: Selection)(implicit session: DBSession): Option[Seq[Long]] = {
     val roundId = round.getId
-    def conflicts(only: Option[Seq[Long]]) = CoiMembers.roundFiles(roundId, CoiMembers.forContest(round.contestId), only = only)
+    lazy val members = CoiMembers.forContest(round.contestId)
+    def conflicts(of: Map[String, CoiMembers.Member], only: Option[Seq[Long]]) = CoiMembers.roundFiles(roundId, of, only = only)
     if (action == RoundConflictsHandler.Action.Requalify) selection match {
       case Selection.All         => Some(RoundImageJdbc.disqualified(roundId).map(_.pageId))
       case Selection.Pages(ids)  =>
         Some(RoundImageJdbc.statuses(roundId, ids).collect { case (p, RoundImageJdbc.Status.Dq) => p }.toSeq.sorted)
+      case Selection.Ended       => Some(RoundConflicts.endedFiles(roundId, members))
       case Selection.People(_)   => None
     }
     else selection match {
-      case Selection.All          => Some(conflicts(None).map(_._1))
-      case Selection.People(ids)  => Some(conflicts(None).collect { case (p, _, m) if ids.contains(m.userId) => p })
-      case Selection.Pages(ids)   => Some(if (ids.isEmpty) Nil else conflicts(Some(ids)).map(_._1))
+      case Selection.All          => Some(conflicts(members, None).map(_._1))
+      case Selection.People(ids)  =>
+        val wanted = ids.toSet
+        Some(conflicts(members.filter { case (_, m) => wanted(m.userId) }, None).map(_._1))
+      case Selection.Pages(ids)   => Some(if (ids.isEmpty) Nil else conflicts(members, Some(ids)).map(_._1))
+      case Selection.Ended        => None
     }
   }
 }

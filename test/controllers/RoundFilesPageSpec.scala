@@ -309,7 +309,17 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         // the Disqualified tab of a stopped round with the same conflict and a disqualified file: its two forms
         val stopped = roundIn(c, Phase.Stopped).getId
         DB.autoCommit(implicit s => sql"UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq} WHERE round_id = $stopped AND page_id = ${c.id * 1000 + 3}".update())
-        val dqForms = contentAsString(get(app, a.admin, s"${files(stopped)}?tab=dq&$q"))
+        // and 150 more of each, so that both of the tab's tables have a pager (100 a page; part 2 of
+        // docs/plans/2026-12-06-disqualify-open-round.md): on the second page of each
+        DB.autoCommit { implicit s =>
+          val more = SQLSyntax.createUnsafely("seq_900001_to_900300") // MariaDB's sequence engine
+          sql"""INSERT INTO images (page_id, title, width, height, author)
+                SELECT seq, CONCAT('File:Crowd ', seq, '.jpg'), 640, 480, 'Board member' FROM $more""".update()
+          sql"""INSERT INTO round_image (round_id, page_id, status, added_how, dq_code, dq_detail, dq_at)
+                SELECT $stopped, seq, IF(seq <= 900150, 'in', 'dq'), 'legacy', IF(seq <= 900150, NULL, 'coi'),
+                  IF(seq <= 900150, NULL, 'Board member — board'), IF(seq <= 900150, NULL, NOW(3)) FROM $more""".update()
+        }
+        val dqForms = contentAsString(get(app, a.admin, s"${files(stopped)}?tab=dq&coiPage=2&dqPage=2&$q"))
         // the lines tab (part 3): a list version of the round, a sub-tab of it shown
         val list = DB.autoCommit { implicit s =>
           val v = sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode)
@@ -332,6 +342,11 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         (withoutFilter(seen, r, Set(next)) must beEmpty) and (withoutFilter(dqTab, stopped) must beEmpty) and
           // the Disqualified tab's two forms and its files' large views, each with the filter (above)
           (dqTab.count(_.startsWith(s"/admin/rounds/$stopped/conflicts/")) === 2) and
+          // its two pagers: each link on the tab, keeping the other table's page (task 6 of part 2)
+          (dqTab.count(u => u.startsWith(files(stopped)) && u.contains("tab=dq") && u.contains("dqPage=2") &&
+            !u.contains("coiPage=2")) must beGreaterThan(0)) and
+          (dqTab.count(u => u.startsWith(files(stopped)) && u.contains("tab=dq") && u.contains("coiPage=2") &&
+            !u.contains("dqPage=2")) must beGreaterThan(0)) and
           (dqTab.count(u => u.startsWith(s"${files(stopped)}/file/") && u.contains("back=dq")) must beGreaterThan(1)) and
           // not by seeing nothing: each kind of address is among them
           (kinds(u => u.contains("tab=deleted")) must beGreaterThan(0)) and
