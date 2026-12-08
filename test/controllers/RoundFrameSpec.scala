@@ -410,6 +410,22 @@ class RoundFrameSpec extends PlaySpecification with PlayTestDb with RoundPhaseFi
       (block must contain("[aria-current=\"step\"]")) and (block must contain("border-block-end: 2px solid currentColor"))
     }
 
+    "hide the Pages button's reserved names in print too, where main.css (screen only) does not reach: by a print rule in a stylesheet linked for every medium [N2]" in {
+      testDbApp { app =>
+        val t       = three()
+        val d       = page(app, t.c.admin, url(Stat, t.open))
+        def links(media: String => Boolean) = d.select("head link[rel=stylesheet]").asScala.toSeq
+          .filter(l => media(l.attr("media"))).map(_.attr("href"))
+        val everyMedium = links(m => m.isEmpty || m == "all")
+        val codex = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("public/stylesheets/codex-theme.css")), StandardCharsets.UTF_8)
+        val start = codex.indexOf("@media print")
+        val print = if (start < 0) "" else codex.substring(start)
+        (everyMedium.exists(_.contains("codex-theme.css")) must beTrue) and
+          (links(_ == "screen").exists(_.contains("main.css")) must beTrue) and
+          (print must contain(".wlx-nav-label-name[aria-hidden=\"true\"] { display: none; }"))
+      }
+    }
+
     "read no more statements on a GET of each tab than before the frame" in {
       testDbApp { app =>
         val t = three()

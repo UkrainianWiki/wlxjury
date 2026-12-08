@@ -30,6 +30,8 @@ function fakeWindow(narrow) {
             return { matches: query === menuFit.NARROW && this.narrow };
         },
         addEventListener(type, fn) { listeners[type] = fn; },
+        removeEventListener(type, fn) { if (listeners[type] === fn) delete listeners[type]; },
+        listening(type) { return typeof listeners[type] === "function"; },
         fire(type) { listeners[type](); },
         ResizeObserver,
     };
@@ -257,6 +259,83 @@ describe("a tools row's menu not stuck", () => {
         startOn(wide());
         open(toggle, menu);
         expect(menu.style.maxHeight).toBe("");
+    });
+
+    // N1 of the re-review: a cap only where the room is useful (12rem: about six items), following the page's scroll
+    // while the menu is open, and nothing left behind
+    const MIN = 12 * 16;
+
+    test("with less room under it than 12rem: no cap of its own, the stylesheet's size, the page scrolls to it", () => {
+        const { toggle, menu } = setUpRow(HEIGHT - 60, HEIGHT - 110);
+        startOn(wide());
+        open(toggle, menu);
+        expect(menu.style.maxHeight).toBe("");
+        expect(menu.style.overflowY).toBe("");
+    });
+
+    test("follows the page's scroll while open: capped once the room is useful, growing with it, dropped once stuck", () => {
+        const geometry = { menuTop: HEIGHT - 60, rowTop: HEIGHT - 110 };
+        const { toggle, menu } = setUpRow(0, 0);
+        menu.getBoundingClientRect = () => ({ left: 10, right: 300, top: geometry.menuTop, bottom: geometry.menuTop + 900 });
+        document.getElementById("round-tools").getBoundingClientRect = () =>
+            ({ left: 0, right: 1366, top: geometry.rowTop, bottom: geometry.rowTop + 49 });
+        const win = wide();
+        startOn(win);
+        open(toggle, menu);
+        expect(menu.style.maxHeight).toBe("");
+        expect(win.listening("scroll")).toBe(true);
+        // scrolled 300 px: the room under it now useful
+        Object.assign(geometry, { menuTop: HEIGHT - 360, rowTop: HEIGHT - 410 });
+        win.fire("scroll");
+        expect(menu.style.maxHeight).toBe(`${360 - 8}px`);
+        expect(menu.style.overflowY).toBe("auto");
+        // further: more room, a taller cap
+        Object.assign(geometry, { menuTop: 150, rowTop: 100 });
+        win.fire("scroll");
+        expect(menu.style.maxHeight).toBe(`${HEIGHT - 150 - 8}px`);
+        // stuck under the top bar: the stylesheet's cap stands
+        Object.assign(geometry, { menuTop: 98, rowTop: 49 });
+        win.fire("scroll");
+        expect(menu.style.maxHeight).toBe("");
+        expect(menu.style.overflowY).toBe("");
+        expect(MIN).toBeLessThan(360 - 8);
+    });
+
+    test("scrolled up past the window's top (a phone: the row scrolls away): no cap of its own", () => {
+        const geometry = { menuTop: 380, rowTop: 330 };
+        const { toggle, menu } = setUpRow(0, 0, { sticky: false });
+        menu.getBoundingClientRect = () => ({ left: 10, right: 300, top: geometry.menuTop, bottom: geometry.menuTop + 900 });
+        document.getElementById("round-tools").getBoundingClientRect = () =>
+            ({ left: 0, right: 1366, top: geometry.rowTop, bottom: geometry.rowTop + 49 });
+        const win = wide();
+        startOn(win);
+        open(toggle, menu);
+        expect(menu.style.maxHeight).toBe(`${HEIGHT - 380 - 8}px`);
+        Object.assign(geometry, { menuTop: -1500, rowTop: -1550 });
+        win.fire("scroll");
+        expect(menu.style.maxHeight).toBe("");
+    });
+
+    test("never taller than the stylesheet's own cap", () => {
+        const { toggle, menu } = setUpRow(100, 50, { sticky: false });
+        const win = Object.assign(wide(), {
+            getComputedStyle: (el) => ({ maxHeight: el === menu && !el.style.maxHeight ? "420px" : "none", fontSize: "16px" })
+        });
+        startOn(win);
+        open(toggle, menu);
+        expect(menu.style.maxHeight).toBe("420px");
+    });
+
+    test("closed, nothing is left: no cap, no scroll listener", () => {
+        const { toggle, menu } = setUpRow(380, 330);
+        const win = wide();
+        startOn(win);
+        open(toggle, menu);
+        expect(menu.style.maxHeight).not.toBe("");
+        close(toggle, menu);
+        expect(menu.style.maxHeight).toBe("");
+        expect(menu.style.overflowY).toBe("");
+        expect(win.listening("scroll")).toBe(false);
     });
 
     test("a top bar's own menu is left as it was", () => {

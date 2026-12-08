@@ -43,6 +43,7 @@ async function read(page) {
       menu: box('#round-header-menu'),
       body: getComputedStyle(document.body).backgroundColor,
       under: opaque(document.querySelector('#round-header')),
+      lang: document.documentElement.lang,
       topBar: [Math.round(nav.getBoundingClientRect().height), ...[...nav.querySelectorAll('.navbar-nav > li')].map((li) => {
         const r = li.getBoundingClientRect();
         return [li.id || li.textContent.trim().slice(0, 20), Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)];
@@ -72,6 +73,8 @@ async function sameOnEveryTab(contextAs, role, tabs, id, width, lang) {
     expect(new Set(lists).size, 'the same rounds in every tab\'s bar').toBe(1);
   }).toPass({ timeout: 60_000, intervals: [1_000, 3_000] });
   const [first, ...rest] = Object.entries(seen);
+  // in the language asked for: in English that width was the same on every tab before the Pages button kept one box
+  if (lang) for (const [tab, s] of Object.entries(seen)) expect(s.lang, `${tab}: the page in ${lang}`).toBe(lang);
   for (const [tab, s] of Object.entries(seen)) {
     expect(s.rounds, `${tab}: the bar of rounds`).not.toBeNull();
     expect(s.rounds, `${tab}: the bar lists this round`).toContain(String(id));
@@ -217,10 +220,73 @@ test.describe('the frame under stress [Review Focus 4]', () => {
         const b = await list.boundingBox();
         return Math.round(b.y + b.height);
       }, 'the open menu ends inside the window').toBeLessThanOrEqual(HEIGHT);
+      // the deciding assertion is the bottom above; overflow-y is auto from the stylesheet too (.region-menu-list)
       expect(await list.evaluate((l) => getComputedStyle(l).overflowY), 'it scrolls inside itself').toBe('auto');
       expect(await page.evaluate(() => window.scrollY), 'the page not scrolled').toBe(0);
       await context.close();
     });
+
+  // N1 of the re-review: the row entering from the window's bottom (the place menu's button about 60 px above it). The
+  // menu never a sliver: with little room it keeps the stylesheet's size and the page can scroll to it; scrolled 300 px
+  // further its cap has followed the room; once the row sticks (from 576 px) the stylesheet's cap stands
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1366, height: 650 }]) {
+    test(`Matching files' place menu opened just above the window's bottom at ${viewport.width} × ${viewport.height}: never a sliver, its cap following the scroll`,
+      { tag: '@A-43' }, async ({ contextAs, fixture }) => {
+        const context = await contextAs('admin', { viewport });
+        const page = await context.newPage();
+        await page.goto(`/admin/rounds/${fixture.roundBinaryId}/files`);
+        await page.waitForLoadState('load');
+        const toggle = page.locator('#round-tools .region-menu > button');
+        // the button's bottom 60 px above the window's bottom: the page scrolled down to it, or, where the fixture's bar
+        // of rounds is short and the row higher than that at the page's top, a spacer above the frame standing for a
+        // longer bar (a contest of many rounds, as the frame contest's 30, whose header starts 1,237 px down at 390 px)
+        const placed = await toggle.evaluate((b, h) => {
+          const spacer = document.createElement('div');
+          // (twice: the spacer also ends the bar's top margin's collapsing, so the second pass scrolls the rest)
+          for (let i = 0; i < 3; i++) {
+            const gap = (h - 60) - b.getBoundingClientRect().bottom;
+            if (Math.abs(gap) < 1) break;
+            if (gap > 0) {
+              spacer.style.blockSize = `${(parseFloat(spacer.style.blockSize) || 0) + gap}px`;
+              if (!spacer.parentNode) document.querySelector('#round-frame').prepend(spacer);
+            } else window.scrollBy({ top: -gap, behavior: 'instant' });
+          }
+          return Math.round(h - b.getBoundingClientRect().bottom);
+        }, viewport.height);
+        expect(Math.abs(placed - 60), `the button's bottom ${placed} px above the window's bottom`).toBeLessThanOrEqual(2);
+        await toggle.click();
+        const list = page.locator('#round-tools .region-menu > .dropdown-menu');
+        await expect(list).toBeVisible();
+        await expect.poll(() => list.locator('a.dropdown-item').count(), 'the places listed').toBeGreaterThan(1);
+        const read = () => list.evaluate((l) => {
+          const r = l.getBoundingClientRect();
+          return { top: r.top, height: r.height, bottom: r.bottom, inline: l.style.maxHeight, max: getComputedStyle(l).maxHeight,
+            scrollable: document.documentElement.scrollHeight - window.innerHeight - window.scrollY };
+        });
+        const MIN = 12 * 16;
+        // opened: several items' height, shown or reachable by scrolling the page
+        const opened = await read();
+        expect(opened.height, `opened: not a sliver (${JSON.stringify(opened)})`).toBeGreaterThanOrEqual(Math.min(MIN, 150));
+        if (opened.bottom > viewport.height) {
+          expect(opened.inline, 'below the window: no cap of its own').toBe('');
+          expect(opened.scrollable, 'the page can scroll to show it').toBeGreaterThanOrEqual(opened.bottom - viewport.height);
+        }
+        // 300 px further: its cap has followed the room
+        await page.evaluate(() => window.scrollBy({ top: 300, behavior: 'instant' }));
+        await expect.poll(async () => (await read()).height, 'scrolled 300 px: not a sliver').toBeGreaterThanOrEqual(150);
+        const scrolled = await read();
+        expect(scrolled.bottom, `scrolled 300 px: inside the window (${JSON.stringify(scrolled)})`).toBeLessThanOrEqual(viewport.height + 1);
+        if (viewport.width >= 576) {
+          // scrolled until the row sticks: the stylesheet's cap, nothing of its own
+          await page.evaluate(() => window.scrollBy({ top: 2000, behavior: 'instant' }));
+          await expect.poll(async () => (await read()).inline, 'stuck: no cap of its own').toBe('');
+          const stuck = await read();
+          expect(stuck.max, 'stuck: the stylesheet\'s cap').not.toBe('none');
+          expect(stuck.bottom, 'stuck: inside the window').toBeLessThanOrEqual(viewport.height + 1);
+        }
+        await context.close();
+      });
+  }
 
   test("Matching files: the help line's tooltip, pointed at or focused, shows whole over the tools row, in light and dark mode",
     { tag: '@A-43' }, async ({ contextAs, fixture, baseURL }) => {

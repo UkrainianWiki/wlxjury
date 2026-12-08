@@ -321,4 +321,8 @@ mark, .mark { background-color: var(--background-color-warning-subtle); color: v
 @media print {
     :root[data-bs-theme=dark], :root[data-bs-theme=dark] *, :root[data-bs-theme=dark] .badge.text-bg-danger {
         color: #000 !important; background-color: transparent !important; }
+    /* the Pages button's reserved names of a round's other tabs (navbar.scala.html pageName): main.css, linked for the
+       screen only, hides them there while they keep their room; on paper they go (this file is linked for every
+       medium), so that the button reads the page's own name alone */
+    .wlx-nav-label-name[aria-hidden="true"] { display: none; }
 }

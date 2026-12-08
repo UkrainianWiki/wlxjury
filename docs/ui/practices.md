@@ -141,7 +141,8 @@ from 576 px: a focused element, a fragment's target or Back to gallery's file la
 Something else sticky at the top of such a page must sit below them. A menu in the bar or the tools row stays above
 the content (z-index), fits the window (`menu-fit.js` fits it inside its `.navbar`, and both rows are as wide as the
 window) and scrolls inside itself (main.css); a tools row's menu while the row is not stuck (at the page's top, or on a
-phone) is capped by the room under its own top (`menu-fit.js`). *Why:* the bar's menus and a tab's tools
+phone) is capped by the room under its own top where that room is at least 12rem, following the page's scroll while
+open and gone once the row sticks (`menu-fit.js`). *Why:* the bar's menus and a tab's tools
 within reach on long pages (`topbar.test.js`, `topbar.spec.js`).
 
 **3.7 The round pages follow a model.** Which round page offers which link, button, Back or Cancel, to whom and in

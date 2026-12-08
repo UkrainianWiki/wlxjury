@@ -860,8 +860,8 @@ Branch `feature/round-frame`, PR #358: four commits (tasks A1 to A4) and a fix r
   tabs. `stickyBar` on the two forms' tabs: the top bar sticks on all four from 576 px, the tools row under it
   (`top: var(--wlx-topbar-height)`). `topbar.js` keeps `--wlx-topbar-height` (the bar's) and the new
   `--wlx-sticky-height` (the bar and the tools row; the bar alone without the row), the root's `scroll-padding-top`.
-  `menu-fit.js` needed no change: it fits an open menu inside its `.navbar`, and the row, a `.navbar`, is as wide as the
-  window (out over the frame's gutters: the fix round's F1; inset, it clipped the place menu's right edge on a phone).
+  `menu-fit.js` fits an open menu inside its `.navbar`, and the row, a `.navbar`, is as wide as the window (out over the
+  frame's gutters: the fix round's F1; inset, it clipped the place menu's right edge on a phone).
 - The fix round: the Pages button reserves the room of the widest of the viewer's tabs' names
   (`RoundFrame.pageNameKeys`, carried by the bar's `RoundsFilterBar.pageNames`; Round info too, for an organizer), and
   every page a round's tabs lead to (an organizer's Round info included) keeps the window's scrollbar's room
@@ -869,10 +869,20 @@ Branch `feature/round-frame`, PR #358: four commits (tasks A1 to A4) and a fix r
   carries the tabs' names, also in Firefox 115; a short page had none, and Round info, without the frame, none either:
   CI's Chromium, with classic scrollbars, found it 15 px wider), the bars' menus capped by the window's layout width
   (`--wlx-window-width` from `menu-fit.js`, not `100vw`, which counts that room in some engines: a menu so capped was
-  clipped by the tools row at 320 px), the Pages button's shown name at its start, so that the top bar's items have the same boxes on the tabs at every
+  clipped by the tools row at 320 px; the root's own box, since Chromium's `clientWidth` counts the kept room where no
+  scrollbar shows), the Pages button's shown name at its start, so that the top bar's items have the same boxes on the tabs at every
   width in the four languages (before: the bar wrapped on some tabs only, en 640 to 700 px, uk 768, fr 576 and 800 to
   840, ru 576 and 800 to 840, moving the header by 40 px); the help line's tooltip one layer above the sticky tools row;
-  the current step underlined in forced colours.
+  the current step underlined in forced colours; the Pages button's reserved names hidden on paper too (a print rule in
+  `codex-theme.css`, linked for every medium; `main.css` is the screen's).
+- `menu-fit.js` caps a tools row's open menu while the row is not stuck (at the page's top under the round's header, or
+  on a phone) by the room under its own top, less its 8 px gutter, and lets it scroll inside itself, only where that
+  room is at least 12rem (about six items), and never taller than the stylesheet's own cap; with less room, or its top
+  above the window (scrolled past on a phone), it keeps the stylesheet's size and the page scrolls to it. While
+  the menu is open the cap follows the page's scroll (a passive listener, once a frame), growing with the room, and goes
+  once the row is stuck, where `main.css`'s cap stands; closed, no cap and no listener stay (CodeRabbit on #358 and the
+  re-review's N1: a cap of the room at opening alone shrank the menu to a sliver when the row entered from the window's
+  bottom, and never grew back).
 - Task A4: `browser-test/tests/round-frame.spec.js` (question A10 and Review Focus 4, on a new fixture contest of 30
   rounds on four tracks, one named with 200 characters: `UiShotsServer`'s `frameContest`), the guide (`rounds.md`,
   `statistics.md`, `round-review.md`), the story A-43, the fragment, review pictures of the frame in the

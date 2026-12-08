@@ -813,8 +813,9 @@ test.describe('the guides\' screenshots', () => {
       { crop: ['#round-review-tabs', '#round-source-tabs', '#round-source-lines'] });
     // round-review.md: F2's round at step 2, its heading to its Distribute button
     await shot(contextAs, 'admin', `/admin/rounds/${docs.setUpRoundId}/files`, 'admin-review-head', {
-      // a round being set up: its header (design D, step 3) down to its next step's box (Next: jurors and voting)
-      crop: ['#round-header', '#round-next-step'],
+      // a round being set up: its header (design D, step 3) down to its next step's box (Next: jurors and voting); from
+      // the header's top (2 px above it), not into the bar of rounds 4 px above it (the round's frame)
+      crop: ['#round-header', '#round-next-step'], cropTop: 2,
       prepare: async (page) => {
         await expect(page.locator('#round-review-match'), 'the set-up round\'s files were found (its fill job ended)').toBeVisible({ timeout: 60_000 });
       },
@@ -822,7 +823,7 @@ test.describe('the guides\' screenshots', () => {
     // rounds.md #a-round-menu: the header and menu of F2's round being set up, on Matching files: step 3 of 3, File
     // rules ticked, Matching files marked, Jurors and voting a link, Statistics without a number
     await shot(contextAs, 'admin', `/admin/rounds/${docs.setUpRoundId}/files`, 'admin-round-menu-setup', {
-      crop: '#round-header',
+      crop: '#round-header', cropTop: 2, // not into the bar of rounds above the header
       prepare: async (page) => {
         await expect(page.locator('#round-review-match'), 'the set-up round\'s files were found (its fill job ended)').toBeVisible({ timeout: 60_000 });
         await expect(page.locator('#round-header-state')).toHaveText('Setting up – step 3 of 3: choose jurors');
@@ -831,7 +832,7 @@ test.describe('the guides\' screenshots', () => {
     // rounds.md #a-round-menu: the header and menu of an open round for an admin, on its statistics: Active, the stop
     // button, the four tabs with Statistics marked
     await shot(contextAs, 'admin', `/roundstat/${fixture.roundBinaryId}`, 'admin-round-menu-open', {
-      crop: '#round-header',
+      crop: '#round-header', cropTop: 2, // not into the bar of rounds above the header
       prepare: async (page) => {
         // open: no docs state stops it or holds it with a job (F4 rewrites its files' added_how only; the source
         // previews of F5 come later and hold nothing), but a job of a test run before on the same server could hold it
