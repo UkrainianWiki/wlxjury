@@ -1090,8 +1090,15 @@ object Round extends RoundRepo with CRUDMapper[Round] {
   def findByContestIn(contest: Long)(implicit session: DBSession): Seq[Round] =
     where("contestId" -> contest).orderBy(r.id).apply()
 
+  /** The number of the contest's rounds, every row of it (a cancelled round, and one with `deleted_at` set):
+    * a new round's number is this plus one (`RoundService.insert`), so a number is not given twice after one.
+    *
+    * A statement of its own, not the mapper's `countBy`: that one adds the joins of a registered default
+    * association to its `count(1)` ([[usersRef]]: `round_user` and `users`), and so counted a row per juror
+    * of each round wherever `usersRef` had been read.
+    */
   def countByContest(contestId: Long): Long =
-    countBy(sqls.eq(r.contestId, contestId))
+    sql"SELECT COUNT(*) FROM round WHERE contest_id = $contestId".map(_.long(1)).single().getOrElse(0L)
 
   case class RoundStatRow(juror: Long, rate: Int, count: Int)
 
