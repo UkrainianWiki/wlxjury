@@ -675,7 +675,8 @@ from another table's row names the unique key and binds its three columns. Besid
 `RoundRebalanceHandler` (an added juror, a reassign, a change of the jurors per file) and of
 `RoundImageCheckHandler`, through `ImageJdbc.lockShared` and `VoteJdbc.lockInRound`, `lockInRoundByIds`,
 `votedByCriteria`, `deleteRates`, `deleteInRound` and `archiveOrphanRates`. None of their locking statements has a
-list of ids or of files as its access.
+list of ids or of files as its access, but one: `votedByCriteria` reads the rates of at most 500 votes as a range of
+their key (measured: its own votes' rates only, at 5 of 8 up to 499 of 500 votes).
 *Checked by:* `QueryPlanSpec`'s vote moves (each statement's access to both tables: the index, the access type and
 the bytes of the key bound, round and file; on files that are in four rounds with three jurors, a small `vote_aside`,
 and an archive and a restore of 1,100 files; a statement that several scenarios run is EXPLAINed for each, with that

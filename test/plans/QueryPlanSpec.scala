@@ -85,7 +85,7 @@ class QueryPlanSpec extends Specification with BeforeAfterAll {
       }
 
     // QueryPlanRun.handlerLockFailures: the same fixture, 600 files of a round (PlanScenarios.handlerLocks)
-    "read images, vote, vote_aside, criteria_rate and round_image in the locking statements of the jobs that move or remove votes by their ids by one lookup of their own row: no scan, no list as the access, no subquery" in
+    "read images, vote, vote_aside, criteria_rate and round_image in the locking statements of the jobs that move or remove votes by their ids by one lookup of their own row: no scan, no list as the access (the bounded read of criteria rates apart), no subquery" in
       check { run =>
         run.handlerPlans.foreach(p => println(s"HANDLERLOCK $p"))
         run.handlerLockFailures

@@ -833,6 +833,11 @@ holds.
   - **The stress harness's distributions.** `distribute_new` and `distribute_list` fail 1 to 6 times a run with
     `job.error.count.mismatch` (thirteen runs of 90 s). They did in the run before the re-review's fixes too
     (`53f11450`). Not compared with master.
+    In the review's runs of this plan's lock fix (2026-12-08, four variants of 92 s) one variant ended with two
+    rounds not clean after the final recount, one of them with 1,997 files of drift, after five failed
+    distributions on that round; a drift of a few files is frequent in earlier runs, that size is not. Not tied to
+    a commit and not ruled out. Open: find the cause of `job.error.count.mismatch` under the harness (a harness
+    artifact, or a defect of the distribution under concurrent writers).
   - **`views.RoundStatTableViewSpec`** fails when no spec before it has started the test database ("Connection pool is
     not yet initialized": it reads `Round.openIds` through `GalleryService`). The same before the vote moves' fix
     (`b665e420`).
