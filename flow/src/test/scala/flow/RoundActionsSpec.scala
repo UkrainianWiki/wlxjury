@@ -332,10 +332,10 @@ class RoundActionsSpec extends Specification {
 
   "disqualifying and requalifying files (RoundConflictsHandler.refusal, RoundConflictsService.TabKeys)" should {
     val both = Seq("coi-disqualify", "coi-requalify")
-    "be offered for a stopped round" in {
-      (for (a <- both; v <- acting) yield of(a, Stopped, v)).distinct must_== Seq(Offered)
+    "be offered for an open round and a stopped one (docs/plans/2026-12-06-disqualify-open-round.md, part 3: the job pauses an open round)" in {
+      (for (a <- both; v <- acting; p <- Seq(Open, Stopped)) yield of(a, p, v)).distinct must_== Seq(Offered)
     }
-    "be refused, in the gate's order: being set up, a job on its key, a change half applied, frozen, open" in {
+    "be refused, in the gate's order: being set up, a job on its key, a change half applied, frozen, one who judges the open round" in {
       (for (a <- both) yield in(a, Phase.setup ++ Phase.creating)).flatten.distinct must_== Seq(Refused("coi.action.setup"))
       (for (a <- both) yield in(a, Seq(HeldOpen, HeldStopped))).flatten.distinct must_== Seq(Refused("coi.action.busy"))
       (for (a <- both) yield of(a, Stopped, facts = RoundFacts(busy = true, halfApplied = Some("round.half.applied.x")))).distinct must_==
@@ -343,7 +343,17 @@ class RoundActionsSpec extends Specification {
       (for (a <- both) yield of(a, Open, facts = RoundFacts(halfApplied = Some("round.half.applied.x")))).distinct must_==
         Seq(Refused("round.half.applied.x"))
       (for (a <- both) yield in(a, frozen)).flatten.distinct must_== Seq(Refused("coi.disqualify.frozen"))
-      (for (a <- both) yield of(a, Open)).distinct must_== Seq(Refused("coi.action.open"))
+      // one who judges the open round (as a source change): after a job and a change half applied
+      (for (a <- both; v <- acting) yield of(a, Open, v, judging)).distinct must_== Seq(Refused("round.own.votes.changes"))
+      (for (a <- both) yield of(a, Open, facts = judging.copy(busy = true))).distinct must_== Seq(Refused("coi.action.busy"))
+      (for (a <- both) yield of(a, Open, facts = judging.copy(halfApplied = Some("round.half.applied.x")))).distinct must_==
+        Seq(Refused("round.half.applied.x"))
+      // held and frozen as before, whoever judges it
+      (for (a <- both) yield in(a, Seq(HeldOpen, HeldStopped), facts = judging)).flatten.distinct must_== Seq(Refused("coi.action.busy"))
+      (for (a <- both) yield in(a, frozen, facts = judging)).flatten.distinct must_== Seq(Refused("coi.disqualify.frozen"))
+    }
+    "be hidden from an organizer and a juror, whatever the phase" in {
+      (for (a <- both; v <- watching) yield in(a, Phase.all, v)).flatten.distinct must_== Seq(Hidden)
     }
   }
 

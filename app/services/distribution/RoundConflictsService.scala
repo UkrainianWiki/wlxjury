@@ -13,9 +13,10 @@ import javax.inject.{Inject, Singleton}
   * checked and the files fixed, then a `round_conflicts` job is queued ([[RoundConflictsHandler]]), which writes them a
   * window at a time, holding the round.
   *
+  * An open round and a stopped one are both taken (part 3): the job pauses an open round for its jurors and reopens it.
   * A refusal met here, before any job exists, has the tab's words ([[RoundConflictsService.pressed]]: `coi.action.setup`,
-  * `coi.action.busy`, a change half applied's own key, `coi.disqualify.frozen`, `coi.action.open`); the job's own keys
-  * (`job.error.coi.*`) are for a job refused at its "pause".
+  * `coi.action.busy`, a change half applied's own key, `coi.disqualify.frozen`, and `round.own.votes.changes` for an
+  * admin who judges the open round); the job's own keys (`job.error.coi.*`) are for a job refused at its "pause".
   */
 @Singleton
 class RoundConflictsService @Inject() (jobs: JobScheduler) {
@@ -49,7 +50,7 @@ class RoundConflictsService @Inject() (jobs: JobScheduler) {
         if (!RoundConflictsHandler.Action.All.contains(action)) Left(JobError("error.invalid"))
         else if (requalify && !reason.exists(RoundConflicts.RequalifyReason.All.contains))
           Left(JobError("coi.requalify.reason.missing"))
-        else RoundConflictsHandler.refusal(now, run, frozenByUs = false).map(pressed) match {
+        else RoundConflictsHandler.refusal(now, run, frozenByUs = false, by = user.id).map(pressed) match {
           case Some(refused) => Left(refused)
           case None =>
             filesOf(now, action, selection) match {
@@ -65,9 +66,10 @@ class RoundConflictsService @Inject() (jobs: JobScheduler) {
 
   /** The round form's "Leave out conflicts of interest" newly ticked on an existing round, in the save's transaction:
     * a job of every conflict of interest of the round now ([[queueIn]], source `form`), and the flag
-    * ([[Round.writeExcludeCoi]]) under the round's lock, unless a job holds the round's key, it is being set up, or a
-    * change of it is half applied ([[FlagUnset]]): its later distributions read the flag, also on an open or frozen round
-    * and on one with no conflicts (review finding 4). The caller starts the job after its commit ([[started]]). `ask`: the
+    * ([[Round.writeExcludeCoi]]) under the round's lock, unless a job holds the round's key, it is being set up, a
+    * change of it is half applied, or the admin judges the open round ([[FlagUnset]]): its later distributions read the
+    * flag, also on a round frozen for another round's job and on one with no conflicts (review finding 4). An open round
+    * is taken as a stopped one: the job pauses it for its jurors meanwhile (part 3). The caller starts the job after its commit ([[started]]). `ask`: the
     * form's "Distribute new files", "Add files" or "Also give out the waiting files" asked with the tick, which the job
     * queues as its follow-up once done ([[NewFilesAsk]]): the job holds the round's key until then.
     *
@@ -130,6 +132,11 @@ object RoundConflictsService {
     final case class Pages(pageIds: Seq[Long]) extends Selection
   }
 
+  /** The tab's and the round form's words for an admin who judges the open round (a constant: [[TabKeys]] and
+    * [[FlagUnset]] read it as the object starts).
+    */
+  final val OwnVotesKey = "round.own.votes.changes"
+
   /** The words the tab shows for a refusal met when the admin presses (the job's own key → the tab's): one mapping, the
     * parity spec holds it to `flow.RoundActions`. A change half applied keeps its own key.
     */
@@ -137,12 +144,23 @@ object RoundConflictsService {
     RoundConflictsHandler.SetupKey  -> "coi.action.setup",
     RoundConflictsHandler.BusyKey   -> "coi.action.busy",
     RoundConflictsHandler.FrozenKey -> "coi.disqualify.frozen",
-    RoundConflictsHandler.OpenKey   -> "coi.action.open")
+    // an admin who judges the open round: as a source change tells them (RoundEditState.OwnVotesKey)
+    RoundConflictsHandler.OwnVotesKey -> OwnVotesKey)
 
   /** The refusals after which the round form's tick sets no flag ([[RoundConflictsService.leaveOutIn]]): a job of the
-    * round's key, being set up, a change half applied (refused before as a whole, `RoundJobGate.CoiKey`).
+    * round's key, being set up, a change half applied (refused before as a whole, `RoundJobGate.CoiKey`), an admin who
+    * judges the open round (who changes neither its source and filters nor its files).
     */
-  val FlagUnset: Set[String] = Set("coi.action.busy", "coi.action.setup") ++ RoundJobGate.HalfAppliedKeys
+  val FlagUnset: Set[String] = Set("coi.action.busy", "coi.action.setup", OwnVotesKey) ++ RoundJobGate.HalfAppliedKeys
+
+  /** Said after "queued" of a round open to its jurors when the admin pressed (`round` as the request read it): it is
+    * paused for them while the job runs. Empty for any other round.
+    */
+  def pausedNote(round: Round)(implicit messages: play.api.i18n.Messages): String =
+    if (round.active && !round.distributing && round.freezeCount == 0) " " + messages(PausedKey, round.number) else ""
+
+  /** [[pausedNote]]'s words. */
+  val PausedKey: String = "coi.paused.meanwhile"
 
   /** A refusal of the job ([[RoundConflictsHandler.refusal]]) in the tab's words ([[TabKeys]]). */
   def pressed(error: JobError): JobError = error.copy(key = TabKeys.getOrElse(error.key, error.key))

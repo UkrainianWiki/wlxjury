@@ -118,8 +118,18 @@ final case class RoundEditState(
   /** No criteria section on the form: criteria turned off, and the round has none (a new round has none). */
   def criteriaHidden: Boolean = criteriaOff && (isNew || criterionIds.value.isEmpty)
 
-  /** While a change to the round is half applied: "Leave out conflicts of interest" held at its stored value. */
-  def coiHeld: Option[Boolean] = for (s <- stored; _ <- halfApplied) yield s.excludeCoi
+  /** "Leave out conflicts of interest" held at its stored value while it is locked ([[excludeCoi]]): a change to the
+    * round half applied, or the viewer judges the open round ([[coiJudged]]).
+    */
+  def coiHeld: Option[Boolean] = stored.filter(_ => halfApplied.isDefined || coiJudged).map(_.excludeCoi)
+
+  /** The viewer judges the round while it is open to its jurors by the rule the disqualify reads under the round's lock
+    * ([[services.distribution.RoundRebalanceHandler.RoundRun.running]]: active, not frozen, not being set up), and its
+    * box is not ticked: the save would refuse them the tick (`RoundConflictsHandler.refusal`, its own-votes clause). Not
+    * ticked only: unticking stays theirs, as the save takes it (part 3 of docs/plans/2026-12-06-disqualify-open-round.md).
+    */
+  def coiJudged: Boolean =
+    ownVotesOnly && stored.exists(r => !r.excludeCoi && services.distribution.RoundRebalanceHandler.RoundRun.running(r))
 
   /** Distributed: running or stopped after its first distribution ([[SourcePreview.editable]]). */
   def distributed: Boolean = stored.exists(SourcePreview.editable)
@@ -210,8 +220,13 @@ final case class RoundEditState(
     if (isNew || stored.exists(s => s.isRated && criterionIds.value.isEmpty)) Editable
     else Locked(WorstMarkKey)
 
-  /** "Leave out conflicts of interest": held while a change to the round is half applied (decision Q2). */
-  def excludeCoi: SettingLock = if (coiHeld.isDefined) Locked(CoiLockedKey) else Editable
+  /** "Leave out conflicts of interest": held while a change to the round is half applied (decision Q2); else, for one
+    * who judges the open round, locked with that reason where the save would refuse them the tick ([[coiJudged]]).
+    */
+  def excludeCoi: SettingLock =
+    if (halfApplied.isDefined && stored.isDefined) Locked(CoiLockedKey)
+    else if (coiJudged) Locked(OwnVotesKey)
+    else Editable
 
   /** The jurors per file: chosen with the jurors on the jurors form before the round is distributed; then "Change…"
     * on its own page for those who see the other jurors' votes, or why not; never on the round form.

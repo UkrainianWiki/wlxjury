@@ -177,10 +177,12 @@ Root:
   menu](rounds.md#a-round-menu).
 - **Disqualified files and a file list's lines, tabs of Matching files**: the round's Disqualified
   files page is now the **Disqualified** tab of its **Matching files**, and a file list's page of
-  lines its **List lines** tab; old links to the two pages open the tabs. **Disqualify**
-  and **Requalify** show only for a stopped round, with the reason in their place otherwise. The
-  Disqualified files page's own **Stop the round** is gone: stop the round with the header's **Stop the round**, which
-  brings you back to the tab. Disqualifying and requalifying now run as a job, any number of files: the tab lists the people whose
+  lines its **List lines** tab; old links to the two pages open the tabs. The Disqualified files page's own
+  **Stop the round** is gone. Disqualifying and requalifying now work on an open round too, and run as a job, any
+  number of files: the tool pauses an open round for its jurors meanwhile and opens it again, and the round form's
+  **Leave out conflicts of interest** disqualifies on an open round as on a stopped one. An admin who is a juror of
+  the open round sees the reason in place of the buttons, and **Leave out conflicts of interest** shown locked with
+  the reason under it; a box already ticked can still be unticked. The tab lists the people whose
   files are conflicts of interest, and **Disqualify the files of the ticked people** takes all of their files; its
   lists are 100 files to a page, and **Requalify the N files whose conflict has ended** takes those on every page. The
   tab shows the job's progress, with **Cancel** and **Retry**. See [Disqualifying and requalifying](conflicts.md#a-disqualify).

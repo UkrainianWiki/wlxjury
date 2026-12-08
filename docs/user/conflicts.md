@@ -12,8 +12,8 @@ gives a conflict of interest (Juror, Organizer, Admin, and the Board, Audit comm
 roles), or a root user. The tool recognises the files by the members' **Wiki account**. The tool
 can't check a member without one. An admin sets the wiki account, see [The contest's people](people.md#a-users).
 
-The admins can leave these files out of a round, and disqualify them from a stopped round,
-keeping their votes aside, see [Leaving conflicts of interest out of a
+The admins can leave these files out of a round, and disqualify them from a round that is open
+or stopped, keeping their votes aside, see [Leaving conflicts of interest out of a
 round](#a-leave-out-conflicts). A round's disqualified files, for this or any other reason, are on
 the [Disqualified tab](#o-conflicts-page) of its **Matching files**.
 
@@ -26,8 +26,8 @@ open **Matching files** in the round's [menu](rounds.md#a-round-menu), then the 
 **Disqualified**. These links open the tab too:
 
 - **Matching files: disqualified files and conflicts of interest**, under the table on the round's
-  **Statistics** page, and on the Rounds page after a save that left conflicts of interest in an
-  open round;
+  **Statistics** page, and on the Rounds page after a save that left conflicts of interest in a
+  round that another round's job was reading;
 - the number of the round's disqualified files on the round's info page.
 
 The links about conflicts of interest open the tab at its part **Conflicts of interest in the
@@ -94,26 +94,36 @@ Tick **Leave out conflicts of interest** on the round form. The form shows how m
 contest's files, and of the round's files, are conflicts. What the tick does depends on the round:
 
 - On a new round, these files are left out when its files are given to jurors.
-- On an existing round, saving the form with the box ticked starts disqualifying the round's
-  conflicts, keeping their votes aside, as a job (see [below](#a-disqualify-job)). This happens
-  only on a stopped round. On an open round the tick only
-  leaves conflicts out of later distributions, and the tool says to stop the round first to
-  disqualify them. On the Rounds page a link to the Disqualified tab of the round's **Matching
-  files** follows.
+- On an existing round, open or stopped, saving the form with the box ticked starts disqualifying
+  the round's conflicts, keeping their votes aside, as a job (see [below](#a-disqualify-job)). Before
+  the save, the browser asks you to confirm how many files that is; on an open round the question and
+  the message after the save say that the round is paused for its jurors meanwhile.
+- While another round's job reads the round's files (a next round being distributed, for example),
+  the tick only leaves conflicts out of later distributions. The tool says that a job is reading or
+  changing the round's files and to try again once it has finished; the box stays ticked, so a later
+  save disqualifies nothing. On the Rounds page a link to the Disqualified tab of the round's
+  **Matching files** follows: disqualify them there once that job has finished.
+- If you are a juror of the round yourself, you see only your own votes in it while it is open. The
+  box is then locked, with that reason, until the round is stopped: an admin or root who is not
+  one of its jurors disqualifies the round's files. You can still untick a box that is ticked.
 
 <a id="a-disqualify"></a>
 ## Disqualifying and requalifying
 
 > **For admins.**
 
-Disqualifying and requalifying work **only while the round is stopped**. Admins do both on the
-[Disqualified tab](#o-conflicts-page) of the round's **Matching files**, which the button
-**Matching files: conflicts of interest of this round** at the bottom of the round form opens.
+Disqualifying and requalifying work on a round that is open to its jurors and on a stopped one.
+Admins do both on the [Disqualified tab](#o-conflicts-page) of the round's **Matching files**,
+which the button **Matching files: conflicts of interest of this round** at the bottom of the round
+form opens. On an open round, the tool pauses the round for its jurors while it works and opens it
+again when it has finished (see [below](#a-disqualify-job)).
 
-The checkboxes and the buttons show only on a stopped round. Otherwise the tool says why, under
-each list, in their place. On an open round it says that the round is open to its jurors and must
-be stopped first. To stop it, press **Stop the round** in the round's header: it brings you back to
-the Disqualified tab.
+Where they can't be done now, the checkboxes and the buttons don't show: the tool says why, under
+each list, in their place.
+
+If you are a juror of the open round yourself, you see only your own votes in it, and the tab says
+that an admin or root who is not one of its jurors disqualifies or requalifies its files. Once the round is stopped, you
+can do it yourself.
 
 A round still being set up is not open: its jurors don't see it yet. The tab says so, and that
 its files can't be disqualified or requalified until it has been distributed. The tool also says
@@ -124,7 +134,7 @@ A change of the round's files or of its jurors per file that failed after it was
 applied, and doesn't finish by itself. The tab says so: retry the change's job on the Rounds page,
 and if that isn't possible, ask the tool's administrators to abandon it.
 
-On a stopped round:
+On an open or a stopped round:
 
 - In the table of people, every person is ticked. Untick those whose files should stay, and press
   **Disqualify the files of the ticked people**, which says how many files that is. Every file of
@@ -133,7 +143,8 @@ On a stopped round:
 - Tick files in **Disqualified files**, choose **Why** (**A mistaken match** or **The conflict
   has ended**) and press **Requalify the ticked files**. This takes the files ticked on the page
   shown, up to 100; for more, requalify one page after another. The files come back with their
-  votes. A file that was deleted on Commons while the round was open stays out.
+  votes. A file that was deleted on Commons while the round was open stays out. On an open round,
+  every file that is deleted on Commons now stays out, with its votes kept aside.
 - **Requalify the N files whose conflict has ended** takes every file disqualified as a conflict of
   interest whose author is no longer one of the contest's people with a conflict of interest (its
   **Now** says **No longer a conflict of interest**), on every page, with the reason **The conflict
@@ -156,19 +167,26 @@ job's progress above the lists. When the job has finished, the tab shows the new
 
 While the job runs:
 
-- The round is held by the job. A stopped round stays stopped; the header and the Rounds page
-  say **Stopped – conflicts of interest are being disqualified** (or **files are being
-  requalified**). Pressing **Start** meanwhile starts the round when the job ends.
+- The round is held by the job. An open round is paused for its jurors: the header and the Rounds
+  page say **Paused while conflicts of interest are being disqualified** (or **files are being
+  requalified**), and the round opens again when the job ends. Pressing **Stop** meanwhile stops
+  the round when the job ends. A stopped round stays stopped; the header says **Stopped –
+  conflicts of interest are being disqualified**, and pressing **Start** meanwhile starts the round
+  when the job ends.
 - The buttons are not offered: the tab says that a job is changing the round's files. A second
   press, or another admin's, finds the job and starts nothing.
 - **Cancel** stops the job between two steps. The files it has done stay disqualified (or
   requalified); the others are as they were, and the tool says how many were done.
-- If the job fails, the round is released as it was, the tab shows why, and **Retry** goes on
-  from where it stopped. Each file is checked again before it is changed.
+- If the job fails, the round is released as it was (an open round opens again, and its jurors
+  vote on the files not done yet), the tab shows why, and **Retry** pauses it again and goes on from
+  where it stopped. Each file is checked again before it is changed. One exception: if the admin
+  who started the job is a juror of the open round, Retry is refused for everyone. An admin or root
+  who is not one of its jurors cancels that job and presses Disqualify or Requalify again.
 
 Organizers see a line with the job's state on the tab, as of when the page was loaded (it is not
 refreshed), without Cancel and Retry. An admin who may not manage the job sees the same line: one
-whose admin right comes from a contest series' role without its account rules, for example.
+whose admin right comes from a contest series' role without its account rules, for example, or a
+juror of the open round.
 
 If you save the round form with **Leave out conflicts of interest** ticked together with **Distribute new
 files**, a list of files to add, or **Also give out the waiting files**, that distribution is checked when you
@@ -192,4 +210,11 @@ save. What happens to it:
 The round's change log on its statistics page records each job's start and end, with how many
 files were asked for and done.
 
-Jurors don't need to do anything. Their round may disappear for a while, while it is stopped.
+Jurors don't need to do anything. While the job holds an open round, its gallery and large view
+show the page [Round paused](juror-rounds.md#j-round-paused), and a vote is refused with a message
+to reload shortly. Afterwards, a disqualified file has left their lists and counts. In the round
+open again, a vote from a gallery loaded before is answered "This file is no longer assigned to you.
+Reload the page."; one from a large view loaded before opens a page that says "This vote could not be saved: the file is no longer assigned to you, or the round's criteria have changed."
+with a link back to their files of the round. A requalified file comes back with their vote, or as
+a file to vote on, unless it was deleted on Commons meanwhile and the round is open: then it stays
+out, its votes kept aside.

@@ -128,7 +128,12 @@ class LargeViewController @Inject() (
         // the round's rating changed since the page, read under the round's lock: as the check above
         else if (gated == Left(Round.VoteGate.RatingChanged)) LargeViewController.ratingChanged(list, pageId)
         else if (gated.isLeft || (voted.isEmpty && RoundUser.isStopped(roundId, user.getId))) Redirect(list.pageUrl(1))
-        else if (voted.isEmpty) NotFound(views.html.errorPage(Some(user), "error.title", "error.not.found"))
+        // a file not the juror's in the round (disqualified, reassigned or removed since the page was loaded, or never
+        // theirs: the same answer, nothing revealed): a 404 saying what the gallery's vote says, with the way back to
+        // their files of the round
+        else if (voted.isEmpty)
+          NotFound(views.html.errorPage(Some(user), "error.title", LargeViewController.NotAssignedKey,
+            back = Some(list.pageUrl(1)), backKey = LargeViewController.NotAssignedBackKey))
         else {
           // the file itself in a round of several criteria, voted for one by one; else, a
           // round of one criterion too (its vote rates the file, as a rated round's), the next
@@ -335,6 +340,10 @@ object LargeViewController {
     * ([[db.scalikejdbc.Round.voteGate]]).
     */
   val RatesField = "rates"
+
+  /** A vote on a file that is not the juror's in the round: the 404 page's words and its link back to their files. */
+  val NotAssignedKey = "vote.error.not.found.page"
+  val NotAssignedBackKey = "vote.error.not.found.back"
 
   /** The rates id the vote's page posted (large/main_large's vote form): None without the field (a page from before
     * it, refused: [[VoteOutdated]]); Left for a value that is not a number.
