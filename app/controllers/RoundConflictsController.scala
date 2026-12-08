@@ -22,9 +22,11 @@ import javax.inject.Inject
   * the rule into the files under the round's lock and queues a `round_conflicts` job of them (part 1), which disqualifies
   * or requalifies them a window at a time, holding the round; the tab shows its status. The forms: the round's contest's
   * admins and root, the round checked in its own contest ([[Secured.inContest]]), 404 if there is none; POSTs with the CSRF token, never switching the
-  * session's contest; refused while the round is open to its jurors (W7), being set up or held by a job of its key, or
-  * while a change of its files or jurors per file is half applied (its Retry would undo them; decision Q2), in the tab's
-  * words ([[RoundConflictsService.pressed]]). The tab shows them only where `flow.RoundActions` offers them; a POST that
+  * session's contest; on a round open to its jurors as on a stopped one (part 3: the job pauses an open round for its
+  * jurors and reopens it, said after "queued"); refused while the round is being set up, held by a job of its key or
+  * frozen for another round's, while a change of its files or jurors per file is half applied (its Retry would undo
+  * them; decision Q2), and to an admin who judges the open round (as a source change is), in the tab's words
+  * ([[RoundConflictsService.pressed]]). The tab shows them only where `flow.RoundActions` offers them; a POST that
   * arrives anyway (a stale tab, a crafted request) is refused here with the reason. Every outcome lands on the tab at
   * the pages of its tables and with the Rounds page's filter the form posted.
   */
@@ -97,7 +99,8 @@ class RoundConflictsController @Inject() (
   private def answer(round: Round, queued: Either[JobError, Job], queuedKey: String)(messages: Messages)(implicit
       request: Request[AnyContent]): Result =
     queued match {
-      case Right(job)  => back(round).flashing("success" -> messages(queuedKey, RoundConflictsHandler.askedOf(job), round.number))
+      case Right(job)  => back(round).flashing("success" -> (messages(queuedKey, RoundConflictsHandler.askedOf(job), round.number) +
+        RoundConflictsService.pausedNote(round)(messages)))
       case Left(error) => back(round).flashing("error" -> error.message(messages))
     }
 

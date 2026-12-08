@@ -158,7 +158,8 @@ distribution failed shows **Not started – its distribution failed**, and its *
 job's column.
 
 While a job changes a round's files (adding a juror, reassigning a juror's files, changing the
-jurors per file, or applying a change of its files), its jurors can't vote. Its **Active** column
+jurors per file, applying a change of its files, or disqualifying or requalifying files on its
+Disqualified tab), its jurors can't vote. Its **Active** column
 says what the job does, for example **Paused while a juror is being added** for a round that will
 be open to its jurors when the job ends, or **Stopped – a juror is being added** for one that will
 be stopped. A line under it says which:

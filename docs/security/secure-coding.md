@@ -816,15 +816,31 @@ round's jurors see these, is ignored (no form ever set it; dropped by the multi-
 migration). Judging is still not anonymous: a file's Commons page, which the large view links
 to, names its author. *Why:* votes and authors are the organizers' information.
 
-A staff member (admin, organizer, root) who is a juror of an open round sees only their own votes in it
-(`GalleryService.othersVotesVisible`; `security.SeriesReachGuardSpec` lists every place that applies it): not
-the round's statistics by vote, its galleries of all jurors, nor a source preview of it, whose page shows which files
-are voted (`RoundSourcePreviewController.othersVotesSeen`). A preview's proposed file list is not among them (the
-maintainer, 2026-12-08): its lines, its counts and its CSV hold no vote of the round, so they follow Matching files'
-own access (`RoundReviewController.mayOpen`), without the link back to the preview for those it is hidden from. A
-listed file's eligibility and its reason "previous" come from the previous rounds' votes, also under a threshold the
-round does not have yet; that is accepted on purpose, as the current and older lists show the same to every viewer of
-the page ([Matching files' plan](../plans/2026-12-05-matching-files.md), "As built: part 3").
+**Rule: a juror of an open round sees only their own votes there, whatever their role.** An admin, organizer or root
+who is a juror of a round sees only their own votes in it while it is open (`GalleryService.othersVotesVisible`,
+`ownVotesOnlyRounds`; open by `Round.openCond`); once it is closed, its results as any admin. While it runs, such an
+admin is also refused four changes whose counts or outcome tell others' votes: its source and filters
+(`RoundSourcePreviewController.sourceEditState`, `RoundMembershipHandler.mayManage`), its jurors per file
+(`RoundQuorumController.mayPreview`), its vote type and highest rate, and the
+disqualifying or requalifying of its files (`RoundConflictsHandler.refusal`, asked of the press and of the job's
+creator at its "pause" and on Retry; the round form's tick locked, `RoundEditState.excludeCoi`): refused with
+`round.own.votes.changes` (the rating: `round.rates.locked.own.votes`; a failed conflicts job:
+`job.error.coi.own.votes`). They are refused those jobs' status, Cancel and
+Retry too (`JobHandler.mayManage` of `round_membership`, `round_rebalance` and `round_conflicts`). Negative tests:
+`RoundFilesDisqualifiedSpec`, `CoiAuthorizationSpec`, `RoundConflictsHandlerSpec`, `RoundActionsParitySpec`. *Why:*
+the counts a job or a preview shows (files voted, votes moved aside) tell what the other jurors did. **Not refused
+today:** adding a juror and reassigning a juror's files (`flow.RoundActions.addJuror` and `reassign` ask no such
+rule); whether they should be is open, recorded in docs/plans/2026-12-06-disqualify-open-round.md ("As built: part
+3").
+
+**What such a viewer still sees.** Not the round's statistics by vote, its galleries of all jurors, nor a source
+preview of it, whose page shows which files are voted (`RoundSourcePreviewController.othersVotesSeen`;
+`security.SeriesReachGuardSpec` lists every place that applies the rule). A preview's proposed file list is not among
+them (the maintainer, 2026-12-08): its lines, its counts and its CSV hold no vote of the round, so they follow Matching
+files' own access (`RoundReviewController.mayOpen`), without the link back to the preview for those it is hidden from.
+A listed file's eligibility and its reason "previous" come from the previous rounds' votes, also under a threshold
+the round does not have yet; that is accepted on purpose, as the current and older lists show the same to every
+viewer of the page ([Matching files' plan](../plans/2026-12-05-matching-files.md), "As built: part 3").
 
 Jurors don't open the contest files page, its large view or its region and country menus: all
 four take `contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, …)`, the set of

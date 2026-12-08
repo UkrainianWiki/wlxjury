@@ -67,7 +67,7 @@ The old addresses of the pages for adding a juror, reassigning a juror's files a
 per file open this page at the section, with the same choice.
 
 While a job of the round runs (a juror being added, a juror's files being reassigned, a change of its
-jurors per file or of its files), the page's header says so, for example **Paused while a juror is
+jurors per file or of its files, files being disqualified or requalified), the page's header says so, for example **Paused while a juror is
 being added**, with what happens when the job ends. The table's **Pause/Resume** column is then **Voting**, with each juror
 **Active** or **Paused**, and a line above the table says why jurors can't be paused or resumed now.
 In place of **Add juror…** and **Change…** the page says why they can't be used now, until the job
@@ -404,7 +404,7 @@ figures of another number, choose it and press **Preview the change**; if you ch
 after showing the figures, the confirm button is greyed out until you show them again.
 
 An admin who is also a juror of a running round sees only their own votes in it, so they get no
-**Change…**: the section says that another admin, or root, changes its jurors per file.
+**Change…**: the section says that an admin or root who is not one of its jurors changes its jurors per file.
 
 The page first says, under **What the change does**:
 

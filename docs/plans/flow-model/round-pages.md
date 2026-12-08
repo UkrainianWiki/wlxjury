@@ -340,9 +340,9 @@ admin, root, organizer; takes the filter.
 | Back to the preview | → "Preview of a file change" | the origin it was opened with, filter | given; on the lines tab: a preview's proposed list, for a viewer who may open the preview (not a staff member who judges the open round; the head's latest-change line about that preview without its link there) |
 | the lines tab's sub-tabs | this page again | filter | with the version named and the sub-tab; while a proposed list is shown with its Back to the preview also the preview's origin (with its pager and its link in the page's tabs) |
 | Conflicts of interest among them: N | this page again | filter | conflicts of interest among its files, on the In and Deleted tabs: the Disqualified tab's section of them |
-| Disqualify the files of the ticked people | button: done → "Matching files" | filter | admin, root; stopped; on the Disqualified tab, under its table of the people whose files are conflicts of interest; refused, the reason in its place |
-| Requalify the ticked files | button: done → "Matching files" | filter | admin, root; stopped; on the Disqualified tab, under a page of its disqualified files; refused, the reason in its place |
-| Requalify the N files whose conflict has ended | button: done → "Matching files" | filter | admin, root; stopped; on the Disqualified tab, beside Requalify, while a disqualified conflict of interest's author is no one's now |
+| Disqualify the files of the ticked people | button: done → "Matching files" | filter | admin, root; given; on the Disqualified tab, under its table of the people whose files are conflicts of interest; refused, the reason in its place |
+| Requalify the ticked files | button: done → "Matching files" | filter | admin, root; given; on the Disqualified tab, under a page of its disqualified files; refused, the reason in its place |
+| Requalify the N files whose conflict has ended | button: done → "Matching files" | filter | admin, root; given; on the Disqualified tab, beside Requalify, while a disqualified conflict of interest's author is no one's now |
 | the Disqualified tab's two pagers | this page again | filter | under the conflicts' table and under the disqualified files' table, each where it has more than a page: the tab at the other table's page |
 | Round N | → "Statistics" | filter | the rounds it was created from, and those created from it |
 | its tabs (In the round, Deleted on Commons, Disqualified, List lines) | this page again |  |  |
