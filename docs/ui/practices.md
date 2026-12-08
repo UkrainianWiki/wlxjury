@@ -131,13 +131,16 @@ included, Round info, a preview, Contests, Users). From 576 px wide
 its navbar is `position: sticky; top: 0` and never hides, as MediaWiki's Vector 2022 header; below
 576 px (a phone, the bar wraps to about 200 px) it scrolls away with the page. Not in the large
 views, nor on the other forms. A round's tab with tools (Matching files: its place menu and pager, `round/tools`) has
-them in a row under its help line, `nav#round-tools.navbar.wlx-round-tools`, which sticks under the bar
-(`top: var(--wlx-topbar-height)`) from 576 px; the bar of rounds, the round's header and its tabs scroll away.
+them in a row under its help line, `nav#round-tools.navbar.wlx-round-tools`, as wide as the window (out over the
+frame's gutters, its first control's text at the frame's start edge), which sticks under the bar
+(`top: var(--wlx-topbar-height)`) from 576 px; the bar of rounds, the round's header and its tabs scroll away. The
+help line's tooltip, while shown, is one layer above the row.
 `topbar.js` only keeps two heights on the root: `--wlx-topbar-height`, the bar's, and `--wlx-sticky-height`, the bar's
 and the tools row's together (the bar's alone on a page without the row), which is the root's `scroll-padding-top`
 from 576 px: a focused element, a fragment's target or Back to gallery's file lands below both (WCAG 2.4.11).
 Something else sticky at the top of such a page must sit below them. A menu in the bar or the tools row stays above
-the content (z-index), fits the window and scrolls inside itself (main.css). *Why:* the bar's menus and a tab's tools
+the content (z-index), fits the window (`menu-fit.js` fits it inside its `.navbar`, and both rows are as wide as the
+window) and scrolls inside itself (main.css). *Why:* the bar's menus and a tab's tools
 within reach on long pages (`topbar.test.js`, `topbar.spec.js`).
 
 **3.7 The round pages follow a model.** Which round page offers which link, button, Back or Cancel, to whom and in
@@ -164,7 +167,10 @@ kept, nothing of the page's tab of files, page or place; its Status, Type, Track
 Statistics as before, now on every tab), the round's header and menu, the tab's help line (`#round-tab-help`: what the
 tab is for, with its guide's topic; the statistics' help is there, not in the top bar), the tab's tools row (§3.6;
 only where the tab has tools), then the tab's content at the frame's width or in the forms' column (§3.4). The top bar
-is the same on the four tabs; the frame's markup above the content is the same but for the current tab's mark, the
+is the same on the four tabs, its items in the same boxes: the Pages button names the page but takes the room of the
+widest of the viewer's tabs' names (`RoundFrame.pageNameKeys`, the names laid in one grid cell, the others hidden and
+`aria-hidden`), and the window's scrollbar's room is kept on a round's tabs (`scrollbar-gutter`, where `:has()` is
+supported); the frame's markup above the content is the same but for the current tab's mark, the
 help line's words and its `data-tab` (`RoundFrameSpec`, `round-frame.spec.js`). A new round's form has the frame
 without the bar of rounds (no round yet), and so does a page of a tab (a preview). The header inside it is `round/menu`
 (`views.html.round.menu`), from one value, `controllers.RoundHeader`, that the controller builds once

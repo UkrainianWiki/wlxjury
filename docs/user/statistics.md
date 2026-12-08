@@ -74,8 +74,9 @@ looking at, or of the latest open round.
 
 On a page whose bar has no filters, order or pages,
 these pages are links in the top bar instead (in a window at least 1280 pixels wide), with the
-current page highlighted. The statistics, the galleries and the contest files have filters, so
-their pages are in the pages menu.
+current page highlighted. A round's tabs (the statistics among them), the galleries and the contest
+files have filters, so their pages are in the pages menu. On a round's tabs the menu's button is as
+wide on each tab, whichever tab's name it shows.
 
 There is no **Rounds** or **Users** menu for you: those are the admins'. The admins create the
 rounds, give their files to the jurors, start them and stop them; a round being prepared is
