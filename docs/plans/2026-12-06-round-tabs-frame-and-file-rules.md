@@ -3,8 +3,8 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** draft, questions open (2026-12-06). Nothing is built. The tasks are written for the recommendations; an
-answer that differs changes the task each question names.
+**Status:** decided (2026-12-08): the maintainer took the recommendation of each question (A1 to A10, B1 to B9, C1
+to C6). Nothing is built. The tasks are written for the recommendations.
 
 **Goal:** A round's four tabs, File rules, Matching files, Jurors and voting and Statistics, read as one page: the bar
 of rounds, the round's name, state, buttons and tabs in the same place, at the same width, on the same background and
@@ -171,6 +171,9 @@ full window width.
 
 ## Questions for the maintainer
 
+**Decided, 2026-12-08:** the maintainer took the recommendation of each of the twenty-five ("go on with
+recommended").
+
 Each has a recommendation, and the tasks assume it.
 
 ### Part A, the frame
@@ -284,8 +287,10 @@ of the save, the conflicts then outside the files' section). (Tasks B3, B5.)
 **B2. "Leave out conflicts of interest" of a round given out.** §9, 12 says it keeps its own way of applying (the
 juror's files disqualified, votes kept, asked first) "from the same section" as the rules that choose the files;
 `DesignD.Info`'s `round-form-save` puts it with the name and track. **Recommended:** its own form and Save at the end of
-the Which files section, a new action `round-coi-save` (its locks today: `RoundEditState.excludeCoi`, half applied;
-the save's open-round message `coi.disqualify.open`), and `DesignD` changed to say so. (Task B5.)
+the Which files section, a new action `round-coi-save` (its locks today, `RoundEditState.excludeCoi`: a change half
+applied, and, since #352, an admin who judges the open round, `round.own.votes.changes`), and `DesignD` changed to
+say so. Since #352 the save queues the conflicts job on an open round too (the round is paused for its jurors
+meanwhile); the open-round message `coi.disqualify.open` is gone. (Task B5.)
 
 **B3. What leaves the round form.** **Recommended:** File rules holds only its sections (§1). The jurors per file, the
 two pointers to Jurors and voting (findings 14) and, for a round whose creation failed, was cancelled or did not finish,
@@ -792,7 +797,8 @@ For the maintainer to order after step 6:
   `views.PageTitle`'s `implicit def` under Scala 3 (step 3).
 - **Translations for native speakers:** "File rules", "Matching files", "Jurors and voting" (step 3's question 6 lists
   the proposals), the keys step 4 listed (`coi.action.busy`, `coi.disqualify.stale`, `coi.requalify.stale`, the
-  renamed links, `coi.disqualify.open`, `coi.exclude.edit`), and the new keys of parts A to C (`round.files.help`,
+  renamed links, `coi.exclude.edit`), the keys of the conflicts job and its open round (#349, #351, #352), and the
+  new keys of parts A to C (`round.files.help`,
   `round.stat.help`, `round.tools.label`, `round.menu.jurors.admins`, `round.next.rules`, `rounds.tabs.menu`, the
   sections' headings and buttons).
 - **Names and texts:** one word for the tabs in the guide's headings and in the changelog of 26.12; "Round N" or the
@@ -801,6 +807,16 @@ For the maintainer to order after step 6:
 - **Visual consistency:** the four tabs' screenshots side by side in both modes after step 6; the heading levels under
   the frame (each tab's sections `h2`); the spacing between the frame's rows; the Rounds table's columns once the
   Actions column is gone.
+
+**Added 2026-12-08, from the work since this plan was written** (the conflicts job, #349 to #353):
+
+- `round.rates.locked.own.votes` says "another admin, or root"; root who judges the round is refused too.
+- An admin who judges an open round may still add a juror and reassign a juror's files; the other changes of the round
+  are refused to them (secure-coding §22). Being checked on its own.
+- The distribution's end check answers with `job.error.count.mismatch`'s words ("round N has 1 of 0 files after the
+  distribution"): its own text is planned as a small change.
+- A proposed list's lines are shown to all the round's staff (the maintainer, 2026-12-08: accepted that its reason
+  "previous rounds" derives from a previous round's votes, as the current list's does): a small follow-up to #346.
 
 ## What this leaves out
 
