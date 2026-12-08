@@ -741,17 +741,31 @@ recompute, `recount`, since P2a), each as its own MariaDB user so a printed dead
 pair, invariants checked at the end (5, the counts, after a final recount). Run it for a
 change to a write path's locks; compare variants in one JVM (write-path §3; §11: 0, 1, 0
 deadlocks over three 90 s runs). Two of its results are its own, not the code's:
-- **A distribute's failed end check** (`job.error.distribute.left`, in phase `complete`: the
-  round, the files left without votes; in results before that key, `job.error.count.mismatch`
-  with a last argument 0) is counted by job on its own line, not as a path's failure,
-  while a test-only removal runs (`remove_image`, `set_round`, `remove_unrated`:
-  `TestVoteWrites`). They take a file's votes and keep its row `in` beside a running
-  distribution, which no production writer does (the jobs that may leave a file without votes
-  hold the round's dedupe key); a file left so behind a distribute's cursor in its first pass and again in its second
-  fails that job's check, also through a Commons restore of a file they had left without votes
-  (`DistributeEndCheckSpec`; 2 to 4 jobs in each of 6 runs of 90 s, none of 2,567 jobs in 2 runs
-  without those paths, 2026-12-08). Without them (`-Dstress.paths`) it is a path's failure. Any
-  other failed job is listed.
+- **A distribute's failed end check** (`job.error.distribute.left`, in phase `complete`: files
+  of the round left without votes after its second pass; in results before that key,
+  `job.error.count.mismatch` with a last argument 0). The test-only removals (`remove_image`,
+  `set_round`, `remove_unrated`: `TestVoteWrites`) take a file's votes and keep its row `in`
+  beside a running distribution, which no production writer does (the jobs that may leave a file
+  without votes hold the round's dedupe key); a file left so behind a distribute's cursor in its
+  first pass and again in its second fails that job's check, also through a Commons restore of a
+  file they had left without votes (`DistributeEndCheckSpec`; 2 to 4 jobs in each of 6 runs of
+  90 s, 2026-12-08). The harness tells such a failure from any other, with no read after the
+  fact: each removal marks the files whose votes it took in its own transaction (the harness's
+  table `stress_stripped`, `TestVoteWrites.Witness`), whatever gives a file votes again takes the
+  mark off in its transaction, and the step that fails the check reads the files left and their
+  marks in its transaction; each of them holds the round's lock. A failure whose files left are
+  all marked is counted by job on its own line, not as its path's failure. One with a file no
+  removal had stripped since it last had votes is its path's failure, printed with the files. A
+  window of a distribute's pass that leaves a file it went over without votes is reported on a
+  line of its own (a marked file a pass skipped would otherwise look like one stripped after
+  it). Any other failed job is listed.
+  **What a run can show.** With the removals, a distribute has files to give in almost every job
+  of the removals' rounds, and a file left for another reason fails its path. Without them
+  (`-Dstress.paths`) nothing leaves a file of a round without votes: the distributes have no file
+  to give, and the end check cannot fail whatever the code does. The 2,567 jobs of 2 such runs
+  with no failure (2026-12-08) show that the removals are needed for the failures, not that a
+  distribution gives out every file. `-Dstress.unmarked=<paths>` checks the classification
+  itself: those removals leave no mark, and the end checks they cause show as path failures.
 - **The final recount is a recompute of its own.** The `recount` path's may hold a full recount
   part-way (a window found its round busy), which its next pass ends at the generation it began
   from: a round a bulk writer changed since stays not clean, its stored counts stale, until the

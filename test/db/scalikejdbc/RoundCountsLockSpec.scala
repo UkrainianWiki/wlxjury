@@ -210,7 +210,8 @@ class RoundCountsLockSpec extends Specification with TestDb with BeforeAll with 
         ()
       })
       rowHeld.await(30, TimeUnit.SECONDS) must beTrue
-      val tick = Future(recompute.runOnce())
+      // without a budget: how long the row is held decides nothing (a tick's 2 s would end it after its first window)
+      val tick = Future(recompute.runOnce(budget = None))
       val firstWindowWaits = LockWaits.lockWait(tick)
       // a bulk writer of the round (a file's votes removed, the round's generation bumped) queues on the round behind
       // that window, and keeps the round until the tick has ended: the recount's second window finds it busy
