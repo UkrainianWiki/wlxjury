@@ -2,8 +2,8 @@
 |---|---|---|
 | Pages | 7 | 3 |
 | Views (a page's tabs counted each) | 7 | 7 |
-| Controls (a round menu's counted once) | 96 | 59 |
-| of them links | 42 | 24 |
+| Controls (a round menu's counted once) | 95 | 59 |
+| of them links | 41 | 24 |
 | of them buttons | 31 | 25 |
 | Different actions behind the buttons | 18 | 18 |
 | Pages with a Back to the page that opened them | 2 | 2 |

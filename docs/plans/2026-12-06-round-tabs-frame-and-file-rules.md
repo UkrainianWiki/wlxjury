@@ -1419,15 +1419,15 @@ found on the guide's pictures and by the icons' line-up test), task C2 (the docs
 
 **Where it differs from task C1.**
 
-- The row keeps "Matching files: N" with its link to Matching files while the round is ready for its jurors (the Job
-  column's review line), now beside the menu's Matching files: point 5 (nothing of the row goes). The model accepts the
-  second link with that reason.
+- The Job column's "Matching files: N" of a round in review is text since the fix round (F4 below): its link to
+  Matching files went, the menu's Matching files (and while the round is set up its name or its next step's button)
+  leading there; the count stays.
 - The model's acceptance of the next step's button beside the menu's tab of the same page (D1, three findings in each
   model, design D §9, 1's reason) is the build's: §9, 1 says the next step's button stays in the row, the rule D1
   counts it.
-- The click counts: "change the source or filters" does not rise (its fewest way from Rounds is Matching files' line
-  of the latest previewed change, then the preview's Apply; through File rules it rises from 3 to 4); "change a running
-  round's settings" rises too.
+- The click counts: "change the source or filters" is 3 by the model's fewest way, unchanged (Matching files' line of a
+  change already previewed, then the preview's Apply); a first change through the menu's File rules takes 4 (3 before,
+  by the Actions column's File rules). "Change a running round's settings" rises too.
 - The model needed two fields: `Link.after` (a link a click after a control of its page, the menu's button, counted by
   `Stats`, checked by `Validation`) and `Shown.built` (a link whose address a controller builds, which the view scan
   does not look for in the template, as the round menu's links). `Stats` takes the fewest clicks also where a page is
@@ -1446,7 +1446,7 @@ Those who open it see the same row: root has Release and Abandon besides.
 | Statistics | an icon link, every phase | the menu's link, every phase |
 | File rules | an icon link ("Edit round N"), every phase | the menu's link, every phase |
 | Jurors and voting | an icon link, given out (held included) | the menu's link where the frame's tab is one: ready, being created, given out, held; text with its reason while the files are matched, none matched or a re-apply did not finish |
-| Matching files | the source line's link; "Check the files" at step 2; the review line's link while ready | the same, the menu's link, "Next: matching files" at step 2 |
+| Matching files | the source line's link; "Check the files" at step 2; the review line's link while ready | the source line's link, the menu's link, "Next: matching files" at step 2; the review line's count as text |
 | Next step | "Check the files", "Edit round N", "Next: jurors and voting" | "Next: matching files", "Next: file rules", "Next: jurors and voting" (same targets) |
 | Start, Stop (POST `setRound`, with the filter) | given out or held | unchanged |
 | Find the matching files again (POST, with the filter) | cancelled or unfinished creation meant for review, no jurors | unchanged |
@@ -1466,16 +1466,24 @@ Statistics. An organizer (no row: the page refuses them): Matching files, File r
 Statistics.
 
 **Statements per GET** of Rounds (`RoundsRowSpec`, an admin, a round of each phase): 23 for 15 rounds and 30 for 30
-rounds before (6b4e101b) and after. The seven more for fifteen more rounds are the page's own reads of before (the
-matching files of each round in review, a held round's saved stop); the row's phase and tabs read nothing.
+rounds before (6b4e101b) and after. The seven more for fifteen more rounds are the page's reads per round of before:
+the matching files of the ready and the no-files rounds (`RoundController.setupSteps`, one each), the saved stop of the
+held-stopped round (`RoundJobHold.of`, one) and the jurors of the cancelled and the unfinished creations
+(`User.findRoundJurors` for `RoundStartBlock.mayFindFilesAgain`, two each). The row's phase and tabs read nothing for
+these rounds. `RoundController.rows` has one fallback read: a round in review whose setup step gave no count of its
+matching files (its latest job is not its distribution's) reads them (`RoundNextStep.inCount`), as its own pages do;
+`RoundsRowSpec` sets one up by writing the job's row itself (after a failed re-apply, an ended job of another kind on
+the round's key: 15 statements, then 16 with that job). No action found produces such a job on a round in review: an
+add of a juror there writes no job, and the other job kinds refuse a round being set up.
 
 **Findings of the model:** today's pages 8 and 6 accepted before, 3 and 9 after (gone: D1 of the two links to File
 rules, F1 of Release without the filter, N1 of "Check the files" and of "Edit round N" twice; come, accepted: D1 of the
 next step's button beside the menu's tab of the same page, for Matching files, File rules and Jurors and voting); left:
 16, 22, 30. Design D 0 and 1 before, 0 and 4 after (the same three D1, accepted). **Clicks from Rounds** (today's pages
 and design D alike): add a juror, reassign a juror's files and change the jurors per file 3 to 4; change a running
-round's settings 2 to 3; change the source or filters 3 (through File rules 3 to 4); distribute, pause or resume and
-disqualify unchanged (2).
+round's settings 2 to 3; change the source or filters 3 by Matching files' line of a change already previewed, 4 for a
+first change through the menu's File rules (3 before, by the Actions column's File rules); distribute, pause or resume
+and disqualify unchanged (2).
 
 **The guide's pictures that change** (the coordinator's `docs_screenshots` run): `admin-rounds-actions` (now the first
 round's Number, Name and Active columns with the menu of its tabs open), `admin-rounds-list` (the row: the name a link,
@@ -1484,11 +1492,44 @@ the menu's button, no Actions column) and `admin-track-chips` (the table's start
 
 **Open points for the maintainer.**
 
-- "Matching files: N" keeps its link while the round is ready, beside the menu's Matching files and the name's Jurors and
-  voting: keep, or drop the link (the count stays).
 - The model's acceptance of D1 for the next step's button beside the menu's tab (above): to confirm.
 - Unused since this part, for the clean-up (task C3): `rounds.actions`, `rounds.action.stat`, `rounds.action.edit`,
-  `rounds.action.jurors`.
+  `rounds.action.jurors`, and `round.review` (its last reader was the Job column's link, F4).
+- A round in review whose latest job is not its distribution's (above) shows the setup step its distribution job gives
+  (for instance "re-applying its filters failed" with "Next: file rules") in its Active column while its phase, its name
+  and its menu say ready: two readings of one round (the Active column's state is `setupSteps`', from the latest
+  distribution job; the phase is the latest job's). The round's own pages showed both before this part (the header
+  "step 3 of 3: choose jurors", the bodies the unfinished re-apply, whose refusal of Distribute is the one that
+  holds); inside one row of Rounds they are new with the menu. Only a job row written by hand reaches it, as far as
+  the review found.
+
+**The fix round** (after the whole-branch review of PR #362, F1 to F6):
+
+- F1: between a phone and a desktop (576 to about 900 px, more in Ukrainian, Russian and French) the table gave the name's
+  column its smallest width, which `overflow-wrap: anywhere` makes one character: names broke one letter a line, the
+  menu's button under them. The name's cell keeps `min(17rem, 100vw - 6rem)` at every width (17rem but on a narrow
+  phone), so an ordinary name reads by words beside its icon and button; the table scrolls in its own box where the
+  columns don't fit. Measured after the fix, Chromium and Firefox, en, uk, ru and fr, at 320, 390, 576, 640, 768, 900,
+  1024 and 1366 px, on the frame contest and the round icons contest: no name broken inside a word, every button on
+  its name's first line and inside the window, the page never scrolling sideways; the name's cell 224 px at 320, 272 px
+  from 390 up to where all columns fit (900 px in English, 1024 in the others), wider above. `rounds-filter.spec.js`
+  holds it at 640 and 768 px in Ukrainian.
+- F2: the 200-character name's example now fails without either rule of the name: without `overflow-wrap: anywhere`
+  its cell is wider than the window and the buttons leave it; without the name's width rule the button falls under the
+  name. Both shown with the stylesheet so edited, in both engines, then restored.
+- F3: at 320 px every row's button is inside the window before anything is scrolled (the name's cell 224 px).
+- F4: the Job column's "Matching files: N" is text (above); the model's link left `AsBuilt`, and its D1 of Matching
+  files now says "while the round is matching, nofiles", true of the page. No acceptance is hidden behind another: each
+  of the three accepted D1 has one accepted link (the next step's button).
+- F5: an inactive round's name is in the secondary grey with its row (`.table > tbody > tr.wlx-round-inactive
+  .wlx-round-name`): 4.5:1 or more on the page and the stripes in both modes, measured by `rounds-filter.spec.js`'s
+  look check on the name itself.
+- F6: these texts, `RoundsRowSpec`'s comment and the fallback's example, `snippets/startStop`'s comment.
+
+The guide's pictures that change after the fix round (the docs-mode run of `docs-screenshots.spec.js`, looked at):
+`admin-rounds-list` (the names on one line beside their buttons, the inactive round's name grey, "Matching files: N" as
+text), `admin-rounds-actions` and `admin-track-chips` (the name's link grey in an inactive row); perhaps
+`admin-rounds-type-menu`.
 
 ## As built: part C2
 
@@ -1547,8 +1588,10 @@ judging admin's notes stay (`round/sourceEditNote`). The preview's link and the 
 the link; the review pictures `frame-files-1366` and `frame-files-390` (the head of Matching files of a round given out)
 lose it.
 
-**Findings of the model:** today's pages 3 and 9 accepted before; 2 and 10 after (finding 16 accepted); 96 controls, 42
-links (Matching files' link out). Design D 0 and 4, unchanged. Left: 22 (Statistics' lineage links without the filter)
+**Findings of the model:** today's pages 3 and 9 accepted before; 2 and 10 after (finding 16 accepted). Controls and
+links: 97 and 43 before, 95 and 41 after with #362's fix round merged in (Matching files' "Edit source and filters…"
+out here, the Rounds row's link of "Matching files: N" out there). Design D 0 and 4, 59 controls and 24 links,
+unchanged. Left: 22 (Statistics' lineage links without the filter)
 and 30 (a preview's way back named "Back to the preview"), Part D's.
 
 **Lines:** the four code commits remove 882 lines and add 352 (and the spec's fix after the full suite, 3 and 5) (D1 557 and 189, D2 70 and 62, `RoundOrigin` 52 and 56,

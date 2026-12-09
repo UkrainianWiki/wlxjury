@@ -196,16 +196,10 @@
                             }
                             @* a round in review (P3): its images ready and to review; its jurors form, where it is
                                distributed, is linked from its state in the Active column (one Distribute per row) *@
-                            @* (its matching files' count; the review page's link unless its Active column has it,
-                               at step 2 of its setup) *@
+                            @* (its matching files' count, as text: the row's menu of tabs, and while the round is set up its
+                               name or its next step's button, lead to Matching files; one way to each page) *@
                             @if(round.inReview && !jobs.get(round.getId).exists(_.isActive)) {
-                                <div class="round-review" id="round-review-@round.getId">
-                                    @Messages("rounds.images.ready", roundsStat.getOrElse(round.getId, 0))
-                                    @if(!setupSteps.get(round.getId).exists(_.step == controllers.RoundNextStep.CheckFiles)) {
-                                    @* underlined: a link in a line of text, told apart without its colour (axe link-in-text-block) *@
-                                    <a class="text-decoration-underline" href="@filter.addTo(routes.RoundReviewController.files(round.getId).url)">@Messages("round.review")</a>
-                                    }
-                                </div>
+                                <div class="round-review" id="round-review-@round.getId">@Messages("rounds.images.ready", roundsStat.getOrElse(round.getId, 0))</div>
                             }
                             @* frozen with no job holding it (RoundFreezes): flagged; root releases it *@
                             @for(n <- leftFrozen.get(round.getId)) {

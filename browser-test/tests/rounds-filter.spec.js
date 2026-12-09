@@ -119,8 +119,8 @@ async function checkIcons(page, mode, scope, expected, backgrounds, what) {
 
 /** Checks a round's look: the active round's (`active`) icons coloured, no badge; an inactive one's
   * (`inactive`, given the inactive look) text and icons grey, its text at 4.5:1 on each background
-  * it may have (`backgrounds`), its links in the link colour. */
-async function checkLook(page, mode, { active, inactive, backgrounds }) {
+  * it may have (`backgrounds`), its name (a link) grey with it, its other links in the link colour. */
+async function checkLook(page, mode, { active, inactive, backgrounds, name }) {
   // no badge: the fixture's rounds are each alone on a track named after it, whose Track chip
   // would only repeat its name, so no round has one (26.11.17.2)
   await expect(active.locator('.badge')).toHaveCount(0);
@@ -132,6 +132,14 @@ async function checkLook(page, mode, { active, inactive, backgrounds }) {
   const text = await inactive.evaluate((el) => getComputedStyle(el).color);
   for (const bg of backgrounds) {
     expect(contrast(text, bg), `${mode}: the inactive round's text on ${bg}`).toBeGreaterThanOrEqual(4.5);
+  }
+  // the Rounds row's name, a link: muted with its row too (story A-28: "an inactive row is grey with its links")
+  if (name) {
+    await expect(name, `${mode}: the inactive round's name in the secondary grey`).toHaveCSS('color', grey);
+    const named = await name.evaluate((el) => getComputedStyle(el).color);
+    for (const bg of backgrounds) {
+      expect(contrast(named, bg), `${mode}: the inactive round's name on ${bg}`).toBeGreaterThanOrEqual(4.5);
+    }
   }
   // its slot given the class the server gives an inactive round's (RoundsFilterSpec)
   const slot = inactive.locator('.wlx-round-icon');
@@ -229,7 +237,8 @@ for (const mode of ['light', 'dark']) {
         await other.evaluate((tr) => tr.classList.add('wlx-round-inactive'));
         const pageBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
         const stripe = await colour(page, 'var(--background-color-neutral-subtle)'); // the stripes (codex-theme.css)
-        await checkLook(page, mode, { active: row, inactive: other.locator('td').nth(1), backgrounds: [pageBg, stripe] });
+        await checkLook(page, mode, { active: row, inactive: other.locator('td').nth(1), backgrounds: [pageBg, stripe],
+          name: other.locator('.wlx-round-name') });
         await other.evaluate((tr) => tr.classList.remove('wlx-round-inactive'));
 
         // the Type menu: a legend of the icons, coloured, All's slot empty
@@ -906,20 +915,27 @@ for (const [width, lang, mode] of [[320, 'en', 'light'], [320, 'uk', 'dark'], [3
       const button = row.locator('.round-tabs-menu > button');
       const menu = row.locator('.round-tabs-menu > .dropdown-menu');
       await expect(button).toHaveAccessibleName(lang === 'en' ? /^Tabs of round / : /^Вкладки раунду /);
-      // the long name, one word of 200 characters, wraps inside its cell: the button beside it, inside the name's cell
-      // and so the row
+      // the long name, one word of 200 characters, wraps inside its cell (overflow-wrap: anywhere): the cell no wider
+      // than the window, the name inside it, and the button on the name's first line beside it (the name's width rule),
+      // inside the window before anything is scrolled; so is every other row's button
       await row.locator('.wlx-round-name').evaluate((a) => { a.textContent = 'W'.repeat(200); });
       const fit = await row.evaluate((tr) => {
-        const cell = tr.children[1].getBoundingClientRect();
-        const b = tr.querySelector('.round-tabs-menu > button').getBoundingClientRect();
+        const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
         const name = tr.querySelector('.wlx-round-name');
-        return { cell: [cell.left, cell.right, cell.top, cell.bottom], button: [b.left, b.right, b.top, b.bottom],
-          nameLength: name.textContent.trim().length };
+        return { cell: box(tr.children[1]), button: box(tr.querySelector('.round-tabs-menu > button')), name: box(name),
+          line: parseFloat(getComputedStyle(name).lineHeight), nameLength: name.textContent.trim().length,
+          window: document.documentElement.clientWidth,
+          buttons: [...document.querySelectorAll('tbody tr.round-row .round-tabs-menu > button')].map((b) => b.getBoundingClientRect().right) };
       });
       expect(fit.nameLength, 'the 200-character name').toBeGreaterThanOrEqual(200);
-      expect(fit.button[0], 'the button inside its cell').toBeGreaterThanOrEqual(fit.cell[0]);
-      expect(fit.button[1], 'the button inside its cell').toBeLessThanOrEqual(fit.cell[1] + 0.5);
-      expect(fit.button[3], 'the button inside its row').toBeLessThanOrEqual(fit.cell[3] + 0.5);
+      expect(fit.cell.right, 'the long name\'s cell no wider than the window').toBeLessThanOrEqual(fit.window + 0.5);
+      expect(fit.name.right, 'the name inside its cell').toBeLessThanOrEqual(fit.cell.right + 0.5);
+      expect(fit.button.left, 'the button inside its cell').toBeGreaterThanOrEqual(fit.cell.left);
+      expect(fit.button.right, 'the button inside its cell').toBeLessThanOrEqual(fit.cell.right + 0.5);
+      expect(fit.button.top, 'the button on the name\'s first line').toBeLessThan(fit.name.top + fit.line);
+      expect(fit.button.left, 'the button beside the name, not under it').toBeGreaterThanOrEqual(fit.name.right - 0.5);
+      expect(fit.button.right, 'the button inside the window before any scroll').toBeLessThanOrEqual(fit.window + 0.5);
+      expect(Math.max(...fit.buttons), 'every row\'s button inside the window before any scroll').toBeLessThanOrEqual(fit.window + 0.5);
       await button.scrollIntoViewIfNeeded();
       const inWindow = async (what) => {
         const m = await menu.evaluate((el) => {
@@ -955,6 +971,45 @@ for (const [width, lang, mode] of [[320, 'en', 'light'], [320, 'uk', 'dark'], [3
       await page.keyboard.press('ArrowDown');
       await expect(menu.locator('a.dropdown-item').first()).toBeFocused();
       await Promise.all([page.waitForURL(new RegExp(`/admin/rounds/${longRoundId}/rules`)), page.keyboard.press('Enter')]);
+      await context.close();
+    });
+}
+
+// Between a phone and a desktop (576 to about 900 px, where the table's columns don't all fit), a round's name reads by
+// words, never broken inside a word that fits its cell, with the button of its menu of tabs on its first line; the
+// table scrolls in its own box, the page never sideways. Ukrainian, whose headers are among the widest (the fix round
+// of PR #362, F1: names broke one letter a line there). The frame contest (30 rounds), as root.
+for (const width of [640, 768]) {
+  test(`the Rounds table's names read by words at ${width} px, in Ukrainian`, { tag: '@A-28' },
+    async ({ contextAs, fixture, baseURL }) => {
+      test.skip(!fixture.frameContest, "the fixture has no frame contest (the guides' screenshot mode)");
+      const context = await contextAs('root', { viewport: { width, height: 900 }, locale: 'uk-UA' });
+      await context.addCookies([{ name: 'PLAY_LANG', value: 'uk', url: baseURL }]);
+      const page = await context.newPage();
+      await page.goto(`/admin/rounds?contestId=${fixture.frameContest.contestId}`);
+      await expect(page.locator('html')).toHaveAttribute('lang', 'uk');
+      const rows = await page.locator('tbody tr.round-row').evaluateAll((trs) => trs.map((tr) => {
+        const name = tr.querySelector('.wlx-round-name');
+        const text = name.textContent.trim();
+        // each word's width in the name's font, on one line
+        const probe = document.createElement('span');
+        probe.style.whiteSpace = 'nowrap';
+        probe.style.font = getComputedStyle(name).font;
+        document.body.append(probe);
+        const longest = Math.max(...text.split(/\s+/).map((w) => { probe.textContent = w; return probe.getBoundingClientRect().width; }));
+        probe.remove();
+        const n = name.getBoundingClientRect();
+        const b = tr.querySelector('.round-tabs-menu > button').getBoundingClientRect();
+        return { text, length: text.length, nameWidth: n.width, longest, top: n.top, buttonTop: b.top,
+          line: parseFloat(getComputedStyle(name).lineHeight) };
+      }));
+      expect(rows.length).toBe(30);
+      for (const r of rows.filter((x) => x.length < 40)) {
+        expect(r.nameWidth, `${r.text}: no word broken (its longest word ${Math.round(r.longest)} px)`).toBeGreaterThanOrEqual(r.longest - 0.5);
+        expect(r.buttonTop, `${r.text}: the button on the name's first line`).toBeLessThan(r.top + r.line);
+      }
+      const widths = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, window: document.documentElement.clientWidth }));
+      expect(widths.page, 'no sideways scroll of the page').toBeLessThanOrEqual(widths.window);
       await context.close();
     });
 }

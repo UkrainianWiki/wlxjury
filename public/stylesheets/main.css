@@ -236,6 +236,9 @@ a.round-source-link[href] { text-decoration: underline; text-underline-offset: .
     }
 }
 .table > tbody > tr.wlx-round-inactive > * { color: var(--bs-secondary-color); }
+/* the Rounds row's name, a link, muted with its row (story A-28), as an inactive round's tab and menu item are below;
+   the secondary grey is 4.5:1 or more on the page and the stripes in both modes (rounds-filter.spec.js) */
+.table > tbody > tr.wlx-round-inactive .wlx-round-name { color: var(--bs-secondary-color); }
 /* Matching files' Disqualified tab, its table of people whose files are conflicts of interest
    (round/files/disqualified.scala.html): as wide as the files' table under it, the person's account
    taking the width left (it wraps, text-break), the checkbox, the role and the number of files as
@@ -253,8 +256,8 @@ a.round-source-link[href] { text-decoration: underline; text-underline-offset: .
    columns as wide as their contents, on one line, so that the name takes the width left (it wrapped
    over four or five lines beside a wide Number column: the maintainer, 2026-11-19); the
    distribution's state a fifth. On a phone those columns wrap, and the name's cell keeps 17rem (the
-   name about 11.5rem of it beside its icon and the button of its menu of tabs), so the name reads by
-   lines, not a word or two to a line; the table may scroll sideways in its own box
+   name about 11.5rem of it beside its icon and the button of its menu of tabs; below), so the name
+   reads by lines, not a word or two to a line; the table may scroll sideways in its own box
    (table-responsive), never the page */
 .wlx-rounds-table > * > tr > :is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6)) {
     width: 1%;
@@ -264,9 +267,12 @@ a.round-source-link[href] { text-decoration: underline; text-underline-offset: .
         white-space: nowrap;
     }
 }
-@media (max-width: 575.98px) {
-    .wlx-rounds-table > * > tr > :nth-child(2) { min-inline-size: 17rem; }
-}
+/* the name's cell at every width: at least 17rem, so that between a phone and a desktop, where the table's columns
+   don't all fit and it scrolls in its box, an ordinary name still reads by words beside its icon and button (the name
+   wraps anywhere, which would let the table give the column one character); on a narrow phone no wider than the
+   window leaves after the Number column (6rem: its column and the page's gutters), so that every row's button is in
+   the window before any scroll */
+.wlx-rounds-table > * > tr > :nth-child(2) { min-inline-size: min(17rem, calc(100vw - 6rem)); }
 .wlx-rounds-table > * > tr > :nth-child(7) { width: 20%; }
 /* the menu of a round's tabs: within the window, its items on one line where they fit and wrapped on a phone, a step's
    number before its tab's name (no tab's words in the menu are longer than the frame's tabs') */
