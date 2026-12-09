@@ -329,6 +329,81 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
+    "give each round of the Rounds page the frame's own tabs in its row's menu and a name that leads to its current step or Statistics, each link opening, for a round of every phase and each account that opens the page [design D, step 6]" in {
+      testDbApp { app =>
+        val messages = en(app)
+        val c        = phaseContest()
+        val a        = accounts(c)
+        Phase.all.foreach(roundIn(c, _))
+        // every round of the contest, the next round a frozen one's job creates included
+        val rounds = Round.findByContest(c.id)
+        // where the name leads (question C1 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): while the round
+        // is set up, its current step (the model's next: its files being matched or none matched, Matching files; a
+        // re-apply unfinished, File rules; ready, Jurors and voting), else Statistics
+        def nameTab(phase: Phase): MenuTab = phase match {
+          case Phase.Matching | Phase.NoFiles => MenuTab.Files
+          case Phase.Unfinished               => MenuTab.Rules
+          case Phase.Ready                    => MenuTab.Jurors
+          case _                              => MenuTab.Statistics
+        }
+        val opened = scala.collection.mutable.Map.empty[(String, String), String]
+        def follow(who: Who, url: String): String = opened.getOrElseUpdate(who.name -> url, {
+          val result = get(app, who, url)
+          val got    = answer(result)
+          val round  = rounds.find(r => url.contains(s"/${r.getId}?") || url.endsWith(s"/${r.getId}") || url.contains(s"/${r.getId}/")).get
+          if (got == "200" && !ofRound(pageOf(url), round, Jsoup.parse(contentAsString(result)), who)) s"200, not the round's ${pageOf(url).id}"
+          else got
+        })
+        val seen = for {
+          who <- Seq(a.admin, a.root, a.adminJuror, a.seriesAdmin)
+          doc  = Jsoup.parse(contentAsString(get(app, who, s"/admin/rounds?contestId=${c.id}")))
+          r   <- rounds
+        } yield {
+          val phase  = RoundPhases.read(r)
+          val where  = s"${phase.id}, round ${r.number}, ${who.name}"
+          val header = who.sessionUser.flatMap(RoundHeader.load(r, _, MenuTab.Statistics, Some(RoundOrigin.Stat), RoundsFilter.Default)).get
+          val row    = doc.selectFirst(s"tbody tr.round-row[data-round=${r.getId}]")
+          val menu   = row.select(s".round-tabs-menu[data-round=${r.getId}]")
+          val items  = menu.select(".dropdown-menu > li").asScala.toSeq
+          // the frame's tabs as the row's menu shows them: each tab, its address where it is a link, its words (its
+          // number while the round is set up), the reason of a tab shown as text
+          val expected = header.tabs.map(t => (t.tab.id, t.url, (t.step.toSeq.map(_.toString) :+ messages(t.labelKey)).mkString(" "),
+            t.notYetKey.map(k => s"(${messages(k)})")))
+          val shown = items.map { li =>
+            val link = Option(li.selectFirst("a.dropdown-item"))
+            val why  = Option(li.selectFirst(".visually-hidden.round-tab-why")).map(_.text)
+            val words = li.clone(); words.select(".visually-hidden").remove()
+            (li.attr("data-tab"), link.map(_.attr("href")), words.text.trim, why)
+          }
+          val name     = Option(row.selectFirst("a.round-name-link"))
+          val nameUrl  = header.tabs.find(_.tab == nameTab(phase)).flatMap(_.url)
+          val button   = menu.select("button.dropdown-toggle[data-bs-toggle=dropdown]")
+          val problems = Seq(
+            Option.when(row.attr("data-phase") != phase.id)(s"$where: the row says ${row.attr("data-phase")}"),
+            Option.when(shown != expected)(s"$where: the menu $shown, the frame's tabs $expected"),
+            Option.when(button.size != 1 || button.attr("aria-label") != s"Tabs of round ${views.RoundLabel.of(r)(messages)}")(
+              s"$where: the menu's button ${button.outerHtml.take(300)}"),
+            Option.when(nameUrl.isEmpty || name.map(_.attr("href")) != nameUrl)(
+              s"$where: the name leads to ${name.map(_.attr("href"))}, expected $nameUrl"),
+            Option.when(name.exists(_.text != r.description))(s"$where: the name's words ${name.map(_.text)}")
+          ).flatten ++ shown.flatMap(_._2).map(url => url -> follow(who, url)).collect {
+            case (url, got) if got != "200" => s"$where: $url answers $got"
+          }
+          (who.name, phase, shown.count(_._2.isDefined), problems)
+        }
+        // the Rounds page refuses everyone else, as before: an organizer has no row, and so no name or menu
+        val refusals = Seq(a.organizer, a.seriesOrganizer, a.juror, a.otherAdmin, a.inactive, a.signedOut)
+          .map(w => w.name -> answer(get(app, w, s"/admin/rounds?contestId=${c.id}")))
+        // not by seeing nothing: every round of every phase for the four accounts, and three tabs not yet for those who
+        // administer the round (Jurors and voting while its files are not checked)
+        (seen.flatMap(_._4) must beEmpty) and
+          (seen.map(_._2).toSet === Phase.all.toSet) and
+          (seen.count(s => s._1 == "admin" && s._3 == 3) === 3) and
+          (refusals === Seq("organizer" -> "403", "series-organizer" -> "403", "juror" -> "403", "other-admin" -> "403",
+            "inactive" -> "403", "signed-out" -> "sign-in"))
+      }
+    }
+
     "carry the Rounds page's whole filter on every tab, Matching files with its Status too [design D, step 4], and each tab so opens" in {
       testDbApp { app =>
         val c = phaseContest()

@@ -78,6 +78,27 @@ class AsBuiltMenuSpec extends Specification {
       (carried.map(_._2) must_== Set(Carries.Filter)) and (carried.map(_._1) must contain(AsBuilt.Rules))
     }
 
+    "on the Rounds page, give each round a menu of the same tabs as links, a click after its button, and a name that leads where flow.RoundMenuRule.nameTab says, for every phase and viewer the model lists links for (design D, step 6)" in {
+      val rounds = m.page(AsBuilt.Rounds).get
+      def links(prefix: String) = rounds.controls.collect { case l: Link if l.id.startsWith(prefix) => l }
+      val differences = for {
+        phase  <- Phase.all
+        viewer <- Viewer.all
+        if m.walked(phase) && m.walkedBy(viewer) && rounds.viewers(viewer)
+        seen    = (l: Link) => l.shown.viewers.exists(_(viewer)) && l.shown.phases.exists(_(phase))
+        listed  = links("round-tab-").filter(seen).map(_.to).toSet
+        rule    = RoundMenuRule.of(phase, viewer).toSeq.flatten.collect { case (tab, TabState.Open) => target(tab, viewer) }.toSet
+        named   = links("round-name-link").filter(seen).map(_.to)
+        want    = RoundMenuRule.nameTab(phase, viewer).map(target(_, viewer)).toSeq
+        if listed != rule || named != want
+      } yield s"${phase.id}, ${viewer.id}: the menu ${listed.map(_.id)}, the rule ${rule.map(_.id)}; the name ${named.map(_.id)}, the rule ${want.map(_.id)}"
+      (differences must beEmpty) and
+        (links("round-tab-").map(_.after) must contain(be_==(Option("round-tabs-menu"))).forall) and
+        (links("round-tab-").size must_== 4) and
+        (rounds.controls.collect { case s: Stay => s.id } must contain("round-tabs-menu")) and
+        ((links("round-tab-") ++ links("round-name-link")).map(l => (l.carries, l.shown.built)).toSet must_== Set((Carries.Filter, true)))
+    }
+
     "show the header's buttons where the header shows them: Start or Stop to those who administer the round once it is given out, release and abandon to root where RoundActions offers them; landing on the page they are pressed on; none on a page no origin names" in {
       foreach((menu.pages -- menu.noOrigin).toSeq)(page => buttonsOn(page)) and
         foreach(menu.noOrigin.toSeq)(page => menuControls(page).collect { case b: Button => b.id } aka page.id must beEmpty)

@@ -23,6 +23,10 @@ object AsBuilt {
   /** Given out with no job on its own key: open, stopped, or frozen for another round's job or left so. */
   private val Free = Phase.givenOut + Phase.FrozenForOther + Phase.LeftFrozen
 
+  /** Why the Rounds row's next step's button and its menu of tabs link one page twice. */
+  private val NextBesideMenu =
+    "the row keeps its next step's button beside the menu of the round's tabs (design D §9, 1, the maintainer, 2026-12-04)"
+
   val Rounds = PageId("rounds")
   val Add = PageId("add")
   val Rules = PageId("rules")
@@ -95,21 +99,36 @@ object AsBuilt {
     )),
     pages = Seq(
       // Rounds
-      Page(Rounds, "rounds", "RoundController.rounds", backKey = Some("round.back.rounds"), views = Seq("rounds"), takesFilter = true, inTopMenu = true, viewers = Acting, phases = Phase.all.toSet, controls = Seq(
+      Page(Rounds, "rounds", "RoundController.rounds", backKey = Some("round.back.rounds"), views = Seq("rounds", "round/tabsMenu"), takesFilter = true, inTopMenu = true, viewers = Acting, phases = Phase.all.toSet, controls = Seq(
         Link("add-round", Label("add.round"), Add, Carries.Filter),
-        Link("round-stat-link", Label("rounds.action.stat"), Stat, Carries.Filter),
-        Link("round-edit-link", Label("rounds.action.edit"), Rules, Carries.Filter),
-        Link("round-jurors-link", Label("rounds.action.jurors"), Jurors, Carries.Filter, shown = Shown(phases = Some(Phase.givenOut))),
-        Link("round-start-check-files", Label("round.next.files"), Review, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Matching, Phase.NoFiles)))),
-        Link("round-start-settings", Label("edit.round.n"), Rules, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Unfinished)))),
-        Link("round-start-distribute", Label("round.next.jurors"), Jurors, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Ready)))),
+        // the round's name (design D, step 6; question C1 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): while
+        // the round is set up its current step (flow.RoundMenuRule.nameTab), else Statistics; its address the tab's as
+        // controllers.RoundHeader builds it (built: no route in the template), with the filter
+        Link("round-name-link", Label("round.links.round", generic = true), Review, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Matching, Phase.NoFiles)), when = Some("the round's name: its files being matched, or none matched"), built = true)),
+        Link("round-name-link", Label("round.links.round", generic = true), Rules, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Unfinished)), when = Some("the round's name: a re-apply that did not finish"), built = true)),
+        Link("round-name-link", Label("round.links.round", generic = true), Jurors, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Ready)), when = Some("the round's name: its files checked"), built = true)),
+        Link("round-name-link", Label("round.links.round", generic = true), Stat, Carries.Filter, shown = Shown(phases = Some(Phase.givenOut), when = Some("the round's name: given out (and in the phases the model walks no link in, being created or held)"), built = true)),
+        // beside the name, one button that opens the menu of the round's tabs (question C2, option (a)): a Bootstrap dropdown
+        // of links, the tabs the round's frame has for the viewer (controllers.RoundHeader's tabs, flow.RoundMenuRule), each
+        // a click after the button's; a tab not open yet is text with its reason
+        Stay("round-tabs-menu", Label("rounds.tabs.menu", generic = true), shown = Shown(when = Some("beside the round's name: opens the menu of its tabs"), view = Some("round/tabsMenu"))),
+        Link("round-tab-rules", Label("round.tab.rules"), Rules, Carries.Filter, shown = Shown(view = Some("round/tabsMenu"), built = true), after = Some("round-tabs-menu")),
+        Link("round-tab-files", Label("round.tab.files"), Review, Carries.Filter, shown = Shown(view = Some("round/tabsMenu"), built = true), after = Some("round-tabs-menu")),
+        Link("round-tab-jurors", Label("round.tab.jurors"), Jurors, Carries.Filter, shown = Shown(phases = Some(Phase.givenOut + Phase.Ready), when = Some("its files checked; before, text with its reason"), view = Some("round/tabsMenu"), built = true), after = Some("round-tabs-menu")),
+        Link("round-tab-stat", Label("statistics"), Stat, Carries.Filter, shown = Shown(view = Some("round/tabsMenu"), built = true), after = Some("round-tabs-menu")),
+        // the next step's button of a round being set up, named as the page it opens (question C3)
+        Link("round-start-check-files", Label("round.next.files"), Review, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Matching, Phase.NoFiles)), accept = Some(NextBesideMenu))),
+        Link("round-start-settings", Label("round.next.rules"), Rules, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Unfinished)), accept = Some(NextBesideMenu))),
+        Link("round-start-distribute", Label("round.next.jurors"), Jurors, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Ready)), accept = Some(NextBesideMenu))),
         // each round's source line: its Matching files, its lines tab where the source has lines, with the filter (design D, step 4, task 7)
         Link("round-source-summary", Label("round.source.lines", generic = true), Review, Carries.Filter, variant = Some("the source line"), shown = Shown(when = Some("the round's source line: its lines tab where the source has lines, else the first tab"), view = Some("snippets/roundSource"))),
-        Link("round-review", Label("round.review"), Review, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Ready)), when = Some("beside \"Matching files: N\""))),
+        // the count of its matching files while its jurors are next ("Matching files: N") is text: the menu's Matching files
+        // leads there (one way to each page, the fix round of PR #362)
         Button("round-start-stop", Label("rounds.action.start"), "RoundController.setRound", Landing.On(Rounds), Landing.On(Rounds), carries = Carries.Filter, becomes = Some(Becomes.Toggle), shown = Shown(phases = Some(Phase.givenOut ++ Phase.held))),
         // the links to the round's disqualified files and conflicts of interest: Matching files' Disqualified tab (design D, step 4, part 2; before, the page "Disqualified files"), with the filter, no origin
         Link("flash-coi-round", Label("coi.round.page.link"), Review, Carries.Filter, variant = Some("the Disqualified tab"), shown = Shown(when = Some("after a save that disqualified files"))),
-        Button("round-release-freeze", Label("round.freeze.release"), "RoundJurorsController.releaseFreeze", Landing.On(Rounds), Landing.On(Rounds), shown = Shown(viewers = Some(Set[Viewer](Viewer.Root)), phases = Some(Set[Phase](Phase.LeftFrozen)))),
+        // root's release posts the Rounds page as its origin and the filter, so that it lands on the list as filtered (task C1)
+        Button("round-release-freeze", Label("round.freeze.release"), "RoundJurorsController.releaseFreeze", Landing.On(Rounds), Landing.On(Rounds), carries = Carries.Filter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Root)), phases = Some(Set[Phase](Phase.LeftFrozen)))),
         Button("round-find-again", Label("round.find.again"), "RoundController.findFilesAgain", Landing.On(Rounds), Landing.On(Rounds), carries = Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.CreationCancelled, Phase.CreationIncomplete)), when = Some("its creation was to hold it in review, and it has no jurors"))),
         Button("round-job-abandon", Label("round.membership.abandon"), "RoundMembershipJobController.abandon", Landing.On(Rounds), Landing.On(Rounds), carries = Carries.Filter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Root)), phases = Some(Phase.givenOut ++ Phase.held), when = Some("in its job's row: a change of its files or of its jurors per file that failed after saving")))
       )),

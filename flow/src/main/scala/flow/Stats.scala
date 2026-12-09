@@ -73,8 +73,8 @@ object Stats {
 
   private def namesAnOrigin(c: Carries): Boolean = c == Carries.OriginAndFilter || c == Carries.PassAndFilter
 
-  /** The fewest clicks for an admin from their first page to the button, the button's included; a button with
-    * `after` needs one more click on its page first. None if no path leads to it in that phase.
+  /** The fewest clicks for an admin from their first page to the button, the button's included; a button or a link
+    * with `after` needs one more click on its page first (a menu opened). None if no path leads to it in that phase.
     */
   private def clicks(resolved: FlowModel, phase: Phase, button: String): Option[Int] = {
     val viewer = Viewer.Admin
@@ -87,15 +87,16 @@ object Stats {
         val id = todo.dequeue()
         for (c <- byId(id).controls if c.shown.viewers.exists(_(viewer)) && c.shown.phases.exists(_(phase))) {
           val (after, target) = c match {
-            case l: Link   => (false, Some(l.to))
+            case l: Link   => (l.after.isDefined, Some(l.to))
             case b: Button => (b.after.isDefined, Some(b.done).collect { case Landing.On(page) => page })
             case _         => (false, None)
           }
           val cost = seen(id) + 1 + (if (after) 1 else 0)
           if (c.isInstanceOf[Button] && c.id == button) best = Some(best.fold(cost)(math.min(_, cost)))
+          // a page reached again in fewer clicks is walked again from there: a link after a menu's button costs two
           target.foreach { t =>
             val page = byId(t)
-            if (!seen.contains(t) && (page.external || (page.viewers(viewer) && page.phases(phase)))) {
+            if (seen.get(t).forall(cost < _) && (page.external || (page.viewers(viewer) && page.phases(phase)))) {
               seen(t) = cost
               todo.enqueue(t)
             }

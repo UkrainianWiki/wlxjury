@@ -143,9 +143,9 @@ What a cancelled or stopped job leaves depends on the step:
 <a id="a-edit-round"></a>
 ## Changing a round
 
-Open a round's **File rules** from the rounds list (the pencil button, **Edit round N**, among the
-round's **Actions**) or with **File rules** in the [round's menu](rounds.md#a-round-menu) on its
-other pages. Its header names the round, and the question mark after "Which files this round
+Open a round's **File rules** from the rounds list (**File rules** in the menu of the round's tabs,
+beside its name; see [The rounds list](rounds.md#a-rounds-list)) or with **File rules** in the
+[round's menu](rounds.md#a-round-menu) on its other pages. Its header names the round, and the question mark after "Which files this round
 takes", under the menu, opens this section. Organizers read the same page (see [File rules,
 read](rounds.md#o-round-info)).
 

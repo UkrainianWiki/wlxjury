@@ -213,6 +213,17 @@ page opens for gets its header (`RoundMenuParitySpec`), so a page keeps no headi
 the round form alone has one, for a refused save shown again after the round was deleted. *Why:*
 one way between a round's pages, the same on each, where each page linked the others by its own rules and names.
 
+The Rounds page's row of a round has no buttons of its own to the round's pages: the round's name is a link, while
+the round is set up to the tab of its next step (`flow.RoundMenuRule.nameTab`), else to Statistics, and beside it one
+button opens the menu of the round's tabs (`round/tabsMenu`), a Bootstrap dropdown of links as the navbar's menus are
+(no `role="menu"`). Both are built from the same `controllers.RoundHeader.Tab` values the round's header renders
+(`RoundHeader.row`, from what the page read already: no statement per round, except for a round in review whose setup
+step gave no count of its matching files, which `RoundController.rows` reads as the round's own pages do), so the row and the round's own tabs
+never disagree (`RoundMenuParitySpec`). The row keeps its next step's button ("Next: matching files", "Next: file
+rules", "Next: jurors and voting"), each named as the page it opens; the model accepts its second link to that page
+(design D §9, 1). The table scrolls sideways in its own box on a narrow screen, so the menu is positioned against the
+window (`data-bs-popper-config='{"strategy":"fixed"}'`), never clipped by the box.
+
 A round page's retired address (a page folded into a tab, a page moved) answers a redirect (303) to where its content
 lives now, from `controllers.RetiredRoundPages`, routed in the block "RETIRED ROUND PAGES" of `conf/routes`, never from
 the page's own controller: a GET that only redirects, with the check of the page it was first, and one INFO line on

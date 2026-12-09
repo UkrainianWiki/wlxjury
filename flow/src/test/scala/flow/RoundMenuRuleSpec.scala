@@ -86,4 +86,40 @@ class RoundMenuRuleSpec extends Specification {
       numbered must beEmpty
     }
   }
+
+  "the round's name on the Rounds page (design D §9, 1; question C1)" should {
+
+    "lead, while the round is set up, to the tab of its next step as both models have it, and to none otherwise" in {
+      // the models' `next`, their pages as the tabs
+      val asBuilt = Map[PageId, MenuTab](models.AsBuilt.Review -> Files, models.AsBuilt.Rules -> Rules, models.AsBuilt.Jurors -> Jurors)
+      val designD = Map[PageId, MenuTab](models.DesignD.Files -> Files, models.DesignD.Info -> Rules, models.DesignD.Jurors -> Jurors)
+      val wrong = for {
+        phase <- Phase.all
+        (model, tabOf) <- Seq(models.AsBuilt.model -> asBuilt, models.DesignD.model -> designD)
+        want = model.next.get(phase).map(tabOf)
+        if RoundMenuRule.next(phase) != want
+      } yield s"${phase.id}, ${model.title}: ${RoundMenuRule.next(phase)}, the model's $want"
+      (wrong must beEmpty) and (Phase.all.flatMap(RoundMenuRule.next).toSet must_== Set[MenuTab](Files, Rules, Jurors))
+    }
+
+    "lead to its next step's tab where that tab is a link for the viewer, else to Statistics; nowhere for a juror" in {
+      val wrong = for {
+        phase  <- Phase.all
+        viewer <- Viewer.all
+        open    = RoundMenuRule.of(phase, viewer).toSeq.flatten.collect { case (tab, Open) => tab }
+        want    = RoundMenuRule.of(phase, viewer).map(_ => RoundMenuRule.next(phase).filter(open.contains).getOrElse(Statistics))
+        if RoundMenuRule.nameTab(phase, viewer) != want
+      } yield s"${phase.id}, ${viewer.id}: ${RoundMenuRule.nameTab(phase, viewer)}"
+      (wrong must beEmpty) and
+        // those who administer the round: its current step while set up; an organizer Statistics while it is ready for its
+        // jurors (Jurors and voting is not theirs)
+        (Seq(Phase.Matching, Phase.NoFiles, Phase.Unfinished, Phase.Ready, Phase.Open, Phase.CreationFailed)
+          .map(RoundMenuRule.nameTab(_, Viewer.Admin)) must_== Seq(Some(Files), Some(Files), Some(Rules), Some(Jurors),
+            Some(Statistics), Some(Statistics))) and
+        (RoundMenuRule.nameTab(Phase.Ready, Viewer.Organizer) must_== Some(Statistics)) and
+        (RoundMenuRule.nameTab(Phase.Matching, Viewer.Organizer) must_== Some(Files)) and
+        (Phase.all.flatMap(RoundMenuRule.nameTab(_, Viewer.Juror)) must beEmpty) and
+        (RoundMenuRule.nameTab(Phase.Ready, Viewer.Root) must_== Some(Jurors))
+    }
+  }
 }

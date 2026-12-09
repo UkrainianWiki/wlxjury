@@ -456,24 +456,28 @@ test.describe('the guides\' screenshots', () => {
     const contest = fixture.contestId;
     // the bar, the heading and the first four rounds, whole rows (the fourth is F2's, at step 3)
     await shot(contextAs, 'admin', `/admin/rounds?contestId=${contest}`, 'admin-rounds-list', { tableRows: 4 });
-    // the rounds list's Number, Name, Actions and Active columns of its first two rounds (rounds.md #a-rounds-list)
+    // the rounds list's Number, Name and Active columns of its first round with the menu of its tabs open (rounds.md
+    // #a-rounds-list; design D, step 6: the name a link, the menu beside it, the Actions column gone)
     const roundsTable = 'table.wlx-rounds-table';
     await shot(contextAs, 'admin', `/admin/rounds?contestId=${contest}`, 'admin-rounds-actions', {
-      crop: [`${roundsTable} thead th >> nth=0`, `${roundsTable} thead th >> nth=3`,
-        `${roundsTable} tbody tr >> nth=1 >> td >> nth=3`],
-      margin: 0, // the cells only: a margin shows the next column and row
+      crop: [`${roundsTable} thead th >> nth=0`, `${roundsTable} thead th >> nth=2`,
+        `${roundsTable} tbody tr >> nth=0 >> td >> nth=2`, `${roundsTable} tbody tr >> nth=0 >> .round-tabs-menu > .dropdown-menu`],
+      margin: 4, // the open menu's shadow
       prepare: async (page) => {
-        await expect(page.locator(`${roundsTable} thead th`).nth(2)).toHaveText('Actions');
+        await expect(page.locator(`${roundsTable} thead th`).nth(2)).toHaveText(/^Active/);
         // the first two rows are the fixture's yes/no and rated rounds (oldest first, the default order), both given
-        // out: Statistics, File rules and Jurors and voting (Round info's "i" gone with design D's step 5)
-        const firstTwo = await page.locator('.wlx-round-actions').evaluateAll((ds) => ds.slice(0, 2).map((d) => Number(d.dataset.round)));
-        expect(firstTwo.sort(), 'the first two rows are the rounds given out').toEqual([fixture.roundBinaryId, fixture.roundRatingId].sort());
+        // out: the name to Statistics, the menu's four tabs links
+        const firstTwo = await page.locator('tbody tr.round-row').evaluateAll((trs) => trs.slice(0, 2).map((tr) => Number(tr.dataset.round)));
+        expect([...firstTwo].sort(), 'the first two rows are the rounds given out').toEqual([fixture.roundBinaryId, fixture.roundRatingId].sort());
         for (const id of firstTwo) {
-          const actions = page.locator(`.wlx-round-actions[data-round="${id}"]`);
-          await expect(actions.locator('a')).toHaveCount(3);
-          await expect(actions.locator('a.round-edit-link')).toHaveAttribute('href', new RegExp(`^/admin/rounds/${id}/rules(\\?|$)`));
-          await expect(actions.locator('a.round-jurors-link')).toHaveCount(1);
+          const menu = page.locator(`.round-tabs-menu[data-round="${id}"]`);
+          await expect(menu.locator('a.dropdown-item')).toHaveCount(4);
+          await expect(menu.locator('li[data-tab="rules"] > a')).toHaveAttribute('href', new RegExp(`^/admin/rounds/${id}/rules(\\?|$)`));
+          await expect(page.locator(`tr[data-round="${id}"] a.round-name-link`)).toHaveAttribute('href', new RegExp(`^/roundstat/${id}(\\?|$)`));
         }
+        const first = page.locator(`.round-tabs-menu[data-round="${firstTwo[0]}"]`);
+        await first.locator('> button').click();
+        await expect(first.locator('.dropdown-menu')).toBeVisible();
       },
     });
     // the contest's files page as three crops, each under its section (contest-files.md)

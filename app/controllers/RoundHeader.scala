@@ -198,8 +198,10 @@ object RoundHeader {
   /** Active or Inactive, as the Rounds page says a round is open to its jurors or not. */
   private def badge(round: Round): String = if (round.active) "round.badge.active" else "round.badge.inactive"
 
-  /** The tabs of the menu for a viewer, `here` marked, a link but on its own page (`origin`, [[ownPage]]). */
-  def tabsOf(round: Round, phase: Phase, menu: Seq[(MenuTab, TabState)], administers: Boolean, here: MenuTab,
+  /** The tabs of the menu for a viewer, `here` marked (none: the Rounds row's menu), a link but on its own page
+    * (`origin`, [[ownPage]]).
+    */
+  def tabsOf(round: Round, phase: Phase, menu: Seq[(MenuTab, TabState)], administers: Boolean, here: Option[MenuTab],
       filter: RoundsFilter, origin: Option[RoundOrigin]): Seq[Tab] = {
     // the setup's step the round is at: its files checked (ready), the jurors next; else its files
     val reached = if (phase == Phase.Ready) 3 else 2
@@ -210,7 +212,7 @@ object RoundHeader {
           tab = tab,
           labelKey = labelKey(tab),
           url = Option.when(state == TabState.Open)(url(tab, round, administers, filter)),
-          current = tab == here,
+          current = here.contains(tab),
           own = ownPage(tab, administers, origin),
           step = step,
           done = step.exists(_ < reached),
@@ -274,7 +276,7 @@ object RoundHeader {
       RoundHeader(
         round = Some(round),
         here = here,
-        tabs = tabsOf(round, phase, menu, administers, here, filter, origin),
+        tabs = tabsOf(round, phase, menu, administers, Some(here), filter, origin),
         state = Some(stateOf(phase, round, reapplyCancelled, hold)),
         startStop = if (StartStopPhases(phase)) action("round-start-stop") else Availability.Hidden,
         release = action("round-release-freeze"),
@@ -313,6 +315,25 @@ object RoundHeader {
       val facts = Option.when(origin.isDefined && factsNeeded(viewer, reading.phase))(
         RoundActionFacts.forHeader(round, reading.latestJob))
       of(round, viewer, reading, facts, here, origin, filter)
+    }
+
+  /** A round's row on the Rounds page (design D §9, 1; task C1 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md):
+    * its phase, the menu of its tabs beside its name, and the tab its name leads to.
+    *
+    * @param phase the round's phase, as its own pages read it ([[RoundPhases.of]])
+    * @param tabs  the tabs the round's frame has for the viewer ([[tabsOf]], none marked, no page of its own): the same
+    *              values its header renders, so that the row's menu and the round's own tabs never disagree
+    * @param name  the tab the name leads to (`flow.RoundMenuRule.nameTab`): a link of [[tabs]]
+    */
+  final case class Row(phase: Phase, tabs: Seq[Tab], name: Option[Tab])
+
+  /** [[Row]] of `round` for `viewer` in `phase`, from what the Rounds page read already: it reads nothing. None where
+    * the viewer gets no menu (`flow.RoundMenuRule`: a juror; nobody to the round).
+    */
+  def row(round: Round, phase: Phase, viewer: Viewer, filter: RoundsFilter): Option[Row] =
+    RoundMenuRule.of(phase, viewer).map { menu =>
+      val tabs = tabsOf(round, phase, menu, viewer == Viewer.Admin || viewer == Viewer.Root, None, filter, None)
+      Row(phase, tabs, RoundMenuRule.nameTab(phase, viewer).flatMap(t => tabs.find(tab => tab.tab == t && tab.url.isDefined)))
     }
 
   /** The header of the new-round form: the three steps of the setup, the first current, none a link (no round exists

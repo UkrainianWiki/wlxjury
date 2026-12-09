@@ -97,7 +97,12 @@ upload dates read); the others of that run, compared with a run of `master` on t
 the same to the eye (a shift of a pixel or two, clock times, tokens, references) and were not
 copied. One more on 2026-12-09, for the upload dates of a round given out (#361):
 `admin-round-edit-locked` (Which files with the upload dates as its fields); the others of that run,
-compared with a run of `master` on the same day, show the same to the eye and were not copied. Text rendering
+compared with a run of `master` on the same day, show the same to the eye and were not copied. Three
+more on the same day, for the Rounds page's row (#362): `admin-rounds-list` (the names links, each with
+the menu of its round's tabs; no Actions column), `admin-rounds-actions` (a round's menu open) and
+`admin-track-chips` (the row's menu button before the track chip); the others of that run, compared
+with a run of `master` on the same day, show the same to the eye (a shift of a pixel or two, clock
+times, tokens, references) and were not copied. Text rendering
 depends on the operating system, so regenerate all the images together on CI and update this line.
 
 **Review pictures** are not guide images: the spec writes them to `docs/user/images/review/`

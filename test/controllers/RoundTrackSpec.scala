@@ -85,7 +85,7 @@ class RoundTrackSpec extends PlaySpecification with PlayTestDb {
   private def chips(doc: Document, selector: String): Map[String, String] =
     doc.select(selector).asScala.toSeq.flatMap { e =>
       Option(e.selectFirst(".wlx-track")).map { chip =>
-        val c = e.clone(); c.select(".wlx-round-spoken, .wlx-track, .wlx-round-icon").remove()
+        val c = e.clone(); c.select(".wlx-round-spoken, .wlx-track, .wlx-round-icon, .wlx-round-tabs-menu").remove()
         c.text.trim -> chip.ownText.trim
       }
     }.toMap
@@ -588,7 +588,8 @@ class RoundTrackSpec extends PlaySpecification with PlayTestDb {
         val quality = page(app, f.admin, s"/admin/rounds?contestId=${f.contest.getId}&track=category%3AQuality")
         val unknown = page(app, f.admin, s"/admin/rounds?contestId=${f.contest.getId}&track=label%3ANope")
         (rows(quality) === Seq("Q-00", "Q-01")) and
-          (quality.select("tbody .round-edit-link").first().attr("href") must contain("track=category%3AQuality")) and
+          (quality.select("tbody .round-tabs-menu li[data-tab=rules] > a").first().attr("href") must contain("track=category%3AQuality")) and
+          (quality.select("tbody a.round-name-link").first().attr("href") must contain("track=category%3AQuality")) and
           (quality.select("#rounds-track-menu .dropdown-item.active").text must contain("Quality")) and
           (rows(unknown) === Seq("Q-00", "Qn-00", "Q-01", "Q-02"))
       }
