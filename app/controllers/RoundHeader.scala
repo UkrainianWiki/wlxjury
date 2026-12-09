@@ -21,7 +21,7 @@ import services.jobs.Job
   * @param release     root's release of a round left frozen
   * @param abandon     root's abandon of a change that failed after saving
   * @param origin      the page that shows the header, as the buttons' origin: they land back on it; none (a page no
-  *                    origin names: "Edit source and filters…", a preview): no button at all
+  *                    origin names: a preview): no button at all
   * @param filter      the Rounds page's filter, carried by the tabs and the buttons
   * @param active      what Start or Stop starts from: open (Stop), or not (Start); for a round a job holds, the state it
   *                    takes when the job ends, as the Rounds page shows it

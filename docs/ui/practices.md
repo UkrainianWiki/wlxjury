@@ -194,20 +194,22 @@ itself, marked by its underline, never by a bolder weight, which would change it
 each tab's page lets that viewer open; while a round is set up its first three tabs are the numbered steps, and
 there is no step bar of its own. Links between a round's pages go through the menu: a page's own link to another
 tab's page is a finding of the flow model (D1, one link per target; the model's `RoundMenu` puts the menu's links
-on the pages in `RoundMenu.on`). Two kinds of link stay on their pages deliberately: the form's pointers to a section
-of "Jurors and voting" (its directions and rating) and the review page's forward button "Next: jurors and voting".
-Each names a section or the next step, not the page. The model does not allow them: it lists each as a D1 finding,
-two links to one page. The round's source line (`snippets/roundSource`) links Matching files on purpose, on every
+on the pages in `RoundMenu.on`). One such link stays deliberately: the review page's forward button "Next: jurors and
+voting", which names the next step, not the page; the model lists it as a D1 finding accepted with design D's reason
+(the step's own Next button, its main action, beside the menu's step 3). The round's source line (`snippets/roundSource`) links Matching files on purpose, on every
 page that shows it: its List lines tab where the source has lines, else its first tab; the model lists it as a link
 of its own use (the variant "the source line"). The header's help is the menu's topic (`round-menu`), right after the round's name and outside
 the `h1`, so the heading's words stay the round's; while a round is set up, the setup's steps (`setup-steps`) follow
 the state line's words. The page of a tab (a preview, of the tab its Back leads to, `RoundHeader.tabOf`: File rules
-from File rules, else Matching files; "Edit source and filters…" is File rules' Which files since step 5, part 2)
+from File rules, else Matching files; the preview's "Edit source and filters…" leads to File rules' Which files)
 renders the same header
 with the tab it belongs to as `here`: there the tab is a link to the tab's page, marked `aria-current="true"` with
 the current tab's look, and text only where its address is the page itself (`RoundHeader.ownPage`). Only a page an
 origin names passes its `origin` and has the header's buttons (the four tabs); on the others (origin none) the header
-has none and reads no fact for them. No tab carries an origin: File rules is one address for everyone
+has none and reads no fact for them. `controllers.RoundOrigin` names the page a POST pressed on a round's page lands
+back on (the header's buttons, a juror's Pause/Resume, root's repair), with the Rounds page's filter (the image cache's
+start always lands on File rules' cache section, with the filter only);
+its way back with a "Back to …" text (`RoundOrigin.Back`) is the preview's only. No tab carries an origin: File rules is one address for everyone
 (`…/rounds/{id}/rules`), with no Back and no Cancel; once the round is given out, each of its sections is a form of its
 own with its own button (`RoundRulesPage.forms`, `SavedFields`), each with a draft of its own (round-form-draft.js:
 another form of the page sent keeps it, `data-round-draft-home`), a section's refused POST shown in that section. Matching files' four tabs (In the round, Deleted on Commons, Disqualified and,
@@ -234,7 +236,8 @@ lives now, from `controllers.RetiredRoundPages`, routed in the block "RETIRED RO
 the page's own controller: a GET that only redirects, with the check of the page it was first, and one INFO line on
 `round.retired` with the address's fixed name. Each route of the block says the release that retired it and where it
 leads. No template or script links one (`controllers.RetiredRoundPagesSpec`). The set goes at once, once the log shows
-the addresses unused: the class, the block, that spec and the rest `RetiredRoundPages`' doc lists are deleted
+the addresses unused (the maintainer reads the log four weeks after the release that has design D's step 6, and says
+when): the class, the block, that spec and the rest `RetiredRoundPages`' doc lists are deleted
 together. *Why:* the redirects of several steps of design D can be found and removed as one.
 
 A rebuilt round page (the first: "Jurors and voting", `controllers.RoundJurorsPage`) asks the model, not its own

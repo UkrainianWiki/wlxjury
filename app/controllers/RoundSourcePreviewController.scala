@@ -23,9 +23,9 @@ import scala.util.control.NonFatal
   * ([[services.distribution.RoundSourcePreviewHandler]]), and its result ([[page]]). Generating a
   * preview changes no membership, setting or task.
   *
-  * Decision 2 (user, 2026-11-30): linked once R4 can apply the change (A2, [[applyChange]]): "Edit source and
-  * filters…" beside the source on the review page, to File rules' Which files ([[sourceEditOffered]]); the review page's
-  * "latest change of source and filters" line links a preview read only for its organizers.
+  * Decision 2 (user, 2026-11-30): linked once R4 can apply the change (A2, [[applyChange]]): File rules' Which files is
+  * the way in, the round's tab (Matching files' own "Edit source and filters…" went with design D's step 6, D2); the
+  * review page's "latest change of source and filters" line links a preview, read only for its organizers.
   *
   * Authorization (§6): the POST for the round's contest's admins by a real Admin row or
   * account reach and root ([[Secured.realAdminOf]], the rule of the job's poll, Cancel and Retry); an
@@ -742,11 +742,12 @@ object RoundSourcePreviewController {
         .orElse(previewed)
     }
 
-  /** What the round form and the review page show `sessionUser` beside a distributed round's source (its contest not
-    * retired): "Edit source and filters…" to those who may edit it ([[mayEditSource]]), unless the round's latest
-    * source edit or change of its jurors per file is half applied (F23, R5: its form would be refused), when that is
-    * said instead, with the job and its reference (Q4); to an admin of its contest who is a juror of the open round (who sees only their own votes in
-    * it, so may not edit it), why there is no link (F26). None: nothing.
+  /** What the round form and the review page say `sessionUser` beside a distributed round's source (its contest not
+    * retired; round/sourceEditNote): for those who may edit it ([[mayEditSource]]) nothing (`Offered`: File rules' Which
+    * files is the way), unless the round's latest source edit or change of its jurors per file is half applied (F23,
+    * R5: its form would be refused), when that is said, with the job and its reference (Q4); to an admin of its contest
+    * who is a juror of the open round (who sees only their own votes in it, so may not edit it), why they can't change
+    * its source (F26). None: nothing.
     */
   def sourceEditState(sessionUser: User, round: Round): Option[SourceEditState] =
     if (!SourcePreview.editable(round) || ContestJuryJdbc.findById(round.contestId).exists(_.retired)) None
@@ -756,13 +757,6 @@ object RoundSourcePreviewController {
         SourceEditState.HalfApplied(_)))
     else if (realAdmin(sessionUser, round)) Some(SourceEditState.Juror)
     else None
-
-  /** Whether the round form and the review page offer "Edit source and filters…" to `sessionUser`
-    * ([[sourceEditState]]): the round distributed ([[SourcePreview.editable]]), its contest not retired,
-    * [[mayEditSource]], and no source edit of the round half applied.
-    */
-  def sourceEditOffered(sessionUser: User, round: Round): Boolean =
-    sourceEditState(sessionUser, round).contains(SourceEditState.Offered)
 
   val NotDistributedKey = "round.source.preview.not.distributed"
   val RetiredKey = "round.source.preview.retired"
@@ -779,9 +773,9 @@ object RoundSourcePreviewController {
 sealed trait SourceEditState
 
 object SourceEditState {
-  /** "Edit source and filters…". */
+  /** May change its source: nothing beside it (File rules' Which files is the way). */
   case object Offered extends SourceEditState
-  /** An admin of the contest who is a juror of the open round: why there is no link (F26). */
+  /** An admin of the contest who is a juror of the open round: why they can't change its source (F26). */
   case object Juror extends SourceEditState
   /** The round's latest source edit, or a change of its jurors per file (R5, [[services.distribution.RoundJobGate]]),
     * failed after saving its change: said, with its job and reference, in place of the link (F23, Q4: if a Retry

@@ -16,13 +16,10 @@
         withPrevious: Boolean = true,
         // the section's heading: "Filters" beside the File source, "Media filtering" on other rounds
         headingKey: String = "round.filters",
-        // the locked fields' reason: a distributed round whose source the viewer may edit points to its link (F25)
+        // the locked fields' reason (the setup's one form: round.filters.locked)
         lockedKey: String = "round.filters.locked",
         // opened by a link of the Round info page (`?section=files`)
         open: Boolean = false,
-        // a distributed round whose source the viewer may edit (SourceEditState.Offered): "Edit source and filters…"
-        // in the section, to its source edit page, the way back the form (the setup steps plan D6)
-        sourceEditUrl: Option[String] = None,
         // its heading's level: an h3 inside File rules' "Which files" (an h2)
         headingLevel: Int = 2
 )(implicit messages: Messages)
@@ -41,24 +38,9 @@
 @snippets.collapsible(headingKey, "headingImageFiltering", "collapseImageFiltering",
     open = open || categoryView.hasCategory || controllers.RoundFormErrors.inMediaFiltering(editRoundForm) || (withPrevious && cutPicker.isDefined), helpTopic = Some("choose-files"),
     level = headingLevel) {
-    @* locked: its reason line; a distributed round whose source edit is offered, instead, "Edit source and filters…"
-       at the section's top (the setup steps plan D6), in the fields' input column, aligned with the inputs below (the
-       maintainer, 2026-12-03), its reason the fields' description only, apart from the link (a description reads no
-       link) *@
+    @* locked: its reason line *@
     @if(noEdit) {
-        @sourceEditUrl match {
-            case Some(url) => {
-                <div class="row mb-3" id="round-filters-source-edit-row">
-                    <div class="col-md-8 offset-md-4">
-                    <span class="visually-hidden" id="round-filters-locked">@Messages(lockedKey)</span>
-                    <span class="text-nowrap"><a class="btn btn-outline-secondary" id="round-filters-source-edit" href="@url"><i class="bi bi-pencil" aria-hidden="true"></i> @Messages("round.source.edit.link")</a>@snippets.helpLink("edit-source")</span>
-                    </div>
-                </div>
-            }
-            case None => {
-                <p class="form-text wlx-locked-reason" id="round-filters-locked"><i class="bi bi-lock-fill" aria-hidden="true"></i> @Messages(lockedKey)</p>
-            }
-        }
+        <p class="form-text wlx-locked-reason" id="round-filters-locked"><i class="bi bi-lock-fill" aria-hidden="true"></i> @Messages(lockedKey)</p>
     }
     @if(rounds.nonEmpty) {
         @* previous rounds, their vote filters and the cut: here unless the form's File source has them *@

@@ -321,8 +321,8 @@ object WritePathStress {
     * (`voted_at` kept), nor a vote in the hold whose `voted_at` a later vote overwrote before the read. The airtight
     * gate itself is `CoiDisqualifyLockSpec`'s.
     */
-  private final class TimedConflicts(distribution: RoundDistributionHandler)
-      extends services.distribution.RoundConflictsHandler(play.api.Configuration.empty, distribution) {
+  private final class TimedConflicts()
+      extends services.distribution.RoundConflictsHandler(play.api.Configuration.empty) {
     val held = new ConcurrentHashMap[Long, (java.sql.Timestamp, java.sql.Timestamp)]()
     override def step(job: services.jobs.Job, ctx: services.jobs.StepContext): services.jobs.StepResult = {
       val result = super.step(job, ctx)
@@ -392,7 +392,7 @@ object WritePathStress {
     // the list phase reads Commons: every file, 1 px wider than stored (a changed stored file)
     val commonsFiles = images.map(i => FakeFile(i.copy(width = 641)))
     val handler = new WatchedDistribution(TestRoundServices.config(chunkRows), new FakeCommonsSource(commonsFiles))
-    val conflicts = new TimedConflicts(handler)
+    val conflicts = new TimedConflicts()
     val scheduler = new services.jobs.JobScheduler(Seq(handler, new RoundImageCheckHandler(), conflicts),
       services.jobs.JobScheduler.Settings(mode = services.jobs.JobScheduler.Mode.Inline))
     val service = new RoundService(Round, scheduler, handler)

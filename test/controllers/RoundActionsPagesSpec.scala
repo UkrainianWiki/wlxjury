@@ -634,11 +634,6 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
   private def others(d: Document, id: Long): Seq[String] =
     Seq(s"/admin/rounds/$id/rules", s"/roundstat/$id", s"/admin/rounds/$id/jurors")
       .flatMap(outsideHeader(d, _)).filterNot(_ == "round-review-distribute-link")
-      // "Edit source and filters…" of a round given out: now a link to File rules' Which files section (task B5), a second
-      // way to that tab from a tab's page, kept for this part so that nobody loses it; whether Matching files keeps it,
-      // with the Rounds row (step 6), is the maintainer's open point ("As built: part B2" of
-      // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): excluded here by name until then
-      .filterNot(_ == "round-review-source-edit")
 
   "Matching files, the review page [design D, step 3]" should {
 

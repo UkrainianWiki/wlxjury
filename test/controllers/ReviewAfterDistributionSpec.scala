@@ -330,7 +330,8 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
             // the round form linked by the header's File rules tab only (an organizer's is Round info)
             (review.select("a[href$='/rules']:not(#round-header-tab-rules), a[href*='/rules?']:not(#round-header-tab-rules), #round-next-step, #round-review-distribute-link").size === 0)
         } and
-          (byAdmin.select("a#round-review-source-edit").size === 1) and
+          // no "Edit source and filters…" of its own: File rules' Which files is the round's tab (D2, 2026-12-09)
+          (byAdmin.select("a#round-review-source-edit, a[href*='#round-rules-files']").size === 0) and
           (byOrganizer.select("a#round-review-source-edit").size === 0)
       }
     }

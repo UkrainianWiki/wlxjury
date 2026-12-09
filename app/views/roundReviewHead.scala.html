@@ -13,7 +13,7 @@
    files match", and its next step (round/nextStep), "Next: jurors and voting" its main action once the matching has
    ended. A round whose files have been given out (open or stopped, also long ago or never reviewed,
    RoundReview.distributed: the maintainer's decision of 2026-12-01): a notice at the top that they were (its
-   statistics are the header's tab), and of the edits only "Edit source and filters…". The page's help is the frame's
+   statistics are the header's tab), and none of the edits (File rules is the header's tab). The page's help is the frame's
    help line's, and also follows the line that says where the round is: the notice once given out, else its state.
    Links into the round's own pages carry this page as their way back and the Rounds page's whole filter
    (controllers.RoundOrigin, `r.filter`); the page's own tabs of files are `tab` (design D, step 4). *@
@@ -39,10 +39,9 @@
     @for(source <- r.source) {
         <p id="round-review-source">
             @snippets.roundSource(source, r.round.getId, filter = r.filter, onTab = view.reviewStatus, shownVersion = r.lines.map(_.sourceId))
-            @* a distributed round's "Edit source and filters…" (R2b, R4), beside its source, for those who may change
-               it (RoundSourcePreviewController.sourceEditState: a real admin or root who sees its other jurors' votes),
-               or, while a change of its files is half applied, what to do (round/sourceEditNote) *@
-            @views.html.round.sourceEditNote(r.round.getId, r.round.number, r.sourceEdit, "round-review", r.filter)
+            @* while a change of its files is half applied, what to do; to an admin who judges the open round, why they
+               can't change its source (round/sourceEditNote; RoundSourcePreviewController.sourceEditState) *@
+            @views.html.round.sourceEditNote(r.round.number, r.sourceEdit, "round-review")
         </p>
         @* its list's files not eligible by why (V124); not on the lines tab, which shows those of the version it shows
            (#round-source-reasons: two counts of different versions read as a contradiction; review V3) *@

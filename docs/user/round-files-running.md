@@ -56,9 +56,8 @@ its **File rules** has its own form and its own button, and saves only what it s
 Text you type in one section stays when you press another section's button: the page comes back with
 it, and says so. Leaving the page another way (a link elsewhere, a reload) asks first.
 
-To change the round's files, use **Which files**. **Edit source and filters…** beside the round's
-source on its [review page](round-review.md#a-review) opens that section. The preview page's **Back
-to …** link goes back to **File rules** when you came from there, otherwise to **Matching files**.
+To change the round's files, use **Which files**. The preview page's **Back to …** link goes back to
+**File rules** when you came from there, otherwise to **Matching files**.
 The preview starts with the round's [header and menu](rounds.md#a-round-menu), the tab its **Back to
 …** leads to marked; its header has no Start or Stop.
 

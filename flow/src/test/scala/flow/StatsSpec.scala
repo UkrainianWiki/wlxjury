@@ -59,8 +59,9 @@ class StatsSpec extends Specification {
       // change there, with the conflicts' own Save and "Give out the files": three buttons in), its link beside File rules'
       // source out. Design D's step 6 (task C1 of the same plan): the Rounds row's three icon links (Statistics, File rules,
       // Jurors and voting) out; its name (four rows, one per page it leads to), the button of its menu of tabs (a Stay)
-      // and the menu's four links in; its fix round: the Job column's "Matching files: N" text, its link out
-      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((7, 7, 96, 42, 31, 18))
+      // and the menu's four links in; its fix round: the Job column's "Matching files: N" text, its link out; its clean-up
+      // (task C3, D2): Matching files' "Edit source and filters…" out
+      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((7, 7, 95, 41, 31, 18))
       // task 4 of step 3: Statistics' Edit round and its setup line's Edit round N, which named the page, out; task 6:
       // the review page's step 1 link and its box's Edit round N; task 8: Round info's Edit round N and its setup line's
       // out (Disqualified files still takes an origin, with no Back: its fix round 1; not counted as a page with a Back
@@ -142,7 +143,9 @@ class StatsSpec extends Specification {
       // Task C1 (the Rounds row): five gone (D1 of its two links to File rules, F1 of root's Release without the filter,
       // N1 of "Check the files" and of "Edit round N" twice), three come, accepted: D1 of its next step's button beside
       // the menu's tab of the same page (Matching files, File rules, Jurors and voting; design D §9, 1)
-      (today.findings, today.accepted) must_== ((3, 9))
+      // Task C3 (the clean-up): finding 16, D1 of Matching files' "Next: jurors and voting" beside the menu's tab,
+      // accepted with design D's reason
+      (today.findings, today.accepted) must_== ((2, 10))
     }
     "be the pilot's for design D, with the same two buttons" in {
       // part 3 of the jurors and voting plan: the Rating section's Save on Jurors and voting; design D step 4, task 7:

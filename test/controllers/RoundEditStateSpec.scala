@@ -34,7 +34,7 @@ class RoundEditStateSpec extends Specification {
   "a new round's form" should {
     "have every setting on the form but the jurors per file, chosen on the jurors form" in {
       val s = RoundEditState.NewRound
-      (s.isNew must beTrue) and (s.filters must_== Editable) and (s.uploadDates must_== Editable) and
+      (s.isNew must beTrue) and (s.filters must_== Editable) and
         (s.rates must_== Editable) and (s.criteria must_== Editable) and (s.scoreRule must_== Editable) and
         (s.worstMark must_== Editable) and (s.excludeCoi must_== Editable) and (s.details must_== Editable) and
         (s.jurorsPerFile must_== Locked(RoundEditState.QuorumSetupKey)) and (s.unratedRound must beFalse) and
@@ -45,7 +45,7 @@ class RoundEditStateSpec extends Specification {
   "a round being set up (re-apply)" should {
     "have its source, filters, upload dates and rating type on the form" in {
       val s = saved(inReview).copy(reapply = true)
-      (s.filters must_== Editable) and (s.uploadDates must_== Editable) and (s.rates must_== Editable) and
+      (s.filters must_== Editable) and (s.rates must_== Editable) and
         (s.ratesEditable must beTrue) and (s.unratedRound must beFalse)
     }
 
@@ -63,11 +63,10 @@ class RoundEditStateSpec extends Specification {
   }
 
   "a round not being set up" should {
-    "lock its filters and upload dates, its rating by the rule's reason, when not distributed" in {
+    "lock its filters (and with them its upload dates), its rating by the rule's reason, when not distributed" in {
       // e.g. in review with a job running (RoundService.reapplyable false), or a draft
       val s = saved(inReview).copy(ratingRefusal = OnDemand.now(Some(JobError(RoundEditState.RatesLockedSetupKey))))
       (s.filters must_== Locked(RoundEditState.FiltersLockedKey)) and
-        (s.uploadDates must_== Locked(RoundEditState.UploadLockedKey)) and
         (s.rates must_== Locked(RoundEditState.RatesLockedSetupKey)) and (s.distributed must beFalse)
     }
 
@@ -108,23 +107,9 @@ class RoundEditStateSpec extends Specification {
   }
 
   "a distributed round's source and filters" should {
-    "be changed by Edit source and filters… for those offered it" in {
-      val s = saved(open).copy(sourceEdit = Some(SourceEditState.Offered))
-      (s.distributed must beTrue) and (s.filters must_== Elsewhere(RoundEditState.FiltersSourceEditKey)) and
-        (s.filters.editable must beFalse) and (s.uploadDates must_== Locked(RoundEditState.UploadLockedKey))
-    }
-
-    "be locked, the note beside the source saying why, while a change is half applied" in {
-      val s = saved(open).copy(sourceEdit = Some(SourceEditState.HalfApplied(job())))
-      s.filters must_== Locked(RoundEditState.FiltersSourceNoteKey)
-    }
-
-    "be locked, the note beside the source saying why, for an admin who is a juror of the open round" in {
-      saved(open).copy(sourceEdit = Some(SourceEditState.Juror)).filters must_== Locked(RoundEditState.FiltersSourceNoteKey)
-    }
-
-    "be locked with the general reason for a viewer offered nothing (an organizer, a retired contest)" in {
-      saved(open).filters must_== Locked(RoundEditState.FiltersLockedKey)
+    "be locked in the setup's one form whatever the viewer may do: File rules' Which files is their own form (design D, step 5), its note beside the source saying why not" in {
+      Seq(Some(SourceEditState.Offered), Some(SourceEditState.HalfApplied(job())), Some(SourceEditState.Juror), None)
+        .map(e => saved(open).copy(sourceEdit = e).filters) must contain(be_==(Locked(RoundEditState.FiltersLockedKey))).forall
     }
   }
 
@@ -173,17 +158,14 @@ class RoundEditStateSpec extends Specification {
   "the jurors per file of a distributed round" should {
     "be changed by Change… on their own page for those who see the other jurors' votes" in {
       val s = saved(open).copy(quorumChange = Some(true))
-      (s.jurorsPerFile must_== Elsewhere(RoundEditState.QuorumChangeKey)) and
-        (s.jurorsPerFileSaidBesideSource must beFalse)
+      s.jurorsPerFile must_== Elsewhere(RoundEditState.QuorumChangeKey)
     }
 
-    "be locked for an admin who is a juror of the round, said once beside the source" in {
+    "be locked for an admin who is a juror of the round" in {
       val juror = saved(open).copy(quorumChange = Some(false), sourceEdit = Some(SourceEditState.Juror))
       val other = saved(open).copy(quorumChange = Some(false))
       (juror.jurorsPerFile must_== Locked(RoundEditState.OwnVotesKey)) and
-        (juror.jurorsPerFileSaidBesideSource must beTrue) and
-        (other.jurorsPerFile must_== Locked(RoundEditState.OwnVotesKey)) and
-        (other.jurorsPerFileSaidBesideSource must beFalse)
+        (other.jurorsPerFile must_== Locked(RoundEditState.OwnVotesKey))
     }
 
     "be locked with the jurors page's reason when no change is offered (held by a job, being set up)" in {
@@ -263,11 +245,11 @@ class RoundEditStateSpec extends Specification {
       val s = saved(rated.copy(active = true)).copy(criterionIds = counted(Seq.empty[Long]),
         scoreRuleRefusal = counted(Option.empty[JobError]), hold = counted(Option(hold)))
       // what the round form reads
-      val formLocks = Seq(s.filters, s.uploadDates, s.rates, s.criteria, s.excludeCoi, s.jurorsPerFile, s.details)
-      val formFacts = (s.unratedRound, s.lockedCriteria, s.coiHeld, s.distributed, s.jurorsPerFileSaidBesideSource)
+      val formLocks = Seq(s.filters, s.rates, s.criteria, s.excludeCoi, s.jurorsPerFile, s.details)
+      val formFacts = (s.unratedRound, s.lockedCriteria, s.coiHeld, s.distributed)
       val byForm = reads
       val asked = (s.hold.value, s.hold.value, s.scoreRule, s.worstMark)
-      (formLocks.size === 7) and (formFacts._1 must beFalse) and (byForm === 0) and (asked._1 must beSome(hold)) and (asked._3 must_== Editable) and (asked._4 must_== Editable) and
+      (formLocks.size === 6) and (formFacts._1 must beFalse) and (byForm === 0) and (asked._1 must beSome(hold)) and (asked._3 must_== Editable) and (asked._4 must_== Editable) and
         (reads === 3)
     }
   }

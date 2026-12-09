@@ -1,6 +1,6 @@
 // A running round's source and filters changed (R2b's preview, R4's apply; docs/user/round-files-running.md, "Changing
 // the files of a running round"), as the contest's admin: a round of two monuments set up and distributed to
-// two jurors no other test signs in as; on its review page "Edit source and filters…" opens the source edit
+// two jurors no other test signs in as; from its review page the header's File rules tab, its Which files
 // form, one monument kept, "Preview the change" lands on the preview page; once the preview's job ends, the
 // apply form (the counts, the reason) applies it, the apply's job runs and the page shows what it did; the
 // review page shows fewer files and the latest change, whose link the organizer opens read only (no apply
@@ -105,10 +105,12 @@ test.describe('an admin', () => {
       // a round of both monuments, its files found, distributed to two jurors no other test signs in as
       const { roundId, reviewPath, before } = await givenOut(page, fixture, name);
 
-      // "Edit source and filters…" beside the round's source: File rules' Which files, its form (task B5 of
-      // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md), one monument kept
-      await page.getByRole('link', { name: 'Edit source and filters…' }).click();
-      await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${roundId}/rules` && url.hash === '#round-rules-files');
+      // the header's File rules tab: its Which files, its form (task B5 of
+      // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md; Matching files' own "Edit source and filters…" went
+      // with D2), one monument kept
+      await expect(page.getByRole('link', { name: 'Edit source and filters…' })).toHaveCount(0);
+      await page.locator('#round-header-tab-rules').click();
+      await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${roundId}/rules`);
       await expect(page.getByRole('heading', { level: 2, name: 'Which files' })).toBeVisible();
       const all = page.getByRole('radio', { name: /^All contest files/ });
       if (!(await page.locator('input[name="sourceMode"]:checked').count())) await all.check();

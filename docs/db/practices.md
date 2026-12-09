@@ -547,16 +547,9 @@ round and image rows before any vote lock. Its
 `verify` (the invariants only: each window checked its own files): `job` → `round` (its release) → `contest_change`;
 the queueing transaction (`RoundConflictsService.queueIn`): `round` (`lockRun`) → the job's insert; `onRetry`: `job` →
 `round` (the refusals read, a freeze left by a failure released); `onFailed`
-and `onCancelled`: `job` → `round` → `contest_change`. With the round form's distribution asked with it (final review Y1),
-its `verify` runs the invariants in a step of their own, under the round's lock only (refix V4); the step after first
-locks the rounds that distribution locks (its previous rounds, the rounds it leaves out and those leaving it out, the
-round itself), in id order, then `round_source` (a Commons category read again), `contest_change`, the follow-up's
-insert (the scheduler's, once the job's row is done) and its previous rounds' freeze, as `RoundService.enqueueOrFail`
-takes them. Those rounds are held `FOR UPDATE` for that step: a vote in one of them that is open waits for its commit
-(the vote's gate, `LOCK IN SHARE MODE` on its round); unavoidable in id order, since the round's own lock comes among
-them, so the step does only the release, the end entry and the queueing. The save's dry run of that distribution
-(`RoundConflictsService.leaveOutIn`, `RoundDistributionHandler.newFilesRefusal`) reads under the round's lock the
-save holds, and plain reads only. A Start or Stop of the held round (`Round.setActiveOutcome`)
+and `onCancelled`: `job` → `round` → `contest_change`. (The round form's distribution asked with the job as its
+follow-up, and the lock order of that last step, went with the combined save on 2026-12-09; a job an older build stored
+with it runs as above.) A Start or Stop of the held round (`Round.setActiveOutcome`)
 locks the round first too, so it falls between two windows.
 The round's change log entries of a distribution's end and of the jury's changes (`RoundChanges.event`, an insert,
 no read) come after the round's lock and the locks the step takes on the round's own rows, as the entries above; no

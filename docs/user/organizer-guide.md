@@ -47,7 +47,7 @@ See [Kinds of rounds](rounds.md#o-round-kinds) on the page [Running the judging]
 
 ## Following the voting
 
-On [Following the voting](statistics.md):
+On [Following the voting](statistics.md) and [Running the judging](rounds.md):
 
 - <a id="o-statistics"></a><a id="statistics"></a>[Statistics](statistics.md#o-statistics)
 - [A round's header and menu](rounds.md#o-round-menu)

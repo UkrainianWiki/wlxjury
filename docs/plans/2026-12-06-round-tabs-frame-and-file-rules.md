@@ -4,7 +4,8 @@
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Status:** decided (2026-12-08): the maintainer took the recommendation of each question (A1 to A10, B1 to B9, C1
-to C6). Nothing is built. The tasks are written for the recommendations.
+to C6). Built (2026-12-09): parts A to C ("As built" below, the clean-up in "As built: part C2"); what remains is
+Part D, the polish.
 
 **Goal:** A round's four tabs, File rules, Matching files, Jurors and voting and Statistics, read as one page: the bar
 of rounds, the round's name, state, buttons and tabs in the same place, at the same width, on the same background and
@@ -168,6 +169,14 @@ full window width.
 - **Retired addresses** (step 4's Global Constraints, the maintainer, 2026-12-05): each a GET of
   `controllers.RetiredRoundPages` in the block "RETIRED ROUND PAGES" of `conf/routes`, with the old page's check
   first, logged by its fixed name; when the set is deleted is the maintainer's (question C5).
+- **The maintainer, 2026-12-09, for the clean-up (task C3):**
+  - **D1. The combined save is removed.** No page has sent the conflicts-of-interest tick together with "Give out the
+    files" in one save since part B2; its server path goes (the list is in "As built: part B2", "Open points"). A
+    conflicts job an older build stored with that follow-up must still be read, shown and finished or retried, and an
+    old change-log entry keeps its words. `RoundActionsParitySpec` holds "Give out the files" to the code that refuses
+    it, for every phase, in place of the scan of `RoundService.distributeNewFiles`' source.
+  - **D2. Matching files' "Edit source and filters…" is dropped** (a round given out; the File rules tab is on the same
+    page). The preview's own link of that name, and the one in its refused-cut box, stay.
 
 ## Questions for the maintainer
 
@@ -1521,3 +1530,111 @@ The guide's pictures that change after the fix round (the docs-mode run of `docs
 `admin-rounds-list` (the names on one line beside their buttons, the inactive round's name grey, "Matching files: N" as
 text), `admin-rounds-actions` and `admin-track-chips` (the name's link grey in an inactive row); perhaps
 `admin-rounds-type-menu`.
+
+## As built: part C2
+
+Branch `cleanup/round-pages`, stacked on `feature/rounds-row` (#362), PR #363: task C3 in six commits, by theme (D1, D2
+with the model, `RoundOrigin`, the dead keys and helpers, a spec of D2 the full suite found, the docs); then the merge
+of #362's fix round with `round.review`'s removal (two commits), the fragment's PR number, and the fix round after the
+whole-branch review (G1 to G6 below, five commits). It changes nothing a person can see but D2, and, for a conflicts
+job an older build stored with the combined save, its end entry's words (G2).
+
+**What the "As built" sections left for the clean-up, and what became of each** (each removal after a search of `app/`,
+`conf/routes`, `public/`, `flow/`, `test/`, `browser-test/`, `docs/user/`, `scripts/` and `HelpLinks`, and of the
+prefixes keys are built from):
+
+| Left by | Item | Now |
+|---|---|---|
+| B2 | the combined save (the list under "Open points") | removed (D1, below) |
+| B2 | `RoundActionsParitySpec`'s scan of `distributeNewFiles`' source | replaced: the action held to `RoundService.distributeNewFiles` itself, every phase (D1) |
+| B2 | Matching files' "Edit source and filters…" and `RoundActionsPagesSpec`'s exclusion of it | removed (D2) |
+| B2 | `round.filters.locked.source.edit`, `.source.note` | removed: `RoundEditState.filters` is Editable or `round.filters.locked` (a round given out changes them in Which files' own form) |
+| B2 | `round/edit/imageFiltering`'s `sourceEditUrl` | removed, with its "Edit source and filters…" row |
+| B2 | `round.texts.not.changed`, `round.rating.not.changed` | removed, with the save's two warnings (`textsDiffer`, `ratingDiffers`): no request reaches them (a section posts neither; a stale one-form post saves nothing) |
+| B2 | `CoiFormCrash` | gone already (B2's fix round) |
+| B3 | `round.upload.locked`, `RoundEditState.uploadDates`' `Locked`, `UploadLockedKey` | removed: `uploadDates` had no reader |
+| B3 | the CSS rule `.wlx-rules-section #round-upload-saved > h3` | stays: the setup's one form still shows the saved rule read (`#round-upload-saved`, its `h3`) inside Which files where its re-apply is not offered by `RoundEditState` though the section is open |
+| B3 | `round.to.contest.state`, `.change` (Round info's line, found by the search) | removed |
+| C1 | `rounds.actions`, `rounds.action.stat`, `rounds.action.edit`, `rounds.action.jurors` | removed (`rounds.action.start`, `.stop` and their `.when.job.ends` stay: Start and Stop's labels) |
+| plan | `round.info*` | `round.info.files.dq` stays (File rules' "N disqualified", `RoundRulesPage.Keys`); no other key left |
+| plan | `rounds.action.info`, `.wlx-round-info*` | gone already |
+| plan | `round.back.info` | removed with `RoundOrigin.Info` |
+| plan | `round.back.form` | stays: `RoundOrigin.Rules`' Back text ("Back to File rules"), a preview opened from File rules |
+| plan | `round.source.edit.*` | `round.source.edit.link` stays (the preview's two links), `round.source.edit.help` stays (Which files' help line); `.title` went in B2 |
+| plan | `round.form.texts.elsewhere`, `round.form.rating.elsewhere` | removed |
+| plan | `edit.round`, `edit.round.n` | stay: File rules' title and `h1` where the round has no header (a refused save shown after the round was deleted) |
+| plan | `RoundOrigin` (question C4) | `Info` removed; the landings by `RoundOrigin.landing` and the new `landingOf`; `RoundOrigin.Back` and its text only for the preview (`Back.without` and the second `url` removed) |
+| plan | finding 16 | accepted in `AsBuilt` with design D's reason |
+| plan | `RetiredRoundPages`' doc | question C5's rule written |
+| C1 (#362's fix round) | `round.review` | removed after #362's fix round was merged in (the Job column's "Matching files: N" is text); the merge left nothing else without a reader (`RoundNextStep.CheckFiles` stays: the row's `data-step`; `.round-review` stays: the Job column's line) |
+
+**D1: stored rows.** A `round_conflicts` job an older build stored with `params.then` (the combined save's ask) runs as a
+plain conflicts job: its params' and state's extra fields (`then`; `verified`, `followUpRefused`) are read and ignored,
+queued or running it ends Done with no distribution queued, failed its Retry finishes it so, cancelled it has the plain
+note (none before its first step); its end entry, when it finishes, fails or is cancelled after its start, says the new
+files asked for with it were not given out and where to give them out (`newFiles: not_distributed`, the reason
+`job.error.coi.then.removed` with the round's number: the fix round's G2, below); done, the Disqualified tab no longer shows the
+refusal of its follow-up, as it shows no done job. An end entry it wrote keeps its words: `RoundChangeText` still renders
+`newFiles` (`round.change.coi.newfiles.*`) and its reason, among them the four `job.error.coi.then.*` keys, kept for that
+(`RoundChangeText.LegacyNewFilesReasons`). Examples: `RoundConflictsHandlerSpec`'s four stored-row examples and
+`RoundFilesDisqualifiedSpec`'s, written first and seen failing on the code before them.
+
+**D1: no check lost.** The dry run in `RoundConflictsService.leaveOutIn` (`newFilesRefusal`) refused nothing a person
+could meet: the one form asked the new files with the tick only of a round still set up, which `queueIn` refuses as being
+set up before any job, and the refusal was returned only with a job queued. The job's follow-up step and its locks, the
+`notAsked` branch, `queuedWithJob` and the tab's lines served the removed path only. "Give out the files", the path that
+remains, is refused by `flow.RoundActions` on the page (half applied, a job on the key, no jurors) and then by
+`RoundService.distributeNewFiles` (half applied, a job on the key, a failed fill resumed or given up, the rounds it leaves
+out or that leave it out, the previous rounds, the jurors, the top-up's require, a previous round's juror add):
+`RoundActionsParitySpec` holds the first to the second, for every phase and a round with a change half applied.
+
+**D2.** Matching files of a round given out shows the source line without the link; a half-applied change's and a
+judging admin's notes stay (`round/sourceEditNote`). The preview's link and the refused cut's stay. No guide picture shows
+the link; the review pictures `frame-files-1366` and `frame-files-390` (the head of Matching files of a round given out)
+lose it.
+
+**Findings of the model:** today's pages 3 and 9 accepted before; 2 and 10 after (finding 16 accepted). Controls and
+links: 97 and 43 before, 95 and 41 after with #362's fix round merged in (Matching files' "Edit source and filters…"
+out here, the Rounds row's link of "Matching files: N" out there). Design D 0 and 4, 59 controls and 24 links,
+unchanged. Left: 22 (Statistics' lineage links without the filter)
+and 30 (a preview's way back named "Back to the preview"), Part D's.
+
+**Lines:** the four code commits remove 882 lines and add 352 (and the spec's fix after the full suite, 3 and 5) (D1 557 and 189, D2 70 and 62, `RoundOrigin` 52 and 56,
+the dead keys and helpers 206 and 48), the docs commit on top.
+
+**Checks run:** `flow/test` (219); the round pages' and conflicts' specs, `views.*`, `security.*` (444, with
+database specs in the same run), `Gatling/compile`; the browser specs of the round pages and the conflicts tab in Chromium and
+Firefox (278 passed, 12 skipped by engine; `phone-menus` 13 and 5); the docs screenshots in docs mode in Chromium (14;
+the images restored); `docs-links.py`, `story-coverage.py`, `changelog-fragments.py check`, `check-private-strings.py
+--all`. The full suite at the dead keys' commit: 5,311 examples, 5,301 passed, 9 skipped (part B1's; the six of the
+combined save went), 1 pending, 1 failed: `RoundFilesPageSpec`'s example that still looked for Matching files' link,
+fixed in a commit of its own and run again (15 of 15).
+
+**Open points for the maintainer.**
+
+- The four `job.error.coi.then.*` keys stay (the brief listed them to go) because a stored end entry can carry one as its
+  reason; they can go when no such entry is kept.
+- `snippets/helpSection` has no caller since #243 (older than design D): not removed here.
+- Older than this branch, for a small fix of its own (found by the whole-branch review of #363):
+  `round/edit/imageFiltering.scala.html` (line 33) and `round/edit/previousRounds.scala.html` (line 29) pass an `Option`
+  as an attribute's value, so the locked filters render `aria-describedby="Some(round-filters-locked)"`, on the base and
+  here alike, and the reason is never tied to its fields.
+
+**The fix round** (after the whole-branch review of #363, which compared 1,560 POST answers, 364 `from` requests and 780
+rendered pages base against head and found nothing changed besides D1 and D2):
+
+- G1: the guide no longer documents the combined save (`conflicts.md`: two presses on a round given out, the second
+  read only with its reason while the job holds the round; `statistics.md`: "New files asked for with it" only on jobs
+  started before this version).
+- G2 (decided by the coordinator: built): a conflicts job an older build stored with `params.then` (queued, failed for
+  a Retry, cancelled) ends with an end entry that says the new files asked with it were not given out and why
+  (`newFiles: not_distributed`, the new reason `job.error.coi.then.removed`); nothing else comes back. Examples with the
+  base's row shapes, seen failing first.
+- G3, G4: comments that described the removed link and warnings say what the pages show now;
+  `RoundSourcePreviewController.sourceEditOffered` and `RoundEditState.jurorsPerFileSaidBesideSource`, read by specs
+  only, removed.
+- G5: stories A-40 and A-42, `round-menu.spec.js`' comments, the guide's contents entry of `round-files.md`, the
+  roadmap's row, this section's count of commits, the image cache's landing (always File rules' cache section, not by
+  origin: `RoundOrigin`'s doc and `docs/ui/practices.md` §3.7), the fragment's line.
+- G6: `RoundActionsParitySpec` compares a round given out with no juror (`round.new.files.locked`) and names the refusals
+  of `distributeNewFiles` no fixture reaches, with the spec that holds each.

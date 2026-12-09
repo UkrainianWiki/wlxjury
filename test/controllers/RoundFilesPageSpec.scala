@@ -376,7 +376,7 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
       }
     }
 
-    "carry it on a round given out too: Edit source and filters, the header's buttons, the comment form's address" in {
+    "carry it on a round given out too: the header's File rules tab and buttons, the comment form's address" in {
       testDbApp { app =>
         val c     = phaseContest()
         val a     = accounts(c)
@@ -392,8 +392,10 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
           FilterQuery.map { case (k, _) => k -> Option(f.selectFirst(s"input[type=hidden][name=$k]")).map(_.attr("value")).getOrElse("") }
         (buttons must not(beEmpty)) and forall(buttons)(f => hidden(f) === FilterQuery) and
           (withoutFilter(addresses(page) ++ addresses(view), r) must beEmpty) and
-          // "Edit source and filters…": File rules' Which files (task B5 of the frame-and-file-rules plan)
-          (addresses(page).exists(a => a.startsWith(s"/admin/rounds/$r/rules?") && a.endsWith("#round-rules-files")) must beTrue) and
+          // File rules by the header's tab, with the filter; no "Edit source and filters…" of the page's own since D2
+          // (2026-12-09) of the frame-and-file-rules plan
+          (addresses(page).exists(_.startsWith(s"/admin/rounds/$r/rules?")) must beTrue) and
+          (addresses(page).exists(_.endsWith("#round-rules-files")) must beFalse) and
           (form must startWith("/comment/"))
       }
     }

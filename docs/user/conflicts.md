@@ -195,24 +195,15 @@ refreshed), without Cancel and Retry. An admin who may not manage the job sees t
 whose admin right comes from a contest series' role without its account rules, for example, or a
 juror of the open round.
 
-If you save the round form with **Leave out conflicts of interest** ticked together with **Distribute new
-files**, a list of files to add, or **Also give out the waiting files**, that distribution is checked when you
-save. What happens to it:
+On a round given out, leaving its conflicts of interest out and giving out new files are two presses, each in its
+own section of **File rules**: **Save** in **Conflicts of interest** saves the box and starts the job, and **Give out
+the files** in **New and extra files** gives out new files, a list of files to add, or the waiting files. While the
+job holds the round, **New and extra files** is read only and says why ("Round 3: its files are already being
+distributed."). Press **Give out the files** once the job has finished.
 
-- **It can be done:** the tool says both when you save, and the distribution starts when the job has finished.
-- **It can't be done now** (the round's jurors can't take the files, a failed distribution of the round waits
-  for its **Retry**, a round it leaves out or one leaving it out is being distributed, or a previous round is
-  held by a job): the form comes back with your list, saying the round is saved and why its new files weren't
-  distributed. The job is started without the distribution. Ask for the files again on the round form once the
-  reason is gone.
-- **It is refused when the job has finished** (another round became busy meanwhile): the tab shows the finished
-  job with why, and so does the job's end in the round's change log. Distribute the files from the round form.
-  The tab's notice stays until a distribution of the round is queued or another disqualify or requalify is
-  started; the change log keeps the record.
-- **The job fails:** the new files are not distributed. The tab says so beside the failed job, and so does the
-  job's end in the round's change log. A **Retry** that finishes the job distributes them.
-- **You cancel the job:** the new files are not distributed. The cancel's message says so, and so does the job's
-  end in the round's change log. Ask for them again on the round form.
+A job started before this version, when one save of the round form could ask for both, no longer gives out the new
+files asked for with it: once it has started, when it finishes, fails or is cancelled, its end in the round's change
+log says they were not given out and why. Give them out with **Give out the files**.
 
 The round's change log on its statistics page records each job's start and end, with how many
 files were asked for and done.
