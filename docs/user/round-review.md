@@ -14,8 +14,9 @@ being found, or if none matches, that button is disabled and says why.
 
 <img src="images/admin-review-head.png" alt="The review page of a round whose files are found: its header with Setting up – step 3 of 3: choose jurors and the menu, File rules ticked and Matching files marked; the line Check the matching files, then go on to the jurors; its deadline, source and the contest's upload dates, the number of files that match, Download the round's files (CSV), the conflicts of interest among them, and Next: jurors and voting" width="1280">
 
-The rounds list shows a round being set up as **Step 2 of 3: check the files** (with **Check the
-files**) or **Step 3 of 3: choose jurors** (with **Next: jurors and voting**) in place of Start.
+The rounds list shows a round being set up as **Step 2 of 3: check the files** (with **Next:
+matching files**) or **Step 3 of 3: choose jurors** (with **Next: jurors and voting**) in place of
+Start; the round's name opens the same page.
 The header of the round's pages shows the same step.
 
 The review page has tabs for the files **In the round**, **Deleted on Commons** and

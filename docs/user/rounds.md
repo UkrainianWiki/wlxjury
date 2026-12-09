@@ -105,19 +105,27 @@ After the setup:
 Open **Rounds** at the start of the top bar (or in the pages menu there). The list shows these
 columns for each round:
 
-- **Number** and **Name**
-- **Actions**: buttons that open the round's statistics (a chart) and its [**File
-  rules**](#a-round-menu) (a pencil), and for a round given out to its jurors a third, [Jurors and
-  voting](round-jurors.md#a-jurors-and-voting) (two people); their names show when you point at them
-  and name the round by its name in quotes, or its number if it has none, for example **Statistics of
-  round “Final”**, **Edit round “Final”** and **Jurors and voting of round “Final”**
+- **Number**
+- **Name**: the round's name is a link. For a round given out to its jurors it opens the round's
+  **Statistics**. For a round that is still being set up it opens the page of its next step:
+  **Matching files** while its files are being found or when none matched, **File rules** when a
+  re-apply of its filters didn't finish, and [Jurors and voting](round-jurors.md#a-jurors-and-voting)
+  when its files are ready. A round whose creation failed, was cancelled or didn't finish opens its
+  **Statistics** too. Beside the name, a button with a list icon opens the menu of the round's tabs:
+  **File rules**, **Matching files**, **Jurors and voting** and **Statistics**, the same tabs as the
+  [round's menu](#a-round-menu) on its pages. While the round is being set up, the first three are
+  numbered as steps, and **Jurors and voting** is plain text until the round's files are found and
+  checked. The button's name shows when you point at it and names the round by its name in quotes,
+  or its number if it has none, for example **Tabs of round “Final”**. You can open the menu with
+  the keyboard too: **Enter** or **Space** opens it, the arrow keys move between its tabs, and
+  **Escape** closes it.
 - **Active**: whether it is started, with its Start or Stop button
 - **Jurors per file**: **All jurors**, or a number of jurors
 - **Rating type**
 - **Files**: the number of files
 - **Job**: the state of its distribution or another job of the round
 
-<img src="images/admin-rounds-actions.png" alt="The rounds list's Number, Name, Actions and Active columns for two rounds: the type icon and the Source line under each name, the statistics, edit and Jurors and voting buttons, and the stop button" width="704">
+<img src="images/admin-rounds-actions.png" alt="The rounds list's Number, Name and Active columns for a round: the type icon, the name as a link and the Source line under it, the menu of the round's tabs open beside the name with File rules, Matching files, Jurors and voting and Statistics, and the stop button" width="704">
 
 Under a round's name:
 
@@ -142,14 +150,14 @@ Under a round's name:
   [Deadline](round-create.md#a-round-deadline).
 
 A round that is still being set up has no Start button. Its **Active** column shows its step and,
-on a line under it, the button for that step: **Step 2 of 3: check the files** with **Check the
-files** (the review page, **Matching files**), or **Step 3 of 3: choose jurors** with **Next:
+on a line under it, the button for that step: **Step 2 of 3: check the files** with **Next:
+matching files** (its **Matching files**), or **Step 3 of 3: choose jurors** with **Next:
 jurors and voting** (the jurors form). The header of the round's pages says the same step as
 **Setting up – step 2 of 3: check the files**.
 
 <img src="images/admin-rounds-list.png" alt="The rounds list: the Status, Type and Order menus in the top bar, Add round, and four rounds with their sources and deadlines; the last one, being set up, shows its setup step with its button" width="1280">
 
-If a re-apply of its filters failed or was cancelled, the column says so, with **Edit round N**
+If a re-apply of its filters failed or was cancelled, the column says so, with **Next: file rules**
 (its **File rules**). A round whose creation was cancelled or didn't finish says so too, for example
 **Not started – its creation didn't finish**, with what can be done next, such as **Find the
 matching files again** (see [The distribution of files](round-create.md#a-distribution)). One whose

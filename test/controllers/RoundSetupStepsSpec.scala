@@ -208,8 +208,12 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (menuSteps(jurors).find(_._1 == "2").flatMap(_._4) must beSome(s"/admin/rounds/$r/files")) and
           (text(list.selectFirst(s"tr[data-round=$r] .wlx-round-start-state")) === "Step 2 of 3: check the files") and
           (list.select(s"tr[data-round=$r] a.round-start-distribute").size === 0) and
-          // not given out: no "Jurors and voting" among its row's actions
-          (list.select(s"tr[data-round=$r] a.round-jurors-link").size === 0) and
+          // its files not checked: "Jurors and voting" in its row's menu is text with its reason, not a link (design D,
+          // step 6), and its name leads to Matching files
+          (list.select(s"tr[data-round=$r] .round-tabs-menu li[data-tab=jurors] a").size === 0) and
+          (list.select(s"tr[data-round=$r] .round-tabs-menu li[data-tab=jurors] .round-tab-why").text ===
+            "(Open once the round’s files are found and checked)") and
+          (list.select(s"tr[data-round=$r] a.round-name-link").attr("href") === s"/admin/rounds/$r/files") and
           (status(refused) === SEE_OTHER) and (flash(refused).get("error") must beSome) and
           (Round.findById(r).get.inReview must beTrue) and (RoundUser.byRoundId(r) must beEmpty)
       }
@@ -535,9 +539,10 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (text(landed.selectFirst("#flash-success")) === "Round “Renamed” is saved.") and
           (list.select(s"#set-active-form-$r").size === 1) and
           (list.select(s"tr[data-round=$r] .wlx-round-start-state").size === 0) and
-          // given out: "Jurors and voting" among the row's actions and the statistics' header's tab, the round's jury
-          // page; no "Next" step to it; the header's state and Stop
-          (list.select(s"tr[data-round=$r] a.round-jurors-link").attr("href") === s"/admin/rounds/$r/jurors") and
+          // given out: "Jurors and voting" in the row's menu (design D, step 6) and the statistics' header's tab, the
+          // round's jury page; no "Next" step to it; the header's state and Stop; the name to the statistics
+          (list.select(s"tr[data-round=$r] .round-tabs-menu li[data-tab=jurors] > a").attr("href") === s"/admin/rounds/$r/jurors") and
+          (list.select(s"tr[data-round=$r] a.round-name-link").attr("href") === s"/roundstat/$r") and
           (list.select(s"tr[data-round=$r] a.round-start-distribute").size === 0) and
           (stat.select("#round-header-tab-jurors").attr("href") === s"/admin/rounds/$r/jurors") and
           (stat.select("#round-header-tab-jurors").text === "Jurors and voting") and

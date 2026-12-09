@@ -129,9 +129,11 @@ Running a round:
 - **No own files for a juror**: the tool gives no juror a file of their own, also when you add
   a juror or reassign a juror's files. See [Reassigning a juror's unrated
   files](round-jurors.md#a-reassign-juror).
-- **The rounds list**: **Add round** at the top; after each round's name, buttons for its
-  statistics, its **File rules** and, once it is given out, **Jurors and voting**. See [The rounds
-  list](rounds.md#a-rounds-list).
+- **The rounds list**: **Add round** at the top. Each round's name is a link: to its
+  **Statistics**, or, while the round is being set up, to the page of its next step. Beside the name,
+  one button opens the menu of the round's tabs, the same four as on its pages. A round being set up
+  shows its next step as **Next: matching files**, **Next: file rules** or **Next: jurors and
+  voting**. See [The rounds list](rounds.md#a-rounds-list).
 - **A round's header and menu**: as for organizers, also on the round form, **Jurors and
   voting** and the preview of a change of a running round's files, with all four tabs:
   **File rules** (the round form), **Matching files**, **Jurors and voting** and **Statistics**.
@@ -171,9 +173,14 @@ Root:
 - **The top files of the previous rounds**: the box **Number of top files** and the field
   **Average file rating is at least** are gone. The cut control replaces both. See [The top
   files (the cut)](round-files.md#a-top-files).
-- **Names of pages**: a round's review page is **Matching files**, its form **File rules** (the
-  rounds list's pencil button is **Edit round N**), and a new round's form **Add round**; the
+- **Names of pages**: a round's review page is **Matching files**, its form **File rules**, and a
+  new round's form **Add round**; the
   pages say "files" where they said "images". See [A round's header and menu](rounds.md#a-round-menu).
+- **The rounds list's row**: the **Actions** column is gone. A round's name opens its
+  **Statistics**, or the page of its next step while it is being set up, and the button beside the
+  name opens the menu of its tabs. **Check the files** is **Next: matching files**, and **Edit round
+  N** for a re-apply that didn't finish is **Next: file rules**. See [The rounds
+  list](rounds.md#a-rounds-list).
 - **The round's pages and their menu**: the round form, **Matching files**, **Jurors and voting**
   and **Statistics** lost their own headings and their links to each other, and the setup's step
   bar is gone. The round's header and menu replace them. **Start** and **Stop**

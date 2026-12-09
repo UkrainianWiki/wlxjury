@@ -57,8 +57,10 @@ class StatsSpec extends Specification {
       // organizer's too; the disqualified files' and conflicts' links one each for both viewers). Task B5: the source edit
       // page out (its page, its view, its Preview the change and Cancel), its form File rules' Which files (Preview the
       // change there, with the conflicts' own Save and "Give out the files": three buttons in), its link beside File rules'
-      // source out
-      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((7, 7, 91, 38, 31, 18))
+      // source out. Design D's step 6 (task C1 of the same plan): the Rounds row's three icon links (Statistics, File rules,
+      // Jurors and voting) out; its name (four rows, one per page it leads to), the button of its menu of tabs (a Stay)
+      // and the menu's four links in; its fix round: the Job column's "Matching files: N" text, its link out
+      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((7, 7, 96, 42, 31, 18))
       // task 4 of step 3: Statistics' Edit round and its setup line's Edit round N, which named the page, out; task 6:
       // the review page's step 1 link and its box's Edit round N; task 8: Round info's Edit round N and its setup line's
       // out (Disqualified files still takes an origin, with no Back: its fix round 1; not counted as a page with a Back
@@ -137,23 +139,29 @@ class StatsSpec extends Specification {
       // Task B5: four gone with the source edit page (B1 of a preview's "Edit source and filters…" with its own origin; B2
       // of Jurors and voting and Statistics opened from the page; O1 of its "Preview the change" shown while the round is
       // held by its job); B2 of File rules opened from a preview accepted on the preview's own link too (question B7)
-      (today.findings, today.accepted) must_== ((8, 6))
+      // Task C1 (the Rounds row): five gone (D1 of its two links to File rules, F1 of root's Release without the filter,
+      // N1 of "Check the files" and of "Edit round N" twice), three come, accepted: D1 of its next step's button beside
+      // the menu's tab of the same page (Matching files, File rules, Jurors and voting; design D §9, 1)
+      (today.findings, today.accepted) must_== ((3, 9))
     }
     "be the pilot's for design D, with the same two buttons" in {
       // part 3 of the jurors and voting plan: the Rating section's Save on Jurors and voting; design D step 4, task 7:
       // root's repair of the round's file list on Matching files, as built; design D step 5 (task B1 of
       // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): File rules without the criteria catalogue's link, the
       // criteria being on Jurors and voting's Rating section
-      // task B5 of the same plan (questions B1 and B2): the conflicts' own Save and "Give out the files" on File rules
-      (d.pages, d.views, d.controls) must_== ((3, 7, 53))
+      // task B5 of the same plan (questions B1 and B2): the conflicts' own Save and "Give out the files" on File rules;
+      // task C1 (questions C1 to C3): the Rounds row's name to its current step or Statistics (four rows for one), its two
+      // links to Jurors and voting and File rules for the menu of its four tabs and its button; its next step's button
+      // beside the menu's tab of the same page, three D1 accepted (§9, 1)
+      (d.pages, d.views, d.controls) must_== ((3, 7, 59))
       (d.busiest, d.busiestPage) must_== ((13, "Jurors and voting"))
-      (d.findings, d.accepted) must_== ((0, 1))
+      (d.findings, d.accepted) must_== ((0, 4))
     }
   }
 
   "a round menu" should {
     "have its links counted once among the links, and its button once among the buttons" in {
-      (d.links, d.buttons, d.actions) must_== ((19, 25, 18))
+      (d.links, d.buttons, d.actions) must_== ((24, 25, 18))
       val menu = small.menu.get
       val none = Stats.of(small.copy(menu = None), Fixtures.texts, Nil)
       val all  = Stats.of(small, Fixtures.texts, Nil)
@@ -164,9 +172,15 @@ class StatsSpec extends Specification {
   }
 
   "the clicks" should {
-    "count a button's first click on its page" in {
-      today.clicks.toMap.apply("Add a juror") must beSome(3)
-      d.clicks.toMap.apply("Add a juror") must beSome(3)
+    "count a button's first click on its page, and a menu's button before its link (the Rounds row's menu of tabs)" in {
+      // Rounds, its row's menu, Jurors and voting, Add juror…, its confirm (design D, step 6: one click more than the
+      // row's Jurors and voting link before)
+      (today.clicks.toMap.apply("Add a juror") must beSome(4)) and (d.clicks.toMap.apply("Add a juror") must beSome(4))
+    }
+    "take the fewest clicks where a page is reached first by a longer way (a link after a menu's button)" in {
+      // Disqualify on Matching files: the round's source line opens it in one click; the row's menu, listed before it,
+      // in two
+      (today.clicks.toMap.apply("Disqualify files") must beSome(2)) and (d.clicks.toMap.apply("Disqualify files") must beSome(2))
     }
     "be none for a button the model lacks" in {
       Stats.of(small, Fixtures.texts, Nil).clicks.map(_._2).distinct must_== Seq(None)

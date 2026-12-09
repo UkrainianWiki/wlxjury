@@ -235,11 +235,13 @@ test.describe('an admin', () => {
       // Rounds (the top bar's Pages menu: the page links it no other way)
       await page.goto(`/admin/rounds?contestId=${fixture.contestId}`);
       await expect(page.locator(`#round-${roundId} .wlx-round-start-state`)).toHaveText('Step 3 of 3: choose jurors');
-      // its button to the jurors form is the next step; not given out, no "Jurors and voting" among its actions
+      // its button to the jurors form is the next step; its name leads there too, and its menu's step 3 is a link
+      // (design D, step 6)
       await expect(page.locator(`#round-${roundId} a.round-start-distribute`)).toHaveText('Next: jurors and voting');
-      await expect(page.locator(`#round-${roundId} a.round-jurors-link`)).toHaveCount(0);
+      await expect(page.locator(`#round-${roundId} a.round-name-link`)).toHaveAttribute('href', `/admin/rounds/${roundId}/jurors`);
+      await expect(page.locator(`#round-${roundId} .round-tabs-menu li[data-tab="jurors"] > a`)).toHaveAttribute('href', `/admin/rounds/${roundId}/jurors`);
       // the state wraps in its cell, its button on a line of its own under it (the maintainer, 2026-12-02)
-      const cell = await page.locator(`#round-${roundId} > td`).nth(3).evaluate((td) => ({
+      const cell = await page.locator(`#round-${roundId} > td`).nth(2).evaluate((td) => ({
         wrap: getComputedStyle(td).whiteSpace,
         state: td.querySelector('.wlx-round-start-state').getBoundingClientRect().bottom,
         button: td.querySelector('a.round-start-distribute').getBoundingClientRect().top }));
@@ -264,12 +266,14 @@ test.describe('an admin', () => {
       const roundId = /^\/admin\/rounds\/(\d+)\/files$/.exec(new URL(page.url()).pathname)[1];
       expect(await matched(page, roundId)).toBeGreaterThan(0);
 
-      // the Rounds page with a filter that lists the round (held in review, not active): its "Matching files" link.
-      // A round job of another worker's spec can reload the fixture contest's Rounds page under the click (testing
-      // practices §10.4, T9): the page loaded and the link clicked again until the click lands
+      // the Rounds page with a filter that lists the round (held in review, not active): Matching files in its row's
+      // menu of tabs (the Job column's count is text: one way to each page). A round job of another worker's spec can
+      // reload the fixture contest's Rounds page under the click (testing practices §10.4, T9): the page loaded and the
+      // menu opened and its link clicked again until the click lands
       await expect(async () => {
         await page.goto(`/admin/rounds?contestId=${fixture.contestId}&${filter}`);
-        await page.locator(`#round-review-${roundId} a`).click({ timeout: 5_000 });
+        await page.locator(`#round-${roundId} .round-tabs-menu > button`).click({ timeout: 5_000 });
+        await page.locator(`#round-${roundId} .round-tabs-menu li[data-tab="files"] > a`).click({ timeout: 5_000 });
         await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${roundId}/files` && carries(url.href),
           { timeout: 5_000 });
       }).toPass({ timeout: 60_000, intervals: [500, 1_000, 2_000] });

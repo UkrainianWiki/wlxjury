@@ -11,7 +11,7 @@ test.use({ role: 'root' });
 /** A round of the round icons contest: its form's URL, from the Rounds page. */
 async function roundFormPath(page, contestId) {
   await page.goto(`/admin/rounds?contestId=${contestId}`);
-  return page.locator('a.round-edit-link').first().getAttribute('href');
+  return page.locator('.round-tabs-menu li[data-tab="rules"] > a').first().getAttribute('href');
 }
 
 /** Scrolls the page so that the cache section is in the middle; marks the page, clears the status. */

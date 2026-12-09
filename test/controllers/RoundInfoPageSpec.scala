@@ -405,15 +405,15 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
 
   "the pages linking to a round's info [O-12] [A-40]" should {
 
-    "be File rules: the Rounds page's File rules button (its Round info button gone), the statistics' and the review page's File rules tab for an organizer, the page's own tab as text for an admin [design D, step 5]" in {
+    "be File rules: the Rounds page's File rules in each row's menu (its Round info button gone), the statistics' and the review page's File rules tab for an organizer, the page's own tab as text for an admin [design D, step 5]" in {
       testDbApp { app =>
         val f = setUp()
         val rounds = page(app, "admin@example.com", s"/admin/rounds?contestId=$contestId")
         val stat = page(app, "organizer@example.com", s"/roundstat/${f.running.getId}")
         val review = page(app, "organizer@example.com", s"/admin/rounds/${f.running.getId}/files")
         val form = page(app, "admin@example.com", info(f.running))
-        (rounds.select("a.round-info-link").size === 0) and
-          (rounds.select("a.round-edit-link").asScala.map(_.attr("href")).toSet === Set(info(f.running), info(f.setUp), info(f.legacy))) and
+        (rounds.select("a.round-info-link, a.round-edit-link").size === 0) and
+          (rounds.select(".round-tabs-menu li[data-tab=rules] > a").asScala.map(_.attr("href")).toSet === Set(info(f.running), info(f.setUp), info(f.legacy))) and
           (href(stat, "#round-header-tab-rules") must beSome(info(f.running))) and
           (review.select(s"a[href^='/admin/rounds/${f.running.getId}/rules']").asScala.map(_.id).toSeq === Seq("round-header-tab-rules")) and
           (form.select("#round-header-tab-rules[aria-current]").size === 1) and (form.select("a#round-header-tab-rules").size === 0)

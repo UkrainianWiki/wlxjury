@@ -76,6 +76,8 @@ const TOUR = [
   ['contest files', 'admin', (f) => `/contest/${f.contestId}/files`],
   ['contest file', 'admin', (f) => `/contest/${f.contestId}/files/${f.accounts.juror.pageId}`],
   ['rounds', 'admin', (f) => `/admin/rounds?contestId=${f.contestId}`],
+  // the first round's menu of its tabs open (design D, step 6: a Bootstrap dropdown of links, its items scanned too)
+  ['rounds, a row\'s menu of tabs open', 'admin', (f) => `/admin/rounds?contestId=${f.contestId}`, 'tbody tr.round-row:first-child .round-tabs-menu'],
   ['round form', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/rules`],
   ['new round form', 'admin', (f) => `/admin/rounds/new?contestId=${f.contestId}`],
   // a round's review page (P3): the organizer's read-only view, and a file's large view there
