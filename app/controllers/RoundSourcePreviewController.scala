@@ -68,6 +68,9 @@ class RoundSourcePreviewController @Inject() (
     withAuthOn(blocking, parser = Some(formFiles(RoundSourceController.MaxFormBytes, onUnAuthenticated,
         RoundController.uploadedFields)))(rolePermission(User.ADMIN_ROLES, derived = true)) {
       sessionUser => posted =>
+        // a form only, as the round form's save (RoundController.notAForm)
+        if (!FormFileParser.isForm(posted)) RoundController.notAForm(sessionUser, posted)(messagesApi.preferred(posted))
+        else
         // the request as posted for the round's checks; the list's request (`listed`) for the rest
         withAdminRound(sessionUser, id) { (user, stored) =>
           // an uploaded CSV file (R6a): its rows as the list box's text, or its refusal at the list; the saved list

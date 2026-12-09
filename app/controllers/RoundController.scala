@@ -663,6 +663,11 @@ class RoundController @Inject() (
     withAuthOn(blocking, parser = Some(formFiles(RoundSourceController.MaxFormBytes, onUnAuthenticated,
         RoundController.uploadedFields)))(
         rolePermission(User.ADMIN_ROLES, derived = true)) { user => implicit request =>
+      // a form only (FormFileParser gives a url-encoded or a multipart form as url-encoded fields): any other body
+      // (JSON, text, none) refused before anything of it is read, so that every reader of the save (its section and
+      // round, the binding, the token, re-apply, the filter) reads the one map
+      if (!FormFileParser.isForm(request)) RoundController.notAForm(user, request)
+      else {
       // an uploaded CSV file (R6a): its rows as the list box's text, or its refusal at the list
       def withList = RoundController.withUploadedList(request, id =>
         Round.findById(id).filter(r => contestPermission(User.ADMIN_ROLES, Some(r.contestId))(user))
@@ -674,6 +679,7 @@ class RoundController @Inject() (
           val (listed, refusal) = withList
           // a long list parsed once by the form's checks, the service's and the save (R6a)
           RoundSourceSnapshot.withParseMemo(sectionOrSave(user, refusal)(listed))
+      }
       }
     }
 
@@ -1102,14 +1108,22 @@ class RoundController @Inject() (
                   // a round given out (read again under its lock): its score rule and worst mark are its Rating section's
                   // on "Jurors and voting" (part 3), which this form neither shows nor posts. Written as they are now, not as
                   // read before the lock: a section's save that committed in between is kept
-                  val toWrite = Round.findById(roundId).filter(RoundEditState.givenOut)
-                    .fold(edited)(now => edited.copy(averageRule = now.averageRule, worstMark = now.worstMark))
+                  val locked = Round.findById(roundId)
+                  val given = locked.filter(RoundEditState.givenOut)
+                  // a section of File rules of a round given out (task B5's fix round, F3) writes its own columns only:
+                  // every other value as the row has it under the lock, so that two sections saved at once each keep
+                  // the other's (Name and track its name; the conflicts' and the new files' sections the name as the row
+                  // has it; only the conflicts' section the box)
+                  val nameFromRow = section.exists(_ != RoundRulesPage.Name)
+                  val toWrite = given.fold(edited)(now => edited.copy(averageRule = now.averageRule, worstMark = now.worstMark,
+                    name = if (nameFromRow) now.name else edited.name))
+                  val writesCoi = section.forall(_ == RoundRulesPage.Coi)
                   // while a change of files or jurors per file is half applied (R4, R5): only the settings its Retry
                   // reads are refused, so that it can finish it (decision Q2 of 2026-11-30), and the whole save with
                   // them. Of this save's: "Leave out conflicts of interest" (in the round's settings hash), and the
                   // score rule (in the hash of a round taking its files); the name, rating, track, directions, note
                   // and deadline save normally (read under the rounds' locks)
-                  if (Round.findById(roundId).exists(_.excludeCoi) != round.excludeCoi)
+                  if (writesCoi && locked.exists(_.excludeCoi) != round.excludeCoi)
                     RoundJobGate.halfApplied(roundId).foreach(_ => throw RoundDistributionHandler.ExcludeRoundsRefused(
                       RoundDistributionHandler.ExcludeRoundsRefusal(RoundJobGate.CoiKey,
                         Seq(stored.number.toString)), s"round $roundId: its conflicts setting, while half applied"))
@@ -1140,13 +1154,30 @@ class RoundController @Inject() (
                           ((fresh.directions, fresh.coordinatorNote, fresh.deadline))
                       case _ => Round.setDetails(roundId, round.directions, round.coordinatorNote, round.deadline)
                     }
-                    leaveOutConflictsIn(stored, round.excludeCoi, user, newFilesAsk(stored))
+                    // the box: the one form's and the conflicts' own section's only. The new files asked with it, the one
+                    // form's only and only of a round still set up under the lock, where no conflicts job is queued: the
+                    // combined save (the job's follow-up) reachable by no request, also by a round given out while this
+                    // save waited for its lock (task B5's fix round, F3); their distribution then after the commit
+                    if (writesCoi) leaveOutConflictsIn(stored, round.excludeCoi, user,
+                      if (section.isEmpty && given.isEmpty) newFilesAsk(stored) else None)
+                    else None
                   }
                 })
                 catch {
                   case RoundController.CriteriaRefused(key, args) => Left(key -> args)
                   case refused: RoundDistributionHandler.ExcludeRoundsRefused => Left(refused.refusal.key -> refused.refusal.args)
                 }
+              // the conflicts' own section whose tick was refused under the lock (a job took the round, or the
+              // viewer now judges it open, after the section's check): answered as that check refuses, File rules again
+              // with the reason in the section, no "saved" (the flag not set, nothing else of the section written;
+              // task B5's fix round, F4). A frozen round's flag is set: its own message, a success
+              val coiRefused = section.filter(_ == RoundRulesPage.Coi).flatMap(_ => saved.toOption.flatten)
+                .flatMap(_.queued.left.toOption).filter(e => RoundConflictsService.FlagUnset(e.key))
+              coiRefused match {
+                case Some(e) if e.key == "coi.action.busy" || e.key == "coi.action.setup" =>
+                  reRender(round, "coi.remove.distributing", stored.number)
+                case Some(e) => reRender(round, e.key, e.args: _*)
+                case None =>
               saved.fold({ case (key, args) => reRender(round, key, args: _*) }, { outcome =>
                 val coi = leaveOutConflictsDone(stored, outcome)(request.messages)
                 outcome.flatMap(_.notAsked) match {
@@ -1164,6 +1195,7 @@ class RoundController @Inject() (
                       queuedWithJob = outcome.exists(_.queued.exists(j => RoundConflictsHandler.thenOf(j).isDefined)))
                 }
               })
+              }
             }
 
             // the edit saved: "Distribute new files", "Add files" and "Also give out the waiting
@@ -1190,6 +1222,13 @@ class RoundController @Inject() (
                   warnings.map(messagesApi.preferred(request)(_, stored.number)).mkString(" "))
                 toOrigin.flashing((all.updated("success", success).toSeq ++ warning ++ receipt): _*)
               }
+              // the distribution refused after the commit: "Give out the files" of a round given out saved nothing else, so
+              // File rules again, "The files of round N weren't given out:" and why, no "saved" (task B5's fix round,
+              // F4); the one form's save, saved, says so beside the refusal
+              def refused(message: String): Result =
+                if (section.contains(RoundRulesPage.NewFiles))
+                  notDistributed(Round.findById(roundId).getOrElse(round), None, "round.distribute.failed", message)
+                else flashing("error" -> message)
               // "Also give out the waiting files" (round-editing plan §7) on its own: the top-up only, no new
               // files; only a distributed round of N > 0 jurors per file has such files (the form shows the tick)
               val topUp = editForm.topUpWaiting && stored.distribution > 0 && !stored.distributing
@@ -1201,17 +1240,17 @@ class RoundController @Inject() (
                   roundsService.distributeNewFiles(roundId, user.id, titles, newFiles = editForm.newImages,
                     topUpWaiting = topUp, extrasToContest = editForm.toContest.extras) match {
                     case RoundService.AlreadyRunning(_) =>
-                      flashing("error" -> messagesApi.preferred(request)(
+                      refused(messagesApi.preferred(request)(
                         if (titles.nonEmpty) "round.distribute.running.files" else "round.distribute.running",
                         stored.number))
                     // a failed distribution resumed instead: the list and the tick weren't applied, said
                     case RoundService.Resumed(_) if titles.nonEmpty || topUp =>
                       val m = messagesApi.preferred(request)
-                      flashing("error" -> Seq(
+                      refused(Seq(
                         Option.when(titles.nonEmpty)(m("round.distribute.resumed.files", stored.number)),
                         Option.when(topUp)(m("round.waiting.topup.resumed", stored.number))).flatten.mkString(" "))
                     case givenUp: RoundService.GivenUp =>
-                      flashing("error" -> messagesApi.preferred(request)("round.distribute.attempts", stored.number,
+                      refused(messagesApi.preferred(request)("round.distribute.attempts", stored.number,
                         givenUp.reference))
                     case _ => flashing()
                   }
@@ -2171,6 +2210,15 @@ object RoundController {
     "roles" -> "jury", "minMpx" -> stored.minMpx.fold("No")(_.toString), "minSize" -> stored.minImageSize.fold("No")(_.toString),
     "mediaType" -> stored.mediaType.getOrElse(MediaType.All), "name" -> stored.name.getOrElse(""),
     "excludeCoi" -> stored.excludeCoi.toString)
+
+  /** A POST of the round form (the save, the source preview) whose body is not a form (JSON, text, none): the 400 page,
+    * logged as `form_refused` with `error.invalid`, nothing read of it, nothing saved (task B5's fix round, F1).
+    */
+  def notAForm(user: User, request: Request[AnyContent])(implicit messages: Messages): Result = {
+    implicit val header: RequestHeader = request
+    FormRefusal.refused(FormId, user, None, None, Seq("error.invalid"))(
+      play.api.mvc.Results.BadRequest(views.html.errorPage(Some(user), "error.title", "error.invalid")(messages, request)))
+  }
 
   /** The round form's id in `form_refused` and `resubmit_dropped` lines. */
   val FormId = "round"

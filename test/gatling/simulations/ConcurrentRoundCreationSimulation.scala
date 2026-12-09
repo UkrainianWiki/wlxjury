@@ -89,8 +89,11 @@ class ConcurrentRoundCreationSimulation extends Simulation {
         newRoundForm(s"Top 500$suffix", "previousRound[0]" -> ratedId.toString, "topImages" -> top500.toString)),
       AdminJob(s"Rated avg 7$suffix", small = true,
         newRoundForm(s"Rated avg 7$suffix", "previousRound[0]" -> ratedId.toString, "minAvgRate" -> "7")),
+      // the binary round is given out: New and extra files' own form ("Give out the files", section new-files; task B5
+      // of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md)
       AdminJob(s"New files$suffix", small = true,
-        newRoundForm(GatlingTestFixture.managedRounds.head._3, "id" -> binaryId.toString, "newImages" -> "true"), existingRound = Some(binaryId))
+        newRoundForm(GatlingTestFixture.managedRounds.head._3, "id" -> binaryId.toString, "section" -> "new-files",
+          "newImages" -> "true"), existingRound = Some(binaryId))
     )
 
   // ── DB lookups (the simulation runs in the app's JVM) ──────────────────────

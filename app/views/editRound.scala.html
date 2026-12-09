@@ -121,7 +121,7 @@
 }
 @sectionForm(p: controllers.RoundRulesPage, section: String, action: String, buttonId: String, label: String)(body: Html) = {
     <form method="post" action="@back.addTo(action)" id="round-rules-@section-form" class="mb-0" autocomplete="off"
-          aria-labelledby="@S.anchor(section)-heading" data-round-draft-key="@sectionKey(p, section)" data-round-draft-home="round-frame"@for(u <- resolveUrl) { data-resolve-url="@u"}>
+          aria-labelledby="@S.anchor(section)-title" data-round-draft-key="@sectionKey(p, section)" data-round-draft-home="round-frame"@for(u <- resolveUrl) { data-resolve-url="@u"}>
         @csrfField()
         <input type="hidden" name="id" value="@p.round.getId">
         <input type="hidden" name="@S.SectionField" value="@section">
@@ -278,7 +278,9 @@
 
             @* refused to wait for another round's job (Q7): its live progress, outside the form *@
             @for(w <- state.waitFor) {
-                @round.edit.waitBox(w, roundsFilter, formId = if (givenOutForms) "round-rules-new-files-form" else "round-form")
+                @* it holds the form whose POST was refused: New and extra files' own form for its refusal, else the round
+                   form (the setup's one form, and Which files of a round given out, whose preview was refused) *@
+                @round.edit.waitBox(w, roundsFilter, formId = if (state.posted.contains(S.NewFiles)) "round-rules-new-files-form" else "round-form")
             }
 
             @for(job <- distributionJob if !job.isDone) {
@@ -319,7 +321,7 @@
                            them; this page as the preview's origin, and the Rounds page's filter. The upload dates read only
                            (their change is part 3 of the plan) *@
                         <form method="post" action="@controllers.RoundOrigin.Back(Some(controllers.RoundOrigin.Rules), roundsFilter).addTo(routes.RoundSourcePreviewController.preview(p.round.getId).url)"
-                              id="round-form" class="mb-0" enctype="multipart/form-data" autocomplete="off" aria-labelledby="@S.anchor(S.Files)-heading"
+                              id="round-form" class="mb-0" enctype="multipart/form-data" autocomplete="off" aria-labelledby="@S.anchor(S.Files)-title"
                               data-csrf-token="@play.filters.csrf.CSRF.getToken(req).fold("")(_.value)"
                               data-round-draft-key="@sectionKey(p, S.Files)" data-round-draft-home="round-frame"@for(u <- resolveUrl) { data-resolve-url="@u"}>
                             @csrfField()
@@ -361,11 +363,17 @@
                         @round.rules.coiLinks(p, roundsFilter, controllers.RoundRulesPage.mayOpenDisqualified(user, p.round))
                     }
                 }
-                @round.rules.section(S.NewFiles, open = p.open(S.NewFiles), reason = reasonOf(p, S.NewFiles), announce = refusedHere(p, S.NewFiles)) {
+                @* "Give out the files" refused after its commit (a job took the round meanwhile; task B5's fix round, F4): the
+                   section closed now, its reason under the heading, and the refusal's summary, "The files of round N weren't
+                   given out:" and why, the one announced *@
+                @round.rules.section(S.NewFiles, open = p.open(S.NewFiles), reason = reasonOf(p, S.NewFiles),
+                    announce = refusedHere(p, S.NewFiles) && !editRoundForm.hasErrors) {
                     @if(p.open(S.NewFiles)) {
                         @sectionForm(p, S.NewFiles, routes.RoundController.saveRound().url, "round-new-files", Messages("round.rules.save.new.files")) {
                             @newFilesFields(true)
                         }
+                    } else {
+                        @if(state.posted.contains(S.NewFiles)) {@summary}
                     }
                 }
             }

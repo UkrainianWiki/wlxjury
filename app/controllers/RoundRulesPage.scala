@@ -23,6 +23,8 @@ import services.distribution.{RoundDistributionHandler, RoundJobGate, RoundSourc
   *                     Disqualified tab; none while its files are being found
   * @param administers   the viewer administers the round (an admin, root: the round form's page), whom a hidden files
   *                     action of a round still set up is explained ([[reason]])
+  * @param contestRetired its contest is retired: a given-out round's Which files read, for those who administer it,
+  *                     says so ([[reason]], the old source edit page's own key)
   */
 final case class RoundRulesPage(
     round: Round,
@@ -32,7 +34,8 @@ final case class RoundRulesPage(
     source: Option[RoundSourceSnapshot.Summary],
     snapshot: RoundChanges.Snapshot,
     disqualified: Option[Int] = None,
-    administers: Boolean = false
+    administers: Boolean = false,
+    contestRetired: Boolean = false
 ) {
   import RoundRulesPage._
 
@@ -50,11 +53,15 @@ final case class RoundRulesPage(
   /** The reason the section's action is refused, its message key. Its files' action hidden while the round is still set
     * up (its files being matched, or votes in a round held in review), for one who administers it: the old form's
     * sentence, [[RoundEditState.FiltersLockedKey]] (the filters change only while the round waits for review, with no
-    * votes and no job running); an organizer, offered nothing anywhere, none.
+    * votes and no job running); a round given out of a retired contest, the source edit page's own answer,
+    * [[RoundSourcePreviewController.RetiredKey]]; an organizer, offered nothing anywhere, none.
     */
   def reason(section: String): Option[String] = sections.get(section) match {
     case Some(Availability.Refused(k)) => Some(k)
     case Some(Availability.Hidden) if section == Files && administers && Phase.setup(phase) => Some(RoundEditState.FiltersLockedKey)
+    // a round given out of a retired contest: what the source edit page answered (task B5's fix round, F7)
+    case Some(Availability.Hidden) if section == Files && administers && givenOut && contestRetired =>
+      Some(RoundSourcePreviewController.RetiredKey)
     case _ => None
   }
 
@@ -131,9 +138,11 @@ object RoundRulesPage {
   /** The field naming the section a form of a round given out posts. */
   val SectionField = "section"
 
-  /** The section a POST names, if it is one of [[SavedFields]]. */
+  /** The section a POST names, if it names exactly one of [[SavedFields]], as written: a repeated `section` (no form
+    * of the page posts two) names none, as an unknown one does (task B5's fix round, F9).
+    */
   def postedSection(data: Map[String, Seq[String]]): Option[String] =
-    data.get(SectionField).flatMap(_.headOption).filter(SavedFields.contains)
+    data.get(SectionField).collect { case Seq(one) => one }.filter(SavedFields.contains)
 
   /** What a refused POST of File rules shows again: the section that posted it (its errors in it), or a post that
     * named no section of a round given out ([[Stale]]: an old tab, the setup's form of a round given out since).
@@ -181,7 +190,8 @@ object RoundRulesPage {
       hasJurors: Boolean = true): RoundRulesPage =
     RoundRulesPage(round, rounds, reading.phase,
       availability(reading.phase, viewer, factsOf(round, edit, contestRetired, reading, hasJurors)),
-      source, RoundChanges.values(round, Nil), disqualified, administers = viewer == Viewer.Admin || viewer == Viewer.Root)
+      source, RoundChanges.values(round, Nil), disqualified, administers = viewer == Viewer.Admin || viewer == Viewer.Root,
+      contestRetired = contestRetired)
 
   /** The page of `round` read only, for one who sees its organizer info but does not administer it (an organizer: every
     * action hidden), with the phase's `reading`, its files by status (`counts`) and the contest's `rounds` the page read.

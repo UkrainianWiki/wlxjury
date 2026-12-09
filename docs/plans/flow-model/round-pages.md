@@ -63,7 +63,7 @@ flowchart LR
   rounds -->|"The list's lines / Matching files: disqualified files and conflicts of interest"| review
   add -.->|"Save and find matching files"| review
   add -->|"Round N on the Rounds list ↗"| rounds
-  rules -->|"Matching files / N disqualified / Matching files: conflicts of interest of this round"| review
+  rules -->|"Matching files / The list's lines / N disqualified +1"| review
   rules -->|"Jurors and voting"| jurors
   rules -->|"Statistics / Round N"| stat
   rules -.->|"Preview the change"| preview
@@ -231,7 +231,7 @@ admin, root, organizer; takes the filter.
 |---|---|---|---|
 | the bar of rounds | this page again | filter | each round's File rules, the current one marked |
 | Round N | → "Statistics" | filter | the rounds it was created from, and those created from it |
-| The list's lines | → "Matching files" | filter | admin; matching; the files section read (also given out where its preview is refused: a round held by its job, a change half applied): its lines tab where the source has lines, else the first tab |
+| The list's lines | → "Matching files" | filter | admin; matching, open, stopped; the files section read: while its files are matched, and given out where its preview is refused (a change half applied, the open round to an admin who judges it, a retired contest; and in phases the model walks no link in, a round held by its job or frozen while busy): its lines tab where the source has lines, else the first tab |
 | The list's lines | → "Matching files" | filter | organizer; the files section, read: its lines tab where the source has lines, else the first tab |
 | Round N | this page again | filter | the files section read: its previous rounds and the rounds it leaves out, on their File rules |
 | Re-apply filters | button: done → "Matching files" | filter | admin, root; nofiles, unfinished, ready |

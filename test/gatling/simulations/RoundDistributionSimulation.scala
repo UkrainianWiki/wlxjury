@@ -177,11 +177,12 @@ class RoundDistributionSimulation extends Simulation {
         (n, n * cfg.jurorsPerImage)
       }
 
-    // "Distribute new files" on round A, saved as an existing round with newImages = true.
-    // Round A already has every category image, so nothing is added.
+    // "Distribute new files" on round A, saved as an existing round with newImages = true: round A is given out, so
+    // New and extra files' own form ("Give out the files", section new-files; task B5 of
+    // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md). Round A already has every category image, so nothing is added.
     val topUp =
       step("top up round: distribute new files", roundA,
-        newRoundForm(roundA, "id" -> "#{roundAId}", "newImages" -> "true")) {
+        newRoundForm(roundA, "id" -> "#{roundAId}", "section" -> "new-files", "newImages" -> "true")) {
         val n = categoryImageCount
         (n, n * cfg.jurorsPerImage)
       }

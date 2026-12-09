@@ -334,6 +334,26 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
         (all.exists(cs => cs.account == "admin who judges it" && cs.answers("round-coi-save") == Refused(OwnVotes)) must beTrue)
     }
 
+    /* `give` below copies RoundService.distributeNewFiles's checks, not calls it (it would queue the distribution): a
+     * change half applied (RoundJobGate.requireNotHalfApplied), a job on the key (AlreadyRunning), and then its dry run,
+     * RoundDistributionHandler.newFilesRefusal, which makes the rest (a failed fill's Retry, which Resumed or GivenUp
+     * answers; the top-up's require; previousRounds, requireNoExcluderBusy, excludedRounds, DistributeImages.checkJury,
+     * requireNoPreviousRebalance). The next example fails when distributeNewFiles gains a check of another name: then
+     * `give` and newFilesRefusal gain it too (task B5's fix round, F9). */
+    "find in RoundService.distributeNewFiles no check that the parity's \"Give out the files\" doesn't copy [task B5]" in {
+      val source = scala.io.Source.fromFile("app/services/RoundService.scala", "UTF-8")
+      val text   = try source.mkString finally source.close()
+      val start  = text.indexOf("  def distributeNewFiles(")
+      val end    = text.indexOf("\n  def ", start + 1)
+      val body   = text.substring(start, if (end < 0) text.length else end)
+      val checks = ("""\b(require[A-Za-z]*|[A-Z][A-Za-z]+\.(require[A-Za-z]*|checkJury|previousRounds|excludedRounds)|AlreadyRunning|""" +
+        """Resumed|GivenUp|throw [A-Za-z.]+)""").r.findAllIn(body).toSet
+      (start must be_>=(0)) and (checks === Set("AlreadyRunning", "DistributeImages.checkJury", "GivenUp", "require", "Resumed",
+        "RoundDistributionHandler.excludedRounds", "RoundDistributionHandler.previousRounds",
+        "RoundDistributionHandler.requireNoExcluderBusy", "RoundDistributionHandler.requireNoPreviousRebalance",
+        "RoundJobGate.requireNotHalfApplied", "throw new", "throw RoundDistributionHandler.ExcludeRoundsRefused"))
+    }
+
     "say of \"Give out the files\" what the save's distribution refuses first (a change half applied, a job on the key) and then its dry run (RoundDistributionHandler.newFilesRefusal), for a round of every phase [task B5]" in {
       val c = phaseContest()
       val half = roundIn(c, Phase.Stopped)

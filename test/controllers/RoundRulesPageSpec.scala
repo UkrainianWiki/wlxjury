@@ -702,12 +702,12 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
           def described(section: String) = form(section).map(f => (f.attr("action"), f.select(s"input[name=section]").attr("value"),
             f.attr("aria-labelledby"), f.select("button[type=submit], input[type=submit]").asScala.map(_.id).toSeq))
           Seq(
-            described("name") -> Some(("/admin/rounds/save?status=active", "name", "round-rules-name-heading", Seq("round-form-save"))),
-            described("coi") -> Some(("/admin/rounds/save?status=active", "coi", "round-rules-coi-heading", Seq("round-coi-save"))),
-            described("new-files") -> Some(("/admin/rounds/save?status=active", "new-files", "round-rules-new-files-heading",
+            described("name") -> Some(("/admin/rounds/save?status=active", "name", "round-rules-name-title", Seq("round-form-save"))),
+            described("coi") -> Some(("/admin/rounds/save?status=active", "coi", "round-rules-coi-title", Seq("round-coi-save"))),
+            described("new-files") -> Some(("/admin/rounds/save?status=active", "new-files", "round-rules-new-files-title",
               Seq("round-new-files"))),
             described("files") -> Some((s"/admin/rounds/${open.getId}/source/preview?from=rules&status=active", "",
-              "round-rules-files-heading", Seq("round-source-preview-submit")))
+              "round-rules-files-title", Seq("round-source-preview-submit")))
           ).collect { case (got, want) if got != want => s"${who.name}: $got, expected $want" } ++
             Seq("input[name=sourceMode]", "input[name=sourcePreview][value=true]",
               s"input[name=${RoundSourcePreviewController.ToContestShownField}][value=true]", "select[name=mediaType]",
@@ -915,6 +915,326 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         val files = doc(app, admin, s"/admin/rounds/${r.getId}/files?status=active")
         (files.select("a#round-review-source-edit").attr("href") === s"/admin/rounds/${r.getId}/rules?status=active#round-rules-files") and
           (files.select("a[href*=/source/edit]").size === 0)
+      }
+    }
+  }
+
+  // ---- the fix round after part 2's review (F1, F3, F4, F5, F7, F9) ----
+
+  /** The round's row and what hangs on it: every column, its jurors, its criteria, its jobs by kind. */
+  private def snapshot(id: Long): Map[String, String] = scalikejdbc.DB.readOnly { implicit s =>
+    def rows(sql: String) = scalikejdbc.SQL(sql).map(_.toMap().toSeq.sortBy(_._1).map { case (k, v) => s"$k=$v" }.mkString(","))
+      .list.apply().mkString(" | ")
+    val row = scalikejdbc.SQL(s"SELECT * FROM round WHERE id = $id").map { rs =>
+      (1 to rs.metaData.getColumnCount).map(i => rs.metaData.getColumnLabel(i).toLowerCase -> String.valueOf(rs.any(i))).toMap
+    }.single.apply().get
+    row ++ Map(
+      "~round_user"      -> rows(s"SELECT user_id, role, active FROM round_user WHERE round_id = $id ORDER BY user_id"),
+      "~round_criterion" -> rows(s"SELECT position, criterion_id FROM round_criterion WHERE round_id = $id ORDER BY position"),
+      "~jobs"            -> rows(s"SELECT kind FROM job WHERE subject_id = $id ORDER BY id"))
+  }
+
+  /** Values other than the defaults in every column a section must not touch (the review's probe's fixture). */
+  private def rich(id: Long, coi: Boolean, prev: Long, excl: Long, criterion: Long): Unit = scalikejdbc.DB.localTx { implicit s =>
+    scalikejdbc.SQL(s"""UPDATE round SET name = 'Stored  name ', track = 'Finals', rates = 10, average_rule = 'assigned',
+      worst_mark = 1, half_star = 1, directions = 'Dir line 1\r\nline 2 ', coordinator_note = ' Note', deadline = '2027-01-02',
+      min_mpx = 4, min_image_size = 2, media_type = 'image', category = 'Category:Stored cat',
+      exclude_category = 'Category:Out cat', regions = '80,81', monuments = '80-361-0001,80-361-0002', previous = '$prev',
+      prev_selected_by = 1, prev_rejected_by = 1, prev_rejected_mode = 'only', top_images = 3, top_binary_order = 'approvals',
+      exclude_rounds = '$excl', upload_rule = 'custom', upload_start_ms = 1767225600000, upload_end_ms = 1769903999000,
+      upload_zone = 'Europe/Kyiv', also_to_contest = 1, has_criteria = 1, distribution = 2,
+      exclude_coi = ${if (coi) 1 else 0}, created_at = created_at WHERE id = $id""").update.apply()
+    scalikejdbc.SQL(s"INSERT INTO round_criterion (round_id, position, criterion_id) VALUES ($id, 1, $criterion)").update.apply(): Unit
+  }
+
+  /** What changed between two snapshots: its keys. */
+  private def moved(before: Map[String, String], after: Map[String, String]): Set[String] =
+    (before.keySet ++ after.keySet).filter(k => before.get(k) != after.get(k))
+
+  "File rules of a round given out, the fix round [F1, F3, F4, F5, F7, F9]" should {
+
+    "change on each section's POST only that section's columns, in each of the six phases given out, the box off and on, on a round of non-default values everywhere else: the whole row, its jurors, its criteria and its jobs [F9]" in {
+      testDbApp { app =>
+        val c         = phaseContest()
+        val admin     = Who("admin", Some(c.admin), Some(c.id))
+        val criterion = CriterionJdbc.add("Composition", None).toOption.get.id
+        val prev      = roundIn(c, Phase.Stopped).getId
+        val excl      = roundIn(c, Phase.Stopped).getId
+        // what each section may change: its own columns, the jobs its button queues (what a job then writes to the row,
+        // counts_gen, is the job's)
+        val own = Map("name" -> Set("name", "track"), "coi" -> Set("exclude_coi"), "new-files" -> Set.empty[String])
+        // not by refusing everything: each section saved somewhere
+        val offeredSaves = scala.collection.mutable.ListBuffer.empty[String]
+        val jobsOf = Map("name" -> Set.empty[String], "coi" -> Set(services.distribution.RoundConflictsHandler.Kind),
+          "new-files" -> Set(services.distribution.RoundDistributionHandler.Kind))
+        val seen = for {
+          phase   <- Seq(Phase.Open, Phase.Stopped, Phase.HeldOpen, Phase.HeldStopped, Phase.FrozenForOther, Phase.LeftFrozen)
+          coi     <- Seq(false, true)
+          section <- Seq("name", "coi", "new-files")
+        } yield {
+          val id = roundIn(c, phase).getId
+          rich(id, coi, prev, excl, criterion)
+          val d      = doc(app, admin, rules(roundDao.findById(id).get))
+          val before = snapshot(id)
+          // as the section's form posts it where it is open; else crafted, as a stale page would post it (refused)
+          val fields = Option(d.selectFirst(s"#round-rules-$section form")).map(_.asInstanceOf[FormElement]).map { f =>
+            val base = posted(f).filterNot(_._1 == "csrfToken")
+            section match {
+              case "name" => base.filterNot(kv => kv._1 == "name" || kv._1 == "trackLabel") ++ Seq("name" -> "Renamed", "trackLabel" -> "Two")
+              case "coi"  => if (coi) base.filterNot(_._1 == "excludeCoi") else base :+ ("excludeCoi" -> "true")
+              case _      => base :+ ("newImages" -> "true")
+            }
+          }
+          val offered = fields.isDefined
+          if (offered) offeredSaves += section
+          val res  = postAs(app, admin, "/admin/rounds/save", fields.getOrElse(Seq("id" -> id.toString, "section" -> section,
+            "name" -> "Renamed", "excludeCoi" -> (!coi).toString, "newImages" -> "true")))
+          val code = status(res)
+          val after = snapshot(id)
+          val changed = moved(before, after) - "counts_gen"
+          val jobs    = after("~jobs").split(" \\| ").drop(before("~jobs").split(" \\| ").count(_.nonEmpty)).map(_.stripPrefix("kind=")).toSet
+          val wrong =
+            if (!offered) Option.when(code != BAD_REQUEST || changed.nonEmpty)(s"refused, answered $code, changed $changed")
+            else Option.when(code != SEE_OTHER || !changed.subsetOf(own(section) + "~jobs") || !jobs.subsetOf(jobsOf(section)))(
+              s"answered $code, changed ${changed -- Set("~jobs")} ${after.filter(kv => changed(kv._1)).take(4)}, jobs $jobs")
+          wrong.map(w => s"${phase.id}, box ${if (coi) "on" else "off"}, $section: $w")
+        }
+        (seen.flatten must beEmpty) and (offeredSaves.toSet === Set("name", "coi", "new-files"))
+      }
+    }
+
+    "answer a crafted section as a stale page, nothing saved: repeated (the first a section, the second another), upper case, empty, padded, files, cache, absent; a multipart section saved as a url-encoded one; another contest's round with this contest in the session refused (403), root as before [F9]" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val a     = accounts(c)
+        val r     = roundIn(c, Phase.Stopped)
+        val id    = r.getId
+        storedOtherwise(id, coi = false)
+        val before = roundRow(id)
+        def send(body: Seq[(String, String)]) = postAs(app, a.admin, "/admin/rounds/save", Seq("id" -> id.toString) ++ body)
+        val crafted = Seq(
+          Seq("section" -> "name", "section" -> "coi", "name" -> "Crafted"),
+          Seq("section" -> "NAME", "name" -> "Crafted"), Seq("section" -> "", "name" -> "Crafted"),
+          Seq("section" -> " name ", "name" -> "Crafted"), Seq("section" -> "files", "name" -> "Crafted"),
+          Seq("section" -> "cache", "name" -> "Crafted"), Seq("name" -> "Crafted"))
+        val answers = crafted.map(body => status(send(body)))
+        val afterCrafted = roundRow(id)
+        // a query-string section decides nothing on a POST: the binding reads the body only
+        val query = postAs(app, a.admin, "/admin/rounds/save?section=name", Seq("id" -> id.toString, "name" -> "Crafted"))
+        val queryCode = status(query)
+        // multipart, as a browser may send a form: the same section's save
+        val boundary = "----wlxRulesBoundary"
+        val parts = Seq("id" -> id.toString, "section" -> "name", "name" -> "By multipart", "trackLabel" -> "Finals", "trackShown" -> "true")
+        val body = parts.map { case (k, v) => s"--$boundary\r\nContent-Disposition: form-data; name=\"$k\"\r\n\r\n$v\r\n" }.mkString +
+          s"--$boundary--\r\n"
+        val multipart = route(app, FakeRequest(POST, "/admin/rounds/save")
+          .withHeaders(CONTENT_TYPE -> s"multipart/form-data; boundary=$boundary", ACCEPT_LANGUAGE -> "en")
+          .withSession(Secured.UserName -> c.admin.email, Secured.CurrentContestId -> c.id.toString).withCSRFToken,
+          org.apache.pekko.util.ByteString(body)).get
+        val multipartCode = status(multipart)
+        val afterMultipart = roundRow(id)
+        // another contest's round, the session in this one: the save's own check (403), root as before (saved)
+        val foreign = roundIn(a.other, Phase.Stopped)
+        val foreignSave = postAs(app, a.admin, "/admin/rounds/save", Seq("id" -> foreign.getId.toString, "section" -> "name", "name" -> "Crafted"))
+        val rootSave = postAs(app, a.root, "/admin/rounds/save", Seq("id" -> foreign.getId.toString, "section" -> "name", "name" -> "By root"))
+        (answers === Seq.fill(crafted.size)(BAD_REQUEST)) and (moved(before, afterCrafted) must beEmpty) and
+          (queryCode === BAD_REQUEST) and
+          (multipartCode === SEE_OTHER) and (moved(afterCrafted, afterMultipart) === Set("name")) and
+          (afterMultipart("name") === "By multipart") and
+          (status(foreignSave) === FORBIDDEN) and (status(rootSave) === SEE_OTHER) and
+          (roundRow(foreign.getId)("name") === "By root")
+      }
+    }
+
+    "refuse a body that is not a form before reading it, under the release's filters: a JSON body with no section, or with a section and another section's fields, on a round given out, and on a round still set up; nothing saved, no job [F1]" in {
+      CsrfTestApp.withCsrfApp { app =>
+        val c     = phaseContest()
+        val csrf  = CsrfTestApp.token(app)
+        def json(id: Long, fields: (String, String)*) = route(app, FakeRequest(POST, "/admin/rounds/save")
+          .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html", "Csrf-Token" -> csrf, ACCEPT_LANGUAGE -> "en")
+          .withSession(Secured.UserName -> c.admin.email, Secured.CurrentContestId -> c.id.toString, "csrfToken" -> csrf)
+          .withJsonBody(play.api.libs.json.Json.toJson((Seq("id" -> id.toString, "contest" -> c.id.toString, "number" -> "1",
+            "roles" -> "jury", "voteType" -> "binary", "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all") ++ fields).toMap))).get
+        val bodies = Seq(Seq("name" -> "Json", "excludeCoi" -> "true", "newImages" -> "true"),
+          Seq("section" -> "name", "name" -> "Json", "excludeCoi" -> "true", "newImages" -> "true"),
+          Seq("section" -> "coi", "name" -> "Json"), Seq("section" -> "new-files", "name" -> "Json", "excludeCoi" -> "true"))
+        val seen = for ((phase, body) <- Seq(Phase.Stopped, Phase.Open).flatMap(p => bodies.map(p -> _)) :+ (Phase.Ready -> bodies.head)) yield {
+          val id = roundIn(c, phase).getId
+          if (body.contains("section" -> "coi")) scalikejdbc.DB.autoCommit { implicit s =>
+            scalikejdbc.SQL(s"UPDATE round SET exclude_coi = 1, created_at = created_at WHERE id = $id").update.apply() }
+          val before = snapshot(id)
+          val code   = status(json(id, body: _*))
+          Option.when(code != BAD_REQUEST || moved(before, snapshot(id)).nonEmpty)(
+            s"${phase.id}, $body: $code, changed ${moved(before, snapshot(id))}")
+        }
+        seen.flatten must beEmpty
+      }
+    }
+
+    "keep the other section's change when it commits while a section's save waits for the round's lock: Name never writes the box nor queues a job, the conflicts never the name, the new files neither [F3]" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val admin = Who("admin", Some(c.admin), Some(c.id))
+        val pool  = java.util.concurrent.Executors.newFixedThreadPool(1)
+        implicit val ec: scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.fromExecutor(pool)
+        // the other section's write, under the round's lock, held until the section's save waits for the lock
+        def interleaved(id: Long, other: String, save: Seq[(String, String)]): (Int, Map[String, String]) = {
+          val ready = new java.util.concurrent.CountDownLatch(1)
+          val go    = new java.util.concurrent.CountDownLatch(1)
+          val holder = Future(scalikejdbc.DB.localTx { implicit s =>
+            Round.lock(Seq(id))
+            scalikejdbc.SQL(s"UPDATE round SET $other, created_at = created_at WHERE id = $id").update.apply()
+            ready.countDown()
+            go.await(30, java.util.concurrent.TimeUnit.SECONDS)
+          })
+          ready.await(30, java.util.concurrent.TimeUnit.SECONDS)
+          val res    = postAs(app, admin, "/admin/rounds/save", Seq("id" -> id.toString) ++ save)
+          val waited = LockWaits.lockWait(res)
+          go.countDown()
+          scala.concurrent.Await.result(holder, scala.concurrent.duration.Duration(30, "s"))
+          (if (waited == "LOCK WAIT") status(res) else -1, roundRow(id))
+        }
+        try {
+          val name = roundIn(c, Phase.Stopped)
+          val (nameCode, nameRow) = interleaved(name.getId, "exclude_coi = 1",
+            Seq("section" -> "name", "name" -> "Renamed", "trackShown" -> "true"))
+          val coi = roundIn(c, Phase.Stopped)
+          val (coiCode, coiRow) = interleaved(coi.getId, "name = 'Named meanwhile'", Seq("section" -> "coi", "excludeCoi" -> "true"))
+          // "Give out the files" racing an untick: the box stays unticked, no conflicts job
+          val files = roundIn(c, Phase.Stopped)
+          scalikejdbc.DB.autoCommit { implicit s =>
+            scalikejdbc.SQL(s"UPDATE round SET exclude_coi = 1, created_at = created_at WHERE id = ${files.getId}").update.apply() }
+          val (filesCode, filesRow) = interleaved(files.getId, "exclude_coi = 0, name = 'Named meanwhile'",
+            Seq("section" -> "new-files", "newImages" -> "true"))
+          (nameCode === SEE_OTHER) and (nameRow("name") === "Renamed") and (nameRow("exclude_coi") === "true") and
+            (jobsOf(name.getId).count(_ == services.distribution.RoundConflictsHandler.Kind) === 0) and
+            (coiCode === SEE_OTHER) and (coiRow("name") === "Named meanwhile") and (coiRow("exclude_coi") === "true") and
+            (filesCode === SEE_OTHER) and (filesRow("exclude_coi") === "false") and (filesRow("name") === "Named meanwhile") and
+            (jobsOf(files.getId).count(_ == services.distribution.RoundConflictsHandler.Kind) === 0)
+        } finally pool.shutdownNow(): Unit
+      }
+    }
+
+    "queue no conflicts job with the new files as its follow-up from the one form of a round still set up that is given out while its save waits for the round's lock: the combined save reachable by no request [F3]" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val admin = Who("admin", Some(c.admin), Some(c.id))
+        val r     = roundIn(c, Phase.Ready)
+        val form  = doc(app, admin, rules(r)).selectFirst("form#round-form").asInstanceOf[FormElement]
+        val body  = posted(form).filterNot(kv => kv._1 == "csrfToken" || kv._1 == "excludeCoi" || kv._1 == "newImages" || kv._1 == "reapply") ++
+          Seq("excludeCoi" -> "true", "newImages" -> "true")
+        r.addUsers(c.jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
+        // a conflict of interest in the round: a board member's file
+        User.create(User("board.rules@example.com", "board.rules@example.com", None, Set(User.BOARD_ROLE), Some("hash"),
+          c.contest.id, wikiAccount = Some("Board member")))
+        scalikejdbc.DB.autoCommit { implicit s =>
+          scalikejdbc.SQL(s"UPDATE images SET author = 'Board member' WHERE page_id = ${1000L * c.id + 1}").update.apply() }
+        val pool  = java.util.concurrent.Executors.newFixedThreadPool(1)
+        implicit val ec: scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.fromExecutor(pool)
+        try {
+          val ready  = new java.util.concurrent.CountDownLatch(1)
+          val go     = new java.util.concurrent.CountDownLatch(1)
+          // given out meanwhile: its jurors chosen, the round distributed, under its lock
+          val holder = Future(scalikejdbc.DB.localTx { implicit s =>
+            Round.lock(Seq(r.getId))
+            scalikejdbc.SQL(s"UPDATE round SET distributing = 0, created_at = created_at WHERE id = ${r.getId}").update.apply()
+            ready.countDown()
+            go.await(30, java.util.concurrent.TimeUnit.SECONDS)
+          })
+          ready.await(30, java.util.concurrent.TimeUnit.SECONDS)
+          val res = postAs(app, admin, "/admin/rounds/save", body)
+          val waited = LockWaits.lockWait(res)
+          go.countDown()
+          scala.concurrent.Await.result(holder, scala.concurrent.duration.Duration(30, "s"))
+          status(res)
+          val conflicts = scalikejdbc.DB.readOnly { implicit s =>
+            scalikejdbc.SQL(s"SELECT params FROM job WHERE subject_id = ${r.getId} AND kind = ?")
+              .bind(services.distribution.RoundConflictsHandler.Kind).map(_.string(1)).list.apply() }
+          // the tick's job queued (the round given out under the lock), without the new files as its follow-up
+          (waited === "LOCK WAIT") and (conflicts.size === 1) and (conflicts.filter(_.contains("\"then\"")) must beEmpty)
+        } finally pool.shutdownNow(): Unit
+      }
+    }
+
+    "answer a conflicts' tick refused under the lock, and \"Give out the files\" refused after it, as their first refusals: File rules again, 400, the reason in the section, no \"saved\" [F4]" in {
+      testDbApp { app =>
+        val c        = phaseContest()
+        val admin    = Who("admin", Some(c.admin), Some(c.id))
+        val messages = messagesEn(app)
+        val pool     = java.util.concurrent.Executors.newFixedThreadPool(1)
+        implicit val ec: scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.fromExecutor(pool)
+        // a distribution job takes the round's key while the section's save waits for the round's lock
+        def jobMeanwhile(r: Round, save: Seq[(String, String)]): Future[Result] = {
+          val ready = new java.util.concurrent.CountDownLatch(1)
+          val go    = new java.util.concurrent.CountDownLatch(1)
+          val holder = Future(scalikejdbc.DB.localTx { implicit s =>
+            Round.lock(Seq(r.getId))
+            services.jobs.JobJdbc.insert(services.jobs.NewJob(services.distribution.RoundDistributionHandler.Kind, c.contest.id,
+              Some(services.distribution.RoundDistributionHandler.SubjectType), r.id,
+              Some(services.distribution.RoundDistributionHandler.dedupeKey(r.getId)),
+              params = play.api.libs.json.Json.obj("roundId" -> r.getId, "mode" -> "distribute")), owner = Some("spec"))
+            ready.countDown()
+            go.await(30, java.util.concurrent.TimeUnit.SECONDS)
+          })
+          ready.await(30, java.util.concurrent.TimeUnit.SECONDS)
+          val res = postAs(app, admin, "/admin/rounds/save", Seq("id" -> r.getId.toString) ++ save)
+          LockWaits.lockWait(res)
+          go.countDown()
+          scala.concurrent.Await.result(holder, scala.concurrent.duration.Duration(30, "s"))
+          res
+        }
+        try {
+          val coi = roundIn(c, Phase.Stopped)
+          val tick = jobMeanwhile(coi, Seq("section" -> "coi", "excludeCoi" -> "true"))
+          val tickDoc = Jsoup.parse(contentAsString(tick))
+          val give = roundIn(c, Phase.Stopped)
+          val given = jobMeanwhile(give, Seq("section" -> "new-files", "newImages" -> "true"))
+          val givenDoc = Jsoup.parse(contentAsString(given))
+          (status(tick) === BAD_REQUEST) and (roundRow(coi.getId)("exclude_coi") === "false") and
+            (tickDoc.select("#round-rules-coi").text must contain(messages("coi.remove.distributing", coi.number))) and
+            (tickDoc.text must not(contain("is saved"))) and
+            (status(given) === BAD_REQUEST) and
+            (givenDoc.text must contain(messages("round.new.files.not.given", give.number))) and
+            (givenDoc.text must contain(messages("round.distribute.running", give.number))) and
+            (givenDoc.select("#round-rules-new-files #round-form-errors").text must contain(messages("round.distribute.running", give.number))) and
+            (givenDoc.text must not(contain("is saved"))) and (givenDoc.select(".alert-success").size === 0)
+        } finally pool.shutdownNow(): Unit
+      }
+    }
+
+    "hold, in the wait box of a refusal that waits for another round's job, the form whose POST was refused: Which files' for its preview, New and extra files' for its \"Give out the files\" [F5]" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val admin = Who("admin", Some(c.admin), Some(c.id))
+        val r     = roundIn(c, Phase.Stopped)
+        // a round it leaves out, being distributed: a job on its key
+        val busy = roundDao.create(Round(None, 9, Some("Busy"), c.id, distributing = true))
+        job(c, busy, services.distribution.RoundDistributionHandler.Kind, None, "roundId" -> busy.getId,
+          "mode" -> services.distribution.RoundDistributionHandler.Mode.Distribute)
+        scalikejdbc.DB.autoCommit { implicit s =>
+          scalikejdbc.SQL(s"UPDATE round SET exclude_rounds = '${busy.getId}', created_at = created_at WHERE id = ${r.getId}").update.apply() }
+        val preview = postAs(app, admin, s"/admin/rounds/${r.getId}/source/preview?from=rules", Seq("sourceMode" -> "all",
+          "sourceControlsShown" -> "true", "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all", "sourcePreview" -> "true",
+          "excludeRounds[]" -> busy.getId.toString))
+        val given = postAs(app, admin, "/admin/rounds/save", Seq("id" -> r.getId.toString, "section" -> "new-files", "newImages" -> "true"))
+        def holds(res: Future[Result]) = Jsoup.parse(contentAsString(res)).select("#round-form-wait").attr("data-form")
+        (status(preview) === BAD_REQUEST) and (holds(preview) === "round-form") and
+          (status(given) === BAD_REQUEST) and (holds(given) === "round-rules-new-files-form")
+      }
+    }
+
+    "say, under a retired contest's given-out round's Which files, for root (its members have no access), what the source edit page said (round.source.preview.retired); not under a contest that isn't retired [F7]" in {
+      testDbApp { app =>
+        val c        = phaseContest()
+        val messages = messagesEn(app)
+        val r        = roundIn(c, Phase.Stopped)
+        val root     = Who("root", Some(c.root), Some(c.id))
+        def reason   = doc(app, root, rules(r)).select("#round-rules-files[data-mode=read] .wlx-rules-reason").text
+        val live     = reason
+        scalikejdbc.DB.autoCommit { implicit s =>
+          scalikejdbc.SQL(s"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}").update.apply() }
+        (reason must contain(messages("round.source.preview.retired"))) and
+          (live must not(contain(messages("round.source.preview.retired"))))
       }
     }
   }

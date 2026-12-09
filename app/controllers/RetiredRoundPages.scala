@@ -209,8 +209,9 @@ class RetiredRoundPages @Inject() (
     * anything else dropped. The old page's own builder and check first ([[RoundSourcePreviewController.mayEditSource]]:
     * the round's contest's admins by a real row or account reach and root, who see the other jurors' votes in it): an
     * organizer of its contest the 403 page, anyone else (another contest's admin, an admin who judges the open round)
-    * and a missing round the 404 page. A round its form could not change (not given out, a retired contest) is
-    * redirected too: File rules says why.
+    * and a missing round the 404 page. A round its form could not change is redirected too: File rules reads its
+    * Which files, saying why for a retired contest (the old page's `round.source.preview.retired`,
+    * [[RoundRulesPage.reason]]) and for a round still set up; a finalized or cancelled round's rules read.
     */
   def sourceEdit(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>

@@ -275,27 +275,27 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
     }
 
     "distribute the new files and the pasted list asked with the tick once its conflicts job has finished, jobs in the background [final review Y1]" in {
-      skipped("the one form's combined save (the tick with \"Distribute new files\" or a list in one press, final review Y1 and refix V1) is not reachable since File rules of a round given out has each section its own form (task B5, question B1): the conflicts' Save posts its box only, \"Give out the files\" its new files only; RoundConflictsService.leaveOutIn's ask and the job's follow-up are left to the maintainer's ruling")
+      skipped("the one form's combined save (the tick with \"Distribute new files\" or a list in one press, final review Y1 and refix V1) is reachable by no request since File rules of a round given out has each section its own form (task B5, question B1): the conflicts' Save posts its box only, \"Give out the files\" its new files only, a body that is not a form is refused, and the one form asks the new files with the tick only of a round still set up under the lock, where no conflicts job is queued (RoundRulesPageSpec's [F1] and [F3] examples); RoundConflictsService.leaveOutIn's ask and the job's follow-up are left to the maintainer's ruling")
     }
 
     "distribute the new files and the pasted list asked with the tick on an open round once its conflicts job has finished, jobs in the background: open again after both [part 3, question 10]" in {
-      skipped("the one form's combined save (the tick with \"Distribute new files\" or a list in one press, final review Y1 and refix V1) is not reachable since File rules of a round given out has each section its own form (task B5, question B1): the conflicts' Save posts its box only, \"Give out the files\" its new files only; RoundConflictsService.leaveOutIn's ask and the job's follow-up are left to the maintainer's ruling")
+      skipped("the one form's combined save (the tick with \"Distribute new files\" or a list in one press, final review Y1 and refix V1) is reachable by no request since File rules of a round given out has each section its own form (task B5, question B1): the conflicts' Save posts its box only, \"Give out the files\" its new files only, a body that is not a form is refused, and the one form asks the new files with the tick only of a round still set up under the lock, where no conflicts job is queued (RoundRulesPageSpec's [F1] and [F3] examples); RoundConflictsService.leaveOutIn's ask and the job's follow-up are left to the maintainer's ruling")
     }
 
     "refuse the distribution asked with the tick at the save when the jurors can't take the files: the form again with the list, the job queued without it [refix V1]" in {
-      skipped("the one form's combined save (the tick with \"Distribute new files\" or a list in one press, final review Y1 and refix V1) is not reachable since File rules of a round given out has each section its own form (task B5, question B1): the conflicts' Save posts its box only, \"Give out the files\" its new files only; RoundConflictsService.leaveOutIn's ask and the job's follow-up are left to the maintainer's ruling")
+      skipped("the one form's combined save (the tick with \"Distribute new files\" or a list in one press, final review Y1 and refix V1) is reachable by no request since File rules of a round given out has each section its own form (task B5, question B1): the conflicts' Save posts its box only, \"Give out the files\" its new files only, a body that is not a form is refused, and the one form asks the new files with the tick only of a round still set up under the lock, where no conflicts job is queued (RoundRulesPageSpec's [F1] and [F3] examples); RoundConflictsService.leaveOutIn's ask and the job's follow-up are left to the maintainer's ruling")
     }
 
     "refuse the distribution asked with the tick at the save while a failed fill waits for its Retry: nothing resumed, the job queued without it, said [refix V1]" in {
-      skipped("the one form's combined save (the tick with \"Distribute new files\" or a list in one press, final review Y1 and refix V1) is not reachable since File rules of a round given out has each section its own form (task B5, question B1): the conflicts' Save posts its box only, \"Give out the files\" its new files only; RoundConflictsService.leaveOutIn's ask and the job's follow-up are left to the maintainer's ruling")
+      skipped("the one form's combined save (the tick with \"Distribute new files\" or a list in one press, final review Y1 and refix V1) is reachable by no request since File rules of a round given out has each section its own form (task B5, question B1): the conflicts' Save posts its box only, \"Give out the files\" its new files only, a body that is not a form is refused, and the one form asks the new files with the tick only of a round still set up under the lock, where no conflicts job is queued (RoundRulesPageSpec's [F1] and [F3] examples); RoundConflictsService.leaveOutIn's ask and the job's follow-up are left to the maintainer's ruling")
     }
 
     "after a failure through the form, jobs in the background: no fill until a Retry finishes the job, then exactly one fill and one start entry [refix V1]" in {
-      skipped("the one form's combined save (the tick with \"Distribute new files\" or a list in one press, final review Y1 and refix V1) is not reachable since File rules of a round given out has each section its own form (task B5, question B1): the conflicts' Save posts its box only, \"Give out the files\" its new files only; RoundConflictsService.leaveOutIn's ask and the job's follow-up are left to the maintainer's ruling")
+      skipped("the one form's combined save (the tick with \"Distribute new files\" or a list in one press, final review Y1 and refix V1) is reachable by no request since File rules of a round given out has each section its own form (task B5, question B1): the conflicts' Save posts its box only, \"Give out the files\" its new files only, a body that is not a form is refused, and the one form asks the new files with the tick only of a round still set up under the lock, where no conflicts job is queued (RoundRulesPageSpec's [F1] and [F3] examples); RoundConflictsService.leaveOutIn's ask and the job's follow-up are left to the maintainer's ruling")
     }
 
     "after a failure and a Cancel through the form, jobs in the background: no fill, no start entry, the end entry says so [refix V1]" in {
-      skipped("the one form's combined save (the tick with \"Distribute new files\" or a list in one press, final review Y1 and refix V1) is not reachable since File rules of a round given out has each section its own form (task B5, question B1): the conflicts' Save posts its box only, \"Give out the files\" its new files only; RoundConflictsService.leaveOutIn's ask and the job's follow-up are left to the maintainer's ruling")
+      skipped("the one form's combined save (the tick with \"Distribute new files\" or a list in one press, final review Y1 and refix V1) is reachable by no request since File rules of a round given out has each section its own form (task B5, question B1): the conflicts' Save posts its box only, \"Give out the files\" its new files only, a body that is not a form is refused, and the one form asks the new files with the tick only of a round still set up under the lock, where no conflicts job is queued (RoundRulesPageSpec's [F1] and [F3] examples); RoundConflictsService.leaveOutIn's ask and the job's follow-up are left to the maintainer's ruling")
     }
 
     "not disqualify again on a later save, so a requalified file stays in (review finding 2)" in {
@@ -419,17 +419,3 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
   }
 }
 
-/** The `round_conflicts` handler with its first windows crashing, as many as [[CoiFormCrash.crashes]] says (refix V1: a
-  * failure of the job queued by the round form's combined save, jobs in the background).
-  */
-@javax.inject.Singleton
-class CoiFormCrash @javax.inject.Inject() (config: play.api.Configuration,
-    distribution: services.distribution.RoundDistributionHandler)
-    extends services.distribution.RoundConflictsHandler(config, distribution) {
-  override protected def afterWindow(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit =
-    if (CoiFormCrash.crashes.getAndUpdate(n => math.max(0, n - 1)) > 0) throw new RuntimeException("simulated crash")
-}
-
-object CoiFormCrash {
-  val crashes = new java.util.concurrent.atomic.AtomicInteger()
-}

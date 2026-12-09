@@ -152,12 +152,15 @@ test.describe('an admin', () => {
       await expect(page.locator('#round-distributed-notice')).toHaveText(new RegExp(`^Round \\d+: ${after} files? given out to 2 jurors\\.$`));
 
       // its review page now: its files given out, the statistics the header's tab, of its edits only Edit source and
-      // filters
+      // filters, which leads to File rules' Which files with the Rounds filter (task B5 of
+      // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md); the page has no other link of its own to File rules
       await page.goto(reviewPath);
       await expect(page.locator('#round-header-name')).toHaveText(/^Round /);
       await expect(page.locator('#round-review-state')).toContainText('have been given out');
-      await expect(page.locator('#round-review a[href*="/rules"]:not(#round-header-tab-rules)')).toHaveCount(0);
-      await expect(page.getByRole('link', { name: 'Edit source and filters…' })).toBeVisible();
+      const edit = page.getByRole('link', { name: 'Edit source and filters…' });
+      await expect(edit).toBeVisible();
+      await expect(edit).toHaveAttribute('href', new RegExp(`^/admin/rounds/${roundId}/rules(\\?[^#]*)?#round-rules-files$`));
+      await expect(page.locator('#round-review a[href*="/rules"]:not(#round-header-tab-rules):not(#round-review-source-edit)')).toHaveCount(0);
       await page.locator('#round-header-tab-stat').click();
       await expect(page).toHaveURL((url) => url.pathname === `/roundstat/${roundId}` && !url.search);
       await expect(page.locator('#round-distributed-notice')).toHaveCount(0);
