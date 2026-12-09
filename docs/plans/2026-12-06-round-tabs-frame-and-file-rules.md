@@ -1365,3 +1365,118 @@ and File rules as before.
 - The guide's pictures that change, for the next `docs_screenshots` run: `admin-round-edit-locked` (Which files with its
   upload dates; its alt text names them now), `admin-round-upload-dates` (a new round's form, its default) and
   `admin-source-preview` (taken from File rules' Which files); no new picture.
+
+## As built: part C1
+
+Branch `feature/rounds-row`, stacked on `feature/file-rules-upload-dates` (#361): task C1 in four commits (the row with
+the model and its specs; the stylesheet and the browser tests; two fixes of the name's width beside the menu's button,
+found on the guide's pictures and by the icons' line-up test), task C2 (the docs).
+
+**What was built.**
+
+- The round's name is a link (question C1): while the round is set up, to the tab of its next step
+  (`flow.RoundMenuRule.nameTab`, from `RoundMenuRule.next`, which agrees with both models' `next`: Matching files while
+  its files are matched or none matched, File rules for a re-apply that did not finish, Jurors and voting once ready);
+  otherwise Statistics, also for a creation that failed, was cancelled or did not finish. Where the next tab is not a
+  link for the viewer, Statistics: an organizer's Jurors and voting is text while the round is set up, so a ready
+  round's name would lead an organizer to Statistics (the Rounds page refuses organizers, before and after: no
+  organizer sees the row).
+- One menu of the round's tabs beside the name (question C2, option (a)): a button "Tabs of round N"
+  (`rounds.tabs.menu`, with the same tooltip, as compact as Start and Stop) opening a Bootstrap dropdown of links
+  (`round/tabsMenu`, no `role="menu"`, Bootstrap's keys: Enter and Space open it, Escape closes it and returns focus,
+  the arrows move between the links). Its items are `RoundHeader.Row`'s tabs, `RoundHeader.tabsOf` for the viewer with
+  no tab marked: the values the round's header renders. Numbered while set up (an ordered list); a tab not open yet is
+  text with its reason, visually hidden, as in the frame. The Actions column, its header and its three icon links
+  (`.round-stat-link`, `.round-edit-link`, `.round-jurors-link`; `.round-info-link` went in part B1) are gone from the
+  page, the stylesheet, the scripts and the tests.
+- The next step's words (question C3): "Next: matching files" (`round.next.files`, reworded from "Check the files"),
+  "Next: file rules" (`round.next.rules`, new, in place of "Edit round N"), as "Next: jurors and voting".
+- Root's Release of a round left frozen posts the Rounds page as its origin (`from=rounds`) and the filter
+  (`RoundOrigin.fields`): it lands on the list as filtered. Before, its form posted neither, and
+  `RoundJurorsController.releaseFreeze`, with no origin, landed on the list without the filter (finding 21). The POST,
+  its permission and what it reads are unchanged.
+- The table scrolls sideways in its own box on a narrow screen (`.table-responsive`), which would clip a menu
+  positioned inside it: the menu is positioned against the window (`data-bs-popper-config='{"strategy":"fixed"}'`,
+  Popper's fixed strategy, Bootstrap's own way for a dropdown in an overflow box). The button is right after the name
+  in the name's flex line (icon, name, button, then the track chip, which goes to a line of its own when they don't
+  fit); the name's width is the cell's less the icon's and the button's room (`--wlx-tabs-menu-room`, 3rem), and it
+  wraps anywhere, so a name of 200 characters without a space keeps the button beside it, inside the row. On a phone
+  the name's cell keeps 17rem (14rem before), so that the name beside the button still reads by lines
+  (`rounds-filter.spec.js`: the 85-character name in four lines at most at 390 px).
+- `RoundController.rows`: each round's phase (`RoundPhases.of`, from the latest jobs, holds, rounds left frozen and
+  setup steps the page read already; a round in review's "none matched" from its setup step) and viewer
+  (`RoundViewers.of`, no statement for those who open the page), then `RoundHeader.row`. The row carries its phase as
+  `data-phase` for the specs.
+
+**Where it differs from task C1.**
+
+- The row keeps "Matching files: N" with its link to Matching files while the round is ready for its jurors (the Job
+  column's review line), now beside the menu's Matching files: point 5 (nothing of the row goes). The model accepts the
+  second link with that reason.
+- The model's acceptance of the next step's button beside the menu's tab of the same page (D1, three findings in each
+  model, design D §9, 1's reason) is the build's: §9, 1 says the next step's button stays in the row, the rule D1
+  counts it.
+- The click counts: "change the source or filters" does not rise (its fewest way from Rounds is Matching files' line
+  of the latest previewed change, then the preview's Apply; through File rules it rises from 3 to 4); "change a running
+  round's settings" rises too.
+- The model needed two fields: `Link.after` (a link a click after a control of its page, the menu's button, counted by
+  `Stats`, checked by `Validation`) and `Shown.built` (a link whose address a controller builds, which the view scan
+  does not look for in the template, as the round menu's links). `Stats` takes the fewest clicks also where a page is
+  first reached by a longer way (a link after the menu's button listed before a direct link).
+- The browser test of a 200-character name without a space makes the frame contest's long name (200 characters with
+  spaces) one word in the page before it measures; no fixture has such a name.
+
+**The row's controls, before and after, per viewer.** The Rounds page opens for root, a contest's admin (also one who
+judges the open round) and a series admin with the derived Admin role; it refuses an organizer, a juror, another
+contest's admin, an inactive membership (403) and the signed out (sign-in), before and after (`RoundMenuParitySpec`).
+Those who open it see the same row: root has Release and Abandon besides.
+
+| Control | Before | After |
+|---|---|---|
+| The round's name | text | a link: its next step while set up, else Statistics |
+| Statistics | an icon link, every phase | the menu's link, every phase |
+| File rules | an icon link ("Edit round N"), every phase | the menu's link, every phase |
+| Jurors and voting | an icon link, given out (held included) | the menu's link where the frame's tab is one: ready, being created, given out, held; text with its reason while the files are matched, none matched or a re-apply did not finish |
+| Matching files | the source line's link; "Check the files" at step 2; the review line's link while ready | the same, the menu's link, "Next: matching files" at step 2 |
+| Next step | "Check the files", "Edit round N", "Next: jurors and voting" | "Next: matching files", "Next: file rules", "Next: jurors and voting" (same targets) |
+| Start, Stop (POST `setRound`, with the filter) | given out or held | unchanged |
+| Find the matching files again (POST, with the filter) | cancelled or unfinished creation meant for review, no jurors | unchanged |
+| A job's status line, Cancel and Retry (POSTs) | as `RoundJobGate.cancellable` | unchanged |
+| Abandon the change (root, POST with `returnTo`) | a failed change after saving | unchanged |
+| Release (root, POST) | left frozen; landed on the list without the filter | left frozen; posts `from=rounds` and the filter, lands on the list as filtered |
+| The flash's link to the Disqualified tab | after a save that disqualified files | unchanged |
+| Root's checks of all rounds (POSTs, under the list) | root | unchanged |
+
+No POST changed its route, permission or fields read. Nobody gains a page: the menu's Jurors and voting while the round
+is being created and ready opens the page the round's own tabs open (`RoundMenuParitySpec`, every phase and account).
+
+**Where the name leads** (`RoundMenuRule.nameTab`; root, an admin, one who judges the open round and a series admin
+alike): matching or none matched, Matching files; a re-apply unfinished, File rules; ready, Jurors and voting; being
+distributed, its creation failed, cancelled or unfinished, given out, held, frozen for another round or left frozen,
+Statistics. An organizer (no row: the page refuses them): Matching files, File rules, Statistics while ready, then
+Statistics.
+
+**Statements per GET** of Rounds (`RoundsRowSpec`, an admin, a round of each phase): 23 for 15 rounds and 30 for 30
+rounds before (6b4e101b) and after. The seven more for fifteen more rounds are the page's own reads of before (the
+matching files of each round in review, a held round's saved stop); the row's phase and tabs read nothing.
+
+**Findings of the model:** today's pages 8 and 6 accepted before, 3 and 9 after (gone: D1 of the two links to File
+rules, F1 of Release without the filter, N1 of "Check the files" and of "Edit round N" twice; come, accepted: D1 of the
+next step's button beside the menu's tab of the same page, for Matching files, File rules and Jurors and voting); left:
+16, 22, 30. Design D 0 and 1 before, 0 and 4 after (the same three D1, accepted). **Clicks from Rounds** (today's pages
+and design D alike): add a juror, reassign a juror's files and change the jurors per file 3 to 4; change a running
+round's settings 2 to 3; change the source or filters 3 (through File rules 3 to 4); distribute, pause or resume and
+disqualify unchanged (2).
+
+**The guide's pictures that change** (the coordinator's `docs_screenshots` run): `admin-rounds-actions` (now the first
+round's Number, Name and Active columns with the menu of its tabs open), `admin-rounds-list` (the row: the name a link,
+the menu's button, no Actions column) and `admin-track-chips` (the table's start, its names now links); perhaps
+`admin-rounds-type-menu` (its crop is the Type menu, over the table's top). No new picture.
+
+**Open points for the maintainer.**
+
+- "Matching files: N" keeps its link while the round is ready, beside the menu's Matching files and the name's Jurors and
+  voting: keep, or drop the link (the count stays).
+- The model's acceptance of D1 for the next step's button beside the menu's tab (above): to confirm.
+- Unused since this part, for the clean-up (task C3): `rounds.actions`, `rounds.action.stat`, `rounds.action.edit`,
+  `rounds.action.jurors`.

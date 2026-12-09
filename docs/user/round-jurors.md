@@ -30,9 +30,9 @@ the round is given out, it shows these sections, in this order:
 
 You reach the page from:
 
-- the rounds list: a round given out has a third button among its **Actions**, with two people on
-  it, named **Jurors and voting of round N**; a round waiting for its jurors has **Next: jurors and
-  voting** in its **Active** column
+- the rounds list: **Jurors and voting** in the menu of the round's tabs, beside its name, once the
+  round's files are found and checked; a round waiting for its jurors has **Next: jurors and
+  voting** in its **Active** column, and its name opens the page too
 - the round's other pages: **Jurors and voting** in the [round's menu](rounds.md#a-round-menu), on
   **File rules**, **Matching files** and **Statistics**; while the round is being set up, the tab is
   a link once the round's files are found and checked, and **Matching files** also has **Next:
