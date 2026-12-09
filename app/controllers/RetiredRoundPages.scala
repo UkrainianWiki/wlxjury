@@ -179,8 +179,9 @@ class RetiredRoundPages @Inject() (
       }
     }
 
-  /** Round info's old address, `…/info` (before design D's step 5): to File rules (`…/{id}/rules`), which shows its
-    * content to an organizer until task B3, with the Rounds page's filter of the request; `from` and anything else
+  /** Round info's old address, `…/info` (before design D's step 5): to File rules (`…/{id}/rules`), where an organizer
+    * reads its settings (every section read, task B3; its other parts on the round's other tabs), with the Rounds page's
+    * filter of the request; `from` and anything else
     * dropped. Round info's own builder and check first (the round's contest's admins and organizers, root, a series
     * grant's derived role: [[User.canViewOrgInfo]] as the user in the round's contest), so a refusal is the old page's:
     * 403 (logged), the 404 page for no round.

@@ -1,11 +1,13 @@
 @import db.scalikejdbc.User
 @import db.scalikejdbc.Round
-@(user: User, round: Round)(implicit messages: Messages)
+@(user: User, round: Round, jurorsChosen: Option[Int] = None)(implicit messages: Messages)
 @* What the statistics say of the round's jury above its jurors table (the maintainer, 2026-12-03), in the row above
    the table (roundStat), the round's other pages being the header's tabs. Phrasing content only, for that row.
 
-   The round's jurors per file (R5), as text: for its contest's admins and organizers once distributed. The
+   The round's jurors per file (R5), as text: for its contest's admins and organizers once distributed, and before
+   that once its jurors are chosen (`jurorsChosen`, their number beside it: Round info said both in every phase; the
+   fix round's R5 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md). The
    statistics are a page to read: the jury's changes (Add juror…, the jurors per file's Change…) are made on "Jurors
    and voting" only, the header's tab for those who administer the round (part 2 of
    docs/plans/2026-12-04-jurors-and-voting.md). *@
-@if(!round.distributing && user.canViewOrgInfo(round)) {<span class="align-self-center" id="round-quorum-line" data-distribution="@round.distribution">@if(round.distribution > 0) {@Messages("round.quorum.stat", round.distribution)} else {@Messages("round.quorum.stat.all")}</span>}
+@if((!round.distributing || jurorsChosen.isDefined) && user.canViewOrgInfo(round)) {@for(n <- jurorsChosen) {<span class="align-self-center" id="round-jurors-count-line" data-jurors="@n">@Messages("jurors"): @n</span>}<span class="align-self-center" id="round-quorum-line" data-distribution="@round.distribution">@if(round.distribution > 0) {@Messages("round.quorum.stat", round.distribution)} else {@Messages("round.quorum.stat.all")}</span>}

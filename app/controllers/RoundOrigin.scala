@@ -40,8 +40,8 @@ object RoundOrigin {
   case object Info extends RoundOrigin("info", "round.back.info")
   /** The round's review page, Matching files ([[RoundReviewController.files]]). */
   case object Review extends RoundOrigin("review", "round.back.review")
-  /** File rules ([[RoundController.rules]]): the round form for those who administer the round, Round info's content for
-    * an organizer (until task B3).
+  /** File rules ([[RoundController.rules]]): the round form for those who administer the round, every section read for
+    * an organizer (task B3).
     */
   case object Rules extends RoundOrigin("rules", "round.back.form")
   /** "Jurors and voting" ([[RoundReviewController.jurors]]): its table's Pause/Resume, and its rating's link to the

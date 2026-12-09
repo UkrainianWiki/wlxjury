@@ -6,6 +6,7 @@
 // tracks, one named with 200 characters, at 390 px; Matching files' place menu open in its sticky tools row, inside
 // the window; a focused element of the content below the bar and the tools row.
 import { test, expect } from '../lib/fixtures.js';
+import { signIn } from '../lib/actions.js';
 
 const WIDTHS = [1920, 1366, 390];
 
@@ -130,6 +131,37 @@ test.describe('the frame under stress [Review Focus 4]', () => {
         expect(fit.name, `${tab}: the long name wrapped inside the window`).toBeLessThanOrEqual(fit.window);
       }
       await context.close();
+    });
+
+  // R1 of the fix round: File rules' read rows (round/rules/readRows, filesRead) wrap an unbroken value inside their
+  // cell: the round's name and track (an organizer's Name and track, read), its previous round, its source and its
+  // category (an organizer's and an admin's Which files, read once given out); the page no wider than the window
+  test("File rules' read rows wrap one long word (a name, a track, the previous round, a category): nothing wider than the window at 390 and 1366, for an organizer and an admin",
+    { tag: ['@O-12', '@A-43'] }, async ({ contextAs, fixture }) => {
+      test.skip(!fixture.unbroken, 'the fixture has no contest of unbroken values (the guides\' screenshot mode)');
+      const { roundId, organizer } = fixture.unbroken;
+      for (const [who, role, account] of [['organizer', null, organizer], ['admin', 'root', null]]) {
+        for (const width of [1366, 390]) {
+          const context = await contextAs(role, { viewport: { width, height: 900 } });
+          const page = await context.newPage();
+          if (account) await signIn(page, account);
+          await page.goto(`/admin/rounds/${roundId}/rules`);
+          await expect(page.locator('#round-rules-files[data-mode=read] [data-field=source]')).toBeVisible();
+          if (who === 'organizer') await expect(page.locator('#round-rules-row-name')).toContainText('Wiki_Loves_Monuments_xxx');
+          await expect(page.locator('#round-rules-files')).toContainText('Previous_ppp');
+          const fit = await page.evaluate(() => ({
+            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            // each value cell as wide as its content: an unbroken value wrapped inside it
+            cells: [...document.querySelectorAll('.wlx-rules-rows dd')].filter((d) => d.scrollWidth > d.clientWidth + 1)
+              .map((d) => `${d.id || d.dataset.field}: ${d.scrollWidth} > ${d.clientWidth}`),
+            fields: [...document.querySelectorAll('.wlx-rules-rows dd')].map((d) => d.dataset.field),
+          }));
+          expect(fit.overflow, `${who} at ${width}: nothing wider than the window`).toBeLessThanOrEqual(0);
+          expect(fit.cells, `${who} at ${width}: every value inside its cell`).toEqual([]);
+          if (who === 'organizer') expect(fit.fields, 'the rows with the long words').toEqual(expect.arrayContaining(['name', 'track', 'source', 'category']));
+          await context.close();
+        }
+      }
     });
 
   test("Matching files' place menu, open in the tools row, stays inside the window: stuck under the bar at 1366, on a phone at 320, 390 and 412",

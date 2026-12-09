@@ -11,7 +11,8 @@
   pause: flow.Availability = flow.Availability.Hidden,
   distributed: Option[controllers.DistributedNotice] = None,
   rating: Seq[(String, String)] = Nil,
-  names: Map[Long, String] = Map.empty)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+  names: Map[Long, String] = Map.empty,
+  jurorsChosen: Option[Int] = None)(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
 @* the label templates roundstat-counts.js fills in with the counts (`{0}` kept as it is) *@
 @template(key: String) = @{ Messages(key, "{0}") }
@@ -39,10 +40,11 @@
     @views.html.round.framed(frame) {
 
         @* the round's jurors per file as text (round/statActions), above the jurors table, not under it (the
-           maintainer, 2026-12-03). A page to read: the jury's changes are made on "Jurors and voting" only (part 2 of
+           maintainer, 2026-12-03), and before it is given out its jurors' number with it, once they are chosen
+           (`jurorsChosen`). A page to read: the jury's changes are made on "Jurors and voting" only (part 2 of
            docs/plans/2026-12-04-jurors-and-voting.md) *@
-        @if(user.canViewOrgInfo(round) && !round.distributing) {
-            <p class="mb-2 d-flex flex-wrap gap-2">@views.html.round.statActions(user, round)</p>
+        @if(user.canViewOrgInfo(round) && (!round.distributing || jurorsChosen.isDefined)) {
+            <p class="mb-2 d-flex flex-wrap gap-2">@views.html.round.statActions(user, round, jurorsChosen)</p>
         }
 
         @* landed here as the round's distribute ended (its review page's job status, or Distribute; the

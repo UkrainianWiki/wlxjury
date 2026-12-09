@@ -223,7 +223,7 @@ GET         /admin/rounds/:id/review/file/:pageId                               
 GET         /admin/rounds/:id/conflicts                                             @controllers.RetiredRoundPages.conflicts(id: Long)
 # retired in 26.12.3 → …/files?tab=lines&version= (Matching files' lines tab; `show`, `page` and the Rounds page's filter kept)
 GET         /admin/rounds/source/:id                                                @controllers.RetiredRoundPages.sourceLines(id: Long, page: Int ?= 1, show: String ?= "all")
-# retired in 26.12.3 → …/:id/rules with an id of a round of its contest (`section=files` kept; `section=rating` to …/jurors#round-jurors-rating; its `topImages` dropped: no page built one), else …/new (its `topImages`, a token of its own format; a saved token to its round's File rules)
+# retired in 26.12.3 → …/:id/rules with an id of a round of its contest (`section=files` kept; `section=rating` to …/jurors#round-jurors-rating, a fragment that names nothing there before the round is given out: a round being set up has the jurors form's rating fields at step 3, one being created none; its `topImages` dropped: no page built one), else …/new (its `topImages`, a token of its own format; a saved token to its round's File rules)
 GET         /admin/rounds/edit                                                      @controllers.RetiredRoundPages.editRound(id: Option[Long] ?= None, contestId: Long, topImages: Option[Int] ?= None, submitToken: Option[String] ?= None)
 # retired in 26.12.3 → …/rules (File rules, read for an organizer: Round info's parts)
 GET         /admin/rounds/:id/info                                                  @controllers.RetiredRoundPages.info(id: Long)

@@ -146,13 +146,16 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
     Phase.NoFiles    -> "#round-jurors-no-files",
     Phase.Unfinished -> "#round-jurors-reapply-unfinished")
 
-  /** A page opened as `r`'s: File rules of `r` (its round form, not the new-round form; or read for an organizer), or
-    * another page of `r` by its address.
+  /** A page opened as `r`'s, as `who` should get it: File rules of `r`, its round form (not the new-round form) for one
+    * who administers the round, every section read with no form for the others (an organizer); another page of `r` by
+    * its address.
     */
-  private def ofRound(page: Page, r: Round, doc: Document): Boolean = page match {
-    case Rules => Option(doc.getElementById("id")).exists(_.attr("value") == r.getId.toString) ||
-      (doc.select("section#round-rules-name[data-mode=read]").size == 1 && doc.select("form#round-form").isEmpty)
-    case _     => true
+  private def ofRound(page: Page, r: Round, doc: Document, who: Who): Boolean = page match {
+    case Rules =>
+      val administers = who.sessionUser.flatMap(RoundViewers.of(_, r)).exists(v => v == flow.Viewer.Admin || v == flow.Viewer.Root)
+      if (administers) doc.select("form#round-form").size == 1 && Option(doc.getElementById("id")).exists(_.attr("value") == r.getId.toString)
+      else doc.select("section#round-rules-name[data-mode=read]").size == 1 && doc.select("#round-frame form").isEmpty
+    case _ => true
   }
 
   private def pageOf(url: String): Page =
@@ -222,7 +225,7 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
                 val url    = t.url.get
                 val result = get(app, who, url)
                 val got    = answer(result)
-                val opened = got == "200" && ofRound(pageOf(url), r, Jsoup.parse(contentAsString(result)))
+                val opened = got == "200" && ofRound(pageOf(url), r, Jsoup.parse(contentAsString(result)), who)
                 Seq("open" -> Option.when(!opened)(s"$where: ${tab.id} is a link to $url, which answers $got"))
               case Some(t) if stateOf(who, r, phase, tab).exists(_.isInstanceOf[flow.TabState.Text]) =>
                 // text, not this viewer's (question B8: an organizer's step 3 while the round is set up): its reason in

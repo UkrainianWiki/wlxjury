@@ -19,7 +19,8 @@
 @* the form's state (RoundFormState: a template takes at most 22 parameters, implicits included); which settings
    can change now, and why not, is its `edit` (RoundEditState, which the Round info page reads too) *@
 @edit = @{ state.edit }
-@reapply = @{ edit.reapply }
+@* one value: the hidden `reapply`, the button's Re-apply and the filters to change (RoundFormState.reapply) *@
+@reapply = @{ state.reapply }
 @unratedRound = @{ edit.unratedRound }
 @waiting = @{ state.waiting }
 @* the round's header and menu (round/menu, design D step 3), File rules current; a new round's three steps *@
@@ -185,7 +186,9 @@
 
             @* Draft recovery owns the form values across navigation so Back cannot revive a canceled draft. *@
             @* multipart: File list's CSV file (R6a), read into memory (controllers.FormFileParser) *@
-            @bs.form(Call("POST", saveUrl), Symbol("id") -> "round-form",
+            @* its bottom margin the sections' (mb-4): its buttons as far from the Local image cache's heading after it as one
+               section's end from the next one's heading *@
+            @bs.form(Call("POST", saveUrl), Symbol("id") -> "round-form", Symbol("class") -> "mb-4",
                 Symbol("enctype") -> "multipart/form-data",
                 Symbol("autocomplete") -> "off",
                 Symbol("data-resolve-url") -> resolveUrl.getOrElse(None),
@@ -246,20 +249,20 @@
                 @round.rules.section(S.Files, open = isOpen(S.Files), reason = filesReason) {
                 @if(isOpen(S.Files)) {
                 @defining(edit.filters) { filtersLock =>
-                    @if(filtersLock.editable) {
+                    @if(state.filtersPosted) {
                         @* the File source (R1), shared with a distributed round's source edit page (R2b) *@
-                        @round.edit.sourceChoice(editRoundForm, rounds, !filtersLock.editable, state.cutPicker, state.contestFileCount,
+                        @round.edit.sourceChoice(editRoundForm, rounds, !state.filtersPosted, state.cutPicker, state.contestFileCount,
                             fileUpload = true, toContest = state.toContest)
                     }
                     @* the filters every source's files pass; beside the File source "Filters", without the previous
                        rounds (the source has them) *@
-                    @round.edit.imageFiltering(editRoundForm, rounds, regions, user, !filtersLock.editable, specialNominations,
-                        state.cutPicker, routes.RoundController.cutList().url, withPrevious = !filtersLock.editable, open = openSection.contains(S.Files),
+                    @round.edit.imageFiltering(editRoundForm, rounds, regions, user, !state.filtersPosted, specialNominations,
+                        state.cutPicker, routes.RoundController.cutList().url, withPrevious = !state.filtersPosted, open = openSection.contains(S.Files),
                         headingKey = "round.filters",
                         lockedKey = filtersLock.reason.fold(controllers.RoundEditState.FiltersLockedKey)(_._1), headingLevel = 3)
                 }
                     @* the upload-date rule (V121, R3a): chosen for a new round and a re-apply, else read only *@
-                    @round.edit.uploadDates(editRoundForm, state.contest, editable = edit.uploadDates.editable,
+                    @round.edit.uploadDates(editRoundForm, state.contest, editable = state.filtersPosted,
                         stored = editRoundForm("id").value.filter(_.nonEmpty).flatMap(_ => state.storedUpload))
                 } else {
                     @for(p <- rules) {

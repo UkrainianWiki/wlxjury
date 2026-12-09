@@ -336,7 +336,7 @@ class RoundFrameSpec extends PlaySpecification with PlayTestDb with RoundPhaseFi
           (who, tabs, keys) <- Seq(
             (t.c.admin, AdminTabs.map(tab => tab -> url(tab, t.open)),
               Seq("round.tab.rules", "round.tab.files", "round.tab.jurors", "statistics")),
-            // an organizer's File rules is Round info's content until task B3: its page names itself so
+            // an organizer's File rules, every section read (task B3), names itself so too
             (t.c.organizer, Seq(Rules -> s"/admin/rounds/${t.open.getId}/rules", Files -> url(Files, t.open), Stat -> url(Stat, t.open)),
               Seq("round.tab.rules", "round.tab.files", "statistics")))
           ((tab, path), i) <- tabs.zipWithIndex
@@ -450,10 +450,11 @@ class RoundFrameSpec extends PlaySpecification with PlayTestDb with RoundPhaseFi
         // from the contest's rounds and the contest it read already; an organizer's File rules, Round info at …/info,
         // counted by this example before task B2 (28); an admin's File rules reads the round by its id first since task B2
         // (its address names the round, no longer its contest: the page's check), and its header's facts from the contest
-        // the form read since task B3 (one statement fewer): the form's 46 again
+        // the form read since task B3 (one statement fewer): the form's 46 again; an organizer's File rules, every section
+        // read since task B3, 17 (Round info's was 28)
         val before = Map("rules" -> 46, "files" -> 37, "jurors" -> 98, "stat" -> 63)
         forall(AdminTabs.map(_.id)) { id => (id, counts(id)) must beLike { case (_, n) => n must be_<=(before(id)) } } and
-          (organizerRules must be_<=(28))
+          (organizerRules must be_<=(17))
       }
     }
   }

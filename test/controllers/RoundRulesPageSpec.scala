@@ -14,7 +14,7 @@ import scala.jdk.CollectionConverters._
 
 /** File rules at its own address (docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, task B2; design D's plan
   * §9, 3): `GET /admin/rounds/{id}/rules` for everyone who opened Round info, the round form for those who administer
-  * the round and, until task B3, Round info's content for an organizer; `GET /admin/rounds/new` for a new round; the
+  * the round and every section read for an organizer (task B3); `GET /admin/rounds/new` for a new round; the
   * old addresses `…/edit` and `…/info` retired to them, each with the old page's own check first and carrying only what
   * the old page accepted and validated. File rules of an existing round takes no origin and has no Cancel: its Save and
   * the header's buttons land back on it with the Rounds page's filter, a re-apply on Matching files; Add round keeps
@@ -374,6 +374,9 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
                       Option.when(mode != "read" || reason.forall(_.isEmpty) ||
                           (key != "round.membership.half.applied" && key != "round.quorum.half.applied" &&
                             !reason.exists(_.contains(messages(key, r.number).take(40)))))(s"$where: $s refused ($key), $mode, $reason").toSeq
+                    // the files of a round still set up: the old form's sentence for those who administer it (R6)
+                    case flow.Availability.Hidden if s == "files" && Phase.setup(phase) && account != c.organizer =>
+                      Option.when(mode != "read" || !reason.contains(messages("round.filters.locked")))(s"$where: $s hidden while set up, $mode, $reason").toSeq
                     case flow.Availability.Hidden =>
                       Option.when(mode != "read" || reason.isDefined)(s"$where: $s hidden, $mode, $reason").toSeq
                   }
@@ -448,7 +451,7 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
       }
     }
 
-    "carry the Rounds page's filter on the lineage links and on the wait box's link to Rounds (findings 18 to 20)" in {
+    "carry the Rounds page's filter on the lineage links (findings 18 to 20)" in {
       testDbApp { app =>
         val c = phaseContest()
         val first = roundIn(c, Phase.Stopped)
@@ -472,10 +475,11 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
 
   "the round's other tabs, given Round info's parts [task B3; question B5]" should {
 
-    "say the rating on Statistics, #round-stat-rating, to an organizer in every phase, and to an admin only where Jurors and voting shows no Rating section" in {
+    "say the rating on Statistics, #round-stat-rating, to an organizer in every phase, and to an admin wherever Jurors and voting gives it no Rating through a link (its tab not yet a link: files being matched, none matched, a re-apply unfinished; while the round is created)" in {
       testDbApp { app =>
         val c = phaseContest()
-        val ratingPhases = Phase.givenOut ++ Phase.held + Phase.Ready + Phase.NoFiles + Phase.Unfinished
+        // Jurors and voting a link with the rating on it: the jurors form at step 3, the Rating section given out or held
+        val ratingPhases = Phase.givenOut ++ Phase.held + Phase.Ready
         val seen = for {
           phase   <- Phase.all
           r        = roundIn(c, phase)
@@ -499,6 +503,132 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
           d      = doc(app, Who("organizer", Some(c.organizer), Some(c.id)), rules(r))
         } yield phase.id -> Option(d.getElementById("round-header-state-badge")).map(_.text)
         seen === Seq("frozen_for_other" -> Some("Inactive"), "left_frozen" -> Some("Inactive"), "open" -> None, "stopped" -> None)
+      }
+    }
+  }
+
+  "the fix round after the whole-branch review [R2 to R6]" should {
+
+    "post `reapply`, name the button Re-apply and have the filters to change from one value: a round form whose state allows a re-apply but whose Which files is read (a job read by the phase) posts neither [R2]" in {
+      testDbApp { implicit app =>
+        val c = phaseContest()
+        implicit val messages: play.api.i18n.Messages = messagesEn(app)
+        implicit val request: play.api.mvc.RequestHeader = FakeRequest(GET, "/").withCSRFToken
+        implicit val flash: play.api.mvc.Flash = play.api.mvc.Flash()
+        def render(r: Round, phase: Phase, facts: flow.RoundFacts): Document = {
+          val page = RoundRulesPage(r, Seq(r), phase, RoundRulesPage.availability(phase, flow.Viewer.Admin, facts), None,
+            RoundChanges.values(r, Nil))
+          val state = RoundFormState(edit = RoundEditState(stored = Some(r), isNew = false, reapply = true), rules = Some(page))
+          Jsoup.parse(views.html.editRound(c.admin, EditRound.editRoundForm.fill(EditRound(r, Nil)), rounds = Seq(r),
+            contestId = Some(c.id), jurors = Nil, jurorsMapping = EditRound.jurorsMapping, state = state).body)
+        }
+        def seen(d: Document) = (d.select("form#round-form input[name=reapply]").size, d.select("#sourceMode_field").size,
+          d.select("#uploadRule_field").size, d.select("form#round-form input[type=submit]").attr("value"))
+        val r = roundDao.findById(roundIn(c, Phase.Ready).getId).get
+        (seen(render(r, Phase.Matching, flow.RoundFacts(failedListCreation = true))) === ((0, 0, 0, "Save"))) and
+          (seen(render(r, Phase.Ready, flow.RoundFacts(failedListCreation = true))) === ((1, 1, 1, "Re-apply filters")))
+      }
+    }
+
+    "keep, on a Save of File rules as a browser posts it, every stored value the form no longer shows, in every phase: only the name changes [R3]" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val admin = Who("admin", Some(c.admin), Some(c.id))
+        val criterion = CriterionJdbc.add("Composition", None).toOption.get
+        def row(id: Long): Map[String, String] = scalikejdbc.DB.autoCommit { implicit s =>
+          scalikejdbc.SQL(s"SELECT * FROM round WHERE id = $id").map(_.toMap().map { case (k, v) => k -> String.valueOf(v) })
+            .single.apply().get
+        }
+        val seen = for (phase <- Phase.all) yield {
+          val id = roundIn(c, phase).getId
+          // other than the defaults: a rating of 10 with its file score rule and worst mark, two jurors per file, the
+          // texts for the jurors, a criterion
+          scalikejdbc.DB.localTx { implicit s =>
+            scalikejdbc.SQL(s"""UPDATE round SET rates = 10, distribution = 2, average_rule = 'assigned', worst_mark = 1,
+              directions = 'Directions', coordinator_note = 'Note', deadline = '2027-01-02', created_at = created_at
+              WHERE id = $id""").update.apply()
+            RoundCriterion.insert(id, Seq(criterion.id))
+          }
+          val before = row(id)
+          val form   = doc(app, admin, rules(roundDao.findById(id).get)).selectFirst("form#round-form").asInstanceOf[FormElement]
+          val saved  = route(app, FakeRequest(POST, form.attr("action"))
+            .withFormUrlEncodedBody((posted(form).filterNot(f => f._1 == "csrfToken" || f._1 == "name") :+ ("name" -> s"Renamed ${phase.id}")): _*)
+            .withSession(Secured.UserName -> c.admin.email, Secured.CurrentContestId -> c.id.toString)
+            .withHeaders(ACCEPT_LANGUAGE -> "en").withCSRFToken).get
+          val code    = status(saved) // the save done before its row is read again
+          val after   = row(id)
+          val changed = before.keys.toSeq.sorted.filter(k => before(k) != after(k))
+          Option.when(code != SEE_OTHER || changed != Seq("name") || after("name") != s"Renamed ${phase.id}" ||
+              RoundCriterion.idsOf(id) != Seq(criterion.id))(
+            s"${phase.id}: $code to ${redirectLocation(saved)} ${flash(saved).data}, changed ${changed.map(k => s"$k ${before(k)} -> ${after(k)}")}, criteria ${RoundCriterion.idsOf(id)}")
+        }
+        seen.flatten must beEmpty
+      }
+    }
+
+    "give a member of two contests, an admin in another and an organizer in the round's, whose session is in the other, File rules read, with no form and no CSRF field, the session switched; Add round and the retired …/edit refuse them (403) [R4]" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val other = phaseContest("WLE", "Nepal")
+        val two   = User.create(User("two-contests@example.com", "two-contests@example.com", None, Set(User.ADMIN_ROLE),
+          Some("hash"), other.contest.id))
+        UserContestJdbc.createMembership(two.getId, c.id, User.ORG_COM_ROLES.head)
+        val who    = Who("two-contests", Some(two), Some(other.id))
+        val r      = roundIn(c, Phase.Open)
+        val result = get(app, who, rules(r))
+        val d      = Jsoup.parse(contentAsString(result))
+        val frame  = d.select("#round-frame")
+        (status(result) === OK) and (isInfo(d) must beTrue) and (isForm(d, r) must beFalse) and
+          (frame.select("form, input[name=csrfToken]").size === 0) and
+          (session(result).get(Secured.CurrentContestId) must beSome(c.id.toString)) and
+          (answer(get(app, who, s"/admin/rounds/new?contestId=${c.id}")) === "403") and
+          (answer(get(app, who, s"/admin/rounds/edit?id=${r.getId}&contestId=${c.id}")) === "403") and
+          (answer(get(app, who, s"/admin/rounds/edit?contestId=${c.id}")) === "403")
+      }
+    }
+
+    "say on Statistics, to an admin and an organizer, the jurors' number and the jurors per file of a round not yet given out once its jurors are chosen, in every phase; the jurors per file alone once given out; neither before a juror is chosen [R5]" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        def stat(account: User, r: Round) = Jsoup.parse(contentAsString(route(app, FakeRequest(GET, s"/roundstat/${r.getId}")
+          .withSession(Secured.UserName -> account.email).withHeaders(ACCEPT_LANGUAGE -> "en").withCSRFToken).get))
+        val seen = for {
+          phase   <- Phase.all
+          round    = roundIn(c, phase)
+          r        = roundDao.findById(round.getId).get
+          _        = if (r.distributing && RoundUser.byRoundId(r.getId).isEmpty)
+                       r.addUsers(c.jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
+          account <- Seq(c.admin, c.organizer)
+          d        = stat(account, r)
+          count    = Option(d.getElementById("round-jurors-count-line")).map(_.text)
+          perFile  = Option(d.getElementById("round-quorum-line")).map(_.text)
+          want     = if (r.distributing) Some("Jurors: 2") else None
+          if count != want || !perFile.exists(_.startsWith("Jurors per file"))
+        } yield s"${phase.id}, ${account.email}: $count, $perFile"
+        val none = roundIn(c, Phase.Ready)
+        val bare = Seq(c.admin, c.organizer).map(a => stat(a, none).select("#round-jurors-count-line, #round-quorum-line").size)
+        (seen must beEmpty) and (bare === Seq(0, 0))
+      }
+    }
+
+    "say under an admin's Which files why it is read while the round's files are being matched or its review has votes (round.filters.locked, as the old form said it); an organizer's no reason [R6]" in {
+      testDbApp { app =>
+        val c        = phaseContest()
+        val messages = messagesEn(app)
+        val matching = roundIn(c, Phase.Matching)
+        val voted    = roundIn(c, Phase.Ready)
+        scalikejdbc.DB.autoCommit { implicit s =>
+          scalikejdbc.SQL(s"""INSERT INTO vote (page_id, jury_id, round_id, rate)
+            SELECT page_id, ${c.jurors.head.getId}, round_id, 1 FROM round_image WHERE round_id = ${voted.getId} LIMIT 1""").update.apply()
+        }
+        def files(account: User, r: Round) = {
+          val d = doc(app, Who(account.email, Some(account), Some(c.id)), rules(r))
+          (d.select("#round-rules-files").attr("data-mode"), d.select("#round-rules-files .wlx-rules-reason").text)
+        }
+        val locked = messages("round.filters.locked")
+        (Seq(matching, voted).map(files(c.admin, _)) === Seq(("read", locked), ("read", locked))) and
+          (Seq(matching, voted).map(files(c.root, _)) === Seq(("read", locked), ("read", locked))) and
+          (Seq(matching, voted).map(files(c.organizer, _)) === Seq(("read", ""), ("read", "")))
       }
     }
   }

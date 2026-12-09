@@ -465,12 +465,13 @@ test.describe('the guides\' screenshots', () => {
       prepare: async (page) => {
         await expect(page.locator(`${roundsTable} thead th`).nth(2)).toHaveText('Actions');
         // the first two rows are the fixture's yes/no and rated rounds (oldest first, the default order), both given
-        // out: Round info, Statistics, Edit round and Jurors and voting
+        // out: Statistics, File rules and Jurors and voting (Round info's "i" gone with design D's step 5)
         const firstTwo = await page.locator('.wlx-round-actions').evaluateAll((ds) => ds.slice(0, 2).map((d) => Number(d.dataset.round)));
         expect(firstTwo.sort(), 'the first two rows are the rounds given out').toEqual([fixture.roundBinaryId, fixture.roundRatingId].sort());
         for (const id of firstTwo) {
           const actions = page.locator(`.wlx-round-actions[data-round="${id}"]`);
-          await expect(actions.locator('a')).toHaveCount(4);
+          await expect(actions.locator('a')).toHaveCount(3);
+          await expect(actions.locator('a.round-edit-link')).toHaveAttribute('href', new RegExp(`^/admin/rounds/${id}/rules(\\?|$)`));
           await expect(actions.locator('a.round-jurors-link')).toHaveCount(1);
         }
       },
@@ -1021,7 +1022,7 @@ test.describe('the guides\' screenshots', () => {
       await page.waitForLoadState('networkidle');
       await anonymize(page);
       await page.evaluate(() => window.scrollTo({ top: 0, left: 0, behavior: 'instant' }));
-      // down to the tools row or the help line (Round info has neither: its header) and 240 px of the content under it
+      // down to the tools row or the help line (else the header) and 240 px of the content under it
       const bottom = await page.evaluate(() => {
         const last = document.querySelector('#round-tools') ?? document.querySelector('#round-tab-help') ?? document.querySelector('#round-header');
         return Math.ceil(last.getBoundingClientRect().bottom + window.scrollY) + 240;

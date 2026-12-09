@@ -104,6 +104,10 @@ export function fixtureFor(browserName) {
     // the round's four tabs under stress (round-frame.spec.js): a contest of its own with 30 rounds on four tracks, one
     // named with 200 characters (its id, longRoundId); null in the guides' screenshot mode
     frameContest: s.frameContest || null,
+    // File rules' read rows with unbroken values (round-frame.spec.js): a contest of its own whose second round's name,
+    // track, previous round and category are each one long word, given out, and its own organizer's sign-in; null in the
+    // guides' screenshot mode
+    unbroken: s.unbroken || null,
     // the guides' screenshots only: a running round with criteria in the fixture's contest, with
     // the juror above, and the juror's file rated on every criterion; null in other runs
     docsCriteria: s.docsCriteria || null,

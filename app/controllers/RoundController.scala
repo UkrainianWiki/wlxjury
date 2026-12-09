@@ -98,7 +98,7 @@ class RoundController @Inject() (
     * check (the round's contest's admins and organizers, root, a series grant's derived role: `canViewOrgInfo` as the
     * user in the round's contest, [[Secured.inContest]]); the round form for those who administer the round, as the
     * round form's own permission admitted them (its contest's admins, root, a series admin: [[Secured.administersRound]]),
-    * and Round info's content for the others (an organizer) until task B3 makes the tab's sections for both. A juror, an
+    * and every section read for the others (an organizer: [[RoundRulesPage.forReader]], task B3). A juror, an
     * inactive membership and another contest's member get the 403 page (logged on `security.authz`), a missing round
     * the 404 page. A page GET: it switches the session to the round's contest. No origin and no Cancel: it is a tab
     * (question B7); its Save and the header's buttons land back on it with the Rounds page's filter.
@@ -1537,7 +1537,8 @@ class RoundController @Inject() (
                   distributed = distributed.flatMap(RoundReviewController.distributedNotice(round, _)),
                   rating = Option.when(viewer.exists(RoundController.readsRatingOnStat(_, reading.phase)))(
                     RoundController.ratingLine(round)).getOrElse(Nil),
-                  names = changeNames)))
+                  names = changeNames,
+                  jurorsChosen = RoundController.jurorsChosen(user, round))))
             }
           }
           .getOrElse {
@@ -2017,17 +2018,31 @@ object RoundController {
 
   private[controllers] val TokenPattern = "[0-9a-fA-F-]{36}".r
 
-  /** The phases whose "Jurors and voting" has a Rating section (its jurors form while the round waits for its jurors, the
-    * section once given out). */
-  val JurorsRatingPhases: Set[flow.Phase] =
-    flow.Phase.givenOut ++ flow.Phase.held + flow.Phase.Ready + flow.Phase.NoFiles + flow.Phase.Unfinished
-
-  /** Whether `viewer` reads the round's rating on its statistics (question B5): one who has no Rating section of Jurors
-    * and voting in `phase` to read it on (an organizer; those who administer the round before its files are found or
-    * while it is created).
+  /** Whether "Jurors and voting" shows the round's rating in `phase`, to one who opens it: the jurors form's at step 3
+    * (Ready, round/jurorsForm), the Rating section once the round is given out or held ([[RoundJurorsPage.Phases]]).
+    * Before its files are checked the page has the step's "not yet" content, while it is created its state only.
     */
-  def readsRatingOnStat(viewer: flow.Viewer, phase: flow.Phase): Boolean =
-    viewer == flow.Viewer.Organizer || ((viewer == flow.Viewer.Admin || viewer == flow.Viewer.Root) && !JurorsRatingPhases(phase))
+  private def jurorsPageRates(phase: flow.Phase): Boolean = phase == flow.Phase.Ready || RoundJurorsPage.Phases(phase)
+
+  /** Whether `viewer` reads the round's rating on its statistics (question B5; the fix round's R5): wherever "Jurors and
+    * voting" does not give it to them through a link, asked of the menu's own state (flow.RoundMenuRule): an organizer,
+    * whose tab is text or hidden; those who administer the round where their tab is not a link ("not yet": its files
+    * being matched, none matched, a re-apply unfinished) or its page has no rating ([[jurorsPageRates]]: while the round
+    * is created).
+    */
+  def readsRatingOnStat(viewer: flow.Viewer, phase: flow.Phase): Boolean = {
+    val jurorsLink = flow.RoundMenuRule.of(phase, viewer).exists(_.contains(flow.MenuTab.Jurors -> flow.TabState.Open))
+    viewer != flow.Viewer.Juror && !(jurorsLink && jurorsPageRates(phase))
+  }
+
+  /** The number of jurors chosen for a round not yet given out (its `round_user` rows: the creation's, or the review's
+    * Distribute, queued, failed, cancelled or unfinished), for the statistics' jurors line (the fix round's R5: Round
+    * info said it in every phase); None once given out (the jurors table lists them), with no juror chosen, or for a
+    * viewer without the organisation info.
+    */
+  def jurorsChosen(user: User, round: Round): Option[Int] =
+    Option.when(round.distributing && user.canViewOrgInfo(round))(RoundUser.byRoundId(round.getId).map(_.userId).distinct.size)
+      .filter(_ > 0)
 
   /** The statistics' rating line: the vote type and highest rate; a rated round's worst mark and criteria, by name. */
   def ratingLine(round: Round)(implicit messages: Messages): Seq[(String, String)] = {
@@ -2179,6 +2194,17 @@ final case class RoundFormState(
 
   /** The round's header and menu, the frame's. */
   def header: Option[RoundHeader] = frame.map(_.header)
+
+  /** The form re-applies the round's filters: it posts `reapply`, names its button Re-apply, and has the filters, the
+    * source and the upload dates to change. One value for all of them: the round form's own state ([[RoundEditState]]:
+    * held in review with no vote and no job) and File rules' Which files open (flow.RoundActions, from the phase's
+    * reading), so that a job read by one and not the other never gives a form that posts `reapply` without the filters,
+    * or the filters without `reapply`.
+    */
+  def reapply: Boolean = edit.reapply && rules.forall(_.open(RoundRulesPage.Files))
+
+  /** The form has the round's source, filters and upload dates to change: a new round's, and a re-apply's ([[reapply]]). */
+  def filtersPosted: Boolean = edit.isNew || reapply
 }
 
 /** The round form's conflicts of interest ([[RoundController]]): the contest's, the round's,

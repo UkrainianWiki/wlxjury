@@ -31,7 +31,7 @@ import services.jobs.Job
   *                    ([[RoundOrigin.landing]]); none on every other page
   * @param version     on Matching files' lines tab, the list version its address named: the buttons post it too
   * @param administers  the viewer administers the round (an admin, root): their File rules is the round form, an
-  *                    organizer's Round info's content (until task B3), at the one address
+  *                    organizer's every section read (task B3), at the one address
   */
 final case class RoundHeader(
     round: Option[Round],
@@ -132,7 +132,7 @@ object RoundHeader {
     "round.setup.step.done", "add.round", "round.links.round")
 
   /** The page a tab is, as the buttons' origin. File rules is one address for everyone (design D, step 5): the round
-    * form for those who administer the round, Round info's content for an organizer until task B3.
+    * form for those who administer the round, every section read for an organizer (task B3).
     */
   def originOf(tab: MenuTab, administers: Boolean): RoundOrigin = tab match {
     case MenuTab.Rules      => RoundOrigin.Rules

@@ -17,7 +17,7 @@ object AsBuilt {
   /** Those who administer a round. */
   private val Acting = Set[Viewer](Viewer.Admin, Viewer.Root)
 
-  /** Why the wait box's link to the Rounds page opens in a new tab (the plan's question B9, part 1, findings 33 and 34). */
+  /** Why the wait box's link to the Rounds page opens in a new tab (rows 33 and 34 of the plan's findings table). */
   private val WaitBoxTab = "the job's row on the Rounds page in a new tab, so that the form's typed values stay where they are"
 
   /** Given out with no job on its own key: open, stopped, or frozen for another round's job or left so. */

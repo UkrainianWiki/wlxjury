@@ -159,16 +159,21 @@ a.round-source-link[href] { text-decoration: underline; text-underline-offset: .
    statistics, Matching files and File rules (other rounds' names), Matching files' source lines (a category's or a
    list's name), the column of File rules' source row that holds the source, the flashes that quote a round (its name
    in quotes) and Jurors and voting's line on the later rounds that take its files; on the pages of a tab, each value
-   of Round info's settings (the round's name, its track label, its source, the rounds it names), the heading of a
+   cell of File rules' read rows (round/rules/readRows and filesRead, an organizer's sections and an admin's read ones:
+   the round's name, its track label, its source, the rounds it names, a category, a list's title), the heading of a
    list's lines (the round's name), a preview's source cells and its lines on the rounds the change affects. (The
    directions and the coordinator note wrap already: .wlx-plain-text; the Disqualified tab's file cells and a list's lines
    are .text-break; its person and "by" cells stay whole, as the navbar's account below) */
 .round-juror-change, .round-setting-change, #round-links > li, #round-review-source, #round-review-source-change,
-#round-review-source-reasons, #round-form-source [role="group"], #flash-success, #flash-error, #flash-warning,
-#round-quorum-next, #round-info dd, #round-source-title, #round-source-preview-source td,
+#round-review-source-reasons, #flash-success, #flash-error, #flash-warning,
+#round-quorum-next, .wlx-rules-rows dd, #round-source-title, #round-source-preview-source td,
 #round-source-preview-affects > p, #round-source-apply-warnings > li {
     overflow-wrap: anywhere;
 }
+/* File rules' Which files, open: the File source's and the Upload dates' legends (round/edit/sourceChoice, uploadDates; the
+   saved upload rule's heading) read as parts of the section, smaller than its h2 (.h5, 1.25rem), as large as body text
+   and as the section's collapsible headings (.h6); the source edit page, which shares the fieldsets, keeps its .h5 */
+.wlx-rules-section .round-source > legend, .wlx-rules-section #round-upload-saved > h3 { font-size: 1rem; }
 .wlx-round-tabs-grouped > .wlx-round-tabs-lead { flex-basis: 100%; }
 .wlx-round-tabs-group, .wlx-round-tabs-other {
     display: grid; grid-template-columns: min(12rem, 35%) minmax(0, 1fr);

@@ -20,6 +20,8 @@ import services.distribution.{RoundDistributionHandler, RoundJobGate, RoundSourc
   * @param snapshot the round's settings as the change log stores them (the read rows' values)
   * @param disqualified its files disqualified (`round_image`), the conflicts' section's link to Matching files'
   *                     Disqualified tab; none while its files are being found
+  * @param administers   the viewer administers the round (an admin, root: the round form's page), whom a hidden files
+  *                     action of a round still set up is explained ([[reason]])
   */
 final case class RoundRulesPage(
     round: Round,
@@ -28,7 +30,8 @@ final case class RoundRulesPage(
     sections: Map[String, Availability],
     source: Option[RoundSourceSnapshot.Summary],
     snapshot: RoundChanges.Snapshot,
-    disqualified: Option[Int] = None
+    disqualified: Option[Int] = None,
+    administers: Boolean = false
 ) {
   import RoundRulesPage._
 
@@ -41,8 +44,16 @@ final case class RoundRulesPage(
   /** Every section read: nothing on the page posts (an organizer). */
   def allRead: Boolean = !Sections.filterNot(_ == Cache).exists(open)
 
-  /** The reason the section's action is refused, its message key. */
-  def reason(section: String): Option[String] = sections.get(section).collect { case Availability.Refused(k) => k }
+  /** The reason the section's action is refused, its message key. Its files' action hidden while the round is still set
+    * up (its files being matched, or votes in a round held in review), for one who administers it: the old form's
+    * sentence, [[RoundEditState.FiltersLockedKey]] (the filters change only while the round waits for review, with no
+    * votes and no job running); an organizer, offered nothing anywhere, none.
+    */
+  def reason(section: String): Option[String] = sections.get(section) match {
+    case Some(Availability.Refused(k)) => Some(k)
+    case Some(Availability.Hidden) if section == Files && administers && Phase.setup(phase) => Some(RoundEditState.FiltersLockedKey)
+    case _ => None
+  }
 
   /** A round past its setup and its creation: given out, held or frozen. */
   def givenOut: Boolean = !Phase.setup(phase) && !Phase.creating(phase)
@@ -122,7 +133,7 @@ object RoundRulesPage {
   def forForm(round: Round, rounds: Seq[Round], viewer: Viewer, edit: RoundEditState, contestRetired: Boolean,
       reading: RoundPhases.Reading, source: Option[RoundSourceSnapshot.Summary], disqualified: Option[Int]): RoundRulesPage =
     RoundRulesPage(round, rounds, reading.phase, availability(reading.phase, viewer, factsOf(round, edit, contestRetired, reading)),
-      source, RoundChanges.values(round, Nil), disqualified)
+      source, RoundChanges.values(round, Nil), disqualified, administers = viewer == Viewer.Admin || viewer == Viewer.Root)
 
   /** The page of `round` read only, for one who sees its organizer info but does not administer it (an organizer: every
     * action hidden), with the phase's `reading`, its files by status (`counts`) and the contest's `rounds` the page read.
