@@ -80,7 +80,11 @@ under the tabs, the current tab without bold, the Pages button as wide on every 
 `admin-score-rule-warning`, `admin-track-label`, `organizer-conflicts`, `organizer-round-details`,
 `organizer-round-statistics-link`, `organizer-round-statistics`, `organizer-round-tabs`,
 `organizer-stat-under-table`. Five that differ only by clock times, tokens and references were not
-copied. Text rendering
+copied. For File rules (#359), the files themselves before the next run: `admin-round-info` renamed
+`organizer-round-rules` (the guide's picture of an organizer's File rules, still Round info's until
+made again), `admin-round-info-rating` and `admin-round-filters-source-edit` removed (the rating is
+on Jurors and voting and the statistics; a round given out's Which files, read, is
+`admin-round-edit-locked`). Text rendering
 depends on the operating system, so regenerate all the images together on CI and update this line.
 
 **Review pictures** are not guide images: the spec writes them to `docs/user/images/review/`
@@ -90,9 +94,11 @@ and `frame-<tab>-390.png` for an admin, `frame-organizer-<tab>-1366.png` for an 
 `frame-files-dq-1366.png` and `frame-files-lines-1366.png` for Matching files' tabs without tools and
 with a pager only, `frame-files-scrolled-1366.png` and `frame-jurors-scrolled-1366.png` scrolled down,
 `frame-uk-<tab>-768.png` in Ukrainian at 768 px, `frame-files-place-menu-390.png` with the place menu open
-and `frame-files-help-tooltip-1366.png` with the help line's tooltip shown).
+and `frame-files-help-tooltip-1366.png` with the help line's tooltip shown); File rules
+(`rules-admin-setup-<width>.png`, `rules-admin-given-out-<width>.png`, `rules-admin-held-<width>.png`,
+`rules-organizer-given-out-<width>.png`) and Add round (`add-round-<width>.png`), each at 1366 and 390.
 
-**Size:** 76 images, about 4.5 MiB in all. The largest are the by-rate results (about 710 KiB), the
+**Size:** 74 images, about 4.5 MiB in all. The largest are the by-rate results (about 710 KiB), the
 contest's files (about 660 KiB), the yes/no large view with its photo (about 320 KiB), the two
 galleries' two tiles each (about 290 and 200 KiB) and a file list's lines (about 180 KiB); the other
 large views are cropped to the controls column, and the rest are crops of a control or a few rows,

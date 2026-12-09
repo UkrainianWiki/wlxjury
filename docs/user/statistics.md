@@ -108,7 +108,9 @@ Admins also have the round's Start or Stop in the header, once the round is give
 jurors.
 
 Under the menu, once the round is distributed, **Jurors per file: N** (or **Jurors per file:
-all**), as text (see [Changing the jurors per file](round-jurors.md#a-jurors-per-file)).
+all**), as text (see [Changing the jurors per file](round-jurors.md#a-jurors-per-file)). Before it is
+given out, once its jurors are chosen (a **Distribute** queued, or a creation that failed, was
+cancelled or didn't finish), the line also says how many jurors it has: **Jurors: N**.
 
 Above the table, the round's own information, when it has any:
 
@@ -175,9 +177,10 @@ Under the table:
   their own (no juror is given their own file);
 - <a id="o-round-rating"></a>for organizers, the round's rating: its **Rating type** and, for a rated round, its
   **Worst mark** and **Criteria**. Admins read and change the rating on [Jurors and
-  voting](round-jurors.md#a-rating-type), and see the line here only while that page has no rating
-  section: while the round's files are being found, and for a round whose creation failed, was
-  cancelled or didn't finish;
+  voting](round-jurors.md#a-rating-type), and see the line here wherever that page does not give it
+  to them: while its tab is not yet a link (the round's files being found, none found, a re-apply
+  that didn't finish), and while the round is being created (a **Distribute** queued, a creation
+  that failed, was cancelled or didn't finish);
 - for a rated round, the round's **File score** rule, see [The score](scoring.md#o-score);
 - **Comments on the round's files N**, the [comments report](comments.md#o-comments-report): N is the
   number of comments written in this round on its files. When the round's files also have

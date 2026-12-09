@@ -318,7 +318,9 @@ The round's other settings are on its other tabs:
 - the rating: the rating type, and for a rated round the worst mark and the criteria, in a line on
   its statistics (the file score is the line under the jurors' table); admins change it on [Jurors and
   voting](round-jurors.md#a-rating-type);
-- how many jurors the round has and its **Jurors per file**: on its statistics;
+- how many jurors the round has and its **Jurors per file**: on its statistics, once its jurors are
+  chosen (before the round is given out, a line with both; after, the jurors' table and the jurors
+  per file);
 - how many files it has: the counts on the tabs of its **Matching files**;
 - for a round frozen by another round's job, or left frozen after one, whether it is **Active** or
   **Inactive**: in the header's state.

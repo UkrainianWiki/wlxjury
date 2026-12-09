@@ -151,8 +151,9 @@ read](rounds.md#o-round-info)).
 The page is in sections: **Name and track**, **Which files**, **Conflicts of interest**, **New and
 extra files** and, once the round is past its setup, **Local image cache**. A section you can change
 now shows its fields; one you can't shows its settings read only, with the reason under its heading
-where there is one (for example a change of the round's files half applied, or that you are a juror
-of the open round). **Save** keeps you on **File rules**, with its message and the rounds list's
+where there is one (for example a change of the round's files half applied, that you are a juror
+of the open round, or, while a round being set up has its files being found or votes, that its
+filters change only while it waits for review with no votes and no job running). **Save** keeps you on **File rules**, with its message and the rounds list's
 choices (Status, Type, Track, Order); a re-apply of a round being set up goes on to its **Matching
 files**.
 
