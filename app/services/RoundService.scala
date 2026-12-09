@@ -660,8 +660,8 @@ class RoundService @Inject() (
         // a list round whose creation's fill failed: not in review, but its list may be checked and
         // applied again (its creation completes as a re-apply's fill does, held in review)
         val failedCreation = !stored.inReview && RoundService.failedListCreation(stored)
-        // the upload-date rule as the re-apply's form resolved it (V121); not part of withFilters, whose other
-        // caller (the source preview) keeps the round's own window
+        // the upload-date rule as the re-apply's form resolved it (V121); not part of withFilters, whose callers each
+        // take a window of their own (the source preview its posted one, R4's apply the preview's)
         val canonical = RoundService.withFilters(stored, updated).copy(uploadWindow = updated.uploadWindow)
           .withFixedCategories.withCanonicalCategoryRule
         // previous rounds of its contest, one rating (refused by a requirement, which the form shows)

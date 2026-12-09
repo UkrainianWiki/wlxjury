@@ -512,7 +512,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb with RoundPhas
         val files = doc.getElementById("round-rules-files")
         (files.attr("data-mode") === "open") and
           (files.select(s"form#round-form[action^=/admin/rounds/${round.getId}/source/preview][enctype=multipart/form-data]").size === 1) and
-          (files.select("#round-rules-files-help").text must startWith("Change the round's file source or filters")) and
+          (files.select("#round-rules-files-help").text must startWith("Change the round's file source, filters or upload dates")) and
           (files.select("input[name=sourceMode]").size must be_>(0)) and (files.select("#collapseImageFiltering").size === 1) and
           (doc.select("a[href*='/source/edit']").size === 0) and
           // the rating and the jurors per file are Jurors and voting's (question B3)

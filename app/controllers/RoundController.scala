@@ -266,8 +266,13 @@ class RoundController @Inject() (
     val contest = ContestJuryJdbc.findById(contestId)
     val jurors = knownJurors.getOrElse(round.id.fold(User.loadJurors(contestId))(User.findRoundJurors).sorted)
     // a refused POST of File rules of a round given out: the section that posted it with what it posted, the others as
-    // stored (task B5)
-    val form = stored.fold(posted)(shownForm(_, jurors, posted))
+    // stored (task B5); a new round's form as its GET fills it: its upload-date rule at the contest's upload dates where
+    // the contest has them, else at no date rule (design D §9, 11: the form's first value only; a form shown again keeps
+    // what was posted, a saved round its own rule)
+    val form = stored.fold(
+      if (round.id.isEmpty && request.method == "GET" && contest.exists(_.uploadWindow.isDefined))
+        posted.copy(data = posted.data.updated("uploadRule", org.intracer.wmua.UploadWindow.Contest))
+      else posted)(shownForm(_, jurors, posted))
     // New forms keep their token in the URL. A refused edit also needs a GET URL for reload. Both keep the Rounds
     // page's filter; neither takes an origin (File rules is a tab, Add round's Cancel goes to the Rounds page)
     val back = RoundOrigin.Back(None, RoundOrigin.filterOf(request))
@@ -1984,14 +1989,20 @@ object RoundController {
               throw RoundController.TopNRefused(held, held.pick.map(_.msg).getOrElse(
                 services.TopNCandidates.Msg(services.TopNCandidates.NoCandidatesKey)))
             }
-            picker.result.refusal(n).foreach(msg =>
+            // the source preview (`preview`) of an upload-date rule while files it ranks are not checked yet: what
+            // their lookup may change (no file ranked, fewer than N, N inside a tie) is checked by the preview's job
+            // once it has looked them up (RoundSourcePreviewHandler's cut check of a top N), which ends with the same
+            // message; only an N below 1 is refused here. A cut kept as a threshold stays one (it can't fall inside a
+            // tie), as without the deferral
+            val afterLookup = preview && round.uploadWindow.isDefined && picker.ranking.unchecked > 0
+            picker.result.refusal(n).filterNot(_ => afterLookup && n >= 1).foreach(msg =>
               throw RoundController.TopNRefused(picker.holding(Some(n), None, keep), msg))
             // with an upload-date rule (V121), a top N is checked only once all its ranked files' first uploads
             // are known: the fill looks the others up before ranking, which could change the cut. Refused, naming
             // the first of them, unless "Save anyway" was ticked (files Commons never answers stay unchecked, so
             // the refusal alone could block the round for good): then the fill decides, and its Rank step's
             // backstop (TopNCheckedParam) stops it with the tie's message if the cut then falls inside a tie. Not
-            // for the source preview (`preview`), which writes nothing: it says how many it left out instead
+            // for the source preview (`preview`), which writes nothing: its page says how many it left out
             if (round.uploadWindow.isDefined && picker.ranking.unchecked > 0 && !uploadSaveAnyway && !preview)
               throw RoundController.TopNRefused(picker.holding(Some(n), None, keep),
                 services.TopNCandidates.Msg(RoundController.UploadUncheckedTopNKey,

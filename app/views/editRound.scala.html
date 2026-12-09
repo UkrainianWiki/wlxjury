@@ -335,8 +335,8 @@
                         @* the source edit page's form, posted to the preview (which changes nothing): its source, filters and
                            "Also add these files to the contest's files"; the round's id, contest, number and role carried
                            hidden for the cut list (cut-list.js posts the whole form to RoundController.cutList), which binds
-                           them; this page as the preview's origin, and the Rounds page's filter. The upload dates read only
-                           (their change is part 3 of the plan) *@
+                           them; this page as the preview's origin, and the Rounds page's filter. The upload dates as fields
+                           too, posted to the preview, which judges by them (design D, step 5, part 3) *@
                         <form method="post" action="@controllers.RoundOrigin.Back(Some(controllers.RoundOrigin.Rules), roundsFilter).addTo(routes.RoundSourcePreviewController.preview(p.round.getId).url)"
                               id="round-form" class="mb-0" enctype="multipart/form-data" autocomplete="off" aria-labelledby="@S.anchor(S.Files)-title"
                               data-csrf-token="@play.filters.csrf.CSRF.getToken(req).fold("")(_.value)"
@@ -355,7 +355,8 @@
                             @round.edit.imageFiltering(editRoundForm, rounds, regions, user, noEdit = false, specialNominations,
                                 state.cutPicker, routes.RoundController.cutList().url, withPrevious = false, open = openSection.contains(S.Files),
                                 headingKey = "round.filters", headingLevel = 3)
-                            @round.edit.uploadDates(editRoundForm, state.contest, editable = false, stored = state.storedUpload)
+                            @round.edit.uploadDates(editRoundForm, state.contest, editable = true, stored = state.storedUpload,
+                                preview = true)
                             @sectionButtons(S.Files, "round-source-preview-submit", Messages("round.source.preview.submit"))
                         </form>
                     } else {

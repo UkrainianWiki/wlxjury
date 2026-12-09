@@ -409,6 +409,29 @@ class RoundDistributionHandler @Inject() (
       }
     }
 
+  /** Of `ids` (the round's files after `from` up to `to` that its proposed rules remove), those that fail only the
+    * upload-date rule of `c`: first uploaded before or after its window, or with no upload time on Commons, every other
+    * rule passed. A list's files by the dispositions its version's lookup gave them after its other rules (`early`, `late`,
+    * `no_time`); a top N's by the files of its ranking under the round's saved dates (`rankedSavedDates`: a member that would
+    * have stayed with the other proposed settings and the dates as they were); any other source's by its
+    * candidates and per-image filters without the date rule. A file whose first upload is not checked yet is none of
+    * them (the caller's "upload time not checked"). None without a rule.
+    */
+  private[distribution] def outsideDates(c: Context, roundId: Long, from: Long, to: Long, ids: Seq[Long],
+      rankedSavedDates: Option[Seq[Long]])(implicit session: DBSession): Set[Long] =
+    c.upload.filter(_ => ids.nonEmpty).fold(Set.empty[Long]) { window =>
+      def failing(files: Seq[Long]): Set[Long] = {
+        val known = DistributionSource.firstUploadsOf(files)
+        files.filter(id => Set[UploadWindow.Decision](UploadWindow.Early, UploadWindow.Late, UploadWindow.NoTime)(
+          window.decide(known.get(id)))).toSet
+      }
+      c.listSource match {
+        case Some(sourceId) => DistributionSource.listDatedOut(sourceId, ids)
+        case None if c.topN.isDefined => failing(ids.filter(rankedSavedDates.getOrElse(Nil).toSet))
+        case None => failing(c.filter(candidates(c, roundId, from, to, restrictTo = Some(ids))).map(_.pageId).distinct)
+      }
+    }
+
   /** The next pending lines of the list version `sourceId`, looked up on Commons, unless `current` already
     * holds them (None then, and when no line is pending): read outside any transaction, by a handler's
     * `prepare`. Shared by the fill's `resolve` and the source preview's ([[RoundSourcePreviewHandler]]).
@@ -2803,6 +2826,16 @@ object DistributionSource {
         .map(rs => rs.long(1) -> rs.longOpt(2)).list()
     }.toMap
 
+  /** Of `ids`, the list version `sourceId`'s files its upload-date rule left out (`early`, `late`, `no_time`: decided
+    * after the version's other rules), by the version's primary key (`source_id`, `page_id`).
+    */
+  def listDatedOut(sourceId: Long, ids: Seq[Long])(implicit session: DBSession): Set[Long] =
+    ids.distinct.grouped(1000).flatMap { chunk =>
+      sql"""SELECT page_id FROM round_source_file WHERE source_id = $sourceId AND page_id IN ($chunk)
+            AND disposition IN (${Seq(UploadWindow.Early, UploadWindow.Late, UploadWindow.NoTime).map(_.disposition)})"""
+        .map(_.long(1)).list()
+    }.toSet
+
   /** The round's own `in` files after `cursor`, at most `limit`, in page order, not deleted on Commons, whose
     * first upload is not checked yet: R4's apply and the source preview look them up with the candidates
     * ([[RoundDistributionHandler.uploadChunk]]), by the `round_image` primary key.
@@ -2862,13 +2895,18 @@ object DistributionSource {
   /** The list's eligible files in (from, to] ([[candidates]]); with `anyChecked`, also those its lookup found not
     * eligible by the round's other rules (`ineligible`; not those marked deleted, nor those its upload-date rule
     * decided): the source preview's conflict-of-interest check of a list ([[RoundSourcePreviewHandler]]), whose
-    * dispositions were decided with the conflicts of interest left out.
+    * dispositions were decided with the conflicts of interest left out. With `unknownToo` (not with `anyChecked`),
+    * also those that passed the other rules but whose first upload is not known yet (`unknown`): the source preview's
+    * and R4's check of a member kept as "upload time not checked"; never the fill's candidates.
     */
   def listCandidates(sourceId: Long, roundId: Long, from: Long, to: Long, excluded: Seq[Long],
-      restrictTo: Option[Seq[Long]], anyChecked: Boolean = false)(implicit session: DBSession): Seq[ImageWithRating] =
+      restrictTo: Option[Seq[Long]], anyChecked: Boolean = false, unknownToo: Boolean = false)(implicit
+      session: DBSession): Seq[ImageWithRating] =
     sql"""SELECT ${i.result.*}, sf.checked_info FROM round_source_file sf JOIN images i ON i.page_id = sf.page_id
           WHERE sf.source_id = $sourceId
-            AND ${if (anyChecked) sqls"sf.disposition IN ('eligible', 'ineligible')" else sqls"sf.disposition = 'eligible'"}
+            AND ${if (anyChecked) sqls"sf.disposition IN ('eligible', 'ineligible')"
+                  else if (unknownToo) sqls"sf.disposition IN ('eligible', ${UploadWindow.Unknown.disposition})"
+                  else sqls"sf.disposition = 'eligible'"}
             AND sf.page_id > $from AND sf.page_id <= $to
             AND i.deleted_at IS NULL AND ${inWindow(roundId, restrictTo, sqls"sf.page_id")}
             ${notInExcluded(excluded, sqls"sf.page_id")} ORDER BY sf.page_id"""

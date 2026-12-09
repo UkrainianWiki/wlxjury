@@ -25,7 +25,7 @@ class SourcePreviewService @Inject() (jobs: JobScheduler) extends Logging {
 
   import SourcePreviewService._
 
-  /** Queues the preview of `proposed` (the stored round with the posted filters, canonical and
+  /** Queues the preview of `proposed` (the stored round with the posted filters and upload-date rule, canonical and
     * validated) with the source `sourceMode` (a list's text `list`, validated), by `by`. `toContest`: the edit page's
     * "Also add these files to the contest's files" for a File list or Commons category, carried with the proposed
     * change (its apply saves it; None: the round's setting kept).
@@ -60,8 +60,9 @@ class SourcePreviewService @Inject() (jobs: JobScheduler) extends Logging {
     // nor while its latest source edit is half applied (failed after saving its change): its Retry first; the
     // POST shows the refusal's key, as the rounds to leave out's
     RoundJobGate.requireNotHalfApplied(fresh)
-    // the proposed filters on the round as it is now: its conflict-of-interest choice and the rest are its own
-    val evaluated = RoundService.withFilters(fresh, proposed)
+    // the proposed filters and upload-date rule on the round as it is now: its conflict-of-interest choice and the rest
+    // are its own
+    val evaluated = RoundService.withFilters(fresh, proposed).copy(uploadWindow = proposed.uploadWindow)
     def previous(r: Round) = if (r.previousIds.isEmpty) Nil else Round.findByIds(r.contestId, r.previousIds)
     val settings = RoundService.canonicalSettings(evaluated, previous(evaluated), Some(sourceMode))
     val currentSource = DistributionSource.currentSource(roundId)
@@ -79,6 +80,9 @@ class SourcePreviewService @Inject() (jobs: JobScheduler) extends Logging {
         "sourceMode" -> sourceMode,
         "filters" -> SourcePreview.filtersJson(evaluated),
         "excludeCoi" -> evaluated.excludeCoi,
+        // the upload-date rule as posted, its window computed when previewed (the contest's dates as they are then):
+        // the apply saves this one, whatever the contest's dates are by then
+        "uploadWindow" -> SourcePreview.windowJson(evaluated.uploadWindow),
         // the canonical settings: the rated previous rounds' rules and the rejected-by mode are read from here
         "settings" -> settings,
         "settingsHash" -> services.SettingsHash.of(settings),
@@ -87,6 +91,7 @@ class SourcePreviewService @Inject() (jobs: JobScheduler) extends Logging {
         // must still say what the preview proposed once the round changed (an apply of it, a later edit)
         "baseFilters" -> SourcePreview.filtersJson(fresh),
         "baseExcludeCoi" -> fresh.excludeCoi,
+        "baseUploadWindow" -> SourcePreview.windowJson(fresh.uploadWindow),
         // "Also add these files to the contest's files" (V123): the round's when previewed, and the one proposed
         "baseAlsoToContest" -> fresh.alsoToContest
       ) ++ toContest.fold(Json.obj())(t => Json.obj("alsoToContest" -> t.on, "alsoToContestConfirmed" -> t.confirmed)),

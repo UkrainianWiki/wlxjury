@@ -464,6 +464,17 @@ object RoundImageJdbc {
     sql"SELECT page_id FROM round_image WHERE round_id = $roundId AND status = $status ORDER BY page_id"
       .map(_.long(1)).list()
 
+  /** The round's files `in` it, not deleted on Commons nor kept as exceptions (added by hand or with "Add extra files"),
+    * whose first upload is not checked: the files a change of a round given out kept because Commons gave no upload time
+    * (Matching files' line under its upload-date rule, for a round whose files' change can be previewed). By the primary
+    * key's prefix (`round_id`), each image by its own.
+    */
+  def uncheckedUploadsIn(roundId: Long)(implicit session: DBSession = AutoSession): Long =
+    sql"""SELECT COUNT(*) FROM round_image ri JOIN images i ON i.page_id = ri.page_id
+          WHERE ri.round_id = $roundId AND ri.status = ${Status.In}
+            AND ri.added_how NOT IN (${AddedHow.List}, ${AddedHow.Manual})
+            AND i.first_upload_checked = FALSE AND i.deleted_at IS NULL""".map(_.long(1)).single().getOrElse(0L)
+
   /** The round's files `in` it by how they were added ([[AddedHow]]): its review page's summary. */
   def addedHowCounts(roundId: Long)(implicit session: DBSession = AutoSession): Map[String, Int] =
     sql"""SELECT added_how, COUNT(*) FROM round_image WHERE round_id = $roundId AND status = ${Status.In}

@@ -29,8 +29,9 @@ import scala.util.Try
   * @param upload    the upload-date rule as posted (V121): its choice and days, resolved against the
   *                      contest's dates and timezone by the controller ([[EditRound.uploadWindowOf]]);
   *                      None: the round's own (a form filled from a stored round)
-  * @param uploadShown the form had the upload-date choice (a new round, a re-apply): a client without it,
-  *                      or any other edit, leaves the round's rule as it is
+  * @param uploadShown the form had the upload-date choice: a new round's form, a re-apply's, and Which files of a
+  *                      round given out (posted to its source preview, which alone binds it there); a client without
+  *                      it, or any other edit (a section's save of File rules), leaves the round's rule as it is
   * @param uploadSaveAnyway "Save anyway" ticked after the refusal of a top N whose ranked files include some
   *                      with no recorded upload time yet: the fill looks them up and ranks again
   */

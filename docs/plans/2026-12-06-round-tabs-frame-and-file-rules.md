@@ -1213,3 +1213,155 @@ link to the section. As built:
   `.source.note` (shown by no page now), `round/edit/imageFiltering`'s `sourceEditUrl`, the two warnings above.
 - The guide's pictures that change, for the next `docs_screenshots` run: `admin-round-edit-locked` (Which files, its own
   form) and `admin-source-preview` (taken from File rules' Which files).
+
+## As built: part B3
+
+Branch `feature/file-rules-upload-dates`, stacked on `feature/file-rules-given-out` (#360): tasks B7 and B8.
+
+**What was built.**
+
+- B7, the preview: Which files of a round given out has the upload-date rule as fields (`round/edit/uploadDates`, its
+  three choices and the custom days, `preview = true`), in its own form, posted with the source and the filters to
+  `RoundSourcePreviewController.preview`. The upload fields are among the keys the POST takes from the request
+  (`RoundSourcePreviewController.UploadKeys`, part of `FilterKeys`), so a refused preview shows them as posted. The POST
+  computes the posted window as a re-apply does (`EditRound.uploadWindowOf`: "Use contest upload dates" takes the
+  contest's dates as they are when previewed; a custom range in the contest's timezone); a refusal (a first day after
+  the last, a malformed day, the contest's dates where it has none) is File rules again, 400, at the field with the
+  round form's keys, nothing queued. A form without the choice (an older page) previews the round's own window. The
+  cut is ranked by the posted window; the job keeps it (`params.uploadWindow`, and `baseUploadWindow`), and
+  `SourcePreview.proposedOf` and `baseRoundOf` read them (a preview from before them: the round's own window).
+  "Use contest upload dates" whose contest's dates differ from the round's saved window says so
+  (`round.upload.contest.changed.preview`). `round.upload.locked` is shown on no page: the setup's one form, where the
+  rule is read only, shows the stored rule without it.
+- B7, the categories: where the preview sets another window than the round's (`Prepared.datesChanged`), a file of the
+  round that fails only the new dates (first uploaded before or after them, or with no upload time on Commons; every
+  other rule passed) is `outside` (no work recorded) or `outside_voted` (work recorded): `classifyWindow`'s `outside`,
+  a subset of its failing files, from `RoundDistributionHandler.outsideDates` (a list by its proposed version's
+  dispositions `early`, `late`, `no_time`; a top N by its ranking under the round's saved dates, `State.rankedSavedDates` (the fix round, X5); any other
+  source by its candidates and per-image filters without the date rule, then each file's first upload). A file a filter
+  removes as well is the filter's removal (as a file failing a filter and a conflict of interest, or a filter and an
+  unchecked upload, is). Both categories are removals (`Category.Removals`, the fingerprint's digests); the page has one
+  tab for them, "Leaving: outside the upload dates", with its count, the voted ones as its sub-count, and a row of the
+  summary ("Files outside the new upload dates"); the settings table has the rule's row in File rules' words. A preview
+  of the round's own window classifies as before.
+- B7, the apply: the stored preview's window decides (nothing posted at the apply does). Its `uploads` step looks up
+  the first uploads not checked yet of the candidates and of the round's own files, as for a list; its `commit` writes
+  the window with the filters (`Round.updateFilters`), in the change log's entry (`uploadDates`, from and to, path
+  `source_edit`, its counts with `outside` and `outsideVoted`); `remove` takes the files outside the dates out as any
+  removal: without work they leave, with work by the voted choice (one choice for the filters' and the dates' voted
+  files: `Diff.votedRemovals`, the service's and the form's), the same tables, lock order, change log and jurors' notice.
+  What a wider window lets in is added by the follow-up "Distribute new files", pinned to the new settings.
+- B7, staleness: the existing check covers a changed window: the settings hash (`RoundService.canonicalSettings`) has
+  held the window since R3a, so another apply, a re-apply or a hand's change of it makes the preview stale
+  (`stale.settings`); a second preview `stale.newer`; a fill `stale.fill`. Votes since: `votedSince` and the commit's
+  recheck read the date removals without votes too.
+- B8: a new round's form (its GET) starts at "Use contest upload dates" where the contest has upload dates, else at
+  "No date rule" (`RoundController.roundFormView`, from the contest the form reads already: no statement more); a form
+  shown again keeps what was posted; a saved round keeps its rule on File rules and on a re-apply. One form for every
+  source, so a round that takes its files from previous rounds has the same default. No path prefills a "new round like
+  this one"; the form's `?topImages=` keeps the default.
+
+**Where it differs from tasks B7 and B8.**
+
+- A file outside the dates with votes follows the apply's voted choice, as a voted file a filter removes does (R4's
+  "a separate explicit choice for voted files"); the plan said "takes the files outside it out with their votes".
+- A file of the round whose first upload stays unknown after the lookup is kept ("Kept: upload time not checked"), as
+  a source change with a rule keeps it today; decided by the maintainer on 2026-12-09 ("Keep", below).
+- `docs/user/round-files-running.md` has the change's section (`a-edit-upload-dates`), the guide's `round-files.md`
+  the default and a link there.
+
+**Statements per GET** (`RoundFrameSpec`, an admin of an open round of three): File rules 45 before and after; an
+organizer's 17, as before. The preview page reads no statement more (its new tab, counts and settings row come from
+the job's row); the new-round form neither (its default from the contest the form read already).
+
+**Queries.** One new statement, `DistributionSource.listDatedOut` (a list version's files left out by the dates, over
+`round_source_file` by its primary key, `source_id` and `page_id`, in chunks of 1,000); the rest reuse the evaluator's
+statements (`candidates`, `firstUploadsOf`, `rankRows`). None of `QueryPlanSpec`'s statements changed.
+
+**Findings of the model:** unchanged, today's pages 8 and 6 accepted, design D 0 and 1: the preview's tabs are one
+control of the model (`round-source-preview-tab`), and the lock's note none.
+
+**Decided by the maintainer on 2026-12-09: Keep.** A file of a running round whose first upload is still unknown after
+the apply's lookup, when the change sets a window, stays in the round ("Kept: upload time not checked"), with its votes,
+until a later preview's lookup learns its first upload. The other two options: take it out (a file, with its votes if
+so chosen, leaving because Commons did not answer), or refuse the apply while any stays unknown (every change of the
+round blocked while one file has no history on Commons). The kept files are on record (the fix round below): the
+change log's entry counts them (`counts.keptUnchecked`), and Matching files says how many the round has under its
+rule. A re-apply of a round in review leaves such a file out, but a round in review has no votes.
+
+**The fix round after the whole-branch review and CodeRabbit** (`fix-brief`'s X1 to X9).
+
+- X1 (CodeRabbit): a top N whose ranked files are not checked yet could not preview a date rule: the POST's cut check
+  ranks without them (no candidates, above all, a tie). Now the POST refuses only an N below 1 while files it ranks are
+  not checked (`RoundController.checkCut`'s `afterLookup`; a threshold stays one since the second fix round);
+  the preview's job checks the cut once its `uploads` phase has asked Commons (`RoundSourcePreviewHandler.cutRefusal`,
+  at its `rank` phase, by the round form's rules and `cutInTie`), and fails with the form's message, nothing proposed.
+  A dated top N's preview ranks n + 1 files once more for it.
+- X2 (CodeRabbit): a list round gaining a rule counted a member its version left `unknown` as a removal: the keep-check
+  read the fill's candidates (`eligible` only). It reads `listCandidates(…, unknownToo = true)` now; the fill's
+  candidates are unchanged, and a file of unknown upload is never an addition.
+- X3: the apply form's row "Voted files that no longer match" counts every voted removal, the filters' and the dates'
+  (`Diff.votedRemovals`), with their cast votes, as its legend and warning; "Files outside the new upload dates" keeps
+  its sub-count.
+- X4: the kept files on record: `counts.keptUnchecked` in the change log's entry (the recheck's `unchecked` count; no
+  page shows a source edit's counts), and on Matching files, under the rule of a round given out, one line with the
+  number of the round's files `in` it (not exceptions, not deleted) whose first upload is not checked
+  (`RoundImageJdbc.uncheckedUploadsIn`: `round_image` by its primary key's prefix `round_id`, each image by its primary
+  key), read only for a round with a rule whose files' change can be previewed (the second fix round, Y5).
+- X5: "outside the upload dates" for a top N is a member that leaves and would have stayed under the round's saved dates
+  with the other proposed settings: `State.rankedSavedDates`, the ranking by the saved window (none: without a rule),
+  in place of the ranking without dates; the same one extra ranking as before.
+- X6: the tab "Leaving: outside the upload dates", the summary's row and the apply form's row only where the preview sets
+  new dates (`PreviewView.newDates`: other than the round's, and not none); elsewhere `?show=outside` shows the first
+  tab, as an unknown tab does. The model's `round-source-preview-tab` is generic ("its tabs"): no change.
+- X9: `remove` no longer computes the files outside the dates (`classifyWindow(…, withOutside = false)`): one
+  `candidates` and one `firstUploadsOf` less per window (a commit step of one window, 12 files: 54 statements, then 52).
+- X7: specs for the parts without one, and a browser example (`source-apply.spec.js`, the fixture recording every file's
+  first upload in UiShotsServer); X8: texts and guides.
+
+**The second fix round** (`fix-brief-2`'s Y1 to Y5, after the reviewer's re-check):
+
+- Y1: the job's three cut refusals are stored and shown as the form's text: `top.n.no.candidates` and
+  `top.n.above.all` joined the tie keys in `JobError.RefusalKeys` (as `RoundSourcePreviewHandler.CutRefusalKeys`).
+  Only the source preview's job stores these two; the fill's backstop stores only the tie keys, so no other job kind's
+  page changes.
+- Y2: a cut posted as a threshold stays a threshold while the check is deferred (`kept.stored(n)`, as without the
+  deferral): a form left as it is previews "Nothing changes", also while a ranked file is not checked or Commons never
+  answers for it; the job checks only a top N's cut.
+- Y3: the apply's recheck checks the cut too (`RoundMembershipHandler.recheck`, at its `rank` phase): a lookup that
+  makes the cut one the form refuses ends the apply out of date (with a reason of its own, `stale.cut`), nothing saved; the next preview says
+  why. The follow-up fill and its `topNChecked` backstop are unchanged.
+- Y4: a preview that failed on a cut refusal shows the message first, with "Edit source and filters…" back to Which
+  files (the Rounds filter kept). The page of a done preview has no way to open the form with the proposed settings
+  ("Preview again" posts them to a new preview), so the failed one offers only that link; its Retry stays below it,
+  as a fill's refusal keeps its Retry.
+- Y5: the Matching files line (and its statement) only for a round whose files' change can be previewed
+  (`SourcePreview.editable`, its contest not retired, as the preview's page asks it), no longer for a round held in
+  review or finalized; its text says where the files are listed (the preview's tab "Kept: upload time not checked")
+  and that a file Commons has no upload history for stays there. The guide no longer says the change log shows the
+  count (no page shows a source edit's counts).
+
+**Statements per GET** after the fix rounds: Matching files of a round with a rule whose files' change can be
+previewed (open or stopped), one more (the count of files not checked: 38 for three files, `RoundUploadDatesSpec`);
+without a rule, while set up, held in review, finalized or cancelled, as before (37, `RoundFrameSpec`). The preview page
+and File rules as before.
+
+**Open points for the maintainer.**
+
+- A round saved with "Use contest upload dates" whose contest's period changed since proposes the new dates on every
+  preview, also one that changes only a filter, and is refused while the contest has no period until Custom (or no rule)
+  is chosen: a consequence of B7 point 1 (the contest's dates as they are when previewed).
+- Setting a rule for the first time on a round of all contest files looks up every unchecked file of the contest (the
+  preview's and the apply's `uploads` phases), which may take long on a large contest.
+- A POST with `uploadRuleShown` and no `uploadRule` proposes no rule, as the round form binds it.
+- Dead since this part, for the clean-up (task C3): `round.upload.locked` and `RoundEditState.uploadDates`' `Locked`
+  (shown by no page), with `UploadLockedKey` (`RoundEditState.Keys`); check the CSS rule
+  `.wlx-rules-section #round-upload-saved > h3`.
+- Older than this branch: `views.RoundStatTableViewSpec` runs a query through `GalleryService.othersVotesVisible` (the
+  template asks whether the viewer sees others' votes), so it fails when run alone ("Connection pool is not yet
+  initialized") and passes only with database specs in the same JVM.
+- Older than this branch: `bs.FieldView` renders a constraint's number through the messages, so `maxlength="32"` of an
+  upload day's field becomes a region's name (seen on a refused preview); a small fix of its own.
+- The guide's pictures that change, for the next `docs_screenshots` run: `admin-round-edit-locked` (Which files with its
+  upload dates; its alt text names them now), `admin-round-upload-dates` (a new round's form, its default) and
+  `admin-source-preview` (taken from File rules' Which files); no new picture.

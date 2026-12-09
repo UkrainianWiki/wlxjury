@@ -16,8 +16,9 @@ line "Which files this round takes", then has these parts:
 - **File source** and **Filters**: which files the round takes: all contest files, a category within
   them, a [Commons category with all its files](round-files.md#a-commons-category) (also files outside the
   contest's), previous rounds or a file list. [Choosing files](round-files.md#a-choose-files) describes them.
-- **Upload dates**: no date rule, the contest's upload dates or a custom range of days; see
-  [Upload dates](round-files.md#a-upload-dates).
+- **Upload dates**: no date rule, the contest's upload dates or a custom range of days; a new
+  round starts at the contest's upload dates when the contest has them. See [Upload
+  dates](round-files.md#a-upload-dates).
 - **Leave out conflicts of interest**: see [Leaving them out of a round](conflicts.md#a-leave-out-conflicts).
 - **Add extra files**: a list of files to add, see [Adding files by name](round-files.md#a-add-files).
 
@@ -169,8 +170,8 @@ On a distributed round you can change the following (a round still being set up 
 form, see [A round being set up](#a-edit-setup-round)):
 
 - the round's name, and the track label at any time (see [Tracks](tracks.md#a-tracks)), in **Name and track**
-- its source and filters in **Which files**, which previews the change first (the upload dates are
-  shown read only); see [Changing the files of a running round](round-files-running.md#a-edit-source)
+- its source, filters and upload dates in **Which files**, which previews the change first; see
+  [Changing the files of a running round](round-files-running.md#a-edit-source)
 - **Leave out conflicts of interest**, see [Leaving them out of a round](conflicts.md#a-leave-out-conflicts)
 - **Add extra files**, **Distribute new files** and **Also give out the N waiting files**, in **New
   and extra files**
@@ -178,7 +179,7 @@ form, see [A round being set up](#a-edit-setup-round)):
 To start over, create another round. The jurors per file change in [their section of Jurors and
 voting](round-jurors.md#a-jurors-per-file).
 
-<img src="images/admin-round-edit-locked.png" alt="A distributed round's File rules: each section its own form, Which files with its File source, its Filters and the button Preview the change" width="877">
+<img src="images/admin-round-edit-locked.png" alt="A distributed round's File rules: each section its own form, Which files with its File source, its Filters, its Upload dates and the button Preview the change" width="877">
 
 **File rules** has neither the round's jurors and their number per file, nor the directions for
 jurors, the coordinator note and the deadline, nor its rating (the vote type, the highest rate, the

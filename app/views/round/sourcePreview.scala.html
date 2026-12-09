@@ -116,10 +116,22 @@
         <script src="@routes.Assets.versioned("javascripts/job-status.js")"></script>
     }
 
+    @* a top N's cut refused by the job once it had looked up first uploads (the round form's message): first, with the way
+       back to Which files, where another N is chosen (a Retry, below, would find the same) *@
+    @for(e <- v.job.failure if v.job.isFailed && services.distribution.RoundSourcePreviewHandler.CutRefusalKeys(e.key)) {
+        <div class="alert alert-warning" id="round-source-preview-cut-refused" role="alert">
+            <p class="mb-0">@e.message</p>
+            @if(v.mayManage) {
+                <p class="mb-0 mt-2">@Messages("round.source.preview.again.refused.edit") <a id="round-source-preview-edit-cut" href="@editUrl">@Messages("round.source.edit.link")</a></p>
+            }
+        </div>
+    }
     @if(!v.job.isDone) {
         @if(v.mayManage) {
             <div class="card card-body p-2 mb-3" id="round-source-preview-job">
-                @snippets.jobStatus(v.job, back, label = Some(v.jobTitle))
+                @* a preview that fails while the page shows it running: opened again, once, for the refused cut's
+                   message and its way back above, which the poll does not write *@
+                @snippets.jobStatus(v.job, back, label = Some(v.jobTitle), reloadOnFailed = true)
             </div>
             <script src="@routes.Assets.versioned("javascripts/job-status.js")"></script>
         } else {
@@ -166,6 +178,11 @@
             <dd class="col-sm-6" id="round-source-preview-after-kept">@st.afterKept</dd>
             <dt class="col-sm-6">@Messages("round.source.preview.counts.after.disqualified")</dt>
             <dd class="col-sm-6" id="round-source-preview-after-disqualified">@st.afterDisqualified</dd>
+            @* a change of the upload dates: the round's files outside the new dates, a removal of their own *@
+            @if(v.newDates) {
+                <dt class="col-sm-6">@Messages("round.source.preview.counts.outside")</dt>
+                <dd class="col-sm-6" id="round-source-preview-outside">@st.diff.tabCount(Category.Outside)</dd>
+            }
         </dl>
 
         <div class="table-responsive" tabindex="0" role="region" aria-labelledby="round-source-preview-settings-caption">
@@ -244,10 +261,10 @@
         }
 
         <ul class="nav nav-tabs mb-2" id="round-source-preview-tabs">
-        @for(tab <- Category.Tabs) {
+        @for(tab <- v.tabs) {
             <li class="nav-item">
                 <a class="nav-link@if(tab == v.tab) { active}" @if(tab == v.tab) {aria-current="page"} id="round-source-preview-tab-@tab"
-                   href="@pageUrl(tab, 1)">@Messages("round.source.preview.tab." + tab)@snippets.count(st.diff.count(tab))</a>
+                   href="@pageUrl(tab, 1)">@Messages("round.source.preview.tab." + tab)@snippets.count(st.diff.tabCount(tab))</a>
             </li>
         }
         </ul>
@@ -256,6 +273,7 @@
             case Category.Added      => Some(Category.AddedReplacing)
             case Category.Dq         => Some(Category.DqPassing)
             case Category.Exceptions => Some(Category.ExceptionsNotMatching)
+            case Category.Outside    => Some(Category.OutsideVoted)
             case _                   => None
         }) { sub =>
             @for(s <- sub if st.diff.count(s) > 0) {
@@ -265,8 +283,8 @@
         @if(v.tab == Category.Coi && st.diff.count(Category.Coi) > 0) {
             <p><a id="round-source-preview-conflicts" href="@origin.filter.addTo(routes.RoundReviewController.files(round.getId, db.scalikejdbc.RoundImageJdbc.Status.Dq).url)#coi">@Messages("round.source.preview.conflicts")</a></p>
         }
-        @if(st.diff.count(v.tab) > st.diff.ids(v.tab).size && v.tab != Category.Unchanged) {
-            <p id="round-source-preview-capped">@Messages("round.source.preview.first", st.diff.ids(v.tab).size, st.diff.count(v.tab))</p>
+        @if(st.diff.tabCount(v.tab) > st.diff.tabIds(v.tab).size && v.tab != Category.Unchanged) {
+            <p id="round-source-preview-capped">@Messages("round.source.preview.first", st.diff.tabIds(v.tab).size, st.diff.tabCount(v.tab))</p>
         }
         @if(v.tab == Category.Unchanged) {
             <p id="round-source-preview-unlisted">@Messages("round.source.preview.unchanged.unlisted")</p>

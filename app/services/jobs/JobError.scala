@@ -91,8 +91,10 @@ object JobError {
     * list gone.
     */
   val RefusalKeys: Set[String] = services.distribution.RoundDistributionHandler.ExcludeRoundsKeys ++
-    // a top N cutting inside a tie, refused by the job's Rank step (the save's backstop), as the form says it
-    Set(services.TopNCandidates.InTieKey, services.TopNCandidates.InTieUpperKey) +
+    // a top N cutting inside a tie, refused by the job's Rank step (the save's backstop), as the form says it; and a top N
+    // a source preview's job refuses once it has looked up first uploads (no file ranked, fewer files than N): only that
+    // job stores these two
+    services.distribution.RoundSourcePreviewHandler.CutRefusalKeys +
     // a list's source preview whose proposed version is no longer kept (R2b PR 2, V120)
     services.distribution.SourcePreview.ListGoneKey +
     // a Commons category source with no file, or over the files a version takes (R6b)

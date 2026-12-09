@@ -26,7 +26,7 @@ import scala.collection.concurrent.TrieMap
   * the first uploads not checked yet of the candidates and the round's own files, looked up in [[prepare]] and
   * recorded as the fill's `uploads` step records them, the round locked, then the files: facts about Commons
   * files, not membership; R4's apply does the same first, so both judge by the same facts), `rank` (a top-N only:
-  * its rankings), `added` (pass A: the files a fill would add now), `members` (pass B: the round's rows by page id, each
+  * its rankings; with an upload-date rule its cut checked first, as the round form checks it, [[cutRefusal]]), `added` (pass A: the files a fill would add now), `members` (pass B: the round's rows by page id, each
   * classified, [[SourcePreview.Category]]); then done, with the fingerprint (§5). The contexts are
   * built in [[prepare]], outside any transaction, with the category files read fresh from Commons, and so
   * are a list's next lines.
@@ -64,7 +64,8 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
     val st = SourcePreview.stateOf(job)
     Json.obj("roundId" -> SourcePreview.roundIdOf(job), "phase" -> st.phase, "before" -> st.before,
       "added" -> st.diff.count(Category.Added), "unvoted" -> st.diff.count(Category.Unvoted),
-      "voted" -> st.diff.count(Category.Voted))
+      "voted" -> st.diff.count(Category.Voted), "outside" -> st.diff.count(Category.Outside),
+      "outsideVoted" -> st.diff.count(Category.OutsideVoted))
   }
 
   /** Besides the job controller's own rule (a real Admin row or account reach, which already sees the round's
@@ -205,8 +206,16 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
         StepResult.Failed(JobError(services.imports.FirstUploadBackfillHandler.FailedKey, Nil, chunk.uploads.reference),
           job.state, progress(st))
       case Some(Right(p)) =>
-        val next = advance(p, st, resolveChunks.get(job.id), uploadChunks.get(job.id))
-        if (next.phase != Phase.Done) StepResult.Continue(Json.toJsObject(next), progress(next))
+        // a dated top N's cut, checked once its lookup has asked Commons (the POST could not check it while files it
+        // ranks were not checked yet): refused, the preview fails with the round form's message, nothing proposed
+        val refused = if (st.phase == Phase.Rank) cutRefusal(p) else None
+        lazy val next = advance(p, st, resolveChunks.get(job.id), uploadChunks.get(job.id))
+        if (refused.isDefined) {
+          logger.info(s"Round ${p.roundId}: source preview ${job.id}: its top ${p.c.topN.getOrElse(0)} refused after the " +
+            s"lookup of first uploads (${refused.get.key})")
+          StepResult.Failed(refused.get, job.state, progress(st))
+        }
+        else if (next.phase != Phase.Done) StepResult.Continue(Json.toJsObject(next), progress(next))
         // and once more before Done (read in the step's transaction)
         else if (listGone(job, p)) gone(job, p, st)
         else {
@@ -216,18 +225,36 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
             p.c.listSource, base.map(_.settingsHash).getOrElse(""), SourcePreview.proposedHashOf(job).getOrElse(""),
             next.diff.digests)
           // the rankings were the steps' only: the done state keeps the result
-          val done = next.copy(fingerprint = Some(fingerprint), ranked = Nil, rankedPlain = Nil, rankedNoCoi = None,
-            rankedUnknownPass = None)
+          val done = next.copy(fingerprint = Some(fingerprint)).withoutRankings
           // ids and counts only (R2b plan §7)
           logger.info(s"Round ${p.roundId}: source preview ${job.id} by user ${job.createdBy.getOrElse("-")}: " +
             s"before ${done.before}, added ${done.diff.count(Category.Added)} " +
             s"(${done.diff.count(Category.AddedReplacing)} replacing disqualified files), " +
             s"unvoted removals ${done.diff.count(Category.Unvoted)}, voted removals ${done.diff.count(Category.Voted)}, " +
+            s"outside the upload dates ${done.diff.count(Category.Outside)} (${done.diff.count(Category.OutsideVoted)} voted), " +
             s"conflicts of interest ${done.diff.count(Category.Coi)}")
           StepResult.Done(Json.toJsObject(done), progress(done))
         }
     }
   }
+
+  /** Why the proposed top N of a round with an upload-date rule can't be kept, ranked as its `rank` phase ranks (the
+    * round's disqualified files skipped, D17) once the `uploads` phase has looked up what Commons gives: no file ranked,
+    * fewer files than N, or N inside a tie (by the score alone, as the round form and the fill's backstop check it,
+    * [[RoundDistributionHandler.cutInTie]]); with the round form's message. None for any other round.
+    */
+  private[distribution] def cutRefusal(p: Prepared)(implicit session: DBSession): Option[JobError] =
+    (p.c.topN, p.c.upload) match {
+      case (Some(n), Some(_)) =>
+        val c = p.c
+        def rows(upTo: Int) = DistributionSource.rankRows(c.prevRounds.flatMap(_.id), c.votes, c.denominators, upTo,
+          distribution.eligibleFilter(c), c.topOrder, c.excluded, skipDqOf = Some(p.roundId))
+        val first = rows(n + 1)
+        if (first.isEmpty) Some(JobError(services.TopNCandidates.NoCandidatesKey))
+        else if (first.sizeIs < n) Some(JobError(services.TopNCandidates.AboveAllKey, Seq(n.toString, first.size.toString)))
+        else RoundDistributionHandler.cutInTie(n, first, rows(_), c.topOrder, c.denominators.toMap)
+      case _ => None
+    }
 
   /** A list preview whose proposed version is no longer its own (deleted, so none): the version its run was
     * prepared with.
@@ -336,6 +363,10 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
           // a file not checked yet counts as passing the date rule here: its conflict of interest is what fails it
           rankedNoCoi = p.noCoi.map(rank(_, skipDq = true, unknownPasses = true)),
           rankedUnknownPass = Option.when(c.upload.isDefined)(rank(c, skipDq = true, unknownPasses = true)),
+          // where the change sets other dates: ranked by the round's saved dates (none: without a rule), the files outside
+          // the new dates' category (a member that would have stayed with the dates as they were)
+          rankedSavedDates = Option.when(c.upload.isDefined && p.datesChanged)(
+            rank(c.copy(upload = p.stored.uploadWindow), skipDq = true)),
           unchecked = leftOut.values.count(_._2 == org.intracer.wmua.UploadWindow.Unknown).toLong)
 
       case Phase.Added if c.topN.isDefined =>
@@ -367,12 +398,14 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
         if (rows.isEmpty) st.copy(phase = Phase.Done, total = total)
         else {
           val to = rows.map(_.pageId).max
-          val cl = classifyWindow(p, st.ranked, st.rankedNoCoi, rows, st.cursor, st.rankedUnknownPass)
+          val cl = classifyWindow(p, st.ranked, st.rankedNoCoi, rows, st.cursor, st.rankedUnknownPass, st.rankedSavedDates)
           collect.foreach(_ ++= cl.failing)
           val worked = VoteJdbc.workRecorded(roundId, cl.failing, criteria = p.stored.hasCriteria)
+          val outside = cl.outside.toSet
           val (voted, unvoted) = cl.failing.partition(worked.contains)
           st.copy(cursor = to, seen = st.seen + rows.size, total = total, inRows = st.inRows + cl.in,
-            diff = cl.addTo(st.diff).add(Category.Unvoted, unvoted).add(Category.Voted, voted),
+            diff = cl.addTo(st.diff).add(Category.Unvoted, unvoted.filterNot(outside)).add(Category.Voted, voted.filterNot(outside))
+              .add(Category.Outside, unvoted.filter(outside)).add(Category.OutsideVoted, voted.filter(outside)),
             votedCast = st.votedCast + VoteJdbc.castCount(roundId, voted))
         }
 
@@ -387,11 +420,17 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
     * the date rule: passes every other rule, the date rule taken as passed, `rankedUnknownPass` for a top N; kept),
     * else failing: a removal, voted or not by its recorded work, which the caller reads (the preview
     * plainly, R4's apply under the votes' locks). A top N passes by `ranked` (ranked with the round's disqualified
-    * files skipped, D17), its conflicts of interest by `rankedNoCoi`. Shared by the preview's `members`, R4's
-    * recheck and R4's `remove` ([[RoundMembershipHandler]]).
+    * files skipped, D17), its conflicts of interest by `rankedNoCoi`. Of the failing files, where the change sets
+    * another upload-date window ([[RoundSourcePreviewHandler.Prepared.datesChanged]]), those that fail only the new dates
+    * are `outside` (a removal of its own on the preview's page; a top N's by `rankedSavedDates`, its ranking under the round's
+    * saved dates); a file a filter removes as well is the filter's removal, as one failing a filter and a conflict of
+    * interest, or a filter and an unchecked upload, is. `withOutside` false: `outside` not computed (R4's `remove`,
+    * which takes out the recheck's removals whatever their category). Shared by the preview's `members`, R4's recheck
+    * and R4's `remove` ([[RoundMembershipHandler]]).
     */
   private[distribution] def classifyWindow(p: Prepared, ranked: Seq[Long], rankedNoCoi: Option[Seq[Long]],
-      rows: Seq[RoundImageJdbc.PreviewRow], from: Long, rankedUnknownPass: Option[Seq[Long]] = None)(implicit
+      rows: Seq[RoundImageJdbc.PreviewRow], from: Long, rankedUnknownPass: Option[Seq[Long]] = None,
+      rankedSavedDates: Option[Seq[Long]] = None, withOutside: Boolean = true)(implicit
       session: DBSession): Classified = {
     val c = p.c
     val roundId = p.roundId
@@ -415,8 +454,14 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
     val unchecked: Set[Long] =
       if (unknown.isEmpty) Set.empty
       else if (c.topN.isDefined) rankedUnknownPass.getOrElse(Nil).toSet.intersect(unknown.toSet)
-      else distribution.eligibleFilter(c, unknownPasses = true)
-        .apply(distribution.candidates(c, roundId, from, to, restrictTo = Some(unknown))).map(_.pageId).toSet
+      else distribution.eligibleFilter(c, unknownPasses = true).apply(c.listSource match {
+        // a list's member its version left `unknown` (it passed the other rules, its first upload not known): not
+        // among the fill's candidates, which are its `eligible` files only
+        case Some(sourceId) => DistributionSource.listCandidates(sourceId, roundId, from, to, c.excluded, Some(unknown),
+          unknownToo = true)
+        case None => distribution.candidates(c, roundId, from, to, restrictTo = Some(unknown))
+      }).map(_.pageId).toSet
+    val failingNow = notCoi.filterNot(unchecked.contains)
     Classified(
       in = rows.count(_.status == in),
       dq = dq,
@@ -428,7 +473,9 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
       unchanged = unchanged,
       coi = coi.toSeq.sorted,
       unchecked = notCoi.filter(unchecked.contains),
-      failing = notCoi.filterNot(unchecked.contains))
+      failing = failingNow,
+      outside = if (!p.datesChanged || !withOutside) Nil
+        else distribution.outsideDates(c, roundId, from, to, failingNow, rankedSavedDates).toSeq.sorted)
   }
 
   /** Of the window's failing `in` files, those that fail only because of the conflict-of-interest filter
@@ -486,6 +533,12 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
 
 object RoundSourcePreviewHandler {
 
+  /** The keys of [[RoundSourcePreviewHandler.cutRefusal]]'s refusals, the round form's: no file ranked, fewer files than
+    * N, N inside a tie (stored as they are, [[JobError.RefusalKeys]]; the preview's page offers File rules with them).
+    */
+  val CutRefusalKeys: Set[String] = Set(services.TopNCandidates.NoCandidatesKey, services.TopNCandidates.AboveAllKey,
+    services.TopNCandidates.InTieKey, services.TopNCandidates.InTieUpperKey)
+
   /** The rows a preview keeps as they are when they no longer match: added from a list or by hand. */
   val Exceptions: Set[String] = Set(RoundImageJdbc.AddedHow.List, RoundImageJdbc.AddedHow.Manual)
 
@@ -494,16 +547,23 @@ object RoundSourcePreviewHandler {
     */
   final case class Prepared(stored: Round, c: RoundDistributionHandler.Context, noCoi: Option[RoundDistributionHandler.Context]) {
     def roundId: Long = stored.getId
+
+    /** The change sets another upload-date window than the round's (design D, step 5, part 3): its files that fail only
+      * the new dates are a category of their own. A preview of the round's own window classifies as before.
+      */
+    def datesChanged: Boolean = c.upload != stored.uploadWindow
   }
 
   /** A new preview's state: its first phase (a list looks its lines up there, any other source moves on). */
   val initialState: SourcePreview.State = SourcePreview.State(SourcePreview.Phase.Resolve)
 
   /** A window's rows by category ([[RoundSourcePreviewHandler.classifyWindow]]); `failing`: the removals, voted or
-    * not (the caller reads their work); `in`: the rows `in` the round.
+    * not (the caller reads their work); `outside`: those of them that fail only the new upload dates; `in`: the rows
+    * `in` the round.
     */
   final case class Classified(in: Int, dq: Seq[Long], dqPassing: Seq[Long], deleted: Seq[Long], exceptions: Seq[Long],
-      exceptionsNotMatching: Seq[Long], unchanged: Seq[Long], coi: Seq[Long], unchecked: Seq[Long], failing: Seq[Long]) {
+      exceptionsNotMatching: Seq[Long], unchanged: Seq[Long], coi: Seq[Long], unchecked: Seq[Long], failing: Seq[Long],
+      outside: Seq[Long] = Nil) {
     import SourcePreview.Category
 
     /** `diff` with the window's categories but the removals. */

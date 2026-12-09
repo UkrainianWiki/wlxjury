@@ -572,6 +572,276 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
     }
   }
 
+  "the upload dates of a round given out (design D, step 5, part 3)" should {
+
+    val kyiv = java.time.ZoneId.of("Europe/Kyiv")
+    def day(s: String) = java.time.LocalDate.parse(s)
+    /** Files 1-6 first uploaded in May 2026 but file 4 (in April) and file 5 (in June). */
+    def uploaded(): Unit = DB.autoCommit { implicit s =>
+      val at = (d: String) => java.time.Instant.parse(d).toEpochMilli
+      sql"UPDATE images SET first_upload_ms = ${at("2026-05-10T12:00:00Z")}, first_upload_checked = TRUE".update()
+      sql"UPDATE images SET first_upload_ms = ${at("2026-04-10T12:00:00Z")} WHERE page_id = 4".update()
+      sql"UPDATE images SET first_upload_ms = ${at("2026-06-10T12:00:00Z")} WHERE page_id = 5".update(): Unit
+    }
+    /** The Which files form with every file of the contest, and the upload-date choice `rule` with its days. */
+    def dated(rule: String, first: String = "", last: String = ""): Seq[(String, String)] =
+      Seq("sourceMode" -> "all", "sourceControlsShown" -> "true", "minMpx" -> "No", "minSize" -> "No",
+        "mediaType" -> MediaType.All, "sourcePreview" -> "true", "uploadRuleShown" -> "true", "uploadRule" -> rule,
+        "uploadFirstDay" -> first, "uploadLastDay" -> last)
+    val may = dated("custom", "2026-05-01", "2026-05-31")
+    def messages(app: Application) = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+
+    "show the rule as fields in Which files' form, never the distributed round's lock; an organizer the stored rule as a row" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        val m = messages(app)
+        val admin = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r))))
+        val organizer = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("organizer@example.com"), edit(r))))
+        (admin.select("#round-rules-files form#round-form input[type=radio][name=uploadRule]").asScala.map(_.attr("value")).toSeq ===
+          Seq("none", "contest", "custom")) and
+          (admin.select("#round-rules-files form#round-form input[name=uploadRule][checked]").attr("value") === "none") and
+          (admin.select("#round-rules-files form#round-form input[type=hidden][name=uploadRuleShown]").attr("value") === "true") and
+          (admin.select("#round-rules-files form#round-form input[type=date][name=uploadFirstDay]").size === 1) and
+          (admin.text must not(contain(m("round.upload.locked")))) and (admin.select("#round-upload-saved").size === 0) and
+          (organizer.select("#round-rules-row-uploadDates").text === m("round.upload.summary.none")) and
+          (organizer.text must not(contain(m("round.upload.locked"))))
+      }
+    }
+
+    "judge the preview by the posted window: the files outside it a tab and a count of their own, the rule's change in the settings [A-37]" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        uploaded()
+        val result = post(app, Some("admin@example.com"), submit(r), may: _*)
+        val code = status(result)
+        val job = JobJdbc.findById(previews(r).head._1).get
+        val st = SourcePreview.stateOf(job)
+        val shown = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, job.id, "outside"))))
+        val m = messages(app)
+        val window = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Custom, day("2026-05-01"), day("2026-05-31"), kyiv)
+        (code === SEE_OTHER) and (st.diff.ids(SourcePreview.Category.Outside) === Seq(4L, 5L)) and
+          (st.diff.count(SourcePreview.Category.Unvoted) === 0L) and
+          (SourcePreview.proposedOf(job, Round.findById(r).get).uploadWindow must beSome(window)) and
+          (Round.findById(r).get.uploadWindow must beNone) and
+          (shown.select("#round-source-preview-tab-outside").text must contain("2")) and
+          (shown.select("#round-source-preview-files li").asScala.map(_.attr("data-page-id")).toSeq === Seq("4", "5")) and
+          (shown.select("#round-source-preview-outside").text === "2") and
+          (shown.select("#round-source-preview-settings tbody tr").asScala.map(_.text).exists(row =>
+            row.contains(m("round.change.field.uploadDates")) && row.contains(m("round.upload.summary.none")) &&
+              row.contains(m("round.upload.summary.custom", views.UploadDates.window(window)(m)))) must beTrue)
+      }
+    }
+
+    "refuse a first day after the last, a malformed day, the contest's dates where it has none: File rules again with what was posted, nothing queued" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        val m = messages(app)
+        def refused(body: Seq[(String, String)], key: String, args: Any*) = {
+          val res = post(app, Some("admin@example.com"), submit(r), body: _*)
+          val d = org.jsoup.Jsoup.parse(contentAsString(res))
+          (status(res) === BAD_REQUEST) and (d.select("#round-rules-files form#round-form").text must contain(m(key, args: _*))) and
+            (d.select("#round-rules-files form#round-form input[name=uploadRule][checked]").attr("value") ===
+              body.toMap.apply("uploadRule"))
+        }
+        val order = dated("custom", "2026-05-31", "2026-05-01")
+        val orderPage = org.jsoup.Jsoup.parse(contentAsString(post(app, Some("admin@example.com"), submit(r), order: _*)))
+        refused(order, EditRound.UploadDaysOrderKey) and
+          (orderPage.select("input[name=uploadFirstDay]").attr("value") === "2026-05-31") and
+          refused(dated("custom", "2026-13-45", "2026-05-31"), EditRound.UploadDayInvalidKey,
+            org.intracer.wmua.UploadWindow.MinDay, org.intracer.wmua.UploadWindow.MaxDay) and
+          refused(dated("contest"), EditRound.UploadNoContestPeriodKey) and (previews(r) must beEmpty)
+      }
+    }
+
+    "take the contest's dates as they are when previewed, and say when they differ from the round's saved window" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        uploaded()
+        val april = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Contest, day("2026-04-01"), day("2026-04-30"), kyiv)
+        DB.localTx(implicit s => Round.updateFilters(r, Round.findById(r).get.copy(uploadWindow = Some(april))))
+        ContestJuryJdbc.setUploadPeriod(contestId, Some(day("2026-05-01")), Some(day("2026-05-31")), "Europe/Kyiv")
+        val form = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r))))
+        val code = status(post(app, Some("admin@example.com"), submit(r), dated("contest"): _*))
+        val job = JobJdbc.findById(previews(r).head._1).get
+        val m = messages(app)
+        (form.select("#round-rules-files #upload-contest-changed").text ===
+          m("round.upload.contest.changed.preview", views.UploadDates.window(april)(m))) and
+          (form.select("#round-rules-files form#round-form input[name=uploadRule][checked]").attr("value") === "contest") and
+          (code === SEE_OTHER) and
+          (SourcePreview.proposedOf(job, Round.findById(r).get).uploadWindow.map(w => (w.mode, w.firstDay, w.lastDay)) must
+            beSome((org.intracer.wmua.UploadWindow.Contest, day("2026-05-01"), day("2026-05-31"))))
+      }
+    }
+
+    "be refused with a changed window to an organizer (403), a juror, an inactive member, another contest's admin, an admin who judges the open round, a missing round (404); sign-in when signed out; nothing queued" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        val judging = member("admin-juror@example.com", "admin")
+        DB.autoCommit(implicit s =>
+          sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${judging.getId}, $r, 'jury', TRUE)".update())
+        def as(email: Option[String], round: Long = r) = status(post(app, email, submit(round), may: _*))
+        (as(Some("organizer@example.com")) === FORBIDDEN) and (as(Some("juror@example.com")) === FORBIDDEN) and
+          (as(Some("inactive@example.com")) === FORBIDDEN) and (as(Some("other-admin@example.com")) === NOT_FOUND) and
+          (as(Some("admin-juror@example.com")) === NOT_FOUND) and (as(Some("admin@example.com"), 999999L) === NOT_FOUND) and
+          (as(None) === SEE_OTHER) and (previews(r) must beEmpty) and (Round.findById(r).get.uploadWindow must beNone)
+      }
+    }
+
+    def storeWindow(r: Long, w: org.intracer.wmua.UploadWindow): Unit =
+      DB.localTx(implicit s => Round.updateFilters(r, Round.findById(r).get.copy(uploadWindow = Some(w))))
+    val april = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Custom, day("2026-04-01"), day("2026-04-30"), kyiv)
+    def latest(r: Long) = JobJdbc.findById(previews(r).last._1).get
+    def shown(app: Application, r: Long, job: Long, tab: String) =
+      org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, job, tab))))
+
+    "count in the apply form's voted row every voted file that leaves, by a filter or by the dates, the dates' row its own" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        uploaded()
+        val m = messages(app)
+        val juror = User.findByEmail("juror@example.com").head
+        // file 5 (June) voted: outside the dates only
+        VoteJdbc.rate(5, juror.getId, r, 1)
+        require(status(post(app, Some("admin@example.com"), submit(r), may: _*)) == SEE_OTHER)
+        val onlyDates = shown(app, r, latest(r).id, "outside")
+        // file 1 (small) voted too, and the filter of at least 1 Mpx: a voted file of each kind
+        VoteJdbc.rate(1, juror.getId, r, 1)
+        require(status(post(app, Some("admin@example.com"), submit(r),
+          (may.filterNot(_._1 == "minMpx") :+ ("minMpx" -> "1")): _*)) == SEE_OTHER)
+        val both = shown(app, r, latest(r).id, "outside")
+        (onlyDates.select("#round-source-apply-voted").text === m("round.source.apply.count.voted.cast", 1, 1)) and
+          (onlyDates.select("#round-source-apply-outside").text === m("round.source.apply.count.outside.voted", 2, 1)) and
+          (both.select("#round-source-apply-voted").text === m("round.source.apply.count.voted.cast", 2, 2)) and
+          (both.select("#round-source-apply-outside").text === m("round.source.apply.count.outside.voted", 2, 1))
+      }
+    }
+
+    "show the tab and the row of the files outside the dates only where the preview sets other dates: not for a filter's change, nor for the rule removed; their address the first tab then" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        uploaded()
+        require(status(post(app, Some("admin@example.com"), submit(r), narrowed: _*)) == SEE_OTHER)
+        val filterOnly = shown(app, r, latest(r).id, "outside")
+        storeWindow(r, april)
+        require(status(post(app, Some("admin@example.com"), submit(r), dated("none"): _*)) == SEE_OTHER)
+        val removed = shown(app, r, latest(r).id, "outside")
+        require(status(post(app, Some("admin@example.com"), submit(r), may: _*)) == SEE_OTHER)
+        val moved = shown(app, r, latest(r).id, "outside")
+        def hidden(d: org.jsoup.nodes.Document) = (d.select("#round-source-preview-tab-outside").size === 0) and
+          (d.select("#round-source-preview-outside").size === 0) and (d.select("#round-source-apply-outside").size === 0) and
+          (d.select("#round-source-preview-tab-added[aria-current=page]").size === 1)
+        hidden(filterOnly) and hidden(removed) and
+          (moved.select("#round-source-preview-tab-outside[aria-current=page]").size === 1) and
+          (moved.select("#round-source-preview-outside").size === 1)
+      }
+    }
+
+    "say under the fields of a round saved with the contest's dates that the contest has no upload period now" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        val contestDates = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Contest, day("2026-04-01"),
+          day("2026-06-30"), kyiv)
+        storeWindow(r, contestDates)
+        val m = messages(app)
+        val form = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r))))
+        form.select("#round-rules-files #upload-contest-changed").text ===
+          m("round.upload.contest.gone", views.UploadDates.window(contestDates)(m))
+      }
+    }
+
+    "preview a form without the choice by the round's own window; Preview again of a preview out of date carries its rule" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        uploaded()
+        storeWindow(r, april)
+        // an older page: no upload fields
+        require(status(post(app, Some("admin@example.com"), submit(r), narrowed: _*)) == SEE_OTHER)
+        val old = SourcePreview.proposedOf(latest(r), Round.findById(r).get).uploadWindow
+        require(status(post(app, Some("admin@example.com"), submit(r), may: _*)) == SEE_OTHER)
+        val pv = latest(r).id
+        // another window saved since: the preview out of date, its Preview again posts May again
+        storeWindow(r, org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Custom, day("2026-06-01"),
+          day("2026-06-30"), kyiv))
+        val stale = shown(app, r, pv, "outside")
+        val fields = stale.select("#round-source-preview-again input[type=hidden]").asScala
+          .map(e => e.attr("name") -> e.attr("value")).toSeq.filterNot(_._1 == "csrfToken")
+        val again = status(post(app, Some("admin@example.com"), submit(r), fields: _*))
+        (old must beSome(april)) and (again === SEE_OTHER) and (latest(r).id must be_>(pv)) and
+          (SourcePreview.proposedOf(latest(r), Round.findById(r).get).uploadWindow.map(w => (w.firstDay, w.lastDay)) must
+            beSome((day("2026-05-01"), day("2026-05-31"))))
+      }
+    }
+
+    "refuse a stale post of File rules (no section) with a crafted upload rule: 400, the round's window kept" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        storeWindow(r, april)
+        val res = post(app, Some("admin@example.com"), "/admin/rounds/save", Seq("id" -> r.toString,
+          "contest" -> contestId.toString, "number" -> open.number.toString, "roles" -> "jury", "voteType" -> "binary",
+          "name" -> "Typed", "uploadRuleShown" -> "true", "uploadRule" -> "custom", "uploadFirstDay" -> "2026-02-01",
+          "uploadLastDay" -> "2026-02-28") ++ narrowed: _*)
+        (status(res) === BAD_REQUEST) and (Round.findById(r).get.uploadWindow must beSome(april))
+      }
+    }
+
+    /** Commons answering every file's first upload in May but `june`'s, in June. */
+    def answering(june: Option[Long]) = new FakeCommonsSource((1L to 6L).map { i =>
+      val at = java.time.Instant.parse(if (june.contains(i)) "2026-06-10T12:00:00Z" else "2026-05-10T12:00:00Z")
+      FakeFile(Image(i, s"File:Image$i.jpg", None, None, 3000, 2000, Some(s"14-101-$i")),
+        firstUpload = Some(CommonsSource.FirstUpload(Some(at), Some("Uploader"))))
+    })
+    /** A top 1 round given out from the open round, no date rule, none of its candidates' first uploads looked up:
+      * file 3 approved there ranks first, the others tie at 0 below it. Posts May as its upload dates.
+      */
+    def topOneDated(app: Application): (Long, Future[Result]) = {
+      val (open, _, _) = setUp()
+      val juror = User.findByEmail("juror@example.com").head
+      DB.autoCommit(implicit s => sql"UPDATE vote SET rate = 1 WHERE round_id = ${open.getId} AND page_id = 3".update())
+      val next = TestRoundServices.roundService().createNewRound(Round(None, 0, Some("Next"), contestId, active = true,
+        previous = Some(open.getId.toString), topImages = Some(1),
+        topBinaryOrder = Some(org.intracer.wmua.BinaryOrder.Default)), Seq(juror.getId)).getId
+      val body = may.filterNot(p => Set("sourceMode", "topImages")(p._1)) ++ Seq("sourceMode" -> "previous",
+        "previousRound[0]" -> open.getId.toString, "topImages" -> "1")
+      (next, post(app, Some("admin@example.com"), submit(next), body: _*))
+    }
+
+    "queue a top N's preview that sets upload dates while its candidates' first uploads are not checked: the job looks them up, then checks the cut [A-37]" in {
+      testDbAppWith(bind[CommonsSource].toInstance(answering(None))) { app =>
+        val (r, result) = topOneDated(app)
+        val code = status(result)
+        val job = previews(r).headOption.flatMap(p => JobJdbc.findById(p._1))
+        (code === SEE_OTHER) and (job.map(_.status) must beSome(JobStatus.Done)) and
+          (job.map(j => SourcePreview.stateOf(j).unchecked) must beSome(0L)) and
+          (job.map(j => SourcePreview.proposedOf(j, Round.findById(r).get).topImages) must beSome(Some(1)))
+      }
+    }
+
+    "end that preview with the cut's refusal when the files looked up put the cut inside a tie: nothing proposed, the page says why" in {
+      testDbAppWith(bind[CommonsSource].toInstance(answering(june = Some(3L)))) { app =>
+        val (r, result) = topOneDated(app)
+        val code = status(result)
+        val job = previews(r).headOption.flatMap(p => JobJdbc.findById(p._1))
+        val shown = job.map(j => contentAsString(get(app, Some("admin@example.com"), page(r, j.id)))).getOrElse("")
+        // without file 3 (June), files 1, 2, 4, 5 and 6 tie at 0: a top 1 falls inside the tie
+        val refusal = messages(app)(services.TopNCandidates.InTieUpperKey, 1, 1, 5, 5)
+        (code === SEE_OTHER) and (job.map(_.status) must beSome(JobStatus.Failed)) and
+          (job.flatMap(_.failure).map(_.key) must beSome(services.TopNCandidates.InTieUpperKey)) and
+          (org.jsoup.Jsoup.parse(shown).select("#round-source-preview-job").text must contain(refusal)) and
+          (Round.findById(r).get.uploadWindow must beNone)
+      }
+    }
+  }
+
   "the preview page" should {
 
     "be 404 for another contest's admin, a mismatched round and job, and a distribution job; refused to a juror; writing nothing" in {

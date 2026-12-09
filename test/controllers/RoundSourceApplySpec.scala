@@ -279,6 +279,29 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "with a changed upload-date rule, be refused to an organizer, a juror, an inactive member (403), another contest's " +
+      "admin, an admin who judges the open round, a missing round (404); sign-in when signed out; nothing written; " +
+      "applied by the admin, the window saved (design D, step 5, part 3) [A-37]" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val dated = narrowed.filterNot(_._1 == "minMpx") ++ Seq("minMpx" -> "No", "uploadRuleShown" -> "true",
+          "uploadRule" -> "custom", "uploadFirstDay" -> "2026-05-01", "uploadLastDay" -> "2026-05-31")
+        require(status(post(app, Some("admin@example.com"), submit(r), dated: _*)) == SEE_OTHER)
+        val pv = SourcePreview.latestPreview(r).get.id
+        val before = (snapshot(r), Round.findById(r).flatMap(_.uploadWindow))
+        def as(email: Option[String], round: Long = r) = status(post(app, email, apply(round, pv), "reason" -> "No", "voted" -> "keep"))
+        val refusals = Seq(as(Some("organizer@example.com")), as(Some("juror@example.com")), as(Some("inactive@example.com")),
+          as(Some("other-admin@example.com")), as(Some("admin-juror@example.com")), as(Some("admin@example.com"), 999999L), as(None))
+        val after = (snapshot(r), Round.findById(r).flatMap(_.uploadWindow))
+        val applied = as(Some("admin@example.com"))
+        (refusals === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN, NOT_FOUND, NOT_FOUND, NOT_FOUND, SEE_OTHER)) and (after === before) and
+          (before._2 must beNone) and (applied === SEE_OTHER) and
+          (Round.findById(r).flatMap(_.uploadWindow).map(w => (w.firstDay.toString, w.lastDay.toString)) must
+            beSome(("2026-05-01", "2026-05-31")))
+      }
+    }
+
     "be 404 for another round's preview, a distribution job and a missing job; nothing written" in {
       testDbApp { app =>
         val (open, review) = setUp()
