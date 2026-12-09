@@ -34,12 +34,12 @@ The changes in versions 26.12.1 to 26.12.3, grouped by who notices them.
 - **Help icons**: the admins' and organizers' pages have a question-mark icon beside each page's
   name and each setting. It opens the paragraph of this guide about exactly that page or
   setting, in a new tab. See [Help in the tool](README.md#help-in-the-tool).
-- **A round's info page**: all of a round's settings on one page, read only, with the number of
-  files the round has. See [A round's info page](rounds.md#o-round-info).
-- **A round's header and menu**: a round's pages (**Statistics**, **Matching files**, its info
-  page and the preview of a change of its files)
+- **File rules, read**: all of a round's settings on one page, its **File rules**, read only, with
+  the number of files the round has. See [File rules, read](rounds.md#o-round-info).
+- **A round's header and menu**: a round's pages (**File rules**, **Matching files**,
+  **Statistics** and the preview of a change of its files)
   start with the round's name and its state in one line, then a menu of the round's pages: **File
-  rules** (the round's info page), **Matching files** and **Statistics**. While a round is being
+  rules**, **Matching files** and **Statistics**. While a round is being
   set up, the menu numbers its steps. See [A round's header and menu](rounds.md#o-round-menu).
 - **The rounds as tabs**: a round's statistics and the authors list show the contest's rounds
   as compact tabs, grouped by track where the contest has tracks. **Group by track** in the
@@ -58,7 +58,7 @@ The changes in versions 26.12.1 to 26.12.3, grouped by who notices them.
   interest are on the **Disqualified** tab of its **Matching files**, which lists every
   disqualified file of the round, whatever the reason; each file's name opens its large view. A
   file list's lines are its **List lines** tab. The round's source line (**Source:** on the Rounds
-  page, the round form and a preview, the **File source** row of **Round info**) opens **Matching
+  page, the round form and a preview, the **File source** row of **File rules**) opens **Matching
   files** for every source: its **List lines** tab for a file list or a Commons category. See [The Disqualified tab of
   Matching files](conflicts.md#o-conflicts-page) and [a file list's
   lines](round-files.md#a-file-list-lines).
@@ -123,14 +123,13 @@ Running a round:
 - **No own files for a juror**: the tool gives no juror a file of their own, also when you add
   a juror or reassign a juror's files. See [Reassigning a juror's unrated
   files](round-jurors.md#a-reassign-juror).
-- **The rounds list**: **Add round** at the top; after each round's name, buttons for its info
-  page, statistics, **Jurors and voting** and form. See [The rounds
+- **The rounds list**: **Add round** at the top; after each round's name, buttons for its
+  statistics, its **File rules** and, once it is given out, **Jurors and voting**. See [The rounds
   list](rounds.md#a-rounds-list).
 - **A round's header and menu**: as for organizers, also on the round form, **Jurors and
   voting** and the preview of a change of a running round's files, with all four tabs:
   **File rules** (the round form), **Matching files**, **Jurors and voting** and **Statistics**.
-  The header of the four tabs' pages and of the round's info page has the round's **Start** or
-  **Stop**. See [A round's header and menu](rounds.md#a-round-menu).
+  The header of the four tabs' pages has the round's **Start** or **Stop**. See [A round's header and menu](rounds.md#a-round-menu).
 - **Start and Stop while a job runs**: the tool records a **Start** or **Stop** pressed while
   a job changes the round's files, and applies it when the job ends. See [Starting and stopping
   a round](rounds.md#a-start-stop).
@@ -171,8 +170,7 @@ Root:
   pages say "files" where they said "images". See [A round's header and menu](rounds.md#a-round-menu).
 - **The round's pages and their menu**: the round form, **Matching files**, **Jurors and voting**
   and **Statistics** lost their own headings and their links to each other, and the setup's step
-  bar is gone. So did the links of the round's info page to those pages. The round's header and
-  menu replace them. **Start** and **Stop**
+  bar is gone. The round's header and menu replace them. **Start** and **Stop**
   are also in the round's header, besides the rounds list. See [A round's header and
   menu](rounds.md#a-round-menu).
 - **Disqualified files and a file list's lines, tabs of Matching files**: the round's Disqualified

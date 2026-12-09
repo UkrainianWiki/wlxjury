@@ -131,6 +131,21 @@
         @sectionButtons(section, buttonId, label)
     </form>
 }
+@* What "Give out the files" posted, read, where its section has no form any more (refused after its commit: a job took the
+   round; G6): its ticks and its list, escaped, to read and copy; nothing of it saved *@
+@postedNewFiles = {@defining(editRoundForm("fileList").value.filter(_.trim.nonEmpty)) { list =>
+    @defining(Seq(Option.when(editRoundForm("newImages").value.contains("true"))(Messages("distribute.new.files")),
+        waiting.filter(_ => editRoundForm("topUpWaiting").value.contains("true")).map(n => Messages("round.waiting.topup", n)),
+        Option.when(editRoundForm("extrasToContest").value.contains("true"))(Messages("round.to.contest"))).flatten) { ticked =>
+    @if(list.nonEmpty || ticked.nonEmpty) {
+        <div class="mb-3" id="round-rules-new-files-posted">
+            <p class="form-text mb-1">@Messages("round.new.files.posted")</p>
+            @if(ticked.nonEmpty) {<ul class="mb-2">@for(t <- ticked) {<li>@t</li>}</ul>}
+            @for(l <- list) {<pre class="border rounded p-2 mb-0">@l</pre>}
+        </div>
+    }
+    }
+}}
 @* the name and the track: the one form's, and Name and track's own form of a round given out *@
 @nameFields = {
                     @bs.text(editRoundForm("name"), Symbol("_label") -> Messages("round.name.optional"))
@@ -173,11 +188,13 @@
                         @bs.checkbox(field = editRoundForm("extrasToContest"),
                             Symbol("_label") -> Messages("round.to.contest"),
                             Symbol("_help") -> Messages("round.to.contest.extras.help"), Symbol("_helpTopic") -> "files-to-contest")
-                        @* "Yes, add them" (V123, Q9): not asked when the round's setting is on (its files join anyway) *@
+                        @* "Yes, add them" (V123, Q9): not asked when the round's setting is on (its files join anyway). The one
+                           form's: not while its source's own "Also add" box is ticked, posted with it; New and extra files'
+                           own form (`own`) posts no such box, so nothing of Which files' form exempts it (G5) *@
                         @defining(editRoundForm("extrasToContestConfirmed")) { confirm =>
                             @round.edit.toContestConfirm(confirm.name, "extrasToContest", state.toContest,
                                 confirm.value.contains("true"), confirm.errors.headOption.map(e => Messages(e.message, e.args: _*)),
-                                unless = Seq("listToContest", "categoryToContest"), list = Some("fileList"))
+                                unless = if (own) Nil else Seq("listToContest", "categoryToContest"), list = Some("fileList"))
                         }
                     }
 
@@ -373,7 +390,10 @@
                             @newFilesFields(true)
                         }
                     } else {
-                        @if(state.posted.contains(S.NewFiles)) {@summary}
+                        @if(state.posted.contains(S.NewFiles)) {
+                            @summary
+                            @postedNewFiles
+                        }
                     }
                 }
             }

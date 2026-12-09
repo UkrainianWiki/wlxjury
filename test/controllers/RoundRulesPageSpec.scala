@@ -995,8 +995,16 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
           val jobs    = after("~jobs").split(" \\| ").drop(before("~jobs").split(" \\| ").count(_.nonEmpty)).map(_.stripPrefix("kind=")).toSet
           val wrong =
             if (!offered) Option.when(code != BAD_REQUEST || changed.nonEmpty)(s"refused, answered $code, changed $changed")
-            else Option.when(code != SEE_OTHER || !changed.subsetOf(own(section) + "~jobs") || !jobs.subsetOf(jobsOf(section)))(
-              s"answered $code, changed ${changed -- Set("~jobs")} ${after.filter(kv => changed(kv._1)).take(4)}, jobs $jobs")
+            else {
+              // what the section asked, applied (G7): the name and the track; the box; the new files' job
+              val applied = section match {
+                case "name" => after("name") == "Renamed" && after("track") == "Two"
+                case "coi"  => after("exclude_coi") == (!coi).toString
+                case _      => jobs.contains(services.distribution.RoundDistributionHandler.Kind)
+              }
+              Option.when(code != SEE_OTHER || !applied || !changed.subsetOf(own(section) + "~jobs") || !jobs.subsetOf(jobsOf(section)))(
+                s"answered $code, applied $applied, changed ${changed -- Set("~jobs")} ${after.filter(kv => changed(kv._1)).take(4)}, jobs $jobs")
+            }
           wrong.map(w => s"${phase.id}, box ${if (coi) "on" else "off"}, $section: $w")
         }
         (seen.flatten must beEmpty) and (offeredSaves.toSet === Set("name", "coi", "new-files"))
@@ -1022,6 +1030,8 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         // a query-string section decides nothing on a POST: the binding reads the body only
         val query = postAs(app, a.admin, "/admin/rounds/save?section=name", Seq("id" -> id.toString, "name" -> "Crafted"))
         val queryCode = status(query)
+        // read before the next request, so that a name the query wrote isn't overwritten unseen (G8)
+        val afterQuery = roundRow(id)
         // multipart, as a browser may send a form: the same section's save
         val boundary = "----wlxRulesBoundary"
         val parts = Seq("id" -> id.toString, "section" -> "name", "name" -> "By multipart", "trackLabel" -> "Finals", "trackShown" -> "true")
@@ -1038,8 +1048,8 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         val foreignSave = postAs(app, a.admin, "/admin/rounds/save", Seq("id" -> foreign.getId.toString, "section" -> "name", "name" -> "Crafted"))
         val rootSave = postAs(app, a.root, "/admin/rounds/save", Seq("id" -> foreign.getId.toString, "section" -> "name", "name" -> "By root"))
         (answers === Seq.fill(crafted.size)(BAD_REQUEST)) and (moved(before, afterCrafted) must beEmpty) and
-          (queryCode === BAD_REQUEST) and
-          (multipartCode === SEE_OTHER) and (moved(afterCrafted, afterMultipart) === Set("name")) and
+          (queryCode === BAD_REQUEST) and (moved(afterCrafted, afterQuery) must beEmpty) and
+          (multipartCode === SEE_OTHER) and (moved(afterQuery, afterMultipart) === Set("name")) and
           (afterMultipart("name") === "By multipart") and
           (status(foreignSave) === FORBIDDEN) and (status(rootSave) === SEE_OTHER) and
           (roundRow(foreign.getId)("name") === "By root")
@@ -1115,7 +1125,7 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
       }
     }
 
-    "queue no conflicts job with the new files as its follow-up from the one form of a round still set up that is given out while its save waits for the round's lock: the combined save reachable by no request [F3]" in {
+    "answer the one form of a round still set up that is given out while its save waits for the round's lock as a stale post: 400, File rules again with round.rules.stale and the posted values in their sections, nothing saved, no job queued (the combined save reachable by no request) [F3, G1]" in {
       testDbApp { app =>
         val c     = phaseContest()
         val admin = Who("admin", Some(c.admin), Some(c.id))
@@ -1123,12 +1133,14 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         val form  = doc(app, admin, rules(r)).selectFirst("form#round-form").asInstanceOf[FormElement]
         val body  = posted(form).filterNot(kv => kv._1 == "csrfToken" || kv._1 == "excludeCoi" || kv._1 == "newImages" || kv._1 == "reapply") ++
           Seq("excludeCoi" -> "true", "newImages" -> "true")
+        val raced = body.filterNot(_._1 == "name") :+ ("name" -> "Raced name")
         r.addUsers(c.jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
         // a conflict of interest in the round: a board member's file
         User.create(User("board.rules@example.com", "board.rules@example.com", None, Set(User.BOARD_ROLE), Some("hash"),
           c.contest.id, wikiAccount = Some("Board member")))
         scalikejdbc.DB.autoCommit { implicit s =>
           scalikejdbc.SQL(s"UPDATE images SET author = 'Board member' WHERE page_id = ${1000L * c.id + 1}").update.apply() }
+        val jobsBefore = snapshot(r.getId)("~jobs")
         val pool  = java.util.concurrent.Executors.newFixedThreadPool(1)
         implicit val ec: scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.fromExecutor(pool)
         try {
@@ -1142,21 +1154,23 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
             go.await(30, java.util.concurrent.TimeUnit.SECONDS)
           })
           ready.await(30, java.util.concurrent.TimeUnit.SECONDS)
-          val res = postAs(app, admin, "/admin/rounds/save", body)
+          val res = postAs(app, admin, "/admin/rounds/save", raced)
           val waited = LockWaits.lockWait(res)
           go.countDown()
           scala.concurrent.Await.result(holder, scala.concurrent.duration.Duration(30, "s"))
-          status(res)
-          val conflicts = scalikejdbc.DB.readOnly { implicit s =>
-            scalikejdbc.SQL(s"SELECT params FROM job WHERE subject_id = ${r.getId} AND kind = ?")
-              .bind(services.distribution.RoundConflictsHandler.Kind).map(_.string(1)).list.apply() }
-          // the tick's job queued (the round given out under the lock), without the new files as its follow-up
-          (waited === "LOCK WAIT") and (conflicts.size === 1) and (conflicts.filter(_.contains("\"then\"")) must beEmpty)
+          val code   = status(res)
+          val page   = Jsoup.parse(contentAsString(res))
+          val after  = snapshot(r.getId)
+          (waited === "LOCK WAIT") and (code === BAD_REQUEST) and
+            (page.select("#round-rules-stale").text must contain(messagesEn(app)("round.rules.stale"))) and
+            (page.select("#round-rules-name input[name=name]").attr("value") === "Raced name") and
+            (after("name") !== "Raced name") and (after("exclude_coi") === "false") and
+            (after("~jobs") === jobsBefore)
         } finally pool.shutdownNow(): Unit
       }
     }
 
-    "answer a conflicts' tick refused under the lock, and \"Give out the files\" refused after it, as their first refusals: File rules again, 400, the reason in the section, no \"saved\" [F4]" in {
+    "answer a conflicts' tick refused under the lock, and \"Give out the files\" refused after it, as their first refusals: File rules again, 400, the reason in the section, no \"saved\"; the list typed shown read under the reason, escaped, to copy [F4, G6, G9]" in {
       testDbApp { app =>
         val c        = phaseContest()
         val admin    = Who("admin", Some(c.admin), Some(c.id))
@@ -1164,7 +1178,8 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         val pool     = java.util.concurrent.Executors.newFixedThreadPool(1)
         implicit val ec: scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.fromExecutor(pool)
         // a distribution job takes the round's key while the section's save waits for the round's lock
-        def jobMeanwhile(r: Round, save: Seq[(String, String)]): Future[Result] = {
+        // (each request seen waiting for the lock: an example that did not interleave fails)
+        def jobMeanwhile(r: Round, save: Seq[(String, String)]): (Future[Result], String) = {
           val ready = new java.util.concurrent.CountDownLatch(1)
           val go    = new java.util.concurrent.CountDownLatch(1)
           val holder = Future(scalikejdbc.DB.localTx { implicit s =>
@@ -1178,26 +1193,36 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
           })
           ready.await(30, java.util.concurrent.TimeUnit.SECONDS)
           val res = postAs(app, admin, "/admin/rounds/save", Seq("id" -> r.getId.toString) ++ save)
-          LockWaits.lockWait(res)
+          val waited = LockWaits.lockWait(res)
           go.countDown()
           scala.concurrent.Await.result(holder, scala.concurrent.duration.Duration(30, "s"))
-          res
+          (res, waited)
         }
         try {
           val coi = roundIn(c, Phase.Stopped)
-          val tick = jobMeanwhile(coi, Seq("section" -> "coi", "excludeCoi" -> "true"))
+          val (tick, tickWaited) = jobMeanwhile(coi, Seq("section" -> "coi", "excludeCoi" -> "true"))
           val tickDoc = Jsoup.parse(contentAsString(tick))
           val give = roundIn(c, Phase.Stopped)
-          val given = jobMeanwhile(give, Seq("section" -> "new-files", "newImages" -> "true"))
-          val givenDoc = Jsoup.parse(contentAsString(given))
-          (status(tick) === BAD_REQUEST) and (roundRow(coi.getId)("exclude_coi") === "false") and
+          val typed = "File:Typed <b>one</b>.jpg\nFile:Typed two.jpg"
+          val jobsBefore = jobsOf(give.getId).size
+          val (given, givenWaited) = jobMeanwhile(give, Seq("section" -> "new-files", "newImages" -> "true", "fileList" -> typed))
+          val givenHtml = contentAsString(given)
+          val givenDoc = Jsoup.parse(givenHtml)
+          val shown = givenDoc.select("#round-rules-new-files-posted")
+          (tickWaited === "LOCK WAIT") and (givenWaited === "LOCK WAIT") and (status(tick) === BAD_REQUEST) and (roundRow(coi.getId)("exclude_coi") === "false") and
             (tickDoc.select("#round-rules-coi").text must contain(messages("coi.remove.distributing", coi.number))) and
             (tickDoc.text must not(contain("is saved"))) and
             (status(given) === BAD_REQUEST) and
             (givenDoc.text must contain(messages("round.new.files.not.given", give.number))) and
             (givenDoc.text must contain(messages("round.distribute.running", give.number))) and
             (givenDoc.select("#round-rules-new-files #round-form-errors").text must contain(messages("round.distribute.running", give.number))) and
-            (givenDoc.text must not(contain("is saved"))) and (givenDoc.select(".alert-success").size === 0)
+            (givenDoc.text must not(contain("is saved"))) and (givenDoc.select(".alert-success").size === 0) and
+            // the list as posted, read (no field), escaped; the tick named
+            (shown.select("pre").asScala.map(_.wholeText).toSeq === Seq(typed)) and
+            (givenHtml must not(contain("<b>one</b>"))) and (shown.select("input, textarea").size === 0) and
+            (shown.text must contain(messages("distribute.new.files"))) and
+            // the holder's job only: the press queued none
+            (jobsOf(give.getId).size === jobsBefore + 1)
         } finally pool.shutdownNow(): Unit
       }
     }
@@ -1220,6 +1245,41 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         def holds(res: Future[Result]) = Jsoup.parse(contentAsString(res)).select("#round-form-wait").attr("data-form")
         (status(preview) === BAD_REQUEST) and (holds(preview) === "round-form") and
           (status(given) === BAD_REQUEST) and (holds(given) === "round-rules-new-files-form")
+      }
+    }
+
+    "say, where \"Give out the files\" with a list resumed a failed distribution waiting for its Retry, what happened: the waiting distribution resumed, the listed files not added and kept in the form to send again; not that nothing was given out [G2]" in {
+      testDbApp { app =>
+        val c        = phaseContest()
+        val admin    = Who("admin", Some(c.admin), Some(c.id))
+        val messages = messagesEn(app)
+        val r        = roundIn(c, Phase.Stopped)
+        val failed   = job(c, r, services.distribution.RoundDistributionHandler.Kind, Some("failed"), "roundId" -> r.getId,
+          "mode" -> services.distribution.RoundDistributionHandler.Mode.Fill)
+        val res  = postAs(app, admin, "/admin/rounds/save", Seq("id" -> r.getId.toString, "section" -> "new-files",
+          "newImages" -> "true", "fileList" -> "File:Listed for later.jpg"))
+        val page = Jsoup.parse(contentAsString(res))
+        val retried = scalikejdbc.DB.readOnly { implicit s =>
+          scalikejdbc.SQL(s"SELECT status FROM job WHERE id = $failed").map(_.string(1)).single.apply() }
+        (status(res) === OK) and
+          (page.select("#round-rules-new-files #round-form-errors").text must contain(messages("round.new.files.resumed", r.number))) and
+          (page.select("#round-rules-new-files #round-form-errors").text must contain(messages("round.new.files.resumed.kept"))) and
+          (page.text must not(contain(messages("round.new.files.not.given", r.number)))) and
+          (page.select("#round-rules-new-files textarea[name=fileList]").first.wholeText.trim === "File:Listed for later.jpg") and
+          (retried must not(beSome("failed")))
+      }
+    }
+
+    "make New and extra files' \"Yes, add them\" of a round given out depend on its own form only (no box of Which files' form exempts it); the setup's one form keeps its exemptions, posted with it [G5]" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val admin = Who("admin", Some(c.admin), Some(c.id))
+        def confirm(d: Document, scope: String) = Option(d.selectFirst(s"$scope [data-to-contest-confirm=extrasToContest]"))
+        val given = doc(app, admin, rules(roundIn(c, Phase.Stopped)))
+        val setUp = doc(app, admin, rules(roundIn(c, Phase.Ready)))
+        (confirm(given, "#round-rules-new-files-form").map(_.hasAttr("data-to-contest-unless")) must beSome(false)) and
+          (confirm(given, "#round-rules-new-files-form").map(_.attr("data-to-contest-list")) must beSome("fileList")) and
+          (confirm(setUp, "form#round-form").map(_.attr("data-to-contest-unless")) must beSome("listToContest categoryToContest"))
       }
     }
 

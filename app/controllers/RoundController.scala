@@ -484,6 +484,15 @@ class RoundController @Inject() (
     * were saved), the result marked as recorded. `waitKey`: a wait for another round's job, whose
     * progress the form shows (Q7).
     */
+  /** "Give out the files" of a round given out that resumed its failed distribution waiting for its Retry instead of
+    * what it listed (task B5's second fix round, G2): a distribution started by the press, so 200, File rules again with
+    * New and extra files headed "Round N: its failed distribution was resumed instead:" and why each asked part wasn't
+    * applied (`form`'s errors), its list kept in the form to send again.
+    */
+  private def distributionResumedForm(user: User, round: Round, form: Form[EditRound])(implicit request: RequestHeader): Result =
+    RoundController.formPage(Ok(roundFormView(user, round, form,
+      summaryHeading = Some(messagesApi.preferred(request)("round.new.files.resumed", round.number)))))
+
   private def distributionRefusedForm(user: User, round: Round, form: Form[EditRound], waitKey: Option[String])(implicit
       request: RequestHeader): Result = {
     val messages = messagesApi.preferred(request)
@@ -1110,6 +1119,10 @@ class RoundController @Inject() (
                   // read before the lock: a section's save that committed in between is kept
                   val locked = Round.findById(roundId)
                   val given = locked.filter(RoundEditState.givenOut)
+                  // the one form (no section) of a round given out under the lock: given out by someone else after the
+                  // POST's check (this save gives out nothing before its commit), answered as a stale post, nothing saved
+                  // (task B5's second fix round, G1)
+                  if (section.isEmpty && given.isDefined) throw RoundController.GivenOutMeanwhile
                   // a section of File rules of a round given out (task B5's fix round, F3) writes its own columns only:
                   // every other value as the row has it under the lock, so that two sections saved at once each keep
                   // the other's (Name and track its name; the conflicts' and the new files' sections the name as the row
@@ -1166,6 +1179,7 @@ class RoundController @Inject() (
                 catch {
                   case RoundController.CriteriaRefused(key, args) => Left(key -> args)
                   case refused: RoundDistributionHandler.ExcludeRoundsRefused => Left(refused.refusal.key -> refused.refusal.args)
+                  case RoundController.GivenOutMeanwhile => Left(RoundRulesPage.StaleKey -> Nil)
                 }
               // the conflicts' own section whose tick was refused under the lock (a job took the round, or the
               // viewer now judges it open, after the section's check): answered as that check refuses, File rules again
@@ -1173,7 +1187,9 @@ class RoundController @Inject() (
               // task B5's fix round, F4). A frozen round's flag is set: its own message, a success
               val coiRefused = section.filter(_ == RoundRulesPage.Coi).flatMap(_ => saved.toOption.flatten)
                 .flatMap(_.queued.left.toOption).filter(e => RoundConflictsService.FlagUnset(e.key))
-              coiRefused match {
+              if (section.isEmpty && saved.left.toOption.exists(_._1 == RoundRulesPage.StaleKey))
+                stalePost(user, Round.findById(roundId).getOrElse(stored), request.body.asFormUrlEncoded.getOrElse(Map.empty))
+              else coiRefused match {
                 case Some(e) if e.key == "coi.action.busy" || e.key == "coi.action.setup" =>
                   reRender(round, "coi.remove.distributing", stored.number)
                 case Some(e) => reRender(round, e.key, e.args: _*)
@@ -1243,6 +1259,14 @@ class RoundController @Inject() (
                       refused(messagesApi.preferred(request)(
                         if (titles.nonEmpty) "round.distribute.running.files" else "round.distribute.running",
                         stored.number))
+                    // "Give out the files" that resumed a failed distribution instead: said as what happened, the list
+                    // kept to send again (G2)
+                    case RoundService.Resumed(_) if (titles.nonEmpty || topUp) && section.contains(RoundRulesPage.NewFiles) =>
+                      val now = Round.findById(roundId).getOrElse(round)
+                      distributionResumedForm(user, now, Seq(
+                        Option.when(titles.nonEmpty)("round.new.files.resumed.kept"),
+                        Option.when(topUp)("round.waiting.topup.resumed")).flatten
+                        .foldLeft(refilled(now))((form, key) => form.withGlobalError(key, stored.number)))
                     // a failed distribution resumed instead: the list and the tick weren't applied, said
                     case RoundService.Resumed(_) if titles.nonEmpty || topUp =>
                       val m = messagesApi.preferred(request)
@@ -1891,6 +1915,12 @@ object RoundController {
   /** A re-apply's criteria refused in its transaction (rolled back): the message key. */
   final case class CriteriaRefused(messageKey: String, args: Seq[String] = Nil)
       extends RuntimeException(messageKey, null, false, false)
+
+  /** The one form's save (no section) that finds its round given out under the round's lock: rolled back, answered as a
+    * stale post (task B5's second fix round, G1).
+    */
+  case object GivenOutMeanwhile extends RuntimeException("the round was given out while its save waited for its lock")
+      with scala.util.control.NoStackTrace
 
   /** A posted top N refused by the files it would take (inside a tie, above them, none): the save is
     * shown again with this picker and the refusal (RoundController.checkCut).

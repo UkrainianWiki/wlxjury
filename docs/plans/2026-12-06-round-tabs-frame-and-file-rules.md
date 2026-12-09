@@ -1095,8 +1095,9 @@ fields are about, and the examples whose meaning changed say so).
   (`RoundConflictsService.leaveOutIn`'s ask, the job's follow-up); its six `CoiAuthorizationSpec` examples are skipped
   with that reason (an open point below).
 - The warnings that a given-out round's texts or rating posted to the round form were not changed
-  (`round.texts.not.changed`, `round.rating.not.changed`) can now only follow a race (the round given out between the
-  POST's check and its binding): a section posts neither, and a stale one-form post saves nothing.
+  (`round.texts.not.changed`, `round.rating.not.changed`) can't be given any more: a section posts neither, a stale
+  one-form post saves nothing, and since the second fix round (G1) neither does one whose round is given out while it
+  waits for the round's lock.
 - An admin's File rules of a round given out shows no source line where Which files is open (its form instead); the
   organizer's, and a read Which files, keep it.
 - The browser test `rules-sections.spec.js` was written after the code (Jest's multi-form examples first, seen failing).
@@ -1168,6 +1169,17 @@ link to the section. As built:
   a round of non-default values everywhere (the whole row, jurors, criteria, jobs before and after); crafted sections,
   multipart, another contest's round; `RoundActionsParitySpec` pins the checks of `RoundService.distributeNewFiles`
   that its "Give out the files" copies; `rules-sections.spec.js` submits each of the four forms and reads its body.
+- The second fix round (the re-check's Minor points and CodeRabbit's threads). G1: the one form's save that finds its
+  round given out under the round's lock (by someone else: this save gives out nothing before its commit) is rolled
+  back and answered as a stale post, 400 with `round.rules.stale`, nothing saved or queued. G2: "Give out the files"
+  that resumed a failed distribution waiting for its Retry instead of its list answers 200, headed
+  `round.new.files.resumed` ("its failed distribution was resumed instead"), the list kept in the form to send again
+  (`round.new.files.resumed.kept`), not "weren't given out". Also: New and extra files' "Yes, add them" no longer
+  exempted by a box of Which files' form, which it doesn't send (G5); "Give out the files" refused after its commit shows
+  what it posted, read and escaped, under the reason (`#round-rules-new-files-posted`, `round.new.files.posted`; G6);
+  the conflicts' tick refused under the lock posts one box, and its section shows the stored setting read with the
+  reason. The examples now assert the values a section applied (G7), read the row after each crafted request (G8) and
+  require each interleaved request to be seen waiting for the lock (G9).
 - The full suite after the fix round: 5,281 examples, 5,266 passed, 15 skipped (as before), 1 pending; the flow
   module's 214.
 
@@ -1194,6 +1206,9 @@ link to the section. As built:
   for the polish list.
 - While a conflicts job holds the round, New and extra files is read, does not say to come back, and the page does
   not refresh when the job ends: for the polish list.
+- `RoundActionsParitySpec`'s tripwire for `round-new-files` scans `RoundService.distributeNewFiles`' source for a set of
+  names, so a second `require`, another `throw` or a refusal of a new result type passes unseen: to be replaced when the
+  clean-up re-points the action (task C3).
 - Dead since this part, for the clean-up (task C3): `RoundEditState`'s `round.filters.locked.source.edit` and
   `.source.note` (shown by no page now), `round/edit/imageFiltering`'s `sourceEditUrl`, the two warnings above.
 - The guide's pictures that change, for the next `docs_screenshots` run: `admin-round-edit-locked` (Which files, its own

@@ -132,4 +132,22 @@ test.describe('an admin', () => {
       expect(foreign('files', fields(request))).toEqual([]);
       await expect(page).toHaveURL((url) => new RegExp(`^/admin/rounds/${roundId}/source/preview/\\d+$`).test(url.pathname));
     });
+
+  test('asks New and extra files\' "Yes, add them" whatever is ticked in Which files, whose form it doesn\'t send',
+    { tag: ['@A-42'] }, async ({ page, fixture }) => {
+      await page.goto(`/admin/rounds/${fixture.roundBinaryId}/rules`);
+      const newFiles = page.getByRole('form', { name: 'New and extra files' });
+      const confirm = newFiles.locator('[data-to-contest-confirm="extrasToContest"]');
+      test.skip(await confirm.count() === 0, 'the fixture round adds its extra files to the contest\'s files anyway');
+      // Which files: File list, its own "Also add these files to the contest's files" ticked (not sent)
+      const files = page.getByRole('form', { name: 'Which files' });
+      await files.getByRole('radio', { name: /^File list/ }).check();
+      await files.locator('input[name="listToContest"]').check();
+      // New and extra files: a list and its own box ticked: its confirmation shown and required
+      await newFiles.getByRole('button', { name: 'Add extra files' }).click();
+      await newFiles.locator('textarea[name="fileList"]').fill('File:Typed for the confirmation.jpg');
+      await newFiles.locator('input[name="extrasToContest"]').check();
+      await expect(confirm).toBeVisible();
+      await expect(confirm.locator('input[type="checkbox"]')).toHaveJSProperty('required', true);
+    });
 });
