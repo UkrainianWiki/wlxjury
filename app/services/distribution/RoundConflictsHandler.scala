@@ -23,8 +23,9 @@ import scala.collection.concurrent.TrieMap
   *
   * A state an older build stored may also carry `followUpRefused` and `verified`, of the round form's distribution asked
   * with the tick (`params.then`), whose path was removed on 2026-12-09 (D1 of
-  * docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): read and ignored, as `params.then` is, so that such a job
-  * runs, is retried or is shown as a plain conflicts job. An end entry it wrote keeps its words ([[views.RoundChangeText]]).
+  * docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): read and ignored, so that such a job runs, is retried or is
+  * shown as a plain conflicts job; its end entry says that the files asked with it were not given out (the handler's
+  * `thenNotGiven`). An end entry it wrote keeps its words ([[views.RoundChangeText]]).
   */
 final case class ConflictsState(
     phase: String = RoundConflictsHandler.Phase.Pause,
@@ -347,7 +348,7 @@ class RoundConflictsHandler @Inject() (config: Configuration)
         Round.release(st.frozen, close = false)
         ctx.afterCommit(RoundImageCounts.invalidate(roundId))
         RoundChanges.event(round, Some(byOf(job)), endPath(actionOf(job)), RoundChanges.job(job.id) ++
-          RoundChanges.ended(RoundChanges.Outcome.Finished, counts(st)))
+          RoundChanges.ended(RoundChanges.Outcome.Finished, counts(st) ++ thenNotGiven(job, round)))
         val ended = st.copy(phase = Phase.Done, frozen = Nil)
         ctx.afterCommit(coiLog.info(line("coi_job_done", job, ended)))
         StepResult.Done(Json.toJsObject(ended), progress(job, ended))
@@ -377,11 +378,11 @@ class RoundConflictsHandler @Inject() (config: Configuration)
     if (st.started) Round.findById(roundId).foreach { round =>
       if (cancelled)
         RoundChanges.event(round, ctx.by, endPath(actionOf(job)), RoundChanges.job(job.id) ++
-          RoundChanges.ended(RoundChanges.Outcome.Cancelled, counts(st)))
+          RoundChanges.ended(RoundChanges.Outcome.Cancelled, counts(st) ++ thenNotGiven(job, round)))
       else
         RoundChanges.event(round, job.createdBy, endPath(actionOf(job)), RoundChanges.job(job.id) ++
           RoundChanges.ended(RoundChanges.Outcome.Failed,
-            counts(st) ++ job.failure.flatMap(_.reference).fold(Json.obj())(r => Json.obj("reference" -> r))))
+            counts(st) ++ thenNotGiven(job, round) ++ job.failure.flatMap(_.reference).fold(Json.obj())(r => Json.obj("reference" -> r))))
     }
     val ended = st.copy(frozen = Nil)
     val event =
@@ -503,6 +504,11 @@ object RoundConflictsHandler {
   val CancelledDisqualifyKey: String = "round.conflicts.cancelled.disqualify"
   val CancelledRequalifyKey: String = "round.conflicts.cancelled.requalify"
 
+  /** Why the new files an older build's job was asked to give out after it (`params.then`, the round form's combined
+    * save, removed on 2026-12-09) were not given out: its end entry's `newFilesReason`, with the round's number.
+    */
+  val ThenNotGivenKey: String = "job.error.coi.then.removed"
+
   /** The job's title as a page names it (its status's label): the round's number. */
   val TitleDisqualifyKey: String = "round.conflicts.job.disqualify"
   val TitleRequalifyKey: String = "round.conflicts.job.requalify"
@@ -520,7 +526,7 @@ object RoundConflictsHandler {
   lazy val RefusalKeys: Set[String] = RoundJobGate.HalfAppliedKeys
 
   /** Every key the job is shown with (the messages files' completeness check). */
-  val Keys: Seq[String] = Seq(MissingKey, SetupKey, BusyKey, FrozenKey, OwnVotesKey, ReasonKey, ActionKey, VerifyKey, VerifyVotesKey, StateKey,
+  val Keys: Seq[String] = Seq(MissingKey, SetupKey, BusyKey, FrozenKey, OwnVotesKey, ReasonKey, ActionKey, VerifyKey, VerifyVotesKey, StateKey, ThenNotGivenKey,
     CancelledDisqualifyKey, CancelledRequalifyKey, TitleDisqualifyKey, TitleRequalifyKey)
 
   /** The job of `action` on `round`'s files `pageIds` (the round's dedupe key; its files compactly, [[Removals]]), asked
@@ -575,6 +581,16 @@ object RoundConflictsHandler {
 
   private def endPath(action: String): String =
     if (action == Action.Requalify) RoundChanges.Path.CoiRequalifyEnd else RoundChanges.Path.CoiDisqualifyEnd
+
+  /** For a job an older build stored with the round form's distribution asked (`params.then`, the combined save removed
+    * on 2026-12-09), its end entry's words that those files were not given out and why ([[ThenNotGivenKey]], read by
+    * [[views.RoundChangeText]]), so that the admin gives them out with "Give out the files"; nothing for any other job.
+    * Nothing else of the old follow-up comes back.
+    */
+  private def thenNotGiven(job: Job, round: Round): JsObject =
+    if ((job.params \ "then").toOption.isEmpty) Json.obj()
+    else Json.obj("newFiles" -> "not_distributed", "newFilesReason" -> ThenNotGivenKey,
+      "newFilesArgs" -> Seq(round.number.toString))
 
   /** An end entry's counts ([[RoundChanges.ended]]'s `more`). */
   private def counts(st: ConflictsState): JsObject =

@@ -2950,3 +2950,4 @@ job.error.coi.then.failed = une distribution échouée du tour {0} attend d''êt
 job.error.coi.then.jury = les jurés du tour {0} ne peuvent pas recevoir les fichiers (vérifiez ses jurés et le nombre de jurés par fichier)
 job.error.coi.then.topup = le tour {0} n''a pas de fichiers en attente à distribuer (ce n''est pas un tour distribué à un juré ou plus par fichier)
 job.error.coi.then.previous = les tours précédents du tour {0} ne peuvent pas être lus (l''un manque, ou leurs notations diffèrent)
+job.error.coi.then.removed = cette version de l''outil ne distribue plus de nouveaux fichiers après une tâche de conflits d''intérêts : distribuez-les avec « Distribuer les fichiers » dans « Règles des fichiers » du tour {0}

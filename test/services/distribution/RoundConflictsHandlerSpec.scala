@@ -898,23 +898,35 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
 
     def perPage(r: Long): Map[Long, Int] = votes(sqls"vote", r).groupBy(_._2).map { case (p, v) => p -> v.size }
 
-    "finish a job an older build stored with the round form's distribution asked (params.then) as a plain conflicts job: no distribution queued, its end entry without newFiles [D1, 2026-12-09]" in {
+    /** The end entry's words about the new files asked with a job of an older build: not distributed, and why (the tool
+      * gives out no files after a conflicts job since 2026-12-09: "Give out the files" does), naming the round.
+      */
+    def saysNotGiven(entry: JsObject, round: Long) =
+      ((entry \ "ended" \ "newFiles").asOpt[String] must beSome("not_distributed")) and
+        ((entry \ "ended" \ "newFilesReason").asOpt[String] must beSome(RoundConflictsHandler.ThenNotGivenKey)) and
+        ((entry \ "ended" \ "newFilesArgs").asOpt[Seq[String]] must beSome(Seq(round.toString)))
+
+    def ends(r: Long): Seq[JsObject] = changes(r).filter(_._1 == RoundChanges.Path.CoiDisqualifyEnd).map(_._2)
+
+    "finish a job an older build stored queued with the round form's distribution asked (params.then, its state {}) as a plain conflicts job: no distribution queued, its end entry saying those files were not given out and why [D1, 2026-12-09; fix round G2]" in {
       val f = new Fixture(conflicts = 4, window = 2)
       val r = f.r
       newFiles(f)
       val queued = DB.localTx(implicit s => f.scheduler.enqueue(withThen(RoundConflictsHandler.newJob(f.round,
         Action.Disqualify, f.conflictIds, None, RoundConflictsHandler.Source.Form, f.admin.getId)))).toOption.get
+      // as the older build queued it: no state yet
+      DB.autoCommit(implicit s => sql"UPDATE job SET state = '{}' WHERE id = ${queued.id}".update())
       f.scheduler.started(queued.id)
       val job = JobJdbc.findById(queued.id).get
-      val end = changes(r).filter(_._1 == RoundChanges.Path.CoiDisqualifyEnd).last._2
+      val end = ends(r).last
       (job.status === JobStatus.Done) and (followUps(r, job.id) must beEmpty) and (perPage(r).get(5001L) must beNone) and
         (changes(r).count(_._1 == RoundChanges.Path.NewFiles) === 0) and
-        ((end \ "ended" \ "outcome").as[String] === "finished") and ((end \ "ended" \ "newFiles").toOption must beNone) and
+        ((end \ "ended" \ "outcome").as[String] === "finished") and saysNotGiven(end, f.round.number) and
         (withStatus(r, "dq") === f.conflictIds.toSet) and (roundState(r) === Stopped) and
         (RoundImageInvariants.violations(r) must beEmpty)
     }
 
-    "read and finish on Retry a job an older build stored failed between its two verify steps (verified, followUpRefused, params.then) as a plain conflicts job; cancelled before it started, no note [D1, 2026-12-09]" in {
+    "read and finish on Retry a job an older build stored failed between its two verify steps (verified, params.then) as a plain conflicts job, its failed and finished end entries saying those files were not given out; cancelled before it started, no note [D1, 2026-12-09; fix round G2]" in {
       val f = new Fixture(conflicts = 4, window = 2)
       val r = f.r
       newFiles(f)
@@ -922,23 +934,45 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
       val queued = DB.localTx(implicit s => f.scheduler.enqueue(withThen(RoundConflictsHandler.newJob(f.round,
         Action.Disqualify, f.conflictIds, None, RoundConflictsHandler.Source.Form, f.admin.getId)))).toOption.get
       f.scheduler.started(queued.id)
-      // the state as the older build's first verify step left it, and a refusal of its follow-up it may carry
-      DB.autoCommit(implicit s => sql"""UPDATE job SET state = JSON_SET(state, '$$.verified', true, '$$.followUpRefused',
-        JSON_OBJECT('key', 'job.error.coi.then.jury', 'args', JSON_ARRAY('1'))) WHERE id = ${queued.id}""".update())
+      // the state as the older build's first verify step left it (failed after it: the base's own shape)
+      DB.autoCommit(implicit s => sql"""UPDATE job SET state = JSON_SET(state, '$$.verified', true) WHERE id = ${queued.id}""".update())
       val failed = JobJdbc.findById(queued.id).get
       val read = RoundConflictsHandler.readState(failed)
+      val failedEnd = ends(r).last
       val retried = f.scheduler.retry(failed.id, by = Some(f.admin.getId))
       val done = JobJdbc.findById(failed.id).get
-      // queued by an older build with the ask and cancelled before its first step: nothing to say
+      // queued by an older build with the ask and cancelled before its first step: nothing to say, no end entry
       val other = DB.localTx(implicit s => f.scheduler.enqueue(withThen(RoundConflictsHandler.newJob(f.round,
         Action.Requalify, f.conflictIds, Some(RoundConflicts.RequalifyReason.MistakenMatch), RoundConflictsHandler.Source.Tab,
         f.admin.getId)))).toOption.get
       val cancelled = f.scheduler.cancel(other.id, by = Some(f.admin.getId)).get
       (failed.status === JobStatus.Failed) and (read.map(_.phase) must beSome(RoundConflictsHandler.Phase.Verify)) and
+        ((failedEnd \ "ended" \ "outcome").as[String] === "failed") and saysNotGiven(failedEnd, f.round.number) and
         (retried must beRight) and (done.status === JobStatus.Done) and (followUps(r, done.id) must beEmpty) and
         (perPage(r).get(5001L) must beNone) and (RoundConflictsHandler.readState(done).map(_.done) must beSome(4L)) and
-        ((changes(r).filter(_._1 == RoundChanges.Path.CoiDisqualifyEnd).last._2 \ "ended" \ "newFiles").toOption must beNone) and
+        saysNotGiven(ends(r).last, f.round.number) and
         (cancelled.status === JobStatus.Cancelled) and (f.handler.cancelledNote(cancelled) must beNone) and
+        (changes(r).count(_._1 == RoundChanges.Path.CoiRequalifyEnd) === 0) and
+        (roundState(r) === Stopped) and (RoundImageInvariants.violations(r) must beEmpty)
+    }
+
+    "end a job an older build stored with the round form's distribution asked, cancelled after its first window, with its cancelled entry saying those files were not given out; a plain job's entries say nothing of new files [D1, 2026-12-09; fix round G2]" in {
+      val f = new Fixture(conflicts = 4, window = 2)
+      val r = f.r
+      newFiles(f)
+      val jobId = new java.util.concurrent.atomic.AtomicLong()
+      f.handler.afterWindows(1) = () => f.scheduler.cancel(jobId.get, by = Some(f.admin.getId)): Unit
+      val queued = DB.localTx(implicit s => f.scheduler.enqueue(withThen(RoundConflictsHandler.newJob(f.round,
+        Action.Disqualify, f.conflictIds, None, RoundConflictsHandler.Source.Form, f.admin.getId)))).toOption.get
+      jobId.set(queued.id)
+      f.scheduler.started(queued.id)
+      val job = JobJdbc.findById(queued.id).get
+      val cancelledEnd = ends(r).last
+      // a plain job (this build's) on the rest: no word of new files
+      val plain = f.run(Action.Disqualify, f.conflictIds)
+      (job.status === JobStatus.Cancelled) and ((cancelledEnd \ "ended" \ "outcome").as[String] === "cancelled") and
+        saysNotGiven(cancelledEnd, f.round.number) and (followUps(r, job.id) must beEmpty) and
+        (plain.status === JobStatus.Done) and ((ends(r).last \ "ended" \ "newFiles").toOption must beNone) and
         (roundState(r) === Stopped) and (RoundImageInvariants.violations(r) must beEmpty)
     }
 

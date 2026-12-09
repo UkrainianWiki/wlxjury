@@ -2966,3 +2966,4 @@ job.error.coi.then.failed = a failed distribution of round {0} waits for its Ret
 job.error.coi.then.jury = round {0}''s jurors can''t take the files (check its jurors and jurors per file)
 job.error.coi.then.topup = round {0} has no waiting files to give out (it is not a distributed round of one or more jurors per file)
 job.error.coi.then.previous = the previous rounds of round {0} can''t be read (one is missing, or they are of different ratings)
+job.error.coi.then.removed = this version of the tool no longer gives out new files after a conflicts job: give them out with “Give out the files” on round {0}''s File rules

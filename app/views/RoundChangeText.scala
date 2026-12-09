@@ -193,8 +193,9 @@ object RoundChangeText {
         number(e, "files", "filesGiven") ++ number(e, "jurors", "jurors") ++ number(e, "toppedUp", "toppedUp") ++
         number(e, "moved", "moved") ++ number(e, "waiting", "waiting") ++ number(e, "removed", "removed") ++
         number(e, "done", "coiDone") ++ number(e, "already", "coiAlready") ++ number(e, "skipped", "coiSkipped") ++
-        // an older build's conflicts job asked with the round form's distribution (the combined save, removed on
-        // 2026-12-09): queued as its follow-up, or not distributed (why); kept so that its stored entries keep their words
+        // a conflicts job asked with the round form's distribution (the combined save, removed on 2026-12-09): an older
+        // build's entries say queued as its follow-up, or not distributed (why); a job of an older build that ends now,
+        // not distributed with RoundConflictsHandler.ThenNotGivenKey
         (e \ "newFiles").asOpt[String].map { v =>
           val said = known("round.change.coi.newfiles." + v, v)
           // its arguments as stored (the round a refusal names: refix V1); an entry from before them, the round's number
