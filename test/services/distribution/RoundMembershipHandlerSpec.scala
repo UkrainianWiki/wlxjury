@@ -1301,6 +1301,27 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
         (SourcePreview.stateOf(pv).diff.count(Category.Unvoted) === 0L) and (job.status === JobStatus.Done) and
         (ins(r).toSet === Set(5L, 7L)) and (sourceDq(r) === Seq(6L))
     }
+
+    "keep a list round's member whose first upload Commons does not give when a rule is set: not checked, never a removal" in {
+      val (contest, jurors, admin) = contestOf()
+      val s = new Setup(commons = new services.imports.FakeCommonsSource((1L to 12L).map(file(_, None))))
+      def titles(ids: Long*) = ids.map(i => images(Seq(i)).head.title).mkString("\n")
+      firstUpload(1L to 12L, Some(inside))
+      // 6 never looked up (the round had no rule), and Commons gives no answer for it
+      firstUpload(Seq(6L), None, checked = false)
+      val r = s.rounds.submit(Round(None, 0, Some("L"), contest.getId, active = true, rates = Round.binaryRound),
+        jurors.map(_.getId), createdBy = admin.id, review = false, explicitSource = Some("list"),
+        sourceList = Some(titles(5, 6, 7))).round.getId
+      val pv = JobJdbc.findById(s.previews.start(proposed(round(r), _.copy(uploadWindow = Some(may))), "list", admin.id,
+        Some(titles(5, 6, 7))).asInstanceOf[SourcePreviewService.Started].job.id).get
+      val pst = SourcePreview.stateOf(pv)
+      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "May only"))
+      (pv.status === JobStatus.Done) and (pst.diff.ids(Category.Unchecked) === Seq(6L)) and
+        (pst.diff.count(Category.Unvoted) === 0L) and (pst.diff.count(Category.Outside) === 0L) and
+        (pst.diff.count(Category.Added) === 0L) and (job.status === JobStatus.Done) and
+        (ins(r).toSet === Set(5L, 6L, 7L)) and (sourceDq(r) must beEmpty) and
+        (RoundMembershipHandler.stateOf(job).counts.keptUnchecked === 1L)
+    }
   }
 
   "a Commons category's change (R6b)" should {

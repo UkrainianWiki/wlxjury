@@ -26,7 +26,7 @@ import scala.collection.concurrent.TrieMap
   * the first uploads not checked yet of the candidates and the round's own files, looked up in [[prepare]] and
   * recorded as the fill's `uploads` step records them, the round locked, then the files: facts about Commons
   * files, not membership; R4's apply does the same first, so both judge by the same facts), `rank` (a top-N only:
-  * its rankings), `added` (pass A: the files a fill would add now), `members` (pass B: the round's rows by page id, each
+  * its rankings; with an upload-date rule its cut checked first, as the round form checks it, [[cutRefusal]]), `added` (pass A: the files a fill would add now), `members` (pass B: the round's rows by page id, each
   * classified, [[SourcePreview.Category]]); then done, with the fingerprint (§5). The contexts are
   * built in [[prepare]], outside any transaction, with the category files read fresh from Commons, and so
   * are a list's next lines.
@@ -206,8 +206,16 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
         StepResult.Failed(JobError(services.imports.FirstUploadBackfillHandler.FailedKey, Nil, chunk.uploads.reference),
           job.state, progress(st))
       case Some(Right(p)) =>
-        val next = advance(p, st, resolveChunks.get(job.id), uploadChunks.get(job.id))
-        if (next.phase != Phase.Done) StepResult.Continue(Json.toJsObject(next), progress(next))
+        // a dated top N's cut, checked once its lookup has asked Commons (the POST could not check it while files it
+        // ranks were not checked yet): refused, the preview fails with the round form's message, nothing proposed
+        val refused = if (st.phase == Phase.Rank) cutRefusal(p) else None
+        lazy val next = advance(p, st, resolveChunks.get(job.id), uploadChunks.get(job.id))
+        if (refused.isDefined) {
+          logger.info(s"Round ${p.roundId}: source preview ${job.id}: its top ${p.c.topN.getOrElse(0)} refused after the " +
+            s"lookup of first uploads (${refused.get.key})")
+          StepResult.Failed(refused.get, job.state, progress(st))
+        }
+        else if (next.phase != Phase.Done) StepResult.Continue(Json.toJsObject(next), progress(next))
         // and once more before Done (read in the step's transaction)
         else if (listGone(job, p)) gone(job, p, st)
         else {
@@ -229,6 +237,24 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
         }
     }
   }
+
+  /** Why the proposed top N of a round with an upload-date rule can't be kept, ranked as its `rank` phase ranks (the
+    * round's disqualified files skipped, D17) once the `uploads` phase has looked up what Commons gives: no file ranked,
+    * fewer files than N, or N inside a tie (by the score alone, as the round form and the fill's backstop check it,
+    * [[RoundDistributionHandler.cutInTie]]); with the round form's message. None for any other round.
+    */
+  private def cutRefusal(p: Prepared)(implicit session: DBSession): Option[JobError] =
+    (p.c.topN, p.c.upload) match {
+      case (Some(n), Some(_)) =>
+        val c = p.c
+        def rows(upTo: Int) = DistributionSource.rankRows(c.prevRounds.flatMap(_.id), c.votes, c.denominators, upTo,
+          distribution.eligibleFilter(c), c.topOrder, c.excluded, skipDqOf = Some(p.roundId))
+        val first = rows(n + 1)
+        if (first.isEmpty) Some(JobError(services.TopNCandidates.NoCandidatesKey))
+        else if (first.sizeIs < n) Some(JobError(services.TopNCandidates.AboveAllKey, Seq(n.toString, first.size.toString)))
+        else RoundDistributionHandler.cutInTie(n, first, rows(_), c.topOrder, c.denominators.toMap)
+      case _ => None
+    }
 
   /** A list preview whose proposed version is no longer its own (deleted, so none): the version its run was
     * prepared with.
@@ -424,8 +450,13 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
     val unchecked: Set[Long] =
       if (unknown.isEmpty) Set.empty
       else if (c.topN.isDefined) rankedUnknownPass.getOrElse(Nil).toSet.intersect(unknown.toSet)
-      else distribution.eligibleFilter(c, unknownPasses = true)
-        .apply(distribution.candidates(c, roundId, from, to, restrictTo = Some(unknown))).map(_.pageId).toSet
+      else distribution.eligibleFilter(c, unknownPasses = true).apply(c.listSource match {
+        // a list's member its version left `unknown` (it passed the other rules, its first upload not known): not
+        // among the fill's candidates, which are its `eligible` files only
+        case Some(sourceId) => DistributionSource.listCandidates(sourceId, roundId, from, to, c.excluded, Some(unknown),
+          unknownToo = true)
+        case None => distribution.candidates(c, roundId, from, to, restrictTo = Some(unknown))
+      }).map(_.pageId).toSet
     val failingNow = notCoi.filterNot(unchecked.contains)
     Classified(
       in = rows.count(_.status == in),

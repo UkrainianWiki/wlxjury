@@ -1989,20 +1989,26 @@ object RoundController {
               throw RoundController.TopNRefused(held, held.pick.map(_.msg).getOrElse(
                 services.TopNCandidates.Msg(services.TopNCandidates.NoCandidatesKey)))
             }
-            picker.result.refusal(n).foreach(msg =>
+            // the source preview (`preview`) of an upload-date rule while files it ranks are not checked yet: what
+            // their lookup may change (no file ranked, fewer than N, N inside a tie) is checked by the preview's job
+            // once it has looked them up (RoundSourcePreviewHandler's cut check), which ends with the same message;
+            // only an N below 1 is refused here, and N is kept as a top N (a threshold from this ranking could take
+            // other files once they are looked up)
+            val afterLookup = preview && round.uploadWindow.isDefined && picker.ranking.unchecked > 0
+            picker.result.refusal(n).filterNot(_ => afterLookup && n >= 1).foreach(msg =>
               throw RoundController.TopNRefused(picker.holding(Some(n), None, keep), msg))
             // with an upload-date rule (V121), a top N is checked only once all its ranked files' first uploads
             // are known: the fill looks the others up before ranking, which could change the cut. Refused, naming
             // the first of them, unless "Save anyway" was ticked (files Commons never answers stay unchecked, so
             // the refusal alone could block the round for good): then the fill decides, and its Rank step's
             // backstop (TopNCheckedParam) stops it with the tie's message if the cut then falls inside a tie. Not
-            // for the source preview (`preview`), which writes nothing: it says how many it left out instead
+            // for the source preview (`preview`), which writes nothing: its page says how many it left out
             if (round.uploadWindow.isDefined && picker.ranking.unchecked > 0 && !uploadSaveAnyway && !preview)
               throw RoundController.TopNRefused(picker.holding(Some(n), None, keep),
                 services.TopNCandidates.Msg(RoundController.UploadUncheckedTopNKey,
                   Seq(picker.ranking.unchecked, picker.ranking.uncheckedTitles.mkString(" · "))))
             val kept = picker.copy(keep = keep.getOrElse(services.CutPicker.Keep.Top))
-            val (top, threshold) = kept.stored(n)
+            val (top, threshold) = if (afterLookup) (Some(n), None) else kept.stored(n)
             (round.copy(topImages = top, prevMinAvgRate = threshold), Some(kept.basis(n, threshold)))
           }
       // no previous rounds: no cut to keep

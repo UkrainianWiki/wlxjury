@@ -2894,13 +2894,18 @@ object DistributionSource {
   /** The list's eligible files in (from, to] ([[candidates]]); with `anyChecked`, also those its lookup found not
     * eligible by the round's other rules (`ineligible`; not those marked deleted, nor those its upload-date rule
     * decided): the source preview's conflict-of-interest check of a list ([[RoundSourcePreviewHandler]]), whose
-    * dispositions were decided with the conflicts of interest left out.
+    * dispositions were decided with the conflicts of interest left out. With `unknownToo` (not with `anyChecked`),
+    * also those that passed the other rules but whose first upload is not known yet (`unknown`): the source preview's
+    * and R4's check of a member kept as "upload time not checked"; never the fill's candidates.
     */
   def listCandidates(sourceId: Long, roundId: Long, from: Long, to: Long, excluded: Seq[Long],
-      restrictTo: Option[Seq[Long]], anyChecked: Boolean = false)(implicit session: DBSession): Seq[ImageWithRating] =
+      restrictTo: Option[Seq[Long]], anyChecked: Boolean = false, unknownToo: Boolean = false)(implicit
+      session: DBSession): Seq[ImageWithRating] =
     sql"""SELECT ${i.result.*}, sf.checked_info FROM round_source_file sf JOIN images i ON i.page_id = sf.page_id
           WHERE sf.source_id = $sourceId
-            AND ${if (anyChecked) sqls"sf.disposition IN ('eligible', 'ineligible')" else sqls"sf.disposition = 'eligible'"}
+            AND ${if (anyChecked) sqls"sf.disposition IN ('eligible', 'ineligible')"
+                  else if (unknownToo) sqls"sf.disposition IN ('eligible', ${UploadWindow.Unknown.disposition})"
+                  else sqls"sf.disposition = 'eligible'"}
             AND sf.page_id > $from AND sf.page_id <= $to
             AND i.deleted_at IS NULL AND ${inWindow(roundId, restrictTo, sqls"sf.page_id")}
             ${notInExcluded(excluded, sqls"sf.page_id")} ORDER BY sf.page_id"""

@@ -691,6 +691,53 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
           (as(None) === SEE_OTHER) and (previews(r) must beEmpty) and (Round.findById(r).get.uploadWindow must beNone)
       }
     }
+
+    /** Commons answering every file's first upload in May but `june`'s, in June. */
+    def answering(june: Option[Long]) = new FakeCommonsSource((1L to 6L).map { i =>
+      val at = java.time.Instant.parse(if (june.contains(i)) "2026-06-10T12:00:00Z" else "2026-05-10T12:00:00Z")
+      FakeFile(Image(i, s"File:Image$i.jpg", None, None, 3000, 2000, Some(s"14-101-$i")),
+        firstUpload = Some(CommonsSource.FirstUpload(Some(at), Some("Uploader"))))
+    })
+    /** A top 1 round given out from the open round, no date rule, none of its candidates' first uploads looked up:
+      * file 3 approved there ranks first, the others tie at 0 below it. Posts May as its upload dates.
+      */
+    def topOneDated(app: Application): (Long, Future[Result]) = {
+      val (open, _, _) = setUp()
+      val juror = User.findByEmail("juror@example.com").head
+      DB.autoCommit(implicit s => sql"UPDATE vote SET rate = 1 WHERE round_id = ${open.getId} AND page_id = 3".update())
+      val next = TestRoundServices.roundService().createNewRound(Round(None, 0, Some("Next"), contestId, active = true,
+        previous = Some(open.getId.toString), topImages = Some(1),
+        topBinaryOrder = Some(org.intracer.wmua.BinaryOrder.Default)), Seq(juror.getId)).getId
+      val body = may.filterNot(p => Set("sourceMode", "topImages")(p._1)) ++ Seq("sourceMode" -> "previous",
+        "previousRound[0]" -> open.getId.toString, "topImages" -> "1")
+      (next, post(app, Some("admin@example.com"), submit(next), body: _*))
+    }
+
+    "queue a top N's preview that sets upload dates while its candidates' first uploads are not checked: the job looks them up, then checks the cut [A-37]" in {
+      testDbAppWith(bind[CommonsSource].toInstance(answering(None))) { app =>
+        val (r, result) = topOneDated(app)
+        val code = status(result)
+        val job = previews(r).headOption.flatMap(p => JobJdbc.findById(p._1))
+        (code === SEE_OTHER) and (job.map(_.status) must beSome(JobStatus.Done)) and
+          (job.map(j => SourcePreview.stateOf(j).unchecked) must beSome(0L)) and
+          (job.map(j => SourcePreview.proposedOf(j, Round.findById(r).get).topImages) must beSome(Some(1)))
+      }
+    }
+
+    "end that preview with the cut's refusal when the files looked up put the cut inside a tie: nothing proposed, the page says why" in {
+      testDbAppWith(bind[CommonsSource].toInstance(answering(june = Some(3L)))) { app =>
+        val (r, result) = topOneDated(app)
+        val code = status(result)
+        val job = previews(r).headOption.flatMap(p => JobJdbc.findById(p._1))
+        val shown = job.map(j => contentAsString(get(app, Some("admin@example.com"), page(r, j.id)))).getOrElse("")
+        // without file 3 (June), files 1, 2, 4, 5 and 6 tie at 0: a top 1 falls inside the tie
+        val refusal = messages(app)(services.TopNCandidates.InTieUpperKey, 1, 1, 5, 5)
+        (code === SEE_OTHER) and (job.map(_.status) must beSome(JobStatus.Failed)) and
+          (job.flatMap(_.failure).map(_.key) must beSome(services.TopNCandidates.InTieUpperKey)) and
+          (org.jsoup.Jsoup.parse(shown).select("#round-source-preview-job").text must contain(refusal)) and
+          (Round.findById(r).get.uploadWindow must beNone)
+      }
+    }
   }
 
   "the preview page" should {
