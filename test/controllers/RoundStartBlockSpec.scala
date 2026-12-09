@@ -217,7 +217,7 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
         (status(result) === SEE_OTHER) and
           (flash(result).get("error") must beSome(
             "Round “Round 2” hasn't been distributed to jurors yet: it is still being set up. Its row shows the next " +
-              "step: “Check the files”, then “Next: jurors and voting”.")) and
+              "step: “Next: matching files”, then “Next: jurors and voting”.")) and
           unchanged(review)
       }
     }
