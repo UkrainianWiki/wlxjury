@@ -7,8 +7,9 @@ import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
 /** The round page a POST pressed on it lands back on (the round flow plan, docs/plans/2026-12-02-round-flow-navigation.md,
-  * decision D1): the round header's buttons ([[RoundOrigin.landing]]), a juror's Pause/Resume, the local image cache's
-  * start, root's repair of the round's file list ([[RoundOrigin.landingOf]]). And, for a preview of a change of the
+  * decision D1): the round header's buttons ([[RoundOrigin.landing]]), a juror's Pause/Resume and root's repair of the
+  * round's file list ([[RoundOrigin.landingOf]]). (The local image cache's start always lands on File rules' cache
+  * section, with the filter only.) And, for a preview of a change of the
   * round's files only, the page its Back ("Back to …") returns to ([[RoundOrigin.Back]], question C4 of
   * docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md). Named by a fixed word, never a URL, so that a link can't
   * send the browser elsewhere: carried as the `from` query parameter of the links into a page, and through its forms as

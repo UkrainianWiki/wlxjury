@@ -1533,8 +1533,11 @@ text), `admin-rounds-actions` and `admin-track-chips` (the name's link grey in a
 
 ## As built: part C2
 
-Branch `cleanup/round-pages`, stacked on `feature/rounds-row` (#362): task C3 in six commits, by theme (D1, D2 with
-the model, `RoundOrigin`, the dead keys and helpers, a spec of D2 the full suite found, the docs). It changes nothing a person can see but D2.
+Branch `cleanup/round-pages`, stacked on `feature/rounds-row` (#362), PR #363: task C3 in six commits, by theme (D1, D2
+with the model, `RoundOrigin`, the dead keys and helpers, a spec of D2 the full suite found, the docs); then the merge
+of #362's fix round with `round.review`'s removal (two commits), the fragment's PR number, and the fix round after the
+whole-branch review (G1 to G6 below, five commits). It changes nothing a person can see but D2, and, for a conflicts
+job an older build stored with the combined save, its end entry's words (G2).
 
 **What the "As built" sections left for the clean-up, and what became of each** (each removal after a search of `app/`,
 `conf/routes`, `public/`, `flow/`, `test/`, `browser-test/`, `docs/user/`, `scripts/` and `HelpLinks`, and of the
@@ -1610,3 +1613,26 @@ fixed in a commit of its own and run again (15 of 15).
 - The four `job.error.coi.then.*` keys stay (the brief listed them to go) because a stored end entry can carry one as its
   reason; they can go when no such entry is kept.
 - `snippets/helpSection` has no caller since #243 (older than design D): not removed here.
+- Older than this branch, for a small fix of its own (found by the whole-branch review of #363):
+  `round/edit/imageFiltering.scala.html` (line 33) and `round/edit/previousRounds.scala.html` (line 29) pass an `Option`
+  as an attribute's value, so the locked filters render `aria-describedby="Some(round-filters-locked)"`, on the base and
+  here alike, and the reason is never tied to its fields.
+
+**The fix round** (after the whole-branch review of #363, which compared 1,560 POST answers, 364 `from` requests and 780
+rendered pages base against head and found nothing changed besides D1 and D2):
+
+- G1: the guide no longer documents the combined save (`conflicts.md`: two presses on a round given out, the second
+  read only with its reason while the job holds the round; `statistics.md`: "New files asked for with it" only on jobs
+  started before this version).
+- G2 (decided by the coordinator: built): a conflicts job an older build stored with `params.then` (queued, failed for
+  a Retry, cancelled) ends with an end entry that says the new files asked with it were not given out and why
+  (`newFiles: not_distributed`, the new reason `job.error.coi.then.removed`); nothing else comes back. Examples with the
+  base's row shapes, seen failing first.
+- G3, G4: comments that described the removed link and warnings say what the pages show now;
+  `RoundSourcePreviewController.sourceEditOffered` and `RoundEditState.jurorsPerFileSaidBesideSource`, read by specs
+  only, removed.
+- G5: stories A-40 and A-42, `round-menu.spec.js`' comments, the guide's contents entry of `round-files.md`, the
+  roadmap's row, this section's count of commits, the image cache's landing (always File rules' cache section, not by
+  origin: `RoundOrigin`'s doc and `docs/ui/practices.md` §3.7), the fragment's line.
+- G6: `RoundActionsParitySpec` compares a round given out with no juror (`round.new.files.locked`) and names the refusals
+  of `distributeNewFiles` no fixture reaches, with the spec that holds each.

@@ -80,8 +80,8 @@ guide](juror-guide.md).
 - [Creating and changing a round](round-create.md): creating a round, the distribution of files,
   changing a round on its File rules, directions, coordinator note and deadline, repairing a round's
   file list.
-- [Choosing a round's files](round-files.md): the filters, earlier rounds' votes, the top files,
-  the rejection filter, adding files by name.
+- [Choosing a round's files](round-files.md): the file source, the filters, upload dates, leaving out
+  the files of another round, the top files (the cut), the rejection filter, adding files by name.
 - [A running round's files](round-files-running.md): distributing new files, and changing the
   files of a running round.
 - [Reviewing a round's files](round-review.md): a round's Matching files, checking a new round's

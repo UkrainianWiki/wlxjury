@@ -202,7 +202,8 @@ with the tab it belongs to as `here`: there the tab is a link to the tab's page,
 the current tab's look, and text only where its address is the page itself (`RoundHeader.ownPage`). Only a page an
 origin names passes its `origin` and has the header's buttons (the four tabs); on the others (origin none) the header
 has none and reads no fact for them. `controllers.RoundOrigin` names the page a POST pressed on a round's page lands
-back on (the header's buttons, a juror's Pause/Resume, the image cache, root's repair), with the Rounds page's filter;
+back on (the header's buttons, a juror's Pause/Resume, root's repair), with the Rounds page's filter (the image cache's
+start always lands on File rules' cache section, with the filter only);
 its way back with a "Back to …" text (`RoundOrigin.Back`) is the preview's only. No tab carries an origin: File rules is one address for everyone
 (`…/rounds/{id}/rules`), with no Back and no Cancel; once the round is given out, each of its sections is a form of its
 own with its own button (`RoundRulesPage.forms`, `SavedFields`), each with a draft of its own (round-form-draft.js:

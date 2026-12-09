@@ -1,15 +1,15 @@
 // A round's header and menu (design D, step 3; docs/user/rounds.md "A round's header and menu", round-create.md "The
 // setup's steps"): the round's pages, File rules (the round form), Matching files (the review page), Jurors and voting
 // and Statistics, share one header (the round's name as the page's one h1, its state, Start or Stop) and a menu of
-// four tabs; the pages of a tab (Edit source and filters, a preview) show the same
-// header with their tab marked and a link back to the tab's page. An admin sets a round up through the three numbered
+// four tabs; a page of a tab (a preview) shows the same
+// header with its tab marked and a link back to the tab's page. An admin sets a round up through the three numbered
 // tabs, the header saying where the round is at each, distributes it, and starts and stops it from the header, each
 // press landing on the page it was made on (also on File rules); a round whose filters match no file keeps Jurors and
 // voting as text with its reason; an organizer gets three tabs, File rules read (design D,
 // step 5: one address), and no Start or Stop,
 // and goes from Matching files' Disqualified tab back to its first tab. Review Focus 5 of the plan: a round named with
 // 200 characters without a space fits a 390 px wide window on each of the four tabs' pages, Matching
-// files' Disqualified tab, Edit source and filters and a preview, with one h1, and a 1366 px one; the header's screenshots at both
+// files' Disqualified tab and a preview, with one h1, and a 1366 px one; the header's screenshots at both
 // widths are attached to the report for review. In Chromium the header is scanned for accessibility on each of these
 // pages (the page tour, pages.spec.js, has the four pages of a round given out and the new-round form, but the
 // fixture has no round being set up outside the guides' screenshot mode).
@@ -94,7 +94,7 @@ async function isLink(page, tab) {
   await expect(page.locator(`a#round-header-tab-${tab}[href]`)).toHaveCount(1);
 }
 
-/** On a page of a tab (Edit source and filters, a preview): `tab` marked
+/** On a page of a tab (a preview): `tab` marked
   * aria-current="true" and a link to the tab's page, the only tab marked. */
 async function markedLink(page, tab) {
   await expect(page.locator(`a#round-header-tab-${tab}[href]`)).toHaveAttribute('aria-current', 'true');
