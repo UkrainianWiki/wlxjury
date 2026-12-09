@@ -1,15 +1,15 @@
 // A round's four tabs as one page (the round's frame, docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, part A,
 // question A10): File rules, Matching files, Jurors and voting and Statistics of one round given out show the bar of
 // rounds, the round's header and its tabs at the same place and width, on the same background, under the same top
-// bar, at 1920, 1366 and 390 px, for an admin (four tabs) and an organizer (three: their File rules is Round info until
-// part B); nothing on a tab is wider than the window. Under stress (Review Focus 4): a contest of 30 rounds on four
+// bar, at 1920, 1366 and 390 px, for an admin (four tabs) and an organizer (three: their File rules read, since design
+// D's step 5); nothing on a tab is wider than the window. Under stress (Review Focus 4): a contest of 30 rounds on four
 // tracks, one named with 200 characters, at 390 px; Matching files' place menu open in its sticky tools row, inside
 // the window; a focused element of the content below the bar and the tools row.
 import { test, expect } from '../lib/fixtures.js';
 
 const WIDTHS = [1920, 1366, 390];
 
-/** The tabs of `id` (a round given out) an admin has, by their addresses; an organizer's File rules is Round info. */
+/** The tabs of `id` (a round given out) an admin has, by their addresses; an organizer's File rules is read. */
 const adminTabs = (contestId, id) => ({
   rules: `/admin/rounds/${id}/rules`,
   files: `/admin/rounds/${id}/files`,
@@ -37,7 +37,7 @@ async function read(page) {
       return getComputedStyle(document.documentElement).backgroundColor;
     };
     const nav = document.querySelector('body > nav.navbar');
-    const bar = document.querySelector('#round-stat-rounds, #round-info-rounds');
+    const bar = document.querySelector('#round-stat-rounds');
     return {
       header: box('#round-header'),
       menu: box('#round-header-menu'),

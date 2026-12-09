@@ -818,7 +818,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           (rounds.select("#flash-coi-round").text === name) and
           (rounds.select("#flash-coi-round").attr("href") === s"${tab(r)}#coi") and
           // the round form's and Round info's links to the conflicts' section
-          (info.select("#round-info-conflicts-link").text === "Matching files: conflicts of interest of this round") and
+          (info.select("#round-rules-conflicts-link").text === "Matching files: conflicts of interest of this round") and
           (form.select(s"a[href='${tab(r)}#coi']").text === "Matching files: conflicts of interest of this round")
       }
     }

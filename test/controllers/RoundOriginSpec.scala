@@ -152,7 +152,7 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "have no Jurors panel: its line to Jurors and voting keeps the filter, with no origin; a pause still comes back to the page that names itself [finding 1]" in {
+    "have no Jurors panel, nor a line to Jurors and voting's texts (question B3); a pause still comes back to the page that names itself [finding 1]" in {
       testDbApp { app =>
         val f = fixture()
         val r = f.stars.getId
@@ -169,7 +169,7 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
         val bogus = pause("from" -> "https://example.org/")
         val statTable = page(app, f.admin, s"/roundstat/$r").select(s"form#set-active-form-${f.juror.getId} input[name=from]")
         (doc.select("#round-stat-table, #headingJurors, form[id^=set-active-form-]").size === 0) and
-          (doc.getElementById("round-form-texts-link").attr("href") === s"/admin/rounds/$r/jurors?status=active#round-jurors-texts") and
+          (doc.select("#round-form-texts-link").size === 0) and
           (redirectLocation(fromForm) must beSome(s"/roundstat/$r?status=active")) and
           (redirectLocation(fromRules) must beSome(form(f, "?status=active"))) and
           (redirectLocation(plain) must beSome(s"/roundstat/$r")) and
@@ -178,7 +178,7 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "link the round's own pages in the same tab: Change… to Jurors and voting with the filter, Conflicts back to the form; one link to the review page, the header's tab [D2]" in {
+    "link the round's own pages in the same tab: no jurors per file's link (question B3), the conflicts to the Disqualified tab; one link to the review page, the header's tab [D2]" in {
       testDbApp { app =>
         val f = fixture()
         val r = f.stars.getId
@@ -186,10 +186,11 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
         val quorum = Option(doc.getElementById("round-quorum-form-link"))
         // (its source line apart: a link to Matching files, the lines tab where the source has lines, design D step 4, task 7)
         (doc.select(s"a[href^='/admin/rounds/$r/files']:not([href*='tab=dq']):not(.round-source-link)").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
-          (doc.select(s"#round-form-source a.round-source-link[href^='/admin/rounds/$r/files']").size === 1) and
+          (doc.select(s"#round-rules-row-source a.round-source-link[href^='/admin/rounds/$r/files']").size === 1) and
           (doc.select("#round-header-tab-files[target]").size === 0) and
           (doc.select("#round-next-settings").size === 0) and
-          (quorum.forall(a => a.attr("href") == s"/admin/rounds/$r/jurors?type=rated#round-jurors-per-file" && !a.hasAttr("target")) must beTrue) and
+          // the jurors per file are Jurors and voting's (question B3): no link of them here
+          (quorum must beNone) and
           // the button about conflicts of interest opens their section of Matching files' Disqualified tab (no origin)
           (doc.select(s"a[href='/admin/rounds/$r/files?tab=dq&type=rated#coi']").size === 1)
       }

@@ -348,7 +348,7 @@ object ImageController {
   val ImageCacheSection = "image-cache"
 
   /** The id of the round form's "Local image cache" heading ([[ImageController.startRoundImageCache]]). */
-  val RoundImageCacheSection = "round-image-cache"
+  val RoundImageCacheSection: String = RoundRulesPage.anchor(RoundRulesPage.Cache)
 
   /** The flash key of the identity warning shown with a queued import (DG10). */
   val SourceWarningFlash = "sourceWarning"

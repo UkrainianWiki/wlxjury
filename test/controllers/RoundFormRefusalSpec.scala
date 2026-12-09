@@ -945,7 +945,7 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
 
   "the rating of a round given out (part 3 of docs/plans/2026-12-04-jurors-and-voting.md)" should {
 
-    "not be on its round form: one line links Jurors and voting's Rating instead; a round being set up keeps its own" in {
+    "not be on its File rules, nor a line about it (question B3: Jurors and voting's Rating); a round being set up posts its own as stored" in {
       testDbApp { implicit app =>
         val contest = setUp()
         val held = inReview(contest)
@@ -956,9 +956,8 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         val setUpForm = doc(get(app, "admin@example.com", s"/admin/rounds/${held.getId}/rules"))
         (form.select("[name=voteType], [name=maxRate], [name=averageRule], [name=worstMark], [name=worstMarkShown], " +
           "[name=criteriaShown], [name^=criteria]").size === 0) and
-          (form.select("#round-form-rating").text ===
-            "The vote type, the highest rate, the file score, the worst mark and the criteria are on Jurors and voting.") and
-          (form.select("#round-form-rating-link").attr("href") === s"/admin/rounds/${givenOut.getId}/jurors#round-jurors-rating") and
+          (form.select("#round-form-rating, #round-form-rating-link").size === 0) and
+          (doc(get(app, "admin@example.com", s"/admin/rounds/${givenOut.getId}/jurors")).select("#round-jurors-rating").size === 1) and
           // being set up: the rating posted as stored, from hidden fields (its jurors form sets it), no line
           (setUpForm.select("input[type=hidden][name=voteType]").size === 1) and (setUpForm.select("#round-form-rating").size === 0)
       }

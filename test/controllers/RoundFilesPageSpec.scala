@@ -527,8 +527,8 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
           val expected = Seq(
             "Rounds" -> Seq(target(r, lines)), "Round info" -> Seq(target(r, lines)), "the round form" -> Seq(target(r, lines))) ++
             tabs.map(t => s"Matching files, tab $t" -> (if (lines && t != "lines") Seq(target(r, lines)) else Nil))
-          val got = Seq("Rounds" -> links(rounds, s"#round-$id .round-source-summary"), "Round info" -> links(info, "#round-info-row-source"),
-            "the round form" -> links(form, "#round-form-source")) ++
+          val got = Seq("Rounds" -> links(rounds, s"#round-$id .round-source-summary"), "Round info" -> links(info, "#round-rules-row-source"),
+            "the round form" -> links(form, "#round-rules-row-source")) ++
             tabs.map(t => s"Matching files, tab $t" -> links(onFiles(t), "#round-review-source"))
           expected.zip(got).collect { case ((where, want), (_, have)) if want != have => s"$kind, $where: $have, expected $want" }
         }

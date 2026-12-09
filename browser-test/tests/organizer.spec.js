@@ -33,7 +33,7 @@ test.describe('an organizer', () => {
 test.describe('an admin', () => {
   test.use({ role: 'admin' });
 
-  test('opens a round\'s form from the rounds list, its jurors on Jurors and voting', { tag: '@A-02' }, async ({ page, fixture }) => {
+  test('opens a round\'s File rules from the rounds list, its jurors on Jurors and voting by the header\'s tab', { tag: '@A-02' }, async ({ page, fixture }) => {
     await page.goto(`/admin/rounds?contestId=${fixture.contestId}`);
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Contest');
     // the row's pencil button, named for the round by its name in quotes (views.RoundLabel, 2026-12-02; the number
@@ -45,12 +45,12 @@ test.describe('an admin', () => {
     await expect(page).toHaveTitle(/^File rules: round “Yes\/No Round”/);
     await expect(page.getByLabel('Round name (optional)')).toHaveValue('Yes/No Round');
 
-    // no Jurors panel (docs/plans/2026-12-04-jurors-and-voting.md, part 1): the texts for the jurors' line links
-    // "Jurors and voting", the round's jury page, at their section
+    // no Jurors panel and no line about the texts for the jurors (question B3 of
+    // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): they are "Jurors and voting"'s, the header's tab
     await expect(page.getByRole('button', { name: 'Jurors', exact: true })).toHaveCount(0);
-    await page.locator('#round-form-jurors-texts').getByRole('link', { name: 'Jurors and voting', exact: true }).click();
-    await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${fixture.roundBinaryId}/jurors`
-      && url.hash === '#round-jurors-texts');
+    await expect(page.locator('#round-form-jurors-texts')).toHaveCount(0);
+    await page.locator('#round-header-tab-jurors').click();
+    await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${fixture.roundBinaryId}/jurors`);
     await expect(page.getByRole('cell', { name: fixture.accounts.juror.login, exact: true })).toBeVisible();
     // its jurors' pause and resume post back to that page (from=jurors)
     const pause = page.locator('#round-jurors-jurors form[id^="set-active-form-"]').first();

@@ -435,7 +435,7 @@ class CutPickerFormSpec extends PlaySpecification with PlayTestDb {
 
   "an existing round's top N" should {
 
-    "show a stored N read only, even one inside a tie, while its filters aren't edited; the cut list says why not" in {
+    "show a stored N read only, even one inside a tie, while its filters aren't edited (File rules' files read, task B3); the cut list says why not" in {
       testDbApp { implicit app =>
         val (contest, prev) = setUp()
         val stored = roundDao.create(Round(None, 2, Some("Old"), contest.getId, rates = Round.ratesById(10),
@@ -444,7 +444,7 @@ class CutPickerFormSpec extends PlaySpecification with PlayTestDb {
           s"/admin/rounds/${stored.getId}/rules", Nil)).get)
         val sent = preview(app, "admin@example.com", newRound(contest, prev, "id" -> stored.getId.toString,
           "number" -> "2"): _*)
-        (page.select("#topImages_field input#topImages.wlx-locked[disabled]").attr("value") === "3") and (page.select("select#topImages").size === 0) and
+        (page.select("#round-rules-files[data-mode=read] dd[data-field=topImages]").text must startWith("3")) and (page.select("select#topImages, input#topImages").size === 0) and
           (page.select("#topImages-choose, #top-n").size === 0) and
           (status(sent) === CONFLICT) and ((contentAsJson(sent) \ "error").as[String] === "not_editable") and
           ((contentAsJson(sent) \ "message").as[String] ===
@@ -473,8 +473,8 @@ class CutPickerFormSpec extends PlaySpecification with PlayTestDb {
           active = true, previous = Some(prev.getId.toString), topImages = Some(5), prevMinAvgRate = Some(BigDecimal("7.5"))))
         val page = doc(route(app, request(GET, "admin@example.com",
           s"/admin/rounds/${both.getId}/rules", Nil)).get)
-        (page.select("input#topImages.wlx-locked[disabled]").attr("value") === "5") and
-          (page.select("input#minAvgRate.wlx-locked[disabled]").attr("value") === "7.5") and
+        (page.select("#round-rules-files[data-mode=read] dd[data-field=topImages]").text must startWith("5")) and
+          (page.select("#round-rules-files[data-mode=read] dd[data-field=prevMinAvgRate]").text must contain("7.5")) and
           (page.select("#topImages-choose").size === 0)
       }
     }

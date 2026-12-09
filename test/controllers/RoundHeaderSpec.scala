@@ -301,7 +301,8 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
           (render(app, unnamed).getElementById("round-header-state") must not(beNull)) and
           ((load -- base) must beEmpty) and
           // the title of such a page: its own name and the round
-          (infoAdmin.titleOf("round.info")(messages) === views.PageTitle("round.info", Some(s"Round info: round $label"))) and
+          (infoAdmin.titleOf("round.source.edit.link")(messages) === views.PageTitle("round.source.edit.link",
+            Some(s"Edit source and filters…: round $label"))) and
           // a preview's tab: the one its Back leads to, the page that opened it; Matching files without one, as its Back
           (Seq(Some(RoundOrigin.Review), Some(RoundOrigin.Rules), None).map(RoundHeader.tabOf) ===
             Seq(MenuTab.Files, MenuTab.Rules, MenuTab.Files))
@@ -409,7 +410,9 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
         Round.updateRound(frozen.getId, frozen.copy(name = Some("Final")))
         val named    = stored(frozen)
         val doc      = render(app, RoundHeader.load(named, sessionOf(c.root, c.id), MenuTab.Statistics, Some(RoundOrigin.Stat), filter).get)
-        (doc.getElementById("round-header-state").text === messages("round.freeze.left", views.RoundLabel.of(named)(messages))) and
+        // with Active or Inactive beside it (Round info's line before design D's step 5, task B3)
+        (doc.getElementById("round-header-state").text === messages("round.freeze.left", views.RoundLabel.of(named)(messages)) +
+          " · " + messages(if (named.active) "round.badge.active" else "round.badge.inactive")) and
           (doc.getElementById("round-header-state").text must startWith("Round “Final”"))
       }
     }

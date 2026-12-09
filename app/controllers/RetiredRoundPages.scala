@@ -146,8 +146,10 @@ class RetiredRoundPages @Inject() (
     })
 
   /** The round form's old address, `…/edit` (before design D's step 5): with the id of a round of the contest it names,
-    * to that round's File rules (`…/{id}/rules`) with its `section` if it is one of the form's list
-    * ([[RoundInfo.Sections]]), else none; without an id, or with a round of another contest or none (where the old page
+    * to that round's File rules (`…/{id}/rules`), with `section=files` if it named that section (the filters opened);
+    * `section=rating` to Jurors and voting's Rating section instead, where the rating is since task B3 (question B3);
+    * another section none ([[RoundRulesPage.OldSections]]). Its `topImages` is not carried to an existing round: no
+    * page built such an address (the old form's own Reset address carried a request's back), and File rules takes none; without an id, or with a round of another contest or none (where the old page
     * showed the contest's new-round form), to Add round (`…/new`) with `topImages` as the route parses it (a number) and
     * the token if it has its own format ([[RoundController.validToken]]), but a token a saved round of the contest holds:
     * that round's File rules with its message, as the old page answered Back to a saved new round's address, in one
@@ -161,8 +163,12 @@ class RetiredRoundPages @Inject() (
       val filter = RoundsFilter.fromRequest(request)
       id.flatMap(Round.findById).filter(_.contestId == contestId) match {
         case Some(round) =>
-          val section = request.getQueryString("section").filter(RoundInfo.Sections)
-          Redirect(filter.addTo(routes.RoundController.rules(round.getId).url + section.fold("")("?section=" + _)))
+          request.getQueryString("section").filter(RoundRulesPage.OldSections) match {
+            case Some("rating") =>
+              Redirect(filter.addTo(routes.RoundReviewController.jurors(round.getId).url) + "#" + RoundJurorsPage.RatingAnchor)
+            case section =>
+              Redirect(filter.addTo(routes.RoundController.rules(round.getId).url + section.fold("")("?section=" + _)))
+          }
         case None =>
           val token = if (id.isDefined) None else RoundController.validToken(submitToken)
           token.flatMap(Round.findBySubmitToken).filter(_.contestId == contestId) match {

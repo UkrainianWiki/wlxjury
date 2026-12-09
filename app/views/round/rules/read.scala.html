@@ -1,0 +1,28 @@
+@import db.scalikejdbc.User
+@(user: User, page: controllers.RoundRulesPage, frame: Option[controllers.RoundFrame], filter: controllers.RoundsFilter)(implicit messages: Messages, req: RequestHeader, flash: Flash)
+@* File rules read (controllers.RoundController.rules; task B3 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md,
+   question B4): for one who sees the round's organizer info but does not administer it (an organizer), whom
+   flow.RoundActions offers no section's action: the round's frame as on its other tabs (round/frame: the bar of rounds,
+   the round's header with File rules current, the help line), then the sections the round form has, each read: Name and
+   track, Which files, Conflicts of interest (views.RoundInfoRows). No form, no control that posts. *@
+@round = @{ page.round }
+@main(frame.fold(views.PageTitle("round.tab.rules"))(_.header.title), user, user.getId, contestId = Some(round.contestId),
+    roundFilter = frame.flatMap(_.bar), stickyBar = frame.isDefined) {
+    @views.html.round.framed(frame) {
+        @snippets.roundLinks(services.RoundLineage.links(round, page.rounds).visibleTo(user), filter)
+        @flash.get("success").map { msg => <div class="alert alert-info" role="status" id="flash-success">@msg</div> }
+        @flash.get("error").map { err => <div class="alert alert-danger" role="alert" id="flash-error">@err</div> }
+        @flash.get(controllers.RoundController.WarningFlash).map { text => <div class="alert alert-warning" role="status" id="flash-warning">@text</div> }
+
+        @views.html.round.rules.section(controllers.RoundRulesPage.Name, open = false) {
+            @views.html.round.rules.readRows(page, views.RoundInfoRows.Round, filter)
+        }
+        @views.html.round.rules.section(controllers.RoundRulesPage.Files, open = false) {
+            @views.html.round.rules.filesRead(page, filter, link = controllers.RoundReviewController.mayOpen(user, round))
+        }
+        @views.html.round.rules.section(controllers.RoundRulesPage.Coi, open = false, helpTopic = Some("conflicts")) {
+            @views.html.round.rules.readRows(page, views.RoundInfoRows.Conflicts, filter)
+            @views.html.round.rules.coiLinks(page, filter, controllers.RoundRulesPage.mayOpenDisqualified(user, round))
+        }
+    }
+}

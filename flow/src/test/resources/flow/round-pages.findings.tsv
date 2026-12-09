@@ -7,17 +7,12 @@ B2	stat	-	opened from "Edit source and filters…" ("Statistics"), it has no lin
 B2	stat	a preview is reopened from Matching files' line of the latest change; the tabs link no preview (question A7)	opened from "Preview of a file change" ("Statistics"), it has no link back there (for admin, organizer)
 D1	review	-	2 links to "Jurors and voting": "Jurors and voting", "Next: jurors and voting" (while the round is ready)
 D1	rounds	-	2 links to "File rules": "Edit round N", "Edit round N" (while the round is unfinished)
-D1	rules	-	2 links to "Jurors and voting": "Jurors and voting", "Jurors and voting" (while the round is open, stopped)
-D1	rules	-	3 links to "Edit source and filters…": "Edit source and filters…", "Change it with the source (Edit source and filters…)", "Edit source and filters…" (while the round is open, stopped)
-F1	add	-	"Round N on the Rounds list" goes to "Rounds" without the filter
 F1	rounds	-	"Release" goes to "Rounds" without the filter
-F1	rules	-	"Round N on the Rounds list" goes to "Rounds" without the filter
-F1	rules	-	"Round N" goes to "Statistics" without the filter
 F1	stat	-	"Round N" goes to "Statistics" without the filter
 N1	rounds	-	"Check the files" opens "Matching files"
 N1	rounds	-	"Edit round N" opens "File rules"
 N1	rounds	-	"Edit round N" opens "File rules"
 N2	preview	-	the way back to "Preview of a file change" is named "Back to the preview"
 O1	srcedit	-	"Preview the change" is shown to admin, root while the round is held_open or held_stopped, where it would be refused (round.source.preview.busy)
-T1	add	-	"Round N on the Rounds list" opens "Rounds" in a new tab
-T1	rules	-	"Round N on the Rounds list" opens "Rounds" in a new tab
+T1	add	the job's row on the Rounds page in a new tab, so that the form's typed values stay where they are	"Round N on the Rounds list" opens "Rounds" in a new tab
+T1	rules	the job's row on the Rounds page in a new tab, so that the form's typed values stay where they are	"Round N on the Rounds list" opens "Rounds" in a new tab

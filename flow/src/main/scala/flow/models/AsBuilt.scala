@@ -17,6 +17,9 @@ object AsBuilt {
   /** Those who administer a round. */
   private val Acting = Set[Viewer](Viewer.Admin, Viewer.Root)
 
+  /** Why the wait box's link to the Rounds page opens in a new tab (the plan's question B9, part 1, findings 33 and 34). */
+  private val WaitBoxTab = "the job's row on the Rounds page in a new tab, so that the form's typed values stay where they are"
+
   /** Given out with no job on its own key: open, stopped, or frozen for another round's job or left so. */
   private val Free = Phase.givenOut + Phase.FrozenForOther + Phase.LeftFrozen
 
@@ -115,48 +118,43 @@ object AsBuilt {
       Page(Add, "add.round", "RoundController.newRound", views = Seq("editRound", "round/edit/waitBox"), takesFilter = true, takesOrigin = true, defaultBack = Some(Rounds), viewers = Set[Viewer](Viewer.Admin), controls = Seq(
         Button("round-form-save-find", Label("round.form.save.find"), "RoundController.saveRound", Landing.On(Review), Landing.On(Add), carries = Carries.Filter, becomes = Some(Becomes.To(Phase.Matching))),
         Back("round-form-cancel", Label("cancel", generic = true)),
-        Link("round-form-wait-link", Label("round.wait.link"), Rounds, newTab = true, shown = Shown(when = Some("the save waits for another round's job"), view = Some("round/edit/waitBox")))
+        Link("round-form-wait-link", Label("round.wait.link"), Rounds, Carries.Filter, newTab = true, shown = Shown(when = Some("the save waits for another round's job"), view = Some("round/edit/waitBox"), accept = Some(WaitBoxTab)))
       )),
-      // Rules: File rules at …/rounds/{id}/rules (design D, step 5, task B2 of
-      // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md), named as its tab and the browser's title name it: the
-      // round form for those who administer the round, until task B3 Round info's content (read only, no Edit link) for an
-      // organizer. A tab: no origin, no Cancel (question B7); its Save lands back on it, a re-apply on Matching files
-      Page(Rules, "round.tab.rules", "RoundController.rules", backKey = Some("round.back.form"), views = Seq("editRound", "round/edit/imageFiltering", "round/edit/quorumChange", "round/edit/waitBox", "roundInfo"), takesFilter = true, viewers = Acting + Viewer.Organizer, phases = Phase.all.toSet, controls = Seq(
+      // Rules: File rules at …/rounds/{id}/rules (design D, step 5, tasks B2 and B3 of
+      // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md), named as its tab and the browser's title name it: its
+      // sections (Name and track, Which files, Conflicts of interest, New and extra files, Local image cache), each open in
+      // the round form where flow.RoundActions offers its action, read with the action's reason where it refuses it, read
+      // where it hides it (controllers.RoundRulesPage): those who administer the round get the form, an organizer every
+      // section read (round/rules/read). A tab: no origin, no Cancel (question B7); its Save lands back on it, a re-apply on
+      // Matching files. The rating, the texts for the jurors and the jurors per file are Jurors and voting's (question B3)
+      Page(Rules, "round.tab.rules", "RoundController.rules", backKey = Some("round.back.form"), views = Seq("editRound", "round/edit/imageFiltering", "round/edit/waitBox", "round/rules/read", "round/rules/filesRead", "round/rules/readRows", "round/rules/coiLinks"), takesFilter = true, viewers = Acting + Viewer.Organizer, phases = Phase.all.toSet, controls = Seq(
         // the bar of rounds (the round's frame, round/frame; part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md):
         // each round's link to the same tab of that round, with the filter; built by controllers.RoundFrame, not written in
-        // a template (no route for the view scan, as the menu's links)
-        Stay("round-stat-rounds", Label("rounds", text = Some("the bar of rounds"), generic = true), carries = Carries.Filter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), when = Some("each round's File rules, the current one marked"), view = Some("round/frame"))),
-        // the lineage links: not compared by the view scan's V2 (snippets/roundLinks builds the href in a def); RoundLinksSpec
-        // holds their markup for a request without a filter; nothing holds that the form passes none
-        Link("round-links", Label("round.links.round", generic = true), Stat, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), when = Some("the rounds it was created from, and those created from it"), view = Some("snippets/roundLinks"))),
+        // a template (no route for the view scan, as the menu's links); an organizer's too since task B3
+        Stay("round-stat-rounds", Label("rounds", text = Some("the bar of rounds"), generic = true), carries = Carries.Filter, shown = Shown(when = Some("each round's File rules, the current one marked"), view = Some("round/frame"))),
+        // the lineage links, with the filter since task B3 (finding 20): not compared by the view scan's V2 (snippets/roundLinks
+        // builds the href in a def)
+        Link("round-links", Label("round.links.round", generic = true), Stat, Carries.Filter, shown = Shown(when = Some("the rounds it was created from, and those created from it"), view = Some("snippets/roundLinks"))),
+        // a round given out: the files section read, today's way in beside its source until part 2 of the plan
         Link("round-form-source-edit", Label("round.source.edit.link"), SourceEdit, Carries.OriginAndFilter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.givenOut), view = Some("round/sourceEditNote"))),
-        Link("round-form-to-contest-edit", Label("round.to.contest.state.change"), SourceEdit, Carries.OriginAndFilter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.givenOut), when = Some("a file list or a Commons category is the source"))),
-        Link("round-filters-source-edit", Label("round.source.edit.link"), SourceEdit, Carries.OriginAndFilter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.givenOut), when = Some("in the Filters section"))),
-        // the source line: Matching files, its lines tab where the source has lines, with the filter (design D, step 4, tasks 6 and 7)
-        Link("round-form-source-lines", Label("round.source.lines", generic = true), Review, Carries.Filter, variant = Some("the source line"), shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.givenOut), when = Some("the source line: its lines tab where the source has lines, else the first tab"), view = Some("snippets/roundSource"))),
-        Link("round-quorum-form-link", Label("round.quorum.change", generic = true), Jurors, Carries.Filter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.givenOut), when = Some("at the Jurors per file field: at their section"), view = Some("round/edit/quorumChange"))),
-        // no Jurors panel (part 1 of docs/plans/2026-12-04-jurors-and-voting.md): the jury and the texts for the jurors are on Jurors and voting
-        Link("round-form-texts-link", Label("round.tab.jurors"), Jurors, Carries.Filter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.givenOut), when = Some("in the place of the directions, the coordinator note and the deadline"))),
-        // part 3: and its rating, at its Rating section
-        Link("round-form-rating-link", Label("round.tab.jurors"), Jurors, Carries.Filter, variant = Some("rating"), shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.givenOut), when = Some("in the place of the vote type, the highest rate, the file score, the worst mark and the criteria"))),
+        // the source line, where the files section is read: Matching files, its lines tab where the source has lines, with the
+        // filter (design D, step 4, tasks 6 and 7); for an organizer in every phase, for an admin where the section's action
+        // is not offered (its files being found, a round given out)
+        Link("round-form-source-lines", Label("round.source.lines", generic = true), Review, Carries.Filter, variant = Some("the source line"), shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.givenOut + Phase.Matching), when = Some("the files section read: its lines tab where the source has lines, else the first tab"), view = Some("snippets/roundSource"))),
+        Link("round-rules-source", Label("round.source.lines", generic = true), Review, Carries.Filter, variant = Some("the source line"), shown = Shown(viewers = Some(Set[Viewer](Viewer.Organizer)), when = Some("the files section, read: its lines tab where the source has lines, else the first tab"), view = Some("snippets/roundSource"))),
+        // the previous rounds and the rounds left out, read: their File rules, with the filter
+        Stay("round-rules-rounds", Label("round.links.round", generic = true), get = Some("RoundController.rules"), carries = Carries.Filter, shown = Shown(when = Some("the files section read: its previous rounds and the rounds it leaves out, on their File rules"), view = Some("round/rules/readRows"))),
         Button("round-form-reapply", Label("round.form.reapply"), "RoundController.saveRound", Landing.On(Review), Landing.On(Rules), carries = Carries.Filter, becomes = Some(Becomes.To(Phase.Matching)), shown = Shown(viewers = Some(Acting), phases = Some(Phase.setup - Phase.Matching))),
         Button("round-form-save", Label("save", generic = true), "RoundController.saveRound", Landing.On(Rules), Landing.On(Rules), carries = Carries.Filter, shown = Shown(viewers = Some(Acting), phases = Some(Phase.all.toSet -- (Phase.setup - Phase.Matching)))),
-        // the rating written by the form's save where it writes it (part 3 of docs/plans/2026-12-04-jurors-and-voting.md, task 7): a round held in review, its vote type and highest rate posted as stored (hidden fields; step 3 chooses them). Given out, the form has no rating (task 8: a line links "Jurors and voting", whose Rating section saves it), and drops a posted one
+        // the rating written by the form's save where it writes it (part 3 of docs/plans/2026-12-04-jurors-and-voting.md, task 7): a round held in review, its vote type and highest rate posted as stored (hidden fields; step 3 chooses them). Given out, the form has no rating (Jurors and voting's Rating section saves it), and drops a posted one
         Button("round-rating-save", Label("round.form.reapply"), "RoundController.saveRound", Landing.On(Review), Landing.On(Rules), carries = Carries.Filter, becomes = Some(Becomes.To(Phase.Matching)), shown = Shown(viewers = Some(Acting), phases = Some(Phase.setup - Phase.Matching), when = Some("the vote type and the highest rate, posted as stored and written with the re-apply; a round in review whose only vote rows are of rate 0 has Save instead, which writes them too"))),
         Button("round-cache-start", Label("local.image.cache", generic = true), "ImageController.startRoundImageCache", Landing.On(Rules), Landing.On(Rules), carries = Carries.Filter, shown = Shown(viewers = Some(Acting), phases = Some(Phase.all.toSet -- Phase.setup - Phase.Distributing))),
-        Link("round-form-conflicts", Label("coi.round.link"), Review, Carries.Filter, variant = Some("the Disqualified tab"), shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)))),
-        // no criteria catalogue link: a round given out has its criteria on Jurors and voting (part 3, the shared
-        // round/edit/criteriaFields, its row there); the form shows them only for a rated round being created, a state the
-        // pilot leaves out
-        Link("round-form-wait-link", Label("round.wait.link"), Rounds, newTab = true, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), when = Some("the save waits for another round's job"), view = Some("round/edit/waitBox"))),
-        // an organizer's: Round info's content, read only (roundInfo), its Edit links and the locks' reasons gone with task
-        // B2 (those who administer the round get the form at this address); its bar of rounds and its previous rounds,
-        // each its File rules
-        Link("round-info-files-dq-link", Label("round.info.files.dq", text = Some("N disqualified"), generic = true), Review, Carries.Filter, variant = Some("the Disqualified tab"), shown = Shown(viewers = Some(Set[Viewer](Viewer.Organizer)), when = Some("disqualified files"), view = Some("roundInfo"))),
-        Link("round-info-conflicts-link", Label("coi.round.link"), Review, Carries.Filter, variant = Some("the Disqualified tab"), shown = Shown(viewers = Some(Set[Viewer](Viewer.Organizer)), view = Some("roundInfo"))),
-        // the file source: Matching files, its lines tab where the source has lines, with the filter (design D, step 4, task 7)
-        Link("round-info-source", Label("round.source.lines", generic = true), Review, Carries.Filter, variant = Some("the source line"), shown = Shown(viewers = Some(Set[Viewer](Viewer.Organizer)), when = Some("the file source row: its lines tab where the source has lines, else the first tab"), view = Some("snippets/roundSource"))),
-        Stay("round-info-rounds", Label("round.links.round", generic = true), get = Some("RoundController.rules"), shown = Shown(viewers = Some(Set[Viewer](Viewer.Organizer)), when = Some("its bar of rounds and its previous rounds, on their File rules"), view = Some("roundInfo")))
+        // the conflicts of interest's section: the round's disqualified files, counted, and its conflicts of interest, on
+        // Matching files' Disqualified tab, with the filter, for an admin and an organizer
+        Link("round-rules-files-dq-link", Label("round.info.files.dq", text = Some("N disqualified"), generic = true), Review, Carries.Filter, variant = Some("the Disqualified tab"), shown = Shown(when = Some("disqualified files"), view = Some("round/rules/coiLinks"))),
+        Link("round-rules-conflicts-link", Label("coi.round.link"), Review, Carries.Filter, variant = Some("the Disqualified tab"), shown = Shown(view = Some("round/rules/coiLinks"))),
+        // no criteria catalogue link: the criteria are on Jurors and voting (question B3)
+        Link("round-form-wait-link", Label("round.wait.link"), Rounds, Carries.Filter, newTab = true, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), when = Some("the save waits for another round's job"), view = Some("round/edit/waitBox"), accept = Some(WaitBoxTab)))
       )),
       // Stat
       Page(Stat, "statistics", "RoundController.roundStat", backKey = Some("round.juror.add.back"), views = Seq("roundStat", "roundStatTable", "round/statActions"), takesFilter = true, inTopMenu = true, viewers = Acting + Viewer.Organizer, phases = Phase.all.toSet, controls = Seq(

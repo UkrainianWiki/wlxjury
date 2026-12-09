@@ -146,12 +146,12 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
     Phase.NoFiles    -> "#round-jurors-no-files",
     Phase.Unfinished -> "#round-jurors-reapply-unfinished")
 
-  /** A page opened as `r`'s: File rules of `r` (its round form, not the new-round form; or Round info's content for an
-    * organizer), or another page of `r` by its address.
+  /** A page opened as `r`'s: File rules of `r` (its round form, not the new-round form; or read for an organizer), or
+    * another page of `r` by its address.
     */
   private def ofRound(page: Page, r: Round, doc: Document): Boolean = page match {
     case Rules => Option(doc.getElementById("id")).exists(_.attr("value") == r.getId.toString) ||
-      (doc.select("#round-info").size == 1 && doc.select("form#round-form").isEmpty)
+      (doc.select("section#round-rules-name[data-mode=read]").size == 1 && doc.select("form#round-form").isEmpty)
     case _     => true
   }
 

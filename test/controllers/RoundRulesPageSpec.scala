@@ -94,16 +94,15 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
 
   /** The round form of `r` (not the new-round form, not Round info). */
   private def isForm(d: Document, r: Round): Boolean =
-    d.select("form#round-form").size == 1 && Option(d.getElementById("id")).exists(_.attr("value") == r.getId.toString) &&
-      d.select("#round-info").isEmpty
+    d.select("form#round-form").size == 1 && Option(d.getElementById("id")).exists(_.attr("value") == r.getId.toString)
 
-  /** Round info's content of `r`, read only: no form but the header's. */
+  /** File rules read (Round info's content before task B3): every section read, no form. */
   private def isInfo(d: Document): Boolean =
-    d.select("#round-info").size == 1 && d.select("form#round-form").isEmpty && d.select("a.round-info-edit").isEmpty
+    d.select("section#round-rules-name[data-mode=read]").size == 1 && d.select("#round-frame form").isEmpty
 
   "File rules at …/rounds/{id}/rules" should {
 
-    "open the round form for those who administer the round (an admin, root, an admin who judges it) and Round info's content for an organizer, in a phase of the setup and once given out; File rules marked as the page's own tab" in {
+    "open the round form for those who administer the round (an admin, root, an admin who judges it) and File rules read for an organizer, in a phase of the setup and once given out; File rules marked as the page's own tab" in {
       testDbApp { app =>
         val c = phaseContest()
         val a = accounts(c)
@@ -236,7 +235,8 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         val id = r.getId
         def edit(query: String) = answer(get(app, a.admin, s"/admin/rounds/edit?id=$id&contestId=${c.id}$query"))
         (edit("&from=info&status=active&section=files") === s"303 to /admin/rounds/$id/rules?section=files&status=active") and
-          (edit("&section=rating") === s"303 to /admin/rounds/$id/rules?section=rating") and
+          // the rating is Jurors and voting's since task B3 (question B3)
+          (edit("&section=rating") === s"303 to /admin/rounds/$id/jurors#round-jurors-rating") and
           (edit("&section=%3Cscript%3E&from=https%3A%2F%2Fevil.example&status=bogus") === s"303 to /admin/rounds/$id/rules") and
           (edit("&topImages=5&submitToken=" + java.util.UUID.randomUUID()) === s"303 to /admin/rounds/$id/rules") and
           (answer(get(app, a.root, s"/admin/rounds/edit?id=$id&contestId=${c.id}")) === s"303 to /admin/rounds/$id/rules")
@@ -298,6 +298,207 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
             Seq("juror" -> "403", "inactive" -> "403", "other-admin" -> "403")) and
           (answer(get(app, a.signedOut, info)) === "sign-in") and
           (answer(get(app, a.root, s"/admin/rounds/${id + 1000}/info")) === "404")
+      }
+    }
+  }
+
+  // ---- task B3: the sections, open or read by flow.RoundActions; Round info's parts moved ----
+
+  private def messagesEn(app: Application): play.api.i18n.Messages =
+    app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+
+  /** A series admin with a derived Admin role in `c` (a grant from its year, no row of its members). */
+  private def seriesAdmin(c: PhaseContest): User = {
+    import services.series.{ContestSeries, SeriesAdmins}
+    val series = ContestSeries.createSeriesTx("Ukraine", Some("wlm"), Some("Ukraine"), None, c.root.getId).toOption.get
+    require(ContestSeries.setSeries(c.id, Some(series), c.root.getId, None).isRight, "the contest in the series")
+    val u = User.create(User("series-admin@example.com", "series-admin@example.com", None, Set(User.ORG_COM_ROLES.head),
+      Some("hash"), c.contest.id))
+    require(SeriesAdmins.grant(c.root, series, u.getId, Some(c.contest.year), None).isRight, "the grant")
+    UserContestJdbc.delete(u.getId, c.id)
+    u
+  }
+
+  /** The action each section of File rules shows, as the plan's task B3 names them: the name, the conflicts of
+    * interest and the new files the form's own button (Re-apply where the round's filters can be re-applied, else
+    * Save); the files Re-apply while the round is set up, the form's button while it is created, "Preview the change"
+    * once given out; the image cache its start.
+    */
+  private def expected(phase: Phase, actions: Map[String, flow.Availability]): Map[String, flow.Availability] = {
+    val button = if (actions("round-form-reapply") == flow.Availability.Offered) actions("round-form-reapply") else actions("round-form-save")
+    val files =
+      if (Phase.setup(phase)) actions("round-form-reapply")
+      else if (Phase.creating(phase)) button
+      else actions("round-source-preview-submit")
+    Map("name" -> button, "files" -> files, "coi" -> button, "new-files" -> button, "cache" -> actions("round-cache-start"))
+  }
+
+  "File rules' sections [task B3; Review Focus 5]" should {
+
+    "show each section open where flow.RoundActions offers its action, read with the action's reason where it refuses it, read where it hides it, for a round of every phase, for an admin, root, a series admin, the admin who judges the open round and an organizer; no Save or Re-apply it does not offer" in {
+      testDbApp { app =>
+        val c        = phaseContest()
+        val messages = messagesEn(app)
+        val series   = seriesAdmin(c)
+        val accounts = Seq(c.admin, c.root, series, c.adminJuror, c.organizer)
+        val seen = for {
+          phase   <- Phase.all
+          round    = roundIn(c, phase)
+          account <- accounts
+        } yield {
+          val r       = roundDao.findById(round.getId).get
+          val user    = Secured.withDerivedRoles(sessionOf(account, c.id))
+          val viewer  = RoundViewers.of(user, r).get
+          val want    = expected(phase, flow.RoundActions.of(phase, viewer, RoundActionFacts.read(user, r)))
+          val result  = route(app, FakeRequest(GET, rules(r)).withSession(Secured.UserName -> account.email)
+            .withHeaders(ACCEPT_LANGUAGE -> "en").withCSRFToken).get
+          val where   = s"${phase.id}, ${account.email}"
+          if (status(result) != OK) Seq(s"$where: ${status(result)}")
+          else {
+            val d = Jsoup.parse(contentAsString(result))
+            def section(s: String) = Option(d.getElementById(s"round-rules-$s"))
+            val problems = Seq("name", "files", "coi").flatMap { s =>
+              section(s) match {
+                case None => Seq(s"$where: no section $s")
+                case Some(e) =>
+                  val mode   = e.attr("data-mode")
+                  val reason = Option(e.selectFirst(".wlx-rules-reason")).map(_.text)
+                  // a round given out keeps today's way into its files, "Edit source and filters…", until part 2
+                  val givenOutFiles = s == "files" && !Phase.setup(phase) && !Phase.creating(phase)
+                  want(s) match {
+                    case flow.Availability.Offered if givenOutFiles =>
+                      Option.when(mode != "read" || e.select("a#round-form-source-edit").size != 1)(s"$where: $s offered, $mode, no way in").toSeq
+                    case flow.Availability.Offered =>
+                      Option.when(mode != "open" || e.select("input, select, textarea").isEmpty)(s"$where: $s offered, $mode").toSeq
+                    case flow.Availability.Refused(key) =>
+                      Option.when(mode != "read" || reason.forall(_.isEmpty) ||
+                          (key != "round.membership.half.applied" && key != "round.quorum.half.applied" &&
+                            !reason.exists(_.contains(messages(key, r.number).take(40)))))(s"$where: $s refused ($key), $mode, $reason").toSeq
+                    case flow.Availability.Hidden =>
+                      Option.when(mode != "read" || reason.isDefined)(s"$where: $s hidden, $mode, $reason").toSeq
+                  }
+              }
+            }
+            val cache = Option.when((want("cache") == flow.Availability.Offered) != section("cache").isDefined)(
+              s"$where: the cache's section ${section("cache").isDefined}, ${want("cache")}")
+            val saveShown = d.select("form#round-form button[type=submit], form#round-form input[type=submit]").size > 0
+            val anyOpen   = want.filter { case (k, _) => k != "cache" }.values.exists(_ == flow.Availability.Offered)
+            val save = Option.when(saveShown != anyOpen)(s"$where: Save shown $saveShown, a section open $anyOpen")
+            val one  = Option.when(d.select("h1").size != 1)(s"$where: h1s")
+            problems ++ cache ++ save ++ one
+          }
+        }
+        seen.flatten must beEmpty
+      }
+    }
+
+    "give an organizer every section read, with no form, no CSRF field, no button that posts, in every phase" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val seen = for (phase <- Phase.all) yield {
+          val r = roundIn(c, phase)
+          val result = route(app, FakeRequest(GET, rules(r)).withSession(Secured.UserName -> c.organizer.email).withCSRFToken).get
+          val d = Jsoup.parse(contentAsString(result))
+          // the round's frame and its tab (the top bar's own forms, the theme's and the account's, are every page's)
+          val frame = d.select("#round-frame")
+          Seq(
+            Option.when(status(result) != OK || frame.isEmpty)(s"${phase.id}: ${status(result)}"),
+            Option.when(frame.select("form, input[name=csrfToken], button[type=submit], input[type=submit]").size > 0 || frame.outerHtml.contains("csrfToken"))(
+              s"${phase.id}: a form, a CSRF field or a submit button"),
+            Option.when(d.select("section[data-mode=open]").size > 0)(s"${phase.id}: an open section"),
+            Option.when(d.select("#round-rules-name[data-mode=read] dd[data-field=name]").size != 1)(s"${phase.id}: no read name"),
+            Option.when(d.select("#round-rules-files[data-mode=read] [data-field=source]").size != 1)(s"${phase.id}: no read source")
+          ).flatten
+        }
+        seen.flatten must beEmpty
+      }
+    }
+
+    "show the rating, the texts for the jurors and the jurors per file nowhere on File rules, in any phase, for an admin or an organizer (question B3)" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val gone = "#voteType_field, #maxRate_field, #averageRule_field, #worstMark_field, #round-criteria, select[name^=criteria], " +
+          "#directions_field, #coordinatorNote_field, #deadline_field, select[name=distribution], #round-form-texts-link, " +
+          "#round-form-rating-link, #round-quorum-form-link, #round-info-rating, #round-info-about, #round-info-jurors"
+        val seen = for {
+          phase   <- Phase.all
+          r        = roundIn(c, phase)
+          account <- Seq(c.admin, c.organizer)
+          d        = Jsoup.parse(contentAsString(route(app, FakeRequest(GET, rules(r)).withSession(Secured.UserName -> account.email).withCSRFToken).get))
+          found    = d.select(gone).asScala.map(e => Option(e.id).filter(_.nonEmpty).getOrElse(e.tagName + e.attr("name")))
+          if found.nonEmpty
+        } yield s"${phase.id}, ${account.email}: $found"
+        seen must beEmpty
+      }
+    }
+
+    "show the conflicts of interest's disqualified files as a link to Matching files' Disqualified tab, with the filter, for an admin and an organizer" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val r = roundIn(c, Phase.Stopped)
+        val id = r.getId
+        scalikejdbc.DB.autoCommit { implicit s =>
+          scalikejdbc.SQL(s"UPDATE round_image SET status = 'dq' WHERE round_id = $id LIMIT 1").update.apply()
+        }
+        val links = Seq(c.admin, c.organizer).map { u =>
+          val d = doc(app, Who(u.email, Some(u), Some(c.id)), rules(r) + "?status=active")
+          (d.select("#round-rules-coi #round-rules-files-dq-link").attr("href"), d.select("#round-rules-coi #round-rules-files-dq-link").text)
+        }
+        links === Seq.fill(2)((s"/admin/rounds/$id/files?tab=dq&status=active", "1 disqualified"))
+      }
+    }
+
+    "carry the Rounds page's filter on the lineage links and on the wait box's link to Rounds (findings 18 to 20)" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val first = roundIn(c, Phase.Stopped)
+        val next = roundDao.create(Round(None, 9, Some("Next"), c.id, previous = Some(first.getId.toString)))
+        val d = doc(app, Who("admin", Some(c.admin), Some(c.id)), rules(next) + "?status=active")
+        d.select("#round-links a").asScala.map(_.attr("href")).toSeq === Seq(s"/roundstat/${first.getId}?status=active")
+      }
+    }
+
+    "send the retired …/edit's old `section=rating` to Jurors and voting's Rating section, and `section=files` to File rules' filters (RoundRulesPage)" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val r = roundIn(c, Phase.Stopped)
+        val id = r.getId
+        def edit(q: String) = answer(get(app, Who("admin", Some(c.admin), Some(c.id)), s"/admin/rounds/edit?id=$id&contestId=${c.id}$q"))
+        (edit("&section=rating&status=active") === s"303 to /admin/rounds/$id/jurors?status=active#round-jurors-rating") and
+          (edit("&section=files&status=active") === s"303 to /admin/rounds/$id/rules?section=files&status=active")
+      }
+    }
+  }
+
+  "the round's other tabs, given Round info's parts [task B3; question B5]" should {
+
+    "say the rating on Statistics, #round-stat-rating, to an organizer in every phase, and to an admin only where Jurors and voting shows no Rating section" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val ratingPhases = Phase.givenOut ++ Phase.held + Phase.Ready + Phase.NoFiles + Phase.Unfinished
+        val seen = for {
+          phase   <- Phase.all
+          r        = roundIn(c, phase)
+          account <- Seq(c.admin, c.organizer)
+          d        = Jsoup.parse(contentAsString(route(app, FakeRequest(GET, s"/roundstat/${r.getId}")
+                       .withSession(Secured.UserName -> account.email).withHeaders(ACCEPT_LANGUAGE -> "en").withCSRFToken).get))
+          want     = account == c.organizer || !ratingPhases(phase)
+          line     = Option(d.getElementById("round-stat-rating"))
+          if line.isDefined != want || line.exists(!_.text.contains("Yes/No"))
+        } yield s"${phase.id}, ${account.email}: ${line.map(_.text)}, expected ${if (want) "a line" else "none"}"
+        seen must beEmpty
+      }
+    }
+
+    "say Active or Inactive in the header's state of a round frozen for another round's job or left frozen, which the state's words do not say" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val seen = for {
+          phase <- Seq(Phase.FrozenForOther, Phase.LeftFrozen, Phase.Open, Phase.Stopped)
+          r      = roundDao.findById(roundIn(c, phase).getId).get
+          d      = doc(app, Who("organizer", Some(c.organizer), Some(c.id)), rules(r))
+        } yield phase.id -> Option(d.getElementById("round-header-state-badge")).map(_.text)
+        seen === Seq("frozen_for_other" -> Some("Inactive"), "left_frozen" -> Some("Inactive"), "open" -> None, "stopped" -> None)
       }
     }
   }

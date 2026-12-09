@@ -93,10 +93,11 @@ object RoundHeader {
   final case class Tab(tab: MenuTab, labelKey: String, url: Option[String], current: Boolean, step: Option[Int],
       done: Boolean, notYetKey: Option[String], own: Boolean = false)
 
-  /** The round's state: a message key and its arguments (a [[Said]] is a key whose text is the argument), and what
-    * happens next, if the state says so.
+  /** The round's state: a message key and its arguments (a [[Said]] is a key whose text is the argument), what
+    * happens next, if the state says so, and for a round frozen whose state says who holds it, not whether it is open,
+    * Active or Inactive (`badgeKey`, Round info's line before design D's step 5, task B3).
     */
-  final case class State(key: String, args: Seq[Any] = Nil, afterKey: Option[String] = None)
+  final case class State(key: String, args: Seq[Any] = Nil, afterKey: Option[String] = None, badgeKey: Option[String] = None)
 
   /** An argument of a [[State]] that is itself a message key. */
   final case class Said(key: String)
@@ -165,8 +166,8 @@ object RoundHeader {
 
   /** The round's state in one line, for each phase, from the texts the round's pages show today: the setup's state
     * line and the Rounds page's state of a round not given out (`RoundStartBlock`), a job's hold as the Rounds page
-    * says it (`RoundJobHold`), a round left frozen as the Rounds page flags it; Active or Inactive otherwise, as Round
-    * info says it.
+    * says it (`RoundJobHold`), a round left frozen as the Rounds page flags it, with Active or Inactive beside a frozen
+    * round's; Active or Inactive otherwise.
     *
     * @param reapplyCancelled a round whose re-apply did not finish was cancelled, not failed
     * @param hold             the job of its own holding the round, read for a round held
@@ -190,9 +191,12 @@ object RoundHeader {
           State(RoundJobHold.PausedKey, Seq(Said(RoundJobHold.OtherKey)), Some(RoundJobHold.AfterOpenKey))
         case None => State(RoundJobHold.StoppedKey, Seq(Said(RoundJobHold.OtherKey)), Some(RoundJobHold.AfterStaysStoppedKey))
       }
-    case Phase.FrozenForOther => State(FrozenForOtherKey)
-    case Phase.LeftFrozen     => State("round.freeze.left", Seq(TheRound))
+    case Phase.FrozenForOther => State(FrozenForOtherKey, badgeKey = Some(badge(round)))
+    case Phase.LeftFrozen     => State("round.freeze.left", Seq(TheRound), badgeKey = Some(badge(round)))
   }
+
+  /** Active or Inactive, as the Rounds page says a round is open to its jurors or not. */
+  private def badge(round: Round): String = if (round.active) "round.badge.active" else "round.badge.inactive"
 
   /** The tabs of the menu for a viewer, `here` marked, a link but on its own page (`origin`, [[ownPage]]). */
   def tabsOf(round: Round, phase: Phase, menu: Seq[(MenuTab, TabState)], administers: Boolean, here: MenuTab,

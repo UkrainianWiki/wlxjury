@@ -35,7 +35,10 @@ class ModelsSpec extends Specification {
       // rounds a row of each of the four tabs (four in); design D, step 5, task B2: File rules one page (the form's
       // Cancel and Round info's seven Edit and lock links, its two rows of its own rounds one, out) and the Rounds page's
       // Round info button out
-      pages.map(_.controls.size).sum must_== 90
+      // task B3: File rules' sections (its pointers to Jurors and voting and its jurors per file's link, two of its links to
+      // Edit source and filters out; an organizer's source line and the read rows' rounds in; the conflicts' links one
+      // each)
+      pages.map(_.controls.size).sum must_== 84
     }
   }
 

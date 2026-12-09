@@ -22,7 +22,9 @@
         open: Boolean = false,
         // a distributed round whose source the viewer may edit (SourceEditState.Offered): "Edit source and filters…"
         // in the section, to its source edit page, the way back the form (the setup steps plan D6)
-        sourceEditUrl: Option[String] = None
+        sourceEditUrl: Option[String] = None,
+        // its heading's level: an h3 inside File rules' "Which files" (an h2)
+        headingLevel: Int = 2
 )(implicit messages: Messages)
 @implicitLayout = @{ bs.Layout.horizontal("col-md-4", "col-md-8") }
 @* the category boxes as shown (a round's rule, or a refused form's boxes): the section opens by
@@ -36,7 +38,8 @@
    RoundFormErrors: shown closed, the 2026-11-25 saves came back with their error out of sight), and when
    the page comes with the cut control (a save that refused its cut; round/edit/topN) *@
 @snippets.collapsible(headingKey, "headingImageFiltering", "collapseImageFiltering",
-    open = open || categoryView.hasCategory || controllers.RoundFormErrors.inMediaFiltering(editRoundForm) || (withPrevious && cutPicker.isDefined), helpTopic = Some("choose-files")) {
+    open = open || categoryView.hasCategory || controllers.RoundFormErrors.inMediaFiltering(editRoundForm) || (withPrevious && cutPicker.isDefined), helpTopic = Some("choose-files"),
+    level = headingLevel) {
     @* locked: its reason line; a distributed round whose source edit is offered, instead, "Edit source and filters…"
        at the section's top (the setup steps plan D6), in the fields' input column, aligned with the inputs below (the
        maintainer, 2026-12-03), its reason the fields' description only, apart from the link (a description reads no

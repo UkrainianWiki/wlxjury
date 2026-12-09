@@ -248,7 +248,7 @@ for (const mode of ['light', 'dark']) {
         await expect(legend.nth(1)).toHaveAccessibleName(/^Yes\/No\s*\d+$/);
         await page.keyboard.press('Escape');
 
-        // a choice opens the page with it; the row's Round info button carries it
+        // a choice opens the page with it; the row's File rules button carries it
         await status.locator('> button').click();
         await expect(status.locator('.dropdown-menu')).toBeVisible();
         await expect(status.locator('.dropdown-item.active')).toContainText('All');

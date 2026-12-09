@@ -235,19 +235,13 @@ class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
 
   "a distributed round's form" should {
 
-    "be the full form, with its jurors per file, new files and image cache, and no step bar (D4); its texts, rating and jurors on Jurors and voting" in {
+    "be File rules, with its new files and image cache, and no step bar (D4); its texts, rating, jurors and jurors per file on Jurors and voting, no line about them (question B3)" in {
       testDbApp { app =>
         val contest = setUp()
         val open = distributed(contest)
         val form = page(app, "admin@example.com", contest, formPath(contest, Some(open)))
-        (Seq(
-          // its rating: a line linking its section on Jurors and voting (part 3)
-          s"#round-form-rating a[href='/admin/rounds/${open.getId}/jurors#round-jurors-rating']",
-          // jurors per file on a distributed round: the number and Change… (RoundQuorumController)
-          "input[type=hidden][name=distribution]", "#round-quorum-form-link", "[name=newImages]", "#round-cache-status",
-          // the texts for its jurors: a line linking their section on Jurors and voting (part 1 of
-          // docs/plans/2026-12-04-jurors-and-voting.md)
-          s"#round-form-jurors-texts a[href='/admin/rounds/${open.getId}/jurors#round-jurors-texts']").filter(s => form.select(s).isEmpty) must beEmpty) and
+        (Seq("[name=newImages]", "#round-cache-status").filter(s => form.select(s).isEmpty) must beEmpty) and
+          absent(form, Seq("#round-form-rating", "[name=distribution]", "#round-quorum-form-link", "#round-form-jurors-texts")) and
           absent(form, Seq("#round-setup-steps", "#round-setup-again", "#round-next-step", "[name=directions]",
             "[name=coordinatorNote]", "[name=deadline]", "[name=detailsShown]", "#round-stat-table", "#headingJurors",
             "[name=averageRule]", "[name=voteType]", "[name=worstMarkShown]"))
@@ -410,7 +404,7 @@ class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
 
   "Round info" should {
 
-    "be the round form at File rules for an admin since design D's step 5: its name and files there, a held round's texts and rating on its jurors form (step 3), a given-out round's texts on Jurors and voting" in {
+    "be the round form at File rules for an admin since design D's step 5: its name and files there, a held round's texts and rating on its jurors form (step 3), a given-out round's texts on Jurors and voting, no line about them (question B3)" in {
       testDbApp { app =>
         val contest = setUp()
         val held = inReview(contest)
@@ -421,7 +415,8 @@ class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
         (Seq("name_field", "sourceMode_field").map(id => Option(info.getElementById(id)).isDefined) === Seq(true, true)) and
           (info.select("#round-info").size === 0) and
           (Seq("directions_field", "voteType_field").map(id => Option(jurors.getElementById(id)).isDefined) === Seq(true, true)) and
-          (openInfo.select("#round-form-texts-link").attr("href") === jurorsPath(open) + "#round-jurors-texts")
+          (openInfo.select("#round-form-texts-link").size === 0) and
+          (page(app, "admin@example.com", contest, jurorsPath(open)).select("#round-jurors-texts").size === 1)
       }
     }
   }

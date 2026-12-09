@@ -5,7 +5,7 @@
 // header with their tab marked and a link back to the tab's page. An admin sets a round up through the three numbered
 // tabs, the header saying where the round is at each, distributes it, and starts and stops it from the header, each
 // press landing on the page it was made on (also on File rules); a round whose filters match no file keeps Jurors and
-// voting as text with its reason; an organizer gets three tabs, File rules showing Round info's content (design D,
+// voting as text with its reason; an organizer gets three tabs, File rules read (design D,
 // step 5: one address), and no Start or Stop,
 // and goes from Matching files' Disqualified tab back to its first tab. Review Focus 5 of the plan: a round named with
 // 200 characters without a space fits a 390 px wide window on each of the four tabs' pages, Matching
@@ -419,14 +419,15 @@ test.describe('an organizer', () => {
       await tabsAre(page, ['rules', 'files', 'stat']);
       await expect(page.locator('#round-header form, #round-header-start-stop')).toHaveCount(0);
 
-      // File rules: Round info's content, its settings read only (no Edit), at File rules' address (design D, step 5)
+      // File rules, read: its sections without a form (design D, step 5)
       await page.locator('#round-header-tab-rules').click();
       await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${id}/rules`);
       await expect(page.locator('h1')).toHaveCount(1);
       // under the round's header (design D, step 3, part 2): File rules is this page for an organizer, as text
       await current(page, 'rules', 'page');
       await tabsAre(page, ['rules', 'files', 'stat']);
-      await expect(page.locator('h2#round-info-title')).toHaveText(/^Round info/); // then its help link's hidden words
+      await expect(page.locator('h2#round-rules-name-heading')).toHaveText('Name and track');
+      await expect(page.locator('#round-frame form')).toHaveCount(0);
       await expect(page.getByRole('link', { name: 'Edit', exact: true })).toHaveCount(0);
       await expect(page.locator('#round-header form, #round-header-start-stop, #round-header-release, #round-header-abandon')).toHaveCount(0);
 

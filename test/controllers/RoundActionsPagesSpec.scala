@@ -388,18 +388,31 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
           }
           val problems =
             if (account == c.organizer) doc.fold(Seq(s"$where: the organizer gets $code")) { d =>
+              // every address the page links or posts to answers the organizer: 200, or a redirect to a page that does
+              // (the round's frame: the bar of rounds, the header, the help line and the tab; the top bar is every page's)
+              val frame = d.select("#round-frame")
+              val addresses = (frame.select("a[href]").asScala.map(_.attr("href")) ++ frame.select("form[action]").asScala.map(_.attr("action")))
+                .map(_.takeWhile(_ != '#')).filter(u => u.startsWith("/") && !u.startsWith("//") && !u.startsWith("/assets")).distinct.toSeq
+              def opens(u: String, hops: Int = 2): Boolean = {
+                val res = route(app, FakeRequest(GET, u).withSession(Secured.UserName -> account.email).withCSRFToken).get
+                status(res) == OK || (hops > 0 && Set(SEE_OTHER, FOUND)(status(res)) &&
+                  redirectLocation(res).exists(l => l.startsWith("/") && !l.startsWith("/auth") && opens(l.takeWhile(_ != '#'), hops - 1)))
+              }
               Seq(
-                Option.when(d.select("#round-info").size != 1 || d.select("form#round-form, #round-header form, a.round-info-edit").size > 0)(
-                  s"$where: not Round info's content, read only"),
+                Option.when(frame.isEmpty || frame.select("form, button[type=submit], input[type=submit], input[name=csrfToken]").size > 0)(s"$where: a form or a button that posts"),
+                Option.when(d.select("section.wlx-rules-section[data-mode=open], .wlx-rules-reason").size > 0)(s"$where: an open section or a reason"),
                 Option.when(d.select("#round-header-menu [aria-current]").asScala.map(e => e.id -> e.tagName).toSeq != Seq("round-header-tab-rules" -> "span"))(
                   s"$where: File rules not the current tab, as text"),
                 Option.when(d.select("h1").size != 1)(s"$where: h1s"),
-                Option.when(!Option(d.getElementById("round-info-title")).exists(h => h.tagName == "h2" && h.text.startsWith(messages("round.info"))))(
-                  s"$where: the page's h2"),
-                Option.when(d.select("a.round-source-link").size != 1 || d.select("#round-info-row-source a.round-source-link").size != 1)(
+                Option.when(d.select("a.round-source-link").size != 1 || d.select("#round-rules-row-source a.round-source-link").size != 1)(
                   s"$where: the source line's link: ${d.select("a.round-source-link").size}"),
-                Option.when(!(d.getElementById("round-info-rounds") != null &&
-                    d.html.indexOf("id=\"round-info-rounds\"") < d.html.indexOf("id=\"round-header\"")))(s"$where: the bar of rounds")
+                Option.when(!(d.getElementById("round-stat-rounds") != null &&
+                    d.html.indexOf("id=\"round-stat-rounds\"") < d.html.indexOf("id=\"round-header\"")))(s"$where: the bar of rounds"),
+                Option.when(addresses.isEmpty)(s"$where: no address"),
+                addresses.filterNot(u => opens(u)) match {
+                  case Nil => None
+                  case bad => Some(s"$where: addresses the organizer can't open: $bad")
+                }
               ).flatten
             }
             else (doc, header) match {
@@ -425,8 +438,8 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
                     s"$where: the step bar or a removed link"),
                   // the one exception: the source line (design D, step 4, task 7), once, where the form shows it (a round
                   // given out)
-                  Option.when(d.select("a.round-source-link").size != d.select("#round-form-source").size ||
-                      d.select("a.round-source-link").asScala.exists(a => !a.parents.asScala.exists(_.id == "round-form-source")))(
+                  Option.when(d.select("a.round-source-link").size != d.select("#round-rules-files[data-mode=read] #round-rules-row-source").size ||
+                      d.select("a.round-source-link").asScala.exists(a => !a.parents.asScala.exists(_.id == "round-rules-row-source")))(
                     s"$where: the source line's link not once in its place"),
                   Option.when(d.select("#round-form #round-header").size > 0 || d.getElementById("round-form") == null)(
                     s"$where: the header inside the round form's form, or no form"),
@@ -795,7 +808,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
       }
     }
 
-    "keep Round info's Active or Inactive for a round frozen for another round's job or left frozen, which the header's state does not say, for an organizer at File rules; in no other phase [fix round 1, item 3; an admin's File rules is the form since design D's step 5, task B3 puts it in the header's state]" in {
+    "say Round info's Active or Inactive for a round frozen for another round's job or left frozen beside the header's state, which does not say it, for an organizer and an admin on File rules; in no other phase [fix round 1, item 3; design D, step 5, task B3]" in {
       testDbApp { app =>
         val c        = phaseContest()
         val messages = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
@@ -803,16 +816,16 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
         val seen = for {
           phase   <- Phase.all
           round    = roundIn(c, phase)
-          account <- Seq(c.organizer)
+          account <- Seq(c.organizer, c.admin)
           doc     <- get(app, account.email, s"/admin/rounds/${round.getId}/rules").toSeq
         } yield {
           val stored = roundDao.findById(round.getId).get
           val badge  = messages(if (stored.active) "round.badge.active" else "round.badge.inactive")
-          val status = Option(doc.selectFirst("#round-info-state #round-info-status")).map(_.text)
+          val status = Option(doc.selectFirst("#round-header-state #round-header-state-badge")).map(_.text)
           (phase, account.email, status, if (frozen(phase)) Some(badge) else None)
         }
         (seen.collect { case (phase, who, got, want) if got != want => s"${phase.id}, $who: $got, expected $want" } must beEmpty) and
-          (seen.size must_== Phase.all.size)
+          (seen.size must_== 2 * Phase.all.size)
       }
     }
   }

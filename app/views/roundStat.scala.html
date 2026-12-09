@@ -10,6 +10,7 @@
   frame: Option[controllers.RoundFrame] = None,
   pause: flow.Availability = flow.Availability.Hidden,
   distributed: Option[controllers.DistributedNotice] = None,
+  rating: Seq[(String, String)] = Nil,
   names: Map[Long, String] = Map.empty)(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
 @* the label templates roundstat-counts.js fills in with the counts (`{0}` kept as it is) *@
@@ -83,6 +84,12 @@
             </div>
         </div>
 
+        @* the round's rating (its vote type and highest rate; a rated round's worst mark and criteria) for a viewer who has no
+           Rating section of Jurors and voting to read it on (an organizer; an admin before the round's files are found or
+           while it is created: question B5 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md) *@
+        @if(rating.nonEmpty) {
+            <p class="text-muted small mb-1" id="round-stat-rating">@for(((field, value), i) <- rating.zipWithIndex) {@if(i > 0) { · }<span data-field="@field">@views.RoundChangeText.label(field): @value</span>@for(t <- views.RoundInfoRows.Topics.get(field)) {@snippets.helpLink(t)}}</p>
+        }
         @* how the round scores its files in its results (V90), for a rated round *@
         @if(round.isRated) {
             <p class="text-muted small" id="round-average-rule">@Messages("round.average.rule.of", Messages(round.averageRule.messageKey))@snippets.helpLink("score")</p>

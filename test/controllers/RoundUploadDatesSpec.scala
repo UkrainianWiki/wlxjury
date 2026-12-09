@@ -206,7 +206,8 @@ class RoundUploadDatesSpec extends PlaySpecification with PlayTestDb {
         val saved = status(postAs(app, Some(admin), "/admin/rounds/save",
           baseFields(contest.getId).filterNot(_._1 == "number") ++ Seq("id" -> round.getId.toString, "number" -> "1") ++
             upload("none")))
-        (form.select("#round-upload-saved").text must contain("Custom upload range")) and
+        // its files section read (task B3): the rule a row of it
+        (form.select("#round-rules-files dd[data-field=uploadDates]").text must contain("Custom")) and
           (form.select("input[name=uploadRule]").size === 0) and (saved === SEE_OTHER) and
           (Round.findById(round.getId).get.uploadWindow must beSome(window))
       }

@@ -1,0 +1,21 @@
+@(page: controllers.RoundRulesPage, fields: Seq[String], filter: controllers.RoundsFilter)(implicit messages: Messages)
+@* A section of File rules in read mode (task B3 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): each of
+   its settings that applies to the round (views.RoundInfoRows.shown), labelled as the change log labels it, with its
+   form field's help topic, its value as the change log writes it; the previous rounds and the rounds left out link
+   their File rules, with the Rounds page's filter. A description list, its terms in the label column of the form's
+   layout *@
+@import views.RoundInfoRows
+@snap = @{ page.snapshot }
+@roundList(rounds: Seq[db.scalikejdbc.Round]) = {@if(rounds.isEmpty) {@views.RoundChangeText.value("", play.api.libs.json.JsNull)} else {@for((r, i) <- rounds.zipWithIndex) {@if(i > 0) {, }<a href="@filter.addTo(routes.RoundController.rules(r.getId).url)" data-round="@r.getId">@Messages("round.links.round", views.RoundLabel.of(r))</a>}}}
+@if(fields.exists(f => RoundInfoRows.shown(f, page, snap))) {
+<dl class="row mb-0 wlx-rules-rows">
+    @for(f <- fields if RoundInfoRows.shown(f, page, snap)) {
+        <dt class="col-md-4 fw-normal text-body-secondary" data-field="@f">@views.RoundChangeText.label(f)@for(t <- RoundInfoRows.Topics.get(f)) {@snippets.helpLink(t)}</dt>
+        <dd class="col-md-8 mb-2" id="round-rules-row-@f" data-field="@f">@f match {
+            case "previous" => {@roundList(page.previous)}
+            case "excludeRounds" => {@roundList(page.excluded)}
+            case _ => {@RoundInfoRows.text(f, page, snap)}
+        }</dd>
+    }
+</dl>
+}

@@ -217,17 +217,13 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "not be on a distributed round's form, a line linking them on Jurors and voting in their place; nor on a new round's" in {
+    "not be on a distributed round's File rules, nor a line about them (question B3: they are Jurors and voting's); nor on a new round's" in {
       testDbApp { app =>
         val f = fixture()
         val doc = page(app, f.admin, s"/admin/rounds/${f.binary.getId}/rules", f.contest.getId)
         (doc.select("[name=directions], [name=coordinatorNote], [name=deadline], [name=detailsShown]").size === 0) and
-          (doc.select("#round-form-texts-link").attr("href") === s"/admin/rounds/${f.binary.getId}/jurors#round-jurors-texts") and
-          (doc.select("#round-form-jurors-texts").text ===
-            "The directions for jurors, the coordinator note and the deadline are on Jurors and voting.") and
-          // where they were: after the jurors per file, before the rating's line (part 3); no Jurors panel
-          (doc.select("#headingJurors, #name_field, #distribution_field, #round-form-jurors-texts, #round-form-rating")
-            .asScala.map(_.id).toSeq === Seq("name_field", "distribution_field", "round-form-jurors-texts", "round-form-rating")) and
+          (doc.select("#round-form-texts-link, #round-form-jurors-texts, #round-form-rating, #distribution_field, #headingJurors").size === 0) and
+          (page(app, f.admin, s"/admin/rounds/${f.binary.getId}/jurors", f.contest.getId).select("#round-jurors-texts [name=directions]").size === 1) and
           // a new round's are set on its jurors form, step 3 (the setup steps plan D2; RoundSetupWizardSpec)
           (page(app, f.admin, s"/admin/rounds/new?contestId=${f.contest.getId}", f.contest.getId)
             .getElementById("directions") must beNull)

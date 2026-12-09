@@ -52,8 +52,10 @@ class StatsSpec extends Specification {
       // tabs (a Stay each, four in). Design D's step 5 (task B2 of the same plan): the round form and Round info one page,
       // File rules (two pages and views one); the form's Cancel, Round info's seven Edit links and lock-reason links (its
       // content an organizer's only), its bar of rounds and previous rounds one row, and the Rounds page's Round info
-      // button out
-      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((8, 8, 97, 45, 29, 18))
+      // button out. Task B3: its sections (the form's pointers to Jurors and voting's texts and rating, its jurors per
+      // file's link, its two more links to Edit source and filters out; the source line and the read rows' rounds an
+      // organizer's too; the disqualified files' and conflicts' links one each for both viewers)
+      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((8, 8, 91, 39, 29, 18))
       // task 4 of step 3: Statistics' Edit round and its setup line's Edit round N, which named the page, out; task 6:
       // the review page's step 1 link and its box's Edit round N; task 8: Round info's Edit round N and its setup line's
       // out (Disqualified files still takes an origin, with no Back: its fix round 1; not counted as a page with a Back
@@ -64,7 +66,8 @@ class StatsSpec extends Specification {
       // the final fix wave: a preview's proposed source line passes the preview's origin too. Design D's step 5, task B2:
       // File rules takes no origin and has no Back (question B7): the round form out of the pages with a Back; the menu's
       // File rules item carries the filter only, and Round info's links that named it as the way back are gone
-      (today.originPages, today.originLinks) must_== ((3, 15))
+      // Task B3: File rules' two more links to Edit source and filters gone with the read files section of a round given out
+      (today.originPages, today.originLinks) must_== ((3, 13))
       // task 6: Jurors and voting's four rows out, the menu's three links and three buttons in; the round's frame: its
       // bar of rounds in
       (today.busiest, today.busiestPage) must_== ((21, "Jurors and voting"))
@@ -123,7 +126,10 @@ class StatsSpec extends Specification {
       // "File rules" naming two pages), the round form's D1 (two), F1 (two) and T1 now File rules'; one comes, accepted:
       // B2 of File rules opened from a preview, which has no Back now (question A7's reason, as Jurors and voting's and
       // Statistics')
-      (today.findings, today.accepted) must_== ((19, 4))
+      // Task B3: seven gone (D1 of File rules' two links to Jurors and voting and three to Edit source and filters; F1 of
+      // Add round's and File rules' wait box link and of File rules' lineage links), the two T1 of the wait box's new tab
+      // accepted (the form's typed values stay: the plan's part 1)
+      (today.findings, today.accepted) must_== ((12, 6))
     }
     "be the pilot's for design D, with the same two buttons" in {
       // part 3 of the jurors and voting plan: the Rating section's Save on Jurors and voting; design D step 4, task 7:

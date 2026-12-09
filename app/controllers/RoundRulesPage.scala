@@ -1,0 +1,141 @@
+package controllers
+
+import db.scalikejdbc.{ContestJuryJdbc, Round, RoundChanges, RoundImageJdbc, User}
+import flow.{Availability, Phase, RoundActions, RoundFacts, Viewer}
+import play.api.mvc.RequestHeader
+import services.distribution.{RoundDistributionHandler, RoundJobGate, RoundSourceSnapshot}
+
+/** File rules, the round's first tab (design D, step 5; task B3 of
+  * docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): its sections, each open (its fields in the round form)
+  * where `flow.RoundActions` offers the section's action, read (its values as rows, [[views.RoundInfoRows]]) with the
+  * action's reason where it refuses it, read where it hides it. An organizer reads every section, with no form; those
+  * who administer the round get the round form with each open section in it. A round given out keeps today's way into
+  * its files, "Edit source and filters…", in the section's read rows until part 2 gives the section its own form.
+  *
+  * @param round    the round
+  * @param rounds   its contest's rounds (the previous rounds' names, the track)
+  * @param phase    its phase, read once by the page ([[RoundPhases.reading]])
+  * @param sections each section's action's availability for the viewer ([[RoundRulesPage.availability]])
+  * @param source   the round's file source in one line
+  * @param snapshot the round's settings as the change log stores them (the read rows' values)
+  * @param disqualified its files disqualified (`round_image`), the conflicts' section's link to Matching files'
+  *                     Disqualified tab; none while its files are being found
+  */
+final case class RoundRulesPage(
+    round: Round,
+    rounds: Seq[Round],
+    phase: Phase,
+    sections: Map[String, Availability],
+    source: Option[RoundSourceSnapshot.Summary],
+    snapshot: RoundChanges.Snapshot,
+    disqualified: Option[Int] = None
+) {
+  import RoundRulesPage._
+
+  /** The section is open: its fields in the round form. A round given out reads its files section (today's way in). */
+  def open(section: String): Boolean = sections.get(section).contains(Availability.Offered) && !readOnly(section)
+
+  /** Read whatever its action: a round given out's files (until part 2), the new files and the cache have no rows. */
+  private def readOnly(section: String): Boolean = section == Files && givenOut
+
+  /** Every section read: nothing on the page posts (an organizer). */
+  def allRead: Boolean = !Sections.filterNot(_ == Cache).exists(open)
+
+  /** The reason the section's action is refused, its message key. */
+  def reason(section: String): Option[String] = sections.get(section).collect { case Availability.Refused(k) => k }
+
+  /** A round past its setup and its creation: given out, held or frozen. */
+  def givenOut: Boolean = !Phase.setup(phase) && !Phase.creating(phase)
+
+  /** The round's previous rounds (the source's and the vote filters'), in the order stored, those still there. */
+  def previous: Seq[Round] = round.previousIds.flatMap(p => rounds.find(_.id.contains(p)))
+
+  /** The rounds whose files it leaves out ("Leave out files in rounds", V95), those still there. */
+  def excluded: Seq[Round] = round.excludeRounds.flatMap(p => rounds.find(_.id.contains(p)))
+}
+
+object RoundRulesPage {
+
+  val Name     = "name"
+  val Files    = "files"
+  val Coi      = "coi"
+  val NewFiles = "new-files"
+  val Cache    = "cache"
+
+  /** The sections, in their order on the page. */
+  val Sections: Seq[String] = Seq(Name, Files, Coi, NewFiles, Cache)
+
+  /** A section's id, its fragment (`#round-rules-files`). */
+  def anchor(section: String): String = s"round-rules-$section"
+
+  /** The heading's message key of each section (the conflicts' and the cache's their old headings'). */
+  def headingKey(section: String): String = section match {
+    case Coi   => "coi.files"
+    case Cache => "local.image.cache"
+    case other => s"round.rules.section.$other"
+  }
+
+  /** The keys the sections show besides their actions' reasons (the messages files' completeness check). */
+  val Keys: Seq[String] = Sections.map(headingKey) :+ "round.info.files.dq"
+
+  /** The old round form's `section` a link may still name (the retired `…/edit`, Round info's Edit links before
+    * design D's step 5): `files` opens the files section's filters here; `rating` is no longer on this page, its
+    * rating is Jurors and voting's Rating section (question B3), where the retired address sends it.
+    */
+  val OldSections: Set[String] = Set(Files, "rating")
+
+  /** The section a link names with `?section=` that this page opens: the filters (`files`). */
+  def opened(request: RequestHeader): Option[String] = request.getQueryString("section").filter(_ == Files)
+
+  /** Each section's action, by the plan's task B3: the name, the conflicts of interest and the new files the round
+    * form's own button (Re-apply where its filters can be re-applied, else Save); the files Re-apply while the round is
+    * set up, the form's button while it is created, "Preview the change" once given out; the cache its start.
+    */
+  def availability(phase: Phase, viewer: Viewer, facts: RoundFacts): Map[String, Availability] = {
+    val actions = RoundActions.of(phase, viewer, facts)
+    val button  = if (actions("round-form-reapply") == Availability.Offered) actions("round-form-reapply") else actions("round-form-save")
+    val files =
+      if (Phase.setup(phase)) actions("round-form-reapply")
+      else if (Phase.creating(phase)) button
+      else actions("round-source-preview-submit")
+    Map(Name -> button, Files -> files, Coi -> button, NewFiles -> button, Cache -> actions("round-cache-start"))
+  }
+
+  /** The facts the sections' actions look at, from what the round form read already (no statement): the contest's
+    * retired flag; the form's own state ([[RoundEditState]]: a re-apply allowed, `reapply`, is RoundService.reapplyable;
+    * the source's state beside it, `sourceEdit`, is RoundSourcePreviewController.sourceEditState; a change half
+    * applied; whether the viewer judges the open round); a job on the round's key from the phase's reading.
+    */
+  def factsOf(round: Round, edit: RoundEditState, contestRetired: Boolean, reading: RoundPhases.Reading): RoundFacts =
+    RoundFacts(
+      contestRetired = contestRetired,
+      busy = reading.latestJob.exists(j => j.isActive && j.dedupeKey.contains(RoundDistributionHandler.dedupeKey(round.getId))),
+      halfApplied = edit.halfApplied.map(RoundJobGate.keyOf),
+      realAdmin = contestRetired || edit.sourceEdit.isDefined || !RoundEditState.givenOut(round),
+      hasVotes = !edit.reapply,
+      ownVotesOnly = edit.ownVotesOnly,
+      failedListCreation = edit.reapply,
+      inReview = round.inReview
+    )
+
+  /** The page of `round` for one who administers it, from the round form's reads ([[RoundController]]'s form view). */
+  def forForm(round: Round, rounds: Seq[Round], viewer: Viewer, edit: RoundEditState, contestRetired: Boolean,
+      reading: RoundPhases.Reading, source: Option[RoundSourceSnapshot.Summary], disqualified: Option[Int]): RoundRulesPage =
+    RoundRulesPage(round, rounds, reading.phase, availability(reading.phase, viewer, factsOf(round, edit, contestRetired, reading)),
+      source, RoundChanges.values(round, Nil), disqualified)
+
+  /** The page of `round` read only, for one who sees its organizer info but does not administer it (an organizer: every
+    * action hidden), with the phase's `reading`, its files by status (`counts`) and the contest's `rounds` the page read.
+    */
+  def forReader(round: Round, rounds: Seq[Round], reading: RoundPhases.Reading, counts: Map[String, Int]): RoundRulesPage =
+    RoundRulesPage(round, rounds, reading.phase, availability(reading.phase, Viewer.Organizer, RoundFacts()),
+      RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId), RoundChanges.values(round, Nil),
+      Option.when(reading.phase != Phase.Matching)(counts.getOrElse(RoundImageJdbc.Status.Dq, 0)))
+
+  /** Whether `user` reads `round`'s files' disqualified ones on Matching files' Disqualified tab. */
+  def mayOpenDisqualified(user: User, round: Round): Boolean = user.canViewRoundConflicts(round.contestId)
+
+  /** The contest's retired flag, from the contest the page read (None: read it). */
+  def retired(contest: Option[org.intracer.wmua.ContestJury], round: Round): Boolean =
+    contest.fold(ContestJuryJdbc.findById(round.contestId).exists(_.retired))(_.retired)
+}

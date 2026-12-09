@@ -110,7 +110,7 @@ class MessagesCompletenessSpec extends Specification {
     "coi.status." -> (db.scalikejdbc.RoundImageJdbc.Status.All :+ "removed"),       // round/files/disqualified.scala.html
     "round.review.added." -> db.scalikejdbc.RoundImageJdbc.AddedHow.All,             // roundReviewHead.scala.html
     "round.review.tab." -> controllers.RoundReviewController.PageTabs,           // roundReviewHead.scala.html
-    "round.info.group." -> views.RoundInfoRows.Groups.map(_._1),                     // roundInfo.scala.html
+    "round.rules.section." -> Seq("name", "files", "new-files"),                     // round/rules/section.scala.html
     "round.review.match." -> views.Plural.Forms,                                     // roundReviewHead.scala.html, by N's plural form
     "round.distributed.files." -> views.Plural.Forms,                                // DistributedNotice: the files given out, by plural form
     "round.distributed.jurors." -> views.Plural.Forms,                               // DistributedNotice: to how many jurors, by plural form
@@ -197,6 +197,7 @@ class MessagesCompletenessSpec extends Specification {
     controllers.RoundOrigin.values.map(_.backKey),                         // a round page's "Back to …" (RoundOrigin)
     controllers.RoundHeader.Keys,                                          // round/menu: the tabs, the nav, the states
     controllers.RoundFrame.Keys,                                           // round/frame: the tabs' help lines
+    controllers.RoundRulesPage.Keys,                                       // round/rules/section: the sections' headings
     ImageCheckSummary.Keys,                                                // a file list repair's messages, one round's or every round's
     QuorumSummary.Keys,                                                    // round/jurors/quorum's summary of a change of jurors per file
     HelpLinks.topics.keys.toSeq.map(HelpLinks.messageKey) :+ HelpLinks.EnglishKey // snippets/helpLink's texts

@@ -112,13 +112,14 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
           // its jurors, their texts and its rating are on Jurors and voting, which has their help (no Jurors panel, no
           // rating here: part 3 of the jurors and voting plan)
           (topics(doc) must not(contain("round-jurors"))) and (topics(doc) must not(contain("rating-type"))) and
-          (doc.select("#distribution_field a.help-link").attr("data-help-topic") === "distribution") and
+          // the jurors per file are Jurors and voting's (question B3)
+          (doc.select("#distribution_field").size === 0) and
           (topics(doc) must not(contain("image-check"))) and
           (topics(doc) must not(contain("create-round"))) and
           (doc.select("#round-header + #round-tab-help a.help-link").attr("data-help-topic") === "edit-round") and
           (doc.select("h1 a.help-link").size === 0) and
-          (doc.select("#round-form #round-quorum-form-link").size === 1) and
-          (doc.select("#round-header-menu a[target], #round-form #round-quorum-form-link[target]").size === 0) and
+          (doc.select("#round-form #round-quorum-form-link").size === 0) and
+          (doc.select("#round-header-menu a[target]").size === 0) and
           linksRight(doc)
       }
     }
@@ -216,17 +217,16 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
   }
 
   "a round's info page" should {
-    "link its heading to the guide's Round info and each row to its form field's topic, for organizers and admins" in {
+    "link File rules read to the guide's section of it (Round info's topic) and each row to its form field's topic, for an organizer; the form's fields to theirs for an admin [task B3]" in {
       testDbApp { app =>
         val f = fixture()
         // File rules: Round info's content for an organizer, the round form for an admin (design D, step 5)
         val org = page(app, f.organizer, s"/admin/rounds/${f.round.getId}/rules")
         val admin = page(app, f.admin, s"/admin/rounds/${f.round.getId}/rules")
-        // the page's help on its name, the h2 under the round's header (design D, step 3, part 2)
-        (org.select("h2#round-info-title a.help-link").attr("data-help-topic") === "round-info") and
-          (topics(org) must containAllOf(Seq("round-info", "tracks", "round-directions", "coordinator-note", "round-deadline",
-            "file-source", "categories", "leave-out-rounds", "upload-dates", "leave-out-conflicts", "score-rule",
-            "worst-mark", "criteria", "jurors-per-file", "rating-type", "round-jurors"))) and
+        // the help line under the round's header opens the guide's File rules read (round-info, Round info's anchor before)
+        (org.select("#round-header + #round-tab-help a.help-link").attr("data-help-topic") === "round-info") and
+          (topics(org) must containAllOf(Seq("round-info", "tracks", "file-source", "categories", "leave-out-rounds",
+            "upload-dates", "leave-out-conflicts"))) and
           // the name has none (D3's exception)
           (org.select("dt[data-field=name] a.help-link").size === 0) and
           (org.select("dt[data-field=excludeCoi] a.help-link").attr("data-help-topic") === "leave-out-conflicts") and
