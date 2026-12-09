@@ -1217,6 +1217,29 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
+    "tell the admin who judges a round held open, frozen for another round or left frozen, after another juror's vote, the own-votes reason in Rating, never that a vote was cast; the jurors per file's line as for them before" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val messages = play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"), app.injector.instanceOf[play.api.i18n.MessagesApi])
+        val own   = messages("round.rates.locked.own.votes")
+        val voted = messages("round.rates.locked.voted")
+        val seen = for (phase <- Seq(Phase.HeldOpen, Phase.FrozenForOther, Phase.LeftFrozen)) yield {
+          val r = roundIn(c, phase)
+          DB.autoCommit { implicit s =>
+            sql"UPDATE vote SET rate = 1 WHERE round_id = ${r.getId} AND jury_id = ${c.jurors.head.getId} ORDER BY page_id LIMIT 1".update()
+          }
+          val d    = page(app, c.adminJuror, r)
+          val note = d.select("#round-jurors-rates-note").text
+          // the jurors per file: the number, with neither the change nor a reason (Hidden for them while held or frozen)
+          val perFile = (d.select("#round-quorum-line").text, d.select("#round-quorum-locked").text,
+            d.select("#round-quorum-choose").size)
+          Option.when(note != own || note.contains(voted) || perFile != ("Jurors per file: all", "", 0))(
+            s"${phase.id}: rating '$note', jurors per file $perFile")
+        }
+        seen.flatten must beEmpty
+      }
+    }
+
     "show an admin who judges the open round the reason in place of the vote type, and keep a rated round's file score theirs" in {
       testDbApp { app =>
         val c = phaseContest()

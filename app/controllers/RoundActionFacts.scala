@@ -28,7 +28,7 @@ object RoundActionFacts {
   /** [[ownVotesOnly]], with the rule's answer for `sessionUser` in the round's contest (`othersVisible`,
     * GalleryService.othersVotesVisible) as the caller asked it already: no statement.
     */
-  def ownVotesOnly(sessionUser: User, round: Round, othersVisible: Boolean): Boolean =
+  private def ownVotesOnly(sessionUser: User, round: Round, othersVisible: Boolean): Boolean =
     Secured.inContest(sessionUser, round.contestId).canViewOrgInfo(round) && !othersVisible
 
   /** Only what the round's header's three buttons look at in `flow.RoundActions` where the header shows them (a round
@@ -75,8 +75,8 @@ object RoundActionFacts {
     * round's contest) as the caller asked it already (Jurors and voting's reading): `ownVotesOnly` from it, not asked
     * again.
     */
-  def read(sessionUser: User, round: Round, latestJob: Option[services.jobs.Job], distribution: Option[services.jobs.Job],
-      othersVisible: Boolean)(implicit session: DBSession): RoundFacts =
+  private[controllers] def read(sessionUser: User, round: Round, latestJob: Option[services.jobs.Job],
+      distribution: Option[services.jobs.Job], othersVisible: Boolean)(implicit session: DBSession): RoundFacts =
     readFacts(sessionUser, round, latestJob, distribution, Some(othersVisible))
 
   private def readFacts(sessionUser: User, round: Round, latestJob: Option[services.jobs.Job],
