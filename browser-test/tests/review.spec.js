@@ -235,11 +235,13 @@ test.describe('an admin', () => {
       // Rounds (the top bar's Pages menu: the page links it no other way)
       await page.goto(`/admin/rounds?contestId=${fixture.contestId}`);
       await expect(page.locator(`#round-${roundId} .wlx-round-start-state`)).toHaveText('Step 3 of 3: choose jurors');
-      // its button to the jurors form is the next step; not given out, no "Jurors and voting" among its actions
+      // its button to the jurors form is the next step; its name leads there too, and its menu's step 3 is a link
+      // (design D, step 6)
       await expect(page.locator(`#round-${roundId} a.round-start-distribute`)).toHaveText('Next: jurors and voting');
-      await expect(page.locator(`#round-${roundId} a.round-jurors-link`)).toHaveCount(0);
+      await expect(page.locator(`#round-${roundId} a.round-name-link`)).toHaveAttribute('href', `/admin/rounds/${roundId}/jurors`);
+      await expect(page.locator(`#round-${roundId} .round-tabs-menu li[data-tab="jurors"] > a`)).toHaveAttribute('href', `/admin/rounds/${roundId}/jurors`);
       // the state wraps in its cell, its button on a line of its own under it (the maintainer, 2026-12-02)
-      const cell = await page.locator(`#round-${roundId} > td`).nth(3).evaluate((td) => ({
+      const cell = await page.locator(`#round-${roundId} > td`).nth(2).evaluate((td) => ({
         wrap: getComputedStyle(td).whiteSpace,
         state: td.querySelector('.wlx-round-start-state').getBoundingClientRect().bottom,
         button: td.querySelector('a.round-start-distribute').getBoundingClientRect().top }));

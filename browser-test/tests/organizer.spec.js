@@ -36,9 +36,11 @@ test.describe('an admin', () => {
   test('opens a round\'s File rules from the rounds list, its jurors on Jurors and voting by the header\'s tab', { tag: '@A-02' }, async ({ page, fixture }) => {
     await page.goto(`/admin/rounds?contestId=${fixture.contestId}`);
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Contest');
-    // the row's pencil button, named for the round by its name in quotes (views.RoundLabel, 2026-12-02; the number
-    // is plain text since 2026-12-01)
-    await page.getByRole('row', { name: /Yes\/No Round/ }).getByRole('link', { name: 'Edit round “Yes/No Round”', exact: true }).click();
+    // the row's menu of the round's tabs, its button named for the round by its name in quotes (views.RoundLabel,
+    // 2026-12-02; design D, step 6), then its File rules
+    const row = page.getByRole('row', { name: /Yes\/No Round/ });
+    await row.getByRole('button', { name: 'Tabs of round “Yes/No Round”', exact: true }).click();
+    await row.getByRole('link', { name: 'File rules', exact: true }).click();
     // the round's header (design D, step 3): the round as the h1, File rules the current tab, and the browser's title
     await expect(page.getByRole('heading', { level: 1, name: 'Round “Yes/No Round”', exact: true })).toBeVisible();
     await expect(page.locator('#round-header-menu [aria-current]')).toHaveText('File rules');

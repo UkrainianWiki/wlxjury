@@ -247,24 +247,36 @@ a.round-source-link[href] { text-decoration: underline; text-underline-offset: .
 .wlx-coi-people > * > tr > :not(:first-child) {
     padding-inline-start: 1.5rem;
 }
-/* the Rounds table (rounds.scala.html): the Number, Actions, Active, Jurors per file, Rating type
-   and Images columns as wide as their contents, on one line, so that the name takes the width left
-   (it wrapped over four or five lines beside a wide Number column: the maintainer, 2026-11-19); the
-   distribution's state a fifth. On a phone those columns wrap, except the Actions' buttons (one
-   line, .wlx-round-actions), and the name keeps 14rem, so it reads by lines, not a word or two to a
-   line; the table may scroll sideways in its own box (table-responsive), never the page */
-.wlx-rounds-table > * > tr > :is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6), :nth-child(7)) {
+/* the Rounds table (rounds.scala.html): the Number, Active, Jurors per file, Rating type and Images
+   columns as wide as their contents, on one line, so that the name takes the width left (it wrapped
+   over four or five lines beside a wide Number column: the maintainer, 2026-11-19); the
+   distribution's state a fifth. On a phone those columns wrap, and the name keeps about 14rem beside
+   the button of its menu of tabs (17rem the cell), so it reads by lines, not a word or two to a line;
+   the table may scroll sideways in its own box (table-responsive), never the page */
+.wlx-rounds-table > * > tr > :is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6)) {
     width: 1%;
 }
 @media (min-width: 576px) {
-    .wlx-rounds-table > * > tr > :is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6), :nth-child(7)) {
+    .wlx-rounds-table > * > tr > :is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6)) {
         white-space: nowrap;
     }
 }
 @media (max-width: 575.98px) {
-    .wlx-rounds-table > * > tr > :nth-child(2) { min-width: 14rem; }
+    .wlx-rounds-table > * > tr > :nth-child(2) { min-inline-size: 17rem; }
 }
-.wlx-rounds-table > * > tr > :nth-child(8) { width: 20%; }
+.wlx-rounds-table > * > tr > :nth-child(7) { width: 20%; }
+/* a round's name cell (design D §9, 1): the name with its icon and track chip, and right after them the button of the
+   menu of the round's tabs (round/tabsMenu), which keeps its size; the name wraps anywhere inside its block, so that a
+   long name (200 characters without a space) never pushes the button out of the row or widens the table */
+.wlx-round-name-row { display: flex; align-items: flex-start; gap: .375rem; }
+.wlx-round-name-row > .wlx-round-named { flex: 0 1 auto; min-inline-size: 0; }
+.wlx-round-name-row > .wlx-round-tabs-menu { flex: none; }
+.wlx-round-named > .wlx-round-name { overflow-wrap: anywhere; }
+/* the menu of a round's tabs: within the window, its items on one line where they fit and wrapped on a phone, a step's
+   number before its tab's name (no tab's words in the menu are longer than the frame's tabs') */
+.wlx-round-tabs-menu > .dropdown-menu { max-inline-size: calc(var(--wlx-window-width, 100vw) - 1rem); }
+.wlx-round-tabs-menu-item { white-space: normal; }
+.wlx-round-tabs-menu-num { display: inline-block; min-inline-size: 1.25em; font-variant-numeric: tabular-nums; }
 /* the Active column of a round with a state and its button (being set up, not distributed, held by a
    job: rounds.scala.html, the maintainer, 2026-12-02): the state wraps, at least 12rem wide so that it
    reads by lines, and its button is on a line of its own under it, never broken; the other rows'
@@ -272,13 +284,11 @@ a.round-source-link[href] { text-decoration: underline; text-underline-offset: .
 .wlx-rounds-table > tbody > tr > td.wlx-round-active-state { white-space: normal; }
 .wlx-rounds-table .wlx-round-active-state > .wlx-round-start-state { display: block; min-width: 12rem; }
 .wlx-rounds-table .wlx-round-next-step { display: flex; flex-wrap: wrap; gap: .25rem; white-space: nowrap; }
-/* a round's Round info, Statistics and Edit buttons (the maintainer, 2026-12-02): icon buttons in
-   a row, a target of 24 px both ways at least (WCAG 2.5.8), compact enough that the row keeps about
-   a line's height; the buttons' focus ring is Bootstrap's. The Active column's Start/Stop the same
-   size (snippets/startStop, wlx-start-stop); a juror's pause and resume on the statistics keep
-   Bootstrap's small button */
-.wlx-round-actions { display: flex; flex-wrap: nowrap; gap: .25rem; }
-.wlx-round-actions > .btn, .wlx-rounds-table .btn.wlx-start-stop {
+/* the button of a round's menu of tabs (round/tabsMenu) and the Active column's Start/Stop (snippets/startStop,
+   wlx-start-stop): a target of 24 px both ways at least (WCAG 2.5.8), compact enough that the row keeps about a line's
+   height (the maintainer, 2026-12-02); their focus ring is Bootstrap's. A juror's pause and resume on the statistics
+   keep Bootstrap's small button */
+.wlx-round-tabs-menu > .btn, .wlx-rounds-table .btn.wlx-start-stop {
     display: inline-flex; align-items: center; justify-content: center;
     min-width: 24px; min-height: 24px; padding: .125rem .375rem; line-height: 1;
 }
