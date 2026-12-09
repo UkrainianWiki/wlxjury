@@ -80,11 +80,18 @@ under the tabs, the current tab without bold, the Pages button as wide on every 
 `admin-score-rule-warning`, `admin-track-label`, `organizer-conflicts`, `organizer-round-details`,
 `organizer-round-statistics-link`, `organizer-round-statistics`, `organizer-round-tabs`,
 `organizer-stat-under-table`. Five that differ only by clock times, tokens and references were not
-copied. For File rules (#359), the files themselves before the next run: `admin-round-info` renamed
-`organizer-round-rules` (the guide's picture of an organizer's File rules, still Round info's until
-made again), `admin-round-info-rating` and `admin-round-filters-source-edit` removed (the rating is
-on Jurors and voting and the statistics; a round given out's Which files, read, is
-`admin-round-edit-locked`). Text rendering
+copied. Fifteen more on 2026-12-09, for File rules as a tab in sections (#359): the form's crops
+under their sections, a round given out's Which files read, an organizer's File rules, the Rounds
+row without the Round info button, the statistics' rating line: `admin-round-add-files`,
+`admin-round-commons-category`, `admin-round-edit-locked`, `admin-round-file-list-csv`,
+`admin-round-filters`, `admin-round-new-files`, `admin-round-previous`, `admin-round-source`,
+`admin-round-upload-dates`, `admin-rounds-actions`, `admin-rounds-list`, `admin-rounds-type-menu`,
+`organizer-round-rules` (it was `admin-round-info`), `organizer-round-statistics-link`,
+`organizer-stat-under-table`; `admin-round-info-rating` and `admin-round-filters-source-edit` were
+removed (the rating is on Jurors and voting and the statistics; a round given out's Which files,
+read, is `admin-round-edit-locked`). The others of that run, compared with a run of the branch's
+base on the same day, differ from it by nothing or only by clock times, tokens and references, and
+were not copied. Text rendering
 depends on the operating system, so regenerate all the images together on CI and update this line.
 
 **Review pictures** are not guide images: the spec writes them to `docs/user/images/review/`

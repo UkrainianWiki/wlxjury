@@ -998,6 +998,10 @@ Branch `feature/file-rules-tab`, stacked on `feature/round-frame` (#358): four c
   to Jurors and voting's Rating section.
 - Statements per GET (`RoundFrameSpec`, an open round of three): an admin's File rules 46, as the form's before (47
   after task B2, until its header's facts were read from the contest the form read); an organizer's 17 (Round info 28).
+  Statistics of a round not yet given out reads one statement more since the fix round (the round's jurors, for the
+  jurors' line of R5; also when none is chosen): 28 for a round ready to be given out, 27 for one being distributed or
+  whose creation failed (the re-check's measure, an admin and an organizer alike; no spec bounds these). An open
+  round's Statistics is unchanged (63 for an admin).
 - Round info's parts that are on no page now, each decided by a question: the count of a round's files by status
   (question B5: Matching files' tab counts), the page's own heading, introduction and per-group Edit links (question B5:
   the sections are in place).
