@@ -292,7 +292,7 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
-    "read the viewer, the phase and the facts once on a refused texts' save, as its GET does, its header included [fix round 1]" in {
+    "read the viewer, the phase and the facts on a refused texts' save once for its check and once for the page shown again (read after the jurors' table's counts, the GET's once), its header included [fix round 1; K3]" in {
       testDbApp { app =>
         val c     = phaseContest()
         val round = roundIn(c, Phase.Open)
@@ -312,8 +312,9 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
         def counted(all: Seq[String]) = all.filter(reads).groupBy(identity).map { case (sql, n) => sql -> n.size }
         val get     = counted(statements(contentAsString(get_(app, c.admin, round))))
         val refused = counted(statements(contentAsString(post(app, Some(c.admin), round, texts("x" * 2001, "", "")))))
-        // each such statement no more often than on the page's GET, which reads them once for its sections and header
-        val more = refused.collect { case (sql, n) if n > get.getOrElse(sql, 0) => s"${n}x (GET ${get.getOrElse(sql, 0)}x) $sql" }
+        // each such statement no more often than twice the page's GET, which reads them once for its sections and header:
+        // the Save's own check, and the page's own reading at its render
+        val more = refused.collect { case (sql, n) if n > 2 * get.getOrElse(sql, 0) => s"${n}x (GET ${get.getOrElse(sql, 0)}x) $sql" }
         (reads.size must beGreaterThan(5)) and (get.nonEmpty must beTrue) and (more must beEmpty)
       }
     }
@@ -1364,16 +1365,26 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
       testDbAppWith(play.api.inject.bind[services.RoundService].toInstance(stub)) { app =>
         c.set(phaseContest())
-        def shown(path: Round => String) = {
+        val own = play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"), app.injector.instanceOf[play.api.i18n.MessagesApi])(
+          "round.rates.locked.own.votes")
+        def shown(request: Round => Future[Result]) = {
           val r = roundIn(c.get, Phase.Stopped)
           armed.set(r.getId)
-          val d = doc(get(app, Some(c.get.adminJuror), path(r)))
+          val d = doc(request(r))
           val others = (c.get.jurors.map(_.getId) :+ 0L).map(id => d.select(s"table.wlx-stat-table a[href*=/user/$id/]").size).sum
-          (armed.get, Round.findById(r.getId).exists(_.active), others)
+          // Rating's reason (Jurors and voting): the facts' ownVotesOnly, one value with the table's answer
+          val rating = Option(d.getElementById("round-jurors-rates-note")).map(_.text == own)
+          (armed.get, Round.findById(r.getId).exists(_.active), others, rating)
         }
-        // the hook ran, the round is open again, and no other juror's lists or the lists of all the jurors' votes
-        (Seq("statistics" -> shown(r => s"/roundstat/${r.getId}"), "jurors" -> shown(jurorsPath)) ===
-          Seq("statistics" -> ((0L, true, 0)), "jurors" -> ((0L, true, 0))))
+        // the hook ran, the round is open again, and no other juror's lists or the lists of all the jurors' votes; on
+        // Jurors and voting, Rating's own-votes reason; also on the texts' save refused at binding, which shows the page
+        // again after its own check of the Save (a reading of its own, before the counts)
+        (Seq(
+          "statistics" -> shown(r => get(app, Some(c.get.adminJuror), s"/roundstat/${r.getId}")),
+          "jurors" -> shown(r => get(app, Some(c.get.adminJuror), jurorsPath(r))),
+          "texts refused" -> shown(r => post(app, Some(c.get.adminJuror), r, texts("x" * 2001, "", "")))) ===
+          Seq("statistics" -> ((0L, true, 0, None)), "jurors" -> ((0L, true, 0, Some(true))),
+            "texts refused" -> ((0L, true, 0, Some(true)))))
       }
     }
 

@@ -365,14 +365,14 @@ class RoundReviewController @Inject() (
           lazy val refused = Redirect(page).flashing("error" -> messages(TextsRefusedKey, round.number))
           if (!mayDistribute(user, round)) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
           else {
-            // the viewer, the phase and the facts read once: for the Save's own check and, refused, the page shown again
-            // with its header, as its GET reads them
+            // the viewer, the phase and the facts, for the Save's own check; refused at binding, the page shown again
+            // reads its own after the jurors' table's counts (jurorsPage), as its GET does
             val read = new JurorsReading(sessionUser, round)
             // offered means allowed: the page's Save, as flow.RoundActions offers it
             if (read.availability(RoundJurorsPage.TextsSave) != flow.Availability.Offered) refused
             else RoundJurorsPage.textsForm.bindFromRequest().fold(
                   posted => jurorsPage(user, sessionUser, round, roundsService, rebalance, criteriaSwitch.enabled, None, None,
-                      texts = Some(posted), read = Some(read))(request, messages)
+                      texts = Some(posted))(request, messages)
                     .map(FormRefusal.badRequest(RoundJurorsPage.TextsFormId, user, Some(round.contestId), round.id, posted)(_))
                     .getOrElse(refused),
                   texts => {
@@ -752,18 +752,21 @@ object RoundReviewController {
     * `notice` at its section, a success the flash places at a section there ([[RoundJurorsPage.successOf]]); a round
     * not given out, its jurors form, the notice as its error. Shared by the page and
     * the POSTs of the jury's changes, which show it again on a refusal without switching the session's contest. None:
-    * the round's contest is gone.
+    * the round's contest is gone. The viewer, the phase, the facts and the own-votes answer are read here, at the
+    * render, the answer after the jurors' table's counts ([[RoundJurorsPage.loadAs]]): a POST whose own check read them
+    * before does not pass that reading, so the page shows nothing read before its counts (as the table's template
+    * asked the rule at its render).
     */
   def jurorsPage(user: User, sessionUser: User, round: Round, roundsService: RoundService, rebalance: RoundRebalanceService,
       criteriaEnabled: Boolean, choice: Option[RoundJurorsPage.Choice], notice: Option[RoundJurorsPage.Notice],
-      rating: Option[Form[RoundJurorsPage.RatingPosted]] = None, texts: Option[Form[RoundService.Details]] = None,
-      read: Option[JurorsReading] = None)(implicit
+      rating: Option[Form[RoundJurorsPage.RatingPosted]] = None, texts: Option[Form[RoundService.Details]] = None)(implicit
       request: RequestHeader, messages: Messages): Option[play.twirl.api.Html] =
     ContestJuryJdbc.findById(round.contestId).map { contest =>
       // the viewer, the phase and the facts read once, for the page's body, its sections and its header (a POST that
-      // read them for its own check passes them): every fact where the sections show (a round given out or held,
-      // RoundJurorsPage.Phases), which is also where the header shows a button (RoundHeader.factsNeeded); none before
-      val r = read.getOrElse(new JurorsReading(sessionUser, round))
+      // read them for its own check reads them again here, after the counts): every fact where the sections show (a
+      // round given out or held, RoundJurorsPage.Phases), which is also where the header shows a button
+      // (RoundHeader.factsNeeded); none before
+      val r = new JurorsReading(sessionUser, round)
       val view = jurorsView(contest, round, roundsService, criteriaEnabled, r.reading.latestDistribution)
       val page = r.viewer.flatMap(v => RoundJurorsPage.loadAs(sessionUser, round, roundsService, rebalance, criteriaEnabled,
           choice, notice, v, r.reading.phase, r.facts, r.others))
