@@ -1026,8 +1026,10 @@ B3 (the wait box's new tab accepted with the plan's reason). Design D: 0 and 1 a
 
 ## As built: part B2
 
-Branch `feature/file-rules-given-out`, stacked on `feature/file-rules-tab` (#359): two commits, task B5 (the model, the
-code and the specs) and task B6 (the docs).
+Branch `feature/file-rules-given-out`, stacked on `feature/file-rules-tab` (#359): task B5 (the model, the code and the
+specs), task B6 (the docs), then the older round form specs the full suite found posting the one form's fields for a
+round given out (fourteen specs: `RulesSection` in `test/controllers/RoundFormSource.scala` names the section their
+fields are about, and the examples whose meaning changed say so).
 
 **What was built.**
 
@@ -1122,6 +1124,9 @@ source and filter fields, `id`, `contest`, `number`, `roles`, `sourcePreview`, `
 
 **Statements per GET** (`RoundFrameSpec`, an admin of an open round of three): File rules 46 before, 45 after; an
 organizer's 17, as before.
+
+**The full suite** (after the fix of its two last failures, run again): see the PR; its first runs had 5,272 examples,
+15 skipped (part 1: 9; the six of the combined save above), 1 pending.
 
 **Findings of the model:** today's pages 12 and 6 accepted before; 8 and 6 after (gone: B1 of a preview's "Edit source
 and filters…" with its own origin, B2 of Jurors and voting and of Statistics opened from the source edit page, O1 of its

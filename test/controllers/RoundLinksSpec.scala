@@ -142,8 +142,10 @@ class RoundLinksSpec extends PlaySpecification with PlayTestDb {
     "show the links on Edit round shown again with an error, as on its page; none for a new round" in {
       testDbApp { app =>
         val (Seq(first, second, third, _, _), _) = setUp()
-        // the id and the contest only: the form doesn't bind, and comes back with its errors
-        val edited = post(app, "admin@example.com", "/admin/rounds/save", "id" -> second.getId.toString, "contest" -> contestId.toString)
+        // Name and track's own form of the round given out (task B5) with a track label over its length: it comes back
+        // with its errors
+        val edited = post(app, "admin@example.com", "/admin/rounds/save", "id" -> second.getId.toString, "contest" -> contestId.toString,
+          "section" -> "name", "name" -> "Second", "trackLabel" -> "x" * 300, "trackShown" -> "true")
         val created = post(app, "admin@example.com", "/admin/rounds/save", "id" -> "", "contest" -> contestId.toString)
         val links = block(contentAsString(edited))
         (status(edited) === BAD_REQUEST) and (links must contain(link(first, "Round “First”"))) and

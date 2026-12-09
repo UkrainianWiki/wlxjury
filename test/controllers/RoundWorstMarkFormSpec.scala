@@ -159,11 +159,12 @@ class RoundWorstMarkFormSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "refuse an unknown rejected-by mode with 400 (V93)" in {
+    "ignore an unknown rejected-by mode posted with Name and track of a round given out, a field of Which files (task B5: a section's POST changes its own fields; the preview and a round being set up refuse it, V93)" in {
       testDbApp { app =>
         val round = setUp()
-        status(save(app, "admin@example.com", form(round, worst = false,
-          extra = Seq("rejectedBy" -> "1", "rejectedMode" -> "everything")))) === BAD_REQUEST
+        (status(save(app, "admin@example.com", form(round, worst = false,
+          extra = Seq("rejectedBy" -> "1", "rejectedMode" -> "everything")))) === SEE_OTHER) and
+          (roundDao.findById(round.getId).flatMap(_.prevRejectedBy) must beNone)
       }
     }
 
