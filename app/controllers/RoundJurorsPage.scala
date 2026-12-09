@@ -28,6 +28,9 @@ import java.nio.charset.StandardCharsets
   * @param viewer   who the user is to the round ([[RoundViewers.of]]): Admin or Root, as the page lets in only them
   * @param actions  every action of the round for this viewer now ([[RoundActions.of]])
   * @param stat     the jurors' table, as the statistics read it (hidden there from a juror of the open round)
+  * @param others   the viewer sees the other jurors' votes in the round (GalleryService.othersVotesVisible): the
+  *                 jurors' table's, from the facts' `ownVotesOnly` ([[RoundActionFacts.read]]'s), read with the actions
+  *                 (no statement more)
   * @param edit     the round form's locks ([[RoundEditState]]), for the rating's reasons and its link
   * @param snapshot the round's settings as its change log stores them, its criteria by name in the viewer's language:
   *                 the rating's values as text
@@ -57,6 +60,7 @@ final case class RoundJurorsPage(
     viewer: Viewer,
     actions: Map[String, Availability],
     stat: RoundStat,
+    others: Boolean,
     edit: RoundEditState,
     snapshot: RoundChanges.Snapshot,
     criteria: Seq[Criterion],
@@ -347,7 +351,8 @@ object RoundJurorsPage {
       val rounds   = Round.findByContest(round.contestId)
       val criteria = if (round.isRated) RoundCriterion.ofRound(round.getId) else Nil
       val edit     = RoundEditState.load(sessionUser, round, rounds, Some(criteria.map(_.id)), criteriaEnabled)
-      val actions  = RoundActions.of(phase, viewer, facts)
+      val read     = facts
+      val actions  = RoundActions.of(phase, viewer, read)
       def offered(action: String) = actions.get(action).contains(Availability.Offered)
       def refused(action: String) = actions.get(action).exists(_.isInstanceOf[Availability.Refused])
       val add = choice.collect { case Choice.Add(juror, donors) if offered(AddJuror) => rebalance.preview(round, juror, donors) }
@@ -359,6 +364,9 @@ object RoundJurorsPage {
         viewer = viewer,
         actions = actions,
         stat = roundsService.getRoundStat(round.getId, round),
+        // GalleryService.othersVotesVisible of the user in the round's contest: `ownVotesOnly` is its negation where
+        // that user may see the round's organizer info (RoundActionFacts.ownVotesOnly), and false where not
+        others = Secured.inContest(sessionUser, round.contestId).canViewOrgInfo(round) && !read.ownVotesOnly,
         edit = edit,
         snapshot = RoundChanges.values(round, criteria.map(_.name)),
         criteria = criteria,

@@ -1,6 +1,6 @@
 @import db.scalikejdbc.User
 @import db.scalikejdbc.Round
-@(user: User, round: Round, stat: RoundStat, pause: flow.Availability,
+@(user: User, round: Round, stat: RoundStat, pause: flow.Availability, others: Boolean,
   here: controllers.RoundOrigin = controllers.RoundOrigin.Stat, jurorsAdd: flow.Availability = flow.Availability.Hidden,
   jurorsReassign: flow.Availability = flow.Availability.Hidden)(implicit flash: Flash, messages: Messages, req: RequestHeader)
 @* The jurors' table of two pages: the statistics (roundStat), a page to read, and "Jurors and voting"
@@ -18,8 +18,8 @@
 @* a viewer who is a juror of the round sees only their own votes in it, whatever their role (the
    conflict-of-interest rule, GalleryService.othersVotesVisible): each juror's progress (files,
    unrated, rated) stays; another juror's selected and rejected counts, their lists and the lists
-   and counts of all the jurors' votes don't *@
-@others = @{ services.GalleryService.othersVotesVisible(user, round) }
+   and counts of all the jurors' votes don't. `others`: the rule's answer for the viewer, read by the page's
+   controller (a template runs no query) *@
 @ownRow(juror: User) = @{ others || user.id == juror.id }
 @* the page the table is on (`here`, controllers.RoundOrigin): the statistics, or "Jurors and voting" (round flow plan
    D1, finding 1); and the Rounds page's Status, Type and Order choices (RoundsFilter, from its URL). Posted with a

@@ -1316,4 +1316,43 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
   }
+
+  "the jurors' table on Statistics and on Jurors and voting" should {
+
+    /** The phases whose round is open to its jurors (`Round.openCond`: active, or frozen while active). */
+    val OpenPhases: Set[Phase] = Set(Phase.Open, Phase.HeldOpen, Phase.FrozenForOther, Phase.LeftFrozen)
+
+    "show the other jurors' votes (the totals' lists, the comments report of all the jurors) to an admin, root and an organizer, and to the admin who judges the round only once it is not open; a juror neither page, in every phase given out or held" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        def others(d: Document) = d.select("table.wlx-stat-table tfoot .wlx-links-count").size > 0
+        val seen = for {
+          phase <- Seq(Phase.Open, Phase.Stopped, Phase.HeldOpen, Phase.HeldStopped, Phase.FrozenForOther, Phase.LeftFrozen)
+          r      = roundIn(c, phase)
+          // a comment on a file of the round: the statistics' link to its comments report
+          _      = DB.autoCommit { implicit s =>
+                     sql"SELECT page_id FROM vote WHERE round_id = ${r.getId} ORDER BY page_id LIMIT 1".map(_.long(1)).single()
+                   }.foreach(page => org.intracer.wmua.CommentJdbc.create(c.jurors.head.getId, "juror", r.getId, Some(c.id), page, "x"))
+          (who, account) <- Seq("admin" -> c.admin, "root" -> c.root, "admin-juror" -> c.adminJuror,
+                              "organizer" -> c.organizer, "juror" -> c.jurors.head)
+        } yield {
+          val want = Set("admin", "root", "organizer")(who) || (who == "admin-juror" && !OpenPhases(phase))
+          val stat = get(app, Some(account), s"/roundstat/${r.getId}")
+          val jury = get(app, Some(account), jurorsPath(r))
+          def shown(result: Future[Result], comments: Boolean) =
+            if (status(result) != OK) status(result).toString
+            else {
+              val d = doc(result)
+              val report = d.select("#round-comments-link a[href]").asScala.map(_.attr("href")).toSeq
+              (others(d) :: (if (comments) List(report.nonEmpty && report.forall(_.contains("/user/0/"))) else Nil)).mkString("/")
+            }
+          val expected = (if (who == "juror") Seq("403", "403")
+            else Seq(s"$want/$want", if (who == "organizer") "403" else s"$want"))
+          Option.when(Seq(shown(stat, comments = true), shown(jury, comments = false)) != expected)(
+            s"${phase.id}, $who: statistics ${shown(stat, comments = true)}, jurors ${shown(jury, comments = false)}, want $expected")
+        }
+        seen.flatten must beEmpty
+      }
+    }
+  }
 }
