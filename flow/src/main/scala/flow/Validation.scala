@@ -33,7 +33,10 @@ object Validation {
       val controls = p.controls.flatMap { c =>
         val where = s"$at/${c.id}"
         val target = c match {
-          case l: Link if lost(l.to) => Seq(s"$where: links ${l.to.id}, which is no page")
+          case l: Link =>
+            Seq(s"$where: links ${l.to.id}, which is no page").filter(_ => lost(l.to)) ++
+              l.after.filterNot(first => p.controls.exists(_.id == first)).map(first =>
+                s"$where: comes after $first, which is no control of its page")
           case b: Button =>
             Seq(b.done, b.refused).distinct.collect {
               case Landing.On(id) if lost(id) => s"$where: lands on ${id.id}, which is no page"

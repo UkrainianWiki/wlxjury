@@ -70,6 +70,30 @@ object RoundMenuRule {
     case Viewer.Juror => None
   }
 
+  /** The tab of a round being set up that waits for its next step (design D's `next`, `flow.models.DesignD`): its files
+    * being matched or none matched, Matching files; a re-apply that did not finish, File rules; its files checked,
+    * Jurors and voting. None for a round not being set up.
+    */
+  def next(phase: Phase): Option[MenuTab] = phase match {
+    case Phase.Matching | Phase.NoFiles => Some(Files)
+    case Phase.Unfinished               => Some(Rules)
+    case Phase.Ready                    => Some(Jurors)
+    case Phase.Distributing | Phase.CreationFailed | Phase.CreationCancelled | Phase.CreationIncomplete | Phase.Open |
+        Phase.Stopped | Phase.HeldOpen | Phase.HeldStopped | Phase.FrozenForOther | Phase.LeftFrozen =>
+      None
+  }
+
+  /** Where the round's name leads on the Rounds page (design D §9, 1; question C1 of
+    * docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): while the round is set up, its [[next]] step, where that
+    * tab is a link for the viewer; otherwise Statistics, also for a creation that failed, was cancelled or did not
+    * finish. An organizer, whose Jurors and voting is text while the round is set up, gets Statistics for a round ready
+    * for its jurors. None where the viewer gets no menu (a juror).
+    */
+  def nameTab(phase: Phase, viewer: Viewer): Option[MenuTab] =
+    of(phase, viewer).map { tabs =>
+      next(phase).filter(tab => tabs.contains(tab -> Open)).getOrElse(Statistics)
+    }
+
   /** The step numbers while the round is set up: Rules 1, Files 2, Jurors 3; none otherwise. */
   def step(tab: MenuTab, phase: Phase): Option[Int] =
     if (!Phase.setup(phase)) None

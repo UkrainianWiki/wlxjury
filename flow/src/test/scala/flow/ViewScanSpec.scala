@@ -70,7 +70,7 @@ class ViewScanSpec extends Specification {
     }
     "name a link that carries more in the view than in the model" in {
       val found = ViewScan.check(changed(AsBuilt.Rounds)(_.map {
-        case l: Link if l.id == "round-edit-link" => l.copy(carries = Carries.Nothing)
+        case l: Link if l.id == "round-start-check-files" => l.copy(carries = Carries.Nothing)
         case other                                => other
       }), scan)
       found.map(_.rule) must_== Seq("V2")

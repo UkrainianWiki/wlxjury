@@ -1,1 +1,4 @@
 D1	files	the step's own Next button, its main action (decided 2026-11-25), beside the menu's step 3	2 links to "Jurors and voting": "Jurors and voting", "Next: jurors and voting" (while the round is ready)
+D1	rounds	the row keeps its next step's button beside the menu of the round's tabs (§9, 1, the maintainer, 2026-12-04)	2 links to "File rules": "File rules", "Next: file rules" (while the round is unfinished)
+D1	rounds	the row keeps its next step's button beside the menu of the round's tabs (§9, 1, the maintainer, 2026-12-04)	2 links to "Jurors and voting": "Jurors and voting", "Next: jurors and voting" (while the round is ready)
+D1	rounds	the row keeps its next step's button beside the menu of the round's tabs (§9, 1, the maintainer, 2026-12-04)	2 links to "Matching files": "Matching files", "Next: matching files" (while the round is matching, nofiles)

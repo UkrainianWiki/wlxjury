@@ -76,9 +76,9 @@ object ViewScan {
   }
 
   /** V1: every route a round template uses is a control of the model in that template, and every control is found
-    * in its template, but a link of the round menu: its address is a value the header's controller builds
-    * (`controllers.RoundHeader`), not a route its template writes, so the second half can't see it; a flow spec holds
-    * those links to `RoundMenuRule` instead (`AsBuiltMenuSpec`). A route the menu's template writes that the model
+    * in its template, but a link of the round menu and a link marked `built` (the Rounds row's name and menu): its
+    * address is a value the header's controller builds (`controllers.RoundHeader`), not a route its template writes,
+    * so the second half can't see it; a flow spec holds those links to `RoundMenuRule` instead (`AsBuiltMenuSpec`). A route the menu's template writes that the model
     * lacks is still found. V2: new tabs, and what a link carries where its URL is written in the `href` itself. Nothing
     * for a proposed model, which the views don't follow yet.
     */
@@ -108,8 +108,11 @@ object ViewScan {
       val unlisted = (built.keySet -- modelled.keySet -- unmodelled).toSeq.sorted(order).map { key =>
         Finding("V1", key._1, s"${key._1} (line ${lines(key)}) uses ${key._2}, which the model does not list")
       }
-      // a menu link: built by the header's controller, not written in its template (above)
-      val fromMenu = modelled.toSeq.collect { case (key, rows) if rows.forall { case (_, l: Link) => l.shown.fromMenu; case _ => false } => key }.toSet
+      // a menu link: built by the header's controller, not written in its template (above); so are the Rounds row's
+      // name and menu (`built`)
+      val fromMenu = modelled.toSeq.collect {
+        case (key, rows) if rows.forall { case (_, l: Link) => l.shown.fromMenu || l.shown.built; case _ => false } => key
+      }.toSet
       val unused = (modelled.keySet -- built.keySet -- fromMenu).toSeq.sorted(order).map { key =>
         val rows = modelled(key)
         Finding("V1", rows.head._1.id.id,

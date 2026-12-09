@@ -1,0 +1,27 @@
+@(round: db.scalikejdbc.Round, tabs: Seq[controllers.RoundHeader.Tab])(implicit messages: Messages)
+@* The Rounds row's menu of the round's tabs (design D §9, 1; question C2 of
+   docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): beside the round's name, one button that opens a Bootstrap
+   dropdown of links, as the navbar's menus are: a list of links in the Tab order, no ARIA menu (no role="menu", no
+   aria-haspopup), Bootstrap's own keys (Enter and Space open it, Escape closes it and focus returns to the button, the
+   arrows move between its links). Its items are the tabs of the round's frame for the viewer (controllers.RoundHeader's
+   tabs, the same values round/menu renders), so the row's menu and the round's own tabs never disagree: each tab a link
+   to its page with the Rounds page's filter; while the round is set up its first three numbered, in an ordered list; a
+   tab not open yet, or not this viewer's, is text with its reason for a screen reader, as in the frame. The button is
+   named for the round (rounds.tabs.menu, views.RoundLabel) as Start and Stop are, with the same tooltip, and as compact
+   (main.css, .wlx-round-tabs-menu). The table scrolls sideways in its own box on a narrow screen, which would clip a
+   menu positioned inside it: the menu is positioned against the window (Popper's fixed strategy, Bootstrap's
+   popperConfig as JSON in data-bs-popper-config), so that it shows whole. *@
+@label = @{ Messages("rounds.tabs.menu", views.RoundLabel.of(round)) }
+@number(tab: controllers.RoundHeader.Tab) = {@for(n <- tab.step) {<span class="wlx-round-tabs-menu-num" aria-hidden="true">@n</span> }}
+@items = {@for(tab <- tabs) {
+        <li data-tab="@tab.tab.id">@tab.url match {
+            case Some(url) => {<a class="dropdown-item wlx-round-tabs-menu-item" href="@url">@number(tab)@Messages(tab.labelKey)</a>}
+            case None => {<span class="dropdown-item-text wlx-round-tabs-menu-item text-body-secondary">@number(tab)@Messages(tab.labelKey)@for(why <- tab.notYetKey) {<span class="visually-hidden round-tab-why">(@Messages(why))</span>}</span>}
+        }</li>
+    }}
+<div class="dropdown wlx-round-tabs-menu round-tabs-menu" data-round="@round.getId">
+    <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" id="round-tabs-menu-@round.getId"
+            data-bs-toggle="dropdown" aria-expanded="false" data-bs-popper-config='{"strategy":"fixed"}'
+            title="@label" aria-label="@label"><i class="bi bi-list-ul" aria-hidden="true"></i></button>
+    @if(tabs.exists(_.step.isDefined)) {<ol class="dropdown-menu">@items</ol>} else {<ul class="dropdown-menu">@items</ul>}
+</div>

@@ -51,7 +51,10 @@ object Becomes {
 
 /** Who sees a control and when, and where it is. `viewers`, `phases`: None is its page's. `when`: a condition in
   * words; `view`: the template it is in, when not its page's first; `accept`: a finding about it is accepted, for
-  * this reason; `fromMenu`: made from the round menu ([[FlowModel.resolved]]).
+  * this reason; `fromMenu`: made from the round menu ([[FlowModel.resolved]]); `built`: a link whose address a
+  * controller builds (`controllers.RoundHeader`'s tabs: the Rounds row's name and menu), not a route its template
+  * writes, which the view scan therefore does not look for there (a spec of the application holds it, as the round
+  * menu's).
   */
 final case class Shown(
     viewers: Option[Set[Viewer]] = None,
@@ -59,7 +62,8 @@ final case class Shown(
     when: Option[String] = None,
     view: Option[String] = None,
     accept: Option[String] = None,
-    fromMenu: Boolean = false
+    fromMenu: Boolean = false,
+    built: Boolean = false
 )
 
 /** A link, a form's button, a Back or Cancel, or what reloads its own page. */
@@ -70,7 +74,9 @@ sealed trait Control {
   def withShown(shown: Shown): Control
 }
 
-/** `variant`: tells apart two uses of one target page (Add juror… and a paused juror's restart). */
+/** `variant`: tells apart two uses of one target page (Add juror… and a paused juror's restart). `after`: the control of
+  * its page clicked first (the button that opens the Rounds row's menu of the round's tabs), as a button's.
+  */
 final case class Link(
     id: String,
     label: Label,
@@ -78,7 +84,8 @@ final case class Link(
     carries: Carries = Carries.Nothing,
     newTab: Boolean = false,
     variant: Option[String] = None,
-    shown: Shown = Shown()
+    shown: Shown = Shown(),
+    after: Option[String] = None
 ) extends Control {
   def withShown(shown: Shown): Link = copy(shown = shown)
 }

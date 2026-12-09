@@ -3,12 +3,10 @@ B2	jurors	a preview is reopened from Matching files' line of the latest change; 
 B2	rules	a preview is reopened from Matching files' line of the latest change; the tabs link no preview (question A7)	opened from "Preview of a file change" ("File rules"), it has no link back there (for admin, organizer)
 B2	stat	a preview is reopened from Matching files' line of the latest change; the tabs link no preview (question A7)	opened from "Preview of a file change" ("Statistics"), it has no link back there (for admin, organizer)
 D1	review	-	2 links to "Jurors and voting": "Jurors and voting", "Next: jurors and voting" (while the round is ready)
-D1	rounds	-	2 links to "File rules": "Edit round N", "Edit round N" (while the round is unfinished)
-F1	rounds	-	"Release" goes to "Rounds" without the filter
+D1	rounds	the row keeps its next step's button beside the menu of the round's tabs (design D §9, 1, the maintainer, 2026-12-04)	2 links to "File rules": "File rules", "Next: file rules" (while the round is unfinished)
+D1	rounds	the row keeps its next step's button beside the menu of the round's tabs (design D §9, 1, the maintainer, 2026-12-04)	2 links to "Jurors and voting": "Jurors and voting", "Next: jurors and voting" (while the round is ready)
+D1	rounds	the row keeps its next step's button beside the menu of the round's tabs (design D §9, 1, the maintainer, 2026-12-04)	2 links to "Matching files": "Matching files", "Next: matching files" (while the round is matching, nofiles, ready)
 F1	stat	-	"Round N" goes to "Statistics" without the filter
-N1	rounds	-	"Check the files" opens "Matching files"
-N1	rounds	-	"Edit round N" opens "File rules"
-N1	rounds	-	"Edit round N" opens "File rules"
 N2	preview	-	the way back to "Preview of a file change" is named "Back to the preview"
 T1	add	the job's row on the Rounds page in a new tab, so that the form's typed values stay where they are	"Round N on the Rounds list" opens "Rounds" in a new tab
 T1	rules	the job's row on the Rounds page in a new tab, so that the form's typed values stay where they are	"Round N on the Rounds list" opens "Rounds" in a new tab

@@ -49,11 +49,11 @@ class RulesSpec extends Specification {
     "give on today's pages the pilot's findings, and the buttons the pages show where they would be refused" in {
       lines(models.AsBuilt.model) must_== expected("round-pages.findings.tsv")
     }
-    "give the pilot's findings on design D: none, and one accepted; no button shown where it would not be done" in {
+    "give the pilot's findings on design D: none, and four accepted (Matching files' Next beside its menu; the Rounds row's next step beside its menu of tabs, three); no button shown where it would not be done" in {
       val found = Rules.check(models.DesignD.model, real)
       found.map(_.line).sorted must_== expected("round-pages.variant-d.findings.tsv")
       found.filter(_.accepted.isEmpty) must beEmpty
-      found.size must_== 1
+      found.size must_== 4
     }
     "find nothing on a model that keeps them" in {
       Rules.check(small, texts) must beEmpty

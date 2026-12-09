@@ -113,5 +113,11 @@ class ValidationSpec extends Specification {
       val save = Button("save", Label("save"), "Rounds.save", Landing.On(Form), Landing.On(Form), after = Some("edit"))
       errors(withControls(Form, Seq(save))) must contain(allOf(contain("form") and contain("save") and contain("edit")))
     }
+    "name a link whose first click is no control of its page, and none whose first click is (a menu's button)" in {
+      val open = Stay("menu", Label("save", generic = true))
+      val link = Link("to-files", Label("files"), Files2, Carries.Filter, after = Some("menu"))
+      (errors(withControls(Form, Seq(link))) must contain(allOf(contain("form") and contain("to-files") and contain("menu")))) and
+        (errors(withControls(Form, Seq(open, link))) must beEmpty)
+    }
   }
 }

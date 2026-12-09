@@ -588,7 +588,8 @@ class RoundTrackSpec extends PlaySpecification with PlayTestDb {
         val quality = page(app, f.admin, s"/admin/rounds?contestId=${f.contest.getId}&track=category%3AQuality")
         val unknown = page(app, f.admin, s"/admin/rounds?contestId=${f.contest.getId}&track=label%3ANope")
         (rows(quality) === Seq("Q-00", "Q-01")) and
-          (quality.select("tbody .round-edit-link").first().attr("href") must contain("track=category%3AQuality")) and
+          (quality.select("tbody .round-tabs-menu li[data-tab=rules] > a").first().attr("href") must contain("track=category%3AQuality")) and
+          (quality.select("tbody a.round-name-link").first().attr("href") must contain("track=category%3AQuality")) and
           (quality.select("#rounds-track-menu .dropdown-item.active").text must contain("Quality")) and
           (rows(unknown) === Seq("Q-00", "Qn-00", "Q-01", "Q-02"))
       }
