@@ -158,17 +158,14 @@ class RoundEditStateSpec extends Specification {
   "the jurors per file of a distributed round" should {
     "be changed by Change… on their own page for those who see the other jurors' votes" in {
       val s = saved(open).copy(quorumChange = Some(true))
-      (s.jurorsPerFile must_== Elsewhere(RoundEditState.QuorumChangeKey)) and
-        (s.jurorsPerFileSaidBesideSource must beFalse)
+      s.jurorsPerFile must_== Elsewhere(RoundEditState.QuorumChangeKey)
     }
 
-    "be locked for an admin who is a juror of the round, said once beside the source" in {
+    "be locked for an admin who is a juror of the round" in {
       val juror = saved(open).copy(quorumChange = Some(false), sourceEdit = Some(SourceEditState.Juror))
       val other = saved(open).copy(quorumChange = Some(false))
       (juror.jurorsPerFile must_== Locked(RoundEditState.OwnVotesKey)) and
-        (juror.jurorsPerFileSaidBesideSource must beTrue) and
-        (other.jurorsPerFile must_== Locked(RoundEditState.OwnVotesKey)) and
-        (other.jurorsPerFileSaidBesideSource must beFalse)
+        (other.jurorsPerFile must_== Locked(RoundEditState.OwnVotesKey))
     }
 
     "be locked with the jurors page's reason when no change is offered (held by a job, being set up)" in {
@@ -249,7 +246,7 @@ class RoundEditStateSpec extends Specification {
         scoreRuleRefusal = counted(Option.empty[JobError]), hold = counted(Option(hold)))
       // what the round form reads
       val formLocks = Seq(s.filters, s.rates, s.criteria, s.excludeCoi, s.jurorsPerFile, s.details)
-      val formFacts = (s.unratedRound, s.lockedCriteria, s.coiHeld, s.distributed, s.jurorsPerFileSaidBesideSource)
+      val formFacts = (s.unratedRound, s.lockedCriteria, s.coiHeld, s.distributed)
       val byForm = reads
       val asked = (s.hold.value, s.hold.value, s.scoreRule, s.worstMark)
       (formLocks.size === 6) and (formFacts._1 must beFalse) and (byForm === 0) and (asked._1 must beSome(hold)) and (asked._3 must_== Editable) and (asked._4 must_== Editable) and

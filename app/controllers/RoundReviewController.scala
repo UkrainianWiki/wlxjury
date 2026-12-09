@@ -191,7 +191,8 @@ class RoundReviewController @Inject() (
                     s.pending == 0).fold(Seq.empty[(String, Int)])(s =>
                   services.distribution.RoundSourceSnapshot.breakdown(s.notEligible,
                     showCoi = user.canViewRoundConflicts(round.contestId))),
-                // a distributed round's "Edit source and filters…" (R2b, R4), and its latest change of them, linked
+                // beside a distributed round's source, a half-applied change's or a judging admin's note (R4, F26), and
+                // its latest change of source and filters, linked
                 sourceEdit = RoundSourcePreviewController.sourceEditState(sessionUser, round),
                 sourceChange = RoundSourcePreviewController.latestChange(user, round),
                 // a list round's latest fill (also when it queued a distribute, which is the latest job then): the
@@ -1038,7 +1039,9 @@ final case class RoundReview(
       * them), which a preview of a change looks up again; 0 for any other round (not read).
       */
     uploadsUnchecked: Long = 0L,
-    /** Beside its source: "Edit source and filters…", or why not ([[RoundSourcePreviewController.sourceEditState]]). */
+    /** Beside its source: why its source can't be changed now, if so ([[RoundSourcePreviewController.sourceEditState]];
+      * nothing for one who may change it: File rules' Which files).
+      */
     sourceEdit: Option[SourceEditState] = None,
     /** Its latest change of source and filters, for a viewer who sees other jurors' votes in it. */
     sourceChange: Option[SourceChange] = None,
@@ -1072,7 +1075,7 @@ final case class RoundReview(
   def header: Option[RoundHeader] = frame.map(_.header)
 
   /** Its files given out (no longer `distributing`: open or stopped, also long ago or never reviewed): the review
-    * page says so (its statistics are the header's tab), and keeps only "Edit source and filters…" of its edits.
+    * page says so (its statistics are the header's tab), and keeps none of its edits (File rules is the header's tab).
     */
   def distributed: Boolean = !round.distributing
 

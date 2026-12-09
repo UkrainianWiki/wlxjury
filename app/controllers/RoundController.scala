@@ -801,9 +801,8 @@ class RoundController @Inject() (
   private def bindAndSave(user: User, listRefusal: Option[RoundListCsv.Refused] = None, section: Option[String] = None,
       sectionForm: Option[Form[EditRound]] = None)(implicit
       request: Request[AnyContent]): Result = {
-      // a round given out: its posted texts and rating dropped, and whether they were other than its stored ones (said
-      // in a warning); a section of File rules of a round given out (task B5): the round as stored with its section's
-      // posted fields ([[saveSection]])
+      // a round given out: its posted texts and rating dropped, never saved (no page posts them for it); a section of
+      // File rules of a round given out (task B5): the round as stored with its section's posted fields ([[saveSection]])
       val bound = RoundController.withoutGivenOutRating(RoundController.withoutGivenOutTexts(
         RoundController.withoutCriteria(sectionForm.getOrElse(editRoundForm.bindFromRequest()), criteriaSwitch.enabled)))
       listRefusal

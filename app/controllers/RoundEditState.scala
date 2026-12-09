@@ -65,8 +65,8 @@ object SettingLock {
   * @param quorumChange   a running or stopped round whose jurors per file can change ([[RoundQuorum.offered]]): whether
   *                       the viewer sees the other jurors' votes in it ([[RoundQuorumController.mayPreview]]; false: an
   *                       admin who is a juror of the round); None: not offered
-  * @param sourceEdit     beside a distributed round's source: "Edit source and filters…", or why not
-  *                       ([[RoundSourcePreviewController.sourceEditState]])
+  * @param sourceEdit     beside a distributed round's source: why it can't be changed now, if so (half applied, a juror
+  *                       of the open round; [[RoundSourcePreviewController.sourceEditState]])
   * @param halfApplied    the round's source edit or change of its jurors per file that failed after its commit
   *                       ([[RoundJobGate.halfApplied]])
   * @param criterionIds   a rated round's stored criteria, started or not (on demand: the worst mark's lock)
@@ -229,12 +229,6 @@ final case class RoundEditState(
     // maintainer, 2026-12-02); distributed, no "Change…" now (a later round takes its files, a change half applied…)
     case None        => Locked(if (stored.forall(_.inReview)) QuorumSetupKey else QuorumLockedKey)
   }
-
-  /** The reason under the form's jurors per file, if any: [[jurorsPerFile]]'s, but for an admin who is a juror of the
-    * round, who is told once, beside the source (the note's own text, [[SourceEditState.Juror]]).
-    */
-  def jurorsPerFileSaidBesideSource: Boolean =
-    quorumChange.contains(false) && sourceEdit.contains(SourceEditState.Juror)
 }
 
 object RoundEditState {
