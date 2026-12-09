@@ -1570,12 +1570,14 @@ prefixes keys are built from):
 
 **D1: stored rows.** A `round_conflicts` job an older build stored with `params.then` (the combined save's ask) runs as a
 plain conflicts job: its params' and state's extra fields (`then`; `verified`, `followUpRefused`) are read and ignored,
-queued or running it ends Done with no distribution queued and an end entry without `newFiles`, failed its Retry finishes
-it so, cancelled it has the plain note (none before its first step); done, the Disqualified tab no longer shows the
+queued or running it ends Done with no distribution queued, failed its Retry finishes it so, cancelled it has the plain
+note (none before its first step); its end entry, when it finishes, fails or is cancelled after its start, says the new
+files asked for with it were not given out and where to give them out (`newFiles: not_distributed`, the reason
+`job.error.coi.then.removed` with the round's number: the fix round's G2, below); done, the Disqualified tab no longer shows the
 refusal of its follow-up, as it shows no done job. An end entry it wrote keeps its words: `RoundChangeText` still renders
 `newFiles` (`round.change.coi.newfiles.*`) and its reason, among them the four `job.error.coi.then.*` keys, kept for that
-(`RoundChangeText.LegacyNewFilesReasons`). Examples: `RoundConflictsHandlerSpec`'s three D1 examples and
-`RoundFilesDisqualifiedSpec`'s, written first and seen failing on the old code.
+(`RoundChangeText.LegacyNewFilesReasons`). Examples: `RoundConflictsHandlerSpec`'s four stored-row examples and
+`RoundFilesDisqualifiedSpec`'s, written first and seen failing on the code before them.
 
 **D1: no check lost.** The dry run in `RoundConflictsService.leaveOutIn` (`newFilesRefusal`) refused nothing a person
 could meet: the one form asked the new files with the tick only of a round still set up, which `queueIn` refuses as being
@@ -1600,8 +1602,8 @@ and 30 (a preview's way back named "Back to the preview"), Part D's.
 **Lines:** the four code commits remove 882 lines and add 352 (and the spec's fix after the full suite, 3 and 5) (D1 557 and 189, D2 70 and 62, `RoundOrigin` 52 and 56,
 the dead keys and helpers 206 and 48), the docs commit on top.
 
-**Checks run:** `flow/test` (219); the round pages' and conflicts' specs, `views.*`, `security.*` (444 with
-`RoundStatPageSpec`), `Gatling/compile`; the browser specs of the round pages and the conflicts tab in Chromium and
+**Checks run:** `flow/test` (219); the round pages' and conflicts' specs, `views.*`, `security.*` (444, with
+database specs in the same run), `Gatling/compile`; the browser specs of the round pages and the conflicts tab in Chromium and
 Firefox (278 passed, 12 skipped by engine; `phone-menus` 13 and 5); the docs screenshots in docs mode in Chromium (14;
 the images restored); `docs-links.py`, `story-coverage.py`, `changelog-fragments.py check`, `check-private-strings.py
 --all`. The full suite at the dead keys' commit: 5,311 examples, 5,301 passed, 9 skipped (part B1's; the six of the

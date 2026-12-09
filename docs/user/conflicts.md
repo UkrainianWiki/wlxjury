@@ -202,8 +202,8 @@ job holds the round, **New and extra files** is read only and says why ("Round 3
 distributed."). Press **Give out the files** once the job has finished.
 
 A job started before this version, when one save of the round form could ask for both, no longer gives out the new
-files asked for with it: when it finishes, fails or is cancelled, its end in the round's change log says they were
-not given out and why. Give them out with **Give out the files**.
+files asked for with it: once it has started, when it finishes, fails or is cancelled, its end in the round's change
+log says they were not given out and why. Give them out with **Give out the files**.
 
 The round's change log on its statistics page records each job's start and end, with how many
 files were asked for and done.

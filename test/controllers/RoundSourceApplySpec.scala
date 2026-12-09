@@ -1103,7 +1103,8 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
           (contentAsString(form) must not(contain("/source/edit"))) and
           (Seq(FORBIDDEN, NOT_FOUND) must contain(applied)) and (snapshot(rOld) === before) and
           (memberships(rOld) must beEmpty) and
-          // what a page shows: no Which files form (its "Preview the change") on File rules, whatever it answers
+          // what the page shows: File rules with Which files read (its source's row), not as a form ("Preview the change")
+          (status(form) === OK) and (contentAsString(form) must contain("id=\"round-rules-row-source\"")) and
           (contentAsString(form) must not(contain("round-source-preview-submit")))
       }
     }
