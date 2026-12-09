@@ -1,3 +1,3 @@
 section: Fixes
 
-- Forms: fields keep their length limits; screen readers read a locked filter's reason with the filter (#364).
+- Screen readers read a locked round filter's reason with the filter, and the greeting page's label with its text box (#364).
