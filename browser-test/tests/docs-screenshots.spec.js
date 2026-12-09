@@ -718,12 +718,12 @@ test.describe('the guides\' screenshots', () => {
         await expect(page.locator('#round-header-menu li[data-step]')).toHaveCount(3);
       },
     });
-    // an existing distributed round (round-create.md #a-edit-round): its File rules' Which files section, read (design
-    // D, step 5, task B3), its source line with Edit source and filters…
+    // an existing distributed round (round-create.md #a-edit-round): its File rules' Which files section, its own form
+    // posting to the preview (design D, step 5, task B5: the source edit page's form)
     await shot(contextAs, 'admin', editForm(fixture.roundBinaryId), 'admin-round-edit-locked', {
       crop: '#round-rules-files',
       prepare: async (page) => {
-        await expect(page.locator('#round-rules-row-source').getByRole('link', { name: 'Edit source and filters…' })).toBeVisible();
+        await expect(page.locator('#round-rules-files').getByRole('button', { name: 'Preview the change' })).toBeVisible();
       },
     });
     // round-files.md: the File source with File list chosen and three lines typed
@@ -964,14 +964,15 @@ test.describe('the guides\' screenshots', () => {
     const admin = await contextAs('admin');
     await admin.addCookies([{ name: 'theme', value: 'dark', url: baseUrl }]);
     const page = await sized(admin);
-    await page.goto(`/admin/rounds/${fixture.roundBinaryId}/source/edit`);
+    // File rules' Which files (task B5 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md)
+    await page.goto(`/admin/rounds/${fixture.roundBinaryId}/rules`);
     // a round from before recorded sources has none chosen: All contest files, as it is
     if (!(await page.locator('input[name="sourceMode"]:checked').count())) await page.locator('#source-mode-all').check();
     await openCollapse(page, 'collapseImageFiltering');
     const mpx = page.locator('#minMpx');
     const options = await mpx.locator('option').evaluateAll((os) => os.map((o) => o.value).filter((v) => /^\d+$/.test(v)));
     await mpx.selectOption(options[Math.min(2, options.length - 1)]);
-    await page.getByRole('button', { name: 'Preview the change' }).click();
+    await page.locator('#round-rules-files').getByRole('button', { name: 'Preview the change' }).click();
     await expect(page).toHaveURL(/\/source\/preview\/\d+/);
     const previewUrl = new URL(page.url()).pathname;
     await expect(async () => {
@@ -1000,7 +1001,9 @@ test.describe('the guides\' screenshots', () => {
   // header, the tabs, the help line, the tools row where the tab has one and the start of the content; Matching files'
   // Disqualified and List lines tabs at 1366; Matching files and Jurors and voting at 1366 scrolled down (the sticky
   // rows); the four tabs in Ukrainian at 768; Matching files' place menu open at 390 and its help line's tooltip at 1366.
-  test('the round\'s tabs as one page, for review', async ({ contextAs, fixture }) => {
+  test('the round\'s tabs as one page, for review', async ({ contextAs, fixture, diagnostics }) => {
+    // the held round's conflicts' Save refused, File rules again (task B5): a 400 page on purpose
+    diagnostics.expectStatus(400);
     const reviewDir = path.join(OUT_DIR, 'review');
     fs.mkdirSync(reviewDir, { recursive: true });
     const id = fixture.roundBinaryId;
@@ -1038,8 +1041,10 @@ test.describe('the guides\' screenshots', () => {
       await frameTop('organizer', target, `frame-organizer-${tab}-1366`, 1366);
     }
     // File rules whole (design D, step 5, task B3), at 1366 and 390 px: an admin's while the round is set up (its
-    // sections open), given out (its files read with Edit source and filters…) and held by a job of its own (F6, its
-    // sections read where refused); an organizer's given out (every section read); Add round
+    // sections open, one form), given out (each section its own form, Which files open: task B5) and held by a job of its
+    // own (F6, its sections read where refused); an organizer's given out (every section read); Add round; and the held
+    // round's conflicts' Save refused (its tick posted as the section's form posts it: File rules again, 400, the
+    // reason in the section, task B5)
     const docs = docsStates(fixture);
     const wholePage = async (role, target, name, width) => {
       const context = await contextAs(role, { viewport: { width, height: 900 }, deviceScaleFactor: 1 });
@@ -1058,6 +1063,32 @@ test.describe('the guides\' screenshots', () => {
       await wholePage('admin', `/admin/rounds/${docs.pausedRoundId}/rules`, `rules-admin-held-${width}`, width);
       await wholePage('organizer', tabs.rules, `rules-organizer-given-out-${width}`, width);
       await wholePage('admin', `/admin/rounds/new?contestId=${fixture.contestId}`, `add-round-${width}`, width);
+      const context = await contextAs('admin', { viewport: { width, height: 900 }, deviceScaleFactor: 1 });
+      await context.addCookies([{ name: 'theme', value: 'dark', url: baseUrl }]);
+      const page = await context.newPage();
+      await page.goto(`/admin/rounds/${docs.pausedRoundId}/rules`);
+      await expect(page.locator('#round-rules-coi[data-mode=read]')).toBeVisible();
+      await Promise.all([page.waitForURL((url) => url.pathname === '/admin/rounds/save'), page.evaluate((round) => {
+        const form = document.createElement('form');
+        form.method = 'post';
+        form.action = '/admin/rounds/save';
+        const fields = { csrfToken: document.querySelector('#round-rules-name form input[name=csrfToken]').value, id: round,
+          section: 'coi', excludeCoi: 'true' };
+        for (const [name, value] of Object.entries(fields)) {
+          const input = document.createElement('input');
+          input.type = 'hidden';
+          input.name = name;
+          input.value = value;
+          form.append(input);
+        }
+        document.body.append(form);
+        form.submit();
+      }, String(docs.pausedRoundId))]);
+      await expect(page.locator('#round-rules-coi .wlx-rules-reason[role=alert]')).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      await anonymize(page);
+      await page.screenshot({ path: path.join(reviewDir, `rules-admin-coi-refused-${width}.png`), fullPage: true });
+      await context.close();
     }
     // Matching files' tabs without tools (Disqualified) and with only a pager (List lines: the docs state's file-list
     // round), at 1366 (task A3: the tools row)

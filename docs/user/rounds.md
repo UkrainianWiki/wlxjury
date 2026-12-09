@@ -207,8 +207,6 @@ A round's pages share one header and one menu. The menu's four tabs open four of
 rules**, the round's files, **Jurors and voting** and **Statistics**. The round's other pages belong
 to one of the tabs and show the same header and menu, with that tab marked:
 
-- under **File rules**: **Edit source and filters…** (see [Changing the files of a running
-  round](round-files-running.md#a-edit-source))
 - the preview of a change of the round's files: under the tab its **Back to …** leads to, **File
   rules** when you came to it from **File rules**, otherwise **Matching files**
 
@@ -262,8 +260,8 @@ Under the header, the menu has four tabs:
   table](statistics.md#o-statistics))
 
 The tab of the page you're on is marked and isn't a link. On a page that belongs to a tab, the tab
-is marked too and is a link back to the tab's page: from **Edit source and filters…**, for example,
-**File rules** opens the round's **File rules**. The browser's tab names the page and the
+is marked too and is a link back to the tab's page: from the preview of a change of the round's
+files, for example, **File rules** opens the round's **File rules**. The browser's tab names the page and the
 round, for example "Matching files: round 3" or "File rules: round 3". Admins and root get
 all four tabs. Jurors have no
 menu: a round's pages are for its admins and organizers.

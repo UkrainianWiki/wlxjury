@@ -12,7 +12,7 @@ test.describe('an admin', () => {
   test.use({ role: 'admin' });
 
   test('keeps a section\'s typed text when another section\'s button is pressed, and asks before the page is left',
-    async ({ page, fixture }) => {
+    { tag: ['@A-42'] }, async ({ page, fixture }) => {
       const rules = `/admin/rounds/${fixture.roundBinaryId}/rules`;
       await page.goto(rules);
       const nameForm = page.getByRole('form', { name: 'Name and track' });

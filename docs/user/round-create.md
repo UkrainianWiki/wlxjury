@@ -61,7 +61,7 @@ files](round-review.md#a-review).
 
 Reference links such as **Show this cut in the ratings** open in a new tab, keeping your draft in
 the form tab. Links to the round's own pages (the tabs of the round's menu, its jurors per file,
-its conflicts, **Edit source and filters…**) open in the same tab, and so do the buttons of the
+its conflicts) open in the same tab, and so do the buttons of the
 round's header: each is a way off the form.
 
 With unsaved edits, your browser warns you before you reload or leave, also by a tab of the menu or
@@ -157,29 +157,34 @@ filters change only while it waits for review with no votes and no job running).
 choices (Status, Type, Track, Order); a re-apply of a round being set up goes on to its **Matching
 files**.
 
+While a round is set up, the page is one form with one button. Once it is distributed, each section
+is a form of its own with its own button, which saves only that section: **Save** in **Name and
+track**, **Preview the change** in **Which files**, **Save** in **Conflicts of interest** and **Give
+out the files** in **New and extra files**. Text you type in one section stays when you press
+another section's button: **File rules** comes back with it and says so. A page opened before the
+round was distributed and saved after it saves nothing: **File rules** comes back with what you
+typed in its sections and says why.
+
 On a distributed round you can change the following (a round still being set up has a shorter
 form, see [A round being set up](#a-edit-setup-round)):
 
-- the round's name
-- the track label, at any time, see [Tracks](tracks.md#a-tracks)
+- the round's name, and the track label at any time (see [Tracks](tracks.md#a-tracks)), in **Name and track**
+- its source and filters in **Which files**, which previews the change first (the upload dates are
+  shown read only); see [Changing the files of a running round](round-files-running.md#a-edit-source)
 - **Leave out conflicts of interest**, see [Leaving them out of a round](conflicts.md#a-leave-out-conflicts)
-- **Add extra files** and **Distribute new files**
+- **Add extra files**, **Distribute new files** and **Also give out the N waiting files**, in **New
+  and extra files**
 
-**Which files** is read only once the round is distributed: its source and its rules, each a row. A
-distributed round's source and filters change with the button **Edit source and filters…** beside
-its source, which previews the change first; see [Changing the files of a running
-round](round-files-running.md#a-edit-source). To start over, create another round. The jurors per
-file change in [their section of Jurors and voting](round-jurors.md#a-jurors-per-file).
+To start over, create another round. The jurors per file change in [their section of Jurors and
+voting](round-jurors.md#a-jurors-per-file).
 
-<img src="images/admin-round-edit-locked.png" alt="A distributed round's File rules: its Which files section read only, its File source with the button Edit source and filters…" width="877">
+<img src="images/admin-round-edit-locked.png" alt="A distributed round's File rules: each section its own form, Which files with its File source, its Filters and the button Preview the change" width="877">
 
 **File rules** has neither the round's jurors and their number per file, nor the directions for
 jurors, the coordinator note and the deadline, nor its rating (the vote type, the highest rate, the
 [file score](scoring.md#a-score-rule), the [worst mark](scoring.md#a-worst-mark) and the criteria):
 they are on [Jurors and voting](round-jurors.md#a-jurors-and-voting), a tab of the round's menu (see
-[The vote type and the highest rate](round-jurors.md#a-rating-type)). A form opened before the round
-was given out and saved after it keeps the round's rating: a warning says so if the form sent another
-one. A round whose creation failed, was cancelled or didn't finish shows its rating on its
+[The vote type and the highest rate](round-jurors.md#a-rating-type)). A round whose creation failed, was cancelled or didn't finish shows its rating on its
 statistics until it is found again or retried. The round's review page is **Matching files** in the
 round's menu.
 

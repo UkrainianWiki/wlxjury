@@ -992,7 +992,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
 
   "Edit source and filters…" should {
 
-    "be File rules' Which files of a distributed round, its own form, which the review page links, for its admin and root [A-37; task B5]" in {
+    "be File rules' Which files of a distributed round, its own form, which the review page links, for its admin and root [A-37] (task B5)" in {
       testDbApp { app =>
         val (open, _) = setUp()
         val r = open.getId

@@ -196,13 +196,16 @@ two links to one page. The round's source line (`snippets/roundSource`) links Ma
 page that shows it: its List lines tab where the source has lines, else its first tab; the model lists it as a link
 of its own use (the variant "the source line"). The header's help is the menu's topic (`round-menu`), right after the round's name and outside
 the `h1`, so the heading's words stay the round's; while a round is set up, the setup's steps (`setup-steps`) follow
-the state line's words. The pages of a tab ("Edit source and filters…" of File rules, a preview of the
-tab its Back leads to, `RoundHeader.tabOf`: File rules from File rules, else Matching files) render the same header
-with the tab they belong to as `here`: there the tab is a link to the tab's page, marked `aria-current="true"` with
+the state line's words. The page of a tab (a preview, of the tab its Back leads to, `RoundHeader.tabOf`: File rules
+from File rules, else Matching files; "Edit source and filters…" is File rules' Which files since step 5, part 2)
+renders the same header
+with the tab it belongs to as `here`: there the tab is a link to the tab's page, marked `aria-current="true"` with
 the current tab's look, and text only where its address is the page itself (`RoundHeader.ownPage`). Only a page an
 origin names passes its `origin` and has the header's buttons (the four tabs); on the others (origin none) the header
 has none and reads no fact for them. No tab carries an origin: File rules is one address for everyone
-(`…/rounds/{id}/rules`), with no Back and no Cancel. Matching files' four tabs (In the round, Deleted on Commons, Disqualified and,
+(`…/rounds/{id}/rules`), with no Back and no Cancel; once the round is given out, each of its sections is a form of its
+own with its own button (`RoundRulesPage.forms`, `SavedFields`), each with a draft of its own (round-form-draft.js:
+another form of the page sent keeps it, `data-round-draft-home`), a section's refused POST shown in that section. Matching files' four tabs (In the round, Deleted on Commons, Disqualified and,
 where the round's source has lines, List lines) are the page itself, not pages of a tab: their header has its
 buttons. Each
 such page's own name is its `h2` and its browser's title with the round (`RoundHeader.titleOf`). Everyone a round

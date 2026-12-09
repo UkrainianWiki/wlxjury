@@ -279,8 +279,8 @@ entries in its change log):
   **New files asked for with it**: distributed next, or not distributed (and why). A Retry adds no new start;
 - **Round 3: filters re-applied by** a name: **Re-apply filters** on a round held for
   [review](round-review.md#a-review);
-- **Round 3: source and filters changed by** a name: a change applied with [Edit source and
-  filters](round-files-running.md#a-edit-source) on a running round, with the reason given for it, as
+- **Round 3: source and filters changed by** a name: a change applied from [Which
+  files](round-files-running.md#a-edit-source) of a running round's **File rules**, with the reason given for it, as
   "Reason: …"; **Round 3: change of files abandoned by** a name: root's **Abandon** of such a
   change, with root's reason; **Round 3: a change of files by** a name **was not applied**: the
   round had changed since its preview;

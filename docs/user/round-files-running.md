@@ -23,7 +23,7 @@ in the round.
 With the round's setting [**Also add these files to the contest's
 files**](round-files.md#a-files-to-contest) on, each new reading adds every file of the round
 from outside the contest to the contest's files, not only the new ones. You change the setting on
-a new round's form, when you re-apply the round's filters, or with **Edit source and filters…**.
+a new round's form, when you re-apply the round's filters, or in **Which files** of a running round's **File rules**.
 
 **Count new files** doesn't ask Commons: it counts the files of the latest reading and shows its
 date, so the distribution may take more files than it shows. While a new reading is under way, or
@@ -42,27 +42,34 @@ if this round's rule changes while it runs ([The file score](scoring.md#a-score-
 <a id="a-edit-source"></a>
 ## Changing the files of a running round
 
-Once a round is distributed (open or stopped for its jurors, not finalized or cancelled), its **File
-rules** shows the source and the filters read only, in its **Which files** section. To change them,
-use the button **Edit source and filters…**. You find it:
+Once a round is distributed (open or stopped for its jurors, not finalized or cancelled), each section of
+its **File rules** has its own form and its own button, and saves only what it shows:
 
-- beside the round's source in **Which files** of its **File rules**;
-- on the round's [review page](round-review.md#a-review).
+- **Name and track**: **Save**.
+- **Which files**: the round's **File source** and **Filters**, with **Preview the change**. The upload
+  dates are shown read only.
+- **Conflicts of interest**: **Leave out conflicts of interest**, with its own **Save**
+  ([Conflicts of interest](conflicts.md#a-leave-out-conflicts)).
+- **New and extra files**: **Add extra files**, **Distribute new files** and **Also give out the N
+  waiting files**, with **Give out the files**.
 
-Its **Cancel**, and the preview page's **Back to …** link, go back to the page you opened it from.
-Both pages start with the round's [header and menu](rounds.md#a-round-menu): on the edit page
-**File rules** is marked; on the preview, the tab its **Back to …** leads to: **File rules** when you
-came to the edit page from **File rules**, otherwise **Matching files**. Their
-header has no Start or Stop.
+Text you type in one section stays when you press another section's button: the page comes back with
+it, and says so. Leaving the page another way (a link elsewhere, a reload) asks first.
 
-Only the contest's admins and root have the button; organizers don't. An admin who is a juror of
-the round doesn't have it while the round is open: they see only their own votes there, and the
-page tells them so. Another admin, or root, changes the round's files then. Where the button isn't
-offered, the **Filters** section says why.
+To change the round's files, use **Which files**. **Edit source and filters…** beside the round's
+source on its [review page](round-review.md#a-review) opens that section. The preview page's **Back
+to …** link goes back to **File rules** when you came from there, otherwise to **Matching files**.
+The preview starts with the round's [header and menu](rounds.md#a-round-menu), the tab its **Back to
+…** leads to marked; its header has no Start or Stop.
 
-1. **Edit.** The page shows the round's **File source** and **Filters**, as for a new round.
-   Change them and press **Preview the change**. The round's other settings keep their own
-   controls: its name, conflicts of interest and extra files on the round form; its jurors on
+Only the contest's admins and root have the form; organizers read the section. An admin who is a
+juror of the round doesn't have it while the round is open: they see only their own votes there, and
+the section tells them so. Another admin, or root, changes the round's files then. Where the form
+isn't offered (the round is paused by a job, a change is half applied), the section says why.
+
+1. **Edit.** Change the **File source** and **Filters**, as for a new round, and press **Preview
+   the change**. If the form has a mistake, **File rules** comes back with the section, what you typed
+   and the error. The round's other settings keep their own sections and buttons; its jurors are on
    [Jurors and voting](round-jurors.md#a-jurors-and-voting).
 
    You can also choose or change a [file list](round-files.md#a-file-list): type or paste it, or
@@ -164,7 +171,8 @@ A preview is out of date, and says why, when:
 
 An out-of-date preview shows **Preview again**, which previews the same change against the round
 as it is now. For a file list, this works while the preview's list is kept: a newer preview
-replaces it, and then you start from **Edit source and filters…**.
+replaces it, and then you start again from **Which files** on **File rules** (the preview's **Edit
+source and filters…** opens it).
 
 While the change runs, **Cancel** on its job stops it before anything is saved. Once the change is
 saved, it can only finish, or, after a failure, be retried from where it stopped (**Retry**).
