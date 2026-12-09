@@ -911,13 +911,15 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
       }
     }
 
-    "be linked by nothing: Matching files' and a preview's \"Edit source and filters…\" lead to File rules' Which files" in {
+    "be linked by nothing: Matching files has no \"Edit source and filters…\" since D2 (2026-12-09), only its header's File rules tab, with the filter" in {
       testDbApp { app =>
         val c     = phaseContest()
         val admin = Who("admin", Some(c.admin), Some(c.id))
         val r     = roundIn(c, Phase.Stopped)
         val files = doc(app, admin, s"/admin/rounds/${r.getId}/files?status=active")
-        (files.select("a#round-review-source-edit").attr("href") === s"/admin/rounds/${r.getId}/rules?status=active#round-rules-files") and
+        (files.select("a#round-review-source-edit").size === 0) and
+          (files.select("a[href*=/rules]").asScala.map(_.id).toSeq === Seq("round-header-tab-rules")) and
+          (files.getElementById("round-header-tab-rules").attr("href") === s"/admin/rounds/${r.getId}/rules?status=active") and
           (files.select("a[href*=/source/edit]").size === 0)
       }
     }

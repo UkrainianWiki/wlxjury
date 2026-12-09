@@ -1,5 +1,5 @@
 // A distributed round's source preview (R2b, docs/plans/2026-11-30-round-source-preview.md), reached by
-// its routes (the review page's "Edit source and filters…" and the apply: source-apply.spec.js). As the contest's admin: the
+// its routes (File rules' Which files and the apply: source-apply.spec.js). As the contest's admin: the
 // source edit form (the round form's File source and Filters, with the File list's CSV file and "Also add these files to
 // the contest's files"), "Preview the change" queues a preview
 // job and lands on its page, which shows its progress, then the counts before and after, the settings

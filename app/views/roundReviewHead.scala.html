@@ -39,10 +39,9 @@
     @for(source <- r.source) {
         <p id="round-review-source">
             @snippets.roundSource(source, r.round.getId, filter = r.filter, onTab = view.reviewStatus, shownVersion = r.lines.map(_.sourceId))
-            @* a distributed round's "Edit source and filters…" (R2b, R4), beside its source, for those who may change
-               it (RoundSourcePreviewController.sourceEditState: a real admin or root who sees its other jurors' votes),
-               or, while a change of its files is half applied, what to do (round/sourceEditNote) *@
-            @views.html.round.sourceEditNote(r.round.getId, r.round.number, r.sourceEdit, "round-review", r.filter)
+            @* while a change of its files is half applied, what to do; to an admin who judges the open round, why they
+               can't change its source (round/sourceEditNote; RoundSourcePreviewController.sourceEditState) *@
+            @views.html.round.sourceEditNote(r.round.number, r.sourceEdit, "round-review")
         </p>
         @* its list's files not eligible by why (V124); not on the lines tab, which shows those of the version it shows
            (#round-source-reasons: two counts of different versions read as a contradiction; review V3) *@
