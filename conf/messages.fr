@@ -2498,7 +2498,7 @@ round.filters=Filtres
 round.extra.files=Ajouter des fichiers supplémentaires
 
 # A distributed round's source preview (R2b, RoundSourcePreviewController)
-round.source.edit.help = Modifiez la source des fichiers du tour ou ses filtres, puis prévisualisez les fichiers qui seraient ajoutés et ceux qui sortiraient. La prévisualisation ne change rien.
+round.source.edit.help = Modifiez la source des fichiers du tour, ses filtres ou ses dates de téléversement, puis prévisualisez les fichiers qui seraient ajoutés et ceux qui sortiraient. La prévisualisation ne change rien.
 round.source.preview.submit = Prévisualiser le changement
 round.source.preview.title = Prévisualisation d''un changement de fichiers
 round.source.preview.help = Cette prévisualisation ne change rien : ni les fichiers du tour, ni ses paramètres, ni les tâches de son jury. Les votes sont vérifiés à nouveau quand un changement est appliqué.
@@ -2625,6 +2625,7 @@ job.count.first.uploads.unanswered=sans réponse de Commons : {0}
 # Dates de téléversement (V121, round editing parity R3a)
 round.upload.heading=Dates de téléversement
 round.upload.help=Les fichiers sont retenus selon la date de leur premier téléversement sur Commons : une nouvelle version ultérieure ne rend jamais tardif un fichier envoyé à temps. Un fichier de la source du tour dont le premier téléversement n''est pas encore vérifié n''est pas retenu : il est listé comme « pas encore vérifié », et la prochaine recherche de fichiers interroge de nouveau Commons. Un fichier pour lequel Commons ne donne aucune date n''est pas retenu non plus, ni redemandé.
+round.upload.help.preview=Les fichiers sont retenus selon la date de leur premier téléversement sur Commons : une nouvelle version ultérieure ne rend jamais tardif un fichier envoyé à temps. La prévisualisation du changement interroge Commons sur les fichiers dont le premier téléversement n''est pas encore vérifié : un fichier du tour toujours non vérifié y reste (« Conservés : date de téléversement non vérifiée »), et un nouveau fichier toujours non vérifié n''est pas retenu. Un fichier pour lequel Commons ne donne aucune date sort du tour, ou n''est pas retenu.
 round.upload.none=Aucune règle de date
 round.upload.contest=Utiliser les dates de téléversement du concours
 round.upload.custom=Période de téléversement personnalisée
@@ -2635,6 +2636,7 @@ round.upload.last.day=Dernier jour
 round.upload.custom.help=Les deux jours inclus, dans le fuseau horaire du concours ({0}).
 round.upload.contest.changed=Ce tour a été enregistré avec les dates précédentes du concours, {0}. Réappliquer utilise les dates actuelles du concours.
 round.upload.contest.changed.preview=Ce tour a été enregistré avec les dates précédentes du concours, {0}. La prévisualisation du changement utilise les dates actuelles du concours.
+round.upload.contest.gone=Ce tour a été enregistré avec les dates de téléversement du concours, {0}, mais le concours n''a plus de période de téléversement : choisissez une période personnalisée ou aucune règle de date.
 round.upload.locked=Choisie à la création du tour, et modifiée par « Réappliquer les filtres » tant qu''il est en revue. Elle ne peut plus être modifiée une fois le tour distribué.
 round.upload.summary.none=Aucune règle de date de téléversement
 round.upload.summary.contest=Dates de téléversement du concours : {0}
@@ -2648,6 +2650,7 @@ round.upload.contest.none=Le concours n''a pas de période de téléversement : 
 round.change.field.uploadDates=Dates de téléversement
 round.review.upload.left.out=Écartés par les dates de téléversement : {0} téléversés avant, {1} téléversés après, {2} dont la date de téléversement n''est pas encore vérifiée, {3} sans date de téléversement sur Commons.
 round.review.upload.unknown.list=Date de téléversement pas encore vérifiée ({0})
+round.review.upload.unchecked={0} fichiers du tour n''ont pas de date de téléversement vérifiée : ses dates de téléversement ne leur sont pas appliquées, ils restent dans le tour. La prévisualisation d''un changement de ses fichiers dans Règles des fichiers interroge de nouveau Commons.
 round.source.status.early=Non admissible : téléversé avant les dates de téléversement
 round.source.status.late=Non admissible : téléversé après les dates de téléversement
 round.source.status.unknown=Date de téléversement pas encore vérifiée

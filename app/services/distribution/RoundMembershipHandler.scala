@@ -393,6 +393,9 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
       // the files outside the new upload dates (design D, step 5, part 3), without and with votes
       "outside" -> JsNumber(st.recheck.diff.count(SourcePreview.Category.Outside)),
       "outsideVoted" -> JsNumber(st.recheck.diff.count(SourcePreview.Category.OutsideVoted)),
+      // the files kept because their first upload is still not checked after the lookup (the maintainer's decision of
+      // 2026-12-09: kept), on record with the change
+      "keptUnchecked" -> JsNumber(st.recheck.diff.count(SourcePreview.Category.Unchecked)),
       "votedChoice" -> JsString(votedOf(job)),
       "addedPreviewed" -> JsNumber(pvState.diff.count(SourcePreview.Category.Added)),
       "votedCast" -> JsNumber(st.recheck.votedCast)))
@@ -448,8 +451,10 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
     val rows = RoundImageJdbc.previewWindow(roundId, st.cursor, math.min(SourcePreview.MembersWindow, p.c.windowSize))
     if (rows.isEmpty) continue(st.copy(phase = Phase.Verify))
     else {
+      // its failing files and those kept as not checked: which of them are outside the new dates is the recheck's
+      // (its counts), not needed here
       val cl = preview.classifyWindow(p, st.recheck.ranked, st.recheck.rankedNoCoi, rows, st.cursor,
-        st.recheck.rankedUnknownPass, st.recheck.rankedNoDates)
+        st.recheck.rankedUnknownPass, withOutside = false)
       // only the recheck's removals: what the admin previewed and the commit matched, whatever is read again now
       val set = removalSet(job.id, st.removals)
       val failing = cl.failing.filter(set.contains)

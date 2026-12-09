@@ -207,6 +207,10 @@ class RoundReviewController @Inject() (
                 // the files its upload-date rule (V121) left out, as its latest fill counted them
                 uploadsLeftOut = round.uploadWindow.flatMap(_ => shownFill)
                   .map(j => RoundDistributionHandler.stateOf(j).pruned.uploads),
+                // a round given out with a rule: its files whose first upload is not checked, kept by a change of its files
+                // (one statement, only for such a round)
+                uploadsUnchecked = if (round.uploadWindow.isDefined && !round.distributing)
+                  RoundImageJdbc.uncheckedUploadsIn(round.getId) else 0L,
                 // "Also add these files to the contest's files" (R6a): what its latest fill linked (not the
                 // distribute that fill queued, which links nothing)
                 toContest = RoundService.latestAnyFill(round).map(j => RoundDistributionHandler.stateOf(j).passes)
@@ -1030,6 +1034,10 @@ final case class RoundReview(
     showNote: Boolean = false,
     /** The files its upload-date rule left out in its latest fill (V121): a round with a rule only. */
     uploadsLeftOut: Option[services.distribution.UploadTally] = None,
+    /** A round given out with an upload-date rule: its files whose first upload is not checked (kept by a change of its
+      * files while Commons gave no upload time for them), which a preview of a change looks up again.
+      */
+    uploadsUnchecked: Long = 0L,
     /** Beside its source: "Edit source and filters…", or why not ([[RoundSourcePreviewController.sourceEditState]]). */
     sourceEdit: Option[SourceEditState] = None,
     /** Its latest change of source and filters, for a viewer who sees other jurors' votes in it. */

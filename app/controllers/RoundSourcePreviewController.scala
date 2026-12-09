@@ -535,7 +535,12 @@ class RoundSourcePreviewController @Inject() (
     val rounds = Round.findByContest(round.contestId)
     val proposed = SourcePreview.proposedOf(job, round)
     val nothing = changesNothing(job, round)
-    val tab = SourcePreview.Category.Tabs.find(_ == show).getOrElse(SourcePreview.Category.Tabs.head)
+    // the preview sets upload dates other than the round's (not the rule removed): its files outside the new dates have
+    // a tab, a row of the summary and one of the apply form; elsewhere the tab's address shows the first tab
+    val newDates = proposed.uploadWindow.isDefined &&
+      proposed.uploadWindow != SourcePreview.baseRoundOf(job, round).getOrElse(round).uploadWindow
+    val tabs = SourcePreview.Category.Tabs.filter(t => newDates || t != SourcePreview.Category.Outside)
+    val tab = tabs.find(_ == show).getOrElse(tabs.head)
     val listed = st.diff.tabIds(tab)
     val pager = Pager(math.max(1, math.min(page, math.max(1, (listed.size + SourcePreview.PageSize - 1) / SourcePreview.PageSize))),
       listed.size, SourcePreview.PageSize)
@@ -603,7 +608,8 @@ class RoundSourcePreviewController @Inject() (
         Option.when(toContestOffered(job) || before)(before -> after)
       },
       // the done apply's files first voted after its check, kept (decision Q1): their titles, the first few
-      datesChanged = proposed.uploadWindow != SourcePreview.baseRoundOf(job, round).getOrElse(round).uploadWindow,
+      newDates = newDates,
+      tabs = tabs,
       votedAfter = applyJob.filter(_.isDone).map { a =>
         val kept = RoundMembershipHandler.stateOf(a).votedAfter.ids.take(RoundSourcePreviewController.VotedAfterShown)
         val found = ImageJdbc.findByPageIds(kept)
@@ -894,8 +900,12 @@ final case class PreviewView(
     nothingChanges: Boolean = false,
     toContest: Option[(Boolean, Boolean)] = None,
     votedAfter: Seq[org.intracer.wmua.Image] = Nil,
-    /** The preview sets another upload-date window than the round had: its files outside the new dates are counted. */
-    datesChanged: Boolean = false
+    /** The preview sets upload dates other than the round had (not the rule removed): its files outside the new dates
+      * are counted, on a tab of their own.
+      */
+    newDates: Boolean = false,
+    /** The page's tabs, in order: [[SourcePreview.Category.Tabs]], the files outside the dates' only with [[newDates]]. */
+    tabs: Seq[String] = SourcePreview.Category.Tabs.filterNot(_ == SourcePreview.Category.Outside)
 ) {
 
   /** The round's frame without the bar of rounds (a page of a tab: question A7 of

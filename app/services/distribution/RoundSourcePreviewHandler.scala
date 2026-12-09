@@ -363,8 +363,10 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
           // a file not checked yet counts as passing the date rule here: its conflict of interest is what fails it
           rankedNoCoi = p.noCoi.map(rank(_, skipDq = true, unknownPasses = true)),
           rankedUnknownPass = Option.when(c.upload.isDefined)(rank(c, skipDq = true, unknownPasses = true)),
-          // where the change sets another window: ranked without the date rule, the files outside the dates' category
-          rankedNoDates = Option.when(c.upload.isDefined && p.datesChanged)(rank(c.copy(upload = None), skipDq = true)),
+          // where the change sets other dates: ranked by the round's saved dates (none: without a rule), the files outside
+          // the new dates' category (a member that would have stayed with the dates as they were)
+          rankedSavedDates = Option.when(c.upload.isDefined && p.datesChanged)(
+            rank(c.copy(upload = p.stored.uploadWindow), skipDq = true)),
           unchecked = leftOut.values.count(_._2 == org.intracer.wmua.UploadWindow.Unknown).toLong)
 
       case Phase.Added if c.topN.isDefined =>
@@ -396,7 +398,7 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
         if (rows.isEmpty) st.copy(phase = Phase.Done, total = total)
         else {
           val to = rows.map(_.pageId).max
-          val cl = classifyWindow(p, st.ranked, st.rankedNoCoi, rows, st.cursor, st.rankedUnknownPass, st.rankedNoDates)
+          val cl = classifyWindow(p, st.ranked, st.rankedNoCoi, rows, st.cursor, st.rankedUnknownPass, st.rankedSavedDates)
           collect.foreach(_ ++= cl.failing)
           val worked = VoteJdbc.workRecorded(roundId, cl.failing, criteria = p.stored.hasCriteria)
           val outside = cl.outside.toSet
@@ -420,13 +422,15 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
     * plainly, R4's apply under the votes' locks). A top N passes by `ranked` (ranked with the round's disqualified
     * files skipped, D17), its conflicts of interest by `rankedNoCoi`. Of the failing files, where the change sets
     * another upload-date window ([[RoundSourcePreviewHandler.Prepared.datesChanged]]), those that fail only the new dates
-    * are `outside` (a removal of its own on the preview's page; a top N's by `rankedNoDates`); a file a filter removes as
-    * well is the filter's removal, as one failing a filter and a conflict of interest, or a filter and an unchecked
-    * upload, is. Shared by the preview's `members`, R4's recheck and R4's `remove` ([[RoundMembershipHandler]]).
+    * are `outside` (a removal of its own on the preview's page; a top N's by `rankedSavedDates`, its ranking under the round's
+    * saved dates); a file a filter removes as well is the filter's removal, as one failing a filter and a conflict of
+    * interest, or a filter and an unchecked upload, is. `withOutside` false: `outside` not computed (R4's `remove`,
+    * which takes out the recheck's removals whatever their category). Shared by the preview's `members`, R4's recheck
+    * and R4's `remove` ([[RoundMembershipHandler]]).
     */
   private[distribution] def classifyWindow(p: Prepared, ranked: Seq[Long], rankedNoCoi: Option[Seq[Long]],
       rows: Seq[RoundImageJdbc.PreviewRow], from: Long, rankedUnknownPass: Option[Seq[Long]] = None,
-      rankedNoDates: Option[Seq[Long]] = None)(implicit
+      rankedSavedDates: Option[Seq[Long]] = None, withOutside: Boolean = true)(implicit
       session: DBSession): Classified = {
     val c = p.c
     val roundId = p.roundId
@@ -470,8 +474,8 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
       coi = coi.toSeq.sorted,
       unchecked = notCoi.filter(unchecked.contains),
       failing = failingNow,
-      outside = if (!p.datesChanged) Nil
-        else distribution.outsideDates(c, roundId, from, to, failingNow, rankedNoDates).toSeq.sorted)
+      outside = if (!p.datesChanged || !withOutside) Nil
+        else distribution.outsideDates(c, roundId, from, to, failingNow, rankedSavedDates).toSeq.sorted)
   }
 
   /** Of the window's failing `in` files, those that fail only because of the conflict-of-interest filter

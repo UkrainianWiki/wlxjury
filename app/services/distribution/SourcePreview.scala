@@ -247,8 +247,8 @@ object SourcePreview {
     * @param rankedPlain the same top-N ranked without skipping them, as "Count new files" ranks: the replacements' sub-count
     * @param rankedNoCoi the top-N ranked without leaving out the conflicts of interest (only with some): the COI category
     * @param rankedUnknownPass a dated top-N ranked with the date rule passed by files not checked yet: the `unchecked` category
-    * @param rankedNoDates a dated top-N ranked without the upload-date rule, where the preview changes the round's window:
-    *                    the `outside` categories (a member in it that fails only the dates)
+    * @param rankedSavedDates a top-N ranked by the round's saved upload-date rule (none: without one), where the preview
+    *                    sets other dates: the `outside` categories (a member in it that fails only the new dates)
     * @param seen        rows and candidates read (the progress)
     * @param total       pass B's rows, for the progress
     * @param inRows      the round's rows `in` it: "before"
@@ -266,7 +266,7 @@ object SourcePreview {
       // a top N with an upload-date rule ranked with that rule taken as passed by a file not checked yet: the
       // members "upload time not checked: kept" must be in it (they pass every other rule)
       rankedUnknownPass: Option[Seq[Long]] = None,
-      rankedNoDates: Option[Seq[Long]] = None,
+      rankedSavedDates: Option[Seq[Long]] = None,
       seen: Long = 0L,
       total: Option[Long] = None,
       inRows: Long = 0L,
@@ -288,7 +288,7 @@ object SourcePreview {
 
     /** The state without the rankings, which only the steps read. */
     def withoutRankings: State = copy(ranked = Nil, rankedPlain = Nil, rankedNoCoi = None, rankedUnknownPass = None,
-      rankedNoDates = None)
+      rankedSavedDates = None)
   }
 
   object State {

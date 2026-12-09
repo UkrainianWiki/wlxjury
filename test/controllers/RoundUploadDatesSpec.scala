@@ -8,7 +8,7 @@ import play.api.inject.bind
 import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, PlaySpecification}
 import scalikejdbc._
-import services.RoundService
+import services.{RoundService, TestRoundServices}
 import services.distribution.{DistributionSource, RoundDistributionHandler}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 
@@ -122,6 +122,33 @@ class RoundUploadDatesSpec extends PlaySpecification with PlayTestDb {
           (review.select("#round-review-upload-counts").text must
             contain("1 uploaded before, 1 uploaded after, 1 with the upload time not checked yet, 0 with no upload time on Commons")) and
           (review.select("#round-review-upload-unknown li").text === "File:Upload 5.jpg")
+      }
+    }
+
+    "say on Matching files how many of the round's files have no checked upload time, which a preview looks up (P7b, P10)" in {
+      val images = (1L to 3L).map(file)
+      val commons = new Commons(images.map(FakeFile(_)))
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+        val (contest, admin) = contestWithFiles(images, images.map(_.pageId -> inside).toMap)
+        val juror = userDao.create(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
+        // given out, open
+        val round = TestRoundServices.roundService().createNewRound(Round(None, 0, Some("Dated"), contest.getId,
+          active = true, uploadWindow = Some(UploadWindow.of(UploadWindow.Custom, LocalDate.of(2026, 5, 1),
+            LocalDate.of(2026, 5, 31), contest.zone))), Seq(juror.getId))
+        val review = s"/admin/rounds/${round.getId}/files"
+        val m = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+        val allChecked = Jsoup.parse(contentAsString(getAs(app, admin, review)))
+        // files 1 and 2 kept by a change of the dates while Commons gave no upload time for them
+        DB.autoCommit(implicit s =>
+          sql"UPDATE images SET first_upload_ms = NULL, first_upload_checked = FALSE WHERE page_id IN (1, 2)".update())
+        var seen = 0
+        val previous = GlobalSettings.queryCompletionListener
+        GlobalSettings.queryCompletionListener = (sql, params, ms) => { synchronized(seen += 1); previous(sql, params, ms) }
+        val kept = try Jsoup.parse(contentAsString(getAs(app, admin, review)))
+          finally GlobalSettings.queryCompletionListener = previous
+        println(s"RoundUploadDatesSpec statements per GET of Matching files (a round given out with a rule, three files): $seen")
+        (inRound(round.getId) === Set(1L, 2L, 3L)) and (allChecked.select("#round-review-upload-unchecked").size === 0) and
+          (kept.select("#round-review-upload #round-review-upload-unchecked").text === m("round.review.upload.unchecked", 2))
       }
     }
 

@@ -1051,7 +1051,9 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
         wikiAccount = Some("Board_member")))
       val p = openRound(s, contest, jurors, "P")
       for ((page, yes) <- Seq(12L -> 3, 11L -> 2, 10L -> 1); j <- jurors.take(yes)) VoteJdbc.rate(page, j.getId, p, 1)
-      val r = openRound(s, contest, jurors, "R", _.copy(previous = Some(p.toString), topImages = Some(3)))
+      // a top 2: without 12 (left out as a conflict), 11 and 10 differ from the files tied at 0 below them, so the
+      // preview's check of the cut after its lookup keeps it
+      val r = openRound(s, contest, jurors, "R", _.copy(previous = Some(p.toString), topImages = Some(2)))
       val inside = java.time.Instant.parse("2026-05-10T12:00:00Z").toEpochMilli
       DB.autoCommit { implicit autoSession =>
         sql"UPDATE images SET first_upload_ms = $inside, first_upload_checked = TRUE".update()
@@ -1201,8 +1203,8 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
     /** An open round of files 1-12 with no date rule: 5 first uploaded early, 6 late (voted), 7 with no time on Commons,
       * 8 and 9 not checked yet (Commons answers 9 late, never 8), 2 early too (small: it fails the size rule as well).
       */
-    def dated(): (Setup, Long, User, Seq[User]) = {
-      val s = new Setup(commons = new services.imports.FakeCommonsSource((1L to 12L).map(i => file(i, if (i == 9L) Some(late) else None))))
+    def dated(chunkRows: Int = 6): (Setup, Long, User, Seq[User]) = {
+      val s = new Setup(chunkRows = chunkRows, commons = new services.imports.FakeCommonsSource((1L to 12L).map(i => file(i, if (i == 9L) Some(late) else None))))
       val (contest, jurors, admin) = contestOf()
       val r = openRound(s, contest, jurors)
       firstUpload(1L to 12L, Some(inside))
@@ -1321,6 +1323,154 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
         (pst.diff.count(Category.Added) === 0L) and (job.status === JobStatus.Done) and
         (ins(r).toSet === Set(5L, 6L, 7L)) and (sourceDq(r) must beEmpty) and
         (RoundMembershipHandler.stateOf(job).counts.keptUnchecked === 1L)
+    }
+
+    /** The source edit's change log entry's counts. */
+    def loggedCounts(r: Long): Option[play.api.libs.json.JsValue] =
+      sql"""SELECT detail FROM contest_change WHERE JSON_EXTRACT(detail, '$$.round') = $r
+            AND JSON_UNQUOTE(JSON_EXTRACT(detail, '$$.path')) = ${RoundChanges.Path.SourceEdit}"""
+        .map(rs => (play.api.libs.json.Json.parse(rs.string(1)) \ "counts").get).single()
+
+    "log the members kept because their first upload is not checked, one of them or every file (P7b, P10)" in {
+      val (contest, jurors, admin) = contestOf()
+      val s = new Setup(commons = new services.imports.FakeCommonsSource((1L to 12L).map(file(_, None))))
+      val r = openRound(s, contest, jurors)
+      firstUpload(1L to 12L, Some(inside))
+      firstUpload(Seq(8L), None, checked = false)
+      val one = started(s.edits.applySourceEdit(admin, r, previewOf(s, r, _.copy(uploadWindow = Some(may)), by = admin).id,
+        None, "Kept"))
+      val oneLogged = loggedCounts(r).map(c => (c \ "keptUnchecked").as[Long])
+      SharedTestDb.truncateAll()
+      val (contest2, jurors2, admin2) = contestOf()
+      val r2 = openRound(s, contest2, jurors2)
+      val every = started(s.edits.applySourceEdit(admin2, r2,
+        previewOf(s, r2, _.copy(uploadWindow = Some(may)), by = admin2).id, None, "All unknown"))
+      (one.status === JobStatus.Done) and (ins(r) must contain(8L)) and (oneLogged must beSome(1L)) and
+        (every.status === JobStatus.Done) and (ins(r2).size === 12) and (round(r2).uploadWindow must beSome(may)) and
+        (loggedCounts(r2).map(c => (c \ "keptUnchecked").as[Long]) must beSome(12L)) and
+        (RoundMembershipHandler.stateOf(every).counts.keptUnchecked === 12L)
+    }
+
+    /** A yes/no round P of every file with 12 approved by three jurors, 11 by two, 10 by one; the top `n` round R of it
+      * with the window `saved`, files 1-12 first uploaded in May but 12 (June) and those of `at`.
+      */
+    def topOf(n: Int, saved: Option[org.intracer.wmua.UploadWindow], at: Map[Long, java.time.Instant] = Map.empty) = {
+      val s = new Setup()
+      val (contest, jurors, admin) = contestOf()
+      val p = openRound(s, contest, jurors, "P")
+      for ((page, yes) <- Seq(12L -> 3, 11L -> 2, 10L -> 1); j <- jurors.take(yes)) VoteJdbc.rate(page, j.getId, p, 1)
+      firstUpload(1L to 12L, Some(inside))
+      firstUpload(Seq(12L), Some(late))
+      at.foreach { case (id, t) => firstUpload(Seq(id), Some(t)) }
+      val r = openRound(s, contest, jurors, "R", _.copy(previous = Some(p.toString), topImages = Some(n), uploadWindow = saved))
+      (s, r, admin)
+    }
+
+    "count a top N's member outside the new dates by the ranking under the round's saved dates (P11, P4, P4b)" in {
+      val firstHalf = window(java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 5, 15))
+      // P11: top 1 under May (11, 12 being June); narrowed to May 1-15, 11 (May 20) leaves by the dates alone, 10 in
+      // its place (a ranking without dates would have 12 first, and 11 would look like a filter's removal)
+      val (s11, r11, admin11) = topOf(1, Some(may), Map(11L -> java.time.Instant.parse("2026-05-20T12:00:00Z")))
+      val p11 = SourcePreview.stateOf(previewOf(s11, r11, _.copy(uploadWindow = Some(firstHalf)), mode = "previous", by = admin11))
+      SharedTestDb.truncateAll()
+      // P4: top 2 with no rule (12, 11); May: 12 (June) leaves by the dates, its place to 10
+      val (s4, r4, admin4) = topOf(2, None)
+      val p4 = SourcePreview.stateOf(previewOf(s4, r4, _.copy(uploadWindow = Some(may)), mode = "previous", by = admin4))
+      SharedTestDb.truncateAll()
+      // P4b: top 2 under May (11, 10), the rule removed: 12 comes in and pushes 10 out, a ranking's removal, no dates' one
+      val (s4b, r4b, admin4b) = topOf(2, Some(may))
+      val p4b = SourcePreview.stateOf(previewOf(s4b, r4b, _.copy(uploadWindow = None), mode = "previous", by = admin4b))
+      (p11.diff.ids(Category.Outside) === Seq(11L)) and (p11.diff.tabCount(Category.Outside) === 1L) and
+        (p11.diff.count(Category.Unvoted) === 0L) and (p11.diff.ids(Category.Added) === Seq(10L)) and
+        (p4.diff.ids(Category.Outside) === Seq(12L)) and (p4.diff.count(Category.Unvoted) === 0L) and
+        (p4.diff.ids(Category.Added) === Seq(10L)) and
+        (p4b.diff.count(Category.Outside) === 0L) and (p4b.diff.ids(Category.Unvoted) === Seq(10L)) and
+        (p4b.diff.ids(Category.Added) === Seq(12L))
+    }
+
+    "remove the rule through the preview and the apply: the files it left out added, the change logged (P1)" in {
+      val (contest, jurors, admin) = contestOf()
+      val s = new Setup()
+      val r = openRound(s, contest, jurors)
+      DB.localTx(implicit autoSession => Round.updateFilters(r, round(r).copy(uploadWindow = Some(may))))
+      addImages(contest, Seq(13L, 14L))
+      firstUpload(1L to 14L, Some(inside))
+      firstUpload(Seq(13L, 14L), Some(late))
+      val pv = previewOf(s, r, _.copy(uploadWindow = None), by = admin)
+      val pst = SourcePreview.stateOf(pv)
+      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "No rule"))
+      (SourcePreview.windowParam(pv, "uploadWindow") === Some(None)) and
+        (pst.diff.ids(Category.Added) === Seq(13L, 14L)) and (pst.diff.count(Category.Outside) === 0L) and
+        (job.status === JobStatus.Done) and (round(r).uploadWindow must beNone) and (ins(r) must contain(allOf(13L, 14L))) and
+        (uploadDatesChange(r) === Some(Some(may.describe) -> None)) and (RoundImageInvariants.violations(r) must beEmpty)
+    }
+
+    "end out of date, nothing saved, when a file outside the dates with no votes is voted on after the preview: " +
+      "refused at the apply, or found by the commit's recheck (P8)" in {
+      // one window of the round's rows per step: the vote lands after the whole recheck
+      val (s, r, admin, jurors) = dated(chunkRows = 100)
+      val pv = previewOf(s, r, _.copy(uploadWindow = Some(may)), by = admin)
+      // a vote after the queueing's check, before the commit: the commit reads the removals' work again
+      s.membership.afterPhases(RoundMembershipHandler.Phase.Members) = () => cast(r, 5, jurors.head)
+      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "May only"))
+      val ended = (RoundMembershipHandler.outOfDate(job), round(r).uploadWindow, sourceDq(r))
+      // a newer preview with the vote now there; another vote on 7 (outside, no votes) before its apply: refused
+      val pv2 = previewOf(s, r, _.copy(uploadWindow = Some(may)), by = admin)
+      cast(r, 7, jurors.head)
+      val refused = s.edits.applySourceEdit(admin, r, pv2.id, Some("keep"), "May only")
+      (job.status === JobStatus.Done) and (ended === ((Some(Seq(SourcePreview.Stale.Votes)), None, Nil))) and
+        (SourcePreview.votedSince(pv2, round(r)) must beTrue) and
+        (refused === RoundMembershipService.Refused(RoundMembershipHandler.StaleKey)) and (round(r).uploadWindow must beNone)
+    }
+
+    "end out of date, nothing saved, when the files outside the dates differ at the apply's recheck" in {
+      val (s, r, admin, _) = dated()
+      val pv = previewOf(s, r, _.copy(uploadWindow = Some(may)), by = admin)
+      // file 10's first upload recorded otherwise since the preview (another round's lookup): it is outside now
+      firstUpload(Seq(10L), Some(early))
+      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "May only"))
+      (job.status === JobStatus.Done) and (RoundMembershipHandler.outOfDate(job) must beSome) and
+        (round(r).uploadWindow must beNone) and (sourceDq(r) must beEmpty) and
+        (changes(r).map(_._2) must not(contain(beSome(RoundChanges.Path.SourceEdit))))
+    }
+
+    "put a file outside the dates that is also a conflict of interest among the conflicts, as a filter's removal would be (P3)" in {
+      val s = new Setup()
+      val (contest, jurors, admin) = contestOf()
+      User.create(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
+        wikiAccount = Some("Board_member")))
+      val r = openRound(s, contest, jurors)
+      firstUpload(1L to 12L, Some(inside))
+      // 5: a conflict of interest's file, early; 6: one, inside; 7: early only; 2: small and early
+      DB.autoCommit(implicit autoSession => sql"UPDATE images SET author = 'Board member' WHERE page_id IN (5, 6)".update())
+      firstUpload(Seq(5L, 7L, 2L), Some(early))
+      DB.localTx(implicit autoSession => Round.writeExcludeCoi(r, excludeCoi = true))
+      val pst = SourcePreview.stateOf(previewOf(s, r, minSize.andThen(_.copy(uploadWindow = Some(may))), by = admin))
+      (pst.diff.ids(Category.Outside) === Seq(7L)) and (pst.diff.ids(Category.Coi) === Seq(6L)) and
+        (pst.diff.ids(Category.Unvoted) === Seq(1L, 2L, 3L, 4L, 5L))
+    }
+
+    "read in its remove windows no statement for the files outside the dates, which only the preview's counts need" in {
+      // one window of the round's rows: "commit" removes it in its own step
+      val (s, r, admin, _) = dated(chunkRows = 100)
+      val pv = previewOf(s, r, _.copy(uploadWindow = Some(may)), by = admin)
+      val seen = mutable.Buffer.empty[String]
+      val previous = GlobalSettings.queryCompletionListener
+      s.membership.afterPhases(RoundMembershipHandler.Phase.Members) = () =>
+        GlobalSettings.queryCompletionListener = (sql, params, ms) => {
+          synchronized(seen += sql.replaceAll("\\s+", " ").take(60)); previous(sql, params, ms)
+        }
+      s.membership.afterPhases(RoundMembershipHandler.Phase.Commit) = () => GlobalSettings.queryCompletionListener = previous
+      val job = try started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "May only"))
+        finally GlobalSettings.queryCompletionListener = previous
+      println(s"RoundMembershipHandlerSpec statements of the commit step and its remove window (12 files, 5 outside the " +
+        s"dates): ${seen.size}: ${seen.mkString(" | ")}")
+      // the window's candidates read twice (the rules, and the files not checked), first uploads three times (the rules'
+      // date rule, the files not checked, their candidates'): with the files outside the dates computed, 3 and 4 (52
+      // statements of the step then 54)
+      (job.status === JobStatus.Done) and (sourceDq(r) === Seq(2L, 5L, 7L, 9L)) and
+        (seen.count(_.startsWith("SELECT i.page_id as pi_on_i")) === 2) and
+        (seen.count(_.startsWith("SELECT page_id, first_upload_ms FROM images")) === 3)
     }
   }
 

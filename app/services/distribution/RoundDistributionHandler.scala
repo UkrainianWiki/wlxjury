@@ -412,12 +412,13 @@ class RoundDistributionHandler @Inject() (
   /** Of `ids` (the round's files after `from` up to `to` that its proposed rules remove), those that fail only the
     * upload-date rule of `c`: first uploaded before or after its window, or with no upload time on Commons, every other
     * rule passed. A list's files by the dispositions its version's lookup gave them after its other rules (`early`, `late`,
-    * `no_time`); a top N's by the files of its ranking without the date rule (`rankedNoDates`); any other source's by its
+    * `no_time`); a top N's by the files of its ranking under the round's saved dates (`rankedSavedDates`: a member that would
+    * have stayed with the other proposed settings and the dates as they were); any other source's by its
     * candidates and per-image filters without the date rule. A file whose first upload is not checked yet is none of
     * them (the caller's "upload time not checked"). None without a rule.
     */
   private[distribution] def outsideDates(c: Context, roundId: Long, from: Long, to: Long, ids: Seq[Long],
-      rankedNoDates: Option[Seq[Long]])(implicit session: DBSession): Set[Long] =
+      rankedSavedDates: Option[Seq[Long]])(implicit session: DBSession): Set[Long] =
     c.upload.filter(_ => ids.nonEmpty).fold(Set.empty[Long]) { window =>
       def failing(files: Seq[Long]): Set[Long] = {
         val known = DistributionSource.firstUploadsOf(files)
@@ -426,7 +427,7 @@ class RoundDistributionHandler @Inject() (
       }
       c.listSource match {
         case Some(sourceId) => DistributionSource.listDatedOut(sourceId, ids)
-        case None if c.topN.isDefined => failing(ids.filter(rankedNoDates.getOrElse(Nil).toSet))
+        case None if c.topN.isDefined => failing(ids.filter(rankedSavedDates.getOrElse(Nil).toSet))
         case None => failing(c.filter(candidates(c, roundId, from, to, restrictTo = Some(ids))).map(_.pageId).distinct)
       }
     }

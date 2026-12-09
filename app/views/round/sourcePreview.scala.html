@@ -167,7 +167,7 @@
             <dt class="col-sm-6">@Messages("round.source.preview.counts.after.disqualified")</dt>
             <dd class="col-sm-6" id="round-source-preview-after-disqualified">@st.afterDisqualified</dd>
             @* a change of the upload dates: the round's files outside the new dates, a removal of their own *@
-            @if(v.datesChanged) {
+            @if(v.newDates) {
                 <dt class="col-sm-6">@Messages("round.source.preview.counts.outside")</dt>
                 <dd class="col-sm-6" id="round-source-preview-outside">@st.diff.tabCount(Category.Outside)</dd>
             }
@@ -249,7 +249,7 @@
         }
 
         <ul class="nav nav-tabs mb-2" id="round-source-preview-tabs">
-        @for(tab <- Category.Tabs) {
+        @for(tab <- v.tabs) {
             <li class="nav-item">
                 <a class="nav-link@if(tab == v.tab) { active}" @if(tab == v.tab) {aria-current="page"} id="round-source-preview-tab-@tab"
                    href="@pageUrl(tab, 1)">@Messages("round.source.preview.tab." + tab)@snippets.count(st.diff.tabCount(tab))</a>

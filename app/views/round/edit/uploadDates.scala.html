@@ -27,7 +27,7 @@
 <input type="hidden" name="uploadRuleShown" value="true">
 <fieldset id="uploadRule_field" class="mb-3 round-source round-upload" aria-describedby="@(("uploadRule-help" +: modeErrors.indices.map(i => s"uploadRule-error-$i")).mkString(" "))">
     <legend class="h5">@Messages("round.upload.heading")@snippets.helpLink("upload-dates")</legend>
-    <p class="form-text mt-0" id="uploadRule-help">@Messages("round.upload.help")</p>
+    <p class="form-text mt-0" id="uploadRule-help">@Messages(if (preview) "round.upload.help.preview" else "round.upload.help")</p>
     @for(mode <- Seq(UploadWindow.NoRule, UploadWindow.Contest, UploadWindow.Custom)) {
         <div class="form-check round-source-choice">
             <input class="form-check-input" type="radio" name="uploadRule" id="upload-rule-@mode" value="@mode"
@@ -54,9 +54,10 @@
         </div>
     }
     @* a re-apply, and a given-out round's preview, compute the contest's dates again: said when they differ from the
-       round's saved window *@
+       round's saved window, and when the contest has none now (then the choice is refused) *@
     @for(saved <- stored if saved.mode == UploadWindow.Contest && !period.contains(saved)) {
-        <p class="form-text" id="upload-contest-changed">@Messages(if (preview) "round.upload.contest.changed.preview" else "round.upload.contest.changed", views.UploadDates.window(saved))</p>
+        <p class="form-text" id="upload-contest-changed">@Messages(if (period.isEmpty) "round.upload.contest.gone"
+            else if (preview) "round.upload.contest.changed.preview" else "round.upload.contest.changed", views.UploadDates.window(saved))</p>
     }
     @for((error, i) <- modeErrors.zipWithIndex) {
         <div class="text-danger" id="uploadRule-error-@i">@Messages(error.messages, error.args: _*)</div>

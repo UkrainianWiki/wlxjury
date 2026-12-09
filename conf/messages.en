@@ -2514,7 +2514,7 @@ round.filters=Filters
 round.extra.files=Add extra files
 
 # A distributed round's source preview (R2b, RoundSourcePreviewController)
-round.source.edit.help = Change the round''s file source or filters, then preview which files would be added and which would leave. Previewing changes nothing.
+round.source.edit.help = Change the round''s file source, filters or upload dates, then preview which files would be added and which would leave. Previewing changes nothing.
 round.source.preview.submit = Preview the change
 round.source.preview.title = Preview of a file change
 round.source.preview.help = This preview changes nothing: not the round''s files, its settings or its jurors'' tasks. Votes are checked again when a change is applied.
@@ -2641,6 +2641,7 @@ job.count.first.uploads.unanswered={0} not answered by Commons
 # Upload dates (V121, round editing parity R3a)
 round.upload.heading=Upload dates
 round.upload.help=The round takes files by when they were first uploaded to Commons, so a later new version never makes an on-time file late. If a file of the round''s source has a first upload that isn''t checked yet, the round doesn''t take it: it''s listed as "not checked yet", and the next search for files asks Commons again. A file Commons gives no upload time for isn''t taken either, and Commons isn''t asked about it again.
+round.upload.help.preview=The round takes files by when they were first uploaded to Commons, so a later new version never makes an on-time file late. A preview of the change asks Commons about the files whose first upload isn''t checked yet: a file of the round still not checked stays in it ("Kept: upload time not checked"), and a new file still not checked isn''t taken. A file Commons gives no upload time for leaves the round, or isn''t taken.
 round.upload.none=No date rule
 round.upload.contest=Use contest upload dates
 round.upload.custom=Custom upload range
@@ -2651,6 +2652,7 @@ round.upload.last.day=Last day
 round.upload.custom.help=Both days included, read in the contest''s timezone ({0}).
 round.upload.contest.changed=This round was saved with the contest''s earlier dates, {0}. Re-applying uses the contest''s dates as they are now.
 round.upload.contest.changed.preview=This round was saved with the contest''s earlier dates, {0}. A preview of the change uses the contest''s dates as they are now.
+round.upload.contest.gone=This round was saved with the contest''s upload dates, {0}, but the contest has no upload period now: choose a custom range or no date rule.
 round.upload.locked=Chosen when the round is created, and changed with "Re-apply filters" while it is waiting for review. It can''t be changed once the round is distributed.
 round.upload.summary.none=No upload-date rule
 round.upload.summary.contest=The contest''s upload dates: {0}
@@ -2664,6 +2666,7 @@ round.upload.contest.none=The contest has no upload period: set it on the contes
 round.change.field.uploadDates=Upload dates
 round.review.upload.left.out=Left out by the upload dates: {0} uploaded before, {1} uploaded after, {2} with the upload time not checked yet, {3} with no upload time on Commons.
 round.review.upload.unknown.list=Upload time not checked yet ({0})
+round.review.upload.unchecked={0} of the round''s files have no checked upload time, so its upload dates aren''t applied to them: they stay in the round. A preview of a change of its files on File rules asks Commons again.
 round.source.status.early=Not eligible: uploaded before the upload dates
 round.source.status.late=Not eligible: uploaded after the upload dates
 round.source.status.unknown=Upload time not checked yet
