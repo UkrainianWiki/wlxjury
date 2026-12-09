@@ -1352,8 +1352,10 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
         val own = play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"), app.injector.instanceOf[play.api.i18n.MessagesApi])
         val (ownText, votedText) = (own("round.rates.locked.own.votes"), own("round.rates.locked.voted"))
         // the hook: once the page's facts (RoundActionFacts.readFacts, read for the page by RoundJurorsPage.loadAs; a
-        // refused texts' save reads them for its check first) have read whether the round has votes, the round reopened
-        // and another juror's vote cast, before the facts' other reads, once
+        // refused texts' save reads them for its check first) have read whether a vote is cast (`votesCast`, its last
+        // statement: `vote_aside`'s `rate <> 0`, after `hasVotes`), the round reopened and another juror's vote cast,
+        // once: the rule, asked after it, finds the round open; asked at its older place (after `hasVotes`, before
+        // `votesCast`) or first, it does not
         def rating(request: Round => Future[Result]): (Boolean, Boolean, String) = {
           val r        = roundIn(c, Phase.Stopped)
           val done     = new java.util.concurrent.atomic.AtomicBoolean(false)
@@ -1361,7 +1363,7 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
           GlobalSettings.queryCompletionListener = (sql, params, ms) => {
             previous(sql, params, ms)
             lazy val stack = Thread.currentThread.getStackTrace.map(_.getMethodName)
-            if (sql.contains("FROM vote_aside WHERE round_id") && !done.get &&
+            if (sql.contains("FROM vote_aside WHERE round_id") && sql.contains("rate <> 0") && !done.get &&
                 stack.exists(_.contains("readFacts")) && stack.exists(_.contains("loadAs")) && done.compareAndSet(false, true)) {
               Round.setActiveOutcome(r.getId, active = true, c.admin.id)
               DB.autoCommit { implicit s =>
