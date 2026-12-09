@@ -31,7 +31,7 @@ test.describe('the new-round form', () => {
     async ({ page, fixture, browserName }, testInfo) => {
       await noSuggestions(page);
       const sent = await formPosts(page, '**/admin/rounds/save**');
-      await page.goto(`/admin/rounds/edit?contestId=${fixture.contestId}`);
+      await page.goto(`/admin/rounds/new?contestId=${fixture.contestId}`);
       // no category yet: the section starts closed
       const toggle = page.locator('a[href="#collapseImageFiltering"]');
       await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -88,7 +88,7 @@ test.describe('the new-round form', () => {
     async ({ page, fixture, diagnostics }) => {
       diagnostics.expectStatus(400); // the refused form, shown again
       await noSuggestions(page);
-      await page.goto(`/admin/rounds/edit?contestId=${fixture.contestId}`);
+      await page.goto(`/admin/rounds/new?contestId=${fixture.contestId}`);
       await page.locator('a[href="#collapseImageFiltering"]').click();
       await typeCategory(page, 'source', 'Category:Lakes of Ukraine');
       await page.getByText('More category options').click();
@@ -107,7 +107,7 @@ test.describe('the new-round form', () => {
   // closes it as on a button, and doesn't scroll the page (round-form.js, initCardToggleKeys)
   test('opens and closes Media filtering with Space on its header', { tag: '@A-01' },
     async ({ page, fixture }) => {
-      await page.goto(`/admin/rounds/edit?contestId=${fixture.contestId}`);
+      await page.goto(`/admin/rounds/new?contestId=${fixture.contestId}`);
       const toggle = page.locator('a[href="#collapseImageFiltering"]');
       const panel = page.locator('#collapseImageFiltering');
       await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -130,7 +130,7 @@ test.describe('the new-round form', () => {
   test('keeps a typed list when another source is chosen, and refuses the save with the list shown', { tag: '@A-31' },
     async ({ page, fixture, diagnostics }) => {
       diagnostics.expectStatus(400); // the refused form, shown again
-      await page.goto(`/admin/rounds/edit?contestId=${fixture.contestId}`);
+      await page.goto(`/admin/rounds/new?contestId=${fixture.contestId}`);
       await page.getByRole('radio', { name: 'File list' }).check();
       const list = page.getByLabel('Files for the source list');
       await expect(list).toBeVisible();

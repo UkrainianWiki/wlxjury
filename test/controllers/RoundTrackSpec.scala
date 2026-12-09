@@ -357,7 +357,7 @@ class RoundTrackSpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val f = fixture()
         Round.setTrack(f.q01.getId, Some("Second look"))
-        val doc = page(app, f.admin, s"/admin/rounds/edit?contestId=${f.contest.getId}&id=${f.q01.getId}")
+        val doc = page(app, f.admin, s"/admin/rounds/${f.q01.getId}/rules")
         val input = doc.getElementById("trackLabel")
         // no native maxlength (it counts UTF-16 units, the server code points)
         (input must not(beNull)) and (input.hasAttr("maxlength") must beFalse) and (input.attr("value") === "Second look") and
@@ -365,7 +365,7 @@ class RoundTrackSpec extends PlaySpecification with PlayTestDb {
           (doc.select("input[name=trackShown][type=hidden]").attr("value") === "true") and
           // the automatic track in the field (Q-01's from its previous round), the help one short line
           (input.attr("placeholder") === "Automatic: Quality, from its previous rounds") and
-          (page(app, f.admin, s"/admin/rounds/edit?contestId=${f.contest.getId}&id=${f.qn00.getId}").getElementById("trackLabel")
+          (page(app, f.admin, s"/admin/rounds/${f.qn00.getId}/rules").getElementById("trackLabel")
             .attr("placeholder") === "Automatic: Quantity") and
           (doc.getElementById("trackLabel_help").ownText.trim ===
             "Rounds with the same label share a track. Type Main on the main competition's first round.") and
@@ -379,11 +379,11 @@ class RoundTrackSpec extends PlaySpecification with PlayTestDb {
           (new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("docs/user/tracks.md")), "UTF-8") must
             contain("<a id=\"a-tracks\"></a>")) and
           // a new round: its automatic track comes once saved
-          (page(app, f.admin, s"/admin/rounds/edit?contestId=${f.contest.getId}").getElementById("trackLabel")
+          (page(app, f.admin, s"/admin/rounds/new?contestId=${f.contest.getId}").getElementById("trackLabel")
             .attr("placeholder") === "Automatic") and {
             // Main as the page's language names it
             Round.setTrack(f.q00.getId, Some("Main"))
-            page(app, f.admin, s"/admin/rounds/edit?contestId=${f.contest.getId}&id=${f.q00.getId}", "uk")
+            page(app, f.admin, s"/admin/rounds/${f.q00.getId}/rules", "uk")
               .getElementById("trackLabel").attr("value") === "Основний"
           }
       }
@@ -450,7 +450,8 @@ class RoundTrackSpec extends PlaySpecification with PlayTestDb {
             "contest" -> f.contest.getId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "1", "minMpx" -> "",
             "minSize" -> "", "mediaType" -> "all", "trackLabel" -> l, "trackShown" -> "true")
           .withCSRFToken).get
-        val back = s"/admin/rounds?contestId=${f.contest.getId}&track=category%3AQuality"
+        // back on File rules (design D, step 5), the filter kept
+        val back = s"/admin/rounds/${f.q01.getId}/rules?track=category%3AQuality"
         forall(Seq("main", "", "Second look")) { l =>
           redirectLocation(saved(l)) must beSome(back)
         } and (label(f.q01) === Some("Second look"))
@@ -474,9 +475,11 @@ class RoundTrackSpec extends PlaySpecification with PlayTestDb {
           status(save(app, u, Some(f.q00), f.contest.getId, "trackLabel" -> "Hijacked", "trackShown" -> "true"))
         }
         val forms = Seq(f.juror, f.organizer, f.adminB).map { u =>
-          status(get(app, u, s"/admin/rounds/edit?contestId=${f.contest.getId}&id=${f.q00.getId}"))
+          status(get(app, u, s"/admin/rounds/${f.q00.getId}/rules"))
         }
-        (refused === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN)) and (forms === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN)) and
+        // an organizer's File rules: Round info's content, no form (design D, step 5)
+        (refused === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN)) and (forms === Seq(FORBIDDEN, OK, FORBIDDEN)) and
+          (contentAsString(get(app, f.organizer, s"/admin/rounds/${f.q00.getId}/rules")) must not(contain("id=\"round-form\""))) and
           (label(f.q00) === Some("Main")) and
           // another contest's admin posting their own contest with this round: refused too
           (status(save(app, f.adminB, Some(f.q00), f.adminB.currentContest.get, "trackLabel" -> "X", "trackShown" -> "true")) ===
@@ -585,7 +588,7 @@ class RoundTrackSpec extends PlaySpecification with PlayTestDb {
         val quality = page(app, f.admin, s"/admin/rounds?contestId=${f.contest.getId}&track=category%3AQuality")
         val unknown = page(app, f.admin, s"/admin/rounds?contestId=${f.contest.getId}&track=label%3ANope")
         (rows(quality) === Seq("Q-00", "Q-01")) and
-          (quality.select("tbody .round-info-link").first().attr("href") must contain("track=category%3AQuality")) and
+          (quality.select("tbody .round-edit-link").first().attr("href") must contain("track=category%3AQuality")) and
           (quality.select("#rounds-track-menu .dropdown-item.active").text must contain("Quality")) and
           (rows(unknown) === Seq("Q-00", "Qn-00", "Q-01", "Q-02"))
       }
@@ -663,7 +666,7 @@ class RoundTrackSpec extends PlaySpecification with PlayTestDb {
             // the round form's automatic track keeps its own name: Main copied into the label would
             // make a real Main of it and split the track
             def placeholder(r: Round, lang: String = "en") =
-              page(app, admin, s"/admin/rounds/edit?contestId=${contest.getId}&id=${r.getId}", lang)
+              page(app, admin, s"/admin/rounds/${r.getId}/rules", lang)
                 .getElementById("trackLabel").attr("placeholder")
             (placeholder(r1) === "Automatic: Round 1") and
               (placeholder(r3) === "Automatic: Round 1, from its previous rounds") and
@@ -810,7 +813,7 @@ class RoundTrackSpec extends PlaySpecification with PlayTestDb {
           (trackMenu(doc).find(_._1 == "Quality").get._3 must contain(s"/roundstat/${f.q00.getId}?track=category%3AQuality")) and
           (main.select("#round-stat-rounds .page-link").size === 1) and
           // read only: no label field, no round form link
-          (doc.getElementById("trackLabel") must beNull) and (doc.select("a[href*=/admin/rounds/edit]").size === 0)
+          (doc.getElementById("trackLabel") must beNull) and (doc.select("a[href*=/rules]:not(#round-header-tab-rules)").size === 0)
       }
     }
 

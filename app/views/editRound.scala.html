@@ -53,11 +53,11 @@
    any round's while criteria are turned off (services.CriteriaSwitch), whose save ignores posted ones
    (RoundEditState.lockedCriteria; RoundEditState.criteria says why);
    `header`: the round's header (controllers.RoundHeader): its name as the page's h1, its state (a round being set up:
-   its step), its Start or Stop landing back here (from=form), and its tabs, the steps while it is set up;
+   its step), its Start or Stop landing back here (from=rules), and its tabs, the steps while it is set up;
    `edit.rates`: the rating type of a round being set up can change (#184), its select as a new
    round's; else locked, with its reason;
    `resolveUrl`: the new-round form's URL with its token, which round-form-token.js puts in the
-   page's history entry: Back after a save opens the saved round's Edit page (RoundController.editRound);
+   page's history entry: Back after a save opens the saved round's File rules (RoundController.newRound);
    a refused save's errors: all listed at the top (round/edit/errorSummary), each also at its field,
    its section open (RoundFormErrors) *@
 
@@ -78,15 +78,14 @@
     <script src="@routes.Assets.versioned("javascripts/round-form-wait.js")"></script>
 }
 
-@* the page that opened the form (controllers.RoundOrigin: Rounds, statistics, Round info, the review page; none, the
-   Rounds page) and the Rounds page's filter (RoundsFilter), from its link: kept in the form's action, so that a save,
-   a failed one's form again and Cancel come back to the same page and list (round flow plan D1, D3). The form itself
-   is never its own origin *@
-@back = @{ controllers.RoundOrigin.back(req).without(controllers.RoundOrigin.Form) }
+@* the Rounds page's filter (RoundsFilter), from the page's address: kept in the form's action, so that a save, a failed
+   one's form again and Add round's Cancel come back to the same list (round flow plan D3). No origin: File rules is a
+   tab, its Save lands back on it (question B7 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md) *@
+@back = @{ controllers.RoundOrigin.Back(None, controllers.RoundOrigin.filterOf(req)) }
 @roundsFilter = @{ back.filter }
-@* a link from the form to another of the round's pages (Conflicts, the source edit; jurors per file's is
-   round/edit/quorumChange's): its way back is the form, with the filter *@
-@fromForm(url: String) = @{ controllers.RoundOrigin.link(url, controllers.RoundOrigin.Form, roundsFilter) }
+@* a link from the form to another of the round's pages (the source edit; jurors per file's is
+   round/edit/quorumChange's): its way back is File rules, with the filter *@
+@fromForm(url: String) = @{ controllers.RoundOrigin.link(url, controllers.RoundOrigin.Rules, roundsFilter) }
 @* the section a link of the Round info page opens (controllers.RoundInfo.formUrl): `files` the filters, `rating` the
    criteria; its fragment scrolls to it *@
 @openSection = @{ req.getQueryString("section").filter(controllers.RoundInfo.Sections) }
@@ -95,12 +94,13 @@
 @saveUrl = @{ back.addTo(routes.RoundController.saveRound().url +
     (if (newRound) controllers.RoundFormDraft.initialTopImages(req).fold("")(n => s"?topImages=$n") else "")) }
 @resetUrl = @{ resolveUrl.orElse(contestId.map(cid =>
-    back.addTo(routes.RoundController.editRound(editRoundForm("id").value.flatMap(_.toLongOption),
-        cid, controllers.RoundFormDraft.initialTopImages(req)).url))) }
-@* Cancel: back to the page that opened the form, else the Rounds page *@
+    back.addTo(editRoundForm("id").value.flatMap(_.toLongOption).fold(
+        routes.RoundController.newRound(cid, controllers.RoundFormDraft.initialTopImages(req)).url)(
+        rid => routes.RoundController.rules(rid).url)))) }
+@* Add round's Cancel: the Rounds page, with the filter (an existing round's File rules has none: it is a tab) *@
 @cancelUrl = @{ editRoundForm("contest").value.flatMap(_.toLongOption).orElse(contestId).fold(
     roundsFilter.addTo(routes.RoundController.rounds(None).url))(cid =>
-    back.url(cid, editRoundForm("id").value.flatMap(_.toLongOption), controllers.RoundOrigin.Rounds)) }
+    controllers.RoundOrigin.url(controllers.RoundOrigin.Rounds, cid, None, roundsFilter)) }
 
 @* an existing round's track without its own label (round lineage slice A), named in the track
    field's help *@
@@ -516,7 +516,7 @@
                     } else {
                     @snippets.submit(if (reapply) "round.form.reapply" else "save")
                     }
-                    <a id="round-form-cancel" class="btn btn-outline-secondary form-action-wide" href="@cancelUrl">@Messages("cancel")</a>
+                    @if(newRound) {<a id="round-form-cancel" class="btn btn-outline-secondary form-action-wide" href="@cancelUrl">@Messages("cancel")</a>}
                     @for(url <- resetUrl) {
                         <button type="button" class="btn btn-outline-secondary form-action-wide" id="round-form-reset" hidden
                                 data-reset-url="@url" data-reset-confirm="@Messages("round.form.draft.reset.confirm")">@Messages("round.form.draft.reset")</button>

@@ -108,7 +108,7 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
     "choose the rating and file score on the jurors step and save them with distribution" in {
       testDbAppWith() { app =>
         val (round, jurors) = setUp()
-        val edit = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/edit?contestId=$contestId")))
+        val edit = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/new?contestId=$contestId")))
         val page = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
         val result = post(app, "admin@example.com", distribute(round.getId), "jurorsShown" -> "true",
           "jurors[0]" -> jurors.head.getId.toString, "distribution" -> "0", "voteType" -> "rated", "maxRate" -> "5",
@@ -473,7 +473,7 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
       testDbApp { app =>
         val (round, _) = setUp()
         val r = round.getId
-        val form = contentAsString(get(app, "admin@example.com", s"/admin/rounds/edit?contestId=$contestId&id=$r"))
+        val form = contentAsString(get(app, "admin@example.com", s"/admin/rounds/$r/rules"))
         val done = post(app, "admin@example.com", "/admin/rounds/save", edit(round, "reapply" -> "true", "minMpx" -> "1"): _*)
         val doneStatus = status(done)
         val page = contentAsString(get(app, "admin@example.com", review(r)))
@@ -494,7 +494,7 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
         val other = post(app, "other-admin@example.com", "/admin/rounds/save", edit(round, "reapply" -> "true", "minMpx" -> "1"): _*)
         val refusedStatuses = (status(organizer), status(other))
         scalikejdbc.DB.localTx { implicit s => RoundWrites.lock(Seq(r)); VoteJdbc.create(5L, 0, jurors.head.getId, r) }
-        val form = contentAsString(get(app, "admin@example.com", s"/admin/rounds/edit?contestId=$contestId&id=$r"))
+        val form = contentAsString(get(app, "admin@example.com", s"/admin/rounds/$r/rules"))
         // a refused re-apply saves nothing of the form: its name neither
         val voted = post(app, "admin@example.com", "/admin/rounds/save",
           editNamed(round, "Renamed", "reapply" -> "true", "minMpx" -> "1"): _*)

@@ -152,7 +152,7 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
         status(postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         commons.down = false
-        val edit = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}")))
+        val edit = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/rules")))
         val reapplied = status(postAs(app, Some(admin.email), "/admin/rounds/save", reapplyFields(round, "File:One.jpg\nFile:Two.jpg")))
         (Round.findById(round.getId).get.inReview must beTrue) and (edit.select("input[name=reapply]").size === 1) and
           (reapplied === SEE_OTHER) and (inRound(round.getId) === Set(101L, 102L))
@@ -327,7 +327,7 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
         // its source line links Matching files' lines tab (design D, step 4, part 3)
         val link = s"/admin/rounds/${round.getId}/files?tab=lines"
         val rounds = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds?contestId=${contest.getId}")))
-        val edit = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}")))
+        val edit = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/rules")))
         (rounds.select(s"a[href^='$link']").size must be_>=(1)) and
           (edit.select("textarea[name=sourceFileList]").`val`() === "File:One.jpg\nhttps://example.org/x") and
           (edit.select("input[name=sourceMode][value=list][checked]").size === 1) and
@@ -382,7 +382,7 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
         val (contest, admin) = contestWithFiles(images)
         status(postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, "File:One.jpg\n\n  File:Two.jpg"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
-        val edit = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}")))
+        val edit = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/rules")))
         // the hidden list box is posted (without a script, or by one that keeps a list with text), as a browser
         // posts a textarea: CRLF line endings
         val shown = edit.select("textarea[name=sourceFileList]").text
@@ -489,8 +489,8 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val rounds = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds?contestId=${contest.getId}")))
         def summary(r: Round) = rounds.select(s"#round-${r.getId} .round-source-summary").text
-        val edit = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/edit?id=${second.getId}&contestId=${contest.getId}")))
-        val editFirst = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/edit?id=${first.getId}&contestId=${contest.getId}")))
+        val edit = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${second.getId}/rules")))
+        val editFirst = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${first.getId}/rules")))
         (summary(first) === messages("round.source.summary.all")) and
           (editFirst.select("input[name=sourceMode][value=all][checked]").size === 1) and
           (summary(second) === messages("round.source.summary.previous")) and

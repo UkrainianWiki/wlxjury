@@ -55,7 +55,7 @@ async function openFiltering(page) {
 
 /** The new-round form with the name and the monuments: no jurors, no file distribution. */
 async function newRound(page, contestId, name, monuments) {
-  await page.goto(`/admin/rounds/edit?contestId=${contestId}`);
+  await page.goto(`/admin/rounds/new?contestId=${contestId}`);
   await page.getByLabel('Round name (optional)').fill(name);
   await expect(page.locator('#jurors')).toHaveCount(0);
   await expect(page.locator('#distribution')).toHaveCount(0);
@@ -156,7 +156,7 @@ test.describe('an admin', () => {
       await page.goto(reviewPath);
       await expect(page.locator('#round-header-name')).toHaveText(/^Round /);
       await expect(page.locator('#round-review-state')).toContainText('have been given out');
-      await expect(page.locator('#round-review a[href^="/admin/rounds/edit"]:not(#round-header-tab-rules)')).toHaveCount(0);
+      await expect(page.locator('#round-review a[href*="/rules"]:not(#round-header-tab-rules)')).toHaveCount(0);
       await expect(page.getByRole('link', { name: 'Edit source and filters…' })).toBeVisible();
       await page.locator('#round-header-tab-stat').click();
       await expect(page).toHaveURL((url) => url.pathname === `/roundstat/${roundId}` && !url.search);

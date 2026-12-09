@@ -149,7 +149,8 @@ POST        /users/notices/dismiss                                              
 POST        /theme                                                                  @controllers.UserController.setTheme()
 
 GET         /admin/rounds                                                           @controllers.RoundController.rounds(contestId: Option[Long] ?= None)
-GET         /admin/rounds/edit                                                      @controllers.RoundController.editRound(id: Option[Long] ?= None, contestId: Long, topImages: Option[Int] ?= None, submitToken: Option[String] ?= None)
+# Add round (design D, step 5): the new-round form, with its one-time token (the page's history entry) and a top-N
+GET         /admin/rounds/new                                                       @controllers.RoundController.newRound(contestId: Long, topImages: Option[Int] ?= None, submitToken: Option[String] ?= None)
 POST        /admin/rounds/save                                                      @controllers.RoundController.saveRound()
 # (a list version's lines, `…/source/:id`: Matching files' lines tab; the old address in the block of retired round pages)
 # a list version's line report as CSV, and a round's entries as CSV (R6a): for those who see its review page
@@ -165,8 +166,10 @@ POST        /admin/round-images/check                                           
 # author_normalize job (stored wikitext authors to their accounts): root only
 POST        /admin/authors/normalize                                                @controllers.AuthorNormalizeController.start()
 POST        /admin/uploads/backfill                                                 @controllers.FirstUploadBackfillController.start()
-# a round's info, read only (round info plan, I2): its contest's admins, organizers and root; the Edit links for its admins and root
-GET         /admin/rounds/:id/info                                                  @controllers.RoundInfoController.page(id: Long)
+# a round's File rules tab (design D, step 5): its contest's admins, organizers and root; the round form for those who
+# administer the round, until task B3 Round info's content for an organizer (the old `…/edit` and `…/info`: the block of
+# retired round pages)
+GET         /admin/rounds/:id/rules                                                 @controllers.RoundController.rules(id: Long)
 # a round's conflicts of interest (P1b), shown on Matching files' Disqualified tab: disqualify and requalify for its admins
 POST        /admin/rounds/:id/conflicts/disqualify                                  @controllers.RoundConflictsController.disqualify(id: Long)
 POST        /admin/rounds/:id/conflicts/requalify                                   @controllers.RoundConflictsController.requalify(id: Long)
@@ -220,6 +223,10 @@ GET         /admin/rounds/:id/review/file/:pageId                               
 GET         /admin/rounds/:id/conflicts                                             @controllers.RetiredRoundPages.conflicts(id: Long)
 # retired in 26.12.3 → …/files?tab=lines&version= (Matching files' lines tab; `show`, `page` and the Rounds page's filter kept)
 GET         /admin/rounds/source/:id                                                @controllers.RetiredRoundPages.sourceLines(id: Long, page: Int ?= 1, show: String ?= "all")
+# retired in 26.12.3 → …/:id/rules with an id of a round of its contest (`section` of the form's list kept), else …/new (its `topImages`, a token of its own format; a saved token to its round's File rules)
+GET         /admin/rounds/edit                                                      @controllers.RetiredRoundPages.editRound(id: Option[Long] ?= None, contestId: Long, topImages: Option[Int] ?= None, submitToken: Option[String] ?= None)
+# retired in 26.12.3 → …/rules (File rules; Round info's content for an organizer until design D's step 5 is whole)
+GET         /admin/rounds/:id/info                                                  @controllers.RetiredRoundPages.info(id: Long)
 # END OF RETIRED ROUND PAGES
 GET         /admin/rounds/newfiles                                                  @controllers.RoundController.newFilesCount(id: Long)
 # the reuse dry-run report (root; contest series plan §4.3, CY-0): the latest scan, queuing one, a contest's report

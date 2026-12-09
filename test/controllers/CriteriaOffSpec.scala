@@ -123,10 +123,10 @@ class CriteriaOffSpec extends PlaySpecification with PlayTestDb {
     "offer a new round no criteria and no catalogue link, not even after a criteria round" in {
       testDbAppWith() { app =>
         val (a, _) = fixture()
-        val fresh = criteriaOf(page(app, "admin@example.com", a.getId, s"/admin/rounds/edit?contestId=${a.getId}"))
+        val fresh = criteriaOf(page(app, "admin@example.com", a.getId, s"/admin/rounds/new?contestId=${a.getId}"))
         // the contest's latest round has criteria: a new round is not prefilled with them
         inReview(a, Seq(6L, 7L))
-        val after = page(app, "admin@example.com", a.getId, s"/admin/rounds/edit?contestId=${a.getId}")
+        val after = page(app, "admin@example.com", a.getId, s"/admin/rounds/new?contestId=${a.getId}")
         (fresh === noCriteria) and (criteriaOf(after) === noCriteria) and
           (after.select("input[name=halfStar]").asScala.map(_.attr("value")).toSeq === Seq("false"))
       }(off)
@@ -291,7 +291,7 @@ class CriteriaOffSpec extends PlaySpecification with PlayTestDb {
         val saved = inReview(a, Seq(6L, 7L))
         val reapplied = inReview(a, Seq(6L, 7L))
         val stars = inReview(a, Seq(6L, 7L))
-        val doc = page(app, "admin@example.com", a.getId, s"/admin/rounds/edit?id=${saved.getId}&contestId=${a.getId}")
+        val doc = page(app, "admin@example.com", a.getId, s"/admin/rounds/${saved.getId}/rules")
         def save(r: Round, extra: (String, String)*) =
           status(post(app, "admin@example.com", a.getId, "/admin/rounds/save", edit(r, extra: _*): _*))
         val codes = Seq(save(saved, "voteType" -> "binary"), save(reapplied, "voteType" -> "comments", "reapply" -> "true"),
@@ -354,7 +354,8 @@ class CriteriaOffSpec extends PlaySpecification with PlayTestDb {
       testDbAppWith() { app =>
         val (a, _) = fixture()
         val round = inReview(a, Nil)
-        val info = page(app, "admin@example.com", a.getId, s"/admin/rounds/${round.getId}/info")
+        // Round info's content: an organizer's File rules (design D, step 5)
+        val info = page(app, "organizer@example.com", a.getId, s"/admin/rounds/${round.getId}/rules")
         (info.select("#round-info-row-averageRule").size === 1) and (info.select("#round-info-row-criteria").size === 0)
       }(off)
     }
@@ -407,11 +408,12 @@ class CriteriaOffSpec extends PlaySpecification with PlayTestDb {
         val list = page(app, "organizer@example.com", a.getId, s"/filelist/round/${round.getId}/user/0/page/1")
         // its criteria where a given-out round's are changed: Jurors and voting (part 3)
         val form = page(app, "admin@example.com", a.getId, jurorsPath(round))
-        val info = page(app, "admin@example.com", a.getId, s"/admin/rounds/${round.getId}/info")
+        // Round info's content: an organizer's File rules (design D, step 5), read only, with no reason
+        val info = page(app, "organizer@example.com", a.getId, s"/admin/rounds/${round.getId}/rules")
         val (_, selects, hidden, links, listed) = criteriaOf(form)
         (list.select("thead th").asScala.map(_.text).toSeq must containAllOf(Seq("Scientific value", "Aesthetics"))) and
           (selects === 0) and (hidden === 0) and (links === 0) and (listed === Seq("Scientific value", "Aesthetics")) and
-          (info.text must contain("Scientific value")) and (info.text must contain(OffNote)) and
+          (info.text must contain("Scientific value")) and (info.text must not(contain(OffNote))) and
           (info.select("select[name^=criteria], a[href^='/admin/criteria']").size === 0)
       }(off)
     }

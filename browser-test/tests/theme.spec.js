@@ -350,7 +350,7 @@ test.describe('Tom Select', { tag: '@J-30' }, () => {
     test(`a multiple select is a Codex control and menu in ${mode} mode`, async ({ context, page, fixture, baseURL }) => {
       await context.addCookies([{ name: 'theme', value: mode, url: baseURL }]);
       // the new round form's Filters section, opened: its rounds to leave out
-      await page.goto(`/admin/rounds/edit?contestId=${fixture.contestId}`);
+      await page.goto(`/admin/rounds/new?contestId=${fixture.contestId}`);
       await page.locator('a[href="#collapseImageFiltering"]').click();
       const wrapper = page.locator('#collapseImageFiltering .ts-wrapper.wlx-multi:not(.disabled)').first();
       await expect(wrapper).toBeVisible();

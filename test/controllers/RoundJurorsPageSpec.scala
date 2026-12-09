@@ -220,7 +220,7 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
         (rating.select("form, select, input").size === 0) and
           (rating.select("[data-field=rates]").size must be_>=(1)) and
           (rating.select("#round-jurors-rates-note").text must contain("can’t change once a vote is cast")) and
-          (rating.select("a[href*=/admin/rounds/edit]").size === 0)
+          (rating.select("a[href*=/rules]").size === 0)
       }
     }
 
@@ -577,7 +577,7 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
         val open = roundIn(c, Phase.Open)
         val stopped = roundIn(c, Phase.Stopped)
         def key(u: User, r: Round) = page(app, u, r).getElementById("round-texts-save").attr("data-round-draft-key")
-        val roundForm = doc(get(app, Some(c.admin), s"/admin/rounds/edit?id=${open.getId}&contestId=${c.id}"))
+        val roundForm = doc(get(app, Some(c.admin), s"/admin/rounds/${open.getId}/rules"))
           .getElementById("round-form").attr("data-round-draft-key")
         val keys = Seq(key(c.admin, open), key(c.admin, stopped), key(c.root, open), roundForm)
         (keys.forall(_.matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")) must beTrue) and

@@ -226,7 +226,7 @@ class RoundMembershipAbandonSpec extends PlaySpecification with PlayTestDb {
         val distributedPage = contentAsString(distributed)
         // the edit page: the checkbox locked, read only, with why
         val page = Jsoup.parse(contentAsString(route(app, FakeRequest(GET,
-          s"/admin/rounds/edit?id=${r.getId}&contestId=${f.contest}").withSession(Secured.UserName -> "admin@example.com",
+          s"/admin/rounds/${r.getId}/rules").withSession(Secured.UserName -> "admin@example.com",
           Secured.CurrentContestId -> f.contest.toString).withCSRFToken).get))
         val box = page.getElementById("excludeCoi")
         (coiCode === BAD_REQUEST) and (contentAsString(coi) must contain("Nothing was saved: ")) and

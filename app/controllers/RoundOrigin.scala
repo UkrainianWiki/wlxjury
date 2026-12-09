@@ -6,14 +6,18 @@ import play.api.mvc.{AnyContent, Request, RequestHeader}
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
-/** The page that opened one of a round's own pages (the round form, the source edit and its preview; a juror's
-  * Pause/Resume; the round header's buttons), where its Back, Cancel and a success with a message go back to (the round
-  * flow plan, docs/plans/2026-12-02-round-flow-navigation.md, decision D1). Named by a fixed word, never a URL, so that
-  * a link can't send the browser elsewhere: carried as the `from` query parameter of the links into a page, and through
-  * its forms as a hidden field. An unknown word is none: the page's own default. The jury's changes (Add juror,
-  * Reassign, the jurors per file) take no origin since they are previewed on "Jurors and voting" and land there.
-  * Disqualified files, now Matching files' Disqualified tab (design D, step 4), takes no origin. A value that no link
-  * writes any more stays one of [[RoundOrigin.values]]: a bookmark may still carry it.
+/** The page that opened one of a round's own pages (the source edit and its preview; a juror's Pause/Resume; the round
+  * header's buttons), where its Back, Cancel and a success with a message go back to (the round flow plan,
+  * docs/plans/2026-12-02-round-flow-navigation.md, decision D1). Named by a fixed word, never a URL, so that a link can't
+  * send the browser elsewhere: carried as the `from` query parameter of the links into a page, and through its forms as
+  * a hidden field. An unknown word is none: the page's own default. The jury's changes (Add juror, Reassign, the jurors
+  * per file) take no origin since they are previewed on "Jurors and voting" and land there. Disqualified files, now
+  * Matching files' Disqualified tab (design D, step 4), takes no origin; nor does File rules, a tab (design D, step 5,
+  * question B7 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md), whose Save lands back on it.
+  *
+  * File rules is [[RoundOrigin.Rules]] (`from=rules`), the page at `…/rounds/{id}/rules` for everyone who opens it. The
+  * words of the two pages it replaced, `form` (the round form) and `info` (Round info), are read as none: a bookmark
+  * that carries one lands where no origin lands (question C4).
   *
   * The Rounds page's filter ([[RoundsFilter]], decision D3) goes along with it, as query parameters or hidden fields,
   * and comes back on the way back ([[RoundOrigin.Back]]): the review page, Matching files, takes it whole, its Status
@@ -30,24 +34,33 @@ object RoundOrigin {
   case object Rounds extends RoundOrigin("rounds", "round.back.rounds")
   /** The round's statistics ([[RoundController.roundStat]]). */
   case object Stat extends RoundOrigin("stat", "round.juror.add.back")
-  /** Round info ([[RoundInfoController.page]]). */
+  /** Round info, now File rules' content for an organizer at the same address as [[Rules]]: not read from a request
+    * (`from=info` is none); its other uses go with design D's step 6 (question C4).
+    */
   case object Info extends RoundOrigin("info", "round.back.info")
   /** The round's review page, Matching files ([[RoundReviewController.files]]). */
   case object Review extends RoundOrigin("review", "round.back.review")
-  /** The round form ([[RoundController.editRound]]). */
-  case object Form extends RoundOrigin("form", "round.back.form")
+  /** File rules ([[RoundController.rules]]): the round form for those who administer the round, Round info's content for
+    * an organizer (until task B3).
+    */
+  case object Rules extends RoundOrigin("rules", "round.back.form")
   /** "Jurors and voting" ([[RoundReviewController.jurors]]): its table's Pause/Resume, and its rating's link to the
     * round form.
     */
   case object Jurors extends RoundOrigin("jurors", "round.back.jurors")
 
-  val values: Seq[RoundOrigin] = Seq(Rounds, Stat, Info, Review, Form, Jurors)
+  /** The origins a request may name. */
+  val values: Seq[RoundOrigin] = Seq(Rounds, Stat, Review, Rules, Jurors)
 
   /** One of the names, else none. */
   def parse(value: Option[String]): Option[RoundOrigin] = value.flatMap(v => values.find(_.name == v))
 
-  /** `sourceEditNote`'s id prefix (`round-form`, `round-info`, `round-review`): the page it is on. */
-  def ofIdPrefix(idPrefix: String): Option[RoundOrigin] = parse(Some(idPrefix.stripPrefix("round-")))
+  /** `sourceEditNote`'s id prefix: the page it is on, File rules for the round form's and Round info's. */
+  def ofIdPrefix(idPrefix: String): Option[RoundOrigin] = idPrefix match {
+    case "round-form" | "round-info" => Some(Rules)
+    case "round-review"              => Some(Review)
+    case _                           => None
+  }
 
   /** The request's origin: its query's, else a posted field's (a form posted from the page). */
   def of(request: RequestHeader): Option[RoundOrigin] =
@@ -66,9 +79,8 @@ object RoundOrigin {
   def url(origin: RoundOrigin, contestId: Long, roundId: Option[Long], filter: RoundsFilter): String =
     (origin, roundId) match {
       case (Stat, Some(id))   => filter.addTo(routes.RoundController.roundStat(id).url)
-      case (Info, Some(id))   => filter.addTo(routes.RoundInfoController.page(id).url)
+      case (Rules | Info, Some(id)) => filter.addTo(routes.RoundController.rules(id).url)
       case (Review, Some(id)) => filter.addTo(routes.RoundReviewController.files(id).url)
-      case (Form, Some(id))   => filter.addTo(routes.RoundController.editRound(Some(id), contestId).url)
       case (Jurors, Some(id)) => filter.addTo(routes.RoundReviewController.jurors(id).url)
       case _                  => filter.addTo(routes.RoundController.rounds(Some(contestId)).url)
     }

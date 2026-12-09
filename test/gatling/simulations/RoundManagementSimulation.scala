@@ -42,10 +42,10 @@ class RoundManagementSimulation extends Simulation {
 
   private val roundsList = http("rounds list")
     .get(s"/admin/rounds?contestId=$contestId")
-    .check(status.is(200), substring("/admin/rounds/edit"))
+    .check(status.is(200), substring("/admin/rounds/new"))
 
   private val editRound = http("edit round")
-    .get(s"/admin/rounds/edit?id=#{roundId}&contestId=$contestId")
+    .get("/admin/rounds/#{roundId}/rules")
     .check(status.is(200), substring("/admin/rounds/save"))
 
   // Field names as in controllers.EditRound.editRoundForm

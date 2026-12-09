@@ -437,7 +437,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
             ${s"""{"roundId": $r, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Old"}"""},
             '{"phase": "remove", "committed": true}',
             ${services.jobs.JobError(services.jobs.JobError.CrashedKey, Nil, Some("ab12cd34")).encode})""".update())
-        def pages(email: String) = Seq(s"/admin/rounds/$r/files", s"/admin/rounds/edit?contestId=$contestId&id=$r")
+        def pages(email: String) = Seq(s"/admin/rounds/$r/files", s"/admin/rounds/$r/rules")
           .map(p => Jsoup.parse(contentAsString(get(app, Some(email), p))))
         val Seq(review, form) = pages("admin@example.com")
         val Seq(rootReview, rootForm) = pages("root@example.com")
@@ -497,7 +497,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
             'failed', ${s"""{"roundId": $r, "action": "quorum", "from": 0, "to": 1}"""},
             '{"phase": "trim", "committed": true}',
             ${services.jobs.JobError(services.jobs.JobError.CrashedKey, Nil, Some("ef56ab78")).encode})""".update())
-        val Seq(review, form) = Seq(s"/admin/rounds/$r/files", s"/admin/rounds/edit?contestId=$contestId&id=$r")
+        val Seq(review, form) = Seq(s"/admin/rounds/$r/files", s"/admin/rounds/$r/rules")
           .map(p => Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), p))))
         def note(doc: org.jsoup.nodes.Document, id: String) = Option(doc.getElementById(id)).map(_.text).getOrElse("")
         val notes = Seq(note(review, "round-review-source-half-applied"), note(form, "round-form-source-half-applied"))
@@ -997,7 +997,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val (open, _) = setUp()
         val r = open.getId
-        def pages(email: String) = Seq(s"/admin/rounds/$r/files", s"/admin/rounds/edit?contestId=$contestId&id=$r")
+        def pages(email: String) = Seq(s"/admin/rounds/$r/files", s"/admin/rounds/$r/rules")
           .map(p => contentAsString(get(app, Some(email), p)))
         val Seq(review, form) = pages("admin@example.com")
         val Seq(rootReview, rootForm) = pages("root@example.com")
@@ -1006,10 +1006,10 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         // and in the Filters section, at its top, in place of its reason line (the setup steps plan D6)
         val filtersLink = Jsoup.parse(form).getElementById("round-filters-source-edit")
         (review must contain("id=\"round-review-source-edit\"")) and (review must contain(s"/admin/rounds/$r/source/edit?from=review")) and
-          (formLink.attr("href") === s"/admin/rounds/$r/source/edit?from=form") and (formLink.hasAttr("target") must beFalse) and
+          (formLink.attr("href") === s"/admin/rounds/$r/source/edit?from=rules") and (formLink.hasAttr("target") must beFalse) and
           (formLink.parents().asScala.exists(_.id == "round-form") must beFalse) and
           (formLink.classNames().asScala must contain(allOf("btn", "btn-outline-secondary"))) and
-          (filtersLink.attr("href") === s"/admin/rounds/$r/source/edit?from=form") and (filtersLink.hasAttr("target") must beFalse) and
+          (filtersLink.attr("href") === s"/admin/rounds/$r/source/edit?from=rules") and (filtersLink.hasAttr("target") must beFalse) and
           (filtersLink.classNames().asScala must contain(allOf("btn", "btn-outline-secondary"))) and
           (filtersLink.parents().asScala.exists(_.id == "collapseImageFiltering") must beTrue) and
           (Jsoup.parse(rootForm).getElementById("round-filters-source-edit") must not(beNull)) and
@@ -1028,7 +1028,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         val r = open.getId
         val organizer = get(app, Some("organizer@example.com"), s"/admin/rounds/$r/files")
         val judgingReview = get(app, Some("admin-juror@example.com"), s"/admin/rounds/$r/files")
-        val judgingForm = get(app, Some("admin-juror@example.com"), s"/admin/rounds/edit?contestId=$contestId&id=$r")
+        val judgingForm = get(app, Some("admin-juror@example.com"), s"/admin/rounds/$r/rules")
         val inReview = get(app, Some("admin@example.com"), s"/admin/rounds/${review.getId}/files")
         def juror(doc: Future[Result], id: String) =
           Option(Jsoup.parse(contentAsString(doc)).getElementById(id)).map(_.text).getOrElse("")
@@ -1075,7 +1075,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         def as(path: String) = route(app, FakeRequest(GET, path).withSession(Secured.UserName -> sa.email,
           Secured.CurrentContestId -> old.toString).withCSRFToken).get
         val review = as(s"/admin/rounds/$rOld/files")
-        val form = as(s"/admin/rounds/edit?contestId=$old&id=$rOld")
+        val form = as(s"/admin/rounds/$rOld/rules")
         // a preview of the round by root; its apply refused to the series admin, nothing written
         require(status(route(app, FakeRequest(POST, submit(rOld)).withSession(Secured.UserName -> "root@example.com",
           Secured.CurrentContestId -> old.toString).withFormUrlEncodedBody(narrowed: _*).withCSRFToken).get) == SEE_OTHER)
@@ -1260,12 +1260,12 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         val pv = listPreview(app, r, TwoFiles, Nil)
         val code = status(post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Two files"))
         // the running round's form shows it read only beside its source, with the way to change it (Q7a)
-        val form = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), s"/admin/rounds/edit?contestId=$contestId&id=$r")))
+        val form = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), s"/admin/rounds/$r/rules")))
         val organizer = Jsoup.parse(contentAsString(get(app, Some("organizer@example.com"), page(r, pv))))
         (code === SEE_OTHER) and (memberships(r).map(_._2) === Seq(JobStatus.Done)) and
           (Round.findById(r).map(_.alsoToContest) must beSome(true)) and
           (form.select("#round-form-to-contest").text must contain("Yes")) and
-          (form.select("#round-form-to-contest-edit").attr("href") === s"/admin/rounds/$r/source/edit?from=form") and
+          (form.select("#round-form-to-contest-edit").attr("href") === s"/admin/rounds/$r/source/edit?from=rules") and
           (form.select("input[name=listToContest]").isEmpty must beTrue) and
           (organizer.select("#round-source-preview-to-contest td").asScala.map(_.text) === Seq("Yes", "Yes"))
       }

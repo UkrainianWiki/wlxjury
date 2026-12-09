@@ -90,12 +90,12 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
               Form(AsBuilt.Rounds, "round-release-freeze", s"/admin/rounds/$id/release-freeze", row),
               Form(AsBuilt.Rounds, "round-find-again", s"/admin/rounds/$id/find-files-again", row))),
             AsBuilt.Stat -> (s"/roundstat/$id", Seq(Form(AsBuilt.Stat, "round-juror-pause", "/round/setrounduser"))),
-            AsBuilt.Form -> (s"/admin/rounds/edit?id=$id&contestId=${c.id}", Seq(
-              Form(AsBuilt.Form, "round-form-save", "/admin/rounds/save", submit = Some("Save")),
-              Form(AsBuilt.Form, "round-form-reapply", "/admin/rounds/save", submit = Some("Re-apply filters")),
-              Form(AsBuilt.Form, "round-cache-start", s"/contest/${c.id}/round/$id/images/cache/start"),
+            AsBuilt.Rules -> (s"/admin/rounds/$id/rules", Seq(
+              Form(AsBuilt.Rules, "round-form-save", "/admin/rounds/save", submit = Some("Save")),
+              Form(AsBuilt.Rules, "round-form-reapply", "/admin/rounds/save", submit = Some("Re-apply filters")),
+              Form(AsBuilt.Rules, "round-cache-start", s"/contest/${c.id}/round/$id/images/cache/start"),
               // none: the model has no such row on the round form
-              Form(AsBuilt.Form, "round-juror-pause", "/round/setrounduser"))),
+              Form(AsBuilt.Rules, "round-juror-pause", "/round/setrounduser"))),
             // Jurors and voting: the step's Distribute while ready; given out, the texts' Save and the table's Pause/Resume;
             // the jury's changes' confirms in their sections, each with its choice (part 2: the page with that preview)
             AsBuilt.Jurors -> (s"/admin/rounds/$id/jurors", Seq(
@@ -138,7 +138,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
           (buttons -- seen.collect { case (_, button, _, Viewer.Admin, _, true, _) => button } must_== Set("round-release-freeze", "round-files-repair")) and
           (buttons -- seen.collect { case (_, button, _, Viewer.Root, _, true, _) => button } must beEmpty) and
           (opened(Viewer.Admin) must_== opened(Viewer.Root)) and
-          (opened(Viewer.Organizer) must_== Set("stat", "review")) and
+          (opened(Viewer.Organizer) must_== Set("stat", "rules", "review")) and
           (opened(Viewer.Juror) must beEmpty)
       }
     }
@@ -279,8 +279,8 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
                 // pointers to Jurors and voting's sections
                 Option.when(d.select("#round-setup-state").size > 0 || d.select("a[href]").asScala.exists(a =>
                     !a.parents.asScala.exists(_.id == "round-header") && toFilesPage(a.attr("href"), id)) ||
-                    Seq(s"/admin/rounds/$id/info", "/admin/rounds/edit").flatMap(outsideHeader(d, _)).nonEmpty)(
-                  s"$where: a removed link or line: ${Seq(s"/admin/rounds/$id/info", "/admin/rounds/edit").flatMap(outsideHeader(d, _))}"),
+                    Seq(s"/admin/rounds/$id/rules").flatMap(outsideHeader(d, _)).nonEmpty)(
+                  s"$where: a removed link or line: ${Seq(s"/admin/rounds/$id/rules").flatMap(outsideHeader(d, _))}"),
                 skippedHeading(d).map(h => s"$where: $h"),
                 Option.when(!(d.getElementById("round-header-state") != null && h.state.nonEmpty))(s"$where: no state"),
                 button("start-stop", h.startStop, "/admin/setround"),
@@ -344,11 +344,11 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
   }
 
   private def formPath(c: PhaseContest, r: Round, more: String = ""): String =
-    s"/admin/rounds/edit?id=${r.getId}&contestId=${c.id}$more"
+    s"/admin/rounds/${r.getId}/rules$more"
 
   "the round form, File rules [design D, step 3]" should {
 
-    "show the round's header: its one h1, its title, File rules current, the help line, and its forms exactly where RoundHeader offers them, no id twice, for a round of every phase, for an admin, root and a series admin; an organizer does not open it" in {
+    "show the round's header: its one h1, its title, File rules current, the help line, and its forms exactly where RoundHeader offers them, no id twice, for a round of every phase, for an admin, root and a series admin; an organizer Round info's content there, read only, under the bar of rounds, its source line's link once [design D, step 5]" in {
       testDbApp { app =>
         val c        = phaseContest()
         val messages = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
@@ -368,9 +368,9 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
           val doc    = Option.when(code == OK)(Jsoup.parse(contentAsString(result)))
           // the user as the page's builder passes them (RoundHeader.load's scaladoc)
           val header = RoundHeader.load(stored, Secured.withDerivedRoles(sessionOf(account, c.id)), flow.MenuTab.Rules,
-            Some(RoundOrigin.Form), RoundsFilter.Default)
+            Some(RoundOrigin.Rules), RoundsFilter.Default)
           val label  = views.RoundLabel.of(stored)(messages)
-          // a button as the header has it: a POST form to `action` with the CSRF field and from=form where offered; its
+          // a button as the header has it: a POST form to `action` with the CSRF field and from=rules where offered; its
           // reason, no form, where refused; nothing where hidden
           def button(name: String, availability: flow.Availability, action: String): Option[String] = doc.flatMap { d =>
             val place = Option(d.getElementById(s"round-header-$name"))
@@ -379,7 +379,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
               case flow.Availability.Offered =>
                 Option.when(!(forms.size == 1 && forms.head.attr("method").equalsIgnoreCase("post") &&
                   forms.head.select("input[name=csrfToken]").size == 1 &&
-                  forms.head.select("input[type=hidden][name=from][value=form]").size == 1))(s"$where: $name offered, the page has ${forms.size} forms")
+                  forms.head.select("input[type=hidden][name=from][value=rules]").size == 1))(s"$where: $name offered, the page has ${forms.size} forms")
               case flow.Availability.Refused(key) =>
                 Option.when(forms.nonEmpty || !place.exists(_.text.contains(messages(key, label))))(s"$where: $name refused ($key), the page has ${forms.size} forms")
               case flow.Availability.Hidden =>
@@ -387,7 +387,21 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
             }
           }
           val problems =
-            if (account == c.organizer) Option.when(code != FORBIDDEN)(s"$where: the organizer gets $code").toSeq
+            if (account == c.organizer) doc.fold(Seq(s"$where: the organizer gets $code")) { d =>
+              Seq(
+                Option.when(d.select("#round-info").size != 1 || d.select("form#round-form, #round-header form, a.round-info-edit").size > 0)(
+                  s"$where: not Round info's content, read only"),
+                Option.when(d.select("#round-header-menu [aria-current]").asScala.map(e => e.id -> e.tagName).toSeq != Seq("round-header-tab-rules" -> "span"))(
+                  s"$where: File rules not the current tab, as text"),
+                Option.when(d.select("h1").size != 1)(s"$where: h1s"),
+                Option.when(!Option(d.getElementById("round-info-title")).exists(h => h.tagName == "h2" && h.text.startsWith(messages("round.info"))))(
+                  s"$where: the page's h2"),
+                Option.when(d.select("a.round-source-link").size != 1 || d.select("#round-info-row-source a.round-source-link").size != 1)(
+                  s"$where: the source line's link: ${d.select("a.round-source-link").size}"),
+                Option.when(!(d.getElementById("round-info-rounds") != null &&
+                    d.html.indexOf("id=\"round-info-rounds\"") < d.html.indexOf("id=\"round-header\"")))(s"$where: the bar of rounds")
+              ).flatten
+            }
             else (doc, header) match {
               case (None, _) => Seq(s"$where: the form does not open ($code)")
               case (_, None) => Seq(s"$where: no header")
@@ -448,7 +462,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
         DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}".update())
         val seen = for {
           (phase, round) <- rounds
-          (from, path)   <- Seq("stat" -> s"/roundstat/${round.getId}", "form" -> formPath(c, round),
+          (from, path)   <- Seq("stat" -> s"/roundstat/${round.getId}", "rules" -> formPath(c, round),
                               "review" -> s"/admin/rounds/${round.getId}/files", "jurors" -> s"/admin/rounds/${round.getId}/jurors")
         } yield {
           val stored = roundDao.findById(round.getId).get
@@ -465,7 +479,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
         }
         val expected = for {
           (phase, _) <- rounds
-          from       <- Seq("stat", "form", "review", "jurors")
+          from       <- Seq("stat", "rules", "review", "jurors")
         } yield (phase, from) -> (if (phase == Phase.Open || phase == Phase.HeldOpen) "stop" else "refused")
         seen.toMap must_== expected.toMap
       }
@@ -474,7 +488,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
     "show the new-round form its three steps, the first current, no state, no button and no link of a round, its h1 and title Add round, and the help line" in {
       testDbApp { app =>
         val c   = phaseContest()
-        val doc = get(app, c.admin.email, s"/admin/rounds/edit?contestId=${c.id}")
+        val doc = get(app, c.admin.email, s"/admin/rounds/new?contestId=${c.id}")
         doc must beSome[Document].like { case d =>
           (d.select("h1").asScala.map(h => h.id -> h.text).toSeq === Seq("round-header-name" -> "Add round")) and
             (d.title === "Add round") and
@@ -494,7 +508,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
         val stopped = roundIn(c, Phase.Stopped)
         val ready   = roundIn(c, Phase.Ready)
         c.jurors.foreach(j => RoundUser.setActive(stopped.getId, j.getId, active = false))
-        val filter = "&status=active&type=rated"
+        val filter = "?status=active&type=rated"
         val form   = get(app, c.admin.email, formPath(c, stopped, filter)).get
         val start  = form.selectFirst("#round-header-start-stop form")
         val fields = start.select("input[name]").asScala.toSeq.filterNot(_.attr("name") == "csrfToken")
@@ -504,11 +518,11 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
         val started = press(fields)
         // a Start of a round not given out (a crafted POST: its header shows none), from the form
         val refused = press(Seq("currentId" -> ready.getId.toString, "parentId" -> c.id.toString, "setActive" -> "true",
-          "from" -> "form", "status" -> "active", "type" -> "rated"))
+          "from" -> "rules", "status" -> "active", "type" -> "rated"))
         def landed(result: scala.concurrent.Future[play.api.mvc.Result]) = Jsoup.parse(contentAsString(route(app,
           FakeRequest(GET, redirectLocation(result).get).withSession(Secured.UserName -> c.admin.email)
             .withFlash(flash(result).data.toSeq: _*).withCSRFToken).get))
-        (fields.toMap.get("from") must beSome("form")) and
+        (fields.toMap.get("from") must beSome("rules")) and
           (redirectLocation(started) must beSome(formPath(c, stopped, filter))) and
           (roundDao.findById(stopped.getId).get.active must beTrue) and
           (Option(landed(started).getElementById("flash-warning")).map(_.text) must beSome(startWith("No juror can vote in round"))) and
@@ -599,7 +613,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
 
   /** The review page's links outside its header to the round's other tabs' pages, but its step's Next button. */
   private def others(d: Document, id: Long): Seq[String] =
-    Seq(s"/admin/rounds/$id/info", "/admin/rounds/edit", s"/roundstat/$id", s"/admin/rounds/$id/jurors")
+    Seq(s"/admin/rounds/$id/rules", s"/roundstat/$id", s"/admin/rounds/$id/jurors")
       .flatMap(outsideHeader(d, _)).filterNot(_ == "round-review-distribute-link")
 
   "Matching files, the review page [design D, step 3]" should {
@@ -682,8 +696,8 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
           val where = s"${phase.id}, ${account.email}"
           val shown = headerShown(app, c, account, round, s"/admin/rounds/$id/jurors", flow.MenuTab.Jurors, "jurors") { d =>
             Seq(
-              Option.when(Seq(s"/admin/rounds/$id/files", s"/admin/rounds/$id/info").flatMap(outsideHeader(d, _)).nonEmpty)(
-                s"links outside the header: ${Seq(s"/admin/rounds/$id/files", s"/admin/rounds/$id/info").flatMap(outsideHeader(d, _))}"),
+              Option.when(Seq(s"/admin/rounds/$id/files", s"/admin/rounds/$id/rules").flatMap(outsideHeader(d, _)).nonEmpty)(
+                s"links outside the header: ${Seq(s"/admin/rounds/$id/files", s"/admin/rounds/$id/rules").flatMap(outsideHeader(d, _))}"),
               // Rounds is in the top bar's Pages menu: no link of the page's own to it
               Option.when(d.select("#round-jurors a[href^='/admin/rounds?']").size > 0)("a link to Rounds"),
               Option.when(d.select("#round-header + #round-tab-help a.help-link").size != 1)("the help line"),
@@ -721,9 +735,6 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
           // page, address, its tab, its origin's name ("" for none), its name's key, the id of its h2, and the links it
           // keeps or loses
           (page, path, here, from, nameKey, heading, gone) <- Seq(
-            ("info", s"/admin/rounds/$id/info", flow.MenuTab.Rules, "info", "round.info", "round-info-title",
-              "#round-info-links, #round-info-stat, #round-info-review, #round-info-form, #round-info-jurors-stat, " +
-                "#round-info-files-link, #round-setup-state"),
             ("srcedit", s"/admin/rounds/$id/source/edit", flow.MenuTab.Rules, "", "round.source.edit.title",
               "round-source-edit-title", "#round-setup-state"),
             // a preview opened without an origin belongs to Matching files, where its Back goes (final fix wave, minor 2)
@@ -749,29 +760,20 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
                 !a.hasClass("round-source-link") &&
                 a.id != "round-source-edit-cancel") ||
                 path == s"/roundstat/$id" ||
-                (path == "/admin/rounds/edit" && !a.attr("href").contains("#")) ||
-                (path == s"/admin/rounds/$id/info" && page != "info")
+                (path == s"/admin/rounds/$id/rules" && !a.attr("href").contains("#"))
             }.map(a => Option(a.id).filter(_.nonEmpty).getOrElse(a.outerHtml.take(80)))
             Seq(
               Option.when(d.select(gone).size > 0)(s"a removed link or line: ${d.select(gone).asScala.map(_.outerHtml.take(80))}"),
               Option.when(toTabs.nonEmpty)(s"links to a tab's page outside the header: $toTabs"),
               // the source line's link, the one exception: once on Round info, in its File source row; on a preview in its
               // source row only (before and after, where the preview is done)
-              Option.when(page == "info" && (d.select("a.round-source-link").size != 1 ||
-                  d.select("#round-info-row-source a.round-source-link").size != 1))(
-                s"the source line's link: ${d.select("a.round-source-link").size}"),
-              Option.when(page != "info" && (d.select("a.round-source-link").size > 2 ||
+              Option.when((d.select("a.round-source-link").size > 2 ||
                   d.select("a.round-source-link").asScala.exists(a => !a.parents.asScala.exists(_.id == "round-source-preview-source"))))(
                 s"the source line's link out of its place: ${d.select("a.round-source-link").size}"),
               // its name
               Option.when(!Option(d.getElementById(heading)).exists(h => h.tagName == "h2" && h.text.startsWith(messages(nameKey))))(
                 s"the page's h2: ${Option(d.getElementById(heading)).map(_.outerHtml.take(160))}"),
-              // the bar of rounds above the header on Round info, as on the statistics
-              Option.when(page == "info" && !(d.getElementById("round-info-rounds") != null &&
-                  d.html.indexOf("id=\"round-info-rounds\"") < d.html.indexOf("id=\"round-header\"")))("the bar of rounds"),
-              // what each page keeps: Round info its Edit links for those who administer the round, a preview its Back,
-              // the source edit its Cancel
-              Option.when(page == "info" && account != c.organizer && d.select("a.round-info-edit").isEmpty)("no Edit links"),
+              // what each page keeps: a preview its Back, the source edit its Cancel
               Option.when(page.startsWith("preview") && d.getElementById("round-source-preview-back-link") == null)("no Back"),
               Option.when(page == "srcedit" && d.getElementById("round-source-edit-cancel") == null)("no Cancel")
             )
@@ -780,25 +782,20 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
         }
         def opened(page: String, account: User) = seen.collect { case (`page`, phase, `account`, Some(_), _) => phase }.toSet
         (seen.flatMap(_._5) must beEmpty) and
-          // Start or Stop on Round info only, where the round is given out or held, for those who administer it
-          foreach(Seq(c.root, c.admin, series)) { a =>
-            seen.collect { case ("info", phase, `a`, Some(h), _) if h.startStop == flow.Availability.Offered => phase }.toSet aka a.email must_==
-              (Phase.givenOut ++ Phase.held)
-          } and
-          (seen.collect { case (page, _, _, Some(h), _) if page != "info" && h.origin.nonEmpty => page } must beEmpty) and
-          (seen.collect { case (page, _, _, Some(h), _) if page != "info" &&
+          // no origin and no button on a page of a tab (Round info is File rules' own page since design D's step 5, checked
+          // with the round form above)
+          (seen.collect { case (page, _, _, Some(h), _) if h.origin.nonEmpty => page } must beEmpty) and
+          (seen.collect { case (page, _, _, Some(h), _) if
             Seq(h.startStop, h.release, h.abandon).exists(_ != flow.Availability.Hidden) => page } must beEmpty) and
-          // not by seeing nothing: each page opens for an admin somewhere, an organizer's Round info in every phase
-          // (Disqualified files is Matching files' Disqualified tab since step 4, part 2, a list's lines its lines tab since
-          // part 3: checked with that page above)
-          foreach(Seq("info", "srcedit", "preview", "preview from review")) { page =>
+          // not by seeing nothing: each page opens for an admin somewhere (Disqualified files is Matching files'
+          // Disqualified tab since step 4, part 2, a list's lines its lines tab since part 3: checked with that page above)
+          foreach(Seq("srcedit", "preview", "preview from review")) { page =>
             opened(page, c.admin) aka page must not(beEmpty)
-          } and
-          (opened("info", c.organizer) must_== Phase.all.toSet)
+          }
       }
     }
 
-    "keep Round info's Active or Inactive for a round frozen for another round's job or left frozen, which the header's state does not say, for an organizer and an admin; in no other phase [fix round 1, item 3]" in {
+    "keep Round info's Active or Inactive for a round frozen for another round's job or left frozen, which the header's state does not say, for an organizer at File rules; in no other phase [fix round 1, item 3; an admin's File rules is the form since design D's step 5, task B3 puts it in the header's state]" in {
       testDbApp { app =>
         val c        = phaseContest()
         val messages = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
@@ -806,8 +803,8 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
         val seen = for {
           phase   <- Phase.all
           round    = roundIn(c, phase)
-          account <- Seq(c.organizer, c.admin)
-          doc     <- get(app, account.email, s"/admin/rounds/${round.getId}/info").toSeq
+          account <- Seq(c.organizer)
+          doc     <- get(app, account.email, s"/admin/rounds/${round.getId}/rules").toSeq
         } yield {
           val stored = roundDao.findById(round.getId).get
           val badge  = messages(if (stored.active) "round.badge.active" else "round.badge.inactive")
@@ -815,7 +812,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
           (phase, account.email, status, if (frozen(phase)) Some(badge) else None)
         }
         (seen.collect { case (phase, who, got, want) if got != want => s"${phase.id}, $who: $got, expected $want" } must beEmpty) and
-          (seen.size must_== 2 * Phase.all.size)
+          (seen.size must_== Phase.all.size)
       }
     }
   }

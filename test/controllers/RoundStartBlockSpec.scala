@@ -342,8 +342,8 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
           (stateOf(html, failedDistribute) must beSome("not.distributed" -> "Step 3 of 3: choose jurors")) and
           (stateOf(html, cancelledDistribute) must beSome("not.distributed" -> "Step 3 of 3: choose jurors")) and
           (all.map(distribute) === Seq(false, true, false, true)) and
-          (settings(failedReapply) must beSome(contain(s"/admin/rounds/edit?id=${failedReapply.getId}"))) and
-          (settings(cancelledReapply) must beSome(contain(s"/admin/rounds/edit?id=${cancelledReapply.getId}"))) and
+          (settings(failedReapply) must beSome(contain(s"/admin/rounds/${failedReapply.getId}/rules"))) and
+          (settings(cancelledReapply) must beSome(contain(s"/admin/rounds/${cancelledReapply.getId}/rules"))) and
           // round flow plan D4: the form's link names it, Edit round N
           (row(html, failedReapply).selectFirst("a.round-start-settings").text === s"Edit round ${failedReapply.number}") and
           // a failed job's Retry in its row

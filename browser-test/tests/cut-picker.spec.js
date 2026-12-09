@@ -28,7 +28,7 @@ test.describe('the cut control', () => {
       test.skip(browserName !== 'chromium', 'one engine: a server-rendered control and one fetch');
       test.setTimeout(240_000);
       const name = `Cut list ${browserName} ${Date.now()}`;
-      await page.goto(`/admin/rounds/edit?contestId=${fixture.contestId}`);
+      await page.goto(`/admin/rounds/new?contestId=${fixture.contestId}`);
       await page.getByLabel('Round name (optional)').fill(name);
       // the previous rounds and the cut are the Previous round(s) source's own fields (R1)
       await page.getByRole('radio', { name: 'Previous round(s)' }).check();
@@ -131,7 +131,7 @@ test.describe('the cut control', () => {
 
       // its Edit page (a re-apply): the list asked for as it opens, the saved cut chosen
       const onOpen = cutListAnswer(page);
-      await page.goto(`/admin/rounds/edit?id=${roundId}&contestId=${fixture.contestId}`);
+      await page.goto(`/admin/rounds/${roundId}/rules`);
       expect((await onOpen).status()).toBe(200);
       await expect(page.getByRole('button', { name: 'Re-apply filters' })).toBeVisible();
       await expect(page.locator('select#topImages')).toHaveValue(String(n));

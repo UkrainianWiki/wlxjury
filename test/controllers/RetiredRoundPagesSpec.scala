@@ -24,7 +24,7 @@ import scala.jdk.CollectionConverters._
   * The rules of each redirect (what it carries, whom it refuses) are its page's specs': `RoundFilesPageSpec` for the
   * review page's two, `RoundFilesDisqualifiedSpec` for the Disqualified files page's, `RoundFilesLinesSpec` for a list's
   * lines, `RoundJurorsAuthorizationSpec`, `RoundReassignAuthorizationSpec` and `RoundQuorumAuthorizationSpec` for the
-  * jurors page's three.
+  * jurors page's three, `RoundRulesPageSpec` for the round form's and Round info's.
   */
 class RetiredRoundPagesSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
 
@@ -107,8 +107,9 @@ class RetiredRoundPagesSpec extends PlaySpecification with PlayTestDb with Round
         (inside.filterNot(l => l.startsWith("GET ") && Target.findFirstIn(l).isDefined) must beEmpty) and
         (outside.filter(_.contains("RetiredRoundPages")) must beEmpty) and
         (routed.toSet === actions) and (routed.distinct.size === routed.size) and
-        // not vacuous: the seven of design D's steps 2 and 4
-        (actions === Set("addJuror", "reassignJuror", "quorum", "review", "reviewFile", "conflicts", "sourceLines"))
+        // not vacuous: the seven of design D's steps 2 and 4, and step 5's round form and Round info
+        (actions === Set("addJuror", "reassignJuror", "quorum", "review", "reviewFile", "conflicts", "sourceLines",
+          "editRound", "info"))
     }
 
     "be linked by no template or script: no reverse route of RetiredRoundPages in app/, no retired address written as text in app/ or a script" in {
@@ -192,7 +193,10 @@ class RetiredRoundPagesSpec extends PlaySpecification with PlayTestDb with Round
           s"/admin/rounds/$r/review?status=deleted",
           s"/admin/rounds/$r/review/file/$file",
           s"/admin/rounds/$r/conflicts?from=info&status=active",
-          s"/admin/rounds/source/$lines?show=ineligible&page=2&status=active")
+          s"/admin/rounds/source/$lines?show=ineligible&page=2&status=active",
+          s"/admin/rounds/edit?id=$r&contestId=${c.id}&from=info&status=active&section=files",
+          s"/admin/rounds/edit?contestId=${c.id}&topImages=10",
+          s"/admin/rounds/$r/info?status=active")
         val seen = old.map { path =>
           val res      = get(app, c.admin, c.id, path)
           val location = redirectLocation(res).getOrElse("")
@@ -224,12 +228,20 @@ class RetiredRoundPagesSpec extends PlaySpecification with PlayTestDb with Round
         val lines = listVersion(c, Round.findById(r).get)
         val sourceLines = retiredLog(status(get(app, c.organizer, c.id, s"/admin/rounds/source/$lines?show=all&status=active")))
         val refusedLines = retiredLog(status(get(app, c.jurors.head, c.id, s"/admin/rounds/source/$lines")))
+        val editRound = retiredLog(status(get(app, c.admin, c.id, s"/admin/rounds/edit?id=$r&contestId=${c.id}&from=info")))
+        val refusedEdit = retiredLog(status(get(app, c.organizer, c.id, s"/admin/rounds/edit?id=$r&contestId=${c.id}")))
+        val info = retiredLog(status(get(app, c.organizer, c.id, s"/admin/rounds/$r/info?status=active")))
+        val refusedInfo = retiredLog(status(get(app, c.jurors.head, c.id, s"/admin/rounds/$r/info")))
         (used._1 === SEE_OTHER) and (used._2 === Seq("retired_round_page name=review")) and
           (refused._1 === FORBIDDEN) and (refused._2 must beEmpty) and
           (conflicts._1 === SEE_OTHER) and (conflicts._2 === Seq("retired_round_page name=conflicts")) and
           (refusedConflicts._1 === FORBIDDEN) and (refusedConflicts._2 must beEmpty) and
           (sourceLines._1 === SEE_OTHER) and (sourceLines._2 === Seq("retired_round_page name=source-lines")) and
-          (refusedLines._1 === NOT_FOUND) and (refusedLines._2 must beEmpty)
+          (refusedLines._1 === NOT_FOUND) and (refusedLines._2 must beEmpty) and
+          (editRound._1 === SEE_OTHER) and (editRound._2 === Seq("retired_round_page name=edit-round")) and
+          (refusedEdit._1 === FORBIDDEN) and (refusedEdit._2 must beEmpty) and
+          (info._1 === SEE_OTHER) and (info._2 === Seq("retired_round_page name=round-info")) and
+          (refusedInfo._1 === FORBIDDEN) and (refusedInfo._2 must beEmpty)
       }
     }
   }

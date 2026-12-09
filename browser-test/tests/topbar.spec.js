@@ -194,7 +194,7 @@ test.describe("a round's tabs", () => {
   const tabs = (fixture) => {
     const id = fixture.roundBinaryId;
     return {
-      rules: `/admin/rounds/edit?id=${id}&contestId=${fixture.contestId}`,
+      rules: `/admin/rounds/${id}/rules`,
       files: `/admin/rounds/${id}/files`,
       jurors: `/admin/rounds/${id}/jurors`,
       stat: `/roundstat/${id}`,

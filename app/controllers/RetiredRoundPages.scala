@@ -13,7 +13,7 @@ import javax.inject.Inject
   * redirects (303) an address a round's page no longer has to where its content lives now. Nothing else belongs here:
   * no page, no state change, no POST (a form's POST stays with its page's controller). The steps of design D that
   * retire a page add its redirect here (the Disqualified files page, here since step 4's part 2; a list's lines, since
-  * its part 3; the round form, Round info), never in the page's own controller.
+  * its part 3; the round form and Round info, since step 5), never in the page's own controller.
   *
   * Each action keeps the builder, the permission and the round check of the page it was (or of its old controller):
   * one who may not open the target gets the page's refusal (403, 404, the sign-in page), never a redirect that then
@@ -25,6 +25,7 @@ import javax.inject.Inject
   * docs/ui/practices.md §3.7 point here):
   *  - this class (with its helpers `choiceUrl` and `movedTo`) and the block "RETIRED ROUND PAGES" of `conf/routes`;
   *  - `controllers.RetiredRoundPagesSpec`, which holds the block and the class to each other;
+  *  - the retired-address examples of `controllers.RoundRulesPageSpec` ("the retired address …/edit", "… …/info");
   *  - the `round.retired` logger lines of `conf/logback.xml` and `conf/logback-production.xml`, and its sentence in
   *    docs/operations/practices.md §1.3;
   *  - this file's entry in `security.SeriesReachGuardSpec`'s derived opt-ins;
@@ -144,6 +145,56 @@ class RetiredRoundPages @Inject() (
       }
     })
 
+  /** The round form's old address, `…/edit` (before design D's step 5): with the id of a round of the contest it names,
+    * to that round's File rules (`…/{id}/rules`) with its `section` if it is one of the form's list
+    * ([[RoundInfo.Sections]]), else none; without an id, or with a round of another contest or none (where the old page
+    * showed the contest's new-round form), to Add round (`…/new`) with `topImages` as the route parses it (a number) and
+    * the token if it has its own format ([[RoundController.validToken]]), but a token a saved round of the contest holds:
+    * that round's File rules with its message, as the old page answered Back to a saved new round's address, in one
+    * redirect. The Rounds page's filter of the request in each; `from` and anything else dropped. The old page's own
+    * builder and permission first (the contest's admins and root, a series grant's derived role, in the contest the
+    * address names), so a refusal is the old page's.
+    */
+  def editRound(id: Option[Long], contestId: Long, topImages: Option[Int], submitToken: Option[String]): EssentialAction =
+    withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) { user => implicit request =>
+      used(EditRound)
+      val filter = RoundsFilter.fromRequest(request)
+      id.flatMap(Round.findById).filter(_.contestId == contestId) match {
+        case Some(round) =>
+          val section = request.getQueryString("section").filter(RoundInfo.Sections)
+          Redirect(filter.addTo(routes.RoundController.rules(round.getId).url + section.fold("")("?section=" + _)))
+        case None =>
+          val token = if (id.isDefined) None else RoundController.validToken(submitToken)
+          token.flatMap(Round.findBySubmitToken).filter(_.contestId == contestId) match {
+            case Some(saved) => RoundController.toSavedRound(saved, messagesApi.preferred(request),
+              RoundFormDraft.saved(user.getId, contestId, None, token): _*)
+            case None => Redirect(filter.addTo(routes.RoundController.newRound(contestId, topImages, token).url))
+          }
+      }
+    }
+
+  /** Round info's old address, `…/info` (before design D's step 5): to File rules (`…/{id}/rules`), which shows its
+    * content to an organizer until task B3, with the Rounds page's filter of the request; `from` and anything else
+    * dropped. Round info's own builder and check first (the round's contest's admins and organizers, root, a series
+    * grant's derived role: [[User.canViewOrgInfo]] as the user in the round's contest), so a refusal is the old page's:
+    * 403 (logged), the 404 page for no round.
+    */
+  def info(id: Long): EssentialAction =
+    withAuthOn(blocking)(rolePermission(RoundReviewController.ViewRoles, derived = true)) { sessionUser => implicit request =>
+      Round.findById(id) match {
+        case None =>
+          NotFound(views.html.errorPage(Some(sessionUser), "error.title", "error.round.not.found")(messagesApi.preferred(request), request))
+        case Some(round) =>
+          val user = Secured.inContest(sessionUser, round.contestId)
+          if (!user.canViewOrgInfo(round))
+            onUnAuthorized(user, request, Secured.Denial.round(round, User.ADMIN_ROLES ++ User.ORG_COM_ROLES))
+          else {
+            used(RoundInfoPage)
+            Redirect(RoundsFilter.fromRequest(request).addTo(routes.RoundController.rules(round.getId).url))
+          }
+      }
+    }
+
   /** The round, if `user` administers it ([[Secured.administersRound]]): `f` with the user in its contest; the 404
     * page for no round, the 403 page (logged) otherwise. As `RoundJurorsController`'s, whose old pages these were.
     */
@@ -198,6 +249,8 @@ object RetiredRoundPages {
   val ReviewFile    = "review-file"
   val Conflicts     = "conflicts"
   val SourceLines   = "source-lines"
+  val EditRound     = "edit-round"
+  val RoundInfoPage = "round-info"
 
   /** Writes that the retired address `name` (one of the fixed names above) was used: never its query, nor the account. */
   def used(name: String): Unit = Log.info(s"retired_round_page name=$name")

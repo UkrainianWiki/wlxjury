@@ -228,7 +228,7 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
       "statistics or the Rounds page" in {
       testDbApp { app =>
         val (open, _, _) = setUp()
-        val linked = Seq(s"/admin/rounds/${open.getId}/files", s"/admin/rounds/edit?contestId=$contestId&id=${open.getId}")
+        val linked = Seq(s"/admin/rounds/${open.getId}/files", s"/admin/rounds/${open.getId}/rules")
         val unlinked = Seq(s"/roundstat/${open.getId}", s"/admin/rounds?contestId=$contestId")
         (linked.map(p => contentAsString(get(app, Some("admin@example.com"), p)) must contain(edit(open.getId))) ++
           unlinked.map(p => contentAsString(get(app, Some("admin@example.com"), p)) must not(contain("/source/edit"))))
@@ -270,10 +270,10 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val (open, _, _) = setUp()
         val r = open.getId
-        // the edit form opened from Round info with the Rounds page's filter: kept as hidden fields, Cancel back there
-        val form = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r) + "?from=info&status=active")))
+        // the edit form opened from File rules with the Rounds page's filter: kept as hidden fields, Cancel back there
+        val form = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r) + "?from=rules&status=active")))
         val hidden = form.select("#round-form input[type=hidden]").asScala.map(i => i.attr("name") -> i.attr("value")).toSet
-        val result = post(app, Some("admin@example.com"), submit(r), (narrowed ++ Seq("from" -> "info", "status" -> "active")): _*)
+        val result = post(app, Some("admin@example.com"), submit(r), (narrowed ++ Seq("from" -> "rules", "status" -> "active")): _*)
         val code = status(result)
         // none queued: the refusal's status, for the failure message
         val job = previews(r).headOption.map(_._1).getOrElse(sys.error(s"no preview queued: $code"))
@@ -282,12 +282,12 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
         val plain = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), s"/admin/rounds/$r/source/preview/$job")))
         val bogus = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"),
           s"/admin/rounds/$r/source/preview/$job?from=%2F%2Fevil.example")))
-        (form.getElementById("round-source-edit-cancel").attr("href") === s"/admin/rounds/$r/info?status=active") and
-          (hidden must contain(allOf("from" -> "info", "status" -> "active"))) and
-          (shownAt === s"/admin/rounds/$r/source/preview/$job?from=info&status=active") and
-          (shown.getElementById("round-source-preview-back-link").attr("href") === s"/admin/rounds/$r/info?status=active") and
-          (shown.getElementById("round-source-preview-back-link").text === "Back to Round info") and
-          (shown.select("a[href*=show=]").asScala.forall(_.attr("href").contains("from=info&status=active")) must beTrue) and
+        (form.getElementById("round-source-edit-cancel").attr("href") === s"/admin/rounds/$r/rules?status=active") and
+          (hidden must contain(allOf("from" -> "rules", "status" -> "active"))) and
+          (shownAt === s"/admin/rounds/$r/source/preview/$job?from=rules&status=active") and
+          (shown.getElementById("round-source-preview-back-link").attr("href") === s"/admin/rounds/$r/rules?status=active") and
+          (shown.getElementById("round-source-preview-back-link").text === "Back to File rules") and
+          (shown.select("a[href*=show=]").asScala.forall(_.attr("href").contains("from=rules&status=active")) must beTrue) and
           (plain.getElementById("round-source-preview-back-link").attr("href") === s"/admin/rounds/$r/files") and
           (plain.getElementById("round-source-preview-back-link").text === "Back to Matching files") and
           // the marked tab is the one its Back leads to (final fix wave, minor 2): File rules from Round info, Matching
@@ -297,10 +297,10 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
           (bogus.getElementById("round-source-preview-back-link").attr("href") === s"/admin/rounds/$r/files") and
           // the header's File rules: the round form with the page's own way back (fix round 1, item 4); none without one,
           // never a crafted one
-          (form.select("a#round-header-tab-rules").attr("href") === s"/admin/rounds/edit?id=$r&contestId=$contestId&from=info&status=active") and
-          (shown.select("a#round-header-tab-rules").attr("href") === s"/admin/rounds/edit?id=$r&contestId=$contestId&from=info&status=active") and
-          (plain.select("a#round-header-tab-rules").attr("href") === s"/admin/rounds/edit?id=$r&contestId=$contestId") and
-          (bogus.select("a#round-header-tab-rules").attr("href") === s"/admin/rounds/edit?id=$r&contestId=$contestId")
+          (form.select("a#round-header-tab-rules").attr("href") === s"/admin/rounds/$r/rules?status=active") and
+          (shown.select("a#round-header-tab-rules").attr("href") === s"/admin/rounds/$r/rules?status=active") and
+          (plain.select("a#round-header-tab-rules").attr("href") === s"/admin/rounds/$r/rules") and
+          (bogus.select("a#round-header-tab-rules").attr("href") === s"/admin/rounds/$r/rules")
       }
     }
 
@@ -390,16 +390,18 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
         val r = open.getId
         def cancel(html: String) = org.jsoup.Jsoup.parse(html).getElementById("round-source-edit-cancel").attr("href")
         def opened(query: String) = cancel(contentAsString(get(app, Some("admin@example.com"), edit(r) + query)))
-        val form = s"/admin/rounds/edit?id=$r&contestId=$contestId"
+        val form = s"/admin/rounds/$r/rules"
         // an empty list, refused: the form again, its Cancel still to the round form
-        val refused = post(app, Some("admin@example.com"), submit(r), (listed("https://example.org/x") :+ ("from" -> "form")): _*)
+        val refused = post(app, Some("admin@example.com"), submit(r), (listed("https://example.org/x") :+ ("from" -> "rules")): _*)
         val refusedHtml = contentAsString(refused)
-        (opened("?from=form") === form) and (opened("?from=info") === s"/admin/rounds/$r/info") and
+        // File rules' name; the retired pages' words, form and info, as none (design D, step 5, question C4)
+        (opened("?from=rules") === form) and (opened("?from=form") === s"/admin/rounds/$r/files") and
+          (opened("?from=info") === s"/admin/rounds/$r/files") and
           (opened("?from=review") === s"/admin/rounds/$r/files") and (opened("") === s"/admin/rounds/$r/files") and
           // only those names, never a URL
           (opened("?from=https%3A%2F%2Fexample.org%2F") === s"/admin/rounds/$r/files") and
           (status(refused) === BAD_REQUEST) and (cancel(refusedHtml) === form) and
-          (org.jsoup.Jsoup.parse(refusedHtml).select("input[type=hidden][name=from]").attr("value") === "form")
+          (org.jsoup.Jsoup.parse(refusedHtml).select("input[type=hidden][name=from]").attr("value") === "rules")
       }
     }
 
@@ -416,7 +418,7 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
         val version = RoundSourceSnapshot.proposedOf(job)
         val shown = contentAsString(get(app, Some("admin@example.com"), page(r, job, "added")))
         // opened from Round info: the proposed source line passes the preview's origin to the tab (final fix W1)
-        val fromInfo = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, job, "added") + "&from=info")))
+        val fromInfo = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, job, "added") + "&from=rules")))
           .select("#round-source-preview-source td a.round-source-link").asScala.map(_.attr("href")).toSeq
         val inReview = post(app, Some("admin@example.com"), submit(review.getId), narrowed: _*)
         val inReviewCode = status(inReview)
@@ -431,7 +433,7 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
           (org.jsoup.Jsoup.parse(shown).select("#round-source-preview-source td a.round-source-link").asScala.map(_.attr("href")).toSeq ===
             Seq(s"/admin/rounds/$r/files", s"/admin/rounds/$r/files?tab=lines&version=${version.get}")) and
           // the round's own source line (before) without the origin: Matching files takes none but on a proposed list
-          (fromInfo === Seq(s"/admin/rounds/$r/files", s"/admin/rounds/$r/files?tab=lines&version=${version.get}&from=info")) and
+          (fromInfo === Seq(s"/admin/rounds/$r/files", s"/admin/rounds/$r/files?tab=lines&version=${version.get}&from=rules")) and
           (shown must contain("id=\"round-source-preview-list\"")) and
           (inReviewCode === CONFLICT) and (previews(review.getId) must beEmpty)
       }

@@ -147,7 +147,7 @@ class PageCsrfTokenSpec extends PlaySpecification with PlayTestDb with AccountTe
         val asRoot = Seq(Secured.UserName -> root.email, Secured.CurrentContestId -> "10")
         val pages = Seq(
           "/contests", "/admin/users?contestId=10", "/admin/allUsers", "/admin/rounds?contestId=10",
-          "/admin/rounds/edit?contestId=10", s"/users/edit/${juror.getId}", "/admin/importusers?contestId=10",
+          "/admin/rounds/new?contestId=10", s"/users/edit/${juror.getId}", "/admin/importusers?contestId=10",
           "/admin/greeting?contestId=10", "/admin/criteria?contestId=10", "/contest/10/images",
           s"/admin/users/${juror.getId}/tokens"
         )

@@ -29,7 +29,7 @@ test.describe('an admin', () => {
       const juror = fixture.freshJuror;
 
       // a round of its own: one monument's files, held in review until they are found
-      await page.goto(`/admin/rounds/edit?contestId=${fixture.contestId}`);
+      await page.goto(`/admin/rounds/new?contestId=${fixture.contestId}`);
       await page.getByLabel('Round name (optional)').fill(`Rating ${browserName} ${Date.now()}`);
       await page.getByRole('radio', { name: /^All contest files/ }).check();
       const filters = page.getByRole('button', { name: 'Filters', exact: true });

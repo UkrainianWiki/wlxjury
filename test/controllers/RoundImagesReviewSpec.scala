@@ -152,7 +152,7 @@ class RoundImagesReviewSpec extends PlaySpecification with PlayTestDb {
           (list must not(contain(distribute(r)))) and
           // a round being set up: from its form's header, Matching files, its one link to the review page (round flow
           // plan D2; design D, step 3)
-          (contentAsString(get(app, "admin@example.com", s"/admin/rounds/edit?contestId=$contestId&id=$r")) must
+          (contentAsString(get(app, "admin@example.com", s"/admin/rounds/$r/rules")) must
             contain(s"""href="${review(r)}" id="round-header-tab-files"""")) and
           (contentAsString(get(app, "organizer@example.com", s"/roundstat/$r")) must contain(review(r)))
       }
@@ -277,7 +277,7 @@ class RoundImagesReviewSpec extends PlaySpecification with PlayTestDb {
           "/admin/rounds/save", Seq("number" -> "2", "name" -> name, "contest" -> contestId.toString, "roles" -> "jury",
             "distribution" -> "1", "rates" -> "1", "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all",
             "jurors[0]" -> juror.getId.toString) ++ extra)).get
-        val form = contentAsString(get(app, "admin@example.com", s"/admin/rounds/edit?contestId=$contestId"))
+        val form = contentAsString(get(app, "admin@example.com", s"/admin/rounds/new?contestId=$contestId"))
         val reviewed = create("Reviewed")
         val atOnce = create("At once", "distributeAfter" -> "true")
         def named(n: String) = Round.findByContest(contestId).find(_.name.contains(n)).get

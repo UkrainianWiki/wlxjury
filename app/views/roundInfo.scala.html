@@ -1,20 +1,17 @@
 @import db.scalikejdbc.User
-@import controllers.{RoundInfo, SettingLock}
+@import controllers.RoundInfo
 @import views.RoundInfoRows
 @(user: User, info: RoundInfo)(implicit messages: Messages, req: RequestHeader)
-@* A round's info page (RoundInfoController; round info plan, docs/plans/2026-12-01-round-settings-page.md §5): its
-   settings read only, grouped as the round form is (RoundInfoRows), each group with one link to where it changes now,
-   or why it can't (RoundEditState, the form's own locks; decision Q8), for its contest's admins and root only
-   (`info.administers`); organizers read the values (Q3). The round tabs and the Rounds page's filter as on the
-   statistics, then the round's header (round/menu, design D step 3, part 2): the round as the page's one h1, its state,
-   Start or Stop and root's buttons landing back here (from=info), and its tabs, File rules marked: for an organizer this
-   page (text), for those who administer the round a link to the round form; the statistics, Matching files and the form
-   are linked by the tabs only (Q5's links went). The page's name is its h2, its groups h3. No form but the header's
-   buttons: the page changes nothing else (root's repair of the round's file list is on Matching files' first tab since
-   design D's step 4, task 7). The file source links Matching files (snippets/roundSource). *@
+@* Round info's content, File rules for those who see the round's organizer info but do not administer it (an organizer:
+   RoundController.rules at …/rounds/{id}/rules, design D's step 5, task B2; round info plan,
+   docs/plans/2026-12-01-round-settings-page.md §5): the round's settings read only, grouped as the round form is
+   (RoundInfoRows), with no Edit link and no lock's reason (those who administer the round get the round form at the same
+   address). The round tabs and the Rounds page's filter as on the statistics, then the round's header (round/menu,
+   design D step 3, part 2): the round as the page's one h1, its state, and its tabs, File rules this page's own (text).
+   The page's name is its h2, its groups h3. No form: the page changes nothing. The file source links Matching files
+   (snippets/roundSource). Task B3 makes File rules' sections of it and removes this template. *@
 
 @round = @{ info.round }
-@edit = @{ info.edit }
 @snap = @{ info.snapshot }
 @filter = @{ info.filter }
 @none = @{ views.RoundChangeText.value("", play.api.libs.json.JsNull) }
@@ -23,23 +20,13 @@
 @visible = @{ info.visible }
 @listed = @{ info.listed }
 @outside = @{ !filter.matches(round) }
-@* a link to another of the round's pages (the form, jurors per file, Add juror, Conflicts, the source edit): its way
-   back is this page, with the filter (controllers.RoundOrigin, round flow plan D1) *@
-@fromInfo(url: String) = @{ controllers.RoundOrigin.link(url, controllers.RoundOrigin.Info, filter) }
-@* the round form at `fragment` (a field's wrapper or a section's heading), its `section` opened (RoundInfo.Sections),
-   keeping the Rounds page's filter, as the Rounds page's pencil does; its Cancel and Save back here (from=info) *@
-@formUrl(fragment: String, section: Option[String] = None) = @{
-    fromInfo(routes.RoundController.editRound(id = round.id, contestId = round.contestId).url +
-        section.filter(controllers.RoundInfo.Sections).fold("")(s => s"&section=$s")) + "#" + fragment
-}
-@infoUrl(f: controllers.RoundsFilter) = @{ f.addTo(routes.RoundInfoController.page(f.statRound(round, visible).getId).url) }
+@infoUrl(f: controllers.RoundsFilter) = @{ f.addTo(routes.RoundController.rules(f.statRound(round, visible).getId).url) }
 
-@* a group: its heading, its one link or reason beside it (admins and root), its rows as a description list *@
-@group(id: String, action: Html)(rows: Html) = {
+@* a group: its heading, its rows as a description list *@
+@group(id: String)(rows: Html) = {
     <section class="mb-4 wlx-round-info-group" id="round-info-@id">
         <div class="d-flex flex-wrap align-items-baseline column-gap-3 border-bottom mb-2">
             <h3 class="h5 mb-1" id="round-info-@id-heading">@Messages("round.info.group." + id)</h3>
-            @if(action.body.trim.nonEmpty) {<div class="small mb-1 round-info-action" id="round-info-@id-action">@action</div>}
         </div>
         <dl class="row mb-0">@rows</dl>
     </section>
@@ -50,51 +37,21 @@
 }
 @* a logged setting: the change log's label (RoundChangeText.label) and its form field's help topic *@
 @setting(field: String)(value: Html) = {@row(field, views.RoundChangeText.label(field), RoundInfoRows.Topics.get(field))(value)}
-@* "Edit", named by its group for screen readers (several on the page) *@
-@editLink(id: String, url: String) = {<a class="round-info-edit" id="round-info-@id-edit" href="@url"><i class="bi bi-pencil" aria-hidden="true"></i> @Messages("edit")<span class="visually-hidden">: @Messages("round.info.group." + id)</span></a>}
-@* why a group can't change now (a lock: the form's own reason) *@
-@reason(id: String, lock: SettingLock) = {<span class="text-body-secondary round-info-locked" id="round-info-@id-locked"><i class="bi bi-lock-fill" aria-hidden="true"></i> @lock.text</span>}
-@* under a row's value: why the group's link can't change it (its own RoundEditState lock, in the form's locked-reason
-   look), or when it applies (the worst mark: not a lock) *@
-@note(field: String, text: String, locked: Boolean) = {<div class="form-text mt-0 round-info-note@if(locked) { wlx-locked-reason}" id="round-info-@field-note">@if(locked) {<i class="bi bi-lock-fill" aria-hidden="true"></i> }@text</div>}
-@roundList(rounds: Seq[db.scalikejdbc.Round]) = {@if(rounds.isEmpty) {@none} else {@for((r, i) <- rounds.zipWithIndex) {@if(i > 0) {, }<a href="@filter.addTo(routes.RoundInfoController.page(r.getId).url)" data-round="@r.getId">@Messages("round.links.round", views.RoundLabel.of(r))</a>}}}
+@roundList(rounds: Seq[db.scalikejdbc.Round]) = {@if(rounds.isEmpty) {@none} else {@for((r, i) <- rounds.zipWithIndex) {@if(i > 0) {, }<a href="@filter.addTo(routes.RoundController.rules(r.getId).url)" data-round="@r.getId">@Messages("round.links.round", views.RoundLabel.of(r))</a>}}}
 @plainText(text: Option[String]) = {@text.map(_.trim).filter(_.nonEmpty) match {
     case Some(t) => {<div class="wlx-plain-text">@t</div>}
     case None => {@none}
 }}
-
-@filesAction = {@if(info.administers) {@edit.filters match {
-    case SettingLock.Editable => {@editLink("files", formUrl("sourceMode_field", Some("files")))}
-    case SettingLock.Elsewhere(_) => {<a id="round-info-files-source-edit" href="@fromInfo(routes.RoundSourcePreviewController.edit(round.getId).url)"><i class="bi bi-pencil" aria-hidden="true"></i> @Messages("round.source.edit.link")</a>@snippets.helpLink("edit-source")}
-    case lock => {@if(edit.sourceEdit.nonEmpty) {@views.html.round.sourceEditNote(round.getId, round.number, edit.sourceEdit, "round-info", filter)} else {@reason("files", lock)}}
-}}}
-@* the rating's link on a distributed round: where the type can change, else the file score or the worst mark if either
-   can (a rated round); else nothing in the group changes now: the type's reason (plan Q8) *@
-@* a round being set up: the rating and the texts for the jurors are its jurors form's (step 3; the setup steps plan
-   D1, D2), linked once it may distribute; before that no link (the rating's lock, if any, says why). A round given out:
-   its texts and its rating on "Jurors and voting", at their sections (docs/plans/2026-12-04-jurors-and-voting.md, parts 1
-   and 3); a round whose creation failed, was cancelled or did not finish: its rating on the round form *@
-@aboutAction = {@if(info.administers) {@if(edit.settingUp) {@for(url <- info.jurorsFormUrl("directions_field")) {@editLink("about", url)}} else {@editLink("about", info.jurorsPageUrl("round-jurors-texts").getOrElse(formUrl("directions_field")))}}}
-@ratingAction = {@if(info.administers) {@if(edit.settingUp) {@info.jurorsFormUrl("voteType_field") match {
-    case Some(url) => {@editLink("rating", url)}
-    case None => {@if(!edit.rates.editable) {@reason("rating", edit.rates)}}
-}} else {@RoundInfoRows.ratingEditField(round, edit) match {
-    case Some(field) => {@editLink("rating", info.jurorsPageUrl(controllers.RoundJurorsPage.RatingAnchor).getOrElse(formUrl(field, Some("rating"))))}
-    case None => {@reason("rating", edit.rates)}
-}}}}
-@* the jury: on its jurors form while held for review, on "Jurors and voting" once given out (who is added, paused or
-   given files, and why not now, said there) *@
-@jurorsAction = {@if(info.administers) {@if(round.inReview) {@editLink("jurors", filter.addTo(routes.RoundReviewController.jurors(round.getId).url))} else {@for(url <- info.jurorsPageUrl("round-jurors-jurors")) {@editLink("jurors", url)}}}}
 
 @* the page's title: the browser's its name and the round ("Round info: round 3"), the navbar's its name; for an
    organizer, whose File rules it is (one of their three tabs), the Pages button reserves the room of their tabs' names,
    as on the round's other tabs (controllers.RoundFrame.pageNameKeys) *@
 @main(info.header.fold(views.PageTitle("round.info"))(_.titleOf("round.info")), user, user.getId, Some(round), info.rounds, gallery = false,
     roundFilter = Some(controllers.RoundsFilterBar(filter, infoUrl, visible, info.lineage, tabs = true,
-      pageNames = info.header.filterNot(_.administers).fold(Seq.empty[String])(controllers.RoundFrame.pageNameKeys))), stickyBar = true) {
+      pageNames = info.header.fold(Seq.empty[String])(controllers.RoundFrame.pageNameKeys))), stickyBar = true) {
 
     @snippets.roundTabs(views.RoundTabs("round-info-rounds", listed, round.id,
-        r => filter.addTo(routes.RoundInfoController.page(r.getId).url), info.lineage, filter.grouped(info.lineage),
+        r => filter.addTo(routes.RoundController.rules(r.getId).url), info.lineage, filter.grouped(info.lineage),
         outside = r => outside), Messages("rounds"))
     @if(filter(visible).isEmpty) {
         <p class="text-muted text-center" id="rounds-filter-none">@Messages("rounds.filter.none")
@@ -127,13 +84,13 @@
         @for(text <- req.flash.get(controllers.RoundController.WarningFlash)) {
             <div class="alert alert-warning" role="status" id="flash-warning">@text</div>
         }
-        <p class="text-body-secondary small" id="round-info-intro">@Messages(if (info.administers) "round.info.intro.edit" else "round.info.intro")</p>
+        <p class="text-body-secondary small" id="round-info-intro">@Messages("round.info.intro")</p>
 
-        @group("round", if (info.administers) editLink("round", formUrl("name_field")) else play.twirl.api.HtmlFormat.empty) {
+        @group("round") {
             @for(f <- RoundInfoRows.Round) { @setting(f) {@RoundInfoRows.text(f, info, snap)} }
         }
 
-        @group("about", aboutAction) {
+        @group("about") {
             @for(f <- RoundInfoRows.About) {
                 @f match {
                     case "directions" => { @setting(f) {@plainText(round.directions)} }
@@ -147,10 +104,8 @@
             }
         }
 
-        @* the source and everything that chooses the files: the form while the round is being set up, "Edit source and
-           filters…" once distributed, else why not (a change half applied, an admin who is a juror of the open round:
-           the source's own note; else the form's reason) *@
-        @group("files", filesAction) {
+        @* the source and everything that chooses the files *@
+        @group("files") {
             @* how many files the round has, by their state (Matching files is the header's tab); the disqualified ones link
                Matching files' Disqualified tab, which lists them with why (the maintainer, 2026-12-02); not while
                they're being searched *@
@@ -163,49 +118,30 @@
                 @f match {
                     case "previous" => { @setting(f) {@roundList(info.previous)} }
                     case "excludeRounds" => { @setting(f) {@roundList(info.excluded)} }
-                    case "uploadDates" => { @setting(f) {@RoundInfoRows.text(f, info, snap)@if(info.administers && !edit.uploadDates.editable) {@note(f, edit.uploadDates.text, locked = true)}} }
                     case _ => { @setting(f) {@RoundInfoRows.text(f, info, snap)} }
                 }
             }
         }
 
-        @* "Leave out conflicts of interest" (its own group, plan §5): on the round form in every state, but while a change
-           to the round is half applied (RoundEditState.excludeCoi) *@
-        @group("conflicts", if (!info.administers) play.twirl.api.HtmlFormat.empty else if (edit.excludeCoi.editable) editLink("conflicts", formUrl("excludeCoi_field")) else reason("conflicts", edit.excludeCoi)) {
+        @* "Leave out conflicts of interest" (its own group, plan §5) *@
+        @group("conflicts") {
             @for(f <- RoundInfoRows.Conflicts) {
                 @setting(f) {@RoundInfoRows.text(f, info, snap)@if(f == "excludeCoi" && user.canViewRoundConflicts(round.contestId)) { · <a id="round-info-conflicts-link" href="@filter.addTo(routes.RoundReviewController.files(round.getId, db.scalikejdbc.RoundImageJdbc.Status.Dq).url)#coi">@Messages("coi.round.link")</a>}}
             }
         }
 
-        @* the rating: on the jurors form while being set up; then the file score and the worst mark, on the round form; the type and
-           the criteria otherwise locked, each with its reason; the worst mark's condition said as such, not as a lock, and
-           so the type's where it still changes on "Jurors and voting" (SettingLock.Elsewhere): a pointer to that page *@
-        @group("rating", ratingAction) {
+        @* the rating, read *@
+        @group("rating") {
             @for(f <- RoundInfoRows.Rating if RoundInfoRows.shown(f, info, snap)) {
-                @f match {
-                    case "rates" => { @setting(f) {@RoundInfoRows.text(f, info, snap)@if(info.administers && !edit.rates.editable) {@note(f, edit.rates.text, locked = !edit.rates.isInstanceOf[SettingLock.Elsewhere])}} }
-                    case "averageRule" => { @setting(f) {@RoundInfoRows.text(f, info, snap)@if(info.administers && !edit.scoreRule.editable) {@note(f, edit.scoreRule.text, locked = true)}} }
-                    case "worstMark" => { @setting(f) {@RoundInfoRows.text(f, info, snap)@if(info.administers && !edit.worstMark.editable) {@note(f, edit.worstMark.text, locked = false)}} }
-                    case "criteria" => { @setting(f) {@RoundInfoRows.text(f, info, snap)@if(info.administers && !edit.criteria.editable) {@note(f, edit.criteria.text, locked = true)}} }
-                    case _ => { @setting(f) {@RoundInfoRows.text(f, info, snap)} }
-                }
+                @setting(f) {@RoundInfoRows.text(f, info, snap)}
             }
         }
 
-        @* the jurors: chosen on the jurors form while the round is held for review; once given out, on "Jurors and voting"
-           (its Edit), and the jurors per file by "Change…" there, at its section, for those who administer the round and
-           see the other jurors' votes; else why not (an admin who is a juror of the open round). Organizers read the
-           figures, as on the statistics (the header's tab) *@
-        @group("jurors", jurorsAction) {
+        @* the jurors: their number and the jurors per file, as on the statistics *@
+        @group("jurors") {
             @row("jurors", Messages("jurors"), Some("round-jurors")) {<span id="round-info-jurors-count">@info.jurors</span>}
             @for(f <- RoundInfoRows.Jurors) {
-                @f match {
-                    case "distribution" => { @setting(f) {@RoundInfoRows.text(f, info, snap)@edit.jurorsPerFile match {
-                        case SettingLock.Elsewhere(_) => {@for(url <- info.jurorsPageUrl("round-jurors-per-file") if info.administers) { — <a id="round-info-quorum-link" href="@url">@Messages("round.quorum.change")<span class="visually-hidden">: @views.RoundChangeText.label("distribution")</span></a>}}
-                        case lock => {@if(info.administers && !round.inReview) {@note("distribution", lock.text, locked = true)}}
-                    }} }
-                    case _ => { @setting(f) {@RoundInfoRows.text(f, info, snap)} }
-                }
+                @setting(f) {@RoundInfoRows.text(f, info, snap)}
             }
         }
     </div>

@@ -28,7 +28,8 @@ class SeriesReachGuardSpec extends Specification {
 
   /** Each action that opts in to derived roles, by file: the count of `derived = true`. */
   private val DerivedOptIns: Map[String, (Int, String)] = Map(
-    "app/controllers/RoundController.scala" -> (11, "rounds: list, create, edit, start, stop, statistics, round set, cut preview; " +
+    "app/controllers/RoundController.scala" -> (12, "rounds: list, Add round, File rules (the round form, or Round info's " +
+      "content for an organizer, with the statistics' visibility), start, stop, statistics, round set, cut preview; " +
       "Find the matching files again (saveRound's reinstating path, as the round form); the round form's jurors' table " +
       "fragment went with its Jurors panel (\"Jurors and voting\" shows the table)"),
     "app/controllers/RoundJurorsController.scala" -> (2, "a round's jurors: the add's and the reassign's POSTs"),
@@ -36,10 +37,11 @@ class SeriesReachGuardSpec extends Specification {
       "decides)"),
     "app/controllers/RoundReviewController.scala" -> (7, "round review (Matching files, its place menu and large view); " +
       "\"Jurors and voting\" and its texts' and rating's saves (Secured.administersRound decides)"),
-    "app/controllers/RetiredRoundPages.scala" -> (7, "the retired addresses of a round's pages, each a redirect with " +
+    "app/controllers/RetiredRoundPages.scala" -> (9, "the retired addresses of a round's pages, each a redirect with " +
       "the check of the page it was: the add and reassign pages (Secured.administersRound decides), the jurors per file " +
       "preview (organizers too), the review page and its large view (its check, RoundReviewController.mayOpen), the " +
-      "Disqualified files page (its check, User.canViewRoundConflicts), a list's lines (RoundSourceController.visibleList)"),
+      "Disqualified files page (its check, User.canViewRoundConflicts), a list's lines (RoundSourceController.visibleList), " +
+      "the round form (its contest permission) and Round info (User.canViewOrgInfo)"),
     "app/controllers/RoundSourceController.scala" -> (2, "download a round's file list's line report and the round's " +
       "entries (R6a), each with round review visibility (its lines are Matching files' lines tab)"),
     "app/controllers/RoundSourcePreviewController.scala" -> (4, "a distributed round's source preview: form, POST and " +
@@ -47,8 +49,6 @@ class SeriesReachGuardSpec extends Specification {
       "round review visibility"),
     "app/controllers/RoundConflictsController.scala" -> (2, "conflicts of interest: disqualify and requalify (their page " +
       "is Matching files' Disqualified tab)"),
-    "app/controllers/RoundInfoController.scala" -> (1, "a round's info page (I2), with the statistics' visibility; its " +
-      "Edit links by Secured.administersRound"),
     "app/controllers/ImageController.scala" -> (8, "imports, the image cache and the upload period (V121)"),
     "app/controllers/CriteriaController.scala" -> (2, "the criteria catalogue (404 while criteria are turned off: CriteriaSwitch)"),
     "app/controllers/GalleryController.scala" -> (8, "galleries and contest files (votes stay VotePermission)"),

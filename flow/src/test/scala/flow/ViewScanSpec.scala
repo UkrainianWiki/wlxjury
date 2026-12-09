@@ -62,7 +62,7 @@ class ViewScanSpec extends Specification {
       found.head.text must contain("RoundReviewController.files")
     }
     "name a new tab the view does not have" in {
-      val found = ViewScan.check(changed(AsBuilt.Info) {
+      val found = ViewScan.check(changed(AsBuilt.Rounds) {
         case (first: Link) +: rest => first.copy(newTab = true) +: rest
         case other                 => other
       }, scan)
@@ -70,7 +70,7 @@ class ViewScanSpec extends Specification {
     }
     "name a link that carries more in the view than in the model" in {
       val found = ViewScan.check(changed(AsBuilt.Rounds)(_.map {
-        case l: Link if l.id == "round-info-link" => l.copy(carries = Carries.Nothing)
+        case l: Link if l.id == "round-edit-link" => l.copy(carries = Carries.Nothing)
         case other                                => other
       }), scan)
       found.map(_.rule) must_== Seq("V2")

@@ -59,13 +59,13 @@ object RoundFrame {
   val Keys: Seq[String] = Seq("round.rules.help", "round.files.help.setup", "round.files.help", "round.jurors.help",
     "round.stat.help")
 
-  /** The address of `tab`'s page of `round`, with `filter`: the round form for File rules (the frame is on the form,
-    * which those who administer the round have; an organizer's File rules, Round info, keeps its own bar until part B),
-    * Matching files at its first tab. Nothing of the page the link is on is carried: no origin, tab of files, page or
+  /** The address of `tab`'s page of `round`, with `filter`: File rules at its one address (the frame is on the round
+    * form, which those who administer the round get there; an organizer's, Round info's content, keeps its own bar until
+    * task B3), Matching files at its first tab. Nothing of the page the link is on is carried: no origin, tab of files, page or
     * place.
     */
   def tabUrl(tab: MenuTab, round: Round, filter: RoundsFilter): String = tab match {
-    case MenuTab.Rules      => RoundOrigin.url(RoundOrigin.Form, round, filter)
+    case MenuTab.Rules      => RoundOrigin.url(RoundOrigin.Rules, round, filter)
     case MenuTab.Files      => RoundOrigin.url(RoundOrigin.Review, round, filter)
     case MenuTab.Jurors     => RoundOrigin.url(RoundOrigin.Jurors, round, filter)
     case MenuTab.Statistics => RoundOrigin.url(RoundOrigin.Stat, round, filter)
@@ -101,7 +101,7 @@ object RoundFrame {
 
   /** The names the top bar's Pages button shows on the viewer's tabs of a round (message keys, in the tabs' order): each
     * tab's page names itself, Statistics by the Pages menu's own item; an organizer's File rules is Round info until
-    * part B. The button reserves the widest one's room on each of them (navbar.scala.html), so that the top bar is the
+    * task B3. The button reserves the widest one's room on each of them (navbar.scala.html), so that the top bar is the
     * same on the tabs, its height included: a page's own name made the bar wrap on some tabs only.
     */
   def pageNameKeys(header: RoundHeader): Seq[String] =

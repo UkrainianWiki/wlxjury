@@ -86,7 +86,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         val counted = DB.readOnly(implicit s => sql"""SELECT COUNT(*), COUNT(CASE WHEN outcome = 'pending' THEN 1 END)
           FROM round_source_input WHERE source_id = $sourceId""".map(rs => rs.int(1) -> rs.int(2)).single().get)
         val edit = Jsoup.parse(contentAsString(getAs(app, Some(admin),
-          s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}")))
+          s"/admin/rounds/${round.getId}/rules")))
         // what a re-apply's retention costs: a 100,000-line version deleted with its lines and files (cascade)
         val copy = DB.localTx(implicit s =>
           services.distribution.RoundSourceSnapshot.write(round.getId, contest.getId, admin.getId, "list",
@@ -115,7 +115,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
           multipart(listFields(contest.getId, ""), Some(Array.fill[Byte](FormFileParser.MaxFileBytes.toInt + 10)('a'.toByte)))).get
         val parser = app.injector.instanceOf[FormFileParser]
         val csv = Some("filename\nOne.jpg\n".getBytes(StandardCharsets.UTF_8))
-        val form = s"/admin/rounds/edit?contestId=${contest.getId}"
+        val form = s"/admin/rounds/new?contestId=${contest.getId}"
         parser.inFlight.acquire(FormFileParser.MaxInFlight)
         // a large body (over the form's 2 MB by its Content-Length) waits for a permit: the 503, with a link back to
         // the form it came from (a same-host round form only); a small one (within the 2 MB) takes none (review F43)
@@ -150,7 +150,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         DB.localTx(implicit s => services.distribution.RoundSourceSnapshot.write(round.getId, contest.getId, admin.getId,
           "list", Some(long.mkString("\n"))))
         val form = Jsoup.parse(contentAsString(getAs(app, Some(admin),
-          s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}")))
+          s"/admin/rounds/${round.getId}/rules")))
         // a re-apply posting the kept flag, a new long CSV, and a field the form refuses
         val reapply = listFields(round.contestId, "").filterNot(_._1 == "number") ++ Seq("id" -> round.getId.toString,
           "number" -> round.number.toString, "reapply" -> "true", RoundController.SourceListKeptField -> "true",
@@ -575,7 +575,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         val category = contestDao.findById(contest.getId).get.categoryId.get
         val unlinked = DB.readOnly(implicit s => linkedIn(category, Seq(101L)))
         // the round form shows it unticked; the re-apply posts the same list with the box ticked and confirmed
-        val formBefore = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/edit?contestId=${contest.getId}&id=${round.getId}")))
+        val formBefore = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/rules")))
         val reapply = listFields(contest.getId, "File:Outside.jpg").map {
           case ("number", _) => "number" -> round.number.toString
           case p => p
@@ -585,7 +585,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         val now = contestDao.findById(contest.getId).get.categoryId.get
         val logged = DB.readOnly(implicit s => sql"""SELECT detail FROM contest_change
           WHERE kind = ${ContestChangeJdbc.RoundFiltersReapplied} ORDER BY id DESC LIMIT 1""".map(_.string(1)).single())
-        val formAfter = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/edit?contestId=${contest.getId}&id=${round.getId}")))
+        val formAfter = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/rules")))
         (unlinked must beEmpty) and (stored.alsoToContest must beTrue) and
           (DB.readOnly(implicit s => linkedIn(now, Seq(1L, 101L))) === Set(1L, 101L)) and
           (logged must beSome(contain("alsoToContest"))) and
@@ -624,7 +624,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         val (contest, admin) = contestWithFiles(Seq(inContest))
         status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg") ++ Confirmed)) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
-        val form = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/edit?contestId=${contest.getId}&id=${round.getId}")))
+        val form = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/rules")))
         val reapply = listFields(contest.getId, "File:Outside.jpg").map {
           case ("number", _) => "number" -> round.number.toString
           case p => p
@@ -660,7 +660,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         }
         db.scalikejdbc.ContestJuryJdbc.setCategory(contest.getId, legacy)
         // the form says the switch before it is made: which category's files, how many
-        val form = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/edit?contestId=${contest.getId}")))
+        val form = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/new?contestId=${contest.getId}")))
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg") ++ Confirmed)) must_== SEE_OTHER
         val now = contestDao.findById(contest.getId).get.categoryId.get
@@ -692,7 +692,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         Seq(contest.getId, other.getId).foreach(db.scalikejdbc.ContestJuryJdbc.setCategory(_, shared))
         val category = contestDao.findById(contest.getId).get.categoryId
         // the box says nothing would be added, and asks no confirmation
-        val form = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/edit?contestId=${contest.getId}")))
+        val form = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/new?contestId=${contest.getId}")))
         status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg") :+ ("listToContest" -> "true"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         val review = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/files")))

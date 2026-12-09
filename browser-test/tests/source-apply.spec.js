@@ -61,7 +61,7 @@ test.describe('an admin', () => {
       const name = `Source apply ${browserName} ${Date.now()}`;
 
       // a round of both monuments, its files found, distributed to two jurors no other test signs in as
-      await page.goto(`/admin/rounds/edit?contestId=${fixture.contestId}`);
+      await page.goto(`/admin/rounds/new?contestId=${fixture.contestId}`);
       await page.getByLabel('Round name (optional)').fill(name);
       await page.getByRole('radio', { name: /^All contest files/ }).check();
       await openFiltering(page);

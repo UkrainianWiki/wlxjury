@@ -184,7 +184,7 @@ class RoundUploadDatesSpec extends PlaySpecification with PlayTestDb {
         status(postAs(app, Some(admin), s"/contest/${contest.getId}/upload-period",
           Seq("uploadFirstDay" -> "2026-06-01", "uploadLastDay" -> "2026-06-30", "timezone" -> "Europe/Warsaw"))) must_== SEE_OTHER
         val kept = Round.findById(round.getId).get.uploadWindow
-        val form = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}")))
+        val form = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/rules")))
         status(postAs(app, Some(admin), "/admin/rounds/save", reapplyFields(round, upload("contest")))) must_== SEE_OTHER
         val reapplied = Round.findById(round.getId).get.uploadWindow
         (saved.map(_.startMs) must beSome(periodStart.toEpochMilli)) and (before === Set(1L)) and (kept === saved) and
@@ -201,7 +201,7 @@ class RoundUploadDatesSpec extends PlaySpecification with PlayTestDb {
         val (contest, admin) = contestWithFiles(images, Map(1L -> inside, 2L -> inside))
         val window = UploadWindow.of(UploadWindow.Custom, LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31), contest.zone)
         val round = roundDao.create(Round(None, 1, Some("Open"), contest.getId, active = true, uploadWindow = Some(window)))
-        val form = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}")))
+        val form = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/rules")))
         // a forged choice on a plain edit changes nothing
         val saved = status(postAs(app, Some(admin), "/admin/rounds/save",
           baseFields(contest.getId).filterNot(_._1 == "number") ++ Seq("id" -> round.getId.toString, "number" -> "1") ++
@@ -232,9 +232,9 @@ class RoundUploadDatesSpec extends PlaySpecification with PlayTestDb {
     "show the choice on a new round's form, the contest's dates disabled while it has none [A-34]" in {
       testDbAppWith(bind[CommonsSource].toInstance(new Commons(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil, Map.empty)
-        val none = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/edit?contestId=${contest.getId}")))
+        val none = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/new?contestId=${contest.getId}")))
         ContestJuryJdbc.setUploadPeriod(contest.getId, Some(LocalDate.of(2026, 5, 1)), Some(LocalDate.of(2026, 5, 31)), "Europe/Kyiv")
-        val some = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/edit?contestId=${contest.getId}")))
+        val some = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/new?contestId=${contest.getId}")))
         (none.select("#upload-rule-none[checked]").size === 1) and (none.select("#upload-rule-contest[disabled]").size === 1) and
           (some.select("#upload-rule-contest[disabled]").size === 0) and
           (some.select("#upload-contest-period").text must contain("Europe/Kyiv")) and

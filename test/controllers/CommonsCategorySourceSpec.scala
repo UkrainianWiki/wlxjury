@@ -60,7 +60,7 @@ class CommonsCategorySourceSpec extends PlaySpecification with PlayTestDb {
     "be offered on the round form apart from Category within contest files, with its own box unticked" in {
       app { implicit app =>
         val (contest, admin) = contestWithFiles()
-        val page = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/edit?contestId=${contest.getId}")))
+        val page = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/new?contestId=${contest.getId}")))
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val label = page.select("label[for=source-mode-commons_category]").text
         val box = page.select("#source-panel-commons_category input[type=checkbox][name=categoryToContest]")

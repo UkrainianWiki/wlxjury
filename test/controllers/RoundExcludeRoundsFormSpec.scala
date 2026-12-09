@@ -67,7 +67,7 @@ class RoundExcludeRoundsFormSpec extends PlaySpecification with PlayTestDb {
       testDbApp { implicit app =>
         val (contest, admin, _, first, second, _) = fixture()
         val (options, selected, disabled, doc) =
-          select(contentAsString(route(app, get(s"/admin/rounds/edit?contestId=${contest.getId}", admin)).get))
+          select(contentAsString(route(app, get(s"/admin/rounds/new?contestId=${contest.getId}", admin)).get))
         (options === Seq(first.getId.toString -> "Round 1", second.getId.toString -> "Round 2")) and
           (selected must beEmpty) and (disabled must beFalse) and
           (doc.text must contain("Leave out files that are in round(s)")) and
@@ -103,7 +103,7 @@ class RoundExcludeRoundsFormSpec extends PlaySpecification with PlayTestDb {
           .withFormUrlEncodedBody(Seq("jurorsShown" -> "true", "distribution" -> "1") ++
             jurors.zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }: _*).withCSRFToken).get) must_== SEE_OTHER
         val (options, selected, disabled, _) = select(contentAsString(route(app,
-          get(s"/admin/rounds/edit?contestId=${contest.getId}&id=${round.getId}", admin)).get))
+          get(s"/admin/rounds/${round.getId}/rules", admin)).get))
         (options.map(_._1) === Seq(first.getId.toString, second.getId.toString)) and
           (selected === Seq(second.getId.toString)) and (disabled must beTrue)
       }

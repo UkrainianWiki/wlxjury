@@ -929,7 +929,7 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
         // the admin: a form back to the section, a script 204 with no body
         starts(Some(admin.email)).map(redirectLocation(_)) === Seq(
           Some(s"/contest/${a.getId}/images#image-cache"),
-          Some(s"/admin/rounds/edit?id=${round.getId}&contestId=${a.getId}#round-image-cache"))
+          Some(s"/admin/rounds/${round.getId}/rules#round-image-cache"))
         starts(Some(admin.email), script).foreach { started =>
           status(started) === NO_CONTENT
           contentAsString(started) === ""

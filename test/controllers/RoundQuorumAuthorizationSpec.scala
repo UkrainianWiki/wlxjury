@@ -400,7 +400,7 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
 
   "the round form's jurors per file [A-38]" should {
 
-    def form(r: Long, contest: Long) = s"/admin/rounds/edit?id=$r&contestId=$contest"
+    def form(r: Long, contest: Long) = s"/admin/rounds/$r/rules"
 
     "link the change beside the locked field for the round's admin and root; an admin juror gets the reason (F33, F26)" in {
       testDbApp { app =>
@@ -489,15 +489,17 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "be refused to an organizer, a juror, another contest's admin, an inactive member and signed out" in {
+    "give an organizer no form (its File rules is Round info's content since design D's step 5); refuse a juror, another contest's admin, an inactive member and signed out" in {
       testDbApp { app =>
         val f = setUp()
         val r = f.round.getId
         val refused = Seq("organizer@example.com", "juror1@example.com", "other-admin@example.com", "inactive@example.com")
           .map(e => e -> get(app, f, Some(e), form(r, f.now), contest = Some(contestOf(f, e))))
         val signedOut = get(app, f, None, form(r, f.now))
-        (refused.filter(x => status(x._2) == OK) must beEmpty) and
+        // an organizer's File rules is Round info's content since design D's step 5: it opens, with no form and no link
+        (refused.filter(x => status(x._2) == OK).map(_._1) === Seq("organizer@example.com")) and
           (refused.filter(x => contentAsString(x._2).contains(FormLink)) must beEmpty) and
+          (contentAsString(refused.head._2) must not(contain("id=\"round-form\""))) and
           (status(signedOut) === SEE_OTHER) and (redirectLocation(signedOut).exists(_.startsWith("/auth")) must beTrue)
       }
     }

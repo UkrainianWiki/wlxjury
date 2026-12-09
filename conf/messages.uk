@@ -725,7 +725,6 @@ round.start = Запустити раунд
 round.stop = Зупинити раунд
 round.start.when.job.ends = Запустити раунд, коли його завдання завершиться
 round.stop.when.job.ends = Зупинити раунд, коли його завдання завершиться
-rounds.action.info = Інформація про раунд {0}
 rounds.action.stat = Статистика раунду {0}
 rounds.action.edit = Редагувати раунд {0}
 rounds.action.jurors = Журі та голосування раунду {0}
@@ -2858,7 +2857,6 @@ help.more.round-entries=Докладніше про файли раунду в C
 # Round info (round info plan, I2): a round's settings read only, grouped as the round form, with an Edit link per group
 round.info=Інформація про раунд
 round.info.intro=Налаштування раунду, лише для читання. Їх змінюють адміністратори конкурсу.
-round.info.intro.edit=Налаштування раунду, лише для читання. Посилання кожної групи відкриває сторінку, де її зараз змінюють, або каже, чому її не можна змінити.
 round.info.group.round=Раунд
 round.info.group.about=Про раунд
 round.info.group.files=Файли

@@ -156,9 +156,9 @@ class RoundImageCheckResultPageSpec extends PlaySpecification with PlayTestDb {
         val done = jobWith(RoundImageCheckHandler.roundJob(round.getId, contestId, root), JobStatus.Done,
           ImageCheckState(rounds = 1L, removed = 3L))
         val info = page(app, "admin@example.com", s"/admin/rounds/${round.getId}/files")
-        val rootInfo = page(app, "root@example.com", s"/admin/rounds/${round.getId}/info")
-        val form = page(app, "admin@example.com", s"/admin/rounds/edit?contestId=$contestId&id=${round.getId}")
-        val rootForm = page(app, "root@example.com", s"/admin/rounds/edit?contestId=$contestId&id=${round.getId}")
+        val rootInfo = page(app, "root@example.com", s"/admin/rounds/${round.getId}/files?tab=dq")
+        val form = page(app, "admin@example.com", s"/admin/rounds/${round.getId}/rules")
+        val rootForm = page(app, "root@example.com", s"/admin/rounds/${round.getId}/rules")
         forall(Seq(info, form, rootForm, rootInfo)) { text =>
           (text must not(contain("image-check-status"))) and (text must not(contain(s"job $done"))) and
             (text must not(contain("rows removed")))

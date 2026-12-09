@@ -747,7 +747,6 @@ round.start = Start the round
 round.stop = Stop the round
 round.start.when.job.ends = Start the round when its job ends
 round.stop.when.job.ends = Stop the round when its job ends
-rounds.action.info = Info on round {0}
 rounds.action.stat = Statistics of round {0}
 rounds.action.edit = Edit round {0}
 rounds.action.jurors = Jurors and voting of round {0}
@@ -2882,7 +2881,6 @@ help.more.round-entries=More about the round''s files as CSV
 # Round info (round info plan, I2): a round's settings read only, grouped as the round form, with an Edit link per group
 round.info=Round info
 round.info.intro=The round''s settings, read only. The contest''s admins change them.
-round.info.intro.edit=The round''s settings, read only. Each group''s link opens the page that changes it now, or says why it can''t change.
 round.info.group.round=Round
 round.info.group.about=About the round
 round.info.group.files=Files

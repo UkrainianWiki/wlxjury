@@ -710,7 +710,6 @@ round.start = Запустить раунд
 round.stop = Остановить раунд
 round.start.when.job.ends = Запустить раунд, когда его задание завершится
 round.stop.when.job.ends = Остановить раунд, когда его задание завершится
-rounds.action.info = Информация о раунде {0}
 rounds.action.stat = Статистика раунда {0}
 rounds.action.edit = Редактировать раунд {0}
 rounds.action.jurors = Жюри и голосование раунда {0}
@@ -2843,7 +2842,6 @@ help.more.round-entries=Подробнее о файлах раунда в CSV
 # Round info (round info plan, I2): a round's settings read only, grouped as the round form, with an Edit link per group
 round.info=Информация о раунде
 round.info.intro=Настройки раунда, только для чтения. Их меняют администраторы конкурса.
-round.info.intro.edit=Настройки раунда, только для чтения. Ссылка каждой группы открывает страницу, где её сейчас меняют, или говорит, почему её нельзя изменить.
 round.info.group.round=Раунд
 round.info.group.about=О раунде
 round.info.group.files=Файлы

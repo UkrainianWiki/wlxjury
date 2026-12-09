@@ -11,12 +11,12 @@ const WIDTHS = [1920, 1366, 390];
 
 /** The tabs of `id` (a round given out) an admin has, by their addresses; an organizer's File rules is Round info. */
 const adminTabs = (contestId, id) => ({
-  rules: `/admin/rounds/edit?id=${id}&contestId=${contestId}`,
+  rules: `/admin/rounds/${id}/rules`,
   files: `/admin/rounds/${id}/files`,
   jurors: `/admin/rounds/${id}/jurors`,
   stat: `/roundstat/${id}`,
 });
-const organizerTabs = (id) => ({ rules: `/admin/rounds/${id}/info`, files: `/admin/rounds/${id}/files`, stat: `/roundstat/${id}` });
+const organizerTabs = (id) => ({ rules: `/admin/rounds/${id}/rules`, files: `/admin/rounds/${id}/files`, stat: `/roundstat/${id}` });
 
 /** What must be the same on every tab: the header's and its menu's boxes (x, y, width; rounded), the page's background
   * and the one under the header (the first opaque background of it or an ancestor: a tab on the galleries' grey again

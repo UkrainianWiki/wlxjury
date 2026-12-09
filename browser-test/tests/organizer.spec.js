@@ -1,6 +1,6 @@
 // The organizers' pages: a round's results for the organizer role, and the round form for the
-// contest's admin, opened, changed and left with Cancel (Montage's edit-then-cancel flows), so no
-// round is saved and no distribution job starts.
+// contest's admin, opened, changed and reset (Montage's edit-then-cancel flows; File rules, a tab, has no Cancel since
+// design D's step 5), so no round is saved and no distribution job starts.
 import { test, expect } from '../lib/fixtures.js';
 
 test.describe('an organizer', () => {
@@ -123,18 +123,21 @@ test.describe('an admin', () => {
       await expect(directions).toHaveValue(before);
     });
 
-  test('changes a round\'s name, cancels, and the round keeps its name', { tag: '@A-02' }, async ({ page, fixture }) => {
-    const form = `/admin/rounds/edit?id=${fixture.roundBinaryId}&contestId=${fixture.contestId}`;
+  test('changes a round\'s name on File rules, resets the form, and the round keeps its name', { tag: '@A-02' }, async ({ page, fixture }) => {
+    const form = `/admin/rounds/${fixture.roundBinaryId}/rules`;
     await page.goto(form);
     const name = page.getByLabel('Round name (optional)');
     await expect(name).toHaveValue('Yes/No Round');
+    // a tab: no Cancel (design D, step 5, question B7)
+    await expect(page.getByRole('link', { name: 'Cancel' })).toHaveCount(0);
     await name.fill('Renamed and cancelled');
     const posts = [];
     page.on('request', (r) => { if (r.method() === 'POST') posts.push(r.url()); });
-    await page.getByRole('link', { name: 'Cancel' }).click();
-    // the rounds list, not the form (/admin/rounds/edit) it started on
-    await expect(page).toHaveURL((url) => url.pathname === '/admin/rounds');
-    expect(posts, 'Cancel saves nothing').toEqual([]);
+    // Reset form asks first, then reloads the stored values
+    page.once('dialog', (dialog) => dialog.accept());
+    await Promise.all([page.waitForURL((url) => url.pathname === form), page.getByRole('button', { name: 'Reset form' }).click()]);
+    await expect(page.getByLabel('Round name (optional)')).toHaveValue('Yes/No Round');
+    expect(posts, 'Reset saves nothing').toEqual([]);
     await page.goto(form);
     await expect(page.getByLabel('Round name (optional)')).toHaveValue('Yes/No Round');
   });
@@ -183,7 +186,7 @@ test.describe('an admin', () => {
     });
 
   test('opens the new round form, whose fields follow the choices', { tag: '@A-01' }, async ({ page, fixture }) => {
-    await page.goto(`/admin/rounds/edit?contestId=${fixture.contestId}`);
+    await page.goto(`/admin/rounds/new?contestId=${fixture.contestId}`);
     // the round's header (design D, step 3): "Add round", and the three steps, the first current, none a link
     await expect(page.getByRole('heading', { level: 1, name: 'Add round' })).toBeVisible();
     await expect(page.locator('#round-header-menu li[data-step]')).toHaveCount(3);

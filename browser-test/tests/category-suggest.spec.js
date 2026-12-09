@@ -166,7 +166,7 @@ test('the round form sent from its focused category field sends the text typed',
     const page = await context.newPage();
     await noSuggestions(page);
     const sent = await formPosts(page, '**/admin/rounds/save**');
-    await page.goto(`/admin/rounds/edit?contestId=${fixture.contestId}`);
+    await page.goto(`/admin/rounds/new?contestId=${fixture.contestId}`);
     await page.locator('a[href="#collapseImageFiltering"]').click();
     const control = page.locator('#source-ts-control');
     await control.focus();
@@ -195,7 +195,7 @@ test('the round form\'s category is selected on a click and edited by typing', {
     const context = await contextAs('admin');
     const page = await context.newPage();
     await noSuggestions(page);
-    await page.goto(`/admin/rounds/edit?contestId=${fixture.contestId}`);
+    await page.goto(`/admin/rounds/new?contestId=${fixture.contestId}`);
     await page.locator('a[href="#collapseImageFiltering"]').click();
     const wrapper = page.locator('#category-first .ts-wrapper');
     const input = page.locator('#source');

@@ -256,8 +256,8 @@ for (const mode of ['light', 'dark']) {
         await Promise.all([page.waitForURL(/status=active/), status.getByRole('link', { name: /^Active/ }).click()]);
         await expect(status.locator('> button')).toHaveAccessibleName('Status: Active');
         await expect(page.locator('tr.round-row.wlx-round-inactive')).toHaveCount(0);
-        await Promise.all([page.waitForURL(/\/admin\/rounds\/\d+\/info\?.*status=active/),
-          row.getByRole('link', { name: `Info on round “${BINARY}”`, exact: true }).click()]);
+        await Promise.all([page.waitForURL(/\/admin\/rounds\/\d+\/rules\?.*status=active/),
+          row.getByRole('link', { name: `Edit round “${BINARY}”`, exact: true }).click()]);
         await expect(page.locator('#rounds-status-menu > button')).toHaveAccessibleName('Status: Active');
         // and back
         await page.locator('#pages-menu > button').click();

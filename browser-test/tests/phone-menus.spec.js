@@ -40,7 +40,7 @@ function pages(fixture) {
       // (#round-tools, a .navbar too: menu-fit.js fits its menus as the bar's)
       `/admin/rounds/${binary}/files`,
       `/admin/rounds/${binary}/jurors`,
-      `/admin/rounds/edit?id=${binary}&contestId=${contestId}`,
+      `/admin/rounds/${binary}/rules`,
       `/admin/users?contestId=${contestId}`,
     ],
     organizer: [galleryPath(rated, 0), `/roundstat/${rated}`],

@@ -101,27 +101,23 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
       Who("other-admin", Some(other.admin), Some(other.id)), in("inactive", former), Who("signed-out", None, None))
   }
 
-  /** A tab's page, as an address; `Info` is Round info, File rules for an organizer until step 5. */
+  /** A tab's page, as an address: File rules at one address for everyone since design D's step 5. */
   private sealed abstract class Page(val id: String)
-  private case object Form   extends Page("form")
-  private case object Info   extends Page("info")
+  private case object Rules  extends Page("rules")
   private case object Review extends Page("review")
   private case object Jurors extends Page("jurors")
   private case object Stat   extends Page("stat")
 
   private def address(page: Page, r: Round): String = page match {
-    case Form   => RoundOrigin.url(RoundOrigin.Form, r, RoundsFilter.Default)
-    case Info   => RoundOrigin.url(RoundOrigin.Info, r, RoundsFilter.Default)
+    case Rules  => RoundOrigin.url(RoundOrigin.Rules, r, RoundsFilter.Default)
     case Review => RoundOrigin.url(RoundOrigin.Review, r, RoundsFilter.Default)
     case Jurors => RoundOrigin.url(RoundOrigin.Jurors, r, RoundsFilter.Default)
     case Stat   => RoundOrigin.url(RoundOrigin.Stat, r, RoundsFilter.Default)
   }
 
-  /** The addresses a tab the viewer does not get would have. File rules is the round form for those who administer the
-    * round and Round info for an organizer: for an account with no menu, both.
-    */
+  /** The addresses a tab the viewer does not get would have. */
   private def addresses(tab: MenuTab, organizer: Boolean, menu: Boolean): Seq[Page] = tab match {
-    case MenuTab.Rules      => if (!menu) Seq(Form, Info) else if (organizer) Seq(Info) else Seq(Form)
+    case MenuTab.Rules      => Seq(Rules)
     case MenuTab.Files      => Seq(Review)
     case MenuTab.Jurors     => Seq(Jurors)
     case MenuTab.Statistics => Seq(Stat)
@@ -150,15 +146,17 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
     Phase.NoFiles    -> "#round-jurors-no-files",
     Phase.Unfinished -> "#round-jurors-reapply-unfinished")
 
-  /** A page opened as `r`'s: the round form of `r` (not the new-round form), or another page of `r` by its address. */
+  /** A page opened as `r`'s: File rules of `r` (its round form, not the new-round form; or Round info's content for an
+    * organizer), or another page of `r` by its address.
+    */
   private def ofRound(page: Page, r: Round, doc: Document): Boolean = page match {
-    case Form => Option(doc.getElementById("id")).exists(_.attr("value") == r.getId.toString)
-    case _    => true
+    case Rules => Option(doc.getElementById("id")).exists(_.attr("value") == r.getId.toString) ||
+      (doc.select("#round-info").size == 1 && doc.select("form#round-form").isEmpty)
+    case _     => true
   }
 
   private def pageOf(url: String): Page =
-    if (url.startsWith("/admin/rounds/edit")) Form
-    else if (url.contains("/info")) Info
+    if (url.contains("/rules")) Rules
     else if (url.contains("/files")) Review
     else if (url.contains("/jurors")) Jurors
     else Stat
@@ -184,7 +182,7 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
     if (who == "signed-out") "sign-in"
     else page match {
       // Disqualified files, now Matching files' Disqualified tab (design D, step 4, part 2): the old page's answers
-      case "info" | "dq"        => if (staff(who)) "200" else "403"
+      case "rules" | "dq"       => if (staff(who)) "200" else "403"
       // a list's lines, now Matching files' lines tab (design D, step 4, part 3): the page's answers
       case "lines"              => if (staff(who)) "200" else "403"
       case "srcedit" => who match {
@@ -281,7 +279,7 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
           (Seq(a.organizer, a.seriesOrganizer).map(count(_, "refused")) === Seq.fill(2)(Phase.all.size - Phase.setup.size)) and
           (Seq(a.organizer, a.seriesOrganizer).map(count(_, "text")) === Seq.fill(2)(Phase.setup.size)) and
           (a.all.filterNot(organizers).map(count(_, "text")).sum === 0) and
-          (Seq(a.juror, a.otherAdmin, a.inactive, a.signedOut).map(count(_, "refused")) === Seq.fill(4)(5 * Phase.all.size)) and
+          (Seq(a.juror, a.otherAdmin, a.inactive, a.signedOut).map(count(_, "refused")) === Seq.fill(4)(4 * Phase.all.size)) and
           (seen.collect { case (_, w, true, _) => w.name }.toSet ===
             Set("admin", "root", "admin-juror", "series-admin", "organizer", "series-organizer"))
       }
@@ -297,7 +295,7 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
           r      = roundDao.findById(round.getId).get
           id     = r.getId
           (page, path, here) <- Seq(
-            ("info", s"/admin/rounds/$id/info", MenuTab.Rules),
+            ("rules", s"/admin/rounds/$id/rules", MenuTab.Rules),
             ("dq", s"/admin/rounds/$id/files?tab=dq", MenuTab.Files),
             ("lines", s"/admin/rounds/$id/files?tab=lines&version=${listVersion(c, r)}", MenuTab.Files),
             ("srcedit", s"/admin/rounds/$id/source/edit", MenuTab.Rules),
@@ -330,7 +328,7 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
         }
         (differences.toSeq.sorted must beEmpty) and (seen.flatMap(_._3) must beEmpty) and
           // not by seeing nothing: each page opens for someone with the header
-          (seen.collect { case ((page, _, _), "200", _) => page }.toSet === Set("info", "dq", "lines", "srcedit", "preview"))
+          (seen.collect { case ((page, _, _), "200", _) => page }.toSet === Set("rules", "dq", "lines", "srcedit", "preview"))
       }
     }
 

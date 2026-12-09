@@ -245,7 +245,6 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
     val path = url.takeWhile(c => c != '?' && c != '#')
     val ids  = lineage + r
     ids.exists(id => path.startsWith(s"/admin/rounds/$id/") || path == s"/admin/rounds/$id" || path == s"/roundstat/$id") ||
-      (path == "/admin/rounds/edit" && paramsOf(url).contains("id" -> r.toString)) ||
       path.startsWith("/comment/")
   }
 
@@ -362,7 +361,7 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
           (kinds(u => u.startsWith(s"/roundstat/$r")) must beGreaterThan(0)) and
           (kinds(u => u.contains(s"/admin/rounds/$r/jurors")) must beGreaterThan(0)) and
           (kinds(u => u.contains(s"/admin/rounds/$r/entries")) must beGreaterThan(0)) and
-          (kinds(u => u.startsWith("/admin/rounds/edit")) must beGreaterThan(0)) and
+          (kinds(u => u.startsWith(s"/admin/rounds/$r/rules")) must beGreaterThan(0)) and
           (kinds(u => u.startsWith("/comment/")) must beGreaterThan(0)) and
           // the lines tab's sub-tabs and pager, each with its version and sub-tab
           (kinds(u => u.contains("tab=lines") && u.contains(s"version=$list") && u.contains("show=notfound") && u.contains("page=")) must beGreaterThan(0)) and
@@ -520,8 +519,8 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         val rounds = Jsoup.parse(contentAsString(get(app, a.admin, s"/admin/rounds?contestId=${c.id}&$q")))
         val seen = kinds.flatMap { case (kind, (r, lines)) =>
           val id = r.getId
-          val info  = Jsoup.parse(contentAsString(get(app, a.organizer, s"/admin/rounds/$id/info?$q")))
-          val form  = Jsoup.parse(contentAsString(get(app, a.admin, s"/admin/rounds/edit?id=$id&contestId=${c.id}&$q")))
+          val info  = Jsoup.parse(contentAsString(get(app, a.organizer, s"/admin/rounds/$id/rules?$q")))
+          val form  = Jsoup.parse(contentAsString(get(app, a.admin, s"/admin/rounds/$id/rules?$q")))
           def onFiles(tab: String) = Jsoup.parse(contentAsString(get(app, a.admin,
             if (tab == "in") s"${files(id)}?$q" else s"${files(id)}?tab=$tab&$q")))
           val tabs = Seq("in", "deleted", "dq") ++ (if (lines) Seq("lines") else Nil)
@@ -556,7 +555,7 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
           def hidden(name: String) = form.flatMap(f => Option(f.selectFirst(s"input[type=hidden][name=$name]"))).map(_.attr("value"))
           val others = Seq("deleted", "dq", "lines").map(t => Jsoup.parse(contentAsString(get(app, a.root, s"${files(id)}?tab=$t&$q"))))
           val notRoot = Seq(a.admin, a.organizer, a.seriesAdmin).map(w => Jsoup.parse(contentAsString(get(app, w, s"${files(id)}?$q"))))
-          val info = Jsoup.parse(contentAsString(get(app, a.root, s"/admin/rounds/$id/info")))
+          val info = Jsoup.parse(contentAsString(get(app, a.root, s"/admin/rounds/$id/rules")))
           Seq(
             Option.when(form.isEmpty)("no form on the first tab"),
             Option.when(!form.exists(f => f.attr("method") == "post" && f.attr("action") == s"/admin/rounds/$id/check-images" &&
