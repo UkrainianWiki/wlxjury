@@ -115,6 +115,18 @@ class AdminPagesCurrentContestSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "give the greeting page unique ids, its template's label tied to the textarea, not to the form" in {
+      testDbApp { implicit app =>
+        import scala.jdk.CollectionConverters._
+        val (ann, _) = fixture()
+        val d = org.jsoup.Jsoup.parse(contentAsString(get("/admin/greeting", ann, Some(10))))
+        val ids = d.select("[id]").asScala.toSeq.map(_.id)
+        val label = d.select("label[for]").asScala.find(_.text.contains("Greeting template"))
+        (ids.diff(ids.distinct) must beEmpty) and
+          (label.map(l => d.getElementById(l.attr("for")).tagName) must beSome("textarea"))
+      }
+    }
+
     "deny a juror and an organizer of the contest" in {
       testDbApp { implicit app =>
         fixture()
