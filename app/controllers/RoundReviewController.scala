@@ -766,7 +766,7 @@ object RoundReviewController {
       val r = read.getOrElse(new JurorsReading(sessionUser, round))
       val view = jurorsView(contest, round, roundsService, criteriaEnabled, r.reading.latestDistribution)
       val page = r.viewer.flatMap(v => RoundJurorsPage.loadAs(sessionUser, round, roundsService, rebalance, criteriaEnabled,
-          choice, notice, v, r.reading.phase, r.facts))
+          choice, notice, v, r.reading.phase, r.facts, r.others))
         .map(p => p.copy(success = RoundJurorsPage.successOf(request.flash), rating = rating.getOrElse(p.rating),
           texts = texts.getOrElse(p.texts)))
       // the round's header and menu (round/menu, design D step 3), Jurors and voting current, with the Rounds page's
@@ -780,13 +780,20 @@ object RoundReviewController {
 
   /** "Jurors and voting"'s reading of `round` for `sessionUser` (the user as the action's builder passes them): the
     * viewer, the phase with what it was read from, and the facts, read once (the facts on first use) for the page's
-    * sections, its header and a POST's own check of what it offers.
+    * sections, its header and a POST's own check of what it offers; and whether the user sees the other jurors' votes
+    * (`others`), the rule asked once, for the jurors' table and for the facts' `ownVotesOnly`.
     */
   final class JurorsReading(sessionUser: User, round: Round) {
     val viewer: Option[flow.Viewer]  = RoundViewers.of(sessionUser, round)
     val reading: RoundPhases.Reading = RoundPhases.reading(round)
+    /** The conflict-of-interest rule for the user in the round's contest: the jurors' table's answer
+      * ([[RoundJurorsPage.others]]), never one derived from facts, which may not have asked it.
+      */
+    lazy val others: Boolean =
+      services.GalleryService.othersVotesVisible(Secured.inContest(sessionUser, round.contestId), round)
     lazy val facts: flow.RoundFacts =
-      RoundActionFacts.read(sessionUser, round, reading.latestJob, reading.latestDistribution)(scalikejdbc.AutoSession)
+      RoundActionFacts.read(sessionUser, round, reading.latestJob, reading.latestDistribution, others)(
+        scalikejdbc.AutoSession)
 
     /** What `flow.RoundActions` says of `action` now, as [[RoundJurorsPage.availability]] does: Hidden for anyone but the
       * round's admins and root, whose facts are then not read.

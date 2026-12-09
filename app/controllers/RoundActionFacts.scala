@@ -23,7 +23,13 @@ object RoundActionFacts {
     * each on its own connection; the Rating section's save reads it again under the round's lock.
     */
   def ownVotesOnly(sessionUser: User, round: Round): Boolean =
-    Secured.inContest(sessionUser, round.contestId).canViewOrgInfo(round) && !RoundQuorumController.mayPreview(sessionUser, round)
+    ownVotesOnly(sessionUser, round, RoundQuorumController.mayPreview(sessionUser, round))
+
+  /** [[ownVotesOnly]], with the rule's answer for `sessionUser` in the round's contest (`othersVisible`,
+    * GalleryService.othersVotesVisible) as the caller asked it already: no statement.
+    */
+  def ownVotesOnly(sessionUser: User, round: Round, othersVisible: Boolean): Boolean =
+    Secured.inContest(sessionUser, round.contestId).canViewOrgInfo(round) && !othersVisible
 
   /** Only what the round's header's three buttons look at in `flow.RoundActions` where the header shows them (a round
     * given out or held, [[RoundHeader.StartStopPhases]]): Start or Stop, its contest retired (`contestRetired`); root's
@@ -62,7 +68,19 @@ object RoundActionFacts {
     * caller read them already ([[RoundPhases.reading]]): not read again.
     */
   def read(sessionUser: User, round: Round, latestJob: Option[services.jobs.Job], distribution: Option[services.jobs.Job])(
-      implicit session: DBSession): RoundFacts = {
+      implicit session: DBSession): RoundFacts =
+    readFacts(sessionUser, round, latestJob, distribution, None)
+
+  /** [[read]], with the rule's answer (`othersVisible`, GalleryService.othersVotesVisible for `sessionUser` in the
+    * round's contest) as the caller asked it already (Jurors and voting's reading): `ownVotesOnly` from it, not asked
+    * again.
+    */
+  def read(sessionUser: User, round: Round, latestJob: Option[services.jobs.Job], distribution: Option[services.jobs.Job],
+      othersVisible: Boolean)(implicit session: DBSession): RoundFacts =
+    readFacts(sessionUser, round, latestJob, distribution, Some(othersVisible))
+
+  private def readFacts(sessionUser: User, round: Round, latestJob: Option[services.jobs.Job],
+      distribution: Option[services.jobs.Job], othersVisible: Option[Boolean])(implicit session: DBSession): RoundFacts = {
     val id           = round.getId
     RoundFacts(
       contestRetired = ContestJuryJdbc.findById(round.contestId).exists(_.retired),
@@ -76,7 +94,7 @@ object RoundActionFacts {
       hasVotes = RoundImageJdbc.hasVotes(id),
       reassignable = RoundReassign.reassignableJurors(round).nonEmpty,
       abandonable = latestJob.exists(RoundJobGate.abandonOffered),
-      ownVotesOnly = ownVotesOnly(sessionUser, round),
+      ownVotesOnly = othersVisible.fold(ownVotesOnly(sessionUser, round))(ownVotesOnly(sessionUser, round, _)),
       failedListCreation = RoundService.failedListCreation(round),
       inReview = round.inReview,
       // the rating's rule reads these two with the facts above (RoundService.ratingChangeRefusal, by the same functions)

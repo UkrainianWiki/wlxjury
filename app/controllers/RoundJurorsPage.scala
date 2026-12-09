@@ -29,8 +29,8 @@ import java.nio.charset.StandardCharsets
   * @param actions  every action of the round for this viewer now ([[RoundActions.of]])
   * @param stat     the jurors' table, as the statistics read it (hidden there from a juror of the open round)
   * @param others   the viewer sees the other jurors' votes in the round (GalleryService.othersVotesVisible): the
-  *                 jurors' table's, from the facts' `ownVotesOnly` ([[RoundActionFacts.read]]'s), read with the actions
-  *                 (no statement more)
+  *                 jurors' table's, the rule's answer as the page's reading asked it
+  *                 ([[RoundReviewController.JurorsReading.others]]), never derived from facts
   * @param edit     the round form's locks ([[RoundEditState]]), for the rating's reasons and its link
   * @param snapshot the round's settings as its change log stores them, its criteria by name in the viewer's language:
   *                 the rating's values as text
@@ -333,26 +333,27 @@ object RoundJurorsPage {
   def load(sessionUser: User, round: Round, roundsService: RoundService, rebalance: RoundRebalanceService,
       criteriaEnabled: Boolean, choice: Option[Choice] = None, notice: Option[Notice] = None)(implicit
       messages: Messages): Option[RoundJurorsPage] = {
-    val phase = RoundPhases.read(round)
+    val read = new RoundReviewController.JurorsReading(sessionUser, round)
     for {
-      viewer <- viewerOf(sessionUser, round) if Phases(phase)
-      page   <- loadAs(sessionUser, round, roundsService, rebalance, criteriaEnabled, choice, notice, viewer, phase,
-                  RoundActionFacts.read(sessionUser, round))
+      viewer <- read.viewer.filter(Viewers) if Phases(read.reading.phase)
+      page   <- loadAs(sessionUser, round, roundsService, rebalance, criteriaEnabled, choice, notice, viewer,
+                  read.reading.phase, read.facts, read.others)
     } yield page
   }
 
   /** [[load]], with the viewer, the phase and the facts as the page read them already (for its header too,
-    * [[RoundHeader.of]]): read no second time. None outside [[Phases]] or for a viewer the page is not for.
+    * [[RoundHeader.of]]): read no second time. None outside [[Phases]] or for a viewer the page is not for. `others`:
+    * whether the user sees the other jurors' votes, the rule's answer ([[RoundReviewController.JurorsReading.others]]),
+    * never derived from `facts`, which may be the header's (no `ownVotesOnly`) or none.
     */
   def loadAs(sessionUser: User, round: Round, roundsService: RoundService, rebalance: RoundRebalanceService,
       criteriaEnabled: Boolean, choice: Option[Choice], notice: Option[Notice], viewer: Viewer, phase: Phase,
-      facts: => flow.RoundFacts)(implicit messages: Messages): Option[RoundJurorsPage] =
+      facts: => flow.RoundFacts, others: => Boolean)(implicit messages: Messages): Option[RoundJurorsPage] =
     Option.when(Viewers(viewer) && Phases(phase)) {
       val rounds   = Round.findByContest(round.contestId)
       val criteria = if (round.isRated) RoundCriterion.ofRound(round.getId) else Nil
       val edit     = RoundEditState.load(sessionUser, round, rounds, Some(criteria.map(_.id)), criteriaEnabled)
-      val read     = facts
-      val actions  = RoundActions.of(phase, viewer, read)
+      val actions  = RoundActions.of(phase, viewer, facts)
       def offered(action: String) = actions.get(action).contains(Availability.Offered)
       def refused(action: String) = actions.get(action).exists(_.isInstanceOf[Availability.Refused])
       val add = choice.collect { case Choice.Add(juror, donors) if offered(AddJuror) => rebalance.preview(round, juror, donors) }
@@ -364,9 +365,7 @@ object RoundJurorsPage {
         viewer = viewer,
         actions = actions,
         stat = roundsService.getRoundStat(round.getId, round),
-        // GalleryService.othersVotesVisible of the user in the round's contest: `ownVotesOnly` is its negation where
-        // that user may see the round's organizer info (RoundActionFacts.ownVotesOnly), and false where not
-        others = Secured.inContest(sessionUser, round.contestId).canViewOrgInfo(round) && !read.ownVotesOnly,
+        others = others,
         edit = edit,
         snapshot = RoundChanges.values(round, criteria.map(_.name)),
         criteria = criteria,

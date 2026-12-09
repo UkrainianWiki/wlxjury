@@ -237,8 +237,10 @@ class SeriesReachGuardSpec extends Specification {
     "app/controllers/RoundQuorumController.scala" -> (1, "the jurors per file POST: its figures count other jurors' " +
       "votes and tasks: 404 to a juror of the open round (the old preview's address only redirects to Jurors and voting, " +
       "which shows them no figures); its mayPreview, read in the round's own contest, also decides the round form's " +
-      "\"Change…\" (a juror of the round: the reason instead), and through RoundActionFacts.ownVotesOnly Jurors and " +
-      "voting's jurors' table (RoundJurorsPage.others: other jurors' selections, rejections, lists, totals)"),
+      "\"Change…\" (a juror of the round: the reason instead)"),
+    "app/controllers/RoundReviewController.scala" -> (1, "Jurors and voting's reading (JurorsReading.others), asked once: " +
+      "its jurors' table's other jurors' selections, rejections, lists and totals (RoundJurorsPage.others, which " +
+      "loadAs takes as it is, never from facts) and the facts' ownVotesOnly"),
     "app/controllers/RoundSourcePreviewController.scala" -> (1, "othersVotesSeen: a source preview's page, form, POST and " +
       "apply, the edit link (mayEditSource), the review page's latest-change line (latestChange) and the lines tab's " +
       "Back to the preview (RoundReviewController.linesTabView): its voted and unvoted files and the tiles' tasks and votes " +

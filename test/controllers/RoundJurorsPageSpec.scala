@@ -1322,6 +1322,32 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
     /** The phases whose round is open to its jurors (`Round.openCond`: active, or frozen while active). */
     val OpenPhases: Set[Phase] = Set(Phase.Open, Phase.HeldOpen, Phase.FrozenForOther, Phase.LeftFrozen)
 
+    "take Jurors and voting's answer from the rule, never from facts that did not ask it (the header's, or none): the admin who judges the round sees only their own votes while it is open, whatever facts the page is given" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        implicit val messages: play.api.i18n.Messages =
+          play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"), app.injector.instanceOf[play.api.i18n.MessagesApi])
+        val service   = services.TestRoundServices.roundService()
+        val rebalance = new services.distribution.RoundRebalanceService(services.TestRoundServices.inlineScheduler())
+        val seen = for {
+          phase          <- Seq(Phase.Open, Phase.Stopped, Phase.HeldOpen, Phase.FrozenForOther, Phase.LeftFrozen)
+          round           = roundDao.findById(roundIn(c, phase).getId).get
+          (who, account) <- Seq("admin" -> c.admin, "admin-juror" -> c.adminJuror)
+          session         = Secured.withDerivedRoles(sessionOf(account, c.id))
+          // facts that did not ask the rule: none, and the header's with the conflicts' (ownVotesOnly only in phase Open)
+          (kind, facts)  <- Seq("none" -> flow.RoundFacts(),
+                              "header" -> RoundActionFacts.withConflicts(session, round, phase,
+                                RoundActionFacts.forHeader(round, None)(AutoSession))(AutoSession))
+          // the rule's answer as the page's reading asks it
+          page           <- RoundJurorsPage.loadAs(session, round, service, rebalance, criteriaEnabled = false, None, None,
+                              flow.Viewer.Admin, phase, facts, new RoundReviewController.JurorsReading(session, round).others)
+          want            = who == "admin" || !OpenPhases(phase)
+          if page.others != want
+        } yield s"${phase.id}, $who, facts $kind: others ${page.others}, want $want"
+        seen must beEmpty
+      }
+    }
+
     "show the other jurors' votes (the totals' lists, the comments report of all the jurors) to an admin, root and an organizer, and to the admin who judges the round only once it is not open; a juror neither page, in every phase given out or held" in {
       testDbApp { app =>
         val c = phaseContest()
