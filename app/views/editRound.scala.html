@@ -99,6 +99,111 @@
 }}}
 @draftKey = @{ contestId.flatMap(cid => controllers.RoundFormDraft.key(user.getId, cid,
     editRoundForm("id").value.flatMap(_.toLongOption), submitToken)) }
+@* File rules of a round given out: its sections' own forms (task B5; RoundRulesPage.forms) *@
+@givenOutForms = @{ rules.exists(_.forms) }
+@reasonOf(p: controllers.RoundRulesPage, section: String) = {@for(key <- p.reason(section)) {<i class="bi bi-lock-fill" aria-hidden="true"></i> @Messages(key, p.round.number)}}
+@* a refused POST of the section that its action refuses now: its reason announced *@
+@refusedHere(p: controllers.RoundRulesPage, section: String) = @{ state.posted.contains(section) && !p.open(section) }
+@sectionKey(p: controllers.RoundRulesPage, section: String) = @{ controllers.RoundFormDraft.sectionKey(user.getId, p.round.contestId, p.round.getId, section) }
+@draftNotice(section: String) = {<div class="alert alert-info" role="status" id="round-rules-@section-draft-restored" data-round-draft-notice hidden>@Messages("round.form.draft.restored")</div>}
+@summary = {@round.edit.errorSummary(editRoundForm, controllers.RoundFormErrors.Shown(rounds = rounds.nonEmpty,
+    regions = regions.nonEmpty, nominations = specialNominations.nonEmpty, unrated = unratedRound, setup = setup, givenOut = givenOut),
+    state.summaryHeading, level = 3)}
+@* a section's own submit and its Reset form (the stored values again, its draft discarded: the page reloaded, the other
+   sections' drafts kept), one width, the widest's *@
+@sectionButtons(section: String, id: String, label: String) = {
+    <div class="form-actions form-actions-equal mt-2">
+        <button type="submit" class="btn btn-primary form-action-wide me-2" id="@id">@label</button>
+        <button type="button" class="btn btn-outline-secondary form-action-wide" id="round-rules-@section-reset" hidden data-round-draft-reset
+                data-reset-url="@back.addTo(routes.RoundController.rules(rules.fold(0L)(_.round.getId)).url)"
+                data-reset-confirm="@Messages("round.form.draft.reset.confirm")">@Messages("round.form.draft.reset")</button>
+    </div>
+}
+@sectionForm(p: controllers.RoundRulesPage, section: String, action: String, buttonId: String, label: String)(body: Html) = {
+    <form method="post" action="@back.addTo(action)" id="round-rules-@section-form" class="mb-0" autocomplete="off"
+          aria-labelledby="@S.anchor(section)-heading" data-round-draft-key="@sectionKey(p, section)" data-round-draft-home="round-frame"@for(u <- resolveUrl) { data-resolve-url="@u"}>
+        @csrfField()
+        <input type="hidden" name="id" value="@p.round.getId">
+        <input type="hidden" name="@S.SectionField" value="@section">
+        @draftNotice(section)
+        @if(state.posted.contains(section)) {@summary}
+        @body
+        @sectionButtons(section, buttonId, label)
+    </form>
+}
+@* the name and the track: the one form's, and Name and track's own form of a round given out *@
+@nameFields = {
+                    @bs.text(editRoundForm("name"), Symbol("_label") -> Messages("round.name.optional"))
+
+                    @* the round's track label (round lineage decision 4, slice A): empty is the automatic
+                       track, named in the field as its placeholder (the chip's name, whole; a new round's
+                       comes from its previous rounds once saved: "Automatic"); any time, also for an
+                       existing round (Round.setTrack); the contest's labels and Main offered as they are
+                       spelled, since identical labels share a track. No native maxlength (false: not the
+                       one its maxLength constraint would add): it counts UTF-16 units, so an emoji would
+                       count twice; the form refuses more than Round.TrackMaxLength code points, its error
+                       at the field and at the top *@
+                    @bs.text(trackField, Symbol("_label") -> Messages("round.track.label"),
+                        Symbol("_help") -> Messages("round.track.help", Messages("round.track.main")), Symbol("_helpTopic") -> "tracks",
+                        Symbol("placeholder") -> automaticTrack.fold(Messages("round.track.automatic.new"))(t =>
+                            Messages(if (inheritsTrack) "round.track.automatic.inherited" else "round.track.automatic", t)),
+                        Symbol("maxlength") -> false, Symbol("list") -> "round-track-labels",
+                        Symbol("autocomplete") -> "off")
+                    <datalist id="round-track-labels">
+                        <option value="@Messages("round.track.main")"></option>
+                        @for(label <- rounds.flatMap(_.track).filterNot(_ == services.RoundLineage.MainLabel).distinct.sorted) {
+                            <option value="@label"></option>
+                        }
+                    </datalist>
+                    <input type="hidden" name="trackShown" value="true" />
+}
+@* "Add extra files"; for a round past its setup, "Distribute new files", "Also give out the N waiting files" and "Count new
+   files": the one form's, and New and extra files' own form of a round given out (`own`: its section's action refuses
+   it without jurors, so no lock here) *@
+@newFilesFields(own: Boolean) = {
+                    @* open when the form comes back with a list in it *@
+                    @snippets.collapsible("round.extra.files", "headingAddFiles", "collapseAddFiles",
+                        open = editRoundForm("fileList").value.exists(_.trim.nonEmpty) || controllers.RoundFormErrors.inAddFiles(editRoundForm),
+                        level = 3) {
+                        @bs.textarea(editRoundForm("fileList"),
+                            Symbol("_label") -> Messages("add.files.list"),
+                            Symbol("_help") -> Messages("add.files.help"), Symbol("_helpTopic") -> "add-files",
+                            Symbol("rows") -> 8)
+                        @* R6a (the maintainer's decision of 2026-11-30): unticked, the files stay the round's only *@
+                        @bs.checkbox(field = editRoundForm("extrasToContest"),
+                            Symbol("_label") -> Messages("round.to.contest"),
+                            Symbol("_help") -> Messages("round.to.contest.extras.help"), Symbol("_helpTopic") -> "files-to-contest")
+                        @* "Yes, add them" (V123, Q9): not asked when the round's setting is on (its files join anyway) *@
+                        @defining(editRoundForm("extrasToContestConfirmed")) { confirm =>
+                            @round.edit.toContestConfirm(confirm.name, "extrasToContest", state.toContest,
+                                confirm.value.contains("true"), confirm.errors.headOption.map(e => Messages(e.message, e.args: _*)),
+                                unless = Seq("listToContest", "categoryToContest"), list = Some("fileList"))
+                        }
+                    }
+
+                    @defining(if (own) 1 else jurorsMapping.bind(editRoundForm.data).getOrElse(Nil).size) { numJurors =>
+                    @if(own || !setup) {
+                        @bs.checkbox(field = editRoundForm("newImages"),
+                            Symbol("_label") -> Messages("distribute.new.files"),
+                            Symbol("_help") -> (if (numJurors == 0) Messages("round.new.files.locked") else ""), Symbol("_helpTopic") -> "distribute-new-files",
+                            Symbol("readonly") -> (numJurors == 0), Symbol("_locked") -> (numJurors == 0))
+                        @* the files waiting for a juror (round-editing plan §7): topped up only if ticked,
+                           off by default, with "Distribute new files" *@
+                        @for(n <- waiting) {
+                            @bs.checkbox(field = editRoundForm("topUpWaiting"),
+                                Symbol("_label") -> Messages("round.waiting.topup", n),
+                                Symbol("_help") -> Messages("round.waiting.topup.help"), Symbol("_helpTopic") -> "waiting-files")
+                        }
+                        @for(rid <- editRoundForm("id").value.flatMap(v => scala.util.Try(v.toLong).toOption)) {
+                            <div class="row mb-3"><div class="offset-md-4 col-md-8">
+                                <button type="button" class="btn btn-outline-secondary btn-sm" id="count-new-files"
+                                    data-src="@routes.RoundController.newFilesCount(rid)">@Messages("count.new.files")</button>
+                                <span id="new-files-count"></span>
+                            </div></div>
+                        }
+                    }
+                    }
+}
 @saveUrl = @{ back.addTo(routes.RoundController.saveRound().url +
     (if (newRound) controllers.RoundFormDraft.initialTopImages(req).fold("")(n => s"?topImages=$n") else "")) }
 @resetUrl = @{ resolveUrl.orElse(contestId.map(cid =>
@@ -173,7 +278,7 @@
 
             @* refused to wait for another round's job (Q7): its live progress, outside the form *@
             @for(w <- state.waitFor) {
-                @round.edit.waitBox(w, roundsFilter)
+                @round.edit.waitBox(w, roundsFilter, formId = if (givenOutForms) "round-rules-new-files-form" else "round-form")
             }
 
             @for(job <- distributionJob if !job.isDone) {
@@ -184,6 +289,87 @@
                 <script src="@routes.Assets.versioned("javascripts/job-status.js")"></script>
             }
 
+            @* a round given out, for those who administer it (task B5 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md,
+               questions B1 and B2): each section its own form, open where flow.RoundActions offers its own button, else read
+               with the reason. Name and track's Save, the conflicts' own Save and New and extra files' "Give out the files"
+               post to the round form's save with their section (RoundRulesPage.SavedFields: each changes its own fields
+               only); Which files posts to the preview (the source edit page's form, retired). Each form named by its
+               section's heading, its submit inside it, its errors (a refused POST of it) at its top; its typed text a
+               draft of its own (round-form-draft.js, RoundFormDraft.sectionKey), kept while another form of the page is
+               sent (data-round-draft-home) *@
+            @if(givenOutForms) {
+            @for(p <- rules) {
+                @if(state.posted.contains(S.Stale)) {
+                    <div class="alert alert-danger" role="alert" id="round-rules-stale" tabindex="-1">@Messages(S.StaleKey, p.round.number)</div>
+                }
+                @round.rules.section(S.Name, open = p.open(S.Name), reason = reasonOf(p, S.Name), announce = refusedHere(p, S.Name)) {
+                    @if(p.open(S.Name)) {
+                        @sectionForm(p, S.Name, routes.RoundController.saveRound().url, "round-form-save", Messages("save")) {
+                            @nameFields
+                        }
+                    } else {
+                        @round.rules.readRows(p, views.RoundInfoRows.Round, roundsFilter)
+                    }
+                }
+                @round.rules.section(S.Files, open = p.open(S.Files), reason = filesReason, helpTopic = Some("edit-source"), announce = refusedHere(p, S.Files)) {
+                    @if(p.open(S.Files)) {
+                        @* the source edit page's form, posted to the preview (which changes nothing): its source, filters and
+                           "Also add these files to the contest's files"; the round's id, contest, number and role carried
+                           hidden for the cut list (cut-list.js posts the whole form to RoundController.cutList), which binds
+                           them; this page as the preview's origin, and the Rounds page's filter. The upload dates read only
+                           (their change is part 3 of the plan) *@
+                        <form method="post" action="@controllers.RoundOrigin.Back(Some(controllers.RoundOrigin.Rules), roundsFilter).addTo(routes.RoundSourcePreviewController.preview(p.round.getId).url)"
+                              id="round-form" class="mb-0" enctype="multipart/form-data" autocomplete="off" aria-labelledby="@S.anchor(S.Files)-heading"
+                              data-csrf-token="@play.filters.csrf.CSRF.getToken(req).fold("")(_.value)"
+                              data-round-draft-key="@sectionKey(p, S.Files)" data-round-draft-home="round-frame"@for(u <- resolveUrl) { data-resolve-url="@u"}>
+                            @csrfField()
+                            <p class="form-text mt-0" id="round-rules-files-help">@Messages("round.source.edit.help")</p>
+                            @draftNotice(S.Files)
+                            @if(state.posted.contains(S.Files)) {@summary}
+                            <input type="hidden" name="sourcePreview" value="true">
+                            <input type="hidden" name="@controllers.RoundSourcePreviewController.ToContestShownField" value="true">
+                            @for(name <- controllers.RoundSourcePreviewController.CutListFields; value <- editRoundForm(name).value.orElse(Option.when(name == "roles")("jury"))) {
+                                <input type="hidden" name="@name" value="@value">
+                            }
+                            @round.edit.sourceChoice(editRoundForm, rounds, previousLocked = false, state.cutPicker, state.contestFileCount,
+                                fileUpload = true, toContest = state.toContest)
+                            @round.edit.imageFiltering(editRoundForm, rounds, regions, user, noEdit = false, specialNominations,
+                                state.cutPicker, routes.RoundController.cutList().url, withPrevious = false, open = openSection.contains(S.Files),
+                                headingKey = "round.filters", headingLevel = 3)
+                            @round.edit.uploadDates(editRoundForm, state.contest, editable = false, stored = state.storedUpload)
+                            @sectionButtons(S.Files, "round-source-preview-submit", Messages("round.source.preview.submit"))
+                        </form>
+                    } else {
+                        @round.rules.filesRead(p, roundsFilter, link = controllers.RoundReviewController.mayOpen(user, p.round))
+                    }
+                }
+                @round.rules.section(S.Coi, open = p.open(S.Coi), reason = reasonOf(p, S.Coi), helpTopic = Some("conflicts"), announce = refusedHere(p, S.Coi)) {
+                    @if(p.open(S.Coi)) {
+                        @sectionForm(p, S.Coi, routes.RoundController.saveRound().url, "round-coi-save", Messages("save")) {
+                            @bs.checkbox(field = editRoundForm("excludeCoi"),
+                                Symbol("_label") -> Messages("coi.exclude"),
+                                Symbol("_help") -> coi.fold("")(c => c.describe),
+                                Symbol("_helpTopic") -> "leave-out-conflicts",
+                                Symbol("data-coi-round-files") -> coi.fold(0)(_.toConfirm),
+                                Symbol("data-coi-confirm") -> Messages("coi.exclude.confirm", coi.flatMap(_.inRound).getOrElse(0)))
+                            <div class="row mb-3"><div class="@implicitLayout.horizontal.fold("")(_.offsetFieldCol)">
+                                @round.rules.coiLinks(p, roundsFilter, controllers.RoundRulesPage.mayOpenDisqualified(user, p.round))
+                            </div></div>
+                        }
+                    } else {
+                        @round.rules.readRows(p, views.RoundInfoRows.Conflicts, roundsFilter)
+                        @round.rules.coiLinks(p, roundsFilter, controllers.RoundRulesPage.mayOpenDisqualified(user, p.round))
+                    }
+                }
+                @round.rules.section(S.NewFiles, open = p.open(S.NewFiles), reason = reasonOf(p, S.NewFiles), announce = refusedHere(p, S.NewFiles)) {
+                    @if(p.open(S.NewFiles)) {
+                        @sectionForm(p, S.NewFiles, routes.RoundController.saveRound().url, "round-new-files", Messages("round.rules.save.new.files")) {
+                            @newFilesFields(true)
+                        }
+                    }
+                }
+            }
+            } else {
             @* Draft recovery owns the form values across navigation so Back cannot revive a canceled draft. *@
             @* multipart: File list's CSV file (R6a), read into memory (controllers.FormFileParser) *@
             @* its bottom margin the sections' (mb-4): its buttons as far from the Local image cache's heading after it as one
@@ -217,29 +403,7 @@
 
                 @* Name and track *@
                 @round.rules.section(S.Name, open = true) {
-                    @bs.text(editRoundForm("name"), Symbol("_label") -> Messages("round.name.optional"))
-
-                    @* the round's track label (round lineage decision 4, slice A): empty is the automatic
-                       track, named in the field as its placeholder (the chip's name, whole; a new round's
-                       comes from its previous rounds once saved: "Automatic"); any time, also for an
-                       existing round (Round.setTrack); the contest's labels and Main offered as they are
-                       spelled, since identical labels share a track. No native maxlength (false: not the
-                       one its maxLength constraint would add): it counts UTF-16 units, so an emoji would
-                       count twice; the form refuses more than Round.TrackMaxLength code points, its error
-                       at the field and at the top *@
-                    @bs.text(trackField, Symbol("_label") -> Messages("round.track.label"),
-                        Symbol("_help") -> Messages("round.track.help", Messages("round.track.main")), Symbol("_helpTopic") -> "tracks",
-                        Symbol("placeholder") -> automaticTrack.fold(Messages("round.track.automatic.new"))(t =>
-                            Messages(if (inheritsTrack) "round.track.automatic.inherited" else "round.track.automatic", t)),
-                        Symbol("maxlength") -> false, Symbol("list") -> "round-track-labels",
-                        Symbol("autocomplete") -> "off")
-                    <datalist id="round-track-labels">
-                        <option value="@Messages("round.track.main")"></option>
-                        @for(label <- rounds.flatMap(_.track).filterNot(_ == services.RoundLineage.MainLabel).distinct.sorted) {
-                            <option value="@label"></option>
-                        }
-                    </datalist>
-                    <input type="hidden" name="trackShown" value="true" />
+                    @nameFields
                 }
 
                 @* Which files: the source and the filters, editable for a new round and a re-apply (RoundEditState.filters);
@@ -266,8 +430,7 @@
                         stored = editRoundForm("id").value.filter(_.nonEmpty).flatMap(_ => state.storedUpload))
                 } else {
                     @for(p <- rules) {
-                        @round.rules.filesRead(p, roundsFilter, link = controllers.RoundReviewController.mayOpen(user, p.round),
-                            wayIn = p.givenOut && p.sections.get(S.Files).contains(flow.Availability.Offered))
+                        @round.rules.filesRead(p, roundsFilter, link = controllers.RoundReviewController.mayOpen(user, p.round))
                     }
                     @for(field <- Seq("minMpx", "minSize", "mediaType"); value <- editRoundForm(field).value) {
                         <input type="hidden" name="@field" value="@value" />
@@ -303,48 +466,7 @@
                 @* New and extra files: "Add extra files"; for a round past its setup, "Distribute new files", "Also give out
                    the N waiting files" and "Count new files" *@
                 @round.rules.section(S.NewFiles, open = true) {
-                    @* open when the form comes back with a list in it *@
-                    @snippets.collapsible("round.extra.files", "headingAddFiles", "collapseAddFiles",
-                        open = editRoundForm("fileList").value.exists(_.trim.nonEmpty) || controllers.RoundFormErrors.inAddFiles(editRoundForm),
-                        level = 3) {
-                        @bs.textarea(editRoundForm("fileList"),
-                            Symbol("_label") -> Messages("add.files.list"),
-                            Symbol("_help") -> Messages("add.files.help"), Symbol("_helpTopic") -> "add-files",
-                            Symbol("rows") -> 8)
-                        @* R6a (the maintainer's decision of 2026-11-30): unticked, the files stay the round's only *@
-                        @bs.checkbox(field = editRoundForm("extrasToContest"),
-                            Symbol("_label") -> Messages("round.to.contest"),
-                            Symbol("_help") -> Messages("round.to.contest.extras.help"), Symbol("_helpTopic") -> "files-to-contest")
-                        @* "Yes, add them" (V123, Q9): not asked when the round's setting is on (its files join anyway) *@
-                        @defining(editRoundForm("extrasToContestConfirmed")) { confirm =>
-                            @round.edit.toContestConfirm(confirm.name, "extrasToContest", state.toContest,
-                                confirm.value.contains("true"), confirm.errors.headOption.map(e => Messages(e.message, e.args: _*)),
-                                unless = Seq("listToContest", "categoryToContest"), list = Some("fileList"))
-                        }
-                    }
-
-                    @defining(jurorsMapping.bind(editRoundForm.data).getOrElse(Nil).size) { numJurors =>
-                    @if(!setup) {
-                        @bs.checkbox(field = editRoundForm("newImages"),
-                            Symbol("_label") -> Messages("distribute.new.files"),
-                            Symbol("_help") -> (if (numJurors == 0) Messages("round.new.files.locked") else ""), Symbol("_helpTopic") -> "distribute-new-files",
-                            Symbol("readonly") -> (numJurors == 0), Symbol("_locked") -> (numJurors == 0))
-                        @* the files waiting for a juror (round-editing plan §7): topped up only if ticked,
-                           off by default, with "Distribute new files" *@
-                        @for(n <- waiting) {
-                            @bs.checkbox(field = editRoundForm("topUpWaiting"),
-                                Symbol("_label") -> Messages("round.waiting.topup", n),
-                                Symbol("_help") -> Messages("round.waiting.topup.help"), Symbol("_helpTopic") -> "waiting-files")
-                        }
-                        @for(rid <- editRoundForm("id").value.flatMap(v => scala.util.Try(v.toLong).toOption)) {
-                            <div class="row mb-3"><div class="offset-md-4 col-md-8">
-                                <button type="button" class="btn btn-outline-secondary btn-sm" id="count-new-files"
-                                    data-src="@routes.RoundController.newFilesCount(rid)">@Messages("count.new.files")</button>
-                                <span id="new-files-count"></span>
-                            </div></div>
-                        }
-                    }
-                    }
+                    @newFilesFields(false)
                 }
 
                 @* what the form does not show but posts as stored (question B3: the jurors, the jurors per file, the rating,
@@ -403,6 +525,7 @@
                     }
                 </div>
 }
+            }
 
             <script src="@routes.Assets.versioned("javascripts/category-filter.js")"></script>
             <script src="@routes.Assets.versioned("javascripts/category-suggest.js")"></script>

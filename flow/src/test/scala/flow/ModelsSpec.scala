@@ -13,8 +13,8 @@ class ModelsSpec extends Specification {
     "be the pilot's pages and controls, the two buttons of the phases it left out, and Jurors and voting's, less the round form's Jurors panel, the jury's three pages and Statistics' links to them" in {
       val pages = models.AsBuilt.model.pages.filterNot(_.external)
       // step 4, part 2: Disqualified files out (a tab of Matching files); part 3: a list's lines out (likewise)
-      // design D, step 5, task B2: the round form and Round info one page, File rules
-      pages.size must_== 8
+      // design D, step 5, task B2: the round form and Round info one page, File rules; task B5: the source edit page out
+      pages.size must_== 7
       // task 3 of docs/plans/2026-12-04-jurors-and-voting.md: the panel's five rows out, one line to the page in; a
       // link to the page on Rounds and Statistics; Round info's Add juror… out, its Rating group's link in. Task 5: the
       // add, reassign and jurors per file pages out (10 rows), their choices, confirms and Cancels the page's (12 rows
@@ -37,7 +37,8 @@ class ModelsSpec extends Specification {
       // Round info button out
       // task B3: File rules' sections (its pointers to Jurors and voting and its jurors per file's link, two of its links to
       // Edit source and filters out; an organizer's source line and the read rows' rounds in; the conflicts' links one
-      // each)
+      // each); task B5: the source edit page's two (Preview the change, Cancel) and File rules' link to it out, File rules'
+      // three section buttons of a round given out in (Preview the change, the conflicts' own Save, "Give out the files")
       pages.map(_.controls.size).sum must_== 84
     }
   }

@@ -37,16 +37,17 @@ class SeriesReachGuardSpec extends Specification {
       "decides)"),
     "app/controllers/RoundReviewController.scala" -> (7, "round review (Matching files, its place menu and large view); " +
       "\"Jurors and voting\" and its texts' and rating's saves (Secured.administersRound decides)"),
-    "app/controllers/RetiredRoundPages.scala" -> (9, "the retired addresses of a round's pages, each a redirect with " +
+    "app/controllers/RetiredRoundPages.scala" -> (10, "the retired addresses of a round's pages, each a redirect with " +
       "the check of the page it was: the add and reassign pages (Secured.administersRound decides), the jurors per file " +
       "preview (organizers too), the review page and its large view (its check, RoundReviewController.mayOpen), the " +
       "Disqualified files page (its check, User.canViewRoundConflicts), a list's lines (RoundSourceController.visibleList), " +
-      "the round form (its contest permission) and Round info (User.canViewOrgInfo)"),
+      "the round form (its contest permission), Round info (User.canViewOrgInfo) and the source edit page " +
+      "(RoundSourcePreviewController.mayEditSource, Secured.realAdminOf deciding)"),
     "app/controllers/RoundSourceController.scala" -> (2, "download a round's file list's line report and the round's " +
       "entries (R6a), each with round review visibility (its lines are Matching files' lines tab)"),
-    "app/controllers/RoundSourcePreviewController.scala" -> (4, "a distributed round's source preview: form, POST and " +
-      "the apply's POST (R4) a coarse gate (Secured.realAdminOf decides, by a real row or account reach), the page with " +
-      "round review visibility"),
+    "app/controllers/RoundSourcePreviewController.scala" -> (3, "a distributed round's source preview: the POST of File " +
+      "rules' Which files and the apply's POST (R4) a coarse gate (Secured.realAdminOf decides, by a real row or account " +
+      "reach), the page with round review visibility; its form is File rules' since the source edit page was retired"),
     "app/controllers/RoundConflictsController.scala" -> (2, "conflicts of interest: disqualify and requalify (their page " +
       "is Matching files' Disqualified tab)"),
     "app/controllers/ImageController.scala" -> (8, "imports, the image cache and the upload period (V121)"),
@@ -70,10 +71,12 @@ class SeriesReachGuardSpec extends Specification {
     // realAdminOf: a real Admin row or account reach, checked on inContestReal (Secured.realAdminOf)
     "app/controllers/JobController.scala" -> (1, "a job's poll, Cancel and Retry (JobController.mayManage, which the " +
       "Disqualified tab of Matching files asks too, to show a conflicts job's buttons)"),
-    "app/controllers/RoundController.scala" -> (1, "the cut list posted from a distributed round's source edit page"),
-    "app/controllers/RoundSourcePreviewController.scala" -> (2, "a source preview's form, POST and apply (withAdminRound's " +
-      "403 or 404); mayEditSource: those, the page's job buttons and apply form, and the round form's and review page's " +
-      "\"Edit source and filters…\" link"),
+    "app/controllers/RoundController.scala" -> (1, "the cut list posted from File rules' Which files of a distributed round"),
+    "app/controllers/RoundSourcePreviewController.scala" -> (2, "a source preview's POST and apply (withAdminRound's " +
+      "403 or 404); mayEditSource: those, the page's job buttons and apply form, File rules' Which files and the review " +
+      "page's \"Edit source and filters…\" link"),
+    "app/controllers/RetiredRoundPages.scala" -> (1, "the source edit page's old address: the old page's own 403 or 404 " +
+      "(an organizer of the contest, or anyone else), after RoundSourcePreviewController.mayEditSource"),
     "app/controllers/UserController.scala" -> (11, "users page, search, adds, import, invitations, share and password links, edit"),
     "app/controllers/AccountChangeController.scala" -> (1, "the contest's change log"),
     "app/controllers/AccountJoinController.scala" -> (3, "account joins: preview, start, mayManage"),

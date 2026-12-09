@@ -26,14 +26,16 @@ test.describe('an admin', () => {
       const roundId = fixture.roundBinaryId;
       const previewPath = new RegExp(`^/admin/rounds/${roundId}/source/preview/(\\d+)$`);
 
-      // the form: the File source and the Filters, the source chosen as the round has it (or All contest files)
-      await page.goto(`/admin/rounds/${roundId}/source/edit`);
-      // under the round's header (design D, step 3, part 2): the round its h1, the page's name its h2, File rules the
-      // tab it belongs to, a link marked; no button (no origin names the page)
+      // the form: File rules' Which files (task B5 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md), the old
+      // source edit page's address its redirect there; the File source and the Filters, the source chosen as the round
+      // has it (or All contest files)
+      await page.goto(`/admin/rounds/${roundId}/source/edit?from=review`);
+      await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${roundId}/rules` && url.hash === '#round-rules-files');
+      // File rules, its own tab: the round its h1, the section its h2, named by it as the section's own form
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Round /);
-      await expect(page.getByRole('heading', { level: 2, name: 'Edit source and filters' })).toBeVisible();
-      await expect(page.locator('a#round-header-tab-rules')).toHaveAttribute('aria-current', 'true');
-      await expect(page.locator('#round-header form')).toHaveCount(0);
+      await expect(page.getByRole('heading', { level: 2, name: 'Which files' })).toBeVisible();
+      await expect(page.locator('span#round-header-tab-rules')).toHaveAttribute('aria-current', 'page');
+      await expect(page.getByRole('form', { name: 'Which files' })).toHaveAttribute('action', new RegExp(`/admin/rounds/${roundId}/source/preview`));
       if (browserName === 'chromium') expect(await serious(page)).toEqual([]);
       // as on the round form (2026-12-02): a multipart form, the File list's CSV file and "Also add these files to the
       // contest's files" in its panel (shown once File list is chosen)

@@ -109,7 +109,7 @@ class RetiredRoundPagesSpec extends PlaySpecification with PlayTestDb with Round
         (routed.toSet === actions) and (routed.distinct.size === routed.size) and
         // not vacuous: the seven of design D's steps 2 and 4, and step 5's round form and Round info
         (actions === Set("addJuror", "reassignJuror", "quorum", "review", "reviewFile", "conflicts", "sourceLines",
-          "editRound", "info"))
+          "editRound", "info", "sourceEdit"))
     }
 
     "be linked by no template or script: no reverse route of RetiredRoundPages in app/, no retired address written as text in app/ or a script" in {
@@ -196,7 +196,8 @@ class RetiredRoundPagesSpec extends PlaySpecification with PlayTestDb with Round
           s"/admin/rounds/source/$lines?show=ineligible&page=2&status=active",
           s"/admin/rounds/edit?id=$r&contestId=${c.id}&from=info&status=active&section=files",
           s"/admin/rounds/edit?contestId=${c.id}&topImages=10",
-          s"/admin/rounds/$r/info?status=active")
+          s"/admin/rounds/$r/info?status=active",
+          s"/admin/rounds/$r/source/edit?from=review&status=active")
         val seen = old.map { path =>
           val res      = get(app, c.admin, c.id, path)
           val location = redirectLocation(res).getOrElse("")
@@ -232,6 +233,8 @@ class RetiredRoundPagesSpec extends PlaySpecification with PlayTestDb with Round
         val refusedEdit = retiredLog(status(get(app, c.organizer, c.id, s"/admin/rounds/edit?id=$r&contestId=${c.id}")))
         val info = retiredLog(status(get(app, c.organizer, c.id, s"/admin/rounds/$r/info?status=active")))
         val refusedInfo = retiredLog(status(get(app, c.jurors.head, c.id, s"/admin/rounds/$r/info")))
+        val sourceEdit = retiredLog(status(get(app, c.admin, c.id, s"/admin/rounds/$r/source/edit?from=review")))
+        val refusedSourceEdit = retiredLog(status(get(app, c.organizer, c.id, s"/admin/rounds/$r/source/edit")))
         (used._1 === SEE_OTHER) and (used._2 === Seq("retired_round_page name=review")) and
           (refused._1 === FORBIDDEN) and (refused._2 must beEmpty) and
           (conflicts._1 === SEE_OTHER) and (conflicts._2 === Seq("retired_round_page name=conflicts")) and
@@ -241,7 +244,9 @@ class RetiredRoundPagesSpec extends PlaySpecification with PlayTestDb with Round
           (editRound._1 === SEE_OTHER) and (editRound._2 === Seq("retired_round_page name=edit-round")) and
           (refusedEdit._1 === FORBIDDEN) and (refusedEdit._2 must beEmpty) and
           (info._1 === SEE_OTHER) and (info._2 === Seq("retired_round_page name=round-info")) and
-          (refusedInfo._1 === FORBIDDEN) and (refusedInfo._2 must beEmpty)
+          (refusedInfo._1 === FORBIDDEN) and (refusedInfo._2 must beEmpty) and
+          (sourceEdit._1 === SEE_OTHER) and (sourceEdit._2 === Seq("retired_round_page name=source-edit")) and
+          (refusedSourceEdit._1 === FORBIDDEN) and (refusedSourceEdit._2 must beEmpty)
       }
     }
   }

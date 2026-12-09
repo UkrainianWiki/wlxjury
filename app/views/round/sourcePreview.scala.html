@@ -26,7 +26,10 @@
    link (round flow plan D1, findings 4 and 5) *@
 @origin = @{ controllers.RoundOrigin.back(req) }
 @originFields = {@for((name, value) <- origin.fields) {<input type="hidden" name="@name" value="@value">}}
-@editUrl = @{ origin.addTo(routes.RoundSourcePreviewController.edit(round.getId).url) }
+@* "Edit source and filters…": File rules' Which files, its form (task B5 of
+   docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md; the source edit page is retired), with the Rounds page's
+   filter; no origin: File rules is a tab *@
+@editUrl = @{ origin.filter.addTo(routes.RoundController.rules(round.getId).url) + "#" + controllers.RoundRulesPage.anchor(controllers.RoundRulesPage.Files) }
 @pageUrl(tab: String, page: Int) = @{ origin.addTo(routes.RoundSourcePreviewController.page(round.getId, v.job.id, tab, page).url) }
 @* where a job's Retry and Cancel return: this page's own GET URL, also when it was rendered by a POST (a refused
    apply or Preview again), whose path is POST only *@

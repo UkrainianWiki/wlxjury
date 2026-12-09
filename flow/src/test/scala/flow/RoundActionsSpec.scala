@@ -265,6 +265,63 @@ class RoundActionsSpec extends Specification {
     }
   }
 
+  "the conflicts' own Save on File rules of a round given out (RoundEditState.excludeCoi; the save's refusals of the tick)" should {
+    val coi     = "round-coi-save"
+    val free    = Seq(Open, Stopped, FrozenForOther, LeftFrozen)
+    val leftOut = RoundFacts(coiLeftOut = true)
+    val half    = RoundFacts(halfApplied = Some("round.half.applied.x"))
+    "be offered to those who administer the round, given out with no job on its key, whatever the box" in {
+      (for (v <- acting; f <- Seq(RoundFacts(), leftOut)) yield in(coi, free, v, f)).flatten.distinct must_== Seq(Offered)
+    }
+    "be hidden while the round is set up or created: its one form's button saves the box" in {
+      (for (f <- Seq(RoundFacts(), leftOut, half)) yield in(coi, Phase.setup ++ Phase.creating, facts = f)).flatten.distinct must_==
+        Seq(Hidden)
+    }
+    "be refused, whatever the box, while a change of the round is half applied (RoundEditState.CoiLockedKey)" in {
+      (for (f <- Seq(half, half.copy(coiLeftOut = true), half.copy(busy = true))) yield in(coi, Phase.givenOut ++ Phase.held, facts = f))
+        .flatten.distinct must_== Seq(Refused("round.half.applied.coi.locked"))
+    }
+    "be refused to tick while a job has the round's key, in the save's words (coi.remove.distributing); unticking stays" in {
+      in(coi, Seq(HeldOpen, HeldStopped)) must_== Seq(Refused("coi.remove.distributing"))
+      in(coi, free, facts = RoundFacts(busy = true)) must_== Seq(Refused("coi.remove.distributing"))
+      in(coi, Seq(HeldOpen, HeldStopped), facts = leftOut) must_== Seq(Offered)
+      in(coi, free, facts = leftOut.copy(busy = true)) must_== Seq(Offered)
+    }
+    "be refused to tick to one who judges the open round (round.own.votes.changes); unticking stays theirs; frozen, as for any admin" in {
+      (for (v <- acting) yield of(coi, Open, v, judging)).distinct must_== Seq(Refused("round.own.votes.changes"))
+      of(coi, Open, facts = judging.copy(coiLeftOut = true)) must_== Offered
+      in(coi, Seq(Stopped, FrozenForOther, LeftFrozen), facts = judging) must_== Seq(Offered)
+      of(coi, Open, facts = judging.copy(busy = true)) must_== Refused("coi.remove.distributing")
+    }
+    "be hidden from an organizer and a juror" in {
+      (for (v <- watching; f <- Seq(RoundFacts(), leftOut)) yield in(coi, Phase.all, v, f)).flatten.distinct must_== Seq(Hidden)
+    }
+  }
+
+  "giving out new and extra files from File rules of a round given out (RoundService.distributeNewFiles; the form's lock)" should {
+    val give = "round-new-files"
+    val free = Seq(Open, Stopped, FrozenForOther, LeftFrozen)
+    "be offered to those who administer the round, given out with no job on its key, also to one who judges it" in {
+      (for (v <- acting; f <- Seq(RoundFacts(), judging)) yield in(give, free, v, f)).flatten.distinct must_== Seq(Offered)
+    }
+    "be hidden while the round is set up or created: its one form has the extra files" in {
+      in(give, Phase.setup ++ Phase.creating) must_== Seq(Hidden)
+    }
+    "be refused, in the save's order: a change half applied, a job on its key (round.distribute.running), no jurors" in {
+      val all = RoundFacts(halfApplied = Some("round.half.applied.x"), busy = true, hasJurors = false)
+      of(give, Open, facts = all) must_== Refused("round.half.applied.x")
+      of(give, Open, facts = all.copy(halfApplied = None)) must_== Refused("round.distribute.running")
+      in(give, Seq(HeldOpen, HeldStopped)) must_== Seq(Refused("round.distribute.running"))
+      in(give, Seq(HeldOpen, HeldStopped), facts = RoundFacts(halfApplied = Some("round.half.applied.x"))) must_==
+        Seq(Refused("round.half.applied.x"))
+      in(give, free, facts = RoundFacts(hasJurors = false)) must_== Seq(Refused("round.new.files.locked"))
+    }
+    "be hidden from an organizer and a juror" in {
+      in(give, Phase.all, Viewer.Organizer) must_== Seq(Hidden)
+      in(give, Phase.all, Viewer.Juror) must_== Seq(Hidden)
+    }
+  }
+
   "changing the vote type and the highest rate (RoundService.ratingChangeRefusal: until the first cast vote)" should {
     val rating = "round-rating-save"
     val setUp  = Seq(NoFiles, Unfinished, Ready)

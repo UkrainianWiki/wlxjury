@@ -91,7 +91,13 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
               Form(AsBuilt.Rounds, "round-find-again", s"/admin/rounds/$id/find-files-again", row))),
             AsBuilt.Stat -> (s"/roundstat/$id", Seq(Form(AsBuilt.Stat, "round-juror-pause", "/round/setrounduser"))),
             AsBuilt.Rules -> (s"/admin/rounds/$id/rules", Seq(
-              Form(AsBuilt.Rules, "round-form-save", "/admin/rounds/save", submit = Some("Save")),
+              // the one form's Save, or (given out) Name and track's own form's (task B5 of the frame-and-file-rules plan)
+              Form(AsBuilt.Rules, "round-form-save", "/admin/rounds/save",
+                d => Option(d.getElementById("round-rules-name")).filter(_.select("form").size > 0).orElse(Some(d)), submit = Some("Save")),
+              Form(AsBuilt.Rules, "round-coi-save", "/admin/rounds/save", d => Option(d.getElementById("round-rules-coi")).filter(_.select("input[name=section][value=coi]").size == 1)),
+              Form(AsBuilt.Rules, "round-new-files", "/admin/rounds/save", d => Option(d.getElementById("round-rules-new-files")).filter(_.select("input[name=section][value=new-files]").size == 1)),
+              // Which files of a round given out: the source edit page's form, posting to the preview
+              Form(AsBuilt.Rules, "round-source-preview-submit", s"/admin/rounds/$id/source/preview"),
               Form(AsBuilt.Rules, "round-form-reapply", "/admin/rounds/save", submit = Some("Re-apply filters")),
               Form(AsBuilt.Rules, "round-cache-start", s"/contest/${c.id}/round/$id/images/cache/start"),
               // none: the model has no such row on the round form
@@ -119,9 +125,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
             // RoundFilesDisqualifiedSpec)
             AsBuilt.Review -> (s"/admin/rounds/$id/files?tab=dq", Seq(
               Form(AsBuilt.Review, "coi-disqualify", s"/admin/rounds/$id/conflicts/disqualify"),
-              Form(AsBuilt.Review, "coi-requalify", s"/admin/rounds/$id/conflicts/requalify"))),
-            AsBuilt.SourceEdit -> (s"/admin/rounds/$id/source/edit", Seq(
-              Form(AsBuilt.SourceEdit, "round-source-preview-submit", s"/admin/rounds/$id/source/preview"))))
+              Form(AsBuilt.Review, "coi-requalify", s"/admin/rounds/$id/conflicts/requalify"))))
           (viewer, account)    <- accounts
           (page, (url, forms)) <- pages
           doc = get(app, account.email, url)
@@ -441,7 +445,9 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
                   Option.when(d.select("a.round-source-link").size != d.select("#round-rules-files[data-mode=read] #round-rules-row-source").size ||
                       d.select("a.round-source-link").asScala.exists(a => !a.parents.asScala.exists(_.id == "round-rules-row-source")))(
                     s"$where: the source line's link not once in its place"),
-                  Option.when(d.select("#round-form #round-header").size > 0 || d.getElementById("round-form") == null)(
+                  // the one form, or (given out, task B5) the sections' own forms
+                  Option.when(d.select("#round-frame form #round-header").size > 0 ||
+                      d.select("form#round-form, #round-rules-name form").isEmpty)(
                     s"$where: the header inside the round form's form, or no form"),
                   skippedHeading(d).map(h => s"$where: $h"),
                   Option.when(!Option(d.selectFirst("#round-header + #round-tab-help")).exists(_.text.startsWith(messages("round.rules.help"))))(
@@ -628,6 +634,8 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
   private def others(d: Document, id: Long): Seq[String] =
     Seq(s"/admin/rounds/$id/rules", s"/roundstat/$id", s"/admin/rounds/$id/jurors")
       .flatMap(outsideHeader(d, _)).filterNot(_ == "round-review-distribute-link")
+      // "Edit source and filters…": File rules' Which files section, a link to a section (task B5)
+      .filterNot(_ == "round-review-source-edit")
 
   "Matching files, the review page [design D, step 3]" should {
 
@@ -732,7 +740,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
     }
   }
 
-  "the pages of a tab: Round info, Edit source and filters, a preview [design D, step 3, part 2; Disqualified files a tab since step 4, part 2, a list's lines since part 3]" should {
+  "the pages of a tab: a preview [design D, step 3, part 2; Disqualified files a tab since step 4, part 2, a list's lines since part 3; Round info File rules since step 5, Edit source and filters its Which files since step 5, part 2]" should {
 
     "show the round's header: its one h1, the page's name as its title and h2, the page's tab a link to the tab's page and marked (text on an organizer's Round info), the buttons on Round info only and exactly where RoundHeader offers them, no link of the page's own to a tab's page, no heading level skipped, no id twice; for a round of every phase, for an admin, root, a series admin and an organizer" in {
       testDbApp { app =>
@@ -748,8 +756,6 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
           // page, address, its tab, its origin's name ("" for none), its name's key, the id of its h2, and the links it
           // keeps or loses
           (page, path, here, from, nameKey, heading, gone) <- Seq(
-            ("srcedit", s"/admin/rounds/$id/source/edit", flow.MenuTab.Rules, "", "round.source.edit.title",
-              "round-source-edit-title", "#round-setup-state"),
             // a preview opened without an origin belongs to Matching files, where its Back goes (final fix wave, minor 2)
             ("preview", s"/admin/rounds/$id/source/preview/$job", flow.MenuTab.Files, "", "round.source.preview.title",
               "round-source-preview-title", "#round-setup-state"),
@@ -786,9 +792,8 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
               // its name
               Option.when(!Option(d.getElementById(heading)).exists(h => h.tagName == "h2" && h.text.startsWith(messages(nameKey))))(
                 s"the page's h2: ${Option(d.getElementById(heading)).map(_.outerHtml.take(160))}"),
-              // what each page keeps: a preview its Back, the source edit its Cancel
-              Option.when(page.startsWith("preview") && d.getElementById("round-source-preview-back-link") == null)("no Back"),
-              Option.when(page == "srcedit" && d.getElementById("round-source-edit-cancel") == null)("no Cancel")
+              // what the page keeps: its Back
+              Option.when(page.startsWith("preview") && d.getElementById("round-source-preview-back-link") == null)("no Back")
             )
           }
           (page, phase, account, shown.map(_._1).toOption, shown.fold(_ => Nil, _._2.map(p => s"$where: $p")))
@@ -802,7 +807,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
             Seq(h.startStop, h.release, h.abandon).exists(_ != flow.Availability.Hidden) => page } must beEmpty) and
           // not by seeing nothing: each page opens for an admin somewhere (Disqualified files is Matching files'
           // Disqualified tab since step 4, part 2, a list's lines its lines tab since part 3: checked with that page above)
-          foreach(Seq("srcedit", "preview", "preview from review")) { page =>
+          foreach(Seq("preview", "preview from review")) { page =>
             opened(page, c.admin) aka page must not(beEmpty)
           }
       }

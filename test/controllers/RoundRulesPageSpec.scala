@@ -92,9 +92,12 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
 
   private def rules(r: Round) = s"/admin/rounds/${r.getId}/rules"
 
-  /** The round form of `r` (not the new-round form, not Round info). */
+  /** The round form of `r` (not the new-round form, not Round info): its one form, or (given out, task B5) its sections'
+    * own forms, each naming the round.
+    */
   private def isForm(d: Document, r: Round): Boolean =
-    d.select("form#round-form").size == 1 && Option(d.getElementById("id")).exists(_.attr("value") == r.getId.toString)
+    (d.select("form#round-form").size == 1 && Option(d.getElementById("id")).exists(_.attr("value") == r.getId.toString)) ||
+      d.select(s"#round-rules-name form input[name=id][value=${r.getId}]").size == 1
 
   /** File rules read (Round info's content before task B3): every section read, no form. */
   private def isInfo(d: Document): Boolean =
@@ -152,7 +155,8 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         val stopped = roundIn(c, Phase.Stopped)
         val ready   = roundIn(c, Phase.Ready)
         val page    = doc(app, a.admin, rules(stopped) + "?status=active&from=stat")
-        val form    = page.selectFirst("form#round-form").asInstanceOf[FormElement]
+        // given out: Name and track's own form (task B5)
+        val form    = page.selectFirst("#round-rules-name form").asInstanceOf[FormElement]
         val saved   = submit(app, a.admin, form)
         val reapplyPage = doc(app, a.admin, rules(ready) + "?status=active")
         val reapplied   = submit(app, a.admin, reapplyPage.selectFirst("form#round-form").asInstanceOf[FormElement])
@@ -326,11 +330,12 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
     */
   private def expected(phase: Phase, actions: Map[String, flow.Availability]): Map[String, flow.Availability] = {
     val button = if (actions("round-form-reapply") == flow.Availability.Offered) actions("round-form-reapply") else actions("round-form-save")
-    val files =
-      if (Phase.setup(phase)) actions("round-form-reapply")
-      else if (Phase.creating(phase)) button
-      else actions("round-source-preview-submit")
-    Map("name" -> button, "files" -> files, "coi" -> button, "new-files" -> button, "cache" -> actions("round-cache-start"))
+    if (Phase.setup(phase) || Phase.creating(phase))
+      Map("name" -> button, "files" -> (if (Phase.setup(phase)) actions("round-form-reapply") else button), "coi" -> button,
+        "new-files" -> button, "cache" -> actions("round-cache-start"))
+    // given out (task B5): each section its own form and button
+    else Map("name" -> actions("round-form-save"), "files" -> actions("round-source-preview-submit"),
+      "coi" -> actions("round-coi-save"), "new-files" -> actions("round-new-files"), "cache" -> actions("round-cache-start"))
   }
 
   "File rules' sections [task B3; Review Focus 5]" should {
@@ -363,11 +368,7 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
                 case Some(e) =>
                   val mode   = e.attr("data-mode")
                   val reason = Option(e.selectFirst(".wlx-rules-reason")).map(_.text)
-                  // a round given out keeps today's way into its files, "Edit source and filters…", until part 2
-                  val givenOutFiles = s == "files" && !Phase.setup(phase) && !Phase.creating(phase)
                   want(s) match {
-                    case flow.Availability.Offered if givenOutFiles =>
-                      Option.when(mode != "read" || e.select("a#round-form-source-edit").size != 1)(s"$where: $s offered, $mode, no way in").toSeq
                     case flow.Availability.Offered =>
                       Option.when(mode != "open" || e.select("input, select, textarea").isEmpty)(s"$where: $s offered, $mode").toSeq
                     case flow.Availability.Refused(key) =>
@@ -384,9 +385,18 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
             }
             val cache = Option.when((want("cache") == flow.Availability.Offered) != section("cache").isDefined)(
               s"$where: the cache's section ${section("cache").isDefined}, ${want("cache")}")
-            val saveShown = d.select("form#round-form button[type=submit], form#round-form input[type=submit]").size > 0
-            val anyOpen   = want.filter { case (k, _) => k != "cache" }.values.exists(_ == flow.Availability.Offered)
-            val save = Option.when(saveShown != anyOpen)(s"$where: Save shown $saveShown, a section open $anyOpen")
+            // the one form's Save, or (given out, task B5) each section's own submit, exactly where its section is open
+            val givenOut  = !Phase.setup(phase) && !Phase.creating(phase)
+            val save = if (givenOut)
+              Seq("name", "files", "coi", "new-files").flatMap { s =>
+                val shown = d.select(s"#round-rules-$s form button[type=submit]").size > 0
+                Option.when(shown != (want(s) == flow.Availability.Offered))(s"$where: $s's submit shown $shown, ${want(s)}")
+              }
+            else {
+              val saveShown = d.select("form#round-form button[type=submit], form#round-form input[type=submit]").size > 0
+              val anyOpen   = want.filter { case (k, _) => k != "cache" }.values.exists(_ == flow.Availability.Offered)
+              Option.when(saveShown != anyOpen)(s"$where: Save shown $saveShown, a section open $anyOpen").toSeq
+            }
             val one  = Option.when(d.select("h1").size != 1)(s"$where: h1s")
             problems ++ cache ++ save ++ one
           }
@@ -550,7 +560,9 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
             RoundCriterion.insert(id, Seq(criterion.id))
           }
           val before = row(id)
-          val form   = doc(app, admin, rules(roundDao.findById(id).get)).selectFirst("form#round-form").asInstanceOf[FormElement]
+          // the one form, or (given out, task B5) Name and track's own form
+          val page   = doc(app, admin, rules(roundDao.findById(id).get))
+          val form   = Option(page.selectFirst("#round-rules-name form")).getOrElse(page.selectFirst("form#round-form")).asInstanceOf[FormElement]
           val saved  = route(app, FakeRequest(POST, form.attr("action"))
             .withFormUrlEncodedBody((posted(form).filterNot(f => f._1 == "csrfToken" || f._1 == "name") :+ ("name" -> s"Renamed ${phase.id}")): _*)
             .withSession(Secured.UserName -> c.admin.email, Secured.CurrentContestId -> c.id.toString)
@@ -629,6 +641,280 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         (Seq(matching, voted).map(files(c.admin, _)) === Seq(("read", locked), ("read", locked))) and
           (Seq(matching, voted).map(files(c.root, _)) === Seq(("read", locked), ("read", locked))) and
           (Seq(matching, voted).map(files(c.organizer, _)) === Seq(("read", ""), ("read", "")))
+      }
+    }
+  }
+
+  // ---- task B5: the sections of a round given out as their own forms; "Edit source and filters…" retired ----
+
+  /** A POST of `body` to `path` as `who` (None: signed out), the session in `current`. */
+  private def postAs(app: Application, who: Who, path: String, body: Seq[(String, String)]): Future[Result] = {
+    val base = FakeRequest(POST, path).withFormUrlEncodedBody(body: _*).withHeaders(ACCEPT_LANGUAGE -> "en")
+    route(app, who.user.fold(base)(u => base.withSession((Seq(Secured.UserName -> u.email) ++
+      who.current.map(Secured.CurrentContestId -> _.toString)): _*)).withCSRFToken).get
+  }
+
+  /** The round's stored row, every column as text. */
+  private def roundRow(id: Long): Map[String, String] = scalikejdbc.DB.autoCommit { implicit s =>
+    scalikejdbc.SQL(s"SELECT * FROM round WHERE id = $id").map(_.toMap().map { case (k, v) => k -> String.valueOf(v) })
+      .single.apply().get
+  }
+
+  /** The columns of `before` that `after` changed. */
+  private def changed(before: Map[String, String], after: Map[String, String]): Seq[String] =
+    before.keys.toSeq.sorted.filter(k => before(k) != after(k))
+
+  /** The jobs of round `id`, by kind. */
+  private def jobsOf(id: Long): Seq[String] = scalikejdbc.DB.autoCommit { implicit s =>
+    scalikejdbc.SQL(s"SELECT kind FROM job WHERE subject_id = $id ORDER BY id").map(_.string(1)).list.apply()
+  }
+
+  /** Other than the defaults: a rating of 10 with its file score rule and worst mark, two jurors per file, the texts for
+    * the jurors, a track, a name, the conflicts left out or not: what no section of a round given out may change but its own.
+    */
+  private def storedOtherwise(id: Long, coi: Boolean): Unit = scalikejdbc.DB.localTx { implicit s =>
+    scalikejdbc.SQL(s"""UPDATE round SET rates = 10, distribution = 2, average_rule = 'assigned', worst_mark = 1,
+      directions = 'Directions', coordinator_note = 'Note', deadline = '2027-01-02', track = 'Finals', name = 'Stored',
+      exclude_coi = ${if (coi) 1 else 0}, created_at = created_at WHERE id = $id""").update.apply()
+  }
+
+  /** Every field a section of File rules has, and some that left the form: a crafted post of all of them. */
+  private val everyField: Seq[(String, String)] = Seq("name" -> "Crafted", "trackLabel" -> "Crafted track", "trackShown" -> "true",
+    "excludeCoi" -> "true", "fileList" -> "File:Crafted.jpg", "extrasToContest" -> "true", "extrasToContestConfirmed" -> "true",
+    "newImages" -> "true", "topUpWaiting" -> "true", "directions" -> "Crafted", "coordinatorNote" -> "Crafted",
+    "deadline" -> "2030-01-01", "detailsShown" -> "true", "voteType" -> "rated", "maxRate" -> "3", "averageRule" -> "mean",
+    "worstMark" -> "false", "worstMarkShown" -> "true", "distribution" -> "1", "minMpx" -> "5", "minSize" -> "No",
+    "mediaType" -> "all", "sourceMode" -> "list", "sourceFileList" -> "File:Crafted.jpg", "sourceControlsShown" -> "true",
+    "reapply" -> "true", "uploadRule" -> "custom", "uploadRuleShown" -> "true", "uploadFirstDay" -> "2026-01-01",
+    "uploadLastDay" -> "2026-01-31", "roles" -> "jury")
+
+  "File rules of a round given out [task B5]" should {
+
+    "give those who administer it four forms, each its own submit inside it and named by its section's heading: Name and track and the conflicts of interest's Save and New and extra files' \"Give out the files\" to the save with their section, Which files to the preview with the old source edit page's fields; a round still set up keeps its one form" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val a     = accounts(c)
+        val open  = roundIn(c, Phase.Open)
+        val ready = roundIn(c, Phase.Ready)
+        val seen = for (who <- Seq(a.admin, a.root)) yield {
+          val d = doc(app, who, rules(open) + "?status=active")
+          def form(section: String) = Option(d.selectFirst(s"#round-rules-$section form"))
+          def described(section: String) = form(section).map(f => (f.attr("action"), f.select(s"input[name=section]").attr("value"),
+            f.attr("aria-labelledby"), f.select("button[type=submit], input[type=submit]").asScala.map(_.id).toSeq))
+          Seq(
+            described("name") -> Some(("/admin/rounds/save?status=active", "name", "round-rules-name-heading", Seq("round-form-save"))),
+            described("coi") -> Some(("/admin/rounds/save?status=active", "coi", "round-rules-coi-heading", Seq("round-coi-save"))),
+            described("new-files") -> Some(("/admin/rounds/save?status=active", "new-files", "round-rules-new-files-heading",
+              Seq("round-new-files"))),
+            described("files") -> Some((s"/admin/rounds/${open.getId}/source/preview?from=rules&status=active", "",
+              "round-rules-files-heading", Seq("round-source-preview-submit")))
+          ).collect { case (got, want) if got != want => s"${who.name}: $got, expected $want" } ++
+            Seq("input[name=sourceMode]", "input[name=sourcePreview][value=true]",
+              s"input[name=${RoundSourcePreviewController.ToContestShownField}][value=true]", "select[name=mediaType]",
+              "#round-rules-files-help").filter(sel => d.select(s"#round-rules-files form#round-form $sel").isEmpty)
+              .map(sel => s"${who.name}: Which files has no $sel") ++
+            Option.when(d.select("#round-rules-files a#round-form-source-edit, a[href*=/source/edit]").size > 0)(s"${who.name}: a link to the old page") ++
+            Option.when(d.select("h2").asScala.count(_.parents.asScala.exists(_.hasClass("wlx-rules-section"))) != 5)(s"${who.name}: h2s")
+        }
+        val setUp = doc(app, a.admin, rules(ready))
+        (seen.flatten must beEmpty) and (setUp.select("form#round-form").attr("action") === "/admin/rounds/save") and
+          (setUp.select("#round-frame form[action^=/admin/rounds/save]").size === 1) and (setUp.select("input[name=section]").size === 0)
+      }
+    }
+
+    "change only its section's fields on each section's POST: a crafted post of another section's field, or of a field that left the form, changes nothing, queues nothing it does not ask" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val admin = Who("admin", Some(c.admin), Some(c.id))
+        val r     = roundIn(c, Phase.Stopped)
+        val id    = r.getId
+        storedOtherwise(id, coi = false)
+        def send(section: String, fields: (String, String)*) =
+          postAs(app, admin, "/admin/rounds/save", (Seq("id" -> id.toString, "section" -> section) ++ everyField.filterNot(f =>
+            fields.exists(_._1 == f._1))) ++ fields)
+        val before = roundRow(id)
+        val jobs   = jobsOf(id)
+        // the name: the name and the track only
+        val named = send("name", "name" -> "Renamed", "trackLabel" -> "Renamed track")
+        status(named)
+        val afterName = roundRow(id)
+        val nameJobs  = jobsOf(id)
+        // the conflicts: the box only (its job queued)
+        val coi = send("coi")
+        status(coi)
+        val afterCoi = roundRow(id)
+        // the new files with nothing asked: refused, nothing written
+        val nothing = postAs(app, admin, "/admin/rounds/save", Seq("id" -> id.toString, "section" -> "new-files",
+          "name" -> "Crafted", "excludeCoi" -> "false", "trackLabel" -> "x", "trackShown" -> "true"))
+        status(nothing)
+        val afterNothing = roundRow(id)
+        (status(named) === SEE_OTHER) and (redirectLocation(named) must beSome(rules(r))) and
+          (changed(before, afterName) === Seq("name", "track")) and (afterName("name") === "Renamed") and
+          (nameJobs === jobs) and
+          // the flag only: the fixture's round has no conflict of interest to disqualify, so no job
+          (status(coi) === SEE_OTHER) and (changed(afterName, afterCoi) === Seq("exclude_coi")) and (jobsOf(id) === jobs) and
+          (status(nothing) === BAD_REQUEST) and (changed(afterCoi, afterNothing) must beEmpty) and
+          (Jsoup.parse(contentAsString(nothing)).select("#round-rules-new-files #round-form-errors").text must
+            contain(messagesEn(app)("round.new.files.nothing")))
+      }
+    }
+
+    "give out new files from its section, the name and the box left as stored, with its own message" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val admin = Who("admin", Some(c.admin), Some(c.id))
+        val r     = roundIn(c, Phase.Stopped)
+        val id    = r.getId
+        storedOtherwise(id, coi = true)
+        val form   = doc(app, admin, rules(r)).selectFirst("#round-rules-new-files form").asInstanceOf[FormElement]
+        val before = roundRow(id)
+        val given  = route(app, FakeRequest(POST, form.attr("action"))
+          .withFormUrlEncodedBody((posted(form).filterNot(f => f._1 == "csrfToken") :+ ("newImages" -> "true")): _*)
+          .withSession(Secured.UserName -> c.admin.email).withHeaders(ACCEPT_LANGUAGE -> "en").withCSRFToken).get
+        status(given)
+        val after = roundRow(id)
+        (status(given) === SEE_OTHER) and (redirectLocation(given) must beSome(rules(r))) and
+          (flash(given).get("success") must beSome(messagesEn(app)("round.new.files.started", r.number))) and
+          (Seq("name", "track", "exclude_coi", "rates", "distribution", "average_rule", "directions").map(after) ===
+            Seq("name", "track", "exclude_coi", "rates", "distribution", "average_rule", "directions").map(before)) and
+          (jobsOf(id).last === services.distribution.RoundDistributionHandler.Kind)
+      }
+    }
+
+    "answer a post without a section, or with an unknown one, for a round given out (an old tab of the one form) with File rules again: the reason, nothing saved, the posted values in their sections" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val admin = Who("admin", Some(c.admin), Some(c.id))
+        val r     = roundIn(c, Phase.Stopped)
+        val id    = r.getId
+        storedOtherwise(id, coi = false)
+        val before = roundRow(id)
+        val jobs   = jobsOf(id)
+        val old = Seq("id" -> id.toString, "contest" -> c.id.toString, "number" -> r.number.toString, "roles" -> "jury",
+          "voteType" -> "binary", "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all", "name" -> "Typed name",
+          "trackLabel" -> "Typed track", "trackShown" -> "true", "excludeCoi" -> "true", "fileList" -> "File:Typed.jpg")
+        val results = Seq(postAs(app, admin, "/admin/rounds/save", old),
+          postAs(app, admin, "/admin/rounds/save?status=active", old :+ ("section" -> "rating")))
+        val messages = messagesEn(app)
+        val seen = results.map { res =>
+          val d = Jsoup.parse(contentAsString(res))
+          (status(res), d.select("#round-rules-stale").text.contains(messages("round.rules.stale", r.number)),
+            d.select("#round-rules-name form input[name=name]").attr("value"),
+            d.select("#round-rules-coi form input[name=excludeCoi][checked]").size,
+            d.select("#round-rules-new-files form textarea[name=fileList]").text)
+        }
+        (seen === Seq.fill(2)((BAD_REQUEST, true, "Typed name", 1, "File:Typed.jpg"))) and
+          (changed(before, roundRow(id)) must beEmpty) and (jobsOf(id) === jobs)
+      }
+    }
+
+    "answer a stale tab with File rules again, the reason, nothing half saved, the posted values kept: the setup's form posted after the round was given out, a section's tick after a job took the round [Review Focus 3]" in {
+      testDbApp { app =>
+        val c        = phaseContest()
+        val admin    = Who("admin", Some(c.admin), Some(c.id))
+        val messages = messagesEn(app)
+        // the setup's form, its GET while the round was ready, its POST once given out
+        val ready = roundIn(c, Phase.Ready)
+        val setup = doc(app, admin, rules(ready)).selectFirst("form#round-form").asInstanceOf[FormElement]
+        services.TestRoundServices.roundService().distributeReviewed(ready.getId, c.admin.id, jurors = Some(c.jurors.flatMap(_.id)))
+        val givenOut = roundRow(ready.getId)
+        val jobs     = jobsOf(ready.getId)
+        val setupPost = route(app, FakeRequest(POST, setup.attr("action"))
+          .withFormUrlEncodedBody((posted(setup).filterNot(f => f._1 == "csrfToken" || f._1 == "name") :+ ("name" -> "Typed")): _*)
+          .withSession(Secured.UserName -> c.admin.email).withHeaders(ACCEPT_LANGUAGE -> "en").withCSRFToken).get
+        val setupDoc = Jsoup.parse(contentAsString(setupPost))
+        // the conflicts' tick, its page read before a job took the round's key
+        val stopped = roundIn(c, Phase.Stopped)
+        val tick = doc(app, admin, rules(stopped)).selectFirst("#round-rules-coi form").asInstanceOf[FormElement]
+        job(c, stopped, services.distribution.RoundDistributionHandler.Kind, None, "roundId" -> stopped.getId,
+          "mode" -> services.distribution.RoundDistributionHandler.Mode.Distribute)
+        val coiBefore = roundRow(stopped.getId)
+        val ticked = route(app, FakeRequest(POST, tick.attr("action"))
+          .withFormUrlEncodedBody((posted(tick).filterNot(f => f._1 == "csrfToken" || f._1 == "excludeCoi") :+ ("excludeCoi" -> "true")): _*)
+          .withSession(Secured.UserName -> c.admin.email).withHeaders(ACCEPT_LANGUAGE -> "en").withCSRFToken).get
+        val tickDoc = Jsoup.parse(contentAsString(ticked))
+        (status(setupPost) === BAD_REQUEST) and (changed(givenOut, roundRow(ready.getId)) must beEmpty) and
+          (jobsOf(ready.getId) === jobs) and
+          (setupDoc.select("#round-rules-stale").text must contain(messages("round.rules.stale", ready.number))) and
+          (setupDoc.select("#round-rules-name form input[name=name]").attr("value") === "Typed") and
+          (status(ticked) === BAD_REQUEST) and (changed(coiBefore, roundRow(stopped.getId)) must beEmpty) and
+          (tickDoc.select("#round-rules-coi .wlx-rules-reason").text must contain(messages("coi.remove.distributing", stopped.number)))
+      }
+    }
+
+    "refuse each section's POST as the save and the preview refused them: another contest's admin, an organizer, a juror, an inactive membership, the signed out; a missing round 404; the conflicts' tick to an admin who judges the open round, its reason in the section, nothing saved" in {
+      testDbApp { app =>
+        val c  = phaseContest()
+        val a  = accounts(c)
+        val r  = roundIn(c, Phase.Open)
+        val id = r.getId
+        val before = roundRow(id)
+        val jobs   = jobsOf(id)
+        def save(who: Who, section: String, rid: Long = id) = answer(postAs(app, who, "/admin/rounds/save",
+          Seq("id" -> rid.toString, "section" -> section, "name" -> "Crafted", "excludeCoi" -> "true", "newImages" -> "true")))
+        def preview(who: Who, rid: Long = id) = answer(postAs(app, who, s"/admin/rounds/$rid/source/preview",
+          Seq("sourceMode" -> "all", "sourceControlsShown" -> "true", "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all",
+            "sourcePreview" -> "true")))
+        val refused = for (who <- Seq(a.otherAdmin, a.organizer, a.juror, a.inactive, a.signedOut); section <- Seq("name", "coi", "new-files"))
+          yield (who.name, section, save(who, section))
+        val judged = postAs(app, a.adminJuror, "/admin/rounds/save", Seq("id" -> id.toString, "section" -> "coi", "excludeCoi" -> "true"))
+        val judgedDoc = Jsoup.parse(contentAsString(judged))
+        (refused.filterNot { case (n, _, got) => got == (if (n == "signed-out") "sign-in" else "403") } must beEmpty) and
+          (Seq("name", "coi", "new-files").map(save(a.admin, _, id + 1000)) === Seq.fill(3)("404")) and
+          (Seq(a.otherAdmin, a.organizer, a.juror, a.inactive, a.adminJuror, a.signedOut).map(w => w.name -> preview(w)) ===
+            Seq("other-admin" -> "404", "organizer" -> "403", "juror" -> "403", "inactive" -> "403", "admin-juror" -> "404",
+              "signed-out" -> "sign-in")) and
+          (preview(a.admin, id + 1000) === "404") and
+          (status(judged) === BAD_REQUEST) and
+          (judgedDoc.select("#round-rules-coi .wlx-rules-reason").text must contain(messagesEn(app)("round.own.votes.changes").take(40))) and
+          (changed(before, roundRow(id)) must beEmpty) and (jobsOf(id) === jobs)
+      }
+    }
+
+    "show a refused preview on File rules: the Which files section with the posted values and the errors, 400, nothing queued" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val admin = Who("admin", Some(c.admin), Some(c.id))
+        val r     = roundIn(c, Phase.Stopped)
+        val jobs  = jobsOf(r.getId)
+        val res = postAs(app, admin, s"/admin/rounds/${r.getId}/source/preview?from=rules&status=active",
+          Seq("sourceControlsShown" -> "true", "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all", "sourcePreview" -> "true",
+            "monumentIds" -> "80-361-0001"))
+        val d = Jsoup.parse(contentAsString(res))
+        (status(res) === BAD_REQUEST) and (d.select("#round-frame #round-header").size === 1) and
+          (d.select("#round-rules-files form#round-form #round-form-errors").size === 1) and
+          (d.select("#round-rules-files form#round-form input[name=monumentIds]").attr("value") === "80-361-0001") and
+          (d.select("#round-form-errors").size === 1) and (jobsOf(r.getId) === jobs)
+      }
+    }
+  }
+
+  "the retired address …/source/edit [task B5]" should {
+
+    "redirect, for whom the old page opened, to File rules' Which files with the Rounds page's filter, nothing else; refuse the others as it did; 404 for a missing round" in {
+      testDbApp { app =>
+        val c  = phaseContest()
+        val a  = accounts(c)
+        val r  = roundIn(c, Phase.Open)
+        val id = r.getId
+        val old = s"/admin/rounds/$id/source/edit?from=review&status=active&type=rated&section=x"
+        val to  = s"303 to /admin/rounds/$id/rules?status=active&type=rated#round-rules-files"
+        (Seq(a.admin, a.root).map(w => w.name -> answer(get(app, w, old))) === Seq("admin" -> to, "root" -> to)) and
+          (Seq(a.organizer, a.juror, a.inactive, a.otherAdmin, a.adminJuror).map(w => w.name -> answer(get(app, w, old))) ===
+            Seq("organizer" -> "403", "juror" -> "403", "inactive" -> "403", "other-admin" -> "404", "admin-juror" -> "404")) and
+          (answer(get(app, a.signedOut, old)) === "sign-in") and
+          (answer(get(app, a.admin, s"/admin/rounds/${id + 1000}/source/edit")) === "404")
+      }
+    }
+
+    "be linked by nothing: Matching files' and a preview's \"Edit source and filters…\" lead to File rules' Which files" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val admin = Who("admin", Some(c.admin), Some(c.id))
+        val r     = roundIn(c, Phase.Stopped)
+        val files = doc(app, admin, s"/admin/rounds/${r.getId}/files?status=active")
+        (files.select("a#round-review-source-edit").attr("href") === s"/admin/rounds/${r.getId}/rules?status=active#round-rules-files") and
+          (files.select("a[href*=/source/edit]").size === 0)
       }
     }
   }

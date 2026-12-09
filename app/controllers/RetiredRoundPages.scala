@@ -13,7 +13,8 @@ import javax.inject.Inject
   * redirects (303) an address a round's page no longer has to where its content lives now. Nothing else belongs here:
   * no page, no state change, no POST (a form's POST stays with its page's controller). The steps of design D that
   * retire a page add its redirect here (the Disqualified files page, here since step 4's part 2; a list's lines, since
-  * its part 3; the round form and Round info, since step 5), never in the page's own controller.
+  * its part 3; the round form and Round info, since step 5; the source edit page, since its part 2), never in the page's
+  * own controller.
   *
   * Each action keeps the builder, the permission and the round check of the page it was (or of its old controller):
   * one who may not open the target gets the page's refusal (403, 404, the sign-in page), never a redirect that then
@@ -25,7 +26,8 @@ import javax.inject.Inject
   * docs/ui/practices.md §3.7 point here):
   *  - this class (with its helpers `choiceUrl` and `movedTo`) and the block "RETIRED ROUND PAGES" of `conf/routes`;
   *  - `controllers.RetiredRoundPagesSpec`, which holds the block and the class to each other;
-  *  - the retired-address examples of `controllers.RoundRulesPageSpec` ("the retired address …/edit", "… …/info");
+  *  - the retired-address examples of `controllers.RoundRulesPageSpec` ("the retired address …/edit", "… …/info",
+  *    "… …/source/edit");
   *  - the `round.retired` logger lines of `conf/logback.xml` and `conf/logback-production.xml`, and its sentence in
   *    docs/operations/practices.md §1.3;
   *  - this file's entry in `security.SeriesReachGuardSpec`'s derived opt-ins;
@@ -202,6 +204,35 @@ class RetiredRoundPages @Inject() (
       }
     }
 
+  /** The source edit page's old address, `…/source/edit` (before design D's step 5, part 2): to File rules' Which files
+    * (`…/{id}/rules#round-rules-files`), the page's form there, with the Rounds page's filter of the request; `from` and
+    * anything else dropped. The old page's own builder and check first ([[RoundSourcePreviewController.mayEditSource]]:
+    * the round's contest's admins by a real row or account reach and root, who see the other jurors' votes in it): an
+    * organizer of its contest the 403 page, anyone else (another contest's admin, an admin who judges the open round)
+    * and a missing round the 404 page. A round its form could not change (not given out, a retired contest) is
+    * redirected too: File rules says why.
+    */
+  def sourceEdit(id: Long): EssentialAction =
+    withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
+      def notFound = NotFound(views.html.errorPage(Some(sessionUser), "error.title", "error.not.found")(messagesApi.preferred(request), request))
+      Round.findById(id) match {
+        case None => notFound
+        case Some(round) =>
+          val user = Secured.inContest(sessionUser, round.contestId)
+          if (RoundSourcePreviewController.mayEditSource(sessionUser, round)) {
+            used(SourceEdit)
+            SeeOther(RoundsFilter.fromRequest(request).addTo(routes.RoundController.rules(round.getId).url) + "#" +
+              RoundRulesPage.anchor(RoundRulesPage.Files))
+          } else if (!Secured.realAdminOf(sessionUser, Some(round.contestId)) &&
+              contestPermission(RoundReviewController.ViewRoles, Some(round.contestId))(user))
+            onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
+          else {
+            Secured.logDenial(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
+            notFound
+          }
+      }
+    }
+
   /** The round, if `user` administers it ([[Secured.administersRound]]): `f` with the user in its contest; the 404
     * page for no round, the 403 page (logged) otherwise. As `RoundJurorsController`'s, whose old pages these were.
     */
@@ -258,6 +289,7 @@ object RetiredRoundPages {
   val SourceLines   = "source-lines"
   val EditRound     = "edit-round"
   val RoundInfoPage = "round-info"
+  val SourceEdit    = "source-edit"
 
   /** Writes that the retired address `name` (one of the fixed names above) was used: never its query, nor the account. */
   def used(name: String): Unit = Log.info(s"retired_round_page name=$name")

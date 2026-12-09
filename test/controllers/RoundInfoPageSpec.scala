@@ -83,7 +83,9 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
 
   /** The round form of `r` (its File rules for those who administer it), not Round info's content. */
   private def isForm(doc: Document, r: Round): Boolean =
-    doc.select("form#round-form").size == 1 && Option(doc.getElementById("id")).exists(_.attr("value") == r.getId.toString) &&
+    ((doc.select("form#round-form").size == 1 && Option(doc.getElementById("id")).exists(_.attr("value") == r.getId.toString)) ||
+      // given out: its sections' own forms (task B5 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md)
+      doc.select(s"#round-rules-name form input[name=id][value=${r.getId}]").size == 1) &&
       doc.select("section[data-mode=open]").size > 0
 
   private def text(doc: Document, field: String): String =
@@ -190,16 +192,17 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
         val admin = page(app, "admin@example.com", info(f.running))
         val adminJuror = page(app, "admin-juror@example.com", info(f.running))
         val organizer = page(app, "organizer@example.com", info(f.running))
-        (href(admin, "#round-form-source-edit") must beSome(s"/admin/rounds/${f.running.getId}/source/edit?from=rules")) and
-          (admin.select("#round-form-source-edit > i.bi-pencil[aria-hidden=true]").size === 1) and
+        // its Which files the source edit page's form (task B5): open, posting to the preview
+        (admin.select(s"#round-rules-files[data-mode=open] form#round-form[action^=/admin/rounds/${f.running.getId}/source/preview]").size === 1) and
           (page(app, "admin@example.com", s"/admin/rounds/${f.running.getId}/jurors").select("#round-jurors-texts").size === 1) and
           (admin.select("a[href*='/add-juror'], a[href*='/quorum']").size === 0) and
           (isForm(adminJuror, f.running) must beTrue) and
           (adminJuror.select("#round-form-source-edit").size === 0) and
           (adminJuror.select("#round-rules-files-reason #round-form-source-juror").size === 1) and
           (organizer.select("#round-form-source-edit, #round-form-source-juror, a[href*='/source/edit']").size === 0) and
-          // a round given out: its files section read, the upload dates a row of it
-          (admin.select("#round-rules-files[data-mode=read] dd[data-field=uploadDates]").size === 1)
+          // a round given out: the upload dates read in its Which files' form (their change is part 3 of the plan)
+          (admin.select("#round-rules-files #round-upload-saved").size === 1) and
+          (admin.select("#round-rules-files input[name=uploadRule]").size === 0)
       }
     }
 
@@ -244,8 +247,8 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
         val organizer = page(app, "organizer@example.com", info(f.running))
         (admin.select("#round-form-source-edit").size === 0) and
           (admin.select("#round-rules-files-reason #round-form-source-half-applied").size === 1) and
-          // the conflicts of interest's box held at its stored value, with why
-          (admin.select("#excludeCoi_field").text must contain("half applied")) and
+          // the conflicts of interest read, with why (task B5: its own Save refused, RoundActions' round-coi-save)
+          (admin.select("#round-rules-coi[data-mode=read] .wlx-rules-reason").text must contain("half applied")) and
           (organizer.select(".wlx-rules-reason, #round-form-source-half-applied").size === 0)
       }
     }

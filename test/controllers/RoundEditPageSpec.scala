@@ -61,9 +61,9 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb with RoundPhas
   /** The fields a browser sends from the round form: inputs (a checkbox only if checked), selects'
     * chosen options, textareas.
     */
-  private def sent(doc: org.jsoup.nodes.Document): Seq[(String, String)] = {
+  private def sent(doc: org.jsoup.nodes.Document, id: String = "round-form"): Seq[(String, String)] = {
     import scala.jdk.CollectionConverters._
-    val form = doc.getElementById("round-form")
+    val form = doc.getElementById(id)
     val inputs = form.select("input[name]").asScala.toSeq
       .filterNot(i => Set("checkbox", "radio")(i.attr("type")) && !i.hasAttr("checked"))
       .filterNot(_.attr("type") == "submit")
@@ -275,15 +275,17 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb with RoundPhas
         val jurors = User.findRoundJurors(previous.getId).map(_.getId).zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }
         val result = route(app, FakeRequest(POST, "/admin/rounds/save")
           .withSession(Secured.UserName -> admin.email)
-          .withFormUrlEncodedBody(sent(stored).filterNot(_._1.startsWith("jurors")) ++ jurors: _*).withCSRFToken).get
+          // given out: Name and track's own form (task B5 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md)
+          .withFormUrlEncodedBody(sent(stored, "round-rules-name-form").filterNot(_._1.startsWith("jurors")) ++ jurors: _*).withCSRFToken).get
         // a started round of N = 3 (File rules takes no top N in its address since design D, step 5)
         val three = org.jsoup.Jsoup.parse(contentAsString(route(app, get(s"/admin/rounds/${roundDao.create(Round(None, 3,
           Some("Three top"), contest.getId, previous = Some(previous.getId.toString), topImages = Some(3), active = true)).getId}/rules",
           admin)).get))
         (stored.select("[name=topImages]").size === 0) and
-          // no free number box (the cut picker, §10.4): a started round's N read, its files section read (task B3)
-          (three.select("#round-rules-files[data-mode=read] dd[data-field=topImages]").text must startWith("3")) and
-          (three.select("input[name=topImages]").size === 0) and
+          // no free number box (the cut picker, §10.4): a started round's N held by Which files' own form until its cut
+          // list loads (task B5: the source edit page's form)
+          (three.select("#round-rules-files form#round-form input[type=hidden][name=topImages]").attr("value") === "3") and
+          (three.select("input[type=number][name=topImages]").size === 0) and
           // on a refusal, the form's errors say which field
           (status(result) aka org.jsoup.Jsoup.parse(contentAsString(result))
             .select(".invalid-feedback, .alert-danger").asScala.map(e => e.parent().text).mkString(" | ") must_== SEE_OTHER) and
@@ -309,7 +311,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb with RoundPhas
         val save = FakeRequest(POST, "/admin/rounds/save")
           .withSession(Secured.UserName -> admin.email)
           .withFormUrlEncodedBody(
-            Seq("id" -> round.getId.toString, "number" -> "2", "name" -> "Renamed", "contest" -> contest.getId.toString,
+            Seq("section" -> "name", "id" -> round.getId.toString, "number" -> "2", "name" -> "Renamed", "contest" -> contest.getId.toString,
               "roles" -> "jury", "distribution" -> "0", "rates" -> "1", "minMpx" -> "", "minSize" -> "",
               "mediaType" -> "all") ++
               jurors.zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }: _*)
@@ -334,7 +336,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb with RoundPhas
         val save = FakeRequest(POST, "/admin/rounds/save")
           .withSession(Secured.UserName -> admin.email)
           .withFormUrlEncodedBody(
-            Seq("id" -> round.getId.toString, "number" -> "2", "name" -> "Locked", "contest" -> contest.getId.toString,
+            Seq("section" -> "name", "id" -> round.getId.toString, "number" -> "2", "name" -> "Locked", "contest" -> contest.getId.toString,
               "roles" -> "jury", "distribution" -> "0", "rates" -> "1", "minMpx" -> "", "minSize" -> "",
               "mediaType" -> "all", "source" -> "Category:Changed", "excludeCategory" -> "Category:Other",
               "categoryCombine" -> "or") ++
@@ -356,7 +358,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb with RoundPhas
           val request = FakeRequest(POST, "/admin/rounds/save")
             .withSession(Secured.UserName -> admin.email)
             .withFormUrlEncodedBody(
-              Seq("id" -> round.getId.toString, "number" -> round.number.toString, "name" -> name,
+              Seq("section" -> "name", "id" -> round.getId.toString, "number" -> round.number.toString, "name" -> name,
                 "contest" -> contest.getId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "1",
                 "minMpx" -> "", "minSize" -> "", "mediaType" -> "all") ++
                 jurors.zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }: _*)
@@ -393,7 +395,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb with RoundPhas
         val save = FakeRequest(POST, "/admin/rounds/save")
           .withSession(Secured.UserName -> admin.email)
           .withFormUrlEncodedBody(
-            Seq("id" -> round.getId.toString, "number" -> round.number.toString, "name" -> "Filtered",
+            Seq("section" -> "new-files", "id" -> round.getId.toString, "number" -> round.number.toString, "name" -> "Filtered",
               "contest" -> contest.getId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "1",
               "minMpx" -> "", "minSize" -> "", "mediaType" -> "all", "newImages" -> "true") ++
               jurors.zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }: _*)
@@ -437,7 +439,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb with RoundPhas
         val save = FakeRequest(POST, "/admin/rounds/save")
           .withSession(Secured.UserName -> admin.email)
           .withFormUrlEncodedBody(
-            Seq("id" -> round.getId.toString, "number" -> "1", "name" -> "Round 1", "contest" -> contest.getId.toString,
+            Seq("section" -> "new-files", "id" -> round.getId.toString, "number" -> "1", "name" -> "Round 1", "contest" -> contest.getId.toString,
               "roles" -> "jury", "distribution" -> "0", "rates" -> "1", "minMpx" -> "", "minSize" -> "",
               "mediaType" -> "all",
               "fileList" -> "Image3.jpg\nhttps://commons.wikimedia.org/wiki/File:Image4.jpg") ++
@@ -500,7 +502,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb with RoundPhas
     def lockedIn(doc: org.jsoup.nodes.Document, css: String): Seq[String] =
       doc.select(s"$css .wlx-locked").asScala.toSeq.map(_.id)
 
-    "read a started round's files' rules, \"Edit source and filters…\" beside its source as today's way in; no rating, no jurors per file (question B3) [task B3]" in {
+    "give a started round's Which files its own form, the source edit page's, posting to the preview; no rating, no jurors per file (question B3); New and extra files read with why, the round having no jurors [task B5]" in {
       testDbApp { implicit app =>
         val (contest, admin, previous) = fixture()
         val round = roundDao.create(Round(None, 2, Some("Started"), contest.getId,
@@ -508,28 +510,21 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb with RoundPhas
           minMpx = Some(2), active = true))
         val doc = editPage(app, contest, admin, round)
         val files = doc.getElementById("round-rules-files")
-        val button = doc.getElementById("round-form-source-edit")
-        (files.attr("data-mode") === "read") and
-          (button must not(beNull)) and (button.hasClass("btn-outline-secondary") must beTrue) and
-          (button.text === "Edit source and filters…") and
-          (button.attr("href") === s"/admin/rounds/${round.getId}/source/edit?from=rules") and (button.hasAttr("target") must beFalse) and
-          (files.select("#round-rules-row-source #round-form-source-edit").size === 1) and
-          (files.select("dt").first.text must startWith("File source")) and
-          // the rules that choose its files as rows, the previous round linking its File rules
-          (files.select("dd[data-field=previous] a").attr("href") === s"/admin/rounds/${previous.getId}/rules") and
-          (files.select("dd[data-field=category]").text must contain("Included")) and
-          (files.select("dd[data-field=regions]").text must not(beEmpty)) and
-          (files.select("dd[data-field=minMpx]").text must contain("2")) and
-          // no field of them, locked or open, and no second link to the source edit
-          (doc.select("#collapseImageFiltering, #round-filters-source-edit, #round-form-to-contest-edit, select#previousRound, select#regions").size === 0) and
+        (files.attr("data-mode") === "open") and
+          (files.select(s"form#round-form[action^=/admin/rounds/${round.getId}/source/preview][enctype=multipart/form-data]").size === 1) and
+          (files.select("#round-rules-files-help").text must startWith("Change the round's file source or filters")) and
+          (files.select("input[name=sourceMode]").size must be_>(0)) and (files.select("#collapseImageFiltering").size === 1) and
+          (doc.select("a[href*='/source/edit']").size === 0) and
           // the rating and the jurors per file are Jurors and voting's (question B3)
           (doc.getElementById("voteType") must beNull) and (doc.getElementById("maxRate") must beNull) and
-          (doc.select("#round-form-rating, #distribution, #distribution_field").size === 0) and
-          // a round without jurors: "Distribute new files" locked, with its reason
-          (doc.getElementById("newImages").hasClass("wlx-locked") must beTrue) and
-          (doc.select("#newImages_help").text must startWith("The round has no jurors to give new files to.")) and
-          // the round's name and track stay editable
-          (lockedIn(doc, "#round-form") must not(containAnyOf(Seq("name", "trackLabel"))))
+          (doc.select("#round-form-rating, #distribution, #distribution_field, [name=distribution]").size === 0) and
+          // a round without jurors: New and extra files read, with its reason (flow.RoundActions' round-new-files)
+          (doc.select("#round-rules-new-files").attr("data-mode") === "read") and
+          (doc.select("#round-rules-new-files .wlx-rules-reason").text must contain("The round has no jurors to give new files to.")) and
+          (doc.getElementById("newImages") must beNull) and
+          // the round's name and track editable in their own form
+          (lockedIn(doc, "#round-rules-name") must not(containAnyOf(Seq("name", "trackLabel")))) and
+          (doc.select("#round-rules-name form input#name").size === 1)
       }
     }
 
@@ -644,7 +639,9 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb with RoundPhas
       route(app, FakeRequest(POST, "/admin/rounds/save")
         .withSession(Secured.UserName -> admin.email)
         // a field posted twice binds by its first value: the page's left out for those replaced
-        .withFormUrlEncodedBody(sent(doc).filterNot(f => f._1.startsWith("jurors") || f._1 == "name" ||
+        // the one form, or (given out, task B5) Name and track's own form
+        .withFormUrlEncodedBody(sent(doc, if (doc.getElementById("round-rules-name-form") != null) "round-rules-name-form" else "round-form")
+          .filterNot(f => f._1.startsWith("jurors") || f._1 == "name" ||
           extra.exists(_._1 == f._1)) ++
           jurors ++ Seq("name" -> name) ++ extra: _*).withCSRFToken).get
     }
@@ -686,19 +683,19 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb with RoundPhas
       }
     }
 
-    "leave both out of a yes/no round's form shown again with an error; criteria posted to it dropped, with a warning" in {
+    "leave both out of a yes/no round's form shown again with an error; criteria posted to it dropped (a field that left the form: task B5, no warning)" in {
       testDbApp { implicit app =>
         val (contest, admin, voted) = fixture()
-        // refused when bound (an unknown rejected-by mode); criteria posted are not this form's once the round is given
-        // out (part 3): the rest saved, the warning said
+        // refused when bound (a track label over its length, Name and track's own field); criteria posted are not this
+        // form's once the round is given out (part 3), nor of its section (task B5): the rest saved
         val refusedBinding = saveSent(editPage(contest, admin, voted), admin, "R", voted,
-          Seq("rejectedMode" -> "everything"))
+          Seq("trackLabel" -> "x" * 300))
         val droppedCriteria = saveSent(editPage(contest, admin, voted), admin, "R", voted,
           Seq("criteriaShown" -> "true", "criteria[0]" -> "6", "criteria[1]" -> "7"))
         (status(refusedBinding) === BAD_REQUEST) and
           (sections(org.jsoup.Jsoup.parse(contentAsString(refusedBinding))) === none) and
           (status(droppedCriteria) === SEE_OTHER) and
-          (flash(droppedCriteria).get(RoundController.WarningFlash) must beSome(contain("was not changed here"))) and
+          (flash(droppedCriteria).get(RoundController.WarningFlash) must beNone) and
           (db.scalikejdbc.RoundCriterion.idsOf(voted.getId) must beEmpty)
       }
     }

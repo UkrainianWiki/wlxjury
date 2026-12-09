@@ -188,11 +188,9 @@ GET         /admin/rounds/:id/jurors                                            
 POST        /admin/rounds/:id/jurors/texts                                          @controllers.RoundReviewController.saveTexts(id: Long)
 POST        /admin/rounds/:id/jurors/rating                                         @controllers.RoundReviewController.saveRating(id: Long)
 POST        /admin/rounds/:id/distribute                                            @controllers.RoundReviewController.distribute(id: Long)
-# a distributed round's source and filters previewed (R2b, round_source_preview jobs): the form and its POST by the
-# round's contest's admins (a real row or account reach) and root; the preview for them and its organizers (read only).
-# Linked from the round form and the review page ("Edit source and filters…"); the apply POST (R4 A2) for the same
-# admins, queueing a round_membership job.
-GET         /admin/rounds/:id/source/edit                                           @controllers.RoundSourcePreviewController.edit(id: Long, from: Option[String] ?= None)
+# a distributed round's source and filters previewed (R2b, round_source_preview jobs): the POST of File rules' Which files
+# by the round's contest's admins (a real row or account reach) and root; the preview for them and its organizers (read
+# only); the apply POST (R4 A2) for the same admins, queueing a round_membership job.
 POST        /admin/rounds/:id/source/preview                                        @controllers.RoundSourcePreviewController.preview(id: Long)
 GET         /admin/rounds/:id/source/preview/:jobId                                 @controllers.RoundSourcePreviewController.page(id: Long, jobId: Long, show: String ?= "added", page: Int ?= 1)
 POST        /admin/rounds/:id/source/apply/:jobId                                   @controllers.RoundSourcePreviewController.applyChange(id: Long, jobId: Long)
@@ -227,6 +225,8 @@ GET         /admin/rounds/source/:id                                            
 GET         /admin/rounds/edit                                                      @controllers.RetiredRoundPages.editRound(id: Option[Long] ?= None, contestId: Long, topImages: Option[Int] ?= None, submitToken: Option[String] ?= None)
 # retired in 26.12.3 → …/rules (File rules, read for an organizer: Round info's parts)
 GET         /admin/rounds/:id/info                                                  @controllers.RetiredRoundPages.info(id: Long)
+# retired in 26.12.3 → …/:id/rules#round-rules-files (File rules' Which files: the source edit page's form; `from` dropped)
+GET         /admin/rounds/:id/source/edit                                           @controllers.RetiredRoundPages.sourceEdit(id: Long)
 # END OF RETIRED ROUND PAGES
 GET         /admin/rounds/newfiles                                                  @controllers.RoundController.newFilesCount(id: Long)
 # the reuse dry-run report (root; contest series plan §4.3, CY-0): the latest scan, queuing one, a contest's report

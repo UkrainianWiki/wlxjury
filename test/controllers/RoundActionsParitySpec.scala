@@ -292,6 +292,70 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
         differences("round-cache-start", all)(c => acting(c)(if (reapplyable(c) || c.round.inReview) Hidden else Offered))) must beEmpty
     }
 
+    "say of the conflicts' own Save what RoundEditState.excludeCoi locks and the save refuses of the tick (RoundConflictsService.leaveOutIn, as the account, rolled back), for a round of every phase, its box off and on [task B5]" in {
+      val c = phaseContest()
+      val off = Phase.all.map(phase => phase -> roundIn(c, phase))
+      // the same phases with the box on, and a stopped round with a change half applied
+      val on = Phase.all.map { phase =>
+        val r = roundIn(c, phase)
+        DB.autoCommit(implicit s => Round.setExcludeCoi(r.getId, excludeCoi = true))
+        phase -> Round.findById(r.getId).get
+      }
+      val half = roundIn(c, Phase.Stopped)
+      halfApplied(c, half)
+      val all = casesOf(c, c.jurors.head, off ++ on :+ (Phase.Stopped -> Round.findById(half.getId).get))
+      val service = new services.distribution.RoundConflictsService(
+        new services.jobs.JobScheduler(Nil, services.jobs.JobScheduler.Settings(mode = services.jobs.JobScheduler.Mode.Inline)))
+      def save(cs: Case): Availability = acting(cs) {
+        val stored = Round.findById(cs.round.getId).get
+        if (!RoundEditState.givenOut(stored)) Hidden
+        else RoundEditState.load(cs.session, stored, Round.findByContest(stored.contestId), criteriaEnabled = true).excludeCoi.reason match {
+          case Some((key, _)) => Refused(key)
+          case None if stored.excludeCoi => Offered
+          case None =>
+            val outcome = DB.localTx { implicit s =>
+              val o = service.leaveOutIn(cs.session, stored, None)
+              s.connection.rollback()
+              o
+            }
+            outcome.queued match {
+              case Left(e) if e.key == "coi.action.busy" || e.key == "coi.action.setup" => Refused("coi.remove.distributing")
+              case Left(e) if services.distribution.RoundConflictsService.FlagUnset(e.key) => Refused(e.key)
+              case _ => Offered
+            }
+        }
+      }
+      val diffs = differences("round-coi-save", all)(save)
+      val admin = all.filter(_.account == "admin").map(cs => cs.phase -> cs.answers("round-coi-save"))
+      (diffs must beEmpty) and
+        // not by seeing nothing: held rounds refuse the tick, offer the untick; the half-applied round refuses both
+        (admin.count(_._2 == Refused("coi.remove.distributing")) === 2) and
+        (admin.last._2 === Refused(RoundEditState.CoiLockedKey)) and
+        (all.exists(cs => cs.account == "admin who judges it" && cs.answers("round-coi-save") == Refused(OwnVotes)) must beTrue)
+    }
+
+    "say of \"Give out the files\" what the save's distribution refuses first (a change half applied, a job on the key) and then its dry run (RoundDistributionHandler.newFilesRefusal), for a round of every phase [task B5]" in {
+      val c = phaseContest()
+      val half = roundIn(c, Phase.Stopped)
+      halfApplied(c, half)
+      val all = casesOf(c, c.jurors.head, Phase.all.map(phase => phase -> roundIn(c, phase)) :+
+        (Phase.Stopped -> Round.findById(half.getId).get))
+      def give(cs: Case): Availability = acting(cs) {
+        val stored = Round.findById(cs.round.getId).get
+        if (!RoundEditState.givenOut(stored)) Hidden
+        else RoundJobGate.halfApplied(stored.getId).map(j => Refused(RoundJobGate.keyOf(j)): Availability)
+          .getOrElse(
+            if (cs.keyActive) Refused("round.distribute.running")
+            else if (User.findRoundJurors(stored.getId).isEmpty) Refused("round.new.files.locked")
+            else RoundDistributionHandler.newFilesRefusal(stored, NewFilesAsk(newFiles = true, Nil, topUpWaiting = false, extrasToContest = false))(AutoSession)
+              .fold[Availability](Offered)(e => Refused(e.key)))
+      }
+      val admin = all.filter(_.account == "admin").map(_.answers("round-new-files"))
+      (differences("round-new-files", all)(give) must beEmpty) and
+        (admin.count(_ == Refused("round.distribute.running")) === 2) and
+        (admin.last must beLike { case Refused(k) => RoundJobGate.HalfAppliedKeys(k) must beTrue })
+    }
+
     "say of the vote type and the highest rate what RoundService.ratingChangeRefusal says, in every phase" in {
       differences("round-rating-save")(rating) must beEmpty
     }

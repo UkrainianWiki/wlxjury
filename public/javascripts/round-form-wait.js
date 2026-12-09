@@ -20,7 +20,8 @@
   function init() {
     var box = document.getElementById('round-form-wait');
     if (!box) return;
-    var form = document.getElementById('round-form');
+    // the form whose Save it holds (the round form, or a section's own form of File rules: data-form)
+    var form = document.getElementById(box.getAttribute('data-form') || 'round-form');
     var buttons = form ? Array.prototype.slice.call(form.querySelectorAll('button[type=submit]')) : [];
     var running = document.getElementById('round-form-wait-running');
     var done = document.getElementById('round-form-wait-done');

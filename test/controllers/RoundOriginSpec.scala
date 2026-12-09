@@ -27,10 +27,6 @@ class RoundOriginUnitSpec extends Specification {
       (RoundOrigin.parse(Some("rules")) must beSome[RoundOrigin](RoundOrigin.Rules)) and
         (RoundOrigin.values.map(o => RoundOrigin.parse(Some(o.name))) === RoundOrigin.values.map(Some(_))) and
         (RoundOrigin.parse(Some("form")) must beNone) and (RoundOrigin.parse(Some("info")) must beNone) and
-        (RoundOrigin.ofIdPrefix("round-form") must beSome[RoundOrigin](RoundOrigin.Rules)) and
-        (RoundOrigin.ofIdPrefix("round-info") must beSome[RoundOrigin](RoundOrigin.Rules)) and
-        (RoundOrigin.ofIdPrefix("round-review") must beSome[RoundOrigin](RoundOrigin.Review)) and
-        (RoundOrigin.ofIdPrefix("round-other") must beNone) and
         (Seq("https://example.org/", "//evil.example", "/admin/rounds", "Form", "", "conflicts")
           .map(v => RoundOrigin.parse(Some(v))) must contain(beNone).forall) and
         (RoundOrigin.parse(None) must beNone)
@@ -109,7 +105,8 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
   private def save(app: Application, f: Fixture, query: String) =
     route(app, FakeRequest(POST, s"/admin/rounds/save$query")
       .withSession(Secured.UserName -> f.admin.email)
-      .withFormUrlEncodedBody("id" -> f.stars.getId.toString, "number" -> "2", "name" -> "Stars renamed",
+      // Name and track's own form of the round given out (task B5 of the frame-and-file-rules plan)
+      .withFormUrlEncodedBody("section" -> "name", "id" -> f.stars.getId.toString, "number" -> "2", "name" -> "Stars renamed",
         "contest" -> f.a.getId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "5",
         "minMpx" -> "", "minSize" -> "", "mediaType" -> "all", "jurors[0]" -> f.juror.getId.toString)
       .withCSRFToken).get
@@ -120,7 +117,8 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val f = fixture()
         def cancel(query: String) = page(app, f.admin, addRound(f, query)).getElementById("round-form-cancel").attr("href")
-        def action(query: String) = page(app, f.admin, form(f, query)).selectFirst("form#round-form").attr("action")
+        // given out: Name and track's own form (task B5)
+        def action(query: String) = page(app, f.admin, form(f, query)).selectFirst("#round-rules-name form").attr("action")
         (page(app, f.admin, form(f, "?from=stat&status=active")).select("#round-form-cancel").size === 0) and
           (cancel("&from=stat&status=active") === s"/admin/rounds?contestId=${f.a.getId}&status=active") and
           (cancel("&order=newest") === s"/admin/rounds?contestId=${f.a.getId}&order=newest") and
@@ -186,7 +184,8 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
         val quorum = Option(doc.getElementById("round-quorum-form-link"))
         // (its source line apart: a link to Matching files, the lines tab where the source has lines, design D step 4, task 7)
         (doc.select(s"a[href^='/admin/rounds/$r/files']:not([href*='tab=dq']):not(.round-source-link)").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
-          (doc.select(s"#round-rules-row-source a.round-source-link[href^='/admin/rounds/$r/files']").size === 1) and
+          // given out: Which files its own form, no source line on an admin's File rules (task B5)
+          (doc.select(s"#round-rules-row-source a.round-source-link[href^='/admin/rounds/$r/files']").size === 0) and
           (doc.select("#round-header-tab-files[target]").size === 0) and
           (doc.select("#round-next-settings").size === 0) and
           // the jurors per file are Jurors and voting's (question B3): no link of them here
@@ -269,7 +268,7 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
         val doc = page(app, f.admin, s"/roundstat/$r?order=newest")
         val tab = doc.getElementById("round-header-tab-rules").attr("href")
         val opened = page(app, f.admin, tab)
-        val saved = save(app, f, opened.selectFirst("form#round-form").attr("action").stripPrefix("/admin/rounds/save"))
+        val saved = save(app, f, opened.selectFirst("#round-rules-name form").attr("action").stripPrefix("/admin/rounds/save"))
         (doc.getElementById("round-stat-edit") must beNull) and
           (tab === form(f, "?order=newest")) and
           (opened.select("#round-form-cancel").size === 0) and
