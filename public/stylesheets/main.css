@@ -271,7 +271,10 @@ a.round-source-link[href] { text-decoration: underline; text-underline-offset: .
 .wlx-round-name-row { display: flex; align-items: flex-start; gap: .375rem; }
 .wlx-round-name-row > .wlx-round-named { flex: 0 1 auto; min-inline-size: 0; }
 .wlx-round-name-row > .wlx-round-tabs-menu { flex: none; }
-.wlx-round-named > .wlx-round-name { overflow-wrap: anywhere; }
+/* the name's block shrinks to fit beside the button, so the name's width is not a share of it (a percentage of a block
+   sized by its contents wrapped short names, "Criteri" over "a"): the name takes the line, the track chip goes to a line
+   of its own when both don't fit (the block wraps) */
+.wlx-round-name-row .wlx-round-named > .wlx-round-name { max-inline-size: none; overflow-wrap: anywhere; }
 /* the menu of a round's tabs: within the window, its items on one line where they fit and wrapped on a phone, a step's
    number before its tab's name (no tab's words in the menu are longer than the frame's tabs') */
 .wlx-round-tabs-menu > .dropdown-menu { max-inline-size: calc(var(--wlx-window-width, 100vw) - 1rem); }
