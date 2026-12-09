@@ -46,8 +46,8 @@ Once a round is distributed (open or stopped for its jurors, not finalized or ca
 its **File rules** has its own form and its own button, and saves only what it shows:
 
 - **Name and track**: **Save**.
-- **Which files**: the round's **File source** and **Filters**, with **Preview the change**. The upload
-  dates are shown read only.
+- **Which files**: the round's **File source**, **Filters** and **Upload dates**, with **Preview the
+  change**.
 - **Conflicts of interest**: **Leave out conflicts of interest**, with its own **Save**
   ([Conflicts of interest](conflicts.md#a-leave-out-conflicts)).
 - **New and extra files**: **Add extra files**, **Distribute new files** and **Also give out the N
@@ -67,8 +67,8 @@ juror of the round doesn't have it while the round is open: they see only their 
 the section tells them so. Another admin, or root, changes the round's files then. Where the form
 isn't offered (the round is paused by a job, a change is half applied), the section says why.
 
-1. **Edit.** Change the **File source** and **Filters**, as for a new round, and press **Preview
-   the change**. If the form has a mistake, **File rules** comes back with the section, what you typed
+1. **Edit.** Change the **File source**, **Filters** and **Upload dates**, as for a new round, and
+   press **Preview the change**. If the form has a mistake, **File rules** comes back with the section, what you typed
    and the error. The round's other settings keep their own sections and buttons; its jurors are on
    [Jurors and voting](round-jurors.md#a-jurors-and-voting).
 
@@ -78,6 +78,13 @@ isn't offered (the round is paused by a job, a change is half applied), the sect
    links them by status (not found, not eligible, all): each link opens the proposed list on the
    **List lines** tab of the round's **Matching files**, whose **Back to the preview** brings you back.
    Applying the change makes that list the round's source.
+
+   <a id="a-edit-upload-dates"></a>**Upload dates**: choose another rule or other days, as for a
+   [new round](round-files.md#a-upload-dates). **Use contest upload dates** takes the contest's
+   upload period as it is when you preview; if the contest's period changed since the round was
+   saved, the section says so. A first day after the last day, a day that isn't a date, or the
+   contest's dates when the contest has none: **File rules** comes back with the error, and no
+   preview starts.
 
    With a file list or a Commons category, the panel has [**Also add these files to the contest's
    files**](round-files.md#a-files-to-contest), as on the round form, ticked as the round has it.
@@ -95,8 +102,15 @@ isn't offered (the round is paused by a job, a change is half applied), the sect
    - **Added**
    - **Leaving, no votes**, with their open tasks
    - **Leaving, voted**
+   - **Leaving: outside the upload dates**, when the change sets other upload dates: the files that
+     pass every other rule but were first uploaded before or after the new dates, or have no upload
+     time on Commons. They leave as the files a filter removes do; the tab says how many of them
+     have votes, and those leave only if you disqualify the voted files. A file that a filter
+     removes as well is counted under **Leaving**. The counts above the tabs show how many files
+     are outside the new dates.
    - **Conflicts of interest**: not removed here, they have their own page
-   - **Kept: upload time not checked**
+   - **Kept: upload time not checked**: files that pass every other rule but whose first upload
+     Commons didn't give, also after the preview asked: they stay
    - **Added by hand or with “Add extra files”**: kept
    - **Already disqualified**: they stay disqualified, even if they match again
    - **Deleted on Commons**
@@ -127,7 +141,13 @@ isn't offered (the round is paused by a job, a change is half applied), the sect
 
    <img src="images/admin-source-apply.png" alt="Apply this change: the counts of files added, leaving, voted and unchanged, the warning about the cast votes, the choice for the voted files that no longer match, Reason for the change and the button Apply the change" width="1270">
 
+   **Voted files that no longer match** counts the voted files outside the new upload dates too:
+   one choice is for all of them.
+
    Pressing **Apply the change** then starts a job:
+   - With upload dates, the job first asks Commons for the first uploads the tool hasn't recorded
+     yet, of the round's files and of the files it could add, before it pauses the round. If
+     Commons answers none of its requests, the job fails there and **Retry** asks again.
    - The round is paused for its jurors while the job runs, as it is while a juror is added or
      files are disqualified on its Disqualified tab. When the job ends, the round is open
      or stopped again as it was; if someone starts or stops it meanwhile, that choice stays.
@@ -137,6 +157,7 @@ isn't offered (the round is paused by a job, a change is half applied), the sect
      the same. The job then ends as "Not applied: the round changed since this preview", and the
      round is open or stopped again as it was. The round's change log notes it with your reason,
      and the page offers only **Preview again** (no Retry, which would find the same).
+   - The change saves the new upload dates with the round's other settings, in its change log.
    - Files without votes leave the round with their open tasks. The voted files that no longer
      match stay or are disqualified, as you chose. Nothing is deleted: a file that leaves is
      disqualified with the code "source", its votes and tasks kept aside.

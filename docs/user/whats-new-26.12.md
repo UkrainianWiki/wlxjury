@@ -120,6 +120,12 @@ Running a round:
   rules** previews a change of its files and applies it. You choose whether the voted files that
   no longer match stay or are disqualified. See [Changing the files of a running
   round](round-files-running.md#a-edit-source).
+- **The upload dates of a running round**: **Which files** changes them too. The preview lists the
+  files outside the new dates on a tab of their own before the change takes them out. See
+  [Changing the upload dates](round-files-running.md#a-edit-upload-dates).
+- **A new round takes the contest's upload dates**: where the contest has an upload period, a new
+  round's **Upload dates** start at **Use contest upload dates**. See [Taking files by upload
+  date](round-files.md#a-upload-dates).
 - **No own files for a juror**: the tool gives no juror a file of their own, also when you add
   a juror or reassign a juror's files. See [Reassigning a juror's unrated
   files](round-jurors.md#a-reassign-juror).

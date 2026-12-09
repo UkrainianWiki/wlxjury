@@ -281,7 +281,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
 
     "with a changed upload-date rule, be refused to an organizer, a juror, an inactive member (403), another contest's " +
       "admin, an admin who judges the open round, a missing round (404); sign-in when signed out; nothing written; " +
-      "applied by the admin, the window saved (design D, step 5, part 3)" in {
+      "applied by the admin, the window saved (design D, step 5, part 3) [A-37]" in {
       testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
         val (open, _) = setUp()
         val r = open.getId

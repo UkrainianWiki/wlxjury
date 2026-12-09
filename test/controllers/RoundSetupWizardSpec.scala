@@ -246,7 +246,7 @@ class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
       doc.select("#round-form input[type=radio][name=uploadRule][checked]").asScala.map(_.attr("value")).toSeq
     val noCommons = play.api.inject.bind[services.imports.CommonsSource].toInstance(TestRoundServices.emptyCommons)
 
-    "start at the contest's upload dates where it has them, at no date rule where it has none, also with a top N asked" in {
+    "start at the contest's upload dates where it has them, at no date rule where it has none, also with a top N asked [A-34]" in {
       testDbAppWith(noCommons) { app =>
         val contest = setUp()
         val without = page(app, "admin@example.com", contest, formPath(contest, None))

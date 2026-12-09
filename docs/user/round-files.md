@@ -346,10 +346,12 @@ Filters on the file itself:
 **Upload dates** (under the filters): which files the round takes by when they were first
 uploaded to Commons. Choose one:
 
-- **No date rule**, the default: the upload time plays no part.
+- **No date rule**: the upload time plays no part. A new round starts here when the contest has no
+  upload period.
 - **Use contest upload dates**: the contest's upload period, as its admins set it on the contest's
   files page ([Upload period](contest-files.md#a-upload-period)); the choice shows it. It can't be
-  chosen while the contest has none.
+  chosen while the contest has none. A new round starts here when the contest has one, also a round
+  that takes its files from previous rounds.
 - **Custom upload range**: a **First day** and a **Last day** of your own, read in the contest's
   timezone.
 
@@ -394,7 +396,8 @@ so the cut the form checked could change. You can:
 Saving a round fixes the dates it applies: changing the contest's period or timezone later doesn't
 change a saved round. Re-applying a round in review with **Use contest upload dates** takes the
 contest's dates as they are then; the form says when they differ from the round's. Once the round is
-distributed, its rule is shown but can't be changed on the form.
+distributed, **Which files** on its **File rules** changes the rule through a preview: see [Changing
+the upload dates](round-files-running.md#a-edit-upload-dates).
 
 <a id="a-leave-out-rounds"></a>
 ## Example: leaving out the files of another round

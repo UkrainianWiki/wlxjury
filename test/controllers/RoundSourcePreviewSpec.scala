@@ -609,7 +609,7 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "judge the preview by the posted window: the files outside it a tab and a count of their own, the rule's change in the settings" in {
+    "judge the preview by the posted window: the files outside it a tab and a count of their own, the rule's change in the settings [A-37]" in {
       testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
         val (open, _, _) = setUp()
         val r = open.getId
