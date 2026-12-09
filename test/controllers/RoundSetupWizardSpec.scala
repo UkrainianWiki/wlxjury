@@ -233,6 +233,68 @@ class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
     }
   }
 
+  "a new round's upload-date rule (design D §9, 11)" should {
+
+    val may = (LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31))
+    def withDates(contest: ContestJury): Unit = {
+      ContestJuryJdbc.setUploadPeriod(contest.getId, Some(may._1), Some(may._2), "Europe/Kyiv")
+      // every file first uploaded in the dates: no lookup on Commons (the tests are anonymous to it)
+      DB.autoCommit(implicit s => sql"""UPDATE images SET first_upload_ms = ${java.time.Instant.parse("2026-05-10T12:00:00Z").toEpochMilli},
+        first_upload_checked = TRUE""".update(): Unit)
+    }
+    def checked(doc: Document): Seq[String] =
+      doc.select("#round-form input[type=radio][name=uploadRule][checked]").asScala.map(_.attr("value")).toSeq
+    val noCommons = play.api.inject.bind[services.imports.CommonsSource].toInstance(TestRoundServices.emptyCommons)
+
+    "start at the contest's upload dates where it has them, at no date rule where it has none, also with a top N asked" in {
+      testDbAppWith(noCommons) { app =>
+        val contest = setUp()
+        val without = page(app, "admin@example.com", contest, formPath(contest, None))
+        withDates(contest)
+        val dated = page(app, "admin@example.com", contest, formPath(contest, None))
+        val topN = page(app, "admin@example.com", contest, formPath(contest, None) + "&topImages=10")
+        (checked(without) === Seq("none")) and (checked(dated) === Seq("contest")) and (checked(topN) === Seq("contest"))
+      }
+    }
+
+    "keep what was posted when the form comes back refused, and save the contest's dates for a round from previous rounds" in {
+      testDbAppWith(noCommons) { app =>
+        val contest = setUp()
+        val previous = distributed(contest)
+        withDates(contest)
+        val form = page(app, "admin@example.com", contest, formPath(contest, None)).selectFirst("#round-form")
+        val tooLong = "x" * (Round.TrackMaxLength + 1)
+        def refused(changes: (String, String)*) = {
+          val res = post(app, Some("admin@example.com"), contest.getId, form.attr("action"),
+            replaced(posted(form), (changes :+ ("trackLabel" -> tooLong)): _*))
+          (status(res), checked(Jsoup.parse(contentAsString(res))))
+        }
+        val none = refused("uploadRule" -> "none")
+        val custom = refused("uploadRule" -> "custom", "uploadFirstDay" -> "2026-05-02", "uploadLastDay" -> "2026-05-03")
+        val saved = post(app, Some("admin@example.com"), contest.getId, form.attr("action"), replaced(posted(form),
+          "name" -> "From previous", "sourceMode" -> "previous", "previousRound[0]" -> previous.getId.toString))
+        val code = status(saved)
+        val round = Round.findByContest(contest.getId).find(_.name.contains("From previous"))
+        (none === (BAD_REQUEST -> Seq("none"))) and (custom === (BAD_REQUEST -> Seq("custom"))) and
+          (code === SEE_OTHER) and (round.flatMap(_.uploadWindow).map(w => (w.mode, w.firstDay, w.lastDay)) must
+            beSome((org.intracer.wmua.UploadWindow.Contest, may._1, may._2)))
+      }
+    }
+
+    "leave a saved round's rule as it is: none on its re-apply form and on File rules once given out" in {
+      testDbAppWith(noCommons) { app =>
+        val contest = setUp()
+        val held = inReview(contest)
+        val given = distributed(contest)
+        withDates(contest)
+        (checked(page(app, "admin@example.com", contest, formPath(contest, Some(held)))) === Seq("none")) and
+          (page(app, "admin@example.com", contest, formPath(contest, Some(given)))
+            .select("#round-rules-files form#round-form input[type=radio][name=uploadRule][checked]").asScala.map(_.attr("value")).toSeq ===
+            Seq("none"))
+      }
+    }
+  }
+
   "a distributed round's form" should {
 
     "be File rules, with its new files and image cache, and no step bar (D4); its texts, rating, jurors and jurors per file on Jurors and voting, no line about them (question B3)" in {

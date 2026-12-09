@@ -266,8 +266,13 @@ class RoundController @Inject() (
     val contest = ContestJuryJdbc.findById(contestId)
     val jurors = knownJurors.getOrElse(round.id.fold(User.loadJurors(contestId))(User.findRoundJurors).sorted)
     // a refused POST of File rules of a round given out: the section that posted it with what it posted, the others as
-    // stored (task B5)
-    val form = stored.fold(posted)(shownForm(_, jurors, posted))
+    // stored (task B5); a new round's form as its GET fills it: its upload-date rule at the contest's upload dates where
+    // the contest has them, else at no date rule (design D §9, 11: the form's first value only; a form shown again keeps
+    // what was posted, a saved round its own rule)
+    val form = stored.fold(
+      if (round.id.isEmpty && request.method == "GET" && contest.exists(_.uploadWindow.isDefined))
+        posted.copy(data = posted.data.updated("uploadRule", org.intracer.wmua.UploadWindow.Contest))
+      else posted)(shownForm(_, jurors, posted))
     // New forms keep their token in the URL. A refused edit also needs a GET URL for reload. Both keep the Rounds
     // page's filter; neither takes an origin (File rules is a tab, Add round's Cancel goes to the Rounds page)
     val back = RoundOrigin.Back(None, RoundOrigin.filterOf(request))
