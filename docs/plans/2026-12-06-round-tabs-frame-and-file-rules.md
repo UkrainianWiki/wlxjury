@@ -1027,6 +1027,9 @@ B3 (the wait box's new tab accepted with the plan's reason). Design D: 0 and 1 a
 - Older than this branch: `POST /admin/rounds/save` answers 403 to an admin of two contests whose session is in the
   other one (`contestPermission` without `Secured.inContest`; the page's GET switches the session first, so it takes a
   second tab), while the header's Stop, the cache's start and the preview's submit succeed for the same account.
+  Fixed in the follow-up `fix/round-save-other-contest`: the save and the cut picker's `POST /admin/rounds/cut-list`
+  check as the user in the round's contest (`Secured.inContest`; a new round's posted contest), and the session's
+  contest is not switched.
 - `round.source.preview.busy`'s "preview again", read by someone who previewed nothing (the polish list).
 - File rules at 320 px in French and Russian still scrolls sideways by 10 and 26 px ("Edit source and filters…" in one
   `text-nowrap` beside the source, as before part B1); English at 390 and 320 px does not.

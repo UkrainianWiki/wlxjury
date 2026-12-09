@@ -359,18 +359,28 @@ class RoundController @Inject() (
     * labelled, and the cut it holds (a top N, a threshold, or a legacy round's both) preselected or
     * explained ([[services.CutPicker.holding]]). Saves nothing (the form's Save does, checking the cut
     * again). The posted contest's admins (and root) only; an existing round only while its filters are
-    * edited (held in review for a re-apply). A script's endpoint ([[withAuthJsonOn]]): signed out a JSON
-    * 401, a denial a JSON 403, a missing round a JSON 404, a round whose filters aren't edited a JSON 409
-    * with its message; never switches the session's contest. On the blocking pool.
+    * edited (held in review for a re-apply). Checked as the user in the contest the request is about, as the save
+    * ([[RoundController.contestOfSave]]: an existing round's own contest as stored, a new round's posted one), so an
+    * admin of two contests whose session is in the other one gets the cut box as from the round's contest; a posted
+    * contest other than an existing round's is refused. A script's endpoint ([[withAuthJsonOn]]): signed out a JSON
+    * 401, a denial a JSON 403 (logged for the session's user), a missing round a JSON 404, a round whose filters
+    * aren't edited a JSON 409 with its message; never switches the session's contest. On the blocking pool.
     */
   def cutList(): EssentialAction =
-    withAuthJsonOn(blocking, Some(RoundSourceController.MaxFormBytes))(rolePermission(User.ADMIN_ROLES, derived = true)) { user => implicit request =>
+    withAuthJsonOn(blocking, Some(RoundSourceController.MaxFormBytes))(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
       val bound = editRoundForm.bindFromRequest()
       val contestId = bound.data.get("contest").flatMap(_.toLongOption)
       val roundId = bound.data.get("id").flatMap(_.toLongOption)
-      if (!contestPermission(User.ADMIN_ROLES, contestId)(user))
-        onUnAuthorizedJson(user, request, Secured.Denial.contest(contestId, User.ADMIN_ROLES))
-      else (contestId, roundId) match {
+      val data = bound.data.map { case (k, v) => k -> Seq(v) }
+      val user = RoundController.contestOfSave(data).fold(sessionUser)(Secured.inContest(sessionUser, _))
+      RoundController.roundOfOtherContest(data) match {
+        // a stored round posted with another contest: the round's own denial first, as the save's
+        case Some(stored) =>
+          onUnAuthorizedJson(sessionUser, request,
+            Secured.Denial.round(stored, User.ADMIN_ROLES).copy(reason = Some("round_in_other_contest")))
+        case None if !contestPermission(User.ADMIN_ROLES, contestId)(user) =>
+          onUnAuthorizedJson(sessionUser, request, Secured.Denial.contest(contestId, User.ADMIN_ROLES))
+        case None => (contestId, roundId) match {
         case (None, _) => BadRequest(Json.obj("error" -> "invalid"))
         case (Some(cid), None) =>
           val number = bound.data.get("number").flatMap(_.toLongOption).getOrElse(0L)
@@ -382,9 +392,9 @@ class RoundController @Inject() (
           Round.findById(id) match {
             case None => NotFound(Json.obj("error" -> "round_not_found"))
             case Some(stored) if !adminOfRound(user, stored) =>
-              onUnAuthorizedJson(user, request, Secured.Denial.round(stored, User.ADMIN_ROLES))
+              onUnAuthorizedJson(sessionUser, request, Secured.Denial.round(stored, User.ADMIN_ROLES))
             case Some(stored) if stored.contestId != cid =>
-              onUnAuthorizedJson(user, request,
+              onUnAuthorizedJson(sessionUser, request,
                 Secured.Denial.round(stored, User.ADMIN_ROLES).copy(reason = Some("round_in_other_contest")))
             // its filters aren't edited (started, voted, or with a job): no N to choose. A distributed round's
             // are, on its source edit page (R2b, RoundSourcePreviewController), for its real admins (the
@@ -398,6 +408,7 @@ class RoundController @Inject() (
             // (a rating the form would refuse taken as the stored one, as for a new round)
             case Some(stored) => cutBox(user, stored, EditRound.withRating(bound, stored.rates.id), skipDqOf = Some(id))
           }
+        }
       }
     }
 
@@ -685,9 +696,10 @@ class RoundController @Inject() (
       // round, the binding, the token, re-apply, the filter) reads the one map
       if (!FormFileParser.isForm(request)) RoundController.notAForm(user, request)
       else {
-      // an uploaded CSV file (R6a): its rows as the list box's text, or its refusal at the list
+      // an uploaded CSV file (R6a): its rows as the list box's text, or its refusal at the list; a round's saved list read
+      // for those who administer it, checked in its own contest (the session's may be another of theirs)
       def withList = RoundController.withUploadedList(request, id =>
-        Round.findById(id).filter(r => contestPermission(User.ADMIN_ROLES, Some(r.contestId))(user))
+        Round.findById(id).filter(adminOfRound(user, _))
           .flatMap(r => RoundSourceSnapshot.inputOf(r.getId)))
       RoundController.submitToken(request).flatMap(t => Round.findBySubmitToken(t).map(t -> _)) match {
         // hashed as its save hashed it: an uploaded file's rows as the list box's text
@@ -705,21 +717,24 @@ class RoundController @Inject() (
     * other setting as stored, whatever else it posts; without a known section (an old tab of the one form, the setup's
     * form posted after the round was given out), File rules again with the reason, nothing saved ([[stalePost]]). A
     * round being set up or created: its one form, as before ([[bindAndSave]]), a posted section ignored. The save's
-    * permission first in each: the round's contest's admins and root ([[withAdminRound]]), the session's contest never
-    * switched. A section naming no round: the 404 page.
+    * permission first in each: the round's contest's admins and root, checked as the user in the round's contest
+    * ([[Secured.administersRound]], [[Secured.inContest]]: an admin of two contests whose session is in the other one
+    * saves as from the round's contest), the session's contest never switched (a POST). A section naming no round: the
+    * 404 page.
     */
   private def sectionOrSave(user: User, listRefusal: Option[RoundListCsv.Refused])(implicit
       request: Request[AnyContent]): Result = {
     val data    = request.body.asFormUrlEncoded.getOrElse(Map.empty[String, Seq[String]])
     val section = RoundRulesPage.postedSection(data)
     val found   = data.get("id").flatMap(_.headOption).flatMap(_.trim.toLongOption).flatMap(Round.findById(_))
-    def administered(stored: Round)(f: Round => Result): Result =
-      if (!contestPermission(User.ADMIN_ROLES, Some(stored.contestId))(user))
+    // `f` with the user in the round's contest, as its File rules' GET has them
+    def administered(stored: Round)(f: (User, Round) => Result): Result =
+      if (!adminOfRound(user, stored))
         onUnAuthorized(user, request, Secured.Denial.contest(Some(stored.contestId), User.ADMIN_ROLES))
-      else withAdminRound(user, stored.getId, roundNotFound(user), request)(f)
+      else withAdminRound(user, stored.getId, roundNotFound(user), request)(r => f(Secured.inContest(user, r.contestId), r))
     (found.filter(RoundEditState.givenOut), section) match {
-      case (Some(stored), Some(s)) => administered(stored)(saveSection(user, _, s, data, listRefusal))
-      case (Some(stored), None)    => administered(stored)(stalePost(user, _, data))
+      case (Some(stored), Some(s)) => administered(stored)(saveSection(_, _, s, data, listRefusal))
+      case (Some(stored), None)    => administered(stored)(stalePost(_, _, data))
       case (None, Some(_)) if found.isEmpty => roundNotFound(user)
       case _ => bindAndSave(user, listRefusal)
     }
@@ -798,9 +813,36 @@ class RoundController @Inject() (
       RoundController.toSavedRound(saved, messages, (problem.map("error" -> _).toSeq ++ receipt): _*)
     }
 
-  private def bindAndSave(user: User, listRefusal: Option[RoundListCsv.Refused] = None, section: Option[String] = None,
+  /** The round form's save of a round set up or created, or of a section ([[sectionOrSave]]). Every check and write
+    * runs as the user in the contest the save is about ([[RoundController.contestOfSave]]: an existing round's own
+    * contest as stored, a new round's posted one), as the round's GET has them, whatever the session's current contest:
+    * an admin of two contests whose session is in the other one saves as from the round's contest, the session's
+    * contest never switched (a POST). A stored round posted with another contest is refused first, with the round's
+    * own denial (`round_in_other_contest`, [[RoundController.roundOfOtherContest]]); the posted contest is then checked.
+    * Denials are logged for `caller`: on the one form's path the session's user (the line's current contest the
+    * session's); on a section's path ([[saveSection]]) the user already in the round's contest, whose posted contest is
+    * the stored round's, so its line's current contest is the round's.
+    */
+  private def bindAndSave(caller: User, listRefusal: Option[RoundListCsv.Refused] = None, section: Option[String] = None,
       sectionForm: Option[Form[EditRound]] = None)(implicit
       request: Request[AnyContent]): Result = {
+    val data = sectionForm.fold(request.body.asFormUrlEncoded.getOrElse(Map.empty[String, Seq[String]]))(
+      _.data.map { case (k, v) => k -> Seq(v) })
+    RoundController.roundOfOtherContest(data) match {
+      case Some(stored) =>
+        onUnAuthorized(caller, request,
+          Secured.Denial.round(stored, User.ADMIN_ROLES).copy(reason = Some("round_in_other_contest")))
+      case None =>
+        saveAs(caller, RoundController.contestOfSave(data).fold(caller)(Secured.inContest(caller, _)), listRefusal,
+          section, sectionForm)
+    }
+  }
+
+  /** [[bindAndSave]]'s save, every check and write as `user` (in the save's contest), denials logged for `sessionUser`
+    * (its `caller`).
+    */
+  private def saveAs(sessionUser: User, user: User, listRefusal: Option[RoundListCsv.Refused], section: Option[String],
+      sectionForm: Option[Form[EditRound]])(implicit request: Request[AnyContent]): Result = {
       // a round given out: its posted texts and rating dropped, never saved (no page posts them for it); a section of
       // File rules of a round given out (task B5): the round as stored with its section's posted fields ([[saveSection]])
       val bound = RoundController.withoutGivenOutRating(RoundController.withoutGivenOutTexts(
@@ -813,7 +855,7 @@ class RoundController @Inject() (
             val roundId = formWithErrors.data.get("id").flatMap(_.toLongOption)
             // the form lists the contest's rounds and jurors: only for its own admins
             if (!contestPermission(User.ADMIN_ROLES, contestId)(user))
-              onUnAuthorized(user, request, Secured.Denial.contest(contestId, User.ADMIN_ROLES))
+              onUnAuthorized(sessionUser, request, Secured.Denial.contest(contestId, User.ADMIN_ROLES))
             else contestId match {
               // no contest posted: no form to show again
               case None =>
@@ -826,9 +868,9 @@ class RoundController @Inject() (
                     number = formWithErrors.data.get("number").flatMap(_.toLongOption).getOrElse(0L)),
                     formWithErrors, RoundController.formToken(RoundController.submitToken(request)))
                 case Some(id) =>
-                  withAdminRound(user, id, roundNotFound(user), request) {
+                  withAdminRound(sessionUser, id, roundNotFound(user), request) {
                     case stored if stored.contestId != cid =>
-                      onUnAuthorized(user, request,
+                      onUnAuthorized(sessionUser, request,
                         Secured.Denial.round(stored, User.ADMIN_ROLES).copy(reason = Some("round_in_other_contest")))
                     case stored => refusedForm(user, stored, formWithErrors, None)
                   }
@@ -1250,10 +1292,10 @@ class RoundController @Inject() (
                 }
             }
 
-            // the submitted contest must be one the user administers; an edited round
-            // must belong to it (checked below)
+            // the submitted contest must be one the user administers, checked as the user in the save's contest (an
+            // edited round's own: another posted contest is refused here); an edited round must belong to it (below)
             if (!contestPermission(User.ADMIN_ROLES, Some(contestId))(user))
-              onUnAuthorized(user, request, Secured.Denial.contest(Some(contestId), User.ADMIN_ROLES))
+              onUnAuthorized(sessionUser, request, Secured.Denial.contest(Some(contestId), User.ADMIN_ROLES))
             else round.id match {
               // a new round's source is chosen on the form (R1): never saved without one
               case None if editForm.sourceMode.isEmpty => reRender(round, RoundService.SourceRefusedKey)
@@ -1314,9 +1356,9 @@ class RoundController @Inject() (
                 }
 
               case Some(roundId) =>
-                withAdminRound(user, roundId, roundNotFound(user), request) {
+                withAdminRound(sessionUser, roundId, roundNotFound(user), request) {
                   case stored if stored.contestId != contestId =>
-                    onUnAuthorized(user, request,
+                    onUnAuthorized(sessionUser, request,
                       Secured.Denial.round(stored, User.ADMIN_ROLES).copy(reason = Some("round_in_other_contest")))
                   case _ if unreadable.nonEmpty => unreadableLines
                   // the stored round's rating decides (the form's is not editable; #184: a round being
@@ -2095,6 +2137,28 @@ object RoundController {
   /** The form was posted from a distributed round's source edit page (its hidden `sourcePreview` field, R2b). */
   def sourcePreviewPosted(request: Request[AnyContent]): Boolean =
     request.body.asFormUrlEncoded.flatMap(_.get("sourcePreview")).exists(_.contains("true"))
+
+  /** The contest a POST of the round form is about ([[RoundController.saveRound]]'s and [[RoundController.cutList]]'s
+    * checks run as the user there): an existing round's (`id`, read as the form binds it) own contest as stored,
+    * whatever `contest` names; a new round's posted `contest`; None for a round id that names no round (the save's 404)
+    * and a form naming neither.
+    */
+  def contestOfSave(data: Map[String, Seq[String]]): Option[Long] =
+    formLong(data, "id").fold(formLong(data, "contest"))(id => Round.findById(id).map(_.contestId))
+
+  /** The stored round a POST of the round form names (`id`) when it posts another `contest` than the round's own:
+    * refused with the round's own denial (`round_in_other_contest`) before the posted contest is checked, so the log
+    * names the round and its contest. None when they agree, either is missing, or the id names no round.
+    */
+  def roundOfOtherContest(data: Map[String, Seq[String]]): Option[Round] =
+    for {
+      id      <- formLong(data, "id")
+      posted  <- formLong(data, "contest")
+      stored  <- Round.findById(id) if stored.contestId != posted
+    } yield stored
+
+  private def formLong(data: Map[String, Seq[String]], name: String): Option[Long] =
+    data.get(name).flatMap(_.headOption).flatMap(_.toLongOption)
 
   /** The round form was posted in its re-apply state (its hidden `reapply` field, P3-5). */
   def reapplyPosted(request: Request[AnyContent]): Boolean =
