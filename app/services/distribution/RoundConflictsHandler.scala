@@ -20,12 +20,11 @@ import scala.collection.concurrent.TrieMap
   * @param skipped     files left as they were: no longer a conflict of interest, or no longer in the round
   * @param votesAside  vote rows (cast votes and open tasks) a disqualify moved aside
   * @param started     the first "pause" wrote the round's change log entry (once: a Retry writes none)
-  * @param followUpRefused the round form's distribution asked with the job ([[NewFilesAsk]]) was refused at its end
-  *                    ([[RoundDistributionHandler.newFilesRefusal]]): the refusal's key and arguments, which the Disqualified
-  *                    tab shows until a distribution of the round is queued (refix V1)
-  * @param verified    with the round form's distribution asked ([[NewFilesAsk]]): "verify" ran the invariants in a step of
-  *                    its own, under the round's lock only; the next step takes the follow-up's rounds, releases the round
-  *                    and queues the follow-up (refix V4). A Retry starts again from "pause", not verified
+  *
+  * A state an older build stored may also carry `followUpRefused` and `verified`, of the round form's distribution asked
+  * with the tick (`params.then`), whose path was removed on 2026-12-09 (D1 of
+  * docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): read and ignored, as `params.then` is, so that such a job
+  * runs, is retried or is shown as a plain conflicts job. An end entry it wrote keeps its words ([[views.RoundChangeText]]).
   */
 final case class ConflictsState(
     phase: String = RoundConflictsHandler.Phase.Pause,
@@ -36,63 +35,15 @@ final case class ConflictsState(
     already: Long = 0L,
     skipped: Long = 0L,
     votesAside: Long = 0L,
-    started: Boolean = false,
-    followUpRefused: Option[RefusedFollowUp] = None,
-    verified: Boolean = false
+    started: Boolean = false
 ) {
 
   /** The job's files handled so far: the progress. */
   def handled: Long = done + already + skipped
 }
 
-/** A refusal of a conflicts job's follow-up distribution ([[ConflictsState.followUpRefused]]): a message key and its
-  * arguments.
-  */
-final case class RefusedFollowUp(key: String, args: Seq[String] = Nil)
-
-object RefusedFollowUp {
-  implicit val format: OFormat[RefusedFollowUp] = Json.using[Json.WithDefaultValues].format[RefusedFollowUp]
-}
-
 object ConflictsState {
   implicit val format: OFormat[ConflictsState] = Json.using[Json.WithDefaultValues].format[ConflictsState]
-}
-
-/** What the round form asked to distribute with its "Leave out conflicts of interest" tick (`params.then` of a
-  * `round_conflicts` job): queued as the job's follow-up once it is done and the round's key is free
-  * ([[RoundDistributionHandler.newFilesFollowUp]]). A failed or cancelled job queues none: the files asked for are then not
-  * distributed, which its end entry and its note say; a Retry that finishes queues it.
-  *
-  * @param newFiles        "Distribute new files"
-  * @param titles          "Add files": the pasted list
-  * @param topUpWaiting    "Also give out the waiting files"
-  * @param extrasToContest "Also add these files to the contest's files", for the pasted list
-  */
-final case class NewFilesAsk(newFiles: Boolean, titles: Seq[String], topUpWaiting: Boolean, extrasToContest: Boolean) {
-
-  /** "Also give out the waiting files" alone: a distribute, no fill. */
-  def topUpOnly: Boolean = topUpWaiting && !newFiles && titles.isEmpty
-
-  /** The pasted list alone: its files looked up, no new matching files. */
-  def listOnly: Boolean = titles.nonEmpty && !newFiles
-}
-
-object NewFilesAsk {
-  implicit val format: OFormat[NewFilesAsk] = Json.using[Json.WithDefaultValues].format[NewFilesAsk]
-
-  /** A failed distribution of the round waits for its Retry: the follow-up isn't queued. */
-  val FailedKey: String = "job.error.coi.then.failed"
-
-  /** The round's jurors can't take the files (no juror, more jurors per file than jurors): not queued. */
-  val JuryKey: String = "job.error.coi.then.jury"
-
-  /** "Also give out the waiting files" alone on a round with no such files (not a distributed round of N > 0 jurors
-    * per file): not queued.
-    */
-  val TopUpKey: String = "job.error.coi.then.topup"
-
-  /** The round's previous rounds can't be read (missing, or of mixed rating): not queued. */
-  val PreviousKey: String = "job.error.coi.then.previous"
 }
 
 /** Disqualifies a round's conflicts of interest, or requalifies its disqualified files, as a [[Job]] of kind
@@ -133,9 +84,6 @@ object NewFilesAsk {
   *  3. "verify": the invariants against the first "pause"'s baseline ([[RoundRebalanceHandler.invariantsFailure]]: kept
   *     on Retry, so a Retry after a failed check fails again until the round is repaired), the round released
   *     ([[Round.release]]: open or stopped as it was, or as a Start or Stop saved meanwhile says), the end entry, Done.
-  *     With the round form's distribution asked ([[NewFilesAsk]], final review Y1), the invariants run in a step of their
-  *     own, and the next step locks the follow-up's rounds, releases the round and queues the follow-up, or keeps why
-  *     it is refused ([[ConflictsState.followUpRefused]], refix V1).
   *
   * Never half applied: each window leaves the round consistent, a file wholly done or untouched. A failure and a
   * Cancel (at any time) release the round, with the end entry (failed with the error's reference, or cancelled by
@@ -148,7 +96,7 @@ object NewFilesAsk {
   * and role codes: the event records no member, and the row's detail goes with a requalify).
   */
 @Singleton
-class RoundConflictsHandler @Inject() (config: Configuration, distribution: RoundDistributionHandler)
+class RoundConflictsHandler @Inject() (config: Configuration)
     extends JobHandler with Logging {
 
   import RoundConflictsHandler._
@@ -218,11 +166,6 @@ class RoundConflictsHandler @Inject() (config: Configuration, distribution: Roun
   private def stepOf(job: Job, ctx: StepContext, st: ConflictsState): StepResult = {
     implicit val session: DBSession = ctx.session
     val roundId = roundIdOf(job)
-    // the last step queues the form's distribution as its follow-up: the rounds that follow-up locks are locked first,
-    // the round's own among them, in id order (db practices §7.1); only once the invariants have passed in a step of
-    // their own (`verified`), so those rounds are held only for the release and the queueing (refix V4)
-    if (st.phase == Phase.Verify && thenOf(job).isDefined && st.verified)
-      Round.findById(roundId).foreach(r => Round.lock(distribution.followUpRounds(r)))
     // the round locked first; the job's round, of its contest (a crafted or stale job is refused, nothing written)
     val held = for {
       run   <- RoundRebalanceHandler.lockRun(roundId)
@@ -394,52 +337,20 @@ class RoundConflictsHandler @Inject() (config: Configuration, distribution: Roun
     }.toSet
 
   /** "verify": the invariants against the baseline (each window checked its own files); then the round released, the
-    * end entry, Done; with the round form's distribution asked ([[NewFilesAsk]]), that distribution as the job's
-    * follow-up ([[RoundDistributionHandler.newFilesFollowUp]]: queued once the job is done, its start in the round's change
-    * log then), or why it can't be, in the end entry (`newFiles`: `queued`, or `not_distributed` with its reason).
+    * end entry, Done.
     */
   private def verify(job: Job, ctx: StepContext, st: ConflictsState, round: Round)(implicit session: DBSession): StepResult = {
     val roundId = round.getId
-    // with a follow-up asked, the invariants in a step of their own, under the round's lock only (refix V4): the step
-    // after takes the follow-up's rounds (the round held by the job meanwhile, as between two windows)
-    val invariants = if (st.verified) None else RoundRebalanceHandler.invariantsFailure(round, st.checks)
-    invariants match {
+    RoundRebalanceHandler.invariantsFailure(round, st.checks) match {
       case Some(error) => failed(job, st, error)
-      case None if thenOf(job).isDefined && !st.verified => continue(job, st.copy(verified = true))
       case None =>
         Round.release(st.frozen, close = false)
         ctx.afterCommit(RoundImageCounts.invalidate(roundId))
-        val followUp = thenOf(job).map(ask => distribution.newFilesFollowUp(Round.findById(roundId).getOrElse(round),
-          job.createdBy, ask))
-        // refused: why, with its arguments (the round it names), in the end entry and in the state the tab reads
-        val refused = followUp.flatMap(_.left.toOption).map(e => RefusedFollowUp(e.key, e.args))
-        val newFiles = followUp.fold(Json.obj()) {
-          case Right(_) => Json.obj("newFiles" -> "queued")
-          case Left(error) =>
-            Json.obj("newFiles" -> "not_distributed", "newFilesReason" -> error.key, "newFilesArgs" -> error.args)
-        }
         RoundChanges.event(round, Some(byOf(job)), endPath(actionOf(job)), RoundChanges.job(job.id) ++
-          RoundChanges.ended(RoundChanges.Outcome.Finished, counts(st) ++ newFiles))
-        val ended = st.copy(phase = Phase.Done, frozen = Nil, followUpRefused = refused)
-        ctx.afterCommit(coiLog.info(line("coi_job_done", job, ended) +
-          followUp.fold("")(f => s" newFiles=${f.fold(e => s"not_distributed reason=${e.key}", _ => "queued")}")))
-        followUp.collect { case Right(f) => f } match {
-          case Some((next, freeze, asked)) =>
-            StepResult.Done(Json.toJsObject(ended), progress(job, ended), Some(next), onFollowUpQueued = (queued, s) => {
-              // its previous rounds frozen and its start in the round's change log, only now that it is queued
-              Round.freeze(freeze)(s)
-              Round.findById(roundId)(s).foreach { r =>
-                RoundChanges.event(r, job.createdBy, RoundChanges.Path.NewFiles, RoundChanges.job(queued.id) ++
-                  Json.obj(RoundChanges.NewFilesAsked -> asked))(s)
-                val toContest = services.RoundService.ToContest.logged(queued)
-                if (toContest.nonEmpty) RoundChanges.snapshot(roundId)(s).foreach { case (now, snap) =>
-                  RoundChanges.record(ContestChangeJdbc.RoundChanged, Some(snap), now, snap, job.createdBy,
-                    RoundChanges.Path.Edit, actions = toContest)(s)
-                }
-              }
-            })
-          case None => StepResult.Done(Json.toJsObject(ended), progress(job, ended))
-        }
+          RoundChanges.ended(RoundChanges.Outcome.Finished, counts(st)))
+        val ended = st.copy(phase = Phase.Done, frozen = Nil)
+        ctx.afterCommit(coiLog.info(line("coi_job_done", job, ended)))
+        StepResult.Done(Json.toJsObject(ended), progress(job, ended))
     }
   }
 
@@ -463,17 +374,14 @@ class RoundConflictsHandler @Inject() (config: Configuration, distribution: Roun
     RoundRebalanceHandler.lockRun(roundId)
     Round.release(st.frozen, close = false)
     if (st.frozen.nonEmpty) ctx.afterCommit(RoundImageCounts.invalidate(roundId))
-    // the round form's distribution asked with it is not queued: said, so that it is not lost silently (a Retry that
-    // finishes queues it)
-    val newFiles = if (thenOf(job).isDefined) Json.obj("newFiles" -> "not_distributed") else Json.obj()
     if (st.started) Round.findById(roundId).foreach { round =>
       if (cancelled)
         RoundChanges.event(round, ctx.by, endPath(actionOf(job)), RoundChanges.job(job.id) ++
-          RoundChanges.ended(RoundChanges.Outcome.Cancelled, counts(st) ++ newFiles))
+          RoundChanges.ended(RoundChanges.Outcome.Cancelled, counts(st)))
       else
         RoundChanges.event(round, job.createdBy, endPath(actionOf(job)), RoundChanges.job(job.id) ++
           RoundChanges.ended(RoundChanges.Outcome.Failed,
-            counts(st) ++ newFiles ++ job.failure.flatMap(_.reference).fold(Json.obj())(r => Json.obj("reference" -> r))))
+            counts(st) ++ job.failure.flatMap(_.reference).fold(Json.obj())(r => Json.obj("reference" -> r))))
     }
     val ended = st.copy(frozen = Nil)
     val event =
@@ -486,12 +394,8 @@ class RoundConflictsHandler @Inject() (config: Configuration, distribution: Roun
   /** How many of the files were handled when the job was cancelled, and that the others are as they were. */
   override def cancelledNote(job: Job): Option[JobError] = {
     val st = stateOf(job)
-    val key =
-      if (actionOf(job) == Action.Requalify) CancelledRequalifyKey
-      else if (thenOf(job).isDefined) CancelledDisqualifyThenKey else CancelledDisqualifyKey
-    if (st.started) Some(JobError(key, Seq(st.handled.toString, askedOf(job).toString)))
-    // cancelled before it started: only the distribution asked with it needs saying
-    else Option.when(thenOf(job).isDefined)(JobError(CancelledThenKey, Nil))
+    val key = if (actionOf(job) == Action.Requalify) CancelledRequalifyKey else CancelledDisqualifyKey
+    Option.when(st.started)(JobError(key, Seq(st.handled.toString, askedOf(job).toString)))
   }
 
   /** From "pause" at the cursor: the round frozen again, each file checked again. Refused at once, nothing written,
@@ -516,7 +420,7 @@ class RoundConflictsHandler @Inject() (config: Configuration, distribution: Roun
       case _ => throw JobScheduler.RetryRefusal(MissingKey, Seq(roundId.toString))
     }
     Round.release(st.frozen, close = false) // nothing, normally: a failure released it
-    Json.toJsObject(st.copy(phase = Phase.Pause, frozen = Nil, verified = false))
+    Json.toJsObject(st.copy(phase = Phase.Pause, frozen = Nil))
   }
 
   // ── helpers ────────────────────────────────────────────────────────────────
@@ -598,35 +502,10 @@ object RoundConflictsHandler {
   /** The cancel's flash: how many of the files were handled, of how many. */
   val CancelledDisqualifyKey: String = "round.conflicts.cancelled.disqualify"
   val CancelledRequalifyKey: String = "round.conflicts.cancelled.requalify"
-  /** A disqualify asked with the round form's distribution, cancelled: those files were not distributed. */
-  val CancelledDisqualifyThenKey: String = "round.conflicts.cancelled.disqualify.then"
-  /** Cancelled before it started, with the round form's distribution: not distributed. */
-  val CancelledThenKey: String = "round.conflicts.cancelled.then"
-  /** The distribution asked with a Done job was refused at its end ([[followUpRefused]]): why, and what to do. */
-  val ThenRefusedKey: String = "coi.then.refused"
-
-  /** The tab, beside a failed job asked with the round form's distribution: not distributed until a Retry finishes it. */
-  val ThenWaitingKey: String = "round.conflicts.then.waiting"
 
   /** The job's title as a page names it (its status's label): the round's number. */
   val TitleDisqualifyKey: String = "round.conflicts.job.disqualify"
   val TitleRequalifyKey: String = "round.conflicts.job.requalify"
-
-  /** The follow-up distribution refused at the end of a Done job ([[ConflictsState.followUpRefused]]), if it was. */
-  def followUpRefused(job: Job): Option[RefusedFollowUp] =
-    if (job.isDone) job.state.validate[ConflictsState].asOpt.flatMap(_.followUpRefused) else None
-
-  /** Whether a Done job's refused follow-up ([[followUpRefused]]) is still to be said on the tab: no distribution of
-    * the round was queued since the job ended. By time, not by id: a Retry keeps the job's id, so a distribution queued
-    * and done between its failure and the Retry that finished it has a larger id and yet ran before the refusal. A job
-    * with no end time recorded is compared by id.
-    *
-    * @param latestDistribution the round's latest distribution job, if any
-    */
-  def refusalStands(job: Job, latestDistribution: Option[Job]): Boolean =
-    followUpRefused(job).isDefined && latestDistribution.forall { d =>
-      job.finishedAt.orElse(job.updatedAt).fold(d.id < job.id)(end => d.createdAt.isBefore(end))
-    }
 
   /** A row of `vote` or `vote_aside` as a window's check compares it: its id, its juror and its rate (0 for none). */
   private final case class VoteRow(id: Long, juror: Long, rate: Int)
@@ -642,22 +521,18 @@ object RoundConflictsHandler {
 
   /** Every key the job is shown with (the messages files' completeness check). */
   val Keys: Seq[String] = Seq(MissingKey, SetupKey, BusyKey, FrozenKey, OwnVotesKey, ReasonKey, ActionKey, VerifyKey, VerifyVotesKey, StateKey,
-    CancelledDisqualifyKey, CancelledRequalifyKey, CancelledDisqualifyThenKey, CancelledThenKey, ThenWaitingKey, ThenRefusedKey,
-    TitleDisqualifyKey, TitleRequalifyKey, NewFilesAsk.FailedKey, NewFilesAsk.JuryKey,
-    NewFilesAsk.TopUpKey, NewFilesAsk.PreviousKey)
+    CancelledDisqualifyKey, CancelledRequalifyKey, TitleDisqualifyKey, TitleRequalifyKey)
 
   /** The job of `action` on `round`'s files `pageIds` (the round's dedupe key; its files compactly, [[Removals]]), asked
     * by account `by` from `source`, with a requalify's `reason`. Its caller checks the refusals and fixes the files
     * under the round's lock, and queues it ([[JobScheduler.enqueue]]).
     */
-  def newJob(round: Round, action: String, pageIds: Seq[Long], reason: Option[String], source: String, by: Long,
-      ask: Option[NewFilesAsk] = None): NewJob = {
+  def newJob(round: Round, action: String, pageIds: Seq[Long], reason: Option[String], source: String, by: Long): NewJob = {
     val pages = Removals().add(pageIds.distinct.sorted)
     NewJob(Kind, Some(round.contestId), Some(RoundDistributionHandler.SubjectType), round.id,
       Some(RoundDistributionHandler.dedupeKey(round.getId)),
       params = Json.obj("roundId" -> round.getId, "action" -> action, "pages" -> pages, "asked" -> pages.count,
-        "source" -> source) ++ reason.fold(Json.obj())(r => Json.obj("reason" -> r)) ++
-        ask.fold(Json.obj())(t => Json.obj(ThenParam -> t)),
+        "source" -> source) ++ reason.fold(Json.obj())(r => Json.obj("reason" -> r)),
       progress = Progress(Some(0L), Some(pages.count), Some("files")), createdBy = Some(by))
   }
 
@@ -723,11 +598,6 @@ object RoundConflictsHandler {
   def loggedAction(job: Job): String = Action.All.find(_ == actionOf(job)).getOrElse("unknown")
 
   def reasonOf(job: Job): Option[String] = (job.params \ "reason").asOpt[String]
-
-  /** `params.then`: the round form's distribution asked with the tick ([[NewFilesAsk]]). */
-  val ThenParam: String = "then"
-
-  def thenOf(job: Job): Option[NewFilesAsk] = (job.params \ ThenParam).asOpt[NewFilesAsk]
 
   def sourceOf(job: Job): String = (job.params \ "source").asOpt[String].getOrElse(Source.Tab)
 

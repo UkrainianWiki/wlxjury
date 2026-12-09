@@ -17,7 +17,7 @@ import services.distribution.{RoundDistributionHandler, RoundJobGate, RoundFreez
 import services.imports.{FileTitles, ImportSource, WikiTitle}
 import services.distribution.RoundStartBlock
 import services.jobs.{Job, JobError, JobJdbc}
-import services.distribution.{NewFilesAsk, RoundConflictsHandler, RoundConflictsService}
+import services.distribution.{RoundConflictsHandler, RoundConflictsService}
 
 import javax.inject.Inject
 import modules.BlockingExecutionContext
@@ -544,9 +544,9 @@ class RoundController @Inject() (
     * Its writes, in the edit's transaction under the round's lock, decided by the round's flag as read there: the job
     * queued, or why not (in the tab's words), if it was asked ([[leaveOutConflictsDone]] after the commit).
     */
-  private def leaveOutConflictsIn(stored: Round, exclude: Boolean, user: User, ask: Option[NewFilesAsk])(implicit
+  private def leaveOutConflictsIn(stored: Round, exclude: Boolean, user: User)(implicit
       session: scalikejdbc.DBSession
-  ): Option[RoundConflictsService.LeaveOut] = {
+  ): Option[Either[services.jobs.JobError, services.jobs.Job]] = {
     val roundId = stored.getId
     val excluding = Round.findById(roundId).exists(_.excludeCoi)
     if (!exclude) {
@@ -555,25 +555,23 @@ class RoundController @Inject() (
     } else if (excluding) None
     else {
       // the job, and the flag under the round's lock unless a job holds its key or it is being set up
-      Some(conflicts.leaveOutIn(user, stored, ask))
+      Some(conflicts.leaveOutIn(user, stored))
     }
   }
 
   /** After the commit of [[leaveOutConflictsIn]]: the job started, and the flash messages to show. */
-  private def leaveOutConflictsDone(stored: Round, outcome: Option[RoundConflictsService.LeaveOut])(implicit
+  private def leaveOutConflictsDone(stored: Round, outcome: Option[Either[services.jobs.JobError, services.jobs.Job]])(implicit
       messages: Messages
   ): Seq[(String, String)] = {
     val roundId = stored.getId
     // the round's conflicts, read only where a message counts them (the files weren't disqualified)
     def inRound = CoiMembers.roundFiles(roundId, CoiMembers.forContest(stored.contestId))
-    outcome.map(_.queued) match {
+    outcome match {
       case None => Nil
       case Some(Right(job)) =>
         conflicts.started(job)
-        // with the distribution asked on the form: queued as the job's follow-up (it holds the round's key until then)
-        val next = RoundConflictsHandler.thenOf(job).fold("")(_ => " " + messages("coi.then.distribute"))
         Seq("success" -> (messages("coi.disqualified", RoundConflictsHandler.askedOf(job), stored.number) +
-          RoundConflictsService.pausedNote(stored)(messages) + next))
+          RoundConflictsService.pausedNote(stored)(messages)))
       // refused before the flag was set: said whether or not the round has conflicts
       case Some(Left(e)) if e.key == "coi.action.busy" || e.key == "coi.action.setup" =>
         Seq("error" -> messages("coi.remove.distributing", stored.number))
@@ -1088,23 +1086,14 @@ class RoundController @Inject() (
                 }
             }
 
-            // the form's "Distribute new files", "Add files" and "Also give out the waiting files" (round-editing plan §7:
-            // a distributed round of N > 0 jurors per file), if any was asked
-            def newFilesAsk(stored: Round): Option[NewFilesAsk] = {
-              val topUp = editForm.topUpWaiting && stored.distribution > 0 && !stored.distributing
-              Option.when(editForm.newImages || topUp || titles.nonEmpty)(
-                NewFilesAsk(editForm.newImages, titles, topUp, editForm.toContest.extras))
-            }
-
             // the edit of an existing round: one transaction under the round's lock. First its
             // criteria: a started round's (running or voted) are not changed, and a refused change
             // saves nothing of the form (shown again, its criteria read only); a plain save, whose
             // filters aren't changed. Then its name, score rule and worst mark, and "Leave out
             // conflicts of interest", with the entry of what changed in the round's settings log (RoundChanges). Ticked on
             // a round that didn't leave them out, it queues a round_conflicts job (RoundConflictsService.leaveOutIn), which
-            // holds the round's key: the "Distribute new files", "Add files" or "Also give out the waiting files" asked
-            // with it go with that job, queued as its follow-up once it is done (final review Y1); without such a job, the
-            // distribution is queued after the save's commit, and reads the round's flag
+            // holds the round's key. "Distribute new files", "Add files" or "Also give out the waiting files" are queued
+            // after the save's commit (distributeAfterEdit), and read the round's flag
             def saveEdit(stored: Round): Result = {
               val roundId = stored.getId
               // the score rule and the worst mark as posted; a client without the select (the
@@ -1177,12 +1166,10 @@ class RoundController @Inject() (
                           ((fresh.directions, fresh.coordinatorNote, fresh.deadline))
                       case _ => Round.setDetails(roundId, round.directions, round.coordinatorNote, round.deadline)
                     }
-                    // the box: the one form's and the conflicts' own section's only. The new files asked with it, the one
-                    // form's only and only of a round still set up under the lock, where no conflicts job is queued: the
-                    // combined save (the job's follow-up) reachable by no request, also by a round given out while this
-                    // save waited for its lock (task B5's fix round, F3); their distribution then after the commit
-                    if (writesCoi) leaveOutConflictsIn(stored, round.excludeCoi, user,
-                      if (section.isEmpty && given.isEmpty) newFilesAsk(stored) else None)
+                    // the box: the one form's and the conflicts' own section's only (task B5's fix round, F3). Any new
+                    // files asked are distributed after the commit, never with the conflicts job: the combined save (the
+                    // job's follow-up) was removed on 2026-12-09 (D1 of the frame-and-file-rules plan)
+                    if (writesCoi) leaveOutConflictsIn(stored, round.excludeCoi, user)
                     else None
                   }
                 })
@@ -1196,7 +1183,7 @@ class RoundController @Inject() (
               // with the reason in the section, no "saved" (the flag not set, nothing else of the section written;
               // task B5's fix round, F4). A frozen round's flag is set: its own message, a success
               val coiRefused = section.filter(_ == RoundRulesPage.Coi).flatMap(_ => saved.toOption.flatten)
-                .flatMap(_.queued.left.toOption).filter(e => RoundConflictsService.FlagUnset(e.key))
+                .flatMap(_.left.toOption).filter(e => RoundConflictsService.FlagUnset(e.key))
               if (section.isEmpty && saved.left.toOption.exists(_._1 == RoundRulesPage.StaleKey))
                 stalePost(user, Round.findById(roundId).getOrElse(stored), request.body.asFormUrlEncoded.getOrElse(Map.empty))
               else coiRefused match {
@@ -1205,21 +1192,8 @@ class RoundController @Inject() (
                 case Some(e) => reRender(round, e.key, e.args: _*)
                 case None =>
               saved.fold({ case (key, args) => reRender(round, key, args: _*) }, { outcome =>
-                val coi = leaveOutConflictsDone(stored, outcome)(request.messages)
-                outcome.flatMap(_.notAsked) match {
-                  // the distribution asked with the tick refused by its dry run (refix V1): the job queued without it,
-                  // the form again with its list, headed "Round N is saved. Its new files weren't distributed:", the
-                  // refusal in the page's language, then the job started (a wait for another round's job shows its box)
-                  case Some(e) =>
-                    val m = messagesApi.preferred(request)
-                    logger.warn(s"Round $roundId: the distribution asked with the conflicts job refused: ${e.key}")
-                    notDistributed(Round.findById(roundId).getOrElse(round), Some(e.key).filter(RoundFormWait.Keys),
-                      "round.distribute.failed", ((m(e.key, e.args: _*).stripSuffix(".") + ".") +:
-                        coi.collect { case ("success", t) => t }).mkString(" "))
-                  case None =>
-                    distributeAfterEdit(stored, coi, textsDropped || textsKept, ratingDropped,
-                      queuedWithJob = outcome.exists(_.queued.exists(j => RoundConflictsHandler.thenOf(j).isDefined)))
-                }
+                distributeAfterEdit(stored, leaveOutConflictsDone(stored, outcome)(request.messages),
+                  textsDropped || textsKept, ratingDropped)
               })
               }
             }
@@ -1229,7 +1203,7 @@ class RoundController @Inject() (
             // texts, or rating, of a round given out were other than its stored ones and left as stored (a warning:
             // they are changed on Jurors and voting)
             def distributeAfterEdit(stored: Round, coi: Seq[(String, String)], textsNotChanged: Boolean,
-                ratingNotChanged: Boolean, queuedWithJob: Boolean = false): Result = {
+                ratingNotChanged: Boolean): Result = {
               val roundId = stored.getId
               // one message per kind: an error of the distribution wins over the removal's; the
               // round saved said first ("Round N (name) is saved.", "Round N is saved." unnamed)
@@ -1258,9 +1232,7 @@ class RoundController @Inject() (
               // "Also give out the waiting files" (round-editing plan §7) on its own: the top-up only, no new
               // files; only a distributed round of N > 0 jurors per file has such files (the form shows the tick)
               val topUp = editForm.topUpWaiting && stored.distribution > 0 && !stored.distributing
-              // asked with "Leave out conflicts of interest" and queued with its job, as that job's follow-up: the job
-              // holds the round's key until it is done (final review Y1)
-              if (queuedWithJob || (!editForm.newImages && !topUp && titles.isEmpty)) flashing()
+              if (!editForm.newImages && !topUp && titles.isEmpty) flashing()
               else
                 try {
                   roundsService.distributeNewFiles(roundId, user.id, titles, newFiles = editForm.newImages,

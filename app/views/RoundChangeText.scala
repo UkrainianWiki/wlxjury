@@ -193,7 +193,8 @@ object RoundChangeText {
         number(e, "files", "filesGiven") ++ number(e, "jurors", "jurors") ++ number(e, "toppedUp", "toppedUp") ++
         number(e, "moved", "moved") ++ number(e, "waiting", "waiting") ++ number(e, "removed", "removed") ++
         number(e, "done", "coiDone") ++ number(e, "already", "coiAlready") ++ number(e, "skipped", "coiSkipped") ++
-        // a conflicts job's distribution asked on the round form with it: queued as its follow-up, or not distributed (why)
+        // an older build's conflicts job asked with the round form's distribution (the combined save, removed on
+        // 2026-12-09): queued as its follow-up, or not distributed (why); kept so that its stored entries keep their words
         (e \ "newFiles").asOpt[String].map { v =>
           val said = known("round.change.coi.newfiles." + v, v)
           // its arguments as stored (the round a refusal names: refix V1); an entry from before them, the round's number
@@ -315,7 +316,16 @@ object RoundChangeText {
   val Keys: Seq[String] = ((PathKeys.values.toSeq :+ DistributedKeys :+ RestartKeys) ++ EndPaths.values.toSeq.flatMap {
     case (head, log) => RoundChanges.Outcome.All.map(o => (s"$head.$o", s"${log}_$o")) }).flatMap { case (head, log) =>
     Seq(head, "series.change." + log) } ++ ("jurors" +: EventFields).map("round.change.field." + _) :+
-    "round.change.all.jurors" :+ "round.change.coi.newfiles.queued" :+ "round.change.coi.newfiles.not_distributed"
+    "round.change.all.jurors" :+ "round.change.coi.newfiles.queued" :+ "round.change.coi.newfiles.not_distributed" :++
+    LegacyNewFilesReasons
+
+  /** The reasons an older build's conflicts job stored in its end entry (`newFilesReason`) when the distribution asked
+    * with it was refused at its end (the combined save, removed on 2026-12-09): no code writes them now, and an entry
+    * keeps its words. Besides these an entry may name a key still in use (a change half applied, a round it leaves out
+    * being filled).
+    */
+  lazy val LegacyNewFilesReasons: Seq[String] =
+    Seq("job.error.coi.then.failed", "job.error.coi.then.jury", "job.error.coi.then.topup", "job.error.coi.then.previous")
 
   private def pathKeys(c: ContestChange): Option[(String, String)] = {
     val path = pathOf(c)

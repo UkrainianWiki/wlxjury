@@ -39,8 +39,8 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
   /** The handler with hooks: a window that crashes once, code run after the commit of a given window, and the round's
     * flags as each window read them in its transaction.
     */
-  private class TestConflicts(config: Configuration, distribution: RoundDistributionHandler)
-      extends RoundConflictsHandler(config, distribution) {
+  private class TestConflicts(config: Configuration)
+      extends RoundConflictsHandler(config) {
     val windows = new AtomicInteger()
     @volatile var crashAtWindow: Option[Int] = None
     val afterWindows: mutable.Map[Int, () => Unit] = mutable.Map.empty
@@ -75,7 +75,7 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
     */
   private final class Fixture(conflicts: Int, others: Int = 4, window: Int = 500) {
     val distribution: RoundDistributionHandler = TestRoundServices.handler()
-    val handler = new TestConflicts(Configuration("jobs.roundConflicts.chunkFiles" -> window), distribution)
+    val handler = new TestConflicts(Configuration("jobs.roundConflicts.chunkFiles" -> window))
     val scheduler: JobScheduler = TestRoundServices.inlineScheduler(distribution, handler)
     schedulers += scheduler
     val rounds = new RoundService(Round, scheduler, distribution)
@@ -106,10 +106,10 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
     def round: Round = Round.findById(r).get
 
     /** Queues the job (in its own transaction) and runs it inline to its end: the job as it ended. */
-    def run(action: String, pages: Seq[Long], reason: Option[String] = None, ask: Option[NewFilesAsk] = None): Job = {
+    def run(action: String, pages: Seq[Long], reason: Option[String] = None): Job = {
       val queued = DB.localTx(implicit s =>
         scheduler.enqueue(RoundConflictsHandler.newJob(round, action, pages, reason, RoundConflictsHandler.Source.Tab,
-          admin.getId, ask))).toOption.get
+          admin.getId))).toOption.get
       scheduler.started(queued.id)
       JobJdbc.findById(queued.id).get
     }
@@ -795,10 +795,9 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
     }
 
     "take its window size from the config, at least 1 and at most RoundImageJdbc.Chunk [review X4]" in {
-      def size(v: Int) = new RoundConflictsHandler(Configuration("jobs.roundConflicts.chunkFiles" -> v),
-        TestRoundServices.handler()).chunkFiles
+      def size(v: Int) = new RoundConflictsHandler(Configuration("jobs.roundConflicts.chunkFiles" -> v)).chunkFiles
       (size(0) === 1) and (size(-5) === 1) and (size(500) === 500) and (size(5000) === RoundImageJdbc.Chunk) and
-        (new RoundConflictsHandler(Configuration.empty, TestRoundServices.handler()).chunkFiles ===
+        (new RoundConflictsHandler(Configuration.empty).chunkFiles ===
           RoundConflictsHandler.DefaultChunkFiles)
     }
 
@@ -886,7 +885,12 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
       CategoryLinkJdbc.addToCategory(contestDao.findById(f.contest.getId).get.categoryId.get, imgs.take(1))
     }
 
-    val ask = NewFilesAsk(newFiles = true, titles = Seq("File:Image5002.jpg"), topUpWaiting = false, extrasToContest = false)
+    /** A job as an older build stored it when the round form's tick was saved with "Distribute new files" and a pasted
+      * list (`params.then`, the combined save removed on 2026-12-09, D1 of
+      * docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md).
+      */
+    def withThen(job: NewJob): NewJob = job.copy(params = job.params ++ Json.obj("then" -> Json.obj("newFiles" -> true,
+      "titles" -> Seq("File:Image5002.jpg"), "topUpWaiting" -> false, "extrasToContest" -> false)))
 
     def followUps(r: Long, after: Long): Seq[Job] = DB.readOnly(implicit s =>
       sql"""SELECT id FROM job WHERE kind = ${RoundDistributionHandler.Kind} AND subject_id = $r AND id > $after
@@ -894,85 +898,69 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
 
     def perPage(r: Long): Map[Long, Int] = votes(sqls"vote", r).groupBy(_._2).map { case (p, v) => p -> v.size }
 
-    "queue the round form's distribution as its follow-up once it is done: the new files and the pasted list given out once [final review Y1]" in {
+    "finish a job an older build stored with the round form's distribution asked (params.then) as a plain conflicts job: no distribution queued, its end entry without newFiles [D1, 2026-12-09]" in {
       val f = new Fixture(conflicts = 4, window = 2)
       val r = f.r
       newFiles(f)
-      val job = f.run(Action.Disqualify, f.conflictIds, ask = Some(ask))
-      val next = followUps(r, job.id)
-      val start = changes(r).filter(_._1 == RoundChanges.Path.NewFiles)
-      // its fill, then the distribute the fill queues
-      (job.status === JobStatus.Done) and (next.map(_.status).distinct === Seq(JobStatus.Done)) and
-        (next.headOption.flatMap(_.createdBy) === f.admin.id) and
-        (perPage(r).get(5001L) must beSome(2)) and (perPage(r).get(5002L) must beSome(2)) and
-        (withStatus(r, "dq") === f.conflictIds.toSet) and
-        ((changes(r).filter(_._1 == RoundChanges.Path.CoiDisqualifyEnd).last._2 \ "ended" \ "newFiles").as[String] === "queued") and
-        // its start in the round's change log, once it was queued, with what was asked
-        (start.map(c => (c._2 \ "job").as[Long]) === next.take(1).map(_.id)) and
-        ((start.head._2 \ "newFiles" \ "listed").as[Int] === 1) and
+      val queued = DB.localTx(implicit s => f.scheduler.enqueue(withThen(RoundConflictsHandler.newJob(f.round,
+        Action.Disqualify, f.conflictIds, None, RoundConflictsHandler.Source.Form, f.admin.getId)))).toOption.get
+      f.scheduler.started(queued.id)
+      val job = JobJdbc.findById(queued.id).get
+      val end = changes(r).filter(_._1 == RoundChanges.Path.CoiDisqualifyEnd).last._2
+      (job.status === JobStatus.Done) and (followUps(r, job.id) must beEmpty) and (perPage(r).get(5001L) must beNone) and
+        (changes(r).count(_._1 == RoundChanges.Path.NewFiles) === 0) and
+        ((end \ "ended" \ "outcome").as[String] === "finished") and ((end \ "ended" \ "newFiles").toOption must beNone) and
+        (withStatus(r, "dq") === f.conflictIds.toSet) and (roundState(r) === Stopped) and
         (RoundImageInvariants.violations(r) must beEmpty)
     }
 
-    "queue no follow-up when it fails, saying the files asked for were not distributed; a Retry that finishes queues it [final review Y1]" in {
+    "read and finish on Retry a job an older build stored failed between its two verify steps (verified, followUpRefused, params.then) as a plain conflicts job; cancelled before it started, no note [D1, 2026-12-09]" in {
       val f = new Fixture(conflicts = 4, window = 2)
       val r = f.r
       newFiles(f)
-      f.handler.crashAtWindow = Some(2)
-      val failed = f.run(Action.Disqualify, f.conflictIds, ask = Some(ask))
-      val atFailure = (followUps(r, failed.id), perPage(r).get(5001L),
-        (changes(r).filter(_._1 == RoundChanges.Path.CoiDisqualifyEnd).last._2 \ "ended" \ "newFiles").asOpt[String])
-      val retried = f.scheduler.retry(failed.id, by = Some(f.admin.getId))
-      val next = followUps(r, failed.id)
-      (atFailure === ((Nil, None, Some("not_distributed")))) and (retried must beRight) and
-        (next.map(_.status).distinct === Seq(JobStatus.Done)) and (perPage(r).get(5001L) must beSome(2)) and
-        (perPage(r).get(5002L) must beSome(2)) and (RoundImageInvariants.violations(r) must beEmpty)
-    }
-
-    "queue no follow-up when cancelled: the note and the end entry say the files asked for were not distributed [final review Y1]" in {
-      val f = new Fixture(conflicts = 4, window = 2)
-      val r = f.r
-      newFiles(f)
-      val jobId = new java.util.concurrent.atomic.AtomicLong()
-      f.handler.afterWindows(1) = () => f.scheduler.cancel(jobId.get, by = Some(f.admin.getId)): Unit
-      val queued = DB.localTx(implicit s => f.scheduler.enqueue(RoundConflictsHandler.newJob(f.round, Action.Disqualify,
-        f.conflictIds, None, RoundConflictsHandler.Source.Form, f.admin.getId, Some(ask)))).toOption.get
-      jobId.set(queued.id)
+      f.handler.crashAtPhase = Some(RoundConflictsHandler.Phase.Verify)
+      val queued = DB.localTx(implicit s => f.scheduler.enqueue(withThen(RoundConflictsHandler.newJob(f.round,
+        Action.Disqualify, f.conflictIds, None, RoundConflictsHandler.Source.Form, f.admin.getId)))).toOption.get
       f.scheduler.started(queued.id)
-      val job = JobJdbc.findById(queued.id).get
-      (job.status === JobStatus.Cancelled) and (followUps(r, job.id) must beEmpty) and (perPage(r).get(5001L) must beNone) and
-        (f.handler.cancelledNote(job).map(_.key) must beSome(RoundConflictsHandler.CancelledDisqualifyThenKey)) and
-        ((changes(r).last._2 \ "ended" \ "newFiles").as[String] === "not_distributed") and
+      // the state as the older build's first verify step left it, and a refusal of its follow-up it may carry
+      DB.autoCommit(implicit s => sql"""UPDATE job SET state = JSON_SET(state, '$$.verified', true, '$$.followUpRefused',
+        JSON_OBJECT('key', 'job.error.coi.then.jury', 'args', JSON_ARRAY('1'))) WHERE id = ${queued.id}""".update())
+      val failed = JobJdbc.findById(queued.id).get
+      val read = RoundConflictsHandler.readState(failed)
+      val retried = f.scheduler.retry(failed.id, by = Some(f.admin.getId))
+      val done = JobJdbc.findById(failed.id).get
+      // queued by an older build with the ask and cancelled before its first step: nothing to say
+      val other = DB.localTx(implicit s => f.scheduler.enqueue(withThen(RoundConflictsHandler.newJob(f.round,
+        Action.Requalify, f.conflictIds, Some(RoundConflicts.RequalifyReason.MistakenMatch), RoundConflictsHandler.Source.Tab,
+        f.admin.getId)))).toOption.get
+      val cancelled = f.scheduler.cancel(other.id, by = Some(f.admin.getId)).get
+      (failed.status === JobStatus.Failed) and (read.map(_.phase) must beSome(RoundConflictsHandler.Phase.Verify)) and
+        (retried must beRight) and (done.status === JobStatus.Done) and (followUps(r, done.id) must beEmpty) and
+        (perPage(r).get(5001L) must beNone) and (RoundConflictsHandler.readState(done).map(_.done) must beSome(4L)) and
+        ((changes(r).filter(_._1 == RoundChanges.Path.CoiDisqualifyEnd).last._2 \ "ended" \ "newFiles").toOption must beNone) and
+        (cancelled.status === JobStatus.Cancelled) and (f.handler.cancelledNote(cancelled) must beNone) and
         (roundState(r) === Stopped) and (RoundImageInvariants.violations(r) must beEmpty)
     }
 
-    "keep a follow-up refused at its end in its Done state and its end entry, with the refusal's arguments: the other round it names [refix V1]" in {
-      val f = new Fixture(conflicts = 4, window = 2)
+    "render the end entry an older build wrote for such a job, the files asked for not distributed with why, as before [D1, 2026-12-09]" in {
+      val f = new Fixture(conflicts = 2, window = 2)
       val r = f.r
-      newFiles(f)
-      // after the first window (the save long done): a round leaving out this round's files starts being distributed
-      f.handler.afterWindows(1) = () => {
-        // created as a row only: its creation would be refused while this job holds the round's key
-        val other = roundDao.create(Round(None, 2, Some("Excluding round"), f.contest.getId, distribution = 0,
-          active = false, excludeRounds = Seq(r))).getId
-        DB.autoCommit(implicit s => JobJdbc.insert(NewJob(RoundDistributionHandler.Kind, Some(f.contest.getId),
-          Some(RoundDistributionHandler.SubjectType), Some(other), Some(RoundDistributionHandler.dedupeKey(other))), owner = None))
-        ()
-      }
-      val job = f.run(Action.Disqualify, f.conflictIds, ask = Some(ask))
-      val end = changes(r).filter(_._1 == RoundChanges.Path.CoiDisqualifyEnd).last._2
+      // the end entry of a job whose follow-up was refused at its end, as the older build wrote it
+      DB.localTx(implicit s => RoundChanges.event(f.round, Some(f.admin.getId), RoundChanges.Path.CoiDisqualifyEnd,
+        RoundChanges.job(1L) ++ RoundChanges.ended(RoundChanges.Outcome.Finished, Json.obj("done" -> 2, "already" -> 0,
+          "skipped" -> 0, "newFiles" -> "not_distributed", "newFilesReason" -> "job.error.coi.then.jury",
+          "newFilesArgs" -> Seq("1")))))
       val entry = DB.readOnly(implicit s => ContestChangeJdbc.findByRound(f.contest.getId, r, 50)).find(c =>
         (c.detail \ "path").asOpt[String].contains(RoundChanges.Path.CoiDisqualifyEnd))
       implicit val messages: play.api.i18n.Messages = play.api.test.Helpers.stubMessagesApi(Map("en" -> Map(
-        RoundDistributionHandler.ExcludeRoundsExcluderBusy -> "{0} is being filled",
+        "job.error.coi.then.jury" -> "round {0}''s jurors can''t take the files",
         "round.change.coi.newfiles.not_distributed" -> "not distributed"))).preferred(Seq(play.api.i18n.Lang("en")))
-      (job.status === JobStatus.Done) and (followUps(r, job.id) must beEmpty) and
-        ((job.state \ "followUpRefused").asOpt[JsObject] must beSome(Json.obj(
-          "key" -> RoundDistributionHandler.ExcludeRoundsExcluderBusy, "args" -> Seq("Excluding round")))) and
-        ((end \ "ended" \ "newFiles").as[String] === "not_distributed") and
-        ((end \ "ended" \ "newFilesArgs").asOpt[Seq[String]] must beSome(Seq("Excluding round"))) and
-        (entry.toSeq.flatMap(views.RoundChangeText.items(_)).filter(_.field == "coiNewFiles").map(_.to) ===
-          Seq("not distributed: Excluding round is being filled")) and
-        (RoundImageInvariants.violations(r) must beEmpty)
+      // and the keys stay listed for the messages files' check (MessagesCompletenessSpec reads RoundChangeText.Keys)
+      (entry.toSeq.flatMap(views.RoundChangeText.items(_)).filter(_.field == "coiNewFiles").map(_.to) ===
+        Seq("not distributed: round 1's jurors can't take the files")) and
+        (views.RoundChangeText.Keys must containAllOf(Seq("round.change.coi.newfiles.queued",
+          "round.change.coi.newfiles.not_distributed", "job.error.coi.then.failed", "job.error.coi.then.jury",
+          "job.error.coi.then.topup", "job.error.coi.then.previous")))
     }
 
     "hold its round as a pausing kind: the round's key, the hold's words, priority" in {

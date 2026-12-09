@@ -131,11 +131,8 @@ class RoundReviewController @Inject() (
                 val (disqualify, requalify) = conflictActions(reading.map(_.phase), viewer, facts)
                 // the round's latest conflicts job while it is queued, running or failed (as the header read it, with the
                 // other pausing kinds' latest: no statement of its own, final review Y3), its status with Cancel and Retry
-                // for those JobController lets manage it (its own rule, final review Y6); or Done with its follow-up
-                // distribution refused at its end, while no distribution of the round was queued since that end (refix V1;
-                // by time, RoundConflictsHandler.refusalStands): the files asked for were not distributed, said with why
-                val conflictsJob = reading.flatMap(r => r.latestConflicts.filter(j => j.isActive || j.isFailed ||
-                  services.distribution.RoundConflictsHandler.refusalStands(j, r.latestDistribution)))
+                // for those JobController lets manage it (its own rule, final review Y6)
+                val conflictsJob = reading.flatMap(r => r.latestConflicts.filter(j => j.isActive || j.isFailed))
                 // its two tables a page each (coiPage, dqPage: part 2 of docs/plans/2026-12-06-disqualify-open-round.md),
                 // each clamped to its last page; the disqualified files' total is the counts' read above
                 val pages = DisqualifiedTab.TabPages.of(name =>

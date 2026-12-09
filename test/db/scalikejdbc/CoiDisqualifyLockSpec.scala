@@ -60,8 +60,8 @@ class CoiDisqualifyLockSpec extends Specification with TestDb with BeforeAll wit
   /** The conflicts job with its "pause" held open, in its transaction after its writes (the round locked and frozen),
     * while `hold` is set: until the spec lets it go.
     */
-  private final class HeldPause(distribution: RoundDistributionHandler)
-      extends services.distribution.RoundConflictsHandler(play.api.Configuration.empty, distribution) {
+  private final class HeldPause()
+      extends services.distribution.RoundConflictsHandler(play.api.Configuration.empty) {
     @volatile var hold: Option[(CountDownLatch, CountDownLatch)] = None
     override def step(job: services.jobs.Job, ctx: services.jobs.StepContext): services.jobs.StepResult = {
       val result = super.step(job, ctx)
@@ -74,7 +74,7 @@ class CoiDisqualifyLockSpec extends Specification with TestDb with BeforeAll wit
   /** The job of disqualifying `round`'s conflicts, queued (committed) and not run, with its handler and scheduler. */
   private def queued(round: Long, admin: User): (services.jobs.Job, HeldPause, services.jobs.JobScheduler) = {
     val distribution = services.TestRoundServices.handler()
-    val handler = new HeldPause(distribution)
+    val handler = new HeldPause()
     val scheduler = services.TestRoundServices.inlineScheduler(distribution, handler)
     val job = WriteTx.write(implicit s => new services.distribution.RoundConflictsService(scheduler).queueIn(admin,
       Round.findById(round).get, services.distribution.RoundConflictsHandler.Action.Disqualify,
