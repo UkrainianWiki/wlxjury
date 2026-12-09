@@ -90,7 +90,7 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
           JobJdbc.update(job.id, services.jobs.JobStatus.Cancelled,
             Json.toJsObject(st.copy(frozen = Nil, abandonedBy = user.id, removals = Removals(count = st.removals.count),
               unvotedAtCommit = Removals(count = st.unvotedAtCommit.count),
-              recheck = st.recheck.copy(ranked = Nil, rankedPlain = Nil, rankedNoCoi = None, rankedUnknownPass = None))),
+              recheck = st.recheck.withoutRankings)),
             JobScheduler.progressOf(job), job.error)
         }
         job
@@ -145,7 +145,8 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
     RoundMembershipHandler.refusal(fresh, preview, SourcePreview.proposedOf(preview, fresh), stale = true)
       .foreach(e => refuse(e.key, e.args))
     val st = SourcePreview.stateOf(preview)
-    val votedRemovals = st.diff.count(SourcePreview.Category.Voted)
+    // the voted files leaving, the filters' and the upload dates' (design D, step 5, part 3): one choice for them all
+    val votedRemovals = st.diff.votedRemovals
     if (votedRemovals > 0 && voted.isEmpty) refuse(VotedChoiceKey)
     // files to add (or left out as not checked yet, which the apply's lookup may take): its jurors take them
     if (st.diff.count(SourcePreview.Category.Added) > 0 || st.unchecked > 0)
@@ -174,6 +175,7 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
       case Left(_)      => refuse(BusyKey, Seq(fresh.number.toString))
     }
     (job, s"before=${st.before} unvoted=${st.diff.count(SourcePreview.Category.Unvoted)} voted=$votedRemovals " +
+      s"outside=${st.diff.count(SourcePreview.Category.Outside)} " +
       s"votedChoice=$choice added=${st.diff.count(SourcePreview.Category.Added)}" +
       toContest.fold("")(on => s" alsoToContest=$on"))
   }

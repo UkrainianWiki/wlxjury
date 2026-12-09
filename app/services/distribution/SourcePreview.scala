@@ -55,6 +55,13 @@ object SourcePreview {
       * checked, even after the job's lookup): never removed (R4), "upload time not checked: kept".
       */
     val Unchecked = "unchecked"
+    /** An `in` file that fails only the proposed upload-date rule (first uploaded before or after the new window, or
+      * with no upload time on Commons; every other rule passed), where the preview changes the round's window: a
+      * removal of its own, apart from the files a filter removes, with no work recorded.
+      */
+    val Outside = "outside"
+    /** The same, with work recorded: it leaves only if the voted files are disqualified, as [[Voted]]. */
+    val OutsideVoted = "outside_voted"
 
     /** Sub-counts: added files that take the places of the round's disqualified files in a top-N (D17);
       * disqualified files that pass the new rules; manually added exceptions no longer matching.
@@ -63,18 +70,27 @@ object SourcePreview {
     val DqPassing = "dq_passing"
     val ExceptionsNotMatching = "exceptions_not_matching"
 
-    /** The page's tabs, in order. */
-    val Tabs: Seq[String] = Seq(Added, Unvoted, Voted, Coi, Unchecked, Exceptions, Dq, Deleted, Unchanged)
+    /** The page's tabs, in order. [[Outside]]'s tab lists its files and [[OutsideVoted]]'s ([[tabIds]]). */
+    val Tabs: Seq[String] = Seq(Added, Unvoted, Voted, Outside, Coi, Unchecked, Exceptions, Dq, Deleted, Unchanged)
 
-    /** The categories whose digests [[matches]] compares: the removals. */
-    val Removals: Seq[String] = Seq(Unvoted, Voted)
+    /** The categories whose digests [[matches]] compares: the removals, the filters' and the upload dates'. */
+    val Removals: Seq[String] = Seq(Unvoted, Voted, Outside, OutsideVoted)
+
+    /** The removals with no work recorded: they leave whatever the voted choice. */
+    val UnvotedRemovals: Seq[String] = Seq(Unvoted, Outside)
+
+    /** The removals with work recorded: they leave only if the voted files are disqualified. */
+    val VotedRemovals: Seq[String] = Seq(Voted, OutsideVoted)
+
+    /** The tabs whose files are removals: each tile shows its open tasks and cast votes. */
+    val RemovalTabs: Seq[String] = Seq(Unvoted, Voted, Outside)
 
     /** Categories that keep only their count and digest, no ids: the page lists none of their files
       * (the sub-counts are counts on their category's tab).
       */
     val CountOnly: Set[String] = Set(Unchanged, AddedReplacing, DqPassing, ExceptionsNotMatching)
 
-    val All: Set[String] = Tabs.toSet ++ Set(AddedReplacing, DqPassing, ExceptionsNotMatching)
+    val All: Set[String] = Tabs.toSet ++ Set(AddedReplacing, DqPassing, ExceptionsNotMatching, Outside, OutsideVoted)
   }
 
   /** A category's digest (§5): its count, and two 64-bit hashes of each file id summed modulo 2⁶⁴.
@@ -127,6 +143,7 @@ object SourcePreview {
     * each file once per pass).
     */
   final case class Diff(categories: Map[String, Acc] = Map.empty) {
+    import Category._
 
     def add(category: String, ids: Iterable[Long]): Diff =
       if (ids.isEmpty) this
@@ -143,6 +160,24 @@ object SourcePreview {
     def ids(category: String): Seq[Long] = categories.get(category).fold(Seq.empty[Long])(_.ids)
     def digest(category: String): Digest = categories.get(category).fold(Digest.empty)(_.digest)
     def digests: Map[String, Digest] = categories.map { case (c, a) => c -> a.digest }
+
+    /** A tab's count: the files outside the upload dates with and without votes on [[Outside]]'s tab. */
+    def tabCount(tab: String): Long = if (tab == Outside) count(Outside) + count(OutsideVoted) else count(tab)
+
+    /** A tab's files (their first [[MaxIds]] ids of each category it lists, ascending). */
+    def tabIds(tab: String): Seq[Long] = if (tab == Outside) (ids(Outside) ++ ids(OutsideVoted)).sorted else ids(tab)
+
+    /** The removals with work recorded ([[Category.VotedRemovals]]): what the apply's voted choice decides. */
+    def votedRemovals: Long = VotedRemovals.map(count).sum
+
+    /** The removals with no work recorded ([[Category.UnvotedRemovals]]). */
+    def unvotedRemovals: Long = UnvotedRemovals.map(count).sum
+
+    /** The kept ids of the removals with no work recorded, ascending. */
+    def unvotedRemovalIds: Seq[Long] = UnvotedRemovals.flatMap(ids).sorted
+
+    /** The digest of the removals with no work recorded, both categories together. */
+    def unvotedRemovalDigest: Digest = UnvotedRemovals.map(digest).foldLeft(Digest.empty)(_ plus _)
   }
 
   object Diff {
@@ -212,6 +247,8 @@ object SourcePreview {
     * @param rankedPlain the same top-N ranked without skipping them, as "Count new files" ranks: the replacements' sub-count
     * @param rankedNoCoi the top-N ranked without leaving out the conflicts of interest (only with some): the COI category
     * @param rankedUnknownPass a dated top-N ranked with the date rule passed by files not checked yet: the `unchecked` category
+    * @param rankedNoDates a dated top-N ranked without the upload-date rule, where the preview changes the round's window:
+    *                    the `outside` categories (a member in it that fails only the dates)
     * @param seen        rows and candidates read (the progress)
     * @param total       pass B's rows, for the progress
     * @param inRows      the round's rows `in` it: "before"
@@ -229,6 +266,7 @@ object SourcePreview {
       // a top N with an upload-date rule ranked with that rule taken as passed by a file not checked yet: the
       // members "upload time not checked: kept" must be in it (they pass every other rule)
       rankedUnknownPass: Option[Seq[Long]] = None,
+      rankedNoDates: Option[Seq[Long]] = None,
       seen: Long = 0L,
       total: Option[Long] = None,
       inRows: Long = 0L,
@@ -242,11 +280,15 @@ object SourcePreview {
   ) {
     def before: Long = inRows
 
-    /** After, the voted removals kept: before − unvoted removals + added. */
-    def afterKept: Long = inRows - diff.count(Category.Unvoted) + diff.count(Category.Added)
+    /** After, the voted removals kept: before − unvoted removals (the filters' and the upload dates') + added. */
+    def afterKept: Long = inRows - diff.unvotedRemovals + diff.count(Category.Added)
 
     /** After, the voted removals disqualified too. */
-    def afterDisqualified: Long = afterKept - diff.count(Category.Voted)
+    def afterDisqualified: Long = afterKept - diff.votedRemovals
+
+    /** The state without the rankings, which only the steps read. */
+    def withoutRankings: State = copy(ranked = Nil, rankedPlain = Nil, rankedNoCoi = None, rankedUnknownPass = None,
+      rankedNoDates = None)
   }
 
   object State {
@@ -336,11 +378,30 @@ object SourcePreview {
     */
   def baseRoundOf(job: Job, stored: Round): Option[Round] =
     (job.params \ "baseFilters").asOpt[JsObject].map(f =>
-      withFiltersJson(stored, f, (job.params \ "baseExcludeCoi").asOpt[Boolean].getOrElse(stored.excludeCoi)))
+      withFiltersJson(stored, f, (job.params \ "baseExcludeCoi").asOpt[Boolean].getOrElse(stored.excludeCoi))
+        .copy(uploadWindow = windowParam(job, "baseUploadWindow").getOrElse(stored.uploadWindow)))
 
-  /** The round the job previews: `stored` with the job's filters and conflict-of-interest choice, canonical. */
+  /** The round the job previews: `stored` with the job's filters, conflict-of-interest choice and upload-date rule
+    * (`params.uploadWindow`; a preview from before it was kept: the round's own), canonical.
+    */
   def proposedOf(job: Job, stored: Round): Round =
-    withFiltersJson(stored, filtersOf(job), excludeCoiOf(job))
+    withFiltersJson(stored, filtersOf(job), excludeCoiOf(job)).copy(uploadWindow = windowParam(job, "uploadWindow")
+      .getOrElse(stored.uploadWindow))
+
+  /** An upload-date rule as a job's params keep it: its mode, window and zone; null for no rule. */
+  def windowJson(window: Option[org.intracer.wmua.UploadWindow]): JsValue =
+    window.fold[JsValue](JsNull)(w => Json.obj("mode" -> w.mode, "startMs" -> w.startMs, "endMs" -> w.endMs,
+      "zone" -> w.zone.getId))
+
+  /** The rule `key` of the job's params: None when the params don't have it (a preview from before it was kept),
+    * Some(None) for no rule.
+    */
+  def windowParam(job: Job, key: String): Option[Option[org.intracer.wmua.UploadWindow]] =
+    (job.params \ key).toOption.map {
+      case JsNull => None
+      case js => org.intracer.wmua.UploadWindow.stored((js \ "mode").asOpt[String], (js \ "startMs").asOpt[Long],
+        (js \ "endMs").asOpt[Long], (js \ "zone").asOpt[String])
+    }
 
   // ── the round ─────────────────────────────────────────────────────────────
 
@@ -397,7 +458,7 @@ object SourcePreview {
     * ([[VoteJdbc.workRecorded]]: a cast vote, one set aside, or a criteria mark): the apply would no longer match.
     */
   def votedSince(job: Job, round: Round)(implicit session: DBSession = AutoSession): Boolean = {
-    val unvoted = stateOf(job).diff.ids(Category.Unvoted)
+    val unvoted = stateOf(job).diff.unvotedRemovalIds
     unvoted.nonEmpty && VoteJdbc.workRecorded(round.getId, unvoted, round.hasCriteria).nonEmpty
   }
 

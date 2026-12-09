@@ -409,6 +409,28 @@ class RoundDistributionHandler @Inject() (
       }
     }
 
+  /** Of `ids` (the round's files after `from` up to `to` that its proposed rules remove), those that fail only the
+    * upload-date rule of `c`: first uploaded before or after its window, or with no upload time on Commons, every other
+    * rule passed. A list's files by the dispositions its version's lookup gave them after its other rules (`early`, `late`,
+    * `no_time`); a top N's by the files of its ranking without the date rule (`rankedNoDates`); any other source's by its
+    * candidates and per-image filters without the date rule. A file whose first upload is not checked yet is none of
+    * them (the caller's "upload time not checked"). None without a rule.
+    */
+  private[distribution] def outsideDates(c: Context, roundId: Long, from: Long, to: Long, ids: Seq[Long],
+      rankedNoDates: Option[Seq[Long]])(implicit session: DBSession): Set[Long] =
+    c.upload.filter(_ => ids.nonEmpty).fold(Set.empty[Long]) { window =>
+      def failing(files: Seq[Long]): Set[Long] = {
+        val known = DistributionSource.firstUploadsOf(files)
+        files.filter(id => Set[UploadWindow.Decision](UploadWindow.Early, UploadWindow.Late, UploadWindow.NoTime)(
+          window.decide(known.get(id)))).toSet
+      }
+      c.listSource match {
+        case Some(sourceId) => DistributionSource.listDatedOut(sourceId, ids)
+        case None if c.topN.isDefined => failing(ids.filter(rankedNoDates.getOrElse(Nil).toSet))
+        case None => failing(c.filter(candidates(c, roundId, from, to, restrictTo = Some(ids))).map(_.pageId).distinct)
+      }
+    }
+
   /** The next pending lines of the list version `sourceId`, looked up on Commons, unless `current` already
     * holds them (None then, and when no line is pending): read outside any transaction, by a handler's
     * `prepare`. Shared by the fill's `resolve` and the source preview's ([[RoundSourcePreviewHandler]]).
@@ -2802,6 +2824,16 @@ object DistributionSource {
             WHERE source_id = $sourceId AND page_id IN ($chunk) AND first_upload_checked = TRUE"""
         .map(rs => rs.long(1) -> rs.longOpt(2)).list()
     }.toMap
+
+  /** Of `ids`, the list version `sourceId`'s files its upload-date rule left out (`early`, `late`, `no_time`: decided
+    * after the version's other rules), by the version's primary key (`source_id`, `page_id`).
+    */
+  def listDatedOut(sourceId: Long, ids: Seq[Long])(implicit session: DBSession): Set[Long] =
+    ids.distinct.grouped(1000).flatMap { chunk =>
+      sql"""SELECT page_id FROM round_source_file WHERE source_id = $sourceId AND page_id IN ($chunk)
+            AND disposition IN (${Seq(UploadWindow.Early, UploadWindow.Late, UploadWindow.NoTime).map(_.disposition)})"""
+        .map(_.long(1)).list()
+    }.toSet
 
   /** The round's own `in` files after `cursor`, at most `limit`, in page order, not deleted on Commons, whose
     * first upload is not checked yet: R4's apply and the source preview look them up with the candidates
