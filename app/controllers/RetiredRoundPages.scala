@@ -22,6 +22,10 @@ import javax.inject.Inject
   * values, never a URL taken from the request. Each redirect writes one INFO line on `round.retired` with the fixed
   * name of its address ([[RetiredRoundPages.used]]), so that their use can be checked before they go.
   *
+  * When the set goes (question C5 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, decided 2026-12-08): the
+  * maintainer reads the `round.retired` log four weeks after the release that has design D's step 6 (the Rounds row and
+  * the clean-up), and says when. No date is set before then.
+  *
   * Removing the set, once the log shows the addresses unused, deletes together (the one list; `conf/routes` and
   * docs/ui/practices.md §3.7 point here):
   *  - this class (with its helpers `choiceUrl` and `movedTo`) and the block "RETIRED ROUND PAGES" of `conf/routes`;

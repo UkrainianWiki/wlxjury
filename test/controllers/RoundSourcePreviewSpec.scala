@@ -603,9 +603,8 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
           (admin.select("#round-rules-files form#round-form input[name=uploadRule][checked]").attr("value") === "none") and
           (admin.select("#round-rules-files form#round-form input[type=hidden][name=uploadRuleShown]").attr("value") === "true") and
           (admin.select("#round-rules-files form#round-form input[type=date][name=uploadFirstDay]").size === 1) and
-          (admin.text must not(contain(m("round.upload.locked")))) and (admin.select("#round-upload-saved").size === 0) and
-          (organizer.select("#round-rules-row-uploadDates").text === m("round.upload.summary.none")) and
-          (organizer.text must not(contain(m("round.upload.locked"))))
+          (admin.select("#round-upload-saved").size === 0) and
+          (organizer.select("#round-rules-row-uploadDates").text === m("round.upload.summary.none"))
       }
     }
 

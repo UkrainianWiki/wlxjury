@@ -804,9 +804,8 @@ class RoundController @Inject() (
       // a round given out: its posted texts and rating dropped, and whether they were other than its stored ones (said
       // in a warning); a section of File rules of a round given out (task B5): the round as stored with its section's
       // posted fields ([[saveSection]])
-      val (withoutTexts, textsDropped) = RoundController.withoutGivenOutTexts(
-        RoundController.withoutCriteria(sectionForm.getOrElse(editRoundForm.bindFromRequest()), criteriaSwitch.enabled))
-      val (bound, ratingDropped) = RoundController.withoutGivenOutRating(withoutTexts)
+      val bound = RoundController.withoutGivenOutRating(RoundController.withoutGivenOutTexts(
+        RoundController.withoutCriteria(sectionForm.getOrElse(editRoundForm.bindFromRequest()), criteriaSwitch.enabled)))
       listRefusal
         .foldLeft(bound)((form, r) => form.withError("sourceFileList", r.key, r.args: _*))
         .fold(
@@ -1101,10 +1100,6 @@ class RoundController @Inject() (
               val edited = withRating(stored, round.copy(
                 averageRule = if (editForm.averageRuleShown) round.averageRule else stored.averageRule,
                 worstMark = if (editForm.worstMarkShown) round.worstMark else stored.worstMark))
-              // the posted texts left as stored because the round was given out by the time of the lock (below), and
-              // other than its stored ones: said in a warning, as for those dropped before binding. Set by each try of
-              // the transaction (WriteTx retries it on a deadlock)
-              var textsKept = false
               val saved =
                 try Right(WriteTx.write { implicit s =>
                   // a changed score rule is read by the rounds taking this round's files (their settings hash,
@@ -1157,15 +1152,10 @@ class RoundController @Inject() (
                     // the directions for jurors, the coordinator note and the informational deadline (V119,
                     // round editing parity plan R2); a client without the fields keeps them. A round given out (read
                     // again under its lock) has them on "Jurors and voting" (RoundReviewController.saveTexts), not on
-                    // its form: a stale or crafted form's are left as stored, so neither written nor logged, with a
-                    // warning when they differ
-                    textsKept = false
-                    if (editForm.detailsShown) Round.findById(roundId) match {
-                      case Some(fresh) if RoundEditState.givenOut(fresh) =>
-                        textsKept = (round.directions, round.coordinatorNote, round.deadline) !=
-                          ((fresh.directions, fresh.coordinatorNote, fresh.deadline))
-                      case _ => Round.setDetails(roundId, round.directions, round.coordinatorNote, round.deadline)
-                    }
+                    // its form: a stale or crafted form's are left as stored, so neither written nor logged (no page posts
+                    // them for a round given out: a section has none, the one form's post is stale)
+                    if (editForm.detailsShown && !Round.findById(roundId).exists(RoundEditState.givenOut))
+                      Round.setDetails(roundId, round.directions, round.coordinatorNote, round.deadline)
                     // the box: the one form's and the conflicts' own section's only (task B5's fix round, F3). Any new
                     // files asked are distributed after the commit, never with the conflicts job: the combined save (the
                     // job's follow-up) was removed on 2026-12-09 (D1 of the frame-and-file-rules plan)
@@ -1192,18 +1182,14 @@ class RoundController @Inject() (
                 case Some(e) => reRender(round, e.key, e.args: _*)
                 case None =>
               saved.fold({ case (key, args) => reRender(round, key, args: _*) }, { outcome =>
-                distributeAfterEdit(stored, leaveOutConflictsDone(stored, outcome)(request.messages),
-                  textsDropped || textsKept, ratingDropped)
+                distributeAfterEdit(stored, leaveOutConflictsDone(stored, outcome)(request.messages))
               })
               }
             }
 
             // the edit saved: "Distribute new files", "Add files" and "Also give out the waiting
-            // files", if asked for; `coi`: the conflicts' messages; `textsNotChanged`, `ratingNotChanged`: the posted
-            // texts, or rating, of a round given out were other than its stored ones and left as stored (a warning:
-            // they are changed on Jurors and voting)
-            def distributeAfterEdit(stored: Round, coi: Seq[(String, String)], textsNotChanged: Boolean,
-                ratingNotChanged: Boolean): Result = {
+            // files", if asked for; `coi`: the conflicts' messages
+            def distributeAfterEdit(stored: Round, coi: Seq[(String, String)]): Result = {
               val roundId = stored.getId
               // one message per kind: an error of the distribution wins over the removal's; the
               // round saved said first ("Round N (name) is saved.", "Round N is saved." unnamed)
@@ -1215,12 +1201,7 @@ class RoundController @Inject() (
                 val all = (coi ++ errors).toMap
                 val success = (savedLine +: all.get("success").toSeq).mkString(" ")
                 val receipt = if (all.contains("error")) Nil else draftReceipt
-                val warnings = Seq(
-                  Option.when(textsNotChanged)(RoundController.TextsNotChangedKey),
-                  Option.when(ratingNotChanged)(RoundController.RatingNotChangedKey)).flatten
-                val warning = Option.when(warnings.nonEmpty)(RoundController.WarningFlash ->
-                  warnings.map(messagesApi.preferred(request)(_, stored.number)).mkString(" "))
-                toOrigin.flashing((all.updated("success", success).toSeq ++ warning ++ receipt): _*)
+                toOrigin.flashing((all.updated("success", success).toSeq ++ receipt): _*)
               }
               // the distribution refused after the commit: "Give out the files" of a round given out saved nothing else, so
               // File rules again, "The files of round N weren't given out:" and why, no "saved" (task B5's fix round,
@@ -1773,10 +1754,9 @@ object RoundController {
     */
   val JurorChangesShown = 20
 
-  /** The flash key of a warning after a done action (DG10: warned, never refused): a juror
-    * started in a stopped round, an open round left with no active juror, a round form's texts for the jurors of a
-    * round given out not changed. Shown on the rounds list, the round statistics, Round info, Matching files (any of its
-    * tabs, the Disqualified tab among them) and Jurors and voting.
+  /** The flash key of a warning after a done action (DG10: warned, never refused): a juror started in a stopped round,
+    * an open round left with no active juror. Shown on the rounds list, the round statistics, File rules, Matching files
+    * (any of its tabs, the Disqualified tab among them) and Jurors and voting.
     */
   val WarningFlash = "warning"
 
@@ -1822,34 +1802,16 @@ object RoundController {
     * them) when it posts a round given out ([[RoundEditState.givenOut]]): its texts are on "Jurors and voting"
     * (RoundReviewController.saveTexts), and a stale or crafted round form's are neither checked nor saved, so an
     * over-long text or a bad date never refuses the form for a field it does not show. A new round, or one being set
-    * up or created, keeps them (its form's own check). saveEdit checks again under the round's lock. With it, whether
-    * the dropped texts were other than the round's stored ones ([[textsDiffer]]): the save warns that they were not
-    * changed ([[TextsNotChangedKey]]).
+    * up or created, keeps them (its form's own check). saveEdit checks again under the round's lock.
     */
-  def withoutGivenOutTexts(bound: Form[EditRound]): (Form[EditRound], Boolean) = {
+  def withoutGivenOutTexts(bound: Form[EditRound]): Form[EditRound] = {
     def isTextField(key: String) = EditRound.DetailFields(key) || key == "detailsShown"
     lazy val givenOut = bound.data.get("id").flatMap(_.toLongOption).flatMap(Round.findById(_))
-      .filter(RoundEditState.givenOut)
-    if (!bound.data.keys.exists(isTextField)) (bound, false)
-    else givenOut.fold((bound, false))(stored =>
-      (EditRound.editRoundForm.bind(bound.data.filterNot { case (k, _) => isTextField(k) }), textsDiffer(bound.data, stored)))
+      .exists(RoundEditState.givenOut)
+    if (bound.data.keys.exists(isTextField) && givenOut)
+      EditRound.editRoundForm.bind(bound.data.filterNot { case (k, _) => isTextField(k) })
+    else bound
   }
-
-  /** Whether a round form's posted fields `data` carry texts for the jurors other than `stored`'s: one of the
-    * directions, the coordinator note and the deadline posted and, read as their own form reads them (line breaks and
-    * spaces normalized, [[RoundJurorsPage.textsForm]]), not as stored; a text over its limit or a wrong date is other.
-    * Only the posted fields are compared.
-    */
-  def textsDiffer(data: Map[String, String], stored: Round): Boolean = {
-    val posted = EditRound.DetailFields.filter(data.contains)
-    posted.nonEmpty && RoundJurorsPage.textsForm.bind(data.filter { case (k, _) => posted(k) }).fold(_ => true, d =>
-      (posted("directions") && d.directions != stored.directions) ||
-        (posted("coordinatorNote") && d.coordinatorNote != stored.coordinatorNote) ||
-        (posted("deadline") && d.deadline != stored.deadline))
-  }
-
-  /** The warning of a round form's save whose posted texts for the jurors were not saved (the round is given out). */
-  val TextsNotChangedKey = "round.texts.not.changed"
 
   /** `bound` without the rating (the vote type and the highest rate, as stored instead, also when the form posts none,
     * as its page has none; the file score rule, the worst mark and the criteria, with the fields saying the form had
@@ -1857,35 +1819,13 @@ object RoundController {
     * ([[RoundEditState.givenOut]]): its rating is on "Jurors and voting" (RoundReviewController.saveRating, under the
     * round's lock, until its first cast vote), and a stale or crafted round form's is neither checked nor saved, as its
     * texts ([[withoutGivenOutTexts]]). The form's save then keeps the stored ones (`writeRating` keeps its check under
-    * the round's lock for a round given out after this read). With it, whether the dropped rating was other than the
-    * round's stored one ([[ratingDiffers]]): the save warns that it was not changed ([[RatingNotChangedKey]]).
+    * the round's lock for a round given out after this read).
     */
-  def withoutGivenOutRating(bound: Form[EditRound]): (Form[EditRound], Boolean) =
+  def withoutGivenOutRating(bound: Form[EditRound]): Form[EditRound] =
     bound.data.get("id").flatMap(_.toLongOption).flatMap(Round.findById(_)).filter(RoundEditState.givenOut)
-      .fold((bound, false))(stored =>
-        (EditRound.editRoundForm.bind(RatingChoice.replaced(bound.data.filterNot { case (k, _) => isRatingField(k) },
-          stored.rates.id)), ratingDiffers(bound.data, stored)))
-
-  /** Whether a round form's posted fields `data` carry a rating other than `stored`'s: the vote type and the highest rate
-    * (or an older page's `rates`), the file score rule, the worst mark (with the field saying the form had it) and the
-    * criteria (likewise), each compared only when posted; a value that is no valid one is other.
-    */
-  def ratingDiffers(data: Map[String, String], stored: Round): Boolean = {
-    def posted(key: String) = data.get(key).map(_.trim)
-    val rates = (data.contains(RatingChoice.VoteTypeField) || data.contains(RatingChoice.LegacyField)) &&
-      RatingChoice.optional.bind("", data).fold(_ => true, _.exists(_ != stored.rates.id))
-    val rule = posted("averageRule").exists(p => !org.intracer.wmua.AverageRule.parse(p).contains(stored.averageRule))
-    val worst = posted("worstMarkShown").contains("true") && posted("worstMark").contains("true") != stored.worstMark
-    val criteria = posted("criteriaShown").contains("true") && {
-      val ids = data.toSeq.collect { case (k, v) if k.startsWith("criteria[") => k.drop(9).takeWhile(_ != ']').toIntOption -> v }
-        .sortBy(_._1.getOrElse(Int.MaxValue)).map(_._2)
-      EditRound.criterionIdsOf(ids) != RoundCriterion.idsOf(stored.getId)
-    }
-    rates || rule || worst || criteria
-  }
-
-  /** The warning of a round form's save whose posted rating was not saved (the round is given out). */
-  val RatingNotChangedKey = "round.rating.not.changed"
+      .fold(bound)(stored =>
+        EditRound.editRoundForm.bind(RatingChoice.replaced(bound.data.filterNot { case (k, _) => isRatingField(k) },
+          stored.rates.id)))
 
   private def isRatingField(key: String): Boolean =
     key == RatingChoice.VoteTypeField || key == RatingChoice.MaxRateField || key == RatingChoice.LegacyField ||
