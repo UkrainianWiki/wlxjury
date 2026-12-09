@@ -2489,6 +2489,7 @@ round.source.preview.stale.settings = с тех пор изменились на
 round.source.preview.stale.fill = с тех пор в раунд добавлены файлы.
 round.source.preview.stale.votes = файлы, которые ушли бы без голосов, с тех пор получили голоса.
 round.source.preview.stale.files = файлы, которые ушли бы, уже другие (с тех пор изменились файлы раунда, категории или конфликты интересов).
+round.source.preview.stale.cut = лучших N больше нельзя сохранить: рейтинг изменили файлы, время загрузки которых проверено с тех пор. Новый просмотр объяснит почему.
 round.source.preview.stale.not.distributed = раунд больше не распределён.
 round.source.preview.counts.before = Файлов в раунде на момент просмотра
 round.source.preview.counts.after.kept = Файлов в раунде после изменения, если файлы с оценками оставить

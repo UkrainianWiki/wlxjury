@@ -1470,7 +1470,7 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
       val again = JobJdbc.findById(answering.previews.start(proposed(round(r), _.copy(uploadWindow = Some(mayJune))), "previous",
         admin.id).asInstanceOf[SourcePreviewService.Started].job.id).get
       (before === Seq(9L, 11L, 12L)) and (job.status === JobStatus.Done) and
-        (RoundMembershipHandler.outOfDate(job) must beSome) and (round(r).uploadWindow must beSome(may)) and
+        (RoundMembershipHandler.outOfDate(job) must beSome(Seq(SourcePreview.Stale.Cut))) and (round(r).uploadWindow must beSome(may)) and
         (ins(r) === before) and (sourceDq(r) must beEmpty) and (roundState(r) === OpenState) and
         (again.status === JobStatus.Failed) and (again.failure.map(_.key) must beSome(services.TopNCandidates.InTieKey))
     }
