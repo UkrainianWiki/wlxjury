@@ -3,7 +3,7 @@
 @import db.scalikejdbc.RoundStatLinks
 @import db.scalikejdbc.RoundConflicts
 @import org.intracer.wmua.CommentJdbc
-@(user: User, round: Round, stat: RoundStat, comments: CommentJdbc.RoundCounts,
+@(user: User, round: Round, stat: RoundStat, comments: CommentJdbc.RoundCounts, others: Boolean,
   filter: controllers.RoundsFilter = controllers.RoundsFilter.Default, noActiveJuror: Boolean = false,
   roundChanges: Seq[(db.scalikejdbc.ContestChange, String)] = Nil,
   lineage: Option[services.RoundLineage.Lineage] = None,
@@ -14,6 +14,8 @@
   names: Map[Long, String] = Map.empty,
   jurorsChosen: Option[Int] = None)(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
+@* `others`: the viewer sees the other jurors' votes in the round (GalleryService.othersVotesVisible), read once by
+   the controller: the jurors' table and the comments report's link *@
 @* the label templates roundstat-counts.js fills in with the counts (`{0}` kept as it is) *@
 @template(key: String) = @{ Messages(key, "{0}") }
 @pluralTemplates(prefix: String, attr: String) = {@for(form <- views.Plural.Forms) { data-@attr-@form="@template(s"$prefix.$form")"}}
@@ -82,7 +84,7 @@
            flow.RoundActions has it for the viewer (`pause`) *@
         <div class="row">
             <div class="table-responsive">
-            @roundStatTable(user, round, stat, pause)
+            @roundStatTable(user, round, stat, pause, others)
             </div>
         </div>
 
@@ -103,7 +105,7 @@
            contest's comments on the round's files when there are more; a 0 is plain text *@
         @if(user.canViewOrgInfo(round)) {
             @* a juror of the open round: their own list's report (the conflict-of-interest rule) *@
-            @defining(RoundList(round, if (services.GalleryService.othersVotesVisible(user, round)) 0 else user.getId).withView(GalleryView.Comments)) { report =>
+            @defining(RoundList(round, if (others) 0 else user.getId).withView(GalleryView.Comments)) { report =>
             <p id="round-comments-link">@snippets.textLink(report.pageUrl(1),
                 if (comments.roundComments > 0) Messages("comments.report.link") else Messages("comments.report.link.none"),
                 comments.roundComments != 0, Some("chat-left-text"), Option.when(comments.roundComments > 0)(comments.roundComments.toLong))@if(comments.allComments > comments.roundComments) { · @snippets.textLink(report.withScope(CommentScope.AllRounds).pageUrl(1), Messages("comments.report.link.all"), number = Some(comments.allComments.toLong))}</p>

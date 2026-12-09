@@ -29,8 +29,9 @@
 @categoryView = @{ controllers.EditRound.categoryBoxes(editRoundForm) }
 @offsetCol = @{ implicitLayout.horizontal.map(_.offsetFieldCol).getOrElse("") }
 @* a field that can't be changed (`noEdit`) has its locked look (FieldView `_locked`), described by
-   the section's reason line (#round-filters-locked) *@
-@lockedBy = @{ Option.when(noEdit)("round-filters-locked") }
+   the section's reason line (#round-filters-locked); a string, never an Option, whose toString the helpers would
+   render ("": none) *@
+@lockedBy = @{ if (noEdit) "round-filters-locked" else "" }
 @* open when a category is in its boxes, and when one of its fields has an error (a refused save's,
    RoundFormErrors: shown closed, the 2026-11-25 saves came back with their error out of sight), and when
    the page comes with the cut control (a save that refused its cut; round/edit/topN) *@

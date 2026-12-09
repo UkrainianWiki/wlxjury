@@ -110,7 +110,12 @@ neutral grey, not white. *Why:* one place per colour and mode; photos are judged
 **3.3 One set of form helpers.** `app/views/bs/` (`text`, `password`, `textarea`, `select`,
 `checkbox`, `form`, with `Layout`) render Bootstrap 5 markup: the label's `for`, `is-invalid` with
 `invalid-feedback`, `form-text` help, `visually-hidden` for `_hiddenLabel` (`BsFormHelpersSpec`).
-New forms use them, not hand-written markup.
+New forms use them, not hand-written markup. An argument that is an attribute is given a string (or `true`, a
+number), never an `Option` or a `Seq`: the helpers render it by its `toString`, `Some(round-filters-locked)`; `None`,
+`false` or, for `aria-describedby`, `""` leave it out. An id that `aria-describedby`, `aria-labelledby`,
+`aria-controls` or `for` names is in the page (`RoundRulesPageSpec` scans the round form in every phase). A field's
+constraints give `min`, `max`, `minlength`, `maxlength` and `pattern` as their values are, never looked up as
+message keys: play-bootstrap did, and a number that is a key (a region code, `32`) became that message.
 
 **3.4 Buttons and widths.** One `btn-primary` per form or page for its main action,
 `btn-outline-secondary` for the others, `btn-danger` only for destructive actions; real
