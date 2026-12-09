@@ -28,7 +28,8 @@ import play.twirl.api.{Html, HtmlFormat}
   *  - any other argument without a leading underscore is an attribute of the input: `true` is
   *    a bare attribute, `false` or `None` leaves it out, other values are escaped.
   * The field's constraints add `required`, `min`, `max`, `minlength`, `maxlength` and `pattern`
-  * as play-bootstrap did, unless the arguments set them. Labels, help, `placeholder`, `_text`
+  * as play-bootstrap did, unless the arguments set them, their values as given (never looked up as
+  * message keys). Labels, help, `placeholder`, `_text`
   * and `_default` are translated if they are message keys, as play-bootstrap did; option texts
   * are shown as given.
   */
@@ -178,17 +179,20 @@ object FieldView {
   /** Rendered by every helper itself. */
   private val Handled = Set("id", "name", "class", "value", "type", "aria-describedby", "aria-invalid")
 
-  /** Input attributes for the field's constraints, as play-bootstrap's `constraintsArgs`. */
-  def constraintArgs(field: Field)(implicit messages: MessagesProvider): Seq[(Symbol, Any)] =
+  /** Input attributes for the field's constraints, as play-bootstrap's `constraintsArgs`, but with
+    * each number and pattern as given: play-bootstrap looked them up as message keys, so a number
+    * that is one (a region code: `maxlength="32"`) was rendered as that message.
+    */
+  def constraintArgs(field: Field): Seq[(Symbol, Any)] =
     field.constraints.flatMap {
       case ("constraint.required", _)           => Some(Symbol("required") -> true)
-      case ("constraint.min", Seq(p, _*))       => Some(Symbol("min") -> messages.messages(p.toString))
-      case ("constraint.max", Seq(p, _*))       => Some(Symbol("max") -> messages.messages(p.toString))
-      case ("constraint.minLength", Seq(p, _*)) => Some(Symbol("minlength") -> messages.messages(p.toString))
-      case ("constraint.maxLength", Seq(p, _*)) => Some(Symbol("maxlength") -> messages.messages(p.toString))
+      case ("constraint.min", Seq(p, _*))       => Some(Symbol("min") -> p.toString)
+      case ("constraint.max", Seq(p, _*))       => Some(Symbol("max") -> p.toString)
+      case ("constraint.minLength", Seq(p, _*)) => Some(Symbol("minlength") -> p.toString)
+      case ("constraint.maxLength", Seq(p, _*)) => Some(Symbol("maxlength") -> p.toString)
       case ("constraint.pattern", Seq(p, _*)) =>
         p match {
-          case regex: String       => Some(Symbol("pattern") -> messages.messages(regex))
+          case regex: String       => Some(Symbol("pattern") -> regex)
           case regex: Function0[_] => Some(Symbol("pattern") -> regex().toString)
           case _                   => None
         }
