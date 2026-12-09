@@ -13,7 +13,8 @@
    this site the page goes to, instead of reloading, when the job ends done (a round's distribute from its
    review: the round's statistics); a failed or cancelled job stays on the page. `reloadOnFailed`: the page is
    opened again, once, when a job it showed queued or running fails: for a page that renders something beside a
-   failed job that the poll does not write (the conflicts tab's notice of a distribution that waits for the Retry) *@
+   failed job that the poll does not write (the conflicts tab's notice of a distribution that waits for the Retry;
+   a source preview's refused cut with its way back to Which files) *@
 @labelId = @{ label.map(_ => s"job-status-label-${job.id}").orElse(labelledBy) }
 <div class="job-status" data-src="@routes.JobController.status(job.id)" data-status="@job.status"
      data-denied-text="@Messages("job.status.denied")" data-count-texts="@views.JsTexts.jobCounts.body"

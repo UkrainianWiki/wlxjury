@@ -1329,7 +1329,7 @@ rule. A re-apply of a round in review leaves such a file out, but a round in rev
   deferral): a form left as it is previews "Nothing changes", also while a ranked file is not checked or Commons never
   answers for it; the job checks only a top N's cut.
 - Y3: the apply's recheck checks the cut too (`RoundMembershipHandler.recheck`, at its `rank` phase): a lookup that
-  makes the cut one the form refuses ends the apply out of date (`stale.files`), nothing saved; the next preview says
+  makes the cut one the form refuses ends the apply out of date (with a reason of its own, `stale.cut`), nothing saved; the next preview says
   why. The follow-up fill and its `topNChecked` backstop are unchanged.
 - Y4: a preview that failed on a cut refusal shows the message first, with "Edit source and filters…" back to Which
   files (the Rounds filter kept). The page of a done preview has no way to open the form with the proposed settings

@@ -339,14 +339,15 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
 
   /** "rank", "members": the preview's steps again, the round frozen; its pass A skipped. Then "commit". A top N with
     * an upload-date rule whose cut its lookup made one the round form refuses (no file ranked, fewer than N, inside a
-    * tie: [[RoundSourcePreviewHandler.cutRefusal]]): out of date, nothing saved; a new preview says why.
+    * tie: [[RoundSourcePreviewHandler.cutRefusal]]): out of date ([[SourcePreview.Stale.Cut]]), nothing saved; a new
+    * preview says why.
     */
   private def recheck(job: Job, ctx: StepContext, st: MembershipState, p: RoundSourcePreviewHandler.Prepared)(implicit
       session: DBSession): StepResult = {
     if (st.recheck.phase == SourcePreview.Phase.Rank && preview.cutRefusal(p).isDefined) {
       val round = Round.findById(p.roundId).getOrElse(return failed(job, st, JobError(MissingKey, Seq(p.roundId.toString))))
       val pv = JobJdbc.findById(previewIdOf(job)).getOrElse(return failed(job, st, JobError(PreviewKey)))
-      return endOutOfDate(job, ctx, st, round, pv, Seq(SourcePreview.Stale.Files))
+      return endOutOfDate(job, ctx, st, round, pv, Seq(SourcePreview.Stale.Cut))
     }
     // the window's removals (its `unvoted` and `voted` files), every one: kept for "remove"
     val failing = scala.collection.mutable.Buffer.empty[Long]

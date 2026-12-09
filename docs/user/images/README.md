@@ -95,7 +95,9 @@ were not copied. One more on the same day, for a round given out's File rules as
 (#360): `admin-round-edit-locked` (Which files as its own form with "Preview the change", the
 upload dates read); the others of that run, compared with a run of `master` on the same day, show
 the same to the eye (a shift of a pixel or two, clock times, tokens, references) and were not
-copied. Text rendering
+copied. One more on 2026-12-09, for the upload dates of a round given out (#361):
+`admin-round-edit-locked` (Which files with the upload dates as its fields); the others of that run,
+compared with a run of `master` on the same day, show the same to the eye and were not copied. Text rendering
 depends on the operating system, so regenerate all the images together on CI and update this line.
 
 **Review pictures** are not guide images: the spec writes them to `docs/user/images/review/`

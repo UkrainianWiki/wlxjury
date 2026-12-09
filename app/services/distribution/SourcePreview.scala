@@ -474,8 +474,12 @@ object SourcePreview {
       * by R4's apply's recheck only.
       */
     val Files = "round.source.preview.stale.files"
+    /** A top N with an upload-date rule whose cut the apply's own lookup of first uploads made one the round form
+      * refuses: found by R4's apply's recheck only.
+      */
+    val Cut = "round.source.preview.stale.cut"
     val NotDistributed = "round.source.preview.stale.not.distributed"
-    val All: Seq[String] = Seq(Newer, Source, Settings, Fill, Votes, Files, NotDistributed)
+    val All: Seq[String] = Seq(Newer, Source, Settings, Fill, Votes, Files, Cut, NotDistributed)
   }
 
   /** The older rows of a round (from before V84, or found missing by the image check): marked in the lists. */

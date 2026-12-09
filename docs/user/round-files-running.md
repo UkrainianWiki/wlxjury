@@ -203,6 +203,7 @@ A preview is out of date, and says why, when:
 - the round's source or settings changed since;
 - files were added to the round since;
 - a file that would leave without votes got a vote since;
+- the apply's own check of upload times changed the ranking so that the top N can no longer be kept;
 - the round is no longer distributed.
 
 An out-of-date preview shows **Preview again**, which previews the same change against the round

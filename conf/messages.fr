@@ -2514,6 +2514,7 @@ round.source.preview.stale.settings = les paramètres du tour ont changé depuis
 round.source.preview.stale.fill = des fichiers ont été ajoutés au tour depuis.
 round.source.preview.stale.votes = des fichiers qui partiraient sans votes ont reçu des votes depuis.
 round.source.preview.stale.files = les fichiers qui partiraient ne sont plus les mêmes (les fichiers du tour, les catégories ou les conflits d''intérêts ont changé depuis).
+round.source.preview.stale.cut = le top N ne peut plus être conservé : des fichiers dont la date de téléversement a été vérifiée depuis ont changé le classement. Une nouvelle prévisualisation dit pourquoi.
 round.source.preview.stale.not.distributed = le tour n''est plus distribué.
 round.source.preview.counts.before = Fichiers du tour lors de la prévisualisation
 round.source.preview.counts.after.kept = Fichiers du tour après le changement, si les fichiers votés sont conservés

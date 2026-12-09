@@ -2530,6 +2530,7 @@ round.source.preview.stale.settings = the round''s settings have changed since.
 round.source.preview.stale.fill = files have been added to the round since.
 round.source.preview.stale.votes = files that would leave with no votes have got votes since.
 round.source.preview.stale.files = the files that would leave are no longer the same (the round''s files, categories or conflicts of interest changed since).
+round.source.preview.stale.cut = the top N can no longer be kept: files whose upload time was checked since changed the ranking. A new preview says why.
 round.source.preview.stale.not.distributed = the round is no longer distributed.
 round.source.preview.counts.before = Files in the round when previewed
 round.source.preview.counts.after.kept = Files in the round after the change, if voted files are kept
