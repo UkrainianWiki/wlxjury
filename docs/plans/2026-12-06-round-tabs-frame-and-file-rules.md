@@ -1293,7 +1293,7 @@ rule. A re-apply of a round in review leaves such a file out, but a round in rev
 
 - X1 (CodeRabbit): a top N whose ranked files are not checked yet could not preview a date rule: the POST's cut check
   ranks without them (no candidates, above all, a tie). Now the POST refuses only an N below 1 while files it ranks are
-  not checked (`RoundController.checkCut`'s `afterLookup`, the N kept as a top N, never a threshold from that ranking);
+  not checked (`RoundController.checkCut`'s `afterLookup`; a threshold stays one since the second fix round);
   the preview's job checks the cut once its `uploads` phase has asked Commons (`RoundSourcePreviewHandler.cutRefusal`,
   at its `rank` phase, by the round form's rules and `cutInTie`), and fails with the form's message, nothing proposed.
   A dated top N's preview ranks n + 1 files once more for it.
@@ -1307,7 +1307,7 @@ rule. A re-apply of a round in review leaves such a file out, but a round in rev
   page shows a source edit's counts), and on Matching files, under the rule of a round given out, one line with the
   number of the round's files `in` it (not exceptions, not deleted) whose first upload is not checked
   (`RoundImageJdbc.uncheckedUploadsIn`: `round_image` by its primary key's prefix `round_id`, each image by its primary
-  key), read only for a round given out with a rule.
+  key), read only for a round with a rule whose files' change can be previewed (the second fix round, Y5).
 - X5: "outside the upload dates" for a top N is a member that leaves and would have stayed under the round's saved dates
   with the other proposed settings: `State.rankedSavedDates`, the ranking by the saved window (none: without a rule),
   in place of the ranking without dates; the same one extra ranking as before.
@@ -1319,9 +1319,32 @@ rule. A re-apply of a round in review leaves such a file out, but a round in rev
 - X7: specs for the parts without one, and a browser example (`source-apply.spec.js`, the fixture recording every file's
   first upload in UiShotsServer); X8: texts and guides.
 
-**Statements per GET** after the fix round: Matching files of a round given out with a rule, one more (the count of
-files not checked: 38 for three files, `RoundUploadDatesSpec`); without a rule, or while set up, as before (37,
-`RoundFrameSpec`). The preview page and File rules as before.
+**The second fix round** (`fix-brief-2`'s Y1 to Y5, after the reviewer's re-check):
+
+- Y1: the job's three cut refusals are stored and shown as the form's text: `top.n.no.candidates` and
+  `top.n.above.all` joined the tie keys in `JobError.RefusalKeys` (as `RoundSourcePreviewHandler.CutRefusalKeys`).
+  Only the source preview's job stores these two; the fill's backstop stores only the tie keys, so no other job kind's
+  page changes.
+- Y2: a cut posted as a threshold stays a threshold while the check is deferred (`kept.stored(n)`, as without the
+  deferral): a form left as it is previews "Nothing changes", also while a ranked file is not checked or Commons never
+  answers for it; the job checks only a top N's cut.
+- Y3: the apply's recheck checks the cut too (`RoundMembershipHandler.recheck`, at its `rank` phase): a lookup that
+  makes the cut one the form refuses ends the apply out of date (`stale.files`), nothing saved; the next preview says
+  why. The follow-up fill and its `topNChecked` backstop are unchanged.
+- Y4: a preview that failed on a cut refusal shows the message first, with "Edit source and filters…" back to Which
+  files (the Rounds filter kept). The page of a done preview has no way to open the form with the proposed settings
+  ("Preview again" posts them to a new preview), so the failed one offers only that link; its Retry stays below it,
+  as a fill's refusal keeps its Retry.
+- Y5: the Matching files line (and its statement) only for a round whose files' change can be previewed
+  (`SourcePreview.editable`, its contest not retired, as the preview's page asks it), no longer for a round held in
+  review or finalized; its text says where the files are listed (the preview's tab "Kept: upload time not checked")
+  and that a file Commons has no upload history for stays there. The guide no longer says the change log shows the
+  count (no page shows a source edit's counts).
+
+**Statements per GET** after the fix rounds: Matching files of a round with a rule whose files' change can be
+previewed (open or stopped), one more (the count of files not checked: 38 for three files, `RoundUploadDatesSpec`);
+without a rule, while set up, held in review, finalized or cancelled, as before (37, `RoundFrameSpec`). The preview page
+and File rules as before.
 
 **Open points for the maintainer.**
 
@@ -1334,6 +1357,9 @@ files not checked: 38 for three files, `RoundUploadDatesSpec`); without a rule, 
 - Dead since this part, for the clean-up (task C3): `round.upload.locked` and `RoundEditState.uploadDates`' `Locked`
   (shown by no page), with `UploadLockedKey` (`RoundEditState.Keys`); check the CSS rule
   `.wlx-rules-section #round-upload-saved > h3`.
+- Older than this branch: `views.RoundStatTableViewSpec` runs a query through `GalleryService.othersVotesVisible` (the
+  template asks whether the viewer sees others' votes), so it fails when run alone ("Connection pool is not yet
+  initialized") and passes only with database specs in the same JVM.
 - Older than this branch: `bs.FieldView` renders a constraint's number through the messages, so `maxlength="32"` of an
   upload day's field becomes a region's name (seen on a refused preview); a small fix of its own.
 - The guide's pictures that change, for the next `docs_screenshots` run: `admin-round-edit-locked` (Which files with its

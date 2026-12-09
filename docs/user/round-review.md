@@ -62,9 +62,10 @@ again; files with no upload time on Commons are not asked again.
 Once the round is given out, its upload dates can change in **Which files** of its **File rules**
 ([Changing the upload dates](round-files-running.md#a-edit-upload-dates)). The files such a
 change takes out are on the **Disqualified** tab with the code "source", as the files a filter's
-change takes out. A file of the round whose upload time Commons didn't give stays in it; while
-the round has such files, a line under the dates says how many, and a preview of a change of the
-round's files asks Commons about them again.
+change takes out. A file of the round whose upload time Commons didn't give stays in it. While the
+round is open or stopped and has such files, a line under the dates says how many: a preview of a
+change of the round's files asks Commons about them again and lists them on its tab **Kept: upload
+time not checked**, where a file Commons has no upload history for stays.
 
 - The **place menu**, with the pager, is in the row under the tabs' line (in a wide window it stays
   under the top bar while you scroll), not in the top bar. It lists the contest's places with the files of the tab shown in each:

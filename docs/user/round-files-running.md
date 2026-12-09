@@ -88,10 +88,13 @@ isn't offered (the round is paused by a job, a change is half applied), the sect
    has none: **File rules** comes back with the error, and no preview starts.
 
    With upload dates, the preview asks Commons for the first uploads the tool hasn't recorded yet.
-   A top N is checked against its cut only after that: if the files Commons dated change the
-   ranking so that the cut falls inside a tie, or leaves fewer files than N, the preview ends with
-   the same message the form gives, and nothing is proposed. Choose another top N on **File
-   rules**.
+   A top N is checked against its cut only after that: if the files Commons dated leave no file to
+   rank, fewer files than N, or the cut inside a tie, the preview ends with the same message the
+   form gives, and nothing is proposed. The preview's page then links **Edit source and
+   filters…** back to **Which files**, where you choose another top N (its **Retry** would only
+   find the same). A cut kept as a score ("at least …") stays a score: it can't fall inside a tie.
+   If the apply's own lookup dates files so that the cut would no longer hold, the apply ends as
+   "Not applied" and nothing changes; preview again, and the preview says why.
 
    With a file list or a Commons category, the panel has [**Also add these files to the contest's
    files**](round-files.md#a-files-to-contest), as on the round form, ticked as the round has it.
@@ -118,9 +121,9 @@ isn't offered (the round is paused by a job, a change is half applied), the sect
      **Leaving**. The counts above the tabs show how many files are outside the new dates.
    - **Conflicts of interest**: not removed here, they have their own page
    - **Kept: upload time not checked**: files that pass every other rule but whose first upload
-     Commons didn't give, also after the preview asked: they stay. The change's entry in the
-     round's change log counts them, and **Matching files** says how many such files the round
-     has under its upload dates; the next preview asks Commons about them again
+     Commons didn't give, also after the preview asked: they stay. Once the change is applied,
+     **Matching files** says under the round's upload dates how many such files the round has,
+     while the round is open or stopped; the next preview asks Commons about them again
    - **Added by hand or with “Add extra files”**: kept
    - **Already disqualified**: they stay disqualified, even if they match again
    - **Deleted on Commons**
