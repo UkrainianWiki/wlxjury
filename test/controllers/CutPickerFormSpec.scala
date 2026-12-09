@@ -435,7 +435,7 @@ class CutPickerFormSpec extends PlaySpecification with PlayTestDb {
 
   "an existing round's top N" should {
 
-    "show a stored N read only, even one inside a tie, while its filters aren't edited (File rules' files read, task B3); the cut list says why not" in {
+    "hold a stored N, even one inside a tie, in File rules' Which files of a round given out (its own form, task B5), until its cut list loads; the cut list posted without the form's flag says why not" in {
       testDbApp { implicit app =>
         val (contest, prev) = setUp()
         val stored = roundDao.create(Round(None, 2, Some("Old"), contest.getId, rates = Round.ratesById(10),
@@ -444,8 +444,8 @@ class CutPickerFormSpec extends PlaySpecification with PlayTestDb {
           s"/admin/rounds/${stored.getId}/rules", Nil)).get)
         val sent = preview(app, "admin@example.com", newRound(contest, prev, "id" -> stored.getId.toString,
           "number" -> "2"): _*)
-        (page.select("#round-rules-files[data-mode=read] dd[data-field=topImages]").text must startWith("3")) and (page.select("select#topImages, input#topImages").size === 0) and
-          (page.select("#topImages-choose, #top-n").size === 0) and
+        (page.select("#round-rules-files form#round-form input[type=hidden][name=topImages]").attr("value") === "3") and
+          (page.select("#round-rules-files form#round-form input[name=sourcePreview][value=true]").size === 1) and
           (status(sent) === CONFLICT) and ((contentAsJson(sent) \ "error").as[String] === "not_editable") and
           ((contentAsJson(sent) \ "message").as[String] ===
             "Round 2’s files are no longer chosen by its filters, so its top N can’t be changed.")
@@ -466,16 +466,15 @@ class CutPickerFormSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "show a started round's stored threshold, or both, read only" in {
+    "hold a started round's stored threshold, or both, in File rules' Which files of a round given out (task B5)" in {
       testDbApp { implicit app =>
         val (contest, prev) = setUp()
         val both = roundDao.create(Round(None, 2, Some("Old"), contest.getId, rates = Round.ratesById(10),
           active = true, previous = Some(prev.getId.toString), topImages = Some(5), prevMinAvgRate = Some(BigDecimal("7.5"))))
         val page = doc(route(app, request(GET, "admin@example.com",
           s"/admin/rounds/${both.getId}/rules", Nil)).get)
-        (page.select("#round-rules-files[data-mode=read] dd[data-field=topImages]").text must startWith("5")) and
-          (page.select("#round-rules-files[data-mode=read] dd[data-field=prevMinAvgRate]").text must contain("7.5")) and
-          (page.select("#topImages-choose").size === 0)
+        (page.select("#round-rules-files form#round-form input[type=hidden][name=topImages]").attr("value") === "5") and
+          (page.select("#round-rules-files form#round-form input[type=hidden][name=minAvgRate]").attr("value") must contain("7.5"))
       }
     }
 

@@ -577,12 +577,13 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
         val open = roundIn(c, Phase.Open)
         val stopped = roundIn(c, Phase.Stopped)
         def key(u: User, r: Round) = page(app, u, r).getElementById("round-texts-save").attr("data-round-draft-key")
+        // given out: File rules' Name and track, its own form with its own draft (task B5)
         val roundForm = doc(get(app, Some(c.admin), s"/admin/rounds/${open.getId}/rules"))
-          .getElementById("round-form").attr("data-round-draft-key")
+          .getElementById("round-rules-name-form").attr("data-round-draft-key")
         val keys = Seq(key(c.admin, open), key(c.admin, stopped), key(c.root, open), roundForm)
         (keys.forall(_.matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")) must beTrue) and
           (keys.distinct.size === 4) and
-          (roundForm === RoundFormDraft.key(c.admin.getId, c.id, open.id, None).get)
+          (roundForm === RoundFormDraft.sectionKey(c.admin.getId, c.id, open.getId, RoundRulesPage.Name))
       }
     }
 

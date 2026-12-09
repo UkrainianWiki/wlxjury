@@ -446,9 +446,9 @@ class RoundTrackSpec extends PlaySpecification with PlayTestDb {
         val f = fixture()
         def saved(l: String) = route(app, FakeRequest(POST, "/admin/rounds/save?track=category%3AQuality")
           .withSession(Secured.UserName -> f.admin.email)
-          .withFormUrlEncodedBody("id" -> f.q01.getId.toString, "number" -> "3", "name" -> "Q-01",
+          .withFormUrlEncodedBody(RulesSection.withSection(Seq("id" -> f.q01.getId.toString, "number" -> "3", "name" -> "Q-01",
             "contest" -> f.contest.getId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "1", "minMpx" -> "",
-            "minSize" -> "", "mediaType" -> "all", "trackLabel" -> l, "trackShown" -> "true")
+            "minSize" -> "", "mediaType" -> "all", "trackLabel" -> l, "trackShown" -> "true")): _*)
           .withCSRFToken).get
         // back on File rules (design D, step 5), the filter kept
         val back = s"/admin/rounds/${f.q01.getId}/rules?track=category%3AQuality"

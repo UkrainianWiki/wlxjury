@@ -398,13 +398,13 @@ class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
         val round = roundDao.create(Round(None, 1, Some("Legacy"), a.getId,
           rates = Round.binaryRound, criterionIds = Seq(6L, 7L)))
         // a hand-made post: the marker with every select empty, to the Rating section (the round is given out); to the
-        // round form, the rating is not that form's (part 3): dropped, the rest saved, a warning said
+        // round form, the rating is not that form's (part 3), nor of its Name and track (task B5): dropped, the rest saved
         val result = saveRating(app, "admin@example.com", a.getId, round, ratingForm(round, Nil))
         val byForm = save(app, "admin@example.com", a.getId,
           roundForm(a.getId, jurors, Nil, rates = 1, id = round.id, name = "Renamed"))
         (status(result) === CONFLICT) and
           (contentAsString(result) must contain("Criteria are for rated rounds only.")) and
-          (status(byForm) === SEE_OTHER) and (flash(byForm).get(RoundController.WarningFlash) must beSome) and
+          (status(byForm) === SEE_OTHER) and (flash(byForm).get(RoundController.WarningFlash) must beNone) and
           (criteriaOf(round.getId) === Seq(6L, 7L)) and (hasCriteria(round.getId) must beSome(true)) and
           (roundDao.findById(round.getId).flatMap(_.name) must beSome("Renamed"))
       }

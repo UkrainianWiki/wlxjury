@@ -265,34 +265,37 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val f = fixture()
         val doc = page(app, f.admin, s"/admin/rounds/${f.stars.getId}/rules?status=active&type=rated")
-        doc.selectFirst("form#round-form").attr("action") === "/admin/rounds/save?status=active&type=rated"
+        // a round given out: Name and track's own form (task B5 of the frame-and-file-rules plan)
+        doc.selectFirst("#round-rules-name form").attr("action") === "/admin/rounds/save?status=active&type=rated"
         doc.select("a.btn").asScala.find(_.text == "Cancel") must beNone
         page(app, f.admin, s"/admin/rounds/new?contestId=${f.a.getId}&status=active&type=rated").select("a.btn").asScala
           .find(_.text == "Cancel").map(_.attr("href")) === Some(s"/admin/rounds?contestId=${f.a.getId}&status=active&type=rated")
         // without it, as before
         page(app, f.admin, s"/admin/rounds/${f.stars.getId}/rules")
-          .selectFirst("form#round-form").attr("action") === "/admin/rounds/save"
+          .selectFirst("#round-rules-name form").attr("action") === "/admin/rounds/save"
       }
     }
 
     "keep the filter when the round form is saved, and in the form shown again after an invalid save" in {
       testDbApp { app =>
         val f = fixture()
-        def save(number: String) = route(app, FakeRequest(POST, "/admin/rounds/save?status=active&type=rated")
+        // Name and track's own form (task B5): an invalid save, a track label over its length
+        def save(track: String) = route(app, FakeRequest(POST, "/admin/rounds/save?status=active&type=rated")
           .withSession(Secured.UserName -> f.admin.email)
-          .withFormUrlEncodedBody("id" -> f.stars.getId.toString, "number" -> number, "name" -> "Stars renamed",
+          .withFormUrlEncodedBody("section" -> "name", "trackLabel" -> track, "trackShown" -> "true",
+            "id" -> f.stars.getId.toString, "number" -> "2", "name" -> "Stars renamed",
             "contest" -> f.a.getId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "5",
             "minMpx" -> "", "minSize" -> "", "mediaType" -> "all", "jurors[0]" -> f.juror.getId.toString)
           .withCSRFToken).get
-        val saved = save("2")
+        val saved = save("")
         status(saved) === SEE_OTHER
         flash(saved).get("error") must beNone
         redirectLocation(saved) === Some(s"/admin/rounds/${f.stars.getId}/rules?status=active&type=rated")
         roundDao.findById(f.stars.getId).flatMap(_.name) must beSome("Stars renamed")
-        val invalid = save("not a number")
+        val invalid = save("x" * 300)
         status(invalid) === BAD_REQUEST
         val form = Jsoup.parse(contentAsString(invalid))
-        form.selectFirst("form#round-form").attr("action") === "/admin/rounds/save?status=active&type=rated"
+        form.selectFirst("#round-rules-name form").attr("action") === "/admin/rounds/save?status=active&type=rated"
         // no Cancel on an existing round's File rules (design D, step 5)
         form.select("a.btn").asScala.find(_.text == "Cancel") must beNone
       }
