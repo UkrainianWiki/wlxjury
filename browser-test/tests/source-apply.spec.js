@@ -4,9 +4,13 @@
 // form, one monument kept, "Preview the change" lands on the preview page; once the preview's job ends, the
 // apply form (the counts, the reason) applies it, the apply's job runs and the page shows what it did; the
 // review page shows fewer files and the latest change, whose link the organizer opens read only (no apply
-// form). In Chromium an axe-core scan of the preview page with its apply form, and after the apply.
+// form). In Chromium an axe-core scan of the preview page with its apply form, and after the apply. A second round's
+// upload dates changed in File rules' Which files (docs/user/round-files-running.md, "Upload dates"): the custom
+// choice shows its days, Enter in a day posts that form to the preview, the files outside the dates have their tab
+// and counts, the apply takes them out, and File rules shows the new dates; the fixture records every file's first
+// upload (UiShotsServer), so that nothing asks Commons.
 //
-// It writes to the shared fixture: one round per engine, named after it, distributed to two of the contest's
+// It writes to the shared fixture: two rounds per engine, named after it, distributed to two of the contest's
 // jurors that no other test signs in as (as review.spec.js), its files then changed; no other test's rounds,
 // menus or votes change. The fill, the preview and the apply are background jobs: a page is reloaded until its
 // state says they are done.
@@ -52,6 +56,44 @@ async function openFiltering(page) {
   await expect(page.locator('#monumentIds')).toBeVisible();
 }
 
+/** A round of both monuments named `name`, its files found, distributed to two jurors no other test signs in as: its id,
+  * its review page's path and the number of its files. */
+async function givenOut(page, fixture, name) {
+  await page.goto(`/admin/rounds/new?contestId=${fixture.contestId}`);
+  await page.getByLabel('Round name (optional)').fill(name);
+  await page.getByRole('radio', { name: /^All contest files/ }).check();
+  await openFiltering(page);
+  await page.locator('#monumentIds').fill(BOTH);
+  await page.getByRole('button', { name: 'Save and find matching files' }).click();
+  await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/files$/.test(url.pathname));
+  const roundId = /^\/admin\/rounds\/(\d+)\/files$/.exec(new URL(page.url()).pathname)[1];
+  const reviewPath = `/admin/rounds/${roundId}/files`;
+  const matchHeading = page.locator('#round-review-match');
+  await reloadUntil(page, reviewPath, matchHeading, 90_000);
+  const before = Number(await matchHeading.getAttribute('data-in'));
+  expect(before).toBeGreaterThan(1);
+
+  await page.goto(`/admin/rounds/${roundId}/jurors`);
+  const signedIn = new Set(readServer().jurors.map((j) => String(j.id)));
+  const ids = await page.evaluate((taken) =>
+    Object.keys(document.getElementById('jurors').tomselect.options).filter((id) => !taken.includes(id)).slice(0, 2),
+  [...signedIn]);
+  expect(ids).toHaveLength(2);
+  await page.evaluate((chosen) => {
+    const ts = document.getElementById('jurors').tomselect;
+    ts.clear();
+    chosen.forEach((id) => ts.addItem(id));
+  }, ids);
+  await page.locator('#distribution').selectOption('1');
+  await postAndLand(page, page.getByRole('button', { name: 'Distribute to jurors' }), /\/distribute$/);
+  const state = page.locator('#round-review-state');
+  await expect(async () => {
+    await page.goto(reviewPath);
+    await expect(state).toContainText('have been given out', { timeout: 1_000 });
+  }).toPass({ timeout: 90_000, intervals: [500, 1_000, 2_000] });
+  return { roundId, reviewPath, before };
+}
+
 test.describe('an admin', () => {
   test.use({ role: 'admin' });
 
@@ -61,38 +103,7 @@ test.describe('an admin', () => {
       const name = `Source apply ${browserName} ${Date.now()}`;
 
       // a round of both monuments, its files found, distributed to two jurors no other test signs in as
-      await page.goto(`/admin/rounds/new?contestId=${fixture.contestId}`);
-      await page.getByLabel('Round name (optional)').fill(name);
-      await page.getByRole('radio', { name: /^All contest files/ }).check();
-      await openFiltering(page);
-      await page.locator('#monumentIds').fill(BOTH);
-      await page.getByRole('button', { name: 'Save and find matching files' }).click();
-      await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/files$/.test(url.pathname));
-      const roundId = /^\/admin\/rounds\/(\d+)\/files$/.exec(new URL(page.url()).pathname)[1];
-      const reviewPath = `/admin/rounds/${roundId}/files`;
-      const matchHeading = page.locator('#round-review-match');
-      await reloadUntil(page, reviewPath, matchHeading, 90_000);
-      const before = Number(await matchHeading.getAttribute('data-in'));
-      expect(before).toBeGreaterThan(1);
-
-      await page.goto(`/admin/rounds/${roundId}/jurors`);
-      const signedIn = new Set(readServer().jurors.map((j) => String(j.id)));
-      const ids = await page.evaluate((taken) =>
-        Object.keys(document.getElementById('jurors').tomselect.options).filter((id) => !taken.includes(id)).slice(0, 2),
-      [...signedIn]);
-      expect(ids).toHaveLength(2);
-      await page.evaluate((chosen) => {
-        const ts = document.getElementById('jurors').tomselect;
-        ts.clear();
-        chosen.forEach((id) => ts.addItem(id));
-      }, ids);
-      await page.locator('#distribution').selectOption('1');
-      await postAndLand(page, page.getByRole('button', { name: 'Distribute to jurors' }), /\/distribute$/);
-      const state = page.locator('#round-review-state');
-      await expect(async () => {
-        await page.goto(reviewPath);
-        await expect(state).toContainText('have been given out', { timeout: 1_000 });
-      }).toPass({ timeout: 90_000, intervals: [500, 1_000, 2_000] });
+      const { roundId, reviewPath, before } = await givenOut(page, fixture, name);
 
       // "Edit source and filters…" beside the round's source: File rules' Which files, its form (task B5 of
       // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md), one monument kept
@@ -153,4 +164,57 @@ test.describe('an admin', () => {
       await expect(organizer.locator('#round-source-apply-done')).toBeVisible();
       await expect(organizer.locator('#round-source-apply-form')).toHaveCount(0);
     });
+  test('changes a running round\'s upload dates: the custom days, Enter posts Which files only, the files outside the ' +
+    'dates on a tab of their own, applied, File rules shows the new dates', { tag: ['@A-37'] }, async ({ page, fixture, browserName }) => {
+    test.setTimeout(300_000);
+    // the fixture records every file's first upload: an even page id's in September 2025, an odd one's in August
+    const { roundId, reviewPath, before } = await givenOut(page, fixture, `Upload dates ${browserName} ${Date.now()}`);
+
+    // File rules' Which files: the round has no date rule; the custom choice shows its days
+    await page.goto(`/admin/rounds/${roundId}/rules#round-rules-files`);
+    const which = page.locator('#round-rules-files form#round-form');
+    await expect(which.getByRole('radio', { name: 'No date rule' })).toBeChecked();
+    const first = which.locator('#uploadFirstDay');
+    await expect(first).toBeHidden();
+    await which.getByRole('radio', { name: 'Custom upload range' }).check();
+    await expect(first).toBeVisible();
+    await first.fill('2025-09-01');
+    const last = which.locator('#uploadLastDay');
+    await last.fill('2025-09-30');
+    // Enter in a day's field posts this section's form: the preview, nothing saved
+    const previewPath = new RegExp(`^/admin/rounds/${roundId}/source/preview/(\\d+)$`);
+    const answered = page.waitForResponse((r) => r.request().method() === 'POST' &&
+      new URL(r.url()).pathname === `/admin/rounds/${roundId}/source/preview`);
+    await last.press('Enter');
+    expect((await answered).status()).toBe(303);
+    await expect(page).toHaveURL((url) => previewPath.test(url.pathname));
+    const previewUrl = new URL(page.url()).pathname;
+
+    // the preview's job ends: the files outside the dates on their tab, counted in the summary and the apply form
+    const applyForm = page.locator('#round-source-apply-form');
+    await reloadUntil(page, previewUrl, applyForm);
+    const outside = Number(await page.locator('#round-source-preview-outside').textContent());
+    expect(outside).toBeGreaterThan(0);
+    expect(outside).toBeLessThan(before);
+    await page.locator('#round-source-preview-tab-outside').click();
+    await expect(page.locator('#round-source-preview-tab-outside')).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('#round-source-preview-tab-outside')).toContainText(String(outside));
+    await expect(page.locator('#round-source-preview-files li')).toHaveCount(Math.min(outside, 30));
+    await expect(page.locator('#round-source-apply-outside')).toContainText(String(outside));
+
+    // applied with a reason; the page shows what it did once the apply's job ends
+    await page.getByLabel('Reason for the change').fill(`September only (${browserName})`);
+    await postAndLand(page, page.getByRole('button', { name: 'Apply the change' }), /\/source\/apply\//);
+    const done = page.locator('#round-source-apply-done');
+    await reloadUntil(page, previewUrl, done);
+    await expect(done).toHaveAttribute('data-unvoted', String(outside));
+
+    // the round's files: those outside the dates left; File rules shows the new dates
+    await page.goto(reviewPath);
+    await expect(page.locator('#round-review-tab-in')).toHaveText(new RegExp(`[^0-9]${before - outside}$`));
+    await page.goto(`/admin/rounds/${roundId}/rules#round-rules-files`);
+    await expect(which.getByRole('radio', { name: 'Custom upload range' })).toBeChecked();
+    await expect(first).toHaveValue('2025-09-01');
+    await expect(last).toHaveValue('2025-09-30');
+  });
 });

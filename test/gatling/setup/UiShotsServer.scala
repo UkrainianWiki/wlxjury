@@ -104,6 +104,16 @@ object UiShotsServer {
       db.scalikejdbc.Round.setDetails(f.roundRatingId,
         Some("Rate the photograph, not the monument's fame.\nUse the whole scale: 1 is weak, 5 is excellent."),
         Some("Set up from the regional lists; results due to the national jury."), Some(java.time.LocalDate.of(2026, 12, 15)))
+    // the browser tests' change of a running round's upload dates (source-apply.spec.js): every file's first upload
+    // recorded and checked, so that no preview or apply asks Commons; an even page id's on 10 September 2025, an odd
+    // one's on 10 August 2025 (noon UTC), so that a custom range of September 2025 leaves the odd ones out. Not for the
+    // guides' screenshots, whose files are uploaded within the contest's period (docsStates, F2)
+    if (!sys.props.get("ui.images").contains("docs")) {
+      val (september, august) = (java.time.Instant.parse("2025-09-10T12:00:00Z").toEpochMilli,
+        java.time.Instant.parse("2025-08-10T12:00:00Z").toEpochMilli)
+      sql"""UPDATE images SET first_upload_ms = IF(MOD(page_id, 2) = 0, $september, $august), first_upload_checked = TRUE
+            WHERE first_upload_checked = FALSE""".update()
+    }
     // the browser tests (browser-test/): jurors with files in both rounds, each engine voting
     // as its own juror and signing in and out as another, so engines may share one server
     val listedJurors = f.jurorsIn(Some(f.roundBinaryId)).filter(j => f.roundsOf(j._1).contains(f.roundRatingId)).take(8)
