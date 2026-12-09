@@ -76,17 +76,19 @@ guide](juror-guide.md).
   greeting.
 - [Contests and series](contest.md): contest settings, series and series admins, several admins.
 - [Running the judging](rounds.md): a contest's rounds, the kinds of rounds, the life of a round,
-  the rounds list, a round's header and menu, starting and stopping, what jurors see.
-- [Creating and changing a round](round-create.md): the round form, the distribution of files,
-  changing a round, repairing a round's file list.
+  the rounds list, a round's header and menu, File rules read, starting and stopping, what jurors see.
+- [Creating and changing a round](round-create.md): creating a round, the distribution of files,
+  changing a round on its File rules, directions, coordinator note and deadline, repairing a round's
+  file list.
 - [Choosing a round's files](round-files.md): the filters, earlier rounds' votes, the top files,
   the rejection filter, adding files by name.
 - [A running round's files](round-files-running.md): distributing new files, and changing the
   files of a running round.
-- [Reviewing a round's files](round-review.md): checking a new round's files before the jurors
-  get them.
-- [A round's jurors](round-jurors.md): the Jurors and voting page, choosing the jurors, pausing a
-  juror, adding a juror, reassigning a juror's unrated files.
+- [Reviewing a round's files](round-review.md): a round's Matching files, checking a new round's
+  files before the jurors get them.
+- [A round's jurors](round-jurors.md): the Jurors and voting page, choosing the jurors, the vote
+  type and the highest rate, pausing a juror, adding a juror, reassigning a juror's unrated files,
+  changing the jurors per file.
 - [Tracks](tracks.md): how the tool finds a round's track, and the track label.
 
 ### For root

@@ -1,6 +1,8 @@
 # Round pages, design D: the build plan
 
-**Status:** decided, 2026-12-04; steps 0 to 3 of 7 built. Decided by the maintainer that day, in the
+**Status:** decided, 2026-12-04; all seven steps built (2026-12-09): steps 4 to 6 in
+[their plans](2026-12-05-matching-files.md) and [the frame-and-file-rules plan](2026-12-06-round-tabs-frame-and-file-rules.md)
+(the frame, File rules, the Rounds row and the clean-up). What remains is that plan's Part D, the polish. Decided by the maintainer that day, in the
 [flow model plan](2026-12-04-flow-model.md): design D and its names and rules (its §10.2, §10.4), the `RoundActions`
 matrix as the first step (§11.1), and the model in Scala as a module of its own (§12.4). This file says how D is
 built, as a series of PRs, and records the maintainer's decisions on its own questions (§9). Built: step 0, the
@@ -9,8 +11,8 @@ module (`feature/flow-module`); step 1, `RoundActions`' core (`feature/round-act
 ([its plan](2026-12-04-jurors-and-voting.md): `feature/jurors-and-voting-page`, `feature/jurors-changes-in-place`,
 `feature/vote-type-until-first-vote`), merged as #327, #329 and #337; step 3, the round's menu
 and header ([its plan](2026-12-05-round-menu-and-header.md), decided 2026-12-05), built in two parts and merged
-as #340 and #342. The next step is step 4, "Matching files" as one page
-([its plan](2026-12-05-matching-files.md), decided 2026-12-05, built in three parts: #344 and #345 merged, #346 in review).
+as #340 and #342; step 4, "Matching files" as one page ([its plan](2026-12-05-matching-files.md)), built in three
+parts, #344 to #346; the frame and steps 5 and 6 (#358 to #362, and the clean-up).
 
 The design as a model: `flow/src/main/scala/flow/models/DesignD.scala` in the flow module, with its generated
 [report](flow-model/round-pages.variant-d.md) (the diagrams and every page's controls).

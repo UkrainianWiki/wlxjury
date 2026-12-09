@@ -127,6 +127,7 @@ Their sections:
 - <a id="a-pause-juror"></a><a id="pausing-a-juror"></a>[Pausing a juror](round-jurors.md#a-pause-juror)
 - <a id="a-add-juror"></a><a id="adding-a-juror-to-a-round"></a>[Adding a juror to a round](round-jurors.md#a-add-juror)
 - <a id="a-reassign-juror"></a><a id="reassigning-a-jurors-unrated-files"></a>[Reassigning a juror's unrated files](round-jurors.md#a-reassign-juror)
+- <a id="a-jurors-per-file"></a>[Changing the jurors per file](round-jurors.md#a-jurors-per-file)
 - <a id="a-what-jurors-see"></a><a id="what-jurors-see"></a>[What jurors see](rounds.md#a-what-jurors-see)
 - <a id="a-leave-out-conflicts"></a><a id="leaving-conflicts-of-interest-out-of-a-round"></a>[Leaving conflicts of interest out of a round](conflicts.md#a-leave-out-conflicts)
 - <a id="a-disqualify"></a><a id="disqualifying-and-requalifying"></a>[Disqualifying and requalifying](conflicts.md#a-disqualify)
