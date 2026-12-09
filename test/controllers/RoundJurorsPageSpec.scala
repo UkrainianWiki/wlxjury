@@ -1346,6 +1346,41 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
     /** The phases whose round is open to its jurors (`Round.openCond`: active, or frozen while active). */
     val OpenPhases: Set[Phase] = Set(Phase.Open, Phase.HeldOpen, Phase.FrozenForOther, Phase.LeftFrozen)
 
+    "ask the own-votes rule after the facts that tell of a vote: a stopped round reopened and voted in while the page's facts are read tells the admin who judges it the own-votes reason in Rating, never that a vote was cast, on the GET and on a refused texts' save" in {
+      testDbApp { app =>
+        val c   = phaseContest()
+        val own = play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"), app.injector.instanceOf[play.api.i18n.MessagesApi])
+        val (ownText, votedText) = (own("round.rates.locked.own.votes"), own("round.rates.locked.voted"))
+        // the hook: once the page's facts (RoundActionFacts.readFacts, read for the page by RoundJurorsPage.loadAs; a
+        // refused texts' save reads them for its check first) have read whether the round has votes, the round reopened
+        // and another juror's vote cast, before the facts' other reads, once
+        def rating(request: Round => Future[Result]): (Boolean, Boolean, String) = {
+          val r        = roundIn(c, Phase.Stopped)
+          val done     = new java.util.concurrent.atomic.AtomicBoolean(false)
+          val previous = GlobalSettings.queryCompletionListener
+          GlobalSettings.queryCompletionListener = (sql, params, ms) => {
+            previous(sql, params, ms)
+            lazy val stack = Thread.currentThread.getStackTrace.map(_.getMethodName)
+            if (sql.contains("FROM vote_aside WHERE round_id") && !done.get &&
+                stack.exists(_.contains("readFacts")) && stack.exists(_.contains("loadAs")) && done.compareAndSet(false, true)) {
+              Round.setActiveOutcome(r.getId, active = true, c.admin.id)
+              DB.autoCommit { implicit s =>
+                sql"UPDATE vote SET rate = 1 WHERE round_id = ${r.getId} AND jury_id = ${c.jurors.head.getId} ORDER BY page_id LIMIT 1".update()
+              }
+            }
+          }
+          val note = try doc(request(r)).select("#round-jurors-rates-note").text
+          finally GlobalSettings.queryCompletionListener = previous
+          (done.get, Round.findById(r.getId).exists(_.active), note)
+        }
+        val get     = rating(r => this.get(app, Some(c.adminJuror), jurorsPath(r)))
+        val refused = rating(r => post(app, Some(c.adminJuror), r, texts("x" * 2001, "", "")))
+        (Seq("GET" -> get, "texts refused" -> refused) ===
+          Seq("GET" -> ((true, true, ownText)), "texts refused" -> ((true, true, ownText)))) and
+          (Seq(get._3, refused._3) must not(contain(votedText)))
+      }
+    }
+
     "read whether the viewer sees the other jurors' votes after the counts the table shows, on both pages: a stopped round reopened and voted in while its counts are read shows the admin who judges it no other juror's votes" in {
       val c     = new java.util.concurrent.atomic.AtomicReference[PhaseContest]
       val armed = new java.util.concurrent.atomic.AtomicLong(0L)

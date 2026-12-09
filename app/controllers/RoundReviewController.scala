@@ -792,6 +792,7 @@ object RoundReviewController {
       */
     lazy val others: Boolean =
       services.GalleryService.othersVotesVisible(Secured.inContest(sessionUser, round.contestId), round)
+    // `others` by name: asked inside the read, after the facts that tell of a vote
     lazy val facts: flow.RoundFacts =
       RoundActionFacts.read(sessionUser, round, reading.latestJob, reading.latestDistribution, others)(
         scalikejdbc.AutoSession)

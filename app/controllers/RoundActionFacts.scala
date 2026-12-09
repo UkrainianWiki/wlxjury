@@ -72,17 +72,22 @@ object RoundActionFacts {
     readFacts(sessionUser, round, latestJob, distribution, None)
 
   /** [[read]], with the rule's answer (`othersVisible`, GalleryService.othersVotesVisible for `sessionUser` in the
-    * round's contest) as the caller asked it already (Jurors and voting's reading): `ownVotesOnly` from it, not asked
-    * again.
+    * round's contest) as the caller's own value (Jurors and voting's reading, which shows the jurors' table by the same
+    * value): `ownVotesOnly` from it, not asked a second time. By name: it is asked where [[readFacts]] asks the rule,
+    * after the facts that tell of a vote.
     */
   private[controllers] def read(sessionUser: User, round: Round, latestJob: Option[services.jobs.Job],
-      distribution: Option[services.jobs.Job], othersVisible: Boolean)(implicit session: DBSession): RoundFacts =
-    readFacts(sessionUser, round, latestJob, distribution, Some(othersVisible))
+      distribution: Option[services.jobs.Job], othersVisible: => Boolean)(implicit session: DBSession): RoundFacts =
+    readFacts(sessionUser, round, latestJob, distribution, Some(() => othersVisible))
 
+  /** The facts, the rule asked last: `ownVotesOnly` after every fact that tells of a vote (`hasVotes`, `votesCast`), so
+    * that a round opened and voted on while the facts were being read is its juror's own-votes round, never one whose
+    * facts say "a vote is cast" to an admin who judges it (plain reads: nothing else orders them).
+    */
   private def readFacts(sessionUser: User, round: Round, latestJob: Option[services.jobs.Job],
-      distribution: Option[services.jobs.Job], othersVisible: Option[Boolean])(implicit session: DBSession): RoundFacts = {
+      distribution: Option[services.jobs.Job], othersVisible: Option[() => Boolean])(implicit session: DBSession): RoundFacts = {
     val id           = round.getId
-    RoundFacts(
+    val facts = RoundFacts(
       contestRetired = ContestJuryJdbc.findById(round.contestId).exists(_.retired),
       legacy = !RoundRebalanceHandler.hasRoundUsers(id),
       busy = JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(id)).isDefined,
@@ -94,7 +99,6 @@ object RoundActionFacts {
       hasVotes = RoundImageJdbc.hasVotes(id),
       reassignable = RoundReassign.reassignableJurors(round).nonEmpty,
       abandonable = latestJob.exists(RoundJobGate.abandonOffered),
-      ownVotesOnly = othersVisible.fold(ownVotesOnly(sessionUser, round))(ownVotesOnly(sessionUser, round, _)),
       failedListCreation = RoundService.failedListCreation(round),
       inReview = round.inReview,
       // the rating's rule reads these two with the facts above (RoundService.ratingChangeRefusal, by the same functions)
@@ -103,5 +107,7 @@ object RoundActionFacts {
       // the conflicts' own Save refuses only the box's tick (RoundActions.coiSave)
       coiLeftOut = round.excludeCoi
     )
+    facts.copy(ownVotesOnly =
+      othersVisible.fold(ownVotesOnly(sessionUser, round))(visible => ownVotesOnly(sessionUser, round, visible())))
   }
 }
