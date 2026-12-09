@@ -105,7 +105,8 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
         val html = contentAsString(roundsPage(app, f, f.admin))
         val link = row(html, review).selectFirst("a.round-start-distribute")
         // one next step to its jurors page per row: its name and its menu's step 3 lead there too (design D, step 6); the
-        // review block keeps its files and its review page's link only
+        // review block keeps the count of its matching files, as text: the menu's Matching files leads there (one way to
+        // each page)
         val jurors      = s"a[href='/admin/rounds/${review.getId}/jurors']"
         val distributes = row(html, review).select(s"$jurors:not(.round-name-link):not(.dropdown-item)")
 
@@ -120,7 +121,9 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
           (distributes.size() === 1) and
           (row(html, review).select(s"$jurors.round-name-link").size() === 1) and
           (row(html, review).select(s".round-tabs-menu li[data-tab=jurors] > $jurors").size() === 1) and
-          (row(html, review).select(s"#round-review-${review.getId} a").size() === 1) and
+          (row(html, review).select(s"#round-review-${review.getId} a").size() === 0) and
+          (row(html, review).select(s"#round-review-${review.getId}").text === "Matching files: 2") and
+          (row(html, review).select(s".round-tabs-menu li[data-tab=files] > a").attr("href") === s"/admin/rounds/${review.getId}/files") and
           (html must not(contain("waiting for distribution")))
       }
     }

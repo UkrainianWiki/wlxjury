@@ -40,8 +40,8 @@ class ModelsSpec extends Specification {
       // each); task B5: the source edit page's two (Preview the change, Cancel) and File rules' link to it out, File rules'
       // three section buttons of a round given out in (Preview the change, the conflicts' own Save, "Give out the files")
       // design D's step 6, task C1: the Rounds row's three icon links out; its name's four rows (one per page it leads
-      // to), its menu's button and four links in
-      pages.map(_.controls.size).sum must_== 90
+      // to), its menu's button and four links in; its fix round: the Job column's link to Matching files out
+      pages.map(_.controls.size).sum must_== 89
     }
   }
 

@@ -122,8 +122,8 @@ object AsBuilt {
         Link("round-start-distribute", Label("round.next.jurors"), Jurors, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Ready)), accept = Some(NextBesideMenu))),
         // each round's source line: its Matching files, its lines tab where the source has lines, with the filter (design D, step 4, task 7)
         Link("round-source-summary", Label("round.source.lines", generic = true), Review, Carries.Filter, variant = Some("the source line"), shown = Shown(when = Some("the round's source line: its lines tab where the source has lines, else the first tab"), view = Some("snippets/roundSource"))),
-        // the count of its matching files while its jurors are next, kept as it was beside the menu's Matching files
-        Link("round-review", Label("round.review"), Review, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Ready)), when = Some("beside \"Matching files: N\""), accept = Some("the count of a round's matching files links them while its jurors are next, as before the row's menu: nothing of the row goes (task C1)"))),
+        // the count of its matching files while its jurors are next ("Matching files: N") is text: the menu's Matching files
+        // leads there (one way to each page, the fix round of PR #362)
         Button("round-start-stop", Label("rounds.action.start"), "RoundController.setRound", Landing.On(Rounds), Landing.On(Rounds), carries = Carries.Filter, becomes = Some(Becomes.Toggle), shown = Shown(phases = Some(Phase.givenOut ++ Phase.held))),
         // the links to the round's disqualified files and conflicts of interest: Matching files' Disqualified tab (design D, step 4, part 2; before, the page "Disqualified files"), with the filter, no origin
         Link("flash-coi-round", Label("coi.round.page.link"), Review, Carries.Filter, variant = Some("the Disqualified tab"), shown = Shown(when = Some("after a save that disqualified files"))),

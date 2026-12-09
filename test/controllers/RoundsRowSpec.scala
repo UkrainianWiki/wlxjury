@@ -39,10 +39,38 @@ class RoundsRowSpec extends PlaySpecification with PlayTestDb with RoundPhaseFix
         val sizes  = Seq(fifteen, thirty).map(c => Round.findByContest(c.id).size)
         val counts = Seq(fifteen, thirty).map(c => statements(app, c.admin, s"/admin/rounds?contestId=${c.id}"))
         println(s"RoundsRowSpec statements per GET of Rounds (an admin; ${sizes.mkString(" and ")} rounds): ${counts.mkString(" and ")}")
-        // before the row's name and menu, counted by this example on the page as it was (6b4e101b): 23 and 30, the rounds in
-        // review reading their matching files (RoundController.setupSteps) and the held ones their job's saved stop
+        // before the row's name and menu, counted by this example on the page as it was (6b4e101b): 23 and 30, before and
+        // after. The seven more for fifteen more rounds are the page's reads per round of before: the matching files of
+        // the ready and the no-files rounds (RoundController.setupSteps, one each), the saved stop of the held-stopped
+        // round (RoundJobHold.of, one) and the jurors of the cancelled and the unfinished creation (User.findRoundJurors
+        // for RoundStartBlock.mayFindFilesAgain, two each). The row's phase and tabs read nothing here: every round in
+        // review has its setup step (the next example has one without)
         (sizes === Seq(15, 30)) and (counts(0) must be_<=(23)) and (counts(1) must be_<=(30)) and
           (counts(1) - counts(0) must be_<=(30 - 23))
+      }
+    }
+
+    "give a round in review whose latest job is not its distribution's the phase its own pages give it, its matching files read for it (RoundController.rows' fallback) [design D, step 6]" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        // a re-apply that failed (its setup step: unfinished), then a newer job of another kind on the round's key (a
+        // juror's add, ended): the round's latest job is that one, so its phase is read as its own pages read it (in
+        // review, nothing running: ready, its files matched), and the setup step says nothing of its matching files
+        val r = roundIn(c, Phase.Unfinished)
+        val path = s"/admin/rounds?contestId=${c.id}"
+        val without = statements(app, c.admin, path)
+        job(c, r, services.distribution.RoundRebalanceHandler.Kind, Some("done"), "add" -> c.jurors.head.getId)
+        val withJob = statements(app, c.admin, path)
+        val doc = org.jsoup.Jsoup.parse(contentAsString(route(app,
+          FakeRequest(GET, path).withSession(Secured.UserName -> c.admin.email).withCSRFToken).get))
+        val row = doc.selectFirst(s"tbody tr.round-row[data-round=${r.getId}]")
+        val phase = RoundPhases.read(roundDao.findById(r.getId).get)
+        println(s"RoundsRowSpec statements per GET of Rounds, a round in review without its setup step's count: $without, then $withJob")
+        (phase === Phase.Ready) and (row.attr("data-phase") === phase.id) and
+          (row.selectFirst("a.round-name-link").attr("href") === s"/admin/rounds/${r.getId}/jurors") and
+          (row.select(".round-tabs-menu li[data-tab=jurors] > a").size === 1) and
+          // the fallback's read (RoundNextStep.inCount) among the statements the new job's row adds
+          (withJob must be_>(without))
       }
     }
   }

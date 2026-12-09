@@ -59,8 +59,8 @@ class StatsSpec extends Specification {
       // change there, with the conflicts' own Save and "Give out the files": three buttons in), its link beside File rules'
       // source out. Design D's step 6 (task C1 of the same plan): the Rounds row's three icon links (Statistics, File rules,
       // Jurors and voting) out; its name (four rows, one per page it leads to), the button of its menu of tabs (a Stay)
-      // and the menu's four links in
-      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((7, 7, 97, 43, 31, 18))
+      // and the menu's four links in; its fix round: the Job column's "Matching files: N" text, its link out
+      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((7, 7, 96, 42, 31, 18))
       // task 4 of step 3: Statistics' Edit round and its setup line's Edit round N, which named the page, out; task 6:
       // the review page's step 1 link and its box's Edit round N; task 8: Round info's Edit round N and its setup line's
       // out (Disqualified files still takes an origin, with no Back: its fix round 1; not counted as a page with a Back
