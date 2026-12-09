@@ -214,7 +214,14 @@ test.describe('the guides\' screenshots', () => {
         if (await page.locator(selector).first().evaluate((el) => !!el.closest('nav.navbar'))) inNavbar = true;
       }
       const navBox = !inNavbar && await page.locator('nav.navbar').count() ? await page.locator('nav.navbar').first().boundingBox() : null;
-      const navBottom = navBox ? Math.ceil(navBox.y + navBox.height) + 1 : 0;
+      // a round's tab's tools row (Matching files: round/tools) sticks under the bar: a crop of what is below the row (at
+      // the page's top, where the boxes are measured first) is kept below it too, as below the bar
+      const firstTop = (await measure()).top;
+      const toolsHeight = !inNavbar ? await page.evaluate((top) => {
+        const row = document.querySelector('#round-tools');
+        return row && getComputedStyle(row).position === 'sticky' && top >= row.getBoundingClientRect().bottom ? row.offsetHeight : 0;
+      }, firstTop) : 0;
+      const navBottom = navBox ? Math.ceil(navBox.y + navBox.height + toolsHeight) + 1 : 0;
       // (`cropTop`: a smaller margin above where the photo's edge is close, as in the comment box)
       const above = cropTop ?? margin;
       // (`margin`: 0 where the margin would show what is around, as a modal's page or the next column)
@@ -806,8 +813,9 @@ test.describe('the guides\' screenshots', () => {
       { crop: ['#round-review-tabs', '#round-source-tabs', '#round-source-lines'] });
     // round-review.md: F2's round at step 2, its heading to its Distribute button
     await shot(contextAs, 'admin', `/admin/rounds/${docs.setUpRoundId}/files`, 'admin-review-head', {
-      // a round being set up: its header (design D, step 3) down to its next step's box (Next: jurors and voting)
-      crop: ['#round-header', '#round-next-step'],
+      // a round being set up: its header (design D, step 3) down to its next step's box (Next: jurors and voting); from
+      // the header's top (2 px above it), not into the bar of rounds 4 px above it (the round's frame)
+      crop: ['#round-header', '#round-next-step'], cropTop: 2,
       prepare: async (page) => {
         await expect(page.locator('#round-review-match'), 'the set-up round\'s files were found (its fill job ended)').toBeVisible({ timeout: 60_000 });
       },
@@ -815,7 +823,7 @@ test.describe('the guides\' screenshots', () => {
     // rounds.md #a-round-menu: the header and menu of F2's round being set up, on Matching files: step 3 of 3, File
     // rules ticked, Matching files marked, Jurors and voting a link, Statistics without a number
     await shot(contextAs, 'admin', `/admin/rounds/${docs.setUpRoundId}/files`, 'admin-round-menu-setup', {
-      crop: '#round-header',
+      crop: '#round-header', cropTop: 2, // not into the bar of rounds above the header
       prepare: async (page) => {
         await expect(page.locator('#round-review-match'), 'the set-up round\'s files were found (its fill job ended)').toBeVisible({ timeout: 60_000 });
         await expect(page.locator('#round-header-state')).toHaveText('Setting up – step 3 of 3: choose jurors');
@@ -824,7 +832,7 @@ test.describe('the guides\' screenshots', () => {
     // rounds.md #a-round-menu: the header and menu of an open round for an admin, on its statistics: Active, the stop
     // button, the four tabs with Statistics marked
     await shot(contextAs, 'admin', `/roundstat/${fixture.roundBinaryId}`, 'admin-round-menu-open', {
-      crop: '#round-header',
+      crop: '#round-header', cropTop: 2, // not into the bar of rounds above the header
       prepare: async (page) => {
         // open: no docs state stops it or holds it with a job (F4 rewrites its files' added_how only; the source
         // previews of F5 come later and hold nothing), but a job of a test run before on the same server could hold it
@@ -990,5 +998,103 @@ test.describe('the guides\' screenshots', () => {
 
   test('root pages', async ({ contextAs }) => {
     await shot(contextAs, 'root', '/contests', 'admin-contests');
+  });
+
+  // Review pictures, not guide images: the round's four tabs as one page (the round's frame,
+  // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, part A), looked at side by side in the PR. Written to
+  // docs/user/images/review/ (git-ignored, uploaded with the run's artifact in its own folder, not shrunk, never
+  // copied into the guide's set, which is the folder's own *.png): for one round given out, an admin's four tabs at
+  // 1366 and 390 px wide and an organizer's three at 1366, each the top of the page: the top bar, the bar of rounds, the
+  // header, the tabs, the help line, the tools row where the tab has one and the start of the content; Matching files'
+  // Disqualified and List lines tabs at 1366; Matching files and Jurors and voting at 1366 scrolled down (the sticky
+  // rows); the four tabs in Ukrainian at 768; Matching files' place menu open at 390 and its help line's tooltip at 1366.
+  test('the round\'s tabs as one page, for review', async ({ contextAs, fixture }) => {
+    const reviewDir = path.join(OUT_DIR, 'review');
+    fs.mkdirSync(reviewDir, { recursive: true });
+    const id = fixture.roundBinaryId;
+    const tabs = {
+      rules: `/admin/rounds/edit?id=${id}&contestId=${fixture.contestId}`,
+      files: `/admin/rounds/${id}/files`,
+      jurors: `/admin/rounds/${id}/jurors`,
+      stat: `/roundstat/${id}`,
+    };
+    // the organizer's File rules is Round info until part B makes the round form the tab
+    const organizerTabs = { rules: `/admin/rounds/${id}/info`, files: tabs.files, stat: tabs.stat };
+    const frameTop = async (role, target, name, width, lang) => {
+      const context = await contextAs(role, { viewport: { width, height: 900 }, deviceScaleFactor: 1,
+        ...(lang ? { locale: lang, extraHTTPHeaders: { 'Accept-Language': lang } } : {}) });
+      await context.addCookies([{ name: 'theme', value: 'dark', url: baseUrl }]);
+      const page = await context.newPage();
+      await page.goto(target);
+      await expect(page.locator('#round-header')).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      await anonymize(page);
+      await page.evaluate(() => window.scrollTo({ top: 0, left: 0, behavior: 'instant' }));
+      // down to the tools row or the help line (Round info has neither: its header) and 240 px of the content under it
+      const bottom = await page.evaluate(() => {
+        const last = document.querySelector('#round-tools') ?? document.querySelector('#round-tab-help') ?? document.querySelector('#round-header');
+        return Math.ceil(last.getBoundingClientRect().bottom + window.scrollY) + 240;
+      });
+      await page.screenshot({ path: path.join(reviewDir, `${name}.png`), fullPage: true,
+        clip: { x: 0, y: 0, width, height: bottom } });
+      await context.close();
+    };
+    for (const width of [1366, 390]) {
+      for (const [tab, target] of Object.entries(tabs)) await frameTop('admin', target, `frame-${tab}-${width}`, width);
+    }
+    for (const [tab, target] of Object.entries(organizerTabs)) {
+      await frameTop('organizer', target, `frame-organizer-${tab}-1366`, 1366);
+    }
+    // Matching files' tabs without tools (Disqualified) and with only a pager (List lines: the docs state's file-list
+    // round), at 1366 (task A3: the tools row)
+    await frameTop('admin', `${tabs.files}?tab=dq`, 'frame-files-dq-1366', 1366);
+    await frameTop('admin', `/admin/rounds/${docsStates(fixture).listRoundId}/files?tab=lines`, 'frame-files-lines-1366', 1366);
+    // scrolled down at 1366: the top bar, and on Matching files its tools row under it, in place over the content
+    for (const [tab, target] of [['files', tabs.files], ['jurors', tabs.jurors]]) {
+      const context = await contextAs('admin', { viewport: { width: 1366, height: 900 }, deviceScaleFactor: 1 });
+      await context.addCookies([{ name: 'theme', value: 'dark', url: baseUrl }]);
+      const page = await context.newPage();
+      await page.goto(target);
+      await expect(page.locator('#round-header')).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      await anonymize(page);
+      await page.evaluate(() => window.scrollTo({ top: 700, left: 0, behavior: 'instant' }));
+      await page.screenshot({ path: path.join(reviewDir, `frame-${tab}-scrolled-1366.png`) });
+      await context.close();
+    }
+    // the four tabs in Ukrainian at 768 px (a width where the top bar wrapped on some tabs only before the Pages button
+    // kept one box on each)
+    for (const [tab, target] of Object.entries(tabs)) await frameTop('admin', target, `frame-uk-${tab}-768`, 768, 'uk');
+    // Matching files: the place menu open in the tools row on a phone (390 px), the window's top down to the open menu;
+    // the help line's tooltip shown at 1366 px (pointed at), over the tools row
+    {
+      const context = await contextAs('admin', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+      await context.addCookies([{ name: 'theme', value: 'dark', url: baseUrl }]);
+      const page = await context.newPage();
+      await page.goto(tabs.files);
+      await expect(page.locator('#round-tools')).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      await anonymize(page);
+      const place = page.locator('#round-tools .region-menu').first();
+      await place.locator('> button').click();
+      const list = place.locator('> .dropdown-menu');
+      await expect(list).toBeVisible();
+      await expect.poll(() => list.locator('a.dropdown-item').count()).toBeGreaterThan(1);
+      await page.screenshot({ path: path.join(reviewDir, 'frame-files-place-menu-390.png') });
+      await context.close();
+    }
+    {
+      const context = await contextAs('admin', { viewport: { width: 1366, height: 900 }, deviceScaleFactor: 1 });
+      await context.addCookies([{ name: 'theme', value: 'dark', url: baseUrl }]);
+      const page = await context.newPage();
+      await page.goto(tabs.files);
+      await expect(page.locator('#round-tab-help a.help-link')).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      await anonymize(page);
+      await page.locator('#round-tab-help a.help-link').hover();
+      const bottom = await page.evaluate(() => Math.ceil(document.querySelector('#round-tools').getBoundingClientRect().bottom) + 120);
+      await page.screenshot({ path: path.join(reviewDir, 'frame-files-help-tooltip-1366.png'), clip: { x: 0, y: 0, width: 1366, height: bottom } });
+      await context.close();
+    }
   });
 });

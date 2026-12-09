@@ -831,3 +831,100 @@ For the maintainer to order after step 6:
 - The preview's own tabs for a proposed list (step 4's question 6).
 - Stories as paths in the model (design D's plan §9, 9).
 - The move to Scala 3 (design D's plan §4.1, §9, 8).
+
+## As built: part A
+
+Branch `feature/round-frame`, PR #358: four commits (tasks A1 to A4) and a fix round after the whole-branch review
+(F1 to F10); master merged in by the coordinator three times (with #352 and later PRs).
+
+**What was built.**
+
+- `controllers.RoundFrame` (the header, the bar of rounds with its top-bar menus, the tab's help line, the content's
+  width) and `views.html.round.frame`, with `round/framed` (the frame where a controller built one, else the content
+  alone) and `round/tools` (a tab's tools row). Each tab's controller builds the frame from the contest's rounds and the
+  contest it read already: `RoundController.roundStat` and `roundFormView`, `RoundReviewController.files`, and
+  `RoundReviewController.jurorsFrame` (Jurors and voting's GET and the refused Distribute that shows its form again).
+- The bar of rounds (`#round-stat-rounds`) and its Status, Type, Track and Order menus on the four tabs; each round's
+  link is the same tab of that round with the filter (`RoundFrame.tabUrl`), each menu item this round or the first one
+  its filter keeps (`RoundsFilter.statRound`).
+- One help line, `#round-tab-help`, on every tab: the keys `round.files.help` and `round.stat.help` are new, the
+  statistics' help left the top bar (`#nav-page-help` and its styles went).
+- File rules and Jurors and voting in `main`; the frame at the window's width; the forms in `.wlx-round-content-form`
+  (60rem from the start edge); the round form's mis-nested column fixed; Jurors and voting's jurors' table at the
+  frame's width, in a `.table-responsive` box as on the statistics, so that it scrolls in its own box on a phone.
+- Matching files without `body.gallery`: the grey only in `.wlx-image-panel` behind the tiles (In the round, Deleted);
+  the W11 rule went; the contest's own files page unchanged.
+- The current tab without `font-weight` (A9).
+- Task A3: Matching files' place menu and pager in `nav#round-tools.navbar.wlx-round-tools` under the help line (the List
+  lines tab's pager too; no row on the Disqualified tab or another tab without tools); the top bar the same on the four
+  tabs. `stickyBar` on the two forms' tabs: the top bar sticks on all four from 576 px, the tools row under it
+  (`top: var(--wlx-topbar-height)`). `topbar.js` keeps `--wlx-topbar-height` (the bar's) and the new
+  `--wlx-sticky-height` (the bar and the tools row; the bar alone without the row), the root's `scroll-padding-top`.
+  `menu-fit.js` fits an open menu inside its `.navbar`, and the row, a `.navbar`, is as wide as the window (out over the
+  frame's gutters: the fix round's F1; inset, it clipped the place menu's right edge on a phone).
+- The fix round: the Pages button reserves the room of the widest of the viewer's tabs' names
+  (`RoundFrame.pageNameKeys`, carried by the bar's `RoundsFilterBar.pageNames`; Round info too, for an organizer), and
+  every page a round's tabs lead to (an organizer's Round info included) keeps the window's scrollbar's room
+  (`scrollbar-gutter: stable` on `html.wlx-round-tab`, which layout's `rootClass` sets server-side where the top bar
+  carries the tabs' names, also in Firefox 115; a short page had none, and Round info, without the frame, none either:
+  CI's Chromium, with classic scrollbars, found it 15 px wider), the bars' menus capped by the window's layout width
+  (`--wlx-window-width` from `menu-fit.js`, not `100vw`, which counts that room in some engines: a menu so capped was
+  clipped by the tools row at 320 px; the root's own box, since Chromium's `clientWidth` counts the kept room where no
+  scrollbar shows), the Pages button's shown name at its start, so that the top bar's items have the same boxes on the tabs at every
+  width in the four languages (before: the bar wrapped on some tabs only, en 640 to 700 px, uk 768, fr 576 and 800 to
+  840, ru 576 and 800 to 840, moving the header by 40 px); the help line's tooltip one layer above the sticky tools row;
+  the current step underlined in forced colours; the Pages button's reserved names hidden on paper too (a print rule in
+  `codex-theme.css`, linked for every medium; `main.css` is the screen's).
+- `menu-fit.js` caps a tools row's open menu while the row is not stuck (at the page's top under the round's header, or
+  on a phone) by the room under its own top, less its 8 px gutter, and lets it scroll inside itself, only where that
+  room is at least 12rem (about six items), and never taller than the stylesheet's own cap; with less room, or its top
+  above the window (scrolled past on a phone), it keeps the stylesheet's size and the page scrolls to it. While
+  the menu is open the cap follows the page's scroll (a passive listener, once a frame), growing with the room, and goes
+  once the row is stuck, where `main.css`'s cap stands; closed, no cap and no listener stay (CodeRabbit on #358 and the
+  re-review's N1: a cap of the room at opening alone shrank the menu to a sliver when the row entered from the window's
+  bottom, and never grew back).
+- Task A4: `browser-test/tests/round-frame.spec.js` (question A10 and Review Focus 4, on a new fixture contest of 30
+  rounds on four tracks, one named with 200 characters: `UiShotsServer`'s `frameContest`), the guide (`rounds.md`,
+  `statistics.md`, `round-review.md`), the story A-43, the fragment, review pictures of the frame in the
+  `docs_screenshots` run.
+
+**Where it differs from tasks A1 to A4.**
+
+- The flow model's `RoundMenu` has an `accept` (a finding about a menu link on a page to a page, accepted for a
+  reason): the preview's two B2 findings (question A7) are about menu links, which had no `accept` of their own.
+- The bar's links are rows of the model on all four tabs (a `Stay` each, no route for the view scan, as the menu's
+  links), Statistics included; its `Unmodelled` entry for its own URL went.
+- Jurors and voting's texts' draft is kept by the forms of `#round-frame` (`data-round-draft-keep="round-frame"`), since
+  the header left `#round-jurors`.
+- A new round's form has the frame without the bar of rounds (no round yet), as a preview has.
+- File rules and Jurors and voting lost the top bar's inline links (Contest files, Users, Rounds, Statistics), which
+  `mainAdmin` showed from 1280 px: on the round's tabs those pages are in the Pages menu, as on Statistics, so that the
+  top bar is the same on the four tabs.
+- The `docs_screenshots` run uploads review pictures (`docs/user/images/review/`, git-ignored, never copied into the
+  guide) beside the guide's images: `.github/workflows/browser.yml`.
+- The bar drops a track the contest does not have (RoundsFilter's rule, as on the statistics before), while the
+  header's tabs keep the filter as given.
+
+**Statements per GET** (an admin, an open round of three; `RoundFrameSpec`): File rules 46, Matching files 37, Jurors
+and voting 98, Statistics 63, before part A and after each task.
+
+**Findings of the model:** 33 and one accepted before; 31 and three accepted after (the preview's two B2 accepted, none
+came).
+
+**Open points for the maintainer.**
+
+- The frame's chrome on a phone is tall: at 390 px the top bar takes three rows (the pages menu; Status and Type with the
+  theme and account menus; Order) and the bar of rounds four rows for seven rounds, so the round's name starts about
+  260 px down (the review pictures of `9a5a1050`). As decided (the bar and its menus on every tab); the tools row adds
+  one row where it fits.
+- Matching files, once given out, shows two help marks close together: the help line's and the green notice's (polish).
+- The bar drops a track the contest does not have, the header's tabs keep it (above).
+- The Pages menu's **Statistics** item on a round's tab opens the contest's current round's statistics, not this round's
+  (as before part A on these pages; polish).
+- File rules at 320 px in French and Russian scrolls sideways by 10 and 26 px: "Edit source and filters…" with its help
+  icon in one `text-nowrap` beside the source (`round/sourceEditNote`), unchanged since before this branch (the same
+  template and the same column width there); polish.
+- A round name of 600 characters posted to the form's save fails with "Data too long for column 'name'" instead of a
+  form error: older than this branch, outside it; recorded.
+- A phone held sideways (844 × 390): the sticky top bar and the tools row take 98 px (49 + 49) of 390, a quarter, in
+  English and in Ukrainian (a headless render of the fix round); left as it is.

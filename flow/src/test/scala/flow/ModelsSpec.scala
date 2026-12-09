@@ -29,8 +29,10 @@ class ModelsSpec extends Specification {
       // files' Disqualify and Requalify in, its "Why they were disqualified" out. Part 3, task 6: the list's page and its
       // two rows out, both on Matching files' lines tab; task 7: the source line on the Rounds page, Round info and a
       // preview, and root's repair on Matching files (four in); the final fix wave: a preview's proposed source line;
-      // part 2 of docs/plans/2026-12-06-disqualify-open-round.md: the Disqualified tab's third button and its pagers
-      pages.map(_.controls.size).sum must_== 95
+      // part 2 of docs/plans/2026-12-06-disqualify-open-round.md: the Disqualified tab's third button and its pagers;
+      // the round's frame (part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, task A1): the bar of
+      // rounds a row of each of the four tabs (four in)
+      pages.map(_.controls.size).sum must_== 99
     }
   }
 

@@ -3,14 +3,16 @@ package views
 import db.scalikejdbc.Round
 import services.RoundLineage.{Lineage, Track}
 
-/** A page's round tabs (snippets/roundTabs): the one round bar of the round statistics and the
-  * contest's authors pages (the maintainer's decision for 26.11.18). A tab has its type icons and name, with a Track chip when ungrouped; grouped tracks have one chip before their tabs. Grouped by track when
+/** A page's round tabs (snippets/roundTabs): the one round bar of a round's four tabs (the round's frame,
+  * controllers.RoundFrame: the statistics' alone before), of Round info and of the contest's authors pages (the
+  * maintainer's decision for 26.11.18). A tab has its type icons and name, with a Track chip when ungrouped; grouped tracks have one chip before their tabs. Grouped by track when
   * `grouped` (the Order menu's "Group by track", on by default where the contest shows tracks:
   * RoundsFilter.grouped): each track's name once, as a small label before its tabs, the tracks in
   * the lineage's order (Main, the tracks that feed it as they join, the others), the rounds in the
   * page's order within each.
   *
-  * @param id      the bar's element id (`round-stat-rounds`, `authors-rounds`)
+  * @param id      the bar's element id (`round-stat-rounds` on each of a round's four tabs, `round-info-rounds`,
+  *                `authors-rounds`)
   * @param rounds  the rounds, in the page's order
   * @param current the round the page shows, if one
   * @param url     a round's tab's link

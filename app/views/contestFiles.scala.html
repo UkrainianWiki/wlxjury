@@ -35,8 +35,52 @@
             }}
 @* the page's title: the contest's files; a round's review page, its tab for the navbar and the tab and the round for
    the browser ("Matching files: round 3", controllers.RoundHeader.title) *@
-@main(review.flatMap(_.header).fold(views.PageTitle("contest.files"))(_.title), user, gallery = true, pager = linesTab.fold(if (searching || dqTab.isDefined) Html("") else pagerNav(pager, view.pageUrl))(t => pagerNav(t.pager, t.pageUrl)), contestId = view.contest.id,
-    filters = regionMenu(if (noGallery) None else view.placeMenu), head = if (noGallery) Html("") else snippets.galleryScripts(), stickyBar = true) {
+@* a round's review page, Matching files, is one of the round's four tabs (part A of
+   docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): in the round's frame (round/frame: the bar of rounds, whose
+   Status, Type, Track and Order menus are in the top bar, the round's header and menu, the tab's help line), on the
+   page's own colour, the galleries' grey only behind the tiles (.wlx-image-panel); the contest's files page keeps the
+   grey page (body.gallery). Its place menu and pager are in the frame's tools row under its tabs (round/tools) *@
+@frame = @{ review.flatMap(_.frame) }
+@* the files' tiles (unitegallery, gallery-scripts) *@
+@tiles = {
+    <div class="row" >
+        <div id="gallery" class="gallery mw-gallery-traditional" style="display:none;" @views.GalleryTiles.attributes(user, user.getId, None)>
+        @for(file <- files) {
+            @* a deleted file's thumbnail from the cache: the gallery's size is one it keeps *@
+            @* unitegallery reads alt as html (the tiles' text panels insert it with .html()): the
+               title escaped once more, as gallery.scala.html's caption *@
+            <img alt="@play.twirl.api.HtmlFormat.escape(file.image.title).body"
+                src="@Global.resizeTo(file.image, Global.gallerySizeY)"
+                data-image="@Global.largeImage(file.image).src"
+                data-width="@file.image.width"
+                data-height="@file.image.height"
+                data-description="<b>@play.twirl.api.HtmlFormat.escape(file.image.title).body</b>@for(m <- view.coiFiles.flatMap(_.get(file.image.pageId))) {<br>@play.twirl.api.HtmlFormat.escape(m.label).body}"
+                @* the people of the conflicts of interest: coiFiles is only built for those who may
+                   see authors (GalleryController.contestFilesView, User.canViewAuthors) *@
+                @for(m <- view.coiFiles.flatMap(_.get(file.image.pageId))) {
+                    data-coi="@m.label"
+                }
+                data-pageId="@file.image.pageId"
+                data-largeUrl="@view.largeUrl(file.image.pageId)"
+                @for(at <- file.deletedAt) {
+                    data-deleted="@Messages("deleted.on.commons", at.toLocalDate)"
+                    data-commonsUrl="@Global.commonsPageUrl(file.image)"
+                }
+            >
+        }
+        </div>
+    </div>
+}
+@* the page's tools: its place menu (not on the Disqualified and List lines tabs) and its pager (the List lines tab's
+   own; none on the Disqualified tab or while the files are searched); a round's in its tools row under its tabs
+   (round/tools, task A3), the contest's files page's in the top bar *@
+@places = @{ regionMenu(if (noGallery) None else view.placeMenu) }
+@pages = @{ linesTab.fold(if (searching || dqTab.isDefined) Html("") else pagerNav(pager, view.pageUrl))(t => pagerNav(t.pager, t.pageUrl)) }
+@main(review.flatMap(_.header).fold(views.PageTitle("contest.files"))(_.title), user, gallery = review.isEmpty,
+    pager = if (frame.isDefined) Html("") else pages, contestId = view.contest.id,
+    filters = if (frame.isDefined) Html("") else places, head = if (noGallery) Html("") else snippets.galleryScripts(),
+    roundFilter = frame.flatMap(_.bar), stickyBar = true) {
+@views.html.round.framed(frame, views.html.round.tools(places, pages)) {
 
     <div class="contest-files-head" id="contest-files-head">
         @review match {
@@ -133,36 +177,13 @@
         <p class="contest-files-head text-muted">@Messages("no.files")</p>
     }
 
-    <div class="row" >
-        <div id="gallery" class="gallery mw-gallery-traditional" style="display:none;" @views.GalleryTiles.attributes(user, user.getId, None)>
-        @for(file <- files) {
-            @* a deleted file's thumbnail from the cache: the gallery's size is one it keeps *@
-            @* unitegallery reads alt as html (the tiles' text panels insert it with .html()): the
-               title escaped once more, as gallery.scala.html's caption *@
-            <img alt="@play.twirl.api.HtmlFormat.escape(file.image.title).body"
-                src="@Global.resizeTo(file.image, Global.gallerySizeY)"
-                data-image="@Global.largeImage(file.image).src"
-                data-width="@file.image.width"
-                data-height="@file.image.height"
-                data-description="<b>@play.twirl.api.HtmlFormat.escape(file.image.title).body</b>@for(m <- view.coiFiles.flatMap(_.get(file.image.pageId))) {<br>@play.twirl.api.HtmlFormat.escape(m.label).body}"
-                @* the people of the conflicts of interest: coiFiles is only built for those who may
-                   see authors (GalleryController.contestFilesView, User.canViewAuthors) *@
-                @for(m <- view.coiFiles.flatMap(_.get(file.image.pageId))) {
-                    data-coi="@m.label"
-                }
-                data-pageId="@file.image.pageId"
-                data-largeUrl="@view.largeUrl(file.image.pageId)"
-                @for(at <- file.deletedAt) {
-                    data-deleted="@Messages("deleted.on.commons", at.toLocalDate)"
-                    data-commonsUrl="@Global.commonsPageUrl(file.image)"
-                }
-            >
-        }
-        </div>
-    </div>
+    @* a round's tiles on the galleries' grey, in a panel at the frame's width (main.css); the contest's files on the
+       grey page *@
+    @if(review.isDefined) {<div class="wlx-image-panel" id="round-files-panel">@tiles</div>} else {@tiles}
     }
     @* root's repair of the round's file list, on a round's first tab only (RoundReview.repair; design D, step 4, task 7) *@
     @for(r <- review; job <- r.repair) {
         <div class="contest-files-head">@views.html.round.files.repair(r.round, job, r.filter)</div>
     }
+}
 }

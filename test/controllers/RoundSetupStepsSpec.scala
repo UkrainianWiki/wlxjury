@@ -135,7 +135,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (menuSteps(form) === Seq(("1", true, false, None), ("2", false, false, None), ("3", false, false, None))) and
           (form.select("#round-header-menu li[data-tab]").asScala.map(text).toSeq === Seq("1 File rules",
             "2 Matching files", "3 Jurors and voting")) and
-          (text(form.selectFirst("#round-rules-help")) === "Which files this round takes") and
+          (text(form.selectFirst("#round-header + #round-tab-help")) === "Which files this round takes") and
           (form.select("#round-form button[type=submit]").asScala.map(_.text).toSeq === Seq("Save and find matching files")) and
           (text(form.selectFirst("#round-form-next-help")) === "The tool picks the contest's files that match these " +
             "settings, for you to check. This can take a few minutes.")
@@ -167,8 +167,8 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (review.select(".wlx-setup-steps").size === 1) and
           (review.select("h1").asScala.map(_.text).toSeq === Seq("Round “Final”")) and
           (review.title === "Matching files: round “Final”") and
-          (text(review.selectFirst("#round-header + #round-files-help")) === "Check the matching files, then go on to the jurors") and
-          (review.select("#round-files-help a[data-help-topic=review]").size === 1) and
+          (text(review.selectFirst("#round-header + #round-tab-help")) === "Check the matching files, then go on to the jurors") and
+          (review.select("#round-tab-help a[data-help-topic=review]").size === 1) and
           (review.select("#round-review-match").first().tagName === "h2") and
           (text(review.selectFirst("#round-review-match")) === "2 files match (the contest has 8)") and
           (text(review.selectFirst("#round-next-step-text")) ===

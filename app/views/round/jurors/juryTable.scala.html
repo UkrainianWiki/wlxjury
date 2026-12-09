@@ -15,10 +15,13 @@
         @* a reassign done or queued: its message where its redirect lands, not at the top of the page *@
         <div class="alert alert-info" role="status" id="flash-success">@text</div>
     }
+    @* the table scrolls sideways in its own box on a phone, never the page, as on the statistics *@
+    <div class="table-responsive">
     @views.html.roundStatTable(user, page.round, page.stat, page.action(controllers.RoundJurorsPage.Pause),
         here = controllers.RoundOrigin.Jurors,
         jurorsAdd = page.action(controllers.RoundJurorsPage.AddJuror),
         jurorsReassign = page.action(controllers.RoundJurorsPage.Reassign))
+    </div>
     @views.html.round.jurors.reassignJuror(page, filter)
     @views.html.round.jurors.addJuror(page, filter)
 </section>

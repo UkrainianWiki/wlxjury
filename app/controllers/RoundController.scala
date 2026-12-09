@@ -228,10 +228,16 @@ class RoundController @Inject() (
         // its files waiting for a juror (round-editing plan §7): "Also give out the N waiting files"; not those only
         // their author among the active jurors lacks, which the top-up skips (the workflow review's Q6)
         waiting = stored.flatMap(r => services.distribution.RoundReassign.waitingSplit(r)).map(_.waiting).filter(_ > 0),
-        // the round's header and menu (round/menu, design D step 3), File rules current: read for the user the action's
-        // builder passes (a series grant's derived role: RoundHeader.load), with the Rounds page's filter the form keeps;
-        // a new round's, its three steps
-        header = RoundController.formHeader(round, stored, user, back.filter, reading),
+        // the round's frame: its header and menu (round/menu, design D step 3), File rules current, read for the user the
+        // action's builder passes (a series grant's derived role: RoundHeader.load), with the Rounds page's filter the
+        // form keeps; the bar of rounds, each its File rules, from the contest's rounds and the contest read above; the
+        // tab's help line. A new round's: its three steps, no bar
+        frame = RoundController.formHeader(round, stored, user, back.filter, reading).map { h =>
+          val help = Some(RoundFrame.Help.rules(newRound = round.id.isEmpty))
+          stored.fold(RoundFrame.withoutBar(h, help, RoundFrame.Width.Form))(s =>
+            RoundFrame.of(h, user, s, rounds, contest.map(services.RoundLineage.of(rounds, _)), back.filter, help,
+              RoundFrame.Width.Form))
+        },
         resolveUrl = resolveUrl,
         // refused to wait for another round's job (Q7): that job's live progress at the top
         waitFor = RoundFormWait.of(form, contestId, waitKey),
@@ -1470,9 +1476,14 @@ class RoundController @Inject() (
                   yield flow.RoundActions.of(reading.phase, v, f).getOrElse(RoundJurorsPage.Pause, flow.Availability.Hidden))
                   .getOrElse(flow.Availability.Hidden)
 
+              // the frame of the round's tabs (part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): the
+              // bar of rounds from the contest's rounds the statistics read, with its lineage, and the tab's help line
+              val frame = header.map(h => RoundFrame.of(h, user, round, stat.rounds, lineage, filter,
+                Some(RoundFrame.Help.statistics), RoundFrame.Width.Full))
+
               Secured.switchingContest(sessionUser, user)(
                 Ok(views.html.roundStat(user, round, stat, comments, filter, noActiveJuror,
-                  roundChanges, lineage, header, pause,
+                  roundChanges, lineage, frame, pause,
                   distributed = distributed.flatMap(RoundReviewController.distributedNotice(round, _)),
                   names = changeNames)))
             }
@@ -2058,8 +2069,10 @@ object RoundController {
   *                       and filters…" beside a distributed round's source, "Leave out conflicts of interest" held
   *                       while a change is half applied
   * @param waiting        its files waiting for a juror: "Also give out the N waiting files"
-  * @param header         the round's header and menu (round/menu; design D, step 3) with File rules current, or a new
-  *                       round's three steps; None for a viewer without a menu (none opens the form)
+  * @param frame          the round's frame (round/frame; part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md):
+  *                       the bar of rounds, the round's header and menu (round/menu; design D, step 3) with File rules
+  *                       current, the tab's help line; a new round's: its three steps, no bar; None for a viewer without
+  *                       a menu (none opens the form) or a round whose stored row is gone
   * @param resolveUrl     a new round's form: its URL with its token, for the page's history entry
   * @param waitFor        a save refused to wait for another round's job: that job (Q7)
   * @param summaryHeading the error summary's heading, if not "Nothing was saved" (a saved edit's refused distribution)
@@ -2069,7 +2082,7 @@ object RoundController {
 final case class RoundFormState(
     edit: RoundEditState = RoundEditState.NewRound,
     waiting: Option[Long] = None,
-    header: Option[RoundHeader] = None,
+    frame: Option[RoundFrame] = None,
     resolveUrl: Option[String] = None,
     waitFor: Option[RoundFormWait] = None,
     summaryHeading: Option[String] = None,
@@ -2081,7 +2094,11 @@ final case class RoundFormState(
     source: Option[(Long, services.distribution.RoundSourceSnapshot.Summary)] = None,
     // "Also add these files to the contest's files" (V123): its confirmation and note (Q9)
     toContest: Option[RoundController.ToContestView] = None
-)
+) {
+
+  /** The round's header and menu, the frame's. */
+  def header: Option[RoundHeader] = frame.map(_.header)
+}
 
 /** The round form's conflicts of interest ([[RoundController]]): the contest's, the round's,
   * those without an author; whether the round leaves them out already (saving it ticked then

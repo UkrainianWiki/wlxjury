@@ -2,31 +2,28 @@
 @import db.scalikejdbc.RoundImageJdbc
 @(r: RoundReview, view: ContestFilesView, contestLinks: Option[Html] = None)(implicit flash: Flash, messages: Messages, request: RequestHeader)
 
-@* A round's review page's head, "Matching files" (P3, RoundReviewController): the round's header and menu
-   (round/menu, design D step 3: the round as the page's one h1, its state, its Start or Stop landing back here,
-   from=review, and the tabs to its other pages, which this page links no other way), then its files by how they were
+@* A round's review page's head, "Matching files" (P3, RoundReviewController), under the round's frame (round/frame: the
+   bar of rounds, the round's header and menu, design D step 3, with its Start or Stop landing back here, from=review,
+   and the tabs to its other pages, which this page links no other way, and the tab's help line): its files by how they were
    added, its conflicts of interest, its jurors, the tabs of its files by status, and for its admins the way on to the
    round's jurors form (RoundReviewController.jurors: the jurors, the file distribution and the previous rounds'
    confirmation, D18, are chosen there); when previous rounds' votes changed since the fill, the warning. A re-apply's
    diff (P3-5). Organizers see the same, without the way on (D20). A round being set up: the header's numbered tabs
-   (Matching files its step 2), under them "Check the matching files, then go on to the jurors", "N of the contest's M
+   (Matching files its step 2), under them the frame's help line, "Check the matching files, then go on to the jurors", "N of the contest's M
    files match", and its next step (round/nextStep), "Next: jurors and voting" its main action once the matching has
    ended. A round whose files have been given out (open or stopped, also long ago or never reviewed,
    RoundReview.distributed: the maintainer's decision of 2026-12-01): a notice at the top that they were (its
-   statistics are the header's tab), and of the edits only "Edit source and filters…". The page's help follows the
-   line that says where the round is: the help line while it is set up, the notice once given out, else its state.
+   statistics are the header's tab), and of the edits only "Edit source and filters…". The page's help is the frame's
+   help line's, and also follows the line that says where the round is: the notice once given out, else its state.
    Links into the round's own pages carry this page as their way back and the Rounds page's whole filter
    (controllers.RoundOrigin, `r.filter`); the page's own tabs of files are `tab` (design D, step 4). *@
 @* whether the head links a preview: not on the lines tab of its own proposed list, whose "Back to the preview" is the
    one link to it there (task 8, ruling A1) *@
 @linksPreview(jobId: Long) = @{ !r.lines.exists(_.previewJob.contains(jobId)) }
 <div id="round-review">
-    @* everyone who opens the page gets the header (RoundMenuParitySpec): the page has no heading of its own *@
-    @for(h <- r.header) {
-        @views.html.round.menu(h)
-        @* under the menu while the round is set up, what the tab is for (design D's plan §9, 4), with the page's help *@
-        @if(h.setup) {<p class="form-text mb-3" id="round-files-help">@Messages("round.files.help.setup")@snippets.helpLink("review")</p>}
-    }
+    @* the round's header and menu and the tab's help line ("Check the matching files, then go on to the jurors" while
+       the round is set up) are the round's frame's, above (round/frame, contestFiles); everyone who opens the page gets
+       them (RoundMenuParitySpec): the page has no heading of its own *@
     @* given out: the notice first, its sentence without a link (the statistics are the header's tab) *@
     @if(r.nextStep.isEmpty && r.distributed) {
         <div class="alert alert-success d-flex flex-wrap align-items-center gap-2" id="round-review-distributed">

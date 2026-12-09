@@ -53,7 +53,6 @@ object AsBuilt {
     unmodelled = Seq(
       Unmodelled("rounds", Seq("RoundImageCheckController.checkAll", "AuthorNormalizeController.start", "FirstUploadBackfillController.start"), "root's maintenance jobs"),
       Unmodelled("editRound", Seq("RoundController.editRound", "RoundController.rounds"), "the form's own URL (Reset) and the Rounds page's as the default of Cancel and of its jobs' return: Cancel is modelled as a Back"),
-      Unmodelled("roundStat", Seq("RoundController.roundStat"), "the page's own URL for its filter bar and round menu"),
       Unmodelled("round/jurors/texts", Seq("RoundReviewController.jurors"), "the page's own URL (the texts' Reset form)"),
       Unmodelled("rounds", Seq("RoundController.rounds"), "the page's own URL for its filter bar and its jobs' return")
     ),
@@ -88,7 +87,11 @@ object AsBuilt {
       // no RoundOrigin names them (an origin is a fixed word; a preview is addressed by an id): no button in their
       // header, and File rules passes on another page as the form's way back: the source edit's and a preview's own
       // origin (controllers.RoundHeader.url's `passes`)
-      noOrigin = Set(SourceEdit, Preview)
+      noOrigin = Set(SourceEdit, Preview),
+      // a preview in the round's frame without the bar of rounds (question A7 of
+      // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): the tabs it links have no link back to it, by design
+      accept = Seq(Jurors, Stat).map(to => (Preview, to) ->
+        "a preview is reopened from Matching files' line of the latest change; the tabs link no preview (question A7)").toMap
     )),
     pages = Seq(
       // Rounds
@@ -121,6 +124,10 @@ object AsBuilt {
       // named as its tab and the browser's title name it, "File rules" (design D, step 3): the page no longer says
       // "Edit round N" or "Which files"
       Page(Form, "round.tab.rules", "RoundController.editRound", backKey = Some("round.back.form"), views = Seq("editRound", "round/edit/imageFiltering", "round/edit/quorumChange", "round/edit/waitBox"), takesFilter = true, takesOrigin = true, defaultBack = Some(Rounds), viewers = Acting, phases = Phase.all.toSet, controls = Seq(
+        // the bar of rounds (the round's frame, round/frame; part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md):
+        // each round's link to the same tab of that round, with the filter; built by controllers.RoundFrame, not written in
+        // a template (no route for the view scan, as the menu's links)
+        Stay("round-stat-rounds", Label("rounds", text = Some("the bar of rounds"), generic = true), carries = Carries.Filter, shown = Shown(when = Some("each round's File rules (the round form), the current one marked"), view = Some("round/frame"))),
         // the lineage links: not compared by the view scan's V2 (snippets/roundLinks builds the href in a def); RoundLinksSpec
         // holds their markup for a request without a filter; nothing holds that the form passes none
         Link("round-links", Label("round.links.round", generic = true), Stat, shown = Shown(when = Some("the rounds it was created from, and those created from it"), view = Some("snippets/roundLinks"))),
@@ -166,6 +173,10 @@ object AsBuilt {
       )),
       // Stat
       Page(Stat, "statistics", "RoundController.roundStat", backKey = Some("round.juror.add.back"), views = Seq("roundStat", "roundStatTable", "round/statActions"), takesFilter = true, inTopMenu = true, viewers = Acting + Viewer.Organizer, phases = Phase.all.toSet, controls = Seq(
+        // the bar of rounds (the round's frame, round/frame; part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md):
+        // each round's link to the same tab of that round, with the filter; built by controllers.RoundFrame, not written in
+        // a template (no route for the view scan, as the menu's links)
+        Stay("round-stat-rounds", Label("rounds", text = Some("the bar of rounds"), generic = true), carries = Carries.Filter, shown = Shown(when = Some("each round's Statistics, the current one marked"), view = Some("round/frame"))),
         // a page to read (part 2 of docs/plans/2026-12-04-jurors-and-voting.md): the jury's changes are made on Jurors and voting only; Pause/Resume as flow.RoundActions has it
         Button("round-juror-pause", Label("juror.pause.resume"), "RoundController.setRoundUser", Landing.On(Stat), Landing.On(Stat), carries = Carries.OriginAndFilter, shown = Shown(viewers = Some(Acting), phases = Some(Free), when = Some("held by a job, each juror's state and the reason instead"), view = Some("roundStatTable"))),
         Link("round-conflicts-link", Label("coi.round.page.link"), Review, Carries.Filter, variant = Some("the Disqualified tab")),
@@ -182,6 +193,10 @@ object AsBuilt {
       // its Disqualified tab (design D, step 4, part 2): the tables of the page "Disqualified files" before it, with Disqualify and Requalify where flow.RoundActions offers them (an open or a stopped round since part 3 of docs/plans/2026-12-06-disqualify-open-round.md), their reason in their place elsewhere; the header's Stop lands back on the tab
       // its lines tab (design D, step 4, part 3): a list version's lines, the page "File list of round N" before it (its address a redirect); a proposed list's "Back to the preview"; the header's buttons land back on the tab
       Page(Review, "round.tab.files", "RoundReviewController.files", backKey = Some("round.back.review"), views = Seq("roundReviewHead", "round/nextStep", "round/files/disqualified", "round/files/lines", "round/files/repair"), takesFilter = true, viewers = Acting + Viewer.Organizer, phases = Phase.all.toSet, controls = Seq(
+        // the bar of rounds (the round's frame, round/frame; part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md):
+        // each round's link to the same tab of that round, with the filter; built by controllers.RoundFrame, not written in
+        // a template (no route for the view scan, as the menu's links)
+        Stay("round-stat-rounds", Label("rounds", text = Some("the bar of rounds"), generic = true), carries = Carries.Filter, shown = Shown(when = Some("each round's Matching files, its first tab (nothing of this page's tab of files, page or place carried), the current one marked"), view = Some("round/frame"))),
         // the step's own Next button (design D keeps it, round-review-next), beside the menu's step 3
         Link("round-review-distribute-link", Label("round.next.jurors"), Jurors, Carries.Filter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Set[Phase](Phase.Ready)), view = Some("round/nextStep"))),
         Link("round-review-source-edit", Label("round.source.edit.link"), SourceEdit, Carries.OriginAndFilter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.givenOut), view = Some("round/sourceEditNote"))),
@@ -210,6 +225,10 @@ object AsBuilt {
       )),
       // Jurors
       Page(Jurors, "round.tab.jurors", "RoundReviewController.jurors", backKey = Some("round.back.jurors"), also = Seq("round.setup.step.3", "round.next.jurors"), views = Seq("round/jurorsForm", "round/jurors/juryTable", "round/jurors/addJuror", "round/jurors/reassignJuror", "round/jurors/perFile", "round/jurors/quorum", "round/jurors/share", "round/jurors/rating", "round/jurors/texts"), takesFilter = true, viewers = Acting, phases = Phase.givenOut ++ Phase.held + Phase.Ready, controls = Seq(
+        // the bar of rounds (the round's frame, round/frame; part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md):
+        // each round's link to the same tab of that round, with the filter; built by controllers.RoundFrame, not written in
+        // a template (no route for the view scan, as the menu's links)
+        Stay("round-stat-rounds", Label("rounds", text = Some("the bar of rounds"), generic = true), carries = Carries.Filter, shown = Shown(when = Some("each round's Jurors and voting (a round not given out yet: its own content in its phase), the current one marked"), view = Some("round/frame"))),
         Button("round-jurors-form", Label("round.review.distribute"), "RoundReviewController.distribute", Landing.On(Stat), Landing.On(Jurors), carries = Carries.Filter, becomes = Some(Becomes.To(Phase.Open)), shown = Shown(phases = Some(Set[Phase](Phase.Ready)))),
         // the jurors form's vote type and highest rate, editable as the rule allows and saved with Distribute (disabled while no file matched or a re-apply did not finish: then the round form's Re-apply writes them)
         Button("round-rating-save", Label("round.review.distribute"), "RoundReviewController.distribute", Landing.On(Stat), Landing.On(Jurors), carries = Carries.Filter, becomes = Some(Becomes.To(Phase.Open)), shown = Shown(phases = Some(Set[Phase](Phase.Ready)), when = Some("the jurors form's vote type and highest rate, saved with Distribute"))),

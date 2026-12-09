@@ -129,8 +129,9 @@ a:focus-visible, .nav-link:focus-visible, .page-link:focus-visible, .dropdown-it
 .page-link:focus-visible { box-shadow: var(--wlx-focus-ring); }
 .btn-close:focus { box-shadow: none; }
 .btn-close:focus-visible { outline: 1px solid transparent; box-shadow: var(--wlx-focus-ring); }
-/* the galleries and the large views sit on the image grey, where #36c is 4.2:1 (hover blue 5.4) */
-[data-bs-theme=light] body.gallery, [data-bs-theme=light] .large-side {
+/* the galleries, a round's tiles' panel (Matching files) and the large views sit on the image grey, where #36c is 4.2:1
+   (hover blue 5.4); this blue is 5.4:1 on it */
+[data-bs-theme=light] body.gallery, [data-bs-theme=light] .wlx-image-panel, [data-bs-theme=light] .large-side {
     --bs-link-color-rgb: 48, 86, 169; /* = --color-progressive--hover */
     --bs-link-hover-color-rgb: 35, 53, 102; /* = --color-progressive--active */
 }
@@ -320,4 +321,8 @@ mark, .mark { background-color: var(--background-color-warning-subtle); color: v
 @media print {
     :root[data-bs-theme=dark], :root[data-bs-theme=dark] *, :root[data-bs-theme=dark] .badge.text-bg-danger {
         color: #000 !important; background-color: transparent !important; }
+    /* the Pages button's reserved names of a round's other tabs (navbar.scala.html pageName): main.css, linked for the
+       screen only, hides them there while they keep their room; on paper they go (this file is linked for every
+       medium), so that the button reads the page's own name alone */
+    .wlx-nav-label-name[aria-hidden="true"] { display: none; }
 }

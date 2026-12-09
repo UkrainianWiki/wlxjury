@@ -9,7 +9,8 @@
    draft guard, under this form's own key, controllers.RoundFormDraft.textsKey): the browser asks before the page is
    left for another page (a link elsewhere, a reload, Back, the tab closed), and the page shown again (after
    Pause/Resume, a preview, a reload) has the typed values, the round form's notice and its Reset form. The page's own
-   forms (those inside #round-jurors, the value of data-round-draft-keep: the previews, the confirms, Pause/Resume)
+   forms (those inside #round-frame, the value of data-round-draft-keep: the round's header's buttons, the previews,
+   the confirms, Pause/Resume)
    and links to the page's own address (Reassign files…, Resume and give a fair share…, Cancel) come back here with
    the draft, so the browser does not ask for them. The draft is kept past the browser's question, forgotten at the
    receipt of a save that succeeded (layout.scala.html) and at sign-out in the tab (sign-out-drafts.js). A save that
@@ -19,7 +20,7 @@
    would go. *@
 @form = @{ page.texts }
 @errors = @{ form.errors.filter(e => controllers.EditRound.DetailFields(e.key)) }
-<form method="post" action="@filter.addTo(routes.RoundReviewController.saveTexts(page.round.getId).url)" id="round-texts-save" aria-labelledby="round-jurors-texts-title round-jurors-deadline-title" data-submit-once@for(key <- page.textsDraft) { autocomplete="off" data-round-draft-key="@key" data-round-draft-keep="round-jurors"}>
+<form method="post" action="@filter.addTo(routes.RoundReviewController.saveTexts(page.round.getId).url)" id="round-texts-save" aria-labelledby="round-jurors-texts-title round-jurors-deadline-title" data-submit-once@for(key <- page.textsDraft) { autocomplete="off" data-round-draft-key="@key" data-round-draft-keep="round-frame"}>
     @csrfField()
     @if(page.textsDraft.isDefined) {
         <div class="alert alert-info" role="status" id="round-draft-restored" hidden>@Messages("round.form.draft.restored")</div>

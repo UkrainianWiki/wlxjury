@@ -214,8 +214,19 @@ to one of the tabs and show the same header and menu, with that tab marked:
 - the preview of a change of the round's files: under the tab its **Back to …** leads to, **File
   rules** when you came to it from the round form or the info page, otherwise **Matching files**
 
-The header and menu come first on each page; on the statistics and the info page, under the row of
-rounds. The menu is how you go from one of these pages to another.
+The four tabs read as one page: on each, at the same place, the top bar, the [row of
+rounds](statistics.md#o-round-row), the header and the menu. Each round in the row opens the same
+tab of that round (**Matching files** at its first tab), with the **Status**, **Type**, **Track**
+and **Order** choices of the top bar; on the info page the row opens each round's info page. Under
+the menu a line says what the tab is for, with a question mark that opens the tab's section of the
+guide: "Which files this round takes" on **File rules**, "The round’s files, by their status" on
+**Matching files** ("Check the matching files, then go on to the jurors" while the round is set
+up), "Who judges this round, how they vote and what they are told" on **Jurors and voting** and
+"The votes of each juror and the totals" on **Statistics**. On **Matching files** a row under that
+line has the tab's own tools: the place menu and the pager (the **List lines** tab: its pager; the
+**Disqualified** tab: none). In a window at least 576 pixels wide the top bar stays at the top of
+the window while you scroll, and the tools row of **Matching files** under it; the row of rounds,
+the header and the menu scroll away. The menu is how you go from one of these pages to another.
 
 The header shows:
 

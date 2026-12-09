@@ -184,6 +184,100 @@ test.describe('the sticky top bar on a desktop', () => {
     });
 });
 
+// A round's four tabs (the round's frame, docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, task A3): the top bar
+// sticks on each, the two forms' tabs included; Matching files' own tools (its place menu and pager) are a row under
+// its tabs, #round-tools, which sticks under the bar; the bar of rounds, the header and the tabs scroll away. What the
+// browser scrolls into view lands below both (--wlx-sticky-height, the root's scroll-padding-top); below 576 px
+// neither sticks.
+test.describe("a round's tabs", () => {
+  const TOOLS = '#round-tools';
+  const tabs = (fixture) => {
+    const id = fixture.roundBinaryId;
+    return {
+      rules: `/admin/rounds/edit?id=${id}&contestId=${fixture.contestId}`,
+      files: `/admin/rounds/${id}/files`,
+      jurors: `/admin/rounds/${id}/jurors`,
+      stat: `/roundstat/${id}`,
+    };
+  };
+
+  test('the top bar sticks on each of the four tabs; on Matching files its tools row sticks under it', { tag: '@A-43' },
+    async ({ contextAs, fixture }) => {
+      const context = await contextAs('admin', { viewport: { width: 1366, height: 600 } });
+      const page = await context.newPage();
+      for (const [tab, url] of Object.entries(tabs(fixture))) {
+        await page.goto(url);
+        await page.waitForLoadState('load');
+        const nav = page.locator(NAV);
+        await expect(nav, `${tab}: the sticky bar`).toHaveCount(1);
+        expect(await nav.evaluate((n) => getComputedStyle(n).position), tab).toBe('sticky');
+        await expect(page.locator(TOOLS), `${tab}: a tools row only on Matching files`).toHaveCount(tab === 'files' ? 1 : 0);
+        await scrollBy(page, 2000);
+        await expect(nav, `${tab}: the bar at the top`).toBeInViewport({ ratio: 1 });
+        expect((await nav.boundingBox()).y, tab).toBeCloseTo(0, 0);
+        // the header scrolled away under the bar (the page is taller than the window on every tab of the fixture's round)
+        expect(await page.evaluate(() => window.scrollY), `${tab}: scrolled`).toBeGreaterThan(0);
+      }
+      // Matching files: the tools row right under the bar, both measured into the root's custom properties
+      await page.goto(tabs(fixture).files);
+      await page.waitForLoadState('load');
+      const tools = page.locator(TOOLS);
+      expect(await tools.evaluate((t) => getComputedStyle(t).position)).toBe('sticky');
+      await scrollBy(page, 2000);
+      await expect(tools).toBeInViewport({ ratio: 1 });
+      await expect.poll(async () => {
+        const [n, t] = [await page.locator(NAV).boundingBox(), await tools.boundingBox()];
+        return Math.abs(t.y - (n.y + n.height));
+      }, 'the tools row right under the bar').toBeLessThanOrEqual(1);
+      const props = await page.evaluate(() => {
+        const root = document.documentElement;
+        return {
+          topbar: root.style.getPropertyValue('--wlx-topbar-height'),
+          sticky: root.style.getPropertyValue('--wlx-sticky-height'),
+          padding: getComputedStyle(root).scrollPaddingTop,
+          bar: document.querySelector('body > nav.navbar').offsetHeight,
+          row: document.querySelector('#round-tools').offsetHeight,
+        };
+      });
+      expect(props.topbar).toBe(`${props.bar}px`);
+      expect(props.sticky).toBe(`${props.bar + props.row}px`);
+      expect(props.padding).toBe(props.sticky);
+      await context.close();
+    });
+
+  test('on Matching files an element focused above the window lands below the bar and the tools row (WCAG 2.4.11)',
+    { tag: '@A-43' }, async ({ contextAs, fixture, browserName }) => {
+      test.skip(browserName !== 'chromium', 'one engine is enough: the root scroll-padding-top is CSS');
+      const context = await contextAs('admin', { viewport: { width: 1366, height: 500 } });
+      const page = await context.newPage();
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(tabs(fixture).files);
+      await page.waitForLoadState('load');
+      await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+      // the page's own tabs of files, above the window now: focused, the browser scrolls them into view
+      const link = page.locator('#round-review-tabs a').first();
+      await link.focus();
+      await expect.poll(() => page.evaluate(() => {
+        const tools = document.querySelector('#round-tools').getBoundingClientRect();
+        return Math.round(document.activeElement.getBoundingClientRect().top - tools.bottom);
+      }), "the focused link starts below the tools row").toBeGreaterThanOrEqual(0);
+      await context.close();
+    });
+
+  test('below 576 px neither the top bar nor the tools row sticks', { tag: '@A-43' }, async ({ contextAs, fixture }) => {
+    const context = await contextAs('admin', { viewport: { width: 575, height: 800 } });
+    const page = await context.newPage();
+    await page.goto(tabs(fixture).files);
+    await page.waitForLoadState('load');
+    const positions = () => page.evaluate(() => [document.querySelector('body > nav.navbar'), document.querySelector('#round-tools')]
+      .map((el) => getComputedStyle(el).position));
+    for (const position of await positions()) expect(position).not.toBe('sticky');
+    await page.setViewportSize({ width: 576, height: 800 });
+    await expect.poll(positions).toEqual(['sticky', 'sticky']);
+    await context.close();
+  });
+});
+
 test('the large view has no sticky top bar', async ({ contextAs, fixture }) => {
   const context = await contextAs('juror');
   const page = await context.newPage();
@@ -286,21 +380,21 @@ test.describe('the by-rate lists do not scroll sideways', () => {
   }
 });
 
-// The round statistics' page help sits right after the page's name, at the bar's start (the maintainer, 2026-12-04):
-// its tooltip (the link's ::after, main.css) opens toward the page's end and stays inside the window, on a desktop
-// and a phone (below 576 px it hangs below the whole bar); the bar's other help links, at its end, open toward its
-// start.
+// The round statistics' page help is the help line under the round's tabs, as on the round's other tabs (the round's
+// frame, docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, part A; in the top bar before): its tooltip (the
+// link's ::after, main.css) opens toward the page's end and stays inside the window, on a desktop and a phone (below
+// 576 px it hangs below the whole line).
 for (const width of [1280, 390, 320]) {
   test(`the statistics' help tooltip stays inside the window at ${width} px`, { tag: '@O-02' },
     async ({ contextAs, fixture }) => {
       const context = await contextAs('organizer', { viewport: { width, height: 800 } });
       const page = await context.newPage();
       await page.goto(`/roundstat/${fixture.roundBinaryId}`);
-      const link = page.locator('#pages-menu + #nav-page-help a.help-link');
+      const link = page.locator('#round-header + #round-tab-help a.help-link');
       await expect(link).toHaveCount(1);
       await link.hover();
       const box = await link.evaluate((a) => {
-        // the tooltip's box is placed in its containing block: the link, or on a phone the bar (main.css)
+        // the tooltip's box is placed in its containing block: the link, or on a phone the help line (main.css)
         const holder = getComputedStyle(a).position === 'static' ? a.offsetParent : a;
         const r = holder.getBoundingClientRect();
         const tip = getComputedStyle(a, '::after');

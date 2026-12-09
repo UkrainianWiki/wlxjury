@@ -252,10 +252,14 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
   /** The addresses a page of Matching files renders: every link, form action, tile's large view, place menu's JSON
     * address and job status's way on. A form carries what its action's query and its hidden fields of the filter
     * carry (the header's buttons post the filter as hidden fields: `RoundOrigin.fields`), so a form's address here is
-    * its action with those fields added to its query.
+    * its action with those fields added to its query. Not the round's frame's bar of rounds and its Status, Type,
+    * Track and Order menus in the top bar (part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): their
+    * links choose another round or another filter, by design, with the filter as RoundsFilter reads it against the
+    * contest's tracks, as on Statistics (RoundFrameSpec holds them).
     */
   private def addresses(html: String): Seq[String] = {
     val doc = Jsoup.parse(html)
+    doc.select("#round-stat-rounds, #rounds-filter-none, #rounds-status-menu, #rounds-type-menu, #rounds-track-menu, #rounds-order-menu").remove()
     def withFields(form: org.jsoup.nodes.Element): String = {
       val fields = FilterQuery.map(_._1).flatMap(name =>
         Option(form.selectFirst(s"input[type=hidden][name=$name]")).map(name -> _.attr("value")))

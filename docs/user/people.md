@@ -7,8 +7,8 @@ accounts that people already have, and add many people at once.
 <a id="a-users-page"></a>
 ## The users page
 
-Open **Users** at the start of the top bar. In a gallery, on the Rounds and Statistics pages, or
-in a window narrower than 1280 pixels, it's in the pages menu.
+Open **Users** at the start of the top bar. In a gallery, on the Rounds page and a round's tabs,
+or in a window narrower than 1280 pixels, it's in the pages menu.
 
 The page lists the members of the current contest: **Full name**, **Wiki account**, **Email**,
 **Role**, and a pencil to edit. Next to a wiki account there may be two buttons that contact the

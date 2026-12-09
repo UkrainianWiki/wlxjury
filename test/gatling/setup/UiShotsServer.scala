@@ -547,6 +547,26 @@ object UiShotsServer {
       }
       contest.getId -> Round.findByContest(contest.getId).flatMap(_.id).sorted
     }
+    // the round's four tabs under stress (round-frame.spec.js, Review Focus 4 of
+    // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): a contest of its own with 30 rounds on four tracks (their
+    // labels: Quality, Quantity, Nature and Main), one of them named with 200 characters, given out, no files, no jurors
+    // (no member's menus change); root opens it. Not in the guides' screenshot mode; its rounds' ids, the long one's
+    val frameContest: Option[(Long, Seq[Long], Long)] = Option.when(f.docsPhotos.isEmpty) {
+      import db.scalikejdbc.Round
+      val name = "Round frame"
+      val longName = ("A round whose name is long, as a national campaign's final may be named: " * 3).take(200)
+      val contest = db.scalikejdbc.ContestJuryJdbc.findAll().find(c => c.name == name && c.year == 2019).getOrElse {
+        val c = db.scalikejdbc.ContestJuryJdbc.create(None, name, 2019, "Ukraine")
+        val tracks = Seq("Quality", "Quantity", "Nature", "Main")
+        (1 to 30).foreach { n =>
+          Round.create(Round(None, n, Some(if (n == 30) longName else s"Round frame $n"), c.getId,
+            track = Some(tracks((n - 1) % tracks.size)), active = n % 4 != 1))
+        }
+        c
+      }
+      val rounds = Round.findByContest(contest.getId)
+      (contest.getId, rounds.flatMap(_.id).sorted, rounds.find(_.name.contains(longName)).flatMap(_.id).getOrElse(0L))
+    }
     // the guides' screenshots only (-Dui.images=docs): a running round rated by criteria in the
     // fixture's contest, Aesthetics, Technical quality and Usefulness for Wikipedia (V83's 4, 6
     // and 7, as the juror guide names them), five stars each, with the juror above and the
@@ -641,6 +661,7 @@ object UiShotsServer {
          |  "healthContestId": ${healthContest.getOrElse(0L)},
          |  "roundsContestId": ${roundsContest.getOrElse(0L)},
          |  "tracksContest": ${tracksContest.fold("null") { case (c, rs) => s"""{"contestId": $c, "roundIds": [${rs.mkString(", ")}]}""" }},
+         |  "frameContest": ${frameContest.fold("null") { case (c, rs, long) => s"""{"contestId": $c, "roundIds": [${rs.mkString(", ")}], "longRoundId": $long}""" }},
          |  "oneCriterion": $oneCriterion,
          |  "docsCriteria": ${docsCriteria.fold("null") { case (r, p) => s"""{"roundId": $r, "pageId": $p}""" }},
          |  "docs": ${docs.getOrElse("null")},

@@ -285,8 +285,10 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
         val jurors = page(app, "admin@example.com", s"/admin/rounds/$r/jurors")
         val form = page(app, "admin@example.com", s"/admin/rounds/edit?id=$r&contestId=${contest.getId}")
         def label(d: Document) = d.selectFirst("#pages-menu .wlx-nav-label")
-        // the button's label is the tab's name and cut with the project's truncation class; its whole text in its title
-        (Seq(review, stat, jurors, form).map(d => Option(label(d)).map(_.text)) ===
+        // the button's label is the tab's name (the other tabs' names it reserves the room of are aria-hidden: the
+        // round's frame, part A's fix round) and cut with the project's truncation class; its whole text in its title
+        def shown(e: org.jsoup.nodes.Element) = { val c = e.clone(); c.select("[aria-hidden=true]").remove(); c.text }
+        (Seq(review, stat, jurors, form).map(d => Option(label(d)).map(shown)) ===
           Seq(Some("Matching files"), Some("Statistics"), Some("Jurors and voting"), Some("File rules"))) and
           (Seq(review, stat, jurors, form).map(d => label(d).hasClass("wlx-truncate")).distinct === Seq(true)) and
           (review.selectFirst("#pages-menu > button").attr("title") === "Go to: Matching files") and
@@ -320,8 +322,10 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
             (review.select("#round-review-distributed a[data-help-topic=review]").size === 1) and
             (review.select("#round-review-distributed a:not(.help-link)").size === 0) and
             (review.select(s"a[href^='/roundstat/$r']").asScala.map(_.id).toSeq === Seq("round-header-tab-stat")) and
-            // the notice first, under the header
-            (review.selectFirst("#round-header").nextElementSibling().id === "round-review-distributed") and
+            // the notice first, under the header and the tab's help line (the round's frame, part A of
+            // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): the first of the tab's content
+            (review.selectFirst("#round-header").nextElementSibling().id === "round-tab-help") and
+            (review.selectFirst("#round-frame > .wlx-round-content #round-review").child(0).id === "round-review-distributed") and
             (review.select("#round-review-state").size === 1) and
             // the round form linked by the header's File rules tab only (an organizer's is Round info)
             (review.select("a[href^='/admin/rounds/edit']:not(#round-header-tab-rules), #round-next-step, #round-review-distribute-link").size === 0)
@@ -359,7 +363,7 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
           // being set up: the form is the header's step 1, File rules, which comes back here (design D, step 3)
           (review.select("a[href^='/admin/rounds/edit']").asScala.map(a => a.id -> a.attr("href")).toSeq ===
             Seq("round-header-tab-rules" -> s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}&from=review")) and
-          (text(review.selectFirst("#round-header + #round-files-help")) === "Check the matching files, then go on to the jurors") and
+          (text(review.selectFirst("#round-header + #round-tab-help")) === "Check the matching files, then go on to the jurors") and
           (review.select("#round-review-distribute-link").size === 1) and
           (review.select("#round-review-distributed").size === 0) and
           // the contest's Import and Authors buttons on a line of their own, under the header and its help line, above

@@ -668,14 +668,14 @@ describe("the texts' form of Jurors and voting", () => {
     const texts = ({ directions = "Stored directions", note = "", deadline = "2026-12-01", refused = false } = {}) => `
       <nav><form method="post" action="/logout" id="sign-out"><button type="submit">Sign out</button></form>
         <a id="elsewhere" href="/admin/rounds/7/files">Round files</a></nav>
-      <div id="round-jurors">
+      <div id="round-frame"><div class="wlx-round-content"><div id="round-jurors">
       <a id="reassign" href="/admin/rounds/7/jurors?type=binary&amp;reassign=11#round-jurors-reassign">⇄</a>
       <a id="cancel" href="/admin/rounds/7/jurors?type=binary#round-jurors-add">Cancel</a>
       <a id="anchor" href="#round-jurors-texts">Texts</a>
       <a id="new-tab" href="/admin/rounds/7/jurors?add=12" target="_blank">Add</a>
       <form method="get" action="/admin/rounds/7/jurors#round-jurors-add" id="round-juror-add-choose"><button type="submit">Add juror…</button></form>
       <form method="post" action="/admin/rounds/7/add-juror" id="round-juror-add-form"><button type="submit">Confirm</button></form>
-      <form method="post" action="/admin/rounds/7/jurors/texts" id="round-texts-save" data-round-draft-key="${textsKey}" data-round-draft-keep="round-jurors">
+      <form method="post" action="/admin/rounds/7/jurors/texts" id="round-texts-save" data-round-draft-key="${textsKey}" data-round-draft-keep="round-frame">
         <input type="hidden" name="csrfToken" value="csrf-fresh">
         <div id="round-draft-restored" role="status" hidden>Restored your unsaved changes from this tab.</div>
         ${refused ? '<div id="round-texts-errors" data-round-draft-refused></div>' : ""}
@@ -686,7 +686,7 @@ describe("the texts' form of Jurors and voting", () => {
         <button type="button" id="round-texts-reset" data-round-draft-reset data-reset-url="#texts-reset" data-reset-confirm="Discard draft?" hidden>Reset form</button>
       </form>
       <form method="post" action="/round/setrounduser" id="set-active-form-11"><input type="hidden" name="currentId" value="11"><button type="submit">Pause</button></form>
-      </div>`;
+      </div></div></div>`;
     const leave = page => page.win.dispatchEvent(new page.win.PageTransitionEvent("pagehide", { persisted: false }));
     const bootPage = (html, data = new Map()) => boot(html, data, pageUrl);
     // a click as a person makes it (`prevented`: a handler of the page cancels it); its navigation stopped after the
@@ -877,25 +877,33 @@ describe("the texts' form of Jurors and voting", () => {
     });
 });
 
-// "Jurors and voting" under the round's header (design D, step 3): the header is the first thing in #round-jurors, the
-// element whose forms come back to this page (data-round-draft-keep). Its Start or Stop and root's release land back
-// here (from=jurors), so with typed texts they ask nothing and keep the draft, as Pause/Resume does; its own tab is text,
-// nothing to follow; a tab to another page is a real departure and asks, the draft kept past the question as for any
-// way off this page.
-describe("Jurors and voting under the round's header", () => {
+// "Jurors and voting" in the round's frame (round/frame; part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md):
+// the bar of rounds, the round's header (design D, step 3) and the tab's help line, then the tab's content
+// (#round-jurors); #round-frame is the element whose forms come back to this page (data-round-draft-keep). The header's
+// Start or Stop and root's release land back here (from=jurors), so with typed texts they ask nothing and keep the
+// draft, as Pause/Resume does; its own tab is text, nothing to follow; a tab to another page, and another round's
+// Jurors and voting in the bar of rounds, are real departures and ask, the draft kept past the question as for any way
+// off this page.
+describe("Jurors and voting in the round's frame", () => {
     const textsKey = "0d8a5f39-2c1e-3f0b-9a51-6f1d2b7e4c90";
     const textsSlot = "wlxjury:round-draft:" + textsKey;
     const pageUrl = "https://jury.example/admin/rounds/7/jurors?type=binary";
     const headed = () => `
-      <div id="round-jurors">
+      <div id="round-frame" class="wlx-round-frame" data-tab="jurors">
+      <nav id="round-stat-rounds" class="wlx-round-tabs"><ul class="pagination">
+        <li class="page-item active" data-round="7"><a class="page-link" href="/admin/rounds/7/jurors?type=binary" aria-current="page">Round 7</a></li>
+        <li class="page-item" data-round="8"><a class="page-link" id="bar-round-8" href="/admin/rounds/8/jurors?type=binary">Round 8</a></li>
+      </ul></nav>
       ${roundHeader({ from: "jurors", current: "jurors" })}
-      <p id="round-jurors-help"></p>
-      <form method="post" action="/admin/rounds/7/jurors/texts" id="round-texts-save" data-round-draft-key="${textsKey}" data-round-draft-keep="round-jurors">
+      <p id="round-tab-help"></p>
+      <div class="wlx-round-content"><div id="round-jurors">
+      <form method="post" action="/admin/rounds/7/jurors/texts" id="round-texts-save" data-round-draft-key="${textsKey}" data-round-draft-keep="round-frame">
         <input type="hidden" name="csrfToken" value="csrf-fresh">
         <div id="round-draft-restored" role="status" hidden>Restored your unsaved changes from this tab.</div>
         <textarea name="directions">Stored directions</textarea>
         <button type="submit">Save</button>
       </form>
+      </div></div>
       </div>`;
     const leave = page => page.win.dispatchEvent(new page.win.PageTransitionEvent("pagehide", { persisted: false }));
     const click = (page, selector) => {
@@ -935,7 +943,8 @@ describe("Jurors and voting under the round's header", () => {
     test.each([
         ["File rules", "#round-header-tab-rules"],
         ["Matching files", "#round-header-tab-files"],
-        ["Statistics", "#round-header-tab-stat"]
+        ["Statistics", "#round-header-tab-stat"],
+        ["the bar's another round", "#bar-round-8"]
     ])("a tab to another page (%s) asks, and the draft is kept past the question", (_, selector) => {
         const { page, sent } = typed();
         click(page, selector);

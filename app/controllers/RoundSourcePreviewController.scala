@@ -886,4 +886,11 @@ final case class PreviewView(
     nothingChanges: Boolean = false,
     toContest: Option[(Boolean, Boolean)] = None,
     votedAfter: Seq[org.intracer.wmua.Image] = Nil
-)
+) {
+
+  /** The round's frame without the bar of rounds (a page of a tab: question A7 of
+    * docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): its header and menu at the frame's start edge and width,
+    * the tab that opened it marked; no help line (the page's own heading has its help).
+    */
+  def frame: Option[RoundFrame] = header.map(RoundFrame.withoutBar(_, None, RoundFrame.Width.Full))
+}
