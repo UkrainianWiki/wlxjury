@@ -478,12 +478,6 @@ class RoundController @Inject() (
       request: Request[AnyContent]): (Round, Option[JsObject]) =
     RoundController.checkCut(roundsService, round, skipDqOf, uploadSaveAnyway)
 
-  /** The form after a saved edit whose "Distribute new files" (or list, or top-up) was refused: the
-    * round form again, headed "Round N is saved. Its new files weren't distributed:", not "Nothing
-    * was saved"; answered 400, logged as `distribution_refused` (not `form_refused`: the settings
-    * were saved), the result marked as recorded. `waitKey`: a wait for another round's job, whose
-    * progress the form shows (Q7).
-    */
   /** "Give out the files" of a round given out that resumed its failed distribution waiting for its Retry instead of
     * what it listed (task B5's second fix round, G2): a distribution started by the press, so 200, File rules again with
     * New and extra files headed "Round N: its failed distribution was resumed instead:" and why each asked part wasn't
@@ -493,6 +487,12 @@ class RoundController @Inject() (
     RoundController.formPage(Ok(roundFormView(user, round, form,
       summaryHeading = Some(messagesApi.preferred(request)("round.new.files.resumed", round.number)))))
 
+  /** The form after a saved edit whose "Distribute new files" (or list, or top-up) was refused: the
+    * round form again, headed "Round N is saved. Its new files weren't distributed:", not "Nothing
+    * was saved"; answered 400, logged as `distribution_refused` (not `form_refused`: the settings
+    * were saved), the result marked as recorded. `waitKey`: a wait for another round's job, whose
+    * progress the form shows (Q7).
+    */
   private def distributionRefusedForm(user: User, round: Round, form: Form[EditRound], waitKey: Option[String])(implicit
       request: RequestHeader): Result = {
     val messages = messagesApi.preferred(request)
