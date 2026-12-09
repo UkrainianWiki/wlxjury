@@ -148,7 +148,9 @@ class RoundSourcePreviewCutSpec extends PlaySpecification with PlayTestDb {
           (link.attr("href") must startWith(s"/admin/rounds/$r/rules")) and (link.attr("href") must contain("status=active")) and
           (link.attr("href") must endWith("#round-rules-files")) and
           // the message and the way back come first, the job's Retry and Cancel after them
-          (shown.select("#round-source-preview-cut-refused ~ #round-source-preview-job").size === 1)
+          (shown.select("#round-source-preview-cut-refused ~ #round-source-preview-job").size === 1) and
+          // a page that showed the preview running opens again when it fails: the poll writes neither of them
+          (shown.select("#round-source-preview-job .job-status").attr("data-reload-on-failed") === "true")
       }
     }
   }

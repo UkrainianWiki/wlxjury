@@ -129,7 +129,9 @@
     @if(!v.job.isDone) {
         @if(v.mayManage) {
             <div class="card card-body p-2 mb-3" id="round-source-preview-job">
-                @snippets.jobStatus(v.job, back, label = Some(v.jobTitle))
+                @* a preview that fails while the page shows it running: opened again, once, for the refused cut's
+                   message and its way back above, which the poll does not write *@
+                @snippets.jobStatus(v.job, back, label = Some(v.jobTitle), reloadOnFailed = true)
             </div>
             <script src="@routes.Assets.versioned("javascripts/job-status.js")"></script>
         } else {
