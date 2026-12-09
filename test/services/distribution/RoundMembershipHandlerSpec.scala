@@ -1450,6 +1450,31 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
         (pst.diff.ids(Category.Unvoted) === Seq(1L, 2L, 3L, 4L, 5L))
     }
 
+    "end the apply out of date, nothing saved, when its lookup puts the cut of a top N inside a tie; a new preview says why" in {
+      val (contest, jurors, admin) = contestOf()
+      val silent = new Setup(commons = new services.imports.FakeCommonsSource((1L to 12L).map(file(_, None))))
+      val answering = new Setup(commons = new services.imports.FakeCommonsSource((1L to 12L).map(i =>
+        file(i, Option.when(i == 10L)(inside)))))
+      val p = openRound(silent, contest, jurors, "P")
+      // 12 approved by three jurors, 11 by two, 10 and 9 by one: 10 ties with 9
+      for ((page, yes) <- Seq(12L -> 3, 11L -> 2, 10L -> 1, 9L -> 1); j <- jurors.take(yes)) VoteJdbc.rate(page, j.getId, p, 1)
+      firstUpload(1L to 12L, Some(inside))
+      firstUpload(Seq(10L), None, checked = false)
+      // a top 3 under May: 12, 11 and 9 (10 not checked)
+      val r = openRound(silent, contest, jurors, "R", _.copy(previous = Some(p.toString), topImages = Some(3), uploadWindow = Some(may)))
+      val before = ins(r)
+      val mayJune = window(java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 6, 30))
+      val pv = previewOf(silent, r, _.copy(uploadWindow = Some(mayJune)), mode = "previous", by = admin)
+      // the apply's lookup dates 10 in May: the top 3 falls inside the tie of 9 and 10
+      val job = started(answering.edits.applySourceEdit(admin, r, pv.id, None, "May and June"))
+      val again = JobJdbc.findById(answering.previews.start(proposed(round(r), _.copy(uploadWindow = Some(mayJune))), "previous",
+        admin.id).asInstanceOf[SourcePreviewService.Started].job.id).get
+      (before === Seq(9L, 11L, 12L)) and (job.status === JobStatus.Done) and
+        (RoundMembershipHandler.outOfDate(job) must beSome) and (round(r).uploadWindow must beSome(may)) and
+        (ins(r) === before) and (sourceDq(r) must beEmpty) and (roundState(r) === OpenState) and
+        (again.status === JobStatus.Failed) and (again.failure.map(_.key) must beSome(services.TopNCandidates.InTieKey))
+    }
+
     "read in its remove windows no statement for the files outside the dates, which only the preview's counts need" in {
       // one window of the round's rows: "commit" removes it in its own step
       val (s, r, admin, _) = dated(chunkRows = 100)

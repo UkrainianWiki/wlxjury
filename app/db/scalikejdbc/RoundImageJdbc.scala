@@ -466,7 +466,8 @@ object RoundImageJdbc {
 
   /** The round's files `in` it, not deleted on Commons nor kept as exceptions (added by hand or with "Add extra files"),
     * whose first upload is not checked: the files a change of a round given out kept because Commons gave no upload time
-    * (Matching files' line under its upload-date rule). By the primary key's prefix (`round_id`), each image by its own.
+    * (Matching files' line under its upload-date rule, for a round whose files' change can be previewed). By the primary
+    * key's prefix (`round_id`), each image by its own.
     */
   def uncheckedUploadsIn(roundId: Long)(implicit session: DBSession = AutoSession): Long =
     sql"""SELECT COUNT(*) FROM round_image ri JOIN images i ON i.page_id = ri.page_id

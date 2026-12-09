@@ -1991,9 +1991,9 @@ object RoundController {
             }
             // the source preview (`preview`) of an upload-date rule while files it ranks are not checked yet: what
             // their lookup may change (no file ranked, fewer than N, N inside a tie) is checked by the preview's job
-            // once it has looked them up (RoundSourcePreviewHandler's cut check), which ends with the same message;
-            // only an N below 1 is refused here, and N is kept as a top N (a threshold from this ranking could take
-            // other files once they are looked up)
+            // once it has looked them up (RoundSourcePreviewHandler's cut check of a top N), which ends with the same
+            // message; only an N below 1 is refused here. A cut kept as a threshold stays one (it can't fall inside a
+            // tie), as without the deferral
             val afterLookup = preview && round.uploadWindow.isDefined && picker.ranking.unchecked > 0
             picker.result.refusal(n).filterNot(_ => afterLookup && n >= 1).foreach(msg =>
               throw RoundController.TopNRefused(picker.holding(Some(n), None, keep), msg))
@@ -2008,7 +2008,7 @@ object RoundController {
                 services.TopNCandidates.Msg(RoundController.UploadUncheckedTopNKey,
                   Seq(picker.ranking.unchecked, picker.ranking.uncheckedTitles.mkString(" · "))))
             val kept = picker.copy(keep = keep.getOrElse(services.CutPicker.Keep.Top))
-            val (top, threshold) = if (afterLookup) (Some(n), None) else kept.stored(n)
+            val (top, threshold) = kept.stored(n)
             (round.copy(topImages = top, prevMinAvgRate = threshold), Some(kept.basis(n, threshold)))
           }
       // no previous rounds: no cut to keep

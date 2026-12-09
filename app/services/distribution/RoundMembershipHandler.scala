@@ -286,7 +286,7 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
         st.phase match {
           case Phase.Uploads                  => uploads(job, st, p)
           case Phase.Pause                    => pause(job, ctx, st, p)
-          case Phase.Rank | Phase.Members     => recheck(job, st, p)
+          case Phase.Rank | Phase.Members     => recheck(job, ctx, st, p)
           case Phase.Commit                   => commit(job, ctx, st, p)
           case Phase.Remove                   => lockRounds(st.frozen :+ p.roundId); remove(job, ctx, st, p)
           case Phase.Verify                   => verify(job, ctx, st, p)
@@ -337,9 +337,17 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
       before = Some(before), recheck = SourcePreview.State(SourcePreview.Phase.Rank), removals = Removals()))
   }
 
-  /** "rank", "members": the preview's steps again, the round frozen; its pass A skipped. Then "commit". */
-  private def recheck(job: Job, st: MembershipState, p: RoundSourcePreviewHandler.Prepared)(implicit
+  /** "rank", "members": the preview's steps again, the round frozen; its pass A skipped. Then "commit". A top N with
+    * an upload-date rule whose cut its lookup made one the round form refuses (no file ranked, fewer than N, inside a
+    * tie: [[RoundSourcePreviewHandler.cutRefusal]]): out of date, nothing saved; a new preview says why.
+    */
+  private def recheck(job: Job, ctx: StepContext, st: MembershipState, p: RoundSourcePreviewHandler.Prepared)(implicit
       session: DBSession): StepResult = {
+    if (st.recheck.phase == SourcePreview.Phase.Rank && preview.cutRefusal(p).isDefined) {
+      val round = Round.findById(p.roundId).getOrElse(return failed(job, st, JobError(MissingKey, Seq(p.roundId.toString))))
+      val pv = JobJdbc.findById(previewIdOf(job)).getOrElse(return failed(job, st, JobError(PreviewKey)))
+      return endOutOfDate(job, ctx, st, round, pv, Seq(SourcePreview.Stale.Files))
+    }
     // the window's removals (its `unvoted` and `voted` files), every one: kept for "remove"
     val failing = scala.collection.mutable.Buffer.empty[Long]
     val next = preview.advance(p, st.recheck, collect = Some(failing))

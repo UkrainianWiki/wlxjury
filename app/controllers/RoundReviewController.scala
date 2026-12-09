@@ -207,9 +207,11 @@ class RoundReviewController @Inject() (
                 // the files its upload-date rule (V121) left out, as its latest fill counted them
                 uploadsLeftOut = round.uploadWindow.flatMap(_ => shownFill)
                   .map(j => RoundDistributionHandler.stateOf(j).pruned.uploads),
-                // a round given out with a rule: its files whose first upload is not checked, kept by a change of its files
-                // (one statement, only for such a round)
-                uploadsUnchecked = if (round.uploadWindow.isDefined && !round.distributing)
+                // a round with a rule whose files' change can be previewed (as the preview's page asks it: given out, open or
+                // stopped, its contest not retired): its files whose first upload is not checked, kept by a change of its
+                // files (one statement, only for such a round)
+                uploadsUnchecked = if (round.uploadWindow.isDefined && services.distribution.SourcePreview.editable(round) &&
+                    !view.contest.retired)
                   RoundImageJdbc.uncheckedUploadsIn(round.getId) else 0L,
                 // "Also add these files to the contest's files" (R6a): what its latest fill linked (not the
                 // distribute that fill queued, which links nothing)
@@ -1034,8 +1036,9 @@ final case class RoundReview(
     showNote: Boolean = false,
     /** The files its upload-date rule left out in its latest fill (V121): a round with a rule only. */
     uploadsLeftOut: Option[services.distribution.UploadTally] = None,
-    /** A round given out with an upload-date rule: its files whose first upload is not checked (kept by a change of its
-      * files while Commons gave no upload time for them), which a preview of a change looks up again.
+    /** A round with an upload-date rule whose files' change can be previewed ([[services.distribution.SourcePreview.editable]]):
+      * its files whose first upload is not checked (kept by a change of its files while Commons gave no upload time for
+      * them), which a preview of a change looks up again; 0 for any other round (not read).
       */
     uploadsUnchecked: Long = 0L,
     /** Beside its source: "Edit source and filters…", or why not ([[RoundSourcePreviewController.sourceEditState]]). */

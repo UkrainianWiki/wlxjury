@@ -116,6 +116,16 @@
         <script src="@routes.Assets.versioned("javascripts/job-status.js")"></script>
     }
 
+    @* a top N's cut refused by the job once it had looked up first uploads (the round form's message): first, with the way
+       back to Which files, where another N is chosen (a Retry, below, would find the same) *@
+    @for(e <- v.job.failure if v.job.isFailed && services.distribution.RoundSourcePreviewHandler.CutRefusalKeys(e.key)) {
+        <div class="alert alert-warning" id="round-source-preview-cut-refused" role="alert">
+            <p class="mb-0">@e.message</p>
+            @if(v.mayManage) {
+                <p class="mb-0 mt-2">@Messages("round.source.preview.again.refused.edit") <a id="round-source-preview-edit-cut" href="@editUrl">@Messages("round.source.edit.link")</a></p>
+            }
+        </div>
+    }
     @if(!v.job.isDone) {
         @if(v.mayManage) {
             <div class="card card-body p-2 mb-3" id="round-source-preview-job">

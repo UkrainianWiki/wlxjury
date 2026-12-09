@@ -125,7 +125,7 @@ class RoundUploadDatesSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "say on Matching files how many of the round's files have no checked upload time, which a preview looks up (P7b, P10)" in {
+    "say on Matching files how many of the round's files have no checked upload time, which a preview looks up, while a change of its files can be previewed (P7b, P10)" in {
       val images = (1L to 3L).map(file)
       val commons = new Commons(images.map(FakeFile(_)))
       testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
@@ -147,8 +147,13 @@ class RoundUploadDatesSpec extends PlaySpecification with PlayTestDb {
         val kept = try Jsoup.parse(contentAsString(getAs(app, admin, review)))
           finally GlobalSettings.queryCompletionListener = previous
         println(s"RoundUploadDatesSpec statements per GET of Matching files (a round given out with a rule, three files): $seen")
+        // finalized: no change of its files can be previewed, so no line (and no statement for it)
+        DB.localTx(implicit s => Round.setStatus(round.getId, Round.Status.Finalized, None))
+        val finalized = Jsoup.parse(contentAsString(getAs(app, admin, review)))
         (inRound(round.getId) === Set(1L, 2L, 3L)) and (allChecked.select("#round-review-upload-unchecked").size === 0) and
-          (kept.select("#round-review-upload #round-review-upload-unchecked").text === m("round.review.upload.unchecked", 2))
+          (kept.select("#round-review-upload #round-review-upload-unchecked").text === m("round.review.upload.unchecked", 2)) and
+          (finalized.select("#round-review-upload-rule").size === 1) and
+          (finalized.select("#round-review-upload-unchecked").size === 0)
       }
     }
 

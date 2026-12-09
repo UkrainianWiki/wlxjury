@@ -243,7 +243,7 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
     * fewer files than N, or N inside a tie (by the score alone, as the round form and the fill's backstop check it,
     * [[RoundDistributionHandler.cutInTie]]); with the round form's message. None for any other round.
     */
-  private def cutRefusal(p: Prepared)(implicit session: DBSession): Option[JobError] =
+  private[distribution] def cutRefusal(p: Prepared)(implicit session: DBSession): Option[JobError] =
     (p.c.topN, p.c.upload) match {
       case (Some(n), Some(_)) =>
         val c = p.c
@@ -532,6 +532,12 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
 }
 
 object RoundSourcePreviewHandler {
+
+  /** The keys of [[RoundSourcePreviewHandler.cutRefusal]]'s refusals, the round form's: no file ranked, fewer files than
+    * N, N inside a tie (stored as they are, [[JobError.RefusalKeys]]; the preview's page offers File rules with them).
+    */
+  val CutRefusalKeys: Set[String] = Set(services.TopNCandidates.NoCandidatesKey, services.TopNCandidates.AboveAllKey,
+    services.TopNCandidates.InTieKey, services.TopNCandidates.InTieUpperKey)
 
   /** The rows a preview keeps as they are when they no longer match: added from a list or by hand. */
   val Exceptions: Set[String] = Set(RoundImageJdbc.AddedHow.List, RoundImageJdbc.AddedHow.Manual)
