@@ -5,7 +5,7 @@ import org.jsoup.nodes.{Document, Element}
 import org.specs2.mutable.Specification
 import play.api.data.Form
 import play.api.data.Forms._
-import play.api.data.validation.Constraints
+import play.api.data.validation.{Constraint, Constraints, Valid}
 import play.api.i18n.{Lang, Messages, MessagesImpl}
 import play.api.mvc.Call
 import play.api.test.Helpers
@@ -149,6 +149,34 @@ class BsFormHelpersSpec extends Specification {
       overridden.hasAttr("required") must beFalse
       overridden.attr("maxlength") === "5"
       one(doc(bs.password(constrained("name"))), "input").hasAttr("required") must beTrue
+    }
+
+    "render a constraint's number and pattern as given, though the message files have them as keys" in {
+      // 12, 32 and 80 are region codes, message keys in conf/messages.*: maxlength="32" was rendered
+      // as the region's name, and the browser dropped the broken limit
+      val numbered = Form(
+        tuple(
+          "day" -> text(minLength = 12, maxLength = 32),
+          "count" -> number(min = 12, max = 80),
+          "code" -> text.verifying(Constraint[String]("constraint.pattern", "[0-9]+")(_ => Valid))
+        )
+      )
+      foreach(Seq("en", "fr", "ru", "uk")) { lang =>
+        val path = s"conf/messages.$lang"
+        val file = Messages.parse(Messages.UrlMessageSource(new java.io.File(path).toURI.toURL), path)
+          .fold(e => throw e, identity)
+        file.keySet must contain(allOf("12", "32", "80"))
+        // named as the spec's own, which it shadows
+        implicit val messages: Messages =
+          MessagesImpl(Lang(lang), Helpers.stubMessagesApi(Map(lang -> (file + ("[0-9]+" -> "not a pattern")))))
+        val day = one(doc(bs.text(numbered("day"))), "input")
+        day.attr("minlength") === "12"
+        day.attr("maxlength") === "32"
+        val count = one(doc(bs.inputType("number", numbered("count"))), "input")
+        count.attr("min") === "12"
+        count.attr("max") === "80"
+        one(doc(bs.text(numbered("code"))), "input").attr("pattern") === "[0-9]+"
+      }
     }
 
     "mark an invalid input with aria-invalid only when it has errors" in {

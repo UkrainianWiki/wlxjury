@@ -32,7 +32,7 @@
                 </tbody>
             </table>
 
-            @form(routes.UserController.saveGreeting(Some(contestId)), Symbol("id") -> "greeting-template") {
+            @form(routes.UserController.saveGreeting(Some(contestId)), Symbol("id") -> "greeting-template-form") {
                 <div class="mb-3">
 
                     @bs.textarea(importUserForm("greetingtemplate"),

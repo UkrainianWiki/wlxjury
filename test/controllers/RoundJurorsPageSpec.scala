@@ -292,7 +292,7 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
-    "read the viewer, the phase and the facts once on a refused texts' save, as its GET does, its header included [fix round 1]" in {
+    "read the viewer, the phase and the facts on a refused texts' save once for its check and once for the page shown again (read after the jurors' table's counts, the GET's once), its header included [fix round 1; K3]" in {
       testDbApp { app =>
         val c     = phaseContest()
         val round = roundIn(c, Phase.Open)
@@ -312,8 +312,9 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
         def counted(all: Seq[String]) = all.filter(reads).groupBy(identity).map { case (sql, n) => sql -> n.size }
         val get     = counted(statements(contentAsString(get_(app, c.admin, round))))
         val refused = counted(statements(contentAsString(post(app, Some(c.admin), round, texts("x" * 2001, "", "")))))
-        // each such statement no more often than on the page's GET, which reads them once for its sections and header
-        val more = refused.collect { case (sql, n) if n > get.getOrElse(sql, 0) => s"${n}x (GET ${get.getOrElse(sql, 0)}x) $sql" }
+        // each such statement no more often than twice the page's GET, which reads them once for its sections and header:
+        // the Save's own check, and the page's own reading at its render
+        val more = refused.collect { case (sql, n) if n > 2 * get.getOrElse(sql, 0) => s"${n}x (GET ${get.getOrElse(sql, 0)}x) $sql" }
         (reads.size must beGreaterThan(5)) and (get.nonEmpty must beTrue) and (more must beEmpty)
       }
     }
@@ -1217,6 +1218,29 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
+    "tell the admin who judges a round held open, frozen for another round or left frozen, after another juror's vote, the own-votes reason in Rating, never that a vote was cast; the jurors per file's line as for them before" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val messages = play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"), app.injector.instanceOf[play.api.i18n.MessagesApi])
+        val own   = messages("round.rates.locked.own.votes")
+        val voted = messages("round.rates.locked.voted")
+        val seen = for (phase <- Seq(Phase.HeldOpen, Phase.FrozenForOther, Phase.LeftFrozen)) yield {
+          val r = roundIn(c, phase)
+          DB.autoCommit { implicit s =>
+            sql"UPDATE vote SET rate = 1 WHERE round_id = ${r.getId} AND jury_id = ${c.jurors.head.getId} ORDER BY page_id LIMIT 1".update()
+          }
+          val d    = page(app, c.adminJuror, r)
+          val note = d.select("#round-jurors-rates-note").text
+          // the jurors per file: the number, with neither the change nor a reason (Hidden for them while held or frozen)
+          val perFile = (d.select("#round-quorum-line").text, d.select("#round-quorum-locked").text,
+            d.select("#round-quorum-choose").size)
+          Option.when(note != own || note.contains(voted) || perFile != ("Jurors per file: all", "", 0))(
+            s"${phase.id}: rating '$note', jurors per file $perFile")
+        }
+        seen.flatten must beEmpty
+      }
+    }
+
     "show an admin who judges the open round the reason in place of the vote type, and keep a rated round's file score theirs" in {
       testDbApp { app =>
         val c = phaseContest()
@@ -1313,6 +1337,150 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
         val posted = postRating(app, Some(c.admin), round, Seq("voteType" -> "rated", "maxRate" -> "5"), current = Some(other.id))
         (status(posted) === SEE_OTHER) and (session(posted).get(Secured.CurrentContestId) must not(beSome(c.id.toString))) and
           (roundDao.findById(round.getId).get.rates.id === 5)
+      }
+    }
+  }
+
+  "the jurors' table on Statistics and on Jurors and voting" should {
+
+    /** The phases whose round is open to its jurors (`Round.openCond`: active, or frozen while active). */
+    val OpenPhases: Set[Phase] = Set(Phase.Open, Phase.HeldOpen, Phase.FrozenForOther, Phase.LeftFrozen)
+
+    "ask the own-votes rule after the facts that tell of a vote: a stopped round reopened and voted in while the page's facts are read tells the admin who judges it the own-votes reason in Rating, never that a vote was cast, on the GET and on a refused texts' save" in {
+      testDbApp { app =>
+        val c   = phaseContest()
+        val own = play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"), app.injector.instanceOf[play.api.i18n.MessagesApi])
+        val (ownText, votedText) = (own("round.rates.locked.own.votes"), own("round.rates.locked.voted"))
+        // the hook: once the page's facts (RoundActionFacts.readFacts, read for the page by RoundJurorsPage.loadAs; a
+        // refused texts' save reads them for its check first) have read whether a vote is cast (`votesCast`, its last
+        // statement: `vote_aside`'s `rate <> 0`, after `hasVotes`), the round reopened and another juror's vote cast,
+        // once: the rule, asked after it, finds the round open; asked at its older place (after `hasVotes`, before
+        // `votesCast`) or first, it does not
+        def rating(request: Round => Future[Result]): (Boolean, Boolean, String) = {
+          val r        = roundIn(c, Phase.Stopped)
+          val done     = new java.util.concurrent.atomic.AtomicBoolean(false)
+          val previous = GlobalSettings.queryCompletionListener
+          GlobalSettings.queryCompletionListener = (sql, params, ms) => {
+            previous(sql, params, ms)
+            lazy val stack = Thread.currentThread.getStackTrace.map(_.getMethodName)
+            if (sql.contains("FROM vote_aside WHERE round_id") && sql.contains("rate <> 0") && !done.get &&
+                stack.exists(_.contains("readFacts")) && stack.exists(_.contains("loadAs")) && done.compareAndSet(false, true)) {
+              Round.setActiveOutcome(r.getId, active = true, c.admin.id)
+              DB.autoCommit { implicit s =>
+                sql"UPDATE vote SET rate = 1 WHERE round_id = ${r.getId} AND jury_id = ${c.jurors.head.getId} ORDER BY page_id LIMIT 1".update()
+              }
+            }
+          }
+          val note = try doc(request(r)).select("#round-jurors-rates-note").text
+          finally GlobalSettings.queryCompletionListener = previous
+          (done.get, Round.findById(r.getId).exists(_.active), note)
+        }
+        val get     = rating(r => this.get(app, Some(c.adminJuror), jurorsPath(r)))
+        val refused = rating(r => post(app, Some(c.adminJuror), r, texts("x" * 2001, "", "")))
+        (Seq("GET" -> get, "texts refused" -> refused) ===
+          Seq("GET" -> ((true, true, ownText)), "texts refused" -> ((true, true, ownText)))) and
+          (Seq(get._3, refused._3) must not(contain(votedText)))
+      }
+    }
+
+    "read whether the viewer sees the other jurors' votes after the counts the table shows, on both pages: a stopped round reopened and voted in while its counts are read shows the admin who judges it no other juror's votes" in {
+      val c     = new java.util.concurrent.atomic.AtomicReference[PhaseContest]
+      val armed = new java.util.concurrent.atomic.AtomicLong(0L)
+      // the counts' read (RoundService.getRoundStat), with the round reopened and another juror's vote cast just before
+      // it, once: the order of one request's two reads, held deterministically
+      val distribution = services.TestRoundServices.handler()
+      val stub = new services.RoundService(Round, services.TestRoundServices.inlineScheduler(distribution), distribution) {
+        override def getRoundStat(roundId: Long, round: Round, withDeletedFiles: Boolean): RoundStat = {
+          if (armed.compareAndSet(roundId, 0L)) {
+            Round.setActiveOutcome(roundId, active = true, c.get.admin.id)
+            DB.autoCommit { implicit s =>
+              sql"UPDATE vote SET rate = 1 WHERE round_id = $roundId AND jury_id = ${c.get.jurors.head.getId} ORDER BY page_id LIMIT 1".update()
+            }
+          }
+          super.getRoundStat(roundId, round, withDeletedFiles)
+        }
+      }
+      testDbAppWith(play.api.inject.bind[services.RoundService].toInstance(stub)) { app =>
+        c.set(phaseContest())
+        val own = play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"), app.injector.instanceOf[play.api.i18n.MessagesApi])(
+          "round.rates.locked.own.votes")
+        def shown(request: Round => Future[Result]) = {
+          val r = roundIn(c.get, Phase.Stopped)
+          armed.set(r.getId)
+          val d = doc(request(r))
+          val others = (c.get.jurors.map(_.getId) :+ 0L).map(id => d.select(s"table.wlx-stat-table a[href*=/user/$id/]").size).sum
+          // Rating's reason (Jurors and voting): the facts' ownVotesOnly, one value with the table's answer
+          val rating = Option(d.getElementById("round-jurors-rates-note")).map(_.text == own)
+          (armed.get, Round.findById(r.getId).exists(_.active), others, rating)
+        }
+        // the hook ran, the round is open again, and no other juror's lists or the lists of all the jurors' votes; on
+        // Jurors and voting, Rating's own-votes reason; also on the texts' save refused at binding, which shows the page
+        // again after its own check of the Save (a reading of its own, before the counts)
+        (Seq(
+          "statistics" -> shown(r => get(app, Some(c.get.adminJuror), s"/roundstat/${r.getId}")),
+          "jurors" -> shown(r => get(app, Some(c.get.adminJuror), jurorsPath(r))),
+          "texts refused" -> shown(r => post(app, Some(c.get.adminJuror), r, texts("x" * 2001, "", "")))) ===
+          Seq("statistics" -> ((0L, true, 0, None)), "jurors" -> ((0L, true, 0, Some(true))),
+            "texts refused" -> ((0L, true, 0, Some(true)))))
+      }
+    }
+
+    "take Jurors and voting's answer from the rule, never from facts that did not ask it (the header's, or none): the admin who judges the round sees only their own votes while it is open, whatever facts the page is given" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        implicit val messages: play.api.i18n.Messages =
+          play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"), app.injector.instanceOf[play.api.i18n.MessagesApi])
+        val service   = services.TestRoundServices.roundService()
+        val rebalance = new services.distribution.RoundRebalanceService(services.TestRoundServices.inlineScheduler())
+        val seen = for {
+          phase          <- Seq(Phase.Open, Phase.Stopped, Phase.HeldOpen, Phase.FrozenForOther, Phase.LeftFrozen)
+          round           = roundDao.findById(roundIn(c, phase).getId).get
+          (who, account) <- Seq("admin" -> c.admin, "admin-juror" -> c.adminJuror)
+          session         = Secured.withDerivedRoles(sessionOf(account, c.id))
+          // facts that did not ask the rule: none, and the header's with the conflicts' (ownVotesOnly only in phase Open)
+          (kind, facts)  <- Seq("none" -> flow.RoundFacts(),
+                              "header" -> RoundActionFacts.withConflicts(session, round, phase,
+                                RoundActionFacts.forHeader(round, None)(AutoSession))(AutoSession))
+          // the rule's answer as the page's reading asks it
+          page           <- RoundJurorsPage.loadAs(session, round, service, rebalance, criteriaEnabled = false, None, None,
+                              flow.Viewer.Admin, phase, facts, new RoundReviewController.JurorsReading(session, round).others)
+          want            = who == "admin" || !OpenPhases(phase)
+          if page.others != want
+        } yield s"${phase.id}, $who, facts $kind: others ${page.others}, want $want"
+        seen must beEmpty
+      }
+    }
+
+    "show the other jurors' votes (the totals' lists, the comments report of all the jurors) to an admin, root and an organizer, and to the admin who judges the round only once it is not open; a juror neither page, in every phase given out or held" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        def others(d: Document) = d.select("table.wlx-stat-table tfoot .wlx-links-count").size > 0
+        val seen = for {
+          phase <- Seq(Phase.Open, Phase.Stopped, Phase.HeldOpen, Phase.HeldStopped, Phase.FrozenForOther, Phase.LeftFrozen)
+          r      = roundIn(c, phase)
+          // a comment on a file of the round: the statistics' link to its comments report
+          _      = DB.autoCommit { implicit s =>
+                     sql"SELECT page_id FROM vote WHERE round_id = ${r.getId} ORDER BY page_id LIMIT 1".map(_.long(1)).single()
+                   }.foreach(page => org.intracer.wmua.CommentJdbc.create(c.jurors.head.getId, "juror", r.getId, Some(c.id), page, "x"))
+          (who, account) <- Seq("admin" -> c.admin, "root" -> c.root, "admin-juror" -> c.adminJuror,
+                              "organizer" -> c.organizer, "juror" -> c.jurors.head)
+        } yield {
+          val want = Set("admin", "root", "organizer")(who) || (who == "admin-juror" && !OpenPhases(phase))
+          val stat = get(app, Some(account), s"/roundstat/${r.getId}")
+          val jury = get(app, Some(account), jurorsPath(r))
+          def shown(result: Future[Result], comments: Boolean) =
+            if (status(result) != OK) status(result).toString
+            else {
+              val d = doc(result)
+              val report = d.select("#round-comments-link a[href]").asScala.map(_.attr("href")).toSeq
+              (others(d) :: (if (comments) List(report.nonEmpty && report.forall(_.contains("/user/0/"))) else Nil)).mkString("/")
+            }
+          val expected = (if (who == "juror") Seq("403", "403")
+            else Seq(s"$want/$want", if (who == "organizer") "403" else s"$want"))
+          Option.when(Seq(shown(stat, comments = true), shown(jury, comments = false)) != expected)(
+            s"${phase.id}, $who: statistics ${shown(stat, comments = true)}, jurors ${shown(jury, comments = false)}, want $expected")
+        }
+        seen.flatten must beEmpty
       }
     }
   }

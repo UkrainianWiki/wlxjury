@@ -233,21 +233,24 @@ class SeriesReachGuardSpec extends Specification {
     "app/controllers/LargeViewController.scala" -> (1, "the large view's every-juror votes panel (juryStat)"),
     "app/controllers/MonumentController.scala" -> (1, "a monument's files in a round: own votes only"),
     "app/controllers/AuthorsController.scala" -> (2, "a round's authors with every juror's votes, and the accessible rounds in its Track menu"),
-    "app/views/roundStatTable.scala.html" -> (1, "the statistics: other jurors' selections, rejections, lists, totals"),
     "app/views/navbar.scala.html" -> (1, "the organisers' bar: the juror menu and all the jurors' views"),
     "app/controllers/RoundQuorumController.scala" -> (1, "the jurors per file POST: its figures count other jurors' " +
       "votes and tasks: 404 to a juror of the open round (the old preview's address only redirects to Jurors and voting, " +
       "which shows them no figures); its mayPreview, read in the round's own contest, also decides the round form's " +
       "\"Change…\" (a juror of the round: the reason instead)"),
+    "app/controllers/RoundReviewController.scala" -> (1, "Jurors and voting's reading (JurorsReading.others), asked once: " +
+      "its jurors' table's other jurors' selections, rejections, lists and totals (RoundJurorsPage.others, which " +
+      "loadAs takes as it is, never from facts) and the facts' ownVotesOnly"),
     "app/controllers/RoundSourcePreviewController.scala" -> (1, "othersVotesSeen: a source preview's page, form, POST and " +
       "apply, the edit link (mayEditSource), the review page's latest-change line (latestChange) and the lines tab's " +
       "Back to the preview (RoundReviewController.linesTabView): its voted and unvoted files and the tiles' tasks and votes " +
       "(VoteJdbc.taskCounts) are other jurors' votes: 404 to a juror of the open round. A preview's proposed file list " +
       "itself (V120: its lines tab, line report and retired address) is no longer behind the rule (the maintainer, " +
       "2026-12-08): its lines show no vote of the round, so it follows Matching files' own access"),
-    "app/views/roundStat.scala.html" -> (1, "the statistics' comments report link: the viewer's own list in an open round they judge"),
-    "app/controllers/RoundController.scala" -> (2, "the statistics' entries of the round stopped, started again or closed by " +
-      "a juror of it: none for a juror of the open round; the round form's cut control's link to the previous round's " +
+    "app/controllers/RoundController.scala" -> (2, "the statistics, read once: the entries of the round stopped, started " +
+      "again or closed by a juror of it (none for a juror of the open round), the jurors' table's other jurors' " +
+      "selections, rejections, lists and totals (roundStatTable's `others`) and the comments report's link (the viewer's " +
+      "own list in an open round they judge); the round form's cut control's link to the previous round's " +
       "rating view (all the jurors' votes): none for a juror of that open round (withCutLinks)")
   )
 

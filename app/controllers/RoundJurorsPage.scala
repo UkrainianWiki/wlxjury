@@ -28,6 +28,9 @@ import java.nio.charset.StandardCharsets
   * @param viewer   who the user is to the round ([[RoundViewers.of]]): Admin or Root, as the page lets in only them
   * @param actions  every action of the round for this viewer now ([[RoundActions.of]])
   * @param stat     the jurors' table, as the statistics read it (hidden there from a juror of the open round)
+  * @param others   the viewer sees the other jurors' votes in the round (GalleryService.othersVotesVisible): the
+  *                 jurors' table's, the rule's answer as the page's reading asked it
+  *                 ([[RoundReviewController.JurorsReading.others]]), never derived from facts
   * @param edit     the round form's locks ([[RoundEditState]]), for the rating's reasons and its link
   * @param snapshot the round's settings as its change log stores them, its criteria by name in the viewer's language:
   *                 the rating's values as text
@@ -57,6 +60,7 @@ final case class RoundJurorsPage(
     viewer: Viewer,
     actions: Map[String, Availability],
     stat: RoundStat,
+    others: Boolean,
     edit: RoundEditState,
     snapshot: RoundChanges.Snapshot,
     criteria: Seq[Criterion],
@@ -329,24 +333,29 @@ object RoundJurorsPage {
   def load(sessionUser: User, round: Round, roundsService: RoundService, rebalance: RoundRebalanceService,
       criteriaEnabled: Boolean, choice: Option[Choice] = None, notice: Option[Notice] = None)(implicit
       messages: Messages): Option[RoundJurorsPage] = {
-    val phase = RoundPhases.read(round)
+    val read = new RoundReviewController.JurorsReading(sessionUser, round)
     for {
-      viewer <- viewerOf(sessionUser, round) if Phases(phase)
-      page   <- loadAs(sessionUser, round, roundsService, rebalance, criteriaEnabled, choice, notice, viewer, phase,
-                  RoundActionFacts.read(sessionUser, round))
+      viewer <- read.viewer.filter(Viewers) if Phases(read.reading.phase)
+      page   <- loadAs(sessionUser, round, roundsService, rebalance, criteriaEnabled, choice, notice, viewer,
+                  read.reading.phase, read.facts, read.others)
     } yield page
   }
 
   /** [[load]], with the viewer, the phase and the facts as the page read them already (for its header too,
-    * [[RoundHeader.of]]): read no second time. None outside [[Phases]] or for a viewer the page is not for.
+    * [[RoundHeader.of]]): read no second time. None outside [[Phases]] or for a viewer the page is not for. `others`:
+    * whether the user sees the other jurors' votes, the rule's answer ([[RoundReviewController.JurorsReading.others]]),
+    * never derived from `facts`, which may be the header's (no `ownVotesOnly`) or none.
     */
   def loadAs(sessionUser: User, round: Round, roundsService: RoundService, rebalance: RoundRebalanceService,
       criteriaEnabled: Boolean, choice: Option[Choice], notice: Option[Notice], viewer: Viewer, phase: Phase,
-      facts: => flow.RoundFacts)(implicit messages: Messages): Option[RoundJurorsPage] =
+      facts: => flow.RoundFacts, others: => Boolean)(implicit messages: Messages): Option[RoundJurorsPage] =
     Option.when(Viewers(viewer) && Phases(phase)) {
       val rounds   = Round.findByContest(round.contestId)
       val criteria = if (round.isRated) RoundCriterion.ofRound(round.getId) else Nil
       val edit     = RoundEditState.load(sessionUser, round, rounds, Some(criteria.map(_.id)), criteriaEnabled)
+      // the jurors' table's counts before the facts: their first use asks the own-votes rule (`others` too, one value),
+      // which so answers for the counts read, as the table's template asked it after them
+      val stat     = roundsService.getRoundStat(round.getId, round)
       val actions  = RoundActions.of(phase, viewer, facts)
       def offered(action: String) = actions.get(action).contains(Availability.Offered)
       def refused(action: String) = actions.get(action).exists(_.isInstanceOf[Availability.Refused])
@@ -358,7 +367,8 @@ object RoundJurorsPage {
         phase = phase,
         viewer = viewer,
         actions = actions,
-        stat = roundsService.getRoundStat(round.getId, round),
+        stat = stat,
+        others = others,
         edit = edit,
         snapshot = RoundChanges.values(round, criteria.map(_.name)),
         criteria = criteria,
