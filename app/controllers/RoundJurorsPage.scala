@@ -353,6 +353,9 @@ object RoundJurorsPage {
       val rounds   = Round.findByContest(round.contestId)
       val criteria = if (round.isRated) RoundCriterion.ofRound(round.getId) else Nil
       val edit     = RoundEditState.load(sessionUser, round, rounds, Some(criteria.map(_.id)), criteriaEnabled)
+      // the jurors' table's counts before the facts: their first use asks the own-votes rule (`others` too, one value),
+      // which so answers for the counts read, as the table's template asked it after them
+      val stat     = roundsService.getRoundStat(round.getId, round)
       val actions  = RoundActions.of(phase, viewer, facts)
       def offered(action: String) = actions.get(action).contains(Availability.Offered)
       def refused(action: String) = actions.get(action).exists(_.isInstanceOf[Availability.Refused])
@@ -364,7 +367,7 @@ object RoundJurorsPage {
         phase = phase,
         viewer = viewer,
         actions = actions,
-        stat = roundsService.getRoundStat(round.getId, round),
+        stat = stat,
         others = others,
         edit = edit,
         snapshot = RoundChanges.values(round, criteria.map(_.name)),

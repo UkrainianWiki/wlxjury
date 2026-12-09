@@ -1672,7 +1672,8 @@ class RoundController @Inject() (
               // entries never push a juror's out
               // the accounts an entry names besides its actor (a jury's change: its juror, donors, receivers) by the
               // same names, for the same viewers: those who may see the round's jurors (its jurors' table)
-              // whether the viewer sees the other jurors' votes, read once: also the jurors' table's and the comments link's
+              // whether the viewer sees the other jurors' votes, read once, after the counts it guards (the table's and the
+              // comments link's, read above): also the jurors' table's and the comments link's answer
               val others = services.GalleryService.othersVotesVisible(user, round)
               val (roundChanges, changeNames) =
                 if (!others) (Nil, Map.empty[Long, String])

@@ -1345,6 +1345,38 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
     /** The phases whose round is open to its jurors (`Round.openCond`: active, or frozen while active). */
     val OpenPhases: Set[Phase] = Set(Phase.Open, Phase.HeldOpen, Phase.FrozenForOther, Phase.LeftFrozen)
 
+    "read whether the viewer sees the other jurors' votes after the counts the table shows, on both pages: a stopped round reopened and voted in while its counts are read shows the admin who judges it no other juror's votes" in {
+      val c     = new java.util.concurrent.atomic.AtomicReference[PhaseContest]
+      val armed = new java.util.concurrent.atomic.AtomicLong(0L)
+      // the counts' read (RoundService.getRoundStat), with the round reopened and another juror's vote cast just before
+      // it, once: the order of one request's two reads, held deterministically
+      val distribution = services.TestRoundServices.handler()
+      val stub = new services.RoundService(Round, services.TestRoundServices.inlineScheduler(distribution), distribution) {
+        override def getRoundStat(roundId: Long, round: Round, withDeletedFiles: Boolean): RoundStat = {
+          if (armed.compareAndSet(roundId, 0L)) {
+            Round.setActiveOutcome(roundId, active = true, c.get.admin.id)
+            DB.autoCommit { implicit s =>
+              sql"UPDATE vote SET rate = 1 WHERE round_id = $roundId AND jury_id = ${c.get.jurors.head.getId} ORDER BY page_id LIMIT 1".update()
+            }
+          }
+          super.getRoundStat(roundId, round, withDeletedFiles)
+        }
+      }
+      testDbAppWith(play.api.inject.bind[services.RoundService].toInstance(stub)) { app =>
+        c.set(phaseContest())
+        def shown(path: Round => String) = {
+          val r = roundIn(c.get, Phase.Stopped)
+          armed.set(r.getId)
+          val d = doc(get(app, Some(c.get.adminJuror), path(r)))
+          val others = (c.get.jurors.map(_.getId) :+ 0L).map(id => d.select(s"table.wlx-stat-table a[href*=/user/$id/]").size).sum
+          (armed.get, Round.findById(r.getId).exists(_.active), others)
+        }
+        // the hook ran, the round is open again, and no other juror's lists or the lists of all the jurors' votes
+        (Seq("statistics" -> shown(r => s"/roundstat/${r.getId}"), "jurors" -> shown(jurorsPath)) ===
+          Seq("statistics" -> ((0L, true, 0)), "jurors" -> ((0L, true, 0))))
+      }
+    }
+
     "take Jurors and voting's answer from the rule, never from facts that did not ask it (the header's, or none): the admin who judges the round sees only their own votes while it is open, whatever facts the page is given" in {
       testDbApp { app =>
         val c = phaseContest()
