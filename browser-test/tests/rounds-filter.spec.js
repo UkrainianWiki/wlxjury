@@ -119,7 +119,7 @@ async function checkIcons(page, mode, scope, expected, backgrounds, what) {
 
 /** Checks a round's look: the active round's (`active`) icons coloured, no badge; an inactive one's
   * (`inactive`, given the inactive look) text and icons grey, its text at 4.5:1 on each background
-  * it may have (`backgrounds`), its links in the link colour. */
+  * it may have (`backgrounds`), its name (a link) grey with it, its other links in the link colour. */
 async function checkLook(page, mode, { active, inactive, backgrounds, name }) {
   // no badge: the fixture's rounds are each alone on a track named after it, whose Track chip
   // would only repeat its name, so no round has one (26.11.17.2)

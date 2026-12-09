@@ -53,9 +53,10 @@ class RoundsRowSpec extends PlaySpecification with PlayTestDb with RoundPhaseFix
     "give a round in review whose latest job is not its distribution's the phase its own pages give it, its matching files read for it (RoundController.rows' fallback) [design D, step 6]" in {
       testDbApp { app =>
         val c = phaseContest()
-        // a re-apply that failed (its setup step: unfinished), then a newer job of another kind on the round's key (a
-        // juror's add, ended): the round's latest job is that one, so its phase is read as its own pages read it (in
-        // review, nothing running: ready, its files matched), and the setup step says nothing of its matching files
+        // a re-apply that failed (its setup step: unfinished), then a newer job of another kind on the round's key, its
+        // row written here (no action is known to queue one for a round in review): the round's latest job is that
+        // one, so its phase is read as its own pages read it (in review, nothing running: ready, its files matched),
+        // and the setup step says nothing of its matching files
         val r = roundIn(c, Phase.Unfinished)
         val path = s"/admin/rounds?contestId=${c.id}"
         val without = statements(app, c.admin, path)

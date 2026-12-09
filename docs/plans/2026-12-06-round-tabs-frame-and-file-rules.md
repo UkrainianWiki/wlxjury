@@ -1462,8 +1462,10 @@ the matching files of the ready and the no-files rounds (`RoundController.setupS
 held-stopped round (`RoundJobHold.of`, one) and the jurors of the cancelled and the unfinished creations
 (`User.findRoundJurors` for `RoundStartBlock.mayFindFilesAgain`, two each). The row's phase and tabs read nothing for
 these rounds. `RoundController.rows` has one fallback read: a round in review whose setup step gave no count of its
-matching files (its latest job is not its distribution's: a failed re-apply, then an ended juror's add) reads them
-(`RoundNextStep.inCount`), as its own pages do; `RoundsRowSpec` sets one up (15 statements, then 16 with that job).
+matching files (its latest job is not its distribution's) reads them (`RoundNextStep.inCount`), as its own pages do;
+`RoundsRowSpec` sets one up by writing the job's row itself (after a failed re-apply, an ended job of another kind on
+the round's key: 15 statements, then 16 with that job). No action found produces such a job on a round in review: an
+add of a juror there writes no job, and the other job kinds refuse a round being set up.
 
 **Findings of the model:** today's pages 8 and 6 accepted before, 3 and 9 after (gone: D1 of the two links to File
 rules, F1 of Release without the filter, N1 of "Check the files" and of "Edit round N" twice; come, accepted: D1 of the
@@ -1486,8 +1488,11 @@ the menu's button, no Actions column) and `admin-track-chips` (the table's start
   `rounds.action.jurors`, and `round.review` (its last reader was the Job column's link, F4).
 - A round in review whose latest job is not its distribution's (above) shows the setup step its distribution job gives
   (for instance "re-applying its filters failed" with "Next: file rules") in its Active column while its phase, its name
-  and its menu say ready, as its own pages do: two readings of one round, older than this part (the Active column's
-  state is `setupSteps`', from the latest distribution job; the phase is the latest job's).
+  and its menu say ready: two readings of one round (the Active column's state is `setupSteps`', from the latest
+  distribution job; the phase is the latest job's). The round's own pages showed both before this part (the header
+  "step 3 of 3: choose jurors", the bodies the unfinished re-apply, whose refusal of Distribute is the one that
+  holds); inside one row of Rounds they are new with the menu. Only a job row written by hand reaches it, as far as
+  the review found.
 
 **The fix round** (after the whole-branch review of PR #362, F1 to F6):
 
