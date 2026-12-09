@@ -1152,7 +1152,6 @@ authors.approval.rate = Taux d''approbation
 authors.rated.note = Notées : les fichiers avec au moins une note. ✗ : les fichiers avec au moins une pire note. Moyenne : la note moyenne des fichiers notés de l''auteur, en étoiles, comme le tour note un fichier (par critère dans un tour avec critères).
 
 # a round's review before distribution (P3: RoundReviewController, roundReviewHead.scala.html)
-round.review = Fichiers correspondants
 round.links.from = Créé à partir de :
 round.links.next = Tours créés à partir de celui-ci :
 round.links.round = Tour {0}

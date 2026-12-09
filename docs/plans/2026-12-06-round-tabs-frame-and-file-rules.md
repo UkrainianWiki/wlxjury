@@ -1563,7 +1563,7 @@ prefixes keys are built from):
 | plan | `RoundOrigin` (question C4) | `Info` removed; the landings by `RoundOrigin.landing` and the new `landingOf`; `RoundOrigin.Back` and its text only for the preview (`Back.without` and the second `url` removed) |
 | plan | finding 16 | accepted in `AsBuilt` with design D's reason |
 | plan | `RetiredRoundPages`' doc | question C5's rule written |
-| C1 (#362's fix round) | `round.review` | to remove once #362's commits are in this branch |
+| C1 (#362's fix round) | `round.review` | removed after #362's fix round was merged in (the Job column's "Matching files: N" is text); the merge left nothing else without a reader (`RoundNextStep.CheckFiles` stays: the row's `data-step`; `.round-review` stays: the Job column's line) |
 
 **D1: stored rows.** A `round_conflicts` job an older build stored with `params.then` (the combined save's ask) runs as a
 plain conflicts job: its params' and state's extra fields (`then`; `verified`, `followUpRefused`) are read and ignored,

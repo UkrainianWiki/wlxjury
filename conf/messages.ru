@@ -1129,7 +1129,6 @@ authors.approval.rate = Доля одобрений
 authors.rated.note = С оценкой: файлы хотя бы с одной оценкой. ✗: файлы хотя бы с одной худшей оценкой. Средняя: средняя оценка оценённых файлов автора в звёздах, как раунд оценивает файл (по критерию в раунде с критериями).
 
 # a round's review before distribution (P3: RoundReviewController, roundReviewHead.scala.html)
-round.review = Подходящие файлы
 round.links.from = Создан из:
 round.links.next = Раунды, созданные из него:
 round.links.round = Раунд {0}

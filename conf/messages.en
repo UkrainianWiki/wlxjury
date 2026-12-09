@@ -1168,7 +1168,6 @@ authors.approval.rate = Approval rate
 authors.rated.note = Rated: files with at least one rating. ✗: files with at least one worst mark. Average: the average score of the author''s rated files, in stars, as the round scores a file (per criterion in a round with criteria).
 
 # a round's review before distribution (P3: RoundReviewController, roundReviewHead.scala.html)
-round.review = Matching files
 round.links.from = Created from:
 round.links.next = Rounds created from it:
 round.links.round = Round {0}
