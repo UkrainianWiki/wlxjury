@@ -95,7 +95,7 @@ class RoundCutListContestAuthorizationSpec extends PlaySpecification with PlayTe
         forall(seen) { case (role, inA, inB, switched) =>
           ((role -> inB) === (role -> inA)) and (inA === Seq.fill(2)(s"200 cuts=${Valid.mkString(",")} link=true")) and
             ((role -> switched) === (role -> false))
-        }
+        } and (RoundImageInvariants.all() must beEmpty)
       }
     }
 
@@ -114,7 +114,7 @@ class RoundCutListContestAuthorizationSpec extends PlaySpecification with PlayTe
         } yield answer(cutList(app, Some(a.adminJuror.email), Some(current), body))
         val plainAdmin = answer(cutList(app, Some(a.admin.email), Some(a.id), newRound(a, prev)))
         (answers === Seq.fill(4)(s"200 cuts=${Valid.mkString(",")} link=false")) and
-          (plainAdmin === s"200 cuts=${Valid.mkString(",")} link=true")
+          (plainAdmin === s"200 cuts=${Valid.mkString(",")} link=true") and (RoundImageInvariants.all() must beEmpty)
       }
     }
   }
@@ -150,7 +150,7 @@ class RoundCutListContestAuthorizationSpec extends PlaySpecification with PlayTe
         } yield (who, current == a.id, what, answer(cutList(app, Some(email), Some(current), body)))
         val signedOut = bodies.map { case (what, body) => what -> answer(cutList(app, None, None, body)) }
         (answers.filterNot(_._4 == "403 forbidden") must beEmpty) and
-          (signedOut.filterNot(_._2.startsWith("401")) must beEmpty)
+          (signedOut.filterNot(_._2.startsWith("401")) must beEmpty) and (RoundImageInvariants.all() must beEmpty)
       }
     }
 
@@ -167,7 +167,7 @@ class RoundCutListContestAuthorizationSpec extends PlaySpecification with PlayTe
           email   <- Seq(both.email, b.admin.email)
           current <- Seq(a.id, b.id)
         } yield answer(cutList(app, Some(email), Some(current), crafted))
-        answers === Seq.fill(4)("403 forbidden")
+        (answers === Seq.fill(4)("403 forbidden")) and (RoundImageInvariants.all() must beEmpty)
       }
     }
 
@@ -211,7 +211,7 @@ class RoundCutListContestAuthorizationSpec extends PlaySpecification with PlayTe
         val refused  = post(None)
         val accepted = post(Some(sessionToken))
         (status(refused) === FORBIDDEN) and ((contentAsJson(refused) \ "error").as[String] === "csrf") and
-          (status(accepted) === OK)
+          (status(accepted) === OK) and (RoundImageInvariants.all() must beEmpty)
       }
     }
   }

@@ -5,11 +5,17 @@ import db.scalikejdbc._
 import flow.Phase
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, FormElement}
+import org.apache.pekko.util.ByteString
+import org.intracer.wmua.Image
 import play.api.Application
+import play.api.i18n.{Lang, MessagesApi}
+import play.api.inject.bind
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, PlaySpecification}
 import scalikejdbc._
+import services.distribution.{DistributionSource, RoundSourceSnapshot}
+import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -120,6 +126,20 @@ class RoundSaveContestAuthorizationSpec extends PlaySpecification with PlayTestD
     answered -> appender.list.asScala.toSeq.map(_.getFormattedMessage)
   }
 
+  /** An account with a live "Series admin" grant of a series of A from `fromYear` (A's year: Admin in A; a later year:
+    * Organizer there), no row in A, and `role` in contest B.
+    */
+  private def seriesAccount(a: PhaseContest, b: PhaseContest, email: String, fromYear: Int, role: String): User = {
+    import services.series.{ContestSeries, SeriesAdmins}
+    val series = ContestSeries.createSeriesTx("Ukraine", Some("wlm"), Some("Ukraine"), None, a.root.getId).toOption.get
+    ContestSeries.setSeries(a.id, Some(series), a.root.getId, None) must beRight
+    val u = account(email, "organizer", a.id)
+    SeriesAdmins.grant(a.root, series, u.getId, Some(fromYear), None) must beRight
+    UserContestJdbc.delete(u.getId, a.id)
+    UserContestJdbc.createMembership(u.getId, b.id, role) must beTrue
+    u
+  }
+
   "the save of a round by an admin of its contest whose session is in another of their contests" should {
 
     "save each section of File rules of a round given out as with the session in the round's contest, not switching the session" in {
@@ -150,7 +170,7 @@ class RoundSaveContestAuthorizationSpec extends PlaySpecification with PlayTestD
             (inA must contain(Some(RoundRulesPage.Name) -> "303 to /admin/rounds/{id}/rules")) and
             (inB.map(_._2) must not(contain("403"))) and
             ((role -> switchedFromB) === (role -> false)) and (savedInA must beTrue) and ((role -> savedInB) === (role -> true))
-        }
+        } and (RoundImageInvariants.all() must beEmpty)
       }
     }
 
@@ -185,7 +205,103 @@ class RoundSaveContestAuthorizationSpec extends PlaySpecification with PlayTestD
             ((role -> switchedFromB) === (role -> false)) and
             (namesA === Seq(Some(s"$role re-applied"), Some(s"$role saved"))) and ((role -> namesB) === (role -> namesA)) and
             ((role -> (newA, newB)) === (role -> (1, 1)))
-        } and (Round.findByContest(b.id) must beEmpty)
+        } and (Round.findByContest(b.id) must beEmpty) and (RoundImageInvariants.all() must beEmpty)
+      }
+    }
+
+    "answer the admin who judges the open round as from the round's contest: the conflicts' Save refused with its own-votes reason, the name saved" in {
+      testDbApp { app =>
+        val a    = phaseContest()
+        val b    = phaseContest("WLE", "Nepal")
+        UserContestJdbc.createMembership(a.adminJuror.getId, b.id, User.ADMIN_ROLE) must beTrue
+        val open = roundIn(a, Phase.Open)
+        val forms = saveForms(doc(app, Who("admin", Some(a.admin.email), Some(a.id)), rules(open)))
+        val ownVotes = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))("round.own.votes.changes").take(40)
+        def run(current: Long) = {
+          val results = forms.map { case (section, fields) =>
+            section -> save(app, Who("admin juror", Some(a.adminJuror.email), Some(current)),
+              if (section.contains(RoundRulesPage.Name)) renamed(fields, s"judged $current") else fields)
+          }
+          val coi = results.collectFirst { case (Some(RoundRulesPage.Coi), r) => r }.get
+          (results.map { case (sct, r) => sct -> answer(r) },
+            Jsoup.parse(contentAsString(coi)).select("#round-rules-coi .wlx-rules-reason").text,
+            results.exists(x => switchedTo(x._2, a.id)), Round.findById(open.getId).flatMap(_.name))
+        }
+        val (inA, reasonA, _, nameA)          = run(a.id)
+        val (inB, reasonB, switched, nameB)   = run(b.id)
+        (inB === inA) and (inA must contain(Some(RoundRulesPage.Coi) -> "400")) and
+          (inA must contain(Some(RoundRulesPage.Name) -> "303 to /admin/rounds/{id}/rules")) and
+          (reasonA must contain(ownVotes)) and (reasonB must contain(ownVotes)) and (switched must beFalse) and
+          (nameA must beSome(s"judged ${a.id}")) and (nameB must beSome(s"judged ${b.id}")) and
+          (RoundImageInvariants.all() must beEmpty)
+      }
+    }
+
+    "save for a series admin whose series reaches the round's contest as from that contest, the session in their other contest" in {
+      testDbApp { app =>
+        val a      = phaseContest()
+        val b      = phaseContest("WLE", "Nepal")
+        val series = seriesAccount(a, b, "series@example.com", a.contest.year, User.ADMIN_ROLE)
+        val admin  = Who("admin", Some(a.admin.email), Some(a.id))
+        def run(current: Long) = {
+          val who   = Who("series", Some(series.email), Some(current))
+          val open  = roundIn(a, Phase.Open)
+          val ready = roundIn(a, Phase.Ready)
+          val name  = saveForms(doc(app, admin, rules(open))).collectFirst { case (Some(RoundRulesPage.Name), f) => f }.get
+          val before = Round.findByContest(a.id).size
+          val results = Seq(
+            save(app, who, renamed(name, s"series $current")),
+            save(app, who, renamed(oneForm(doc(app, admin, rules(ready))), s"series re-applied $current")),
+            save(app, who, RoundFormSource.withSource(renamed(oneForm(doc(app, admin, s"/admin/rounds/new?contestId=${a.id}")),
+              s"series new $current"))))
+          (results.map(answer), results.exists(switchedTo(_, a.id)),
+            Seq(open, ready).map(r => Round.findById(r.getId).flatMap(_.name)), Round.findByContest(a.id).size - before)
+        }
+        val (inA, _, namesA, newA)          = run(a.id)
+        val (inB, switched, namesB, newB)   = run(b.id)
+        (inB === inA) and
+          (inA === Seq("303 to /admin/rounds/{id}/rules", "303 to /admin/rounds/{id}/files", "303 to /admin/rounds/{id}/files")) and
+          (switched must beFalse) and
+          (namesA === Seq(Some(s"series ${a.id}"), Some(s"series re-applied ${a.id}"))) and
+          (namesB === Seq(Some(s"series ${b.id}"), Some(s"series re-applied ${b.id}"))) and
+          ((newA, newB) === ((1, 1))) and (RoundImageInvariants.all() must beEmpty)
+      }
+    }
+
+    "save an uploaded CSV list (multipart) of a new round of their contest as with the session there" in {
+      val listed = Seq(FakeFile(Image(900001L, "File:Listed one.jpg", None, None, 1000, 800)),
+        FakeFile(Image(900002L, "File:Listed two.jpg", None, None, 1000, 800)))
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(listed))) { app =>
+        val a    = phaseContest()
+        val b    = phaseContest("WLE", "Nepal")
+        val both = twoContests(a, b, User.ADMIN_ROLE)
+        val boundary = "----wlxjuryTestBoundary7MA4YWxk"
+        def multipart(fields: Seq[(String, String)], csv: String): ByteString =
+          fields.map { case (k, v) =>
+            ByteString(s"--$boundary\r\nContent-Disposition: form-data; name=\"$k\"\r\n\r\n") ++ ByteString(v, "UTF-8") ++ ByteString("\r\n")
+          }.foldLeft(ByteString.empty)(_ ++ _) ++
+            ByteString(s"--$boundary\r\nContent-Disposition: form-data; name=\"${RoundController.SourceFileField}\"; " +
+              "filename=\"list.csv\"\r\nContent-Type: text/csv\r\n\r\n") ++ ByteString(csv, "UTF-8") ++ ByteString("\r\n") ++
+            ByteString(s"--$boundary--\r\n")
+        def run(current: Long) = {
+          val fields = Seq("number" -> "0", "name" -> s"Listed $current", "contest" -> a.id.toString, "roles" -> "jury",
+            "rates" -> "1", "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all", "sourceMode" -> "list",
+            "sourceControlsShown" -> "true", "sourceFileList" -> "")
+          val result = route(app, FakeRequest(POST, "/admin/rounds/save")
+            .withHeaders(CONTENT_TYPE -> s"multipart/form-data; boundary=$boundary", ACCEPT_LANGUAGE -> "en")
+            .withSession(Secured.UserName -> both.email, Secured.CurrentContestId -> current.toString).withCSRFToken,
+            multipart(fields, "filename\r\nListed one.jpg\r\nListed two.jpg\r\n")).get
+          val answered = answer(result)
+          val round = Round.findByContest(a.id).find(_.name.contains(s"Listed $current"))
+          val lines = round.flatMap(r => DistributionSource.currentList(r.getId))
+            .map(id => RoundSourceSnapshot.allLines(id).map(l => (l.number, l.shownOutcome, l.pageId)))
+          (answered, switchedTo(result, a.id), lines)
+        }
+        val (inA, _, linesA)        = run(a.id)
+        val (inB, switched, linesB) = run(b.id)
+        (inB === inA) and (inA === "303 to /admin/rounds/{id}/files") and (switched must beFalse) and
+          (linesA must beSome(Seq((2, "found", Some(900001L)), (3, "found", Some(900002L))))) and (linesB === linesA) and
+          (Round.findByContest(b.id) must beEmpty) and (RoundImageInvariants.all() must beEmpty)
       }
     }
   }
@@ -233,7 +349,29 @@ class RoundSaveContestAuthorizationSpec extends PlaySpecification with PlayTestD
           (signedOut.filterNot(_._2 == "sign-in") must beEmpty) and
           (Round.findById(open.getId).flatMap(_.name) must not(beSome("Intruder"))) and
           (Round.findById(ready.getId).flatMap(_.name) must not(beSome("Intruder"))) and
-          (Round.findByContest(a.id).size === rounds) and (jobsOf(ready) === jobs)
+          (Round.findByContest(a.id).size === rounds) and (jobsOf(ready) === jobs) and (RoundImageInvariants.all() must beEmpty)
+      }
+    }
+
+    "be refused (403) to a series organizer of A (a grant from a later year) who is an admin of B, with the session in A and in B, nothing saved" in {
+      testDbApp { app =>
+        val a      = phaseContest()
+        val b      = phaseContest("WLE", "Nepal")
+        val series = seriesAccount(a, b, "series-organizer@example.com", a.contest.year + 1, User.ADMIN_ROLE)
+        val open   = roundIn(a, Phase.Open)
+        val ready  = roundIn(a, Phase.Ready)
+        val admin  = Who("admin", Some(a.admin.email), Some(a.id))
+        val name   = saveForms(doc(app, admin, rules(open))).collectFirst { case (Some(RoundRulesPage.Name), f) => f }.get
+        val setUp  = oneForm(doc(app, admin, rules(ready)))
+        val newOne = RoundFormSource.withSource(oneForm(doc(app, admin, s"/admin/rounds/new?contestId=${a.id}")))
+        val rounds = Round.findByContest(a.id).size
+        val answers = for {
+          current <- Seq(a.id, b.id)
+          fields  <- Seq(name, setUp, setUp.filterNot(_._1 == "reapply"), newOne)
+        } yield answer(save(app, Who("series organizer", Some(series.email), Some(current)), renamed(fields, "Intruder")))
+        (answers === Seq.fill(8)("403")) and
+          (Seq(open, ready).flatMap(r => Round.findById(r.getId).flatMap(_.name)) must not(contain("Intruder"))) and
+          (Round.findByContest(a.id).size === rounds) and (RoundImageInvariants.all() must beEmpty)
       }
     }
 
@@ -247,7 +385,7 @@ class RoundSaveContestAuthorizationSpec extends PlaySpecification with PlayTestD
         val answers = Seq(Some(a.id), Some(b.id), None).map(c =>
           answer(save(app, Who("root", Some(a.root.email), c), renamed(name, s"root ${c.getOrElse(0L)}"))))
         (answers === Seq.fill(3)("303 to /admin/rounds/{id}/rules")) and
-          (Round.findById(open.getId).flatMap(_.name) must beSome("root 0"))
+          (Round.findById(open.getId).flatMap(_.name) must beSome("root 0")) and (RoundImageInvariants.all() must beEmpty)
       }
     }
 
@@ -272,7 +410,7 @@ class RoundSaveContestAuthorizationSpec extends PlaySpecification with PlayTestD
           (Round.findById(open.getId).map(r => (r.contestId, r.name)) must beSome((a.id, Some(s"crafted ${b.id}")))) and
           (forms.filterNot(_._3 == "403") must beEmpty) and
           (Round.findById(ready.getId).map(r => (r.contestId, r.name)) must beSome((a.id, ready.name))) and
-          (Round.findByContest(b.id) must beEmpty)
+          (Round.findByContest(b.id) must beEmpty) and (RoundImageInvariants.all() must beEmpty)
       }
     }
 
@@ -295,7 +433,7 @@ class RoundSaveContestAuthorizationSpec extends PlaySpecification with PlayTestD
         val lines = appender.list.asScala.toSeq.map(_.getFormattedMessage)
         (answers === Seq("403", "403")) and (lines must haveSize(2)) and
           forall(lines)(l => (l must contain(s"accountId=${a.organizer.getId} ")) and (l must not(contain("@"))) and
-            (l must contain(s"targetContestId=${a.id} ")))
+            (l must contain(s"targetContestId=${a.id} "))) and (RoundImageInvariants.all() must beEmpty)
       }
     }
 
@@ -338,7 +476,7 @@ class RoundSaveContestAuthorizationSpec extends PlaySpecification with PlayTestD
         val withToken = post("With token", csrf = true)
         (without === FORBIDDEN) and (nameAfter must not(beSome("No token"))) and
           (status(withToken) === SEE_OTHER) and (switchedTo(withToken, a.id) must beFalse) and
-          (Round.findById(open.getId).flatMap(_.name) must beSome("With token"))
+          (Round.findById(open.getId).flatMap(_.name) must beSome("With token")) and (RoundImageInvariants.all() must beEmpty)
       }
     }
   }
