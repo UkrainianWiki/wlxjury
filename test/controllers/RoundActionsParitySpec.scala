@@ -336,10 +336,24 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
 
     "say of \"Give out the files\" what RoundService.distributeNewFiles itself answers the account, for a round of every phase and one with a change half applied: the job it queues taken out again [D1, 2026-12-09]" in {
       val c = phaseContest()
+      // a round given out with no juror (its jurors' rows and votes taken out): the "no jurors" refusal
+      // (round.new.files.locked; distributeNewFiles' DistributeImages.checkJury) compared too (fix round G6)
+      val bare = roundIn(c, Phase.Stopped)
+      DB.autoCommit { implicit s =>
+        sql"DELETE FROM criteria_rate WHERE vote_id IN (SELECT id FROM vote WHERE round_id = ${bare.getId})".update()
+        sql"DELETE FROM vote WHERE round_id = ${bare.getId}".update()
+        sql"DELETE FROM round_user WHERE round_id = ${bare.getId}".update(): Unit
+      }
       val half = roundIn(c, Phase.Stopped)
       halfApplied(c, half)
       val all = casesOf(c, c.jurors.head, Phase.all.map(phase => phase -> roundIn(c, phase)) :+
-        (Phase.Stopped -> Round.findById(half.getId).get))
+        (Phase.Stopped -> Round.findById(bare.getId).get) :+ (Phase.Stopped -> Round.findById(half.getId).get))
+      // Refusals of distributeNewFiles no fixture round here reaches, each held by a spec of its own: a failed fill given
+      // up after its attempts (GivenUp: RoundDistributionJobSpec), the previous rounds unreadable (previousRounds:
+      // PreviousRoundsMergeSpec), a round it leaves out or one leaving it out being filled (excludedRounds,
+      // requireNoExcluderBusy: ExcludeRoundsSpec), more jurors per file than jurors (checkJury: DistributeImagesSpec, and
+      // RoundEditPageSpec through the form), "Also give out the waiting files" alone on a round without such files (the
+      // top-up's require: no spec refuses it; File rules shows that tick only where a round has them)
       // the save's own service on a scheduler that never runs a job: what it queues stays queued until taken out below
       val service = new RoundService(Round, new services.jobs.JobScheduler(Seq(TestRoundServices.handler()),
         services.jobs.JobScheduler.Settings(mode = services.jobs.JobScheduler.Mode.Background)), TestRoundServices.handler())
@@ -376,6 +390,7 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
         // not by seeing nothing: the held rounds' job, the half-applied round's key, and offered where nothing refuses
         (admin.count(_ == Refused("round.distribute.running")) === 2) and
         (admin.last must beLike { case Refused(k) => RoundJobGate.HalfAppliedKeys(k) must beTrue }) and
+        (admin(admin.size - 2) === Refused("round.new.files.locked")) and
         (admin.count(_ == Offered) must be_>=(3))
     }
 
