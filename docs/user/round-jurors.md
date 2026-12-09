@@ -30,18 +30,13 @@ the round is given out, it shows these sections, in this order:
 
 You reach the page from:
 
-- the rounds list: a round given out has a fourth button among its **Actions**, with two people on
+- the rounds list: a round given out has a third button among its **Actions**, with two people on
   it, named **Jurors and voting of round N**; a round waiting for its jurors has **Next: jurors and
   voting** in its **Active** column
 - the round's other pages: **Jurors and voting** in the [round's menu](rounds.md#a-round-menu), on
-  the round form, **Matching files** and **Statistics**; while the round is being set up, the tab is
+  **File rules**, **Matching files** and **Statistics**; while the round is being set up, the tab is
   a link once the round's files are found and checked, and **Matching files** also has **Next:
   jurors and voting**
-- the round form of a round given out: the lines "The directions for jurors, the coordinator note and
-  the deadline are on Jurors and voting." and "The vote type, the highest rate, the file score, the
-  worst mark and the criteria are on Jurors and voting."
-- the round's [info page](rounds.md#o-round-info): the **Edit** of **About the round**, of **Rating**
-  and of **Jurors**, and **Change…** beside the jurors per file
 
 <a id="a-jury-changes"></a>The round's jury changes on this page only: adding a juror, resuming a
 paused juror with a fair share, reassigning a juror's unrated files and changing the jurors per
@@ -110,8 +105,8 @@ places, the number in each country (region). Then:
 - <a id="a-file-distribution"></a>**Jurors per file**: **All jurors**, or **N juror(s)**, for contests
   with so many files that each juror takes a part. The files are shared out so that each file goes
   to the number of jurors you chose. Once the files are given out, the statistics show the number;
-  the **Jurors per file** section of **Jurors and voting** and the round form show it with
-  **Change…** while it can change (see [Changing the jurors per file](#a-jurors-per-file)).
+  the **Jurors per file** section of **Jurors and voting** shows it with **Change…** while it can
+  change (see [Changing the jurors per file](#a-jurors-per-file)).
 - **Vote type** and, for **Rating**, **Highest rate**: the round's rating type (see [The vote type
   and the highest rate](#a-rating-type)). The highest rate starts at 5, or at the highest rate of a
   rated previous round if that is more.
@@ -226,11 +221,8 @@ changes](juror-rounds.md#j-rating-changed)). Organizers and admins who view a ju
 see the notice. If more than 200 other changes are made in the contest after the rating change, a
 juror who hasn't voted yet no longer sees the notice.
 
-The round form of a round given out has no rating fields: in their place, the line "The vote type,
-the highest rate, the file score, the worst mark and the criteria are on Jurors and voting." links
-this section. On the round's [info page](rounds.md#o-round-info), the **Rating** group's **Edit**
-opens it, and while the rating type can change, the line under it says "The vote type and the
-highest rate change on Jurors and voting, until the first vote is cast."
+A round's **File rules** has no rating fields: the rating is this section's. Organizers read it on
+the round's [statistics](statistics.md#o-statistics), in a line above the jurors' table.
 
 <a id="a-pause-juror"></a>
 ## Pausing a juror
@@ -393,9 +385,8 @@ preview says why there is nothing to do.
 
 You can change the jurors per file of a running or stopped round, in the **Jurors per file**
 section of [Jurors and voting](#a-jurors-and-voting): under the line **Jurors per file: N**, the
-list **New number of jurors per file** and **Change…**. The round form's **Change…**, under its
-locked **Jurors per file**, and the one beside the jurors per file on the round's info page open
-that section. The [statistics page](statistics.md#o-statistics) shows the number only.
+list **New number of jurors per file** and **Change…**. The [statistics
+page](statistics.md#o-statistics) shows the number only.
 
 In the section, choose the new number (or **All jurors**) and press **Change…**: the preview opens
 in place, with the round's jurors, how many of them can take new files now (active in the round and

@@ -3,11 +3,9 @@
 Choose a file source, then use **Filters** and the other controls to narrow the round's files. This
 page also covers the top-files cut, the rejection filter and adding files by name.
 
-On a round whose source can no longer be changed on its form, its **Filters** are shown read only.
-To change a running round's source and filters, use
-[Edit source and filters](round-files-running.md#a-edit-source).
-
-<img src="images/admin-round-filters-source-edit.png" alt="The Filters section of a distributed round's form, with the button Edit source and filters… at its top" width="851">
+On a round whose source can no longer be changed in its **File rules**, its source and **Filters** are
+read only, as rows of its **Which files** section. To change a running round's source and filters,
+use [Edit source and filters](round-files-running.md#a-edit-source), beside its source there.
 
 While a round waits for review and has no votes, you can change its source and filters and re-apply
 them. Re-applying a list round looks its list up again, so files that weren't eligible are
@@ -85,8 +83,8 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   rounds it leaves out. There is no way to take a file these rules leave out.
 
   <a id="a-file-list-lines"></a>The list's lines are the **List lines** tab of the round's **Matching files**,
-  step 2 of the round's setup. The round's source line opens it, on the Rounds page, **Round info** (its
-  **File source** row), the round form and a preview, and so does the tab itself on **Matching files**. It shows each line with what was found
+  step 2 of the round's setup. The round's source line opens it, on the Rounds page, in **File rules**
+  (its **Which files** section, where it is read) and on a preview, and so does the tab itself on **Matching files**. It shows each line with what was found
   for it, by status, each status a tab of its own with its count:
 
   - **Eligible**: the round takes the file

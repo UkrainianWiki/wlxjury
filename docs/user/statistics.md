@@ -95,8 +95,8 @@ At the top, the round's header names the round and says its state, for example *
 round's other pages (see [A round's header and menu](rounds.md#o-round-menu)); under the menu, "The
 votes of each juror and the totals" with its question mark opens this section:
 
-- **File rules**: the round's [info page](rounds.md#o-round-info), all its settings read only; for
-  admins, the round form
+- **File rules**: the rules that decide the round's files; for organizers read only (see [File rules,
+  read](rounds.md#o-round-info)), for admins the round's form
 - **Matching files**: the round's files, as they go to the jurors
 - **Jurors and voting** (admins only): the page of the round's jury, with its jurors, the jurors
   per file, the rating, and the directions, coordinator note and deadline (see [The Jurors and voting
@@ -169,9 +169,15 @@ Under the table:
 - in a round where each file goes to a set number of jurors, while the round is running, **N files
   are waiting for a juror** shows when some files have fewer jurors than that number. This happens
   after an admin reassigned a juror's files and no other ticked juror could take some of them. An
-  admin gives them out with the round form's **Also give out the N files waiting for a juror**,
+  admin gives them out with **Also give out the N files waiting for a juror**, in the **New and extra
+  files** section of the round's **File rules**,
   and a new juror gets them first. Files that only their author could take are counted on a line of
   their own (no juror is given their own file);
+- <a id="o-round-rating"></a>for organizers, the round's rating: its **Rating type** and, for a rated round, its
+  **Worst mark** and **Criteria**. Admins read and change the rating on [Jurors and
+  voting](round-jurors.md#a-rating-type), and see the line here only while that page has no rating
+  section: while the round's files are being found, and for a round whose creation failed, was
+  cancelled or didn't finish;
 - for a rated round, the round's **File score** rule, see [The score](scoring.md#o-score);
 - **Comments on the round's files N**, the [comments report](comments.md#o-comments-report): N is the
   number of comments written in this round on its files. When the round's files also have

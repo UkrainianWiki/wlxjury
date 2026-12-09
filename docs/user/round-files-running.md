@@ -42,19 +42,17 @@ if this round's rule changes while it runs ([The file score](scoring.md#a-score-
 <a id="a-edit-source"></a>
 ## Changing the files of a running round
 
-Once a round is distributed (open or stopped for its jurors, not finalized or cancelled), its form
-shows the source and the filters read only. To change them, use the button **Edit source and
-filters…**. You find it:
+Once a round is distributed (open or stopped for its jurors, not finalized or cancelled), its **File
+rules** shows the source and the filters read only, in its **Which files** section. To change them,
+use the button **Edit source and filters…**. You find it:
 
-- at the top of the round form's **Filters** section;
-- beside the round's source at the top of the round form, above its fields;
-- on the round's [review page](round-review.md#a-review);
-- in the **Files** group of the round's [info page](rounds.md#o-round-info).
+- beside the round's source in **Which files** of its **File rules**;
+- on the round's [review page](round-review.md#a-review).
 
 Its **Cancel**, and the preview page's **Back to …** link, go back to the page you opened it from.
 Both pages start with the round's [header and menu](rounds.md#a-round-menu): on the edit page
 **File rules** is marked; on the preview, the tab its **Back to …** leads to: **File rules** when you
-came to the edit page from the round form or the info page, otherwise **Matching files**. Their
+came to the edit page from **File rules**, otherwise **Matching files**. Their
 header has no Start or Stop.
 
 Only the contest's admins and root have the button; organizers don't. An admin who is a juror of

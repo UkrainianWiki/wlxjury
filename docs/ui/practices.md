@@ -127,7 +127,7 @@ thumbnails still work after any restyling; the screenshots (§5) and the specs s
 **3.6 The sticky top bar (2026-11-23).** A gallery or list page opts in with `stickyBar = true`
 on `main` or `mainAdmin` (the body class `wlx-topbar-sticky`; on now: the galleries, by-rate, file
 list, comments report, contest files, Rounds, a round's four tabs, the forms of File rules and Jurors and voting
-included, Round info, a preview, Contests, Users). From 576 px wide
+included, a preview, Contests, Users). From 576 px wide
 its navbar is `position: sticky; top: 0` and never hides, as MediaWiki's Vector 2022 header; below
 576 px (a phone, the bar wraps to about 200 px) it scrolls away with the page. Not in the large
 views, nor on the other forms. A round's tab with tools (Matching files: its place menu and pager, `round/tools`) has
@@ -159,7 +159,7 @@ is a finding, listed in the model's report; a new page has none. An action allow
 else, changes `RoundActions` first, with its example. A link's row is listed for an admin and an organizer in the
 six phases of a round being set up or given out, until its page is rebuilt.
 
-A page of the round's menu (the round form, "File rules"; the review page, "Matching files"; "Jurors and voting";
+A page of the round's menu ("File rules": the round form, or its sections read for an organizer; the review page, "Matching files"; "Jurors and voting";
 the statistics) is one of four tabs of one page: it renders the round's frame, `round/frame`
 (`views.html.round.frame`), from one value, `controllers.RoundFrame`, that its controller builds once from what it
 read already (the contest's rounds and its lineage), inside `main`, which gets the frame's menus and nothing else of
@@ -196,15 +196,13 @@ two links to one page. The round's source line (`snippets/roundSource`) links Ma
 page that shows it: its List lines tab where the source has lines, else its first tab; the model lists it as a link
 of its own use (the variant "the source line"). The header's help is the menu's topic (`round-menu`), right after the round's name and outside
 the `h1`, so the heading's words stay the round's; while a round is set up, the setup's steps (`setup-steps`) follow
-the state line's words. The pages of a tab (Round info and "Edit source and filters…" of File rules, a preview of the
-tab its Back leads to, `RoundHeader.tabOf`: File rules
-from the round form or Round info, else Matching files) render the same header with the tab
-they belong to as `here`: there the tab is a link to the tab's page, marked `aria-current="true"` with the current
-tab's look, and text only where its address is the page itself (an organizer's File rules on Round info,
-`RoundHeader.ownPage`). Only a page an origin names passes its `origin` and has the header's buttons (Round info,
-`RoundOrigin.Info`); on the others (origin none) the header has none and reads no fact for them, and File rules
-carries another page as the form's way back (`RoundHeader.url`'s `passes`): the page that opened the source edit or
-the preview, never the form itself. Matching files' four tabs (In the round, Deleted on Commons, Disqualified and,
+the state line's words. The pages of a tab ("Edit source and filters…" of File rules, a preview of the
+tab its Back leads to, `RoundHeader.tabOf`: File rules from File rules, else Matching files) render the same header
+with the tab they belong to as `here`: there the tab is a link to the tab's page, marked `aria-current="true"` with
+the current tab's look, and text only where its address is the page itself (`RoundHeader.ownPage`). Only a page an
+origin names passes its `origin` and has the header's buttons (the four tabs); on the others (origin none) the header
+has none and reads no fact for them. No tab carries an origin: File rules is one address for everyone
+(`…/rounds/{id}/rules`), with no Back and no Cancel. Matching files' four tabs (In the round, Deleted on Commons, Disqualified and,
 where the round's source has lines, List lines) are the page itself, not pages of a tab: their header has its
 buttons. Each
 such page's own name is its `h2` and its browser's title with the round (`RoundHeader.titleOf`). Everyone a round
