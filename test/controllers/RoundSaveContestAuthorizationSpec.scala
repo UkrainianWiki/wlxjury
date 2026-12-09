@@ -110,6 +110,16 @@ class RoundSaveContestAuthorizationSpec extends PlaySpecification with PlayTestD
   private def jobsOf(r: Round): Long =
     sql"SELECT COUNT(*) FROM job WHERE subject_id = ${r.getId}".map(_.long(1)).single().getOrElse(0L)
 
+  /** `body`'s answer and the lines it logged on `security.authz`. */
+  private def authzLines[A](body: => A): (A, Seq[String]) = {
+    val logger   = org.slf4j.LoggerFactory.getLogger("security.authz").asInstanceOf[ch.qos.logback.classic.Logger]
+    val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
+    appender.start()
+    logger.addAppender(appender)
+    val answered = try body finally logger.detachAppender(appender)
+    answered -> appender.list.asScala.toSeq.map(_.getFormattedMessage)
+  }
+
   "the save of a round by an admin of its contest whose session is in another of their contests" should {
 
     "save each section of File rules of a round given out as with the session in the round's contest, not switching the session" in {
@@ -286,6 +296,27 @@ class RoundSaveContestAuthorizationSpec extends PlaySpecification with PlayTestD
         (answers === Seq("403", "403")) and (lines must haveSize(2)) and
           forall(lines)(l => (l must contain(s"accountId=${a.organizer.getId} ")) and (l must not(contain("@"))) and
             (l must contain(s"targetContestId=${a.id} ")))
+      }
+    }
+
+    "log a round of A posted as of contest B with the round's denial (round_in_other_contest, its contest A), the account by id only: the one form valid and with an error, in either session" in {
+      testDbApp { app =>
+        val a     = phaseContest()
+        val b     = phaseContest("WLE", "Nepal")
+        val both  = twoContests(a, b, User.ADMIN_ROLE)
+        val ready = roundIn(a, Phase.Ready)
+        val setUp = withField(oneForm(doc(app, Who("in A", Some(both.email), Some(a.id)), rules(ready))), "contest", b.id.toString)
+        val posts = Seq(renamed(setUp, "Crafted"), withField(renamed(setUp, "Crafted"), "number", "x"))
+        val (answers, lines) = authzLines(for {
+          current <- Seq(a.id, b.id)
+          fields  <- posts
+        } yield answer(save(app, Who("both", Some(both.email), Some(current)), fields)))
+        (answers === Seq.fill(4)("403")) and (lines must haveSize(4)) and
+          forall(lines)(l => (l must contain(s"accountId=${both.getId} ")) and (l must not(contain("@"))) and
+            (l must contain(s"targetContestId=${a.id} ")) and (l must contain(s"resource=\"round:${ready.getId}\"")) and
+            (l must contain("reason=round_in_other_contest"))) and
+          (Round.findById(ready.getId).map(r => (r.contestId, r.name)) must beSome((a.id, ready.name))) and
+          (RoundImageInvariants.all() must beEmpty)
       }
     }
 

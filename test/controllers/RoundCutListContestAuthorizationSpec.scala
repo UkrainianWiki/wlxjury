@@ -171,6 +171,31 @@ class RoundCutListContestAuthorizationSpec extends PlaySpecification with PlayTe
       }
     }
 
+    "log a held round of A posted as of contest B with the round's denial (round_in_other_contest, its contest A), the account by id only" in {
+      testDbApp { app =>
+        val a    = phaseContest()
+        val b    = phaseContest("WLE", "Nepal")
+        val prev = previous(a)
+        val (stored, reapply) = held(a, prev)
+        val both = account("both@example.com", User.ADMIN_ROLE, a.id)
+        UserContestJdbc.createMembership(both.getId, b.id, User.ADMIN_ROLE) must beTrue
+        val crafted  = reapply.filterNot(_._1 == "contest") :+ ("contest" -> b.id.toString)
+        val logger   = org.slf4j.LoggerFactory.getLogger("security.authz").asInstanceOf[ch.qos.logback.classic.Logger]
+        val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
+        appender.start()
+        logger.addAppender(appender)
+        val answers =
+          try Seq(a.id, b.id).map(current => answer(cutList(app, Some(both.email), Some(current), crafted)))
+          finally logger.detachAppender(appender)
+        val lines = appender.list.asScala.toSeq.map(_.getFormattedMessage)
+        (answers === Seq.fill(2)("403 forbidden")) and (lines must haveSize(2)) and
+          forall(lines)(l => (l must contain(s"accountId=${both.getId} ")) and (l must not(contain("@"))) and
+            (l must contain(s"targetContestId=${a.id} ")) and (l must contain(s"resource=\"round:${stored.getId}\"")) and
+            (l must contain("reason=round_in_other_contest"))) and
+          (RoundImageInvariants.all() must beEmpty)
+      }
+    }
+
     "need the Csrf-Token header, with the session in the other contest too" in {
       withCsrfApp { app =>
         val a    = phaseContest()

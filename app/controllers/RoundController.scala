@@ -371,11 +371,16 @@ class RoundController @Inject() (
       val bound = editRoundForm.bindFromRequest()
       val contestId = bound.data.get("contest").flatMap(_.toLongOption)
       val roundId = bound.data.get("id").flatMap(_.toLongOption)
-      val user = RoundController.contestOfSave(bound.data.map { case (k, v) => k -> Seq(v) })
-        .fold(sessionUser)(Secured.inContest(sessionUser, _))
-      if (!contestPermission(User.ADMIN_ROLES, contestId)(user))
-        onUnAuthorizedJson(sessionUser, request, Secured.Denial.contest(contestId, User.ADMIN_ROLES))
-      else (contestId, roundId) match {
+      val data = bound.data.map { case (k, v) => k -> Seq(v) }
+      val user = RoundController.contestOfSave(data).fold(sessionUser)(Secured.inContest(sessionUser, _))
+      RoundController.roundOfOtherContest(data) match {
+        // a stored round posted with another contest: the round's own denial first, as the save's
+        case Some(stored) =>
+          onUnAuthorizedJson(sessionUser, request,
+            Secured.Denial.round(stored, User.ADMIN_ROLES).copy(reason = Some("round_in_other_contest")))
+        case None if !contestPermission(User.ADMIN_ROLES, contestId)(user) =>
+          onUnAuthorizedJson(sessionUser, request, Secured.Denial.contest(contestId, User.ADMIN_ROLES))
+        case None => (contestId, roundId) match {
         case (None, _) => BadRequest(Json.obj("error" -> "invalid"))
         case (Some(cid), None) =>
           val number = bound.data.get("number").flatMap(_.toLongOption).getOrElse(0L)
@@ -403,6 +408,7 @@ class RoundController @Inject() (
             // (a rating the form would refuse taken as the stored one, as for a new round)
             case Some(stored) => cutBox(user, stored, EditRound.withRating(bound, stored.rates.id), skipDqOf = Some(id))
           }
+        }
       }
     }
 
@@ -811,14 +817,32 @@ class RoundController @Inject() (
     * runs as the user in the contest the save is about ([[RoundController.contestOfSave]]: an existing round's own
     * contest as stored, a new round's posted one), as the round's GET has them, whatever the session's current contest:
     * an admin of two contests whose session is in the other one saves as from the round's contest, the session's
-    * contest never switched (a POST). The posted contest must be that contest; denials are logged for `sessionUser`.
+    * contest never switched (a POST). A stored round posted with another contest is refused first, with the round's
+    * own denial (`round_in_other_contest`, [[RoundController.roundOfOtherContest]]); the posted contest is then checked.
+    * Denials are logged for `caller`: on the one form's path the session's user (the line's current contest the
+    * session's); on a section's path ([[saveSection]]) the user already in the round's contest, whose posted contest is
+    * the stored round's, so its line's current contest is the round's.
     */
-  private def bindAndSave(sessionUser: User, listRefusal: Option[RoundListCsv.Refused] = None, section: Option[String] = None,
+  private def bindAndSave(caller: User, listRefusal: Option[RoundListCsv.Refused] = None, section: Option[String] = None,
       sectionForm: Option[Form[EditRound]] = None)(implicit
       request: Request[AnyContent]): Result = {
-      val user = RoundController.contestOfSave(sectionForm.fold(request.body.asFormUrlEncoded.getOrElse(
-        Map.empty[String, Seq[String]]))(_.data.map { case (k, v) => k -> Seq(v) }))
-        .fold(sessionUser)(Secured.inContest(sessionUser, _))
+    val data = sectionForm.fold(request.body.asFormUrlEncoded.getOrElse(Map.empty[String, Seq[String]]))(
+      _.data.map { case (k, v) => k -> Seq(v) })
+    RoundController.roundOfOtherContest(data) match {
+      case Some(stored) =>
+        onUnAuthorized(caller, request,
+          Secured.Denial.round(stored, User.ADMIN_ROLES).copy(reason = Some("round_in_other_contest")))
+      case None =>
+        saveAs(caller, RoundController.contestOfSave(data).fold(caller)(Secured.inContest(caller, _)), listRefusal,
+          section, sectionForm)
+    }
+  }
+
+  /** [[bindAndSave]]'s save, every check and write as `user` (in the save's contest), denials logged for `sessionUser`
+    * (its `caller`).
+    */
+  private def saveAs(sessionUser: User, user: User, listRefusal: Option[RoundListCsv.Refused], section: Option[String],
+      sectionForm: Option[Form[EditRound]])(implicit request: Request[AnyContent]): Result = {
       // a round given out: its posted texts and rating dropped, never saved (no page posts them for it); a section of
       // File rules of a round given out (task B5): the round as stored with its section's posted fields ([[saveSection]])
       val bound = RoundController.withoutGivenOutRating(RoundController.withoutGivenOutTexts(
@@ -2119,10 +2143,22 @@ object RoundController {
     * whatever `contest` names; a new round's posted `contest`; None for a round id that names no round (the save's 404)
     * and a form naming neither.
     */
-  def contestOfSave(data: Map[String, Seq[String]]): Option[Long] = {
-    def field(name: String) = data.get(name).flatMap(_.headOption).flatMap(_.toLongOption)
-    field("id").fold(field("contest"))(id => Round.findById(id).map(_.contestId))
-  }
+  def contestOfSave(data: Map[String, Seq[String]]): Option[Long] =
+    formLong(data, "id").fold(formLong(data, "contest"))(id => Round.findById(id).map(_.contestId))
+
+  /** The stored round a POST of the round form names (`id`) when it posts another `contest` than the round's own:
+    * refused with the round's own denial (`round_in_other_contest`) before the posted contest is checked, so the log
+    * names the round and its contest. None when they agree, either is missing, or the id names no round.
+    */
+  def roundOfOtherContest(data: Map[String, Seq[String]]): Option[Round] =
+    for {
+      id      <- formLong(data, "id")
+      posted  <- formLong(data, "contest")
+      stored  <- Round.findById(id) if stored.contestId != posted
+    } yield stored
+
+  private def formLong(data: Map[String, Seq[String]], name: String): Option[Long] =
+    data.get(name).flatMap(_.headOption).flatMap(_.toLongOption)
 
   /** The round form was posted in its re-apply state (its hidden `reapply` field, P3-5). */
   def reapplyPosted(request: Request[AnyContent]): Boolean =
