@@ -688,6 +688,10 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
     "reapply" -> "true", "uploadRule" -> "custom", "uploadRuleShown" -> "true", "uploadFirstDay" -> "2026-01-01",
     "uploadLastDay" -> "2026-01-31", "roles" -> "jury")
 
+  /** An upload-date rule other than [[rich]]'s, as Which files' form would post it: no section's save may take it. */
+  private val CraftedUpload: Seq[(String, String)] = Seq("uploadRule" -> "none", "uploadRuleShown" -> "true",
+    "uploadFirstDay" -> "2026-02-01", "uploadLastDay" -> "2026-02-28")
+
   "File rules of a round given out [task B5]" should {
 
     "give those who administer it four forms, each its own submit inside it and named by its section's heading: Name and track and the conflicts of interest's Save and New and extra files' \"Give out the files\" to the save with their section, Which files to the preview with the old source edit page's fields; a round still set up keeps its one form" in {
@@ -987,8 +991,10 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
           }
           val offered = fields.isDefined
           if (offered) offeredSaves += section
+          // and a crafted upload-date rule, which only Which files' preview binds (design D, step 5, part 3): no section's
+          // save writes the window
           val res  = postAs(app, admin, "/admin/rounds/save", fields.getOrElse(Seq("id" -> id.toString, "section" -> section,
-            "name" -> "Renamed", "excludeCoi" -> (!coi).toString, "newImages" -> "true")))
+            "name" -> "Renamed", "excludeCoi" -> (!coi).toString, "newImages" -> "true")) ++ CraftedUpload)
           val code = status(res)
           val after = snapshot(id)
           val changed = moved(before, after) - "counts_gen"

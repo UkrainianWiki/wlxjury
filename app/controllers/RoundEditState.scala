@@ -169,7 +169,10 @@ final case class RoundEditState(
       case None                          => Locked(FiltersLockedKey)
     }
 
-  /** The upload dates (V121): chosen for a new round and a round being set up, else read only. */
+  /** The upload dates (V121) in the setup's one form: chosen for a new round and a re-apply, else read only. A round
+    * given out has them in Which files' own form, posted to its preview (design D, step 5, part 3); the key
+    * ([[UploadLockedKey]]) is shown on no page since then.
+    */
   def uploadDates: SettingLock = if (isNew || reapply) Editable else Locked(UploadLockedKey)
 
   /** The vote type and the highest rate: a new round's, and a round not given out that the rule lets change

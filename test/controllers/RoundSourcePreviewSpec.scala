@@ -572,6 +572,127 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
     }
   }
 
+  "the upload dates of a round given out (design D, step 5, part 3)" should {
+
+    val kyiv = java.time.ZoneId.of("Europe/Kyiv")
+    def day(s: String) = java.time.LocalDate.parse(s)
+    /** Files 1-6 first uploaded in May 2026 but file 4 (in April) and file 5 (in June). */
+    def uploaded(): Unit = DB.autoCommit { implicit s =>
+      val at = (d: String) => java.time.Instant.parse(d).toEpochMilli
+      sql"UPDATE images SET first_upload_ms = ${at("2026-05-10T12:00:00Z")}, first_upload_checked = TRUE".update()
+      sql"UPDATE images SET first_upload_ms = ${at("2026-04-10T12:00:00Z")} WHERE page_id = 4".update()
+      sql"UPDATE images SET first_upload_ms = ${at("2026-06-10T12:00:00Z")} WHERE page_id = 5".update(): Unit
+    }
+    /** The Which files form with every file of the contest, and the upload-date choice `rule` with its days. */
+    def dated(rule: String, first: String = "", last: String = ""): Seq[(String, String)] =
+      Seq("sourceMode" -> "all", "sourceControlsShown" -> "true", "minMpx" -> "No", "minSize" -> "No",
+        "mediaType" -> MediaType.All, "sourcePreview" -> "true", "uploadRuleShown" -> "true", "uploadRule" -> rule,
+        "uploadFirstDay" -> first, "uploadLastDay" -> last)
+    val may = dated("custom", "2026-05-01", "2026-05-31")
+    def messages(app: Application) = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+
+    "show the rule as fields in Which files' form, never the distributed round's lock; an organizer the stored rule as a row" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        val m = messages(app)
+        val admin = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r))))
+        val organizer = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("organizer@example.com"), edit(r))))
+        (admin.select("#round-rules-files form#round-form input[type=radio][name=uploadRule]").asScala.map(_.attr("value")).toSeq ===
+          Seq("none", "contest", "custom")) and
+          (admin.select("#round-rules-files form#round-form input[name=uploadRule][checked]").attr("value") === "none") and
+          (admin.select("#round-rules-files form#round-form input[type=hidden][name=uploadRuleShown]").attr("value") === "true") and
+          (admin.select("#round-rules-files form#round-form input[type=date][name=uploadFirstDay]").size === 1) and
+          (admin.text must not(contain(m("round.upload.locked")))) and (admin.select("#round-upload-saved").size === 0) and
+          (organizer.select("#round-rules-row-uploadDates").text === m("round.upload.summary.none")) and
+          (organizer.text must not(contain(m("round.upload.locked"))))
+      }
+    }
+
+    "judge the preview by the posted window: the files outside it a tab and a count of their own, the rule's change in the settings" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        uploaded()
+        val result = post(app, Some("admin@example.com"), submit(r), may: _*)
+        val code = status(result)
+        val job = JobJdbc.findById(previews(r).head._1).get
+        val st = SourcePreview.stateOf(job)
+        val shown = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, job.id, "outside"))))
+        val m = messages(app)
+        val window = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Custom, day("2026-05-01"), day("2026-05-31"), kyiv)
+        (code === SEE_OTHER) and (st.diff.ids(SourcePreview.Category.Outside) === Seq(4L, 5L)) and
+          (st.diff.count(SourcePreview.Category.Unvoted) === 0L) and
+          (SourcePreview.proposedOf(job, Round.findById(r).get).uploadWindow must beSome(window)) and
+          (Round.findById(r).get.uploadWindow must beNone) and
+          (shown.select("#round-source-preview-tab-outside").text must contain("2")) and
+          (shown.select("#round-source-preview-files li").asScala.map(_.attr("data-page-id")).toSeq === Seq("4", "5")) and
+          (shown.select("#round-source-preview-outside").text === "2") and
+          (shown.select("#round-source-preview-settings tbody tr").asScala.map(_.text).exists(row =>
+            row.contains(m("round.change.field.uploadDates")) && row.contains(m("round.upload.summary.none")) &&
+              row.contains(m("round.upload.summary.custom", views.UploadDates.window(window)(m)))) must beTrue)
+      }
+    }
+
+    "refuse a first day after the last, a malformed day, the contest's dates where it has none: File rules again with what was posted, nothing queued" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        val m = messages(app)
+        def refused(body: Seq[(String, String)], key: String, args: Any*) = {
+          val res = post(app, Some("admin@example.com"), submit(r), body: _*)
+          val d = org.jsoup.Jsoup.parse(contentAsString(res))
+          (status(res) === BAD_REQUEST) and (d.select("#round-rules-files form#round-form").text must contain(m(key, args: _*))) and
+            (d.select("#round-rules-files form#round-form input[name=uploadRule][checked]").attr("value") ===
+              body.toMap.apply("uploadRule"))
+        }
+        val order = dated("custom", "2026-05-31", "2026-05-01")
+        val orderPage = org.jsoup.Jsoup.parse(contentAsString(post(app, Some("admin@example.com"), submit(r), order: _*)))
+        refused(order, EditRound.UploadDaysOrderKey) and
+          (orderPage.select("input[name=uploadFirstDay]").attr("value") === "2026-05-31") and
+          refused(dated("custom", "2026-13-45", "2026-05-31"), EditRound.UploadDayInvalidKey,
+            org.intracer.wmua.UploadWindow.MinDay, org.intracer.wmua.UploadWindow.MaxDay) and
+          refused(dated("contest"), EditRound.UploadNoContestPeriodKey) and (previews(r) must beEmpty)
+      }
+    }
+
+    "take the contest's dates as they are when previewed, and say when they differ from the round's saved window" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        uploaded()
+        val april = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Contest, day("2026-04-01"), day("2026-04-30"), kyiv)
+        DB.localTx(implicit s => Round.updateFilters(r, Round.findById(r).get.copy(uploadWindow = Some(april))))
+        ContestJuryJdbc.setUploadPeriod(contestId, Some(day("2026-05-01")), Some(day("2026-05-31")), "Europe/Kyiv")
+        val form = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r))))
+        val code = status(post(app, Some("admin@example.com"), submit(r), dated("contest"): _*))
+        val job = JobJdbc.findById(previews(r).head._1).get
+        val m = messages(app)
+        (form.select("#round-rules-files #upload-contest-changed").text ===
+          m("round.upload.contest.changed.preview", views.UploadDates.window(april)(m))) and
+          (form.select("#round-rules-files form#round-form input[name=uploadRule][checked]").attr("value") === "contest") and
+          (code === SEE_OTHER) and
+          (SourcePreview.proposedOf(job, Round.findById(r).get).uploadWindow.map(w => (w.mode, w.firstDay, w.lastDay)) must
+            beSome((org.intracer.wmua.UploadWindow.Contest, day("2026-05-01"), day("2026-05-31"))))
+      }
+    }
+
+    "be refused with a changed window to an organizer (403), a juror, an inactive member, another contest's admin, an admin who judges the open round, a missing round (404); sign-in when signed out; nothing queued" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        val judging = member("admin-juror@example.com", "admin")
+        DB.autoCommit(implicit s =>
+          sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${judging.getId}, $r, 'jury', TRUE)".update())
+        def as(email: Option[String], round: Long = r) = status(post(app, email, submit(round), may: _*))
+        (as(Some("organizer@example.com")) === FORBIDDEN) and (as(Some("juror@example.com")) === FORBIDDEN) and
+          (as(Some("inactive@example.com")) === FORBIDDEN) and (as(Some("other-admin@example.com")) === NOT_FOUND) and
+          (as(Some("admin-juror@example.com")) === NOT_FOUND) and (as(Some("admin@example.com"), 999999L) === NOT_FOUND) and
+          (as(None) === SEE_OTHER) and (previews(r) must beEmpty) and (Round.findById(r).get.uploadWindow must beNone)
+      }
+    }
+  }
+
   "the preview page" should {
 
     "be 404 for another contest's admin, a mismatched round and job, and a distribution job; refused to a juror; writing nothing" in {

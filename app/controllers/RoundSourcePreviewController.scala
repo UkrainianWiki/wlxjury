@@ -143,7 +143,7 @@ class RoundSourcePreviewController @Inject() (
             // category (None: kept); another source turns it off
             val carried = SourcePreview.toContestOf(job)
             val alsoToContest = if (toContestOffered(job)) carried.map(_.on) else Some(false)
-            val votedRemovals = SourcePreview.stateOf(job).diff.count(SourcePreview.Category.Voted)
+            val votedRemovals = SourcePreview.stateOf(job).diff.votedRemovals
             val reason = posted.reason.trim
             // carried on without "Yes, add them" (Q9) for a round that has it off now, unless nothing would be added
             def toContestUnconfirmed = alsoToContest.contains(true) && !round.alsoToContest &&
@@ -344,9 +344,13 @@ class RoundSourcePreviewController @Inject() (
       val form = editRoundForm.fill(EditRound(proposed.copy(topImages = proposed.topImages.filter(_ > 0)), Nil, None,
         sourceMode = mode, sourceFileList = None, toContest = RoundService.ToContest(list = toContest.exists(_.on)),
         toContestConfirmed = toContest.exists(_.confirmed)))
+      // its upload-date rule as chosen (a preview from before it was kept: none, the round's own then)
+      val carriesRule = SourcePreview.windowParam(job, "uploadWindow").isDefined
       (form.data.toSeq.filter { case (k, _) => isFilterKey(k) && !ToContestKeys(k) && k != "sourceControlsShown" &&
-        k != "sourceFileList" } ++
+        k != "sourceFileList" && !UploadKeys(k) } ++
         Seq("sourceControlsShown" -> "true", "sourcePreview" -> "true") ++
+        (if (carriesRule) form.data.toSeq.filter { case (k, _) => UploadKeys(k) && k != UploadShownField } :+
+          (UploadShownField -> "true") else Nil) ++
         toContest.toSeq.flatMap(_ => form.data.toSeq.filter { case (k, _) => ToContestKeys(k) } :+ (ToContestShownField -> "true")) ++
         Option.when(list)(AgainPreviewField -> job.id.toString)).sortBy(_._1)
     }
@@ -390,8 +394,12 @@ class RoundSourcePreviewController @Inject() (
     bound.value match {
       case None => refusedForm(user, stored, bound, None)
       case Some(edit) =>
-        // the round's own upload-date rule (V121): its form shows it read only, so the cut is ranked by it
-        val posted = edit.round.copy(uploadWindow = stored.uploadWindow)
+        // the upload-date rule as posted (design D, step 5, part 3: Which files' fields), its window computed now in the
+        // contest's timezone, as a re-apply computes it (EditRound.uploadWindowOf: the contest's dates as they are now);
+        // a form without the choice (an older page, "Preview again" of a preview from before it was kept): the round's own
+        val window = if (edit.uploadShown) EditRound.uploadWindowOf(edit.uploadChoice, ContestJuryJdbc.findById(stored.contestId))
+          else Right(stored.uploadWindow)
+        val posted = edit.round.copy(uploadWindow = window.toOption.flatten)
         val roundId = stored.getId
         lazy val listNotChosen = !edit.sourceMode.contains("list") && edit.sourceFileList.exists { list =>
           list.trim.nonEmpty && !RoundSourceSnapshot.inputOf(roundId).exists(RoundSourceSnapshot.sameLines(_, list))
@@ -402,6 +410,10 @@ class RoundSourcePreviewController @Inject() (
         val list = edit.sourceFileList.filter(_ => edit.sourceMode.contains("list"))
         edit.sourceMode match {
           case None => refused(user, stored, bound, RoundService.SourceRefusedKey)
+          // a custom range's days, or the contest's dates where it has none: at its field, as the round form says it
+          case _ if window.isLeft =>
+            val (field, key, args) = window.left.toOption.get
+            refusedForm(user, stored, bound.withError(field, key, args: _*), None)
           case _ if listNotChosen => refused(user, stored, bound, RoundController.ListNotChosenKey)
           case _ if unreadable.nonEmpty =>
             refused(user, stored, bound, "files.list.unreadable", unreadable.size, unreadable.take(5).mkString(" · "))
@@ -412,9 +424,10 @@ class RoundSourcePreviewController @Inject() (
               // a top N inside a tie refused, its picker shown; ranked without the round's disqualified
               // files, as a re-apply ranks (D17)
               // never refused for files with no recorded upload time (V121): the preview writes nothing, and its
-              // page says how many it left out; an apply (R4) looks them up first
+              // page says how many it left out; an apply (R4) looks them up first. Ranked by the posted rule
               val (cutRound, _) = RoundController.checkCut(roundsService, posted, Some(roundId), preview = true)
-              val canonical = RoundService.withFilters(stored, cutRound).withFixedCategories.withCanonicalCategoryRule
+              val canonical = RoundService.withFilters(stored, cutRound).copy(uploadWindow = posted.uploadWindow)
+                .withFixedCategories.withCanonicalCategoryRule
               val prevRounds = RoundDistributionHandler.previousRounds(canonical)
               if (canonical.previousIds.exists(_ >= roundId))
                 refused(user, stored, bound, RoundService.PreviousSelfKey, stored.number.toString)
@@ -523,11 +536,11 @@ class RoundSourcePreviewController @Inject() (
     val proposed = SourcePreview.proposedOf(job, round)
     val nothing = changesNothing(job, round)
     val tab = SourcePreview.Category.Tabs.find(_ == show).getOrElse(SourcePreview.Category.Tabs.head)
-    val listed = st.diff.ids(tab)
+    val listed = st.diff.tabIds(tab)
     val pager = Pager(math.max(1, math.min(page, math.max(1, (listed.size + SourcePreview.PageSize - 1) / SourcePreview.PageSize))),
       listed.size, SourcePreview.PageSize)
     val ids = if (job.isDone) listed.slice(pager.offset, pager.offset + SourcePreview.PageSize) else Nil
-    val removals = SourcePreview.Category.Removals.contains(tab)
+    val removals = SourcePreview.Category.RemovalTabs.contains(tab)
     val base = SourcePreview.baseOf(job)
     val current = RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId)
     // a list's proposed version (V120), while it is kept: its counts and a link to its lines
@@ -560,8 +573,13 @@ class RoundSourcePreviewController @Inject() (
       settings = RoundChanges.diff(Some(RoundChanges.values(SourcePreview.baseRoundOf(job, round).getOrElse(round), Nil)),
         RoundChanges.values(proposed, Nil))
         .filter { case (field, _, _) => SettingsShown.contains(field) }
-        .map { case (field, from, to) =>
-          (views.RoundChangeText.label(field), views.RoundChangeText.value(field, from), views.RoundChangeText.value(field, to))
+        .map {
+          // the upload-date rule as File rules says it (its days in the reader's language), not as the log stores it
+          case (field @ UploadDatesField, _, _) => (views.RoundChangeText.label(field),
+            views.UploadDates.rule(SourcePreview.baseRoundOf(job, round).getOrElse(round).uploadWindow),
+            views.UploadDates.rule(proposed.uploadWindow))
+          case (field, from, to) =>
+            (views.RoundChangeText.label(field), views.RoundChangeText.value(field, from), views.RoundChangeText.value(field, to))
         },
       sourceBefore = current.filter(s => s.id == base.flatMap(_.sourceVersion))
         .getOrElse(RoundSourceSnapshot.Summary(None, base.flatMap(_.sourceMode))),
@@ -585,6 +603,7 @@ class RoundSourcePreviewController @Inject() (
         Option.when(toContestOffered(job) || before)(before -> after)
       },
       // the done apply's files first voted after its check, kept (decision Q1): their titles, the first few
+      datesChanged = proposed.uploadWindow != SourcePreview.baseRoundOf(job, round).getOrElse(round).uploadWindow,
       votedAfter = applyJob.filter(_.isDone).map { a =>
         val kept = RoundMembershipHandler.stateOf(a).votedAfter.ids.take(RoundSourcePreviewController.VotedAfterShown)
         val found = ImageJdbc.findByPageIds(kept)
@@ -599,9 +618,12 @@ object RoundSourcePreviewController {
   /** The apply refused: the preview changes nothing ([[changesNothing]]). */
   val NothingKey = "round.source.apply.nothing"
 
-  /** The preview's categories that change the round's files: added, removed (voted or not), left out as conflicts. */
+  /** The preview's categories that change the round's files: added, removed (voted or not, by a filter or by the upload
+    * dates), left out as conflicts.
+    */
   val FileChanges: Seq[String] = Seq(SourcePreview.Category.Added, SourcePreview.Category.Unvoted,
-    SourcePreview.Category.Voted, SourcePreview.Category.Coi)
+    SourcePreview.Category.Voted, SourcePreview.Category.Outside, SourcePreview.Category.OutsideVoted,
+    SourcePreview.Category.Coi)
 
   /** The form's id in `form_refused` lines. */
   val FormId = "round_source"
@@ -609,11 +631,20 @@ object RoundSourcePreviewController {
   /** How many of a done apply's files first voted after its check its result lists (all are counted). */
   val VotedAfterShown = 50
 
-  /** The round form's fields of the File source and the filters: the only ones the POST takes from the request. */
+  /** The upload-date choice's fields (`round/edit/uploadDates`), Which files' of a round given out since design D's step
+    * 5, part 3: the hidden field saying the form had them, the choice and a custom range's days.
+    */
+  val UploadShownField = "uploadRuleShown"
+  lazy val UploadKeys: Set[String] = Set(UploadShownField, "uploadRule", "uploadFirstDay", "uploadLastDay")
+
+  /** The round form's fields of the File source, the filters and the upload dates: the only ones the POST takes from the
+    * request.
+    */
   lazy val FilterKeys: Set[String] = Set("previousRound", "minJurors", "minAvgRate", "source", "excludeCategory",
     "categoryCombine", "categoryClause", "regions", "minSize", "minMpx", "monumentIds", "topImages", "specialNomination",
     "mediaType", "topBinaryOrder", "rejectedBy", "rejectedMode", "rejectionFilter", "excludeRounds", "sourceMode",
-    "sourceFileList", "sourceControlsShown", RoundController.SourceListKeptField, ToContestShownField) ++ ToContestKeys
+    "sourceFileList", "sourceControlsShown", RoundController.SourceListKeptField, ToContestShownField) ++ ToContestKeys ++
+    UploadKeys
 
   def isFilterKey(key: String): Boolean = FilterKeys.exists(f => key == f || key.startsWith(f + "["))
 
@@ -623,12 +654,15 @@ object RoundSourcePreviewController {
     */
   val CutListFields: Seq[String] = Seq("id", "contest", "number", "roles")
 
-  /** The settings the page's diff shows: those that choose the files ([[RoundService.withFilters]]'), and
-    * "Leave out conflicts of interest".
+  /** The upload-date rule among the settings ([[db.scalikejdbc.RoundChanges.Fields]]'). */
+  final val UploadDatesField = "uploadDates"
+
+  /** The settings the page's diff shows: those that choose the files ([[RoundService.withFilters]]'), "Leave out
+    * conflicts of interest" and the upload-date rule.
     */
   val SettingsShown: Set[String] = Set("previous", "prevSelectedBy", "prevRejectedBy", "prevRejectedMode", "prevMinAvgRate",
     "topImages", "topBinaryOrder", "category", "excludeCategory", "categoryClause", "regions", "monuments", "minImageSize",
-    "minMpx", "mediaType", "specialNomination", "excludeRounds", "excludeCoi")
+    "minMpx", "mediaType", "specialNomination", "excludeRounds", "excludeCoi", UploadDatesField)
 
   /** "Preview again" of a list preview: the preview whose proposed version's lines are previewed again (read on the
     * server, never posted back).
@@ -859,7 +893,9 @@ final case class PreviewView(
       */
     nothingChanges: Boolean = false,
     toContest: Option[(Boolean, Boolean)] = None,
-    votedAfter: Seq[org.intracer.wmua.Image] = Nil
+    votedAfter: Seq[org.intracer.wmua.Image] = Nil,
+    /** The preview sets another upload-date window than the round had: its files outside the new dates are counted. */
+    datesChanged: Boolean = false
 ) {
 
   /** The round's frame without the bar of rounds (a page of a tab: question A7 of

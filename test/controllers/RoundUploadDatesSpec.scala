@@ -195,20 +195,23 @@ class RoundUploadDatesSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "show a distributed round's rule read only, a save keeping it [A-34]" in {
+    "show a distributed round's rule in Which files' form, which posts to the preview; a section's save keeping it [A-34]" in {
       val images = (1L to 2L).map(file)
       testDbAppWith(bind[CommonsSource].toInstance(new Commons(images.map(FakeFile(_))))) { implicit app =>
         val (contest, admin) = contestWithFiles(images, Map(1L -> inside, 2L -> inside))
         val window = UploadWindow.of(UploadWindow.Custom, LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31), contest.zone)
         val round = roundDao.create(Round(None, 1, Some("Open"), contest.getId, active = true, uploadWindow = Some(window)))
         val form = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/rules")))
-        // a forged choice on a plain edit changes nothing
+        // a forged choice on a section's save changes nothing: only the preview binds the rule
         val saved = status(postAs(app, Some(admin), "/admin/rounds/save", RulesSection.withSection(
           baseFields(contest.getId).filterNot(_._1 == "number") ++ Seq("id" -> round.getId.toString, "number" -> "1") ++
             upload("none"))))
-        // read in Which files' own form (task B5; its change is part 3 of the plan)
-        (form.select("#round-rules-files #round-upload-saved").text must contain("Custom")) and
-          (form.select("input[name=uploadRule]").size === 0) and (saved === SEE_OTHER) and
+        // fields of Which files' own form, the saved rule chosen (design D, step 5, part 3: its change is previewed)
+        val which = form.select("#round-rules-files form#round-form")
+        (which.select("input[name=uploadRule][checked]").attr("value") === "custom") and
+          (which.select("input[name=uploadFirstDay]").attr("value") === "2026-05-01") and
+          (which.attr("action") must startWith(s"/admin/rounds/${round.getId}/source/preview")) and
+          (form.select("#round-upload-saved").size === 0) and (saved === SEE_OTHER) and
           (Round.findById(round.getId).get.uploadWindow must beSome(window))
       }
     }

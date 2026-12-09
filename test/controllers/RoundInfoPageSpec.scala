@@ -200,9 +200,10 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           (adminJuror.select("#round-form-source-edit").size === 0) and
           (adminJuror.select("#round-rules-files-reason #round-form-source-juror").size === 1) and
           (organizer.select("#round-form-source-edit, #round-form-source-juror, a[href*='/source/edit']").size === 0) and
-          // a round given out: the upload dates read in its Which files' form (their change is part 3 of the plan)
-          (admin.select("#round-rules-files #round-upload-saved").size === 1) and
-          (admin.select("#round-rules-files input[name=uploadRule]").size === 0)
+          // a round given out: the upload dates as fields of its Which files' form, posted to the preview (design D,
+          // step 5, part 3)
+          (admin.select("#round-rules-files #round-upload-saved").size === 0) and
+          (admin.select("#round-rules-files form#round-form input[type=radio][name=uploadRule]").size === 3)
       }
     }
 

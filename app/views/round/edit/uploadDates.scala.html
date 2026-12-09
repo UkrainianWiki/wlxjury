@@ -2,19 +2,22 @@
 @(
         editRoundForm: Form[controllers.EditRound],
         contest: Option[ContestJury],
-        // a new round, or a re-apply: the rule is chosen here; else the saved rule, read only
+        // a new round, a re-apply, or Which files of a round given out: the rule is chosen here; else the saved rule,
+        // read only
         editable: Boolean,
         // the round's saved window (an existing round's)
-        stored: Option[UploadWindow] = None
+        stored: Option[UploadWindow] = None,
+        // Which files of a round given out: the choice is posted to its preview (design D, step 5, part 3)
+        preview: Boolean = false
 )(implicit messages: Messages)
 @* The round's upload-date rule (V121, round editing parity R3a; the maintainer's decision 4 of
    2026-11-30): no rule (the default), the contest's upload dates, or a custom range of days in the
    contest's timezone; a file is taken by its first upload on Commons, and one whose first upload is
    unknown is not taken (reported apart). Three visible radio buttons; the custom days in the custom
    choice's panel, shown only while it is chosen or has an error (main.css, .round-source-panel; no
-   script). The window is saved with the round (a new round, a re-apply): the contest's later changes
-   never change it. On any other edit the saved rule is shown read only (a distributed round's can't be
-   changed: the source edit's upload-date field is R4 PR C) *@
+   script). The window is saved with the round (a new round, a re-apply, the apply of a given-out round's preview):
+   the contest's later changes never change it. A new round starts at the contest's upload dates where it has them
+   (RoundController's new-round form). Elsewhere the saved rule is shown read only *@
 @modeErrors = @{ editRoundForm("uploadRule").errors }
 @dayErrors = @{ editRoundForm("uploadFirstDay").errors ++ editRoundForm("uploadLastDay").errors }
 @choice = @{ editRoundForm("uploadRule").value.getOrElse(UploadWindow.NoRule) }
@@ -50,9 +53,10 @@
             }
         </div>
     }
-    @* a re-apply computes the contest's dates again: said when they differ from the round's saved window *@
+    @* a re-apply, and a given-out round's preview, compute the contest's dates again: said when they differ from the
+       round's saved window *@
     @for(saved <- stored if saved.mode == UploadWindow.Contest && !period.contains(saved)) {
-        <p class="form-text" id="upload-contest-changed">@Messages("round.upload.contest.changed", views.UploadDates.window(saved))</p>
+        <p class="form-text" id="upload-contest-changed">@Messages(if (preview) "round.upload.contest.changed.preview" else "round.upload.contest.changed", views.UploadDates.window(saved))</p>
     }
     @for((error, i) <- modeErrors.zipWithIndex) {
         <div class="text-danger" id="uploadRule-error-@i">@Messages(error.messages, error.args: _*)</div>
@@ -73,6 +77,5 @@
 <div class="mb-3" id="round-upload-saved">
     <h3 class="h5">@Messages("round.upload.heading")@snippets.helpLink("upload-dates")</h3>
     <p class="mb-1">@views.UploadDates.rule(stored)</p>
-    <p class="form-text wlx-locked-reason"><i class="bi bi-lock-fill" aria-hidden="true"></i> @Messages("round.upload.locked")</p>
 </div>
 }
