@@ -1046,7 +1046,7 @@ fields are about, and the examples whose meaning changed say so).
   and on and a round with a change half applied, `round-new-files` to the half-applied gate, the key and
   `RoundDistributionHandler.newFilesRefusal`.
 - File rules of a round given out, for those who administer it (`RoundRulesPage.forms`): four forms, each named by its
-  section's heading (`aria-labelledby`), its submit inside it, its errors at its top (an `h3`). Name and track (Save,
+  section's title alone (`aria-labelledby` on the `h2`'s `-title` span, not its help link), its submit inside it, its errors at its top (an `h3`). Name and track (Save,
   `round-form-save`), Which files (the source edit page's form, `id="round-form"`, multipart, posting to
   `RoundSourcePreviewController.preview` with `from=rules` and the Rounds page's filter; its upload dates read), the
   conflicts of interest's own form (Save, `round-coi-save`) and New and extra files ("Give out the files",
@@ -1072,7 +1072,8 @@ fields are about, and the examples whose meaning changed say so).
   retired in 26.12.3), the old page's own check first (`RoundSourcePreviewController.mayEditSource`; an organizer the
   403 page, anyone else and a missing round the 404 page), then a 303 to `…/rules?{filter}#round-rules-files`, `from`
   and anything else dropped; a round its form could not change (not distributed, a retired contest) is redirected too,
-  File rules says why. A refused preview shows File rules again with Which files and its errors
+  File rules says why (a retired contest's given-out round: Which files read, under its heading the old page's
+  `round.source.preview.retired`, for those who administer it, from `RoundRulesPage.reason`). A refused preview shows File rules again with Which files and its errors
   (`RoundController.filesRefused`); Matching files' and a preview's "Edit source and filters…" lead to the section;
   `round/sourceEdit` deleted; `ErrorHandler.formBack` takes File rules' address for the preview's POST too.
 - The model: `AsBuilt` (the page `srcedit` out; File rules' three section buttons; Matching files' and the preview's
@@ -1086,7 +1087,11 @@ fields are about, and the examples whose meaning changed say so).
 - The conflicts' form is its own section right after Which files, as part 1 placed it (`#round-rules-coi`, its own `h2`),
   not inside Which files' section (question B2 says "at the end of the Which files section").
 - The one form's combined save (the tick with "Distribute new files" or a list in one press, the disqualify plan's Y1
-  and V1) can't be posted any more: each section saves its own fields. Its server path stays
+  and V1) can't be posted any more: each section saves its own fields, a body that is not a form is refused before it
+  is read, and the one form asks the new files with the tick only of a round still set up under the round's lock, where
+  no conflicts job is queued. Held by `RoundRulesPageSpec`'s "refuse a body that is not a form before reading it …
+  [F1]" and "queue no conflicts job with the new files as its follow-up from the one form of a round still set up that
+  is given out while its save waits for the round's lock … [F3]". Its server path stays
   (`RoundConflictsService.leaveOutIn`'s ask, the job's follow-up); its six `CoiAuthorizationSpec` examples are skipped
   with that reason (an open point below).
 - The warnings that a given-out round's texts or rating posted to the round form were not changed
@@ -1133,18 +1138,63 @@ and filters…" with its own origin, B2 of Jurors and voting and of Statistics o
 "Preview the change" shown while the round is held by its job; B2 of File rules opened from a preview stays accepted,
 now also on the preview's own link, with question B7's reason). Design D: 0 and 1 accepted, unchanged.
 
+**The fix round** (after the whole-branch review). The review found two Important points, both in the save: a JSON
+body reached the one form's save with its section and round read from a map the binding did not read, and a section's
+save wrote columns of other sections as read before the round's lock; and the browser tests failed on Matching files'
+link to the section. As built:
+
+- F0: `review.spec.js` holds Matching files' "Edit source and filters…" to `…/rules?{filter}#round-rules-files`, and
+  the page to no other link of its own to File rules.
+- F1: the save and the source preview refuse a body that is not a form before reading it (`FormFileParser.isForm`,
+  `RoundController.notAForm`: the 400 page, `form_refused` with `error.invalid`), so that the section, the round, the
+  binding, the token, the re-apply and the filter read the one map; a query string's `section` decides nothing (the
+  binding reads the body of a POST). Before this branch (51df4d4e) a JSON body was bound and saved as the one form,
+  its re-apply, token and filter unread; it is now 400 for a round set up too.
+- F2: the Gatling simulations that save an existing round post its section (`name`; `new-files` for "Distribute new
+  files").
+- F3: under the round's lock a section writes its own columns only: the name as the row has it but for Name and track,
+  the box only from the conflicts' section, the new files' ask only from the one form of a round still set up.
+- F4: the conflicts' tick refused under the lock answers as its first refusal (File rules again, 400, the reason in
+  the section, nothing "saved"); "Give out the files" refused after its commit says "The files of round N weren't
+  given out:" and why, in the section, nothing "saved".
+- F5: the wait box holds the form whose POST was refused (New and extra files', else the round form).
+- F6: the model lists Which files' source line for an admin also in the phases given out (where its preview is
+  refused); no finding changed.
+- F7: a retired contest's given-out round: Which files read says why, with the old page's key.
+- F8 to F10: `round.rules.stale` states no cause; the Russian keys' "раздан"; the guide's What's new; the forms named
+  by their section's title alone; `sourceEditNote`'s `asButton` and `CoiFormCrash` removed; a repeated `section`
+  names no section (the stale 400).
+- F9's tests: `RoundRulesPageSpec`'s table of the three sections × the six phases given out × the box off and on, on
+  a round of non-default values everywhere (the whole row, jurors, criteria, jobs before and after); crafted sections,
+  multipart, another contest's round; `RoundActionsParitySpec` pins the checks of `RoundService.distributeNewFiles`
+  that its "Give out the files" copies; `rules-sections.spec.js` submits each of the four forms and reads its body.
+- The full suite after the fix round: 5,281 examples, 5,266 passed, 15 skipped (as before), 1 pending; the flow
+  module's 214.
+
 **Open points for the maintainer.**
 
-- The one form's combined save of the conflicts' tick with new files (Y1, V1) is unreachable from File rules: remove
+- The one form's combined save of the conflicts' tick with new files (Y1, V1) is reachable by no request: remove
   its server path, or offer the combination again (for example "Give out the files" queued as the conflicts job's
-  follow-up while it runs).
+  follow-up while it runs). Removed, these go (the review's list): `RoundController`'s `newFilesAsk`, the `ask`
+  parameter of `leaveOutConflictsIn`, the `notAsked` branch, `queuedWithJob`, `coi.then.distribute` in
+  `leaveOutConflictsDone`; `RoundConflictsService`'s `leaveOutIn`'s `ask`, `LeaveOut.notAsked`, `queueIn`'s `ask`;
+  `RoundConflictsHandler`'s `NewFilesAsk`, `ThenParam`, `thenOf`, the follow-up step, `followUpRefused`, the four
+  `job.error.coi.then.*` keys; `RoundDistributionHandler`'s `newFilesFollowUp`, `followUpRounds` (and
+  `newFilesRefusal` once the parity spec's `round-new-files` is held to another function);
+  `round/files/disqualified.scala.html:71-75`; the `newFiles: not_distributed` end entry and its text in
+  `RoundChangeText`; the keys `coi.then.distribute`, `coi.then.refused`; the six skipped examples and the follow-up
+  examples of `RoundFilesDisqualifiedSpec`, `RoundConflictsHandlerSpec`, `TestConflicts`.
+- Matching files of a round given out keeps "Edit source and filters…", now a link to File rules' Which files: a
+  second way to that tab from a tab's page, kept so that nobody loses it. Keep or drop it with the Rounds row (step
+  6); `RoundActionsPagesSpec` excludes it by name until then, and says so.
 - The acceptance of "B2 rules opened from a preview" on the preview's "Edit source and filters…" (question B7's
   reason) is the build's: to confirm.
 - On a round held by its job, the conflicts' and the new files' reasons are the save's words, "its files are being
   distributed", also for a job that changes its jurors (`coi.remove.distributing`, `round.distribute.running`): wording
   for the polish list.
+- While a conflicts job holds the round, New and extra files is read, does not say to come back, and the page does
+  not refresh when the job ends: for the polish list.
 - Dead since this part, for the clean-up (task C3): `RoundEditState`'s `round.filters.locked.source.edit` and
-  `.source.note` (shown by no page now), `round/edit/imageFiltering`'s `sourceEditUrl`, the two warnings above,
-  `CoiFormCrash` in `CoiAuthorizationSpec`.
+  `.source.note` (shown by no page now), `round/edit/imageFiltering`'s `sourceEditUrl`, the two warnings above.
 - The guide's pictures that change, for the next `docs_screenshots` run: `admin-round-edit-locked` (Which files, its own
   form) and `admin-source-preview` (taken from File rules' Which files).

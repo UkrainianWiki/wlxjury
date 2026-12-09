@@ -116,9 +116,9 @@ Running a round:
   Other things lock the rating too, for example a later round that takes the round's files: the
   linked section lists them. See [The vote type and the highest
   rate](round-jurors.md#a-rating-type).
-- **Changing the files of a running round**: **Edit source and filters…** previews a change of
-  a distributed round's files and applies it. You choose whether the voted files that no longer
-  match stay or are disqualified. See [Changing the files of a running
+- **Changing the files of a running round**: **Which files** on a distributed round's **File
+  rules** previews a change of its files and applies it. You choose whether the voted files that
+  no longer match stay or are disqualified. See [Changing the files of a running
   round](round-files-running.md#a-edit-source).
 - **No own files for a juror**: the tool gives no juror a file of their own, also when you add
   a juror or reassign a juror's files. See [Reassigning a juror's unrated
@@ -127,7 +127,7 @@ Running a round:
   page, statistics, **Jurors and voting** and form. See [The rounds
   list](rounds.md#a-rounds-list).
 - **A round's header and menu**: as for organizers, also on the round form, **Jurors and
-  voting** and **Edit source and filters…**, with all four tabs:
+  voting** and the preview of a change of a running round's files, with all four tabs:
   **File rules** (the round form), **Matching files**, **Jurors and voting** and **Statistics**.
   The header of the four tabs' pages and of the round's info page has the round's **Start** or
   **Stop**. See [A round's header and menu](rounds.md#a-round-menu).
