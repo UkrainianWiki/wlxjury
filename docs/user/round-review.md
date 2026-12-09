@@ -55,8 +55,16 @@ the round's own. Under them, the files the dates left out are counted apart: **u
 **uploaded after**, **with the upload time not checked yet** and **with no upload time on
 Commons** (neither counted as late). For a file list these are its lines' statuses. For any other
 round, the latest search for files counted them, and the first files not checked yet are listed by
-name. A later search for files ("Distribute new files", re-applying the filters) asks Commons
-about those again; files with no upload time on Commons are not asked again.
+name. These counts are of the files the search for files left out, not of the round's own files. A
+later search for files ("Distribute new files", re-applying the filters) asks Commons about those
+again; files with no upload time on Commons are not asked again.
+
+Once the round is given out, its upload dates can change in **Which files** of its **File rules**
+([Changing the upload dates](round-files-running.md#a-edit-upload-dates)). The files such a
+change takes out are on the **Disqualified** tab with the code "source", as the files a filter's
+change takes out. A file of the round whose upload time Commons didn't give stays in it; while
+the round has such files, a line under the dates says how many, and a preview of a change of the
+round's files asks Commons about them again.
 
 - The **place menu**, with the pager, is in the row under the tabs' line (in a wide window it stays
   under the top bar while you scroll), not in the top bar. It lists the contest's places with the files of the tab shown in each:

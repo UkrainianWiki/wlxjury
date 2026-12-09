@@ -179,7 +179,7 @@ form, see [A round being set up](#a-edit-setup-round)):
 To start over, create another round. The jurors per file change in [their section of Jurors and
 voting](round-jurors.md#a-jurors-per-file).
 
-<img src="images/admin-round-edit-locked.png" alt="A distributed round's File rules: each section its own form, Which files with its File source, its Filters and the button Preview the change" width="877">
+<img src="images/admin-round-edit-locked.png" alt="A distributed round's File rules: each section its own form, Which files with its File source, its Filters, its Upload dates and the button Preview the change" width="877">
 
 **File rules** has neither the round's jurors and their number per file, nor the directions for
 jurors, the coordinator note and the deadline, nor its rating (the vote type, the highest rate, the

@@ -81,10 +81,17 @@ isn't offered (the round is paused by a job, a change is half applied), the sect
 
    <a id="a-edit-upload-dates"></a>**Upload dates**: choose another rule or other days, as for a
    [new round](round-files.md#a-upload-dates). **Use contest upload dates** takes the contest's
-   upload period as it is when you preview; if the contest's period changed since the round was
-   saved, the section says so. A first day after the last day, a day that isn't a date, or the
-   contest's dates when the contest has none: **File rules** comes back with the error, and no
-   preview starts.
+   upload period as it is when you preview. For a round saved with **Use contest upload dates**,
+   the section says when the contest's period changed since the round was saved, and when the
+   contest has no upload period now (choose **Custom upload range** or **No date rule** then). A
+   first day after the last day, a day that isn't a date, or the contest's dates when the contest
+   has none: **File rules** comes back with the error, and no preview starts.
+
+   With upload dates, the preview asks Commons for the first uploads the tool hasn't recorded yet.
+   A top N is checked against its cut only after that: if the files Commons dated change the
+   ranking so that the cut falls inside a tie, or leaves fewer files than N, the preview ends with
+   the same message the form gives, and nothing is proposed. Choose another top N on **File
+   rules**.
 
    With a file list or a Commons category, the panel has [**Also add these files to the contest's
    files**](round-files.md#a-files-to-contest), as on the round form, ticked as the round has it.
@@ -102,15 +109,18 @@ isn't offered (the round is paused by a job, a change is half applied), the sect
    - **Added**
    - **Leaving, no votes**, with their open tasks
    - **Leaving, voted**
-   - **Leaving: outside the upload dates**, when the change sets other upload dates: the files that
-     pass every other rule but were first uploaded before or after the new dates, or have no upload
-     time on Commons. They leave as the files a filter removes do; the tab says how many of them
-     have votes, and those leave only if you disqualify the voted files. A file that a filter
-     removes as well is counted under **Leaving**. The counts above the tabs show how many files
-     are outside the new dates.
+   - **Leaving: outside the upload dates**, only when the change sets new upload dates (not when it
+     keeps the dates, nor when it removes the rule): the files that pass every other rule but were
+     first uploaded before or after the new dates, or have no upload time on Commons. In a top N,
+     a file that would have stayed with the round's dates as they were. They leave as the files a
+     filter removes do; the tab says how many of them have votes, and those leave only if you
+     disqualify the voted files. A file that a filter removes as well is counted under
+     **Leaving**. The counts above the tabs show how many files are outside the new dates.
    - **Conflicts of interest**: not removed here, they have their own page
    - **Kept: upload time not checked**: files that pass every other rule but whose first upload
-     Commons didn't give, also after the preview asked: they stay
+     Commons didn't give, also after the preview asked: they stay. The change's entry in the
+     round's change log counts them, and **Matching files** says how many such files the round
+     has under its upload dates; the next preview asks Commons about them again
    - **Added by hand or with “Add extra files”**: kept
    - **Already disqualified**: they stay disqualified, even if they match again
    - **Deleted on Commons**
@@ -141,8 +151,10 @@ isn't offered (the round is paused by a job, a change is half applied), the sect
 
    <img src="images/admin-source-apply.png" alt="Apply this change: the counts of files added, leaving, voted and unchanged, the warning about the cast votes, the choice for the voted files that no longer match, Reason for the change and the button Apply the change" width="1270">
 
-   **Voted files that no longer match** counts the voted files outside the new upload dates too:
-   one choice is for all of them.
+   The row **Voted files that no longer match** counts every voted file that would leave, the
+   filters' and those outside the new upload dates, with their cast votes; the row **Files outside
+   the new upload dates** counts those outside the dates, with and without votes. One choice is
+   for all the voted files.
 
    Pressing **Apply the change** then starts a job:
    - With upload dates, the job first asks Commons for the first uploads the tool hasn't recorded
