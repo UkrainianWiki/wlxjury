@@ -1304,4 +1304,48 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
       }
     }
   }
+
+  /** What is wrong with a page's attributes: an id that an `aria-describedby`, `aria-labelledby`, `aria-controls` or
+    * `for` names and the page has not, and a value rendered from a Scala value's `toString` (`Some(…)`, `None`,
+    * `List(…)`, `Vector(…)`).
+    */
+  private def attributeFaults(d: Document): Seq[String] = {
+    val ids = d.select("[id]").asScala.map(_.id).toSet
+    val missing = for {
+      attr <- Seq("aria-describedby", "aria-labelledby", "aria-controls", "for")
+      e    <- d.select(s"[$attr]").asScala.toSeq
+      id   <- e.attr(attr).split("\\s+").toSeq.filter(_.nonEmpty) if !ids(id)
+    } yield s"${e.tagName}#${e.id} $attr names $id, not in the page"
+    val shown = for {
+      e <- d.getAllElements.asScala.toSeq
+      a <- e.attributes.asScala.toSeq if ScalaToString.findFirstIn(a.getValue).isDefined
+    } yield s"${e.tagName}#${e.id} ${a.getKey}=\"${a.getValue}\""
+    missing ++ shown
+  }
+
+  private val ScalaToString = """\b(Some|List|Vector)\(|\bNone\b""".r
+
+  "the round form's attributes" should {
+
+    "name only ids the page has, and hold no Option or Seq by its toString, in every phase (the filters locked in the setup's one form while the round is distributed and for a creation that failed, was cancelled or did not finish), for an admin, root, the admin who judges it and an organizer; and on the new-round form" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = accounts(c)
+        val seen = for {
+          phase <- Phase.all
+          r      = roundIn(c, phase)
+          who   <- Seq(a.admin, a.root, a.adminJuror, a.organizer)
+          fault <- attributeFaults(doc(app, who, rules(r)))
+        } yield s"${phase.id}, ${who.name}: $fault"
+        val added = attributeFaults(doc(app, a.admin, s"/admin/rounds/new?contestId=${c.id}")).map("new round: " + _)
+        // a locked field is described by the reason line, by its id exactly
+        val locked = doc(app, a.admin, rules(roundIn(c, Phase.Distributing)))
+        def describedBy(css: String) = locked.select(css).attr("aria-describedby").split(" ").toSeq
+        (seen ++ added must beEmpty) and
+          (locked.select("#round-filters-locked").size === 1) and
+          (describedBy("select#mediaType") must contain("round-filters-locked")) and
+          (describedBy("#previousRound_locked") must contain("round-filters-locked"))
+      }
+    }
+  }
 }

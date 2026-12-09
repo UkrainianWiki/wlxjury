@@ -26,7 +26,8 @@
     rounds.filter(r => r.isBinary || r.takesWorstMark || (savedSources.contains(r.getId) && r.rejects))
 }
 @rejectionField = @{ controllers.EditRound.rejectionFilterField(editRoundForm) }
-@lockedBy = @{ Option.when(noEdit)("round-filters-locked") }
+@* the locked fields' description, the reason line's id (imageFiltering's lockedBy); "": none *@
+@lockedBy = @{ if (noEdit) "round-filters-locked" else "" }
         @* Use `disabled` rather than `readonly` for the multi-selects: a readonly
            select (play-bootstrap's then, bs.select's now) adds a live hidden <input name="previousRound[]"> that, for a
            repeated field with no scalar value, falls back to the FIRST option — which on
