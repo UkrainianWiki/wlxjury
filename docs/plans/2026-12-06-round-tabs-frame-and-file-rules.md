@@ -1125,8 +1125,8 @@ source and filter fields, `id`, `contest`, `number`, `roles`, `sourcePreview`, `
 **Statements per GET** (`RoundFrameSpec`, an admin of an open round of three): File rules 46 before, 45 after; an
 organizer's 17, as before.
 
-**The full suite** (after the fix of its two last failures, run again): see the PR; its first runs had 5,272 examples,
-15 skipped (part 1: 9; the six of the combined save above), 1 pending.
+**The full suite** at the branch's last code commit: 5,272 examples, 5,257 passed, 15 skipped (part 1: 9; the six of the
+combined save above), 1 pending; the flow module's 214.
 
 **Findings of the model:** today's pages 12 and 6 accepted before; 8 and 6 after (gone: B1 of a preview's "Edit source
 and filters…" with its own origin, B2 of Jurors and voting and of Statistics opened from the source edit page, O1 of its
