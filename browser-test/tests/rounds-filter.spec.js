@@ -224,7 +224,7 @@ for (const mode of ['light', 'dark']) {
           icons: ['wlx-round-star'], title: 'Rated, Active' });
         // the name a link to the round's statistics (given out), beside it the menu of its tabs (design D, step 6)
         await expect(row.locator('.wlx-round-name')).toHaveText(BINARY);
-        await expect(row.locator('.wlx-round-named a')).toHaveCount(1);
+        await expect(row.locator('.wlx-round-named > a')).toHaveCount(1);
         await expect(row.locator('a.round-name-link')).toHaveAttribute('href', /^\/roundstat\/\d+$/);
         await other.evaluate((tr) => tr.classList.add('wlx-round-inactive'));
         const pageBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);

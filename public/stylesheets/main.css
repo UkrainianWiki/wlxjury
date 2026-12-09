@@ -132,12 +132,14 @@ a.round-source-link[href] { text-decoration: underline; text-underline-offset: .
 .wlx-round-named, .dropdown-item.wlx-round-item, .wlx-round-tabs .page-link {
     display: flex; align-items: baseline;
 }
-/* the Rounds table: the name keeps the width beside its icon, and the Track chip goes to a line
-   of its own under it when name and chip don't fit on one line (a long name was squeezed onto a
-   third line by the chip beside it); the name's width is the cell's less the icon slot's
-   (2.15em + .4em, .wlx-round-icon) */
-.wlx-round-named { flex-wrap: wrap; }
-.wlx-round-named > .wlx-round-name { max-width: calc(100% - 2.55em); }
+/* the Rounds table: the name keeps the width beside its icon and the button of its menu of tabs (round/tabsMenu, right
+   after the name), and the Track chip goes to a line of its own under them when they don't fit on one line (a long name
+   was squeezed onto a third line by the chip beside it); the name's width is the cell's less the icon slot's
+   (2.15em + .4em, .wlx-round-icon) and the button's room (--wlx-tabs-menu-room, its margin included), and it wraps
+   anywhere, so that a name of 200 characters without a space never pushes the button out of the row */
+.wlx-round-named { flex-wrap: wrap; --wlx-tabs-menu-room: 3rem; }
+.wlx-round-named > .wlx-round-name { max-inline-size: calc(100% - 2.55em - var(--wlx-tabs-menu-room)); overflow-wrap: anywhere; }
+.wlx-round-named > .wlx-round-tabs-menu { flex: none; margin-inline-start: .375rem; }
 /* a page's round tabs (snippets/roundTabs: the round statistics and the authors pages): wrapped,
    left-aligned; grouped by track, each group has its track chip before its tabs; ungrouped tabs
    have their own chips */
@@ -250,9 +252,10 @@ a.round-source-link[href] { text-decoration: underline; text-underline-offset: .
 /* the Rounds table (rounds.scala.html): the Number, Active, Jurors per file, Rating type and Images
    columns as wide as their contents, on one line, so that the name takes the width left (it wrapped
    over four or five lines beside a wide Number column: the maintainer, 2026-11-19); the
-   distribution's state a fifth. On a phone those columns wrap, and the name keeps about 14rem beside
-   the button of its menu of tabs (17rem the cell), so it reads by lines, not a word or two to a line;
-   the table may scroll sideways in its own box (table-responsive), never the page */
+   distribution's state a fifth. On a phone those columns wrap, and the name's cell keeps 17rem (the
+   name about 11.5rem of it beside its icon and the button of its menu of tabs), so the name reads by
+   lines, not a word or two to a line; the table may scroll sideways in its own box
+   (table-responsive), never the page */
 .wlx-rounds-table > * > tr > :is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6)) {
     width: 1%;
 }
@@ -265,16 +268,6 @@ a.round-source-link[href] { text-decoration: underline; text-underline-offset: .
     .wlx-rounds-table > * > tr > :nth-child(2) { min-inline-size: 17rem; }
 }
 .wlx-rounds-table > * > tr > :nth-child(7) { width: 20%; }
-/* a round's name cell (design D §9, 1): the name with its icon and track chip, and right after them the button of the
-   menu of the round's tabs (round/tabsMenu), which keeps its size; the name wraps anywhere inside its block, so that a
-   long name (200 characters without a space) never pushes the button out of the row or widens the table */
-.wlx-round-name-row { display: flex; align-items: flex-start; gap: .375rem; }
-.wlx-round-name-row > .wlx-round-named { flex: 0 1 auto; min-inline-size: 0; }
-.wlx-round-name-row > .wlx-round-tabs-menu { flex: none; }
-/* the name's block shrinks to fit beside the button, so the name's width is not a share of it (a percentage of a block
-   sized by its contents wrapped short names, "Criteri" over "a"): the name takes the line, the track chip goes to a line
-   of its own when both don't fit (the block wraps) */
-.wlx-round-name-row .wlx-round-named > .wlx-round-name { max-inline-size: none; overflow-wrap: anywhere; }
 /* the menu of a round's tabs: within the window, its items on one line where they fit and wrapped on a phone, a step's
    number before its tab's name (no tab's words in the menu are longer than the frame's tabs') */
 .wlx-round-tabs-menu > .dropdown-menu { max-inline-size: calc(var(--wlx-window-width, 100vw) - 1rem); }

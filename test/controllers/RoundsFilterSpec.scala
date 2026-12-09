@@ -166,7 +166,7 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         // more
         row(f.fin).selectFirst(".wlx-round-named > .wlx-round-icon + a.wlx-round-name.round-name-link").attr("href") ===
           s"/roundstat/${f.fin.getId}"
-        row(f.fin).select(".wlx-round-named a").size === 1
+        row(f.fin).select(".wlx-round-named > a").size === 1
         doc.select("tbody .badge:not(.wlx-track)").size === 0
         Seq(f.pre, f.criteria).forall(r => row(r).hasClass("wlx-round-inactive")) must beTrue
         Seq(f.stars, f.comments, f.fin).exists(r => row(r).hasClass("wlx-round-inactive")) must beFalse

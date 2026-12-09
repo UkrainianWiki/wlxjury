@@ -110,10 +110,10 @@
                     @for(round <- shown) {
                         <tr class="round-row@if(!round.active) { wlx-round-inactive}" data-round="@round.getId" id="round-@round.getId"@for(row <- rows.get(round.getId)) { data-phase="@row.phase.id"}>
                             <td class="wlx-round-number">@round.number</td>
-                            <td> <div class="wlx-round-name-row"><div class="wlx-round-named">@snippets.roundIcon(round)@nameLink(round) match {
+                            <td> <div class="wlx-round-named">@snippets.roundIcon(round)@nameLink(round) match {
                                     case Some((tab, url)) => {<a class="wlx-round-name round-name-link" href="@url" data-tab="@tab.tab.id">@round.description</a>}
                                     case None => {<span class="wlx-round-name">@round.description</span>}
-                                }@snippets.roundSpoken(round)@snippets.trackChip(round, lineage)</div>@for(row <- rows.get(round.getId)) {@views.html.round.tabsMenu(round, row.tabs)}</div>
+                                }@snippets.roundSpoken(round)@for(row <- rows.get(round.getId)) {@views.html.round.tabsMenu(round, row.tabs)}@snippets.trackChip(round, lineage)</div>
                                 @for(source <- sources.get(round.getId)) {
                                     <div class="small round-source-summary">
                                         @snippets.roundSource(source, round.getId, filter = filter, link = controllers.RoundReviewController.mayOpen(adminUser, round))
