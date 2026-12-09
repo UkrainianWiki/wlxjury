@@ -1237,7 +1237,6 @@ round.juror.add.next.votes=Голоса, добавленные здесь, ме
 round.juror.add.confirm=Добавить: {0}
 round.juror.add.back=Назад к статистике раунда
 round.back.rounds=Назад к раундам
-round.back.info=Назад к информации о раунде
 round.back.review=Назад к подходящим файлам
 round.back.form=Назад к «Правила файлов»
 round.back.jurors=Назад к «Жюри и голосование»

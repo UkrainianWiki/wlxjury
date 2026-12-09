@@ -280,11 +280,11 @@ class RoundController @Inject() (
       else posted)(shownForm(_, jurors, posted))
     // New forms keep their token in the URL. A refused edit also needs a GET URL for reload. Both keep the Rounds
     // page's filter; neither takes an origin (File rules is a tab, Add round's Cancel goes to the Rounds page)
-    val back = RoundOrigin.Back(None, RoundOrigin.filterOf(request))
+    val filter = RoundOrigin.filterOf(request)
     val resolveUrl = round.id match {
       case None => submitToken.map(t =>
-        back.addTo(routes.RoundController.newRound(contestId, RoundFormDraft.initialTopImages(request), Some(t)).url))
-      case Some(id) if request.method == "POST" => Some(back.addTo(routes.RoundController.rules(id).url))
+        filter.addTo(routes.RoundController.newRound(contestId, RoundFormDraft.initialTopImages(request), Some(t)).url))
+      case Some(id) if request.method == "POST" => Some(filter.addTo(routes.RoundController.rules(id).url))
       case _ => None
     }
     views.html.editRound(
@@ -309,10 +309,10 @@ class RoundController @Inject() (
         // action's builder passes (a series grant's derived role: RoundHeader.load), with the Rounds page's filter the
         // form keeps; the bar of rounds, each its File rules, from the contest's rounds and the contest read above; the
         // tab's help line. A new round's: its three steps, no bar
-        frame = RoundController.formHeader(round, stored, user, back.filter, reading, contest).map { h =>
+        frame = RoundController.formHeader(round, stored, user, filter, reading, contest).map { h =>
           val help = Some(RoundFrame.Help.rules(newRound = round.id.isEmpty))
           stored.fold(RoundFrame.withoutBar(h, help, RoundFrame.Width.Form))(s =>
-            RoundFrame.of(h, user, s, rounds, contest.map(services.RoundLineage.of(rounds, _)), back.filter, help,
+            RoundFrame.of(h, user, s, rounds, contest.map(services.RoundLineage.of(rounds, _)), filter, help,
               RoundFrame.Width.Form))
         },
         resolveUrl = resolveUrl,
@@ -1510,7 +1510,7 @@ class RoundController @Inject() (
                   // under the round's lock, refused while a job holds the round (its jurors as read);
                   // back to the page the table was on (the form's hidden fields: `from=jurors`, "Jurors and voting";
                   // else the statistics), as filtered (RoundOrigin, round flow plan finding 1)
-                  val back = Redirect(RoundOrigin.back(request).url(round, RoundOrigin.Stat))
+                  val back = Redirect(RoundOrigin.landingOf(request, round, RoundOrigin.Stat))
                   // a change of the juror's state in the round's settings log, by this account (the juror by their id)
                   if (RoundRebalanceService.setJurorActive(roundId, userId, setRoundUser.active, by = user.id)) {
                     val messages = messagesApi.preferred(request)

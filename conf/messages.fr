@@ -1260,7 +1260,6 @@ round.juror.add.next.votes=Les votes ajoutés ici ne changent les fichiers d''un
 round.juror.add.confirm=Ajouter {0}
 round.juror.add.back=Retour aux statistiques du tour
 round.back.rounds=Retour aux tours
-round.back.info=Retour aux infos du tour
 round.back.review=Retour aux fichiers correspondants
 round.back.form=Retour à « Règles des fichiers »
 round.back.jurors=Retour à « Jurés et vote »

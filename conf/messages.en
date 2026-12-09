@@ -1276,7 +1276,6 @@ round.juror.add.next.votes=Votes added here change the files of a round created 
 round.juror.add.confirm=Add {0}
 round.juror.add.back=Back to the round''s statistics
 round.back.rounds=Back to Rounds
-round.back.info=Back to Round info
 round.back.review=Back to Matching files
 round.back.form=Back to File rules
 round.back.jurors=Back to Jurors and voting

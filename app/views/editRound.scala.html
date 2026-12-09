@@ -80,8 +80,8 @@
 @* the Rounds page's filter (RoundsFilter), from the page's address: kept in the form's action, so that a save, a failed
    one's form again and Add round's Cancel come back to the same list (round flow plan D3). No origin: File rules is a
    tab, its Save lands back on it (question B7 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md) *@
-@back = @{ controllers.RoundOrigin.Back(None, controllers.RoundOrigin.filterOf(req)) }
-@roundsFilter = @{ back.filter }
+@* the Rounds page's filter its addresses keep; no origin (File rules is a tab; Add round's Cancel goes to Rounds) *@
+@roundsFilter = @{ controllers.RoundOrigin.filterOf(req) }
 @* File rules' sections (controllers.RoundRulesPage; task B3 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md):
    each open (its fields here) where flow.RoundActions offers its action, else read with the action's reason; a new round
    has every section open. `opened`: the section an old link names (`?section=files`, the retired …/edit's): its filters
@@ -115,12 +115,12 @@
     <div class="form-actions form-actions-equal mt-2">
         <button type="submit" class="btn btn-primary form-action-wide me-2" id="@id">@label</button>
         <button type="button" class="btn btn-outline-secondary form-action-wide" id="round-rules-@section-reset" hidden data-round-draft-reset
-                data-reset-url="@back.addTo(routes.RoundController.rules(rules.fold(0L)(_.round.getId)).url)"
+                data-reset-url="@roundsFilter.addTo(routes.RoundController.rules(rules.fold(0L)(_.round.getId)).url)"
                 data-reset-confirm="@Messages("round.form.draft.reset.confirm")">@Messages("round.form.draft.reset")</button>
     </div>
 }
 @sectionForm(p: controllers.RoundRulesPage, section: String, action: String, buttonId: String, label: String)(body: Html) = {
-    <form method="post" action="@back.addTo(action)" id="round-rules-@section-form" class="mb-0" autocomplete="off"
+    <form method="post" action="@roundsFilter.addTo(action)" id="round-rules-@section-form" class="mb-0" autocomplete="off"
           aria-labelledby="@S.anchor(section)-title" data-round-draft-key="@sectionKey(p, section)" data-round-draft-home="round-frame"@for(u <- resolveUrl) { data-resolve-url="@u"}>
         @csrfField()
         <input type="hidden" name="id" value="@p.round.getId">
@@ -221,10 +221,10 @@
                     }
                     }
 }
-@saveUrl = @{ back.addTo(routes.RoundController.saveRound().url +
+@saveUrl = @{ roundsFilter.addTo(routes.RoundController.saveRound().url +
     (if (newRound) controllers.RoundFormDraft.initialTopImages(req).fold("")(n => s"?topImages=$n") else "")) }
 @resetUrl = @{ resolveUrl.orElse(contestId.map(cid =>
-    back.addTo(editRoundForm("id").value.flatMap(_.toLongOption).fold(
+    roundsFilter.addTo(editRoundForm("id").value.flatMap(_.toLongOption).fold(
         routes.RoundController.newRound(cid, controllers.RoundFormDraft.initialTopImages(req)).url)(
         rid => routes.RoundController.rules(rid).url)))) }
 @* Add round's Cancel: the Rounds page, with the filter (an existing round's File rules has none: it is a tab) *@
@@ -258,7 +258,7 @@
     @* the round's frame (round/frame, controllers.RoundFrame; part A of
        docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md), as on the round's other tabs: the bar of rounds, each its
        File rules (none for a new round), the round's header and menu (round/menu, design D step 3: the round, or "Add
-       round", as the page's one h1, its state, Start or Stop landing back on the form, from=form, and its tabs, File
+       round", as the page's one h1, its state, Start or Stop landing back on File rules, from=rules, and its tabs, File
        rules current; while the round is set up, the first of the numbered steps; a new round's three steps, none a
        link), the tab's help line (a new round's "Creating a round", an existing one's "Changing a round": round flow
        plan D2), then the form and the sections after it in the forms' column. Without a frame, the form's own heading:
@@ -570,7 +570,7 @@
                    data-text-nothing="@Messages("image.cache.nothing", "{0}")"
                    data-text-also-cached="@Messages("image.cache.also.cached", "{0}")"></div>
               @* its redirect (without scripts) back to File rules, at this section, with the Rounds page's filter *@
-              @snippets.imageCacheForm(Call("POST", back.addTo(routes.ImageController.startRoundImageCache(cid, p.round.getId).url)), "round-cache-status")
+              @snippets.imageCacheForm(Call("POST", roundsFilter.addTo(routes.ImageController.startRoundImageCache(cid, p.round.getId).url)), "round-cache-status")
               }
               <script src="@routes.Assets.versioned("javascripts/cache-status.js")"></script>
               <script src="@routes.Assets.versioned("javascripts/async-form.js")"></script>
