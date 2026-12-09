@@ -55,13 +55,6 @@ class RoundLabelSpec extends Specification {
           "Round 3 will be started when its job ends (a juror is being added). Its jurors can't vote until then.")
     }
 
-    "name the source edit's page by the words of the link that opens it, without the ellipsis, in every language" in {
-      foreach(langs) { l =>
-        val m = messages(l)
-        (l, m("round.source.edit.title")) === ((l, m("round.source.edit.link").stripSuffix("…")))
-      }
-    }
-
     "name it so in every language, the number never in parentheses" in {
       foreach(langs) { l =>
         val m     = messages(l)

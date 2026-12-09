@@ -153,7 +153,9 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
   private def ofRound(page: Page, r: Round, doc: Document, who: Who): Boolean = page match {
     case Rules =>
       val administers = who.sessionUser.flatMap(RoundViewers.of(_, r)).exists(v => v == flow.Viewer.Admin || v == flow.Viewer.Root)
-      if (administers) doc.select("form#round-form").size == 1 && Option(doc.getElementById("id")).exists(_.attr("value") == r.getId.toString)
+      // the one form, or (given out, task B5 of the frame-and-file-rules plan) its sections' own forms naming the round
+      if (administers) (doc.select("form#round-form").size == 1 && Option(doc.getElementById("id")).exists(_.attr("value") == r.getId.toString)) ||
+        doc.select(s"#round-rules-name form input[name=id][value=${r.getId}]").size == 1
       else doc.select("section#round-rules-name[data-mode=read]").size == 1 && doc.select("#round-frame form").isEmpty
     case _ => true
   }
@@ -172,9 +174,8 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
     *  - a list's lines, now Matching files' lines tab (design D, step 4, part 3): the page's answers, as the
     *    Disqualified tab (the old page's 404s for a juror and another contest's admin stay with its old address, now a
     *    redirect: RoundFilesLinesSpec);
-    *  - "Edit source and filters…": those who administer the round 200 once it is given out or held, 409 before (not
-    *    distributed); the admin who judges it 404 where they see only their own votes (it is open to them: open, held
-    *    open, frozen); an organizer, a juror and an inactive membership 403, another contest's admin 404;
+    *  - ("Edit source and filters…" is File rules' Which files since design D's step 5, part 2: its old address a redirect,
+    *    RoundRulesPageSpec);
     *  - a preview: those who administer the round and its organizers 200, the admin who judges it 404 where they see
     *    only their own votes; a juror and an inactive membership 403, another contest's admin 404.
     */
@@ -188,12 +189,6 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
       case "rules" | "dq"       => if (staff(who)) "200" else "403"
       // a list's lines, now Matching files' lines tab (design D, step 4, part 3): the page's answers
       case "lines"              => if (staff(who)) "200" else "403"
-      case "srcedit" => who match {
-        case "admin" | "root" | "series-admin" => if (givenOut(phase)) "200" else "409"
-        case "admin-juror"                     => if (!givenOut(phase)) "409" else if (ownVotes(phase)) "404" else "200"
-        case "other-admin"                     => "404"
-        case _                                 => "403"
-      }
       case "preview" => who match {
         case "admin-juror"            => if (ownVotes(phase)) "404" else "200"
         case w if staff(w)            => "200"
@@ -301,7 +296,6 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
             ("rules", s"/admin/rounds/$id/rules", MenuTab.Rules),
             ("dq", s"/admin/rounds/$id/files?tab=dq", MenuTab.Files),
             ("lines", s"/admin/rounds/$id/files?tab=lines&version=${listVersion(c, r)}", MenuTab.Files),
-            ("srcedit", s"/admin/rounds/$id/source/edit", MenuTab.Rules),
             ("preview", s"/admin/rounds/$id/source/preview/${previewJob(c, r)}", MenuTab.Files))
           who <- a.all
         } yield {
@@ -331,7 +325,7 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
         }
         (differences.toSeq.sorted must beEmpty) and (seen.flatMap(_._3) must beEmpty) and
           // not by seeing nothing: each page opens for someone with the header
-          (seen.collect { case ((page, _, _), "200", _) => page }.toSet === Set("rules", "dq", "lines", "srcedit", "preview"))
+          (seen.collect { case ((page, _, _), "200", _) => page }.toSet === Set("rules", "dq", "lines", "preview"))
       }
     }
 

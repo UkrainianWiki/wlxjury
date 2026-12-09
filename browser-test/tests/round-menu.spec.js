@@ -336,10 +336,10 @@ test.describe('an admin', () => {
       ], 'a round being set up');
 
       // given out to two jurors no other test signs in as; a preview of a change that changes nothing (its source as
-      // it is), from Edit source and filters, read once its job has ended
+      // it is), from File rules' Which files (the source edit page's form since task B5 of
+      // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md), read once its job has ended
       await distribute(page, roundId);
-      const edit = `/admin/rounds/${roundId}/source/edit`;
-      await page.goto(edit);
+      await page.goto(rules);
       await page.getByRole('button', { name: 'Preview the change' }).click();
       await expect(page).toHaveURL((url) => /\/source\/preview\/\d+$/.test(url.pathname));
       const preview = new URL(page.url()).pathname;
@@ -349,11 +349,10 @@ test.describe('an admin', () => {
       }).toPass({ timeout: 120_000, intervals: [500, 1_000, 2_000] });
       await fits([
         ['File rules', rules],
-        ['Edit source and filters', edit],
         ['the preview', preview],
       ], 'a round given out');
-      // the preview, opened from Edit source and filters, which no page opened: Matching files marked, a link, where its
-      // Back goes without an origin; no button in its header
+      // the preview, reloaded by its path alone (no origin): Matching files marked, a link, where its Back goes without
+      // an origin; no button in its header
       await markedLink(page, 'files');
       await expect(page.locator('#round-header form')).toHaveCount(0);
 
@@ -363,7 +362,9 @@ test.describe('an admin', () => {
       await expect(page.locator('#round-header-state')).toHaveText('Active');
       await expect(await startStop(page, 'Stop', rules)).toHaveText('Inactive');
       await current(page, 'rules', 'page');
+      // given out: each section its own form, Which files the one with the round form's id (task B5)
       await expect(page.locator('form#round-form')).toHaveCount(1);
+      await expect(page.locator('form#round-rules-name-form')).toHaveCount(1);
     });
 });
 

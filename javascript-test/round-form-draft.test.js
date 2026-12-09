@@ -961,3 +961,121 @@ describe("Jurors and voting in the round's frame", () => {
         expect(page.warn()).toBe(false);
     });
 });
+
+// File rules of a round given out (task B5 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): four sections,
+// each its own form under its own key (controllers.RoundFormDraft.sectionKey), each guarded by the same script. A form
+// of the page (inside #round-frame, data-round-draft-home: another section's Save, a header button, Reset form) comes
+// back to File rules, so the other sections' typed text is kept as their drafts and restored there, with no question;
+// leaving the page otherwise (a link elsewhere, a reload) asks, and "Leave" drops the drafts, as the one form does.
+describe("File rules of a round given out: one draft per section's form", () => {
+    const nameKey = "1b6a3881-71e8-36df-8d1b-4af0801b6ae2";
+    const coiKey = "2b6a3881-71e8-36df-8d1b-4af0801b6ae2";
+    const newKey = "3b6a3881-71e8-36df-8d1b-4af0801b6ae2";
+    const slotOf = k => "wlxjury:round-draft:" + k;
+    const pageUrl = "https://jury.example/admin/rounds/7/rules?type=binary";
+    const section = (id, key, fields, { refused = false } = {}) => `
+      <section id="round-rules-${id}"><h2 id="round-rules-${id}-heading">${id}</h2>
+      <form method="post" action="/admin/rounds/save?type=binary" id="round-rules-${id}-form" aria-labelledby="round-rules-${id}-heading"
+            data-round-draft-key="${key}" data-round-draft-home="round-frame" autocomplete="off">
+        <input type="hidden" name="csrfToken" value="csrf-fresh"><input type="hidden" name="section" value="${id}">
+        <div role="status" id="round-rules-${id}-draft-restored" data-round-draft-notice hidden>Restored</div>
+        ${refused ? '<div id="round-form-errors"></div>' : ""}
+        ${fields}
+        <button type="submit" id="round-rules-${id}-save">Save</button>
+        <button type="button" id="round-rules-${id}-reset" data-round-draft-reset data-reset-url="#reset-${id}"
+                data-reset-confirm="Discard draft?" hidden>Reset form</button>
+      </form></section>`;
+    const rules = ({ name = "Stored", refused = false, receipt = null } = {}) => `
+      ${receipt ? `<span hidden data-round-draft-saved="${receipt}"></span>` : ""}
+      <nav><a id="elsewhere" href="/admin/rounds?contestId=1">Rounds</a></nav>
+      <div id="round-frame">
+        <form method="post" action="/admin/setround" id="round-header-set-active-form-7"><button type="submit">Stop</button></form>
+        ${section("name", nameKey, `<input name="name" value="${name}">`, { refused })}
+        ${section("coi", coiKey, '<input type="checkbox" name="excludeCoi" value="true">')}
+        ${section("new-files", newKey, '<textarea name="fileList"></textarea>')}
+      </div>`;
+    const leave = page => page.win.dispatchEvent(new page.win.PageTransitionEvent("pagehide", { persisted: false }));
+    const click = (page, selector) => {
+        page.win.addEventListener("click", e => e.preventDefault(), { once: true });
+        page.el(selector).dispatchEvent(new page.win.MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+    };
+    const typed = () => {
+        const page = boot(rules(), new Map(), pageUrl);
+        page.change('[name="name"]', "Typed name");
+        page.change('[name="fileList"]', "File:Typed.jpg");
+        return page;
+    };
+
+    test("keeps each section's typed text under its own key, and asks before the page is left", () => {
+        const page = typed();
+        expect(page.data.get(slotOf(nameKey))).toContain("Typed name");
+        expect(page.data.get(slotOf(nameKey))).not.toContain("File:Typed.jpg");
+        expect(page.data.get(slotOf(newKey))).toContain("File:Typed.jpg");
+        expect(page.data.has(slotOf(coiKey))).toBe(false);
+        expect(page.warn()).toBe(true);
+    });
+
+    test("a section's own Save asks nothing; the other section's text is kept and restored on File rules again, the saved one cleared by its receipt", () => {
+        const page = typed();
+        page.event(page.el("#round-rules-name-form"), "submit");
+        expect(page.warn()).toBe(false);
+        leave(page);
+        expect(page.data.get(slotOf(newKey))).toContain("File:Typed.jpg");
+        const landed = boot(rules({ name: "Typed name", receipt: nameKey }), page.data, pageUrl);
+        expect(page.data.has(slotOf(nameKey))).toBe(false);
+        expect(landed.el('[name="fileList"]').value).toBe("File:Typed.jpg");
+        expect(landed.el("#round-rules-new-files-draft-restored").hidden).toBe(false);
+        expect(landed.el("#round-rules-name-draft-restored").hidden).toBe(true);
+        expect(landed.el('[name="name"]').value).toBe("Typed name");
+        expect(landed.warn()).toBe(true);
+    });
+
+    test("a refused section's Save shows what the server echoed with its errors, and the other section's draft comes back", () => {
+        const page = typed();
+        page.event(page.el("#round-rules-name-form"), "submit");
+        leave(page);
+        const refused = boot(rules({ name: "Typed name", refused: true }), page.data, pageUrl);
+        expect(refused.el('[name="name"]').value).toBe("Typed name");
+        expect(refused.el("#round-rules-name-draft-restored").hidden).toBe(true);
+        expect(refused.el('[name="fileList"]').value).toBe("File:Typed.jpg");
+        expect(page.data.get(slotOf(nameKey))).toContain("Typed name");
+    });
+
+    test("a header button of the page asks nothing and keeps both drafts", () => {
+        const page = typed();
+        page.event(page.el("#round-header-set-active-form-7"), "submit");
+        expect(page.warn()).toBe(false);
+        leave(page);
+        const again = boot(rules(), page.data, pageUrl);
+        expect(again.el('[name="name"]').value).toBe("Typed name");
+        expect(again.el('[name="fileList"]').value).toBe("File:Typed.jpg");
+    });
+
+    test("a section's Reset form discards its own draft only, and the reload keeps the other's without a question", () => {
+        const page = typed();
+        page.win.confirm = jest.fn().mockReturnValue(true);
+        page.el("#round-rules-name-reset").click();
+        expect(page.win.location.hash).toBe("#reset-name");
+        expect(page.data.has(slotOf(nameKey))).toBe(false);
+        expect(page.warn()).toBe(false);
+        leave(page);
+        const again = boot(rules(), page.data, pageUrl);
+        expect(again.el('[name="name"]').value).toBe("Stored");
+        expect(again.el('[name="fileList"]').value).toBe("File:Typed.jpg");
+    });
+
+    test("a link elsewhere asks, and \"Leave\" drops every section's draft, as the one form's", () => {
+        const page = typed();
+        click(page, "#elsewhere");
+        expect(page.warn()).toBe(true);
+        leave(page);
+        expect(page.data.has(slotOf(nameKey))).toBe(false);
+        expect(page.data.has(slotOf(newKey))).toBe(false);
+    });
+
+    test("without typed text nothing asks", () => {
+        const page = boot(rules(), new Map(), pageUrl);
+        page.event(page.el("#round-rules-coi-form"), "submit");
+        expect(page.warn()).toBe(false);
+    });
+});

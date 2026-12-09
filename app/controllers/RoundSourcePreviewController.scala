@@ -17,15 +17,17 @@ import javax.inject.Inject
 import scala.util.control.NonFatal
 
 /** The source preview of a distributed round (R2b, docs/plans/2026-11-30-round-source-preview.md):
-  * its source and filters edited ([[edit]]), the preview queued ([[preview]]) as a job
+  * its source and filters edited in File rules' Which files (its own form since task B5 of
+  * docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md: the source edit page is retired,
+  * `RetiredRoundPages.sourceEdit`), the preview queued ([[preview]]) as a job
   * ([[services.distribution.RoundSourcePreviewHandler]]), and its result ([[page]]). Generating a
   * preview changes no membership, setting or task.
   *
   * Decision 2 (user, 2026-11-30): linked once R4 can apply the change (A2, [[applyChange]]): "Edit source and
-  * filters…" beside the source on the round form and the review page ([[sourceEditOffered]]); the review page's
+  * filters…" beside the source on the review page, to File rules' Which files ([[sourceEditOffered]]); the review page's
   * "latest change of source and filters" line links a preview read only for its organizers.
   *
-  * Authorization (§6): the form and the POST for the round's contest's admins by a real Admin row or
+  * Authorization (§6): the POST for the round's contest's admins by a real Admin row or
   * account reach and root ([[Secured.realAdminOf]], the rule of the job's poll, Cancel and Retry); an
   * organizer of the contest gets 403, anyone else the round's 404. The page for the review page's
   * [[RoundReviewController.ViewRoles]] (organizers read only, without the job's buttons) who see other jurors'
@@ -41,32 +43,18 @@ class RoundSourcePreviewController @Inject() (
     previews: SourcePreviewService,
     memberships: RoundMembershipService,
     jobs: JobScheduler,
-    formFiles: FormFileParser
+    formFiles: FormFileParser,
+    rounds: RoundController
 ) extends Secured(cc)
     with play.api.i18n.I18nSupport
     with Logging {
 
   import RoundSourcePreviewController._
 
-  /** The form: the round's File source and filters, filled as the round form fills them. `from`: the page that
-    * linked here, where its Cancel goes back to ([[RoundOrigin]]: the round form, Round info, or the review page, also
-    * with none given; the maintainer, 2026-12-02: from the round form, Cancel opened the review page).
-    */
-  def edit(id: Long, from: Option[String]): EssentialAction =
-    withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
-      withAdminRound(sessionUser, id) { (user, round) =>
-        refusal(round) match {
-          case Some(key) => Conflict(views.html.errorPage(Some(user), "error.title", key))
-          case None =>
-            Secured.switchingContest(sessionUser, Secured.inContest(sessionUser, round.contestId))(
-              RoundController.formPage(Ok(formPage(sessionUser, user, round, filled(round), None))))
-        }
-      }
-    }
-
   /** The POST: validated as a re-apply validates (writing nothing), then the earlier failed preview
-    * cancelled and the preview queued ([[SourcePreviewService.start]]); to its page. A refusal: the form
-    * again, 400, logged as `form_refused`; so is a preview of the round queued or running by another account
+    * cancelled and the preview queued ([[SourcePreviewService.start]]); to its page. A refusal: File rules
+    * again, its Which files with what was posted and the errors (RoundController.filesRefused), 400, logged as
+    * `form_refused`; so is a preview of the round queued or running by another account
     * ([[OtherRunningKey]]), while the viewer's own is shown instead. Multipart, as the round form's save (the
     * maintainer's decision of 2026-12-02): a File list's CSV file read by the same parser, limits and refusals
     * ([[FormFileParser]], [[RoundController.withUploadedList]]: the round's own saved list only), its rows the
@@ -80,6 +68,9 @@ class RoundSourcePreviewController @Inject() (
     withAuthOn(blocking, parser = Some(formFiles(RoundSourceController.MaxFormBytes, onUnAuthenticated,
         RoundController.uploadedFields)))(rolePermission(User.ADMIN_ROLES, derived = true)) {
       sessionUser => posted =>
+        // a form only, as the round form's save (RoundController.notAForm)
+        if (!FormFileParser.isForm(posted)) RoundController.notAForm(sessionUser, posted)(messagesApi.preferred(posted))
+        else
         // the request as posted for the round's checks; the list's request (`listed`) for the rest
         withAdminRound(sessionUser, id) { (user, stored) =>
           // an uploaded CSV file (R6a): its rows as the list box's text, or its refusal at the list; the saved list
@@ -361,25 +352,6 @@ class RoundSourcePreviewController @Inject() (
     }
   }
 
-  /** The form's page; `sessionUser`: the user the action's builder passes, for the round's header. */
-  private def formPage(sessionUser: User, user: User, round: Round, form: Form[EditRound],
-      cutPicker: Option[services.CutPicker])(implicit request: Request[AnyContent]): play.twirl.api.Html = {
-    val rounds = Round.findByContest(round.contestId)
-    val placed = RoundFormErrors.placed(form)
-    // the page that opened the form and the Rounds page's filter: its link's query, or the refused POST's hidden fields
-    val back = RoundOrigin.back(request)
-    views.html.round.sourceEdit(user, round, placed, rounds, contestsController.regions(round.contestId),
-      RoundController.specialNominations(round.contestId), cutPicker,
-      ContestJuryJdbc.findById(round.contestId).map(ImageJdbc.countByContest),
-      hiddenFields(filled(round)), back, back.url(round, RoundOrigin.Review),
-      // "Also add these files to the contest's files": what it would do to the contest's files (Q9), and whether the
-      // round has it on already (no confirmation asked then), as the round form builds it
-      RoundController.ToContestView(services.ImageService.linkPlan(round.contestId), round.alsoToContest),
-      // the round's header (design D, step 3, part 2): a page of File rules, its tab marked; no button, as no origin
-      // names this page
-      RoundHeader.load(round, sessionUser, flow.MenuTab.Rules, None, back.filter))
-  }
-
   /** The form again with `key`, 400, logged as `form_refused`. */
   private def refused(user: User, stored: Round, form: Form[EditRound], key: String, args: Any*)(implicit
       request: Request[AnyContent], again: Again): Result =
@@ -403,9 +375,11 @@ class RoundSourcePreviewController @Inject() (
         FormRefusal.refused(FormId, user, Some(stored.contestId), stored.id, Seq(key))(
           BadRequest(views.html.round.sourcePreview(user, view.copy(apply = None,
             again = view.again.filter(_ => AgainRetryKeys(key)), editAgain = false, againRefused = true))))
+      // File rules again, its Which files with what was posted and the errors (task B5 of
+      // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md: the source edit page is retired)
       case None =>
         RoundController.formPage(FormRefusal.badRequest(FormId, user, Some(stored.contestId), stored.id,
-          RoundFormErrors.placed(form))(formPage(again.sessionUser, user, stored, form, cutPicker)))
+          RoundFormErrors.placed(form))(rounds.filesRefused(again.sessionUser, stored, form, cutPicker)))
     }
 
   /** The checks of a re-apply (RoundController's `reapplyFilters` and RoundService's), in its order, then
@@ -643,11 +617,11 @@ object RoundSourcePreviewController {
 
   def isFilterKey(key: String): Boolean = FilterKeys.exists(f => key == f || key.startsWith(f + "["))
 
-  /** The stored round's other fields, as the page carries them hidden: the cut list (RoundController.cutList)
-    * binds the whole round form.
+  /** The round form's fields File rules' Which files carries hidden besides its source and filters: what the cut list
+    * (RoundController.cutList, posted the whole form by cut-list.js) binds to find the round. The preview takes none of
+    * them ([[bind]]: the stored round's).
     */
-  def hiddenFields(form: Form[EditRound]): Seq[(String, String)] =
-    form.data.toSeq.filterNot { case (k, _) => isFilterKey(k) }.sortBy(_._1)
+  val CutListFields: Seq[String] = Seq("id", "contest", "number", "roles")
 
   /** The settings the page's diff shows: those that choose the files ([[RoundService.withFilters]]'), and
     * "Leave out conflicts of interest".

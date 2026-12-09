@@ -1337,6 +1337,14 @@ round.rules.help = Какие файлы берёт этот раунд
 round.rules.section.name = Название и трек
 round.rules.section.files = Какие файлы
 round.rules.section.new-files = Новые и дополнительные файлы
+round.rules.save.new.files = Раздать файлы
+round.new.files.nothing = Ничего не раздано: отметьте «Распределить новые файлы» или перечислите файлы для добавления.
+round.new.files.started = Раунд {0}: файлы раздаются его членам жюри.
+round.new.files.not.given = Файлы раунда {0} не разданы:
+round.new.files.resumed = Раунд {0}: вместо этого возобновлено его неудавшееся распределение:
+round.new.files.resumed.kept = Перечисленные файлы не добавлены: они остались в списке ниже. Раздайте их снова, когда оно завершится.
+round.new.files.posted = Отправленное вами, которое не сохранено:
+round.rules.stale = Эта страница устарела, поэтому ничего не сохранено. Введённое вами — в разделах ниже: проверьте его и сохраните каждый раздел его собственной кнопкой.
 round.jurors.help = Кто судит этот раунд, как судьи голосуют и что им сообщают
 round.files.help.setup = Проверьте подходящие файлы, затем перейдите к жюри
 round.files.help = Файлы раунда по их статусу
@@ -2467,7 +2475,6 @@ round.filters=Фильтры
 round.extra.files=Добавить дополнительные файлы
 
 # A distributed round's source preview (R2b, RoundSourcePreviewController)
-round.source.edit.title = Изменить источник и фильтры
 round.source.edit.help = Измените источник файлов раунда или его фильтры, а затем посмотрите, какие файлы будут добавлены, а какие выйдут из раунда. Предварительный просмотр ничего не меняет.
 round.source.preview.submit = Посмотреть изменение
 round.source.preview.title = Предварительный просмотр изменения файлов

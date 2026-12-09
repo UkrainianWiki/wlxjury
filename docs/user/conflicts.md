@@ -91,11 +91,13 @@ and requalifying](#a-disqualify); for organizers the tab is read only.
 
 > **For admins.**
 
-Tick **Leave out conflicts of interest** on the round form. The form shows how many of the
-contest's files, and of the round's files, are conflicts. What the tick does depends on the round:
+Tick **Leave out conflicts of interest** in the **Conflicts of interest** section of the round's **File
+rules**. The section shows how many of the contest's files, and of the round's files, are conflicts.
+While the round is being set up, the round's one form saves it with the rest; once the round is given
+out, the section has its own **Save**, which saves this box only. What the tick does depends on the round:
 
 - On a new round, these files are left out when its files are given to jurors.
-- On an existing round, open or stopped, saving the form with the box ticked starts disqualifying
+- On an existing round, open or stopped, saving the box ticked starts disqualifying
   the round's conflicts, keeping their votes aside, as a job (see [below](#a-disqualify-job)). Before
   the save, the browser asks you to confirm how many files that is; on an open round the question and
   the message after the save say that the round is paused for its jurors meanwhile.
@@ -105,8 +107,12 @@ contest's files, and of the round's files, are conflicts. What the tick does dep
   save disqualifies nothing. On the Rounds page a link to the Disqualified tab of the round's
   **Matching files** follows: disqualify them there once that job has finished.
 - If you are a juror of the round yourself, you see only your own votes in it while it is open. The
-  box is then locked, with that reason, until the round is stopped: an admin or root who is not
-  one of its jurors disqualifies the round's files. You can still untick a box that is ticked.
+  section then shows the setting read only, with that reason, until the round is stopped: an admin or
+  root who is not one of its jurors disqualifies the round's files. You can still untick a box that
+  is ticked.
+- While a job holds the round (a change of its files or jurors, for example), the section shows the
+  setting read only with the reason, unless the box is ticked: unticking stays possible. While a
+  change of the round is half applied, the setting can't change at all.
 
 <a id="a-disqualify"></a>
 ## Disqualifying and requalifying

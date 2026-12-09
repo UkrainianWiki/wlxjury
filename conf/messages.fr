@@ -1360,6 +1360,14 @@ round.rules.help = Quels fichiers ce tour retient
 round.rules.section.name = Nom et piste
 round.rules.section.files = Quels fichiers
 round.rules.section.new-files = Fichiers nouveaux et supplémentaires
+round.rules.save.new.files = Distribuer les fichiers
+round.new.files.nothing = Rien n’a été distribué : cochez « Distribuer les nouveaux fichiers » ou listez les fichiers à ajouter.
+round.new.files.started = Tour {0} : les fichiers sont en cours de distribution à ses jurés.
+round.new.files.not.given = Les fichiers du tour {0} n’ont pas été distribués :
+round.new.files.resumed = Tour {0} : sa distribution échouée a repris à la place :
+round.new.files.resumed.kept = Les fichiers listés n’ont pas été ajoutés : ils sont toujours dans la liste ci-dessous. Distribuez-les de nouveau une fois qu’elle est terminée.
+round.new.files.posted = Ce que vous avez envoyé, qui n’a pas été enregistré :
+round.rules.stale = Cette page n’était plus à jour : rien n’a été enregistré. Ce que vous avez saisi se trouve dans les sections ci-dessous : vérifiez-le, puis enregistrez chaque section avec son propre bouton.
 round.jurors.help = Qui juge ce tour, comment ils votent et ce qu’on leur dit
 round.files.help.setup = Vérifiez les fichiers correspondants, puis passez aux jurés
 round.files.help = Les fichiers du tour, par statut
@@ -2490,7 +2498,6 @@ round.filters=Filtres
 round.extra.files=Ajouter des fichiers supplémentaires
 
 # A distributed round's source preview (R2b, RoundSourcePreviewController)
-round.source.edit.title = Modifier la source et les filtres
 round.source.edit.help = Modifiez la source des fichiers du tour ou ses filtres, puis prévisualisez les fichiers qui seraient ajoutés et ceux qui sortiraient. La prévisualisation ne change rien.
 round.source.preview.submit = Prévisualiser le changement
 round.source.preview.title = Prévisualisation d''un changement de fichiers

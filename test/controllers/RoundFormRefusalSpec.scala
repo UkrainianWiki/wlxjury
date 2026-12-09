@@ -88,7 +88,11 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
       "contest" -> r.contestId.toString, "roles" -> "jury", "distribution" -> "0",
       "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all") ++ controllers.RatingChoice.fields(r.rates.id).toSeq
     val rating = if (extra.exists(_._1 == "rates")) Set("voteType", "maxRate") else Set.empty[String]
-    base.filterNot(f => extra.exists(_._1 == f._1) || rating(f._1)) ++ extra
+    // a round given out: a section's own form of File rules (task B5 of
+    // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md), Name and track's unless `extra` names another
+    val section = Option.when(Round.findById(r.getId).exists(RoundEditState.givenOut) && !extra.exists(_._1 == "section"))(
+      "section" -> "name")
+    base.filterNot(f => extra.exists(_._1 == f._1) || rating(f._1)) ++ section ++ extra
   }
 
   private def token() = java.util.UUID.randomUUID().toString
@@ -331,11 +335,12 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
           Round(None, 0, Some("Open"), contest.getId, active = true), jurors.take(2).flatMap(_.id)).getId).get
         val refused = save(app, "admin@example.com", edit(round, "trackLabel" -> "x" * 65, "trackShown" -> "true"): _*)
         val page = doc(refused)
+        // given out, its sections post no jurors (task B5): no jurors' select at all, neither the round's nor the contest's
         val options = page.select("select#jurors option").asScala.map(_.attr("value")).toSet
         // the refused form keeps the round's header (design D, step 3): its one h1, File rules current (text), and its
         // Stop, offered for the open round, landing back on the form
         val stop = page.select("#round-header-start-stop form").asScala.toSeq
-        (status(refused) === BAD_REQUEST) and (options === jurors.take(2).map(_.getId.toString).toSet) and
+        (status(refused) === BAD_REQUEST) and (options must beEmpty) and
           (page.select("h1").asScala.map(_.id).toSeq === Seq("round-header-name")) and
           (page.select("#round-header-menu [aria-current]").asScala.map(e => e.id -> e.tagName).toSeq ===
             Seq("round-header-tab-rules" -> "span")) and
@@ -673,7 +678,7 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
 
   "a saved edit whose new files' distribution is refused" should {
 
-    "say the settings were saved, show the wait's job, and log distribution_refused, not form_refused" in {
+    "say the files weren't given out in the section, show the wait's job, and log distribution_refused, not form_refused (task B5: New and extra files its own form)" in {
       testDbApp { implicit app =>
         val contest = setUp()
         val jurors = User.findByContest(contest.getId).filter(_.email.startsWith("juror")).flatMap(_.id)
@@ -685,13 +690,14 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
           scalikejdbc.SQL("UPDATE round SET exclude_rounds = ? WHERE id = ?").bind(busy.getId.toString, open.getId).update()
         }
         val (refused, lines) = supportLines {
-          val r = save(app, "admin@example.com", edit(open, "name" -> "Renamed", "newImages" -> "true"): _*)
+          // "Give out the files" of File rules (task B5): its own section, nothing else saved with it
+          val r = save(app, "admin@example.com", edit(open, "section" -> "new-files", "name" -> "Renamed", "newImages" -> "true"): _*)
           status(r)
           r
         }
         val page = doc(refused)
-        (status(refused) === BAD_REQUEST) and (Round.findById(open.getId).get.name must beSome("Renamed")) and
-          (page.select("#round-form-errors h2").text === "Round 1 is saved. Its new files weren\u2019t distributed:") and
+        (status(refused) === BAD_REQUEST) and (Round.findById(open.getId).get.name must beSome("Open")) and
+          (page.select("#round-rules-new-files #round-form-errors h3").text === "The files of round 1 weren\u2019t given out:") and
           (page.select("#round-form-errors li").text must contain("Could not distribute new files")) and
           (page.select("#round-form-wait").attr("data-src") === s"/admin/jobs/$jobId") and
           (lines.filter(_.startsWith("distribution_refused ")).map(_.contains(s"roundId=${open.getId}")) === Seq(true)) and
@@ -1002,7 +1008,7 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "ignore a rating posted to a given-out round's form, the rest saved, with a warning when it differs; none when it is the stored one" in {
+    "ignore a rating posted to a given-out round's Name and track, the name saved; a field that left the form, so no warning (task B5: a section's POST changes its own fields only, RoundRulesPage.SavedFields)" in {
       testDbApp { implicit app =>
         val contest = setUp()
         val givenOut = inReview(contest, Round(None, 0, Some("Given"), contest.getId, active = true, rates = Round.ratesById(5)))
@@ -1011,8 +1017,6 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         val stored = Round.findById(givenOut.getId).get
         val Seq(a, b) = CriterionJdbc.all().take(2).map(_.id)
         val other = org.intracer.wmua.AverageRule.all.find(_ != stored.averageRule).get
-        val warning = s"The rating of round ${stored.number} (vote type, highest rate, file score, worst mark, criteria) " +
-          "was not changed here: it is changed on Jurors and voting."
         def saved(name: String, extra: (String, String)*) = {
           val result = save(app, "admin@example.com", edit(Round.findById(givenOut.getId).get, ("name" -> name) +: extra: _*): _*)
           (status(result), flash(result).get(RoundController.WarningFlash))
@@ -1026,7 +1030,7 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         val outOfRange = saved("Out of range", "voteType" -> "rated", "maxRate" -> "99")
         val same = saved("Same", "averageRule" -> stored.averageRule.param, "worstMarkShown" -> "true")
         val after = Round.findById(givenOut.getId).get
-        (Seq(byType, byRule, byWorst, byCriteria, legacy, outOfRange) === Seq.fill(6)((SEE_OTHER, Some(warning)))) and
+        (Seq(byType, byRule, byWorst, byCriteria, legacy, outOfRange) === Seq.fill(6)((SEE_OTHER, None))) and
           (same === ((SEE_OTHER, None))) and (after.name must beSome("Same")) and
           (after.rates.id === 5) and (after.averageRule === stored.averageRule) and (after.worstMark must beFalse) and
           (RoundCriterion.idsOf(givenOut.getId) must beEmpty)

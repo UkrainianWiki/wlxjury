@@ -91,7 +91,11 @@ row without the Round info button, the statistics' rating line: `admin-round-add
 removed (the rating is on Jurors and voting and the statistics; a round given out's Which files,
 read, is `admin-round-edit-locked`). The others of that run, compared with a run of the branch's
 base on the same day, differ from it by nothing or only by clock times, tokens and references, and
-were not copied. Text rendering
+were not copied. One more on the same day, for a round given out's File rules as a form per section
+(#360): `admin-round-edit-locked` (Which files as its own form with "Preview the change", the
+upload dates read); the others of that run, compared with a run of `master` on the same day, show
+the same to the eye (a shift of a pixel or two, clock times, tokens, references) and were not
+copied. Text rendering
 depends on the operating system, so regenerate all the images together on CI and update this line.
 
 **Review pictures** are not guide images: the spec writes them to `docs/user/images/review/`

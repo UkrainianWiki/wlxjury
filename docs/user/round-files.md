@@ -3,9 +3,9 @@
 Choose a file source, then use **Filters** and the other controls to narrow the round's files. This
 page also covers the top-files cut, the rejection filter and adding files by name.
 
-On a round whose source can no longer be changed in its **File rules**, its source and **Filters** are
-read only, as rows of its **Which files** section. To change a running round's source and filters,
-use [Edit source and filters](round-files-running.md#a-edit-source), beside its source there.
+On a round whose source can't be changed now, its source and **Filters** are read only, as rows of
+its **Which files** section. A running round's **Which files** has its own form, which previews a
+change before it is applied: see [Changing the files of a running round](round-files-running.md#a-edit-source).
 
 While a round waits for review and has no votes, you can change its source and filters and re-apply
 them. Re-applying a list round looks its list up again, so files that weren't eligible are
@@ -59,7 +59,7 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   |---|---|---|
   | **Re-apply filters**, before the round is distributed | taken out (extras and files you disqualified stay as they are) | added |
   | **Distribute new files**, once it is distributed | stay in the round | added and given out |
-  | [**Edit source and filters…**](round-files-running.md#a-edit-source), once it is distributed | without votes: leave; voted: stay or are disqualified, as you choose | added |
+  | [**Which files**' preview and its apply](round-files-running.md#a-edit-source), once it is distributed | without votes: leave; voted: stay or are disqualified, as you choose | added |
 - **Previous round(s)** starts with the files of the earlier rounds you choose under it, with their
   vote filters and the cut (see [The top files](#a-top-files)).
 - <a id="a-file-list"></a>**File list** starts only with the files the list names, which may be
@@ -135,7 +135,7 @@ you, and a round can't be saved without one. Each choice shows its own settings 
 
   - **Re-apply filters**, while the round is in review: the form saves the list again, and the tool
     looks every line up with the round's new settings
-  - **Edit source and filters…**, once the round is distributed: its preview looks the list up, and
+  - **Which files**' **Preview the change**, once the round is distributed: its preview looks the list up, and
     applying the change makes that check the round's list
   - for a **Commons category** source, also **Distribute new files** and **Find the matching files
     again**, which read the category again
@@ -226,7 +226,7 @@ you, and a round can't be saved without one. Each choice shows its own settings 
 
   A saved list too long to show stays as it is when the round's form is saved again. You can't type
   in its box then, since typed lines would replace the whole list: upload a new file to change it,
-  on the round form or on a distributed round's source edit page.
+  on the round form or in a distributed round's **Which files**.
 
   The tool checks a row's `file_id`: if Commons gives the row's file name another page id (a file
   deleted and uploaded again under the same name, or a wrong row), the line is listed under **Not
@@ -257,10 +257,9 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   The box is a setting of the round:
 
   - The form of a new round, or of one being re-applied, shows the box, ticked once it is on.
-  - A running or stopped round's form shows it read only beside the round's source ("Also add these
-    files to the contest's files: Yes" or "No").
-  - The page [**Edit source and filters…**](round-files-running.md#a-edit-source) shows the box as
-    the round form does, and applying the change saves it.
+  - A running or stopped round's [**Which files**](round-files-running.md#a-edit-source) shows the
+    box as a new round's form does; its preview carries it, and applying the change saves it. Where
+    that section is read only, it shows the setting as a row ("Yes" or "No").
 
   Files added can't be taken out of the contest's files again, so ticking the box asks you to tick
   **Yes, add them** under it before the save. If the contest's files come from a category (not yet

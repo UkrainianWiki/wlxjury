@@ -135,7 +135,9 @@ test.describe('an admin', () => {
     page.on('request', (r) => { if (r.method() === 'POST') posts.push(r.url()); });
     // Reset form asks first, then reloads the stored values
     page.once('dialog', (dialog) => dialog.accept());
-    await Promise.all([page.waitForURL((url) => url.pathname === form), page.getByRole('button', { name: 'Reset form' }).click()]);
+    // given out: Name and track's own form and its own Reset form (task B5 of the frame-and-file-rules plan)
+    await Promise.all([page.waitForURL((url) => url.pathname === form),
+      page.getByRole('form', { name: 'Name and track' }).getByRole('button', { name: 'Reset form' }).click()]);
     await expect(page.getByLabel('Round name (optional)')).toHaveValue('Yes/No Round');
     expect(posts, 'Reset saves nothing').toEqual([]);
     await page.goto(form);

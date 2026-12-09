@@ -392,7 +392,8 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
           FilterQuery.map { case (k, _) => k -> Option(f.selectFirst(s"input[type=hidden][name=$k]")).map(_.attr("value")).getOrElse("") }
         (buttons must not(beEmpty)) and forall(buttons)(f => hidden(f) === FilterQuery) and
           (withoutFilter(addresses(page) ++ addresses(view), r) must beEmpty) and
-          (addresses(page).exists(_.contains(s"/admin/rounds/$r/source/edit")) must beTrue) and
+          // "Edit source and filters…": File rules' Which files (task B5 of the frame-and-file-rules plan)
+          (addresses(page).exists(a => a.startsWith(s"/admin/rounds/$r/rules?") && a.endsWith("#round-rules-files")) must beTrue) and
           (form must startWith("/comment/"))
       }
     }
@@ -525,7 +526,9 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
             if (tab == "in") s"${files(id)}?$q" else s"${files(id)}?tab=$tab&$q")))
           val tabs = Seq("in", "deleted", "dq") ++ (if (lines) Seq("lines") else Nil)
           val expected = Seq(
-            "Rounds" -> Seq(target(r, lines)), "Round info" -> Seq(target(r, lines)), "the round form" -> Seq(target(r, lines))) ++
+            // the admin's File rules of a round given out: Which files its own form, no source line (task B5 of
+            // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md); an organizer's File rules reads it with the line
+            "Rounds" -> Seq(target(r, lines)), "Round info" -> Seq(target(r, lines)), "the round form" -> Nil) ++
             tabs.map(t => s"Matching files, tab $t" -> (if (lines && t != "lines") Seq(target(r, lines)) else Nil))
           val got = Seq("Rounds" -> links(rounds, s"#round-$id .round-source-summary"), "Round info" -> links(info, "#round-rules-row-source"),
             "the round form" -> links(form, "#round-rules-row-source")) ++

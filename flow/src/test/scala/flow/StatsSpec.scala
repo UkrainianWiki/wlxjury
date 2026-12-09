@@ -54,8 +54,11 @@ class StatsSpec extends Specification {
       // content an organizer's only), its bar of rounds and previous rounds one row, and the Rounds page's Round info
       // button out. Task B3: its sections (the form's pointers to Jurors and voting's texts and rating, its jurors per
       // file's link, its two more links to Edit source and filters out; the source line and the read rows' rounds an
-      // organizer's too; the disqualified files' and conflicts' links one each for both viewers)
-      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((8, 8, 91, 39, 29, 18))
+      // organizer's too; the disqualified files' and conflicts' links one each for both viewers). Task B5: the source edit
+      // page out (its page, its view, its Preview the change and Cancel), its form File rules' Which files (Preview the
+      // change there, with the conflicts' own Save and "Give out the files": three buttons in), its link beside File rules'
+      // source out
+      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((7, 7, 91, 38, 31, 18))
       // task 4 of step 3: Statistics' Edit round and its setup line's Edit round N, which named the page, out; task 6:
       // the review page's step 1 link and its box's Edit round N; task 8: Round info's Edit round N and its setup line's
       // out (Disqualified files still takes an origin, with no Back: its fix round 1; not counted as a page with a Back
@@ -67,7 +70,9 @@ class StatsSpec extends Specification {
       // File rules takes no origin and has no Back (question B7): the round form out of the pages with a Back; the menu's
       // File rules item carries the filter only, and Round info's links that named it as the way back are gone
       // Task B3: File rules' two more links to Edit source and filters gone with the read files section of a round given out
-      (today.originPages, today.originLinks) must_== ((3, 13))
+      // Task B5: the source edit page out (a page with a Back); Matching files' and a preview's "Edit source and filters…"
+      // lead to File rules' Which files with the filter only
+      (today.originPages, today.originLinks) must_== ((2, 10))
       // task 6: Jurors and voting's four rows out, the menu's three links and three buttons in; the round's frame: its
       // bar of rounds in
       (today.busiest, today.busiestPage) must_== ((21, "Jurors and voting"))
@@ -129,14 +134,18 @@ class StatsSpec extends Specification {
       // Task B3: seven gone (D1 of File rules' two links to Jurors and voting and three to Edit source and filters; F1 of
       // Add round's and File rules' wait box link and of File rules' lineage links), the two T1 of the wait box's new tab
       // accepted (the form's typed values stay: the plan's part 1)
-      (today.findings, today.accepted) must_== ((12, 6))
+      // Task B5: four gone with the source edit page (B1 of a preview's "Edit source and filters…" with its own origin; B2
+      // of Jurors and voting and Statistics opened from the page; O1 of its "Preview the change" shown while the round is
+      // held by its job); B2 of File rules opened from a preview accepted on the preview's own link too (question B7)
+      (today.findings, today.accepted) must_== ((8, 6))
     }
     "be the pilot's for design D, with the same two buttons" in {
       // part 3 of the jurors and voting plan: the Rating section's Save on Jurors and voting; design D step 4, task 7:
       // root's repair of the round's file list on Matching files, as built; design D step 5 (task B1 of
       // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): File rules without the criteria catalogue's link, the
       // criteria being on Jurors and voting's Rating section
-      (d.pages, d.views, d.controls) must_== ((3, 7, 51))
+      // task B5 of the same plan (questions B1 and B2): the conflicts' own Save and "Give out the files" on File rules
+      (d.pages, d.views, d.controls) must_== ((3, 7, 53))
       (d.busiest, d.busiestPage) must_== ((13, "Jurors and voting"))
       (d.findings, d.accepted) must_== ((0, 1))
     }
@@ -144,7 +153,7 @@ class StatsSpec extends Specification {
 
   "a round menu" should {
     "have its links counted once among the links, and its button once among the buttons" in {
-      (d.links, d.buttons, d.actions) must_== ((19, 23, 18))
+      (d.links, d.buttons, d.actions) must_== ((19, 25, 18))
       val menu = small.menu.get
       val none = Stats.of(small.copy(menu = None), Fixtures.texts, Nil)
       val all  = Stats.of(small, Fixtures.texts, Nil)

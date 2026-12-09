@@ -81,7 +81,9 @@ object RoundActionFacts {
       inReview = round.inReview,
       // the rating's rule reads these two with the facts above (RoundService.ratingChangeRefusal, by the same functions)
       votesCast = RoundService.votesCast(round),
-      takenByLaterRound = RoundService.takenByLaterRound(round)
+      takenByLaterRound = RoundService.takenByLaterRound(round),
+      // the conflicts' own Save refuses only the box's tick (RoundActions.coiSave)
+      coiLeftOut = round.excludeCoi
     )
   }
 }

@@ -55,13 +55,6 @@ object RoundOrigin {
   /** One of the names, else none. */
   def parse(value: Option[String]): Option[RoundOrigin] = value.flatMap(v => values.find(_.name == v))
 
-  /** `sourceEditNote`'s id prefix: the page it is on, File rules for the round form's and Round info's. */
-  def ofIdPrefix(idPrefix: String): Option[RoundOrigin] = idPrefix match {
-    case "round-form" | "round-info" => Some(Rules)
-    case "round-review"              => Some(Review)
-    case _                           => None
-  }
-
   /** The request's origin: its query's, else a posted field's (a form posted from the page). */
   def of(request: RequestHeader): Option[RoundOrigin] =
     parse(request.getQueryString(Field).orElse(posted(request, Field)))

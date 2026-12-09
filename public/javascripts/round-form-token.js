@@ -6,12 +6,14 @@
 //   the form again with the same token (UI-path plan §5 Q6). The page is sent `Cache-Control:
 //   no-store`; a browser that still restores it from its back/forward cache (`pageshow` with
 //   `persisted`) reloads it, so the server answers all the same.
-// - a refused save's error summary (#round-form-errors) is focused, so it is read and seen first.
+// - a refused save's error summary (#round-form-errors) is focused, so it is read and seen first; on File rules of a
+//   round given out, also a refused section's reason ([data-round-refused]) or the page's #round-rules-stale.
 (function () {
   'use strict';
 
   function init() {
-    var form = document.getElementById('round-form');
+    // the round form, or (File rules of a round given out) any of its sections' forms: each carries the same address
+    var form = document.querySelector('form[data-resolve-url]');
     var resolve = form && form.getAttribute('data-resolve-url');
 
     if (resolve) {
@@ -31,7 +33,9 @@
       }
     }
 
-    var summary = document.getElementById('round-form-errors');
+    // or, a refused POST of a section of File rules: the reason its action is refused, or why nothing was saved
+    var summary = document.getElementById('round-form-errors') || document.getElementById('round-rules-stale') ||
+      document.querySelector('[data-round-refused]');
     if (summary) {
       summary.focus();
     }

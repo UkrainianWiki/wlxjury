@@ -39,6 +39,8 @@ object Availability {
   *                         the rows of rate 0 a distribution adds are tasks, no votes (`hasVotes` counts them): the
   *                         rating's rule reads this
   * @param takenByLaterRound a later round of the contest takes its files
+  * @param coiLeftOut       its "Leave out conflicts of interest" is on (`round.exclude_coi`): unticking it is refused by no
+  *                         job and to no admin who judges it, only ticking is (the conflicts' own Save)
   */
 final case class RoundFacts(
     contestRetired: Boolean = false,
@@ -56,7 +58,8 @@ final case class RoundFacts(
     failedListCreation: Boolean = false,
     inReview: Boolean = true,
     votesCast: Boolean = false,
-    takenByLaterRound: Boolean = false
+    takenByLaterRound: Boolean = false,
+    coiLeftOut: Boolean = false
 )
 
 /** For every action of a round: offered, refused with its reason, or hidden, from the round's phase, the viewer and
@@ -280,6 +283,48 @@ object RoundActions {
     }
   }
 
+  /** The conflicts' own Save on File rules of a round given out (question B2 of
+    * docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): RoundEditState.excludeCoi's locks, then the save's refusals
+    * of the tick (RoundController.leaveOutConflictsIn, RoundConflictsService.leaveOutIn: the flag not set), in the save's
+    * order. A change of the round half applied refuses any change of the box (the save's RoundJobGate.CoiKey); a job on the
+    * round's key, and one who judges the open round (`ownVotesOnly`, while it runs: RoundEditState.coiJudged), only its
+    * tick, so that a box ticked already stays theirs to untick (`coiLeftOut`). A round frozen for another round's job, or
+    * left frozen, takes the tick as the flag (its disqualify said refused after the save). Hidden while the round is set up
+    * or created: its one form's button saves the box with the rest.
+    */
+  private val coiSave: Rule = acting { (phase, facts) =>
+    val Busy = Refused("coi.remove.distributing")
+    def ticking(otherwise: => Availability): Availability =
+      facts.halfApplied.fold(if (facts.coiLeftOut) Offered else otherwise)(_ => Refused("round.half.applied.coi.locked"))
+    phase match {
+      case Matching | NoFiles | Unfinished | Ready | Distributing | CreationFailed | CreationCancelled | CreationIncomplete =>
+        Hidden
+      case HeldOpen | HeldStopped        => ticking(Busy)
+      case Stopped | FrozenForOther | LeftFrozen => ticking(if (facts.busy) Busy else Offered)
+      case Open => ticking(if (facts.busy) Busy else if (facts.ownVotesOnly) Refused(OwnVotes) else Offered)
+    }
+  }
+
+  /** "Give out the files" on File rules of a round given out (question B1 of the frame-and-file-rules plan): the round
+    * form's "Distribute new files", "Add extra files" and "Also give out the waiting files", refused as
+    * RoundService.distributeNewFiles refuses them first (a change of its files half applied, RoundJobGate's key; a job on
+    * the round's key, `round.distribute.running`), and as the form locked them (no jurors, `round.new.files.locked`).
+    * What else the distribution reads (a failed fill waiting, the rounds it leaves out busy, the jurors unable to take the
+    * files) it says after the press. Not refused to one who judges the open round (the maintainer, 2026-12-08: a contest's
+    * only admin gives out its files). Hidden while the round is set up or created: its one form has the extra files.
+    */
+  private val newFiles: Rule = acting { (phase, facts) =>
+    val Busy = Refused("round.distribute.running")
+    def unlessHalf(otherwise: => Availability): Availability = facts.halfApplied.fold(otherwise)(Refused(_))
+    phase match {
+      case Matching | NoFiles | Unfinished | Ready | Distributing | CreationFailed | CreationCancelled | CreationIncomplete =>
+        Hidden
+      case HeldOpen | HeldStopped => unlessHalf(Busy)
+      case Open | Stopped | FrozenForOther | LeftFrozen =>
+        unlessHalf(if (facts.busy) Busy else if (!facts.hasJurors) Refused("round.new.files.locked") else Offered)
+    }
+  }
+
   /** The round form shows the local image cache unless it is the form of a round being set up
     * (RoundEditState.settingUp): held in review, also while a job matches its files or gives them out, or one whose
     * filters can be re-applied.
@@ -366,6 +411,8 @@ object RoundActions {
     "round-texts-save"            -> saveTexts,
     "round-rating-save"           -> ratingSave,
     "round-form-reapply"          -> reapply,
+    "round-coi-save"              -> coiSave,
+    "round-new-files"             -> newFiles,
     "round-find-again"            -> findAgain,
     "round-jurors-form"           -> distribute,
     "round-start-stop"            -> startStop,

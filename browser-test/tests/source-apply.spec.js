@@ -94,10 +94,11 @@ test.describe('an admin', () => {
         await expect(state).toContainText('have been given out', { timeout: 1_000 });
       }).toPass({ timeout: 90_000, intervals: [500, 1_000, 2_000] });
 
-      // "Edit source and filters…" beside the round's source: the form, one monument kept
+      // "Edit source and filters…" beside the round's source: File rules' Which files, its form (task B5 of
+      // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md), one monument kept
       await page.getByRole('link', { name: 'Edit source and filters…' }).click();
-      await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${roundId}/source/edit`);
-      await expect(page.getByRole('heading', { level: 2, name: 'Edit source and filters' })).toBeVisible();
+      await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${roundId}/rules` && url.hash === '#round-rules-files');
+      await expect(page.getByRole('heading', { level: 2, name: 'Which files' })).toBeVisible();
       const all = page.getByRole('radio', { name: /^All contest files/ });
       if (!(await page.locator('input[name="sourceMode"]:checked').count())) await all.check();
       await openFiltering(page);

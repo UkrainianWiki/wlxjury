@@ -278,13 +278,11 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "warn, the rest saved, when a distributed round's form posts texts other than the stored ones, on the page it lands on; not when they are the stored ones or none are posted" in {
+    "say nothing of texts a distributed round's Name and track posts, the rest saved: a field that left the form (task B5 of the frame-and-file-rules plan; before, a warning)" in {
       testDbApp { app =>
         val f = fixture()
         Round.setDetails(f.binary.getId, Some("Kept"), Some("Kept note"), Some(LocalDate.of(2026, 12, 1)))
         val kept = stored(f.binary)
-        val warning = "The directions, coordinator note and deadline of round 1 were not changed here: " +
-          "they are changed on Jurors and voting."
         def saved(name: String, extra: (String, String)*) = {
           val result = save(app, Some(f.admin), Some(f.binary), f.contest.getId, (Seq("name" -> name) ++ extra): _*)
           (status(result), flash(result).get(RoundController.WarningFlash), redirectLocation(result), flash(result))
@@ -301,13 +299,13 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
         // the stored texts posted back, spaces and a line break as typed; no texts posted
         val same = saved("Same", details(" Kept\r\n", "Kept note", "2026-12-01"): _*)
         val none = saved("None")
-        (changed._1 === SEE_OTHER) and (changed._2 must beSome(warning)) and (renamed must beSome("Changed texts")) and
-          (landing(changed._3, changed._4) === ((OK, Some(warning)))) and
+        (changed._1 === SEE_OTHER) and (changed._2 must beNone) and (renamed must beSome("Changed texts")) and
+          (landing(changed._3, changed._4) === ((OK, None))) and
           // a save lands on File rules whatever `from` it posts (design D, step 5, question B7)
           (fromInfo._3 must beSome(startWith(s"/admin/rounds/${f.binary.getId}/rules"))) and
-          (landing(fromInfo._3, fromInfo._4) === ((OK, Some(warning)))) and
+          (landing(fromInfo._3, fromInfo._4) === ((OK, None))) and
           (fromJurors._3 must beSome(startWith(s"/admin/rounds/${f.binary.getId}/rules"))) and
-          (landing(fromJurors._3, fromJurors._4) === ((OK, Some(warning)))) and
+          (landing(fromJurors._3, fromJurors._4) === ((OK, None))) and
           (same._1 === SEE_OTHER) and (same._2 must beNone) and (none._1 === SEE_OTHER) and (none._2 must beNone) and
           (roundDao.findById(f.binary.getId).flatMap(_.name) must beSome("None")) and (stored(f.binary) === kept)
       }

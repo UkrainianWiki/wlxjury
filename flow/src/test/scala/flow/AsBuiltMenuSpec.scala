@@ -29,11 +29,10 @@ class AsBuiltMenuSpec extends Specification {
 
   "the live model's round menu" should {
 
-    "be on the four tabs' pages: Statistics, File rules (one page since design D's step 5), Matching files and Jurors and voting, and on the pages of a tab: Edit source and filters and a preview (Disqualified files and a list's lines are Matching files' tabs since design D's step 4, parts 2 and 3); not on the new-round form, whose header has no link and no button" in {
-      (menu.pages must_== Set(AsBuilt.Stat, AsBuilt.Rules, AsBuilt.Review, AsBuilt.Jurors, AsBuilt.SourceEdit,
-        AsBuilt.Preview)) and (menuControls(AsBuilt.Add) must beEmpty) and
+    "be on the four tabs' pages: Statistics, File rules (one page since design D's step 5), Matching files and Jurors and voting, and on the page of a tab, a preview (Disqualified files and a list's lines are Matching files' tabs since design D's step 4, parts 2 and 3; Edit source and filters is File rules' Which files since step 5, part 2); not on the new-round form, whose header has no link and no button" in {
+      (menu.pages must_== Set(AsBuilt.Stat, AsBuilt.Rules, AsBuilt.Review, AsBuilt.Jurors, AsBuilt.Preview)) and (menuControls(AsBuilt.Add) must beEmpty) and
         // the pages no origin names (controllers.RoundHeader's origin none)
-        (menu.noOrigin must_== Set(AsBuilt.SourceEdit, AsBuilt.Preview))
+        (menu.noOrigin must_== Set(AsBuilt.Preview))
     }
 
     "link a tab's page exactly where RoundMenuRule has the tab open, on every page that shows it" in {

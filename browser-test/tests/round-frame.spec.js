@@ -136,7 +136,7 @@ test.describe('the frame under stress [Review Focus 4]', () => {
   // R1 of the fix round: File rules' read rows (round/rules/readRows, filesRead) wrap an unbroken value inside their
   // cell: the round's name and track (an organizer's Name and track, read), its previous round, its source and its
   // category (an organizer's and an admin's Which files, read once given out); the page no wider than the window
-  test("File rules' read rows wrap one long word (a name, a track, the previous round, a category): nothing wider than the window at 390 and 1366, for an organizer and an admin",
+  test("File rules' read rows wrap one long word (a name, a track, the previous round, a category): nothing wider than the window at 390 and 1366, for an organizer and an admin (its sections' own forms)",
     { tag: ['@O-12', '@A-43'] }, async ({ contextAs, fixture }) => {
       test.skip(!fixture.unbroken, 'the fixture has no contest of unbroken values (the guides\' screenshot mode)');
       const { roundId, organizer } = fixture.unbroken;
@@ -146,7 +146,10 @@ test.describe('the frame under stress [Review Focus 4]', () => {
           const page = await context.newPage();
           if (account) await signIn(page, account);
           await page.goto(`/admin/rounds/${roundId}/rules`);
-          await expect(page.locator('#round-rules-files[data-mode=read] [data-field=source]')).toBeVisible();
+          // an organizer reads Which files; an admin of the round given out has its own form (task B5 of
+          // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md), its long values in its fields
+          if (who === 'organizer') await expect(page.locator('#round-rules-files[data-mode=read] [data-field=source]')).toBeVisible();
+          else await expect(page.locator('#round-rules-files[data-mode=open] form#round-form')).toBeVisible();
           if (who === 'organizer') await expect(page.locator('#round-rules-row-name')).toContainText('Wiki_Loves_Monuments_xxx');
           await expect(page.locator('#round-rules-files')).toContainText('Previous_ppp');
           const fit = await page.evaluate(() => ({

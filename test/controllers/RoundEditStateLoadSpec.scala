@@ -72,7 +72,7 @@ class RoundEditStateLoadSpec extends PlaySpecification with PlayTestDb {
 
   "\"Leave out conflicts of interest\" for an admin who judges the round (part 3 of docs/plans/2026-12-06-disqualify-open-round.md)" should {
 
-    "be locked with its reason while the round is open and the box unticked, on the form as the round form renders it; on the form once the round is stopped, and for another admin" in {
+    "be locked with its reason while the round is open and the box unticked, on File rules as it renders it (its section read); on the form once the round is stopped, and for another admin" in {
       testDbApp { implicit app =>
         val contest = contestDao.create(None, "Wiki Loves Earth", 2026, "Nepal")
         val c = contest.getId
@@ -93,10 +93,11 @@ class RoundEditStateLoadSpec extends PlaySpecification with PlayTestDb {
         val stopped = state(judge).excludeCoi
         val stoppedBox = box(judge)
         (open === ((Locked(RoundEditState.OwnVotesKey), Editable))) and (stopped === Editable) and
-          // locked as the half-applied lock renders: disabled, its reason as the help, no box ticked
-          (openBox.select("input[name=excludeCoi][type=checkbox]").hasAttr("disabled") must beTrue) and
-          (openBox.select("input[name=excludeCoi][type=checkbox]").hasAttr("checked") must beFalse) and
-          (openBox.select("#excludeCoi_field .form-text").text === messages(RoundEditState.OwnVotesKey)) and
+          // locked: File rules' conflicts section read with the reason under its heading, no box to tick (task B5 of
+          // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md: flow.RoundActions' round-coi-save refuses it)
+          (openBox.select("input[name=excludeCoi][type=checkbox]").size === 0) and
+          (openBox.select("#round-rules-coi[data-mode=read] .wlx-rules-reason").text === messages(RoundEditState.OwnVotesKey)) and
+          (otherBox.select("input[name=excludeCoi][type=checkbox]").size === 1) and
           (otherBox.select("input[name=excludeCoi][type=checkbox]").hasAttr("disabled") must beFalse) and
           (stoppedBox.select("input[name=excludeCoi][type=checkbox]").hasAttr("disabled") must beFalse)
       }

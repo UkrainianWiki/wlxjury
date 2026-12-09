@@ -203,11 +203,11 @@ class RoundUploadDatesSpec extends PlaySpecification with PlayTestDb {
         val round = roundDao.create(Round(None, 1, Some("Open"), contest.getId, active = true, uploadWindow = Some(window)))
         val form = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/rules")))
         // a forged choice on a plain edit changes nothing
-        val saved = status(postAs(app, Some(admin), "/admin/rounds/save",
+        val saved = status(postAs(app, Some(admin), "/admin/rounds/save", RulesSection.withSection(
           baseFields(contest.getId).filterNot(_._1 == "number") ++ Seq("id" -> round.getId.toString, "number" -> "1") ++
-            upload("none")))
-        // its files section read (task B3): the rule a row of it
-        (form.select("#round-rules-files dd[data-field=uploadDates]").text must contain("Custom")) and
+            upload("none"))))
+        // read in Which files' own form (task B5; its change is part 3 of the plan)
+        (form.select("#round-rules-files #round-upload-saved").text must contain("Custom")) and
           (form.select("input[name=uploadRule]").size === 0) and (saved === SEE_OTHER) and
           (Round.findById(round.getId).get.uploadWindow must beSome(window))
       }
