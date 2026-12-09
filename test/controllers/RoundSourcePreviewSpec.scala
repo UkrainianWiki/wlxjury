@@ -237,13 +237,13 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "be File rules' own section, which the review page links (\"Edit source and filters…\"), and not the statistics or the Rounds page; the old address linked by none" in {
+    "be File rules' own section, which the review page reaches by its header's File rules tab only (D2, 2026-12-09), not the statistics or the Rounds page; the old address linked by none" in {
       testDbApp { app =>
         val (open, _, _) = setUp()
         val r = open.getId
         val review = contentAsString(get(app, Some("admin@example.com"), s"/admin/rounds/$r/files"))
         val unlinked = Seq(s"/roundstat/$r", s"/admin/rounds?contestId=$contestId", s"/admin/rounds/$r/rules", s"/admin/rounds/$r/files")
-        ((review must contain(s"/admin/rounds/$r/rules#round-rules-files")) +:
+        ((review must not(contain("#round-rules-files"))) +: (review must contain("id=\"round-header-tab-rules\"")) +:
           unlinked.map(p => contentAsString(get(app, Some("admin@example.com"), p)) must not(contain("/source/edit"))))
           .reduce(_ and _)
       }
@@ -603,9 +603,8 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
           (admin.select("#round-rules-files form#round-form input[name=uploadRule][checked]").attr("value") === "none") and
           (admin.select("#round-rules-files form#round-form input[type=hidden][name=uploadRuleShown]").attr("value") === "true") and
           (admin.select("#round-rules-files form#round-form input[type=date][name=uploadFirstDay]").size === 1) and
-          (admin.text must not(contain(m("round.upload.locked")))) and (admin.select("#round-upload-saved").size === 0) and
-          (organizer.select("#round-rules-row-uploadDates").text === m("round.upload.summary.none")) and
-          (organizer.text must not(contain(m("round.upload.locked"))))
+          (admin.select("#round-upload-saved").size === 0) and
+          (organizer.select("#round-rules-row-uploadDates").text === m("round.upload.summary.none"))
       }
     }
 

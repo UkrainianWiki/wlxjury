@@ -1015,7 +1015,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
 
   "Edit source and filters…" should {
 
-    "be File rules' Which files of a distributed round, its own form, which the review page links, for its admin and root [A-37] (task B5)" in {
+    "be File rules' Which files of a distributed round, its own form, for its admin and root, the review page linking it by its header's tab only (D2) [A-37] (task B5)" in {
       testDbApp { app =>
         val (open, _) = setUp()
         val r = open.getId
@@ -1023,13 +1023,14 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
           .map(p => contentAsString(get(app, Some(email), p)))
         val Seq(review, form) = pages("admin@example.com")
         val Seq(rootReview, rootForm) = pages("root@example.com")
-        // the review page's "Edit source and filters…", in the same tab, to the section; File rules' section the form
-        val reviewLink = Jsoup.parse(review).getElementById("round-review-source-edit")
+        // the review page has no "Edit source and filters…" of its own (D2, 2026-12-09): its header's File rules tab, whose
+        // Which files section is the form
         val files = Jsoup.parse(form).select(s"#round-rules-files[data-mode=open] form#round-form[action^=/admin/rounds/$r/source/preview]")
-        (reviewLink.attr("href") === s"/admin/rounds/$r/rules#round-rules-files") and (reviewLink.hasAttr("target") must beFalse) and
+        (Jsoup.parse(review).getElementById("round-review-source-edit") must beNull) and
+          (Jsoup.parse(review).getElementById("round-header-tab-rules").attr("href") === s"/admin/rounds/$r/rules") and
           (files.size === 1) and (Jsoup.parse(form).getElementById("round-filters-source-edit") must beNull) and
           (Jsoup.parse(form).getElementById("round-filters-locked") must beNull) and
-          (rootReview must contain("round-review-source-edit")) and (rootForm must contain("round-source-preview-submit")) and
+          (rootReview must not(contain("round-review-source-edit"))) and (rootForm must contain("round-source-preview-submit")) and
           (form must not(contain("/source/edit"))) and
           (form must not(contain("can be changed only while it is waiting for review")))
       }
@@ -1102,8 +1103,9 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
           (contentAsString(form) must not(contain("/source/edit"))) and
           (Seq(FORBIDDEN, NOT_FOUND) must contain(applied)) and (snapshot(rOld) === before) and
           (memberships(rOld) must beEmpty) and
-          (RoundSourcePreviewController.sourceEditOffered(User.findByEmail("series@example.com").head, Round.findById(rOld).get)
-            must beFalse)
+          // what the page shows: File rules with Which files read (its source's row), not as a form ("Preview the change")
+          (status(form) === OK) and (contentAsString(form) must contain("id=\"round-rules-row-source\"")) and
+          (contentAsString(form) must not(contain("round-source-preview-submit")))
       }
     }
   }

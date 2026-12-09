@@ -893,57 +893,6 @@ class RoundDistributionHandler @Inject() (
       progress = Progress(unit = Some("images")), createdBy = createdBy), round.previousIds)
   }
 
-  /** The rounds a `round_conflicts` job's follow-up locks (`newFilesFollowUp`), the round's own among them, for its
-    * last step to lock first, in id order (plain reads: what the round and its contest name now).
-    */
-  def followUpRounds(round: Round)(implicit session: DBSession): Seq[Long] = {
-    val excluders = services.RoundLineage.excluders(round, Round.findByContest(round.contestId)).flatMap(_.id)
-    (round.previousIds ++ round.excludeRounds ++ excluders :+ round.getId).distinct.sorted
-  }
-
-  /** The round form's "Distribute new files", "Add files" or "Also give out the waiting files", asked with its
-    * "Leave out conflicts of interest" tick on a stopped round: queued by the scheduler as the `round_conflicts` job's
-    * follow-up once that job is done and the round's key is free ([[StepResult.Done.followUp]]), as
-    * `RoundService.distributeNewFiles` would have queued it on a round with no job (the final review of part 1 of
-    * docs/plans/2026-12-06-disqualify-open-round.md, Y1). In the job's last step, which holds `followUpRounds` locked: the
-    * same checks, read now (a change half applied, a failed distribution waiting for its Retry, the rounds left out or
-    * leaving it out being distributed, the jurors, a previous round held by a job), a Commons category source read again
-    * as a new version, then the job. Its previous rounds are frozen, and its start written in the round's change log, only
-    * once it is queued (the caller's `onFollowUpQueued`, with the ids and the asked object returned).
-    *
-    * @return the job, the rounds to freeze and what was asked (the change log's [[RoundChanges.NewFilesAsked]]); or why
-    *         not, a message key: the files asked for are then not distributed, and the caller says so
-    */
-  def newFilesFollowUp(round: Round, createdBy: Option[Long], ask: NewFilesAsk)(implicit
-      session: DBSession): Either[JobError, (NewJob, Seq[Long], JsObject)] = {
-    val roundId = round.getId
-    RoundDistributionHandler.newFilesRefusal(round, ask).toLeft(()).map { _ =>
-      val topUpOnly = ask.topUpOnly
-      val listOnly = ask.listOnly
-      // a Commons category source (R6b): read again as a new version of the same source, as the save would have
-      if (ask.newFiles) for (by <- createdBy; (_, m) <- DistributionSource.currentSource(roundId)
-           if m == RoundSourceSnapshot.CommonsCategory)
-        RoundSourceSnapshot.write(roundId, round.contestId, by, m, None)
-      val previous = if (round.previousIds.isEmpty) Nil else Round.findByIds(round.contestId, round.previousIds)
-      val toppingUp = ask.topUpWaiting && !topUpOnly && round.distribution > 0
-      val sourceVersion = if (listOnly || topUpOnly) None else DistributionSource.currentSource(roundId)
-      val (state, freeze) =
-        if (listOnly) (Json.toJsObject(DistributionState(phase = Phase.List)), Nil)
-        else if (topUpOnly) (Json.toJsObject(DistributionState(phase = Phase.Assign)), Nil)
-        else (Json.toJsObject(DistributionState(phase = firstFillPhase(round, reapply = false), frozen = round.previousIds)),
-          round.previousIds)
-      val params = jobParams(round, previous, if (topUpOnly) Mode.Distribute else Mode.Fill, completingCreation = false,
-        distributeAfter = true, topUpWaiting = topUpOnly || toppingUp, startLogged = createdBy.isDefined,
-        sourceVersion = sourceVersion, titles = ask.titles, listOnly = listOnly, extrasToContest = ask.extrasToContest)
-      val asked = (if (listOnly || topUpOnly) Json.obj() else Json.obj("files" -> true)) ++
-        (if (ask.titles.nonEmpty) Json.obj("listed" -> ask.titles.size) else Json.obj()) ++
-        (if (topUpOnly || toppingUp) Json.obj("waiting" -> true) else Json.obj())
-      (NewJob(kind = Kind, contestId = Some(round.contestId), subjectType = Some(SubjectType), subjectId = Some(roundId),
-        dedupeKey = Some(dedupeKey(roundId)), params = params, state = state, progress = Progress(unit = Some("images")),
-        createdBy = createdBy), freeze, asked)
-    }
-  }
-
   /** [[end]], with what its committed `link` chunks (or `list` steps) added to the contest's files and no entry logged
     * yet written to the round's change log first (V123, as [[onCancelled]]; CodeRabbit on #275), under the round's
     * lock taken here, in [[onCancelled]]'s order; the state keeps them marked logged, so a Retry or a Cancel doesn't log
@@ -2078,45 +2027,10 @@ object RoundDistributionHandler {
     */
   val ExtrasToContestParam = "extrasToContest"
 
-  /** Why the round form's distribution asked with its "Leave out conflicts of interest" tick can't be queued now
-    * ([[NewFilesAsk]]), if it can't: the checks `RoundService.distributeNewFiles` makes, plain reads under the caller's
-    * locks, nothing written. The one function the save's dry run (under the round's lock, before the conflicts job is
-    * queued with the ask) and the conflicts job's last step (`newFilesFollowUp`) both ask (refix V1). In this order: a
-    * change half applied; a failed fill waiting for its Retry ("Distribute new files" would resume it, which a follow-up
-    * can't); "Also give out the waiting files" alone on a round that has no such files; the previous rounds unreadable
-    * (missing, or of mixed rating); a round it leaves out, or one leaving it out, being distributed; its jurors unable
-    * to take the files ([[DistributeImages.checkJury]]); a previous round held by a job of its own.
-    */
-  def newFilesRefusal(round: Round, ask: NewFilesAsk)(implicit session: DBSession): Option[JobError] = {
-    val roundId = round.getId
-    val n = round.number.toString
-    try {
-      RoundJobGate.requireNotHalfApplied(round)
-      val latest = JobJdbc.latestBySubjects(Kind, SubjectType, Seq(roundId)).get(roundId)
-      if (latest.exists(j => j.isFailed && !distributeMode(j))) Some(JobError(NewFilesAsk.FailedKey, Seq(n)))
-      else if (ask.topUpOnly && (round.distributing || round.distribution <= 0)) Some(JobError(NewFilesAsk.TopUpKey, Seq(n)))
-      else {
-        try previousRounds(round)
-        catch { case _: IllegalArgumentException => throw ExcludeRoundsRefused(ExcludeRoundsRefusal(NewFilesAsk.PreviousKey, Seq(n)),
-          s"round $roundId: its previous rounds can't be read") }
-        requireNoExcluderBusy(round)
-        excludedRounds(round)
-        // the jurors can't take the files: this check only (a require of its own)
-        val jury =
-          try { DistributeImages.checkJury(round, User.distributionJurors(roundId)); None }
-          catch { case _: IllegalArgumentException => Some(JobError(NewFilesAsk.JuryKey, Seq(n))) }
-        jury.orElse { if (!ask.listOnly) requireNoPreviousRebalance(round); None }
-      }
-    } catch {
-      case refused: ExcludeRoundsRefused => Some(JobError(refused.refusal.key, refused.refusal.args))
-    }
-  }
-
-  /** A distribution job's params (`RoundService.enqueueOrFail`'s, and a `round_conflicts` job's follow-up,
-    * [[RoundDistributionHandler.newFilesFollowUp]]): the round, the mode, what to do after a fill, "Also give out the
-    * waiting files", whether its start is in the round's change log, the previous rounds' rules as read now, its source
-    * version (a list's or a Commons category's lines looked up), a pasted list (`titles`) and its "Also add these files to
-    * the contest's files".
+  /** A distribution job's params (`RoundService.enqueueOrFail`'s): the round, the mode, what to do after a fill, "Also
+    * give out the waiting files", whether its start is in the round's change log, the previous rounds' rules as read
+    * now, its source version (a list's or a Commons category's lines looked up), a pasted list (`titles`) and its "Also
+    * add these files to the contest's files".
     */
   def jobParams(round: Round, previous: Seq[Round], mode: String, completingCreation: Boolean, distributeAfter: Boolean,
       fromReview: Boolean = false, reapply: Boolean = false, topUpWaiting: Boolean = false, startLogged: Boolean = false,

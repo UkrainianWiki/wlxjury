@@ -58,7 +58,7 @@ class RoundEditStateLoadSpec extends PlaySpecification with PlayTestDb {
           (state.halfApplied.map(_.id) must beSome(ownChange)) and (state.coiHeld must beSome(true)) and
           (state.excludeCoi must_== Locked(RoundEditState.CoiLockedKey)) and
           (state.sourceEdit.collect { case h: SourceEditState.HalfApplied => h.job.id } must beSome(ownChange)) and
-          (state.filters must_== Locked(RoundEditState.FiltersSourceNoteKey)) and
+          (state.filters must_== Locked(RoundEditState.FiltersLockedKey)) and
           // given out, taken by a later round, held by a job, half applied: the first reason, the later round (2026-12-04)
           (state.rates must_== Locked(RoundEditState.RatesLockedTakenKey, Seq("2"))) and
           (state.jurorsPerFile must_== Locked(RoundEditState.QuorumLockedKey)) and

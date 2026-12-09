@@ -1320,13 +1320,12 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
   /** A round_conflicts job of `action` on files 1 and 2 of `round`, queued and never run (as a job a scheduler has not
     * taken yet), and the round frozen by it as its "pause" leaves it, unless `held` is false.
     */
-  private def queuedJob(round: Round, action: String, held: Boolean = true,
-      ask: Option[services.distribution.NewFilesAsk] = None): Long = {
+  private def queuedJob(round: Round, action: String, held: Boolean = true): Long = {
     val admin = User.findByEmail("admin@example.com").head
     val reason = Option.when(action == services.distribution.RoundConflictsHandler.Action.Requalify)(
       RoundConflicts.RequalifyReason.MistakenMatch)
     val id = DB.autoCommit(implicit s => services.jobs.JobJdbc.insert(services.distribution.RoundConflictsHandler.newJob(
-      round, action, Seq(1L, 2L), reason, services.distribution.RoundConflictsHandler.Source.Tab, admin.getId, ask), owner = None))
+      round, action, Seq(1L, 2L), reason, services.distribution.RoundConflictsHandler.Source.Tab, admin.getId), owner = None))
     // held: as its "pause" leaves it, the round frozen and listed in its state (its Cancel releases it)
     if (held) DB.localTx { implicit s =>
       Round.lock(Seq(round.getId)); Round.freeze(Seq(round.getId))
@@ -1458,73 +1457,26 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
       }
     }
 
-    "say beside a failed job asked with the round form's distribution that those files are not distributed until a Retry finishes it [final review Y1]" in {
+    "show a job an older build stored with the round form's distribution asked (params.then) as a plain job: failed, its Retry and no line about those files; done with the refusal of its follow-up stored, not shown [D1, 2026-12-09]" in {
       testDbApp { app =>
         val (round, _) = setUp()
         val r = round.getId
-        val ask = services.distribution.NewFilesAsk(newFiles = true, titles = Nil, topUpWaiting = false, extrasToContest = false)
-        val id = queuedJob(round, services.distribution.RoundConflictsHandler.Action.Disqualify, held = false, ask = Some(ask))
-        DB.autoCommit(implicit s => sql"""UPDATE job SET status = 'failed',
+        val id = queuedJob(round, services.distribution.RoundConflictsHandler.Action.Disqualify, held = false)
+        DB.autoCommit(implicit s => sql"""UPDATE job SET status = 'failed', params = JSON_SET(params, '$$.then',
+          JSON_OBJECT('newFiles', true, 'titles', JSON_ARRAY(), 'topUpWaiting', false, 'extrasToContest', false)),
           error = ${services.jobs.JobError(services.distribution.RoundConflictsHandler.FrozenKey, Seq("1")).encode} WHERE id = $id""".update())
         val failed = doc(app, "admin@example.com", tab(r))
-        val org = doc(app, "organizer@example.com", tab(r))
-        (failed.select("#coi-job-then").text === "The new files asked for with it on the round form are not distributed: " +
-          "they are when a Retry finishes the job.") and (org.select("#coi-job-then").size === 1)
-      }
-    }
-
-    "show a done job whose distribution asked with it was refused at its end: why, naming the round it names, until a newer distribution job [refix V1]" in {
-      testDbApp { app =>
-        val (round, _) = setUp()
-        val r = round.getId
-        val ask = services.distribution.NewFilesAsk(newFiles = true, titles = Nil, topUpWaiting = false, extrasToContest = false)
-        val id = queuedJob(round, services.distribution.RoundConflictsHandler.Action.Disqualify, held = false, ask = Some(ask))
-        // done, its follow-up refused at its end: a round leaving out this round's files was being filled by then
-        val state = """{"phase": "done", "started": true, "followUpRefused": {"key": "error.exclude.rounds.excluder.busy",
-          "args": ["Excluding round"]}}"""
-        DB.autoCommit(implicit s => sql"UPDATE job SET status = 'done', state = $state WHERE id = $id".update())
+        val failedOrg = doc(app, "organizer@example.com", tab(r))
+        // done, its follow-up refused at its end (a round leaving out this round's files was being filled by then)
+        val state = """{"phase": "done", "started": true, "verified": true, "followUpRefused": {"key":
+          "error.exclude.rounds.excluder.busy", "args": ["Excluding round"]}}"""
+        DB.autoCommit(implicit s => sql"UPDATE job SET status = 'done', error = NULL, state = $state WHERE id = $id".update())
         val done = doc(app, "admin@example.com", tab(r))
-        val org = doc(app, "organizer@example.com", tab(r))
-        // a distribution of the round queued since: the files asked for are being distributed, the line gone
-        DB.autoCommit(implicit s => services.jobs.JobJdbc.insert(services.jobs.NewJob(
-          services.distribution.RoundDistributionHandler.Kind, Some(round.contestId),
-          Some(services.distribution.RoundDistributionHandler.SubjectType), Some(r)), owner = None))
-        val later = doc(app, "admin@example.com", tab(r))
-        (done.select("#coi-job-then-refused").text === "The files asked for with it on the round form were not distributed: " +
-          "A round that leaves out this round's files, Excluding round, is still being filled. Distribute again when it " +
-          "has finished. Distribute them from the round form.") and
-          (done.select("#coi-job .job-status").attr("data-status") === "done") and
-          (org.select("#coi-job-then-refused").size === 1) and
-          (later.select("#coi-job").size === 0) and (later.select("#coi-job-then-refused").size === 0)
-      }
-    }
-
-    "show the refusal of a job that ended after a distribution with a larger id: a Retry keeps the job's id, so the distribution that ran before its end does not hide it" in {
-      testDbApp { app =>
-        val (round, _) = setUp()
-        val r = round.getId
-        val ask = services.distribution.NewFilesAsk(newFiles = true, titles = Nil, topUpWaiting = false, extrasToContest = false)
-        // the conflicts job failed; a distribution of the round was then queued and done (a larger id); a Retry then
-        // finished the conflicts job, its follow-up refused at that end
-        val id = queuedJob(round, services.distribution.RoundConflictsHandler.Action.Disqualify, held = false, ask = Some(ask))
-        val between = DB.autoCommit(implicit s => services.jobs.JobJdbc.insert(services.jobs.NewJob(
-          services.distribution.RoundDistributionHandler.Kind, Some(round.contestId),
-          Some(services.distribution.RoundDistributionHandler.SubjectType), Some(r)), owner = None))
-        val state = """{"phase": "done", "started": true, "followUpRefused": {"key": "job.error.coi.then.jury", "args": ["1"]}}"""
-        DB.autoCommit { implicit s =>
-          sql"""UPDATE job SET status = 'done', created_at = NOW(3) - INTERVAL 2 HOUR, finished_at = NOW(3) - INTERVAL 1 HOUR
-                WHERE id = $between""".update()
-          sql"""UPDATE job SET status = 'done', state = $state, created_at = NOW(3) - INTERVAL 3 HOUR, finished_at = NOW(3)
-                WHERE id = $id""".update()
-        }
-        val shown = doc(app, "admin@example.com", tab(r))
-        // a distribution queued after the job's end: the files asked for are being distributed, the line gone
-        DB.autoCommit(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state, created_at)
-          VALUES (${services.distribution.RoundDistributionHandler.Kind}, ${round.contestId},
-            ${services.distribution.RoundDistributionHandler.SubjectType}, $r, 'queued', '{}', '{}', NOW(3) + INTERVAL 1 SECOND)""".update())
-        val later = doc(app, "admin@example.com", tab(r))
-        (between must be_>(id)) and (shown.select("#coi-job-then-refused").size === 1) and
-          (later.select("#coi-job").size === 0) and (later.select("#coi-job-then-refused").size === 0)
+        (failed.select("#coi-job .job-status").attr("data-status") === "failed") and
+          (failed.select("#coi-job form.job-retry").size === 1) and
+          (failed.select("#coi-job-then, #coi-job-then-refused").size === 0) and
+          (failedOrg.select("#coi-job").size === 1) and (failedOrg.select("#coi-job-then").size === 0) and
+          (done.select("#coi-job, #coi-job-then-refused").size === 0) and (done.select("form#coi-disqualify").size === 1)
       }
     }
 
@@ -1892,9 +1844,8 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
 /** The conflicts job with its worker held after the commit of its "pause" (jobs in the background), until the spec
   * releases it: the round as its jurors meet it while the job holds it open.
   */
-class CoiPauseLatch @javax.inject.Inject() (config: play.api.Configuration,
-    distribution: services.distribution.RoundDistributionHandler)
-    extends services.distribution.RoundConflictsHandler(config, distribution) {
+class CoiPauseLatch @javax.inject.Inject() (config: play.api.Configuration)
+    extends services.distribution.RoundConflictsHandler(config) {
   override def step(job: services.jobs.Job, ctx: services.jobs.StepContext): services.jobs.StepResult = {
     val result = super.step(job, ctx)
     if (services.distribution.RoundConflictsHandler.stateOf(job).phase == services.distribution.RoundConflictsHandler.Phase.Pause)

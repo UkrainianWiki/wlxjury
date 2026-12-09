@@ -67,8 +67,7 @@ object HelpLinks {
     "choose-files"         -> HelpTopic("round-files.md", "a-choose-files"),
     "commons-category"     -> HelpTopic("round-files.md", "a-commons-category"),
     "file-list-lines"      -> HelpTopic("round-files.md", "a-file-list-lines"),
-    // a running round's Which files on File rules (its own form since design D's step 5, part 2), the review page's
-    // "Edit source and filters…" and a preview's heading
+    // a running round's Which files on File rules (its own form since design D's step 5, part 2) and a preview's heading
     "edit-source"          -> HelpTopic("round-files-running.md", "a-edit-source"),
     "apply-source"         -> HelpTopic("round-files-running.md", "a-apply-source"),
     "apply-voted"          -> HelpTopic("round-files-running.md", "a-apply-voted"),

@@ -38,8 +38,8 @@ class RoundConflictsService @Inject() (jobs: JobScheduler) {
     *
     * @return the job, or why not: a refusal, no file to do ([[staleKey]]), a requalify's reason missing
     */
-  def queueIn(user: User, round: Round, action: String, selection: Selection, reason: Option[String], source: String,
-      ask: Option[NewFilesAsk] = None)(implicit session: DBSession): Either[JobError, Job] = {
+  def queueIn(user: User, round: Round, action: String, selection: Selection, reason: Option[String], source: String)(implicit
+      session: DBSession): Either[JobError, Job] = {
     val roundId = round.getId
     val n = round.number.toString
     RoundRebalanceHandler.lockRun(roundId) match {
@@ -58,7 +58,7 @@ class RoundConflictsService @Inject() (jobs: JobScheduler) {
               case Some(ids) if ids.isEmpty     => Left(JobError(staleKey(action, selection), Seq(n)))
               case Some(ids) =>
                 jobs.enqueue(RoundConflictsHandler.newJob(now, action, ids, reason.filter(_ => requalify), source,
-                  user.getId, ask.filter(_ => !requalify))).left.map(_ => JobError("coi.action.busy", Seq(n)))
+                  user.getId)).left.map(_ => JobError("coi.action.busy", Seq(n)))
             }
         }
     }
@@ -69,24 +69,16 @@ class RoundConflictsService @Inject() (jobs: JobScheduler) {
     * ([[Round.writeExcludeCoi]]) under the round's lock, unless a job holds the round's key, it is being set up, a
     * change of it is half applied, or the admin judges the open round ([[FlagUnset]]): its later distributions read the
     * flag, also on a round frozen for another round's job and on one with no conflicts (review finding 4). An open round
-    * is taken as a stopped one: the job pauses it for its jurors meanwhile (part 3). The caller starts the job after its commit ([[started]]). `ask`: the
-    * form's "Distribute new files", "Add files" or "Also give out the waiting files" asked with the tick, which the job
-    * queues as its follow-up once done ([[NewFilesAsk]]): the job holds the round's key until then.
+    * is taken as a stopped one: the job pauses it for its jurors meanwhile (part 3). The caller starts the job after its
+    * commit ([[started]]).
     *
-    * The distribution asked is checked first, as a dry run under the round's lock, by the function the job's last step
-    * asks ([[RoundDistributionHandler.newFilesRefusal]]: the jury, a failed fill, the rounds it leaves out or that leave
-    * it out, a previous round held): refused, the job is queued without it, and the refusal comes back with the job
-    * (`notAsked`) for the form to say, as a refused "Distribute new files" is said (refix V1). A job refused itself
-    * returns no such refusal: the caller distributes after its commit as without the tick, and that distribution says its
-    * own refusal.
+    * @return the job queued, or why not (in the tab's words)
     */
-  def leaveOutIn(user: User, round: Round, ask: Option[NewFilesAsk] = None)(implicit
-      session: DBSession): LeaveOut = {
-    val refused = ask.flatMap(a => Round.findById(round.getId).flatMap(now => RoundDistributionHandler.newFilesRefusal(now, a)))
+  def leaveOutIn(user: User, round: Round)(implicit session: DBSession): Either[JobError, Job] = {
     val queued = queueIn(user, round, RoundConflictsHandler.Action.Disqualify, Selection.All, None,
-      RoundConflictsHandler.Source.Form, if (refused.isEmpty) ask else None)
+      RoundConflictsHandler.Source.Form)
     if (queued.fold(e => !FlagUnset(e.key), _ => true)) Round.writeExcludeCoi(round.getId, excludeCoi = true)
-    LeaveOut(queued, refused.filter(_ => queued.isRight))
+    queued
   }
 
   /** After the commit of the transaction that queued `job`: it is logged (ids and counts) and started. */
@@ -101,11 +93,6 @@ class RoundConflictsService @Inject() (jobs: JobScheduler) {
 object RoundConflictsService {
 
   private val logger: Logger = RoundConflicts.logger
-
-  /** [[RoundConflictsService.leaveOutIn]]'s outcome: the job queued, or why not; with the job, the refusal of the
-    * distribution asked with the tick, queued without it then (refix V1).
-    */
-  final case class LeaveOut(queued: Either[JobError, Job], notAsked: Option[JobError] = None)
 
   /** Which files the admin asked for. */
   sealed trait Selection

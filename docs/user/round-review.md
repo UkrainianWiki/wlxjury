@@ -108,9 +108,8 @@ Once the round is distributed:
 - The review page says so in a notice at the top: "The round's files have been given out to its
   jurors. Follow the voting on its statistics." **Statistics** in the round's menu opens them, and
   **File rules** the round's rules. The header shows the round's state, for example **Active**.
-- Its source and filters can still change: **Edit source and filters…** beside the round's source
-  opens **Which files** on its **File rules**, which previews the change and applies it (see
-  [Changing the files of a running round](round-files-running.md#a-edit-source)).
+- Its source and filters can still change: **Which files** on its **File rules** tab previews the
+  change and applies it (see [Changing the files of a running round](round-files-running.md#a-edit-source)).
 - The page then shows the round's latest change of source and filters, its state, and **View the
   preview**. The state is one of: previewed, being applied, applied, failed, cancelled, not applied
   because the round had changed since its preview, or left partly applied and abandoned by root. A

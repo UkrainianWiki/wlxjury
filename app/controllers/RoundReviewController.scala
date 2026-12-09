@@ -131,11 +131,8 @@ class RoundReviewController @Inject() (
                 val (disqualify, requalify) = conflictActions(reading.map(_.phase), viewer, facts)
                 // the round's latest conflicts job while it is queued, running or failed (as the header read it, with the
                 // other pausing kinds' latest: no statement of its own, final review Y3), its status with Cancel and Retry
-                // for those JobController lets manage it (its own rule, final review Y6); or Done with its follow-up
-                // distribution refused at its end, while no distribution of the round was queued since that end (refix V1;
-                // by time, RoundConflictsHandler.refusalStands): the files asked for were not distributed, said with why
-                val conflictsJob = reading.flatMap(r => r.latestConflicts.filter(j => j.isActive || j.isFailed ||
-                  services.distribution.RoundConflictsHandler.refusalStands(j, r.latestDistribution)))
+                // for those JobController lets manage it (its own rule, final review Y6)
+                val conflictsJob = reading.flatMap(r => r.latestConflicts.filter(j => j.isActive || j.isFailed))
                 // its two tables a page each (coiPage, dqPage: part 2 of docs/plans/2026-12-06-disqualify-open-round.md),
                 // each clamped to its last page; the disqualified files' total is the counts' read above
                 val pages = DisqualifiedTab.TabPages.of(name =>
@@ -194,7 +191,8 @@ class RoundReviewController @Inject() (
                     s.pending == 0).fold(Seq.empty[(String, Int)])(s =>
                   services.distribution.RoundSourceSnapshot.breakdown(s.notEligible,
                     showCoi = user.canViewRoundConflicts(round.contestId))),
-                // a distributed round's "Edit source and filters…" (R2b, R4), and its latest change of them, linked
+                // beside a distributed round's source, a half-applied change's or a judging admin's note (R4, F26), and
+                // its latest change of source and filters, linked
                 sourceEdit = RoundSourcePreviewController.sourceEditState(sessionUser, round),
                 sourceChange = RoundSourcePreviewController.latestChange(user, round),
                 // a list round's latest fill (also when it queued a distribute, which is the latest job then): the
@@ -1041,7 +1039,9 @@ final case class RoundReview(
       * them), which a preview of a change looks up again; 0 for any other round (not read).
       */
     uploadsUnchecked: Long = 0L,
-    /** Beside its source: "Edit source and filters…", or why not ([[RoundSourcePreviewController.sourceEditState]]). */
+    /** Beside its source: why its source can't be changed now, if so ([[RoundSourcePreviewController.sourceEditState]];
+      * nothing for one who may change it: File rules' Which files).
+      */
     sourceEdit: Option[SourceEditState] = None,
     /** Its latest change of source and filters, for a viewer who sees other jurors' votes in it. */
     sourceChange: Option[SourceChange] = None,
@@ -1075,7 +1075,7 @@ final case class RoundReview(
   def header: Option[RoundHeader] = frame.map(_.header)
 
   /** Its files given out (no longer `distributing`: open or stopped, also long ago or never reviewed): the review
-    * page says so (its statistics are the header's tab), and keeps only "Edit source and filters…" of its edits.
+    * page says so (its statistics are the header's tab), and keeps none of its edits (File rules is the header's tab).
     */
   def distributed: Boolean = !round.distributing
 

@@ -24,7 +24,8 @@ class RoundOriginUnitSpec extends Specification {
   "RoundOrigin" should {
 
     "take only its names, never a URL or another word; the retired pages' words, form and info, as none [design D, step 5, question C4]" in {
-      (RoundOrigin.parse(Some("rules")) must beSome[RoundOrigin](RoundOrigin.Rules)) and
+      (RoundOrigin.values.map(_.name) === Seq("rounds", "stat", "review", "rules", "jurors")) and
+        (RoundOrigin.parse(Some("rules")) must beSome[RoundOrigin](RoundOrigin.Rules)) and
         (RoundOrigin.values.map(o => RoundOrigin.parse(Some(o.name))) === RoundOrigin.values.map(Some(_))) and
         (RoundOrigin.parse(Some("form")) must beNone) and (RoundOrigin.parse(Some("info")) must beNone) and
         (Seq("https://example.org/", "//evil.example", "/admin/rounds", "Form", "", "conflicts")
@@ -37,7 +38,6 @@ class RoundOriginUnitSpec extends Specification {
       (to(RoundOrigin.Rounds) === "/admin/rounds?contestId=3&status=active") and
         (to(RoundOrigin.Stat) === "/roundstat/7?status=active") and
         (to(RoundOrigin.Rules) === "/admin/rounds/7/rules?status=active") and
-        (to(RoundOrigin.Info) === "/admin/rounds/7/rules?status=active") and
         (to(RoundOrigin.Review) === "/admin/rounds/7/files?status=active") and
         // the whole filter, as the header's Matching files tab carries it (design D, step 4)
         (RoundOrigin.url(RoundOrigin.Review, round, filter.withKind(RoundsFilter.Kind.Rated).withOrder(RoundsFilter.Order.Newest)
@@ -58,9 +58,17 @@ class RoundOriginUnitSpec extends Specification {
         (RoundOrigin.Back(None, RoundsFilter.Default).fields must beEmpty) and
         (back.url(round, RoundOrigin.Stat) === "/admin/rounds/7/rules?status=active") and
         (RoundOrigin.Back(None, filter).url(round, RoundOrigin.Stat) === "/roundstat/7?status=active") and
-        (back.without(RoundOrigin.Rules).from must beNone) and
         (back.key(RoundOrigin.Stat) === "round.back.form") and
         (RoundOrigin.Back(None, filter).key(RoundOrigin.Stat) === "round.juror.add.back")
+    }
+
+    "land a POST on the page its request names, else on the default, with the filter; a bookmark's from=info or from=form as none [question C4]" in {
+      def landed(query: String) = RoundOrigin.landingOf(FakeRequest("POST", s"/round/setrounduser?$query"), round, RoundOrigin.Stat)
+      (landed("from=jurors&status=active") === "/admin/rounds/7/jurors?status=active") and
+        (landed("from=rules") === "/admin/rounds/7/rules") and
+        (landed("from=info&status=active") === "/roundstat/7?status=active") and
+        (landed("from=form") === "/roundstat/7") and
+        (landed("from=%2F%2Fevil.example") === "/roundstat/7")
     }
   }
 }
@@ -162,6 +170,8 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
         // an older page's pause (the round form's panel, from=form): a word no page names now, the statistics as for none
         // (question C4); File rules' own name, from=rules, back to it
         val fromForm = pause("from" -> "form", "status" -> "active")
+        // a bookmark of Round info's (from=info): none too (question C4)
+        val fromInfo = pause("from" -> "info")
         val fromRules = pause("from" -> "rules", "status" -> "active")
         val plain = pause()
         val bogus = pause("from" -> "https://example.org/")
@@ -169,6 +179,7 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
         (doc.select("#round-stat-table, #headingJurors, form[id^=set-active-form-]").size === 0) and
           (doc.select("#round-form-texts-link").size === 0) and
           (redirectLocation(fromForm) must beSome(s"/roundstat/$r?status=active")) and
+          (redirectLocation(fromInfo) must beSome(s"/roundstat/$r")) and
           (redirectLocation(fromRules) must beSome(form(f, "?status=active"))) and
           (redirectLocation(plain) must beSome(s"/roundstat/$r")) and
           (redirectLocation(bogus) must beSome(s"/roundstat/$r")) and

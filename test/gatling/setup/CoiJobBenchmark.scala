@@ -83,8 +83,8 @@ object CoiJobBenchmark {
     gcs.asScala.filter(g => g.start >= from && g.start <= to && g.cause != "System.gc()").map(_.afterMb).maxOption
 
   /** The handler, timing each step and reading what it moved. */
-  private final class Timed(config: Configuration, distribution: RoundDistributionHandler)
-      extends RoundConflictsHandler(config, distribution) {
+  private final class Timed(config: Configuration)
+      extends RoundConflictsHandler(config) {
     val runs = ListBuffer.empty[StepRun]
     override def step(job: Job, ctx: StepContext): StepResult = {
       val roundId = RoundConflictsHandler.roundIdOf(job)
@@ -149,7 +149,7 @@ object CoiJobBenchmark {
       val distribution = app.injector.instanceOf[RoundDistributionHandler]
       say("window (taken) | action | phase | steps | files per step | vote rows per step | handler ms median (min-max) | max heap after a GC started in a step MB | live heap after a step MB (max)")
       windows.foreach { window =>
-        val handler = new Timed(Configuration("jobs.roundConflicts.chunkFiles" -> window), distribution)
+        val handler = new Timed(Configuration("jobs.roundConflicts.chunkFiles" -> window))
         val scheduler = new JobScheduler(Seq(handler, distribution), JobScheduler.Settings(mode = JobScheduler.Mode.Inline))
         val service = new RoundConflictsService(scheduler)
         // the press, then the job run inline to its end: every step's transaction with its update and commit

@@ -65,8 +65,8 @@ object SettingLock {
   * @param quorumChange   a running or stopped round whose jurors per file can change ([[RoundQuorum.offered]]): whether
   *                       the viewer sees the other jurors' votes in it ([[RoundQuorumController.mayPreview]]; false: an
   *                       admin who is a juror of the round); None: not offered
-  * @param sourceEdit     beside a distributed round's source: "Edit source and filters…", or why not
-  *                       ([[RoundSourcePreviewController.sourceEditState]])
+  * @param sourceEdit     beside a distributed round's source: why it can't be changed now, if so (half applied, a juror
+  *                       of the open round; [[RoundSourcePreviewController.sourceEditState]])
   * @param halfApplied    the round's source edit or change of its jurors per file that failed after its commit
   *                       ([[RoundJobGate.halfApplied]])
   * @param criterionIds   a rated round's stored criteria, started or not (on demand: the worst mark's lock)
@@ -155,25 +155,13 @@ final case class RoundEditState(
     */
   def details: SettingLock = Editable
 
-  /** The file source and everything that chooses the files: previous rounds and their vote filters, the cut, the
-    * filters, "Leave out files in rounds" (V95). A new round's and a round being set up's on the form; a distributed
-    * round's by "Edit source and filters…", or why not (half applied, a juror of the open round: the note beside the
-    * source, [[sourceEdit]], says it); else locked ([[RoundEditState.FiltersLockedKey]]: votes, a job, a round neither
-    * set up nor distributed, a viewer offered no source edit, a distributed round of a retired contest).
+  /** The file source and everything that chooses the files, and the upload dates: previous rounds and their vote
+    * filters, the cut, the filters, "Leave out files in rounds" (V95). A new round's and a re-apply's on the setup's one
+    * form; else locked ([[RoundEditState.FiltersLockedKey]]: votes, a job, a round neither set up nor distributed). A
+    * round given out changes them in File rules' Which files, its own form posted to its preview (design D, step 5,
+    * parts 2 and 3), or is told why not there (the note beside the source, [[sourceEdit]]).
     */
-  def filters: SettingLock =
-    if (isNew || reapply) Editable
-    else sourceEdit match {
-      case Some(SourceEditState.Offered) => Elsewhere(FiltersSourceEditKey)
-      case Some(_)                       => Locked(FiltersSourceNoteKey)
-      case None                          => Locked(FiltersLockedKey)
-    }
-
-  /** The upload dates (V121) in the setup's one form: chosen for a new round and a re-apply, else read only. A round
-    * given out has them in Which files' own form, posted to its preview (design D, step 5, part 3); the key
-    * ([[UploadLockedKey]]) is shown on no page since then.
-    */
-  def uploadDates: SettingLock = if (isNew || reapply) Editable else Locked(UploadLockedKey)
+  def filters: SettingLock = if (isNew || reapply) Editable else Locked(FiltersLockedKey)
 
   /** The vote type and the highest rate: a new round's, and a round not given out that the rule lets change
     * ([[ratesEditable]]). Else, one who judges the open round is told why not; the rule's reason
@@ -241,12 +229,6 @@ final case class RoundEditState(
     // maintainer, 2026-12-02); distributed, no "Change…" now (a later round takes its files, a change half applied…)
     case None        => Locked(if (stored.forall(_.inReview)) QuorumSetupKey else QuorumLockedKey)
   }
-
-  /** The reason under the form's jurors per file, if any: [[jurorsPerFile]]'s, but for an admin who is a juror of the
-    * round, who is told once, beside the source (the note's own text, [[SourceEditState.Juror]]).
-    */
-  def jurorsPerFileSaidBesideSource: Boolean =
-    quorumChange.contains(false) && sourceEdit.contains(SourceEditState.Juror)
 }
 
 object RoundEditState {
@@ -273,9 +255,6 @@ object RoundEditState {
   val NewRound: RoundEditState = RoundEditState()
 
   val FiltersLockedKey = "round.filters.locked"
-  val FiltersSourceEditKey = "round.filters.locked.source.edit"
-  val FiltersSourceNoteKey = "round.filters.locked.source.note"
-  val UploadLockedKey = "round.upload.locked"
   /** The rating's lock, one reason per state (the maintainer's decisions of 2026-12-01 and 2026-12-04,
     * docs/plans/2026-12-01-rating-lock-new-rounds.md): the first that holds of the rule's
     * ([[services.RoundService.ratingChangeRefusal]]).
@@ -322,8 +301,7 @@ object RoundEditState {
     else args
 
   /** Every reason's key. */
-  val Keys: Seq[String] = Seq(FiltersLockedKey, FiltersSourceEditKey, FiltersSourceNoteKey, UploadLockedKey,
-    RatesLockedVotedKey, RatesLockedTakenKey, RatesLockedJobKey, RatesLockedHalfAppliedKey, RatesLockedFrozenKey,
+  val Keys: Seq[String] = Seq(FiltersLockedKey, RatesLockedVotedKey, RatesLockedTakenKey, RatesLockedJobKey, RatesLockedHalfAppliedKey, RatesLockedFrozenKey,
     RatesLockedSetupKey, RatesLockedOwnVotesKey, RatesElsewhereKey, CriteriaLockedKey, CriteriaOffKey, VoteTypeCriteriaKey, VoteTypeStartedKey, WorstMarkKey, CoiLockedKey, QuorumLockedKey, QuorumSetupKey, QuorumChangeKey, OwnVotesKey,
     ScoreRuleLockedKey)
 

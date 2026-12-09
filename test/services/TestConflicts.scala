@@ -15,7 +15,7 @@ import services.jobs.{JobScheduler, JobStatus}
 object TestConflicts {
 
   private val distribution = TestRoundServices.handler()
-  private val handler = new RoundConflictsHandler(Configuration.empty, distribution)
+  private val handler = new RoundConflictsHandler(Configuration.empty)
   private val scheduler = new JobScheduler(Seq(handler, distribution), JobScheduler.Settings(mode = JobScheduler.Mode.Inline))
   private val service = new RoundConflictsService(scheduler)
 
@@ -26,7 +26,7 @@ object TestConflicts {
     */
   def disqualify(roundId: Long, by: User, only: Option[Set[Long]] = None, excludeCoi: Boolean = false): Either[String, Seq[Long]] =
     run(roundId, by, (round, s) =>
-      if (excludeCoi) service.leaveOutIn(by, round)(s).queued
+      if (excludeCoi) service.leaveOutIn(by, round)(s)
       else service.queueIn(by, round, RoundConflictsHandler.Action.Disqualify,
         only.fold[RoundConflictsService.Selection](RoundConflictsService.Selection.All)(ids =>
           RoundConflictsService.Selection.Pages(ids.toSeq.sorted)), None, RoundConflictsHandler.Source.Tab)(s))(

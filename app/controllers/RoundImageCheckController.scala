@@ -34,7 +34,7 @@ class RoundImageCheckController @Inject() (
           NotFound(views.html.errorPage(Some(user), "error.title", "error.round.not.found")(messagesApi.preferred(request), request))
         case Some(round) =>
           queue(RoundImageCheckHandler.roundJob(round.getId, round.contestId, user), all = false,
-            RoundOrigin.back(request).url(round, RoundOrigin.Review))
+            RoundOrigin.landingOf(request, round, RoundOrigin.Review))
       }
     }
 
