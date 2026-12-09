@@ -225,9 +225,10 @@ class ImageController @Inject() (
       else {
         localImageCacheService.startDownloadForRound(id, rid)
         if (script) NoContent
-        // back to the round form as it was opened (the form action's query: RoundOrigin, round flow plan D3)
-        else Redirect(RoundOrigin.back(request).without(RoundOrigin.Form)
-          .addTo(routes.RoundController.editRound(Some(rid), id, None).url + "#" + ImageController.RoundImageCacheSection))
+        // back to the round's File rules with the Rounds page's filter (the form action's query, round flow plan D3),
+        // at the cache's section; File rules takes no origin
+        else Redirect(RoundOrigin.filterOf(request).addTo(routes.RoundController.rules(rid).url) + "#" +
+          ImageController.RoundImageCacheSection)
       }
     }
 
@@ -347,7 +348,7 @@ object ImageController {
   val ImageCacheSection = "image-cache"
 
   /** The id of the round form's "Local image cache" heading ([[ImageController.startRoundImageCache]]). */
-  val RoundImageCacheSection = "round-image-cache"
+  val RoundImageCacheSection: String = RoundRulesPage.anchor(RoundRulesPage.Cache)
 
   /** The flash key of the identity warning shown with a queued import (DG10). */
   val SourceWarningFlash = "sourceWarning"

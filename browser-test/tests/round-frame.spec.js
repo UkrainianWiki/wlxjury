@@ -1,22 +1,23 @@
 // A round's four tabs as one page (the round's frame, docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, part A,
 // question A10): File rules, Matching files, Jurors and voting and Statistics of one round given out show the bar of
 // rounds, the round's header and its tabs at the same place and width, on the same background, under the same top
-// bar, at 1920, 1366 and 390 px, for an admin (four tabs) and an organizer (three: their File rules is Round info until
-// part B); nothing on a tab is wider than the window. Under stress (Review Focus 4): a contest of 30 rounds on four
+// bar, at 1920, 1366 and 390 px, for an admin (four tabs) and an organizer (three: their File rules read, since design
+// D's step 5); nothing on a tab is wider than the window. Under stress (Review Focus 4): a contest of 30 rounds on four
 // tracks, one named with 200 characters, at 390 px; Matching files' place menu open in its sticky tools row, inside
 // the window; a focused element of the content below the bar and the tools row.
 import { test, expect } from '../lib/fixtures.js';
+import { signIn } from '../lib/actions.js';
 
 const WIDTHS = [1920, 1366, 390];
 
-/** The tabs of `id` (a round given out) an admin has, by their addresses; an organizer's File rules is Round info. */
+/** The tabs of `id` (a round given out) an admin has, by their addresses; an organizer's File rules is read. */
 const adminTabs = (contestId, id) => ({
-  rules: `/admin/rounds/edit?id=${id}&contestId=${contestId}`,
+  rules: `/admin/rounds/${id}/rules`,
   files: `/admin/rounds/${id}/files`,
   jurors: `/admin/rounds/${id}/jurors`,
   stat: `/roundstat/${id}`,
 });
-const organizerTabs = (id) => ({ rules: `/admin/rounds/${id}/info`, files: `/admin/rounds/${id}/files`, stat: `/roundstat/${id}` });
+const organizerTabs = (id) => ({ rules: `/admin/rounds/${id}/rules`, files: `/admin/rounds/${id}/files`, stat: `/roundstat/${id}` });
 
 /** What must be the same on every tab: the header's and its menu's boxes (x, y, width; rounded), the page's background
   * and the one under the header (the first opaque background of it or an ancestor: a tab on the galleries' grey again
@@ -37,7 +38,7 @@ async function read(page) {
       return getComputedStyle(document.documentElement).backgroundColor;
     };
     const nav = document.querySelector('body > nav.navbar');
-    const bar = document.querySelector('#round-stat-rounds, #round-info-rounds');
+    const bar = document.querySelector('#round-stat-rounds');
     return {
       header: box('#round-header'),
       menu: box('#round-header-menu'),
@@ -130,6 +131,37 @@ test.describe('the frame under stress [Review Focus 4]', () => {
         expect(fit.name, `${tab}: the long name wrapped inside the window`).toBeLessThanOrEqual(fit.window);
       }
       await context.close();
+    });
+
+  // R1 of the fix round: File rules' read rows (round/rules/readRows, filesRead) wrap an unbroken value inside their
+  // cell: the round's name and track (an organizer's Name and track, read), its previous round, its source and its
+  // category (an organizer's and an admin's Which files, read once given out); the page no wider than the window
+  test("File rules' read rows wrap one long word (a name, a track, the previous round, a category): nothing wider than the window at 390 and 1366, for an organizer and an admin",
+    { tag: ['@O-12', '@A-43'] }, async ({ contextAs, fixture }) => {
+      test.skip(!fixture.unbroken, 'the fixture has no contest of unbroken values (the guides\' screenshot mode)');
+      const { roundId, organizer } = fixture.unbroken;
+      for (const [who, role, account] of [['organizer', null, organizer], ['admin', 'root', null]]) {
+        for (const width of [1366, 390]) {
+          const context = await contextAs(role, { viewport: { width, height: 900 } });
+          const page = await context.newPage();
+          if (account) await signIn(page, account);
+          await page.goto(`/admin/rounds/${roundId}/rules`);
+          await expect(page.locator('#round-rules-files[data-mode=read] [data-field=source]')).toBeVisible();
+          if (who === 'organizer') await expect(page.locator('#round-rules-row-name')).toContainText('Wiki_Loves_Monuments_xxx');
+          await expect(page.locator('#round-rules-files')).toContainText('Previous_ppp');
+          const fit = await page.evaluate(() => ({
+            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            // each value cell as wide as its content: an unbroken value wrapped inside it
+            cells: [...document.querySelectorAll('.wlx-rules-rows dd')].filter((d) => d.scrollWidth > d.clientWidth + 1)
+              .map((d) => `${d.id || d.dataset.field}: ${d.scrollWidth} > ${d.clientWidth}`),
+            fields: [...document.querySelectorAll('.wlx-rules-rows dd')].map((d) => d.dataset.field),
+          }));
+          expect(fit.overflow, `${who} at ${width}: nothing wider than the window`).toBeLessThanOrEqual(0);
+          expect(fit.cells, `${who} at ${width}: every value inside its cell`).toEqual([]);
+          if (who === 'organizer') expect(fit.fields, 'the rows with the long words').toEqual(expect.arrayContaining(['name', 'track', 'source', 'category']));
+          await context.close();
+        }
+      }
     });
 
   test("Matching files' place menu, open in the tools row, stays inside the window: stuck under the bar at 1366, on a phone at 320, 390 and 412",

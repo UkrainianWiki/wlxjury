@@ -100,7 +100,7 @@
                     </tr></thead>
                     <tbody>
                     @for(r <- c.rounds) {
-                        <tr data-round="@r.id"><td><a href="@routes.RoundController.editRound(Some(r.id), contest.getId)">@r.id</a> <span class="text-body-secondary">(@r.number)</span></td>
+                        <tr data-round="@r.id"><td><a href="@routes.RoundController.rules(r.id)">@r.id</a> <span class="text-body-secondary">(@r.number)</span></td>
                             <td>@r.name.getOrElse("")</td><td>@Messages("health.status." + r.status)</td><td>@r.category.getOrElse("")</td>
                             <td class="text-end">@r.files</td><td class="text-end">@r.jurors</td><td class="text-end">@r.votes</td><td class="text-end">@r.comments</td></tr>
                     }

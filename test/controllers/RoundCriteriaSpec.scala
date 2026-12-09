@@ -189,7 +189,7 @@ class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
         val (a, _, jurors) = fixture()
         val first = created(app, a, jurors, Seq(9L, 6L))
         val custom = CriterionJdbc.add("Composition", None).toOption.get
-        val html = contentAsString(page(app, "admin@example.com", a.getId, s"/admin/rounds/edit?contestId=${a.getId}"))
+        val html = contentAsString(page(app, "admin@example.com", a.getId, s"/admin/rounds/new?contestId=${a.getId}"))
         val newForm = Jsoup.parse(html)
         newForm.select("input[name^=criteria][name!=criteriaShown]").asScala.map(_.attr("value")).toSeq === Seq("9", "6")
         (newForm.select("input#voteType[type=hidden]").attr("value") === "rated") and
@@ -198,7 +198,7 @@ class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
 
         // the latest round without criteria: none prefilled
         status(save(app, "admin@example.com", a.getId, roundForm(a.getId, jurors, Nil, rates = 1))) === SEE_OTHER
-        val next = contentAsString(page(app, "admin@example.com", a.getId, s"/admin/rounds/edit?contestId=${a.getId}"))
+        val next = contentAsString(page(app, "admin@example.com", a.getId, s"/admin/rounds/new?contestId=${a.getId}"))
         selected(next).forall(_.isEmpty) must beTrue
         // a given-out round's own, on Jurors and voting (stopped: running, they would be read only)
         setActive(first, active = false)
@@ -211,7 +211,7 @@ class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val (contest, _, jurors) = fixture()
         val saved = created(app, contest, jurors, Seq(9L, 6L))
-        val newUrl = s"/admin/rounds/edit?contestId=${contest.getId}"
+        val newUrl = s"/admin/rounds/new?contestId=${contest.getId}"
         val newForm = Jsoup.parse(contentAsString(page(app, "admin@example.com", contest.getId, newUrl)))
         setActive(saved, active = false)
         val editForm = Jsoup.parse(contentAsString(page(app, "admin@example.com", contest.getId,
@@ -381,7 +381,7 @@ class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
         val round = roundDao.create(Round(None, 1, Some("Legacy"), a.getId,
           rates = Round.binaryRound, criterionIds = Seq(6L, 7L)))
         val doc = Jsoup.parse(contentAsString(page(app, "admin@example.com", a.getId,
-          s"/admin/rounds/edit?contestId=${a.getId}&id=${round.getId}")))
+          s"/admin/rounds/${round.getId}/rules")))
         // saved as its page posts it: no selects, no criteriaShown
         val result = save(app, "admin@example.com", a.getId,
           roundForm(a.getId, jurors, Nil, rates = 1, id = round.id, name = "Renamed", shown = false)

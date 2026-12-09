@@ -137,8 +137,8 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         // no params in any link at the default
         doc.select("#menu-statistics").attr("href") must not(contain("status="))
         doc.select("#menu-rounds").attr("href") === s"/admin/rounds?contestId=${f.a.getId}"
-        doc.select("a.round-info-link").asScala.map(_.attr("href")).toList ===
-          List(f.pre, f.stars, f.criteria, f.comments, f.fin).map(r => s"/admin/rounds/${r.getId}/info")
+        doc.select("a.round-edit-link").asScala.map(_.attr("href")).toList ===
+          List(f.pre, f.stars, f.criteria, f.comments, f.fin).map(r => s"/admin/rounds/${r.getId}/rules")
         doc.select("form[id^=set-active-form-] input[name=status]").size === 0
         // the Start/Stop buttons as they were
         doc.select("form[id^=set-active-form-] button.btn-outline-secondary").size === 5
@@ -167,7 +167,7 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         // no strikethrough
         doc.select("tbody s, tbody del, tbody .text-decoration-line-through").size === 0
         row(f.pre).selectFirst("a.round-edit-link").attr("href") ===
-          s"/admin/rounds/edit?id=${f.pre.getId}&contestId=${f.a.getId}"
+          s"/admin/rounds/${f.pre.getId}/rules"
         // the rating type column, after Active and Jurors per file
         row(f.criteria).select("td").get(5).text === "1-10 rating"
       }
@@ -184,8 +184,7 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         // every link to the statistics and back keeps it
         active.select("#menu-statistics").attr("href") must endWith("status=active")
         active.select("#menu-rounds").attr("href") === s"/admin/rounds?contestId=${f.a.getId}&status=active"
-        active.select("a.round-info-link").asScala.forall(_.attr("href").endsWith("?status=active")) must beTrue
-        active.select("a.round-edit-link").asScala.forall(_.attr("href").endsWith("&status=active")) must beTrue
+        active.select("a.round-edit-link").asScala.forall(_.attr("href").endsWith("/rules?status=active")) must beTrue
         active.select("a.round-stat-link").size === 3
         active.select("a.round-stat-link").asScala.forall(_.attr("href").endsWith("?status=active")) must beTrue
         // "Jurors and voting" of each round given out, as its neighbours
@@ -262,15 +261,16 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "keep the filter through the round form: its action and Cancel" in {
+    "keep the filter through the round form: its action, and Add round's Cancel (File rules has none)" in {
       testDbApp { app =>
         val f = fixture()
-        val doc = page(app, f.admin, s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}&status=active&type=rated")
+        val doc = page(app, f.admin, s"/admin/rounds/${f.stars.getId}/rules?status=active&type=rated")
         doc.selectFirst("form#round-form").attr("action") === "/admin/rounds/save?status=active&type=rated"
-        doc.select("a.btn").asScala.find(_.text == "Cancel").map(_.attr("href")) ===
-          Some(s"/admin/rounds?contestId=${f.a.getId}&status=active&type=rated")
+        doc.select("a.btn").asScala.find(_.text == "Cancel") must beNone
+        page(app, f.admin, s"/admin/rounds/new?contestId=${f.a.getId}&status=active&type=rated").select("a.btn").asScala
+          .find(_.text == "Cancel").map(_.attr("href")) === Some(s"/admin/rounds?contestId=${f.a.getId}&status=active&type=rated")
         // without it, as before
-        page(app, f.admin, s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}")
+        page(app, f.admin, s"/admin/rounds/${f.stars.getId}/rules")
           .selectFirst("form#round-form").attr("action") === "/admin/rounds/save"
       }
     }
@@ -287,14 +287,14 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         val saved = save("2")
         status(saved) === SEE_OTHER
         flash(saved).get("error") must beNone
-        redirectLocation(saved) === Some(s"/admin/rounds?contestId=${f.a.getId}&status=active&type=rated")
+        redirectLocation(saved) === Some(s"/admin/rounds/${f.stars.getId}/rules?status=active&type=rated")
         roundDao.findById(f.stars.getId).flatMap(_.name) must beSome("Stars renamed")
         val invalid = save("not a number")
         status(invalid) === BAD_REQUEST
         val form = Jsoup.parse(contentAsString(invalid))
         form.selectFirst("form#round-form").attr("action") === "/admin/rounds/save?status=active&type=rated"
-        form.select("a.btn").asScala.find(_.text == "Cancel").map(_.attr("href")) ===
-          Some(s"/admin/rounds?contestId=${f.a.getId}&status=active&type=rated")
+        // no Cancel on an existing round's File rules (design D, step 5)
+        form.select("a.btn").asScala.find(_.text == "Cancel") must beNone
       }
     }
 
@@ -332,9 +332,8 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
             (cells.get(1).selectFirst(".wlx-round-name").text === r.description) and
             (cells.get(1).select(".wlx-round-named a").size === 0) and
             (buttons.map(b => (b.className.split(' ').last, b.attr("aria-label"), b.attr("title"), b.attr("href"), b.selectFirst("i").className, b.text)) === List(
-              ("round-info-link", s"Info on round ${label(r)}", s"Info on round ${label(r)}", s"/admin/rounds/${r.getId}/info", "bi bi-info-circle", ""),
               ("round-stat-link", s"Statistics of round ${label(r)}", s"Statistics of round ${label(r)}", s"/roundstat/${r.getId}", "bi bi-bar-chart", ""),
-              ("round-edit-link", s"Edit round ${label(r)}", s"Edit round ${label(r)}", s"/admin/rounds/edit?id=${r.getId}&contestId=${f.a.getId}", "bi bi-pencil", ""),
+              ("round-edit-link", s"Edit round ${label(r)}", s"Edit round ${label(r)}", s"/admin/rounds/${r.getId}/rules", "bi bi-pencil", ""),
               ("round-jurors-link", s"Jurors and voting of round ${label(r)}", s"Jurors and voting of round ${label(r)}", s"/admin/rounds/${r.getId}/jurors", "bi bi-people", ""))) and
             (buttons.forall(_.selectFirst("i").attr("aria-hidden") == "true") must beTrue) and
             (cells.get(3).select("form[id^=set-active-form-]").size === 1) and
@@ -391,12 +390,12 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         val f = fixture()
         val list = page(app, f.admin, rounds(f, "&status=inactive&order=newest"))
         val add = list.selectFirst("#add-round").attr("href")
-        add === s"/admin/rounds/edit?contestId=${f.a.getId}&status=inactive&order=newest"
+        add === s"/admin/rounds/new?contestId=${f.a.getId}&status=inactive&order=newest"
         val form = page(app, f.admin, add)
         form.select("a.btn").asScala.find(_.text == "Cancel").map(_.attr("href")) ===
           Some(s"/admin/rounds?contestId=${f.a.getId}&status=inactive&order=newest")
         form.selectFirst("form#round-form").attr("action") === "/admin/rounds/save?status=inactive&order=newest"
-        page(app, f.admin, rounds(f)).selectFirst("#add-round").attr("href") === s"/admin/rounds/edit?contestId=${f.a.getId}"
+        page(app, f.admin, rounds(f)).selectFirst("#add-round").attr("href") === s"/admin/rounds/new?contestId=${f.a.getId}"
       }
     }
   }
@@ -614,23 +613,22 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         val edit = stat.selectFirst("a#round-header-tab-rules")
         edit must not(beNull)
         stat.select("#round-stat-edit").size === 0
-        // its Cancel and Save back to the statistics (RoundOrigin, round flow plan D1), as the Edit round button's were
-        edit.attr("href") === s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}&from=stat"
+        // File rules, a tab: the filter, no origin (design D, step 5)
+        edit.attr("href") === s"/admin/rounds/${f.stars.getId}/rules"
         edit.text === "File rules"
         page(app, f.admin, s"/roundstat/${f.stars.getId}?status=active&order=newest").selectFirst("a#round-header-tab-rules")
-          .attr("href") === s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}&from=stat&status=active&order=newest"
-        // and the form opens for them, its Cancel back to the statistics
-        page(app, f.admin, edit.attr("href")).getElementById("round-form-cancel").attr("href") === s"/roundstat/${f.stars.getId}"
-        // an organizer reads the statistics, File rules being Round info (the form refuses them)
+          .attr("href") === s"/admin/rounds/${f.stars.getId}/rules?status=active&order=newest"
+        // and the form opens for them, with no Cancel
+        page(app, f.admin, edit.attr("href")).select("#round-form-cancel").size === 0
+        // an organizer reads the statistics, File rules being Round info's content at the same address (no form)
         val org = page(app, f.organizer, s"/roundstat/${f.stars.getId}")
         org.select("#round-stat-edit").size === 0
-        org.select(s"a[href^=/admin/rounds/edit]").size === 0
-        org.selectFirst("a#round-header-tab-rules").attr("href") === s"/admin/rounds/${f.stars.getId}/info"
-        status(get(app, f.organizer, edit.attr("href"))) === FORBIDDEN
+        org.selectFirst("a#round-header-tab-rules").attr("href") === s"/admin/rounds/${f.stars.getId}/rules"
+        page(app, f.organizer, edit.attr("href")).select("form#round-form").size === 0
         // root: the tab too, and the form
         val root = userDao.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
         page(app, root, s"/roundstat/${f.stars.getId}").selectFirst("a#round-header-tab-rules").attr("href") ===
-          s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}&from=stat"
+          s"/admin/rounds/${f.stars.getId}/rules"
         status(get(app, root, edit.attr("href"))) === OK
         // a juror, another contest's admin and an admin of B whose membership in A is inactive (no
         // role) have no statistics page of it at all, nor its form

@@ -97,7 +97,7 @@ class CutPickerFormSpec extends PlaySpecification with PlayTestDb {
     "have no free top-N box and no \"Choose N\", but the stored N (none), the cut list's URL and the no-script line" in {
       testDbApp { implicit app =>
         val (contest, _) = setUp()
-        val page = doc(route(app, request(GET, "admin@example.com", s"/admin/rounds/edit?contestId=${contest.getId}",
+        val page = doc(route(app, request(GET, "admin@example.com", s"/admin/rounds/new?contestId=${contest.getId}",
           Nil)).get)
         (page.select("input[name=topImages][type=number]").size === 0) and
           (page.select("select#topImages").size === 0) and
@@ -435,16 +435,16 @@ class CutPickerFormSpec extends PlaySpecification with PlayTestDb {
 
   "an existing round's top N" should {
 
-    "show a stored N read only, even one inside a tie, while its filters aren't edited; the cut list says why not" in {
+    "show a stored N read only, even one inside a tie, while its filters aren't edited (File rules' files read, task B3); the cut list says why not" in {
       testDbApp { implicit app =>
         val (contest, prev) = setUp()
         val stored = roundDao.create(Round(None, 2, Some("Old"), contest.getId, rates = Round.ratesById(10),
           active = true, previous = Some(prev.getId.toString), topImages = Some(3)))
         val page = doc(route(app, request(GET, "admin@example.com",
-          s"/admin/rounds/edit?id=${stored.getId}&contestId=${contest.getId}", Nil)).get)
+          s"/admin/rounds/${stored.getId}/rules", Nil)).get)
         val sent = preview(app, "admin@example.com", newRound(contest, prev, "id" -> stored.getId.toString,
           "number" -> "2"): _*)
-        (page.select("#topImages_field input#topImages.wlx-locked[disabled]").attr("value") === "3") and (page.select("select#topImages").size === 0) and
+        (page.select("#round-rules-files[data-mode=read] dd[data-field=topImages]").text must startWith("3")) and (page.select("select#topImages, input#topImages").size === 0) and
           (page.select("#topImages-choose, #top-n").size === 0) and
           (status(sent) === CONFLICT) and ((contentAsJson(sent) \ "error").as[String] === "not_editable") and
           ((contentAsJson(sent) \ "message").as[String] ===
@@ -472,9 +472,9 @@ class CutPickerFormSpec extends PlaySpecification with PlayTestDb {
         val both = roundDao.create(Round(None, 2, Some("Old"), contest.getId, rates = Round.ratesById(10),
           active = true, previous = Some(prev.getId.toString), topImages = Some(5), prevMinAvgRate = Some(BigDecimal("7.5"))))
         val page = doc(route(app, request(GET, "admin@example.com",
-          s"/admin/rounds/edit?id=${both.getId}&contestId=${contest.getId}", Nil)).get)
-        (page.select("input#topImages.wlx-locked[disabled]").attr("value") === "5") and
-          (page.select("input#minAvgRate.wlx-locked[disabled]").attr("value") === "7.5") and
+          s"/admin/rounds/${both.getId}/rules", Nil)).get)
+        (page.select("#round-rules-files[data-mode=read] dd[data-field=topImages]").text must startWith("5")) and
+          (page.select("#round-rules-files[data-mode=read] dd[data-field=prevMinAvgRate]").text must contain("7.5")) and
           (page.select("#topImages-choose").size === 0)
       }
     }
@@ -494,7 +494,7 @@ class CutPickerFormSpec extends PlaySpecification with PlayTestDb {
           "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all", "reapply" -> "true",
           "previousRound[0]" -> prev.getId.toString)
         val form = doc(route(app, request(GET, "admin@example.com",
-          s"/admin/rounds/edit?id=${held.getId}&contestId=${contest.getId}", Nil)).get)
+          s"/admin/rounds/${held.getId}/rules", Nil)).get)
         val both = edit ++ Seq("topImages" -> "5", "minAvgRate" -> "7.5")
         val explained = doc(preview(app, "admin@example.com", both: _*))
         val refused = save(app, "admin@example.com", both: _*)
@@ -534,7 +534,7 @@ class CutPickerFormSpec extends PlaySpecification with PlayTestDb {
           "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all", "reapply" -> "true",
           "previousRound[0]" -> prev.getId.toString)
         val form = doc(route(app, request(GET, "admin@example.com",
-          s"/admin/rounds/edit?id=${held.getId}&contestId=${contest.getId}", Nil)).get)
+          s"/admin/rounds/${held.getId}/rules", Nil)).get)
         val refused = save(app, "admin@example.com", (edit :+ ("topImages" -> "3")): _*)
         val reapplied = save(app, "admin@example.com", (edit :+ ("topImages" -> "4")): _*)
         (form.select("#topImages_field input[type=hidden][name=topImages]").attr("value") === "3") and

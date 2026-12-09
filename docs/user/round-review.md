@@ -16,7 +16,7 @@ being found, or if none matches, that button is disabled and says why.
 
 The rounds list shows a round being set up as **Step 2 of 3: check the files** (with **Check the
 files**) or **Step 3 of 3: choose jurors** (with **Next: jurors and voting**) in place of Start.
-The header of the round's pages, its info page among them, shows the same step.
+The header of the round's pages shows the same step.
 
 The review page has tabs for the files **In the round**, **Deleted on Commons** and
 **Disqualified**, each with its number of files after its name, and, for a round whose source is a
@@ -31,8 +31,8 @@ rounds it was created from (**Created from:**), its deadline, its directions for
 the contest's admins and organizers, its coordinator note ([Directions, coordinator note and
 deadline](round-create.md#a-round-details)).
 
-The round's source is shown on this page, on the Rounds page, in **Round info**'s **File source** row,
-on the round form and on a preview, as a link to this page: for a [file list](round-files.md#a-file-list)
+The round's source is shown on this page, on the Rounds page, in **File rules**' **Which files** section
+where that section is read, and on a preview, as a link to this page: for a [file list](round-files.md#a-file-list)
 or a Commons category, its counts open the **List lines** tab, read only and paged (all the lines, or
 the eligible, not eligible or not found ones); for any other source the link opens the first tab.
 
@@ -95,7 +95,7 @@ Once the round is distributed:
 
 - The review page says so in a notice at the top: "The round's files have been given out to its
   jurors. Follow the voting on its statistics." **Statistics** in the round's menu opens them, and
-  **File rules** the round form. The header shows the round's state, for example **Active**.
+  **File rules** the round's rules. The header shows the round's state, for example **Active**.
 - Its source and filters can still change: **Edit source and filters…** beside the round's source
   previews the change and applies it (see [Changing the files of a running
   round](round-files-running.md#a-edit-source)).
@@ -115,6 +115,6 @@ the round's list of files against its votes and repairs any mismatch, in any sta
 ([Repairing a round's file list](round-create.md#a-image-check)).
 
 The contest's organizers see the review page too, without **Next: jurors and voting**; they can't
-open the jurors form or re-apply the filters, and their **File rules** tab opens the round's [info
-page](rounds.md#o-round-info). They open the latest change's preview read only, without **Edit
+open the jurors form or re-apply the filters, and their **File rules** tab shows the round's rules
+read only ([File rules, read](rounds.md#o-round-info)). They open the latest change's preview read only, without **Edit
 source and filters…** or the apply form.

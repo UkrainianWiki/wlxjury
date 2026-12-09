@@ -1,0 +1,9 @@
+@(page: controllers.RoundRulesPage, filter: controllers.RoundsFilter, mayOpen: Boolean)(implicit messages: Messages)
+@* The conflicts of interest's links (task B3 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, question B5):
+   the round's disqualified files, counted, and its conflicts of interest, both on Matching files' Disqualified tab
+   (which says why each was disqualified), with the Rounds page's filter, for a viewer who may open it *@
+@if(mayOpen) {
+@defining(filter.addTo(routes.RoundReviewController.files(page.round.getId, db.scalikejdbc.RoundImageJdbc.Status.Dq).url)) { dq =>
+<p class="mb-0" id="round-rules-coi-links">@for(n <- page.disqualified.filter(_ > 0)) {<a id="round-rules-files-dq-link" href="@dq">@Messages("round.info.files.dq", n)</a>@snippets.helpLink("disqualified-files") · }<a id="round-rules-conflicts-link" href="@{dq + "#coi"}">@Messages("coi.round.link")</a></p>
+}
+}

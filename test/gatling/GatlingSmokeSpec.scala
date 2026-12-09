@@ -146,7 +146,7 @@ class GatlingSmokeSpec extends Specification with AfterAll {
 
   "Round edit page smoke" in {
     val cl = organizerClient()
-    val r  = warmGet(cl, s"/admin/rounds/edit?id=${f.roundBinaryId}&contestId=${f.contestId}")
+    val r  = warmGet(cl, s"/admin/rounds/${f.roundBinaryId}/rules")
     r.status must_== 200
     r.ms must be_<=(MaxMs)
   }

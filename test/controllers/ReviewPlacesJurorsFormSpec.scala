@@ -292,7 +292,7 @@ class ReviewPlacesJurorsFormSpec extends PlaySpecification with PlayTestDb {
           status(res)
           res
         }
-        val form = contentAsString(get(app, "admin@example.com", s"/admin/rounds/edit?contestId=$contestId"))
+        val form = contentAsString(get(app, "admin@example.com", s"/admin/rounds/new?contestId=$contestId"))
         val first = create("First")
         // a form from before the one button posting "Choose jurors next": the review page all the same
         val next = create("Next", "next" -> "jurors")

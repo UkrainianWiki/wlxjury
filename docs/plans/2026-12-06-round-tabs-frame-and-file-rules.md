@@ -928,3 +928,98 @@ came).
   form error: older than this branch, outside it; recorded.
 - A phone held sideways (844 × 390): the sticky top bar and the tools row take 98 px (49 + 49) of 390, a quarter, in
   English and in Ukrainian (a headless render of the fix round); left as it is.
+
+## As built: part B1
+
+Branch `feature/file-rules-tab`, stacked on `feature/round-frame` (#358): four commits, tasks B1 to B4.
+
+**What was built.**
+
+- B1: `flow.TabState.Text(key)`, a tab shown as text with its reason whose page refuses the viewer; an organizer's
+  "Jurors and voting" is `Text("round.menu.jurors.admins")` in the four phases of the setup (question B8), hidden
+  otherwise. `DesignD`: File rules at `RoundController.rules`, Add round at `RoundController.newRound`, no criteria
+  catalogue link on File rules.
+- B2: `GET /admin/rounds/:id/rules` (`RoundController.rules`, for whom Round info opened) and `GET /admin/rounds/new`
+  (`RoundController.newRound`); the old `…/edit` and `…/info` retired in `controllers.RetiredRoundPages` (`edit-round`,
+  `round-info`), each with the old page's own check first. `RoundOrigin.Form` is `Rules`; `from=form` and `from=info`
+  read as none; File rules takes no origin and has no Cancel: Save lands on it with its message and the Rounds page's
+  filter, a re-apply on Matching files, the header's buttons on it; Add round's Cancel goes to Rounds. The Rounds row's
+  Round info button went; every builder of the old addresses moved to the new ones.
+- B3: `controllers.RoundRulesPage`: the sections Name and track, Which files, Conflicts of interest, New and extra files
+  and Local image cache, each with its action (the form's own button, Re-apply or Save; the files Re-apply while set up,
+  "Preview the change" once given out; the cache's start) and its availability from `flow.RoundActions`, the facts read
+  from what the form read already. An open section is its fields in the round form; a refused one read with the
+  action's reason; a hidden one read. A round given out reads its files with "Edit source and filters…" beside its
+  source, today's way in, until part 2. An organizer gets File rules read in the round's frame (`round/rules/read`), no
+  form; `roundInfo.scala.html`, `RoundInfo` and `RoundInfo.Sections` are gone. The form lost the jurors per file, its two
+  lines to Jurors and voting and, for a round whose creation failed, was cancelled or did not finish, the texts and the
+  rating (question B3). The header's state says Active or Inactive beside a frozen round's; Statistics has a rating line
+  (`#round-stat-rating`) for an organizer and for an admin where Jurors and voting has no Rating section (question B5).
+- B4: the guide (`rounds.md`'s Round info section is "File rules, read", its anchor `o-round-info` kept;
+  `round-create.md`'s "Changing a round"; the other pages that named Round info, the round form's Cancel or its lines),
+  the stories O-12, O-13, A-02, A-15 and A-40, `docs/testing/browser-tests.md`, `docs/ui/practices.md` §3.7,
+  `docs/security/secure-coding.md` (`ErrorHandler.formBack`'s paths), the screenshots spec (the guide's pictures from File
+  rules, review pictures of File rules and Add round), the fragment.
+- The fix round after the whole-branch review (R0 to R9), one commit for the code, one for the docs:
+  - R0: the screenshots spec's Rounds row has three links (Statistics, File rules, Jurors and voting), the File rules
+    one at `…/rules`; the spec run in docs mode in Chromium.
+  - R1: File rules' read rows wrap an unbroken value inside their cell (`.wlx-rules-rows dd`, `overflow-wrap: anywhere`;
+    the dead `#round-info dd` and `#round-form-source [role="group"]` gone); the fixture's contest "Unbroken values" and
+    `round-frame.spec.js` check an organizer's and an admin's page at 1366 and 390 px.
+  - R2: `RoundFormState.reapply`, one value for the hidden `reapply`, the button's Re-apply and the filters, source and
+    upload dates to change: the form state's re-apply and Which files open (`RoundRulesPage.open`).
+  - R3, R4: a Save of File rules as a browser posts it keeps every stored value it no longer shows, in all 14 phases (only
+    the name changes); a member of two contests (an admin in another, an organizer in the round's, the session in the
+    other) gets File rules read with the session switched, Add round and the retired `…/edit` 403;
+    `RoundMenuParitySpec` tells the form from the read page by the viewer.
+  - R5: Statistics' rating line for an admin wherever Jurors and voting gives no rating through a link, asked of
+    `flow.RoundMenuRule` (its tab not a link: Matching, no files, a re-apply unfinished) and of what that page shows
+    (the jurors form at step 3, the Rating section given out or held): no file matched and a re-apply unfinished now
+    have it. The jurors' number and the jurors per file on Statistics before the round is given out, once its jurors
+    are chosen (`round_user`), also while a Distribute is queued and after a creation that failed, was cancelled or did
+    not finish.
+  - R6: an admin's Which files, hidden while the round is still set up (its files being matched, votes in its review),
+    says `round.filters.locked` under its heading, from `RoundRulesPage.reason`; an organizer no reason.
+  - R7: the round form's bottom margin is the sections' (Save and Reset form no longer touch the Local image cache's
+    heading); the open Which files' legends (File source, Upload dates) at 1rem, under the section's 1.25rem `h2`.
+  - R8, R9: comments true of the code since task B3; `RoundFrameSpec` bounds an organizer's File rules at 17 statements;
+    the fragment with the PR's number; the images' README true of the files.
+
+**Where it differs from tasks B1 to B4.**
+
+- `AsBuilt`'s pages Form and Info became one page `rules` in task B2's commit, not B1's: `ViewScanSpec` holds the model
+  to the routes and templates, which changed there.
+- The finding "B2 rules opened from a preview" is accepted in the model with question A7's reason (the tabs link no
+  preview), as Jurors and voting's and Statistics': File rules has no Back since question B7. Question A7 named Jurors
+  and voting and Statistics only: File rules' acceptance is the maintainer's to confirm (an open point below).
+- The retired `…/edit` drops `topImages` when it names a round (no page built such an address: the old form's own Reset
+  address only carried a request's), and sends an `id` of another contest's round, or of none, to Add round of the
+  contest it names, as the old page showed that form; `section=files` opens File rules' filters, `section=rating` goes
+  to Jurors and voting's Rating section.
+- Statements per GET (`RoundFrameSpec`, an open round of three): an admin's File rules 46, as the form's before (47
+  after task B2, until its header's facts were read from the contest the form read); an organizer's 17 (Round info 28).
+  Statistics of a round not yet given out reads one statement more since the fix round (the round's jurors, for the
+  jurors' line of R5; also when none is chosen): 28 for a round ready to be given out, 27 for one being distributed or
+  whose creation failed (the re-check's measure, an admin and an organizer alike; no spec bounds these). An open
+  round's Statistics is unchanged (63 for an admin).
+- Round info's parts that are on no page now, each decided by a question: the count of a round's files by status
+  (question B5: Matching files' tab counts), the page's own heading, introduction and per-group Edit links (question B5:
+  the sections are in place).
+- Root's review pictures of a frozen round use the fixture's round held by a job of its own (F6): the fixture has no
+  round frozen for another round's job.
+
+**Findings of the model:** today's pages 31 and 3 accepted before part B1; 19 and 4 after task B2; 12 and 6 after task
+B3 (the wait box's new tab accepted with the plan's reason). Design D: 0 and 1 accepted throughout.
+
+**Open points for the maintainer.**
+
+- The finding "B2 rules opened from a preview", accepted in the model with question A7's reason, which named Jurors and
+  voting and Statistics only: to confirm for File rules, or to give it its own answer.
+- Older than this branch: `POST /admin/rounds/save` answers 403 to an admin of two contests whose session is in the
+  other one (`contestPermission` without `Secured.inContest`; the page's GET switches the session first, so it takes a
+  second tab), while the header's Stop, the cache's start and the preview's submit succeed for the same account.
+- `round.source.preview.busy`'s "preview again", read by someone who previewed nothing (the polish list).
+- File rules at 320 px in French and Russian still scrolls sideways by 10 and 26 px ("Edit source and filters…" in one
+  `text-nowrap` beside the source, as before part B1); English at 390 and 320 px does not.
+- The guide's pictures of File rules (`organizer-round-rules`, `admin-round-edit-locked`) wait for the next
+  `docs_screenshots` run; `admin-round-info-rating` and `admin-round-filters-source-edit` went with what they showed.

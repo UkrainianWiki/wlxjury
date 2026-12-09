@@ -55,7 +55,7 @@ class RoundLinksSpec extends PlaySpecification with PlayTestDb {
 
   private def stat(r: Round) = s"/roundstat/${r.getId}"
   private def review(r: Round) = s"/admin/rounds/${r.getId}/files"
-  private def edit(r: Round) = s"/admin/rounds/edit?id=${r.getId}&contestId=$contestId"
+  private def edit(r: Round) = s"/admin/rounds/${r.getId}/rules"
 
   /** The links block of a page: from its start to its end. */
   private def block(body: String): String = {
@@ -109,7 +109,7 @@ class RoundLinksSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "be refused to another contest's organizer and admin, and Edit round to the round's organizer, with no links" in {
+    "be refused to another contest's organizer and admin, with no links; File rules to the round's organizer Round info's content (design D, step 5)" in {
       testDbApp { app =>
         val (Seq(_, second, _, _, _), _) = setUp()
         createContests(20)
@@ -118,7 +118,7 @@ class RoundLinksSpec extends PlaySpecification with PlayTestDb {
         val refused = Seq(
           ("other-org@example.com", stat(second)), ("other-org@example.com", review(second)),
           ("other-admin@example.com", stat(second)), ("other-admin@example.com", review(second)),
-          ("other-admin@example.com", edit(second)), ("organizer@example.com", edit(second)))
+          ("other-admin@example.com", edit(second)))
         refused.map { case (email, p) =>
           val result = get(app, email, p, contest = if (email.startsWith("other-")) 20L else contestId)
           (status(result) aka s"$email $p" must_== FORBIDDEN) and

@@ -55,6 +55,12 @@ object RoundPhases {
   def reading(round: Round)(implicit session: DBSession = AutoSession): Reading =
     readingOf(round, RoundStartBlock.latestByKind(round.id.toSeq), RoundNextStep.inCount(round))
 
+  /** [[reading]], with the round's matching files (`filesIn`) as the caller read them already (File rules: with its
+    * files' other states, in one statement).
+    */
+  def readingWith(round: Round, filesIn: Int)(implicit session: DBSession = AutoSession): Reading =
+    readingOf(round, RoundStartBlock.latestByKind(round.id.toSeq), filesIn)
+
   /** [[reading]], with what the caller read already: the round's latest distribution job (`distribution`, as
     * [[RoundStartBlock.latestByKind]] reads it: the latest of its kind, any status) and its matching files
     * (`filesIn`, its `in` files of `round_image`); only the latest jobs of the pausing kinds, the hold and the freeze

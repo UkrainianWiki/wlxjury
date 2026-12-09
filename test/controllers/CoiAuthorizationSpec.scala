@@ -71,7 +71,7 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
       s"/roundstat/$r",
       s"/roundstat?contestId=$contestId",
       s"/admin/rounds?contestId=$contestId",
-      s"/admin/rounds/edit?contestId=$contestId&id=$r",
+      s"/admin/rounds/$r/rules",
       s"/admin/users?contestId=$contestId",
       s"/admin/importusers?contestId=$contestId",
       s"/contest/$contestId/files",
@@ -213,7 +213,7 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
       testDbApp { app =>
         val round = setUp()
         def form(email: String) = org.jsoup.Jsoup.parse(contentAsString(page(app, email,
-          s"/admin/rounds/edit?id=${round.getId}&contestId=$contestId"))).select("input[name=excludeCoi]")
+          s"/admin/rounds/${round.getId}/rules"))).select("input[name=excludeCoi]")
         val open = form("admin@example.com")
         // its juror, an admin too: the save would refuse them, nothing to confirm
         val judge = member("judge@example.com", "admin")
@@ -222,7 +222,7 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
         Round.setActive(round.getId, active = false)
         val stopped = form("admin@example.com")
         val judgingStopped = form("judge@example.com")
-        (contentAsString(page(app, "admin@example.com", s"/admin/rounds/edit?id=${round.getId}&contestId=$contestId")) must
+        (contentAsString(page(app, "admin@example.com", s"/admin/rounds/${round.getId}/rules")) must
           contain("2 of this round")) and
           (open.attr("data-coi-round-files") === "2") and
           (open.attr("data-coi-confirm") must endWith("If the round is open, it is paused for its jurors meanwhile.")) and
@@ -497,7 +497,7 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
           .withCSRFToken).get) === SEE_OTHER
         RoundImageJdbc.disqualified(r).map(_.pageId) === Seq(2L)
         // the form, the flag set: no confirm, and a save changes nothing
-        contentAsString(page(app, "admin@example.com", s"/admin/rounds/edit?id=$r&contestId=$contestId")) must
+        contentAsString(page(app, "admin@example.com", s"/admin/rounds/$r/rules")) must
           contain("data-coi-round-files=\"0\"")
         val again = save(app, "admin@example.com", saveRound(round, excludeCoi = true))
         status(again) === SEE_OTHER

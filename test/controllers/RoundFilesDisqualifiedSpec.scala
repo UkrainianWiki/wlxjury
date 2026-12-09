@@ -734,7 +734,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
       testDbApp { app =>
         val (round, _) = setUp()
         (status(get(app, "root@example.com", tab(round.getId))) === OK) and
-          (doc(app, "admin@example.com", s"/admin/rounds/edit?contestId=$contestId&id=${round.getId}")
+          (doc(app, "admin@example.com", s"/admin/rounds/${round.getId}/rules")
             .select(s"a[href^='${tab(round.getId)}']").asScala.map(_.attr("href")).toSeq === Seq(s"${tab(round.getId)}#coi"))
       }
     }
@@ -743,15 +743,15 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
       testDbApp { app =>
         val (round, _) = setUp()
         val r = round.getId
-        val form = s"/admin/rounds/edit?id=$r&contestId=$contestId"
+        val form = s"/admin/rounds/$r/rules"
         val adminDoc = doc(app, "admin@example.com", s"${tab(r)}&from=info&status=active&type=rated")
         val organizerDoc = doc(app, "organizer@example.com", s"${tab(r)}&from=stat&status=active")
         def tabOf(d: Document, id: String) = Option(d.selectFirst(s"#round-header-tab-$id")).map(e => (e.tagName, e.attr("href"), e.attr("aria-current")))
         val dq = post(app, Some("admin@example.com"), disqualify(r), boardPerson, "from" -> "info", "status" -> "active")
         (tabOf(adminDoc, "files") must beSome(("span", "", "page"))) and
           (tabOf(organizerDoc, "files") must beSome(("span", "", "page"))) and
-          (tabOf(adminDoc, "rules") must beSome(("a", s"$form&from=review&status=active&type=rated", ""))) and
-          (tabOf(organizerDoc, "rules") must beSome(("a", s"/admin/rounds/$r/info?status=active", ""))) and
+          (tabOf(adminDoc, "rules") must beSome(("a", s"$form?status=active&type=rated", ""))) and
+          (tabOf(organizerDoc, "rules") must beSome(("a", s"$form?status=active", ""))) and
           (adminDoc.select("#coi-disqualify input[name=from]").size === 0) and
           (adminDoc.select("#coi-disqualify input[name=status]").attr("value") === "active") and
           (adminDoc.select("#coi-disqualify input[name=type]").attr("value") === "rated") and
@@ -797,8 +797,10 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
         val stat = page(s"/roundstat/$r")
         val in = page(files(r))
         val rounds = page(s"/admin/rounds?contestId=$contestId", "error" -> "x", "coiRound" -> r.toString)
-        val info = page(s"/admin/rounds/$r/info")
-        val form = page(s"/admin/rounds/edit?id=$r&contestId=$contestId")
+        // Round info's content: an organizer's File rules (design D, step 5)
+        val info = Jsoup.parse(contentAsString(route(app, FakeRequest(GET, s"/admin/rounds/$r/rules").withSession(
+          Secured.UserName -> "organizer@example.com", Secured.CurrentContestId -> contestId.toString).withCSRFToken).get))
+        val form = page(s"/admin/rounds/$r/rules")
         val name = "Matching files: disqualified files and conflicts of interest"
         (dq.title must startWith("Matching files: round")) and
           (dq.select("h1").text === "Round “R”") and
@@ -816,7 +818,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           (rounds.select("#flash-coi-round").text === name) and
           (rounds.select("#flash-coi-round").attr("href") === s"${tab(r)}#coi") and
           // the round form's and Round info's links to the conflicts' section
-          (info.select("#round-info-conflicts-link").text === "Matching files: conflicts of interest of this round") and
+          (info.select("#round-rules-conflicts-link").text === "Matching files: conflicts of interest of this round") and
           (form.select(s"a[href='${tab(r)}#coi']").text === "Matching files: conflicts of interest of this round")
       }
     }

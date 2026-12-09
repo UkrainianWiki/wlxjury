@@ -83,7 +83,7 @@ class RoundEditStateLoadSpec extends PlaySpecification with PlayTestDb {
         round.addUsers(Seq(db.scalikejdbc.RoundUser(round.getId, judge.getId, "jury", active = true)))
         def state(u: User) = RoundEditState.load(Secured.withSeries(u, Some(c.toString)), Round.findById(round.getId).get,
           Round.findByContest(c), criteriaEnabled = true)
-        def box(u: User) = Jsoup.parse(contentAsString(route(app, FakeRequest(GET, s"/admin/rounds/edit?id=${round.getId}&contestId=$c")
+        def box(u: User) = Jsoup.parse(contentAsString(route(app, FakeRequest(GET, s"/admin/rounds/${round.getId}/rules")
           .withSession(Secured.UserName -> u.email, Secured.CurrentContestId -> c.toString).withCSRFToken).get))
         val messages = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
         val open = (state(judge).excludeCoi, state(other).excludeCoi)
@@ -226,7 +226,7 @@ class RoundEditStateLoadSpec extends PlaySpecification with PlayTestDb {
         val state = RoundEditState.load(admin, round, Round.findByContest(contest.getId), criteriaEnabled = true)
         // read now, before the saves below change the round (the rule is read on demand)
         val rates = state.rates
-        val form = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}")))
+        val form = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/rules")))
         val jurors = getAs(app, admin, s"/admin/rounds/${round.getId}/jurors")
         val jurorsStatus = status(jurors)
         val jurorsPage = Jsoup.parse(contentAsString(jurors))

@@ -49,8 +49,13 @@ class StatsSpec extends Specification {
       // the Disqualified tab's "Requalify the N files whose conflict has ended" (Requalify's action, another selection: no
       // action more) and its two pagers (a reload of its own, a Stay). The round's frame (part A of
       // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, task A1): the bar of rounds a reload of each of the four
-      // tabs (a Stay each, four in)
-      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((9, 9, 107, 54, 29, 18))
+      // tabs (a Stay each, four in). Design D's step 5 (task B2 of the same plan): the round form and Round info one page,
+      // File rules (two pages and views one); the form's Cancel, Round info's seven Edit links and lock-reason links (its
+      // content an organizer's only), its bar of rounds and previous rounds one row, and the Rounds page's Round info
+      // button out. Task B3: its sections (the form's pointers to Jurors and voting's texts and rating, its jurors per
+      // file's link, its two more links to Edit source and filters out; the source line and the read rows' rounds an
+      // organizer's too; the disqualified files' and conflicts' links one each for both viewers)
+      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((8, 8, 91, 39, 29, 18))
       // task 4 of step 3: Statistics' Edit round and its setup line's Edit round N, which named the page, out; task 6:
       // the review page's step 1 link and its box's Edit round N; task 8: Round info's Edit round N and its setup line's
       // out (Disqualified files still takes an origin, with no Back: its fix round 1; not counted as a page with a Back
@@ -58,8 +63,11 @@ class StatsSpec extends Specification {
       // the page they were on, lead to Matching files' Disqualified tab with the filter only, and the page's own links
       // (its menu's File rules) are gone with it. Part 3: a preview's link to its proposed list's lines and the lines tab's
       // Back to the preview pass the preview's own origin (two in); task 7: root's repair posts this page as its origin;
-      // the final fix wave: a preview's proposed source line passes the preview's origin too
-      (today.originPages, today.originLinks) must_== ((4, 17))
+      // the final fix wave: a preview's proposed source line passes the preview's origin too. Design D's step 5, task B2:
+      // File rules takes no origin and has no Back (question B7): the round form out of the pages with a Back; the menu's
+      // File rules item carries the filter only, and Round info's links that named it as the way back are gone
+      // Task B3: File rules' two more links to Edit source and filters gone with the read files section of a round given out
+      (today.originPages, today.originLinks) must_== ((3, 13))
       // task 6: Jurors and voting's four rows out, the menu's three links and three buttons in; the round's frame: its
       // bar of rounds in
       (today.busiest, today.busiestPage) must_== ((21, "Jurors and voting"))
@@ -110,13 +118,25 @@ class StatsSpec extends Specification {
       // (on a proposed list's lines tab the head's latest-change line about that preview has no link, so "Back to the
       // preview" is a use of its own, a variant), the B1 of "Back to the preview" accepted (a side page of the preview)
       // The round's frame (part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, task A2, question A7): the
-      // two B2 of a preview (Jurors and voting and Statistics opened from it) accepted
-      (today.findings, today.accepted) must_== ((31, 3))
+      // two B2 of a preview (Jurors and voting and Statistics opened from it) accepted. Design D's step 5, task B2 (File
+      // rules one page at one address, no origin, no Cancel): twelve gone (A1 of Round info's Edit to Jurors and voting;
+      // B1 of File rules opened from a preview and from the source edit with their origin; B2 of Round info opened from a
+      // preview, and of Jurors and voting, Matching files and Statistics opened from Round info; N1 of "File rules"
+      // opening Round info on a preview, Matching files and Statistics, and of the Rounds page's "Info on round N"; N3 of
+      // "File rules" naming two pages), the round form's D1 (two), F1 (two) and T1 now File rules'; one comes, accepted:
+      // B2 of File rules opened from a preview, which has no Back now (question A7's reason, as Jurors and voting's and
+      // Statistics')
+      // Task B3: seven gone (D1 of File rules' two links to Jurors and voting and three to Edit source and filters; F1 of
+      // Add round's and File rules' wait box link and of File rules' lineage links), the two T1 of the wait box's new tab
+      // accepted (the form's typed values stay: the plan's part 1)
+      (today.findings, today.accepted) must_== ((12, 6))
     }
     "be the pilot's for design D, with the same two buttons" in {
       // part 3 of the jurors and voting plan: the Rating section's Save on Jurors and voting; design D step 4, task 7:
-      // root's repair of the round's file list on Matching files, as built
-      (d.pages, d.views, d.controls) must_== ((3, 7, 52))
+      // root's repair of the round's file list on Matching files, as built; design D step 5 (task B1 of
+      // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): File rules without the criteria catalogue's link, the
+      // criteria being on Jurors and voting's Rating section
+      (d.pages, d.views, d.controls) must_== ((3, 7, 51))
       (d.busiest, d.busiestPage) must_== ((13, "Jurors and voting"))
       (d.findings, d.accepted) must_== ((0, 1))
     }
@@ -124,7 +144,7 @@ class StatsSpec extends Specification {
 
   "a round menu" should {
     "have its links counted once among the links, and its button once among the buttons" in {
-      (d.links, d.buttons, d.actions) must_== ((20, 23, 18))
+      (d.links, d.buttons, d.actions) must_== ((19, 23, 18))
       val menu = small.menu.get
       val none = Stats.of(small.copy(menu = None), Fixtures.texts, Nil)
       val all  = Stats.of(small, Fixtures.texts, Nil)

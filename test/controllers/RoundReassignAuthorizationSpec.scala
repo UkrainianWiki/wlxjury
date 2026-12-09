@@ -441,7 +441,7 @@ class RoundReassignAuthorizationSpec extends PlaySpecification with PlayTestDb {
         // a file waiting: juror2's row of file 6 removed
         sql"DELETE FROM vote WHERE round_id = $r AND page_id = 6".update()
         val waiting = contentAsString(get(app, Some("organizer@example.com"), stat))
-        val form = contentAsString(get(app, Some("admin@example.com"), s"/admin/rounds/edit?id=$r&contestId=$contestId"))
+        val form = contentAsString(get(app, Some("admin@example.com"), s"/admin/rounds/$r/rules"))
         Round.setActive(r, active = false)
         val stopped = contentAsString(get(app, Some("admin@example.com"), stat))
         val stoppedPage = contentAsString(get(app, Some("admin@example.com"), jurorsPage(r)))

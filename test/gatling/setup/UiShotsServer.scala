@@ -567,6 +567,28 @@ object UiShotsServer {
       val rounds = Round.findByContest(contest.getId)
       (contest.getId, rounds.flatMap(_.id).sorted, rounds.find(_.name.contains(longName)).flatMap(_.id).getOrElse(0L))
     }
+    // File rules' read rows with unbroken values (round-frame.spec.js; R1 of the fix round of
+    // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): a contest of its own with two rounds given out, no files,
+    // no jurors: the second named with one word of 131 characters, its track labelled with one of 56, taking the files of
+    // the first (named with one of 129) in an unbroken category; an organizer of its own (no other member's menus
+    // change), root its admin. Not in the guides' screenshot mode; the contest's, the second round's ids, the organizer
+    val unbroken: Option[(Long, Long, String, String)] = Option.when(f.docsPhotos.isEmpty) {
+      import db.scalikejdbc.Round
+      val name = "Unbroken values"
+      val contest = db.scalikejdbc.ContestJuryJdbc.findAll().find(c => c.name == name && c.year == 2019).getOrElse {
+        val c = db.scalikejdbc.ContestJuryJdbc.create(None, name, 2019, "Ukraine")
+        val first = Round.create(Round(None, 1, Some("Previous_" + "p" * 120), c.getId))
+        Round.create(Round(None, 2, Some("Wiki_Loves_Monuments_" + "x" * 110), c.getId, track = Some("Track_" + "y" * 50),
+          previous = first.id.map(_.toString), category = Some("Category:Unbroken_" + "z" * 100)))
+        c
+      }
+      val (email, password) = ("unbroken-organizer@ui-shots.test", "unbrokenpass")
+      if (db.scalikejdbc.User.findByEmail(email).isEmpty)
+        db.scalikejdbc.User.create(fullname = "Unbroken organizer", email = email,
+          passwordHash = services.PasswordHasher.default.hash(password),
+          roles = db.scalikejdbc.User.ORG_COM_ROLES, contestId = Some(contest.getId))
+      (contest.getId, Round.findByContest(contest.getId).filter(_.number == 2).flatMap(_.id).headOption.getOrElse(0L), email, password)
+    }
     // the guides' screenshots only (-Dui.images=docs): a running round rated by criteria in the
     // fixture's contest, Aesthetics, Technical quality and Usefulness for Wikipedia (V83's 4, 6
     // and 7, as the juror guide names them), five stars each, with the juror above and the
@@ -662,6 +684,7 @@ object UiShotsServer {
          |  "roundsContestId": ${roundsContest.getOrElse(0L)},
          |  "tracksContest": ${tracksContest.fold("null") { case (c, rs) => s"""{"contestId": $c, "roundIds": [${rs.mkString(", ")}]}""" }},
          |  "frameContest": ${frameContest.fold("null") { case (c, rs, long) => s"""{"contestId": $c, "roundIds": [${rs.mkString(", ")}], "longRoundId": $long}""" }},
+         |  "unbroken": ${unbroken.fold("null") { case (c, r, login, password) => s"""{"contestId": $c, "roundId": $r, "organizer": {"login": ${q(login)}, "password": ${q(password)}}}""" }},
          |  "oneCriterion": $oneCriterion,
          |  "docsCriteria": ${docsCriteria.fold("null") { case (r, p) => s"""{"roundId": $r, "pageId": $p}""" }},
          |  "docs": ${docs.getOrElse("null")},

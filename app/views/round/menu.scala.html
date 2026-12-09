@@ -49,7 +49,7 @@
     @defining(views.RoundLabel.of(round)) { label =>
     <div class="wlx-round-header-status" id="round-header-status">
         @for(state <- header.state) {
-            <p class="mb-0 wlx-round-header-state-line"><span id="round-header-state">@Messages(state.key, state.args.map(stateArg): _*)@for(after <- state.afterKey) { <span class="text-body-secondary" id="round-header-state-after">@Messages(after)</span>}</span>@if(header.setup) {@snippets.helpLink("setup-steps")}</p>
+            <p class="mb-0 wlx-round-header-state-line"><span id="round-header-state">@Messages(state.key, state.args.map(stateArg): _*)@for(after <- state.afterKey) { <span class="text-body-secondary" id="round-header-state-after">@Messages(after)</span>}@for(badge <- state.badgeKey) { · <span id="round-header-state-badge">@Messages(badge)</span>}</span>@if(header.setup) {@snippets.helpLink("setup-steps")}</p>
         }
         <div class="wlx-round-header-actions">
             @views.html.round.jurors.action(header.startStop, "round-header-start-stop", Seq(label)) {

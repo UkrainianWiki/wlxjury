@@ -377,7 +377,7 @@ class RoundSourcePreviewController @Inject() (
       RoundController.ToContestView(services.ImageService.linkPlan(round.contestId), round.alsoToContest),
       // the round's header (design D, step 3, part 2): a page of File rules, its tab marked; no button, as no origin
       // names this page
-      RoundHeader.load(round, sessionUser, flow.MenuTab.Rules, None, back.filter, back.from))
+      RoundHeader.load(round, sessionUser, flow.MenuTab.Rules, None, back.filter))
   }
 
   /** The form again with `key`, 400, logged as `form_refused`. */
@@ -564,7 +564,7 @@ class RoundSourcePreviewController @Inject() (
       // from the review page, else File rules), that tab marked; no button, as no origin names this page; for the user
       // the action's builder passes
       header = RoundHeader.load(round, sessionUser, RoundHeader.tabOf(RoundOrigin.of(request)), None,
-        RoundOrigin.filterOf(request), RoundOrigin.of(request)),
+        RoundOrigin.filterOf(request)),
       job = job,
       jobTitle = jobs.title(job),
       mayManage = mayApply,

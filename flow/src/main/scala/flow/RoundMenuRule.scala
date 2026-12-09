@@ -21,8 +21,13 @@ object TabState {
   /** A link to its page. */
   case object Open extends TabState
 
-  /** Shown as text, not a link, with this message key as the reason. */
+  /** Shown as text, not a link, with this message key as the reason; its page opens with its own "not yet" content. */
   final case class NotYet(key: String) extends TabState
+
+  /** Shown as text, not a link, with this message key as the reason; its page refuses this viewer (question B8 of
+    * docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md: an organizer's step 3 while the round is set up).
+    */
+  final case class Text(key: String) extends TabState
 
   /** Not shown. */
   case object Hidden extends TabState
@@ -31,7 +36,9 @@ object TabState {
 /** Which tab of the round's menu a viewer gets in a phase: what each page lets that viewer open today. A juror gets no
   * menu: no round page opens for them (the statistics refuse a juror, `RoundMenuParitySpec`). Those who administer the round get all four; "Jurors and voting" is
   * text until the round's files are checked, as the step bar has it. An organizer gets File rules (read only: Round
-  * info), Matching files and Statistics, not Jurors and voting. Where a page refuses its viewer in a phase, the tab is
+  * info), Matching files and Statistics, not Jurors and voting: while the round is set up its step 3 is text with the
+  * reason that the contest's admins choose the jurors, so that the steps the state line counts are all there; hidden
+  * otherwise. Where a page refuses its viewer in a phase, the tab is
   * hidden there: the parity spec of the application is the judge, and this function is corrected to it.
   */
 object RoundMenuRule {
@@ -41,6 +48,9 @@ object RoundMenuRule {
 
   /** The reason "Jurors and voting" is not a link yet. */
   val JurorsNotYetKey = "round.menu.jurors.not.yet"
+
+  /** The reason "Jurors and voting" is text for an organizer while the round is set up. */
+  val JurorsAdminsKey = "round.menu.jurors.admins"
 
   /** "Jurors and voting" for those who administer the round. */
   private def jurors(phase: Phase): TabState = phase match {
@@ -55,7 +65,8 @@ object RoundMenuRule {
     case Viewer.Admin | Viewer.Root =>
       Some(Seq(Rules -> Open, Files -> Open, Jurors -> jurors(phase), Statistics -> Open))
     case Viewer.Organizer =>
-      Some(Seq(Rules -> Open, Files -> Open, Jurors -> Hidden, Statistics -> Open))
+      Some(Seq(Rules -> Open, Files -> Open, Jurors -> (if (Phase.setup(phase)) Text(JurorsAdminsKey) else Hidden),
+        Statistics -> Open))
     case Viewer.Juror => None
   }
 

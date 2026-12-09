@@ -86,12 +86,12 @@ class RoundImageCheckAuthorizationSpec extends PlaySpecification with PlayTestDb
         val (round, other) = setUp()
         val r = round.getId
         val fromInfo = route(app, FakeRequest(POST, checkRound(r))
-          .withFormUrlEncodedBody("from" -> "info", "status" -> "active")
+          .withFormUrlEncodedBody("from" -> "rules", "status" -> "active")
           .withSession(Secured.UserName -> "root@example.com", Secured.CurrentContestId -> contestId.toString)
           .withCSRFToken).get
         (status(fromInfo) === SEE_OTHER) and
           // an origin still named (a page left open across the deploy): back there
-          (redirectLocation(fromInfo) must beSome(s"/admin/rounds/$r/info?status=active")) and
+          (redirectLocation(fromInfo) must beSome(s"/admin/rounds/$r/rules?status=active")) and
           (flash(fromInfo).get("success") must beSome(s"Repair of the round's file list queued (job ${jobIds().last})")) and
           (status(post(app, Some("root@example.com"), checkRound(other.getId))) === SEE_OTHER) and
           (jobs() === Seq(Some(contestId) -> Some(r), Some(20L) -> Some(other.getId))) and
@@ -189,8 +189,8 @@ class RoundImageCheckAuthorizationSpec extends PlaySpecification with PlayTestDb
         val (round, _) = setUp()
         def page(email: String, path: String) = contentAsString(route(app, FakeRequest(GET, path)
           .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString).withCSRFToken).get)
-        val form = s"/admin/rounds/edit?contestId=$contestId&id=${round.getId}"
-        val info = s"/admin/rounds/${round.getId}/info"
+        val form = s"/admin/rounds/${round.getId}/rules"
+        val info = s"/admin/rounds/${round.getId}/files?tab=dq"
         val files = s"/admin/rounds/${round.getId}/files"
         (page("admin@example.com", form) must not(contain(checkRound(round.getId)))) and
           (page("root@example.com", form) must not(contain(checkRound(round.getId)))) and

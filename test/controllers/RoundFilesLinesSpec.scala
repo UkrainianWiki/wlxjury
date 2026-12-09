@@ -225,7 +225,7 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
         val job = previewJob(c, round)
         val proposed = version(c, round, five(c).drop(3), preview = Some(job))
         val o = doc(app, a.admin, tab(r, older))
-        val p = doc(app, a.organizer, s"${tab(r, proposed)}&from=info&$qs")
+        val p = doc(app, a.organizer, s"${tab(r, proposed)}&from=rules&$qs")
         val cur = doc(app, a.admin, tab(r, current))
         (rows(o) === Seq("File:Eligible.jpg", "File:Small.jpg")) and (o.select("#round-source-tab-all").text must endWith("2")) and
           (o.select("#round-source-proposed, #round-source-preview").size === 0) and
@@ -234,7 +234,7 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
           (o.select("#round-review-tabs [aria-current]").asScala.map(_.id).toSeq === Seq("round-review-tab-lines")) and
           (o.select("#round-review-tab-lines").attr("href") === tab(r, older)) and
           (rows(p).size === 2) and (p.select("#round-source-proposed").size === 1) and
-          (p.select("#round-source-preview").attr("href") === s"/admin/rounds/$r/source/preview/$job?from=info&$qs") and
+          (p.select("#round-source-preview").attr("href") === s"/admin/rounds/$r/source/preview/$job?from=rules&$qs") and
           (rows(cur).size === 5) and (cur.select("#round-source-proposed").size === 0) and
           // the header's buttons post the version shown too
           (o.select("#round-header form input[name=version]").asScala.map(_.attr("value")).toSet === Set(older.toString))
@@ -276,7 +276,7 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
         version(c, round, five(c))
         val job = previewJob(c, round)
         val proposed = version(c, round, (1 to 20).map(i => L(s"File:Gone $i.jpg", "missing")), preview = Some(job))
-        val opened = doc(app, a.admin, s"${tab(r, proposed)}&show=notfound&from=info&$qs")
+        val opened = doc(app, a.admin, s"${tab(r, proposed)}&show=notfound&from=rules&$qs")
         def own(d: Document) = (d.select("#round-files-lines a[href^='/admin/rounds/']").asScala ++
           d.select("#round-review-tab-lines").asScala ++ d.select("a.page-link[href]").asScala)
           .map(_.attr("href")).toSeq.filter(_.contains("tab=lines"))
@@ -284,9 +284,9 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
         val page2 = opened.select("a.page-link[href*='page=2']").attr("href")
         val afterAll = doc(app, a.admin, all)
         val afterPage = doc(app, a.admin, page2)
-        val notProposed = doc(app, a.admin, s"${tab(r, older)}&from=info&$qs")
-        val back = s"/admin/rounds/$r/source/preview/$job?from=info&$qs"
-        (own(opened) must not(beEmpty)) and forall(own(opened))(u => (u must contain("from=info")) and (u must contain(qs))) and
+        val notProposed = doc(app, a.admin, s"${tab(r, older)}&from=rules&$qs")
+        val back = s"/admin/rounds/$r/source/preview/$job?from=rules&$qs"
+        (own(opened) must not(beEmpty)) and forall(own(opened))(u => (u must contain("from=rules")) and (u must contain(qs))) and
           (afterAll.select("#round-source-preview").attr("href") === back) and
           (afterPage.select("#round-source-preview").attr("href") === back) and
           (own(notProposed) must not(beEmpty)) and forall(own(notProposed))(u => u must not(contain("from=")))
@@ -437,7 +437,7 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
           "round.source.preview.counts.after.kept", "round.source.preview.counts.after.disqualified").map(m(_))
         def jobs = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job".map(_.long(1)).single().getOrElse(0L))
         val opened = judging.map { who =>
-          val res = get(app, who, s"${tab(r, proposed)}&from=info&$qs")
+          val res = get(app, who, s"${tab(r, proposed)}&from=rules&$qs")
           (who, res, contentAsString(res))
         }
         def own(d: Document) = (d.select("#round-files-lines a[href^='/admin/rounds/']").asScala ++
@@ -448,7 +448,7 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
           .withFormUrlEncodedBody("reason" -> "a change", "voted" -> "keep")
           .withSession(Secured.UserName -> who.user.get.email, Secured.CurrentContestId -> c.id.toString).withCSRFToken).get)
         // the admin who sees other jurors' votes: the Back link, as before (not vacuous)
-        val admin = doc(app, a.admin, s"${tab(r, proposed)}&from=info&$qs")
+        val admin = doc(app, a.admin, s"${tab(r, proposed)}&from=rules&$qs")
         forall(opened) { case (who, res, html) =>
           val d = Jsoup.parse(html)
           (s"${who.name}: ${status(res)}" === s"${who.name}: 200") and (rows(d) === Seq("File:Eligible.jpg", "File:Small.jpg")) and
@@ -465,7 +465,7 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
             (answer(get(app, who, s"/admin/rounds/$r/source/preview/$job")) === "404")
         } and
           forall(applied)(res => status(res) must beOneOf(FORBIDDEN, NOT_FOUND)) and (jobs === before) and
-          (admin.select("#round-source-preview").attr("href") === s"/admin/rounds/$r/source/preview/$job?from=info&$qs")
+          (admin.select("#round-source-preview").attr("href") === s"/admin/rounds/$r/source/preview/$job?from=rules&$qs")
       }
     }
 
@@ -599,7 +599,7 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
           (to(s"${old(v)}?show=ineligible&page=2&status=active") === s"303 to ${files(r)}?tab=lines&page=2&version=$v&show=ineligible&status=active") and
             (to(old(v)) === s"303 to ${files(r)}?tab=lines&version=$v") and
             // an unknown sub-tab, the origin and anything else dropped
-            (to(s"${old(v)}?show=nope&from=info&foo=bar&type=rated") === s"303 to ${files(r)}?tab=lines&version=$v&type=rated")
+            (to(s"${old(v)}?show=nope&from=rules&foo=bar&type=rated") === s"303 to ${files(r)}?tab=lines&version=$v&type=rated")
         } and
           // where it leads opens
           (status(get(app, a.admin, s"${files(r)}?tab=lines&page=2&version=$older&show=ineligible&status=active")) === OK) and

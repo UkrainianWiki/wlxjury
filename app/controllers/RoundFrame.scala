@@ -35,6 +35,9 @@ object RoundFrame {
     /** File rules: which files the round takes; the guide's creating a round for a new one, changing it otherwise. */
     def rules(newRound: Boolean): Help = Help("round.rules.help", if (newRound) "create-round" else "edit-round")
 
+    /** File rules read (an organizer's): the guide's section of it, Round info's topic before design D's step 5. */
+    val rulesRead: Help = Help("round.rules.help", "round-info")
+
     /** Matching files: while the round is set up, its step; else what the tab lists. */
     def files(setup: Boolean): Help = Help(if (setup) "round.files.help.setup" else "round.files.help", "review")
 
@@ -59,13 +62,12 @@ object RoundFrame {
   val Keys: Seq[String] = Seq("round.rules.help", "round.files.help.setup", "round.files.help", "round.jurors.help",
     "round.stat.help")
 
-  /** The address of `tab`'s page of `round`, with `filter`: the round form for File rules (the frame is on the form,
-    * which those who administer the round have; an organizer's File rules, Round info, keeps its own bar until part B),
-    * Matching files at its first tab. Nothing of the page the link is on is carried: no origin, tab of files, page or
+  /** The address of `tab`'s page of `round`, with `filter`: File rules at its one address (the round form for those who
+    * administer the round, read for an organizer), Matching files at its first tab. Nothing of the page the link is on is carried: no origin, tab of files, page or
     * place.
     */
   def tabUrl(tab: MenuTab, round: Round, filter: RoundsFilter): String = tab match {
-    case MenuTab.Rules      => RoundOrigin.url(RoundOrigin.Form, round, filter)
+    case MenuTab.Rules      => RoundOrigin.url(RoundOrigin.Rules, round, filter)
     case MenuTab.Files      => RoundOrigin.url(RoundOrigin.Review, round, filter)
     case MenuTab.Jurors     => RoundOrigin.url(RoundOrigin.Jurors, round, filter)
     case MenuTab.Statistics => RoundOrigin.url(RoundOrigin.Stat, round, filter)
@@ -100,12 +102,11 @@ object RoundFrame {
   }
 
   /** The names the top bar's Pages button shows on the viewer's tabs of a round (message keys, in the tabs' order): each
-    * tab's page names itself, Statistics by the Pages menu's own item; an organizer's File rules is Round info until
-    * part B. The button reserves the widest one's room on each of them (navbar.scala.html), so that the top bar is the
-    * same on the tabs, its height included: a page's own name made the bar wrap on some tabs only.
+    * tab's page names itself, Statistics by the Pages menu's own item (File rules for an organizer too since design D's
+    * step 5, task B3). The button reserves the widest one's room on each of them (navbar.scala.html), so that the top
+    * bar is the same on the tabs, its height included: a page's own name made the bar wrap on some tabs only.
     */
-  def pageNameKeys(header: RoundHeader): Seq[String] =
-    header.tabs.map(t => if (t.tab == MenuTab.Rules && !header.administers) "round.info" else t.labelKey)
+  def pageNameKeys(header: RoundHeader): Seq[String] = header.tabs.map(_.labelKey)
 
   /** The frame of a page without the bar of rounds: a new round's form, a page of a tab (a preview, question A7). */
   def withoutBar(header: RoundHeader, help: Option[Help], width: Width): RoundFrame =

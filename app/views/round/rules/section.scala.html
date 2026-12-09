@@ -1,0 +1,13 @@
+@(section: String, open: Boolean, reason: Html = play.twirl.api.HtmlFormat.empty, helpTopic: Option[String] = None)(body: Html)(implicit messages: Messages)
+@* A section of File rules (controllers.RoundRulesPage; task B3 of
+   docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): headed by an h2 under the round's h1 (a section element, not
+   named as a region: five regions would dilute the landmarks, the Modern Web Guidance's accessibility guide), its body
+   open (`data-mode="open"`: its fields, in the round form) or read (`read`: its values as a description list), and
+   where its action is refused, the action's reason under the heading, in the locked fields' look *@
+@defining(controllers.RoundRulesPage.anchor(section)) { id =>
+<section class="mb-4 wlx-rules-section" id="@id" data-mode="@{if (open) "open" else "read"}">
+    <h2 class="h5 border-bottom pb-1 mb-3" id="@id-heading">@Messages(controllers.RoundRulesPage.headingKey(section))@for(t <- helpTopic) {@snippets.helpLink(t)}</h2>
+    @if(reason.body.trim.nonEmpty) {<div class="form-text mt-0 mb-3 wlx-locked-reason wlx-rules-reason" id="@id-reason">@reason</div>}
+    @body
+</section>
+}

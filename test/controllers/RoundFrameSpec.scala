@@ -51,12 +51,13 @@ class RoundFrameSpec extends PlaySpecification with PlayTestDb with RoundPhaseFi
     * round) and the help line's key and topic for a round given out.
     */
   private final case class Tab(id: String, origin: RoundOrigin, helpKey: String, topic: String)
-  private val Rules  = Tab("rules", RoundOrigin.Form, "round.rules.help", "edit-round")
+  private val Rules  = Tab("rules", RoundOrigin.Rules, "round.rules.help", "edit-round")
   private val Files  = Tab("files", RoundOrigin.Review, "round.files.help", "review")
   private val Jurors = Tab("jurors", RoundOrigin.Jurors, "round.jurors.help", "jurors-and-voting")
   private val Stat   = Tab("stat", RoundOrigin.Stat, "round.stat.help", "statistics")
   private val AdminTabs     = Seq(Rules, Files, Jurors, Stat)
-  private val OrganizerTabs = Seq(Files, Stat)
+  // an organizer's File rules in the frame too since design D's step 5, task B3 (Round info's own bar before)
+  private val OrganizerTabs = Seq(Rules, Files, Stat)
 
   private def url(tab: Tab, r: Round, filter: RoundsFilter = RoundsFilter.Default): String = RoundOrigin.url(tab.origin, r, filter)
 
@@ -201,7 +202,9 @@ class RoundFrameSpec extends PlaySpecification with PlayTestDb with RoundPhaseFi
           Seq(
             Option.when(!help.exists(h => views.HelpLinksCheck.visibleText(h) == messages(tab.helpKey)))(
               s"$where: the help line ${help.map(_.text)}"),
-            Option.when(!help.exists(_.select("a.help-link").asScala.map(_.attr("data-help-topic")).toSeq == Seq(tab.topic)))(
+            // an organizer's File rules, read: the guide's section of it (Round info's topic before task B3)
+            Option.when(!help.exists(_.select("a.help-link").asScala.map(_.attr("data-help-topic")).toSeq ==
+                Seq(if (who == t.c.organizer && tab == Rules) "round-info" else tab.topic)))(
               s"$where: its topic ${help.map(_.select("a.help-link").attr("data-help-topic"))}"),
             Option.when(d.select("#nav-page-help").size != 0)(s"$where: a page help in the top bar"),
             Option.when(d.select("#round-rules-help, #round-files-help, #round-jurors-help").size != 0)(s"$where: a tab's own help line")
@@ -333,9 +336,9 @@ class RoundFrameSpec extends PlaySpecification with PlayTestDb with RoundPhaseFi
           (who, tabs, keys) <- Seq(
             (t.c.admin, AdminTabs.map(tab => tab -> url(tab, t.open)),
               Seq("round.tab.rules", "round.tab.files", "round.tab.jurors", "statistics")),
-            // an organizer's File rules is Round info until part B: its page names itself so
-            (t.c.organizer, Seq(Rules -> s"/admin/rounds/${t.open.getId}/info", Files -> url(Files, t.open), Stat -> url(Stat, t.open)),
-              Seq("round.info", "round.tab.files", "statistics")))
+            // an organizer's File rules, every section read (task B3), names itself so too
+            (t.c.organizer, Seq(Rules -> s"/admin/rounds/${t.open.getId}/rules", Files -> url(Files, t.open), Stat -> url(Stat, t.open)),
+              Seq("round.tab.rules", "round.tab.files", "statistics")))
           ((tab, path), i) <- tabs.zipWithIndex
         } yield {
           val d     = pageIn(app, who, path, lang)
@@ -361,7 +364,7 @@ class RoundFrameSpec extends PlaySpecification with PlayTestDb with RoundPhaseFi
         val t = three()
         def marked(d: Document) = d.selectFirst("html").hasClass("wlx-round-tab")
         val admin = AdminTabs.map(tab => s"admin ${tab.id}" -> marked(page(app, t.c.admin, url(tab, t.open))))
-        val organizer = Seq(s"/admin/rounds/${t.open.getId}/info", url(Files, t.open), url(Stat, t.open))
+        val organizer = Seq(s"/admin/rounds/${t.open.getId}/rules", url(Files, t.open), url(Stat, t.open))
           .map(p => s"organizer $p" -> marked(page(app, t.c.organizer, p)))
         val others = Seq(s"/admin/users?contestId=${t.c.id}", s"/contest/${t.c.id}/files", s"/admin/rounds?contestId=${t.c.id}")
           .map(p => p -> marked(page(app, t.c.admin, p)))
@@ -429,21 +432,29 @@ class RoundFrameSpec extends PlaySpecification with PlayTestDb with RoundPhaseFi
     "read no more statements on a GET of each tab than before the frame" in {
       testDbApp { app =>
         val t = three()
-        def statements(path: String): Int = {
-          status(get(app, t.c.admin, path))
+        def statements(path: String, who: User = t.c.admin): Int = {
+          status(get(app, who, path))
           var seen = 0
           val previous = GlobalSettings.queryCompletionListener
           GlobalSettings.queryCompletionListener = (sql, params, ms) => { synchronized(seen += 1); previous(sql, params, ms) }
-          try status(get(app, t.c.admin, path))
+          try status(get(app, who, path))
           finally GlobalSettings.queryCompletionListener = previous
           synchronized(seen)
         }
         val counts = AdminTabs.map(tab => tab.id -> statements(url(tab, t.open))).toMap
         println(s"RoundFrameSpec statements per GET (an admin, an open round of three): $counts")
+        // File rules for an organizer: read (design D, step 5, task B3)
+        val organizerRules = statements(url(Rules, t.open), t.c.organizer)
+        println(s"RoundFrameSpec statements per GET of File rules (an organizer, an open round of three): $organizerRules")
         // before the frame, counted by this example on the pages as they were (master 7bf3d8f1): each tab builds the bar
-        // from the contest's rounds and the contest it read already
+        // from the contest's rounds and the contest it read already; an organizer's File rules, Round info at …/info,
+        // counted by this example before task B2 (28); an admin's File rules reads the round by its id first since task B2
+        // (its address names the round, no longer its contest: the page's check), and its header's facts from the contest
+        // the form read since task B3 (one statement fewer): the form's 46 again; an organizer's File rules, every section
+        // read since task B3, 17 (Round info's was 28)
         val before = Map("rules" -> 46, "files" -> 37, "jurors" -> 98, "stat" -> 63)
-        forall(AdminTabs.map(_.id)) { id => (id, counts(id)) must beLike { case (_, n) => n must be_<=(before(id)) } }
+        forall(AdminTabs.map(_.id)) { id => (id, counts(id)) must beLike { case (_, n) => n must be_<=(before(id)) } } and
+          (organizerRules must be_<=(17))
       }
     }
   }

@@ -13,7 +13,8 @@ class ModelsSpec extends Specification {
     "be the pilot's pages and controls, the two buttons of the phases it left out, and Jurors and voting's, less the round form's Jurors panel, the jury's three pages and Statistics' links to them" in {
       val pages = models.AsBuilt.model.pages.filterNot(_.external)
       // step 4, part 2: Disqualified files out (a tab of Matching files); part 3: a list's lines out (likewise)
-      pages.size must_== 9
+      // design D, step 5, task B2: the round form and Round info one page, File rules
+      pages.size must_== 8
       // task 3 of docs/plans/2026-12-04-jurors-and-voting.md: the panel's five rows out, one line to the page in; a
       // link to the page on Rounds and Statistics; Round info's Add juror… out, its Rating group's link in. Task 5: the
       // add, reassign and jurors per file pages out (10 rows), their choices, confirms and Cancels the page's (12 rows
@@ -31,8 +32,13 @@ class ModelsSpec extends Specification {
       // preview, and root's repair on Matching files (four in); the final fix wave: a preview's proposed source line;
       // part 2 of docs/plans/2026-12-06-disqualify-open-round.md: the Disqualified tab's third button and its pagers;
       // the round's frame (part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, task A1): the bar of
-      // rounds a row of each of the four tabs (four in)
-      pages.map(_.controls.size).sum must_== 99
+      // rounds a row of each of the four tabs (four in); design D, step 5, task B2: File rules one page (the form's
+      // Cancel and Round info's seven Edit and lock links, its two rows of its own rounds one, out) and the Rounds page's
+      // Round info button out
+      // task B3: File rules' sections (its pointers to Jurors and voting and its jurors per file's link, two of its links to
+      // Edit source and filters out; an organizer's source line and the read rows' rounds in; the conflicts' links one
+      // each)
+      pages.map(_.controls.size).sum must_== 84
     }
   }
 

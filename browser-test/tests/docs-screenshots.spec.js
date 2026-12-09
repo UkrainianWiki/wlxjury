@@ -465,12 +465,13 @@ test.describe('the guides\' screenshots', () => {
       prepare: async (page) => {
         await expect(page.locator(`${roundsTable} thead th`).nth(2)).toHaveText('Actions');
         // the first two rows are the fixture's yes/no and rated rounds (oldest first, the default order), both given
-        // out: Round info, Statistics, Edit round and Jurors and voting
+        // out: Statistics, File rules and Jurors and voting (Round info's "i" gone with design D's step 5)
         const firstTwo = await page.locator('.wlx-round-actions').evaluateAll((ds) => ds.slice(0, 2).map((d) => Number(d.dataset.round)));
         expect(firstTwo.sort(), 'the first two rows are the rounds given out').toEqual([fixture.roundBinaryId, fixture.roundRatingId].sort());
         for (const id of firstTwo) {
           const actions = page.locator(`.wlx-round-actions[data-round="${id}"]`);
-          await expect(actions.locator('a')).toHaveCount(4);
+          await expect(actions.locator('a')).toHaveCount(3);
+          await expect(actions.locator('a.round-edit-link')).toHaveAttribute('href', new RegExp(`^/admin/rounds/${id}/rules(\\?|$)`));
           await expect(actions.locator('a.round-jurors-link')).toHaveCount(1);
         }
       },
@@ -707,8 +708,8 @@ test.describe('the guides\' screenshots', () => {
   test('the round pages of 26.11.18', async ({ contextAs, fixture }) => {
     const contest = fixture.contestId;
     const docs = docsStates(fixture);
-    const newForm = `/admin/rounds/edit?contestId=${contest}`;
-    const editForm = (id) => `/admin/rounds/edit?id=${id}&contestId=${contest}`;
+    const newForm = `/admin/rounds/new?contestId=${contest}`;
+    const editForm = (id) => `/admin/rounds/${id}/rules`;
     // round-create.md: the new-round form's header (design D, step 3): Add round and the menu's three steps, File rules
     // current, none a link (step 1, its files' settings only)
     await shot(contextAs, 'admin', newForm, 'admin-round-steps', {
@@ -717,18 +718,13 @@ test.describe('the guides\' screenshots', () => {
         await expect(page.locator('#round-header-menu li[data-step]')).toHaveCount(3);
       },
     });
-    // an existing distributed round (round-create.md #a-edit-round): its source line with Edit source and filters…,
-    // and the same button at the top of its Filters
+    // an existing distributed round (round-create.md #a-edit-round): its File rules' Which files section, read (design
+    // D, step 5, task B3), its source line with Edit source and filters…
     await shot(contextAs, 'admin', editForm(fixture.roundBinaryId), 'admin-round-edit-locked', {
-      crop: '#round-form-source',
+      crop: '#round-rules-files',
       prepare: async (page) => {
-        await expect(page.locator('#round-form-source').getByRole('link', { name: 'Edit source and filters…' })).toBeVisible();
+        await expect(page.locator('#round-rules-row-source').getByRole('link', { name: 'Edit source and filters…' })).toBeVisible();
       },
-    });
-    await shot(contextAs, 'admin', editForm(fixture.roundBinaryId), 'admin-round-filters-source-edit', {
-      // the section's whole header (its card's width), down to the button's row
-      crop: ['.card:has(#collapseImageFiltering) > .card-header', '#round-filters-source-edit-row'],
-      prepare: async (page) => { await openCollapse(page, 'collapseImageFiltering'); },
     });
     // round-files.md: the File source with File list chosen and three lines typed
     await shot(contextAs, 'admin', newForm, 'admin-round-source', {
@@ -885,14 +881,10 @@ test.describe('the guides\' screenshots', () => {
         await expect(page.locator('#round-quorum-files')).toBeVisible();
       },
     });
-    // rounds.md #o-round-info: the docs criteria round's info page (F1's texts), its top to its Files group, as an
-    // admin (an Edit by each group's heading); then its Rating and Jurors groups
-    // (its top: the round's header with Stop and File rules marked, the page's heading with the round's type, and the
-    // Round and About groups; a small margin above, under the round tabs)
-    await shot(contextAs, 'admin', `/admin/rounds/${fixture.docsCriteria.roundId}/info`, 'admin-round-info',
-      { crop: ['#round-header', '#round-info-about'], cropTop: 4 });
-    await shot(contextAs, 'admin', `/admin/rounds/${fixture.docsCriteria.roundId}/info`, 'admin-round-info-rating',
-      { crop: ['#round-info-rating', '#round-info-jurors'] });
+    // rounds.md #o-round-info: the docs criteria round's File rules read, as an organizer (design D, step 5, task B3):
+    // the round's header with File rules marked, the help line and its three sections
+    await shot(contextAs, 'organizer', `/admin/rounds/${fixture.docsCriteria.roundId}/rules`, 'organizer-round-rules',
+      { crop: ['#round-header', '#round-rules-coi'], cropTop: 4 });
     // Jurors and voting of the yes/no round, given out (round-jurors.md #a-jurors-and-voting): its Pause/Resume column
     // with the jurors' names, the header and two rows (#a-pause-juror; Add juror… is under the table, with its own
     // paragraph); the statistics show the same table
@@ -1013,13 +1005,13 @@ test.describe('the guides\' screenshots', () => {
     fs.mkdirSync(reviewDir, { recursive: true });
     const id = fixture.roundBinaryId;
     const tabs = {
-      rules: `/admin/rounds/edit?id=${id}&contestId=${fixture.contestId}`,
+      rules: `/admin/rounds/${id}/rules`,
       files: `/admin/rounds/${id}/files`,
       jurors: `/admin/rounds/${id}/jurors`,
       stat: `/roundstat/${id}`,
     };
-    // the organizer's File rules is Round info until part B makes the round form the tab
-    const organizerTabs = { rules: `/admin/rounds/${id}/info`, files: tabs.files, stat: tabs.stat };
+    // the organizer's File rules: read, no form (design D, step 5, task B3)
+    const organizerTabs = { rules: tabs.rules, files: tabs.files, stat: tabs.stat };
     const frameTop = async (role, target, name, width, lang) => {
       const context = await contextAs(role, { viewport: { width, height: 900 }, deviceScaleFactor: 1,
         ...(lang ? { locale: lang, extraHTTPHeaders: { 'Accept-Language': lang } } : {}) });
@@ -1030,7 +1022,7 @@ test.describe('the guides\' screenshots', () => {
       await page.waitForLoadState('networkidle');
       await anonymize(page);
       await page.evaluate(() => window.scrollTo({ top: 0, left: 0, behavior: 'instant' }));
-      // down to the tools row or the help line (Round info has neither: its header) and 240 px of the content under it
+      // down to the tools row or the help line (else the header) and 240 px of the content under it
       const bottom = await page.evaluate(() => {
         const last = document.querySelector('#round-tools') ?? document.querySelector('#round-tab-help') ?? document.querySelector('#round-header');
         return Math.ceil(last.getBoundingClientRect().bottom + window.scrollY) + 240;
@@ -1044,6 +1036,28 @@ test.describe('the guides\' screenshots', () => {
     }
     for (const [tab, target] of Object.entries(organizerTabs)) {
       await frameTop('organizer', target, `frame-organizer-${tab}-1366`, 1366);
+    }
+    // File rules whole (design D, step 5, task B3), at 1366 and 390 px: an admin's while the round is set up (its
+    // sections open), given out (its files read with Edit source and filters…) and held by a job of its own (F6, its
+    // sections read where refused); an organizer's given out (every section read); Add round
+    const docs = docsStates(fixture);
+    const wholePage = async (role, target, name, width) => {
+      const context = await contextAs(role, { viewport: { width, height: 900 }, deviceScaleFactor: 1 });
+      await context.addCookies([{ name: 'theme', value: 'dark', url: baseUrl }]);
+      const page = await context.newPage();
+      await page.goto(target);
+      await expect(page.locator('#round-header')).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      await anonymize(page);
+      await page.screenshot({ path: path.join(reviewDir, `${name}.png`), fullPage: true });
+      await context.close();
+    };
+    for (const width of [1366, 390]) {
+      await wholePage('admin', `/admin/rounds/${docs.setUpRoundId}/rules`, `rules-admin-setup-${width}`, width);
+      await wholePage('admin', tabs.rules, `rules-admin-given-out-${width}`, width);
+      await wholePage('admin', `/admin/rounds/${docs.pausedRoundId}/rules`, `rules-admin-held-${width}`, width);
+      await wholePage('organizer', tabs.rules, `rules-organizer-given-out-${width}`, width);
+      await wholePage('admin', `/admin/rounds/new?contestId=${fixture.contestId}`, `add-round-${width}`, width);
     }
     // Matching files' tabs without tools (Disqualified) and with only a pager (List lines: the docs state's file-list
     // round), at 1366 (task A3: the tools row)

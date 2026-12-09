@@ -79,7 +79,7 @@ class JobControlsReturnSpec extends PlaySpecification with PlayTestDb {
         val round = setUp()
         val r = round.getId
         val fill = failedJob(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, r, """{"mode": "fill"}""")
-        val formUrl = s"/admin/rounds/edit?id=$r&contestId=$contestId"
+        val formUrl = s"/admin/rounds/$r/rules"
         // a refused save: an invalid number (a distributed round's form ignores the texts for its jurors, which are on
         // Jurors and voting, so an invalid deadline no longer refuses it)
         val refused = post(app, "/admin/rounds/save", "id" -> r.toString, "number" -> "not a number",
@@ -89,13 +89,13 @@ class JobControlsReturnSpec extends PlaySpecification with PlayTestDb {
         val opened = Jsoup.parse(contentAsString(get(app, formUrl)))
         val (back, backStatus) = cancelled(app, fill, returnTos(doc, fill).last)
         (status(refused) === BAD_REQUEST) and
-          (returnTos(doc, fill).distinct.map(_.takeWhile(_ != '&')) === Seq(s"/admin/rounds/edit?id=$r")) and
+          (returnTos(doc, fill).distinct.map(_.takeWhile(_ != '&')) === Seq(formUrl)) and
           (returnTos(doc, fill) must not(contain("/admin/rounds/save"))) and
           // on the GET, the page as opened
           (returnTos(opened, fill).distinct === Seq(formUrl)) and
           // the job's end opens the form's GET URL, not a reload of the POST; a GET page reloads as it is
-          (reloadUrl(doc, fill) must startWith(s"/admin/rounds/edit?id=$r")) and (reloadUrl(opened, fill) === "") and
-          (back.exists(_.startsWith(s"/admin/rounds/edit?id=$r")) must beTrue) and (backStatus === OK) and
+          (reloadUrl(doc, fill) must startWith(formUrl)) and (reloadUrl(opened, fill) === "") and
+          (back.exists(_.startsWith(formUrl)) must beTrue) and (backStatus === OK) and
           (JobJdbc.findById(fill).map(_.status) must beSome(JobStatus.Cancelled))
       }
     }

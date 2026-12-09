@@ -217,19 +217,15 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "not be on a distributed round's form, a line linking them on Jurors and voting in their place; nor on a new round's" in {
+    "not be on a distributed round's File rules, nor a line about them (question B3: they are Jurors and voting's); nor on a new round's" in {
       testDbApp { app =>
         val f = fixture()
-        val doc = page(app, f.admin, s"/admin/rounds/edit?contestId=${f.contest.getId}&id=${f.binary.getId}", f.contest.getId)
+        val doc = page(app, f.admin, s"/admin/rounds/${f.binary.getId}/rules", f.contest.getId)
         (doc.select("[name=directions], [name=coordinatorNote], [name=deadline], [name=detailsShown]").size === 0) and
-          (doc.select("#round-form-texts-link").attr("href") === s"/admin/rounds/${f.binary.getId}/jurors#round-jurors-texts") and
-          (doc.select("#round-form-jurors-texts").text ===
-            "The directions for jurors, the coordinator note and the deadline are on Jurors and voting.") and
-          // where they were: after the jurors per file, before the rating's line (part 3); no Jurors panel
-          (doc.select("#headingJurors, #name_field, #distribution_field, #round-form-jurors-texts, #round-form-rating")
-            .asScala.map(_.id).toSeq === Seq("name_field", "distribution_field", "round-form-jurors-texts", "round-form-rating")) and
+          (doc.select("#round-form-texts-link, #round-form-jurors-texts, #round-form-rating, #distribution_field, #headingJurors").size === 0) and
+          (page(app, f.admin, s"/admin/rounds/${f.binary.getId}/jurors", f.contest.getId).select("#round-jurors-texts [name=directions]").size === 1) and
           // a new round's are set on its jurors form, step 3 (the setup steps plan D2; RoundSetupWizardSpec)
-          (page(app, f.admin, s"/admin/rounds/edit?contestId=${f.contest.getId}", f.contest.getId)
+          (page(app, f.admin, s"/admin/rounds/new?contestId=${f.contest.getId}", f.contest.getId)
             .getElementById("directions") must beNull)
       }
     }
@@ -307,9 +303,10 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
         val none = saved("None")
         (changed._1 === SEE_OTHER) and (changed._2 must beSome(warning)) and (renamed must beSome("Changed texts")) and
           (landing(changed._3, changed._4) === ((OK, Some(warning)))) and
-          (fromInfo._3 must beSome(startWith(s"/admin/rounds/${f.binary.getId}/info"))) and
+          // a save lands on File rules whatever `from` it posts (design D, step 5, question B7)
+          (fromInfo._3 must beSome(startWith(s"/admin/rounds/${f.binary.getId}/rules"))) and
           (landing(fromInfo._3, fromInfo._4) === ((OK, Some(warning)))) and
-          (fromJurors._3 must beSome(startWith(s"/admin/rounds/${f.binary.getId}/jurors"))) and
+          (fromJurors._3 must beSome(startWith(s"/admin/rounds/${f.binary.getId}/rules"))) and
           (landing(fromJurors._3, fromJurors._4) === ((OK, Some(warning)))) and
           (same._1 === SEE_OTHER) and (same._2 must beNone) and (none._1 === SEE_OTHER) and (none._2 must beNone) and
           (roundDao.findById(f.binary.getId).flatMap(_.name) must beSome("None")) and (stored(f.binary) === kept)

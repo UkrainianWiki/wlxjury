@@ -61,9 +61,9 @@ const TOUR = [
   ['large view, rated', 'juror', (f) => largePath(f.roundRatingId, f.accounts.juror.id, f.accounts.juror.ratedPageId)],
   ['own profile', 'juror', (f) => `/users/edit/${f.accounts.juror.id}`],
   ['round statistics', 'organizer', (f) => `/roundstat/${f.roundBinaryId}`],
-  // a round's info (round info plan, I2): the organizer's values only, the admin's with an Edit link per group
-  ['round info', 'organizer', (f) => `/admin/rounds/${f.roundBinaryId}/info`],
-  ['round info, admin', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/info`],
+  // a round's info (round info plan, I2): an organizer's File rules, the values only (design D, step 5: an admin's File
+  // rules is the round form, below)
+  ['round info', 'organizer', (f) => `/admin/rounds/${f.roundBinaryId}/rules`],
   // Disqualified files, Matching files' Disqualified tab (design D, step 4, part 2): its tables under the page's header
   ['round disqualified files', 'organizer', (f) => `/admin/rounds/${f.roundBinaryId}/files?tab=dq`],
   // its table of people whose files are conflicts of interest (part 2 of docs/plans/2026-12-06-disqualify-open-round.md),
@@ -76,8 +76,8 @@ const TOUR = [
   ['contest files', 'admin', (f) => `/contest/${f.contestId}/files`],
   ['contest file', 'admin', (f) => `/contest/${f.contestId}/files/${f.accounts.juror.pageId}`],
   ['rounds', 'admin', (f) => `/admin/rounds?contestId=${f.contestId}`],
-  ['round form', 'admin', (f) => `/admin/rounds/edit?id=${f.roundBinaryId}&contestId=${f.contestId}`],
-  ['new round form', 'admin', (f) => `/admin/rounds/edit?contestId=${f.contestId}`],
+  ['round form', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/rules`],
+  ['new round form', 'admin', (f) => `/admin/rounds/new?contestId=${f.contestId}`],
   // a round's review page (P3): the organizer's read-only view, and a file's large view there
   ['round review', 'organizer', (f) => `/admin/rounds/${f.roundBinaryId}/files`],
   // root's: the first tab with the repair of the round's file list under its files (design D, step 4, task 7; Round

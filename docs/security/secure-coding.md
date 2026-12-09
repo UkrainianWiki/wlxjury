@@ -209,7 +209,8 @@ running server, a server error and an unparsable request).
 only where it is named exactly in `wlxjury.allowedHosts` (no suffix, no port). Production
 requires the allowed hosts (B5). A `returnTo` passes `Secured.safeLocalPath` (local paths only). The round
 form's error pages link back to the form by `ErrorHandler.formBack`: a `Referer` of the request's own host and the
-exact path `/admin/rounds/edit`, as its path and query only, else no link (`ErrorHandlerSpec`).
+exact path of a round's File rules (`/admin/rounds/<id>/rules`) or of Add round (`/admin/rounds/new`), as its path and
+query only, else no link (`ErrorHandlerSpec`).
 
 **Example.** `services.LinkHost` and `UserService.linkUrl` (mailed links: the request's host if
 allowed exactly, else `wlxjury.host`; scheme always `wlxjury.host`'s); the large view's keys
@@ -693,7 +694,7 @@ while they are read:
   most 2 MB whatever it sends (a larger one, its length lied about, gets the 413), so the small path holds no more
   than a url-encoded form. Every `ErrorHandler.onClientError` page of the round form's save
   (`/admin/rounds/save`: its 400, 413 and 503; not a CSRF refusal or the sign-in redirect) links back to the form
-  it came from, only a same-host `/admin/rounds/edit` `Referer`'s path and query
+  it came from, only a same-host `/admin/rounds/<id>/rules` or `/admin/rounds/new` `Referer`'s path and query
   (`ErrorHandler.formBack`, §7); the source preview's POST gets the same pages, linking back only a same-host
   `/admin/rounds/<id>/source/edit` `Referer` (`ErrorHandler.isSourcePreviewPost`). *Accepted
   (#258):* a signed-in session of any role can hold both permits by sending two slow large bodies until

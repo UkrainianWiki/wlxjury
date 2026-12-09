@@ -93,29 +93,77 @@ class RoundController @Inject() (
       roundsView.getOrElse(Redirect(routes.LoginController.index)) // TODO message
     }
 
-  /** Shows round editing page
-    * @param roundId
-    * @param contestId
-    * @param topImages
-    * @return
+  /** File rules, the round's tab at `…/rounds/{id}/rules` (design D, step 5; task B2 of
+    * docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): for everyone who opened Round info, its builder and its
+    * check (the round's contest's admins and organizers, root, a series grant's derived role: `canViewOrgInfo` as the
+    * user in the round's contest, [[Secured.inContest]]); the round form for those who administer the round, as the
+    * round form's own permission admitted them (its contest's admins, root, a series admin: [[Secured.administersRound]]),
+    * and every section read for the others (an organizer: [[RoundRulesPage.forReader]], task B3). A juror, an
+    * inactive membership and another contest's member get the 403 page (logged on `security.authz`), a missing round
+    * the 404 page. A page GET: it switches the session to the round's contest. No origin and no Cancel: it is a tab
+    * (question B7); its Save and the header's buttons land back on it with the Rounds page's filter.
     */
-  def editRound(roundId: Option[Long], contestId: Long, topImages: Option[Int],
-      submitToken: Option[String] = None): EssentialAction =
+  def rules(id: Long): EssentialAction =
+    withAuthOn(blocking)(rolePermission(RoundReviewController.ViewRoles, derived = true)) { sessionUser => implicit request =>
+      Round.findById(id) match {
+        case None => roundNotFound(sessionUser)
+        case Some(round) =>
+          // a round of another of the user's contests opens in that contest
+          val user = Secured.inContest(sessionUser, round.contestId)
+          if (!user.canViewOrgInfo(round))
+            onUnAuthorized(user, request, Secured.Denial.round(round, User.ADMIN_ROLES ++ User.ORG_COM_ROLES))
+          else
+            Secured.switchingContest(sessionUser, user)(
+              if (Secured.administersRound(sessionUser, round))
+                roundForm(user, Some(round.getId), round.contestId, None, RoundController.newSubmitToken())
+              else rulesRead(sessionUser, user, round))
+      }
+    }
+
+  /** File rules read, for one who sees the round's organizer info but does not administer it (an organizer): every
+    * section read ([[RoundRulesPage.forReader]]), in the round's frame as on its other tabs. `sessionUser`: the user as
+    * the action's builder passes them (a series grant's derived role: the header), `user` the same in the round's
+    * contest.
+    */
+  private def rulesRead(sessionUser: User, user: User, round: Round)(implicit request: Request[AnyContent]): Result = {
+    implicit val session: scalikejdbc.DBSession = scalikejdbc.AutoSession
+    val rounds  = Round.findByContest(round.contestId)
+    val contest = ContestJuryJdbc.findById(round.contestId)
+    val lineage = contest.map(services.RoundLineage.of(rounds, _))
+    val filter  = lineage.fold(RoundsFilter.fromRequest(request))(RoundsFilter.fromRequest(request).withLineage(_))
+    val counts  = RoundImageJdbc.statusCounts(round.getId)
+    val reading = RoundPhases.readingWith(round, counts.getOrElse(RoundImageJdbc.Status.In, 0))
+    val page    = RoundRulesPage.forReader(round, rounds, reading, counts)
+    // the round's header, File rules its own tab; its buttons where shown (an organizer is offered none), from the facts
+    // the contest gives
+    val frame = RoundViewers.of(sessionUser, round).flatMap { v =>
+      RoundHeader.of(round, v, reading, Option.when(RoundHeader.factsNeeded(v, reading.phase))(contest.fold(
+        RoundActionFacts.forHeader(round, reading.latestJob))(RoundActionFacts.forHeader(_, reading.latestJob))),
+        flow.MenuTab.Rules, Some(RoundOrigin.Rules), filter)
+    }.map(h => RoundFrame.of(h, user, round, rounds, lineage, filter, Some(RoundFrame.Help.rulesRead),
+      RoundFrame.Width.Form))
+    Ok(views.html.round.rules.read(user, page, frame, filter))
+  }
+
+  /** Add round at `…/rounds/new` (design D, step 5): the new-round form of the contest, for its admins and root (the
+    * round form's own permission). `submitToken`: the form's one-time token in the page's history entry
+    * (round-form-token.js): once the form saved a round, Back or a reload lands on that round's File rules, never on the
+    * stale form (UI-path plan §5 Q6); not saved yet, the form again with the same token; a token of another format, or
+    * one no round of this contest holds but another round does, a fresh one. `topImages`: the new round's top N.
+    */
+  def newRound(contestId: Long, topImages: Option[Int], submitToken: Option[String] = None): EssentialAction =
     withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) { user => implicit request =>
-      // the new-round form's history entry (its URL with the form's token, round-form-token.js): once
-      // the form saved a round, Back or a reload lands on that round's Edit page, never on the
-      // stale form (UI-path plan §5 Q6); not saved yet, the form again with the same token
-      val token = submitToken.map(_.trim).filter(t => roundId.isEmpty && RoundController.TokenPattern.matches(t))
+      val token = RoundController.validToken(submitToken)
       token.flatMap(Round.findBySubmitToken).filter(_.contestId == contestId) match {
         case Some(saved) => RoundController.toSavedRound(saved, messagesApi.preferred(request),
           RoundFormDraft.saved(user.getId, contestId, None, token): _*)
         // a token no round holds (a deleted one's or another contest's: a fresh one)
-        case None => roundForm(user, roundId, contestId, topImages,
+        case None => roundForm(user, None, contestId, topImages,
           token.filterNot(Round.submitTokenTaken).getOrElse(RoundController.newSubmitToken()))
       }
     }
 
-  /** The round form's page of GET [[editRound]]: a round's, or a new round's with its token. */
+  /** The round form's page of GET [[rules]] (a round's) and [[newRound]] (a new round's with its token). */
   private def roundForm(user: User, roundId: Option[Long], contestId: Long, topImages: Option[Int], token: String)(
       implicit request: Request[AnyContent]): Result = {
       val rounds = Round.findByContest(contestId)
@@ -191,20 +239,20 @@ class RoundController @Inject() (
     // which settings can change now, and why not: the one computation the Round info page reads too (RoundEditState)
     val edit = stored.fold(RoundEditState(isNew = round.id.isEmpty, criteriaOff = !criteriaSwitch.enabled))(s =>
       RoundEditState.load(user, s, rounds, storedCriteria, criteriaEnabled = criteriaSwitch.enabled))
+    // its files by status, read once: the phase's matching files and the conflicts' section's disqualified ones
+    val counts = stored.map(s => RoundImageJdbc.statusCounts(s.getId))
     // the stored round's phase, read once: the header's, and its latest distribution job the form's (the same read as
     // RoundService.distributionJob); a round whose stored row is gone, its job read alone
-    val reading = stored.map(RoundPhases.reading(_))
+    val reading = for (s <- stored; c <- counts) yield RoundPhases.readingWith(s, c.getOrElse(RoundImageJdbc.Status.In, 0))
     val job = reading.fold(round.id.flatMap(roundsService.distributionJob))(_.latestDistribution)
     val contest = ContestJuryJdbc.findById(contestId)
-    // New forms keep their token in the URL. A refused edit also needs a GET URL for reload. Both keep the page that
-    // opened the form and the Rounds page's filter (RoundOrigin)
-    val back = RoundOrigin.back(request).without(RoundOrigin.Form)
+    // New forms keep their token in the URL. A refused edit also needs a GET URL for reload. Both keep the Rounds
+    // page's filter; neither takes an origin (File rules is a tab, Add round's Cancel goes to the Rounds page)
+    val back = RoundOrigin.Back(None, RoundOrigin.filterOf(request))
     val resolveUrl = round.id match {
       case None => submitToken.map(t =>
-        back.addTo(routes.RoundController.editRound(None, contestId,
-          RoundFormDraft.initialTopImages(request), Some(t)).url))
-      case Some(id) if request.method == "POST" =>
-        Some(back.addTo(routes.RoundController.editRound(Some(id), contestId).url))
+        back.addTo(routes.RoundController.newRound(contestId, RoundFormDraft.initialTopImages(request), Some(t)).url))
+      case Some(id) if request.method == "POST" => Some(back.addTo(routes.RoundController.rules(id).url))
       case _ => None
     }
     views.html.editRound(
@@ -220,9 +268,6 @@ class RoundController @Inject() (
       submitToken,
       job,
       Some(coiCounts(contestId, round.id, judges = edit.ownVotesOnly)),
-      CriterionJdbc.all(),
-      // only where the form shows the score rule: neither being set up (its jurors form) nor given out (Jurors and voting)
-      round.id.filter(_ => !edit.settingUp && !edit.givenOut).flatMap(id => RoundController.ScoreRuleWarning.of(id, rounds)),
       RoundFormState(
         edit = edit,
         // its files waiting for a juror (round-editing plan §7): "Also give out the N waiting files"; not those only
@@ -232,7 +277,7 @@ class RoundController @Inject() (
         // action's builder passes (a series grant's derived role: RoundHeader.load), with the Rounds page's filter the
         // form keeps; the bar of rounds, each its File rules, from the contest's rounds and the contest read above; the
         // tab's help line. A new round's: its three steps, no bar
-        frame = RoundController.formHeader(round, stored, user, back.filter, reading).map { h =>
+        frame = RoundController.formHeader(round, stored, user, back.filter, reading, contest).map { h =>
           val help = Some(RoundFrame.Help.rules(newRound = round.id.isEmpty))
           stored.fold(RoundFrame.withoutBar(h, help, RoundFrame.Width.Form))(s =>
             RoundFrame.of(h, user, s, rounds, contest.map(services.RoundLineage.of(rounds, _)), back.filter, help,
@@ -246,9 +291,14 @@ class RoundController @Inject() (
         contestFileCount = contest.map(ImageJdbc.countByContest),
         contest = contest,
         storedUpload = stored.flatMap(_.uploadWindow),
-        // a distributed round: its source, and "Edit source and filters…" for those who may (R2b, R4)
-        source = stored.filter(_ => edit.distributed)
-          .flatMap(s => services.distribution.RoundSourceSnapshot.summariesFor(Seq(s)).get(s.getId).map(s.getId -> _)),
+        // File rules' sections, open or read by flow.RoundActions for the viewer (the user the action's builder passes),
+        // from the facts the form read already; a read section's source line read only then
+        rules = for (s <- stored; r <- reading; v <- RoundViewers.of(user, s)) yield {
+          val page = RoundRulesPage.forForm(s, rounds, v, edit, RoundRulesPage.retired(contest, s), r, None,
+            Option.when(r.phase != flow.Phase.Matching)(counts.flatMap(_.get(RoundImageJdbc.Status.Dq)).getOrElse(0)))
+          if (page.open(RoundRulesPage.Files)) page
+          else page.copy(source = services.distribution.RoundSourceSnapshot.summariesFor(Seq(s)).get(s.getId))
+        },
         // "Also add these files to the contest's files": what it would do to the contest's files (Q9), and whether the
         // round has it on already (no confirmation asked then)
         toContest = Some(RoundController.ToContestView(services.ImageService.linkPlan(contestId),
@@ -668,11 +718,11 @@ class RoundController @Inject() (
             // (setRound starts and stops it)
             val round = editForm.round
             val contestId = round.contestId
-            // a plain save of an existing round: back to the page that opened the form (RoundOrigin, the form action's
-            // `from`: statistics, Round info, the review page; else the Rounds page), as the Rounds page was filtered
-            // (the form action's query, from its link; round flow plan D1, D3)
+            // a plain save of an existing round: back to its File rules with its message, as the Rounds page was
+            // filtered (the form action's query); a posted `from` is ignored: File rules is a tab, it takes no origin
+            // (question B7 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md)
             val toOrigin =
-              Redirect(RoundOrigin.back(request).without(RoundOrigin.Form).url(contestId, round.id, RoundOrigin.Rounds))
+              Redirect(RoundOrigin.url(RoundOrigin.Rules, contestId, round.id, RoundOrigin.filterOf(request)))
             // "Add files": added by the round's distribution job, after the files its filters choose
             val titles = ImportSource.titles(editForm.fileList.getOrElse(""))
             // the form's token, unless another (a deleted) round holds it: then no dedupe, as without one
@@ -1485,7 +1535,10 @@ class RoundController @Inject() (
                 Ok(views.html.roundStat(user, round, stat, comments, filter, noActiveJuror,
                   roundChanges, lineage, frame, pause,
                   distributed = distributed.flatMap(RoundReviewController.distributedNotice(round, _)),
-                  names = changeNames)))
+                  rating = Option.when(viewer.exists(RoundController.readsRatingOnStat(_, reading.phase)))(
+                    RoundController.ratingLine(round)).getOrElse(Nil),
+                  names = changeNames,
+                  jurorsChosen = RoundController.jurorsChosen(user, round))))
             }
           }
           .getOrElse {
@@ -1581,14 +1634,18 @@ object RoundController {
     * round's header over an edit form.
     */
   def formHeader(round: Round, stored: Option[Round], user: User, filter: RoundsFilter,
-      reading: Option[RoundPhases.Reading]): Option[RoundHeader] =
+      reading: Option[RoundPhases.Reading], contest: Option[org.intracer.wmua.ContestJury] = None): Option[RoundHeader] =
     round.id match {
       case None => Some(RoundHeader.forNewRound(filter))
       case Some(_) =>
         for {
           s      <- stored
-          header <- reading.fold(RoundHeader.load(s, user, flow.MenuTab.Rules, Some(RoundOrigin.Form), filter))(r =>
-                      RoundHeader.load(s, user, flow.MenuTab.Rules, Some(RoundOrigin.Form), filter, r)(scalikejdbc.AutoSession))
+          header <- reading.fold(RoundHeader.load(s, user, flow.MenuTab.Rules, Some(RoundOrigin.Rules), filter))(r =>
+                      RoundViewers.of(user, s).flatMap(v => RoundHeader.of(s, v, r,
+                        // the facts of the header's buttons, from the contest the form read (no statement), where shown
+                        Option.when(RoundHeader.factsNeeded(v, r.phase))(contest.fold(
+                          RoundActionFacts.forHeader(s, r.latestJob)(scalikejdbc.AutoSession))(RoundActionFacts.forHeader(_, r.latestJob))),
+                        flow.MenuTab.Rules, Some(RoundOrigin.Rules), filter)))
         } yield header
     }
 
@@ -1961,6 +2018,41 @@ object RoundController {
 
   private[controllers] val TokenPattern = "[0-9a-fA-F-]{36}".r
 
+  /** Whether "Jurors and voting" shows the round's rating in `phase`, to one who opens it: the jurors form's at step 3
+    * (Ready, round/jurorsForm), the Rating section once the round is given out or held ([[RoundJurorsPage.Phases]]).
+    * Before its files are checked the page has the step's "not yet" content, while it is created its state only.
+    */
+  private def jurorsPageRates(phase: flow.Phase): Boolean = phase == flow.Phase.Ready || RoundJurorsPage.Phases(phase)
+
+  /** Whether `viewer` reads the round's rating on its statistics (question B5; the fix round's R5): wherever "Jurors and
+    * voting" does not give it to them through a link, asked of the menu's own state (flow.RoundMenuRule): an organizer,
+    * whose tab is text or hidden; those who administer the round where their tab is not a link ("not yet": its files
+    * being matched, none matched, a re-apply unfinished) or its page has no rating ([[jurorsPageRates]]: while the round
+    * is created).
+    */
+  def readsRatingOnStat(viewer: flow.Viewer, phase: flow.Phase): Boolean = {
+    val jurorsLink = flow.RoundMenuRule.of(phase, viewer).exists(_.contains(flow.MenuTab.Jurors -> flow.TabState.Open))
+    viewer != flow.Viewer.Juror && !(jurorsLink && jurorsPageRates(phase))
+  }
+
+  /** The number of jurors chosen for a round not yet given out (its `round_user` rows: the creation's, or the review's
+    * Distribute, queued, failed, cancelled or unfinished), for the statistics' jurors line (the fix round's R5: Round
+    * info said it in every phase); None once given out (the jurors table lists them), with no juror chosen, or for a
+    * viewer without the organisation info.
+    */
+  def jurorsChosen(user: User, round: Round): Option[Int] =
+    Option.when(round.distributing && user.canViewOrgInfo(round))(RoundUser.byRoundId(round.getId).map(_.userId).distinct.size)
+      .filter(_ > 0)
+
+  /** The statistics' rating line: the vote type and highest rate; a rated round's worst mark and criteria, by name. */
+  def ratingLine(round: Round)(implicit messages: Messages): Seq[(String, String)] = {
+    val names = if (round.isRated) RoundCriterion.ofRound(round.getId).map(_.name) else Nil
+    val snap  = RoundChanges.values(round, names)
+    def value(f: String) = views.RoundChangeText.value(f, snap.getOrElse(f, play.api.libs.json.JsNull))
+    Seq("rates" -> value("rates")) ++
+      Option.when(round.isRated)("worstMark" -> value("worstMark")) ++ Option.when(names.nonEmpty)("criteria" -> value("criteria"))
+  }
+
   /** The round form's id in `form_refused` and `resubmit_dropped` lines. */
   val FormId = "round"
 
@@ -1968,7 +2060,7 @@ object RoundController {
   val RatesLockedKey = "round.rates.locked"
 
   /** A round form's page: never stored by the browser, so Back asks the server again (the
-    * new-round form's history entry then resolves its token, [[RoundController.editRound]]).
+    * new-round form's history entry then resolves its token, [[RoundController.newRound]]).
     */
   /** "Count new files": candidates with no recorded upload time yet, which the fill looks up first (V121). */
   val UploadUncheckedCountKey = "round.upload.count.unchecked"
@@ -1988,13 +2080,16 @@ object RoundController {
 
   def formPage(result: Result): Result = result.withHeaders("Cache-Control" -> "no-store")
 
-  /** A round saved from a new-round form whose token was posted or opened again: its Edit page,
-    * saying so ("Round N is saved. You can change its settings here."), with `more` flashed too.
+  /** A round saved from a new-round form whose token was posted or opened again: its File rules,
+    * saying so ("Round N is saved. You can change its settings here."), with `more` flashed too, and the request's
+    * Rounds page's filter (File rules takes no origin).
     */
   def toSavedRound(saved: Round, messages: Messages, more: (String, String)*)(implicit request: RequestHeader): Result =
-    play.api.mvc.Results.Redirect(RoundOrigin.back(request).without(RoundOrigin.Form)
-      .addTo(routes.RoundController.editRound(saved.id, saved.contestId).url))
+    play.api.mvc.Results.Redirect(RoundOrigin.url(RoundOrigin.Rules, saved, RoundOrigin.filterOf(request)))
       .flashing((("success" -> messages("round.saved.edit.here", saved.number)) +: more): _*)
+
+  /** A new-round form's token as its address carries it: trimmed, in its own format (a UUID's), else none. */
+  def validToken(given: Option[String]): Option[String] = given.map(_.trim).filter(TokenPattern.matches)
 
   /** Whether a round of `rounds` other than `roundId` takes files from it (a previous round of it). */
   def takenFrom(roundId: Long, rounds: Seq[Round]): Boolean =
@@ -2077,7 +2172,8 @@ object RoundController {
   * @param waitFor        a save refused to wait for another round's job: that job (Q7)
   * @param summaryHeading the error summary's heading, if not "Nothing was saved" (a saved edit's refused distribution)
   * @param cutPicker      the cut control, rendered with the page after a save refused its cut (§10.4); otherwise cut-list.js loads it in place
-  * @param source         a distributed round's id and source, shown with "Edit source and filters…"
+  * @param rules          File rules' sections (design D, step 5; task B3): each open or read by flow.RoundActions, the
+  *                       read rows' values; None for a new round (every section open)
   */
 final case class RoundFormState(
     edit: RoundEditState = RoundEditState.NewRound,
@@ -2091,13 +2187,24 @@ final case class RoundFormState(
     // the contest (its upload dates and timezone, V121) and the round's saved upload window
     contest: Option[org.intracer.wmua.ContestJury] = None,
     storedUpload: Option[org.intracer.wmua.UploadWindow] = None,
-    source: Option[(Long, services.distribution.RoundSourceSnapshot.Summary)] = None,
+    rules: Option[RoundRulesPage] = None,
     // "Also add these files to the contest's files" (V123): its confirmation and note (Q9)
     toContest: Option[RoundController.ToContestView] = None
 ) {
 
   /** The round's header and menu, the frame's. */
   def header: Option[RoundHeader] = frame.map(_.header)
+
+  /** The form re-applies the round's filters: it posts `reapply`, names its button Re-apply, and has the filters, the
+    * source and the upload dates to change. One value for all of them: the round form's own state ([[RoundEditState]]:
+    * held in review with no vote and no job) and File rules' Which files open (flow.RoundActions, from the phase's
+    * reading), so that a job read by one and not the other never gives a form that posts `reapply` without the filters,
+    * or the filters without `reapply`.
+    */
+  def reapply: Boolean = edit.reapply && rules.forall(_.open(RoundRulesPage.Files))
+
+  /** The form has the round's source, filters and upload dates to change: a new round's, and a re-apply's ([[reapply]]). */
+  def filtersPosted: Boolean = edit.isNew || reapply
 }
 
 /** The round form's conflicts of interest ([[RoundController]]): the contest's, the round's,

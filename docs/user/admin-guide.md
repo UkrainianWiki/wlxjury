@@ -98,7 +98,7 @@ Their sections:
 - <a id="a-stages"></a><a id="the-life-of-a-round"></a>[The life of a round](rounds.md#a-stages)
 - <a id="a-rounds-list"></a><a id="the-rounds-list"></a>[The rounds list](rounds.md#a-rounds-list)
 - [A round's header and menu](rounds.md#a-round-menu)
-- <a id="o-round-info"></a>[A round's info page](rounds.md#o-round-info)
+- <a id="o-round-info"></a>[File rules, read](rounds.md#o-round-info)
 - <a id="a-create-round"></a><a id="creating-a-round"></a>[Creating a round](round-create.md#a-create-round)
 - <a id="a-choose-files"></a><a id="choosing-the-rounds-files"></a>[Choosing the file source](round-files.md#a-choose-files)
 - <a id="a-round-filters"></a>[Narrowing the files with filters](round-files.md#a-round-filters)

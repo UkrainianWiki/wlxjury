@@ -129,7 +129,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
     "be step 1, with one button, \"Save and find matching files\", and its help" in {
       testDbApp { implicit app =>
         val contest = setUp()
-        val form = page(app, "admin@example.com", s"/admin/rounds/edit?contestId=${contest.getId}")
+        val form = page(app, "admin@example.com", s"/admin/rounds/new?contestId=${contest.getId}")
         // the round's header (design D, step 3): its three steps, the first current, none a link (no round yet)
         (form.select("#round-setup-steps").size === 0) and
           (menuSteps(form) === Seq(("1", true, false, None), ("2", false, false, None), ("3", false, false, None))) and
@@ -162,7 +162,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
             "Round 1 is saved. Step 2 of 3: its matching files are being found. Check them, then choose jurors.") and
           // the header's numbered tabs (design D, step 3): step 1's form comes back here (round flow plan D1), step 2
           // the page itself, as text; no step bar of the page's own, no "Open to jurors" step
-          (menuSteps(review) === Seq(("1", false, true, Some(s"/admin/rounds/edit?id=$r&contestId=${contest.getId}&from=review")),
+          (menuSteps(review) === Seq(("1", false, true, Some(s"/admin/rounds/$r/rules")),
             ("2", true, true, None), ("3", false, false, Some(s"/admin/rounds/$r/jurors")))) and
           (review.select(".wlx-setup-steps").size === 1) and
           (review.select("h1").asScala.map(_.text).toSeq === Seq("Round “Final”")) and
@@ -223,7 +223,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         val contest = setUp()
         val round = inReview(contest)
         val r = round.getId
-        val edit = page(app, "admin@example.com", s"/admin/rounds/edit?id=$r&contestId=${contest.getId}")
+        val edit = page(app, "admin@example.com", s"/admin/rounds/$r/rules")
         val stat = page(app, "admin@example.com", s"/roundstat/$r")
         val conflicts = page(app, "admin@example.com", s"/admin/rounds/$r/files?tab=dq")
         // the form: the header (design D, step 3), File rules its current step, the steps behind the round done; its
@@ -267,14 +267,21 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         val review = page(app, "organizer@example.com", s"/admin/rounds/$r/files")
         val stat = page(app, "organizer@example.com", s"/roundstat/$r")
         val conflicts = page(app, "organizer@example.com", s"/admin/rounds/$r/files?tab=dq")
-        // the review page's header: File rules (Round info) and its own step, no step to Jurors and voting
-        (menuSteps(review) === Seq(("1", false, true, Some(s"/admin/rounds/$r/info")), ("2", true, true, None))) and
+        // the review page's header: File rules (Round info) and its own step, and step 3 as text with the reason that the
+        // contest's admins choose the jurors (question B8 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md)
+        (menuSteps(review) === Seq(("1", false, true, Some(s"/admin/rounds/$r/rules")), ("2", true, true, None),
+          ("3", false, false, None))) and
+        (review.select("#round-header-tab-jurors").first.tagName must_!= "a") and
+        (text(review.selectFirst("#round-header-menu")) must contain("Jurors and voting")) and
+        (review.select("#round-header-menu .wlx-round-header-menu-why").text === "(The contest’s admins choose the jurors)") and
           (review.select(".round-next-distribute").size === 0) and
-          // the statistics: the header's state, its tabs File rules (Round info), Matching files and Statistics
+          // the statistics: the header's state, its tabs File rules (Round info), Matching files, step 3 as text and
+          // Statistics
           (text(stat.selectFirst("#round-header-state")) === "Setting up – step 3 of 3: choose jurors") and
           (stat.select("#round-header-menu [id^=round-header-tab-]").asScala.map(_.id).toSeq ===
-            Seq("round-header-tab-rules", "round-header-tab-files", "round-header-tab-stat")) and
-          (stat.select("#round-header-tab-rules").attr("href") === s"/admin/rounds/$r/info") and
+            Seq("round-header-tab-rules", "round-header-tab-files", "round-header-tab-jurors", "round-header-tab-stat")) and
+          (stat.select("a#round-header-tab-jurors").size === 0) and
+          (stat.select("#round-header-tab-rules").attr("href") === s"/admin/rounds/$r/rules") and
           (stat.select("#round-header-tab-files").attr("href") === s"/admin/rounds/$r/files") and
           (stat.select(s"a[href='/admin/rounds/$r/jurors']").size === 0) and
           (stat.select("#round-setup-state, #round-header-start-stop").size === 0) and
@@ -282,9 +289,11 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           // Matching files' own page since design D's step 4: its tab current (its step), as text
           (conflicts.select("span#round-header-tab-files[aria-current]").size === 1) and
           (status(get(app, "organizer@example.com", s"/admin/rounds/$r/jurors")) === FORBIDDEN) and
-          (status(get(app, "organizer@example.com", s"/admin/rounds/edit?id=$r&contestId=${contest.getId}")) === FORBIDDEN) and
+          // File rules: Round info's content for an organizer (design D, step 5), no form
+          (status(get(app, "organizer@example.com", s"/admin/rounds/$r/rules")) === OK) and
+          (page(app, "organizer@example.com", s"/admin/rounds/$r/rules").select("form#round-form").size === 0) and
           foreach(Seq(s"/admin/rounds/$r/files", s"/admin/rounds/$r/jurors", s"/roundstat/$r",
-            s"/admin/rounds/edit?id=$r&contestId=${contest.getId}", s"/admin/rounds?contestId=${contest.getId}")) { path =>
+            s"/admin/rounds/$r/rules", s"/admin/rounds?contestId=${contest.getId}")) { path =>
             status(get(app, "juror1@example.com", path)) aka path must_== FORBIDDEN
           }
       }
@@ -351,7 +360,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         }
         val r = round.getId
         val stat = page(app, "admin@example.com", s"/roundstat/$r")
-        val edit = page(app, "admin@example.com", s"/admin/rounds/edit?id=$r&contestId=${contest.getId}")
+        val edit = page(app, "admin@example.com", s"/admin/rounds/$r/rules")
         val list = page(app, "admin@example.com", s"/admin/rounds?contestId=${contest.getId}")
         (stat.select("#round-setup-state").size === 0) and
           // being created by a job: the header's tabs are no numbered steps
@@ -389,14 +398,14 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           val reapply = r.getId != failedDistribute.getId
           (listed(r) === short) and
             // Edit round: the header's state (design D, step 3)
-            (text(page(app, "admin@example.com", s"/admin/rounds/edit?id=$id&contestId=${contest.getId}")
+            (text(page(app, "admin@example.com", s"/admin/rounds/$id/rules")
               .selectFirst("#round-header-state")) === state) and
             // the statistics: the header's state; the current step is its tab (design D, step 3)
             (text(stat.selectFirst("#round-header-state")) === state) and
             // Disqualified files, now Matching files' Disqualified tab: the header's state (design D, step 3, part 2; step 4)
             (text(page(app, "admin@example.com", s"/admin/rounds/$id/files?tab=dq").selectFirst("#round-header-state")) === state) and
             (stat.select(if (reapply) "#round-header-tab-rules" else "#round-header-tab-jurors").attr("href") must contain(
-              if (reapply) s"/admin/rounds/edit?id=$id" else s"/admin/rounds/$id/jurors")) and
+              if (reapply) s"/admin/rounds/$id/rules" else s"/admin/rounds/$id/jurors")) and
             // after a re-apply that did not finish, Jurors and voting is no link yet
             (stat.select("a#round-header-tab-jurors").size === (if (reapply) 0 else 1)) and
             // Distribute: disabled with its reason after a re-apply that didn't finish, offered after a failed distribute
@@ -495,20 +504,22 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
 
   "an open round" should {
 
-    "show no setup step anywhere, keep Start/Stop, and have its edit save confirmed on the Rounds page" in {
+    "show no setup step anywhere, keep Start/Stop, and have its edit save confirmed on its File rules [design D, step 5]" in {
       testDbApp { implicit app =>
         val contest = setUp()
         val round = open(contest)
         val r = round.getId
-        val edit = page(app, "admin@example.com", s"/admin/rounds/edit?id=$r&contestId=${contest.getId}")
+        val edit = page(app, "admin@example.com", s"/admin/rounds/$r/rules")
         val stat = page(app, "admin@example.com", s"/roundstat/$r")
         val review = page(app, "admin@example.com", s"/admin/rounds/$r/files")
         val saved = route(app, request(POST, "admin@example.com", "/admin/rounds/save",
           Seq("id" -> r.toString, "number" -> round.number.toString, "name" -> "Renamed", "contest" -> contest.getId.toString,
             "roles" -> "jury", "distribution" -> "0", "rates" -> round.rates.id.toString, "minMpx" -> "No",
             "minSize" -> "No", "mediaType" -> "all"))).get
-        val list = Jsoup.parse(contentAsString(route(app, FakeRequest(GET, redirectLocation(saved).getOrElse(""))
+        // the save lands on its File rules with its message (design D, step 5); the Rounds page's row read apart
+        val landed = Jsoup.parse(contentAsString(route(app, FakeRequest(GET, redirectLocation(saved).getOrElse(""))
           .withSession(Secured.UserName -> "admin@example.com").withFlash(flash(saved).data.toSeq: _*).withCSRFToken).get))
+        val list = page(app, "admin@example.com", s"/admin/rounds?contestId=${contest.getId}")
         (round.active must beTrue) and (round.distributing must beFalse) and
           (edit.select("#round-setup-steps, #round-setup-state, #round-next-step").size === 0) and
           // the form's header: its state, File rules current and no numbered tab
@@ -520,7 +531,8 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (review.select("h1").asScala.map(_.text).toSeq === Seq("Round “Open”")) and
           (review.select("#round-review-distributed a[data-help-topic=review]").size === 1) and
           (status(saved) === SEE_OTHER) and
-          (text(list.selectFirst("#flash-success")) === "Round “Renamed” is saved.") and
+          (redirectLocation(saved) must beSome(s"/admin/rounds/$r/rules")) and
+          (text(landed.selectFirst("#flash-success")) === "Round “Renamed” is saved.") and
           (list.select(s"#set-active-form-$r").size === 1) and
           (list.select(s"tr[data-round=$r] .wlx-round-start-state").size === 0) and
           // given out: "Jurors and voting" among the row's actions and the statistics' header's tab, the round's jury

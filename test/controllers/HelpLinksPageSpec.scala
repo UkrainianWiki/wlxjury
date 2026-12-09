@@ -68,7 +68,7 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
     "give a new round's hard fields and its sections their help links" in {
       testDbApp { app =>
         val f = fixture()
-        val doc = page(app, f.admin, s"/admin/rounds/edit?contestId=${f.contest.getId}")
+        val doc = page(app, f.admin, s"/admin/rounds/new?contestId=${f.contest.getId}")
         val review = roundDao.create(Round(None, 3, Some("Review"), f.contest.getId, distributing = true,
           status = Some(Round.Status.Paused)))
         val jurors = page(app, f.admin, s"/admin/rounds/${review.getId}/jurors")
@@ -105,20 +105,21 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
     "give an existing round's new files and image cache their help links, and no repair of its file list (root's, on Matching files)" in {
       testDbApp { app =>
         val f = fixture()
-        val doc = page(app, f.admin, s"/admin/rounds/edit?contestId=${f.contest.getId}&id=${f.round.getId}")
+        val doc = page(app, f.admin, s"/admin/rounds/${f.round.getId}/rules")
         // an existing round's help line under its header opens "Changing a round" (round flow plan D2; design D, step
         // 3); the round's own pages (the header's tabs, the jurors per file change, F33) open in the same tab
         (topics(doc) must containAllOf(Seq("edit-round", "distribute-new-files", "image-cache", "conflicts"))) and
           // its jurors, their texts and its rating are on Jurors and voting, which has their help (no Jurors panel, no
           // rating here: part 3 of the jurors and voting plan)
           (topics(doc) must not(contain("round-jurors"))) and (topics(doc) must not(contain("rating-type"))) and
-          (doc.select("#distribution_field a.help-link").attr("data-help-topic") === "distribution") and
+          // the jurors per file are Jurors and voting's (question B3)
+          (doc.select("#distribution_field").size === 0) and
           (topics(doc) must not(contain("image-check"))) and
           (topics(doc) must not(contain("create-round"))) and
           (doc.select("#round-header + #round-tab-help a.help-link").attr("data-help-topic") === "edit-round") and
           (doc.select("h1 a.help-link").size === 0) and
-          (doc.select("#round-form #round-quorum-form-link").size === 1) and
-          (doc.select("#round-header-menu a[target], #round-form #round-quorum-form-link[target]").size === 0) and
+          (doc.select("#round-form #round-quorum-form-link").size === 0) and
+          (doc.select("#round-header-menu a[target]").size === 0) and
           linksRight(doc)
       }
     }
@@ -159,13 +160,13 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         val setUp = roundDao.create(Round(None, 3, Some("Review"), f.contest.getId, distributing = true,
           status = Some(Round.Status.Paused)))
         val c = f.contest.getId
-        def four(r: Round) = Seq(s"/admin/rounds/edit?contestId=$c&id=${r.getId}", s"/admin/rounds/${r.getId}/files",
+        def four(r: Round) = Seq(s"/admin/rounds/${r.getId}/rules", s"/admin/rounds/${r.getId}/files",
           s"/admin/rounds/${r.getId}/jurors", s"/roundstat/${r.getId}")
         val given = four(f.round).map(p => p -> page(app, f.admin, p)) ++
           Seq(s"/admin/rounds/${f.round.getId}/files", s"/roundstat/${f.round.getId}").map(p => s"$p (organizer)" -> page(app, f.organizer, p))
         val settingUp = four(setUp).map(p => p -> page(app, f.admin, p)) :+
           (s"/roundstat/${setUp.getId} (organizer)" -> page(app, f.organizer, s"/roundstat/${setUp.getId}"))
-        val newRound = page(app, f.admin, s"/admin/rounds/edit?contestId=$c")
+        val newRound = page(app, f.admin, s"/admin/rounds/new?contestId=$c")
         def topicsOf(doc: Document, selector: String) = doc.select(selector).asScala.toSeq.map(_.attr("data-help-topic"))
         /** The header's help links: all of them, the one after the round's name (outside the h1, whose name is the
           * round's), the one after its state line's words. */
@@ -216,19 +217,20 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
   }
 
   "a round's info page" should {
-    "link its heading to the guide's Round info and each row to its form field's topic, for organizers and admins" in {
+    "link File rules read to the guide's section of it (Round info's topic) and each row to its form field's topic, for an organizer; the form's fields to theirs for an admin [task B3]" in {
       testDbApp { app =>
         val f = fixture()
-        val org = page(app, f.organizer, s"/admin/rounds/${f.round.getId}/info")
-        val admin = page(app, f.admin, s"/admin/rounds/${f.round.getId}/info")
-        // the page's help on its name, the h2 under the round's header (design D, step 3, part 2)
-        (org.select("h2#round-info-title a.help-link").attr("data-help-topic") === "round-info") and
-          (topics(org) must containAllOf(Seq("round-info", "tracks", "round-directions", "coordinator-note", "round-deadline",
-            "file-source", "categories", "leave-out-rounds", "upload-dates", "leave-out-conflicts", "score-rule",
-            "worst-mark", "criteria", "jurors-per-file", "rating-type", "round-jurors"))) and
+        // File rules: Round info's content for an organizer, the round form for an admin (design D, step 5)
+        val org = page(app, f.organizer, s"/admin/rounds/${f.round.getId}/rules")
+        val admin = page(app, f.admin, s"/admin/rounds/${f.round.getId}/rules")
+        // the help line under the round's header opens the guide's File rules read (round-info, Round info's anchor before)
+        (org.select("#round-header + #round-tab-help a.help-link").attr("data-help-topic") === "round-info") and
+          (topics(org) must containAllOf(Seq("round-info", "tracks", "file-source", "categories", "leave-out-rounds",
+            "upload-dates", "leave-out-conflicts"))) and
           // the name has none (D3's exception)
           (org.select("dt[data-field=name] a.help-link").size === 0) and
-          (admin.select("dt[data-field=excludeCoi] a.help-link").attr("data-help-topic") === "leave-out-conflicts") and
+          (org.select("dt[data-field=excludeCoi] a.help-link").attr("data-help-topic") === "leave-out-conflicts") and
+          (admin.select("a.help-link[data-help-topic=leave-out-conflicts]").size must be_>=(1)) and
           // the repair of the round's file list is root's (its own test below)
           (topics(admin) must not(contain("image-check"))) and
           linksRight(org) and linksRight(admin)

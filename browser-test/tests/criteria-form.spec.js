@@ -10,7 +10,7 @@ test.describe(() => {
   test.use({ role: 'admin' });
   test.setTimeout(180_000);
 
-  const formPath = (f) => `/admin/rounds/edit?contestId=${f.contestId}`;
+  const formPath = (f) => `/admin/rounds/new?contestId=${f.contestId}`;
 
   /** Create a round, wait for its files, and open its Jurors step. */
   async function openJurors(page, fixture) {

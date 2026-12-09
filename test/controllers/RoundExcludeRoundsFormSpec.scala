@@ -67,7 +67,7 @@ class RoundExcludeRoundsFormSpec extends PlaySpecification with PlayTestDb {
       testDbApp { implicit app =>
         val (contest, admin, _, first, second, _) = fixture()
         val (options, selected, disabled, doc) =
-          select(contentAsString(route(app, get(s"/admin/rounds/edit?contestId=${contest.getId}", admin)).get))
+          select(contentAsString(route(app, get(s"/admin/rounds/new?contestId=${contest.getId}", admin)).get))
         (options === Seq(first.getId.toString -> "Round 1", second.getId.toString -> "Round 2")) and
           (selected must beEmpty) and (disabled must beFalse) and
           (doc.text must contain("Leave out files that are in round(s)")) and
@@ -102,10 +102,10 @@ class RoundExcludeRoundsFormSpec extends PlaySpecification with PlayTestDb {
           .withSession(Secured.UserName -> admin.email)
           .withFormUrlEncodedBody(Seq("jurorsShown" -> "true", "distribution" -> "1") ++
             jurors.zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }: _*).withCSRFToken).get) must_== SEE_OTHER
-        val (options, selected, disabled, _) = select(contentAsString(route(app,
-          get(s"/admin/rounds/edit?contestId=${contest.getId}&id=${round.getId}", admin)).get))
-        (options.map(_._1) === Seq(first.getId.toString, second.getId.toString)) and
-          (selected === Seq(second.getId.toString)) and (disabled must beTrue)
+        // given out: its files section read since task B3, the rounds it leaves out a row linking their File rules
+        val doc = Jsoup.parse(contentAsString(route(app, get(s"/admin/rounds/${round.getId}/rules", admin)).get))
+        (doc.select("select#excludeRounds").size === 0) and
+          (doc.select("#round-rules-files dd[data-field=excludeRounds] a").asScala.map(_.attr("data-round")).toSeq === Seq(second.getId.toString))
       }
     }
 

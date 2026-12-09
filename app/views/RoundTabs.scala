@@ -11,7 +11,7 @@ import services.RoundLineage.{Lineage, Track}
   * the lineage's order (Main, the tracks that feed it as they join, the others), the rounds in the
   * page's order within each.
   *
-  * @param id      the bar's element id (`round-stat-rounds` on each of a round's four tabs, `round-info-rounds`,
+  * @param id      the bar's element id (`round-stat-rounds` on each of a round's four tabs,
   *                `authors-rounds`)
   * @param rounds  the rounds, in the page's order
   * @param current the round the page shows, if one

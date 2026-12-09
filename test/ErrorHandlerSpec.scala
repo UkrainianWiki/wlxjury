@@ -7,26 +7,28 @@ class ErrorHandlerSpec extends PlaySpecification with PlayTestDb {
   sequential
 
   "the round form's link back (ErrorHandler.formBack, review of #269)" should {
-    "be a same-host /admin/rounds/edit Referer's path and query only, else none" in {
+    "be a same-host File rules or Add round Referer's path and query only, else none (the round form's pages since design D, step 5)" in {
       def back(referer: Option[String]) = {
         val request = FakeRequest(POST, "/admin/rounds/save").withHeaders("Host" -> "localhost")
         ErrorHandler.formBack(referer.fold(request)(r => request.withHeaders("Referer" -> r)))
       }
-      (back(Some("http://localhost/admin/rounds/edit?contestId=1&id=2")) must
-        beSome("/admin/rounds/edit?contestId=1&id=2")) and
-        (back(Some("https://LOCALHOST/admin/rounds/edit")) must beSome("/admin/rounds/edit")) and
-        // the same host, another path
-        (Seq("/admin/rounds/save", "/contests", "/admin/rounds/edit/x", "/admin/rounds/edit/", "/")
+      (back(Some("http://localhost/admin/rounds/2/rules?status=active")) must beSome("/admin/rounds/2/rules?status=active")) and
+        (back(Some("http://localhost/admin/rounds/new?contestId=1&submitToken=x")) must
+          beSome("/admin/rounds/new?contestId=1&submitToken=x")) and
+        (back(Some("https://LOCALHOST/admin/rounds/new")) must beSome("/admin/rounds/new")) and
+        // the same host, another path (the retired …/edit and …/info among them: they only redirect)
+        (Seq("/admin/rounds/save", "/contests", "/admin/rounds/edit", "/admin/rounds/2/info", "/admin/rounds/2/rules/x",
+          "/admin/rounds/x/rules", "/admin/rounds/new/", "/admin/rounds/newfiles", "/")
           .map(p => back(Some(s"http://localhost$p"))) must contain(beNone).forall) and
         // another host, or a path that isn't exactly the form's
-        (Seq("http://evil.example/admin/rounds/edit", "//evil.example/admin/rounds/edit",
-          "http://localhost//admin/rounds/edit", "http://localhost/%2F%2Fadmin/rounds/edit",
-          "http://localhost/admin%2Frounds%2Fedit", "http://localhost.evil.example/admin/rounds/edit")
+        (Seq("http://evil.example/admin/rounds/new", "//evil.example/admin/rounds/2/rules",
+          "http://localhost//admin/rounds/new", "http://localhost/%2F%2Fadmin/rounds/new",
+          "http://localhost/admin%2Frounds%2Fnew", "http://localhost.evil.example/admin/rounds/2/rules")
           .map(r => back(Some(r))) must contain(beNone).forall) and
         // what a URI can't be, a script, relative, malformed, none
-        (Seq("http://localhost\\admin\\rounds\\edit", "http://localhost/admin/rounds/edit\r\nX: y",
-          "javascript:alert(1)//localhost/admin/rounds/edit", "/admin/rounds/edit?contestId=1",
-          "admin/rounds/edit", "http://[::1/admin/rounds/edit", "%%%")
+        (Seq("http://localhost\\admin\\rounds\\new", "http://localhost/admin/rounds/new\r\nX: y",
+          "javascript:alert(1)//localhost/admin/rounds/new", "/admin/rounds/new?contestId=1",
+          "admin/rounds/new", "http://[::1/admin/rounds/new", "%%%")
           .map(r => back(Some(r))) must contain(beNone).forall) and
         (back(None) must beNone)
     }
@@ -35,8 +37,8 @@ class ErrorHandlerSpec extends PlaySpecification with PlayTestDb {
       def back(path: String, referer: String) =
         ErrorHandler.formBack(FakeRequest(POST, path).withHeaders("Host" -> "localhost", "Referer" -> referer))
       val preview = "/admin/rounds/7/source/preview"
-      (back(preview, "http://localhost/admin/rounds/7/source/edit?from=form") must beSome("/admin/rounds/7/source/edit?from=form")) and
-        (Seq("http://localhost/admin/rounds/edit?id=7", "http://evil.example/admin/rounds/7/source/edit",
+      (back(preview, "http://localhost/admin/rounds/7/source/edit?from=rules") must beSome("/admin/rounds/7/source/edit?from=rules")) and
+        (Seq("http://localhost/admin/rounds/7/rules", "http://evil.example/admin/rounds/7/source/edit",
           "http://localhost/admin/rounds/7/source/edit/x", "http://localhost/admin/rounds/x/source/edit")
           .map(back(preview, _)) must contain(beNone).forall) and
         // the round form's save takes no source edit page, nor a GET of the preview path the source edit's

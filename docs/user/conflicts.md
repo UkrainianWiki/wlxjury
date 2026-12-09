@@ -28,13 +28,14 @@ open **Matching files** in the round's [menu](rounds.md#a-round-menu), then the 
 - **Matching files: disqualified files and conflicts of interest**, under the table on the round's
   **Statistics** page, and on the Rounds page after a save that left conflicts of interest in a
   round that another round's job was reading;
-- the number of the round's disqualified files on the round's info page.
+- the number of the round's disqualified files in the **Conflicts of interest** section of its **File
+  rules**.
 
 The links about conflicts of interest open the tab at its part **Conflicts of interest in the
 round**:
 
-- the button **Matching files: conflicts of interest of this round** on the round form;
-- the link of the same name by **Leave out conflicts of interest** on the round's info page;
+- the link **Matching files: conflicts of interest of this round** in the **Conflicts of interest**
+  section of the round's **File rules**;
 - **Conflicts of interest among them** on the other tabs of **Matching files**;
 - **Matching files: the round's conflicts of interest** on the preview of a change of the round's
   files.

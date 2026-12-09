@@ -98,7 +98,7 @@ class RoundScoreRuleWarningSpec extends PlaySpecification with PlayTestDb {
         val worstOnly = roundDao.create(Round(None, 3, Some("W"), contestId, rates = Round.ratesById(5), active = true,
           worstMark = true))
         VoteJdbc.create(1, -1, User.findByEmail("juror@example.com").head.getId, worstOnly.getId)
-        val newForm = page(app, s"/admin/rounds/edit?contestId=$contestId")
+        val newForm = page(app, s"/admin/rounds/new?contestId=$contestId")
         val binary = roundDao.create(Round(None, 2, Some("B"), contestId, rates = Round.binaryRound, active = true))
         VoteJdbc.create(1, 1, User.findByEmail("juror@example.com").head.getId, binary.getId)
         val absent = (doc: Document) =>

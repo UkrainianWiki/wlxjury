@@ -119,7 +119,11 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
               val current = doc.select("#round-header-menu [aria-current]").asScala.toSeq
               Seq(
                 Option.when(RoundPhases.read(r) != phase)(s"phase ${RoundPhases.read(r).id}"),
-                Option.when(tabs != menu.filter(_._2 != TabState.Hidden))(s"tabs $tabs"),
+                // a tab shown as text, not open yet or not this viewer's (question B8), is text with its reason alike
+                Option.when(tabs != menu.filter(_._2 != TabState.Hidden).map {
+                  case (t, TabState.Text(key)) => t -> TabState.NotYet(key)
+                  case other                   => other
+                })(s"tabs $tabs"),
                 Option.when(!h.state.exists(s => messages.isDefinedAt(s.key) && s.afterKey.forall(messages.isDefinedAt)))(
                   s"state ${h.state}"),
                 // before the round is given out, the refusals are the Rounds page's texts ("its row"): the state line
@@ -207,7 +211,7 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
       }
     }
 
-    "lead each tab to its page with the Rounds page's whole filter (Matching files with its Status too, design D step 4), File rules to the round form for an admin, carrying the page it is on, and to Round info for an organizer" in {
+    "lead each tab to its page with the Rounds page's whole filter (Matching files with its Status too, design D step 4), File rules to its one address for an admin and an organizer, with no origin [design D, step 5]" in {
       testDbApp { app =>
         val c  = phaseContest()
         val r  = stored(roundIn(c, Phase.Open))
@@ -222,34 +226,32 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
         val q = "status=active&type=rated"
         def rules(account: User, here: MenuTab) = own(account, here).toSeq.flatMap(_.tabs)
           .find(_.tab == MenuTab.Rules).flatMap(_.url)
-        val form = s"/admin/rounds/edit?id=$id&contestId=${c.id}"
+        val form = s"/admin/rounds/$id/rules"
         (urls(c.admin) === Map(
-          // the form's Save and Cancel come back to the page the tab is on, as the links it replaced did
-          "rules"  -> Some(s"$form&from=stat&$q"),
+          // File rules, a tab: the filter, no origin (design D, step 5, question B7)
+          "rules"  -> Some(s"$form?$q"),
           "files"  -> Some(s"/admin/rounds/$id/files?$q"),
           "jurors" -> Some(s"/admin/rounds/$id/jurors?$q"),
           "stat"   -> Some(s"/roundstat/$id?$q"))) and
           (urls(c.root) === urls(c.admin)) and
           (urls(c.organizer) === Map(
-            "rules" -> Some(s"/admin/rounds/$id/info?$q"),
+            "rules" -> Some(s"$form?$q"),
             "files" -> Some(s"/admin/rounds/$id/files?$q"),
             "stat"  -> Some(s"/roundstat/$id?$q"))) and
-          (MenuTab.all.map(origin(c.admin, _)) === Seq(RoundOrigin.Form, RoundOrigin.Review, RoundOrigin.Jurors, RoundOrigin.Stat).map(Some(_))) and
-          (origin(c.organizer, MenuTab.Rules) must beSome[RoundOrigin](RoundOrigin.Info)) and
+          (MenuTab.all.map(origin(c.admin, _)) === Seq(RoundOrigin.Rules, RoundOrigin.Review, RoundOrigin.Jurors, RoundOrigin.Stat).map(Some(_))) and
+          (origin(c.organizer, MenuTab.Rules) must beSome[RoundOrigin](RoundOrigin.Rules)) and
           // on its own page the current tab is the page itself (text, never a link to it)
           (MenuTab.all.map(t => own(c.admin, t).toSeq.flatMap(_.tabs).filter(_.current).map(x => (x.tab, x.own))) ===
             MenuTab.all.map(t => Seq(t -> true))) and
-          // from each page its own name; on the form, itself, the tab names no origin (a page is never its own way back)
-          (Seq(MenuTab.Files, MenuTab.Jurors, MenuTab.Statistics).map(rules(c.admin, _)) ===
-            Seq("review", "jurors", "stat").map(from => Some(s"$form&from=$from&$q"))) and
-          (rules(c.admin, MenuTab.Rules) must beSome(s"$form&$q")) and
-          // an organizer's Round info, as the link it replaced: the filter, no origin (Round info takes none)
-          (Seq(MenuTab.Files, MenuTab.Statistics).map(rules(c.organizer, _)) === Seq.fill(2)(Some(s"/admin/rounds/$id/info?$q"))) and
+          // from each page the same address, with no origin
+          (Seq(MenuTab.Files, MenuTab.Jurors, MenuTab.Statistics).map(rules(c.admin, _)) === Seq.fill(3)(Some(s"$form?$q"))) and
+          (rules(c.admin, MenuTab.Rules) must beSome(s"$form?$q")) and
+          (Seq(MenuTab.Files, MenuTab.Statistics).map(rules(c.organizer, _)) === Seq.fill(2)(Some(s"$form?$q"))) and
           (RoundHeader.load(r, sessionOf(c.jurors.head, c.id), MenuTab.Statistics, Some(RoundOrigin.Stat), filter) must beNone)
       }
     }
 
-    "on a page of a tab that is not the tab's own, make the tab a link to the tab's page, marked; give a page no origin names no button and read no fact for it; keep the buttons, landing there, on Round info [design D, step 3, part 2]" in {
+    "on a page of a tab that is not the tab's own, make the tab a link to the tab's page, marked; give a page no origin names no button and read no fact for it; on File rules, the form's or Round info's content, the tab as text and the buttons landing there [design D, step 3, part 2; step 5]" in {
       testDbApp { app =>
         val c        = phaseContest()
         val messages = en(app)
@@ -257,14 +259,15 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
         val ready    = stored(roundIn(c, Phase.Ready))
         val id       = open.getId
         val q        = "status=active&type=rated"
-        val form     = s"/admin/rounds/edit?id=$id&contestId=${c.id}"
+        val form     = s"/admin/rounds/$id/rules"
         def at(r: Round, account: User, here: MenuTab, origin: Option[RoundOrigin]) =
           RoundHeader.load(r, builderUser(account, c.id), here, origin, filter).get
         def marked(doc: Document) = doc.select("#round-header-menu [aria-current]").asScala.toSeq
           .map(e => (e.id, e.tagName, e.attr("aria-current"), e.attr("href")))
-        // Round info: an admin's File rules is the form (from=info), a link, marked; an organizer's is Round info itself
-        val infoAdmin     = at(open, c.admin, MenuTab.Rules, Some(RoundOrigin.Info))
-        val infoOrganizer = at(open, c.organizer, MenuTab.Rules, Some(RoundOrigin.Info))
+        // File rules at one address (design D, step 5): its own tab as text for an admin (the form) and an organizer
+        // (Round info's content)
+        val infoAdmin     = at(open, c.admin, MenuTab.Rules, Some(RoundOrigin.Rules))
+        val infoOrganizer = at(open, c.organizer, MenuTab.Rules, Some(RoundOrigin.Rules))
         // a page no origin names, of Matching files (a preview opened from it, its origin not passed here)
         val unnamed       = at(open, c.admin, MenuTab.Files, None)
         val unnamedReady  = at(ready, c.admin, MenuTab.Files, None)
@@ -281,15 +284,15 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
         val base  = statements { RoundViewers.of(user, open); RoundPhases.reading(open) }
         val load  = statements(RoundHeader.load(open, user, MenuTab.Files, None, filter))
         val label = views.RoundLabel.of(open)(messages)
-        (marked(render(app, infoAdmin)) === Seq(("round-header-tab-rules", "a", "true", s"$form&from=info&$q"))) and
+        (marked(render(app, infoAdmin)) === Seq(("round-header-tab-rules", "span", "page", ""))) and
           (marked(render(app, infoOrganizer)) === Seq(("round-header-tab-rules", "span", "page", ""))) and
-          // Round info's buttons as on the tabs' pages, posting Round info as their origin
-          (infoAdmin.startStop === Availability.Offered) and (infoAdmin.origin must beSome[RoundOrigin](RoundOrigin.Info)) and
-          (shown(render(app, infoAdmin), "round-header-start-stop", infoAdmin.startStop, RoundOrigin.Info, messages(_, label)) must beNone) and
+          // File rules' buttons as on the tabs' pages, posting File rules as their origin
+          (infoAdmin.startStop === Availability.Offered) and (infoAdmin.origin must beSome[RoundOrigin](RoundOrigin.Rules)) and
+          (shown(render(app, infoAdmin), "round-header-start-stop", infoAdmin.startStop, RoundOrigin.Rules, messages(_, label)) must beNone) and
           // no origin: Matching files a link to the review page, marked; File rules the form, with no way back passed
           // (since a list's lines are a tab of Matching files, design D step 4 task 8, no page passes its tab's page)
           (marked(render(app, unnamed)) === Seq(("round-header-tab-files", "a", "true", s"/admin/rounds/$id/files?$q"))) and
-          (unnamed.tabs.find(_.tab == MenuTab.Rules).flatMap(_.url) must beSome(s"$form&$q")) and
+          (unnamed.tabs.find(_.tab == MenuTab.Rules).flatMap(_.url) must beSome(s"$form?$q")) and
           // set up: the step's tab marked the same way, as a link
           (marked(render(app, unnamedReady)) === Seq(("round-header-tab-files", "a", "true", s"/admin/rounds/${ready.getId}/files?$q"))) and
           // no button and no form, the state kept; and no fact read for it
@@ -298,30 +301,26 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
           (render(app, unnamed).getElementById("round-header-state") must not(beNull)) and
           ((load -- base) must beEmpty) and
           // the title of such a page: its own name and the round
-          (infoAdmin.titleOf("round.info")(messages) === views.PageTitle("round.info", Some(s"Round info: round $label"))) and
+          (infoAdmin.titleOf("round.source.edit.link")(messages) === views.PageTitle("round.source.edit.link",
+            Some(s"Edit source and filters…: round $label"))) and
           // a preview's tab: the one its Back leads to, the page that opened it; Matching files without one, as its Back
-          (Seq(Some(RoundOrigin.Review), Some(RoundOrigin.Form), Some(RoundOrigin.Info), None).map(RoundHeader.tabOf) ===
-            Seq(MenuTab.Files, MenuTab.Rules, MenuTab.Rules, MenuTab.Files))
+          (Seq(Some(RoundOrigin.Review), Some(RoundOrigin.Rules), None).map(RoundHeader.tabOf) ===
+            Seq(MenuTab.Files, MenuTab.Rules, MenuTab.Files))
       }
     }
 
-    "lead File rules from a page no origin names to the round form with a way back: the source edit's and a preview's own origin, none without one, never the form itself [fix round 1, item 4]" in {
+    "lead File rules from a page no origin names to its one address with the filter, never an origin passed on: File rules has no Back [fix round 1, item 4; design D, step 5, question B7]" in {
       testDbApp { app =>
         val c    = phaseContest()
         val open = stored(roundIn(c, Phase.Open))
         val id   = open.getId
         val q    = "status=active&type=rated"
-        val form = s"/admin/rounds/edit?id=$id&contestId=${c.id}"
-        def rules(here: MenuTab, passes: Option[RoundOrigin], account: User = c.admin) =
-          RoundHeader.load(open, builderUser(account, c.id), here, None, filter, passes).toSeq.flatMap(_.tabs)
+        def rules(here: MenuTab, account: User = c.admin) =
+          RoundHeader.load(open, builderUser(account, c.id), here, None, filter).toSeq.flatMap(_.tabs)
             .find(_.tab == MenuTab.Rules).flatMap(_.url)
-        (rules(MenuTab.Rules, Some(RoundOrigin.Info)) must beSome(s"$form&from=info&$q")) and
-          (rules(MenuTab.Files, Some(RoundOrigin.Review)) must beSome(s"$form&from=review&$q")) and
-          (rules(MenuTab.Rules, None) must beSome(s"$form&$q")) and
-          (rules(MenuTab.Files, None) must beSome(s"$form&$q")) and
-          (rules(MenuTab.Rules, Some(RoundOrigin.Form)) must beSome(s"$form&$q")) and
-          // an organizer's File rules: Round info with the filter, as everywhere
-          (rules(MenuTab.Files, None, c.organizer) must beSome(s"/admin/rounds/$id/info?$q"))
+        (rules(MenuTab.Rules) must beSome(s"/admin/rounds/$id/rules?$q")) and
+          (rules(MenuTab.Files) must beSome(s"/admin/rounds/$id/rules?$q")) and
+          (rules(MenuTab.Files, c.organizer) must beSome(s"/admin/rounds/$id/rules?$q"))
       }
     }
 
@@ -411,7 +410,9 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
         Round.updateRound(frozen.getId, frozen.copy(name = Some("Final")))
         val named    = stored(frozen)
         val doc      = render(app, RoundHeader.load(named, sessionOf(c.root, c.id), MenuTab.Statistics, Some(RoundOrigin.Stat), filter).get)
-        (doc.getElementById("round-header-state").text === messages("round.freeze.left", views.RoundLabel.of(named)(messages))) and
+        // with Active or Inactive beside it (Round info's line before design D's step 5, task B3)
+        (doc.getElementById("round-header-state").text === messages("round.freeze.left", views.RoundLabel.of(named)(messages)) +
+          " · " + messages(if (named.active) "round.badge.active" else "round.badge.inactive")) and
           (doc.getElementById("round-header-state").text must startWith("Round “Final”"))
       }
     }
@@ -634,7 +635,7 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
     (other.admin, other.adminJuror)
   }
 
-  private val Origins = Seq("stat", "review", "form", "jurors")
+  private val Origins = Seq("stat", "review", "rules", "jurors")
 
   "Start and Stop with an origin" should {
 
@@ -769,14 +770,14 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
         def abandon(job: Long, body: (String, String)*) =
           post(app, Some(c.root), s"/admin/jobs/$job/abandon", body, current = Some(other.id))
         val first    = failedChange(c, r)
-        val refused  = abandon(first, Seq("reason" -> "   ", "from" -> "form") ++ filter.params: _*)
+        val refused  = abandon(first, Seq("reason" -> "   ", "from" -> "rules") ++ filter.params: _*)
         val done     = abandon(first, Seq("reason" -> "Stuck", "from" -> "stat") ++ filter.params: _*)
         val second   = failedChange(c, r)
         val plain    = abandon(second, "reason" -> "   ", "returnTo" -> s"/admin/rounds?contestId=${c.id}")
         // a job of no round: an origin names no page, so its return address as before
         val roundless = failedChange(c, r, subject = false)
         val noRound  = abandon(roundless, "reason" -> "   ", "from" -> "stat", "returnTo" -> s"/admin/rounds?contestId=${c.id}")
-        (redirectLocation(refused) must beSome(page("form", r))) and
+        (redirectLocation(refused) must beSome(page("rules", r))) and
           (flash(refused).get("error") must beSome(messages(RoundMembershipHandler.ReasonKey))) and
           (redirectLocation(noRound) must beSome(s"/admin/rounds?contestId=${c.id}")) and
           (Seq(refused, done, plain, noRound).map(session(_).get(Secured.CurrentContestId)) must
