@@ -66,11 +66,13 @@ object MembershipRemoval {
   case object Work extends Refusal("member.remove.refused.work", "work")
   case object RoundJob extends Refusal("member.remove.refused.round.job", "round_job")
 
-  /** What the confirm page shows: the member's role, what they have in the contest, whether their files are
-    * conflicts of interest now (they won't be), whether the account will be closed too, and whether the actor removes
-    * themselves.
+  /** What the confirm page shows: the member's role, what they have in the contest, whether their files stop being
+    * conflicts of interest with the removal (not a root user's, nor those of a holder of a live grant on the contest's
+    * series: [[db.scalikejdbc.CoiMembers.forContest]] keeps both), whether the account will be closed too, whether the
+    * actor removes themselves, and whether the account can still open the contest afterwards (root, or that grant).
     */
-  final case class Facts(role: String, work: WorkInContest, coi: Boolean, closesAccount: Boolean, self: Boolean)
+  final case class Facts(role: String, work: WorkInContest, coi: Boolean, closesAccount: Boolean, self: Boolean,
+      keepsAccess: Boolean)
 
   /** The confirm page: the member (None: a pending invitee) and their facts, and the refusal if any. */
   final case class Preview(account: User, facts: Option[Facts], refusal: Option[Refusal])
@@ -203,7 +205,13 @@ object MembershipRemoval {
 
   private def facts(actor: User, account: User, membership: UserContest, work: WorkInContest)(implicit
       session: DBSession): Facts =
-    Facts(membership.role, work, coi = !account.isRoot && User.COI_ROLES.contains(membership.role),
+  {
+    // a live grant on the contest's series: its holder stays a conflict-of-interest person and opens the contest
+    // without a membership (CoiMembers.forContest, SeriesAdminJdbc.seriesContests; a Juror row's exclusion goes with
+    // the membership)
+    val seriesHolder = db.scalikejdbc.SeriesAdminJdbc.liveForContest(membership.contestId).exists(_.userId == account.getId)
+    Facts(membership.role, work, coi = !isRoot(account) && !seriesHolder && User.COI_ROLES.contains(membership.role),
       closesAccount = work.isEmpty && closesAccount(actor, account, membership.contestId),
-      self = actor.id.contains(account.getId))
+      self = actor.id.contains(account.getId), keepsAccess = isRoot(account) || seriesHolder)
+  }
 }

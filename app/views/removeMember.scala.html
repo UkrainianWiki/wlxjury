@@ -41,7 +41,9 @@
                 }
                 case None => {
                     @for(f <- preview.facts) {
-                        <p id="member-remove-what">@Messages(if (f.self) "member.remove.self" else "member.remove.what")</p>
+                        @* root, or a live grant on the contest's series, still opens the contest without a membership *@
+                        <p id="member-remove-what">@Messages((if (f.self) "member.remove.self" else "member.remove.what") +
+                            (if (f.keepsAccess) ".kept" else ""))</p>
                         @if(f.coi) {
                             <p id="member-remove-coi">@Messages("member.remove.coi")</p>
                         }

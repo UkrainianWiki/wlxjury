@@ -193,6 +193,29 @@ class RemoveMemberSpec extends PlaySpecification with PlayTestDb with AccountTes
       }
     }
 
+    "say a root user or a series admin of the series can still open the contest, and their files stay conflicts" in {
+      testDbApp { implicit app =>
+        val contest: ContestJury = createContests(10).head
+        val r = rootAccount
+        admin("a@example.com")
+        val holder = member("holder@example.com", "organizer")
+        val otherRoot = account("root2@example.com", None, User.ROOT_ROLE, verified = true, root = true)
+        UserContestJdbc.createMembership(otherRoot.getId, 10, "jury")
+        UserContestJdbc.createMembership(r.getId, 10, "jury")
+        val plain = member("plain@example.org", "organizer")
+        SeriesAdmins.grant(r, series(r, 10), holder.getId, Some(contest.year), None, thisYear = contest.year) must beRight
+        def shown(u: User) = {
+          val doc = Jsoup.parse(contentAsString(page(r, u.getId)))
+          (doc.selectFirst("#member-remove-what").text(), doc.select("#member-remove-coi").size)
+        }
+        val kept = "As a root user or a series admin of this contest’s series, they can still open this contest."
+        (shown(holder)._1 must endWith(kept)) and (shown(holder)._2 === 0) and
+          (shown(otherRoot)._1 must endWith(kept)) and (shown(otherRoot)._2 === 0) and
+          (shown(r)._1 === "As a root user or a series admin of this contest’s series, you can still open this contest.") and
+          (shown(plain)._1 must startWith("They will no longer be able to open this contest.")) and (shown(plain)._2 === 1)
+      }
+    }
+
     "let an admin remove another admin, and themselves while another admin remains; not the last one [D2, D3, D8]" in {
       testDbApp { implicit app =>
         createContests(10)
@@ -200,7 +223,9 @@ class RemoveMemberSpec extends PlaySpecification with PlayTestDb with AccountTes
         val other = Await.result(post(a, b.getId), 30.seconds)
         val selfPage = contentAsString(page(c, c.getId))
         val self = Await.result(post(c, c.getId), 30.seconds)
-        val (last, log) = accountLog(post(a, a.getId))
+        // awaited inside the capture: the refusal's line is written when the action runs
+        val (lastResult, log) = accountLog(Await.result(post(a, a.getId), 30.seconds))
+        val last = Future.successful(lastResult)
         (other.header.status === SEE_OTHER) and (selfPage must contain("You will no longer be able to open this contest.")) and
           (self.header.status === SEE_OTHER) and
           (self.header.headers.get(LOCATION) must beSome(routes.LoginController.index.url)) and
@@ -280,11 +305,12 @@ class RemoveMemberSpec extends PlaySpecification with PlayTestDb with AccountTes
               VALUES (${AccountJoinJdbc.Kind}, 'account', ${other.getId}, 'queued',
                       JSON_OBJECT('joinedId', ${joining.getId}), '{}')"""
           .update()
-        val inJoin = post(a, joining.getId)
+        // each awaited before the next change: the action may run after its call returns (the blocking dispatcher)
+        val inJoin = Future.successful(Await.result(post(a, joining.getId), 30.seconds))
         val job = sql"""INSERT INTO job (kind, contest_id, status, params, state)
                         VALUES (${services.distribution.RoundDistributionHandler.Kind}, 10, 'running', '{}', '{}')"""
           .updateAndReturnGeneratedKey()
-        val busy = post(a, plain.getId)
+        val busy = Future.successful(Await.result(post(a, plain.getId), 30.seconds))
         // a job of another contest, or one done, doesn't refuse
         sql"UPDATE job SET status = 'done' WHERE id = $job".update()
         sql"""INSERT INTO job (kind, contest_id, status, params, state)

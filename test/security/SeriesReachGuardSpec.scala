@@ -104,8 +104,8 @@ class SeriesReachGuardSpec extends Specification {
     "app/services/UserService.scala" -> (7, "actors; a root account is never invited; placeholders; the add's own row lock"),
     "app/services/AccountJoin.scala" -> (2, "the actor"),
     "app/services/AccountRetirement.scala" -> (1, "the helper, used on the target with isProtectedTarget next to it"),
-    "app/services/MembershipRemoval.scala" -> (2, "the helper, on the actor read again; a root target's files stay " +
-      "conflicts of interest (the page's line)"),
+    "app/services/MembershipRemoval.scala" -> (1, "the helper: on the actor read again, and on the target, whose " +
+      "files stay conflicts of interest and who still opens the contest (the page's lines)"),
     "app/services/AccountSearch.scala" -> (2, "the actor; root accounts hidden from non-root (CA21 shows series admins)"),
     "app/services/AccountTokenService.scala" -> (1, "the inviter (an actor)"),
     "app/services/ShareLinkService.scala" -> (1, "the helper; a root account never gets an invitation, even from root"),

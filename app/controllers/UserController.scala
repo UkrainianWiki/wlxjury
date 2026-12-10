@@ -1475,7 +1475,7 @@ class UserController @Inject()(cc: ControllerComponents,
     * nor invited, or a retired account, is not found.
     */
   def removeFromContestPage(id: Long, contestId: Long): EssentialAction =
-    withAuth(accountAdminPermission(Some(contestId))) { user => implicit request =>
+    withAuthOn(blocking)(accountAdminPermission(Some(contestId))) { user => implicit request =>
       val actor = Secured.inContest(user, contestId)
       (ContestJuryJdbc.findById(contestId), services.MembershipRemoval.preview(actor, id, contestId)) match {
         case (Some(_), Some(preview)) if preview.refusal.contains(services.MembershipRemoval.NotAllowed) =>
@@ -1499,10 +1499,11 @@ class UserController @Inject()(cc: ControllerComponents,
     * actor no longer an admin as stored now, the denial page (403); gone, a 404, unless the form was
     * sent twice: no membership and a `membership_removed` row of the account in the contest, the
     * users page with the same flash. The check runs as the user in that contest; a POST never
-    * switches the session's contest.
+    * switches the session's contest. On the blocking dispatcher: it may wait for the person's
+    * row lock (db §5.6).
     */
   def removeFromContest(id: Long, contestId: Long): EssentialAction =
-    withAuth(accountAdminPermission(Some(contestId))) { user => implicit request =>
+    withAuthOn(blocking)(accountAdminPermission(Some(contestId))) { user => implicit request =>
       import services.MembershipRemoval
       val actor = Secured.inContest(user, contestId)
       def notFound = NotFound(views.html.errorPage(Some(user), "error.title", "error.user.not.found"))
