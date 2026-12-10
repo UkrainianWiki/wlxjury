@@ -24,7 +24,7 @@ top bar. The vote colours, a green ✓ and a red ✗, are the same in every set.
   contest (Autumn)**. A root account has no contest, so it gets Wikimedia Codex.
 - **Wikimedia Codex**, **Spring** or **Autumn** shows those colours in every contest.
 
-<img src="images/juror-appearance-menu.png" alt="The Appearance menu: Brightness with Light, Dark (chosen) and System; Colours with As the contest (Autumn) (chosen), Wikimedia Codex, Spring and Autumn" width="244">
+<img src="images/juror-appearance-menu.png" alt="The Appearance menu: Brightness with Light, Dark (chosen) and System; Colours with As the contest (Autumn) (chosen), Wikimedia Codex, Spring and Autumn" width="217">
 
 The tool remembers both choices for your account, also on other computers after you sign in.
 Your **Profile** has the same choices, under **Appearance**. The sign-in page has only
