@@ -1,3 +1,3 @@
 section: Features
 
-- Rounds: an admin who also judges a round can change its files, jurors per file and vote type, disqualify files and manage those jobs.
+- Rounds: an admin or root who also judges an open round can change its files, jurors per file and vote type, disqualify files, manage those jobs and read its change log.
