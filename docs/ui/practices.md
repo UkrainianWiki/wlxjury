@@ -233,8 +233,8 @@ The Rounds page's row of a round has no buttons of its own to the round's pages:
 the round is set up to the tab of its next step (`flow.RoundMenuRule.nameTab`), else to Statistics, and beside it one
 button opens the menu of the round's tabs (`round/tabsMenu`), a Bootstrap dropdown of links as the navbar's menus are
 (no `role="menu"`). Both are built from the same `controllers.RoundHeader.Tab` values the round's header renders
-(`RoundHeader.row`, from what the page read already: no statement per round, except for a round in review whose setup
-step gave no count of its matching files, which `RoundController.rows` reads as the round's own pages do), so the row and the round's own tabs
+(`RoundHeader.row`, from the phases the page read for all its rounds at once, `RoundPhases.readings`, each round's
+the one its own pages read: no statement per round), so the row and the round's own tabs
 never disagree (`RoundMenuParitySpec`). The row keeps its next step's button ("Next: matching files", "Next: file
 rules", "Next: jurors and voting"), each named as the page it opens; the model accepts its second link to that page
 (design D §9, 1). The table scrolls sideways in its own box on a narrow screen, never the page; its short columns'

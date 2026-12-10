@@ -1,6 +1,7 @@
 package services.distribution
 
 import db.scalikejdbc.Round
+import scalikejdbc.{AutoSession, DBSession}
 import services.jobs.{Job, JobJdbc, JobStatus}
 
 /** Why a round can't be started yet: the Rounds page shows its state in place of Start, and
@@ -105,12 +106,13 @@ object RoundStartBlock {
   /** The latest of each round's distribution, juror-add and source-edit jobs (they share the round's key): the
     * Rounds page's jobs column and states, and a refused start's reason, from one source.
     */
-  def latestJobs(roundIds: Seq[Long]): Map[Long, Job] = latestOf(latestByKind(roundIds))
+  def latestJobs(roundIds: Seq[Long])(implicit session: DBSession = AutoSession): Map[Long, Job] =
+    latestOf(latestByKind(roundIds))
 
   /** What [[latestJobs]] reads: the latest job of each of those kinds, by round, for a caller that needs one kind's too
     * (the round's distribution, [[controllers.RoundPhases.reading]]) without reading it again.
     */
-  def latestByKind(roundIds: Seq[Long]): Map[String, Map[Long, Job]] =
+  def latestByKind(roundIds: Seq[Long])(implicit session: DBSession = AutoSession): Map[String, Map[Long, Job]] =
     JobJdbc.latestBySubjectsOfKinds(RoundDistributionHandler.Kind +: RoundRebalanceHandler.PausingKinds,
       RoundDistributionHandler.SubjectType, roundIds)
 
