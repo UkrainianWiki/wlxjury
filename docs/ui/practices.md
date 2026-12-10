@@ -292,6 +292,14 @@ such a field's value fires `change` on it; one that writes it beside Tom Select 
 (`category-suggest.js`). *Why:* the browser focused the hidden field, whose arrow keys changed the posted
 value while the control showed none; a value written without either leaves the control's error stale.
 
+A single select whose list can be long (people, accounts, contests: "Juror to add", a series admin's account,
+the source contest of "Add people from another of your contests", the timezone) is a searchable list
+(`data-select-search`, `select-search.js`), whose list is the page's own and opens under the field. *Why:* Chrome
+opened a long native list (one with its own scrollbar) upward, clamped at the top of the page area and so over the
+field, and the release of the click that opened it picked the option under the pointer (the maintainer,
+2026-12-10). Browser tests can't catch that on a native select: Playwright's input reaches the page, never
+Chrome's popup.
+
 **4.2 One `h1` per page,** its title: visible on admin and error pages, `visually-hidden` where the
 page shows none (a gallery, the large view) (`HeadingsViewSpec`).
 

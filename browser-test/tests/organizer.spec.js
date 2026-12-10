@@ -242,6 +242,68 @@ test.describe('root', () => {
       await expect(page.locator('#round-juror-reassign-cancel')).toBeVisible();
     });
 
+  // "Juror to add" with more jurors than room above and below the field (the maintainer, 2026-12-10): Chrome opened
+  // the native select's long list (with its own scrollbar) upward, clamped at the top of the page area and so over the
+  // field, and the release of the click that opened it picked the juror under the pointer. Playwright's input reaches
+  // the page, never Chrome's popup, so a native select passes a press here: the test asks for what prevents it, a
+  // searchable list (select-search.js), the page's own, under the field. A press held as a person holds it opens the
+  // list, picks no one and sends no change. Read only.
+  test('opens "Juror to add" under its field with a press, picking no one, however little room is above it',
+    { tag: '@A-04' }, async ({ page, fixture }) => {
+      test.skip(!fixture.addJurorRoundId, "no add-juror round in the guides' screenshot mode");
+      await page.setViewportSize({ width: 1366, height: 420 });
+      await page.goto(`/admin/rounds/${fixture.addJurorRoundId}/jurors`);
+      const select = page.locator('#round-juror-add-select');
+      await expect(select.locator('option')).toHaveCount(50);
+      // Tom Select's combo box (the select it hides is a second one of the name: ui practices §4.1), in the box a
+      // person clicks
+      await expect(page.locator('#round-juror-add-select-ts-control')).toHaveAccessibleName('Juror to add');
+      const field = page.locator('#round-juror-add-select-ts-control').locator('xpath=ancestor::div[contains(@class, "ts-control")]');
+      await expect(field).toBeVisible();
+      const chosen = await select.inputValue();
+      await select.evaluate((s) => {
+        window.wlxChanges = 0;
+        s.addEventListener('change', () => { window.wlxChanges += 1; });
+      });
+      // the field 180 px from the window's top: less room above it than the list of fifty needs, and less below
+      await field.evaluate((f) => window.scrollBy({ top: f.getBoundingClientRect().top - 180, behavior: 'instant' }));
+      const box = await field.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(150);
+      await page.mouse.up();
+      const list = page.getByRole('listbox');
+      await expect(list).toBeVisible();
+      await expect(list.getByRole('option')).toHaveCount(50);
+      const at = await field.boundingBox();
+      expect((await list.boundingBox()).y, 'the list under the field').toBeGreaterThanOrEqual(at.y + at.height - 1);
+      expect(await select.inputValue()).toBe(chosen);
+      expect(await page.evaluate(() => window.wlxChanges)).toBe(0);
+      // Escape closes it, the choice as it was
+      await page.keyboard.press('Escape');
+      await expect(list).toBeHidden();
+      expect(await select.inputValue()).toBe(chosen);
+      // a juror found by typing, then "Add juror…": its preview (a GET; nothing is added). The field keeps its width
+      // as it is left, so the button stays under the press
+      await page.setViewportSize({ width: 1366, height: 900 });
+      const add = page.getByRole('button', { name: 'Add juror…', exact: true });
+      const left = await add.boundingBox();
+      await field.click();
+      await page.keyboard.type('Add Juror 37');
+      // the typed text filters the list (once Tom Select has read it: an option clicked before, in Firefox, was
+      // chosen and then the list opened again for the text)
+      await expect(list.getByRole('option')).toHaveCount(1);
+      expect(await add.boundingBox(), 'the button where it was while the field is focused').toEqual(left);
+      await list.getByRole('option', { name: 'Add Juror 37 (add-juror-37@ui-shots.test)', exact: true }).click();
+      await expect(list).toBeHidden();
+      const picked = await select.inputValue();
+      expect(picked).not.toBe(chosen);
+      await add.click();
+      await expect(page).toHaveURL((url) => url.searchParams.get('add') === picked);
+      await expect(page.locator('#round-juror-add-select-ts-control')).toHaveAccessibleName('Juror to add');
+      expect(await select.inputValue()).toBe(picked);
+    });
+
   test('opens the contests page', { tag: '@R-01' }, async ({ page }) => {
     await page.goto('/contests');
     await expect(page.getByRole('heading', { level: 1, name: 'Contests' })).toBeAttached();

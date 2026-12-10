@@ -18,8 +18,16 @@
    and goes on to the grant page with the start year. CY-3 adds "Create a contest". Names are
    escaped by Twirl *@
 @roleName(role: String) = @{ Messages("role." + role) }
+@* "Add a series admin"'s account: a searchable list (select-search.js), its list under the field: Chrome opened a long
+   native list upward over the field, and the release of the click that opened it picked an account *@
+@pageScripts = {
+    @if(mayGrant && candidates.nonEmpty) {
+        @snippets.tomSelectScripts()
+        <script src="@routes.Assets.versioned("javascripts/select-search.js")"></script>
+    }
+}
 
-@mainAdmin("series.page.title", user, user.getId) {
+@mainAdmin("series.page.title", user, user.getId, head = pageScripts) {
     <h1 class="h3" id="series-home-heading">@Messages("series.of", series.name)
         @if(series.retired) {<span class="badge text-bg-secondary align-middle">@Messages("series.retired")</span>}@snippets.helpLink("series-admins")</h1>
     <p class="text-body-secondary" id="series-home-help">@Messages("series.page.help")</p>
@@ -94,7 +102,7 @@
             <form method="get" action="@routes.SeriesController.grantPage(series.id)" id="series-home-add" class="row g-2 align-items-end" aria-labelledby="series-home-add-heading">
                 <div class="col-md-6">
                     <label class="form-label" for="series-home-add-account">@Messages("series.admin.add.account")</label>
-                    <select class="form-select" id="series-home-add-account" name="account" required>
+                    <select class="form-select" id="series-home-add-account" name="account" required data-select-search="@views.JsTexts.selectSearch.body">
                         @for(c <- candidates) {<option value="@c.getId">@c.fullname @c.wikiAccount.fold("")(w => s"(User:$w)") #@c.getId</option>}
                     </select>
                 </div>

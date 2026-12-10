@@ -46,6 +46,13 @@
     @for(_ <- page.flatMap(_.textsDraft) if req.flash.get(controllers.RoundFormDraft.Saved).isEmpty) {
         <script src="@routes.Assets.versioned("javascripts/round-form-draft.js")"></script>
     }
+    @* "Juror to add" (round/jurors/addJuror): a searchable list (select-search.js), whose list is the page's own, under
+       the field. Chrome's native list of a select opened upward over the field once it had more jurors than room above
+       it, and the release of the click that opened it picked a juror (the maintainer, 2026-12-10) *@
+    @if(page.exists(_.jury.exists(_.candidates.nonEmpty))) {
+        @if(!(v.ready && v.jurorsEditable && v.contestJurors.nonEmpty)) { @snippets.tomSelectScripts() }
+        <script src="@routes.Assets.versioned("javascripts/select-search.js")"></script>
+    }
     @if(v.ready) {
         @if(v.jurorsEditable && v.contestJurors.nonEmpty) { @snippets.multiSelectScripts() }
         <script src="@routes.Assets.versioned("javascripts/round-form.js")"></script>

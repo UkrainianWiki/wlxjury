@@ -417,6 +417,31 @@ object UiShotsServer {
       }
       round.getId -> juror
     }
+    // Jurors and voting's "Juror to add" (organizer.spec.js): a running round of one juror in a contest of its own,
+    // whose fifty other jurors are outside the round, so its add section lists fifty: Chrome's native list of them
+    // scrolled, and opened upward over the field (the maintainer, 2026-12-10). Root opens it, read only (no add is
+    // confirmed). Not in the guides' screenshot mode
+    val addJurorRound: Option[Long] = Option.when(f.docsPhotos.isEmpty) {
+      import db.scalikejdbc.{ContestJuryJdbc, Round, RoundUser, User, VoteJdbc}
+      val name = "UI add juror"
+      val contest = ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
+        .getOrElse(ContestJuryJdbc.create(None, name, 2026, "Ukraine").getId)
+      def juror(n: Int) = {
+        val email = s"add-juror-$n@ui-shots.test"
+        User.findByEmail(email).headOption.map(_.getId).getOrElse(
+          User.create(User(s"Add Juror $n", email, None, Set(User.JURY_ROLE), None, Some(contest))).getId)
+      }
+      val inRound = juror(1)
+      (2 to 51).foreach(juror)
+      val round = Round.findByContest(contest).headOption.getOrElse {
+        val r = Round.create(Round(None, 1, name = Some("Add juror"), contestId = contest, distribution = 1, active = true))
+        r.addUsers(Seq(RoundUser(r.getId, inRound, User.JURY_ROLE, active = true)))
+        sql"SELECT page_id FROM images WHERE deleted_at IS NULL ORDER BY page_id LIMIT 3 OFFSET 9".map(_.long(1)).list()
+          .foreach(p => VoteJdbc.create(p, 0, inRound, r.getId))
+        r
+      }
+      round.getId
+    }
     // the Disqualified tab's table of people (pages.spec.js's tour; part 2 of
     // docs/plans/2026-12-06-disqualify-open-round.md): a stopped yes/no round in a contest of its own, whose files of
     // their own (new images, so no other contest's authors or files change) are by two of its members with a wiki
@@ -701,6 +726,7 @@ object UiShotsServer {
          |  "closedRoundJurors": [${closedRoundJurors.mkString(", ")}],
          |  "aloneRound": ${aloneRound.fold("null") { case (r, j) => s"""{"roundId": $r, "jurorId": $j}""" }},
          |  "conflictsRoundId": ${conflictsRound.getOrElse(0L)},
+         |  "addJurorRoundId": ${addJurorRound.getOrElse(0L)},
          |  "commentFile": {"juror": $commentJuror, "pageId": $commentPage, "otherRounds": $commentOthers},
          |  "pauseJurors": [${pauseJurors.mkString(", ")}],
          |  "anchorRound": ${anchorRound.fold("null") { case (r, j, files) => s"""{"roundId": $r, "jurorId": $j, "pageIds": [${files.mkString(", ")}]}""" }},
