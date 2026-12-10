@@ -252,8 +252,10 @@ test.describe('an admin of two contests', () => {
       await page.getByRole('link', { name: 'Add people from another of your contests' }).click();
       await expect(page.getByRole('heading', { level: 1 })).toContainText('Add people from another of your contests');
       // the source contest: a searchable list (select-search.js), found by typing part of its name
-      await expect(page.locator('#add-from-select-ts-control')).toHaveAccessibleName('Contest to add people from');
-      await page.locator('#add-from-select + .ts-wrapper .ts-control').click();
+      const source = page.locator('#add-from-select-ts-control');
+      await expect(source).toHaveAccessibleName('Contest to add people from');
+      // the box around the combo box, which a person clicks
+      await source.locator('..').click();
       await page.keyboard.type('add-from source');
       const sources = page.getByRole('listbox', { name: 'Contest to add people from' });
       await expect(sources.getByRole('option')).toHaveCount(1);

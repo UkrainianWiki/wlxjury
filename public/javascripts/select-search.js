@@ -1,5 +1,8 @@
 // Searchable single selects: each select[data-select-search] (the contest files page's timezone, of
-// over 600 options) becomes a single-choice Tom Select once the page is parsed, searched by typing
+// over 600 options; Jurors and voting's "Juror to add"; the series page's "Add a series admin"
+// account; the source contest of "Add people from another of your contests": lists too long for
+// Chrome's native list, which opened upward over the field and picked an option with the release of
+// the click that opened it) becomes a single-choice Tom Select once the page is parsed, searched by typing
 // any part of an option's text (a city, an offset "+02", an abbreviation "EEST" in
 // "Europe/Kyiv (UTC+02:00, EET/EEST)"). The native <select> stays the form's field: Tom Select keeps
 // it in step and fires its change; without scripts or Tom Select it is used as it is.
@@ -11,7 +14,7 @@
 // - once chosen, the control is never emptied (Backspace keeps the choice), as a native select;
 // - the select's aria-describedby (its help, the refused save's errors), aria-invalid and required
 //   carried to the control typed in (its label names it: Tom Select points it there); its classes
-//   (is-invalid, wlx-field-narrow) are Tom Select's wrapper's too;
+//   (is-invalid, wlx-field-narrow, wlx-field-fixed) are Tom Select's wrapper's too;
 // - the native select, hidden by Tom Select and out of the tab order, keeps its name: the label's
 //   `for` now points at the control, so the select is named by the label's id (aria-labelledby; an
 //   unnamed select is axe's select-name, critical), and given back as it was when Tom Select goes

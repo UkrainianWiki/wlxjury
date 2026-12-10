@@ -255,10 +255,11 @@ test.describe('root', () => {
       await page.goto(`/admin/rounds/${fixture.addJurorRoundId}/jurors`);
       const select = page.locator('#round-juror-add-select');
       await expect(select.locator('option')).toHaveCount(50);
-      // Tom Select's combo box (the select it hides is a second one of the name: ui practices §4.1), in the box a
-      // person clicks
-      await expect(page.locator('#round-juror-add-select-ts-control')).toHaveAccessibleName('Juror to add');
-      const field = page.locator('#round-juror-add-select-ts-control').locator('xpath=ancestor::div[contains(@class, "ts-control")]');
+      // Tom Select's combo box (the select it hides is a second one of the name: ui practices §4.1), and the box
+      // around it that a person clicks
+      const combo = page.locator('#round-juror-add-select-ts-control');
+      await expect(combo).toHaveAccessibleName('Juror to add');
+      const field = combo.locator('..');
       await expect(field).toBeVisible();
       const chosen = await select.inputValue();
       await select.evaluate((s) => {
@@ -270,6 +271,7 @@ test.describe('root', () => {
       const box = await field.boundingBox();
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
+      // the press's length, as a person holds it (Chrome's native list picked on this release): not a wait for a state
       await page.waitForTimeout(150);
       await page.mouse.up();
       const list = page.getByRole('listbox');

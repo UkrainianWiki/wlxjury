@@ -204,8 +204,8 @@ contests](#a-add-from-contest).
 **Add people from another of your contests**, on the users page, adds people who are members of
 another contest of yours, for example last year's jurors. The button is there when you are an
 admin of another contest (root sees it always). Pick the contest under **Contest to add people
-from**: the contests where you are an admin, the newest first (root: every contest), and press
-**Show its people**.
+from**: the contests where you are an admin, the newest first (root: every contest); type part of a
+name to find them. Then press **Show its people**.
 
 The list shows that contest's members: **Full name**, **Role there**, **Wiki account** (with
 **verified** if its owner proved it), **Email** (in full: they are in a contest of yours) and
