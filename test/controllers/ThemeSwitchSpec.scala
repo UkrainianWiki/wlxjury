@@ -194,7 +194,9 @@ class ThemeSwitchSpec extends PlaySpecification with PlayTestDb with Mockito {
             .withCookies(Cookie(Theme.CookieName, mode))).get
           val html = contentAsString(page)
           val toggle = html.substring(html.indexOf("""id="theme-menu""""), html.indexOf("</button>", html.indexOf("""id="theme-menu"""")))
-          val label = "Theme: " + Map("light" -> "Light", "dark" -> "Dark", "auto" -> "System")(mode)
+          // the Appearance menu: the mode and the set the page shows (contest 10 is no WLM or WLE: Codex)
+          val label = "Appearance: " + Map("light" -> "Light", "dark" -> "Dark", "auto" -> "System")(mode) +
+            ", Wikimedia Codex"
           toggle must contain(s"""title="$label"""")
           toggle must contain(s"""<i class="bi bi-$icon" aria-hidden="true"></i><span class="visually-hidden">$label</span>""")
           html must contain("""<ul class="dropdown-menu dropdown-menu-end" aria-labelledby="theme-menu">""")
@@ -310,8 +312,9 @@ class ThemeSwitchSpec extends PlaySpecification with PlayTestDb with Mockito {
           .withCookies(Cookie(Theme.CookieName, "dark")).withCSRFToken).get
         status(own) === OK
         val html = contentAsString(own)
-        html must contain("""<div class="btn-group" role="group" aria-labelledby="theme-label">""")
-        html must contain("""<legend class="form-label fs-6" id="theme-label">Theme</legend>""")
+        // a group of its own in the Appearance fieldset, named by its legend
+        html must contain("""<legend class="form-label small mb-1" id="theme-label">Brightness</legend>""")
+        html.indexOf("""<fieldset class="mb-3" id="appearance">""") must be_<(html.indexOf("""id="theme-label""""))
         html must contain("""<input type="radio" class="btn-check" name="theme" id="theme-light" value="light" autocomplete="off">""")
         html must contain("""<input type="radio" class="btn-check" name="theme" id="theme-dark" value="dark" autocomplete="off" checked>""")
         html must contain("""<input type="radio" class="btn-check" name="theme" id="theme-auto" value="auto" autocomplete="off">""")

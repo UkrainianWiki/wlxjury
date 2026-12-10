@@ -1,6 +1,7 @@
 package controllers
 
 import play.api.http.SessionConfiguration
+import play.api.i18n.Messages
 import play.api.libs.typedmap.TypedKey
 import play.api.mvc.{Cookie, RequestHeader, Result}
 
@@ -59,6 +60,30 @@ object Style {
   def choice(value: String): Option[Option[Style]] =
     if (value == AsContest) Some(None) else find(value).map(Option(_))
 
+  /** The Colours choices in the order offered (the Appearance menu, the profile): "As the contest" (none of the user's
+    * own), then the three sets.
+    */
+  val Choices: Seq[Option[Style]] = None +: All.map(Some(_))
+
+  /** A choice's form value (POST `/style`, the profile): [[AsContest]] or the set's. */
+  def choiceValue(choice: Option[Style]): String = choice.fold(AsContest)(_.value)
+
+  /** The set "As the contest" gives the request's page ([[PageStyle.contestSet]]), if the builders read it: none on a
+    * page without one (an error page, a request sent by script), whose menu then names no set.
+    */
+  def contestSet(request: RequestHeader): Option[Style] = request.attrs.get(Page).flatMap(_.contestSet)
+
+  /** A choice's name as the menu and the profile show it (docs/plans/2026-12-10-contest-themes.md, "The messages"): a
+    * set's own; "As the contest (Autumn)" with the set the contest gives, "As the contest" where that isn't known.
+    * Only message keys of the fixed values: no stored or sent text.
+    */
+  def label(choice: Option[Style], contestSet: Option[Style])(implicit messages: Messages): String =
+    choice match {
+      case Some(set) => messages("style." + set.value)
+      case None =>
+        contestSet.fold(messages("style.contest.plain"))(set => messages("style.contest", messages("style." + set.value)))
+    }
+
   /** The set of a contest of this type (D1): `wle` Spring, `wlm` Autumn, any other type or none
     * Codex. The code is scalawiki's (`series.contest_type`, `SeriesIdentity.typeOf`).
     */
@@ -91,34 +116,45 @@ object Style {
   * else, with no contest, [[Style.Default]]. An action that moves to its resource's contest
   * (`Secured.switchingContest`) moves it too ([[moveTo]]), so that a link into another contest shows
   * that contest's set. The contest's set is read only by [[resolve]], which the builders call before the action of any
-  * request not sent by script; [[read]] never reads, so that a template (through [[Style.forPage]]) can't run the read:
-  * a request sent by script that renders a page anyway shows the cookie's set. [[moveTo]] reads again at once if the
-  * set was read before.
+  * request not sent by script, also for a user with a choice of their own: the Appearance menu's "As the contest (…)"
+  * names it ([[contestSet]]). [[read]] and [[contestSet]] never read, so that a template (through [[Style.forPage]])
+  * can't run the read: a request sent by script that renders a page anyway shows the cookie's set. [[moveTo]] reads
+  * again at once if the set was read before.
   */
-final class PageStyle private (choice: Option[Style], contestStyle: Long => Style, initialContest: Option[Long]) {
+final class PageStyle private (choice: Option[Style], contestStyle: Long => Style, initialContest: Option[Long],
+                               fixed: Option[Style]) {
   private var contestId: Option[Long] = initialContest
-  // the user's own choice needs no read
-  private var resolved: Option[Style] = choice
+  // the contest's set once read (a fixed set's own)
+  private var contestRead: Option[Style] = fixed
 
-  /** The set, if it is known: the user's choice, or the contest's once [[resolve]] read it. */
-  def read: Option[Style] = synchronized(resolved)
+  /** The set, if it is known: the user's choice, else the contest's once [[resolve]] read it. */
+  def read: Option[Style] = synchronized(choice.orElse(contestRead))
 
-  /** Reads the set now, if it wasn't yet, and returns it. */
+  /** The set "As the contest" gives this page, once [[resolve]] read it: the contest's, Codex without one. */
+  def contestSet: Option[Style] = synchronized(contestRead)
+
+  /** Reads the contest's set now, if it wasn't yet, and returns the page's set. */
   def resolve(): Style = synchronized {
-    resolved.getOrElse {
-      val set = contestId.fold(Style.Default)(contestStyle)
-      resolved = Some(set)
-      set
-    }
+    val contest = readContest()
+    choice.getOrElse(contest)
   }
 
-  /** The page runs in `contest` instead; a fixed set or the user's own choice stays. */
+  private def readContest(): Style =
+    contestRead.getOrElse {
+      val set = contestId.fold(Style.Default)(contestStyle)
+      contestRead = Some(set)
+      set
+    }
+
+  /** The page runs in `contest` instead; a fixed set stays, and so does the user's own choice, which only the
+    * contest's set beside it follows.
+    */
   def moveTo(contest: Option[Long]): Unit = synchronized {
-    if (choice.isEmpty && contest != contestId) {
-      val wasRead = resolved.isDefined
+    if (fixed.isEmpty && contest != contestId) {
+      val wasRead = contestRead.isDefined
       contestId = contest
-      resolved = None
-      if (wasRead) resolve(): Unit
+      contestRead = None
+      if (wasRead) readContest(): Unit
     }
   }
 }
@@ -127,10 +163,10 @@ object PageStyle {
 
   /** The user's choice (a value of `users.style`: only [[Style.find]]'s), else the contest's. */
   def apply(choice: Option[String], contestId: Option[Long], contestStyle: Long => Style): PageStyle =
-    new PageStyle(choice.flatMap(Style.find), contestStyle, contestId)
+    new PageStyle(choice.flatMap(Style.find), contestStyle, contestId, None)
 
   /** One set, whatever the contest (an invitation's contest's, read already). */
-  def fixed(style: Style): PageStyle = new PageStyle(Some(style), _ => style, None)
+  def fixed(style: Style): PageStyle = new PageStyle(None, _ => style, None, Some(style))
 }
 
 /** Sets the [[Style.CookieName]] cookie: HttpOnly, `SameSite=Lax`, `Secure` when the session cookie

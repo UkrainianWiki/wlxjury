@@ -56,23 +56,30 @@
         }
         }
         }
-        @* the colour mode: the current one's icon, opening light, dark and auto. A POST with the
-           CSRF token that saves it in the user's row and the theme cookie, then comes back to
-           this page (a GET's only; not an error page, whose URL may carry text that must not
-           show in it: the start page then); for auto, the layout's first script picks the
-           browser's scheme *@
+        @* Appearance (docs/plans/2026-12-10-contest-themes.md): the current mode's icon, opening two
+           groups, each a POST form with the CSRF token that saves the choice in the user's row, then
+           comes back to this page (a GET's only; not an error page, whose URL may carry text that must
+           not show in it: the start page then). Brightness: light, dark, auto, also in the theme
+           cookie; for auto the layout's first script picks the browser's scheme. Colours: As the
+           contest (naming the set it gives here, Style.label), Wikimedia Codex, Spring, Autumn; the
+           page it comes back to shows the set and writes the style cookie. The current choice of each
+           is marked (aria-current); the toggle names the mode and the set the page shows *@
         @defining(controllers.Theme.of(request)) { current =>
+        @defining(controllers.Style.forPage(request)) { shown =>
+        @defining(user.style.flatMap(controllers.Style.find)) { chosen =>
+        @defining(Messages("theme.switch", Messages("theme." + current.value), Messages("style." + shown.value))) { label =>
+        @defining(controllers.Secured.safeLocalPath(Option.when(backHere && request.method == "GET")(request.uri))) { back =>
         <li class="nav-item dropdown">
-            <button type="button" class="nav-link dropdown-toggle" id="theme-menu" data-bs-toggle="dropdown" aria-expanded="false" title="@Messages("theme.switch", Messages("theme." + current.value))">
-                <i class="bi bi-@current.icon" aria-hidden="true"></i><span class="visually-hidden">@Messages("theme.switch", Messages("theme." + current.value))</span>
+            <button type="button" class="nav-link dropdown-toggle" id="theme-menu" data-bs-toggle="dropdown" aria-expanded="false" title="@label">
+                <i class="bi bi-@current.icon" aria-hidden="true"></i><span class="visually-hidden">@label</span>
             </button>
             <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="theme-menu">
                 <li><h6 class="dropdown-header" id="theme-switch-label">@Messages("theme")</h6></li>
                 <li>
                     <form method="post" action="@routes.UserController.setTheme()" class="navbar-menu-form" id="theme-switch" role="group" aria-labelledby="theme-switch-label">
                         @csrfField()
-                        @for(back <- controllers.Secured.safeLocalPath(Option.when(backHere && request.method == "GET")(request.uri))) {
-                            <input type="hidden" name="returnTo" value="@back">
+                        @for(path <- back) {
+                            <input type="hidden" name="returnTo" value="@path">
                         }
                         @for(theme <- controllers.Theme.All) {
                             <button type="submit" name="theme" value="@theme.value" class="dropdown-item@if(theme == current){ active}"@if(theme == current){ aria-current="true"}>
@@ -81,8 +88,25 @@
                         }
                     </form>
                 </li>
+                <li><hr class="dropdown-divider"></li>
+                <li><h6 class="dropdown-header" id="style-switch-label">@Messages("style")</h6></li>
+                <li>
+                    <form method="post" action="@routes.UserController.setStyle()" class="navbar-menu-form" id="style-switch" role="group" aria-labelledby="style-switch-label">
+                        @csrfField()
+                        @for(path <- back) {
+                            <input type="hidden" name="returnTo" value="@path">
+                        }
+                        @for(choice <- controllers.Style.Choices) {
+                            <button type="submit" name="style" value="@controllers.Style.choiceValue(choice)" class="dropdown-item@if(choice == chosen){ active}"@if(choice == chosen){ aria-current="true"}>@controllers.Style.label(choice, controllers.Style.contestSet(request))</button>
+                        }
+                    </form>
+                </li>
             </ul>
         </li>
+        }
+        }
+        }
+        }
         }
         <li class="nav-item dropdown">
             <button type="button" class="nav-link dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="@user.fullname">

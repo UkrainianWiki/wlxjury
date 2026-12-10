@@ -97,8 +97,8 @@ fields are stored, never a token or a hidden field.
 copied to the cookie at sign-in); `Theme.parse` accepts exactly those, and no cookie or anything
 else is `Theme.Default`, `dark`; only the fixed strings reach the page. `layout.scala.html` renders
 `<html data-bs-theme=… data-theme-pref=…>`; for `auto` the hashed inline script resolves
-`prefers-color-scheme` before the first paint. The switch in the user menu is a CSRF POST to
-`/theme`; the login page's switch only sets the cookie. *Why:* no flash of the wrong mode, and a
+`prefers-color-scheme` before the first paint. The navbar's Appearance menu (`#theme-menu`) has the
+mode's group, Brightness, a CSRF POST to `/theme`; the login page's switch only sets the cookie. *Why:* no flash of the wrong mode, and a
 cookie value is never written into HTML as given (secure-coding §6).
 
 Apart from the mode, the page has a **colour set** (docs/plans/2026-12-10-contest-themes.md): Wikimedia
@@ -113,7 +113,12 @@ Codex), else Codex without a contest: `Secured`'s page builders put it on the re
 an action's own switch moves it, and the layout reads `Style.forPage`. Such a page GET writes the HttpOnly `style`
 cookie of what it showed when that changed (`modules.StyleCookieFilter`); a signed-out page shows that cookie's set,
 an invitation its contest's. The browser fixture fixes a set on any page with its own cookie (`wlx-fixture-style`,
-`gatling.setup.FixtureStyleFilter`), for the colour checks on shared accounts.
+`gatling.setup.FixtureStyleFilter`), for the colour checks on shared accounts. Users choose the set in the
+Appearance menu's second group, Colours (a CSRF POST to `/style`), and in the profile's Appearance fieldset, Colours
+stacked under Brightness; "As the contest" names the set the page's contest gives (`Style.label`, from
+`PageStyle.contestSet`, which the builders read also for a user with a choice of their own), or none on a page
+without it (an error page). Messages: `theme` is "Brightness", `style` "Colours", `appearance` the menu's and the
+fieldset's name; "Wikimedia Codex" is not translated.
 
 **3.2 Colours are variables.** Bootstrap 5.3's `--bs-*` and the app's own `--wlx-*` in
 `public/stylesheets/theme.css` and `codex-theme.css` (Wikimedia Codex tokens, `docs/vendor/codex.md`:

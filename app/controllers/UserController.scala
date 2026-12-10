@@ -1086,6 +1086,9 @@ class UserController @Inject()(cc: ControllerComponents,
     // one of the three changes nothing
     val theme = formUser.theme.flatMap(Theme.find).filter(_ => own)
     for (t <- theme) User.updateTheme(userId, t)
+    // the own profile's colour set, the same way: `contest` clears it; no cookie, the next page writes it
+    // (modules.StyleCookieFilter)
+    for (choice <- formUser.style.flatMap(Style.choice).filter(_ => own)) User.updateStyle(userId, choice)
 
     // the own new password: this session goes on with the account's new version
     val withVersion = newVersion.filter(_ => own).fold(withNotice)(v =>
@@ -1370,6 +1373,9 @@ class UserController @Inject()(cc: ControllerComponents,
       "lang" -> optional(text),
       // light, dark or auto; any other value is dropped (no change, or none for a new user)
       "theme" -> optional(text).transform[Option[String]](_.flatMap(Theme.find).map(_.value), identity),
+      // the own profile's Colours: codex, spring, autumn, or contest for "As the contest"; any other value is
+      // dropped (no change)
+      "style" -> optional(text).transform[Option[String]](_.filter(Style.choice(_).nonEmpty), identity),
       // the account's root flag (users.is_root), not a contest role: the edit page's checkbox
       // for root, with a hidden "false" after it and the shown state, rootWas ([[rootFields]]);
       // absent: no change

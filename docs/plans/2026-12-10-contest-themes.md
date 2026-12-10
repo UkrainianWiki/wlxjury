@@ -1,8 +1,10 @@
 # Contest themes: "Spring" and "Autumn" beside Wikimedia Codex
 
 **Status:** Decided (2026-12-10). The maintainer's decisions are under [Decisions](#decisions). No question is open.
-Built: step 1 (#386); step 2 (#391), the sets' CSS and `controllers.Style` read from the `style` cookie; step 3, the
-contest's default and the user's choice (see [Work order](#work-order) and [As built in step 3](#as-built-in-step-3)).
+Built: step 1 (#386); step 2 (#391), the sets' CSS and `controllers.Style` read from the `style` cookie; step 3 (#393),
+the contest's default and the user's choice; step 4, the Appearance menu and the profile (see [Work order](#work-order),
+[As built in step 3](#as-built-in-step-3) and [As built in step 4](#as-built-in-step-4)). Steps 3 and 4 ship in the same
+release.
 
 **Goal:** besides today's look, "Wikimedia Codex", two more colour sets, after the two Ukrainian contest sites:
 
@@ -734,6 +736,31 @@ Refinements of the design above, none changing a decision:
   its own (`wlx-fixture-style`) by putting a `Style.Page` on the request, which the builders keep. One test checks the
   real resolution with the engine's fresh juror (theme.spec.js, "the contest's set and the user's choice").
 
+### As built in step 4
+
+- **The navbar's Appearance menu** (`logged.scala.html`, `#theme-menu`): the toggle keeps the mode's icon and is named
+  "Appearance: {mode}, {set shown}" (`theme.switch`); the menu has two groups, each a `role="group"` form named by its
+  header and posting with the CSRF token and `returnTo` as before: Brightness (`#theme-switch`, POST `/theme`), a
+  divider, then Colours (`#style-switch`, POST `/style`). The current choice of each is `.active` with
+  `aria-current="true"`, as the mode's was; Bootstrap's arrow keys run through both groups. Without script the
+  dropdown doesn't open, as today's brightness menu.
+- **"As the contest (…)" names the contest's set for every user,** a user with a choice of their own too: the
+  builders now read the contest's set before the action also when the user has a choice (`PageStyle.contestSet`),
+  so a signed-in page costs that one read (the contest, and its series if it has one) for everyone, not only for
+  users without a choice (step 3 had "a user with a choice costs no read"). The per-page budgets already counted it.
+  Root and a user in no contest get "As the contest (Wikimedia Codex)" (step 3's constraint).
+- **A page whose set the builders didn't read** (the error handler's pages, a request sent by script that renders a
+  page) names no set: "As the contest" alone, one more message key, `style.contest.plain`, in all four files. The
+  template still never reads.
+- **The profile** (`editUser.scala.html`): an "Appearance" fieldset with a help link (topic `appearance`, to
+  `settings.md#j-theme`; `help.more.appearance`), holding two fieldsets, Brightness (one row, as before) and Colours
+  (`.btn-group-vertical`, one choice per line). The profile form's `style` field takes `contest`, `codex`, `spring` or
+  `autumn`; the own profile's save stores it (`contest` clears it), another value or none changes nothing, and
+  another user's save never touches it. No cookie: the next page writes it.
+- **The guide:** `settings.md`'s section "Appearance: brightness and colours" (its id `j-theme` kept, `j-colours` for
+  the Colours paragraph), with a new picture of the open menu (`juror-appearance-menu`) and the profile's
+  (`juror-profile-theme`) made again; the guide's other pictures of the fixture's WLM contest now show Autumn.
+
 ## Open questions
 
 None.
@@ -754,4 +781,3 @@ Decided and closed:
 - Changing the vote, danger, star or track colours.
 - A default set for other contest types (Wiki Loves Folklore, Science): they get Wikimedia Codex (D1).
 - An admin's override of a contest's default (D1).
-- The user guide's screenshots, which step 4 updates.

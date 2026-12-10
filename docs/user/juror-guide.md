@@ -89,7 +89,7 @@ On [What you can and can't see](juror-visibility.md):
 
 On [Your settings](settings.md):
 
-- <a id="light-dark-or-system-theme"></a>[Light, dark or system theme](settings.md#j-theme)
+- <a id="light-dark-or-system-theme"></a>[Appearance: brightness and colours](settings.md#j-theme)
 - <a id="interface-language"></a>[Interface language](settings.md#j-language)
 - <a id="your-profile"></a>[Your profile](settings.md#j-profile)
 

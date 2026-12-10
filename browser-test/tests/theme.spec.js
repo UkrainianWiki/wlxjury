@@ -38,7 +38,7 @@ test.describe('the colour mode', { tag: '@J-30' }, () => {
     await context.addCookies([{ name: 'theme', value: 'light', url: baseURL }]);
     await page.goto('/auth');
     await expect(page.locator('html')).toHaveAttribute('data-bs-theme', 'light');
-    const group = page.getByRole('group', { name: /Theme/ });
+    const group = page.getByRole('group', { name: /Brightness/ });
     const requests = [];
     page.on('request', (r) => requests.push(r.url()));
     await group.getByRole('button', { name: 'Dark' }).click();
@@ -62,9 +62,9 @@ test.describe('the colour mode', { tag: '@J-30' }, () => {
     const current = await page.locator('html').getAttribute('data-theme-pref');
     const [next, label] = current === 'dark' ? ['light', 'Light'] : ['dark', 'Dark'];
 
-    await page.getByRole('button', { name: /^Theme: / }).click();
+    await page.getByRole('button', { name: /^Appearance: / }).click();
     const posted = page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname === '/theme');
-    await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: label }).click();
+    await page.getByRole('group', { name: 'Brightness' }).getByRole('button', { name: label }).click();
     const form = new URLSearchParams((await posted).postData() ?? '');
     expect(form.get('theme')).toBe(next);
     expect(form.get('csrfToken'), 'the switch sends its CSRF token').toBeTruthy();
@@ -72,15 +72,15 @@ test.describe('the colour mode', { tag: '@J-30' }, () => {
     // back on the same page, in the new mode, the switch saying so
     await expect(page).toHaveURL(new RegExp(`${gallery}$`));
     await expect(page.locator('html')).toHaveAttribute('data-bs-theme', next);
-    await expect(page.getByRole('button', { name: `Theme: ${label}` })).toBeAttached();
+    await expect(page.getByRole('button', { name: new RegExp(`^Appearance: ${label}, `) })).toBeAttached();
     await page.goto('/auth');
     await expect(page.locator('html')).toHaveAttribute('data-bs-theme', next);
 
     // back to light for the next run
     await page.goto(gallery);
     if (next !== 'light') {
-      await page.getByRole('button', { name: /^Theme: / }).click();
-      await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Light' }).click();
+      await page.getByRole('button', { name: /^Appearance: / }).click();
+      await page.getByRole('group', { name: 'Brightness' }).getByRole('button', { name: 'Light' }).click();
       await expect(page.locator('html')).toHaveAttribute('data-bs-theme', 'light');
     }
   });
@@ -618,26 +618,29 @@ test.describe('the colour sets', { tag: '@J-30' }, () => {
   }
 });
 
-// Which set a page shows (the plan's step 3), the real way, without the fixture's cookie: a signed-in
-// page the contest's (the fixture contest is WLM: Autumn) unless the user chose one (POST /style,
-// stored in the account); each such page writes the HttpOnly style cookie of what it showed, and the
-// signed-out pages show that. The engine's fresh juror, whose choice no other test sets; As the
-// contest again at the end.
+// Which set a page shows (the plan's steps 3 and 4), the real way, without the fixture's cookie: a signed-in
+// page the contest's (the fixture contest is WLM: Autumn) unless the user chose one in the Appearance menu's
+// Colours (POST /style with the CSRF token, stored in the account); each such page writes the HttpOnly style cookie
+// of what it showed, and the signed-out pages show that. The engine's fresh juror, whose choice no other test sets;
+// As the contest again at the end.
 test.describe('the contest\'s set and the user\'s choice', { tag: '@J-30' }, () => {
-  test('a WLM contest is Autumn, a chosen set wins, and the login page shows the last one', async ({ page, context, fixture }) => {
+  test('a WLM contest is Autumn, a chosen set wins, and the login page shows the last one', async ({ page, context, fixture, diagnostics, browserName }) => {
+    allowFirefoxLeavingGallery(diagnostics, browserName); // U22: the menu's POST leaves a gallery
     const juror = fixture.freshJuror;
     const gallery = galleryPath(fixture.roundBinaryId, juror.id);
     const root = page.locator('html');
     const styleCookie = async () => (await context.cookies()).find((c) => c.name === 'style');
-    const choose = async (style) => {
+    // without the menu: should an earlier run have stopped half-way, and to reset at the end
+    const post = async (style) => {
       const csrfToken = await page.locator('input[name="csrfToken"]').first().inputValue();
       const response = await page.request.post('/style', { form: { style, csrfToken, returnTo: gallery } });
       expect(response.ok(), `POST /style ${style}`).toBe(true);
     };
+    const colours = () => page.getByRole('group', { name: 'Colours' });
     await signIn(page, juror);
     try {
       await page.goto(gallery);
-      await choose('contest'); // As the contest, should an earlier run have stopped half-way
+      await post('contest');
       await page.goto(gallery);
       await expect(root).toHaveAttribute('data-wlx-style', 'autumn');
       const cookie = await styleCookie();
@@ -645,10 +648,25 @@ test.describe('the contest\'s set and the user\'s choice', { tag: '@J-30' }, () 
       expect(cookie?.httpOnly, 'no script reads it').toBe(true);
       expect(cookie?.sameSite).toBe('Lax');
 
-      await choose('spring');
-      await page.goto(gallery);
+      // the menu: As the contest names the contest's set and is the current choice
+      await page.getByRole('button', { name: /^Appearance: .*, Autumn$/ }).click();
+      await expect(colours().getByRole('button')).toHaveText(['As the contest (Autumn)', 'Wikimedia Codex', 'Spring', 'Autumn']);
+      await expect(colours().getByRole('button', { name: 'As the contest (Autumn)' })).toHaveAttribute('aria-current', 'true');
+      await expect(colours().locator('[aria-current]')).toHaveCount(1);
+
+      // choosing Spring posts it with the token and comes back to the same page, in Spring
+      const posted = page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname === '/style');
+      await colours().getByRole('button', { name: 'Spring', exact: true }).click();
+      const form = new URLSearchParams((await posted).postData() ?? '');
+      expect(form.get('style')).toBe('spring');
+      expect(form.get('csrfToken'), 'the menu sends its CSRF token').toBeTruthy();
+      await expect(page).toHaveURL(new RegExp(`${gallery}$`));
       await expect(root).toHaveAttribute('data-wlx-style', 'spring');
       expect((await styleCookie())?.value).toBe('spring');
+      await page.getByRole('button', { name: /^Appearance: .*, Spring$/ }).click();
+      await expect(colours().getByRole('button', { name: 'Spring', exact: true })).toHaveAttribute('aria-current', 'true');
+      await expect(colours().getByRole('button', { name: 'As the contest (Autumn)' })).not.toHaveAttribute('aria-current', /.*/);
+      await page.keyboard.press('Escape');
 
       // signed out: the look this browser last showed signed in
       await context.clearCookies({ name: 'PLAY_SESSION' });
@@ -661,9 +679,75 @@ test.describe('the contest\'s set and the user\'s choice', { tag: '@J-30' }, () 
     } finally {
       await signIn(page, juror);
       await page.goto(gallery);
-      await choose('contest');
+      await post('contest');
     }
     await page.goto(gallery);
     await expect(root).toHaveAttribute('data-wlx-style', 'autumn');
   });
+
+  test('the menu works by keyboard: arrow keys reach Colours, Enter chooses', async ({ page, fixture, diagnostics, browserName }) => {
+    allowFirefoxLeavingGallery(diagnostics, browserName); // U22: the menu's POST leaves a gallery
+    const juror = fixture.freshJuror;
+    const gallery = galleryPath(fixture.roundBinaryId, juror.id);
+    const root = page.locator('html');
+    await signIn(page, juror);
+    try {
+      await page.goto(gallery);
+      const toggle = page.locator('#theme-menu');
+      await toggle.focus();
+      await page.keyboard.press('Enter');
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      // Light, Dark, System, then the Colours: As the contest, Wikimedia Codex
+      for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowDown');
+      await expect(page.locator(':focus')).toHaveText('Wikimedia Codex');
+      await page.keyboard.press('Enter');
+      await expect(page).toHaveURL(new RegExp(`${gallery}$`));
+      await expect(root).not.toHaveAttribute('data-wlx-style', /.*/);
+    } finally {
+      const csrfToken = await page.locator('input[name="csrfToken"]').first().inputValue();
+      await page.request.post('/style', { form: { style: 'contest', csrfToken } });
+    }
+  });
+});
+
+// At phone width (the plan's "At phone width"): at 360 px, in each language, the Appearance menu stays inside the
+// window, and the profile's Brightness row and stacked Colours too, with no sideways scroll. The shared juror's pages,
+// read only.
+test.describe('the Appearance menu and the profile at 360 px', { tag: '@J-30' }, () => {
+  for (const lang of ['en', 'fr', 'ru', 'uk']) {
+    test(`stay inside the window in ${lang}`, async ({ contextAs, fixture }) => {
+      const width = 360;
+      const context = await contextAs('juror', { viewport: { width, height: 800 } });
+      await context.addCookies([{ name: 'PLAY_LANG', value: lang, url: fixture.baseUrl }]);
+      const page = await context.newPage();
+      const juror = fixture.accounts.juror;
+      await page.goto(galleryPath(fixture.roundBinaryId, juror.id));
+      await expect(page.locator('html')).toHaveAttribute('lang', lang);
+      const inside = async (locator, name) => {
+        await expect.poll(async () => {
+          const b = await locator.boundingBox();
+          return b.x >= 0 && b.x + b.width <= width;
+        }, { message: `${lang}: ${name} inside the window` }).toBe(true);
+      };
+      await page.locator('#theme-menu').click();
+      const menu = page.locator('#theme-menu + .dropdown-menu');
+      await expect(menu).toBeVisible();
+      await inside(menu, 'the Appearance menu');
+      expect(await menu.evaluate((l) => l.scrollWidth <= l.clientWidth), `${lang}: the menu not scrolled sideways`).toBe(true);
+      // no item wraps: each on one line
+      const heights = await menu.locator('#style-switch .dropdown-item').evaluateAll((items) =>
+        items.map((i) => Math.round(i.getBoundingClientRect().height)));
+      expect(new Set(heights).size, `${lang}: the Colours items one line each (${heights})`).toBe(1);
+      await page.keyboard.press('Escape');
+
+      await page.goto(`/users/edit/${juror.id}`);
+      const appearance = page.locator('#appearance');
+      await appearance.scrollIntoViewIfNeeded();
+      await inside(appearance.locator('.btn-group'), 'the Brightness row');
+      await inside(appearance.locator('.btn-group-vertical'), 'the stacked Colours');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), `${lang}: no sideways scroll`)
+        .toBeLessThanOrEqual(width);
+      await context.close();
+    });
+  }
 });
