@@ -103,7 +103,7 @@ cookie value is never written into HTML as given (secure-coding §6).
 
 **3.2 Colours are variables.** Bootstrap 5.3's `--bs-*` and the app's own `--wlx-*` in
 `public/stylesheets/theme.css` and `codex-theme.css` (Wikimedia Codex tokens, `docs/vendor/codex.md`:
-`--wlx-image-bg`, `--wlx-selected`/`--wlx-rejected`, `--wlx-current-bg` (the selected highlight; `--wlx-selected` is the vote green), `--wlx-hover-bg`, …), per mode; `main.css` has no hex colour, templates no inline colour. Text
+`--wlx-image-bg`, `--wlx-selected`/`--wlx-rejected`, `--wlx-current-bg` (the selected highlight, pointed at `--wlx-current-hover-bg`; `--wlx-selected` is the vote green), `--wlx-hover-bg`, …), per mode; `main.css` has no hex colour, templates no inline colour. An `rgb()` companion (`--bs-link-color-rgb`, `--wlx-link-on-image-rgb`) is written only on the root, once per mode and naming its token; a rule for part of the page reads it with `var()` (`scripts/codex-tokens.py --check`, `docs/vendor/codex.md`). Text
 on the navbar's vote tabs has at least 4.5:1 contrast in both modes. In light mode photos sit on a
 neutral grey, not white. The tab icon (`public/images/favicon.svg`, the wordmark's ✓ and ✗) is the
 exception: a file the browser draws outside the page can't read the variables, so it repeats

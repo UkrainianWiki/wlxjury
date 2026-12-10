@@ -27,9 +27,19 @@ with its contrast numbers; the vendored files are never edited.
 
 Bootstrap also reads `rgb()` companions of some colours (`--bs-body-bg-rgb`, `--bs-link-color-rgb`,
 ...), which can't be computed from a `var()`: `codex-theme.css` writes them out, each line naming
-its token (`--bs-body-bg-rgb: 255, 255, 255; /* = --background-color-base */`).
-`python scripts/codex-tokens.py --check` fails when `codex-tokens.css` is out of date or when a
-companion differs from its token's vendored value in its rule's mode (or names no token).
+its token (`--bs-body-bg-rgb: 255, 255, 255; /* = --background-color-base */`), and so do the
+app's own (`--wlx-link-on-image-rgb`, the links on the image grey). They are written only on the
+root, once per mode; a rule for part of the page reads one with `var()` (`body.gallery`'s
+`--bs-link-color-rgb: var(--wlx-link-on-image-rgb)`), so that a colour set of `theme.css`
+(the contest themes plan, `docs/plans/2026-12-10-contest-themes.md`) overrides the root's values only.
+
+`python scripts/codex-tokens.py --check` fails when `codex-tokens.css` is out of date, or when a
+companion differs from its token's value or names no token. It checks Wikimedia Codex in each
+mode against the vendored values, and each colour set of `theme.css` (its rules on
+`:root[data-wlx-style=<set>]`, with or without `[data-bs-theme=dark]`) in each mode against the
+tokens the set changes, so a set that changes a token but not its companion fails too. A
+companion written as a number below the root, where a set can't override it, fails as well.
+CI runs it with its tests (`scripts/test_codex_tokens.py`).
 
 `.gitattributes` marks `public/stylesheets/vendor/codex/**` `-text`, so a checkout with
 `core.autocrlf` keeps the vendored bytes and their hashes above.

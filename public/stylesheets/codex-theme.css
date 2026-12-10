@@ -25,7 +25,11 @@
      not Codex's #72777d (4.1:1); the light one is Codex's #72777d (4.5:1 on white, the inputs'
      background);
    - links on the light image grey (#e3e3e3, the side column of the large view) are Codex's
-     hover blue #3056a9 (5.4:1; #36c is 4.2:1 there);
+     hover blue #3056a9 (5.4:1; #36c is 4.2:1 there), --wlx-link-on-image-rgb;
+   - a selected item pointed at (a chosen menu item or option, the pager's range box) has the
+     hover tones, --wlx-current-hover-bg and -fg: the progressive text on its hover fill, #36c on
+     #d9e2ff, is 4.16:1 in light; the hover tone #3056a9 there is 5.37:1 (dark: #a6bbf5 on
+     #233566, 6.2:1; #88a3e8 was 4.8:1);
    - links inside alerts use the hover tone #3056a9 in light (5.9:1 or more on every alert fill;
      #36c is 4.5:1 on the grey one); the pale green badge's text is #0e6048 (6.5:1; Codex's
      #177860 is 4.6:1);
@@ -48,7 +52,6 @@
     --bs-link-color: var(--color-progressive);
     --bs-link-hover-color: var(--color-progressive--hover);
     --bs-primary: var(--background-color-progressive);
-    --bs-primary-rgb: 51, 102, 204; /* = --background-color-progressive */
     --bs-focus-ring-color: var(--border-color-progressive--focus);
     --bs-highlight-bg: var(--background-color-warning-subtle);
     /* the box shapes: 2 px everywhere (pills and circles keep theirs) */
@@ -62,12 +65,19 @@
     --wlx-current-bg: var(--background-color-progressive-subtle);
     --wlx-current-fg: var(--color-progressive);
     --wlx-current-border: var(--border-color-progressive);
+    /* the selected highlight pointed at: the hover tones (see the top of this file) */
+    --wlx-current-hover-bg: var(--background-color-progressive-subtle--hover);
+    --wlx-current-hover-fg: var(--color-progressive--hover);
     --wlx-focus-ring: 0 0 0 1px var(--bs-body-bg), 0 0 0 3px var(--border-color-progressive--focus);
 }
-/* Bootstrap's rgb() companions (Bootstrap's utilities, such as bg-body-tertiary, read them):
-   each the token named in its comment, which `python scripts/codex-tokens.py --check` verifies
-   against the vendored value in the rule's mode */
+/* Bootstrap's rgb() companions (Bootstrap's utilities, such as bg-body-tertiary, read them) and
+   the app's own (--wlx-*-rgb): each the token named in its comment, which `python
+   scripts/codex-tokens.py --check` verifies against the vendored value in the rule's mode. They
+   are set here, on the root, once per mode, and nowhere below it: a rule for part of the page
+   reads them by var(), so that a colour set (docs/plans/2026-12-10-contest-themes.md) overrides
+   the root's values only */
 :root, [data-bs-theme=light] {
+    --bs-primary-rgb: 51, 102, 204; /* = --background-color-progressive */
     --bs-body-bg-rgb: 255, 255, 255; /* = --background-color-base */
     --bs-body-color-rgb: 32, 33, 34; /* = --color-base */
     --bs-emphasis-color-rgb: 16, 20, 24; /* = --color-emphasized */
@@ -77,6 +87,10 @@
     --bs-tertiary-bg-rgb: 248, 249, 250; /* = --background-color-neutral-subtle */
     --bs-link-color-rgb: 51, 102, 204; /* = --color-progressive */
     --bs-link-hover-color-rgb: 48, 86, 169; /* = --color-progressive--hover */
+    /* links on the image grey (body.gallery, .wlx-image-panel, .large-side, below): a tone
+       darker than the page's, as #36c is 4.2:1 there (see the top of this file) */
+    --wlx-link-on-image-rgb: 48, 86, 169; /* = --color-progressive--hover */
+    --wlx-link-hover-on-image-rgb: 35, 53, 102; /* = --color-progressive--active */
     /* behind photos: a neutral grey, so that their colours are not judged against glare */
     --wlx-image-bg: #e3e3e3;
     --wlx-placeholder: var(--color-placeholder);
@@ -84,6 +98,7 @@
     --wlx-badge-success-fg: #0e6048;
 }
 [data-bs-theme=dark] {
+    --bs-primary-rgb: 51, 102, 204; /* = --background-color-progressive */
     --bs-body-bg-rgb: 16, 20, 24; /* = --background-color-base */
     --bs-body-color-rgb: 234, 236, 240; /* = --color-base */
     --bs-emphasis-color-rgb: 248, 249, 250; /* = --color-emphasized */
@@ -93,6 +108,9 @@
     --bs-tertiary-bg-rgb: 32, 33, 34; /* = --background-color-neutral-subtle */
     --bs-link-color-rgb: 136, 163, 232; /* = --color-progressive */
     --bs-link-hover-color-rgb: 166, 187, 245; /* = --color-progressive--hover */
+    /* the dark image grey takes the page's link colours (6.5:1 and more on #202122) */
+    --wlx-link-on-image-rgb: 136, 163, 232; /* = --color-progressive */
+    --wlx-link-hover-on-image-rgb: 166, 187, 245; /* = --color-progressive--hover */
     --wlx-image-bg: #202122;
     --wlx-placeholder: var(--color-subtle);
     --wlx-badge-success-fg: var(--color-success);
@@ -130,10 +148,11 @@ a:focus-visible, .nav-link:focus-visible, .page-link:focus-visible, .dropdown-it
 .btn-close:focus { box-shadow: none; }
 .btn-close:focus-visible { outline: 1px solid transparent; box-shadow: var(--wlx-focus-ring); }
 /* the galleries, a round's tiles' panel (Matching files) and the large views sit on the image grey, where #36c is 4.2:1
-   (hover blue 5.4); this blue is 5.4:1 on it */
-[data-bs-theme=light] body.gallery, [data-bs-theme=light] .wlx-image-panel, [data-bs-theme=light] .large-side {
-    --bs-link-color-rgb: 48, 86, 169; /* = --color-progressive--hover */
-    --bs-link-hover-color-rgb: 35, 53, 102; /* = --color-progressive--active */
+   (hover blue 5.4): their links take the root's --wlx-link-on-image-rgb, in light this blue (5.4:1 on it), in dark the
+   page's link colours */
+body.gallery, .wlx-image-panel, .large-side {
+    --bs-link-color-rgb: var(--wlx-link-on-image-rgb);
+    --bs-link-hover-color-rgb: var(--wlx-link-hover-on-image-rgb);
 }
 
 /* ---- shapes: Codex's 32 px controls (44 px large, 28 px small), bold labels ---------------- */
@@ -212,7 +231,7 @@ a:focus-visible, .nav-link:focus-visible, .page-link:focus-visible, .dropdown-it
     --bs-dropdown-link-active-color: var(--wlx-current-fg); --bs-dropdown-link-active-bg: var(--wlx-current-bg);
     --bs-dropdown-link-disabled-color: var(--color-disabled);
     --bs-dropdown-divider-bg: var(--border-color-subtle); --bs-dropdown-header-color: var(--color-subtle); }
-.dropdown-item.active:hover, .dropdown-item.active:focus { background-color: var(--background-color-progressive-subtle--hover); }
+.dropdown-item.active:hover, .dropdown-item.active:focus { background-color: var(--wlx-current-hover-bg); color: var(--wlx-current-hover-fg); }
 .pagination { --bs-pagination-color: var(--color-base); --bs-pagination-bg: var(--background-color-interactive-subtle);
     --bs-pagination-border-color: var(--border-color-interactive);
     --bs-pagination-hover-color: var(--color-base--hover); --bs-pagination-hover-bg: var(--wlx-hover-bg);
@@ -225,7 +244,7 @@ a:focus-visible, .nav-link:focus-visible, .page-link:focus-visible, .dropdown-it
     --bs-pagination-focus-box-shadow: var(--wlx-focus-ring); }
 /* the range box (an open page menu is the hover-grey, the box itself always the selected one) */
 .page-link.pager-range { background-color: var(--wlx-current-bg); color: var(--wlx-current-fg); border-color: var(--wlx-current-border); }
-.page-link.pager-range:hover, .page-link.pager-range.show { background-color: var(--background-color-progressive-subtle--hover); }
+.page-link.pager-range:hover, .page-link.pager-range.show { background-color: var(--wlx-current-hover-bg); color: var(--wlx-current-hover-fg); }
 
 /* ---- forms --------------------------------------------------------------------------------- */
 .form-control, .form-select { background-color: var(--background-color-base); color: var(--color-base); border-color: var(--border-color-interactive); }
@@ -310,7 +329,7 @@ mark, .mark { background-color: var(--background-color-warning-subtle); color: v
 :root .ts-dropdown .optgroup-header { background-color: var(--background-color-base); color: var(--color-subtle); }
 :root .ts-dropdown .active { background-color: var(--wlx-hover-bg); color: var(--color-base--hover); }
 :root .ts-dropdown .selected { background-color: var(--wlx-current-bg); color: var(--wlx-current-fg); }
-:root .ts-dropdown .active.selected { background-color: var(--background-color-progressive-subtle--hover); color: var(--wlx-current-fg); }
+:root .ts-dropdown .active.selected { background-color: var(--wlx-current-hover-bg); color: var(--wlx-current-hover-fg); }
 :root .ts-wrapper.multi .ts-control > div { background-color: var(--background-color-neutral); color: var(--color-base); border-color: var(--border-color-interactive); }
 :root .ts-wrapper.multi .ts-control > div.active { background-color: var(--wlx-current-bg); color: var(--wlx-current-fg); }
 

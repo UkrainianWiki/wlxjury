@@ -4,10 +4,25 @@
 The vendored files (theme-wikimedia-ui-root.css, theme-wikimedia-ui-mode-dark.css) are the
 unmodified npm files; both put their tokens on :root. The app picks the colour mode with
 data-bs-theme on <html>, so this script copies each file's body unchanged under the selector
-for its mode. Run with --check to fail when the generated file is out of date, or when one of
-codex-theme.css's rgb() companions (a `--name-rgb: r, g, b; /* = --token */` line) differs from
-the vendored value of its token in its rule's mode (a rule for [data-bs-theme=dark] the dark
-value, one for :root or [data-bs-theme=light] the light one, a rule for both each).
+for its mode.
+
+Run with --check to fail when the generated file is out of date, or when an rgb() companion (a
+`--name-rgb: r, g, b; /* = --token */` line) differs from the value of its token. The
+companions are read from codex-theme.css, and from theme.css's colour sets: its rules whose
+selector names a [data-wlx-style=<set>] (docs/plans/2026-12-10-contest-themes.md). Each
+companion is checked where it applies, as the cascade on <html> gives it:
+
+- Wikimedia Codex in each mode: codex-theme.css's root rules for the mode (a rule for
+  [data-bs-theme=dark] in dark, for :root or [data-bs-theme=light] in light, for both each)
+  against the vendored tokens of that mode;
+- each colour set in each mode: the set's rules for the mode (:root[data-wlx-style=<set>]
+  [data-bs-theme=dark]), then its rules for both modes (:root[data-wlx-style=<set>]), then
+  Codex's, against the tokens those rules give, else the vendored ones. So a set that changes
+  a token but leaves a companion of it at Codex's value fails too.
+
+A companion is a literal only on the root (:root, [data-bs-theme=...], [data-wlx-style=...]),
+where a colour set can override it; a rule for part of the page reads one with var(), and the
+variable it names must be a companion on the root in every mode and colour set.
 """
 import pathlib, re, sys
 
@@ -15,6 +30,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 D = ROOT / "public/stylesheets/vendor/codex"
 OUT = D / "codex-tokens.css"
 THEME = ROOT / "public/stylesheets/codex-theme.css"
+SETS = ROOT / "public/stylesheets/theme.css"
+MODES = ("light", "dark")
+VAR = r"var\(\s*(--[\w-]+)\s*\)"
 
 
 def read(path):
@@ -37,21 +55,32 @@ def build():
 
 
 def tokens(name):
-    """The file's tokens, name -> value, a var() reference resolved within the file."""
-    found = dict(re.findall(r"^\s*(--[\w-]+):\s*([^;]+);", read(D / name), re.M))
-    return found
+    """A vendored file's tokens, name -> value."""
+    return dict(re.findall(r"^\s*(--[\w-]+):\s*([^;]+);", read(D / name), re.M))
 
 
-def rgb(name, values, light=None):
-    """A token's colour as (r, g, b), following var() references (the dark file falls back to
-    the light one for a token it doesn't change)."""
-    value = values.get(name, (light or {}).get(name))
+def lookup(name, layers):
+    """A custom property's value in the first layer (a dict) that has it, following var()
+    references through the same layers, as they resolve on one element; None if none has it."""
+    seen = set()
+    while name not in seen:
+        seen.add(name)
+        value = next((layer[name] for layer in layers if name in layer), None)
+        if value is None:
+            return None
+        value = value.strip()
+        ref = re.fullmatch(VAR, value)
+        if not ref:
+            return value
+        name = ref.group(1)
+    raise ValueError(f"{name}: a var() cycle")
+
+
+def rgb(name, layers):
+    """A token's colour as (r, g, b), from the first of the layers that has it."""
+    value = lookup(name, layers)
     if value is None:
-        raise KeyError(name)
-    value = value.strip()
-    ref = re.fullmatch(r"var\(\s*(--[\w-]+)\s*\)", value)
-    if ref:
-        return rgb(ref.group(1), values, light)
+        raise KeyError(f"{name} is not set")
     hexa = re.fullmatch(r"#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})", value)
     if not hexa:
         raise ValueError(f"{name}: {value} is not a hex colour")
@@ -61,37 +90,159 @@ def rgb(name, values, light=None):
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 
-def companion_errors():
-    """codex-theme.css's rgb() companions that differ from their tokens, or name none."""
-    light = tokens("theme-wikimedia-ui-root.css")
-    dark = tokens("theme-wikimedia-ui-mode-dark.css")
-    text = re.sub(r"\r\n", "\n", read(THEME))
-    errors, checked = [], 0
-    for decl in re.finditer(r"(--[\w-]+-rgb):\s*([^;]*);([^\n]*)", text):
-        name, value, rest = decl.groups()
-        selector = text[text.rfind("}", 0, decl.start()) + 1:text.rfind("{", 0, decl.start())]
-        selector = re.sub(r"/\*.*?\*/", "", selector, flags=re.S).strip()
-        token = re.match(r"\s*/\*\s*=\s*(--[\w-]+)\s*\*/", rest)
-        if not token:
-            errors.append(f"{name} in '{selector}' names no token (/* = --token */)")
+def blank(pattern, text, flags=0):
+    """The text with each match of the pattern replaced by spaces (newlines kept), so that
+    positions stay the same and a brace or a declaration in a comment or a string is not read."""
+    return re.sub(pattern, lambda m: re.sub(r"[^\n]", " ", m.group(0)), text, flags=flags)
+
+
+def css_rules(text):
+    """(selector, body, body without comments and strings, inside an at-rule) of each style rule,
+    in the order of the text; the rules inside an at-rule's block (@media) are listed too."""
+    plain = blank(r"\"[^\"\n]*\"|'[^'\n]*'", blank(r"/\*.*?\*/", text, re.S))
+    found = []
+
+    def block(start, end, nested):
+        i = prelude = start
+        while i < end:
+            c = plain[i]
+            if c == ";":
+                prelude = i + 1
+            elif c == "}":
+                raise ValueError("unbalanced braces")
+            elif c == "{":
+                close, depth = i + 1, 1
+                while depth:
+                    if close >= end:
+                        raise ValueError("unbalanced braces")
+                    depth += {"{": 1, "}": -1}.get(plain[close], 0)
+                    close += 1
+                selector = " ".join(plain[prelude:i].split())
+                if selector.startswith("@"):
+                    block(i + 1, close - 1, True)
+                else:
+                    found.append((selector, text[i + 1:close - 1], plain[i + 1:close - 1], nested))
+                i = prelude = close
+                continue
+            i += 1
+
+    block(0, len(plain), False)
+    return found
+
+
+def split_selectors(selector):
+    """A selector list's selectors (a comma inside parentheses, as in :where(a, b), kept)."""
+    parts, depth, last = [], 0, 0
+    for i, c in enumerate(selector):
+        depth += {"(": 1, ")": -1}.get(c, 0)
+        if c == "," and depth == 0:
+            parts.append(selector[last:i].strip())
+            last = i + 1
+    parts.append(selector[last:].strip())
+    return parts
+
+
+STYLE = r"\[data-wlx-style=\"?([\w-]+)\"?\]"
+MODE = r"\[data-bs-theme=\"?(light|dark)\"?\]"
+
+
+def root_scope(selector):
+    """(set, mode) of a selector of the root (set None: Wikimedia Codex; mode None: both), or
+    None for a selector of part of the page."""
+    if re.sub(rf":root|{STYLE}|{MODE}", "", selector).strip():
+        return None
+    style, mode = re.search(STYLE, selector), re.search(MODE, selector)
+    return (style.group(1) if style else None, mode.group(1) if mode else None)
+
+
+class Decl:
+    def __init__(self, name, value, token, selector):
+        self.name, self.value, self.token, self.selector = name, value.strip(), token, selector
+
+    def rgb(self):
+        return tuple(int(v) for v in re.findall(r"\d+", self.value))
+
+
+def read_sheet(text, sets_only, errors):
+    """A sheet's root declarations, (set, mode) -> {name: Decl}, a later one replacing an earlier
+    one, and the companions it declares below the root, [Decl]. With sets_only only the rules
+    naming a colour set are read (theme.css's others are the vote and danger colours)."""
+    scopes, below = {}, []
+    for selector, body, plain, nested in css_rules(text.replace("\r\n", "\n")):
+        if sets_only and "data-wlx-style" not in selector:
             continue
-        modes = []
-        if re.search(r":root|\[data-bs-theme=light\]", selector):
-            modes.append(("light", light, None))
-        if "[data-bs-theme=dark]" in selector:
-            modes.append(("dark", dark, light))
-        if not modes:
-            errors.append(f"{name} in '{selector}': no mode")
-        have = tuple(int(v) for v in re.findall(r"\d+", value))
-        for mode, values, fallback in modes:
-            want = rgb(token.group(1), values, fallback)
-            checked += 1
-            if have != want:
-                errors.append(f"{name} in '{selector}' ({mode}): {', '.join(map(str, have))}, "
-                              f"but {token.group(1)} is {', '.join(map(str, want))}")
+        decls = []
+        for d in re.finditer(r"(--[\w-]+)\s*:\s*([^;]*);", plain):
+            line = body[d.end():].split("\n", 1)[0]
+            token = re.match(r"\s*/\*\s*=\s*(--[\w-]+)\s*\*/", line)
+            decls.append(Decl(d.group(1), d.group(2), token.group(1) if token else None, selector))
+        companions = [d for d in decls if d.name.endswith("-rgb")]
+        keys = [root_scope(s) for s in split_selectors(selector)]
+        if nested:
+            errors += [f"{d.name} in '{selector}': a companion inside an at-rule" for d in companions]
+        elif None in keys:
+            below += companions
+        else:
+            for key in dict.fromkeys(keys):
+                scopes.setdefault(key, {}).update({d.name: d for d in decls})
+    return scopes, below
+
+
+def fmt(values):
+    return ", ".join(map(str, values))
+
+
+def companion_errors(theme_text=None, sets_text=None, light=None, dark=None):
+    """The rgb() companions that differ from their tokens, name none, or are hard-coded below
+    the root, for Wikimedia Codex and each colour set in each mode (see the module's text)."""
+    light = tokens("theme-wikimedia-ui-root.css") if light is None else light
+    dark = tokens("theme-wikimedia-ui-mode-dark.css") if dark is None else dark
+    vendored = {"light": [light], "dark": [dark, light]}
+    errors = []
+    codex, below = read_sheet(read(THEME) if theme_text is None else theme_text, False, errors)
+    sets, sets_below = read_sheet(read(SETS) if sets_text is None else sets_text, True, errors)
+    below += sets_below
+    scopes = {**codex, **sets}
+    checked, on_root = 0, []
+    for style in [None] + sorted({key[0] for key in sets}):
+        for mode in MODES:
+            own = [(style, mode), (style, None)] if style else []
+            layers = [scopes.get(k, {}) for k in own + [(None, mode), (None, None)]]
+            values = [{n: d.value for n, d in layer.items()} for layer in layers] + vendored[mode]
+            where = f"{style or 'codex'}, {mode}"
+            companions = {}
+            for layer in reversed(layers):
+                companions.update({n: d for n, d in layer.items() if n.endswith("-rgb")})
+            on_root.append(set(companions))
+            for name, d in sorted(companions.items()):
+                if re.fullmatch(VAR, d.value):
+                    if lookup(name, values) is None:
+                        errors.append(f"{name} in '{d.selector}' ({where}): {d.value} is not set")
+                    continue
+                if not d.token:
+                    errors.append(f"{name} in '{d.selector}' names no token (/* = --token */)")
+                    continue
+                try:
+                    want = rgb(d.token, values)
+                except (KeyError, ValueError) as e:
+                    errors.append(f"{name} in '{d.selector}' ({where}): {e}")
+                    continue
+                checked += 1
+                if d.rgb() != want:
+                    inherited = style and not any(name in scopes.get(k, {}) for k in own)
+                    errors.append(f"{name} in '{d.selector}' ({where}): {fmt(d.rgb())}, but {d.token} is "
+                                  f"{fmt(want)}" + (f": the set's rules need their own {name}" if inherited else ""))
+    for d in below:
+        ref = re.fullmatch(VAR, d.value)
+        if not ref:
+            errors.append(f"{d.name} in '{d.selector}': hard-coded below the root, where a colour set "
+                          f"can't override it; set a companion on the root and read it with var()")
+        elif not all(ref.group(1) in found for found in on_root):
+            errors.append(f"{d.name} in '{d.selector}': {ref.group(1)} is not a companion on the root "
+                          f"in every mode and colour set")
     if checked == 0:
         errors.append("no rgb() companions found in codex-theme.css")
-    return errors
+    return list(dict.fromkeys(errors))
 
 
 if __name__ == "__main__":
