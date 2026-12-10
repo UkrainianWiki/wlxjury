@@ -79,36 +79,37 @@ object Style {
     */
   val Shown: TypedKey[Style] = TypedKey("wlxStyleShown")
 
-  /** The page's set: the request's [[PageStyle]] if it has one (a signed-in page, an invitation),
-    * else the cookie's (a signed-out page).
+  /** The page's set: the request's [[PageStyle]] if it has one and its set is read (a signed-in
+    * page, an invitation), else the cookie's (a signed-out page; a request sent by script, whose
+    * contest's set the builders don't read). Never reads the database: a template calls it.
     */
-  def forPage(request: RequestHeader): Style = request.attrs.get(Page).fold(of(request))(_.style)
+  def forPage(request: RequestHeader): Style = request.attrs.get(Page).flatMap(_.read).getOrElse(of(request))
 }
 
 /** The colour set of one request's page ([[Style.Page]]): the user's own choice if any, else the
   * set of the contest the page runs in (`contestStyle`, a database read: [[services.ContestStyles]]),
   * else, with no contest, [[Style.Default]]. An action that moves to its resource's contest
   * (`Secured.switchingContest`) moves it too ([[moveTo]]), so that a link into another contest shows
-  * that contest's set. The read runs at most once per contest, when the set is first asked for: the
-  * builders ask before the action of any request not sent by script, so that a template never runs
-  * it, and [[moveTo]] reads again at once if the set was read before.
+  * that contest's set. The contest's set is read only by [[resolve]], which the builders call before the action of any
+  * request not sent by script; [[read]] never reads, so that a template (through [[Style.forPage]]) can't run the read:
+  * a request sent by script that renders a page anyway shows the cookie's set. [[moveTo]] reads again at once if the
+  * set was read before.
   */
 final class PageStyle private (choice: Option[Style], contestStyle: Long => Style, initialContest: Option[Long]) {
   private var contestId: Option[Long] = initialContest
-  private var resolved: Option[Style] = None
+  // the user's own choice needs no read
+  private var resolved: Option[Style] = choice
 
-  def style: Style = synchronized {
+  /** The set, if it is known: the user's choice, or the contest's once [[resolve]] read it. */
+  def read: Option[Style] = synchronized(resolved)
+
+  /** Reads the set now, if it wasn't yet, and returns it. */
+  def resolve(): Style = synchronized {
     resolved.getOrElse {
-      val set = choice.getOrElse(contestId.fold(Style.Default)(contestStyle))
+      val set = contestId.fold(Style.Default)(contestStyle)
       resolved = Some(set)
       set
     }
-  }
-
-  /** Reads the set now, if it wasn't yet. */
-  def resolve(): Unit = {
-    style
-    ()
   }
 
   /** The page runs in `contest` instead; a fixed set or the user's own choice stays. */
@@ -117,7 +118,7 @@ final class PageStyle private (choice: Option[Style], contestStyle: Long => Styl
       val wasRead = resolved.isDefined
       contestId = contest
       resolved = None
-      if (wasRead) resolve()
+      if (wasRead) resolve(): Unit
     }
   }
 }

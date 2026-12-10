@@ -184,6 +184,25 @@ class StyleSpec extends PlaySpecification with PlayTestDb {
         styleCookie(page(app, email, Some("10"))).map(_.secure) === Some(true)
       }
     }
+
+    "not be written on a page a shared cache may keep (#393 review)" in {
+      testDbApp { implicit app =>
+        // the app's filter around a signed-in page GET's action whose result says Cache-Control: public: as the
+        // session cookie, no style cookie, else a shared cache would hand one user's look to others
+        val filter = app.injector.instanceOf[modules.StyleCookieFilter]
+        def pageWith(headers: (String, String)*) = play.api.mvc.EssentialAction(_ =>
+          play.api.libs.streams.Accumulator.done(
+            play.api.mvc.Results.Ok("page").withHeaders(headers: _*).addAttr(Style.Shown, Style.Autumn: Style)))
+        def run(headers: (String, String)*): Future[Result] =
+          filter(pageWith(headers: _*))(FakeRequest(GET, "/x")).run()(app.materializer)
+        styleCookie(run(CACHE_CONTROL -> "public, max-age=60")) must beNone
+        styleCookie(run(CACHE_CONTROL -> "max-age=60")) must beNone
+        // the same page, private or not to be stored, gets it
+        styleCookie(run(CACHE_CONTROL -> "private, max-age=60")).map(_.value) === Some("autumn")
+        styleCookie(run(CACHE_CONTROL -> "no-store")).map(_.value) === Some("autumn")
+        styleCookie(run()).map(_.value) === Some("autumn")
+      }
+    }
   }
 
   /** A signed-in browser's POST: a session cookie (which makes the CSRF filter check it), the

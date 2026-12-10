@@ -13,10 +13,13 @@ ALTER TABLE users
 
 -- 2. The allowlist, compared byte for byte (db practices §1); NULL passes. One statement, so a
 --    failure can't leave the column without its check; rerunnable. MariaDB checks the existing
---    rows (all NULL) as it adds it, which copies the table (as V90's check did): `users` is small.
+--    rows (all NULL) as it adds it, which copies the table (as V90's check did), stated so
+--    (db practices §8.6): ALGORITHM = COPY, LOCK = SHARED, reads go on and writes to `users`
+--    wait for the copy; `users` is small (a few thousand rows: under a second).
 SET STATEMENT lock_wait_timeout = 60 FOR
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_style_chk,
-  ADD CONSTRAINT users_style_chk CHECK (BINARY style IN ('codex', 'spring', 'autumn'));
+  ADD CONSTRAINT users_style_chk CHECK (BINARY style IN ('codex', 'spring', 'autumn')),
+  ALGORITHM = COPY, LOCK = SHARED;
 
 -- An older binary runs on this schema but neither reads nor writes the column: its pages show the
 -- `style` cookie's set, or Wikimedia Codex before step 2. Nothing to finish before rolling back.

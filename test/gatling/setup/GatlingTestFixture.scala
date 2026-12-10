@@ -225,6 +225,9 @@ object GatlingTestFixture {
   // lazy: `data` (above) builds the app with filtersConfig, which reads it during initialisation
   private lazy val cspMode: Option[String] = sys.props.get("ui.csp").filter(Set("production", "strict"))
 
+  // lazy, as cspMode: the browser fixture's colour set filter, only where UiShotsServer asked for it
+  private lazy val fixtureStyle: Boolean = sys.props.get(FixtureStyleFilter.Property).contains("on")
+
   private def cspConfig: Map[String, Any] =
     cspMode.fold(Map.empty[String, Any]) { mode =>
       val directives = security.ProductionFilters.cspDirectives.map { case (name, values) =>
@@ -237,8 +240,9 @@ object GatlingTestFixture {
 
   /** The release's filters in its order (security.ProductionFilters), without the content
     * security policy's unless -Dui.csp is set, with the timing log
-    * (modules.RequestTimingFilter) after the sessions' limits if enabled, and the browser tests'
-    * colour set ([[FixtureStyleFilter]], only for a request with its cookie) after them. */
+    * (modules.RequestTimingFilter) after the sessions' limits if enabled, and, in the browser fixture's server only
+    * ([[UiShotsServer]], [[FixtureStyleFilter.Property]]), the browser tests' colour set ([[FixtureStyleFilter]], only
+    * for a request with its cookie) after them: the load tests' server runs the release's filters. */
   private def filtersConfig: Map[String, Any] = {
     import scala.jdk.CollectionConverters._
     val release = security.ProductionFilters.release.getStringList("play.filters.enabled").asScala.toSeq
@@ -246,7 +250,7 @@ object GatlingTestFixture {
     Map("play.filters.enabled" -> release.flatMap { f =>
       if (f == "modules.SessionLifetimeFilter")
         Seq(f) ++ (if (GatlingConfig.timing) Seq("modules.RequestTimingFilter") else Nil) ++
-          Seq(classOf[FixtureStyleFilter].getName)
+          (if (fixtureStyle) Seq(classOf[FixtureStyleFilter].getName) else Nil)
       else Seq(f)
     })
   }

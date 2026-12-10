@@ -85,7 +85,7 @@ class PageStyleSpec extends Specification {
       forall(Seq("codex" -> Style.Codex, "spring" -> Style.Spring, "autumn" -> Style.Autumn)) { case (value, set) =>
         val page = PageStyle(Some(value), Some(1L), reads)
         page.moveTo(Some(2L))
-        page.style === set
+        (page.read === Some(set)) and (page.resolve() === set)
       }
       reads.ids must beEmpty
     }
@@ -94,13 +94,14 @@ class PageStyleSpec extends Specification {
       forall(Seq(None, Some("wle"), Some("Spring"), Some(""), Some("contest"))) { stored =>
         val reads = new Reads
         val page = PageStyle(stored, Some(1L), reads)
-        (page.style === Style.Autumn) and (page.style === Style.Autumn) and (reads.ids.toSeq === Seq(1L))
+        (page.read must beNone) and (page.resolve() === Style.Autumn) and (page.resolve() === Style.Autumn) and
+          (page.read === Some(Style.Autumn)) and (reads.ids.toSeq === Seq(1L))
       }
     }
 
     "be Wikimedia Codex with no contest (root without one), reading nothing" in {
       val reads = new Reads
-      PageStyle(None, None, reads).style === Style.Codex
+      PageStyle(None, None, reads).resolve() === Style.Codex
       reads.ids must beEmpty
     }
 
@@ -110,25 +111,26 @@ class PageStyleSpec extends Specification {
       page.resolve()
       page.moveTo(Some(2L))
       reads.ids.toSeq === Seq(1L, 2L)
-      page.style === Style.Spring
+      page.read === Some(Style.Spring)
       page.moveTo(Some(2L)) // the same contest: no read
       page.moveTo(None)
-      page.style === Style.Codex
+      page.read === Some(Style.Codex)
       reads.ids.toSeq === Seq(1L, 2L)
 
-      // not read before: read when asked, for the contest it is in then
+      // not read before: read when resolved, for the contest it is in then; never by read
       val lazyReads = new Reads
       val later = PageStyle(None, Some(1L), lazyReads)
       later.moveTo(Some(2L))
+      later.read must beNone
       lazyReads.ids must beEmpty
-      later.style === Style.Spring
+      later.resolve() === Style.Spring
       lazyReads.ids.toSeq === Seq(2L)
     }
 
     "stay fixed when fixed" in {
       val page = PageStyle.fixed(Style.Spring)
       page.moveTo(Some(1L))
-      page.style === Style.Spring
+      page.read === Some(Style.Spring)
     }
   }
 
@@ -167,6 +169,16 @@ class PageStyleSpec extends Specification {
       reads.ids must beEmpty
     }
 
+    "never read inside the action for a script request: a page it renders shows the cookie's set (#393 review)" in {
+      val reads = new Reads
+      val script = FakeRequest("GET", "/x").withHeaders("X-Requested-With" -> "XMLHttpRequest")
+        .withCookies(play.api.mvc.Cookie(Style.CookieName, "spring"))
+      var shown = Option.empty[Style]
+      Secured.styled(juror1, script, reads) { request => shown = Some(Style.forPage(request)); Results.Ok }
+      shown === Some(Style.Spring)
+      reads.ids must beEmpty
+    }
+
     "keep a set already on the request" in {
       val reads = new Reads
       val fixed: Request[AnyContentAsEmpty.type] = FakeRequest("GET", "/x").addAttr(Style.Page, PageStyle.fixed(Style.Spring))
@@ -182,6 +194,32 @@ class PageStyleSpec extends Specification {
       }
       result.attrs.get(Style.Shown) === Some(Style.Spring)
       reads.ids.toSeq === Seq(1L, 2L)
+    }
+
+    "keep the session's contest's set where the action's switch doesn't happen (#393 review)" in {
+      // a POST runs in the session's contest: nothing moves, the other contest isn't read
+      val postReads = new Reads
+      var duringPost = Option.empty[Style]
+      Secured.styled(juror1, FakeRequest("POST", "/x"), postReads) { implicit request =>
+        Secured.switchingContest(juror1, juror2) { duringPost = Some(Style.forPage(request)); Results.Ok }
+      }
+      duringPost === Some(Style.Autumn)
+      postReads.ids.toSeq === Seq(1L)
+
+      // an error switches nothing: the set shown, and so the cookie, is the session's contest's again
+      val errorReads = new Reads
+      val error = Secured.styled(juror1, FakeRequest("GET", "/x"), errorReads) { implicit request =>
+        Secured.switchingContest(juror1, juror2)(Results.NotFound)
+      }
+      error.attrs.get(Style.Shown) === Some(Style.Autumn)
+      error.session(FakeRequest()).get(Secured.CurrentContestId) must beNone
+
+      // the same contest: no move, no second read
+      val sameReads = new Reads
+      Secured.styled(juror1, FakeRequest("GET", "/x"), sameReads) { implicit request =>
+        Secured.switchingContest(juror1, juror1)(Results.Ok)
+      }.attrs.get(Style.Shown) === Some(Style.Autumn)
+      sameReads.ids.toSeq === Seq(1L)
     }
   }
 

@@ -711,10 +711,21 @@ Refinements of the design above, none changing a decision:
 - **POST `/style`** takes `codex`, `spring`, `autumn`, or `contest` for "As the contest" (NULL); it writes no cookie,
   the page it goes back to does.
 - **V126** adds `users.style VARCHAR(16)` with a check of the three values (`users_style_chk`).
-  Pre-deploy: nothing to check (a new nullable column; `users` is small, the check copies it in under a second).
+  The column is metadata only; the check copies `users` (`ALGORITHM = COPY, LOCK = SHARED`, under a second: `users`
+  is small). Pre-deploy checks: the roadmap's "Before any production deploy".
   Rollback: the script's last comment, and [deployment.md](../deployment.md).
-- **A signed-in page not built by `Secured`** (the error handler's pages) has no `Style.Page`: it shows the cookie's
-  set, which is the last one this browser showed signed in.
+- **A signed-in page without `Style.Page`** shows the cookie's set, the last one this browser showed signed in: the
+  error handler's pages, and the builders' own refusals (`denied` and `onUnAuthenticated` get the request as it came,
+  before `Secured.styled`). So does a request sent by script that renders a page anyway: the builders don't read its
+  contest's set, and `PageStyle` never reads one lazily, inside a template (`Style.forPage` takes only a set already
+  read).
+- **An action's own switch** (`Secured.switchingContest`) moves the colours only where the switch happens: a page GET
+  into another contest; an error result there switches nothing, and the set shown (so the cookie) goes back to the
+  session contest's. A POST runs in the session's contest and keeps its colours.
+- **Root always gets Wikimedia Codex** unless it chose a set: root has no contest (`users.is_root`, no membership), so
+  "As the contest" has no contest's look to give it, whatever contest's pages it opens. This matches the resolution
+  above (no contest: Codex). Step 4's Appearance menu must not claim a contest's look for root: its "As the contest
+  (…)" item names no set for root, or says Wikimedia Codex.
 - **The browser tests:** the fixture contest is WLM, so its signed-in pages are now Autumn, the page tour's included.
   The colour checks need every set on pages of shared accounts, which a user's choice can't give in parallel: the
   fixture's own filter, `gatling.setup.FixtureStyleFilter` (test code, never in the app), fixes the set from a cookie of

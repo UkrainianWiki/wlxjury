@@ -12,7 +12,9 @@ import javax.inject.{Inject, Singleton}
   * (`Style.Page`, which `Secured`'s builders keep). The colour checks (theme.spec.js, pages.spec.js)
   * then run every set on the fixture's pages in parallel, where the accounts are shared and the
   * fixture contest's own default is Autumn (WLM). The app's own cookie, `style`, keeps its meaning:
-  * a signed-in page still writes it with the set it showed. Never in the app: a test's filter only.
+  * a signed-in page still writes it with the set it showed. Never in the app: a test's filter only,
+  * and only in the browser fixture's server ([[UiShotsServer]] sets [[FixtureStyleFilter.Property]]
+  * before the fixture builds its app): the load tests' server keeps the release's filters.
   */
 @Singleton
 class FixtureStyleFilter @Inject() ()(implicit val mat: Materializer) extends EssentialFilter {
@@ -24,4 +26,7 @@ class FixtureStyleFilter @Inject() ()(implicit val mat: Materializer) extends Es
 
 object FixtureStyleFilter {
   val CookieName = "wlx-fixture-style"
+
+  /** The system property that adds the filter to the fixture's app ("on"): set by [[UiShotsServer]] only. */
+  val Property = "ui.fixtureStyle"
 }
