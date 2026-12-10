@@ -98,7 +98,8 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
       NotFound(views.html.errorPage(Some(user), "error.title", "series.not.found"))
     ) { s =>
       val contests = ContestSeries.contestsOf(id)
-      val changes = ContestChangeJdbc.findBySeries(id, 50)
+      // how a cut was chosen without its scores where root judges a round it ranked, open (RoundController.withVisibleScores)
+      val changes = RoundController.withVisibleScores(user, ContestChangeJdbc.findBySeries(id, 50))
       val grants = SeriesAdminJdbc.findBySeries(id)
       val names = User.findByIds((changes.map(_.actorId) ++ s.createdBy.toSeq ++
         grants.flatMap(g => Seq(g.userId, g.grantedBy) ++ g.revokedBy)).distinct).map(u => u.getId -> u.fullname).toMap
@@ -330,7 +331,8 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
     ) { contest =>
       val all = SeriesJdbc.findAll()
       // the latest 50 of the contest's own entries and the latest 50 of its rounds', newest first
-      val changes = ContestChangeJdbc.changeLog(contestId, 50)
+      // how a cut was chosen without its scores where root judges a round it ranked, open (RoundController.withVisibleScores)
+      val changes = RoundController.withVisibleScores(user, ContestChangeJdbc.changeLog(contestId, 50))
       // the actors, and the accounts a round's jury change names (root sees every round's jurors)
       val users = User.findByIds((changes.map(_.actorId) ++ changes.flatMap(views.RoundChangeText.accountIds)).distinct)
       val names = users.map(u => u.getId -> u.fullname).toMap

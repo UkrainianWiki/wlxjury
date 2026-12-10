@@ -25,6 +25,10 @@ import services.distribution.RoundDistributionHandler.TopNRanking
   *                cut's files ([[stored]]), so a re-apply that keeps the same cut doesn't rewrite it
   * @param links   each valid N's link to the previous round's rating view with the cut shown
   *                ([[CutPicker.viewable]]): empty where that view would not show the same cut
+  * @param ownVotes the numbers of the previous rounds whose other jurors' votes the viewer can't see (a juror of
+  *                such a round while it is open, GalleryService.othersVotesVisible): the cuts are then listed by
+  *                N only, without a score or a count by vote, and no vote filter's counts
+  *                ([[controllers.RoundController.forViewer]]; the review of #372)
   */
 final case class CutPicker(
     result: Result,
@@ -35,7 +39,8 @@ final case class CutPicker(
     keep: CutPicker.Keep = CutPicker.Keep.Default,
     pick: Option[CutPicker.Pick] = None,
     heldThreshold: Option[BigDecimal] = None,
-    links: Map[Int, String] = Map.empty
+    links: Map[Int, String] = Map.empty,
+    ownVotes: Seq[Long] = Nil
 ) {
 
   def m: Int = result.m
@@ -81,9 +86,14 @@ final case class CutPicker(
       case None    => CutPicker.scoreCut(n, threshold(n))
     }
 
-  /** An option's text: its cut. */
+  /** Whether the viewer sees the cuts' scores (or counts by vote) and the vote filters' counts: the other jurors'
+    * votes of every previous round ranked ([[ownVotes]] empty).
+    */
+  def scoresShown: Boolean = ownVotes.isEmpty
+
+  /** An option's text: its cut, or for a viewer who doesn't see the scores ([[scoresShown]]) "top N" only. */
   def optionText(n: Int)(implicit messages: Messages): String =
-    CutPicker.text(cut(n))
+    CutPicker.text(if (scoresShown) cut(n) else CutPicker.scoreCut(n, None))
 
   /** What the round stores of a valid N (decided 2026-11-26: never both): the top N, or the threshold
     * ([[heldThreshold]], a legacy round's, if it still keeps exactly these N files; else the cut's own).

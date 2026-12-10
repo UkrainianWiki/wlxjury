@@ -247,12 +247,15 @@ class SeriesReachGuardSpec extends Specification {
       "organizer who judges the open round. Its form, POST and apply are an administrator's (mayEditSource), a juror of " +
       "the open round too (the maintainer, 2026-12-10). A preview's proposed file list itself (V120) follows Matching " +
       "files' own access (2026-12-08)"),
-    "app/controllers/RoundController.scala" -> (2, "the statistics, read once: the jurors' table's other jurors' " +
+    "app/controllers/RoundController.scala" -> (4, "the statistics, read once: the jurors' table's other jurors' " +
       "selections, rejections, lists and totals (roundStatTable's `others`) and the comments report's link (the viewer's " +
       "own list in an open round they judge); the round's change log beside it, for those who administer the round " +
       "also while they judge it (Secured.administersRound, the maintainer, 2026-12-10; none for an organizer who judges " +
       "the open round); the round form's cut control's link to the previous round's " +
-      "rating view (all the jurors' votes): none for a juror of that open round (withCutLinks)")
+      "rating view (all the jurors' votes): none for a juror of that open round (withCutLinks); a cut's scores and vote " +
+      "filters' counts, figures of its previous rounds' votes, by N only for such a juror (forViewer: the cut list, a " +
+      "save's refusal and RoundSourcePreviewController's), and a change-log entry's candidate reasons left out for one " +
+      "(withVisibleScores: Statistics and SeriesController's change logs; the review of #372)")
   )
 
   /** The queries that read every juror's votes of a round together outside [[controllers.RoundList]]

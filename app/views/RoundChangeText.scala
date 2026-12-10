@@ -71,7 +71,8 @@ object RoundChangeText {
     from.fold(messages("round.to.contest.own.list.new"))(title => messages("round.to.contest.own.list", copied, title))
 
   /** How a top N was chosen, from the entry's `topImagesBasis` (the cut picker): its candidate cut's
-    * reasons, or "chosen from the list". Only the picker's own message keys are read.
+    * reasons, or "chosen from the list"; a candidate cut without its reasons for a viewer who doesn't see its
+    * scores ([[withoutScores]]). Only the picker's own message keys are read.
     */
   def basis(b: JsObject)(implicit messages: Messages): String = {
     def own(msg: services.TopNCandidates.Msg): Option[services.TopNCandidates.Msg] =
@@ -80,14 +81,28 @@ object RoundChangeText {
         case other => other
       }))
     val reasons = (b \ "reasons").asOpt[Seq[JsValue]].getOrElse(Nil).flatMap(services.CutPicker.fromJson).flatMap(own)
+    val candidate = (b \ "how").asOpt[String].contains(services.CutPicker.HowCandidate)
     val how =
-      if ((b \ "how").asOpt[String].contains(services.CutPicker.HowCandidate) && reasons.nonEmpty)
+      if (candidate && (b \ ScoresHidden).asOpt[Boolean].contains(true)) messages("top.n.basis.candidate.unshown")
+      else if (candidate && reasons.nonEmpty)
         messages("top.n.basis.candidate", reasons.map(services.CutPicker.text).mkString("; "))
       else messages("top.n.basis.list")
     // kept as a threshold: the files it took when saved first
     (b \ "threshold").toOption.flatMap(_ => (b \ "chosen").asOpt[Int])
       .fold(how)(n => messages("top.n.basis.threshold", n) + "; " + how)
   }
+
+  /** The mark [[withoutScores]] leaves in an entry's `topImagesBasis`. */
+  val ScoresHidden = "scoresHidden"
+
+  /** `c` without the scores of how its cut was chosen (the review of #372): its `topImagesBasis`'s candidate reasons
+    * (scores and their drops) and rank key go, marked [[ScoresHidden]], for a viewer who sees only their own votes
+    * in a previous round the cut ranked (controllers.RoundController.withVisibleScores); the entry, what changed and
+    * that it was a candidate cut stay.
+    */
+  def withoutScores(c: ContestChange): ContestChange =
+    (c.detail \ RoundChanges.TopImagesBasis).asOpt[JsObject].fold(c)(b => c.copy(detail = c.detail +
+      (RoundChanges.TopImagesBasis -> ((b - "reasons" - "key") + (ScoresHidden -> JsBoolean(true))))))
 
   /** The entry's changed settings, known ones first in their order; a creation's without "from". A jurors form's
     * distribution ([[distribution]]) first says its jurors and jurors per file (the latter, if it changed, as its
