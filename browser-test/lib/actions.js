@@ -31,3 +31,20 @@ export async function one(locator) {
 /** The juror's large view of a file in a round. */
 export const largePath = (round, juror, pageId) => `/large/round/${round}/user/${juror}/pageid/${pageId}`;
 export const galleryPath = (round, juror, page = 1) => `/gallery/round/${round}/user/${juror}/page/${page}`;
+
+/** Keeps the pages of `target` (a page or a context) as loaded while a background job they show ends (testing §10.4).
+  * job-status.js reloads a page, or goes on to the page it names, when a job it saw queued or running ends, and the
+  * specs that add rounds to the fixture contest run such jobs in other workers: a reload in the middle of a test
+  * destroyed page.evaluate's context ("Execution context was destroyed") or closed an open menu. The status polls get
+  * the server's answer with an ended job still running, never refused (the fixture fails a test on a failed request);
+  * a refusal (401, 403) as it is. For a test that reads a page as loaded (measures, scans, menus), never for one that
+  * waits for a job to end. */
+export async function holdJobPolls(target) {
+  await target.route(/\/admin\/jobs\/\d+$/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const response = await route.fetch();
+    if (!response.ok()) return route.fulfill({ response });
+    const job = await response.json();
+    return route.fulfill({ response, json: { ...job, status: job.status === 'queued' ? 'queued' : 'running' } });
+  });
+}

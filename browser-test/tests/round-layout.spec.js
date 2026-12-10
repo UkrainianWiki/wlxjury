@@ -6,6 +6,7 @@
 // scrolling in its own box, never the page.
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from '../lib/fixtures.js';
+import { holdJobPolls } from '../lib/actions.js';
 
 const LANGS = ['en', 'fr', 'ru', 'uk'];
 
@@ -105,9 +106,12 @@ test.describe('the round pages\' layout', () => {
         test.skip(!fixture.frameContest, 'the fixture has no frame contest (the guides\' screenshot mode)');
         const context = await contextAs('admin', { viewport: { width: 320, height: 800 }, locale: lang,
           extraHTTPHeaders: { 'Accept-Language': lang } });
+        // the fixture contest's Rounds page reloads itself when a round job of another worker's spec there ends
+        // (job-status.js): a reload between the load and the reads below destroyed page.evaluate's context (CI, fr and
+        // ru, Chromium). Its jobs' polls answered as still running keep each page as loaded (testing §10.4); the table's
+        // own measures are the frame contest's below, as root
+        await holdJobPolls(context);
         const page = await context.newPage();
-        // the Rounds page of the fixture contest reloads when another spec's job there ends: its measures are the frame
-        // contest's below, as root; here it is only loaded
         const pages = { ...tabs(fixture.roundBinaryId), rounds: `/admin/rounds?contestId=${fixture.contestId}` };
         for (const [name, url] of Object.entries(pages)) {
           await page.goto(url);

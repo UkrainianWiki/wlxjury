@@ -561,8 +561,13 @@ jurors pages) changes under a test while a spec in another worker runs a job in 
 `review.spec.js`, `round-form-back.spec.js` and `round-menu.spec.js` add rounds to the fixture
 contest, whose fill and distribution are jobs. A test that works on such a page after its load
 (opens menus, measures, scans) opens it in a contest no spec writes to: `phone-menus.spec.js` takes the round icons
-contest's Rounds page, as root (it lost the fixture contest's page to such a reload). The
-specs that still open the fixture contest's Rounds page that way: §12, T9.
+contest's Rounds page, as root (it lost the fixture contest's page to such a reload). One that must read the fixture
+contest's page calls `holdJobPolls(page or context)` (`lib/actions.js`) before opening it: the job polls get the
+server's answer with an ended job still running, so the page stays as loaded (`round-layout.spec.js`'s 320 px test
+lost its `page.evaluate` to such a reload, "Execution context was destroyed"; `rounds-filter.spec.js`,
+`organizer.spec.js`, `pages.spec.js` hold them too). Never in a test that waits for a job to end. A
+`waitForLoadState` doesn't help: the reload comes after the load, when the first poll sees the job ended. What still
+opens the fixture contest's Rounds page without either: §12, T9.
 
 **10.5 Accessibility.** In Chromium each page of the tour gets an axe-core scan (WCAG 2.1 A and
 AA rules; axe is injected from `node_modules` by `@axe-core/playwright`, never a CDN); its
@@ -733,9 +738,10 @@ Ids continue the dependencies doc's T1–T4.
   self-test that their scan still matches anything.
 - **T9 (10.4):** tests that work on the fixture contest's Rounds page after its load, which a
   round job of `review.spec.js`, `round-form-back.spec.js` or `round-menu.spec.js` in another
-  worker can reload (or change: their rounds are listed there): `pages.spec.js`'s "rounds" (its
-  axe scan; it once failed on a review round's link), `rounds-filter.spec.js`'s "no item of 0"
-  (root) and
-  `organizer.spec.js`'s rounds list; `review.spec.js`'s A-28 test ("keeps the Rounds page's filter through Matching
-  files") clicks a link there, and retries the page's load and the click until it lands. Fix: give the round-creating specs a contest of their own
-  (images of the two monuments, jurors, an admin), or point these at one no spec writes to.
+  worker can reload or change (their rounds are listed there). The reload is held
+  (`holdJobPolls`) in `pages.spec.js`'s tour, `rounds-filter.spec.js`'s "no item of 0" and heading tests,
+  `organizer.spec.js`'s rounds list and phone-width test and `round-layout.spec.js`'s 320 px test; their rounds
+  still change, as `pages.spec.js`'s "rounds" axe scan once failed on a review round's link. `review.spec.js`'s A-28
+  test ("keeps the Rounds page's filter through Matching files") clicks a link there, and retries the page's load and
+  the click until it lands. Fix: give the round-creating specs a contest of their own (images of the two monuments,
+  jurors, an admin), or point these at one no spec writes to.
