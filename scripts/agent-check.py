@@ -45,8 +45,9 @@ while it waits for the other slots to empty.
 
 A held slot is waited for (--lock-wait), and so is memory. Not waited for, but reported
 (exit 75), and never removed: a slot whose owner file names a PID on this host that no longer
-runs (its run was killed), and one older than max(an hour, its timeout + 5 min). While any slot
-is in that state no run is admitted.
+runs (its run was killed), one older than max(an hour, its timeout + 5 min), and one that has had
+no owner file for over a minute (a run killed between taking it and writing the file). While any
+slot is in that state no run is admitted.
 """
 import argparse
 import datetime
@@ -109,6 +110,7 @@ DEFAULT_RUN_GB = 5.0      # one sbt run with its test JVM and MariaDB (workflow 
 DEFAULT_RESERVE_GB = 8.0  # kept for everything else on the host
 CORES_PER_RUN = 4         # sbt and scalac, the forked test JVM, MariaDB, Jest's workers
 YOUNG_SECONDS = 600       # a run this young may not have reached its memory yet (a cold compile)
+OWNERLESS_SECONDS = 60    # a slot without its owner file is a claim in progress this long, then abandoned
 MEMINFO = "/proc/meminfo"
 
 
@@ -595,8 +597,29 @@ def memory_refusal(held, memory, run_gb, reserve_gb):
     return None
 
 
+def ownerless_age(slot):
+    """Seconds since an owner-less slot's directory was made; None if it has its owner file (or
+    is gone)."""
+    if (slot / "owner").exists():
+        return None
+    try:
+        return time.time() - slot.stat().st_mtime
+    except OSError:
+        return None
+
+
 def abandoned(slot, stale_seconds=STALE_LOCK_SECONDS):
-    """Reports a slot whose owner is gone or which is stale; whether it did."""
+    """Reports a slot whose owner is gone or which is stale, or that has had no owner file for
+    OWNERLESS_SECONDS (a run killed between its mkdir and its owner file); whether it did. A
+    younger owner-less slot is a claim in progress, or a release half-done: waited for."""
+    age = ownerless_age(slot)
+    if age is not None:
+        if age > OWNERLESS_SECONDS and not (slot / "owner").exists():
+            print("LOCK WITHOUT OWNER: {} has had no owner file for {:.0f} s (a run killed between taking "
+                  "it and writing its owner). Not removed and not waited for: report it; the user decides.\n"
+                  .format(slot, age), file=sys.stderr, end="")
+            return True
+        return False
     fields = owner_fields(slot)
     if owner_gone(fields):
         print("LOCK OWNER GONE: {} names pid {} on this host, which is not running (a run killed "
@@ -749,8 +772,9 @@ def acquire_lock(lock, owner, command, wait_seconds, stale_seconds=STALE_LOCK_SE
                 print("LOCK BUSY: gave up waiting for {} after {:g} s.\n{}".format(
                     what, wait_seconds, owners_text(blocking)), file=sys.stderr, end="")
                 return None
-            if retry:
-                # another run took the slot, or slot 0, in between: look again soon
+            if retry or any(ownerless_age(slot) is not None for slot in blocking):
+                # another run took the slot, or slot 0, in between, or a slot is being taken or
+                # released (no owner file for a moment): look again soon
                 pause(0.1 + 0.3 * random.random(), stop_file)
                 continue
             if said != key:

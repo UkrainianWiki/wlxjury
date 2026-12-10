@@ -44,7 +44,9 @@ builder's sbt run went through this branch's script.
   takes slot 0 first and then waits for the numbered slots to empty; a run that shares takes its
   slot first and then looks at slot 0 again, and gives its slot back if slot 0 is now held alone.
   One of the two always sees the other.
-- **Abandoned slots.** `LOCK OWNER GONE` and `STALE LOCK` are judged for every slot that exists,
+- **Abandoned slots.** `LOCK OWNER GONE`, `STALE LOCK` and `LOCK WITHOUT OWNER` (a slot
+  directory with no owner file for over 60 s; a younger one is waited for, with short looks) are
+  judged for every slot that exists,
   each one is printed, the run exits 75, and nothing is removed. No run is admitted while any slot
   is in that state, also when another slot is free.
 - **Stopping a run so that it gives its slot back.** A timeout, SIGTERM, SIGHUP and SIGINT

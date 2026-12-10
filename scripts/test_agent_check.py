@@ -854,6 +854,38 @@ class SlotTest(unittest.TestCase):
         (self.slot(1) / "owner").write_text(owner_text("fixture", slots=3) + "run_gb=8\n")
         self.assertEqual(self.acquire(3)[0], self.lock)
 
+    def test_a_fresh_owner_less_slot_is_looked_at_again_soon(self):
+        self.slot(1).mkdir()
+        sleeps = []
+        with mock.patch.object(helper.time, "sleep", side_effect=lambda seconds: sleeps.append(seconds)):
+            self.assertIsNone(self.acquire(3, wait=0.5))
+        self.assertTrue(sleeps and max(sleeps) <= 0.4, sleeps)  # short retries, not the 15 s poll
+        self.assertNotIn("LOCK WITHOUT OWNER", self.err.getvalue())
+
+    def test_an_old_owner_less_slot_is_reported_at_once_and_left(self):
+        for index in (1, 0):
+            slot = self.slot(index)
+            slot.mkdir()
+            old = time.time() - helper.OWNERLESS_SECONDS - 30
+            os.utime(str(slot), (old, old))
+            for mode in (["--slots", "3"] + SMALL, ["--exclusive"]):
+                started = time.monotonic()
+                result = self.check(*mode, "--lock-wait", "600", "--", sys.executable, "-c", "print('ran')")
+                self.assertLess(time.monotonic() - started, 30)
+                self.assertEqual(result.returncode, 75, result.stdout + result.stderr)
+                self.assertIn("LOCK WITHOUT OWNER: {} has had no owner file for".format(slot), result.stderr)
+                self.assertFalse((self.dir / "check.log").exists())
+                self.assertEqual(os.listdir(str(self.dir)), [slot.name])
+            slot.rmdir()
+
+    def test_an_exclusive_run_waits_for_a_fresh_owner_less_slot(self):
+        self.slot(1).mkdir()
+        result = self.check("--exclusive", "--lock-wait", "1", "--", sys.executable, "-c", "print('ran')")
+        self.assertEqual(result.returncode, 75, result.stdout + result.stderr)
+        self.assertIn("LOCK BUSY", result.stderr)
+        self.assertNotIn("LOCK WITHOUT OWNER", result.stderr)
+        self.assertEqual(os.listdir(str(self.dir)), ["jvm.lock.1"])
+
     def test_a_slot_claimed_by_another_run_between_the_check_and_the_claim_is_counted(self):
         memory = (20.0, 20.0)  # 12 GB less the reserve
         take = helper.take_slot

@@ -201,7 +201,10 @@ between runs, not at the end of a session, and never chain the lock, the run or 
 to the orchestrator or the user, who releases it only under §4.6 (no script or agent removes it on
 its own): a slot whose `pid=` on this `host=` no longer runs (`agent-check` prints `LOCK OWNER
 GONE`: a run killed hard, e.g. by a tool's time limit), and one older than max(1 h, `timeout=` +
-5 min) by `started=`, or the directory's time if there is no `owner` (`STALE LOCK`). While any
+5 min) by `started=`, or the directory's time if there is no `owner` (`STALE LOCK`); and a slot
+directory that has had no `owner` for over 60 s (`LOCK WITHOUT OWNER`: a run killed between its
+`mkdir` and its `owner`; a younger one is a claim or a release in progress, looked at again
+within a second). While any
 slot is in that state no run is admitted, also when another slot is free: the killed run's JVM and
 container may still hold its memory.
 

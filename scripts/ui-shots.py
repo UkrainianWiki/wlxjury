@@ -44,6 +44,7 @@ don't depend on the network; any other request to another host is blocked and li
 pages load everything from this host since Phase 1).
 """
 import argparse
+import importlib.util
 import io
 import json
 import os
@@ -190,7 +191,38 @@ def placeholder_png():
     return buf.getvalue()
 
 
+def earlier_start():
+    """The pid in server.pid if it names a live fixture start of this checkout (one of
+    browser-test/fixture-server.mjs or of this script, still starting or serving), else None. On
+    Linux /proc shows it: agent-check at this checkout's path with a stop file of this checkout's
+    target/ui-shots; where /proc can't be read (macOS, Windows), any live pid counts."""
+    try:
+        pid = int(PID_FILE.read_text(encoding="ascii").strip())
+    except (OSError, ValueError):
+        return None
+    spec = importlib.util.spec_from_file_location("agent_check", AGENT_CHECK)
+    agent_check = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(agent_check)
+    if pid <= 0 or not agent_check.pid_alive(pid):  # OpenProcess on Windows, never a signal
+        return None
+    try:
+        args = Path(f"/proc/{pid}/cmdline").read_bytes().decode("utf-8", "replace").split("\0")
+    except OSError:
+        return pid
+    try:
+        stop_file = Path(args[args.index("--stop-file") + 1])
+    except (ValueError, IndexError):
+        return None
+    ours = str(AGENT_CHECK) in args and stop_file.parent == SHOTS \
+        and re.fullmatch(r"server(-.+)?-lock\.stop", stop_file.name)
+    return pid if ours else None
+
+
 def start_server(log_path, csp=None):
+    pending = earlier_start()
+    if pending:
+        raise SystemExit(f"an earlier fixture start of this checkout (pid {pending}, {PID_FILE}) still runs: "
+                         "stop it first (node browser-test/fixture-server.mjs stop)")
     SHOTS.mkdir(parents=True, exist_ok=True)
     for f in (SERVER_JSON, STOP_FILE):
         if f.exists():
