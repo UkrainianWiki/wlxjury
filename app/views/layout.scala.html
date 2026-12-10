@@ -17,7 +17,10 @@
    stylesheet loads, so that the page never flashes in the other mode, and again when that
    changes. data-theme-pref is the user's choice: the login
    page's switch (theme-switch.js) changes it without a request. Only the three fixed
-   values are ever written here, never the cookie's text. *@
+   values are ever written here, never the cookie's text.
+   The colour set (data-wlx-style, controllers.Style) is the style cookie's: spring or autumn
+   is rendered as such, and theme.css overrides the Codex tokens under it; Wikimedia Codex (no
+   cookie, or any other value) renders no attribute. Only those two fixed values are written. *@
 <!DOCTYPE html>
 
 @draftReceipt = @{ request.flash.get(controllers.RoundFormDraft.Saved) }
@@ -26,7 +29,11 @@
     case controllers.Theme.Light => { data-bs-theme="light"}
     case controllers.Theme.Dark => { data-bs-theme="dark"}
     case controllers.Theme.Auto => {}
-} data-theme-pref="@theme.value"@defining((rootClass +: (if (fullHeight) Seq("h-100") else Nil)).filter(_.nonEmpty).mkString(" ")) { classes =>@if(classes.nonEmpty){ class="@classes"}}>
+} data-theme-pref="@theme.value"@controllers.Style.of(request) match {
+    case controllers.Style.Spring => { data-wlx-style="spring"}
+    case controllers.Style.Autumn => { data-wlx-style="autumn"}
+    case controllers.Style.Codex => {}
+}@defining((rootClass +: (if (fullHeight) Seq("h-100") else Nil)).filter(_.nonEmpty).mkString(" ")) { classes =>@if(classes.nonEmpty){ class="@classes"}}>
     <head>
         <meta charset="UTF-8">
         <script>

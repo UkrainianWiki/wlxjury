@@ -143,6 +143,50 @@ test.describe('the page tour', { tag: '@S-04' }, () => {
   });
 });
 
+// The colour sets (docs/plans/2026-12-10-contest-themes.md, step 2): the same tour in Spring and in
+// Autumn (the style cookie, which a tester sets), each in light and dark mode, for axe's scan, so in
+// Chromium only; its color-contrast rule checks each set's colours on every page. The tour above
+// is Wikimedia Codex in the default mode, dark. KNOWN's entries are the page's, whatever the set.
+const SET_VARIANTS = ['spring', 'autumn'].flatMap((style) => ['light', 'dark'].map((mode) => [style, mode]));
+
+test.describe('the page tour in the colour sets', { tag: '@S-04' }, () => {
+  for (const [style, mode] of SET_VARIANTS) {
+    for (const [name, role, pathOf, menu, follow, shows] of TOUR) {
+      test(`${name} (${style}, ${mode})`, async ({ contextAs, fixture, browserName, baseURL }, testInfo) => {
+        test.skip(browserName !== 'chromium', 'the scan runs in Chromium (practices §10.5)');
+        const target = pathOf(fixture);
+        test.skip(!target, "the fixture has no such page (the guides' screenshot mode)");
+        const context = await contextAs(role);
+        await context.addCookies([{ name: 'style', value: style, url: baseURL }, { name: 'theme', value: mode, url: baseURL }]);
+        const page = await context.newPage();
+        const response = await page.goto(target);
+        expect(response.status()).toBe(200);
+        await expect(page.locator('html')).toHaveAttribute('data-wlx-style', style);
+        await expect(page.locator('html')).toHaveAttribute('data-bs-theme', mode);
+        if (shows) await expect(page.locator(shows).first(), `the page shows ${shows}`).toBeVisible();
+        if (follow && await page.locator(follow).count() > 0) {
+          await Promise.all([page.waitForNavigation(), page.locator(follow).first().click()]);
+        }
+        if (menu) {
+          await page.locator(`${menu} > button`).click();
+          await expect(page.locator(`${menu} .dropdown-menu`)).toBeVisible();
+        }
+        const results = await new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+          .analyze();
+        const found = summarize(results.violations);
+        fs.mkdirSync(A11Y_DIR, { recursive: true });
+        const file = path.join(A11Y_DIR, `${name.replace(/[^a-z0-9]+/gi, '-')}-${style}-${mode}.json`);
+        fs.writeFileSync(file, JSON.stringify({ name, role, path: target, style, mode, violations: found }, null, 1));
+        await testInfo.attach('accessibility', { path: file, contentType: 'application/json' });
+        const { failing, stale } = triage(found, KNOWN[name]);
+        expect(failing, 'serious or critical accessibility findings not triaged for this page').toEqual([]);
+        expect(stale, "KNOWN's rules that no longer fail on this page: remove them (UI practices §9)").toEqual([]);
+      });
+    }
+  }
+});
+
 // A page left while its head's scripts still load: Firefox fires DOMContentLoaded on the stopped
 // page, before its body. Bootstrap run from <head> then read document.body there ("document.body
 // is null", the review spec's reloads in CI, 2026-11-16); deferred (layout.scala.html) it starts

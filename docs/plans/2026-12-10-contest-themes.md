@@ -1,7 +1,8 @@
 # Contest themes: "Spring" and "Autumn" beside Wikimedia Codex
 
 **Status:** Decided (2026-12-10). The maintainer's decisions are under [Decisions](#decisions). No question is open.
-Nothing is built.
+Built: step 1 (#386), and step 2, the sets' CSS and `controllers.Style` read from the `style` cookie (see [Work
+order](#work-order)).
 
 **Goal:** besides today's look, "Wikimedia Codex", two more colour sets, after the two Ukrainian contest sites:
 

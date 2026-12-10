@@ -221,6 +221,9 @@ body.gallery, .wlx-image-panel, .large-side {
     --bs-nav-tabs-link-active-border-color: var(--bs-border-color) var(--bs-border-color) var(--wlx-current-bg);
     --bs-nav-tabs-link-hover-border-color: var(--bs-border-color); --bs-nav-tabs-border-radius: 2px; }
 .nav-tabs .nav-link:hover:not(.active) { background-color: var(--wlx-hover-bg); }
+/* pills (the add-from page's role filters): the selected highlight, not Bootstrap's own #0d6efd */
+.nav-pills { --bs-nav-pills-link-active-color: var(--wlx-current-fg); --bs-nav-pills-link-active-bg: var(--wlx-current-bg);
+    --bs-nav-pills-border-radius: 2px; }
 .nav { --bs-nav-link-color: var(--color-base); --bs-nav-link-hover-color: var(--color-base--hover); }
 .nav-link:hover:not(.active) { color: var(--color-base--hover); }
 .dropdown-menu { --bs-dropdown-bg: var(--background-color-base); --bs-dropdown-color: var(--color-base);

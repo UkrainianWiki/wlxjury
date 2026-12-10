@@ -101,6 +101,14 @@ else is `Theme.Default`, `dark`; only the fixed strings reach the page. `layout.
 `/theme`; the login page's switch only sets the cookie. *Why:* no flash of the wrong mode, and a
 cookie value is never written into HTML as given (secure-coding §6).
 
+Apart from the mode, the page has a **colour set** (docs/plans/2026-12-10-contest-themes.md): Wikimedia
+Codex, Spring or Autumn, each with a light and a dark version, so either goes with any mode. In code the set is the
+"style" (`controllers.Style`, the `style` cookie, `data-wlx-style`), "theme" stays the mode. `Style.parse` accepts
+exactly `codex`, `spring` and `autumn`; no cookie or anything else is `Style.Default`, Codex. `layout.scala.html`
+renders `data-wlx-style="spring"` or `"autumn"` on `<html>` beside `data-bs-theme`, and nothing for Codex: the server
+always knows the set, so no script sets it and no frame shows another. For now the cookie is the only source, set by
+hand by a tester; the user's choice and the contest's default come in the plan's next steps.
+
 **3.2 Colours are variables.** Bootstrap 5.3's `--bs-*` and the app's own `--wlx-*` in
 `public/stylesheets/theme.css` and `codex-theme.css` (Wikimedia Codex tokens, `docs/vendor/codex.md`:
 `--wlx-image-bg`, `--wlx-selected`/`--wlx-rejected`, `--wlx-current-bg` (the selected highlight, pointed at `--wlx-current-hover-bg`; `--wlx-selected` is the vote green), `--wlx-hover-bg`, …), per mode; `main.css` has no hex colour, templates no inline colour. An `rgb()` companion of a Codex token (`--bs-link-color-rgb`, `--wlx-link-on-image-rgb`) is written only on the root of `codex-theme.css` or a colour set, once per mode and naming its token; any other rule, `main.css`'s too, reads it with `var()` (`scripts/codex-tokens.py --check`, `docs/vendor/codex.md`). The other `rgb()` variables, such as `theme.css`'s danger `--bs-danger-rgb`, are not companions of a token. Text
@@ -111,6 +119,19 @@ exception: a file the browser draws outside the page can't read the variables, s
 a change of those colours changes it too, and its PNGs and `favicon.ico` are drawn again from it
 (`cd browser-test && npm ci && node favicon.mjs`). *Why:* one place per colour and mode; photos
 are judged without glare.
+
+A colour set (§3.1) is a section at the end of `theme.css`: per set, one rule for both modes,
+`:root[data-wlx-style=<set>]`, and one for dark, `:root[data-wlx-style=<set>][data-bs-theme=dark]`, whose weight (0,2,0)
+and (0,3,0) beats the tokens' (0,1,0) whatever the order of the files. They override only the Codex tokens of the
+plan's roles (the progressive text, fill, subtle fill and border with their hover and active tones, the focus border)
+and the root's `rgb()` companions of those, as plain hex: `light-dark()` and `color-mix()` are below the browser
+floor (§6.1a). `codex-theme.css` reads the tokens by name, so a component styled there follows every set with no rule
+of its own; a colour that must follow the set reads a Codex token or a `--wlx-*` built on one, never a set's hex or
+Bootstrap's own primary (`--bs-primary-text-emphasis`, `.nav-pills`' `#0d6efd`). The greys, the text, the vote, danger
+and star colours and the tab icon are the same in every set. The navbar's band, `--wlx-accent` on `body > .navbar`'s
+3 px top border, is transparent in Codex, so the bar is as tall in every set. Every pair of the plan's contrast
+tables is asserted per set and mode on the real page (`theme.spec.js`, "the colour sets"), and axe's scan runs on the
+page tour in each set and mode (`pages.spec.js`).
 
 **3.3 One set of form helpers.** `app/views/bs/` (`text`, `password`, `textarea`, `select`,
 `checkbox`, `form`, with `Layout`) render Bootstrap 5 markup: the label's `for`, `is-invalid` with
