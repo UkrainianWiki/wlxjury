@@ -625,9 +625,11 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
     }
   }
 
-  /** The links of `d` outside the round's header whose path (its query apart) is `path`. */
+  /** The links of `d` outside the round's header whose path (its query apart) is `path`: the page's own, not the top
+    * bar's Pages menu, whose Statistics opens this round's (RoundMenuParitySpec).
+    */
   private def outsideHeader(d: Document, path: String): Seq[String] =
-    d.select("a[href]").asScala.toSeq.filter(a => !a.parents.asScala.exists(_.id == "round-header") &&
+    d.select("a[href]").asScala.toSeq.filter(a => !a.parents.asScala.exists(p => p.id == "round-header" || p.id == "pages-menu") &&
       a.attr("href").takeWhile(c => c != '?' && c != '#') == path).map(a => Option(a.id).filter(_.nonEmpty).getOrElse(a.outerHtml.take(80)))
 
   /** The review page's links outside its header to the round's other tabs' pages, but its step's Next button. */
