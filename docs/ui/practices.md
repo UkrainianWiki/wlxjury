@@ -504,17 +504,21 @@ texts, for view specs. Each can get a browser test with its fix.
   contest files' import, contest images, users), the theme switch's unpressed labels (login
   page, profile), and `text-muted`-like text on the users page. Gone (re-checked 2026-12-10):
   after the theme and layout work the rule passes on all of them and on the two comments lists
-  added on 2026-11-15, in Chromium and Firefox; axe leaves a few contrasts to review (text over
-  a background image or partly covered), which it doesn't fail. The entries left `pages.spec.js`,
-  which now fails an entry whose rule passes on its page.
+  added on 2026-11-15, in the tour's Chromium scan (and in a one-off Firefox scan); axe leaves a
+  few contrasts to review (text over a background image or partly covered), which it doesn't
+  fail. The entries left `pages.spec.js`, which now fails an entry whose rule passes on its
+  page: only a finding that shows on every run is triaged there, and an intermittent one (a
+  fading tooltip or menu, a page still loading) is fixed instead, or the test would be flaky.
 - **U20 (4.1):** controls without an accessible name (axe `button-name` critical, `link-name`
   serious): the icon-only buttons nested in links on the users page (31, one per row,
   `<a><button>`; the contests page's two were fixed on 2026-11-05: links styled as buttons, with
   `aria-label` and a tooltip), and an empty thumbnail link in the rated gallery's strip;
   `aria-prohibited-attr` (serious): `aria-label` on the navbar's disabled view links (round
-  statistics). Gone (re-checked 2026-12-10): all three rules pass on the users page, the rated
-  gallery, round statistics and round info in Chromium and Firefox, and on the statistics page
-  `rounds-filter.spec.js` scans in light and dark mode; the entries left both specs.
+  statistics, and round info, now the organizer's File rules page). Gone (re-checked
+  2026-12-10): all three rules pass on the users page, the rated gallery, round statistics and
+  the organizer's File rules page in the tour's Chromium scan (and in a one-off Firefox scan),
+  and on the statistics page `rounds-filter.spec.js` scans in light and dark mode; the entries
+  left both specs.
 - **U21 (4.1, 3.3):** form fields without a label (axe `label`, `select-name`, critical): the
   contest images page's `#source`, and the new round form's `#jurors` select behind Tom Select.
   Fixed (2026-12-10): both were fields Tom Select hides; `select-labels.js` names them by their

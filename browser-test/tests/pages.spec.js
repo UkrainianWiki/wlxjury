@@ -4,18 +4,21 @@
 // CDN); its findings are written to target/browser-test/a11y/ as a report. A serious or critical
 // finding fails the test unless KNOWN has its rule for that page: a triaged one (UI practices §9),
 // so the same rule failing on another page fails. An entry whose rule no longer fails on its page
-// fails too (a stale entry would hide a regression), as does one naming no page of the tour.
+// fails too (a stale entry would hide a regression), as does one naming no page of the tour
+// (lib/a11y-triage.js; its unit check, npm run check:a11y-triage).
 import fs from 'node:fs';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from '../lib/fixtures.js';
 import { galleryPath, largePath } from '../lib/actions.js';
 import { OUT } from '../lib/server.js';
+import { triage, unknownPages } from '../lib/a11y-triage.js';
 
 // page -> rule -> its triage entry (UI practices §9), e.g. `login: { 'color-contrast': 'U19: contrast
-// below 4.5:1' }`: a serious or critical finding of that rule there is reported, not failed. Empty
-// since the re-check of 2026-12-10: every entry of 2026-11-04's scans (U19, U20) passed on its page,
-// in Chromium and Firefox alike.
+// below 4.5:1' }`: a serious or critical finding of that rule there is reported, not failed. Only
+// a finding that shows on every run is triaged; an intermittent one is fixed, or its entry would
+// be stale on some runs. Empty since the re-check of 2026-12-10: every entry of 2026-11-04's scans
+// (U19, U20) passed on its page in the tour's Chromium scan, and once in Firefox too.
 const KNOWN = {};
 
 const A11Y_DIR = path.join(OUT, 'a11y');
@@ -129,18 +132,14 @@ test.describe('the page tour', { tag: '@S-04' }, () => {
       const file = path.join(A11Y_DIR, `${name.replace(/[^a-z0-9]+/gi, '-')}.json`);
       fs.writeFileSync(file, JSON.stringify({ name, role, path: target, violations: found }, null, 1));
       await testInfo.attach('accessibility', { path: file, contentType: 'application/json' });
-      const known = KNOWN[name] ?? {};
-      const serious = found.filter((v) => ['serious', 'critical'].includes(v.impact));
-      const failing = serious.filter((v) => !known[v.rule]);
+      const { failing, stale } = triage(found, KNOWN[name]);
       expect(failing, 'serious or critical accessibility findings not triaged for this page').toEqual([]);
-      const stale = Object.keys(known).filter((rule) => !serious.some((v) => v.rule === rule));
       expect(stale, "KNOWN's rules that no longer fail on this page: remove them (UI practices §9)").toEqual([]);
     });
   }
 
   test('KNOWN names pages of the tour', () => {
-    const pages = new Set(TOUR.map(([name]) => name));
-    expect(Object.keys(KNOWN).filter((name) => !pages.has(name)), "KNOWN's pages the tour doesn't open").toEqual([]);
+    expect(unknownPages(KNOWN, TOUR.map(([name]) => name)), "KNOWN's pages the tour doesn't open").toEqual([]);
   });
 });
 
