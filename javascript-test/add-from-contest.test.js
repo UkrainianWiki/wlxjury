@@ -4,8 +4,8 @@
 "use strict";
 
 // "Add people from another of your contests" (add-from-contest.js): "Tick all shown" is shown only
-// with someone to tick, ticks and unticks every box that can be ticked (never a disabled one), and
-// follows the boxes ticked one by one.
+// with someone to tick, ticks and unticks every box that can be ticked (never a disabled one, nor
+// one whose role here is No role), and follows the boxes ticked one by one.
 
 const { init } = require("../public/javascripts/add-from-contest");
 
@@ -79,6 +79,83 @@ describe("Tick all shown", () => {
         select.value = "jury";
         select.dispatchEvent(new Event("change", { bubbles: true }));
         expect(row.classList.contains("fw-bold")).toBe(false);
+    });
+
+    function noRolePage(roles) {
+        document.body.innerHTML = `
+            <form id="add-from-form">
+                <div id="add-from-all-box" hidden><input type="checkbox" id="add-from-all">
+                    <div id="add-from-all-help" hidden>Leaves out people whose role here is No role</div></div>
+                <table><tbody>${roles.map((role) =>
+                    `<tr><td><input type="checkbox" class="add-from-pick"></td>
+                        <td><select class="add-from-role"><option value="no" ${role === "no" ? "selected" : ""}>No role</option>
+                            <option value="jury" ${role === "jury" ? "selected" : ""}>Juror</option></select></td></tr>`).join("")}
+                </tbody></table>
+            </form>`;
+        init(document);
+        return {
+            all: document.getElementById("add-from-all"),
+            box: document.getElementById("add-from-all-box"),
+            help: document.getElementById("add-from-all-help"),
+            boxes: Array.from(document.querySelectorAll("input.add-from-pick")),
+            selects: Array.from(document.querySelectorAll("select")),
+        };
+    }
+
+    function choose(select, value) {
+        select.value = value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+    test("leaves out a person whose role here is No role, until another role is chosen for them", () => {
+        const { all, boxes, selects } = noRolePage(["jury", "no"]);
+        click(all);
+        expect(boxes.map((b) => b.checked)).toEqual([true, false]);
+        expect(all.checked).toBe(true);
+        choose(selects[1], "jury");
+        expect(all.checked).toBe(false);
+        expect(all.indeterminate).toBe(true);
+        click(all);
+        expect(boxes.map((b) => b.checked)).toEqual([true, true]);
+    });
+
+    test("shows a person ticked by hand with No role as mixed, and unticks them with everyone else", () => {
+        const { all, boxes } = noRolePage(["jury", "no"]);
+        click(boxes[1]);
+        expect(all.checked).toBe(false);
+        expect(all.indeterminate).toBe(true);
+        // mixed, then ticked: those it ticks, the hand-ticked one kept
+        click(all);
+        expect(boxes.map((b) => b.checked)).toEqual([true, true]);
+        expect(all.checked).toBe(true);
+        expect(all.indeterminate).toBe(false);
+        // unticked: everyone, No role included
+        click(all);
+        expect(boxes.map((b) => b.checked)).toEqual([false, false]);
+        expect(all.checked).toBe(false);
+        expect(all.indeterminate).toBe(false);
+    });
+
+    test("shows the hint, and describes the box with it, while someone shown has No role", () => {
+        const { all, help, selects } = noRolePage(["jury", "no"]);
+        expect(help.hidden).toBe(false);
+        expect(all.getAttribute("aria-describedby")).toBe("add-from-all-help");
+        choose(selects[1], "jury");
+        expect(help.hidden).toBe(true);
+        expect(all.hasAttribute("aria-describedby")).toBe(false);
+        choose(selects[0], "no");
+        expect(help.hidden).toBe(false);
+        expect(all.getAttribute("aria-describedby")).toBe("add-from-all-help");
+    });
+
+    test("keeps the box and its hint shown, the box disabled, while everyone shown has No role", () => {
+        const { all, box, help, selects } = noRolePage(["no"]);
+        expect(box.hidden).toBe(false);
+        expect(help.hidden).toBe(false);
+        expect(all.disabled).toBe(true);
+        choose(selects[0], "jury");
+        expect(all.disabled).toBe(false);
+        expect(help.hidden).toBe(true);
     });
 
     test("stays hidden when nobody can be ticked, and does nothing without the form", () => {

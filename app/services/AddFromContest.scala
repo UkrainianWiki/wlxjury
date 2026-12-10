@@ -18,7 +18,8 @@ import scala.util.control.NonFatal
   * vouching by that membership, not by an address (`fromSource`, checked again under the account's
   * row lock); anyone else joins if they may take the role, otherwise gets an invitation, mailed
   * only if asked. Recorded in the account change log with the source contest
-  * ([[UserService.fromContestComment]]), which makes the owner's notice in the app ([[AccountNotices]]).
+  * ([[UserService.fromContestComment]]), which makes the owner's notice in the app ([[AccountNotices]];
+  * none for "No role", which gives nothing to do).
   *
   * The source: one of the contests the actor holds an active Admin membership of, other than the
   * current one; root: any other contest. Anything else is a 404, as is an id that is not a member
@@ -121,13 +122,16 @@ object AddFromContest {
     * a password included), how many got an invitation that gives the role once accepted, those
     * skipped by reason; of the invitations, how many weren't mailed (the box unticked), how many
     * mails failed, and how many members can get none from this admin; of those who joined, how many
-    * have neither an email nor a password (`needLink`: they sign in once someone shares a link; not
-    * counted while Wikimedia sign-in is on), and of those, how many this admin may not create a
-    * link for (`rootLink`); how many joined or were invited as Admins (`admins`); the reference of
-    * a failure.
+    * have an email but no password (`noPassword`: the role is theirs, an invitation only sets the
+    * password; not those who sign in with Google or Wikimedia), how many have neither an email nor
+    * a password (`needLink`: they sign in once someone shares a link; not counted while Wikimedia
+    * sign-in is on), and of those, how many this admin may not create a link for (`rootLink`); how
+    * many joined or were invited as Admins (`admins`); how many of those added get a notice in the
+    * tool (`noticed`: not those added with "No role"); the reference of a failure.
     */
   final case class Outcome(joined: Int, invited: Int, skipped: Map[Skip, Int], notMailed: Int, mailFailed: Int,
-      noInvitation: Int, reference: Option[String], needLink: Int = 0, rootLink: Int = 0, admins: Int = 0) {
+      noInvitation: Int, reference: Option[String], needLink: Int = 0, rootLink: Int = 0, admins: Int = 0,
+      noPassword: Int = 0, noticed: Int = 0) {
     def skippedCount: Int = skipped.values.sum
 
     /** The users page's message: the counts, the reasons, the mails, and the owners' notice. */
@@ -136,6 +140,7 @@ object AddFromContest {
         if (s == Skip.Failed) messages(s.key, n, reference.getOrElse("")) else messages(s.key, n)
       })
       (Seq(messages("users.add.from.result", joined, invited, skippedCount)) ++
+        Option.when(noPassword > 0)(messages("users.joined.no.password", noPassword)) ++
         // invited, not joined: no access role in the source, and an address its owner hasn't proved
         Option.when(invited > 0)(messages("users.add.from.invited.why")) ++
         Option.when(admins > 0)(messages("users.add.from.admins", admins)) ++
@@ -145,7 +150,7 @@ object AddFromContest {
         Option.when(noInvitation > 0)(messages("users.invitations.not.possible", noInvitation)) ++
         Option.when(needLink > 0)(messages("users.add.from.share.link", needLink)) ++
         Option.when(rootLink > 0)(messages("users.add.from.share.link.root", rootLink)) ++
-        Option.when(joined + invited > 0)(messages("users.add.from.notice"))).mkString(" ")
+        Option.when(noticed > 0)(messages("users.add.from.notice"))).mkString(" ")
     }
   }
 
@@ -155,7 +160,8 @@ object AddFromContest {
   /** One person's add: skipped (why), or joined or invited, with what the summary counts. */
   private final case class Done(skip: Option[Skip], joined: Boolean = false, invited: Boolean = false,
       notMailed: Boolean = false, mailFailed: Boolean = false, noInvitation: Boolean = false,
-      needLink: Boolean = false, rootLink: Boolean = false, admin: Boolean = false)
+      needLink: Boolean = false, rootLink: Boolean = false, admin: Boolean = false, noPassword: Boolean = false,
+      noRole: Boolean = false)
 
   /** Adds the people `picks` (account id, role) of `source` to `contest`, one at a time, each in
     * its own transactions ([[UserService.addAccountToContest]], recorded with
@@ -202,11 +208,19 @@ object AddFromContest {
     def counted(added: UserService.Added, role: String, member: Boolean): Done = {
       import UserService._
       val mail = added match {
-        case Invited(_, m) => Some(m)
-        case _             => None
+        case Invited(_, m)       => Some(m)
+        case JoinedContest(_, m) => Some(m)
+        case _                   => None
+      }
+      // joined without a usable password (and no Google or Wikimedia sign-in): the invitation only
+      // sets one (one this admin may not send: `noInvitation`, which says to ask root)
+      val noPassword = added match {
+        case JoinedContest(_, m) => m == Mail.NotAsked || m == Mail.Sent || m == Mail.Failed
+        case _                   => false
       }
       val counts = Done(None, notMailed = mail.contains(Mail.NotAsked), mailFailed = mail.contains(Mail.Failed),
-        noInvitation = member && mail.contains(Mail.NotPossible), admin = role == User.ADMIN_ROLE)
+        noInvitation = member && mail.contains(Mail.NotPossible), admin = role == User.ADMIN_ROLE,
+        noPassword = noPassword, noRole = role == User.NO_ROLE)
       confirmedOutcome(added, member) match {
         case "added"           => counts.copy(joined = true)
         case "invited"         => counts.copy(invited = true)
@@ -268,7 +282,8 @@ object AddFromContest {
     val skipped = done.flatMap(_.skip).groupBy(identity).view.mapValues(_.size).toMap
     val outcome = Outcome(done.count(_.joined), done.count(_.invited), skipped, done.count(_.notMailed),
       done.count(_.mailFailed), done.count(_.noInvitation), Option.when(failed)(reference), done.count(_.needLink),
-      done.count(_.rootLink), done.count(d => d.admin && (d.joined || d.invited)))
+      done.count(_.rootLink), done.count(d => d.admin && (d.joined || d.invited)), done.count(_.noPassword),
+      done.count(d => !d.noRole && (d.joined || d.invited)))
     accountLogger.info(s"add_from_contest byAccountId=${actor.getId} contestId=$cId sourceContestId=${source.getId} " +
       s"requested=${ids.size} joined=${outcome.joined} invited=${outcome.invited} skipped=${outcome.skippedCount} " +
       s"sendInvitation=$sendInvitation needLink=${outcome.needLink} admins=${outcome.admins}" +

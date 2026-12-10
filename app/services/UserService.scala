@@ -52,7 +52,10 @@ class UserService @Inject()(val sendMail: SMTPOrWikiMail,
     *  - an account has it and is a member already: nothing changes ([[AlreadyMember]]);
     *  - an account has it that may take the role ([[User.mayTakeAccessRole]], or a role without
     *    access): it joins, its password stays, and gets the contest's greeting if it sends one
-    *    and `sendInvitation` ([[JoinedContest]]);
+    *    and `sendInvitation` (not for a role without access, nor "No role") ([[JoinedContest]]);
+    *    for an access role, an account with an email but no usable password and no Google or
+    *    Wikimedia identity joins too, and an invitation only lets its owner set a password
+    *    (`JoinedContest`'s `invitation`); with an identity it needs none, and gets the greeting;
     *  - an unverified account with a password has the email: its owner gets an invitation (not
     *    mailed unless `sendInvitation`: it waits on the users page, to be sent or shared), and
     *    the account joins once they accept it, with a new password (O2: whoever registered an
@@ -122,9 +125,10 @@ class UserService @Inject()(val sendMail: SMTPOrWikiMail,
     * emails without approval"): an add that gives a membership or an invitation is a notice in
     * the app for the account's owner ([[AccountNotices]], read from the change log row), and a
     * mail to them from [[systemSender]] only if `tellOwner` (the add form's "Tell its owner by
-    * email", unticked by default); none without an email ([[SearchNotice.NoEmail]]). Logged on
-    * `security.account` (`account_added_notice accountId= byAccountId= contestId=
-    * outcome=sent|failed|not_sent|no_email inApp=true`).
+    * email", unticked by default); none without an email ([[SearchNotice.NoEmail]]). Neither for
+    * the role "No role", which gives its owner nothing to open or do ([[SearchNotice.NoRole]]).
+    * Logged on `security.account` (`account_added_notice accountId= byAccountId= contestId=
+    * outcome=sent|failed|not_sent|no_email|no_role inApp=true|false`).
     *
     * `fromSource`: the add is "Add people from another of your contests" ([[AddFromContest]]) from
     * that contest: a member of it with an access role joins directly, email verified or not, if
@@ -150,21 +154,27 @@ class UserService @Inject()(val sendMail: SMTPOrWikiMail,
       comment = Some(comment), mailFrom = Some(systemSender), goneIf = Some(gone), keepLiveInvitation = keepLiveInvitation,
       fromSource = fromSource)
       .getOrElse(throw new AccountNotFound)
-    // what the add gave: a membership (direct, or one waiting for a password), or an invitation
-    // that waits to give the role; nothing where none may be sent
-    val invited = added match {
-      case JoinedContest(_)             => Some(false)
-      case Invited(_, Mail.NotPossible) => Option.when(UserContestJdbc.find(account.getId, cId).nonEmpty)(true)
-      case Invited(_, Mail.Retired)     => None
-      case Invited(_, _)                => Some(true)
-      case _                            => None
+    // what the add gave, as the owner's mail says it: a membership (one that waits for a password
+    // to be set, or not), or an invitation that waits to give the role; nothing where none may be sent
+    val gave = added match {
+      case JoinedContest(_, Mail.NotNeeded)   => Some(AccountNotices.outcomeKey(role, invited = false))
+      case JoinedContest(_, Mail.Retired)     => None
+      case JoinedContest(_, Mail.NotPossible) => Some(AccountNotices.NeedsPasswordFromRootKey)
+      case JoinedContest(_, _)                => Some(AccountNotices.NeedsPasswordKey)
+      case Invited(_, Mail.NotPossible)       => None
+      case Invited(_, Mail.Retired)           => None
+      case Invited(_, _)                      => Some(AccountNotices.outcomeKey(role, invited = true))
+      case _                                  => None
     }
-    val notice = invited.fold[SearchNotice](SearchNotice.NotNeeded) { inv =>
+    val notice = gave.fold[SearchNotice](SearchNotice.NotNeeded) { outcomeKey =>
+      // "No role": nothing for its owner to open or do, so no notice in the app (AccountNotices
+      // leaves the row out) and no mail
       val outcome =
-        if (!tellOwner) SearchNotice.NotSent
-        else addedNotice(creator, account, contest, role, inv)
+        if (role == User.NO_ROLE) SearchNotice.NoRole
+        else if (!tellOwner) SearchNotice.NotSent
+        else addedNotice(creator, account, contest, role, outcomeKey)
       accountLogger.info(s"account_added_notice accountId=${account.getId} byAccountId=${creator.getId} " +
-        s"contestId=$cId outcome=${outcome.key} inApp=true")
+        s"contestId=$cId outcome=${outcome.key} inApp=${role != User.NO_ROLE}")
       outcome
     }
     SearchAdded(added, notice)
@@ -212,16 +222,16 @@ class UserService @Inject()(val sendMail: SMTPOrWikiMail,
   }
 
   /** The mail telling an added account's owner (the add form's "Tell its owner by email"): from
-    * [[systemSender]], to its address; none without one. `invited`: the role waits for an
-    * invitation (or a password).
+    * [[systemSender]], to its address; none without one. `outcomeKey`: the message key of what
+    * the add gave ([[AccountNotices.outcomeKey]], [[AccountNotices.NeedsPasswordKey]]).
     */
-  private def addedNotice(creator: User, account: User, contest: ContestJury, role: String, invited: Boolean)(implicit
+  private def addedNotice(creator: User, account: User, contest: ContestJury, role: String, outcomeKey: String)(implicit
       messages: Messages, linkHost: LinkHost): SearchNotice =
     if (account.emailLo.isEmpty) SearchNotice.NoEmail
     else {
       val subject = messages("account.added.notice.subject", contest.name)
       val body = messages("account.added.notice.body", contest.fullName, messages("role." + role),
-        messages(AccountNotices.outcomeKey(role, invited)), AccountNotices.byText(creator.fullname),
+        messages(outcomeKey), AccountNotices.byText(creator.fullname),
         linkUrl(controllers.routes.LoginController.index.url))
       try {
         sendMail.sendMail(systemSender, account, subject, body)
@@ -266,6 +276,9 @@ class UserService @Inject()(val sendMail: SMTPOrWikiMail,
       User.findInContest(account.getId, cId) match {
         case Some(member) => Some(AlreadyMember(member))
         case None =>
+          // the providers its owner may sign in with on the add's host: a linked identity of
+          // another (not configured, or not for this host) signs nobody in
+          val offered = offeredProviders
           // decided and joined under the account's row lock, read again inside: a shared
           // link's acceptance, which takes the same lock before checking the account's
           // contests, either committed (this reads its password and unverified email) or
@@ -299,26 +312,34 @@ class UserService @Inject()(val sendMail: SMTPOrWikiMail,
               if (added && vouched && !locked.mayTakeAccessRole)
                 accountLogger.info(s"account_joined_unverified via=add_from_contest accountId=${locked.getId} " +
                   s"byAccountId=${creator.getId} contestId=$cId sourceContestId=${fromSource.getOrElse(0L)} role=$role")
-              added -> locked
+              // without a usable password: whether it signs in with Google or Wikimedia (a linked
+              // identity of a provider offered on the add's host, read under the row lock that an
+              // unlinking acceptance takes too)
+              val provider = added && !locked.hasUsablePassword &&
+                UserIdentityJdbc.findByUser(locked.getId).exists(i => offered.contains(i.provider))
+              (added, locked, provider)
             })
           }) catch { case _: InJoinRefused => Left(()) }
           joinedTx.fold[Option[Added]](_ => Some(InJoin(account)), joined => joined.map {
-            case Some((added, locked)) =>
+            case Some((added, locked, provider)) =>
               val member = User.findInContest(account.getId, cId).getOrElse(account)
-              // no password, or a retired legacy one (P8): only an invitation lets its owner in
-              val needsPassword = added && access && byEmail && !locked.hasUsablePassword &&
+              // no password, or a retired legacy one (P8), and no Google or Wikimedia sign-in: only
+              // an invitation lets its owner in
+              val needsPassword = added && access && byEmail && !locked.hasUsablePassword && !provider &&
                 !locked.isRoot && locked.emailLo.nonEmpty
               if (needsPassword)
-                // no password to "use as before": the invitation sets one (none mailed unless
-                // asked: the member's row offers to send it, or a link to share)
-                Invited(member,
+                // it joined: the role is given now; the invitation only sets a password (none mailed
+                // unless asked: the member's row offers to send it, or a link to share)
+                JoinedContest(member,
                   if (invitationRefused(creator, member)) Mail.NotPossible
                   else if (sendInvitation)
                     retiredMeanwhile(Mail.of(invite(creator, member, contest, None, comment = comment, from = mailFrom)))
                   else Mail.NotAsked)
               else {
+                // a password to use as before, or a Google or Wikimedia sign-in (no password needed)
+                val password = if (provider) "password.provider" else "password.existing"
                 for (c <- contest if sendInvitation && added && c.greeting.use && mayBeGreeted(role))
-                  sendMail(creator, member, c, messages("password.existing"), from = mailFrom)
+                  sendMail(creator, member, c, messages(password), from = mailFrom)
                 if (added) JoinedContest(member) else AlreadyMember(member)
               }
             case None if byEmail && account.emailLo.isEmpty =>
@@ -345,6 +366,17 @@ class UserService @Inject()(val sendMail: SMTPOrWikiMail,
       }
     }
   }
+
+  /** The sign-in providers offered on the add's host (the request's, else `wlxjury.host`'s):
+    * [[services.oauth.OAuthSettings.providersFor]].
+    */
+  private def offeredProviders(implicit linkHost: LinkHost): Set[String] = {
+    val host = linkHost.host.orElse(scala.util.Try(
+      new java.net.URI(configuration.get[String]("wlxjury.host")).getAuthority).toOption.flatMap(Option(_)))
+    host.fold(Set.empty[String])(h => oauthSettings.providersFor(h).toSet)
+  }
+
+  private lazy val oauthSettings = new services.oauth.OAuthSettings(configuration)
 
   /** `invited`, or [[Mail.Retired]] if [[invite]] found the account retired (A-4) under its row
     * lock, after the join's transaction committed: nothing was created, and the page says so
@@ -410,10 +442,10 @@ class UserService @Inject()(val sendMail: SMTPOrWikiMail,
     NewAccount(createdUser, mail)
   }
 
-  /** Whether a new member with the role gets the contest's greeting: not the board, auditors or
-    * staff, who have nothing to open ([[User.NON_ACCESS_ROLES]]).
+  /** Whether a new member with the role gets the contest's greeting: not the board, auditors,
+    * staff or "No role", who have nothing to open ([[User.INACTIVE_ROLES]]).
     */
-  private def mayBeGreeted(role: String): Boolean = !User.NON_ACCESS_ROLES.contains(role)
+  private def mayBeGreeted(role: String): Boolean = !User.INACTIVE_ROLES.contains(role)
 
   /** The account a new user's email (or, without an email, wiki account) already has. */
   def existingAccount(formUser: User): Option[User] = matchAccount(formUser).map(_._1)
@@ -849,12 +881,16 @@ object UserService {
 
   /** A new account, a member; `invitation`: whether its invitation was needed and went out. */
   case class NewAccount(user: User, invitation: Mail = Mail.NotNeeded) extends Added
-  case class JoinedContest(user: User) extends Added
+  /** Joined the contest with the role. `invitation`: [[Mail.NotNeeded]] where its owner signs in
+    * as before (a password, Google or Wikimedia, or no email to sign in with); otherwise the
+    * account has no usable password, and the invitation only lets its owner set one (mailed,
+    * failed, not asked for, or not possible from this creator): the role is given already.
+    */
+  case class JoinedContest(user: User, invitation: Mail = Mail.NotNeeded) extends Added
   case class AlreadyMember(user: User) extends Added
 
-  /** An unverified account with a password had the email (it joins once its owner accepts), or
-    * a member without a usable password joined: invited (`invitation`: mailed, failed, or not
-    * asked for).
+  /** An unverified account with a password had the email: invited, the role given once its owner
+    * accepts (`invitation`: mailed, failed, not asked for, or not possible from this creator).
     */
   case class Invited(user: User, invitation: Mail) extends Added
 
@@ -870,7 +906,7 @@ object UserService {
   final case class SearchAdded(added: Added, notice: SearchNotice)
 
   /** The mail to an added account's owner ([[UserService.addAccountToContest]]); the notice in the
-    * app is there whenever the add gave something.
+    * app is there whenever the add gave something, but for the role "No role" ([[NoRole]]).
     */
   sealed abstract class SearchNotice(val key: String)
   object SearchNotice {
@@ -882,6 +918,10 @@ object UserService {
     case object Failed extends SearchNotice("failed")
     /** Ticked, but the account has no email. */
     case object NoEmail extends SearchNotice("no_email")
+    /** The role "No role": nothing for its owner to open or do, so no notice in the app and no
+      * mail, ticked or not.
+      */
+    case object NoRole extends SearchNotice("no_role")
   }
 
   /** Not added: the account picked by id ([[UserService.addAccountToContest]]) may not take the
@@ -906,20 +946,23 @@ object UserService {
     * the password, whatever became of that invitation), `invited` (the role waits for an
     * invitation), `already_member`, `in_join` (a join holds the account), `no_email` (no address
     * for the invitation it needs), `not_possible` (no invitation this admin may send), `retired`
-    * (retired before its invitation), `already_invited` (a live invitation kept, nothing written).
+    * (retired before its invitation, or after joining and before the one that sets its password),
+    * `already_invited` (a live invitation kept, nothing written).
     */
   def confirmedOutcome(added: Added, member: Boolean): String = added match {
-    case _: AlreadyMember             => "already_member"
-    case _: InJoin                    => "in_join"
-    case _: AlreadyInvited            => "already_invited"
-    case _ if member                  => "added"
-    case _: JoinedContest             => "added"
-    case Invited(_, Mail.NotPossible) => "not_possible"
-    case Invited(_, Mail.Retired)     => "retired"
-    case _: Invited                   => "invited"
-    case _: NoEmailToInvite           => "no_email"
-    case _: NewAccount                => "new_account"
-    case _: WikiAccountUnverified     => "unverified"
+    case _: AlreadyMember               => "already_member"
+    case _: InJoin                      => "in_join"
+    case _: AlreadyInvited              => "already_invited"
+    // joined, then retired before the invitation that sets its password (A-4)
+    case JoinedContest(_, Mail.Retired) => "retired"
+    case _ if member                    => "added"
+    case _: JoinedContest               => "added"
+    case Invited(_, Mail.NotPossible)   => "not_possible"
+    case Invited(_, Mail.Retired)       => "retired"
+    case _: Invited                     => "invited"
+    case _: NoEmailToInvite             => "no_email"
+    case _: NewAccount                  => "new_account"
+    case _: WikiAccountUnverified       => "unverified"
   }
 
   /** A placeholder (accounts plan A-3): no password, no email, no Wikimedia identity now or before

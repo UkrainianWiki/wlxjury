@@ -497,7 +497,12 @@ production with the code that logs.
 - **Mail and notices.** No mail without the admin's choice: invitations, greetings and owner notices
   are unticked boxes, sent from `UserService.systemSender`, never from the admin's address. Every add
   that gives a membership or an invitation is a notice in the tool for the owner
-  (`services.AccountNotices`). The search's add form offers both mail choices for every account, so
+  (`services.AccountNotices`), but one with the role "No role", which gives them nothing to open or
+  do (no notice, no mail, no greeting); a later change by someone else from a role without access
+  to one with access (`AccountNotices.isPromotion`) is a notice too. An account without a usable
+  password that has a linked Google or Wikimedia identity of a provider offered on the add's host
+  (`OAuthSettings.providersFor`; read under its row lock) joins without a set-password invitation:
+  it signs in with the identity. The search's add form offers both mail choices for every account, so
   it tells the admin nothing about the account's other contests.
 - **Retiring an empty account.** `services.AccountRetirement` is the only writer of
   `users.deleted_at`. Root, or an admin of every contest the account is in or worked in, retires an
