@@ -46,6 +46,23 @@ class ErrorHandlerSpec extends PlaySpecification with PlayTestDb {
     }
   }
 
+  "the round form's link back on its error page (review I3)" should {
+    "say Back to File rules for a round's File rules, Back to adding a round for Add round, in its words" in {
+      testDbApp { implicit app =>
+        val handler = app.injector.instanceOf[ErrorHandler]
+        def link(referer: String) = org.jsoup.Jsoup.parse(contentAsString(handler.onClientError(
+          FakeRequest(POST, "/admin/rounds/save").withHeaders("Host" -> "localhost", "Referer" -> referer),
+          REQUEST_ENTITY_TOO_LARGE, ""))).select("a.btn-primary")
+        val rules = link("http://localhost/admin/rounds/2/rules?status=active")
+        val added = link("http://localhost/admin/rounds/new?contestId=1")
+        (rules.attr("href") === "/admin/rounds/2/rules?status=active") and (rules.text === "Back to File rules") and
+          (added.attr("href") === "/admin/rounds/new?contestId=1") and (added.text === "Back to adding a round") and
+          (ErrorHandler.formBackKey("/admin/rounds/2/rules") === ErrorHandler.RulesBackKey) and
+          (ErrorHandler.formBackKey("/admin/rounds/new?contestId=1&from=/x/rules") === ErrorHandler.NewRoundBackKey)
+      }
+    }
+  }
+
   "a server error [S-05]" should {
     "show a reference, not the exception's message" in {
       testDbApp { implicit app =>

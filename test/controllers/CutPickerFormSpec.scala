@@ -448,7 +448,7 @@ class CutPickerFormSpec extends PlaySpecification with PlayTestDb {
           (page.select("#round-rules-files form#round-form input[name=sourcePreview][value=true]").size === 1) and
           (status(sent) === CONFLICT) and ((contentAsJson(sent) \ "error").as[String] === "not_editable") and
           ((contentAsJson(sent) \ "message").as[String] ===
-            "Round “Old”’s files are no longer chosen by its filters, so its top N can’t be changed.")
+            "The files of round “Old” are no longer chosen by its filters, so its top N can’t be changed.")
       }
     }
 

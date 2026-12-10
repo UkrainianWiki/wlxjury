@@ -38,7 +38,7 @@ class CountCheckTextsSpec extends Specification {
     "say the files the job added against those expected where the total came out right" in {
       implicit val en: MessagesImpl = messages("en")
       val own = JobError(JobError.CountOwnKey, Seq("4", "5", "6")).message
-      (own must startWith("round 4: ")) and (own must contain("has 5 of the files this job added, 6 expected")) and
+      (own must startWith("round 4: ")) and (own must contain("has 5 of the files this job added, 6 expected: the round may have changed while the job ran.")) and
         (own must not(contain("5 of 6 files")))
     }
 

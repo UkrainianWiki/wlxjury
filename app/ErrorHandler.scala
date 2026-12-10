@@ -62,9 +62,12 @@ class ErrorHandler @Inject() (
     }
     Future.successful(securityHeaders(request,
       if (ApiFailure.isApiRequest(request)) Status(statusCode)(Json.obj("error" -> ApiFailure.clientErrorBody(statusCode).error))
-      else Status(statusCode)(views.html.errorPage(sessionUser(request), "error.title", messageKey, Seq(statusCode),
-        // the round form's own refusals: a link back to the form it came from (review F43)
-        back = if (roundForm) ErrorHandler.formBack(request) else None))
+      else {
+        // the round form's own refusals: a link back to the form it came from (review F43), named by its page
+        val back = if (roundForm) ErrorHandler.formBack(request) else None
+        Status(statusCode)(views.html.errorPage(sessionUser(request), "error.title", messageKey, Seq(statusCode),
+          back = back, backKey = back.fold(ErrorHandler.NewRoundBackKey)(ErrorHandler.formBackKey)))
+      }
     ))
   }
 
@@ -115,6 +118,16 @@ object ErrorHandler {
   private val SourcePreviewPath = "/admin/rounds/[0-9]{1,18}/source/preview".r
   /** The round form's pages: a round's File rules, `…/rounds/<id>/rules`, and Add round, `…/rounds/new`. */
   private val RoundFormPath = "/admin/rounds/(?:[0-9]{1,18}/rules|new)".r
+
+  /** The link back to Add round (`…/rounds/new`), the error page's default. */
+  val NewRoundBackKey = "error.back.form"
+
+  /** The link back to a round's File rules (`…/rounds/<id>/rules`), its tab's own "Back to File rules". */
+  val RulesBackKey = "round.back.form"
+
+  /** The words of the link back to `back` ([[formBack]]'s path): File rules' for a round's, Add round's otherwise. */
+  def formBackKey(back: String): String =
+    if (back.takeWhile(_ != '?').endsWith("/rules")) RulesBackKey else NewRoundBackKey
 
   /** The round form a refused save came from, by its `Referer`: only a same-host File rules or Add round page (also for
     * the source preview's POST, posted by File rules' Which files since the source edit page was retired), as a path and
