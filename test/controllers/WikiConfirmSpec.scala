@@ -328,6 +328,24 @@ class WikiConfirmSpec extends PlaySpecification with PlayTestDb with AccountTest
       }
     }
 
+    "keep a typed name of the column's length in emoji whole, never cut inside a character, and confirm with it" in {
+      testDbApp { implicit app =>
+        createContests(10)
+        val admin = person("Admin", "admin@example.com", Some(10), "admin")
+        val target = person("Target", "target@example.org", None, wiki = Some("Emoji Name Wiki"))
+        // a camera emoji (U+1F4F7): one character of users.fullname, two UTF-16 units
+        val name = "\uD83D\uDCF7" * User.FullnameMaxLength
+        val page = addRow(admin, 10, "Emoji Name Wiki", name = name)
+        val kept = org.jsoup.Jsoup.parse(contentAsString(page)).select("input[name=typedName]").attr("value")
+        val r = route(app, FakeRequest(POST, "/admin/users/add-wiki-confirmed?contestId=10")
+          .withSession(session(admin, Some(10)): _*)
+          .withFormUrlEncodedBody("wikiAccount" -> "Emoji Name Wiki", "accountId" -> target.getId.toString,
+            "role" -> "jury", "typedName" -> name, "confirmed" -> "true").withCSRFToken).get
+        (status(page) === OK) and (kept === name) and (status(r) === SEE_OTHER) and
+          (UserContestJdbc.find(target.getId, 10) must beSome(UserContest(target.getId, 10, "jury")))
+      }
+    }
+
     "refuse a pick the wiki account doesn't name, a deleted or root account, and a role that isn't one" in {
       testDbApp { implicit app =>
         createContests(10)
