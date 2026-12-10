@@ -56,6 +56,7 @@ HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 # scripts/docs-links.py reads them
 EXPLICIT_ID = re.compile(r'<a\s+id="([^"]+)"\s*>\s*</a>')
 ID_LINE = re.compile(r'^\s*(?:<a\s+id="[^"]+"\s*>\s*</a>\s*)+$')
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 PART = "*Part:*"
 RETIRED = "(retired)"
 
@@ -82,19 +83,42 @@ def slug(heading):
     return text.replace(" ", "-")
 
 
+def line_states(text):
+    """Each line with (in a code block, in an HTML comment), read as scripts/docs-links.py reads
+    them: a fence of ``` or ~~~ closed only by the same character, at least as long, with nothing
+    after it; a line that starts in a comment, or opens one, is the comment's."""
+    out, comment, fence = [], False, None
+    for line in text.splitlines():
+        m = FENCE.match(line)
+        if m and fence is None:
+            fence = m.group(1)
+            out.append((line, True, comment))
+            continue
+        if fence is not None:
+            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) and not m.group(2).strip():
+                fence = None
+            out.append((line, True, comment))
+            continue
+        start, rest = comment, line
+        while True:
+            i = rest.find("-->" if comment else "<!--")
+            if i < 0:
+                break
+            comment, rest = not comment, rest[i + (3 if comment else 4):]
+        out.append((line, False, start or "<!--" in line))
+    return out
+
+
 def anchors(path):
     """The anchors of a Markdown file as (level, title, anchor, heading): each heading's slug (a
-    repeated one gets -1, -2 ... as on GitHub) and the explicit <a id="..."> on the lines right
-    above it, both with that heading's number; an explicit id elsewhere (in a paragraph) has
-    level 0, no title and heading None: a link target, not a section."""
-    seen, out, fenced, above, heads = {}, [], False, [], 0
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if line.lstrip().startswith("```"):
-            fenced, above = not fenced, []
-            continue
-        if fenced:
-            continue
-        m = HEADING.match(line)
+    repeated one gets -1, -2 ... as on GitHub) and the explicit <a id="..."> on the id lines right
+    above it, both with that heading's number; an explicit id elsewhere (in a paragraph, or above
+    a blank line or a fence) has level 0, no title and heading None: a link target, not a section.
+    Headings and ids in a code block or an HTML comment are none, as in scripts/docs-links.py."""
+    seen, out, above, heads = {}, [], [], 0
+    for line, code, comment in line_states(path.read_text(encoding="utf-8")):
+        hidden = code or comment
+        m = None if hidden else HEADING.match(line)
         if m:
             base = slug(m.group(2))
             n = seen.get(base, 0)
@@ -103,10 +127,10 @@ def anchors(path):
             out.append((level, title, base if n == 0 else f"{base}-{n}", heads))
             out.extend((level, title, a, heads) for a in above)
             heads, above = heads + 1, []
-        elif ID_LINE.match(line):
+        elif not hidden and ID_LINE.match(line):
             above += EXPLICIT_ID.findall(line)
         else:
-            out.extend((0, "", a, None) for a in above + EXPLICIT_ID.findall(line))
+            out.extend((0, "", a, None) for a in above + ([] if hidden else EXPLICIT_ID.findall(line)))
             above = []
     out.extend((0, "", a, None) for a in above)
     return out
@@ -690,6 +714,28 @@ def self_test():
         cat.write_text(orig[cat] + row.replace("#j-unlinked", "#j-inline"), encoding="utf-8")
         _, errs, text = run(root, None, False)
         check(errs == [] and "Unlinked section" in text, f"an <a id> in a paragraph links no section, got {errs}")
+        # what is no section, or no anchor, as scripts/docs-links.py reads it: an id above a blank
+        # line names no heading (a target still), one above a fence is a target, a heading and an
+        # id in an HTML comment or in a ~~~ fence are none
+        guide.write_text(guide_text + "\n<a id=\"j-gap\"></a>\n\n### Gap section\n\n"
+                         "<a id=\"j-code\"></a>\n```\ncode\n```\n\n"
+                         "<!-- not yet\n<a id=\"j-comment\"></a>\n## Hidden section\n-->\n\n"
+                         "~~~\n<a id=\"j-tilde\"></a>\n```\n<a id=\"j-inner\"></a>\n~~~\n",
+                         encoding="utf-8")
+
+        def link(anchor):
+            cat.write_text(orig[cat] + f"| J-05 | A juror reads | [x](../user/juror-guide.md#{anchor}) | |\n",
+                           encoding="utf-8")
+            return run(root, None, False)
+        for anchor in ("j-gap", "j-code"):
+            _, errs, text = link(anchor)
+            check(errs == [], f"#{anchor} is a link target, got {errs}")
+            if anchor == "j-gap":
+                check("Gap section" in text, "an <a id> above a blank line names no section")
+        for anchor in ("j-comment", "hidden-section", "j-tilde", "j-inner"):
+            _, errs, text = link(anchor)
+            check(any(f"#{anchor} has no such heading" in e for e in errs), f"#{anchor} is no anchor, got {errs}")
+        check("Hidden section" not in text, "a heading in a comment is no section")
         guide.write_text(guide_text, encoding="utf-8")
 
         variant(lambda: (clean(), spec.write_text(orig[spec].replace("@", "@x"), encoding="utf-8")),
