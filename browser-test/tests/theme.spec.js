@@ -439,3 +439,178 @@ test.describe('Tom Select', { tag: '@J-30' }, () => {
     });
   }
 });
+
+// The colour sets (docs/plans/2026-12-10-contest-themes.md): the style cookie picks Spring or
+// Autumn (step 2: no control yet), and the page's root names it (data-wlx-style), nothing for
+// Wikimedia Codex. Each set's roles take the plan's values (Palettes) in each mode, the vote,
+// danger and grey colours stay, and every pair of the plan's contrast tables holds on the real
+// page: text 4.5:1, borders, the focus ring, the checkbox's fill and the navbar's band 3:1.
+const PALETTES = {
+  codex: {
+    light: { link: '#3366cc', linkHover: '#3056a9', linkActive: '#233566', fill: '#3366cc', fillHover: '#3056a9', fillActive: '#233566',
+      subtle: '#e8eeff', subtleHover: '#d9e2ff', subtleActive: '#b6d4fb', border: '#3366cc', imageLink: '#3056a9', imageLinkHover: '#233566' },
+    dark: { link: '#88a3e8', linkHover: '#a6bbf5', linkActive: '#b6d4fb', fill: '#3366cc', fillHover: '#3056a9', fillActive: '#233566',
+      subtle: '#1b223d', subtleHover: '#233566', subtleActive: '#3056a9', border: '#6485d1', imageLink: '#88a3e8', imageLinkHover: '#a6bbf5' },
+  },
+  spring: {
+    light: { link: '#3c7000', linkHover: '#2f5900', linkActive: '#224000', fill: '#3c7000', fillHover: '#2f5900', fillActive: '#224000',
+      subtle: '#edf6e0', subtleHover: '#dfefc9', subtleActive: '#c7e3a3', border: '#3c7000', imageLink: '#2f5900', imageLinkHover: '#224000' },
+    dark: { link: '#b3d65a', linkHover: '#c9e38a', linkActive: '#dcedb3', fill: '#3c7000', fillHover: '#2f5900', fillActive: '#224000',
+      subtle: '#1e2b0c', subtleHover: '#2b3f12', subtleActive: '#3a5519', border: '#8fb83c', imageLink: '#b3d65a', imageLinkHover: '#c9e38a' },
+  },
+  autumn: {
+    light: { link: '#704c32', linkHover: '#5c3e29', linkActive: '#452f1f', fill: '#704c32', fillHover: '#5c3e29', fillActive: '#452f1f',
+      subtle: '#ece2d6', subtleHover: '#e4d7ca', subtleActive: '#d1c1b2', border: '#704c32', imageLink: '#5c3e29', imageLinkHover: '#452f1f' },
+    dark: { link: '#c8ab92', linkHover: '#d8c4b3', linkActive: '#e3d5c8', fill: '#7e5e46', fillHover: '#6b503c', fillActive: '#584231',
+      subtle: '#403025', subtleHover: '#4e3829', subtleActive: '#5d412d', border: '#9a8573', imageLink: '#c8ab92', imageLinkHover: '#d8c4b3' },
+  },
+};
+// the colours no set changes: the page, the greys, the votes, danger and the rating star
+const FIXED = {
+  light: { page: '#ffffff', image: '#e3e3e3', hover: '#eaecf0', voteSelected: '#025935', voteRejected: '#8f0000', danger: '#8f0000', star: '#a36a00' },
+  dark: { page: '#101418', image: '#202122', hover: '#27292d', voteSelected: '#44cc8e', voteRejected: '#ff968a', danger: '#f46e5d', star: '#ffc107' },
+};
+
+/** #rrggbb as getComputedStyle writes it. */
+function rgbOf(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+test.describe('the colour sets', { tag: '@J-30' }, () => {
+  test.use({ role: 'juror' });
+  for (const [style, modes] of Object.entries(PALETTES)) {
+    for (const mode of ['light', 'dark']) {
+      test(`${style} in ${mode} mode: its roles' colours, each pair at its contrast`, async ({ context, page, fixture, baseURL }) => {
+        const want = modes[mode];
+        await context.addCookies([{ name: 'theme', value: mode, url: baseURL }, { name: 'style', value: style, url: baseURL }]);
+        // the gallery: the page's colour under the navbar, the image grey under the tiles, the pager's range box
+        await page.goto(galleryPath(fixture.roundBinaryId, fixture.accounts.juror.id));
+        const root = page.locator('html');
+        await expect(root).toHaveAttribute('data-bs-theme', mode);
+        if (style === 'codex') await expect(root).not.toHaveAttribute('data-wlx-style', /.*/);
+        else await expect(root).toHaveAttribute('data-wlx-style', style);
+
+        const token = (name) => resolved(page, 'color', `var(${name})`);
+        const tokens = {
+          link: '--color-progressive', linkHover: '--color-progressive--hover', linkActive: '--color-progressive--active',
+          fill: '--background-color-progressive', fillHover: '--background-color-progressive--hover',
+          fillActive: '--background-color-progressive--active', subtle: '--background-color-progressive-subtle',
+          subtleHover: '--background-color-progressive-subtle--hover', subtleActive: '--background-color-progressive-subtle--active',
+          border: '--border-color-progressive',
+        };
+        const got = {};
+        for (const [role, name] of Object.entries(tokens)) got[role] = await token(name);
+        got.focus = await token('--border-color-progressive--focus');
+        // the rgb() companions as Bootstrap reads them: the primary, the page's link, the image grey's (body.gallery)
+        got.primaryRgb = await resolved(page, 'color', 'rgb(var(--bs-primary-rgb))', 'html');
+        got.pageLink = await resolved(page, 'color', 'rgb(var(--bs-link-color-rgb))', 'html');
+        got.pageLinkHover = await resolved(page, 'color', 'rgb(var(--bs-link-hover-color-rgb))', 'html');
+        got.imageLinkHover = await resolved(page, 'color', 'rgb(var(--bs-link-hover-color-rgb))', 'body');
+        got.imageLink = await page.evaluate(() => {
+          const a = document.createElement('a'); a.href = '#'; a.textContent = 'probe';
+          document.body.append(a);
+          const color = getComputedStyle(a).color;
+          a.remove();
+          return color;
+        });
+        for (const role of Object.keys(tokens)) expect(got[role], `${style}, ${mode}: ${role}`).toBe(rgbOf(want[role]));
+        expect(got.focus, `${style}, ${mode}: the focus ring is the border`).toBe(rgbOf(want.border));
+        expect(got.primaryRgb, `${style}, ${mode}: --bs-primary-rgb`).toBe(rgbOf(want.fill));
+        expect(got.pageLink, `${style}, ${mode}: --bs-link-color-rgb`).toBe(rgbOf(want.link));
+        expect(got.pageLinkHover, `${style}, ${mode}: --bs-link-hover-color-rgb`).toBe(rgbOf(want.linkHover));
+        expect(got.imageLink, `${style}, ${mode}: a link on the image grey`).toBe(rgbOf(want.imageLink));
+        expect(got.imageLinkHover, `${style}, ${mode}: its hover`).toBe(rgbOf(want.imageLinkHover));
+
+        // the surfaces and the vote and danger colours are the same in every set
+        const fixed = FIXED[mode];
+        // the page's own colour (the gallery's sticky navbar takes the body's image grey)
+        const pageBg = await resolved(page, 'background-color', 'var(--background-color-base)');
+        const navBg = await page.evaluate(() => getComputedStyle(document.querySelector('body > nav.navbar')).backgroundColor);
+        const imageBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+        const hoverBg = await resolved(page, 'background-color', 'var(--wlx-hover-bg)');
+        expect(pageBg, 'the page').toBe(rgbOf(fixed.page));
+        expect(imageBg, 'the image grey').toBe(rgbOf(fixed.image));
+        expect(hoverBg, 'the hover grey').toBe(rgbOf(fixed.hover));
+        expect(await token('--wlx-selected'), 'the ✓ vote colour').toBe(rgbOf(fixed.voteSelected));
+        expect(await token('--wlx-rejected'), 'the ✗ vote colour').toBe(rgbOf(fixed.voteRejected));
+        expect(await token('--bs-danger'), 'danger').toBe(rgbOf(fixed.danger));
+        expect(await token('--wlx-star'), 'the rating star').toBe(rgbOf(fixed.star));
+
+        // the real controls: the pager's range box (the selected highlight), pointed at too; a
+        // primary button, a checked box, the add-from page's pills and the cut line (probes)
+        const range = page.locator('.page-link.pager-range').first();
+        const readRange = () => range.evaluate((el) => {
+          const s = getComputedStyle(el);
+          return { bg: s.backgroundColor, color: s.color, border: s.borderTopColor };
+        });
+        const box = await readRange();
+        expect(box, `${style}, ${mode}: the range box`).toEqual({ bg: rgbOf(want.subtle), color: rgbOf(want.link), border: rgbOf(want.border) });
+        await range.hover();
+        await expect.poll(async () => (await readRange()).bg, 'the range box pointed at').toBe(rgbOf(want.subtleHover));
+        await expect.poll(async () => (await readRange()).color, 'its text pointed at').toBe(rgbOf(want.linkHover));
+        await page.mouse.move(0, 0);
+        const probes = await page.evaluate(() => {
+          const holder = document.createElement('div');
+          holder.innerHTML = '<button class="btn btn-primary">Save</button>'
+            + '<input class="form-check-input" type="checkbox" checked>'
+            + '<ul class="nav nav-pills"><li class="nav-item"><a class="nav-link active" href="#">All</a></li></ul>'
+            + '<ul><li class="wlx-cut-divider">cut</li></ul>';
+          document.querySelector('nav.navbar').after(holder);
+          const s = (sel) => getComputedStyle(holder.querySelector(sel));
+          const out = {
+            button: { bg: s('.btn-primary').backgroundColor, color: s('.btn-primary').color },
+            checkbox: s('.form-check-input').backgroundColor,
+            pill: { bg: s('.nav-pills .nav-link').backgroundColor, color: s('.nav-pills .nav-link').color },
+            cut: { color: s('.wlx-cut-divider').color, border: s('.wlx-cut-divider').borderTopColor },
+          };
+          holder.remove();
+          return out;
+        });
+        expect(probes.button, 'a primary button: white on the fill').toEqual({ bg: rgbOf(want.fill), color: 'rgb(255, 255, 255)' });
+        expect(probes.checkbox, 'a checked box').toBe(rgbOf(want.fill));
+        expect(probes.pill, 'the active pill: the selected highlight').toEqual({ bg: rgbOf(want.subtle), color: rgbOf(want.link) });
+        expect(probes.cut, 'the cut line').toEqual({ color: rgbOf(want.linkActive), border: rgbOf(want.border) });
+
+        // the navbar's band: 3 px in every set, the border colour in Spring and Autumn, none in Codex
+        const band = await page.evaluate(() => {
+          const s = getComputedStyle(document.querySelector('body > nav.navbar'));
+          return { width: s.borderTopWidth, style: s.borderTopStyle, color: s.borderTopColor };
+        });
+        expect(band.width, 'the band is 3 px in every set').toBe('3px');
+        expect(band.style).toBe('solid');
+        if (style === 'codex') expect(band.color, 'no band in Codex').toBe('rgba(0, 0, 0, 0)');
+        else expect(band.color, 'the band in the set\'s colour').toBe(rgbOf(want.border));
+
+        // the plan's pairs (Palettes: "Spring's contrast", "Autumn's contrast"), on the real colours
+        const white = 'rgb(255, 255, 255)';
+        const pairs = [
+          ['link / selected text on page', got.link, pageBg, 4.5],
+          ['link on hover grey', got.link, hoverBg, 4.5],
+          ['link on image grey', got.imageLink, imageBg, 4.5],
+          ['link hover on image grey', got.imageLinkHover, imageBg, 4.5],
+          ['link hover on page', got.linkHover, pageBg, 4.5],
+          ['selected text on selected fill', box.color, box.bg, 4.5],
+          ['selected text on selected fill, hovered', rgbOf(want.linkHover), rgbOf(want.subtleHover), 4.5],
+          ['primary button: white on fill', white, got.fill, 4.5],
+          ['primary button hovered', white, got.fillHover, 4.5],
+          ['primary button pressed', white, got.fillActive, 4.5],
+          ['selected border on page', box.border, pageBg, 3],
+          ['selected border on its fill', box.border, box.bg, 3],
+          ['focus ring on page', got.focus, pageBg, 3],
+          ['focus ring on image grey', got.focus, imageBg, 3],
+          ['checkbox fill on page', probes.checkbox, pageBg, 3],
+          ['cut line on image grey', probes.cut.color, imageBg, 4.5],
+          ['cut line border on image grey', probes.cut.border, imageBg, 3],
+        ];
+        if (style !== 'codex') {
+          pairs.push(['navbar band on page', band.color, pageBg, 3]);
+          pairs.push(['navbar band on the bar (here the gallery\'s image grey)', band.color, navBg, 3]);
+        }
+        const low = pairs.map(([name, fg, bg, needs]) => ({ name, fg, bg, ratio: Math.round(contrast(fg, bg) * 100) / 100, needs }))
+          .filter((p) => p.ratio < p.needs);
+        expect(low, `${style}, ${mode}: pairs below their minimum`).toEqual([]);
+      });
+    }
+  }
+});

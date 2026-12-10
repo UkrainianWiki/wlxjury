@@ -3,7 +3,8 @@
    before main.css, whose rules use these variables. The page's colours, shapes, links and
    components are codex-theme.css (the Codex tokens), loaded before this file; here are the
    vote colours, the failed-thumbnail greys and the WLM red danger family, which Codex does
-   not set. :root is light before the auto script has run, or without scripts. */
+   not set. :root is light before the auto script has run, or without scripts. At the end, the
+   colour sets Spring and Autumn, which override Codex's progressive tokens. */
 :root, [data-bs-theme=light] {
     /* a thumbnail or image that failed to load, and its mark */
     --wlx-thumb-failed-bg: #c6c6c6;
@@ -157,4 +158,121 @@
 .form-select.is-invalid:not([multiple]):not([size]), .form-select.is-invalid:not([multiple])[size="1"],
 .was-validated .form-select:invalid:not([multiple]):not([size]), .was-validated .form-select:invalid:not([multiple])[size="1"] {
     --bs-form-select-bg-icon: var(--wlx-invalid-icon);
+}
+
+/* ---- the colour sets ------------------------------------------------------------------------
+   Spring (a leaf green) and Autumn (chestnut brown) beside Wikimedia Codex, the default
+   (docs/plans/2026-12-10-contest-themes.md, Palettes): layout.scala.html renders
+   data-wlx-style="spring" or "autumn" on <html> (controllers.Style), nothing for Codex. Each set
+   overrides the Codex tokens of its roles on the root, for both modes and then for dark:
+   :root[data-wlx-style=<set>] (0,2,0) and its [data-bs-theme=dark] (0,3,0) beat the tokens'
+   (0,1,0) whatever the files' order. codex-theme.css reads the tokens by name, so its links,
+   buttons, selected highlight, focus ring, tabs, pager, menus, checkboxes and Tom Select follow,
+   and so do the selected highlight's hover tones (--wlx-current-hover-*). The greys, the text,
+   the vote, danger and star colours stay Codex's and the app's. Plain hex per set and mode:
+   light-dark() and color-mix() are below the browser floor (UI practices §6.1a).
+
+   The rgb() companions are each the token in their comment, checked per set and mode by
+   `python scripts/codex-tokens.py --check`. The links on the image grey: in light the link's
+   hover and active tones (the Spring and Chestnut links are 4.5:1 or more there too, but a tone
+   darker as Codex's), in dark the page's link and its hover.
+
+   WCAG 2 contrast (theme.spec.js asserts these on the pages; page #fff / #101418, image grey
+   #e3e3e3 / #202122, hover grey #eaecf0 / #27292d):
+   Spring light: link 5.98 on the page, 5.06 on the hover grey; image-grey link 6.42; selected
+     text on its fill 5.37, hovered 6.80; white on the button 5.98, hovered 8.24, pressed 11.66;
+     border, focus ring, checkbox and band 5.98 on the page, the ring 4.66 on the image grey.
+   Spring dark: link 11.17, on the hover grey 8.80; image-grey link 9.74; selected 9.02, hovered
+     8.14; the button as light; border, ring and band 8.01, the ring 6.98 on the image grey; the
+     checkbox's fill #3c7000 3.09 on the page.
+   Autumn light: link 7.58, on the hover grey 6.41; image-grey link 7.52; selected 5.93, hovered
+     6.83; white on the button 7.58, hovered 9.65, pressed 12.50; border, ring, checkbox and band
+     7.58, the ring 5.91 on the image grey.
+   Autumn dark: link 8.54, on the hover grey 6.73; image-grey link 7.45; selected 5.81, hovered
+     6.49; white on the button 5.87, hovered 7.40, pressed 9.38; border, ring and band 5.26, 3.58
+     on the selected fill, the ring 4.59 on the image grey; the checkbox's fill #7e5e46 3.15. */
+
+/* the navbar's band (D8): 3 px along the top of the top bar in the set's colour; transparent for
+   Codex, so that the bar is the same height in every set. Decoration only: it carries no meaning */
+:root { --wlx-accent: transparent; }
+body > .navbar { border-block-start: 3px solid var(--wlx-accent); }
+@media print { body > .navbar { border-block-start-color: transparent; } }
+/* in forced colours the browser draws every border in a system colour, a transparent one too, so Codex would get a
+   band (D8: none): the page's own system colour keeps it unseen, in every set, as the band is decoration */
+@media (forced-colors: active) { body > .navbar { border-block-start-color: Canvas; } }
+
+/* Spring: #3c7000, #b3d65a in dark */
+:root[data-wlx-style=spring] {
+    --color-progressive: #3c7000;
+    --color-progressive--hover: #2f5900;
+    --color-progressive--active: #224000;
+    --background-color-progressive: #3c7000;
+    --background-color-progressive--hover: #2f5900;
+    --background-color-progressive--active: #224000;
+    --background-color-progressive-subtle: #edf6e0;
+    --background-color-progressive-subtle--hover: #dfefc9;
+    --background-color-progressive-subtle--active: #c7e3a3;
+    --border-color-progressive: #3c7000;
+    --border-color-progressive--focus: #3c7000;
+    --wlx-accent: var(--border-color-progressive);
+    --bs-primary-rgb: 60, 112, 0; /* = --background-color-progressive */
+    --bs-link-color-rgb: 60, 112, 0; /* = --color-progressive */
+    --bs-link-hover-color-rgb: 47, 89, 0; /* = --color-progressive--hover */
+    --wlx-link-on-image-rgb: 47, 89, 0; /* = --color-progressive--hover */
+    --wlx-link-hover-on-image-rgb: 34, 64, 0; /* = --color-progressive--active */
+}
+/* the buttons keep the light fill, with white text */
+:root[data-wlx-style=spring][data-bs-theme=dark] {
+    --color-progressive: #b3d65a;
+    --color-progressive--hover: #c9e38a;
+    --color-progressive--active: #dcedb3;
+    --background-color-progressive-subtle: #1e2b0c;
+    --background-color-progressive-subtle--hover: #2b3f12;
+    --background-color-progressive-subtle--active: #3a5519;
+    --border-color-progressive: #8fb83c;
+    --border-color-progressive--focus: #8fb83c;
+    --bs-link-color-rgb: 179, 214, 90; /* = --color-progressive */
+    --bs-link-hover-color-rgb: 201, 227, 138; /* = --color-progressive--hover */
+    --wlx-link-on-image-rgb: 179, 214, 90; /* = --color-progressive */
+    --wlx-link-hover-on-image-rgb: 201, 227, 138; /* = --color-progressive--hover */
+}
+
+/* Autumn (Chestnut, D6): #704c32, #c8ab92 in dark */
+:root[data-wlx-style=autumn] {
+    --color-progressive: #704c32;
+    --color-progressive--hover: #5c3e29;
+    --color-progressive--active: #452f1f;
+    --background-color-progressive: #704c32;
+    --background-color-progressive--hover: #5c3e29;
+    --background-color-progressive--active: #452f1f;
+    --background-color-progressive-subtle: #ece2d6;
+    --background-color-progressive-subtle--hover: #e4d7ca;
+    --background-color-progressive-subtle--active: #d1c1b2;
+    --border-color-progressive: #704c32;
+    --border-color-progressive--focus: #704c32;
+    --wlx-accent: var(--border-color-progressive);
+    --bs-primary-rgb: 112, 76, 50; /* = --background-color-progressive */
+    --bs-link-color-rgb: 112, 76, 50; /* = --color-progressive */
+    --bs-link-hover-color-rgb: 92, 62, 41; /* = --color-progressive--hover */
+    --wlx-link-on-image-rgb: 92, 62, 41; /* = --color-progressive--hover */
+    --wlx-link-hover-on-image-rgb: 69, 47, 31; /* = --color-progressive--active */
+}
+/* a lighter button fill of its own, with white text */
+:root[data-wlx-style=autumn][data-bs-theme=dark] {
+    --color-progressive: #c8ab92;
+    --color-progressive--hover: #d8c4b3;
+    --color-progressive--active: #e3d5c8;
+    --background-color-progressive: #7e5e46;
+    --background-color-progressive--hover: #6b503c;
+    --background-color-progressive--active: #584231;
+    --background-color-progressive-subtle: #403025;
+    --background-color-progressive-subtle--hover: #4e3829;
+    --background-color-progressive-subtle--active: #5d412d;
+    --border-color-progressive: #9a8573;
+    --border-color-progressive--focus: #9a8573;
+    --bs-primary-rgb: 126, 94, 70; /* = --background-color-progressive */
+    --bs-link-color-rgb: 200, 171, 146; /* = --color-progressive */
+    --bs-link-hover-color-rgb: 216, 196, 179; /* = --color-progressive--hover */
+    --wlx-link-on-image-rgb: 200, 171, 146; /* = --color-progressive */
+    --wlx-link-hover-on-image-rgb: 216, 196, 179; /* = --color-progressive--hover */
 }

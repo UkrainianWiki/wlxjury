@@ -186,7 +186,7 @@ server answers a server error, and a request it can't parse, outside the filters
 adds the same headers to those (`modules.ResponseSecurityHeaders`, from the same configuration
 and code). A page whose URL holds a secret (a mailed link's token) sends `no-referrer`; it is the
 only header an action may set in place of the filter's (`modules.AppSecurityHeadersFilter`).
-A cookie's value is parsed into its enumerated set (`Theme.parse`, `BinaryOrder.parse`): anything
+A cookie's value is parsed into its enumerated set (`Theme.parse`, `Style.parse`, `BinaryOrder.parse`): anything
 else is the default, and the raw value is never written into a page or used for authorization.
 *Why:* a cookie is request text. *Source:* theme-modes plan, "Invariants" ("The theme value").
 
