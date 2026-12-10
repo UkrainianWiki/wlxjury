@@ -813,6 +813,13 @@ For the maintainer to order after step 6:
 - **Names and texts:** one word for the tabs in the guide's headings and in the changelog of 26.12; "Round N" or the
   name in quotes the same everywhere (`views.RoundLabel`); the French "Les consignes pour les jurés" against "Consignes
   aux jurés" (step 2, part 1); `round.texts.refused` for a creation that failed (step 2, part 1).
+  Done on `fix/round-texts`: the tabs' other names ("review page", "statistics page", "round form", "Round info") are
+  the tabs' names in the guide, its two headings, the help topics' labels, the messages and the fragments ("jurors form"
+  kept: a form on Jurors and voting); the round pages and their controllers' messages name a round through
+  `views.RoundLabel` (`controllers.RoundLabelPagesSpec`), job errors and services' refusals still by number; the
+  French "Les consignes pour les jurés" was already gone with `round.form.texts.elsewhere` (#363); a creation that
+  failed, was cancelled, did not finish or is being given out has `round.texts.refused.creating` (and the rating's
+  `round.rating.refused.creating`).
 - **Visual consistency:** the four tabs' screenshots side by side in both modes after step 6; the heading levels under
   the frame (each tab's sections `h2`); the spacing between the frame's rows; the Rounds table's columns once the
   Actions column is gone.
@@ -829,7 +836,9 @@ For the maintainer to order after step 6:
   answer (a 404, or the page with the reason); `round.own.votes.changes` names two changes only and lacks "while it
   is open".
 - The distribution's end check answers with `job.error.count.mismatch`'s words ("round N has 1 of 0 files after the
-  distribution"): its own text is planned as a small change.
+  distribution"): its own text is planned as a small change. Done: a distribute's end check by #354
+  (`job.error.distribute.left`); the count check after adding a round's files on `fix/round-texts`
+  (`job.error.count.total`, `job.error.count.own`, the round's number; the old key still renders).
 - A proposed list's lines are shown to all the round's staff (the maintainer, 2026-12-08: accepted that its reason
   "previous rounds" derives from a previous round's votes, as the current list's does): a small follow-up to #346.
 
@@ -1030,7 +1039,8 @@ B3 (the wait box's new tab accepted with the plan's reason). Design D: 0 and 1 a
   Fixed in the follow-up `fix/round-save-other-contest`: the save and the cut picker's `POST /admin/rounds/cut-list`
   check as the user in the round's contest (`Secured.inContest`; a new round's posted contest), and the session's
   contest is not switched.
-- `round.source.preview.busy`'s "preview again", read by someone who previewed nothing (the polish list).
+- `round.source.preview.busy`'s "preview again", read by someone who previewed nothing (the polish list). Done on
+  `fix/round-texts`: "Nothing was previewed: a job of round N is running (…). Preview when it has finished."
 - File rules at 320 px in French and Russian still scrolls sideways by 10 and 26 px ("Edit source and filters…" in one
   `text-nowrap` beside the source, as before part B1); English at 390 and 320 px does not.
 - The guide's pictures of File rules (`organizer-round-rules`, `admin-round-edit-locked`) wait for the next
