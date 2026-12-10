@@ -1,13 +1,13 @@
 # Contest themes: "Spring" and "Autumn" beside Wikimedia Codex
 
-**Status:** partly decided (2026-12-10). The maintainer's decisions so far are under [Decisions](#decisions). Q1 (Autumn's
-colour), Q4, Q6, Q7 and Q8 are still open. Nothing is built.
+**Status:** mostly decided (2026-12-10). The maintainer's decisions are under [Decisions](#decisions). Q4, Q6, Q7 and Q8
+are still open. Nothing is built.
 
 **Goal:** besides today's look, "Wikimedia Codex", two more colour sets, after the two Ukrainian contest sites:
 
 - **Spring:** a leaf green, after https://wikilovesearth.org.ua/ but stronger than that site's green. It is the default
   for WLE contests.
-- **Autumn:** warm wood or stone. It is the default for WLM contests, after https://wlm.org.ua/ but not its red, which is
+- **Autumn:** chestnut brown (D6). It is the default for WLM contests, after https://wlm.org.ua/ but not its red, which is
   the ✗ vote colour.
 
 A WLE contest defaults to Spring, a WLM contest to Autumn, and every other contest to Wikimedia Codex. Each user can choose
@@ -60,6 +60,14 @@ Wikimedia Codex / Spring / Autumn.
 
 **D5. Spring's colours are the leaf green of the first draft:** `#3c7000`, and `#b3d65a` in dark mode. The maintainer liked
 them on the palettes sheet. `spring-pages-*.png` shows them on the real pages beside Codex.
+
+**D6. Autumn's colours are Chestnut:** `#704c32`, and `#c8ab92` in dark mode (2026-12-10).
+
+- **The full set:** in [Palettes](#roles), with its contrast under [Autumn's contrast](#autumns-contrast-wcag-2).
+- **Rejected candidates:** listed in [Autumn: the candidates not chosen](#autumn-the-candidates-not-chosen):
+  - the earlier reds;
+  - the four candidates that were not red;
+  - the other wood and stone variants: Stone, Walnut, Oak and Olive-brown.
 
 ## Today
 
@@ -188,9 +196,9 @@ Each colour set sets these roles, the same Codex tokens that `codex-theme.css` a
 Everything else stays Codex's: the greys, the text, the hover grey, the borders of controls, alerts, badges other than
 primary, and the vote, danger and star colours.
 
-Autumn's column is the recommended variant of Q1, Chestnut. It is not decided yet.
+Autumn's columns are Chestnut (D6).
 
-| Role | Spring light | Spring dark | Autumn light (Chestnut, Q1) | Autumn dark (Chestnut, Q1) | Codex light / dark (today) |
+| Role | Spring light | Spring dark | Autumn light (Chestnut) | Autumn dark (Chestnut) | Codex light / dark (today) |
 |---|---|---|---|---|---|
 | Link, selected text | `#3c7000` | `#b3d65a` | `#704c32` | `#c8ab92` | `#3366cc` / `#88a3e8` |
 | … hover | `#2f5900` | `#c9e38a` | `#5c3e29` | `#d8c4b3` | `#3056a9` / `#a6bbf5` |
@@ -262,7 +270,106 @@ Computed with the WCAG 2 relative-luminance formula. Every pair passes.
 For comparison, Codex fails one of these rows today: in light mode, selected text on the hovered selected fill, `#36c` on
 `#d9e2ff`, is 4.16:1.
 
-Autumn's tables are under [Q1](#open-questions).
+### Autumn's contrast (WCAG 2)
+
+Chestnut (D6), on the same surfaces. Every pair passes.
+
+**Chestnut, light**
+
+| Pair | Colours | Ratio | Needs |
+|---|---|---:|---:|
+| link / selected text on page | `#704c32` on `#ffffff` | 7.58 | 4.5 |
+| link on hover grey | `#704c32` on `#eaecf0` | 6.41 | 4.5 |
+| link on image grey (galleries) | `#5c3e29` on `#e3e3e3` | 7.52 | 4.5 |
+| link hover on page | `#5c3e29` on `#ffffff` | 9.65 | 4.5 |
+| selected text on selected fill | `#704c32` on `#ece2d6` | 5.93 | 4.5 |
+| selected text on selected fill, hovered | `#704c32` on `#e4d7ca` | 5.37 | 4.5 |
+| primary button: white on fill | `#ffffff` on `#704c32` | 7.58 | 4.5 |
+| primary button hovered | `#ffffff` on `#5c3e29` | 9.65 | 4.5 |
+| primary button pressed | `#ffffff` on `#452f1f` | 12.50 | 4.5 |
+| selected border on page | `#704c32` on `#ffffff` | 7.58 | 3 |
+| selected border on its fill | `#704c32` on `#ece2d6` | 5.93 | 3 |
+| focus ring on page | `#704c32` on `#ffffff` | 7.58 | 3 |
+| focus ring on image grey | `#704c32` on `#e3e3e3` | 5.91 | 3 |
+| checkbox fill on page | `#704c32` on `#ffffff` | 7.58 | 3 |
+| navbar band on page | `#704c32` on `#ffffff` | 7.58 | 3 |
+
+**Chestnut, dark**
+
+| Pair | Colours | Ratio | Needs |
+|---|---|---:|---:|
+| link / selected text on page | `#c8ab92` on `#101418` | 8.54 | 4.5 |
+| link on hover grey | `#c8ab92` on `#27292d` | 6.73 | 4.5 |
+| link on image grey (galleries) | `#c8ab92` on `#202122` | 7.45 | 4.5 |
+| link hover on page | `#d8c4b3` on `#101418` | 10.98 | 4.5 |
+| selected text on selected fill | `#c8ab92` on `#403025` | 5.81 | 4.5 |
+| selected text on selected fill, hovered | `#c8ab92` on `#4e3829` | 5.05 | 4.5 |
+| primary button: white on fill | `#ffffff` on `#7e5e46` | 5.87 | 4.5 |
+| primary button hovered | `#ffffff` on `#6b503c` | 7.40 | 4.5 |
+| primary button pressed | `#ffffff` on `#584231` | 9.38 | 4.5 |
+| selected border on page | `#9a8573` on `#101418` | 5.26 | 3 |
+| selected border on its fill | `#9a8573` on `#403025` | 3.58 | 3 |
+| focus ring on page | `#9a8573` on `#101418` | 5.26 | 3 |
+| focus ring on image grey | `#9a8573` on `#202122` | 4.59 | 3 |
+| checkbox fill on page | `#7e5e46` on `#101418` | 3.15 | 3 |
+| navbar band on page | `#9a8573` on `#101418` | 5.26 | 3 |
+
+**Distances.** ΔE is measured to the ✗ red `#8f0000` (dark `#ff968a`), the rating star `--wlx-star` `#a36a00` (dark
+`#ffc107`), Spring and Codex:
+
+| Variant | Light text | Dark text / fill / border | Lowest text ratio, light / dark | Lowest border, focus, fill ratio, light / dark | ΔE ✗, light / dark | ΔE star | ΔE Spring | ΔE Codex |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| Chestnut | `#704c32` | `#c8ab92` / `#7e5e46` / `#9a8573` | 5.37 / 5.05 | 5.91 / 3.15 | 0.12 / 0.10 | 0.14 / 0.15 | 0.15 / 0.15 | 0.24 / 0.16 |
+
+- **Selected fills:** warm tints, so that a chosen item doesn't read as the grey hover.
+  - In light mode: the colour mixed with a cream `#fff8ee`.
+  - In dark mode: the light-mode colour mixed with the page.
+- **The tightest pair** is the dark text against the dark ✗ text, a salmon, at ΔE 0.10. Chestnut's text is a light warm
+  brown, not a red. The vote is still told by its ✓ and ✗ marks and its words.
+
+### Autumn: the candidates not chosen
+
+All rejected by the maintainer on 2026-12-10.
+
+<details><summary>The reds, the candidates that were not red, and the other wood and stone variants</summary>
+
+**The wood and stone variants:** Chestnut was chosen. The rest are rejected.
+
+| Variant | Light text | Dark text / fill / border | Lowest text ratio, light / dark | Lowest border, focus, fill ratio, light / dark | ΔE ✗, light / dark | ΔE star | ΔE Spring | ΔE Codex |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| Stone | `#6b5d4f` | `#cbb89f` / `#726558` / `#9c8f7d` | 4.63 / 5.03 | 4.95 / 3.27 | 0.17 / 0.11 | 0.13 / 0.14 | 0.13 / 0.14 | 0.20 / 0.16 |
+| Walnut | `#5e4b3c` | `#cbb3a2` / `#766659` / `#9c8b80` | 5.79 / 5.50 | 6.42 / 3.36 | 0.14 / 0.10 | 0.17 / 0.15 | 0.15 / 0.15 | 0.23 / 0.15 |
+| Chestnut (chosen, D6) | `#704c32` | `#c8ab92` / `#7e5e46` / `#9a8573` | 5.37 / 5.05 | 5.91 / 3.15 | 0.12 / 0.10 | 0.14 / 0.15 | 0.15 / 0.15 | 0.24 / 0.16 |
+| Oak (amber-brown) | `#705425` | `#d6b27a` / `#7e653b` / `#a48a62` | 5.05 / 5.17 | 5.48 / 3.36 | 0.14 / 0.10 | 0.12 / 0.11 | 0.12 / 0.12 | 0.25 / 0.20 |
+| Olive-brown | `#615628` | `#cdc39a` / `#71673e` / `#9e977a` | 5.21 / 5.66 | 5.70 / 3.27 | 0.16 / 0.12 | 0.14 / 0.12 | 0.10 / 0.11 | 0.25 / 0.19 |
+
+**The three reds:** rejected as reds.
+
+| Red | Light | Dark | ΔE from ✗, light / dark |
+|---|---|---|---|
+| (a) crimson | `#b3164b` | `#f490c8` | 0.11 / 0.09 |
+| (b) the site's own red, the ✗ colour itself | `#8f0000` | `#ff968a` | 0 / 0 |
+| (c) magenta-crimson | `#a8166e` | `#ec8fd9` | 0.15 / 0.12 |
+
+**The four candidates that were not red.** The maintainer liked Stone best, which led to the wood and stone variants.
+
+| Option | Mode | Text | ΔE ✓ | ΔE ✗ | ΔE Spring | ΔE Codex | ΔE star | Lowest text ratio | Lowest border/focus ratio |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Steel blue | light | `#1d6a96` | 0.16 | 0.28 | 0.19 | 0.09 | 0.23 | 4.60 | 4.60 |
+| Steel blue | dark | `#7cc0e8` | 0.15 | 0.21 | 0.21 | 0.08 | 0.26 | 5.91 | 3.13 |
+| Teal | light | `#006d77` | 0.11 | 0.26 | 0.14 | 0.15 | 0.21 | 4.71 | 4.74 |
+| Teal | dark | `#62c2d6` | 0.12 | 0.22 | 0.19 | 0.10 | 0.26 | 5.67 | 3.26 |
+| Slate violet | light | `#5b4e8c` | 0.19 | 0.21 | 0.24 | 0.12 | 0.23 | 5.42 | 5.62 |
+| Slate violet | dark | `#c4aaf5` | 0.24 | 0.16 | 0.27 | 0.09 | 0.27 | 5.74 | 3.22 |
+| Stone | light | `#6b5d4f` | 0.13 | 0.17 | 0.13 | 0.20 | 0.13 | 4.94 | 4.95 |
+| Stone | dark | `#cbb89f` | 0.15 | 0.11 | 0.14 | 0.16 | 0.14 | 5.20 | 3.56 |
+
+**Directions dropped before rendering:**
+
+- **Brick or terracotta** (`#9c4a1a`, dark `#f5a66b`): its dark text is ΔE 0.06 from the ✗ text.
+- **Gold or ochre** (`#8a6500`, dark `#e8b04a`): it is ΔE 0.05–0.07 from the rating star.
+
+</details>
 
 ### Telling Spring from the vote colours
 
@@ -472,7 +579,7 @@ Each sheet below has one row per variant, with light and dark side by side at fu
 The sheets:
 
 - **`spring-pages-<kind>.png`:** Wikimedia Codex (first row) and Spring.
-- **`autumn-<kind>.png`:** the five Autumn variants of Q1.
+- **`autumn-<kind>.png`:** the five Autumn variants; Chestnut was chosen (D6).
 - **`mobile-menu.png`, `mobile-profile.png`, `mobile-profile-vertical.png`:** the Appearance menu and the profile's groups
   at 360 px, in en, fr, ru and uk.
 - **Earlier rounds:**
@@ -511,565 +618,6 @@ The tab icon (`fix/tab-icon`) is independent of all of these. It needs no change
 
 ## Open questions
 
-**Q1. Autumn's colour: which wood or stone?**
-
-**Where it stands:** of the four candidates that were not red (below), the maintainer liked stone `#6b5d4f` best ("stone
-(wood?)") and asked for more variants around warm wood and stone. Here are four, with stone as the reference.
-
-**Each one is checked against:**
-
-- the ✗ red `#8f0000` (dark `#ff968a`);
-- the rating star `--wlx-star` `#a36a00` (dark `#ffc107`);
-- Spring's `#3c7000` (dark `#b3d65a`);
-- Codex's `#3366cc` (dark `#88a3e8`).
-
-Each one passes 4.5:1 for text and 3:1 for borders, focus and checkbox fills in both modes.
-
-The selected fills are warm tints:
-
-- **light mode:** the colour mixed with a cream `#fff8ee`, so that a chosen item doesn't read as the grey hover;
-- **dark mode:** the light-mode colour mixed with the page.
-
-The previews are `autumn-*.png`.
-
-| Variant | Light text | Dark text / fill / border | Lowest text ratio, light / dark | Lowest border, focus, fill ratio, light / dark | ΔE ✗, light / dark | ΔE star | ΔE Spring | ΔE Codex |
-|---|---|---|---:|---:|---:|---:|---:|---:|
-| Stone | `#6b5d4f` | `#cbb89f` / `#726558` / `#9c8f7d` | 4.63 / 5.03 | 4.95 / 3.27 | 0.17 / 0.11 | 0.13 / 0.14 | 0.13 / 0.14 | 0.20 / 0.16 |
-| Walnut | `#5e4b3c` | `#cbb3a2` / `#766659` / `#9c8b80` | 5.79 / 5.50 | 6.42 / 3.36 | 0.14 / 0.10 | 0.17 / 0.15 | 0.15 / 0.15 | 0.23 / 0.15 |
-| Chestnut | `#704c32` | `#c8ab92` / `#7e5e46` / `#9a8573` | 5.37 / 5.05 | 5.91 / 3.15 | 0.12 / 0.10 | 0.14 / 0.15 | 0.15 / 0.15 | 0.24 / 0.16 |
-| Oak (amber-brown) | `#705425` | `#d6b27a` / `#7e653b` / `#a48a62` | 5.05 / 5.17 | 5.48 / 3.36 | 0.14 / 0.10 | 0.12 / 0.11 | 0.12 / 0.12 | 0.25 / 0.20 |
-| Olive-brown | `#615628` | `#cdc39a` / `#71673e` / `#9e977a` | 5.21 / 5.66 | 5.70 / 3.27 | 0.16 / 0.12 | 0.14 / 0.12 | 0.10 / 0.11 | 0.25 / 0.19 |
-
-**Reading:**
-
-- **Distances:** every variant is at least ΔE 0.10 from every reference colour.
-  - The tightest pair is a warm dark-mode text against the dark ✗ text `#ff968a`, a salmon: Stone 0.11, the others 0.10.
-    In dark mode every warm light tone is near a salmon, and none is a red.
-  - Oak is nearest the rating star, at 0.11–0.12, and Olive-brown nearest Spring, at 0.10–0.11.
-- **Stone** is the quietest: its highlight is close to the hover grey's warmth, and the set reads as "no colour".
-- **Walnut** is a darker, deeper stone.
-- **Chestnut** is the warmest wood. Its selected highlight is the clearest of the five on the previews, and it reads as
-  autumn at a glance.
-- **Oak** turns golden in dark mode, near the stars.
-- **Olive-brown** turns khaki, near Spring's green family.
-
-*Recommendation:* **Chestnut** (`#704c32`, dark `#c8ab92`), or **Walnut** (`#5e4b3c`, dark `#cbb3a2`) if the
-maintainer wants to stay close to the stone they liked. Not Oak (the stars) or Olive-brown (Spring).
-
-<details><summary>The contrast tables of the five Autumn variants</summary>
-
-**Stone, light**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#6b5d4f` on `#ffffff` | 6.36 | 4.5 |
-| link on hover grey | `#6b5d4f` on `#eaecf0` | 5.37 | 4.5 |
-| link on image grey (galleries) | `#584c41` on `#e3e3e3` | 6.48 | 4.5 |
-| link hover on page | `#584c41` on `#ffffff` | 8.32 | 4.5 |
-| selected text on selected fill | `#6b5d4f` on `#ece4d9` | 5.04 | 4.5 |
-| selected text on selected fill, hovered | `#6b5d4f` on `#e3dbd0` | 4.63 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#6b5d4f` | 6.36 | 4.5 |
-| primary button hovered | `#ffffff` on `#584c41` | 8.32 | 4.5 |
-| primary button pressed | `#ffffff` on `#423a31` | 11.16 | 4.5 |
-| selected border on page | `#6b5d4f` on `#ffffff` | 6.36 | 3 |
-| selected border on its fill | `#6b5d4f` on `#ece4d9` | 5.04 | 3 |
-| focus ring on page | `#6b5d4f` on `#ffffff` | 6.36 | 3 |
-| focus ring on image grey | `#6b5d4f` on `#e3e3e3` | 4.95 | 3 |
-| checkbox fill on page | `#6b5d4f` on `#ffffff` | 6.36 | 3 |
-| navbar band on page | `#6b5d4f` on `#ffffff` | 6.36 | 3 |
-
-**Stone, dark**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#cbb89f` on `#101418` | 9.60 | 4.5 |
-| link on hover grey | `#cbb89f` on `#27292d` | 7.56 | 4.5 |
-| link on image grey (galleries) | `#cbb89f` on `#202122` | 8.37 | 4.5 |
-| link hover on page | `#dbcdbc` on `#101418` | 11.87 | 4.5 |
-| selected text on selected fill | `#cbb89f` on `#3e3834` | 5.99 | 4.5 |
-| selected text on selected fill, hovered | `#cbb89f` on `#4b433c` | 5.03 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#726558` | 5.65 | 4.5 |
-| primary button hovered | `#ffffff` on `#61564b` | 7.14 | 4.5 |
-| primary button pressed | `#ffffff` on `#50473e` | 9.08 | 4.5 |
-| selected border on page | `#9c8f7d` on `#101418` | 5.85 | 3 |
-| selected border on its fill | `#9c8f7d` on `#3e3834` | 3.65 | 3 |
-| focus ring on page | `#9c8f7d` on `#101418` | 5.85 | 3 |
-| focus ring on image grey | `#9c8f7d` on `#202122` | 5.10 | 3 |
-| checkbox fill on page | `#726558` on `#101418` | 3.27 | 3 |
-| navbar band on page | `#9c8f7d` on `#101418` | 5.85 | 3 |
-
-**Walnut, light**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#5e4b3c` on `#ffffff` | 8.24 | 4.5 |
-| link on hover grey | `#5e4b3c` on `#eaecf0` | 6.97 | 4.5 |
-| link on image grey (galleries) | `#4d3e31` on `#e3e3e3` | 7.99 | 4.5 |
-| link hover on page | `#4d3e31` on `#ffffff` | 10.25 | 4.5 |
-| selected text on selected fill | `#5e4b3c` on `#eae2d7` | 6.42 | 4.5 |
-| selected text on selected fill, hovered | `#5e4b3c` on `#e0d7cc` | 5.79 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#5e4b3c` | 8.24 | 4.5 |
-| primary button hovered | `#ffffff` on `#4d3e31` | 10.25 | 4.5 |
-| primary button pressed | `#ffffff` on `#3a2f25` | 13.02 | 4.5 |
-| selected border on page | `#5e4b3c` on `#ffffff` | 8.24 | 3 |
-| selected border on its fill | `#5e4b3c` on `#eae2d7` | 6.42 | 3 |
-| focus ring on page | `#5e4b3c` on `#ffffff` | 8.24 | 3 |
-| focus ring on image grey | `#5e4b3c` on `#e3e3e3` | 6.42 | 3 |
-| checkbox fill on page | `#5e4b3c` on `#ffffff` | 8.24 | 3 |
-| navbar band on page | `#5e4b3c` on `#ffffff` | 8.24 | 3 |
-
-**Walnut, dark**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#cbb3a2` on `#101418` | 9.26 | 4.5 |
-| link on hover grey | `#cbb3a2` on `#27292d` | 7.29 | 4.5 |
-| link on image grey (galleries) | `#cbb3a2` on `#202122` | 8.07 | 4.5 |
-| link hover on page | `#dbcabe` on `#101418` | 11.63 | 4.5 |
-| selected text on selected fill | `#cbb3a2` on `#37302a` | 6.49 | 4.5 |
-| selected text on selected fill, hovered | `#cbb3a2` on `#43382f` | 5.69 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#766659` | 5.50 | 4.5 |
-| primary button hovered | `#ffffff` on `#64574c` | 6.98 | 4.5 |
-| primary button pressed | `#ffffff` on `#53473e` | 8.98 | 4.5 |
-| selected border on page | `#9c8b80` on `#101418` | 5.65 | 3 |
-| selected border on its fill | `#9c8b80` on `#37302a` | 3.97 | 3 |
-| focus ring on page | `#9c8b80` on `#101418` | 5.65 | 3 |
-| focus ring on image grey | `#9c8b80` on `#202122` | 4.93 | 3 |
-| checkbox fill on page | `#766659` on `#101418` | 3.36 | 3 |
-| navbar band on page | `#9c8b80` on `#101418` | 5.65 | 3 |
-
-**Chestnut, light**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#704c32` on `#ffffff` | 7.58 | 4.5 |
-| link on hover grey | `#704c32` on `#eaecf0` | 6.41 | 4.5 |
-| link on image grey (galleries) | `#5c3e29` on `#e3e3e3` | 7.52 | 4.5 |
-| link hover on page | `#5c3e29` on `#ffffff` | 9.65 | 4.5 |
-| selected text on selected fill | `#704c32` on `#ece2d6` | 5.93 | 4.5 |
-| selected text on selected fill, hovered | `#704c32` on `#e4d7ca` | 5.37 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#704c32` | 7.58 | 4.5 |
-| primary button hovered | `#ffffff` on `#5c3e29` | 9.65 | 4.5 |
-| primary button pressed | `#ffffff` on `#452f1f` | 12.50 | 4.5 |
-| selected border on page | `#704c32` on `#ffffff` | 7.58 | 3 |
-| selected border on its fill | `#704c32` on `#ece2d6` | 5.93 | 3 |
-| focus ring on page | `#704c32` on `#ffffff` | 7.58 | 3 |
-| focus ring on image grey | `#704c32` on `#e3e3e3` | 5.91 | 3 |
-| checkbox fill on page | `#704c32` on `#ffffff` | 7.58 | 3 |
-| navbar band on page | `#704c32` on `#ffffff` | 7.58 | 3 |
-
-**Chestnut, dark**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#c8ab92` on `#101418` | 8.54 | 4.5 |
-| link on hover grey | `#c8ab92` on `#27292d` | 6.73 | 4.5 |
-| link on image grey (galleries) | `#c8ab92` on `#202122` | 7.45 | 4.5 |
-| link hover on page | `#d8c4b3` on `#101418` | 10.98 | 4.5 |
-| selected text on selected fill | `#c8ab92` on `#403025` | 5.81 | 4.5 |
-| selected text on selected fill, hovered | `#c8ab92` on `#4e3829` | 5.05 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#7e5e46` | 5.87 | 4.5 |
-| primary button hovered | `#ffffff` on `#6b503c` | 7.40 | 4.5 |
-| primary button pressed | `#ffffff` on `#584231` | 9.38 | 4.5 |
-| selected border on page | `#9a8573` on `#101418` | 5.26 | 3 |
-| selected border on its fill | `#9a8573` on `#403025` | 3.58 | 3 |
-| focus ring on page | `#9a8573` on `#101418` | 5.26 | 3 |
-| focus ring on image grey | `#9a8573` on `#202122` | 4.59 | 3 |
-| checkbox fill on page | `#7e5e46` on `#101418` | 3.15 | 3 |
-| navbar band on page | `#9a8573` on `#101418` | 5.26 | 3 |
-
-**Oak (amber-brown), light**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#705425` on `#ffffff` | 7.04 | 4.5 |
-| link on hover grey | `#705425` on `#eaecf0` | 5.95 | 4.5 |
-| link on image grey (galleries) | `#5c451e` on `#e3e3e3` | 7.04 | 4.5 |
-| link hover on page | `#5c451e` on `#ffffff` | 9.03 | 4.5 |
-| selected text on selected fill | `#705425` on `#ece3d4` | 5.53 | 4.5 |
-| selected text on selected fill, hovered | `#705425` on `#e4d9c8` | 5.05 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#705425` | 7.04 | 4.5 |
-| primary button hovered | `#ffffff` on `#5c451e` | 9.03 | 4.5 |
-| primary button pressed | `#ffffff` on `#453417` | 11.95 | 4.5 |
-| selected border on page | `#705425` on `#ffffff` | 7.04 | 3 |
-| selected border on its fill | `#705425` on `#ece3d4` | 5.53 | 3 |
-| focus ring on page | `#705425` on `#ffffff` | 7.04 | 3 |
-| focus ring on image grey | `#705425` on `#e3e3e3` | 5.48 | 3 |
-| checkbox fill on page | `#705425` on `#ffffff` | 7.04 | 3 |
-| navbar band on page | `#705425` on `#ffffff` | 7.04 | 3 |
-
-**Oak (amber-brown), dark**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#d6b27a` on `#101418` | 9.26 | 4.5 |
-| link on hover grey | `#d6b27a` on `#27292d` | 7.29 | 4.5 |
-| link on image grey (galleries) | `#d6b27a` on `#202122` | 8.07 | 4.5 |
-| link hover on page | `#e2c9a2` on `#101418` | 11.55 | 4.5 |
-| selected text on selected fill | `#d6b27a` on `#40341e` | 6.08 | 4.5 |
-| selected text on selected fill, hovered | `#d6b27a` on `#4e3e20` | 5.17 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#7e653b` | 5.51 | 4.5 |
-| primary button hovered | `#ffffff` on `#6b5632` | 6.99 | 4.5 |
-| primary button pressed | `#ffffff` on `#584729` | 8.94 | 4.5 |
-| selected border on page | `#a48a62` on `#101418` | 5.63 | 3 |
-| selected border on its fill | `#a48a62` on `#40341e` | 3.70 | 3 |
-| focus ring on page | `#a48a62` on `#101418` | 5.63 | 3 |
-| focus ring on image grey | `#a48a62` on `#202122` | 4.91 | 3 |
-| checkbox fill on page | `#7e653b` on `#101418` | 3.36 | 3 |
-| navbar band on page | `#a48a62` on `#101418` | 5.63 | 3 |
-
-**Olive-brown, light**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#615628` on `#ffffff` | 7.32 | 4.5 |
-| link on hover grey | `#615628` on `#eaecf0` | 6.19 | 4.5 |
-| link on image grey (galleries) | `#504721` on `#e3e3e3` | 7.23 | 4.5 |
-| link hover on page | `#504721` on `#ffffff` | 9.27 | 4.5 |
-| selected text on selected fill | `#615628` on `#eae3d4` | 5.73 | 4.5 |
-| selected text on selected fill, hovered | `#615628` on `#e1d9c8` | 5.21 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#615628` | 7.32 | 4.5 |
-| primary button hovered | `#ffffff` on `#504721` | 9.27 | 4.5 |
-| primary button pressed | `#ffffff` on `#3c3519` | 12.24 | 4.5 |
-| selected border on page | `#615628` on `#ffffff` | 7.32 | 3 |
-| selected border on its fill | `#615628` on `#eae3d4` | 5.73 | 3 |
-| focus ring on page | `#615628` on `#ffffff` | 7.32 | 3 |
-| focus ring on image grey | `#615628` on `#e3e3e3` | 5.70 | 3 |
-| checkbox fill on page | `#615628` on `#ffffff` | 7.32 | 3 |
-| navbar band on page | `#615628` on `#ffffff` | 7.32 | 3 |
-
-**Olive-brown, dark**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#cdc39a` on `#101418` | 10.45 | 4.5 |
-| link on hover grey | `#cdc39a` on `#27292d` | 8.23 | 4.5 |
-| link on image grey (galleries) | `#cdc39a` on `#202122` | 9.12 | 4.5 |
-| link hover on page | `#dcd5b8` on `#101418` | 12.55 | 4.5 |
-| selected text on selected fill | `#cdc39a` on `#383520` | 6.99 | 4.5 |
-| selected text on selected fill, hovered | `#cdc39a` on `#453f22` | 5.97 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#71673e` | 5.66 | 4.5 |
-| primary button hovered | `#ffffff` on `#605835` | 7.13 | 4.5 |
-| primary button pressed | `#ffffff` on `#4f482b` | 9.15 | 4.5 |
-| selected border on page | `#9e977a` on `#101418` | 6.31 | 3 |
-| selected border on its fill | `#9e977a` on `#383520` | 4.22 | 3 |
-| focus ring on page | `#9e977a` on `#101418` | 6.31 | 3 |
-| focus ring on image grey | `#9e977a` on `#202122` | 5.50 | 3 |
-| checkbox fill on page | `#71673e` on `#101418` | 3.27 | 3 |
-| navbar band on page | `#9e977a` on `#101418` | 6.31 | 3 |
-
-</details>
-
-<details><summary>Rejected earlier (2026-12-10): the WLM reds and the candidates that were not red</summary>
-
-**The three reds:** rejected as reds.
-
-| Red | Light | Dark | ΔE from ✗, light / dark |
-|---|---|---|---|
-| (a) crimson | `#b3164b` | `#f490c8` | 0.11 / 0.09 |
-| (b) the site's own red, the ✗ colour itself | `#8f0000` | `#ff968a` | 0 / 0 |
-| (c) magenta-crimson | `#a8166e` | `#ec8fd9` | 0.15 / 0.12 |
-
-**The four candidates that were not red.** The maintainer liked Stone best, which led to Q1's variants.
-
-| Option | Mode | Text | ΔE ✓ | ΔE ✗ | ΔE Spring | ΔE Codex | ΔE star | Lowest text ratio | Lowest border/focus ratio |
-|---|---|---|---:|---:|---:|---:|---:|---:|---:|
-| Steel blue | light | `#1d6a96` | 0.16 | 0.28 | 0.19 | 0.09 | 0.23 | 4.60 | 4.60 |
-| Steel blue | dark | `#7cc0e8` | 0.15 | 0.21 | 0.21 | 0.08 | 0.26 | 5.91 | 3.13 |
-| Teal | light | `#006d77` | 0.11 | 0.26 | 0.14 | 0.15 | 0.21 | 4.71 | 4.74 |
-| Teal | dark | `#62c2d6` | 0.12 | 0.22 | 0.19 | 0.10 | 0.26 | 5.67 | 3.26 |
-| Slate violet | light | `#5b4e8c` | 0.19 | 0.21 | 0.24 | 0.12 | 0.23 | 5.42 | 5.62 |
-| Slate violet | dark | `#c4aaf5` | 0.24 | 0.16 | 0.27 | 0.09 | 0.27 | 5.74 | 3.22 |
-| Stone | light | `#6b5d4f` | 0.13 | 0.17 | 0.13 | 0.20 | 0.13 | 4.94 | 4.95 |
-| Stone | dark | `#cbb89f` | 0.15 | 0.11 | 0.14 | 0.16 | 0.14 | 5.20 | 3.56 |
-
-**Directions dropped before rendering:**
-
-- **Brick or terracotta** (`#9c4a1a`, dark `#f5a66b`): its dark text is ΔE 0.06 from the ✗ text.
-- **Gold or ochre** (`#8a6500`, dark `#e8b04a`): it is ΔE 0.05–0.07 from the rating star.
-
-**(a) crimson, light**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#b3164b` on `#ffffff` | 6.70 | 4.5 |
-| link on hover grey | `#b3164b` on `#eaecf0` | 5.67 | 4.5 |
-| link on image grey (galleries) | `#93123e` on `#e3e3e3` | 6.83 | 4.5 |
-| link hover on page | `#93123e` on `#ffffff` | 8.76 | 4.5 |
-| selected text on selected fill | `#b3164b` on `#fdebf1` | 5.85 | 4.5 |
-| selected text on selected fill, hovered | `#b3164b` on `#fad7e3` | 5.07 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#b3164b` | 6.70 | 4.5 |
-| primary button hovered | `#ffffff` on `#93123e` | 8.76 | 4.5 |
-| primary button pressed | `#ffffff` on `#6e0e2f` | 11.89 | 4.5 |
-| selected border on page | `#b3164b` on `#ffffff` | 6.70 | 3 |
-| selected border on its fill | `#b3164b` on `#fdebf1` | 5.85 | 3 |
-| focus ring on page | `#b3164b` on `#ffffff` | 6.70 | 3 |
-| focus ring on image grey | `#b3164b` on `#e3e3e3` | 5.22 | 3 |
-| checkbox fill on page | `#b3164b` on `#ffffff` | 6.70 | 3 |
-| navbar band on page | `#b3164b` on `#ffffff` | 6.70 | 3 |
-
-**(a) crimson, dark**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#f490c8` on `#101418` | 8.52 | 4.5 |
-| link on hover grey | `#f490c8` on `#27292d` | 6.71 | 4.5 |
-| link on image grey (galleries) | `#f490c8` on `#202122` | 7.43 | 4.5 |
-| link hover on page | `#f8b5da` on `#101418` | 11.11 | 4.5 |
-| selected text on selected fill | `#f490c8` on `#3a1229` | 7.45 | 4.5 |
-| selected text on selected fill, hovered | `#f490c8` on `#53193b` | 6.16 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#c2185b` | 5.87 | 4.5 |
-| primary button hovered | `#ffffff` on `#a3154d` | 7.58 | 4.5 |
-| primary button pressed | `#ffffff` on `#7d103b` | 10.45 | 4.5 |
-| selected border on page | `#e062a6` on `#101418` | 5.70 | 3 |
-| selected border on its fill | `#e062a6` on `#3a1229` | 4.98 | 3 |
-| focus ring on page | `#e062a6` on `#101418` | 5.70 | 3 |
-| focus ring on image grey | `#e062a6` on `#202122` | 4.97 | 3 |
-| checkbox fill on page | `#c2185b` on `#101418` | 3.15 | 3 |
-| navbar band on page | `#e062a6` on `#101418` | 5.70 | 3 |
-
-**(b) the site's red, light**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#8f0000` on `#ffffff` | 9.69 | 4.5 |
-| link on hover grey | `#8f0000` on `#eaecf0` | 8.19 | 4.5 |
-| link on image grey (galleries) | `#8f0000` on `#e3e3e3` | 7.55 | 4.5 |
-| link hover on page | `#6f0000` on `#ffffff` | 12.53 | 4.5 |
-| selected text on selected fill | `#8f0000` on `#f8e5e5` | 7.99 | 4.5 |
-| selected text on selected fill, hovered | `#8f0000` on `#f0cfcf` | 6.70 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#8f0000` | 9.69 | 4.5 |
-| primary button hovered | `#ffffff` on `#6f0000` | 12.53 | 4.5 |
-| primary button pressed | `#ffffff` on `#5c0000` | 14.43 | 4.5 |
-| selected border on page | `#8f0000` on `#ffffff` | 9.69 | 3 |
-| selected border on its fill | `#8f0000` on `#f8e5e5` | 7.99 | 3 |
-| focus ring on page | `#8f0000` on `#ffffff` | 9.69 | 3 |
-| focus ring on image grey | `#8f0000` on `#e3e3e3` | 7.55 | 3 |
-| checkbox fill on page | `#8f0000` on `#ffffff` | 9.69 | 3 |
-| navbar band on page | `#8f0000` on `#ffffff` | 9.69 | 3 |
-
-**(b) the site's red, dark**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#ff968a` on `#101418` | 8.79 | 4.5 |
-| link on hover grey | `#ff968a` on `#27292d` | 6.93 | 4.5 |
-| link on image grey (galleries) | `#ff968a` on `#202122` | 7.67 | 4.5 |
-| link hover on page | `#ffb8ae` on `#101418` | 11.20 | 4.5 |
-| selected text on selected fill | `#ff968a` on `#2b110e` | 8.39 | 4.5 |
-| selected text on selected fill, hovered | `#ff968a` on `#46190f` | 7.10 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#c80e0e` | 5.96 | 4.5 |
-| primary button hovered | `#ffffff` on `#a60b0b` | 7.85 | 4.5 |
-| primary button pressed | `#ffffff` on `#850909` | 10.29 | 4.5 |
-| selected border on page | `#f46e5d` on `#101418` | 6.37 | 3 |
-| selected border on its fill | `#f46e5d` on `#2b110e` | 6.08 | 3 |
-| focus ring on page | `#f46e5d` on `#101418` | 6.37 | 3 |
-| focus ring on image grey | `#f46e5d` on `#202122` | 5.56 | 3 |
-| checkbox fill on page | `#c80e0e` on `#101418` | 3.10 | 3 |
-| navbar band on page | `#f46e5d` on `#101418` | 6.37 | 3 |
-
-**(c) magenta-crimson, light**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#a8166e` on `#ffffff` | 6.99 | 4.5 |
-| link on hover grey | `#a8166e` on `#eaecf0` | 5.91 | 4.5 |
-| link on image grey (galleries) | `#89125a` on `#e3e3e3` | 7.12 | 4.5 |
-| link hover on page | `#89125a` on `#ffffff` | 9.14 | 4.5 |
-| selected text on selected fill | `#a8166e` on `#fbe8f3` | 5.97 | 4.5 |
-| selected text on selected fill, hovered | `#a8166e` on `#f6d2e8` | 5.09 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#a8166e` | 6.99 | 4.5 |
-| primary button hovered | `#ffffff` on `#89125a` | 9.14 | 4.5 |
-| primary button pressed | `#ffffff` on `#670d44` | 12.23 | 4.5 |
-| selected border on page | `#a8166e` on `#ffffff` | 6.99 | 3 |
-| selected border on its fill | `#a8166e` on `#fbe8f3` | 5.97 | 3 |
-| focus ring on page | `#a8166e` on `#ffffff` | 6.99 | 3 |
-| focus ring on image grey | `#a8166e` on `#e3e3e3` | 5.45 | 3 |
-| checkbox fill on page | `#a8166e` on `#ffffff` | 6.99 | 3 |
-| navbar band on page | `#a8166e` on `#ffffff` | 6.99 | 3 |
-
-**(c) magenta-crimson, dark**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#ec8fd9` on `#101418` | 8.37 | 4.5 |
-| link on hover grey | `#ec8fd9` on `#27292d` | 6.59 | 4.5 |
-| link on image grey (galleries) | `#ec8fd9` on `#202122` | 7.29 | 4.5 |
-| link hover on page | `#f3b4e6` on `#101418` | 10.99 | 4.5 |
-| selected text on selected fill | `#ec8fd9` on `#3a1030` | 7.32 | 4.5 |
-| selected text on selected fill, hovered | `#ec8fd9` on `#521843` | 6.05 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#c4207f` | 5.44 | 4.5 |
-| primary button hovered | `#ffffff` on `#a51b6b` | 7.07 | 4.5 |
-| primary button pressed | `#ffffff` on `#821555` | 9.60 | 4.5 |
-| selected border on page | `#d965b9` on `#101418` | 5.74 | 3 |
-| selected border on its fill | `#d965b9` on `#3a1030` | 5.02 | 3 |
-| focus ring on page | `#d965b9` on `#101418` | 5.74 | 3 |
-| focus ring on image grey | `#d965b9` on `#202122` | 5.00 | 3 |
-| checkbox fill on page | `#c4207f` on `#101418` | 3.40 | 3 |
-| navbar band on page | `#d965b9` on `#101418` | 5.74 | 3 |
-
-**Steel blue, light**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#1d6a96` on `#ffffff` | 5.91 | 4.5 |
-| link on hover grey | `#1d6a96` on `#eaecf0` | 5.00 | 4.5 |
-| link on image grey (galleries) | `#17577b` on `#e3e3e3` | 6.09 | 4.5 |
-| link hover on page | `#17577b` on `#ffffff` | 7.82 | 4.5 |
-| selected text on selected fill | `#1d6a96` on `#e6f1f8` | 5.15 | 4.5 |
-| selected text on selected fill, hovered | `#1d6a96` on `#d2e6f2` | 4.60 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#1d6a96` | 5.91 | 4.5 |
-| primary button hovered | `#ffffff` on `#17577b` | 7.82 | 4.5 |
-| primary button pressed | `#ffffff` on `#11415d` | 10.84 | 4.5 |
-| selected border on page | `#1d6a96` on `#ffffff` | 5.91 | 3 |
-| selected border on its fill | `#1d6a96` on `#e6f1f8` | 5.15 | 3 |
-| focus ring on page | `#1d6a96` on `#ffffff` | 5.91 | 3 |
-| focus ring on image grey | `#1d6a96` on `#e3e3e3` | 4.60 | 3 |
-| checkbox fill on page | `#1d6a96` on `#ffffff` | 5.91 | 3 |
-| navbar band on page | `#1d6a96` on `#ffffff` | 5.91 | 3 |
-
-**Steel blue, dark**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#7cc0e8` on `#101418` | 9.30 | 4.5 |
-| link on hover grey | `#7cc0e8` on `#27292d` | 7.33 | 4.5 |
-| link on image grey (galleries) | `#7cc0e8` on `#202122` | 8.11 | 4.5 |
-| link hover on page | `#a6d5f0` on `#101418` | 11.80 | 4.5 |
-| selected text on selected fill | `#7cc0e8` on `#102838` | 7.64 | 4.5 |
-| selected text on selected fill, hovered | `#7cc0e8` on `#173a52` | 5.99 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#1d6a96` | 5.91 | 4.5 |
-| primary button hovered | `#ffffff` on `#17577b` | 7.82 | 4.5 |
-| primary button pressed | `#ffffff` on `#11415d` | 10.84 | 4.5 |
-| selected border on page | `#4fa3d4` on `#101418` | 6.63 | 3 |
-| selected border on its fill | `#4fa3d4` on `#102838` | 5.44 | 3 |
-| focus ring on page | `#4fa3d4` on `#101418` | 6.63 | 3 |
-| focus ring on image grey | `#4fa3d4` on `#202122` | 5.78 | 3 |
-| checkbox fill on page | `#1d6a96` on `#101418` | 3.13 | 3 |
-| navbar band on page | `#4fa3d4` on `#101418` | 6.63 | 3 |
-
-**Teal, light**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#006d77` on `#ffffff` | 6.08 | 4.5 |
-| link on hover grey | `#006d77` on `#eaecf0` | 5.14 | 4.5 |
-| link on image grey (galleries) | `#005961` on `#e3e3e3` | 6.29 | 4.5 |
-| link hover on page | `#005961` on `#ffffff` | 8.07 | 4.5 |
-| selected text on selected fill | `#006d77` on `#e2f3f4` | 5.32 | 4.5 |
-| selected text on selected fill, hovered | `#006d77` on `#cbe8ea` | 4.71 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#006d77` | 6.08 | 4.5 |
-| primary button hovered | `#ffffff` on `#005961` | 8.07 | 4.5 |
-| primary button pressed | `#ffffff` on `#00434a` | 11.04 | 4.5 |
-| selected border on page | `#006d77` on `#ffffff` | 6.08 | 3 |
-| selected border on its fill | `#006d77` on `#e2f3f4` | 5.32 | 3 |
-| focus ring on page | `#006d77` on `#ffffff` | 6.08 | 3 |
-| focus ring on image grey | `#006d77` on `#e3e3e3` | 4.74 | 3 |
-| checkbox fill on page | `#006d77` on `#ffffff` | 6.08 | 3 |
-| navbar band on page | `#006d77` on `#ffffff` | 6.08 | 3 |
-
-**Teal, dark**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#62c2d6` on `#101418` | 8.99 | 4.5 |
-| link on hover grey | `#62c2d6` on `#27292d` | 7.08 | 4.5 |
-| link on image grey (galleries) | `#62c2d6` on `#202122` | 7.84 | 4.5 |
-| link hover on page | `#93d6e3` on `#101418` | 11.42 | 4.5 |
-| selected text on selected fill | `#62c2d6` on `#0b2a30` | 7.35 | 4.5 |
-| selected text on selected fill, hovered | `#62c2d6` on `#103d45` | 5.75 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#00727d` | 5.67 | 4.5 |
-| primary button hovered | `#ffffff` on `#005e67` | 7.51 | 4.5 |
-| primary button pressed | `#ffffff` on `#004a51` | 10.01 | 4.5 |
-| selected border on page | `#3aa9be` on `#101418` | 6.69 | 3 |
-| selected border on its fill | `#3aa9be` on `#0b2a30` | 5.47 | 3 |
-| focus ring on page | `#3aa9be` on `#101418` | 6.69 | 3 |
-| focus ring on image grey | `#3aa9be` on `#202122` | 5.84 | 3 |
-| checkbox fill on page | `#00727d` on `#101418` | 3.26 | 3 |
-| navbar band on page | `#3aa9be` on `#101418` | 6.69 | 3 |
-
-**Slate violet, light**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#5b4e8c` on `#ffffff` | 7.21 | 4.5 |
-| link on hover grey | `#5b4e8c` on `#eaecf0` | 6.09 | 4.5 |
-| link on image grey (galleries) | `#4a3f74` on `#e3e3e3` | 7.26 | 4.5 |
-| link hover on page | `#4a3f74` on `#ffffff` | 9.32 | 4.5 |
-| selected text on selected fill | `#5b4e8c` on `#efedf7` | 6.22 | 4.5 |
-| selected text on selected fill, hovered | `#5b4e8c` on `#e1ddf0` | 5.42 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#5b4e8c` | 7.21 | 4.5 |
-| primary button hovered | `#ffffff` on `#4a3f74` | 9.32 | 4.5 |
-| primary button pressed | `#ffffff` on `#372f57` | 12.30 | 4.5 |
-| selected border on page | `#5b4e8c` on `#ffffff` | 7.21 | 3 |
-| selected border on its fill | `#5b4e8c` on `#efedf7` | 6.22 | 3 |
-| focus ring on page | `#5b4e8c` on `#ffffff` | 7.21 | 3 |
-| focus ring on image grey | `#5b4e8c` on `#e3e3e3` | 5.62 | 3 |
-| checkbox fill on page | `#5b4e8c` on `#ffffff` | 7.21 | 3 |
-| navbar band on page | `#5b4e8c` on `#ffffff` | 7.21 | 3 |
-
-**Slate violet, dark**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#c4aaf5` on `#101418` | 9.17 | 4.5 |
-| link on hover grey | `#c4aaf5` on `#27292d` | 7.23 | 4.5 |
-| link on image grey (galleries) | `#c4aaf5` on `#202122` | 8.00 | 4.5 |
-| link hover on page | `#d8c6f9` on `#101418` | 11.77 | 4.5 |
-| selected text on selected fill | `#c4aaf5` on `#251d3d` | 7.88 | 4.5 |
-| selected text on selected fill, hovered | `#c4aaf5` on `#342a55` | 6.48 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#6a5ba6` | 5.74 | 4.5 |
-| primary button hovered | `#ffffff` on `#5b4e8c` | 7.21 | 4.5 |
-| primary button pressed | `#ffffff` on `#4a3f74` | 9.32 | 4.5 |
-| selected border on page | `#9d86dc` on `#101418` | 6.06 | 3 |
-| selected border on its fill | `#9d86dc` on `#251d3d` | 5.20 | 3 |
-| focus ring on page | `#9d86dc` on `#101418` | 6.06 | 3 |
-| focus ring on image grey | `#9d86dc` on `#202122` | 5.28 | 3 |
-| checkbox fill on page | `#6a5ba6` on `#101418` | 3.22 | 3 |
-| navbar band on page | `#9d86dc` on `#101418` | 6.06 | 3 |
-
-**Stone (first version), light**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#6b5d4f` on `#ffffff` | 6.36 | 4.5 |
-| link on hover grey | `#6b5d4f` on `#eaecf0` | 5.37 | 4.5 |
-| link on image grey (galleries) | `#574b3f` on `#e3e3e3` | 6.59 | 4.5 |
-| link hover on page | `#574b3f` on `#ffffff` | 8.46 | 4.5 |
-| selected text on selected fill | `#6b5d4f` on `#f3f0ec` | 5.60 | 4.5 |
-| selected text on selected fill, hovered | `#6b5d4f` on `#e8e2db` | 4.94 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#6b5d4f` | 6.36 | 4.5 |
-| primary button hovered | `#ffffff` on `#574b3f` | 8.46 | 4.5 |
-| primary button pressed | `#ffffff` on `#40372e` | 11.64 | 4.5 |
-| selected border on page | `#6b5d4f` on `#ffffff` | 6.36 | 3 |
-| selected border on its fill | `#6b5d4f` on `#f3f0ec` | 5.60 | 3 |
-| focus ring on page | `#6b5d4f` on `#ffffff` | 6.36 | 3 |
-| focus ring on image grey | `#6b5d4f` on `#e3e3e3` | 4.95 | 3 |
-| checkbox fill on page | `#6b5d4f` on `#ffffff` | 6.36 | 3 |
-| navbar band on page | `#6b5d4f` on `#ffffff` | 6.36 | 3 |
-
-**Stone (first version), dark**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#cbb89f` on `#101418` | 9.60 | 4.5 |
-| link on hover grey | `#cbb89f` on `#27292d` | 7.56 | 4.5 |
-| link on image grey (galleries) | `#cbb89f` on `#202122` | 8.37 | 4.5 |
-| link hover on page | `#ddcfbc` on `#101418` | 12.09 | 4.5 |
-| selected text on selected fill | `#cbb89f` on `#2a241d` | 7.96 | 4.5 |
-| selected text on selected fill, hovered | `#cbb89f` on `#3a3228` | 6.54 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#7a6a5a` | 5.20 | 4.5 |
-| primary button hovered | `#ffffff` on `#6b5d4f` | 6.36 | 4.5 |
-| primary button pressed | `#ffffff` on `#574b3f` | 8.46 | 4.5 |
-| selected border on page | `#a8957e` on `#101418` | 6.40 | 3 |
-| selected border on its fill | `#a8957e` on `#2a241d` | 5.31 | 3 |
-| focus ring on page | `#a8957e` on `#101418` | 6.40 | 3 |
-| focus ring on image grey | `#a8957e` on `#202122` | 5.58 | 3 |
-| checkbox fill on page | `#7a6a5a` on `#101418` | 3.56 | 3 |
-| navbar band on page | `#a8957e` on `#101418` | 6.40 | 3 |
-
-</details>
-
 **Q4. Which colours do the signed-out pages show?**
 
 - (a) **Wikimedia Codex, unless the browser's `style` cookie holds an explicit choice.**
@@ -1100,6 +648,7 @@ Decided and closed:
 
 - Q2 (who decides a contest's default) and Q3 (per user or per contest): D1.
 - Q5 (the wording): D2 to D4.
+- Q1 (Autumn's colour): D6.
 
 ## Not in this plan
 
