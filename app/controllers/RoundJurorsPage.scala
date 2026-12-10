@@ -112,7 +112,8 @@ final case class RoundJurorsPage(
     */
   def ratingLock: SettingLock = action(RoundJurorsPage.RatingSave) match {
     case Availability.Offered      => SettingLock.Editable
-    case Availability.Refused(key) => SettingLock.Locked(key, edit.ratingRefusal.value.filter(_.key == key).fold(Seq.empty[String])(_.args))
+    case Availability.Refused(key) =>
+      SettingLock.Locked(key, edit.ratingRefusal.value.filter(_.key == key).fold(Seq.empty[String])(_.args), edit.labelRounds)
     case Availability.Hidden       => edit.rates
   }
 

@@ -20,7 +20,7 @@
         <h3 class="h5" id="round-source-apply-heading">@Messages("round.source.apply.heading")@snippets.helpLink("apply-source")</h3>
         <p id="round-source-apply-help">@Messages("round.source.apply.help")</p>
         @for((key, args) <- form.error) {
-            <div class="alert alert-danger" role="alert" id="round-source-apply-error" data-key="@key">@Messages(key, args: _*)</div>
+            <div class="alert alert-danger" role="alert" id="round-source-apply-error" data-key="@key">@Messages(key, views.RoundLabel.relabel(key, args, Seq(v.round)): _*)</div>
         }
 
         <dl class="row mb-2" id="round-source-apply-counts">

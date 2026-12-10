@@ -51,15 +51,30 @@ class RoundLabelPagesSpec extends PlaySpecification with PlayTestDb with RoundPh
   /** "round 3", "Round 3", "rounds 3": a round named by its number after the word. */
   private val ByNumber = """(?iu)\brounds?\s+\d+\b""".r
 
-  /** What reads so and names no round by its number: Matching files' tab "In the round" and its count. And one that
-    * does, accepted: `round.rates.locked.taken` names the later round that takes the files by the number its reason
-    * carries (`RoundService.ratingChangeRefusal`, held to `flow.RoundActions`' key by `RoundActionsParitySpec`).
-    */
-  private val Accepted = Seq("""In the round \d+$""", """highest rate can’t change: round \d+$""").map(_.r)
+  /** What reads so and names no round by its number: Matching files' tab "In the round" and its count. */
+  private val Accepted = Seq("""In the round \d+$""").map(_.r)
 
   private def named(c: PhaseContest, name: Option[String]): Unit = DB.autoCommit { implicit s =>
     sql"UPDATE round SET name = $name WHERE contest_id = ${c.id}".update()
   }
+
+  /** The round at hand named [[Name]], every other round of its contest [[Other]]: a text that names a round by
+    * another's label is caught where it says what the page's round is or does.
+    */
+  private def namedAtHand(c: PhaseContest, round: Round): Unit = DB.autoCommit { implicit s =>
+    sql"UPDATE round SET name = $Other WHERE contest_id = ${c.id}".update()
+    sql"UPDATE round SET name = $Name WHERE id = ${round.getId}".update()
+  }
+
+  private val Other = "Semis"
+
+  /** Each occurrence of `name` not right after the opening quote: the name said bare, or in parentheses. */
+  private def unquoted(text: String, name: String): Seq[String] =
+    s"(?<!“)${java.util.regex.Pattern.quote(name)}".r.findAllMatchIn(text)
+      .map(m => text.substring((m.start - 40).max(0), (m.end + 5).min(text.length))).toSeq
+
+  /** The page's own sentences about its round: its notices, alerts, and a refused action's reason in its place. */
+  private val OwnTexts = ".alert, [role=status], [role=alert], .wlx-rules-reason, [id$=-refused], [id$=-locked], [id$=-notice]"
 
   "the round pages" should {
 
@@ -67,21 +82,26 @@ class RoundLabelPagesSpec extends PlaySpecification with PlayTestDb with RoundPh
       testDbApp { app =>
         val c = phaseContest()
         val rounds = Phase.all.map(p => p -> roundIn(c, p))
-        // every round of the contest named, those the bar and the page's texts name besides this one too
-        named(c, Some(Name))
-        val found = for {
-          (phase, round) <- rounds
-          user           <- Seq(c.admin, c.root)
-          path           <- tabs(round)
-          result = get(app, user, path)
-          if status(result) == OK
-          d = Jsoup.parse(contentAsString(result))
-          text = words(d)
-          hit <- ByNumber.findAllMatchIn(text).map(m => text.substring((m.start - 40).max(0), m.end))
-            .filterNot(h => Accepted.exists(_.findFirstIn(h).isDefined)).toSeq ++
-            Option.when(words(d).contains(s"($Name)"))(s"($Name)") ++
-            Option.when(!d.select("h1").text.contains(s"“$Name”"))("h1: " + d.select("h1").text)
-        } yield s"${phase.id} ${user.email} $path: $hit"
+        // one round at a time named Name, the others Other: its pages read before the next is named
+        val found = rounds.flatMap { case (phase, round) =>
+          namedAtHand(c, round)
+          for {
+            user <- Seq(c.admin, c.root)
+            path <- tabs(round)
+            result = get(app, user, path)
+            if status(result) == OK
+            d = Jsoup.parse(contentAsString(result))
+            text = words(d)
+            // the bar's and the tabs' menus and a select's options list rounds by their names (r.description): items, not running text
+            running = { val b = d.clone(); b.select("nav, select").remove(); words(b) }
+            own = d.select(OwnTexts).asScala.map(_.text).mkString(" ‖ ")
+            hit <- ByNumber.findAllMatchIn(text).map(m => text.substring((m.start - 40).max(0), m.end))
+              .filterNot(h => Accepted.exists(_.findFirstIn(h).isDefined)).toSeq ++
+              (unquoted(running, Name) ++ unquoted(running, Other)).map("unquoted: " + _) ++
+              Option.when(own.contains(s"“$Other”"))("another round's label: " + own) ++
+              Option.when(!d.select("h1").text.contains(s"“$Name”"))("h1: " + d.select("h1").text)
+          } yield s"${phase.id} ${user.email} $path: $hit"
+        }
         found must beEmpty
       }
     }

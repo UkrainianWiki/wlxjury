@@ -49,11 +49,11 @@
        filters…" beside it (where a tie's other N is chosen, or the refused settings changed) *@
     @for((key, args) <- v.refusal if v.apply.isEmpty || v.againRefused) {
         @if(v.againRefused) {
-            <div class="alert alert-danger" role="alert" id="round-source-preview-again-error" data-key="@key">@Messages(key, args: _*)
+            <div class="alert alert-danger" role="alert" id="round-source-preview-again-error" data-key="@key">@Messages(key, views.RoundLabel.relabel(key, args, Seq(v.round)): _*)
                 <p class="mb-0 mt-2">@Messages("round.source.preview.again.refused.edit") <a id="round-source-preview-edit-again" href="@editUrl">@Messages("round.source.edit.link")</a></p>
             </div>
         } else {
-            <div class="alert alert-danger" role="alert" id="round-source-apply-error" data-key="@key">@Messages(key, args: _*)</div>
+            <div class="alert alert-danger" role="alert" id="round-source-apply-error" data-key="@key">@Messages(key, views.RoundLabel.relabel(key, args, Seq(v.round)): _*)</div>
         }
     }
 

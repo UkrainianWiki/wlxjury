@@ -439,7 +439,7 @@ class RoundReviewController @Inject() (
             def ratingRefused: String = actions.get(RoundJurorsPage.RatingSave) match {
               case Some(flow.Availability.Refused(key)) =>
                 val args = RoundService.ratingChangeRefusal(round)(scalikejdbc.AutoSession).filter(_.key == key).fold(Seq.empty[String])(_.args)
-                RoundEditState.refusalText(RoundController.RatesLockedKey, key +: args)(messages)
+                RoundEditState.refusalText(RoundController.RatesLockedKey, key +: args, RoundController.labelRounds(round))(messages)
               case _ => messages("error.invalid")
             }
             // offered means allowed: nothing in the section can be saved now
@@ -474,7 +474,7 @@ class RoundReviewController @Inject() (
                   // refusal (a duplicate criterion, a worst mark with criteria, a half-applied score rule): what was
                   // posted, as the round form keeps it on its refusals
                   case RoundService.RatingSaved.Refused(key, args) =>
-                    val text = Some(RoundEditState.refusalText(key, args)(messages))
+                    val text = Some(RoundEditState.refusalText(key, args, RoundController.labelRounds(round))(messages))
                     if (key == RoundService.RatingStaleKey || key == RoundController.RatesLockedKey) again(Conflict, text)
                     else shown(text, Some(bound)).fold(notFound(user, "error.contest.not.found"))(Conflict(_))
                   case RoundService.RatingSaved.NotGivenOut => notGivenOut
@@ -572,7 +572,7 @@ class RoundReviewController @Inject() (
             case RoundService.ReviewDistribution.Running(_) =>
               back.flashing("error" -> messages("round.distribute.running", views.RoundLabel.of(round)(messages)))
             case RoundService.ReviewDistribution.Refused(key, args) =>
-              refused(key, RoundEditState.refusalText(key, args)(messages))
+              refused(key, RoundEditState.refusalText(key, args, RoundController.labelRounds(round))(messages))
             case RoundService.ReviewDistribution.NotInReview =>
               back.flashing("error" -> messages("round.review.distribute.not.in.review", views.RoundLabel.of(round)(messages)))
           }
@@ -695,7 +695,7 @@ object RoundReviewController {
     // while the form is shown; locked: its reason, as the round form and Round info say it
     val ratingRefusal = if (ready) RoundService.ratingChangeRefusal(round)(scalikejdbc.AutoSession) else None
     val ratesEditable = ready && ratingRefusal.isEmpty
-    val ratesLock = ratingRefusal.fold[SettingLock](SettingLock.Editable)(e => SettingLock.Locked(e.key, e.args))
+    val ratesLock = ratingRefusal.fold[SettingLock](SettingLock.Editable)(e => SettingLock.Locked(e.key, e.args, round +: contestRounds))
     // the images that passed the filters, and per place: only once the fill ended
     val places = if (!ready) None else placeCounts(contest, round, RoundImageJdbc.Status.In, None).map {
       case (scheme, counts) => (scheme, scheme.places(counts.map { case (p, n) => p -> Some(n) }))

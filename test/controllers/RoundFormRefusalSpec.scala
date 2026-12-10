@@ -949,7 +949,7 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
           (page.select("input[type=hidden][name=voteType]").asScala.map(_.attr("value")).toSeq === Seq("rated")) and
           (max.attr("value") === "7") and (max.hasAttr("readonly") must beTrue) and (max.hasAttr("disabled") must beFalse) and
           (max.hasClass("wlx-locked") must beTrue) and
-          (page.select("#voteType_help").text === "The vote type and the highest rate can’t change: round 2 takes this round’s files.") and
+          (page.select("#voteType_help").text === "The vote type and the highest rate can’t change: round “Later” takes this round’s files.") and
           (status(other) === SEE_OTHER) and (Round.findById(round.getId).get.rates.id === 7)
       }
     }

@@ -66,7 +66,7 @@ class RoundQuorumController @Inject() (
                   .flashing(RoundJurorsPage.succeeded(Section.PerFile.anchor, text): _*)
               case JuryChanged    => again(messages(RoundQuorum.StaleKey))
               case Busy(_)        => again(JobError(RoundQuorum.BusyKey, Seq(views.RoundLabel.of(round)(messages))).message(messages))
-              case Refused(error) => again(error.message(messages))
+              case Refused(error) => again(views.RoundLabel.message(error, Seq(round))(messages))
               case AddedToReview  => again(messages("error.invalid"))
             }
           }

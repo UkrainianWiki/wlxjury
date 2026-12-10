@@ -359,7 +359,8 @@ class RoundSourcePreviewController @Inject() (
   /** The form again with `key`, 400, logged as `form_refused`. */
   private def refused(user: User, stored: Round, form: Form[EditRound], key: String, args: Any*)(implicit
       request: Request[AnyContent], again: Again): Result =
-    refusedForm(user, stored, form.withGlobalError(key, args: _*), None)
+    refusedForm(user, stored, form.withGlobalError(key,
+      views.RoundLabel.relabel(key, args, RoundController.labelRounds(stored))(messagesApi.preferred(request)): _*), None)
 
   /** The form again with its errors, 400, logged as `form_refused`; for "Preview again" of a list preview, that
     * preview's page with the first error's message and its own "Preview again" instead (its list is never in a form).

@@ -295,7 +295,7 @@ class RoundMembershipAbandonSpec extends PlaySpecification with PlayTestDb {
         val distributed = service.distributeReviewed(held.getId, Some(f.root.getId), jurors = Some(Seq(juror.getId)),
           distribution = Some(1), averageRule = Some(other))
         (reappliedCode === BAD_REQUEST) and
-          (contentAsString(reapplied) must contain(s"while a change to round ${taking.number}, which takes its files")) and
+          (contentAsString(reapplied) must contain(s"while a change to round “Taking”, which takes its files")) and
           (afterReapply === ((Some((Some("Held"), stored.averageRule)), jobsBefore, before))) and
           (distributed === services.RoundService.ReviewDistribution.Refused(
             services.distribution.RoundJobGate.ScoreRuleKey, Seq(stored.number.toString, taking.number.toString))) and
@@ -331,7 +331,7 @@ class RoundMembershipAbandonSpec extends PlaySpecification with PlayTestDb {
         // its rule as it is: the rest saved
         val same = ruleSave(stored.averageRule.param)
         (refusedCode === CONFLICT) and
-          (contentAsString(refused) must contain(s"while a change to round ${taking.number}, which takes its files")) and
+          (contentAsString(refused) must contain(s"while a change to round “Taking”, which takes its files")) and
           (kept must beSome((false, stored.averageRule.param))) and
           (status(same) === SEE_OTHER) and (Round.findById(first.getId).map(_.worstMark) must beSome(true)) and
           (changeCount === before + 1)

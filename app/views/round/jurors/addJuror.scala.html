@@ -125,7 +125,7 @@
         @for(p <- preview) {
             @p.refusal match {
                 case Some(error) => {
-                    <div class="alert alert-danger" role="alert" id="round-juror-add-refused">@error.message</div>
+                    <div class="alert alert-danger" role="alert" id="round-juror-add-refused">@views.RoundLabel.message(error, Seq(round))</div>
                 }
                 case None => {
                     @for(juror <- p.juror) {

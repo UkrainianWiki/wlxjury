@@ -460,7 +460,8 @@ class RoundController @Inject() (
           // the rounds to leave out refused (V95): their message, in the page's language, as a save shows it
           case refused: RoundDistributionHandler.ExcludeRoundsRefused =>
             logger.warn(s"Round form: no candidate cuts: ${refused.text}")
-            (bound.withError("topImages", refused.refusal.key, refused.refusal.args: _*), None)
+            (bound.withError("topImages", refused.refusal.key, views.RoundLabel.relabel(refused.refusal.key,
+              refused.refusal.args, RoundController.labelRounds(shown))(messagesApi.preferred(request)): _*), None)
           // Commons didn't give the category filter's files
           case unavailable: RoundDistributionHandler.CategoryFilesUnavailable =>
             logger.warn(s"Round form: no candidate cuts: ${unavailable.getMessage}")
@@ -898,8 +899,10 @@ class RoundController @Inject() (
             // Re-render the same create/edit form with the entered values kept and the
             // failure shown as a global form error, so the admin can fix and resubmit
             // instead of losing the page.
+            // a refusal's rounds named as the page names them: this round and its contest's others by their labels
             def reRender(r: Round, message: String, args: Any*): Result =
-              refusedForm(user, r, filledWith(r, message, args),
+              refusedForm(user, r, filledWith(r, message,
+                views.RoundLabel.relabel(message, args, RoundController.labelRounds(r))(messagesApi.preferred(request))),
                 Option.when(r.id.isEmpty)(RoundController.formToken(liveToken)).flatten)
 
             // a top N the files it would take don't allow (inside a tie, above them): the form again, the
@@ -948,8 +951,11 @@ class RoundController @Inject() (
                   reRender(r, refused.refusal.key, refused.refusal.args: _*)
                 case refused: RoundDistributionHandler.ExcludeRoundsRefused =>
                   logger.warn(s"$what: ${refused.text}")
-                  render(Some(refused.refusal.key).filter(RoundFormWait.Keys), key,
-                    messagesApi.preferred(request)(refused.refusal.key, refused.refusal.args: _*))
+                  render(Some(refused.refusal.key).filter(RoundFormWait.Keys), key, {
+                    val m = messagesApi.preferred(request)
+                    m(refused.refusal.key, views.RoundLabel.relabel(refused.refusal.key, refused.refusal.args,
+                      RoundController.labelRounds(r))(m): _*)
+                  })
                 case _ =>
                   RoundController.refusal(e) match {
                     case Some(text) =>
@@ -1039,7 +1045,7 @@ class RoundController @Inject() (
                   .orElse(Option.when(RoundEditState.givenOut(fresh))(RoundEditState.RatesElsewhereKey -> Nil))
                   .foreach { case (key, args) =>
                     throw RoundController.CriteriaRefused(RoundController.RatesLockedKey,
-                      Seq(messagesApi.preferred(request)(key, args: _*)))
+                      Seq(RoundEditState.refusalText(key, args, RoundController.labelRounds(fresh))(messagesApi.preferred(request))))
                   }
                 Round.updateRates(stored.getId, edited.rates)
               }
@@ -1113,7 +1119,7 @@ class RoundController @Inject() (
                     case RoundService.ReviewDistribution.NotInReview =>
                       reRender(round, "round.reapply.not.in.review", views.RoundLabel.of(stored)(messagesApi.preferred(request)))
                     case RoundService.ReviewDistribution.Refused(key, args) =>
-                      reRender(round, key, RoundEditState.refusalArgs(key, args)(messagesApi.preferred(request)): _*)
+                      reRender(round, key, RoundEditState.refusalArgs(key, args, RoundController.labelRounds(stored))(messagesApi.preferred(request)): _*)
                   }
                 } catch {
                   case RoundController.CriteriaRefused(key, args) => reRender(round, key, args: _*)
@@ -2204,8 +2210,14 @@ object RoundController {
     */
   final case class ScoreRuleWarning(storedRule: org.intracer.wmua.AverageRule, laterRounds: Seq[Round]) {
 
-    /** The later rounds as the note names them (views.RoundLabel): each one's name in quotes, else its number. */
-    def laterRoundsText(implicit messages: Messages): String = laterRounds.map(views.RoundLabel.of(_)).mkString(", ")
+    /** The later rounds as the note names them (views.RoundLabel): one, by its label after the note's "Round"; more,
+      * listed after the note's colon, each as "Round “Top”" or "Round 3" (review I4: no plural "Rounds" before a
+      * mix of names and numbers).
+      */
+    def laterRoundsText(implicit messages: Messages): String = laterRounds match {
+      case Seq(one) => views.RoundLabel.of(one)
+      case many     => many.map(r => messages("round") + " " + views.RoundLabel.of(r)).mkString(", ")
+    }
   }
 
   object ScoreRuleWarning {
@@ -2321,6 +2333,11 @@ object RoundController {
   def validToken(given: Option[String]): Option[String] = given.map(_.trim).filter(TokenPattern.matches)
 
   /** Whether a round of `rounds` other than `roundId` takes files from it (a previous round of it). */
+  /** The rounds a refusal shown now may name ([[views.RoundLabel.relabel]]): `round` first, then its contest's others
+    * (a later round that takes its files, a round to leave out); a new round's form, its contest's.
+    */
+  def labelRounds(round: Round): Seq[Round] = round +: Round.findByContest(round.contestId)
+
   def takenFrom(roundId: Long, rounds: Seq[Round]): Boolean =
     rounds.exists(r => !r.id.contains(roundId) && r.deletedAt.isEmpty && r.previousIds.contains(roundId))
 

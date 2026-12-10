@@ -28,7 +28,7 @@
     </p>
     @p.refusal match {
         case Some(error) => {
-            <div class="alert alert-danger" role="alert" id="round-quorum-refused">@error.message</div>
+            <div class="alert alert-danger" role="alert" id="round-quorum-refused">@views.RoundLabel.message(error, Seq(round))</div>
         }
         case None => {
             @for(plan <- p.plan) {

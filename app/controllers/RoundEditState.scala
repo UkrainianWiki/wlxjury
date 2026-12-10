@@ -34,9 +34,19 @@ object SettingLock {
     override def reason: Option[(String, Seq[String])] = Some(key -> Nil)
   }
 
-  /** Not changeable now: `key` (with `args`) says why. */
-  final case class Locked(key: String, args: Seq[String] = Nil) extends SettingLock {
+  /** Not changeable now: `key` (with `args`) says why; a round its arguments name, one of `rounds` (the round and its
+    * contest's others), by its label ([[views.RoundLabel.relabel]]: a later round taking its files). `rounds` only
+    * names: two locks with the same key and arguments are equal.
+    */
+  final case class Locked(key: String, args: Seq[String] = Nil, rounds: Seq[Round] = Nil) extends SettingLock {
+    override def equals(other: Any): Boolean = other match {
+      case that: Locked => that.key == key && that.args == args
+      case _            => false
+    }
+    override def hashCode: Int = (key, args).##
     override def reason: Option[(String, Seq[String])] = Some(key -> args)
+    override def text(implicit messages: Messages): String =
+      messages(key, views.RoundLabel.relabel(key, args, rounds): _*)
   }
 }
 
@@ -95,6 +105,7 @@ final case class RoundEditState(
     scoreRuleRefusal: RoundEditState.OnDemand[Option[JobError]] = RoundEditState.OnDemand.now(None),
     hold: RoundEditState.OnDemand[Option[RoundJobHold]] = RoundEditState.OnDemand.now(None),
     ratingRefusal: RoundEditState.OnDemand[Option[JobError]] = RoundEditState.OnDemand.now(None),
+    rounds: Seq[Round] = Nil,
     ownVotesOnly: Boolean = false,
     criteriaOff: Boolean = false
 ) {
@@ -178,7 +189,7 @@ final case class RoundEditState(
   def rates: SettingLock =
     if (isNew || ratesEditable) Editable
     else if (givenOut && ownVotesOnly) Locked(RatesLockedOwnVotesKey)
-    else ratingRefusal.value.fold[SettingLock](Elsewhere(RatesElsewhereKey))(e => Locked(e.key, e.args))
+    else ratingRefusal.value.fold[SettingLock](Elsewhere(RatesElsewhereKey))(e => Locked(e.key, e.args, labelRounds))
 
   /** The vote type alone (the highest rate following [[rates]]): [[rates]]'s lock; else, with criteria turned off, held
     * at Rating for a rated round that has criteria (the maintainer's decision of 2026-12-01: its criteria can't be
@@ -201,7 +212,10 @@ final case class RoundEditState(
     * for it.
     */
   def scoreRule: SettingLock = scoreRuleRefusal.value.fold[SettingLock](Editable)(e =>
-    Locked(if (e.key == RoundJobGate.ScoreRuleKey) ScoreRuleLockedKey else e.key, e.args))
+    Locked(if (e.key == RoundJobGate.ScoreRuleKey) ScoreRuleLockedKey else e.key, e.args, labelRounds))
+
+  /** The rounds a lock's reason may name: the round first, then its contest's others ([[SettingLock.Locked]]). */
+  def labelRounds: Seq[Round] = stored.toSeq ++ rounds
 
   /** The worst mark (V92): only for a rated round without criteria, as the save checks
     * ([[EditRound.WorstMarkRatedOnly]]); a new round's chosen with its rating. By the stored rating and criteria: a
@@ -288,17 +302,19 @@ object RoundEditState {
   val ScoreRuleLockedKey: String = RoundJobGate.ScoreRuleKey + ".locked"
 
   /** A refusal's text: the rating's (`round.rates.locked`, "{0} Nothing was saved.") with its reason (the reason's key and
-    * arguments in `args`, translated here); any other key with its arguments as they are.
+    * arguments in `args`, translated here); any other key with its arguments; a round they name, one of `rounds` (the
+    * round at hand first), by its label ([[views.RoundLabel.relabel]]).
     */
-  def refusalText(key: String, args: Seq[Any])(implicit messages: Messages): String =
-    messages(key, refusalArgs(key, args): _*)
+  def refusalText(key: String, args: Seq[Any], rounds: Seq[Round] = Nil)(implicit messages: Messages): String =
+    messages(key, refusalArgs(key, args, rounds): _*)
 
   /** A refusal's arguments as its text takes them: the rating's reason (its key and arguments) translated
-    * ([[refusalText]]); any other refusal's as they are.
+    * ([[refusalText]]); any other refusal's as they are; a round they name, one of `rounds`, by its label.
     */
-  def refusalArgs(key: String, args: Seq[Any])(implicit messages: Messages): Seq[Any] =
-    if (key == RoundController.RatesLockedKey && args.nonEmpty) Seq(messages(args.head.toString, args.tail: _*))
-    else args
+  def refusalArgs(key: String, args: Seq[Any], rounds: Seq[Round] = Nil)(implicit messages: Messages): Seq[Any] =
+    if (key == RoundController.RatesLockedKey && args.nonEmpty)
+      Seq(messages(args.head.toString, views.RoundLabel.relabel(args.head.toString, args.tail, rounds): _*))
+    else views.RoundLabel.relabel(key, args, rounds)
 
   /** Every reason's key. */
   val Keys: Seq[String] = Seq(FiltersLockedKey, RatesLockedVotedKey, RatesLockedTakenKey, RatesLockedJobKey, RatesLockedHalfAppliedKey, RatesLockedFrozenKey,
@@ -332,6 +348,7 @@ object RoundEditState {
       scoreRuleRefusal = OnDemand(RoundJobGate.scoreRuleRefusal(stored, rounds)),
       hold = OnDemand(RoundJobHold.of(Seq(stored), Map.empty[Long, Job]).get(id)),
       ratingRefusal = OnDemand(RoundService.ratingChangeRefusal(stored)),
+      rounds = rounds,
       // given out and open, judged by the viewer: as "Jurors and voting" reads it (RoundActionFacts.ownVotesOnly)
       ownVotesOnly = givenOut(stored) && Secured.inContest(user, stored.contestId).canViewOrgInfo(stored) &&
         !RoundQuorumController.mayPreview(user, stored),

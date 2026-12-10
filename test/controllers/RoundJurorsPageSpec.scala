@@ -347,7 +347,7 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
     }
 
     "refuse the texts' save of a round being created, or whose creation failed, was cancelled or did not finish, " +
-      "with its own reason: no Distribute saves them there" in {
+      "with its own reason: Distribute saves them once its files are found (review M2)" in {
       testDbApp { app =>
         val c = phaseContest()
         val said = Seq(Phase.Distributing, Phase.CreationFailed, Phase.CreationCancelled, Phase.CreationIncomplete).map { phase =>
@@ -357,8 +357,8 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
           (phase, status(result), text(back, "flash-error"), stored(round))
         }
         foreach(said) { case (phase, code, error, kept) =>
-          (code aka phase.id must_== SEE_OTHER) and (error aka phase.id must contain("its creation failed")) and
-            (error aka phase.id must not(contain("Distribute"))) and (kept aka phase.id must_== ((None, None, None)))
+          (code aka phase.id must_== SEE_OTHER) and (error aka phase.id must contain("is being created, or its creation stopped")) and
+            (error aka phase.id must contain("Once its files are found")) and (error aka phase.id must not(contain("yet"))) and (kept aka phase.id must_== ((None, None, None)))
         }
       }
     }
@@ -876,6 +876,20 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
+    "name a named round in a service's refusal as its heading does, Round “Name”, not by its number [review I2]" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        DB.autoCommit { implicit s => sql"UPDATE round SET name = 'Finale' WHERE id = ${round.getId}".update() }
+        // the service's refusal: an active juror of the round (RoundRebalanceService, job.error.rebalance.already.juror)
+        val refused = postTo(app, c.admin, s"/admin/rounds/${round.getId}/add-juror", "juror" -> c.jurors.head.getId.toString,
+          "jury" -> jury(round))
+        val notice = Option(doc(refused).getElementById("round-juror-add-notice")).map(_.text).getOrElse("")
+        (status(refused) === CONFLICT) and (notice must contain("is already an active juror of round “Finale”")) and
+          (notice must not(contain(s"round ${round.number}")))
+      }
+    }
+
     "show an admin who judges the open round, on a refused confirm, the jurors' table without the others' votes" in {
       testDbApp { app =>
         val c = phaseContest()
@@ -1330,7 +1344,7 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
     }
 
     "refuse the save of a round being created, or whose creation failed, was cancelled or did not finish, with its " +
-      "own reason: no Distribute saves the rating there" in {
+      "own reason: Distribute saves the rating once its files are found (review M2)" in {
       testDbApp { app =>
         val c = phaseContest()
         val said = Seq(Phase.Distributing, Phase.CreationFailed, Phase.CreationCancelled, Phase.CreationIncomplete).map { phase =>
@@ -1340,8 +1354,8 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
           (phase, status(result), text(back, "flash-error"), roundDao.findById(round.getId).get.rates.id)
         }
         foreach(said) { case (phase, code, error, rates) =>
-          (code aka phase.id must_== SEE_OTHER) and (error aka phase.id must contain("its creation failed")) and
-            (error aka phase.id must not(contain("Distribute"))) and (rates aka phase.id must_== Round.binaryRound.id)
+          (code aka phase.id must_== SEE_OTHER) and (error aka phase.id must contain("is being created, or its creation stopped")) and
+            (error aka phase.id must contain("Once its files are found")) and (error aka phase.id must not(contain("yet"))) and (rates aka phase.id must_== Round.binaryRound.id)
         }
       }
     }

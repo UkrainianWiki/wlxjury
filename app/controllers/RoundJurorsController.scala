@@ -72,7 +72,7 @@ class RoundJurorsController @Inject() (
               case JuryChanged => again(Conflict, choice, messages("round.juror.add.jury.changed"))
               case Busy(_) =>
                 again(Conflict, choice, JobError(RoundRebalanceHandler.BusyKey, Seq(views.RoundLabel.of(round)(messages))).message(messages))
-              case Refused(error) => again(Conflict, choice, error.message(messages))
+              case Refused(error) => again(Conflict, choice, views.RoundLabel.message(error, Seq(round))(messages))
             }
           }
         )
@@ -117,7 +117,7 @@ class RoundJurorsController @Inject() (
                 case JuryChanged => again(Conflict, choice, messages("round.juror.add.jury.changed"))
                 case Busy(_) =>
                   again(Conflict, choice, JobError(RoundRebalanceHandler.BusyKey, Seq(views.RoundLabel.of(round)(messages))).message(messages))
-                case Refused(error) => again(Conflict, choice, error.message(messages))
+                case Refused(error) => again(Conflict, choice, views.RoundLabel.message(error, Seq(round))(messages))
                 case AddedToReview  => again(Conflict, choice, messages("error.invalid"))
               }
             }
