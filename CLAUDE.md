@@ -146,6 +146,9 @@ app/
   api/                 # Tapir REST endpoints (contests CRUD + Swagger UI at /api/...)
   modules/             # Guice DI: AppModule binds RoundRepo→Round, ImageRepo→ImageJdbc
   views/               # Twirl templates
+flow/                  # The round pages' flow model, an sbt module of its own without dependencies:
+                       #   the round's phases, the viewers, the pages and their controls as values
+                       #   (flow/src/main/scala/flow/models), the rules that check them, flow.FlowTool
 ```
 
 ### Conventions

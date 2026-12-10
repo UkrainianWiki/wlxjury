@@ -9,7 +9,7 @@ Every image is a Playwright page or element screenshot: no browser or operating-
 The fixture's files carry real Commons file names and authors, so the spec replaces them with
 numbered examples before each shot, and the link to share shows a neutral host. In docs mode the
 server also makes the yes/no round's last file Juror 12's own (`gatling.setup.UiShotsServer`), so
-that the round has a conflict of interest: its statistics page keeps the link to its Disqualified files page,
+that the round has a conflict of interest: its statistics page keeps the link to the Disqualified tab of its Matching files,
 which the organizer guide follows there. It also adds a running round rated by
 criteria (Aesthetics, Technical quality, Usefulness for Wikipedia) to the contest, with that
 juror and six of their files, the first rated on every criterion, for the juror guide's large
@@ -19,7 +19,8 @@ rounds list and the statistics, and the new round form starts with its criteria.
 Docs mode also adds the states of `docs/plans/2026-11-30-release-26-11-18-docs.md` §3.3: the
 criteria round's directions, coordinator note and deadline (F1); the contest's upload period and a
 round waiting at step 2, "Regional selection" (F2); a file-list round whose lines have each status
-(F3); a round paused for its jurors (F6); comments by two jurors (F7); and the tracks contest (F8).
+(F3); a round paused for its jurors (F6); comments by two jurors (F7); the tracks contest (F8); and a
+round given out whose rating changed before its first vote (F9).
 The spec writes last: it previews a change of the yes/no round's files without applying it (F4, F5)
 and runs root's repair of a round's file list. Each shot is cropped to the control or area its
 paragraph explains ([docs README](../../README.md) §5).
@@ -28,10 +29,94 @@ paragraph explains ([docs README](../../README.md) §5).
 with its bundled Chromium, from the `docs_screenshots` run of `browser.yml` ([UI](../../ui/practices.md)
 §5.4), 2026-12-04 (the run after #316; 2026-12-03 the first), all 71 made together for release 26.12.2: the earlier set, made on Windows 11,
 replaced, the whole-page `admin-new-round-form` and `admin-contest-images` removed, and their parts
-cropped under their own paragraphs. Text rendering depends on the operating system, so regenerate
-all the images together on CI and update this line.
+cropped under their own paragraphs. Seven were made again by the same job on 2026-12-04, for the
+**Jurors and voting** page (#327): the six whose content it changes (`admin-round-steps`,
+`admin-rounds-list`, `admin-rounds-actions`, `admin-review-head`, `admin-round-info-rating`,
+`admin-pause-juror`) and the new `admin-jurors-page-share`; the others of that run differed only in
+clock times and invitation tokens and were not copied. Two more on 2026-12-05, for the jury's changes
+as sections of that page: `admin-jurors-page-share` (its Jurors per file section now has the list and
+the **Change…** button) and `admin-jurors-per-file` (the preview's heading); and, the same day, two for
+other changes: `admin-invitations` (the table lists password links with invitations, #328) and
+`admin-round-file-list-lines` (the reason beside a not-eligible line and the count by reason, #332; the
+fixture's line has a reason for it). Eight more that day, for the rating that can change until the
+first vote (#337): the new `admin-jurors-page-rating` (the page's Rating section for a round given out
+with no vote cast) and `juror-gallery-rating-changed` (the jurors' notice); `admin-round-info-rating`
+(the reason now names a cast vote) and `admin-score-rule-warning` (now taken in that Rating section);
+and four that show the fixture's new round, one whose rating was changed after it was given out:
+`juror-round-menu`, `admin-rounds-type-menu` (its counts), `organizer-authors-list` and
+`organizer-round-statistics` (their round tabs). Seven more the same day, for the round's header
+and menu (#340): the new `admin-round-menu-open` and `admin-round-menu-setup` (the header of an open round and of one being set
+up); `admin-round-steps` (the new-round form's header with its three steps, where the step bar was),
+`admin-review-head` and `organizer-round-statistics` (the header and menu in place of the pages' own
+headings and buttons), and `admin-round-info` and `admin-rounds-list` (the link now reads **Matching
+files**). The others of that run that differ are the same pictures moved by a pixel or two, or differ in
+clock times, tokens and one count of the fixture's votes, and were not copied. Four more the same day, for the
+header on the pages of a tab (#342): `admin-round-info` (the header and menu, the heading **Round
+info** and the round's type in words, where the page's own heading and buttons were),
+`admin-round-info-rating` (the jurors' count is text, no longer a link), `organizer-conflicts` (the
+header with its three tabs and the page's full name as its heading) and
+`admin-round-file-list-lines` (the header above the list's lines). Three more on 2026-12-06, for
+Disqualified files as a tab of Matching files (#345): `organizer-conflicts` (the tab's three parts,
+where the page was, a file's name now a link) and `organizer-round-statistics-link` and
+`organizer-stat-under-table` (the link reads **Matching files: disqualified files and conflicts of
+interest**); the others of that run were not copied. Seven more the same day, for a list's lines
+as a tab of Matching files (#346): `admin-round-file-list-lines` (the **List lines** tab among the
+page's tabs, where the page was) and `admin-round-image-check` (root's repair on Matching files,
+where it was on Round info); and five in which the round's source line is now a link:
+`admin-rounds-actions`, `admin-rounds-list`, `admin-track-chips`, `admin-round-edit-locked` and
+`admin-source-preview` (its **Now** source a link, its **Proposed** one text). The others of that
+run were not copied. One more on 2026-12-08, for the Disqualified tab by person (#351):
+`organizer-conflicts` (the table of people above their files). Thirty-two more on 2026-12-09, for
+the round's four tabs as one page (#358): the forms in a column at the frame's left edge, the tables
+at the frame's width, Matching files' place menu and pager in the row under the tabs, the help line
+under the tabs, the current tab without bold, the Pages button as wide on every tab:
+`admin-jurors-form-texts`, `admin-jurors-form`, `admin-jurors-page-rating`,
+`admin-jurors-page-share`, `admin-jurors-per-file`, `admin-pause-juror`, `admin-review-head`,
+`admin-review-latest-change`, `admin-round-add-files`, `admin-round-commons-category`,
+`admin-round-edit-locked`, `admin-round-file-list-csv`, `admin-round-file-list-lines`,
+`admin-round-filters-source-edit`, `admin-round-filters`, `admin-round-image-check`,
+`admin-round-info`, `admin-round-menu-open`, `admin-round-menu-setup`, `admin-round-new-files`,
+`admin-round-previous`, `admin-round-source`, `admin-round-steps`, `admin-round-upload-dates`,
+`admin-score-rule-warning`, `admin-track-label`, `organizer-conflicts`, `organizer-round-details`,
+`organizer-round-statistics-link`, `organizer-round-statistics`, `organizer-round-tabs`,
+`organizer-stat-under-table`. Five that differ only by clock times, tokens and references were not
+copied. Fifteen more on 2026-12-09, for File rules as a tab in sections (#359): the form's crops
+under their sections, a round given out's Which files read, an organizer's File rules, the Rounds
+row without the Round info button, the statistics' rating line: `admin-round-add-files`,
+`admin-round-commons-category`, `admin-round-edit-locked`, `admin-round-file-list-csv`,
+`admin-round-filters`, `admin-round-new-files`, `admin-round-previous`, `admin-round-source`,
+`admin-round-upload-dates`, `admin-rounds-actions`, `admin-rounds-list`, `admin-rounds-type-menu`,
+`organizer-round-rules` (it was `admin-round-info`), `organizer-round-statistics-link`,
+`organizer-stat-under-table`; `admin-round-info-rating` and `admin-round-filters-source-edit` were
+removed (the rating is on Jurors and voting and the statistics; a round given out's Which files,
+read, is `admin-round-edit-locked`). The others of that run, compared with a run of the branch's
+base on the same day, differ from it by nothing or only by clock times, tokens and references, and
+were not copied. One more on the same day, for a round given out's File rules as a form per section
+(#360): `admin-round-edit-locked` (Which files as its own form with "Preview the change", the
+upload dates read); the others of that run, compared with a run of `master` on the same day, show
+the same to the eye (a shift of a pixel or two, clock times, tokens, references) and were not
+copied. One more on 2026-12-09, for the upload dates of a round given out (#361):
+`admin-round-edit-locked` (Which files with the upload dates as its fields); the others of that run,
+compared with a run of `master` on the same day, show the same to the eye and were not copied. Three
+more on the same day, for the Rounds page's row (#362): `admin-rounds-list` (the names links, each with
+the menu of its round's tabs; no Actions column), `admin-rounds-actions` (a round's menu open) and
+`admin-track-chips` (the row's menu button before the track chip); the others of that run, compared
+with a run of `master` on the same day, show the same to the eye (a shift of a pixel or two, clock
+times, tokens, references) and were not copied. Text rendering
+depends on the operating system, so regenerate all the images together on CI and update this line.
 
-**Size:** 71 images, about 4.5 MiB in all. The largest are the by-rate results (about 710 KiB), the
+**Review pictures** are not guide images: the spec writes them to `docs/user/images/review/`
+(git-ignored), the run uploads them in that folder of its artifact, unshrunk, and they are looked at
+in a PR's review, never copied here. Today: the round's four tabs as one page (`frame-<tab>-1366.png`
+and `frame-<tab>-390.png` for an admin, `frame-organizer-<tab>-1366.png` for an organizer,
+`frame-files-dq-1366.png` and `frame-files-lines-1366.png` for Matching files' tabs without tools and
+with a pager only, `frame-files-scrolled-1366.png` and `frame-jurors-scrolled-1366.png` scrolled down,
+`frame-uk-<tab>-768.png` in Ukrainian at 768 px, `frame-files-place-menu-390.png` with the place menu open
+and `frame-files-help-tooltip-1366.png` with the help line's tooltip shown); File rules
+(`rules-admin-setup-<width>.png`, `rules-admin-given-out-<width>.png`, `rules-admin-held-<width>.png`,
+`rules-organizer-given-out-<width>.png`) and Add round (`add-round-<width>.png`), each at 1366 and 390.
+
+**Size:** 74 images, about 4.5 MiB in all. The largest are the by-rate results (about 710 KiB), the
 contest's files (about 660 KiB), the yes/no large view with its photo (about 320 KiB), the two
 galleries' two tiles each (about 290 and 200 KiB) and a file list's lines (about 180 KiB); the other
 large views are cropped to the controls column, and the rest are crops of a control or a few rows,

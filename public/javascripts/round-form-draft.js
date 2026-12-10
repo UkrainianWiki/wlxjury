@@ -26,6 +26,8 @@
   var ignoredWhileDisabled = ['maxRate'];
   var neverRestored = ['uploadSaveAnyway', 'listToContestConfirmed', 'categoryToContestConfirmed', 'extrasToContestConfirmed'];
   var cutFields = ['topImages', 'minAvgRate', 'cutKeep', 'cutHeldRate'];
+  // A form's Reset form, which reloads the page: its other forms (data-round-draft-home) keep their drafts through it
+  var stayEvent = 'wlx-round-draft-stay';
 
   function nameOf(field) {
     return (field.name || '').replace(/\[\d*\]$/, '');
@@ -138,8 +140,15 @@
     var receipt = doc.querySelector('[data-round-draft-saved]');
     if (receipt && keyPattern.test(receipt.dataset.roundDraftSaved))
       write(win, receipt.dataset.roundDraftSaved, null);
-    var form = doc.getElementById('round-form');
-    var key = form && form.getAttribute('data-round-draft-key');
+    // Every form that names its own key, each guarded with a draft of its own: the round form; the texts' form of
+    // "Jurors and voting" (controllers.RoundFormDraft.textsKey); each section's form of File rules of a round given out
+    // (controllers.RoundFormDraft.sectionKey).
+    Array.from(doc.querySelectorAll('form[data-round-draft-key]')).forEach(function (form) { guard(doc, form); });
+  }
+
+  function guard(doc, form) {
+    var win = doc.defaultView;
+    var key = form.getAttribute('data-round-draft-key');
     if (!key || !keyPattern.test(key)) return;
 
     var groups = controls(form);
@@ -148,14 +157,25 @@
     var changes = Object.create(null);
     // The file names a restored draft had, per file input, until a file is chosen again
     var fileWanted = Object.create(null);
-    var refused = !!form.querySelector('#round-form-errors');
-    var reset = doc.getElementById('round-form-reset');
+    var refused = !!form.querySelector('#round-form-errors, [data-round-draft-refused]');
+    var reset = form.querySelector('#round-form-reset, [data-round-draft-reset]');
+    // A form whose page the admin leaves and comes back to (Pause/Resume and the previews of "Jurors and voting")
+    // keeps its draft past the browser's question; the round form drops it (pagehide, below). Its value names the
+    // element whose forms all come back to this page (`home`: no question for them, below). A form of several on a page
+    // whose other forms come back to it (File rules' sections of a round given out) names that element by
+    // data-round-draft-home: no question and the draft kept for them, while any other way off the page asks and drops it,
+    // as the round form's.
+    var keep = form.hasAttribute('data-round-draft-keep');
+    var home = doc.getElementById((keep ? form.getAttribute('data-round-draft-keep') : form.getAttribute('data-round-draft-home')) || '');
     var prior = read(win, key);
     var warning = false;
     var skipUnload = false;
     var savedLocally = false;
     var submitted = false;
     var discarded = false;
+    // a form of the page (`home`) is sent: this page comes back, this form's draft with it (not dropped at pagehide,
+    // whatever the question's skip, which the browser's beforeunload consumes first)
+    var staying = false;
 
     Object.keys(groups).forEach(function (name) { original[name] = valuesOf(groups[name]); });
     if (cutBox) original.cut = cutValues(form);
@@ -245,7 +265,7 @@
       });
       if (!refused && Object.keys(changes).length) {
         form.setAttribute('data-round-draft-restored', '');
-        var notice = doc.getElementById('round-draft-restored');
+        var notice = form.querySelector('#round-draft-restored, [data-round-draft-notice]');
         if (notice) notice.hidden = false;
       }
       persist();
@@ -271,6 +291,7 @@
         return;
       }
       skipUnload = false;
+      staying = false;
       collect(name);
       if (isFile(name) && valuesOf(groups[name]).length) fileAgain(name, false);
       // Changing the jurors can change the distribution select at the same time.
@@ -289,7 +310,43 @@
       skipUnload = true;
     });
 
-    var cancel = doc.getElementById('round-form-cancel');
+    // Where the draft is kept, the page's own way out and back needs no question: a form inside `home` (a preview,
+    // a confirm, Pause/Resume), or a link to this page's own address (another preview, Cancel), opens this page again
+    // with the typed text restored, so "changes may not be saved" would be untrue (part 2's fix wave). A link
+    // elsewhere, a reload, Back, closing the tab and a form outside `home` (sign-out) still ask. On the window, after
+    // the document's handlers (submit-once.js, preview-confirm.js): a submit one of them cancelled leaves nothing.
+    // The draft is stored again first, and the question skipped only if that worked: a sign-out the admin didn't
+    // follow ("Stay") has removed it (sign-out-drafts.js), and a tab whose storage refuses it keeps the question.
+    if (home) {
+      win.addEventListener('submit', function (event) {
+        if (event.defaultPrevented || event.target === form || !home.contains(event.target) || !warning) return;
+        if (!write(win, key, changes)) return;
+        skipUnload = true;
+        staying = true;
+      });
+      // another form's Reset form of the page (it reloads this page, with this form's draft restored)
+      win.addEventListener(stayEvent, function () {
+        if (!warning || !write(win, key, changes)) return;
+        skipUnload = true;
+        staying = true;
+      });
+    }
+    if (keep) {
+      win.addEventListener('click', function (event) {
+        if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        var link = event.target.closest && event.target.closest('a[href]');
+        if (!link || !warning || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+        var to = new win.URL(link.href, win.location.href);
+        var here = win.location;
+        // the same page with only another #fragment is no navigation: no question to skip
+        if (to.origin !== here.origin || to.pathname !== here.pathname ||
+            (to.search === here.search && to.hash !== '')) return;
+        if (!write(win, key, changes)) return;
+        skipUnload = true;
+      });
+    }
+
+    var cancel = form.querySelector('#round-form-cancel');
     if (cancel) cancel.addEventListener('click', function (event) {
       if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       discard();
@@ -301,6 +358,8 @@
       reset.addEventListener('click', function () {
         if (!win.confirm(reset.getAttribute('data-reset-confirm'))) return;
         discard();
+        // the page's other forms keep their drafts through the reload (`home`, above)
+        if (home) win.dispatchEvent(new win.CustomEvent(stayEvent));
         // Fetch the starting values and rebuild the controls, also after a refused POST.
         win.location.replace(reset.getAttribute('data-reset-url'));
       });
@@ -310,15 +369,16 @@
     // to leave them, so the stored draft goes too, as the question says (the maintainer, 2026-12-02: the edits came back
     // after "Leave"), and the form opened again starts from its saved values. Not for a save under way (its receipt
     // clears the draft). A page the browser keeps in its back/forward cache still has the edits in its fields: coming
-    // back to it with Back saves them as the draft again (pageshow, below).
+    // back to it with Back saves them as the draft again (pageshow, below). Not for a form that keeps its draft.
     win.addEventListener('pagehide', function () {
-      if (submitted || skipUnload || !warning) return;
+      if (keep || submitted || skipUnload || staying || !warning) return;
       write(win, key, null);
     });
 
     win.addEventListener('pageshow', function (event) {
       if (!event.persisted) return;
       skipUnload = false;
+      staying = false;
       var resolves = form.hasAttribute('data-resolve-url');
       if (discarded || (submitted && savedLocally && !read(win, key))) {
         changes = Object.create(null);

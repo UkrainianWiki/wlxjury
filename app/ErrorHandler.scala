@@ -113,16 +113,15 @@ object ErrorHandler {
     request.method == "POST" && SourcePreviewPath.matches(request.path)
 
   private val SourcePreviewPath = "/admin/rounds/[0-9]{1,18}/source/preview".r
-  private val SourceEditPath = "/admin/rounds/[0-9]{1,18}/source/edit".r
+  /** The round form's pages: a round's File rules, `…/rounds/<id>/rules`, and Add round, `…/rounds/new`. */
+  private val RoundFormPath = "/admin/rounds/(?:[0-9]{1,18}/rules|new)".r
 
-  /** The round form a refused save came from, by its `Referer`: only a same-host `/admin/rounds/edit` page (for the
-    * source preview's POST, its `/admin/rounds/<id>/source/edit` page), as a path and query (no host, no other path),
-    * for the error page's link back (review F43).
+  /** The round form a refused save came from, by its `Referer`: only a same-host File rules or Add round page (also for
+    * the source preview's POST, posted by File rules' Which files since the source edit page was retired), as a path and
+    * query (no host, no other path), for the error page's link back (review F43).
     */
   def formBack(request: RequestHeader): Option[String] = {
-    val formPath: String => Boolean =
-      if (isSourcePreviewPost(request)) SourceEditPath.matches(_)
-      else _ == controllers.routes.RoundController.editRound(None, 0L).url.takeWhile(_ != '?')
+    val formPath: String => Boolean = RoundFormPath.matches(_)
     request.headers.get(play.api.http.HeaderNames.REFERER)
       .flatMap(r => scala.util.Try(new java.net.URI(r)).toOption)
       .filter(u => Option(u.getHost).exists(_.equalsIgnoreCase(request.domain)))

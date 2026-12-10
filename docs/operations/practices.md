@@ -54,14 +54,20 @@ of secure-coding §14, INFO, by ids only: `account_search`, `account_added_notic
 `oauth_choose_proof_failed accountId=… proof=password ip=…`, a wrong password in the OAuth
 account chooser, `OAuthChooserController`; the password sign-in form, `LoginController`, logs no
 failure line: OP4), `security.roles`, `security.password`; `coi` (conflict-of-interest
-removals, the only record of them, INFO); `readiness`; `services.ApiTokenService` (refused tokens by
+removals, INFO, by ids and counts (the round's history has the files): a re-apply's
+`coi_disqualified`, a `round_conflicts` job's `coi_job_queued` and end, `coi_job_done`, `coi_job_failed`,
+`coi_job_cancelled`, and each disqualify's `coi_matched roundId= jobId= files=pageId:userId:role,…`, who each file
+matched, ids and role codes only);
+`readiness`; `services.ApiTokenService` (refused tokens by
 prefix); `round.admin` (a round's admin changes: `freeze_release`, `juror_add`, `juror_reassign`;
 and root's contest series work: `series_created`, `series_renamed`, `series_retired`,
 `series_unretired`, `series_assigned`, `series_unassigned`, `series_changed` (each with `contestId=`,
 `seriesId=`, `from=`, `by=` and a bulk assignment's `batch=`), `series_batch_undone batch= undone=
 left= by=`, `contest_created contestId= how= by=`, `contest_identity`, `contest_retired`,
 `contest_unretired`; §9);
-`round.access` (a juror refused a round's gallery or large view, §1.7); `services.imports` and
+`round.access` (a juror refused a round's gallery or large view, §1.7); `round.retired` (a retired address of a round's
+page used, `retired_round_page name=review`: the address's fixed name only, `controllers.RetiredRoundPages`, INFO, so
+that their use can be checked before the redirects go; ui §3.7); `services.imports` and
 `services.jobs` (the class loggers of the imports and the job scheduler, §1.7). A new class of security event gets a `security.*` logger and a level the production
 logback writes.
 
@@ -108,7 +114,12 @@ finds them):
   (`MonumentListImportHandler`).
 - `job_done job=… kind=… contestId=…` (INFO), `job_failed job=… kind=… contestId=… error="…"`
   (WARN), `job_crashed job=… kind=… contestId=… ref=…` (ERROR, with the exception; `preparing=true`
-  when its fetch failed) (`JobScheduler`); `contestId=-` for a job of no contest.
+  when its fetch failed), `job_check_failed job=… kind=… contestId=… ref=… error=<key> "<ids and counts>"` (ERROR: a
+  step's own check failed after its writes, `JobScheduler.StepCheckFailed`, the step rolled back and the job failed with
+  the key and this reference) (`JobScheduler`); `contestId=-` for a job of no contest. A failed check emits neither
+  `job_failed` nor `job_crashed`: a search or an alert on those two misses it, so include `job_check_failed`.
+- `config_clamped key=… asked=… taken=…` (WARN, the class logger of the reader): a setting outside its bounds taken as
+  the nearest one (`jobs.roundConflicts.chunkFiles`, 1 to 2,000).
 - `round_access_refused reason=round_stopped|round_preparing|round_closing|round_distributing|juror_stopped
   roundId=… accountId=… contestId=…` (`round.access`, INFO): a juror of the round opened its
   gallery, large view or region menu, or commented on it, while it was stopped, frozen as the
@@ -142,8 +153,21 @@ finds them):
 **2.1 `/health/ready` is for the deploy tools.** `GET /health/ready` answers only a literal
 loopback address (`ReadinessController.isLocal`; a request through Apache carries
 `X-Forwarded-For` and gets 404): 200 with the release identity (`wlxjury-build.json`) when the
-database's Flyway version equals the build's `schemaVersion` **and** the pool runs at READ
-COMMITTED; otherwise 503 `{status: unavailable}`. The 200 answer adds `commons`, the Commons login's
+database's Flyway version equals the build's `schemaVersion`, the pool runs at READ
+COMMITTED **and** the schema has the eight indexes that statements name from one list
+(`db.scalikejdbc.VoteMoveIndexes`), each with its columns in their order:
+`vote.vote_round_page_rate_idx` and `vote_aside.vote_aside_round_page_rate_idx` (a round's votes of a file: the vote
+moves, the sync, the juror changes), `vote.vote_page_jury_round_uidx` and
+`vote_aside.vote_aside_page_jury_round_uidx` (one vote by file, juror and round; the restore of deleted files),
+`criteria_rate.criteria_rate_vote_criterion_uidx` (a vote's criteria rates), `images.PRIMARY` (a file's row locked
+before its votes are written: the juror changes, the file list repair), `images.images_page_monument_idx` (the
+contest file lists; no lock is taken through it) and `round_image.PRIMARY` (a round's row of a file: the sync);
+otherwise 503 `{status: unavailable}`. Without one of them every statement that names it fails with error 1176,
+rolled back, at the next import, round start, disqualify or juror change; one rebuilt with other columns fails no
+statement: a move then reads, and locks, rows that are not its own. A missing index is named in an
+ERROR line on `readiness` at each refusal, and once at the application's start (`db.Migrations`, which goes on
+starting), one with other columns as `table.index (has …; expected …)`: add the index back, or rebuild it with the
+expected columns (`SHOW CREATE TABLE` against the migrations), no restart needed. The 200 answer adds `commons`, the Commons login's
 last state (`CommonsLogin.state`: "logged in, apihighlimits: yes", "refused at …, next try at … at
 the earliest", "could not check Commons at …, next check at …", "anonymous (no account
 configured)", "not checked yet"), which never makes the app unready and names no account; the app
@@ -323,10 +347,11 @@ secure-coding §18. A new pool, worker count or limit is checked against those b
 | 1.5 SQL logged as templates | `SqlLoggingSpec` | enforced |
 | 1.5 driver text redacted (R227-1) | a spec logging a duplicate-key error (db §10, proposed 2) | planned |
 | 1.6 the release ships the production logback | `sbt dist` (the `Universal / mappings` check), `ProductionConfigSpec`, `test_database_restore` (starts the ZIP with it) | enforced; production uses it once the infra unit points at it |
-| 2.1 readiness: local only, schema and READ COMMITTED | `ReadinessControllerSpec`, `ReadinessDatabaseSpec` | enforced |
+| 2.1 readiness: local only, schema, READ COMMITTED and the vote moves' indexes | `ReadinessControllerSpec`, `ReadinessDatabaseSpec` | enforced |
 | 3.3 restore path | `test_database_restore`, `test_release_script` (`deployment.yml`) | enforced on every PR; at a release build `test_database_restore` always, `test_release_script` when `scripts/deployment/` changed |
 | 3.3a retention: prune keeps what a restore needs | `test_release_script` (the prune tests) | enforced on every PR; at a release build when `scripts/deployment/` changed |
 | The image cache is the service user's and not group- or world-writable | `wlxjury-release deploy` refuses; `test_release_script` | enforced at each deploy |
+| The release's tag is on GitHub, where the build's help links open the guide | `wlxjury-release deploy` warns and goes on; `test_release_script` (the tag tests) | a warning at each deploy; pushing the tag first is a hand step (deployment.md, "Release checklist") |
 | 5.1 monit check: alert only, quiet in maintenance | `MonitCheckTest` (with `monit -t`) | enforced on every PR; installing it is the user's step |
 | 4.4 production settings | `ProductionConfigSpec`; G14 `ProductionConfigParitySpec` for the infra template | enforced; G14 planned |
 | 5.3 fail2ban on sign-in failures | infra plan (S4); the password form's failure line (OP4) | planned (postponed) |

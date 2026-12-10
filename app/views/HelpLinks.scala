@@ -61,10 +61,13 @@ object HelpLinks {
     "create-round"         -> HelpTopic("round-create.md", "a-create-round"),
     "edit-round"           -> HelpTopic("round-create.md", "a-edit-round"),
     "setup-steps"          -> HelpTopic("round-create.md", "a-setup-steps"),
+    // the round's header and menu (design D, step 3): one section for admins and organizers (its note o-round-menu)
+    "round-menu"           -> HelpTopic("rounds.md", "a-round-menu"),
     "round-jurors"         -> field("round-jurors.md", "a-round-jurors", "jurors"),
     "choose-files"         -> HelpTopic("round-files.md", "a-choose-files"),
     "commons-category"     -> HelpTopic("round-files.md", "a-commons-category"),
     "file-list-lines"      -> HelpTopic("round-files.md", "a-file-list-lines"),
+    // a running round's Which files on File rules (its own form since design D's step 5, part 2) and a preview's heading
     "edit-source"          -> HelpTopic("round-files-running.md", "a-edit-source"),
     "apply-source"         -> HelpTopic("round-files-running.md", "a-apply-source"),
     "apply-voted"          -> HelpTopic("round-files-running.md", "a-apply-voted"),
@@ -81,6 +84,9 @@ object HelpLinks {
     "reassign-juror"       -> HelpTopic("round-jurors.md", "a-reassign-juror"),
     "jurors-per-file"      -> HelpTopic("round-jurors.md", "a-jurors-per-file"),
     "pause-juror"          -> HelpTopic("round-jurors.md", "a-pause-juror"),
+    // "Jurors and voting" of a round given out, and its Files for each juror line
+    "jurors-and-voting"    -> HelpTopic("round-jurors.md", "a-jurors-and-voting"),
+    "files-for-each-juror" -> HelpTopic("round-jurors.md", "a-files-for-each-juror"),
     "criteria-catalogue"   -> HelpTopic("scoring.md", "a-criteria-catalogue"),
     "disqualify"           -> field("conflicts.md", "a-disqualify", "coi.requalify.reason"),
     // admins: people
@@ -126,6 +132,8 @@ object HelpLinks {
     "authors-list"         -> HelpTopic("monuments-authors.md", "o-authors-list"),
     // jurors: the gallery's Help, their contents page
     "guide"                -> HelpTopic("juror-guide.md", ""),
+    // everyone: one's own profile (the edit page of one's own account)
+    "own-profile"          -> HelpTopic("settings.md", "j-profile"),
     // root
     "contest-settings"     -> HelpTopic("contest.md", "a-contest-settings"),
     "manage-series"        -> HelpTopic("root.md", "a-manage-series"),

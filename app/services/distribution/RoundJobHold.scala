@@ -53,19 +53,30 @@ object RoundJobHold {
   val ReassignKey = "round.held.reassign"
   val AddKey = "round.held.add"
   val OtherKey = "round.held.other"
-  val WhatKeys: Seq[String] = Seq(SourceKey, QuorumKey, ReassignKey, AddKey, OtherKey)
+  /** A `round_conflicts` job ([[RoundConflictsHandler]]) disqualifying the round's conflicts of interest. */
+  val CoiDisqualifyKey = "round.held.coi.disqualify"
+  /** A `round_conflicts` job requalifying the round's disqualified files. */
+  val CoiRequalifyKey = "round.held.coi.requalify"
+  val WhatKeys: Seq[String] = Seq(SourceKey, QuorumKey, ReassignKey, AddKey, OtherKey, CoiDisqualifyKey, CoiRequalifyKey)
 
   /** Every key the hold is shown with (the messages files' completeness check). */
   val Keys: Seq[String] =
     Seq(PausedKey, StoppedKey, AfterOpenKey, AfterStoppedKey, AfterStaysStoppedKey, SavedStartKey, SavedStopKey,
       QueuedKey) ++ WhatKeys
 
-  /** What the job does: an apply of a change of the round's files, or, by the rebalance job's action
+  /** What the job does: an apply of a change of the round's files; by the conflicts job's action
+    * ([[RoundConflictsHandler.actionOf]]), a disqualify or a requalify; or, by the rebalance job's action
     * ([[RoundRebalanceHandler.actionOf]], matched exactly), a juror's add, a reassign of a juror's files or a change of
     * its jurors per file.
     */
   def whatKey(job: Job): String =
     if (job.kind == RoundMembershipHandler.Kind) SourceKey
+    else if (job.kind == RoundConflictsHandler.Kind)
+      RoundConflictsHandler.actionOf(job) match {
+        case RoundConflictsHandler.Action.Disqualify => CoiDisqualifyKey
+        case RoundConflictsHandler.Action.Requalify  => CoiRequalifyKey
+        case _                                       => OtherKey
+      }
     else
       RoundRebalanceHandler.actionOf(job) match {
         case RoundRebalanceHandler.Action.Quorum   => QuorumKey

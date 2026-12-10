@@ -5,7 +5,7 @@
 
 // round-form.js: the round form's behaviour that mainAdmin.scala.html and editRound.scala.html
 // held inline: the multiple selects, the previous rounds' filters, the distribution's choices,
-// the conflicts of interest's confirmation, the lazy jurors' table and "Count new files".
+// the conflicts of interest's confirmation and "Count new files" (the jurors' table is on "Jurors and voting").
 
 const $ = require("jquery");
 window.jQuery = $;
@@ -18,7 +18,7 @@ const TEXTS = {
     distribution: { all: "Each file to all jurors", some: "Each file to $X juror(s)" }
 };
 
-function page({ coiFiles = 0, texts = TEXTS } = {}) {
+function page({ coiFiles = 0, texts = TEXTS, extra = "" } = {}) {
     document.body.innerHTML = `
       <script type="application/json" id="round-form-texts">${JSON.stringify(texts)}</script>
       <form id="round-form">
@@ -37,9 +37,9 @@ function page({ coiFiles = 0, texts = TEXTS } = {}) {
         </select>
         <select id="distribution" name="distribution" disabled><option value="0">Each file to all jurors</option></select>
         <input type="checkbox" id="excludeCoi" name="excludeCoi" data-coi-round-files="${coiFiles}" data-coi-confirm="Take 2 out?">
-        <div id="collapseJurors"><div id="round-stat-table" data-src="/roundstat/5/table" data-error="Failed">…</div></div>
         <button type="button" id="count-new-files" data-src="/admin/rounds/5/new-files-count">Count new files</button>
         <span id="new-files-count"></span>
+        ${extra}
       </form>`;
     init(document);
 }
@@ -158,25 +158,13 @@ describe("the round form", () => {
         return d.promise();
     }
 
-    test("loads the jurors' table when its panel is first opened, and says so when denied", () => {
-        page();
-        const get = jest.spyOn($, "get").mockImplementation(() => answer({ status: 403 }));
+    test("loads no jurors' table when a panel opens: the round form has none, they are on Jurors and voting", () => {
+        // the panel of an older page, as the form had it
+        page({ extra: '<div id="collapseJurors"><div id="round-stat-table" data-src="/roundstat/5/table">…</div></div>' });
+        const get = jest.spyOn($, "get").mockImplementation(() => answer({ html: "<table></table>" }));
         $("#collapseJurors").trigger("show.bs.collapse");
-        $("#collapseJurors").trigger("show.bs.collapse");
-        expect(get).toHaveBeenCalledTimes(1);
-        expect(get.mock.calls[0][0]).toBe("/roundstat/5/table");
-        expect($("#round-stat-table").text()).toBe("Failed");
-    });
-
-    test("inserts the jurors' table as nodes, so its own forms post themselves inside the round form [2026-12-02]", () => {
-        page();
-        jest.spyOn($, "get").mockImplementation(() =>
-            answer({ html: '<table><tr><td><form id="pause-7" method="post" action="/roundstat/user"><button>Pause</button></form></td></tr></table>' }));
-        $("#collapseJurors").trigger("show.bs.collapse");
-        const inner = document.getElementById("pause-7");
-        expect(inner).not.toBeNull();
-        // the button's form is its own, not the round form around it
-        expect(inner.querySelector("button").form).toBe(inner);
+        expect(get).not.toHaveBeenCalled();
+        expect($("#round-stat-table").text()).toBe("…");
     });
 
     test("counts new files on request", () => {
@@ -596,5 +584,89 @@ describe("the criteria selects", () => {
         voteType.dispatchEvent(new Event("change"));
         expect(document.getElementById("round-criteria").hidden).toBe(true);
         expect(sent().has("criteria[0]")).toBe(false);
+    });
+});
+
+describe("\"Jurors and voting\"'s Rating section (part 3 of docs/plans/2026-12-04-jurors-and-voting.md)", () => {
+    // the page as round/jurorsForm renders it for a round given out: the texts' form (round/jurors/texts), then the Rating
+    // section's form (round/jurors/rating with round/edit/ratingChoice and round/edit/criteriaFields); no previous
+    // rounds, no jurors' picker, no distribution, no new files: round-form.js loaded for the rating alone
+    function jurorsPage({ voteType = "binary", rated = false, locked = false } = {}) {
+        const option = (value, text) => `<option value="${value}"${value === voteType ? " selected" : ""}>${text}</option>`;
+        document.body.innerHTML = `
+          <div id="round-frame"><div class="wlx-round-content"><div id="round-jurors">
+            <form method="post" id="round-texts-save" data-round-draft-keep="round-frame">
+              <textarea id="directions" name="directions">Look at the light</textarea>
+              <input type="date" id="deadline" name="deadline" value="2026-12-15">
+              <button type="submit">Save</button>
+            </form>
+            <section id="round-jurors-rating">
+              <form method="post" id="round-rating-save" aria-labelledby="round-jurors-rating-title">
+                <div class="row mb-3" id="voteType_field">
+                  <select id="voteType" name="voteType"${locked ? " disabled" : ""}>
+                    ${option("comments", "Comments only")}${option("binary", "Yes/No")}${option("rated", "Rating")}
+                  </select>
+                  ${locked ? `<input type="hidden" name="voteType" value="${voteType}">` : ""}
+                </div>
+                <div class="row mb-3" id="maxRate_field">
+                  <input type="number" id="maxRate" name="maxRate" min="3" max="20" value="5"
+                    data-prefill="5" data-prefilled="true" data-default-max="5"${locked ? " readonly" : ""}>
+                </div>
+                ${rated ? `<select id="averageRule" name="averageRule"><option value="rated" selected>Rated</option><option value="sum">Sum</option></select>
+                <div id="round-worst-mark"><input type="hidden" name="worstMarkShown" value="true">
+                  <input type="checkbox" id="worstMark" name="worstMark" value="true"></div>
+                <input type="hidden" name="criteriaShown" value="true">
+                <div id="round-criteria">
+                  <div id="round-criteria-selects" data-remove-label="Remove criterion $X">
+                    <div id="criteria_0_field"><select id="criteria_0" name="criteria[0]"><option value=""></option><option value="6">Technical quality</option></select></div>
+                    <div id="criteria_1_field"><select id="criteria_1" name="criteria[1]"><option value=""></option><option value="7">Usefulness</option></select></div>
+                  </div>
+                  <div class="row mb-3" id="criteria-add-row" hidden><button type="button" id="criteria-add"
+                    data-text-first="Add criteria" data-text-more="Add another criterion">Add criteria</button></div>
+                </div>` : ""}
+                <button type="submit" id="round-rating-save-button">Save</button>
+              </form>
+            </section>
+          </div></div></div>`;
+        init(document);
+    }
+    const sent = () => new FormData(document.getElementById("round-rating-save"));
+    const choose = value => {
+        const voteType = document.getElementById("voteType");
+        voteType.value = value;
+        voteType.dispatchEvent(new Event("change"));
+    };
+    const texts = () => {
+        const form = document.getElementById("round-texts-save");
+        return [form.elements.directions.value, form.elements.directions.disabled, form.elements.deadline.value,
+            form.elements.deadline.disabled, form.hidden];
+    };
+
+    test("a yes/no round's section: the highest rate hidden and not sent until Rating is chosen; the texts' form untouched", () => {
+        jurorsPage();
+        expect([document.getElementById("maxRate_field").hidden, sent().has("maxRate")]).toEqual([true, false]);
+        choose("rated");
+        expect([document.getElementById("maxRate_field").hidden, sent().get("maxRate"), sent().get("voteType")])
+            .toEqual([false, "5", "rated"]);
+        expect(texts()).toEqual(["Look at the light", false, "2026-12-15", false, false]);
+    });
+
+    test("a rated round's section: its criteria start small, and yes/no hides and stops sending them and the worst mark", () => {
+        jurorsPage({ voteType: "rated", rated: true });
+        expect([document.getElementById("criteria_0_field").hidden, document.getElementById("criteria-add-row").hidden,
+            document.getElementById("round-worst-mark").hidden]).toEqual([true, false, false]);
+        choose("binary");
+        expect([document.getElementById("round-criteria").hidden, document.getElementById("round-worst-mark").hidden,
+            sent().has("criteria[0]"), sent().has("worstMarkShown"), sent().has("maxRate")]).toEqual([true, true, false, false, false]);
+        // the score rule and the marker that the section had the criteria are still sent
+        expect([sent().get("averageRule"), sent().get("criteriaShown")]).toEqual(["rated", "true"]);
+        expect(texts()).toEqual(["Look at the light", false, "2026-12-15", false, false]);
+    });
+
+    test("a locked vote type: its value posted from the hidden field, the read-only box sent as it is", () => {
+        jurorsPage({ voteType: "rated", rated: true, locked: true });
+        expect([sent().get("voteType"), sent().get("maxRate"), document.getElementById("maxRate_field").hidden])
+            .toEqual(["rated", "5", false]);
+        expect(document.getElementById("round-criteria").hidden).toBe(false);
     });
 });

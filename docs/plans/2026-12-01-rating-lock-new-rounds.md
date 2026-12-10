@@ -1,9 +1,16 @@
 # The rating type's lock on rounds with no votes: the text now, the rule later
 
-**Status:** decided. The maintainer's decisions of 2026-12-01 and 2026-12-03 are below. 26.12.1 (planned as 26.11.18):
-the per-state text (option A), built in #286 and deployed. Later: the rule, rate-0 rows not counted as votes (Q2 b),
-until the first cast vote also while the round runs (Q1 c), with the change applied under the round's existing pause
-for changes instead of a new stale-page guard (2026-12-03).
+**Status:** decided; the per-state text built and deployed, the rule built (2026-12-05), in review. 26.12.1 (planned
+as 26.11.18): the per-state text (option A), built in #286 and deployed. The rule, rate-0 rows not counted as votes
+(Q2 b), until the first cast vote also while the round runs (Q1 c), is built in part 3 of the "Jurors and voting"
+plan (design D, step 2, where the rating moves: [its plan](2026-12-04-jurors-and-voting.md), "As built: part 3";
+[design D](2026-12-04-round-pages-d.md), §9, 10; the maintainer, 2026-12-04), on `feature/vote-type-until-first-vote`.
+Built differently from the decisions below: the change is one transaction under the round's lock, not the freeze of
+2026-12-03 (a vote waits for it at the vote gate, then is checked against the new rating); and a stale-page guard
+on votes and a notice to the jurors were added after all (the maintainer, 2026-12-05): a vote from a page that shows
+the old rating is refused with a message to reload, and a juror who hasn't voted is told the rating changed. Row 1's
+and row 4's texts below (`round.rates.locked.distributed`, `round.rates.locked.given`) are gone: the cast-vote reason
+(`round.rates.locked.voted`) replaces them. The maintainer's decisions of 2026-12-01 and 2026-12-03 are below.
 
 ## Decisions (the maintainer, 2026-12-01)
 

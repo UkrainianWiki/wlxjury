@@ -10,7 +10,8 @@ import services.jobs.{Job, JobScheduler, NewJob}
 import javax.inject.Inject
 
 /** Queues `round_image_check` jobs ([[RoundImageCheckHandler]]), the repair of a round's file list (`round_image`)
-  * from its votes: one round's, from its Round info page, or every round's and the criteria rates', from the Rounds
+  * from its votes: one round's, from its Matching files' first tab (design D, step 4, task 7; Round info before), or
+  * every round's and the criteria rates', from the Rounds
   * page. Root only (the maintainer's decision of 2026-12-02: needed almost never, and an admin's button suggested the
   * round's files were broken); a contest's admin whose round's counts look wrong asks root. POSTs with the CSRF token
   * (the forms' `csrfField`); a repair already queued or running is not queued again (its dedupe key).
@@ -21,9 +22,10 @@ class RoundImageCheckController @Inject() (
     blocking: BlockingExecutionContext
 ) extends Secured(cc) {
 
-  /** "Repair the round's file list" on the round's Round info page: root only (another account's request is refused
-    * by the builder, logged on `security.authz`, before the round is looked up); a missing round is the 404 page. Back
-    * to the page that posted it (`from`, Round info by default) with the Rounds page's filter ([[RoundOrigin]]).
+  /** "Repair the round's file list" on the round's Matching files (its first tab): root only (another account's request
+    * is refused by the builder, logged on `security.authz`, before the round is looked up), in any phase; a missing
+    * round is the 404 page. Back to the page that posted it (`from`, Matching files by default) with the Rounds page's
+    * filter ([[RoundOrigin]]).
     */
   def checkRound(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(Set(User.ROOT_ROLE))) { user => implicit request =>
@@ -32,7 +34,7 @@ class RoundImageCheckController @Inject() (
           NotFound(views.html.errorPage(Some(user), "error.title", "error.round.not.found")(messagesApi.preferred(request), request))
         case Some(round) =>
           queue(RoundImageCheckHandler.roundJob(round.getId, round.contestId, user), all = false,
-            RoundOrigin.back(request).url(round, RoundOrigin.Info))
+            RoundOrigin.landingOf(request, round, RoundOrigin.Review))
       }
     }
 

@@ -9,7 +9,7 @@ an organizer you read:
 - the file list;
 - the CSV;
 - the contest's files;
-- the rounds' Disqualified files pages.
+- the Disqualified tab of each round's **Matching files**.
 
 You may also comment on the files of an open round. You change nothing else: the contest's admins
 set the contest up and run the judging, as the [admin guide](admin-guide.md) explains. Admins see
@@ -47,10 +47,11 @@ See [Kinds of rounds](rounds.md#o-round-kinds) on the page [Running the judging]
 
 ## Following the voting
 
-On [Following the voting](statistics.md):
+On [Following the voting](statistics.md) and [Running the judging](rounds.md):
 
 - <a id="o-statistics"></a><a id="statistics"></a>[Statistics](statistics.md#o-statistics)
-- <a id="o-round-info"></a>[A round's info page](rounds.md#o-round-info)
+- [A round's header and menu](rounds.md#o-round-menu)
+- <a id="o-round-info"></a>[File rules, read](rounds.md#o-round-info)
 - <a id="o-round-changes"></a>[Changes to a round](statistics.md#o-round-changes)
 
 ## Results
@@ -76,7 +77,7 @@ On [Results](results.md), [Scores and the worst mark](scoring.md), [The contest'
 On [Conflicts of interest and disqualified files](conflicts.md):
 
 - <a id="o-conflicts"></a><a id="what-a-conflict-of-interest-is"></a>[What a conflict of interest is](conflicts.md#o-conflicts)
-- <a id="o-conflicts-page"></a><a id="the-conflicts-page"></a>[The Disqualified files page](conflicts.md#o-conflicts-page)
+- <a id="o-conflicts-page"></a><a id="the-conflicts-page"></a>[The Disqualified tab of Matching files](conflicts.md#o-conflicts-page)
 
 ## Pages for everyone
 

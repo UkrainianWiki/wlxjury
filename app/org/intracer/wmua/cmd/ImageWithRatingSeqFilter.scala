@@ -19,6 +19,11 @@ trait ImageFilterGen extends (() => ImageFilter) with Product with Logging {
 
   override def toString: String = ScalaRunTime._toString(this)
 
+  /** Why a file this filter leaves out is not eligible ([[FilterReason]]: a list's file, `round_source_file.reason`,
+    * V124); [[FilterReason.Other]] for a filter not named.
+    */
+  def reason: String = FilterReason.Other
+
   def imageFilter(p: Image => Boolean): ImageFilter =
     (images: Seq[ImageWithRating]) => {
       val result = images.filter(i => p(i.image))
@@ -40,16 +45,19 @@ trait ImageFilterGen extends (() => ImageFilter) with Product with Logging {
 }
 
 case class IncludeRegionIds(regionIds: Set[String]) extends ImageFilterGen {
+  override def reason: String = FilterReason.Region
   def apply(): ImageFilter =
     imageFilter(_.region.exists(regionIds.contains))
 }
 
 case class IncludeMonumentIds(monumentIds: Set[String]) extends ImageFilterGen {
+  override def reason: String = FilterReason.Monument
   def apply(): ImageFilter =
     imageFilter(_.monumentId.exists(monumentIds.contains))
 }
 
 case class ExcludeRegionIds(regionIds: Set[String]) extends ImageFilterGen {
+  override def reason: String = FilterReason.Region
   def apply(): ImageFilter =
     imageFilter(!_.region.exists(regionIds.contains))
 }
@@ -59,6 +67,7 @@ case class IncludePageIds(pageIds: Set[Long]) extends ImageFilterGen {
 }
 
 case class CategoryImages(rule: CategoryRule, firstIds: Set[Long], secondIds: Set[Long]) extends ImageFilterGen {
+  override def reason: String = FilterReason.Category
   def apply(): ImageFilter = imageFilter(image => rule.accepts(image.pageId, firstIds, secondIds))
 }
 
@@ -71,6 +80,7 @@ case class ExcludePageIds(pageIds: Set[Long]) extends ImageFilterGen {
   * interest.
   */
 case class ExcludeAuthors(names: Set[String]) extends ImageFilterGen {
+  override def reason: String = FilterReason.Coi
   def apply(): ImageFilter =
     imageFilter(i => !i.author.exists(names.contains))
 }
@@ -104,6 +114,7 @@ case class ExcludeJurorId(jurors: Set[Long]) extends ImageFilterGen {
 case class SelectTopByRating(topN: Int, round: Round, order: Option[BinaryOrder] = Some(BinaryOrder.Default),
     rounds: Seq[Round] = Nil)
     extends ImageFilterGen {
+  override def reason: String = FilterReason.Previous
   def apply(): ImageFilter =
     (images: Seq[ImageWithRating]) => {
       import scala.math.Ordering.Double.TotalOrdering
@@ -127,6 +138,7 @@ case class SelectTopByRating(topN: Int, round: Round, order: Option[BinaryOrder]
   * ([[ImageWithRating.sourceRound]]), else in `round`.
   */
 case class SelectMinAvgRating(rate: BigDecimal, round: Round, rounds: Seq[Round] = Nil) extends ImageFilterGen {
+  override def reason: String = FilterReason.Previous
   def apply(): ImageFilter = imageRatingFilter(i => i.totalRate(i.sourceRound(round, rounds)) >= rate)
 }
 
@@ -134,6 +146,7 @@ case class SelectMinAvgRating(rate: BigDecimal, round: Round, rounds: Seq[Round]
   * approvals, read as their rate sum (only the approvals are read).
   */
 case class SelectedAtLeast(by: Int) extends ImageFilterGen {
+  override def reason: String = FilterReason.Previous
   def apply(): ImageFilter = imageRatingFilter(i => i.rateSum >= by)
 }
 
@@ -141,6 +154,7 @@ case class SelectedAtLeast(by: Int) extends ImageFilterGen {
   * fewer rejections ([[ImageWithRating.rejections]]: "no" votes, or ✗).
   */
 case class RejectedByLessThan(by: Int) extends ImageFilterGen {
+  override def reason: String = FilterReason.Previous
   def apply(): ImageFilter = imageRatingFilter(i => i.rejections < by)
 }
 
@@ -148,18 +162,22 @@ case class RejectedByLessThan(by: Int) extends ImageFilterGen {
   * previous round each) with that many rejections or more, to review them in a round of their own.
   */
 case class RejectedByAtLeast(by: Int) extends ImageFilterGen {
+  override def reason: String = FilterReason.Previous
   def apply(): ImageFilter = imageRatingFilter(i => i.rejections >= by)
 }
 
 case class MegaPixelsAtLeast(mpx: Int) extends ImageFilterGen {
+  override def reason: String = FilterReason.Mpx
   def apply(): ImageFilter = imageFilter(_.mpx >= mpx)
 }
 
 case class SizeAtLeast(size: Int) extends ImageFilterGen {
+  override def reason: String = FilterReason.Size
   def apply(): ImageFilter = imageFilter(_.size.exists(_ >= size))
 }
 
 case class MediaTypeIs(mediaType: String) extends ImageFilterGen {
+  override def reason: String = FilterReason.MediaType
   def apply(): ImageFilter = imageFilter { image =>
     mediaType match {
       case MediaType.Video => image.isVideo
@@ -170,6 +188,7 @@ case class MediaTypeIs(mediaType: String) extends ImageFilterGen {
 }
 
 case class SpecialNominationFilter(specialNominationName: String) extends ImageFilterGen {
+  override def reason: String = FilterReason.Nomination
   val specialNominationIds: Set[String] = SpecialNomination.nominations
     .find(_.name == specialNominationName)
     .map { nomination =>
@@ -192,6 +211,36 @@ case class SpecialNominationFilter(specialNominationName: String) extends ImageF
 
   def apply(): ImageFilter =
     imageFilter(_.monumentId.exists(specialNominationIds.contains))
+}
+
+/** Why a file a round's rules leave out is not eligible: a list's or Commons category's file (V124,
+  * `round_source_file.reason`, shown on the List lines tab of the round's Matching files). Each of the round's per-file filters names its
+  * reason ([[ImageFilterGen.reason]]); the list step adds [[ExcludedRound]] for a file in a round this round leaves
+  * out. A file failing several gets the first in [[Order]]: those the admin can act on first (a conflict of interest:
+  * the Disqualified tab of the round's Matching files; a round left out: the round form's setting), then the source's category rule, the subject
+  * (region, monument, special nomination), the file's kind and size, the previous rounds' thresholds; [[Other]] last,
+  * a filter not named (none of the round's filters today). The values are V124's check of the column.
+  */
+object FilterReason {
+  val Coi = "coi"
+  val ExcludedRound = "excluded_round"
+  val Category = "category"
+  val Region = "region"
+  val Monument = "monument"
+  val Nomination = "nomination"
+  val MediaType = "media_type"
+  val Size = "size"
+  val Mpx = "mpx"
+  val Previous = "previous"
+  val Other = "other"
+
+  val Order: Seq[String] = Seq(Coi, ExcludedRound, Category, Region, Monument, Nomination, MediaType, Size, Mpx, Previous, Other)
+
+  /** The first of `failed` in [[Order]]; None if it is empty. */
+  def first(failed: Iterable[String]): Option[String] = {
+    val set = failed.toSet
+    Order.find(set)
+  }
 }
 
 object ImageWithRatingSeqFilter {

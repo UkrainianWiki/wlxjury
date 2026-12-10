@@ -16,9 +16,10 @@ import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
 /** Adding a juror to a running or a stopped round ([[RoundJurorsController]]) and the pause its job holds,
-  * through the router (jobs run inline): the page and its POST for the round's contest's admins
-  * and root only, checked in the round's contest, with the CSRF token; refusals queue nothing;
-  * the paused round's page and vote error for its jurors; Start/Stop refused while a job holds
+  * through the router (jobs run inline): the add's preview on "Jurors and voting" (`?add=`, part 2 of
+  * docs/plans/2026-12-04-jurors-and-voting.md), the old page's address and the POST for the round's contest's admins
+  * and root only, checked in the round's contest, with the CSRF token; refusals queue nothing; the POST lands on the
+  * page; the paused round's page and vote error for its jurors; Start/Stop refused while a job holds
   * the round; root's Release of a round left frozen.
   */
 class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
@@ -70,7 +71,9 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
   private def get(app: Application, email: Option[String], path: String): Future[Result] =
     route(app, request(GET, email, path, Nil)).get
 
-  private def page(r: Long) = s"/admin/rounds/$r/add-juror"
+  /** "Jurors and voting", where the add is previewed (`?add=`); the POST's address, also the old page's. */
+  private def page(r: Long) = s"/admin/rounds/$r/jurors"
+  private def addAt(r: Long) = s"/admin/rounds/$r/add-juror"
 
   private def jury(r: Long): String = {
     val rows = RoundUser.byRoundId(r)
@@ -105,7 +108,7 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val (round, _, users) = setUp()
         val r = round.getId
         val admin = get(app, Some("admin@example.com"), page(r))
-        val chosen = get(app, Some("admin@example.com"), page(r) + s"?juror=${users("newjuror").getId}")
+        val chosen = get(app, Some("admin@example.com"), page(r) + s"?add=${users("newjuror").getId}")
         val root = get(app, Some("root@example.com"), page(r))
         (status(admin) === OK) and (contentAsString(admin) must contain("newjuror@example.com")) and
           (contentAsString(admin) must not(contain("other-juror@example.com"))) and
@@ -116,17 +119,20 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "be refused to its organizer, a juror and another contest's admin; 404 for a missing round; login when signed out" in {
+    "be refused to its organizer, a juror, an inactive membership and another contest's admin; 404 for a missing round; login when signed out (the page and the old address)" in {
       testDbApp { app =>
-        val (round, other, _) = setUp()
+        val (round, other, users) = setUp()
         val r = round.getId
-        (status(get(app, Some("organizer@example.com"), page(r))) === FORBIDDEN) and
-          (status(get(app, Some("juror@example.com"), page(r))) === FORBIDDEN) and
-          (status(get(app, Some("other-admin@example.com"), page(r))) === FORBIDDEN) and
-          // another contest's round under one's own contest
-          (status(get(app, Some("admin@example.com"), page(other.getId))) === FORBIDDEN) and
-          (status(get(app, Some("admin@example.com"), page(99999L))) === NOT_FOUND) and
-          (status(get(app, None, page(r))) must beOneOf(SEE_OTHER, UNAUTHORIZED))
+        Seq((r: Long) => page(r) + s"?add=${users("newjuror").getId}", (r: Long) => addAt(r)).map { at =>
+          (status(get(app, Some("organizer@example.com"), at(r))) === FORBIDDEN) and
+            (status(get(app, Some("juror@example.com"), at(r))) === FORBIDDEN) and
+            (status(get(app, Some("inactive@example.com"), at(r))) === FORBIDDEN) and
+            (status(get(app, Some("other-admin@example.com"), at(r))) === FORBIDDEN) and
+            // another contest's round under one's own contest
+            (status(get(app, Some("admin@example.com"), at(other.getId))) === FORBIDDEN) and
+            (status(get(app, Some("admin@example.com"), at(99999L))) === NOT_FOUND) and
+            (status(get(app, None, at(r))) must beOneOf(SEE_OTHER, UNAUTHORIZED))
+        }.reduce(_ and _)
       }
     }
 
@@ -134,12 +140,12 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val (round, _, users) = setUp()
         val r = round.getId
-        val active = get(app, Some("admin@example.com"), page(r) + s"?juror=${users("juror").getId}")
+        val active = get(app, Some("admin@example.com"), page(r) + s"?add=${users("juror").getId}")
         (status(active) === OK) and (contentAsString(active) must contain("round-juror-add-refused")) and
           (contentAsString(active) must contain("is already an active juror of round 1")) and
           (contentAsString(active) must not(contain("round-juror-add-form"))) and
         Seq("other-juror", "organizer", "inactive").map { k =>
-          val result = get(app, Some("admin@example.com"), page(r) + s"?juror=${users(k).getId}")
+          val result = get(app, Some("admin@example.com"), page(r) + s"?add=${users(k).getId}")
           (status(result) === OK) and (contentAsString(result) must contain("round-juror-add-refused")) and
             (contentAsString(result) must not(contain("round-juror-add-form")))
         }.reduce(_ and _)
@@ -152,17 +158,16 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val r = round.getId
         RoundUser.setActive(r, users("juror2").getId, active = false)
         val body = contentAsString(get(app, Some("admin@example.com"), page(r)))
-        // the round's jurors are still listed in the jury (donors), not offered
+        // the round's jurors are listed in its table, not offered
         (options(body) === Seq(users("newjuror").getId.toString)) and
-          (body must contain(s"data-juror=\"${users("juror").getId}\"")) and
-          (body must contain(s"data-juror=\"${users("juror2").getId}\""))
+          (body must contain(users("juror").email)) and (body must contain(users("juror2").email))
       }
     }
 
     "say who an active juror asked for is, with no one chosen in the select" in {
       testDbApp { app =>
         val (round, _, users) = setUp()
-        val body = contentAsString(get(app, Some("admin@example.com"), page(round.getId) + s"?juror=${users("juror").getId}"))
+        val body = contentAsString(get(app, Some("admin@example.com"), page(round.getId) + s"?add=${users("juror").getId}"))
         // the placeholder chosen, not the first juror outside the round
         (options(body) === Seq("", users("newjuror").getId.toString)) and
           (body must contain("<option value=\"\" selected disabled>")) and
@@ -171,26 +176,30 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "be linked under the round's statistics for its admin only" in {
+    "be on Jurors and voting only: the statistics' header has its tab for its admin, and its add for nobody" in {
       testDbApp { app =>
         val (round, _, _) = setUp()
         val stat = s"/roundstat/${round.getId}"
-        (contentAsString(get(app, Some("admin@example.com"), stat)) must contain(page(round.getId))) and
-          (contentAsString(get(app, Some("organizer@example.com"), stat)) must not(contain(page(round.getId))))
+        val admin = contentAsString(get(app, Some("admin@example.com"), stat))
+        val organizer = contentAsString(get(app, Some("organizer@example.com"), stat))
+        (admin must contain(s"""href="${page(round.getId)}" id="round-header-tab-jurors"""")) and
+          (Seq(admin, organizer).map(_ must not(contain("round-stat-jurors"))).reduce(_ and _)) and
+          (Seq(admin, organizer).map(_ must not(contain("#round-jurors-add"))).reduce(_ and _)) and
+          (organizer must not(contain("round-header-tab-jurors"))) and
+          (contentAsString(get(app, Some("admin@example.com"), page(round.getId))) must contain("id=\"round-juror-add-choose\""))
       }
     }
   }
 
   "adding a juror (POST)" should {
 
-    "give its contest's admin's juror the round's files, back to the statistics, and show the job in the rounds list" in {
+    "give its contest's admin's juror the round's files, back to the page's add, and show the job in the rounds list" in {
       testDbApp { app =>
         val (round, _, users) = setUp()
         val r = round.getId
         val y = users("newjuror")
-        val result = post(app, Some("admin@example.com"), page(r), "juror" -> y.getId.toString, "jury" -> jury(r))
-        // none named: the statistics, as Back says (round flow plan D1)
-        (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(s"/roundstat/$r")) and
+        val result = post(app, Some("admin@example.com"), addAt(r), "juror" -> y.getId.toString, "jury" -> jury(r))
+        (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(page(r) + "#round-jurors-add")) and
           (flash(result).get("success") must beSome(contain("3"))) and (files(r, y) === 3) and
           (Round.findById(r).map(r => r.active -> r.freezeCount) must beSome(true -> 0)) and
           (RoundImageInvariants.violations(r) must beEmpty) and
@@ -199,42 +208,33 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "go back with its message to the page that opened it, keeping the Rounds page's filter; never elsewhere [D1, 2026-12-02]" in {
+    "land on the page's add whatever origin is posted, keeping the Rounds page's filter, its message shown there" in {
       testDbApp { app =>
         val (round, _, users) = setUp()
         val r = round.getId
-        def add(origin: (String, String)*) =
-          post(app, Some("admin@example.com"), page(r), (Seq("juror" -> users("newjuror").getId.toString, "jury" -> jury(r)) ++
-            origin): _*)
-        // the page carries where it was opened from: its Back, and its forms' hidden fields
-        val opened = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r) + "?from=form&status=active")))
-        val fields = opened.select("#round-juror-add-choose input[type=hidden]").asScala.map(i => i.attr("name") -> i.attr("value")).toSet
-        val bogus = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r) + "?from=https%3A%2F%2Fexample.org%2F")))
-        val result = add("from" -> "form", "status" -> "active")
-        (opened.getElementById("round-juror-add-back").attr("href") === s"/admin/rounds/edit?id=$r&contestId=$contestId&status=active") and
-          (opened.getElementById("round-juror-add-back").text === "Back to the round form") and
-          (fields must contain(allOf("from" -> "form", "status" -> "active"))) and
-          (bogus.getElementById("round-juror-add-back").attr("href") === s"/roundstat/$r") and
-          (bogus.getElementById("round-juror-add-back").text === "Back to the round's statistics") and
-          (status(result) === SEE_OTHER) and
-          (redirectLocation(result) must beSome(s"/admin/rounds/edit?id=$r&contestId=$contestId&status=active")) and
-          (flash(result).get("success") must beSome(contain("3")))
+        val result = post(app, Some("admin@example.com"), addAt(r), "juror" -> users("newjuror").getId.toString,
+          "jury" -> jury(r), "from" -> "form", "status" -> "active")
+        val text = flash(result).get("success")
+        val shown = route(app, FakeRequest(GET, page(r) + "?status=active")
+          .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
+          .withFlash("success" -> text.getOrElse("")).withCSRFToken).get
+        (redirectLocation(result) must beSome(page(r) + "?status=active#round-jurors-add")) and
+          (text must beSome(contain("3"))) and
+          (org.jsoup.Jsoup.parse(contentAsString(shown)).select("#flash-success").text must contain("3"))
       }
     }
 
-    "go back to Round info with its message, which the page shows [D1, 2026-12-02]" in {
+    "keep the filter in the preview's forms, and no origin" in {
       testDbApp { app =>
         val (round, _, users) = setUp()
         val r = round.getId
-        val result = post(app, Some("admin@example.com"), page(r), "juror" -> users("newjuror").getId.toString,
-          "jury" -> jury(r), "from" -> "info", "order" -> "newest")
-        val text = flash(result).get("success")
-        val shown = route(app, FakeRequest(GET, redirectLocation(result).get)
-          .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
-          .withFlash("success" -> text.getOrElse("")).withCSRFToken).get
-        (redirectLocation(result) must beSome(s"/admin/rounds/$r/info?order=newest")) and
-          (text must beSome(contain("3"))) and
-          (org.jsoup.Jsoup.parse(contentAsString(shown)).select("#flash-success").text must contain("3"))
+        val opened = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"),
+          page(r) + s"?add=${users("newjuror").getId}&from=form&status=active")))
+        val fields = opened.select("#round-juror-add-choose input[type=hidden]").asScala.map(i => i.attr("name") -> i.attr("value")).toSet
+        (fields === Set("status" -> "active")) and
+          (opened.getElementById("round-juror-add-form").attr("action") === addAt(r) + "?status=active") and
+          (opened.select("#round-juror-add-form input[name=from]").size === 0) and
+          (opened.getElementById("round-juror-add-cancel").attr("href") === page(r) + "?status=active#round-jurors-add")
       }
     }
 
@@ -244,7 +244,7 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val r = round.getId
         val body = Seq("juror" -> users("newjuror").getId.toString, "jury" -> jury(r))
         Seq("organizer@example.com", "juror@example.com", "other-admin@example.com").map { e =>
-          status(post(app, Some(e), page(r), body: _*)) === FORBIDDEN
+          status(post(app, Some(e), addAt(r), body: _*)) === FORBIDDEN
         }.reduce(_ and _) and (rebalanceJobs() === 0) and (files(r, users("newjuror")) === 0)
       }
     }
@@ -254,12 +254,12 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val (round, _, users) = setUp()
         val r = round.getId
         val refused = Seq("other-juror", "organizer", "inactive").map { k =>
-          val result = post(app, Some("admin@example.com"), page(r), "juror" -> users(k).getId.toString, "jury" -> jury(r))
+          val result = post(app, Some("admin@example.com"), addAt(r), "juror" -> users(k).getId.toString, "jury" -> jury(r))
           (status(result) === CONFLICT) and (contentAsString(result) must contain("round-juror-add-notice"))
         }.reduce(_ and _)
-        val stale = post(app, Some("admin@example.com"), page(r), "juror" -> users("newjuror").getId.toString, "jury" -> "1|")
+        val stale = post(app, Some("admin@example.com"), addAt(r), "juror" -> users("newjuror").getId.toString, "jury" -> "1|")
         sql"UPDATE round SET distributing = 1, active = 0, status = 'draft' WHERE id = $r".update()
-        val settingUp = post(app, Some("admin@example.com"), page(r), "juror" -> users("newjuror").getId.toString, "jury" -> jury(r))
+        val settingUp = post(app, Some("admin@example.com"), addAt(r), "juror" -> users("newjuror").getId.toString, "jury" -> jury(r))
         refused and (status(stale) === CONFLICT) and (status(settingUp) === CONFLICT) and
           (contentAsString(settingUp) must contain("is still being set up")) and (rebalanceJobs() === 0) and
           (files(r, users("newjuror")) === 0)
@@ -272,7 +272,7 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val r = round.getId
         val juror = users("juror")
         val shown = jury(r)
-        val result = post(app, Some("admin@example.com"), page(r), "juror" -> juror.getId.toString, "jury" -> shown)
+        val result = post(app, Some("admin@example.com"), addAt(r), "juror" -> juror.getId.toString, "jury" -> shown)
         (status(result) === CONFLICT) and (contentAsString(result) must contain("round-juror-add-notice")) and
           (contentAsString(result) must contain(s"${juror.fullname} is already an active juror of round 1")) and
           (rebalanceJobs() === 0) and (files(r, juror) === 3) and (jury(r) === shown) and
@@ -286,7 +286,7 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val r = round.getId
         val sessionToken = token(app)
         def send(body: (String, String)*) =
-          route(app, FakeRequest(POST, page(r))
+          route(app, FakeRequest(POST, addAt(r))
             .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
             .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString,
               "csrfToken" -> sessionToken)
@@ -309,7 +309,7 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
         pause(round, users("newjuror"))
         val gallery = get(app, Some("juror@example.com"), s"/gallery/round/$r/user/${juror.getId}/page/1")
         val large = get(app, Some("juror@example.com"), s"/large/round/$r/user/${juror.getId}/pageid/1")
-        val vote = route(app, FakeRequest(POST, s"/rate/round/$r/pageid/1/select/1")
+        val vote = route(app, FakeRequest(POST, s"/rate/round/$r/pageid/1/select/1?rates=${round.rates.id}")
           .withSession(Secured.UserName -> "juror@example.com", Secured.CurrentContestId -> contestId.toString)
           .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken).get
         val largeJson = route(app, FakeRequest(GET, s"/large/round/$r/user/${juror.getId}/pageid/1")
@@ -331,7 +331,7 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val r = round.getId
         RoundUser.setActive(r, users("juror2").getId, active = false)
         pause(round, users("newjuror"))
-        val vote = route(app, FakeRequest(POST, s"/rate/round/$r/pageid/1/select/1")
+        val vote = route(app, FakeRequest(POST, s"/rate/round/$r/pageid/1/select/1?rates=${round.rates.id}")
           .withSession(Secured.UserName -> "juror2@example.com", Secured.CurrentContestId -> contestId.toString)
           .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken).get
         val gallery = get(app, Some("juror2@example.com"), s"/gallery/round/$r/user/${users("juror2").getId}/page/1")
@@ -392,9 +392,9 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val round = roundOfOne(users)
         val r = round.getId
         val y = users("newjuror")
-        val shown = get(app, Some("admin@example.com"), page(r) + s"?juror=${y.getId}")
+        val shown = get(app, Some("admin@example.com"), page(r) + s"?add=${y.getId}")
         val body = contentAsString(shown)
-        val result = post(app, Some("admin@example.com"), page(r), "juror" -> y.getId.toString, "jury" -> jury(r),
+        val result = post(app, Some("admin@example.com"), addAt(r), "juror" -> y.getId.toString, "jury" -> jury(r),
           "donor[]" -> users("juror").getId.toString, "donor[]" -> users("juror2").getId.toString)
         (status(shown) === OK) and (body must contain("name=\"donor\"")) and (body must contain("data-files=\"2\"")) and
           (body must contain("name=\"donor[]\"")) and
@@ -408,26 +408,29 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val (_, _, users) = setUp()
         val round = roundOfOne(users)
         val r = round.getId
-        val result = post(app, Some("admin@example.com"), page(r), "juror" -> users("newjuror").getId.toString,
+        val result = post(app, Some("admin@example.com"), addAt(r), "juror" -> users("newjuror").getId.toString,
           "jury" -> jury(r), "donor[]" -> users("organizer").getId.toString)
         (status(result) === CONFLICT) and (rebalanceJobs() === 0)
       }
     }
 
-    "offer a paused juror's Resume with a fair share to the round's admin only" in {
+    "offer a paused juror's Resume with a fair share to the round's admin only, on Jurors and voting" in {
       testDbApp { app =>
         val (round, _, users) = setUp()
         val r = round.getId
         RoundUser.setActive(r, users("juror2").getId, active = false)
-        val link = page(r) + s"?juror=${users("juror2").getId}"
+        val link = page(r) + s"?add=${users("juror2").getId}"
         val stat = s"/roundstat/$r"
-        (contentAsString(get(app, Some("admin@example.com"), stat)) must contain(link.replace("?", "?"))) and
+        // on Jurors and voting, the page its admin opens; never on the statistics
+        (contentAsString(get(app, Some("admin@example.com"), page(r))) must contain(link)) and
+          (contentAsString(get(app, Some("admin@example.com"), stat)) must not(contain(link))) and
           (contentAsString(get(app, Some("organizer@example.com"), stat)) must not(contain(link))) and
+          (status(get(app, Some("organizer@example.com"), page(r))) === FORBIDDEN) and
           (contentAsString(get(app, Some("admin@example.com"), link)) must contain("round-juror-add-restart"))
       }
     }
 
-    "show the paused juror of the statistics' link as the page's subject, and resume them with restart" in {
+    "show the paused juror of the table's link as the page's subject, and resume them with restart" in {
       testDbApp { app =>
         val (round, _, users) = setUp()
         val r = round.getId
@@ -435,11 +438,11 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
         RoundUser.setActive(r, stopped.getId, active = false)
         // juror2 lacks file 3: the restart gives it
         sql"DELETE FROM vote WHERE round_id = $r AND jury_id = ${stopped.getId} AND page_id = 3".update()
-        val body = contentAsString(get(app, Some("admin@example.com"), page(r) + s"?juror=${stopped.getId}"))
-        val tampered = post(app, Some("admin@example.com"), page(r), "juror" -> stopped.getId.toString, "jury" -> jury(r))
+        val body = contentAsString(get(app, Some("admin@example.com"), page(r) + s"?add=${stopped.getId}"))
+        val tampered = post(app, Some("admin@example.com"), addAt(r), "juror" -> stopped.getId.toString, "jury" -> jury(r))
         val tamperedBody = contentAsString(tampered)
         val jobsAfterTamper = rebalanceJobs()
-        val restarted = post(app, Some("admin@example.com"), page(r), "juror" -> stopped.getId.toString, "jury" -> jury(r),
+        val restarted = post(app, Some("admin@example.com"), addAt(r), "juror" -> stopped.getId.toString, "jury" -> jury(r),
           "restart" -> "true")
         (body must contain(s"id=\"round-juror-add-subject\" data-juror=\"${stopped.getId}\"")) and
           (body must not(contain("id=\"round-juror-add-select\""))) and
@@ -488,7 +491,7 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
 
   "Add juror… and Resume and give a fair share…" should {
 
-    "be offered on the statistics exactly when the page and its POST take the juror (but the review exception), alike" in {
+    "be offered on Jurors and voting exactly when the page and its POST take the juror (but the review exception), alike, and never on the statistics" in {
       testDbApp { app =>
         cases.map { c =>
           SharedPlayApp.truncateAll()
@@ -507,21 +510,30 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
           val actor = Some(c.actor)
           val stat = get(app, actor, s"/roundstat/$r")
           val statBody = contentAsString(stat)
-          val addPage = contentAsString(get(app, actor, page(r) + s"?juror=${users("newjuror").getId}"))
-          val restartPage = contentAsString(get(app, actor, page(r) + s"?juror=${users("juror2").getId}"))
+          // the page as opened, no choice: Add juror… under the table, a paused juror's Resume and give a fair share…
+          val plainPage = contentAsString(get(app, actor, page(r)))
+          val addPage = contentAsString(get(app, actor, page(r) + s"?add=${users("newjuror").getId}"))
+          // the page of a round held in review is its jurors form: no add there (RoundActions: hidden), the POST takes it
+          val pageShows = c.pageAllows && !c.name.contains("review")
+          val restartPage = contentAsString(get(app, actor, page(r) + s"?add=${users("juror2").getId}"))
           val activeBefore = Round.findById(r).map(_.active)
-          val result = post(app, actor, page(r), "juror" -> users("newjuror").getId.toString, "jury" -> jury(r))
+          val result = post(app, actor, addAt(r), "juror" -> users("newjuror").getId.toString, "jury" -> jury(r))
           val allowedByPost = status(result) == SEE_OTHER
           def allowedByPage(body: String) = body.contains("round-juror-add-form") && !body.contains("round-juror-add-refused")
           (status(stat) aka s"${c.name}: statistics" must_== OK) and
-            (statBody.contains("id=\"round-juror-add-link\"") aka s"${c.name}: Add juror… offered" must_== c.offered) and
-            (statBody.contains("round-juror-share") aka s"${c.name}: Resume and give a fair share… offered" must_==
+            (plainPage.contains("id=\"round-juror-add-choose\"") aka s"${c.name}: Add juror… offered" must_== c.offered) and
+            (plainPage.contains("round-juror-share") aka s"${c.name}: Resume and give a fair share… offered" must_==
               (c.offered && !c.legacy)) and
-            (allowedByPage(addPage) aka s"${c.name}: the add page takes the juror" must_== c.pageAllows) and
+            // the statistics link neither (part 2 of docs/plans/2026-12-04-jurors-and-voting.md)
+            (statBody.contains("round-juror-add-link") aka s"${c.name}: Add juror… on the statistics" must beFalse) and
+            (statBody.contains("round-juror-share") aka s"${c.name}: Resume and give a fair share… on the statistics" must beFalse) and
+            (allowedByPage(addPage) aka s"${c.name}: the page's add takes the juror" must_== pageShows) and
             (allowedByPost aka s"${c.name}: the POST takes the juror (${status(result)})" must_== c.pageAllows) and
             (status(result) aka s"${c.name}: a refused POST" must beOneOf(SEE_OTHER, CONFLICT)) and
             // the stopped juror's own page: the same answer (none in a legacy round)
-            ((c.legacy || allowedByPage(restartPage) == c.pageAllows) aka s"${c.name}: the restart page" must beTrue) and
+            ((c.legacy || allowedByPage(restartPage) == pageShows) aka s"${c.name}: the restart's preview" must beTrue) and
+            // added to a round held in review: back on its page, its jurors form
+            ((!c.name.contains("review") || redirectLocation(result).contains(page(r))) aka s"${c.name}: lands on the page" must beTrue) and
             // the round's own state is left as it was: a stopped round stays stopped, a running one running
             (Round.findById(r).map(_.active) aka s"${c.name}: the round's active flag" must_== activeBefore) and
             (rebalanceJobs() aka s"${c.name}: jobs queued" must_== (if (allowedByPost && !c.name.contains("review")) 1 else 0))
@@ -534,7 +546,7 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val (round, _, users) = setUp()
         val r = round.getId
         RoundUser.setActive(r, users("juror2").getId, active = false)
-        def pages() = Seq(page(r), page(r) + s"?juror=${users("newjuror").getId}", page(r) + s"?juror=${users("juror2").getId}")
+        def pages() = Seq(page(r) + s"?add=${users("newjuror").getId}", page(r) + s"?add=${users("juror2").getId}")
           .map(p => contentAsString(get(app, Some("admin@example.com"), p)))
         // a cancelled creation from it doesn't count
         val cancelled = roundDao.create(Round(None, 2, Some("Gone"), contestId, previous = Some(r.toString)))
@@ -543,7 +555,9 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val semi = roundDao.create(Round(None, 3, Some("Semi-final"), contestId, previous = Some(r.toString)))
         val other = roundDao.create(Round(None, 4, None, contestId, previous = Some(s"${r},${semi.getId}")))
         val two = pages()
-        val semiPages = Seq(contentAsString(get(app, Some("admin@example.com"), page(semi.getId))))
+        // a juror's row in round 3, so that its add is offered (no rows: a legacy round, refused)
+        semi.addUsers(Seq(RoundUser(semi.getId, users("juror").getId, "jury", active = true)))
+        val semiPages = Seq(contentAsString(get(app, Some("admin@example.com"), page(semi.getId) + s"?add=${users("newjuror").getId}")))
         none.map(b => b must not(contain("round-juror-add-next"))).reduce(_ and _) and
           two.map { b =>
             (b must contain("id=\"round-juror-add-next\"")) and (b must contain("Created from this round:")) and
@@ -553,9 +567,12 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
               (b must contain("files are distributed again")) and
               (b must contain("<p class=\"text-muted\" id=\"round-juror-add-next\">"))
           }.reduce(_ and _) and
-          // round 3 has round 4 created from it too
-          (semiPages.head must contain(s"""data-round="${other.getId}"""")) and
-          (semiPages.head must not(contain(s"""data-round="${semi.getId}"""")))
+          // round 3 has round 4 created from it too (in the line itself: the round's frame's bar of rounds lists every
+          // round of the contest)
+          {
+            val next = org.jsoup.Jsoup.parse(semiPages.head).select("#round-juror-add-next [data-round]").asScala.map(_.attr("data-round")).toSeq
+            (next must contain(other.getId.toString)) and (next must not(contain(semi.getId.toString)))
+          }
       }
     }
 
@@ -566,7 +583,7 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val juror = users("juror")
         Round.setActive(r, active = false)
         pause(round, users("newjuror"))
-        val vote = route(app, FakeRequest(POST, s"/rate/round/$r/pageid/1/select/1")
+        val vote = route(app, FakeRequest(POST, s"/rate/round/$r/pageid/1/select/1?rates=${round.rates.id}")
           .withSession(Secured.UserName -> "juror@example.com", Secured.CurrentContestId -> contestId.toString)
           .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken).get
         val largeJson = route(app, FakeRequest(GET, s"/large/round/$r/user/${juror.getId}/pageid/1")
@@ -588,8 +605,8 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val r = round.getId
         val y = users("newjuror")
         Round.setActive(r, active = false)
-        val shown = contentAsString(get(app, Some("admin@example.com"), page(r) + s"?juror=${y.getId}"))
-        val result = post(app, Some("admin@example.com"), page(r), "juror" -> y.getId.toString, "jury" -> jury(r))
+        val shown = contentAsString(get(app, Some("admin@example.com"), page(r) + s"?add=${y.getId}"))
+        val result = post(app, Some("admin@example.com"), addAt(r), "juror" -> y.getId.toString, "jury" -> jury(r))
         (shown must contain("id=\"round-juror-add-stopped\"")) and (shown must not(contain("id=\"round-juror-add-pause\""))) and
           (status(result) === SEE_OTHER) and (flash(result).get("success") must beSome(contain("3"))) and
           (flash(result).get(RoundController.WarningFlash) must beNone) and (files(r, y) === 3) and
@@ -608,10 +625,10 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val body = Seq("juror" -> users("newjuror").getId.toString, "jury" -> jury(r))
         Seq("organizer@example.com", "juror@example.com", "other-admin@example.com").map { e =>
           (status(get(app, Some(e), page(r))) aka s"$e: page" must_== FORBIDDEN) and
-            (status(get(app, Some(e), page(r) + s"?juror=${users("juror2").getId}")) aka s"$e: restart page" must_== FORBIDDEN) and
-            (status(post(app, Some(e), page(r), body: _*)) aka s"$e: POST" must_== FORBIDDEN)
+            (status(get(app, Some(e), page(r) + s"?add=${users("juror2").getId}")) aka s"$e: restart page" must_== FORBIDDEN) and
+            (status(post(app, Some(e), addAt(r), body: _*)) aka s"$e: POST" must_== FORBIDDEN)
         }.reduce(_ and _) and
-          (contentAsString(get(app, Some("organizer@example.com"), s"/roundstat/$r")) must not(contain(page(r)))) and
+          (contentAsString(get(app, Some("organizer@example.com"), s"/roundstat/$r")) must not(contain("#round-jurors-add"))) and
           (rebalanceJobs() === 0) and (files(r, users("newjuror")) === 0) and
           (Round.findById(r).map(_.active) must beSome(false))
       }

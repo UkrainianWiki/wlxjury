@@ -161,17 +161,16 @@ class RoundJurorWarningsSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "say both the conflicts page's message and the warning when started from that page" in {
+    "say the warning on Matching files' Disqualified tab when started from its header there [design D, step 4, part 2]" in {
       testDbApp { app =>
         val (_, stopped, _) = setUp()
-        val result = setRound(app, stopped, active = true, extra = Seq("returnTo" -> "conflicts"))
-        val page = route(app, FakeRequest(GET, s"/admin/rounds/${stopped.getId}/conflicts")
+        val result = setRound(app, stopped, active = true, extra = Seq("from" -> "review", "tab" -> "dq"))
+        val page = route(app, FakeRequest(GET, s"/admin/rounds/${stopped.getId}/files?tab=dq")
           .withSession(Secured.UserName -> Admin, Secured.CurrentContestId -> contestId.toString)
           .withFlash(flash(result).data.toSeq: _*).withCSRFToken).get
-        (redirectLocation(result) must beSome(s"/admin/rounds/${stopped.getId}/conflicts")) and
-          (flash(result).get("success") must beSome) and (warning(result) must beSome(contain(Act))) and
-          (status(page) === OK) and (contentAsString(page) must contain("flash-warning")) and
-          (contentAsString(page) must contain("alert alert-success"))
+        (redirectLocation(result) must beSome(s"/admin/rounds/${stopped.getId}/files?tab=dq")) and
+          (warning(result) must beSome(contain(Act))) and
+          (status(page) === OK) and (contentAsString(page) must contain("flash-warning"))
       }
     }
 

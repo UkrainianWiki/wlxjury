@@ -1,0 +1,17 @@
+@(places: Html, pager: Html)(implicit messages: Messages)
+@* A round's tab's own tools (part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, question A3), in a row
+   under the tab's help line that the frame renders (round/frame's `tools`): Matching files' place menu (its regions or
+   countries) and its pager, the List lines tab's pager; nothing on a tab without tools (no empty row). A `.navbar`, as
+   the top bar, so that its menus look and fit as the bar's do (main.css, menu-fit.js), in groups as the bar's (the
+   filters, the pager), each a list that wraps as a whole: one row on a phone where they fit. A named navigation, not an
+   ARIA toolbar: menus and links in the tab order. From 576 px it sticks under the top bar (main.css, topbar.js). The
+   contest's own files page has no round: its tools stay in the top bar. *@
+@nonEmpty(html: Html) = @{ html.body.contains("<li") }
+@if(nonEmpty(places) || nonEmpty(pager)) {
+<nav class="navbar navbar-expand py-1 wlx-round-tools" id="round-tools" aria-label="@Messages("round.tools.label")">
+    <div class="d-flex flex-wrap align-items-center column-gap-2 wlx-round-tools-groups">
+        @if(nonEmpty(places)) {<ul class="navbar-nav flex-wrap align-items-center wlx-nav-filters" aria-label="@Messages("nav.group.filters")">@places</ul>}
+        @if(nonEmpty(pager)) {<ul class="navbar-nav flex-wrap align-items-center wlx-nav-pager" aria-label="@Messages("nav.group.pager")">@pager</ul>}
+    </div>
+</nav>
+}

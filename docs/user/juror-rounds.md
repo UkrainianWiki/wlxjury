@@ -13,7 +13,7 @@ assigned to you in it.
 The bar at the top shows the round's name. If you are in more than one open round, the
 round's name is a menu instead: choose another round there.
 
-<img src="images/juror-round-menu.png" alt="A juror's round menu open: their rounds with their type icons, a paused one in grey" width="189">
+<img src="images/juror-round-menu.png" alt="A juror's round menu open: their rounds with their type icons, a paused one in grey" width="198">
 
 If no round is open for you in the current contest but one is in a newer contest of yours (for
 example this year's, while you were still in last year's), the tool opens that one. Otherwise it
@@ -56,7 +56,8 @@ open rounds of the contest, or a line saying that no other round is open to you 
 
 <a id="j-round-paused"></a>**Round paused.** A whole round, for all its jurors, can also be
 paused while the contest's admins change how its files are shared out among the jurors: a few
-seconds when they add a juror, a few minutes on a large round when they change which files it has.
+seconds when they add a juror, a few minutes on a large round when they change which files it has
+or disqualify files that are conflicts of interest.
 Unlike an admin pausing your own voting, this keeps the round in your menu, but its gallery and
 large view show the page **Round paused** ("Files of round N are being updated; this may take a few
 minutes. Reload the page in a minute or two.") with a **Reload** button. Wait a minute or two and
@@ -122,3 +123,31 @@ describes how.
 
 Some rounds take no votes: you only comment on their files (see [Comments on a
 file](juror-large-view.md#j-comments)).
+
+<a id="j-rating-changed"></a>
+### When a round's rating changes
+
+The contest's admins can change a round's rating, for example from yes/no to stars or to another
+highest rate, until the first vote is cast in it, also after it has opened to you. Until you vote
+in the round, its gallery then says so at the top, with the date (in UTC), for example "This
+round's rating changed on 2026-12-05: it is now 1-5 rating, it was Yes/No."
+
+<img src="images/juror-gallery-rating-changed.png" alt="The notice at the top of a juror's gallery: This round's rating changed on a date: it is now 1-5 rating, it was Yes/No." width="1276">
+
+The notice goes once you have voted in the round. The large view doesn't show it.
+
+A page you opened before the change still shows the old rating, and a vote from it isn't saved:
+
+- in the gallery, a message says "This round's rating has changed since the page was opened, so
+  your vote wasn't saved. Reload the page and vote again.";
+- in the large view, the same file is shown again with the new rating's buttons or stars, and a
+  note says "Your vote wasn't saved: this round's rating has changed and is now …. The page shows it
+  now: vote again." (for example "1-5 rating").
+
+Reload the page if needed, and vote again.
+
+A page left open while the jury tool was updated to the version that added this check asks for a
+reload: votes from it aren't saved until you reload it. The gallery says "This round doesn't take
+that rate. Reload the page and vote again."; the large view shows the same file again with "Your
+vote wasn't saved: the page was out of date. It shows the round as it is now: vote again." Reload
+the page if needed, and vote again.

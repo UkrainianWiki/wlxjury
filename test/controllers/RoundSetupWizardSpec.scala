@@ -22,7 +22,7 @@ import scala.jdk.CollectionConverters._
   *    track, source, filters, upload dates, conflicts and extra files only; no texts for the jurors, no rating, no
   *    jurors, no step-3 box nor Distribute, no "Distribute new files", no local image cache. Saved as rendered, it
   *    keeps what it doesn't show (the texts, the rating, the file score, the worst mark). Back at step 1 of a round
-  *    at step 3, the bar marks the page and the passed steps, and a line says what saving does;
+  *    at step 3, the header's numbered tabs mark the page and the passed steps, and a line says what saving does;
   *  - a distributed round's form is the full form (D4);
   *  - the jurors form (step 3) has the texts for the jurors, filled from the round, with the round form's limits and
   *    help; Distribute saves them in its transaction, in the round's change log; a text it refuses, or a refused
@@ -133,15 +133,15 @@ class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
     body.filterNot(f => changes.exists(_._1 == f._1)) ++ changes
 
   private def formPath(contest: ContestJury, r: Option[Round]) =
-    s"/admin/rounds/edit?contestId=${contest.getId}" + r.fold("")(x => s"&id=${x.getId}")
+    r.fold(s"/admin/rounds/new?contestId=${contest.getId}")(x => s"/admin/rounds/${x.getId}/rules")
   private def jurorsPath(r: Round) = s"/admin/rounds/${r.getId}/jurors"
   private def distributePath(r: Round) = s"/admin/rounds/${r.getId}/distribute"
 
-  /** The step bar's items: (step, current, done, linked to). */
+  /** The round header's numbered tabs (design D, step 3): (step, current, done, linked to, without the query). */
   private def steps(doc: Document): Seq[(String, Boolean, Boolean, Option[String])] =
-    doc.select("#round-setup-steps li").asScala.toSeq.map { li =>
-      (li.attr("data-step"), li.attr("aria-current") == "step", li.hasClass("wlx-setup-done"),
-        Option(li.selectFirst("a:not(.help-link)")).map(_.attr("href")))
+    doc.select("#round-header-menu li[data-step]").asScala.toSeq.map { li =>
+      (li.attr("data-step"), li.select("[aria-current=step]").size == 1, li.hasClass("wlx-setup-done"),
+        Option(li.selectFirst("a")).map(_.attr("href").takeWhile(_ != '?')))
     }
 
   /** The settings of step 3 and of a distributed round, none of which a round being set up's form has. */
@@ -181,17 +181,18 @@ class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
         step1(newForm) and step1(form) and absent(newForm, NotStep1) and absent(form, NotStep1 ++ NotPosted) and
           // the rating posted hidden, as stored (a save keeps it)
           (form.select("input[type=hidden][name=voteType]").size === 1) and
-          // the bar marks the page (step 1), the steps the round has passed; step 3 linked, its Distribute allowed
-          (steps(form) === Seq(("1", true, true, None), ("2", false, true, Some(s"/admin/rounds/${held.getId}/review")),
-            ("3", false, false, Some(jurorsPath(held))), ("open", false, false, None))) and
-          (form.select("#round-setup-steps [aria-current]").size === 1) and
+          // the header's numbered tabs (design D, step 3) mark the page (step 1), the steps the round has passed;
+          // step 3 linked, its Distribute allowed; no step bar
+          (steps(form) === Seq(("1", true, true, None), ("2", false, true, Some(s"/admin/rounds/${held.getId}/files")),
+            ("3", false, false, Some(jurorsPath(held))))) and
+          (form.select("#round-header-menu [aria-current]").size === 1) and (form.select("#round-setup-steps").size === 0) and
           // what saving does, back at step 1 (D3); not on a new round's form
-          (form.select("#round-setup-steps + #round-setup-again").text ===
+          (form.select("#round-setup-again").text ===
             "Saving finds the round’s files again; you then check them at step 2.") and
           (newForm.select("#round-setup-again").size === 0) and
           (form.select("#round-form [type=submit]").attr("value") === "Re-apply filters") and
           // its conflicts of interest (step 1's) still linked
-          (form.select(s"a[href*=/admin/rounds/${held.getId}/conflicts]").size === 1)
+          (form.select(s"a[href='/admin/rounds/${held.getId}/files?tab=dq#coi']").size === 1)
       }
     }
 
@@ -202,7 +203,8 @@ class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
         matching(contest, held)
         val form = page(app, "admin@example.com", contest, formPath(contest, Some(held)))
         absent(form, NotStep1) and (form.select("#round-setup-again").size === 0) and
-          (form.select("#round-setup-steps").attr("data-step") === "2")
+          // the header's state: step 2, its files being found (design D, step 3)
+          (form.select("#round-header-state").text === "Setting up – step 2 of 3: check the files")
       }
     }
 
@@ -222,7 +224,7 @@ class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
         // the save done before anything is read
         val code = status(result)
         val after = roundDao.findById(held.getId).get
-        (code === SEE_OTHER) and (redirectLocation(result) must beSome(s"/admin/rounds/${held.getId}/review")) and
+        (code === SEE_OTHER) and (redirectLocation(result) must beSome(s"/admin/rounds/${held.getId}/files")) and
           (after.name must beSome("Semi renamed")) and
           (stored(held) === ((Some("Look closely."), Some("Held for review"), Some(LocalDate.of(2026, 12, 20))))) and
           (after.rates === before.rates) and (after.rates.id === 5) and (after.averageRule === AverageRule.Sum) and
@@ -231,18 +233,80 @@ class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
     }
   }
 
+  "a new round's upload-date rule (design D §9, 11)" should {
+
+    val may = (LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31))
+    def withDates(contest: ContestJury): Unit = {
+      ContestJuryJdbc.setUploadPeriod(contest.getId, Some(may._1), Some(may._2), "Europe/Kyiv")
+      // every file first uploaded in the dates: no lookup on Commons (the tests are anonymous to it)
+      DB.autoCommit(implicit s => sql"""UPDATE images SET first_upload_ms = ${java.time.Instant.parse("2026-05-10T12:00:00Z").toEpochMilli},
+        first_upload_checked = TRUE""".update(): Unit)
+    }
+    def checked(doc: Document): Seq[String] =
+      doc.select("#round-form input[type=radio][name=uploadRule][checked]").asScala.map(_.attr("value")).toSeq
+    val noCommons = play.api.inject.bind[services.imports.CommonsSource].toInstance(TestRoundServices.emptyCommons)
+
+    "start at the contest's upload dates where it has them, at no date rule where it has none, also with a top N asked [A-34]" in {
+      testDbAppWith(noCommons) { app =>
+        val contest = setUp()
+        val without = page(app, "admin@example.com", contest, formPath(contest, None))
+        withDates(contest)
+        val dated = page(app, "admin@example.com", contest, formPath(contest, None))
+        val topN = page(app, "admin@example.com", contest, formPath(contest, None) + "&topImages=10")
+        (checked(without) === Seq("none")) and (checked(dated) === Seq("contest")) and (checked(topN) === Seq("contest"))
+      }
+    }
+
+    "keep what was posted when the form comes back refused, and save the contest's dates for a round from previous rounds" in {
+      testDbAppWith(noCommons) { app =>
+        val contest = setUp()
+        val previous = distributed(contest)
+        withDates(contest)
+        val form = page(app, "admin@example.com", contest, formPath(contest, None)).selectFirst("#round-form")
+        val tooLong = "x" * (Round.TrackMaxLength + 1)
+        def refused(changes: (String, String)*) = {
+          val res = post(app, Some("admin@example.com"), contest.getId, form.attr("action"),
+            replaced(posted(form), (changes :+ ("trackLabel" -> tooLong)): _*))
+          (status(res), checked(Jsoup.parse(contentAsString(res))))
+        }
+        val none = refused("uploadRule" -> "none")
+        val custom = refused("uploadRule" -> "custom", "uploadFirstDay" -> "2026-05-02", "uploadLastDay" -> "2026-05-03")
+        val saved = post(app, Some("admin@example.com"), contest.getId, form.attr("action"), replaced(posted(form),
+          "name" -> "From previous", "sourceMode" -> "previous", "previousRound[0]" -> previous.getId.toString))
+        val code = status(saved)
+        val round = Round.findByContest(contest.getId).find(_.name.contains("From previous"))
+        (none === (BAD_REQUEST -> Seq("none"))) and (custom === (BAD_REQUEST -> Seq("custom"))) and
+          (code === SEE_OTHER) and (round.flatMap(_.uploadWindow).map(w => (w.mode, w.firstDay, w.lastDay)) must
+            beSome((org.intracer.wmua.UploadWindow.Contest, may._1, may._2)))
+      }
+    }
+
+    "leave a saved round's rule as it is: none on its re-apply form and on File rules once given out" in {
+      testDbAppWith(noCommons) { app =>
+        val contest = setUp()
+        val held = inReview(contest)
+        val given = distributed(contest)
+        withDates(contest)
+        (checked(page(app, "admin@example.com", contest, formPath(contest, Some(held)))) === Seq("none")) and
+          (page(app, "admin@example.com", contest, formPath(contest, Some(given)))
+            .select("#round-rules-files form#round-form input[type=radio][name=uploadRule][checked]").asScala.map(_.attr("value")).toSeq ===
+            Seq("none"))
+      }
+    }
+  }
+
   "a distributed round's form" should {
 
-    "be the full form, with its texts, rating, jurors per file, new files and image cache, and no step bar (D4)" in {
+    "be File rules, with its new files and image cache, and no step bar (D4); its texts, rating, jurors and jurors per file on Jurors and voting, no line about them (question B3)" in {
       testDbApp { app =>
         val contest = setUp()
         val open = distributed(contest)
         val form = page(app, "admin@example.com", contest, formPath(contest, Some(open)))
-        (Seq("textarea[name=directions]", "textarea[name=coordinatorNote]", "input[name=deadline]",
-          "input[type=hidden][name=detailsShown]", "select[name=averageRule]",
-          // jurors per file on a distributed round: the number and Change… (RoundQuorumController)
-          "input[type=hidden][name=distribution]", "#round-quorum-form-link", "[name=newImages]", "#round-cache-status", "#round-stat-table").filter(s => form.select(s).isEmpty) must beEmpty) and
-          absent(form, Seq("#round-setup-steps", "#round-setup-again", "#round-next-step"))
+        (Seq("[name=newImages]", "#round-cache-status").filter(s => form.select(s).isEmpty) must beEmpty) and
+          absent(form, Seq("#round-form-rating", "[name=distribution]", "#round-quorum-form-link", "#round-form-jurors-texts")) and
+          absent(form, Seq("#round-setup-steps", "#round-setup-again", "#round-next-step", "[name=directions]",
+            "[name=coordinatorNote]", "[name=deadline]", "[name=detailsShown]", "#round-stat-table", "#headingJurors",
+            "[name=averageRule]", "[name=voteType]", "[name=worstMarkShown]"))
       }
     }
   }
@@ -290,6 +354,50 @@ class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
           (changed.keys.toSet must containAllOf(Seq("directions", "coordinatorNote", "deadline"))) and
           ((changed \ "deadline" \ "to").as[String] === "2027-01-15") and
           ((changed \ "directions" \ "from").toOption.map(_.toString) must beSome("null"))
+      }
+    }
+
+    "list Distribute in the round's changes once, by who pressed it, the rating chosen there read as chosen" in {
+      testDbApp { app =>
+        val contest = setUp()
+        val held = inReview(contest)
+        val before = entries(contest, held).map(_.id).toSet
+        val form = page(app, "admin@example.com", contest, jurorsPath(held)).selectFirst("#round-jurors-form")
+        val result = post(app, Some("admin@example.com"), contest.getId, form.attr("action"),
+          replaced(posted(form), "voteType" -> RatingChoice.Rated, "maxRate" -> "20"))
+        val code = status(result)
+        // every entry the Distribute wrote: one, of the jurors form's path, then its job's end (newest first)
+        val written = entries(contest, held).filterNot(e => before(e.id))
+        val lines = page(app, "admin@example.com", contest, s"/roundstat/${held.getId}")
+          .select("#round-setting-changes li.round-setting-change").eachText().asScala.map(_.replaceFirst("^.* UTC — ", ""))
+        (flash(result).get("error") must beNone) and (code === SEE_OTHER) and
+          (roundDao.findById(held.getId).get.rates.id === 20) and
+          (written.map(e => (e.kind, (e.detail \ "path").asOpt[String], e.actorId)) ===
+            Seq((ContestChangeJdbc.RoundChanged, Some(RoundChanges.Path.DistributionEnd), user("admin@example.com").getId),
+              (ContestChangeJdbc.RoundChanged, Some(RoundChanges.Path.Jurors), user("admin@example.com").getId))) and
+          (lines.lift(1) must beSome(s"Round ${held.number}: distribution to its jurors started by admin@example.com: " +
+            "Jurors: 2; Jurors per file: All jurors; Rating type: 1-20 rating; " +
+            "File score: Average over the jurors who rated it; Worst mark: No"))
+      }
+    }
+
+    "list a Distribute that changes no setting, stating the rating kept" in {
+      testDbApp { app =>
+        val contest = setUp()
+        val held = inReview(contest)
+        val before = entries(contest, held).map(_.id).toSet
+        val form = page(app, "admin@example.com", contest, jurorsPath(held)).selectFirst("#round-jurors-form")
+        val result = post(app, Some("admin@example.com"), contest.getId, form.attr("action"), posted(form))
+        val code = status(result)
+        val written = entries(contest, held).filterNot(e => before(e.id))
+        val lines = page(app, "admin@example.com", contest, s"/roundstat/${held.getId}")
+          .select("#round-setting-changes li.round-setting-change").eachText().asScala.map(_.replaceFirst("^.* UTC — ", ""))
+        (flash(result).get("error") must beNone) and (code === SEE_OTHER) and
+          // its job's end, newest first, then the Distribute's line
+          (written.map(e => (e.detail \ "path").asOpt[String]) ===
+            Seq(Some(RoundChanges.Path.DistributionEnd), Some(RoundChanges.Path.Jurors))) and
+          (lines.lift(1) must beSome(s"Round ${held.number}: distribution to its jurors started by admin@example.com: " +
+            "Jurors: 2; Jurors per file: All jurors; Rating type: Yes/No"))
       }
     }
 
@@ -358,23 +466,19 @@ class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
 
   "Round info" should {
 
-    "link a round being set up's texts and rating to its jurors form, its name and files to the form" in {
+    "be the round form at File rules for an admin since design D's step 5: its name and files there, a held round's texts and rating on its jurors form (step 3), a given-out round's texts on Jurors and voting, no line about them (question B3)" in {
       testDbApp { app =>
         val contest = setUp()
         val held = inReview(contest)
-        val info = page(app, "admin@example.com", contest, s"/admin/rounds/${held.getId}/info")
-        val waiting = inReview(contest)
-        matching(contest, waiting)
-        val busy = page(app, "admin@example.com", contest, s"/admin/rounds/${waiting.getId}/info")
+        val info = page(app, "admin@example.com", contest, s"/admin/rounds/${held.getId}/rules")
         val open = distributed(contest)
-        val openInfo = page(app, "admin@example.com", contest, s"/admin/rounds/${open.getId}/info")
-        (info.select("#round-info-about-edit").attr("href") === jurorsPath(held) + "#directions_field") and
-          (info.select("#round-info-rating-edit").attr("href") === jurorsPath(held) + "#voteType_field") and
-          (info.select("#round-info-round-edit").attr("href") must startWith("/admin/rounds/edit")) and
-          (info.select("#round-info-files-edit").attr("href") must startWith("/admin/rounds/edit")) and
-          // its files still being found: the jurors form can't distribute yet, no link to it
-          (busy.select("#round-info-about-edit, #round-info-rating-edit").size === 0) and
-          (openInfo.select("#round-info-about-edit").attr("href") must (startWith("/admin/rounds/edit") and endWith("#directions_field")))
+        val openInfo = page(app, "admin@example.com", contest, s"/admin/rounds/${open.getId}/rules")
+        val jurors = page(app, "admin@example.com", contest, jurorsPath(held))
+        (Seq("name_field", "sourceMode_field").map(id => Option(info.getElementById(id)).isDefined) === Seq(true, true)) and
+          (info.select("#round-info").size === 0) and
+          (Seq("directions_field", "voteType_field").map(id => Option(jurors.getElementById(id)).isDefined) === Seq(true, true)) and
+          (openInfo.select("#round-form-texts-link").size === 0) and
+          (page(app, "admin@example.com", contest, jurorsPath(open)).select("#round-jurors-texts").size === 1)
       }
     }
   }

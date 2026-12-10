@@ -60,7 +60,7 @@ class CommonsCategorySourceSpec extends PlaySpecification with PlayTestDb {
     "be offered on the round form apart from Category within contest files, with its own box unticked" in {
       app { implicit app =>
         val (contest, admin) = contestWithFiles()
-        val page = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/edit?contestId=${contest.getId}")))
+        val page = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/new?contestId=${contest.getId}")))
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val label = page.select("label[for=source-mode-commons_category]").text
         val box = page.select("#source-panel-commons_category input[type=checkbox][name=categoryToContest]")
@@ -79,16 +79,17 @@ class CommonsCategorySourceSpec extends PlaySpecification with PlayTestDb {
         status(saved) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         val sourceId = DistributionSource.currentList(round.getId).get
-        val review = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/review")))
-        val browse = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/source/$sourceId")))
+        val review = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/files")))
+        // its lines on Matching files' lines tab (design D, step 4, part 3; the page /admin/rounds/source/{id} before)
+        val browse = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/files?tab=lines")))
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val category = contestDao.findById(contest.getId).get.categoryId.get
-        (status(saved) === SEE_OTHER) and (redirectLocation(saved) must beSome(contain("/review"))) and
+        (status(saved) === SEE_OTHER) and (redirectLocation(saved) must beSome(contain("/files"))) and
           (DistributionSource.currentSource(round.getId).map(_._2) must beSome(RoundSourceSnapshot.CommonsCategory)) and
           (RoundImageJdbc.byRound(round.getId).map(_.pageId).toSet === Set(1L, 101L)) and
-          (review.select(s"#round-review-source a[href^='/admin/rounds/source/$sourceId']").text ===
+          (review.select(s"#round-review-source a[href^='/admin/rounds/${round.getId}/files?tab=lines']").text ===
             messages("round.source.summary.commons_category", 2, 0, 0)) and
-          (browse.select("h1").text must startWith(messages("round.source.page.title.commons_category",
+          (browse.select("h2#round-source-title").text must startWith(messages("round.source.page.title.commons_category",
             views.RoundLabel.of(round)(messages)))) and
           (browse.select("#round-source-lines tbody tr").asScala.map(_.attr("data-outcome")).toSeq === Seq("found", "found")) and
           (DB.readOnly(implicit s => linkedIn(category, Seq(101L))) === Set(101L))
@@ -240,11 +241,15 @@ class CommonsCategorySourceSpec extends PlaySpecification with PlayTestDb {
         commons.intakeEmptied = true
         app.injector.instanceOf[services.RoundService].distributeNewFiles(round.getId, Some(admin.getId))
         val review = Jsoup.parse(contentAsString(getAs(app, admin, redirectLocation(saved).get)))
+        // the lines tab, without a version: the version the round shows, the last one read
+        val lines = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/files?tab=lines")))
         val entries = contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/entries"))(defaultAwaitTimeout,
           app.materializer)
         (DistributionSource.currentList(round.getId).get must be_>(read)) and
-          (review.select(s"#round-review-source a[href^='/admin/rounds/source/$read']").text ===
+          (review.select(s"#round-review-source a[href^='/admin/rounds/${round.getId}/files?tab=lines']").text ===
             messages("round.source.summary.commons_category", 2, 0, 0)) and
+          (lines.select("#round-source-report").attr("href") must startWith(s"/admin/rounds/source/$read/report")) and
+          (lines.select("#round-source-lines tbody tr").size === 2) and
           (review.select(".round-source-unread").text === messages("round.source.summary.commons_category.newest.failed",
             messages(RoundDistributionHandler.CategoryEmptyKey, Intake, 1L))) and
           (review.select("#round-review-left-out").text must contain(messages("round.source.left.out", 1))) and
@@ -261,9 +266,9 @@ class CommonsCategorySourceSpec extends PlaySpecification with PlayTestDb {
         val first = DistributionSource.currentList(round.getId).get
         // a newer reading, read too: the first one is an older version now
         app.injector.instanceOf[services.RoundService].distributeNewFiles(round.getId, Some(admin.getId))
-        val page = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/source/$first")))
+        val page = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/files?tab=lines&version=$first")))
         (DistributionSource.currentList(round.getId).get must be_>(first)) and
-          (page.select("h1").text must startWith(messages("round.source.page.title.commons_category",
+          (page.select("h2#round-source-title").text must startWith(messages("round.source.page.title.commons_category",
             views.RoundLabel.of(round)(messages))))
       }
     }

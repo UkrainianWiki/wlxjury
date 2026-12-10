@@ -3,11 +3,9 @@
 Choose a file source, then use **Filters** and the other controls to narrow the round's files. This
 page also covers the top-files cut, the rejection filter and adding files by name.
 
-On a round whose source can no longer be changed on its form, its **Filters** are shown read only.
-To change a running round's source and filters, use
-[Edit source and filters](round-files-running.md#a-edit-source).
-
-<img src="images/admin-round-filters-source-edit.png" alt="The Filters section of a distributed round's form, with the button Edit source and filters… at its top" width="851">
+On a round whose source can't be changed now, its source and **Filters** are read only, as rows of
+its **Which files** section. A running round's **Which files** has its own form, which previews a
+change before it is applied: see [Changing the files of a running round](round-files-running.md#a-edit-source).
 
 While a round waits for review and has no votes, you can change its source and filters and re-apply
 them. Re-applying a list round looks its list up again, so files that weren't eligible are
@@ -43,9 +41,9 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   - When you press **Save and find matching files**, the round's search for files lists the
     category's files on Commons and checks each file as it checks a [file list](#a-file-list)'s
     lines: the same filters, upload dates and conflicts of interest.
-  - On step 2, the counts link the files found, by status, as for a file list: **Eligible**, **Not
-    eligible** (marked deleted on Commons, left out by a filter, or outside the upload dates) and
-    **Not found** (a file the category lists but Commons no longer has).
+  - On step 2, the source line with its counts opens the **List lines** tab, as for a file list. Its
+    status tabs are **Eligible**, **Not eligible** (marked deleted on Commons, left out by a filter, or
+    outside the upload dates) and **Not found** (a file the category lists but Commons no longer has).
   - Under the choice, **Also add these files to the contest's files** decides whether the files
     from outside the contest join the contest's files ([what that does](#a-files-to-contest)).
   - **Distribute new files** reads the category again, so the round takes files added to it on
@@ -61,7 +59,7 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   |---|---|---|
   | **Re-apply filters**, before the round is distributed | taken out (extras and files you disqualified stay as they are) | added |
   | **Distribute new files**, once it is distributed | stay in the round | added and given out |
-  | [**Edit source and filters…**](round-files-running.md#a-edit-source), once it is distributed | without votes: leave; voted: stay or are disqualified, as you choose | added |
+  | [**Which files**' preview and its apply](round-files-running.md#a-edit-source), once it is distributed | without votes: leave; voted: stay or are disqualified, as you choose | added |
 - **Previous round(s)** starts with the files of the earlier rounds you choose under it, with their
   vote filters and the cut (see [The top files](#a-top-files)).
 - <a id="a-file-list"></a>**File list** starts only with the files the list names, which may be
@@ -84,8 +82,10 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   the round's other settings allow it: its filters, leaving out conflicts of interest, and the
   rounds it leaves out. There is no way to take a file these rules leave out.
 
-  <a id="a-file-list-lines"></a>Step 2, the review page, links the list: each line with what was
-  found for it, by status:
+  <a id="a-file-list-lines"></a>The list's lines are the **List lines** tab of the round's **Matching files**,
+  step 2 of the round's setup. The round's source line opens it, on the Rounds page, in **File rules**
+  (its **Which files** section, where it is read) and on a preview, and so does the tab itself on **Matching files**. It shows each line with what was found
+  for it, by status, each status a tab of its own with its count:
 
   - **Eligible**: the round takes the file
   - **Not eligible**: the round's settings leave the file out; a file the tool has marked deleted
@@ -97,7 +97,57 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   - **Not taken (export status)**, in a list uploaded from a round's files CSV: rows for files that
     weren't in that round (disqualified or deleted there); the list doesn't take them
 
-  <img src="images/admin-round-file-list-lines.png" alt="A file list's lines: the tabs All lines 6, Eligible 3, Not eligible 1 and Not found 1, and each line with what it was found as: three eligible files, one not eligible, one missing and one duplicate" width="1280">
+  The tab is part of **Matching files**: the round's [header and menu](rounds.md#a-round-menu) and the
+  page's other tabs stay above it, and the Rounds page's filter stays in its links. Long lists are paged.
+
+  A round keeps its last versions of the list: a preview of a change of its files links the list it
+  proposes, which the tab shows with **Back to the preview**, and an older version opens from the link
+  that names it. The tab is there for a round whose source is a file list or a
+  [Commons category](#a-commons-category); for another round only while it shows such a version.
+
+  <img src="images/admin-round-file-list-lines.png" alt="A file list's lines on Matching files, its List lines tab marked among the page's tabs: the tabs All lines 6, Eligible 3, Not eligible 1 and Not found 1, and each line with what it was found as: three eligible files, one not eligible with its reason (fewer megapixels than the round's minimum), one missing and one duplicate" width="1280">
+
+  <a id="a-file-list-reasons"></a>A file that isn't eligible says which of the round's rules left it out,
+  and the files that aren't eligible are counted by reason: under the status tabs of **List lines**, and
+  beside the round's source on the other tabs of **Matching files** once every line has been looked up (while
+  lines are still being looked up, **List lines** says so and counts the files checked so far, and the source
+  shows no count by reason). If a
+  file breaks several rules, it shows the first one in the order of this list:
+
+  - **Not eligible: conflict of interest (the author is one of the contest's members, series admins or
+    root users)**: the round leaves out conflicts of interest, and the file's author is one of those
+    people (members of any role but "no": jurors, organizers, admins, board, auditors, staff). The
+    reason doesn't name the person, and the Disqualified tab of the round's **Matching files** doesn't
+    list the file either: it covers only the files in the round. To take such files, untick **Leave
+    out conflicts of interest** on the round form. Only those who may open that tab see this reason;
+    anyone else
+    sees **Not eligible**.
+  - **Not eligible: in a round this round leaves out**: the file is in a round chosen under **Leave out
+    files that are in round(s)** on the round form. Change that choice to take it.
+  - **Not eligible: not taken by the round's category rule**, **not in the round's regions**, **not one
+    of the round's monument ids**, **not in the round's special nomination**, **not the round's media
+    type**, **smaller than the round's minimum file size**, **fewer megapixels than the round's
+    minimum**: the round filter of that name leaves the file out. Change the filter on the round form
+    to take it.
+
+  A line shows only the first reason, as it was when the list was last looked up. Changing a setting
+  doesn't change the lines: they keep the reason of that check until the list is looked up again, by:
+
+  - **Re-apply filters**, while the round is in review: the form saves the list again, and the tool
+    looks every line up with the round's new settings
+  - **Which files**' **Preview the change**, once the round is distributed: its preview looks the list up, and
+    applying the change makes that check the round's list
+  - for a **Commons category** source, also **Distribute new files** and **Find the matching files
+    again**, which read the category again
+
+  **Distribute new files** and **Find the matching files again** on a file list don't look its lines up
+  again (see below). A file that also breaks a rule further down this list stays out after you change the
+  setting of its first one, and shows that next reason after the next look-up.
+
+  A list checked before the tool recorded reasons shows **Not eligible** alone on its lines. Its files
+  are counted as **no reason given** only beside other reasons (files marked deleted, or outside the
+  upload dates); if none of its files has another reason, no count by reason is shown. The **Not
+  eligible** tab lists the files of every reason.
 
   With [upload dates](#a-upload-dates), a line can also have one of these statuses:
 
@@ -112,9 +162,11 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   which no line names a file can't be saved. A list whose files are all missing or not eligible
   leaves the round with no files, and it can't be distributed.
 
-  Each later search for the round's files looks the list up again. A file now deleted on Commons,
-  no longer passing a rule, or now in a round this round leaves out isn't taken, nothing replaces
-  it, and the review page lists it. Files already in the round stay.
+  Each later search for the round's files (such as **Distribute new files**) checks the list's eligible
+  files against the round's rules again, without looking its lines up again: their statuses stay as
+  the last look-up left them. A file now deleted on Commons, no longer passing a rule, or now in a round
+  this round leaves out isn't taken, nothing replaces it, and the review page lists it. Files already in
+  the round stay.
 
   <a id="a-file-list-csv"></a>**A CSV file as the list.** Under the box, **Or upload a CSV file** takes a
   file instead of typed lines: up to 100,000 rows that name a file, in a file of at most 10 MB (100,000
@@ -174,7 +226,7 @@ you, and a round can't be saved without one. Each choice shows its own settings 
 
   A saved list too long to show stays as it is when the round's form is saved again. You can't type
   in its box then, since typed lines would replace the whole list: upload a new file to change it,
-  on the round form or on a distributed round's source edit page.
+  on the round form or in a distributed round's **Which files**.
 
   The tool checks a row's `file_id`: if Commons gives the row's file name another page id (a file
   deleted and uploaded again under the same name, or a wrong row), the line is listed under **Not
@@ -184,7 +236,7 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   The tool finds duplicates by the page id Commons gives, not by `file_id`: a wrong `file_id` on an
   earlier row doesn't hide a later, correct row for the same file. The box shows a row's `file_id`
   after its name, separated by a tab and `file_id=`; a typed or pasted line written that way is read
-  the same, as the file's page id. The list's page has **Download the lines (CSV)**: each line's
+  the same, as the file's page id. **List lines** has **Download the lines (CSV)**: each line's
   number, the name and `file_id` as entered, its outcome and status, and the title and page id
   found.
 
@@ -205,10 +257,9 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   The box is a setting of the round:
 
   - The form of a new round, or of one being re-applied, shows the box, ticked once it is on.
-  - A running or stopped round's form shows it read only beside the round's source ("Also add these
-    files to the contest's files: Yes" or "No").
-  - The page [**Edit source and filters…**](round-files-running.md#a-edit-source) shows the box as
-    the round form does, and applying the change saves it.
+  - A running or stopped round's [**Which files**](round-files-running.md#a-edit-source) shows the
+    box as a new round's form does; its preview carries it, and applying the change saves it. Where
+    that section is read only, it shows the setting as a row ("Yes" or "No").
 
   Files added can't be taken out of the contest's files again, so ticking the box asks you to tick
   **Yes, add them** under it before the save. If the contest's files come from a category (not yet
@@ -295,10 +346,12 @@ Filters on the file itself:
 **Upload dates** (under the filters): which files the round takes by when they were first
 uploaded to Commons. Choose one:
 
-- **No date rule**, the default: the upload time plays no part.
+- **No date rule**: the upload time plays no part. A new round starts here when the contest has no
+  upload period.
 - **Use contest upload dates**: the contest's upload period, as its admins set it on the contest's
   files page ([Upload period](contest-files.md#a-upload-period)); the choice shows it. It can't be
-  chosen while the contest has none.
+  chosen while the contest has none. A new round starts here when the contest has one, also a round
+  that takes its files from previous rounds.
 - **Custom upload range**: a **First day** and a **Last day** of your own, read in the contest's
   timezone.
 
@@ -343,7 +396,8 @@ so the cut the form checked could change. You can:
 Saving a round fixes the dates it applies: changing the contest's period or timezone later doesn't
 change a saved round. Re-applying a round in review with **Use contest upload dates** takes the
 contest's dates as they are then; the form says when they differ from the round's. Once the round is
-distributed, its rule is shown but can't be changed on the form.
+distributed, **Which files** on its **File rules** changes the rule through a preview: see [Changing
+the upload dates](round-files-running.md#a-edit-upload-dates).
 
 <a id="a-leave-out-rounds"></a>
 ## Example: leaving out the files of another round

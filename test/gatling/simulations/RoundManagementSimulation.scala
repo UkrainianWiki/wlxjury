@@ -42,15 +42,20 @@ class RoundManagementSimulation extends Simulation {
 
   private val roundsList = http("rounds list")
     .get(s"/admin/rounds?contestId=$contestId")
-    .check(status.is(200), substring("/admin/rounds/edit"))
+    .check(status.is(200), substring("/admin/rounds/new"))
 
+  // the "organizer" accounts of the fixture hold the contest's admin role (GatlingDbSetup, GatlingExternalTarget): their
+  // File rules is the round form, with its save's address
   private val editRound = http("edit round")
-    .get(s"/admin/rounds/edit?id=#{roundId}&contestId=$contestId")
+    .get("/admin/rounds/#{roundId}/rules")
     .check(status.is(200), substring("/admin/rounds/save"))
 
-  // Field names as in controllers.EditRound.editRoundForm
+  // Field names as in controllers.EditRound.editRoundForm; a round given out saves one section of File rules at a time
+  // (task B5 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): this one its Name and track, whose name it
+  // posts (its other fields ignored there; a round still set up ignores the section and saves the one form)
   private val saveRound = http("save round")
     .post("/admin/rounds/save")
+    .formParam("section", "name")
     .formParam("id", "#{roundId}").formParam("number", "#{roundNumber}")
     .formParam("name", "#{roundName}").formParam("contest", contestId.toString)
     .formParam("roles", "jury").formParam("distribution", "0").formParam("rates", "#{rates}")

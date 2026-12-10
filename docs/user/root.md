@@ -61,13 +61,14 @@ Root is the tool's own administrator account, not a role in a contest. Only root
   contest).
 - Run **Repair every round's file list**, on the rounds list: it checks that every round's list of
   files matches its votes, and repairs any mismatch. **Repair the round's file list**, on a round's
-  [info page](rounds.md#o-round-info), does it for that round (an admin whose round's counts look
+  [**Matching files**](round-review.md#a-review-repair) (its first tab), does it for that round (an admin whose round's counts look
   wrong asks root to run it). See [Repairing a round's file list](round-create.md#a-image-check).
 - Run **Normalize stored authors**, on the rounds list: see [Normalizing stored
   authors](#a-normalize-authors).
 - Run **Check first uploads**, on the rounds list: see [Checking first uploads](#a-first-uploads).
 - **Release** a round that the rounds list flags as left inactive after a job (a distribution, or
-  adding a juror) ended without cleaning up. Release makes it active again if it was before.
+  adding a juror) ended without cleaning up. Release makes it active again if it was before. The
+  [round's header](rounds.md#a-round-menu) has the same **Release**.
   **Repair every round's file list** lists such rounds too.
 - Work in any contest without being a member of it.
 
@@ -175,9 +176,9 @@ It can be run again: a second run changes nothing, apart from reading again any 
 accounts Commons could not restore (it reports them as left again).
 
 After the job finishes, files whose author is a contest member are found as conflicts of interest
-on the round form and the rounds' Disqualified files pages. Rounds already distributed keep their
-files: to leave the new conflicts out of a round, stop it and disqualify them on its [Disqualified
-files page](conflicts.md#o-conflicts-page).
+on the round form and on the Disqualified tab of each round's **Matching files**. Rounds already
+distributed keep their files: to leave the new conflicts out of a round, open or stopped, disqualify
+them on that [tab](conflicts.md#o-conflicts-page).
 
 <a id="a-first-uploads"></a>
 ## Checking first uploads

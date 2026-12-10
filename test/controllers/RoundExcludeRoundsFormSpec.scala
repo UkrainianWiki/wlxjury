@@ -67,7 +67,7 @@ class RoundExcludeRoundsFormSpec extends PlaySpecification with PlayTestDb {
       testDbApp { implicit app =>
         val (contest, admin, _, first, second, _) = fixture()
         val (options, selected, disabled, doc) =
-          select(contentAsString(route(app, get(s"/admin/rounds/edit?contestId=${contest.getId}", admin)).get))
+          select(contentAsString(route(app, get(s"/admin/rounds/new?contestId=${contest.getId}", admin)).get))
         (options === Seq(first.getId.toString -> "Round 1", second.getId.toString -> "Round 2")) and
           (selected must beEmpty) and (disabled must beFalse) and
           (doc.text must contain("Leave out files that are in round(s)")) and
@@ -102,10 +102,12 @@ class RoundExcludeRoundsFormSpec extends PlaySpecification with PlayTestDb {
           .withSession(Secured.UserName -> admin.email)
           .withFormUrlEncodedBody(Seq("jurorsShown" -> "true", "distribution" -> "1") ++
             jurors.zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }: _*).withCSRFToken).get) must_== SEE_OTHER
-        val (options, selected, disabled, _) = select(contentAsString(route(app,
-          get(s"/admin/rounds/edit?contestId=${contest.getId}&id=${round.getId}", admin)).get))
-        (options.map(_._1) === Seq(first.getId.toString, second.getId.toString)) and
-          (selected === Seq(second.getId.toString)) and (disabled must beTrue)
+        // given out: Which files its own form (task B5), the rounds it leaves out selected, the round itself not offered
+        val doc = Jsoup.parse(contentAsString(route(app, get(s"/admin/rounds/${round.getId}/rules", admin)).get))
+        val select = doc.select("#round-rules-files form#round-form select#excludeRounds")
+        (select.size === 1) and
+          (select.select("option[selected]").asScala.map(_.attr("value")).toSeq === Seq(second.getId.toString)) and
+          (select.select(s"option[value=${round.getId}]").size === 0)
       }
     }
 
@@ -182,12 +184,14 @@ class RoundExcludeRoundsFormSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "refuse the round itself on its form" in {
+    "refuse the round itself on its form: File rules' Which files of a round given out, posted to the preview (task B5)" in {
       testDbApp { implicit app =>
-        val (contest, admin, jurors, _, second, _) = fixture()
-        val result = route(app, save(contest.getId, jurors, admin,
-          Seq("id" -> second.getId.toString, "number" -> "2", "name" -> "Round 2",
-            "excludeRounds[]" -> second.getId.toString))).get
+        val (_, admin, _, _, second, _) = fixture()
+        val result = route(app, FakeRequest(POST, s"/admin/rounds/${second.getId}/source/preview")
+          .withSession(Secured.UserName -> admin.email)
+          .withFormUrlEncodedBody("sourceMode" -> "all", "sourceControlsShown" -> "true", "minMpx" -> "No", "minSize" -> "No",
+            "mediaType" -> "all", "sourcePreview" -> "true", "excludeRounds[]" -> second.getId.toString)
+          .withCSRFToken).get
         (status(result) must_== BAD_REQUEST) and
           (Jsoup.parse(contentAsString(result)).text must contain("A round can't leave out its own files.")) and
           (roundDao.findById(second.getId).map(_.excludeRounds) must beSome(Seq.empty[Long]))

@@ -29,8 +29,9 @@ import scala.util.Try
   * @param upload    the upload-date rule as posted (V121): its choice and days, resolved against the
   *                      contest's dates and timezone by the controller ([[EditRound.uploadWindowOf]]);
   *                      None: the round's own (a form filled from a stored round)
-  * @param uploadShown the form had the upload-date choice (a new round, a re-apply): a client without it,
-  *                      or any other edit, leaves the round's rule as it is
+  * @param uploadShown the form had the upload-date choice: a new round's form, a re-apply's, and Which files of a
+  *                      round given out (posted to its source preview, which alone binds it there); a client without
+  *                      it, or any other edit (a section's save of File rules), leaves the round's rule as it is
   * @param uploadSaveAnyway "Save anyway" ticked after the refusal of a top N whose ranked files include some
   *                      with no recorded upload time yet: the fill looks them up and ranks again
   */
@@ -123,8 +124,10 @@ object EditRound {
   /** A file list over its limits ([[services.distribution.RoundSourceSnapshot.tooLong]]). */
   val SourceListTooLongKey = "round.source.list.too.long"
 
-  /** "Commons category (all its files)" chosen with no category in "Only files in category" (R6b, review F53). */
-  val CommonsCategoryRequiredKey = "round.source.commons_category.category.required"
+  /** "Commons category (all its files)" chosen with no category in "Only files in category" (R6b, review F53); a
+    * re-apply's check against a recorded source refuses with the same key ([[services.RoundService.sourceRefusal]]).
+    */
+  val CommonsCategoryRequiredKey: String = services.RoundService.CommonsCategoryRequiredKey
 
   def nonEmptySeq[T]: Constraint[Seq[T]] =
     Constraint[Seq[T]]("constraint.required") { o =>

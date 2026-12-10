@@ -14,7 +14,8 @@
         commented: Option[Int] = None,
         commentCounts: Map[Long, Int] = Map.empty,
         cut: Option[(Int, String)] = None,
-        cutNumber: Option[Int] = None)(implicit flash: Flash, messages: Messages, request: RequestHeader)
+        cutNumber: Option[Int] = None,
+        ratingChange: Option[db.scalikejdbc.RoundRatingChanges.Change] = None)(implicit flash: Flash, messages: Messages, request: RequestHeader)
 
     @* the juror rates their own files here with stars as on the gallery's tiles (TileStars) *@
     @starsRound = @{ views.TileStars.round(user, list.asUserId, Some(list.round)) }
@@ -92,6 +93,8 @@
             @* the page's title, for screen readers: the navbar shows where it is *@
             <h1 class="visually-hidden">@Messages("byrate")</h1>
             @large.voteMoved(list)
+            @* the jurors' notice that the round's rating changed (GalleryController: a juror with no cast vote) *@
+            @snippets.ratingChanged(ratingChange, list.round)
             @* the round's deadline and directions for jurors, its coordinator note for the organisers (V119):
                behind the navbar's Directions button; here only for a browser without scripts *@
             @snippets.roundDirectionsNoScript(list.round, showNote = user.canViewOrgInfo(list.round))
@@ -126,7 +129,7 @@
             }
             @for(r <- starsRound) {
             @* a round of one criterion's stars rate it (data-stars-criterion, tile-votes.js) *@
-            <div class="wlx-byrate-list" @voteTexts() data-stars-number="@{r.rates.id / r.starUnits}"
+            <div class="wlx-byrate-list" @voteTexts(list.round.rates.id) data-stars-number="@{r.rates.id / r.starUnits}"
                 data-stars-half="@{r.starUnits == 2}" data-stars-worst="@{r.takesWorstMark && !r.hasCriteria}"@if(r.singleCriterion) { data-stars-criterion="@r.criterionIds.head"} data-changed-title="@Messages("byrate.changed.title")"@if(list.showsVoteTimes) { data-vote-times="true"}>
             }
 

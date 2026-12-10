@@ -286,7 +286,7 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
         st.phase match {
           case Phase.Uploads                  => uploads(job, st, p)
           case Phase.Pause                    => pause(job, ctx, st, p)
-          case Phase.Rank | Phase.Members     => recheck(job, st, p)
+          case Phase.Rank | Phase.Members     => recheck(job, ctx, st, p)
           case Phase.Commit                   => commit(job, ctx, st, p)
           case Phase.Remove                   => lockRounds(st.frozen :+ p.roundId); remove(job, ctx, st, p)
           case Phase.Verify                   => verify(job, ctx, st, p)
@@ -337,9 +337,18 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
       before = Some(before), recheck = SourcePreview.State(SourcePreview.Phase.Rank), removals = Removals()))
   }
 
-  /** "rank", "members": the preview's steps again, the round frozen; its pass A skipped. Then "commit". */
-  private def recheck(job: Job, st: MembershipState, p: RoundSourcePreviewHandler.Prepared)(implicit
+  /** "rank", "members": the preview's steps again, the round frozen; its pass A skipped. Then "commit". A top N with
+    * an upload-date rule whose cut its lookup made one the round form refuses (no file ranked, fewer than N, inside a
+    * tie: [[RoundSourcePreviewHandler.cutRefusal]]): out of date ([[SourcePreview.Stale.Cut]]), nothing saved; a new
+    * preview says why.
+    */
+  private def recheck(job: Job, ctx: StepContext, st: MembershipState, p: RoundSourcePreviewHandler.Prepared)(implicit
       session: DBSession): StepResult = {
+    if (st.recheck.phase == SourcePreview.Phase.Rank && preview.cutRefusal(p).isDefined) {
+      val round = Round.findById(p.roundId).getOrElse(return failed(job, st, JobError(MissingKey, Seq(p.roundId.toString))))
+      val pv = JobJdbc.findById(previewIdOf(job)).getOrElse(return failed(job, st, JobError(PreviewKey)))
+      return endOutOfDate(job, ctx, st, round, pv, Seq(SourcePreview.Stale.Cut))
+    }
     // the window's removals (its `unvoted` and `voted` files), every one: kept for "remove"
     val failing = scala.collection.mutable.Buffer.empty[Long]
     val next = preview.advance(p, st.recheck, collect = Some(failing))
@@ -376,7 +385,7 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
     // (decision Q1), by the removals without work now ([[MembershipState.unvotedAtCommit]])
     val (sinceRecheck, unvotedNow) = changedSinceRecheck(roundId, st, p.stored.hasCriteria)
     val votedSince = sinceRecheck.contains(SourcePreview.Stale.Votes) ||
-      VoteJdbc.workRecorded(roundId, pvState.diff.ids(SourcePreview.Category.Unvoted), p.stored.hasCriteria).nonEmpty
+      VoteJdbc.workRecorded(roundId, pvState.diff.unvotedRemovalIds, p.stored.hasCriteria).nonEmpty
     if (votedSince || sinceRecheck.isDefined || !pvState.fingerprint.exists(SourcePreview.matches(_, now))) {
       val changed = pvState.fingerprint.fold(Seq.empty[String])(SourcePreview.changes(_, now)) ++
         Option.when(votedSince)(SourcePreview.Stale.Votes) ++ sinceRecheck
@@ -390,6 +399,12 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
       "before" -> JsNumber(inBefore),
       "unvoted" -> JsNumber(st.recheck.diff.count(SourcePreview.Category.Unvoted)),
       "voted" -> JsNumber(st.recheck.diff.count(SourcePreview.Category.Voted)),
+      // the files outside the new upload dates (design D, step 5, part 3), without and with votes
+      "outside" -> JsNumber(st.recheck.diff.count(SourcePreview.Category.Outside)),
+      "outsideVoted" -> JsNumber(st.recheck.diff.count(SourcePreview.Category.OutsideVoted)),
+      // the files kept because their first upload is still not checked after the lookup (the maintainer's decision of
+      // 2026-12-09: kept), on record with the change
+      "keptUnchecked" -> JsNumber(st.recheck.diff.count(SourcePreview.Category.Unchecked)),
       "votedChoice" -> JsString(votedOf(job)),
       "addedPreviewed" -> JsNumber(pvState.diff.count(SourcePreview.Category.Added)),
       "votedCast" -> JsNumber(st.recheck.votedCast)))
@@ -418,7 +433,8 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
   }
 
   /** Whether the recheck's removals' work changed since it read them, and how: the removals (every one, its unvoted
-    * and voted files) without work now, as a digest, against its unvoted removals' digest. Fewer without work: a file
+    * and voted files, the filters' and the upload dates') without work now, as a digest, against its unvoted removals'
+    * digest. Fewer without work: a file
     * it removes as unvoted got a vote ([[SourcePreview.Stale.Votes]]); more: a voted removal lost its work (a vote
     * cleared or moved), said neutrally ([[SourcePreview.Stale.Files]]); as many but other files: votes. None: as
     * read. In windows of the removals, under the caller's locks. With the removals without work now, ascending.
@@ -429,7 +445,7 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
     val worked = removals.grouped(SourcePreview.MembersWindow).flatMap(VoteJdbc.workRecorded(roundId, _, criteria)).toSet
     val unvoted = removals.filterNot(worked)
     val now = SourcePreview.Digest.of(unvoted)
-    val then = st.recheck.diff.digest(SourcePreview.Category.Unvoted)
+    val then = st.recheck.diff.unvotedRemovalDigest
     val changed =
       if (now == then) None
       else if (now.count > then.count) Some(SourcePreview.Stale.Files)
@@ -444,8 +460,10 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
     val rows = RoundImageJdbc.previewWindow(roundId, st.cursor, math.min(SourcePreview.MembersWindow, p.c.windowSize))
     if (rows.isEmpty) continue(st.copy(phase = Phase.Verify))
     else {
+      // its failing files and those kept as not checked: which of them are outside the new dates is the recheck's
+      // (its counts), not needed here
       val cl = preview.classifyWindow(p, st.recheck.ranked, st.recheck.rankedNoCoi, rows, st.cursor,
-        st.recheck.rankedUnknownPass)
+        st.recheck.rankedUnknownPass, withOutside = false)
       // only the recheck's removals: what the admin previewed and the commit matched, whatever is read again now
       val set = removalSet(job.id, st.removals)
       val failing = cl.failing.filter(set.contains)
@@ -520,11 +538,11 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
       s"${st.counts.left} (${st.counts.unvoted} unvoted, ${st.counts.voted} voted), kept ${st.counts.keptVoted} voted and " +
       s"${st.counts.keptUnchecked} not checked, ${st.counts.votedAfterCheck} voted after the check" +
       (if (followUp.isDefined) "; distributing new files next" else ""))
-    val done = st.copy(phase = Phase.Done, frozen = Nil, recheck = st.recheck.copy(ranked = Nil, rankedPlain = Nil,
-      rankedNoCoi = None, rankedUnknownPass = None), removals = Removals(count = st.removals.count),
+    val done = st.copy(phase = Phase.Done, frozen = Nil, recheck = st.recheck.withoutRankings,
+      removals = Removals(count = st.removals.count),
       unvotedAtCommit = Removals(count = st.unvotedAtCommit.count))
     StepResult.Done(Json.toJsObject(done), progress(done), followUp.map(_._1),
-      onFollowUpQueued = s => followUp.foreach(f => Round.freeze(f._2)(s)))
+      onFollowUpQueued = (_, s) => followUp.foreach(f => Round.freeze(f._2)(s)))
   }
 
   /** Ends the job out of date (the maintainer's decision of 2026-11-30), from "pause" or "commit" before either wrote
@@ -547,7 +565,7 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
     logger.info(s"Round $roundId: source edit job ${job.id} ended out of date (preview ${pv.id}: " +
       s"${reasons.map(_.stripPrefix("round.source.preview.stale.")).mkString(", ")}); nothing changed")
     val ended = st.copy(phase = Phase.Done, frozen = Nil, outOfDate = Some(reasons),
-      recheck = st.recheck.copy(ranked = Nil, rankedPlain = Nil, rankedNoCoi = None, rankedUnknownPass = None),
+      recheck = st.recheck.withoutRankings,
       removals = Removals(count = st.removals.count))
     StepResult.Done(Json.toJsObject(ended), progress(ended))
   }

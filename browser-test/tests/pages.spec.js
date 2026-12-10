@@ -39,10 +39,11 @@ const KNOWN = {
 
 const A11Y_DIR = path.join(OUT, 'a11y');
 
-/** (name, role, path[, menu[, follow]]) of the tour: role null is signed out; path from the
-  * fixture; menu, a navbar menu opened before the scan (its expanded items scanned too); follow, a
-  * link followed first if the page has one (a comment author's funnel: the list filtered by them,
-  * its funnel filled; without a comment yet, voting.spec.js writes it, the page as it is). */
+/** (name, role, path[, menu[, follow[, shows]]]) of the tour: role null is signed out; path from the
+  * fixture (null: the fixture has none, skipped); menu, a navbar menu opened before the scan (its
+  * expanded items scanned too); follow, a link followed first if the page has one (a comment author's funnel: the list filtered by them,
+  * its funnel filled; without a comment yet, voting.spec.js writes it, the page as it is); shows, what
+  * must be on the page before the scan. */
 const TOUR = [
   ['login', null, () => '/auth'],
   ['gallery, binary', 'juror', (f) => galleryPath(f.roundBinaryId, f.accounts.juror.id)],
@@ -60,24 +61,39 @@ const TOUR = [
   ['large view, rated', 'juror', (f) => largePath(f.roundRatingId, f.accounts.juror.id, f.accounts.juror.ratedPageId)],
   ['own profile', 'juror', (f) => `/users/edit/${f.accounts.juror.id}`],
   ['round statistics', 'organizer', (f) => `/roundstat/${f.roundBinaryId}`],
-  // a round's info (round info plan, I2): the organizer's values only, the admin's with an Edit link per group
-  ['round info', 'organizer', (f) => `/admin/rounds/${f.roundBinaryId}/info`],
-  ['round info, admin', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/info`],
+  // a round's info (round info plan, I2): an organizer's File rules, the values only (design D, step 5: an admin's File
+  // rules is the round form, below)
+  ['round info', 'organizer', (f) => `/admin/rounds/${f.roundBinaryId}/rules`],
+  // Disqualified files, Matching files' Disqualified tab (design D, step 4, part 2): its tables under the page's header
+  ['round disqualified files', 'organizer', (f) => `/admin/rounds/${f.roundBinaryId}/files?tab=dq`],
+  // its table of people whose files are conflicts of interest (part 2 of docs/plans/2026-12-06-disqualify-open-round.md),
+  // with their checkboxes and Disqualify: the conflicts round's, a stopped round of a contest of its own (UiShotsServer:
+  // the fixture's main contest has no conflict, which would take the round form's cut its link), as root
+  ['round disqualified files, people', 'root',
+    (f) => (f.conflictsRoundId ? `/admin/rounds/${f.conflictsRoundId}/files?tab=dq` : null), null, null,
+    '#coi-people tbody tr[data-coi-person] input[name="person[]"]'],
   ['by rate, all jurors', 'organizer', (f) => `/byrate/round/${f.roundRatingId}/user/0/page/1`],
   ['contest files', 'admin', (f) => `/contest/${f.contestId}/files`],
   ['contest file', 'admin', (f) => `/contest/${f.contestId}/files/${f.accounts.juror.pageId}`],
   ['rounds', 'admin', (f) => `/admin/rounds?contestId=${f.contestId}`],
-  ['round form', 'admin', (f) => `/admin/rounds/edit?id=${f.roundBinaryId}&contestId=${f.contestId}`],
-  ['new round form', 'admin', (f) => `/admin/rounds/edit?contestId=${f.contestId}`],
+  // the first round's menu of its tabs open (design D, step 6: a Bootstrap dropdown of links, its items scanned too)
+  ['rounds, a row\'s menu of tabs open', 'admin', (f) => `/admin/rounds?contestId=${f.contestId}`, 'tbody tr.round-row:first-child .round-tabs-menu'],
+  ['round form', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/rules`],
+  ['new round form', 'admin', (f) => `/admin/rounds/new?contestId=${f.contestId}`],
   // a round's review page (P3): the organizer's read-only view, and a file's large view there
-  ['round review', 'organizer', (f) => `/admin/rounds/${f.roundBinaryId}/review`],
-  ['round review, a file', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/review/file/${f.accounts.juror.pageId}`],
-  // a round's jurors form (2026-11-16): the fixture's round is distributed, so its state without the form
-  ['round jurors form', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/jurors`],
-  // adding a juror to a running round: the contest's jurors outside it (none may be left), its jurors
-  ['add juror page', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/add-juror`],
-  // reassigning a juror's unrated files: the fixture's juror, the round's other jurors as receivers
-  ['reassign juror page', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/reassign-juror?juror=${f.accounts.juror.id}`],
+  ['round review', 'organizer', (f) => `/admin/rounds/${f.roundBinaryId}/files`],
+  // root's: the first tab with the repair of the round's file list under its files (design D, step 4, task 7; Round
+  // info's before)
+  ['round review, root', 'root', (f) => `/admin/rounds/${f.roundBinaryId}/files`],
+  ['round review, a file', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/files/file/${f.accounts.juror.pageId}`],
+  // Jurors and voting of a round given out (the fixture's): its jury, jurors per file, rating and texts
+  ['round jurors and voting', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/jurors`],
+  // its three previews in place (part 2), one each: adding a juror (the fixture's juror, already one of the round's:
+  // the select with no one chosen and the refusal), reassigning a juror's unrated files (the fixture's juror, the
+  // round's other jurors as receivers), the jurors per file (one per file: the figures, or why not)
+  ['jurors and voting, add juror', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/jurors?add=${f.accounts.juror.id}`],
+  ['jurors and voting, reassign juror', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/jurors?reassign=${f.accounts.juror.id}`],
+  ['jurors and voting, jurors per file', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/jurors?perFile=1`],
   ['users', 'admin', (f) => `/admin/users?contestId=${f.contestId}`],
   // its picker without a contest to pick (the fixture's admin has one contest; users.spec.js opens a list)
   ['add people from another contest', 'admin', (f) => `/admin/users/add-from?contestId=${f.contestId}`],
@@ -104,14 +120,16 @@ const summarize = (violations) => violations.map((v) => ({
 }));
 
 test.describe('the page tour', { tag: '@S-04' }, () => {
-  for (const [name, role, pathOf, menu, follow] of TOUR) {
+  for (const [name, role, pathOf, menu, follow, shows] of TOUR) {
     test(name, async ({ contextAs, fixture, browserName }, testInfo) => {
       const context = await contextAs(role);
       const page = await context.newPage();
       const target = pathOf(fixture);
+      test.skip(!target, "the fixture has no such page (the guides' screenshot mode)");
       const response = await page.goto(target);
       expect(response.status()).toBe(200);
       await expect(page.locator('h1'), 'one h1 (UI §4.2)').toHaveCount(1);
+      if (shows) await expect(page.locator(shows).first(), `the page shows ${shows}`).toBeVisible();
       if (follow && await page.locator(follow).count() > 0) {
         await Promise.all([page.waitForNavigation(), page.locator(follow).first().click()]);
         await expect(page.locator('a.wlx-comment-filter-link.active[aria-current="true"]').first()).toBeVisible();

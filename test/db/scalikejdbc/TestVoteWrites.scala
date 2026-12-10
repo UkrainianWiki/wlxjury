@@ -10,30 +10,56 @@ import scalikejdbc._
   */
 object TestVoteWrites {
 
+  /** Told by a writer here in its own transaction, after its writes and under its rounds' locks, what it did to
+    * which files: the stress harness keeps, with it, an exact record of the files these writers leave without
+    * votes (`db.stress.WritePathStress`). Rolled back with the writer's transaction if it writes to the database.
+    */
+  trait Witness {
+    /** Votes of these files were removed from the round, or moved out of it. */
+    def stripped(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit
+    /** These files got votes in the round (a move into it). */
+    def given(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit
+  }
+
+  object Witness {
+    val None: Witness = new Witness {
+      def stripped(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit = ()
+      def given(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit = ()
+    }
+  }
+
   /** Removes the image from the round, also its votes moved aside (V63): restoring its file
     * on Commons must not bring them back. Their criteria rates go with them
     * ([[VoteJdbc.deleteVotes]]).
     */
-  def removeImage(pageId: Long, roundId: Long): Unit = {
+  def removeImage(pageId: Long, roundId: Long, witness: Witness = Witness.None): Unit = {
     WriteTx.write { implicit session =>
       RoundWrites.lock(Seq(roundId))
-      VoteJdbc.deleteVotes(sqls"v.page_id = $pageId AND v.round_id = $roundId")
+      val removed = VoteJdbc.deleteVotes(sqls"v.page_id = $pageId AND v.round_id = $roundId", byRoundAndFile = true)
+      if (removed > 0) witness.stripped(roundId, Seq(pageId))
     }
     RoundImageCounts.invalidate(roundId)
   }
 
   /** Removes the round's unrated votes, also those moved aside (V63), as [[removeImage]]. A
-    * partly rated criteria vote (its rate 0 until every criterion is rated, U5) is kept.
+    * partly rated criteria vote (its rate 0 until every criterion is rated, U5) is kept. The delete names its round
+    * beside the ids, as a production writer would (db practices §7.3a): by the ids alone, 5,000 at a time, its
+    * statements read `vote_aside` whole on a small table and asked for every round's rows aside (the stress runs of
+    * 2026-12-06: each deadlock of the conflicts job was with this path).
     */
-  def removeUnrated(roundId: Long): Unit = {
+  def removeUnrated(roundId: Long, witness: Witness = Witness.None): Unit = {
     WriteTx.write { implicit session =>
       RoundWrites.lock(Seq(roundId))
       val unrated = sqls"v.rate = 0 AND v.round_id = $roundId"
       val tables = Seq(sqls"vote", sqls"vote_aside")
       tables.foreach(VoteJdbc.lockVotes(_, unrated))
-      val ids = tables.flatMap(t => sql"SELECT v.id FROM $t v WHERE $unrated FOR UPDATE".map(_.long(1)).list())
+      val found = tables.flatMap(t => sql"SELECT v.id, v.page_id FROM $t v WHERE $unrated FOR UPDATE"
+        .map(rs => rs.long(1) -> rs.long(2)).list())
+      val ids = found.map(_._1)
       val partial = VoteJdbc.votedByCriteria(ids)
-      ids.filterNot(partial).grouped(VoteJdbc.DeleteChunk).foreach(chunk => VoteJdbc.deleteVotes(sqls"v.id IN ($chunk)"))
+      ids.filterNot(partial).grouped(VoteJdbc.DeleteChunk).foreach(chunk =>
+        VoteJdbc.deleteVotes(sqls"v.round_id = $roundId AND v.id IN ($chunk)"))
+      witness.stripped(roundId, found.collect { case (id, page) if !partial(id) => page }.distinct.sorted)
     }
     RoundImageCounts.invalidate(roundId)
   }
@@ -43,11 +69,14 @@ object TestVoteWrites {
     * the votes, then round_image. If the new round is open, the votes of a file deleted on
     * Commons are then moved aside there ([[Round.settleDeletedFiles]]).
     */
-  def setRound(pageId: Long, oldRoundId: Long, newRoundId: Long): Unit = {
+  def setRound(pageId: Long, oldRoundId: Long, newRoundId: Long, witness: Witness = Witness.None): Unit = {
     WriteTx.write { implicit session =>
       RoundWrites.lock(Seq(oldRoundId, newRoundId))
       ImageJdbc.lockFiles(Seq(pageId))
-      moveVotes(newRoundId, oldRoundId, sqls"AND src.page_id = $pageId")
+      val moved = moveVotes(newRoundId, oldRoundId, sqls"AND src.page_id = $pageId")
+      // its votes left the old round; in the new one it has votes now (the moved ones, or those there already)
+      witness.stripped(oldRoundId, moved)
+      witness.given(newRoundId, moved)
     }
     RoundImageCounts.invalidate(oldRoundId, newRoundId)
     Round.settleDeletedFiles(newRoundId)
@@ -59,10 +88,12 @@ object TestVoteWrites {
     * their ids, so their criteria rates follow them. Then the files' rows in both rounds
     * follow their votes ([[RoundImageJdbc.sync]]): into the target one (added `manual`); the
     * source round keeps its rows, with no votes (P3-1: a sync never deletes a row).
+    *
+    * @return the files that had votes in the source round
     */
   private def moveVotes(targetRoundId: Long, sourceRoundId: Long, andWhere: SQLSyntax)(implicit
       session: DBSession
-  ): Unit = {
+  ): Seq[Long] = {
     val pageIds = Seq(sqls"vote", sqls"vote_aside").flatMap { table =>
       val source = sqls"src.round_id = $sourceRoundId $andWhere"
       val inTarget = sqls"""JOIN $table tgt
@@ -78,6 +109,7 @@ object TestVoteWrites {
       moved
     }.distinct
     RoundImageJdbc.syncPairs(pageIds.flatMap(p => Seq(sourceRoundId -> p, targetRoundId -> p)))
+    pageIds
   }
 
 }

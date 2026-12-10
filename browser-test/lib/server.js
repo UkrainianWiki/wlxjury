@@ -61,6 +61,9 @@ export function fixtureFor(browserName) {
     // a binary round's file none of the listed jurors has, and its juror (id): where a test may
     // write a comment without giving the jurors above one (UiShotsServer)
     commentFile: s.commentFile,
+    // this engine's juror of the binary round whom no spec signs in as, paused and resumed by organizer.spec.js's
+    // typed-text test on Jurors and voting (UiShotsServer)
+    pauseJuror: (s.pauseJurors || [])[i] || null,
     // a yes/no round of one juror and six files in a contest of its own, where gallery-back.spec.js
     // writes its own comments for the comments report's Back checks; null in the guides'
     // screenshot mode
@@ -98,6 +101,13 @@ export function fixtureFor(browserName) {
     // are on Quality, Quantity, Main and a nomination's track, their ids in order; null in the
     // guides' screenshot mode
     tracksContest: s.tracksContest || null,
+    // the round's four tabs under stress (round-frame.spec.js): a contest of its own with 30 rounds on four tracks, one
+    // named with 200 characters (its id, longRoundId); null in the guides' screenshot mode
+    frameContest: s.frameContest || null,
+    // File rules' read rows with unbroken values (round-frame.spec.js): a contest of its own whose second round's name,
+    // track, previous round and category are each one long word, given out, and its own organizer's sign-in; null in the
+    // guides' screenshot mode
+    unbroken: s.unbroken || null,
     // the guides' screenshots only: a running round with criteria in the fixture's contest, with
     // the juror above, and the juror's file rated on every criterion; null in other runs
     docsCriteria: s.docsCriteria || null,

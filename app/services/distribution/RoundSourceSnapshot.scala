@@ -26,7 +26,10 @@ object RoundSourceSnapshot {
       // a Commons category version whose files are not listed yet (R6b, review F51, G3): its reading's state
       // ([[Reading]]), so no count of 0 files is shown for it; `shownId`, the round's last version read, whose
       // counts these are and whose lines the page links instead (the maintainer's decision of 2026-11-30)
-      reading: Option[Reading] = None, shownId: Option[Long] = None) {
+      reading: Option[Reading] = None, shownId: Option[Long] = None,
+      // its files not eligible by disposition and, for `ineligible`, reason (V124; None: decided before it): the
+      // count by reason ([[breakdown]]), read with the counts above in one statement
+      notEligible: Map[(String, Option[String]), Int] = Map.empty) {
     def recorded: Boolean = id.isDefined
 
     /** A Commons category version not read yet ([[reading]]). */
@@ -34,6 +37,13 @@ object RoundSourceSnapshot {
 
     /** A list's files its round's upload-date rule left out (V121): counted among `ineligible`. */
     def dated: Boolean = early + late + unknown + noTime > 0
+
+    /** The version whose lines the round shows (Matching files' lines tab without a version, design D step 4, part 3):
+      * a list's or a Commons category's current version, or, while a newer Commons category reading is not done, the
+      * version read before it (`shownId`, R6b); none for a source without lines, or a Commons category never read.
+      */
+    def linesVersion: Option[Long] =
+      if (!mode.exists(Checked)) None else if (unread) shownId else id
   }
 
   /** A Commons category taken directly (R6b, V122): "Commons category (all its files)", beside "Category within
@@ -268,13 +278,17 @@ object RoundSourceSnapshot {
   private def withListCounts(latest: Seq[(Long, Long, String, Option[Long])], showLast: Boolean = true)(implicit
       session: DBSession): Seq[(Long, Summary)] = {
     val lists = latest.collect { case (_, id, mode, _) if Checked(mode) => id }
-    val files = if (lists.isEmpty) Map.empty[Long, (Int, Int, Int, Int, Int, Int)] else
-      sql"""SELECT source_id, COUNT(CASE WHEN disposition = 'eligible' THEN 1 END),
-                   COUNT(CASE WHEN disposition <> 'eligible' THEN 1 END),
-                   COUNT(CASE WHEN disposition = 'early' THEN 1 END), COUNT(CASE WHEN disposition = 'late' THEN 1 END),
-                   COUNT(CASE WHEN disposition = 'unknown' THEN 1 END), COUNT(CASE WHEN disposition = 'no_time' THEN 1 END)
-            FROM round_source_file WHERE source_id IN ($lists) GROUP BY source_id"""
-        .map(rs => rs.long(1) -> (rs.int(2), rs.int(3), rs.int(4), rs.int(5), rs.int(6), rs.int(7))).list().toMap
+    // by disposition and reason (V124): a few groups a version, one scan of its rows (the primary key's prefix)
+    val groups = if (lists.isEmpty) Map.empty[Long, Map[(String, Option[String]), Int]] else
+      sql"""SELECT source_id, disposition, reason, COUNT(*) FROM round_source_file WHERE source_id IN ($lists)
+            GROUP BY source_id, disposition, reason"""
+        .map(rs => (rs.long(1), (rs.string(2), rs.stringOpt(3)), rs.int(4))).list()
+        .groupMap(_._1)(g => g._2 -> g._3).view.mapValues(_.toMap).toMap
+    val files = groups.view.mapValues { byGroup =>
+      def of(disposition: String) = byGroup.collect { case ((`disposition`, _), n) => n }.sum
+      (of("eligible"), byGroup.collect { case ((d, _), n) if d != "eligible" => n }.sum, of("early"), of("late"),
+        of("unknown"), of("no_time"))
+    }.toMap
     // an entries export's rows not `in` the round (Q8): counted apart from the lines that name no file; the marker
     // compared as bytes, as [[skippedStatus]] reads it (the column's collation is case-insensitive)
     val lines = if (lists.isEmpty) Map.empty[Long, (Int, Int, Int)] else
@@ -293,7 +307,8 @@ object RoundSourceSnapshot {
       shown.flatMap(s => withListCounts(Seq((roundId, s, mode, None))).headOption.map(_._2)) match {
         case Some(last) => roundId -> last.copy(id = Some(id), reading = reading, shownId = shown)
         case None => roundId -> Summary(Some(id), Some(mode), eligible, ineligible, notFound, pending, early, late,
-          unknown, noTime, skipped = skipped, reading = reading)
+          unknown, noTime, skipped = skipped, reading = reading,
+          notEligible = groups.getOrElse(id, Map.empty).filter(_._1._1 != "eligible"))
       }
     }
   }
@@ -533,10 +548,20 @@ object RoundSourceSnapshot {
         .map(_.string(1)).list().mkString("\n")
     }
 
-  // ── a list version's page (RoundSourceController.browse) ────────────────────
+  // ── a list version's lines (Matching files' lines tab, RoundReviewController.linesTabView) ──
 
-  /** A named file of a line: its checked information and whether the shared file information differed. */
-  final case class File(pageId: Long, title: String, disposition: String, checked: Image, localDifferent: Boolean)
+  /** A named file of a line: its checked information and whether the shared file information differed; `reason`, why
+    * an `ineligible` one is not eligible (V124, [[org.intracer.wmua.cmd.FilterReason]]; None when decided before it).
+    */
+  final case class File(pageId: Long, title: String, disposition: String, checked: Image, localDifferent: Boolean,
+      reason: Option[String] = None) {
+
+    /** Its reason as a viewer is shown it: a conflict of interest (its author is one of the contest's people) only to
+      * those who may see the round's conflicts (`showCoi`: [[db.scalikejdbc.User.canViewRoundConflicts]]).
+      */
+    def shownReason(showCoi: Boolean): Option[String] =
+      reason.filter(_ => disposition == "ineligible").filter(r => showCoi || r != org.intracer.wmua.cmd.FilterReason.Coi)
+  }
 
   /** A line as submitted, its outcome, and the file it names (found or renamed); `pageId`: the line's
     * stored page id (also that of a duplicate, and of a [[Mismatch]] line).
@@ -571,6 +596,12 @@ object RoundSourceSnapshot {
 
     /** Its status's message key: a named file's eligibility, else its outcome. */
     def statusKey: String = file.fold(s"round.source.outcome.$shownOutcome")(f => s"round.source.status.${f.disposition}")
+
+    /** [[statusKey]] with why a not-eligible file is not (V124), as the viewer is shown it ([[File.shownReason]]):
+      * "Not eligible" alone for a file decided before V124, or one whose reason the viewer may not see.
+      */
+    def statusKeyFor(showCoi: Boolean): String =
+      file.flatMap(_.shownReason(showCoi)).fold(statusKey)(r => s"round.source.status.ineligible.$r")
 
     /** Its status as a code, for the line report: a named file's disposition, else its outcome. */
     def status: String = file.fold(shownOutcome)(_.disposition)
@@ -648,16 +679,40 @@ object RoundSourceSnapshot {
   def allLines(sourceId: Long): Seq[Line] = linesPage(sourceId, Show.All, MaxLines, 0)
 
   private val lineColumns = sqls"""i.line_number, i.submitted, i.outcome, i.page_id, f.checked_title, f.disposition,
-    f.checked_info, f.local_info"""
+    f.checked_info, f.local_info, f.reason"""
 
   private def line(rs: WrappedResultSet): Line = {
     val file = for (id <- rs.longOpt(4); title <- rs.stringOpt(5); disposition <- rs.stringOpt(6)) yield {
       val checked = Json.parse(rs.stringOpt(7).getOrElse("{}")).as[Image](imageFormat)
       val different = rs.stringOpt(8).exists(local => Json.parse(local).as[Image](imageFormat) != checked.copy(pageUrl = None))
-      File(id, title, disposition, checked, different)
+      File(id, title, disposition, checked, different, rs.stringOpt(9))
     }
     Line(rs.int(1), rs.string(2), rs.string(3), file, rs.longOpt(4))
   }
+
+  /** The not-eligible count by why (the summaries' breakdown, V124): each reason in
+    * [[org.intracer.wmua.cmd.FilterReason.Order]], then `deleted` and the upload-date dispositions, then [[NoReason]]
+    * (decided before V124, or a conflict of interest for a viewer who may not see the round's conflicts, `showCoi`
+    * false); only those with files. Empty when it would say no more than the count: no file, or all of no reason.
+    */
+  def breakdown(counts: Map[(String, Option[String]), Int], showCoi: Boolean): Seq[(String, Int)] = {
+    def shown(disposition: String, reason: Option[String]): String = (disposition, reason) match {
+      case ("ineligible", Some(org.intracer.wmua.cmd.FilterReason.Coi)) if !showCoi => NoReason
+      case ("ineligible", Some(r)) => r
+      case ("ineligible", None)    => NoReason
+      case (other, _)              => other
+    }
+    val byCode = counts.toSeq.groupMapReduce { case ((d, r), _) => shown(d, r) }(_._2)(_ + _)
+    val parts = BreakdownCodes.flatMap(code => byCode.get(code).filter(_ > 0).map(code -> _))
+    if (parts.forall(_._1 == NoReason)) Nil else parts
+  }
+
+  /** [[breakdown]]'s part of the files with no reason shown. */
+  val NoReason = "none"
+
+  /** [[breakdown]]'s parts' codes: its message keys `round.source.reason.<code>`. */
+  val BreakdownCodes: Seq[String] =
+    org.intracer.wmua.cmd.FilterReason.Order ++ Dispositions.filterNot(Set("eligible", "ineligible")) :+ NoReason
 
   /** The first line of the version naming each file it found (found or renamed): the entries export's. */
   def lineOfFiles(sourceId: Long): Map[Long, Int] = DB.readOnly { implicit s =>

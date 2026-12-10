@@ -14,10 +14,10 @@ import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
 /** A round not yet distributed (`distributing`: in review or being set up) has no votes (the maintainer, 2026-12-02):
-  *  - its statistics show one line saying so in place of the jurors' table, with its files' page, Round files, unless
+  *  - its statistics show one line saying so in place of the jurors' table, with its files' page, Matching files, unless
   *    the page's setup line links that page already (round flow plan D2), and no link to a gallery or file list;
-  *  - its gallery, by rate and file list are linked nowhere (the galleries' round menu points to Round files, a
-  *    comments report has no view menu), and a request of one goes to Round files for those who may open it;
+  *  - its gallery, by rate and file list are linked nowhere (the galleries' round menu points to Matching files, a
+  *    comments report has no view menu), and a request of one goes to Matching files for those who may open it;
   *  - who may see what is unchanged: its jurors are refused as before; a distributed round's pages are as before.
   */
 class RoundNotDistributedSpec extends PlaySpecification with PlayTestDb {
@@ -74,52 +74,41 @@ class RoundNotDistributedSpec extends PlaySpecification with PlayTestDb {
 
   "the statistics of a round not yet distributed" should {
 
-    "say it has no votes in place of the jurors' table, with Round files, and link no gallery or file list" in {
+    "say it has no votes in place of the jurors' table, without a link: its files are the header's tab; link no gallery or file list" in {
       testDbApp { implicit app =>
         val contest = setUp()
         val round = inReview(contest, "Semi")
         val r = round.getId
         val stat = page(app, "admin@example.com", s"/roundstat/$r")
         (stat.select("table.wlx-stat-table").size === 0) and
-          (text(stat.selectFirst("#round-not-distributed")) ===
-            "Not distributed to its jurors yet, so it has no votes. · Round files") and
-          (stat.select("#round-not-distributed a#round-review-link").attr("href") === s"/admin/rounds/$r/review") and
-          // its setup line still says its step, with Distribute to jurors (its jurors form)
-          (text(stat.selectFirst("#round-setup-state")) === "Setting up – step 3 of 3: choose jurors · Distribute to jurors") and
-          // one link to Round files (round flow plan D2)
-          (stat.select(s"a[href='/admin/rounds/$r/review']").size === 1) and
+          (text(stat.selectFirst("#round-not-distributed")) === "Not distributed to its jurors yet, so it has no votes.") and
+          (stat.select("#round-not-distributed a").size === 0) and
+          // the header says its step (design D, step 3); no setup line of the page's own
+          (text(stat.selectFirst("#round-header-state")) === "Setting up – step 3 of 3: choose jurors") and
+          (stat.select("#round-setup-state").size === 0) and
+          // one link to the matching files: the header's tab (round flow plan D2)
+          (stat.select(s"a[href='/admin/rounds/$r/files']").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
           (voteLinks(stat, r) === 0)
       }
     }
 
-    "give its organizer the line without a second link to Round files, which the setup line has" in {
+    "give its organizer the same line, and the matching files as the header's tab" in {
       testDbApp { implicit app =>
         val contest = setUp()
         val r = inReview(contest, "Semi").getId
         val stat = page(app, "organizer@example.com", s"/roundstat/$r")
         (text(stat.selectFirst("#round-not-distributed")) === "Not distributed to its jurors yet, so it has no votes.") and
-          (stat.select("#round-review-link").size === 0) and
-          (stat.select("#round-setup-state-link").attr("href") === s"/admin/rounds/$r/review") and
-          (stat.select(s"a[href='/admin/rounds/$r/review']").size === 1) and
+          (stat.select("#round-setup-state-link").size === 0) and
+          (stat.select(s"a[href='/admin/rounds/$r/files']").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
           (stat.select("table.wlx-stat-table").size === 0) and
           (voteLinks(stat, r) === 0)
-      }
-    }
-
-    "say so in the round form's Jurors panel too, without its links" in {
-      testDbApp { implicit app =>
-        val contest = setUp()
-        val r = inReview(contest, "Semi").getId
-        val table = page(app, "admin@example.com", s"/roundstat/$r/table?from=form")
-        (text(table.selectFirst("#round-not-distributed")) === "Not distributed to its jurors yet, so it has no votes.") and
-          (table.select("a").size === 0) and (table.select("table").size === 0)
       }
     }
   }
 
   "the gallery, by rate and file list of a round not yet distributed" should {
 
-    "go to Round files for its admin and organizer, and stay refused to a juror" in {
+    "go to Matching files for its admin and organizer, and stay refused to a juror" in {
       testDbApp { implicit app =>
         val contest = setUp()
         val r = inReview(contest, "Semi").getId
@@ -127,14 +116,14 @@ class RoundNotDistributedSpec extends PlaySpecification with PlayTestDb {
           case (email, path) =>
             val result = get(app, email, path)
             (status(result) aka s"$email $path" must_== SEE_OTHER) and
-              (redirectLocation(result) must beSome(s"/admin/rounds/$r/review"))
+              (redirectLocation(result) must beSome(s"/admin/rounds/$r/files"))
         } and foreach(voteViews(r)) { path =>
           status(get(app, "juror1@example.com", path)) aka path must_== FORBIDDEN
         }
       }
     }
 
-    "be linked nowhere: the galleries' round menu points to Round files, its comments report has no view menu" in {
+    "be linked nowhere: the galleries' round menu points to Matching files, its comments report has no view menu" in {
       testDbApp { implicit app =>
         val contest = setUp()
         val opened = open(contest)
@@ -142,7 +131,7 @@ class RoundNotDistributedSpec extends PlaySpecification with PlayTestDb {
         val gallery = page(app, "admin@example.com", s"/byrate/round/${opened.getId}/user/0/page/1")
         val menu = gallery.select("#round-menu a.dropdown-item").asScala.map(_.attr("href")).toList
         val report = page(app, "admin@example.com", s"/comments/round/${semi.getId}/user/0/page/1")
-        (menu must contain(s"/admin/rounds/${semi.getId}/review")) and
+        (menu must contain(s"/admin/rounds/${semi.getId}/files")) and
           (menu.exists(_.startsWith(s"/byrate/round/${opened.getId}/")) must beTrue) and
           (voteLinks(gallery, semi.getId) === 0) and
           (voteLinks(report, semi.getId) === 0)

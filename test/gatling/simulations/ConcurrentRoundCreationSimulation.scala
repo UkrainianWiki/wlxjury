@@ -89,8 +89,11 @@ class ConcurrentRoundCreationSimulation extends Simulation {
         newRoundForm(s"Top 500$suffix", "previousRound[0]" -> ratedId.toString, "topImages" -> top500.toString)),
       AdminJob(s"Rated avg 7$suffix", small = true,
         newRoundForm(s"Rated avg 7$suffix", "previousRound[0]" -> ratedId.toString, "minAvgRate" -> "7")),
+      // the binary round is given out: New and extra files' own form ("Give out the files", section new-files; task B5
+      // of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md)
       AdminJob(s"New files$suffix", small = true,
-        newRoundForm(GatlingTestFixture.managedRounds.head._3, "id" -> binaryId.toString, "newImages" -> "true"), existingRound = Some(binaryId))
+        newRoundForm(GatlingTestFixture.managedRounds.head._3, "id" -> binaryId.toString, "section" -> "new-files",
+          "newImages" -> "true"), existingRound = Some(binaryId))
     )
 
   // ── DB lookups (the simulation runs in the app's JVM) ──────────────────────
@@ -210,7 +213,8 @@ class ConcurrentRoundCreationSimulation extends Simulation {
   // a vote on one of the juror's own images in the binary round
   private val nextVote = exec { s =>
     val (pageId, roundId, rate) = GatlingTestFixture.nextVote(s("userId").as[String].toLong, Some(binaryId))
-    s.set("pageId", pageId).set("roundId", roundId).set("rate", rate)
+    // naming the rating its page shows, as the gallery's votes do (GatlingTestFixture.ratesOf)
+    s.set("pageId", pageId).set("roundId", roundId).set("rate", rate).set("rates", GatlingTestFixture.ratesOf(roundId))
   }
 
   private val jurorFeeder = Iterator.continually(GatlingTestFixture.jurorsIn(Some(binaryId))).flatten.map { case (id, email, pass) =>
@@ -229,7 +233,7 @@ class ConcurrentRoundCreationSimulation extends Simulation {
     .repeat(15) {
       exec(nextVote)
         .exec(http("cast vote")
-          .post("/rate/round/#{roundId}/pageid/#{pageId}/select/#{rate}")
+          .post("/rate/round/#{roundId}/pageid/#{pageId}/select/#{rate}?rates=#{rates}")
           .check(status.is(200), bodyString.is("success")))
     }
 

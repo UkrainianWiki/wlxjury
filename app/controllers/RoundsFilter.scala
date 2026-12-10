@@ -6,7 +6,7 @@ import play.api.mvc.RequestHeader
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
-/** The Status, Type, Track and Order menus of the Rounds page and the Round Statistics page (the
+/** The Status, Type, Track and Order menus of the Rounds page and of the round's four tabs (the
   * maintainer's decisions of 2026-11-18; the Track menu, round lineage slice A, 2026-11-25): which
   * of the rounds the viewer already sees are listed, and in what order, and whether the round tabs
   * are grouped by track (`group`, the Order menu's "Group by track"). Kept in the URL (`status`,
@@ -60,11 +60,12 @@ final case class RoundsFilter(
     case Order.ActiveFirst => rounds.sortBy(r => (!r.active, r.id.getOrElse(Long.MaxValue)))
   }
 
-  /** The round the statistics page opens with this filter (its Status, Type and Order menus' items,
-    * the maintainer's decision of 2026-11-19, "switch to first in order"): `current` if this filter
-    * keeps it; else the first of `visible` it keeps, in its order (the oldest, the newest or the
-    * first active); else, no round matching, `current` (the page then says none matches). Only one
-    * of `visible`, the rounds the viewer may see on the page, or `current` itself.
+  /** The round a tab of the round's frame opens with this filter (the top bar's Status, Type, Track and Order menus'
+    * items, the statistics' alone before: the maintainer's decision of 2026-11-19, "switch to first in order";
+    * [[RoundFrame.bar]] builds the same tab's address of it): `current` if this filter keeps it; else the first of
+    * `visible` it keeps, in its order (the oldest, the newest or the first active); else, no round matching, `current`
+    * (the page then says none matches). Only one of `visible`, the rounds the viewer may see on the page, or `current`
+    * itself.
     */
   def statRound(current: Round, visible: Seq[Round]): Round =
     if (matches(current)) current else apply(visible).headOption.getOrElse(current)
@@ -196,7 +197,10 @@ final case class RoundsFilterBar(
     lineage: Option[services.RoundLineage.Lineage] = None,
     // the page shows round tabs (views.RoundTabs): its Order menu has "Group by track"
     tabs: Boolean = false,
-    trackOnly: Boolean = false
+    trackOnly: Boolean = false,
+    // a round's tab's (the round's frame, RoundFrame.pageNameKeys): the names (message keys) of the viewer's tabs, whose
+    // widest one's room the Pages button reserves on each, so that the top bar is the same on the tabs
+    pageNames: Seq[String] = Nil
 ) {
 
   /** The Order menu's "Group by track": on a page with round tabs, in a contest that shows tracks. */

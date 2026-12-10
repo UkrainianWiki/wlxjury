@@ -204,8 +204,9 @@ class JurorCommentsReportSpec extends PlaySpecification with PlayTestDb {
         large.select(".wlx-comment-round").size === 0
         val list = RoundList(f.round, f.juror1.getId, order = ListOrder.LatestComment, view = GalleryView.Comments,
           commentScope = CommentScope.AllRounds)
+        // the vote form, its field naming the page's rating, the round's (every vote names it)
         val vote = route(app, FakeRequest(POST, list.voteUrl(1, -1))
-          .withSession(Secured.UserName -> f.juror1.email).withCSRFToken).get
+          .withSession(Secured.UserName -> f.juror1.email).withFormUrlEncodedBody(LargeViewController.RatesField -> f.round.rates.id.toString).withCSRFToken).get
         status(vote) === SEE_OTHER
         val location = redirectLocation(vote).get
         location must startWith("/large/")

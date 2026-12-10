@@ -10,7 +10,8 @@ it needs, in order:
 - [Admin guide](admin-guide.md): for a contest's admins, who set it up and run the judging, and
   for root, the tool's own administrators.
 
-[What's new in 2026 (up to version 26.11)](whats-new-26.11.md) lists the changes of the year.
+[What's new in version 26.12](whats-new-26.12.md) lists the latest changes, and [What's new in 2026
+(up to version 26.11)](whats-new-26.11.md) the earlier ones of the year.
 
 Labels in **bold** are the ones the tool shows in English. The pages are in English; in the tool,
 the same buttons and menus are in the same places in every language.
@@ -61,8 +62,8 @@ guide](juror-guide.md).
   the local image cache.
 - [Monuments and authors](monuments-authors.md): a monument's page, the files' authors and the
   authors list.
-- [Conflicts of interest and disqualified files](conflicts.md): what conflicts of interest are, a
-  round's Disqualified files page; for admins, leaving them out of a round and disqualifying
+- [Conflicts of interest and disqualified files](conflicts.md): what conflicts of interest are, the
+  Disqualified tab of a round's Matching files; for admins, leaving them out of a round and disqualifying
   files.
 
 ### For admins
@@ -75,17 +76,19 @@ guide](juror-guide.md).
   greeting.
 - [Contests and series](contest.md): contest settings, series and series admins, several admins.
 - [Running the judging](rounds.md): a contest's rounds, the kinds of rounds, the life of a round,
-  the rounds list, starting and stopping, what jurors see.
-- [Creating and changing a round](round-create.md): the round form, the distribution of files,
-  changing a round, repairing a round's file list.
-- [Choosing a round's files](round-files.md): the filters, earlier rounds' votes, the top files,
-  the rejection filter, adding files by name.
+  the rounds list, a round's header and menu, File rules read, starting and stopping, what jurors see.
+- [Creating and changing a round](round-create.md): creating a round, the distribution of files,
+  changing a round on its File rules, directions, coordinator note and deadline, repairing a round's
+  file list.
+- [Choosing a round's files](round-files.md): the file source, the filters, upload dates, leaving out
+  the files of another round, the top files (the cut), the rejection filter, adding files by name.
 - [A running round's files](round-files-running.md): distributing new files, and changing the
   files of a running round.
-- [Reviewing a round's files](round-review.md): checking a new round's files before the jurors
-  get them.
-- [A round's jurors](round-jurors.md): choosing them, pausing a juror, adding a juror, reassigning
-  a juror's unrated files.
+- [Reviewing a round's files](round-review.md): a round's Matching files, checking a new round's
+  files before the jurors get them.
+- [A round's jurors](round-jurors.md): the Jurors and voting page, choosing the jurors, the vote
+  type and the highest rate, pausing a juror, adding a juror, reassigning a juror's unrated files,
+  changing the jurors per file.
 - [Tracks](tracks.md): how the tool finds a round's track, and the track label.
 
 ### For root

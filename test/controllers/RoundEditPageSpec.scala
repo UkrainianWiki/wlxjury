@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, Round, VoteJdbc, User}
+import db.scalikejdbc.{PlayTestDb, Rates, Round, VoteJdbc, User}
 import org.intracer.wmua.{ContestJury, Image}
 import play.api.inject.bind
 import play.api.libs.json.Json
@@ -8,8 +8,10 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, PlaySpecification}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 
-/** The round edit page and the two fragments it loads on demand. */
-class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
+/** The round edit page and the new files' count it loads on demand. Its jurors are on "Jurors and voting"
+  * (docs/plans/2026-12-04-jurors-and-voting.md, part 1, task 3): no Jurors panel, and no fragment of the jurors' table.
+  */
+class RoundEditPageSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
 
   sequential
 
@@ -59,9 +61,9 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
   /** The fields a browser sends from the round form: inputs (a checkbox only if checked), selects'
     * chosen options, textareas.
     */
-  private def sent(doc: org.jsoup.nodes.Document): Seq[(String, String)] = {
+  private def sent(doc: org.jsoup.nodes.Document, id: String = "round-form"): Seq[(String, String)] = {
     import scala.jdk.CollectionConverters._
-    val form = doc.getElementById("round-form")
+    val form = doc.getElementById(id)
     val inputs = form.select("input[name]").asScala.toSeq
       .filterNot(i => Set("checkbox", "radio")(i.attr("type")) && !i.hasAttr("checked"))
       .filterNot(_.attr("type") == "submit")
@@ -81,7 +83,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
       testDbApp { implicit app =>
         val (contest, admin, _) = fixture()
         def token() = """name="submitToken" value="([0-9a-f-]{36})"""".r
-          .findFirstMatchIn(contentAsString(route(app, get(s"/admin/rounds/edit?contestId=${contest.getId}", admin)).get))
+          .findFirstMatchIn(contentAsString(route(app, get(s"/admin/rounds/new?contestId=${contest.getId}", admin)).get))
           .map(_.group(1))
         val (first, second) = (token(), token())
         first must beSome
@@ -92,7 +94,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
     "suggest Commons categories on both category fields (category-suggest.js)" in {
       testDbApp { implicit app =>
         val (contest, admin, _) = fixture()
-        val html = contentAsString(route(app, get(s"/admin/rounds/edit?contestId=${contest.getId}", admin)).get)
+        val html = contentAsString(route(app, get(s"/admin/rounds/new?contestId=${contest.getId}", admin)).get)
         html must contain("javascripts/category-suggest.js")
         forall(Seq("source", "excludeCategory")) { id =>
           s"""<input[^>]*id="$id"[^>]*>""".r.findFirstIn(html) must beSome.which(_.contains("""data-category-suggest="category""""))
@@ -100,32 +102,36 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "name the vote types Comments only, Yes/No and Rating on the form, a rating's maximum in its box, and 1-N rating on the rounds list" in {
+    "name the vote types Comments only, Yes/No and Rating on the jurors form, a rating's maximum in its box, 1-N rating on the rounds list, and a created round's on its statistics (its File rules has none: question B3)" in {
       testDbApp { implicit app =>
         import scala.jdk.CollectionConverters._
         val (contest, admin, round) = fixture()
         round.rates must_== Round.binaryRound
-        roundDao.create(Round(None, 2, Some("Round 2"), contest.getId, rates = Round.commentsOnlyRound))
-        roundDao.create(Round(None, 3, Some("Round 3"), contest.getId, rates = Round.ratesById(5)))
+        // being created (neither set up nor given out): the rating read on the statistics' rating line (Jurors and voting
+        // has no Rating section then); held in review: its jurors form (step 3) chooses it
+        def creating(n: Long, rates: Rates) = roundDao.create(Round(None, n, Some(s"Round $n"), contest.getId, rates = rates,
+          distributing = true, status = Some(Round.Status.Draft)))
+        creating(2, Round.commentsOnlyRound)
+        creating(3, Round.ratesById(5))
+        creating(4, Round.binaryRound)
+        val ready = services.TestRoundServices.roundService()
+          .submit(Round(None, 0, Some("Semi"), contest.getId, active = true), Nil, None, review = true).round
         def page(url: String, lang: String = "en") = org.jsoup.Jsoup.parse(contentAsString(route(app,
           FakeRequest(GET, url).withSession(Secured.UserName -> admin.email)
             .withHeaders("Accept-Language" -> lang).withCSRFToken).get))
         def options(form: org.jsoup.nodes.Document) = Seq("comments", "binary", "rated").map(value =>
           form.select(s"select#voteType option[value=$value]").asScala.map(_.text).mkString)
-        // the vote type selected and the box's value, as each round's form shows its stored rating
-        def shown(r: Round) = {
-          val form = page(s"/admin/rounds/edit?id=${r.getId}&contestId=${contest.getId}")
-          (form.select("select#voteType option[selected]").attr("value"), form.select("input#maxRate").attr("value"))
-        }
+        def statLine(r: Round) = page(s"/roundstat/${r.getId}").select("#round-stat-rating [data-field=rates]").text
         def cells(list: org.jsoup.nodes.Document) = list.select("td").asScala.map(_.text)
-        val formUrl = s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}"
+        val formUrl = s"/admin/rounds/${ready.getId}/jurors"
         val listUrl = s"/admin/rounds?contestId=${contest.getId}"
         val (form, list) = (page(formUrl), page(listUrl))
         options(form) must_== Seq("Comments only", "Yes/No", "Rating")
         val labels = Seq("Comments only", "Yes/No", "1-5 rating")
         forall(labels)(label => cells(list) must contain(label))
         val byNumber = Round.findByContest(contest.getId).map(r => r.number -> r).toMap
-        Seq(1L, 2L, 3L).map(n => shown(byNumber(n))) must_== Seq(("binary", ""), ("comments", ""), ("rated", "5"))
+        (Seq(4L, 2L, 3L).map(n => statLine(byNumber(n))) must contain(allOf(contain("Yes/No"), contain("Comments only"), contain("5")))) and
+          (Seq(4L, 2L, 3L).map(n => page(s"/admin/rounds/${byNumber(n).getId}/rules").select("select#voteType, #maxRate_field").size) === Seq(0, 0, 0))
         form.select("input#maxRate[type=number][min=3][max=20][step=1]").size must_== 1
         form.select("label[for=maxRate]").text must_== "Highest rate"
         forall(Seq(form, list))(_.text must not(contain("+/-")).and(not(contain("1-0 rating"))))
@@ -150,7 +156,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         val second = route(app, saveNewRound(contest.getId, jurors, token, admin)).get
         status(second) must_== SEE_OTHER
         val saved = roundDao.findByContest(contest.getId).find(_.name.contains("Round 2")).get
-        redirectLocation(second) must beSome(s"/admin/rounds/edit?id=${saved.getId}&contestId=${contest.getId}")
+        redirectLocation(second) must beSome(s"/admin/rounds/${saved.getId}/rules")
         flash(second).get("success") must beSome(s"Round ${saved.number} is saved. You can change its settings here.")
 
         roundDao.findByContest(contest.getId).count(_.name.contains("Round 2")) === 1
@@ -209,7 +215,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
       testDbApp { implicit app =>
         val (contest, admin, round) = fixture()
         // no top N held: no field submits one (the cut picker's "Choose N" loads the valid values, §10.4)
-        val html = contentAsString(route(app, get(s"/admin/rounds/edit?contestId=${contest.getId}", admin)).get)
+        val html = contentAsString(route(app, get(s"/admin/rounds/new?contestId=${contest.getId}", admin)).get)
         html must not(contain("""name="topImages""""))
 
         val jurors = User.findRoundJurors(round.getId).map(_.getId)
@@ -223,7 +229,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
       testDbApp { implicit app =>
         val (contest, admin, round) = fixture()
         val html = contentAsString(route(app,
-          get(s"/admin/rounds/edit?contestId=${contest.getId}&topImages=1", admin)).get)
+          get(s"/admin/rounds/new?contestId=${contest.getId}&topImages=1", admin)).get)
         topOrderChoices(html) === ((Seq("approvals", "difference", "approvals-only"), Seq("approvals")))
 
         val jurors = User.findRoundJurors(round.getId).map(_.getId)
@@ -245,13 +251,13 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
 
   "the round edit page [A-02]" should {
 
-    "show the legacy rule of a top-N from before V72 (no order stored), selected" in {
+    "show the legacy rule of a top-N from before V72 (no order stored), selected, where the form shows its filters (a creation that did not finish; a round given out reads them, task B3)" in {
       testDbApp { implicit app =>
         val (contest, admin, previous) = fixture()
         val round = roundDao.create(Round(None, 2, Some("Old top"), contest.getId,
-          previous = Some(previous.getId.toString), topImages = Some(1), active = true))
+          previous = Some(previous.getId.toString), topImages = Some(1), distributing = true, status = Some(Round.Status.Draft)))
         val html = contentAsString(route(app,
-          get(s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}", admin)).get)
+          get(s"/admin/rounds/${round.getId}/rules", admin)).get)
         topOrderChoices(html) === ((Seq("approvals", "difference", "approvals-only", "legacy"), Seq("legacy")))
       }
     }
@@ -263,18 +269,23 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         val round = roundDao.create(Round(None, 2, Some("Zero top"), contest.getId,
           previous = Some(previous.getId.toString), topImages = Some(0), active = true))
         def page(query: String = "") = org.jsoup.Jsoup.parse(contentAsString(route(app,
-          get(s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}$query", admin)).get))
+          get(s"/admin/rounds/${round.getId}/rules$query", admin)).get))
         val stored = page()
         // the round's jurors, as its select has them selected once it has some (this one is new)
         val jurors = User.findRoundJurors(previous.getId).map(_.getId).zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }
         val result = route(app, FakeRequest(POST, "/admin/rounds/save")
           .withSession(Secured.UserName -> admin.email)
-          .withFormUrlEncodedBody(sent(stored).filterNot(_._1.startsWith("jurors")) ++ jurors: _*).withCSRFToken).get
+          // given out: Name and track's own form (task B5 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md)
+          .withFormUrlEncodedBody(sent(stored, "round-rules-name-form").filterNot(_._1.startsWith("jurors")) ++ jurors: _*).withCSRFToken).get
+        // a started round of N = 3 (File rules takes no top N in its address since design D, step 5)
+        val three = org.jsoup.Jsoup.parse(contentAsString(route(app, get(s"/admin/rounds/${roundDao.create(Round(None, 3,
+          Some("Three top"), contest.getId, previous = Some(previous.getId.toString), topImages = Some(3), active = true)).getId}/rules",
+          admin)).get))
         (stored.select("[name=topImages]").size === 0) and
-          (page("&topImages=0").select("[name=topImages]").size === 0) and
-          // no free number box (the cut picker, §10.4): a started round's N read only
-          (page("&topImages=3").select("#topImages_field input#topImages.wlx-locked").attr("value") === "3") and
-          (page("&topImages=3").select("input[name=topImages]:not([disabled])").size === 0) and
+          // no free number box (the cut picker, §10.4): a started round's N held by Which files' own form until its cut
+          // list loads (task B5: the source edit page's form)
+          (three.select("#round-rules-files form#round-form input[type=hidden][name=topImages]").attr("value") === "3") and
+          (three.select("input[type=number][name=topImages]").size === 0) and
           // on a refusal, the form's errors say which field
           (status(result) aka org.jsoup.Jsoup.parse(contentAsString(result))
             .select(".invalid-feedback, .alert-danger").asScala.map(e => e.parent().text).mkString(" | ") must_== SEE_OTHER) and
@@ -300,7 +311,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         val save = FakeRequest(POST, "/admin/rounds/save")
           .withSession(Secured.UserName -> admin.email)
           .withFormUrlEncodedBody(
-            Seq("id" -> round.getId.toString, "number" -> "2", "name" -> "Renamed", "contest" -> contest.getId.toString,
+            Seq("section" -> "name", "id" -> round.getId.toString, "number" -> "2", "name" -> "Renamed", "contest" -> contest.getId.toString,
               "roles" -> "jury", "distribution" -> "0", "rates" -> "1", "minMpx" -> "", "minSize" -> "",
               "mediaType" -> "all") ++
               jurors.zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }: _*)
@@ -325,7 +336,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         val save = FakeRequest(POST, "/admin/rounds/save")
           .withSession(Secured.UserName -> admin.email)
           .withFormUrlEncodedBody(
-            Seq("id" -> round.getId.toString, "number" -> "2", "name" -> "Locked", "contest" -> contest.getId.toString,
+            Seq("section" -> "name", "id" -> round.getId.toString, "number" -> "2", "name" -> "Locked", "contest" -> contest.getId.toString,
               "roles" -> "jury", "distribution" -> "0", "rates" -> "1", "minMpx" -> "", "minSize" -> "",
               "mediaType" -> "all", "source" -> "Category:Changed", "excludeCategory" -> "Category:Other",
               "categoryCombine" -> "or") ++
@@ -347,7 +358,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
           val request = FakeRequest(POST, "/admin/rounds/save")
             .withSession(Secured.UserName -> admin.email)
             .withFormUrlEncodedBody(
-              Seq("id" -> round.getId.toString, "number" -> round.number.toString, "name" -> name,
+              Seq("section" -> "name", "id" -> round.getId.toString, "number" -> round.number.toString, "name" -> name,
                 "contest" -> contest.getId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "1",
                 "minMpx" -> "", "minSize" -> "", "mediaType" -> "all") ++
                 jurors.zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }: _*)
@@ -384,7 +395,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         val save = FakeRequest(POST, "/admin/rounds/save")
           .withSession(Secured.UserName -> admin.email)
           .withFormUrlEncodedBody(
-            Seq("id" -> round.getId.toString, "number" -> round.number.toString, "name" -> "Filtered",
+            Seq("section" -> "new-files", "id" -> round.getId.toString, "number" -> round.number.toString, "name" -> "Filtered",
               "contest" -> contest.getId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "1",
               "minMpx" -> "", "minSize" -> "", "mediaType" -> "all", "newImages" -> "true") ++
               jurors.zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }: _*)
@@ -399,17 +410,22 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "show the round without its stat table or new files count" in {
+    "show the round without its new files count, and without a Jurors panel: its jurors are on Jurors and voting" in {
       testDbApp { implicit app =>
         val (contest, admin, round) = fixture()
-        val page = route(app, get(s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}", admin)).get
+        val page = route(app, get(s"/admin/rounds/${round.getId}/rules?status=active", admin)).get
         status(page) must_== OK
         val html = contentAsString(page)
-        html must contain(s"/roundstat/${round.getId}/table")
+        val doc = org.jsoup.Jsoup.parse(html)
         html must contain(s"/admin/rounds/newfiles?id=${round.getId}")
         html must contain("value='Round 1'").or(contain("value=\"Round 1\""))
         html must not(contain("wlx-stat-table")) // the stat table isn't rendered
         html must contain("""name="fileList"""")
+        // no panel, nothing loaded from the statistics
+        html must not(contain(s"/roundstat/${round.getId}/table"))
+        doc.select("#headingJurors, #collapseJurors, #round-stat-table, [data-src*='/roundstat/']").size === 0
+        // the texts for its jurors: Jurors and voting's, no line about them here (question B3)
+        doc.select("#round-form-texts-link, #round-form-jurors-texts").size === 0
       }
     }
 
@@ -423,7 +439,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         val save = FakeRequest(POST, "/admin/rounds/save")
           .withSession(Secured.UserName -> admin.email)
           .withFormUrlEncodedBody(
-            Seq("id" -> round.getId.toString, "number" -> "1", "name" -> "Round 1", "contest" -> contest.getId.toString,
+            Seq("section" -> "new-files", "id" -> round.getId.toString, "number" -> "1", "name" -> "Round 1", "contest" -> contest.getId.toString,
               "roles" -> "jury", "distribution" -> "0", "rates" -> "1", "minMpx" -> "", "minSize" -> "",
               "mediaType" -> "all",
               "fileList" -> "Image3.jpg\nhttps://commons.wikimedia.org/wiki/File:Image4.jpg") ++
@@ -436,14 +452,14 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "not show a round of another contest" in {
+    "not show a round of another contest: refused, as Round info refused it (File rules' check since design D, step 5)" in {
       testDbApp { implicit app =>
         val (_, _, round) = fixture()
         val other = contestDao.create(None, "WLM", 2024, "Poland")
         val otherAdmin =
           userDao.create(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
-        val page = route(app, get(s"/admin/rounds/edit?id=${round.getId}&contestId=${other.getId}", otherAdmin)).get
-        status(page) must_== OK
+        val page = route(app, get(s"/admin/rounds/${round.getId}/rules", otherAdmin)).get
+        status(page) must_== FORBIDDEN
         val html = contentAsString(page)
         html must not(contain("Round 1"))
         html must not(contain(s"/roundstat/${round.getId}/table"))
@@ -480,42 +496,47 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
 
     def editPage(app: play.api.Application, contest: ContestJury, admin: User, round: Round) =
       org.jsoup.Jsoup.parse(contentAsString(route(app,
-        get(s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}", admin)).get))
+        get(s"/admin/rounds/${round.getId}/rules", admin)).get))
 
     /** The fields of the files filters' section that look locked: their ids. */
     def lockedIn(doc: org.jsoup.nodes.Document, css: String): Seq[String] =
       doc.select(s"$css .wlx-locked").asScala.toSeq.map(_.id)
 
-    "grey out a started round's filters, rating type and distribution, with their reasons" in {
+    "give a started round's Which files its own form, the source edit page's, posting to the preview; no rating, no jurors per file (question B3); New and extra files read with why, the round having no jurors [task B5]" in {
       testDbApp { implicit app =>
         val (contest, admin, previous) = fixture()
         val round = roundDao.create(Round(None, 2, Some("Started"), contest.getId,
           previous = Some(previous.getId.toString), regions = Some("12,14"), category = Some("Category:Included"),
           minMpx = Some(2), active = true))
         val doc = editPage(app, contest, admin, round)
-        // a distributed round whose source its admin may edit: "Edit source and filters…" at the section's top, a
-        // button to its source edit page, the way back the form (the setup steps plan D6); the reason, pointing to it
-        // and nowhere else, the locked fields' description only, apart from the link
-        val button = doc.getElementById("round-filters-source-edit")
-        (button must not(beNull)) and (button.hasClass("btn") must beTrue) and
-          (button.hasClass("btn-outline-secondary") must beTrue) and (button.text === "Edit source and filters…") and
-          (button.attr("href") must startWith(s"/admin/rounds/${round.getId}/source/edit")) and
-          (button.attr("href") must contain("from=form")) and
-          (button.hasAttr("target") must beFalse) and
-          (doc.select("#collapseImageFiltering #round-filters-source-edit-row").size === 1) and
-          (doc.select("#collapseImageFiltering > .card-body > *").first.id ===
-            "round-filters-source-edit-row")
-        doc.select("#round-filters-locked").text === FiltersLockedSourceEdit
-        (doc.getElementById("round-filters-locked").hasClass("visually-hidden") must beTrue) and
-          (doc.select("#round-filters-locked a").size === 0) and
-          (doc.select(".wlx-locked-reason#round-filters-locked").size === 0)
-        // the source line at the form's top: the same button look; a row as the fields below, both buttons in the
-        // fields' input column, aligned with the inputs (2026-12-03)
-        (doc.getElementById("round-form-source-edit").hasClass("btn-outline-secondary") must beTrue) and
-          (doc.select("#round-form-source.row > .col-md-8 #round-form-source-edit").size === 1) and
-          (doc.select("#round-form-source.row > .col-md-4 #round-form-source-label").text === "File source") and
-          (doc.select("#round-filters-source-edit-row.row > .col-md-8.offset-md-4 #round-filters-source-edit").size === 1)
+        val files = doc.getElementById("round-rules-files")
+        (files.attr("data-mode") === "open") and
+          (files.select(s"form#round-form[action^=/admin/rounds/${round.getId}/source/preview][enctype=multipart/form-data]").size === 1) and
+          (files.select("#round-rules-files-help").text must startWith("Change the round's file source, filters or upload dates")) and
+          (files.select("input[name=sourceMode]").size must be_>(0)) and (files.select("#collapseImageFiltering").size === 1) and
+          (doc.select("a[href*='/source/edit']").size === 0) and
+          // the rating and the jurors per file are Jurors and voting's (question B3)
+          (doc.getElementById("voteType") must beNull) and (doc.getElementById("maxRate") must beNull) and
+          (doc.select("#round-form-rating, #distribution, #distribution_field, [name=distribution]").size === 0) and
+          // a round without jurors: New and extra files read, with its reason (flow.RoundActions' round-new-files)
+          (doc.select("#round-rules-new-files").attr("data-mode") === "read") and
+          (doc.select("#round-rules-new-files .wlx-rules-reason").text must contain("The round has no jurors to give new files to.")) and
+          (doc.getElementById("newImages") must beNull) and
+          // the round's name and track editable in their own form
+          (lockedIn(doc, "#round-rules-name") must not(containAnyOf(Seq("name", "trackLabel")))) and
+          (doc.select("#round-rules-name form input#name").size === 1)
+      }
+    }
 
+    "grey out the filters of a round whose creation did not finish, with their reason, in its open files section" in {
+      testDbApp { implicit app =>
+        val (contest, admin, previous) = fixture()
+        val round = roundDao.create(Round(None, 2, Some("Created"), contest.getId,
+          previous = Some(previous.getId.toString), regions = Some("12,14"), category = Some("Category:Included"),
+          minMpx = Some(2), distributing = true, status = Some(Round.Status.Draft)))
+        val doc = editPage(app, contest, admin, round)
+        (doc.getElementById("round-rules-files").attr("data-mode") === "open") and
+          (doc.select("#round-filters-locked").text must not(beEmpty))
         // the multiple selects: hidden and disabled, their selected options listed, or None
         forall(Seq("previousRound", "excludeRounds", "regions")) { id =>
           val select = doc.getElementById(id)
@@ -547,18 +568,9 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         }
         // no Tom Select for them: only the hidden jurors' select is a visible-to-script multiple one
         doc.select("select[multiple]:not([data-wlx-locked])").asScala.map(_.id).toSeq === Seq("jurors")
-
-        (doc.getElementById("voteType").hasClass("wlx-locked") must beTrue) and
-          (doc.select("#voteType_help").text === "The vote type and the highest rate can’t change once the round is distributed to its jurors, even before anyone votes. To use another rating, set up a new round.") and
-          (doc.getElementById("maxRate").hasClass("wlx-locked") must beTrue) and
-          (doc.getElementById("maxRate").hasAttr("readonly") must beTrue) and
-          (doc.getElementById("distribution").hasClass("wlx-locked") must beTrue) and
-          (doc.select("#distribution_help").text must contain("when the round was distributed"))
-        // a round without jurors: "Distribute new files" locked, with its reason
-        (doc.getElementById("newImages").hasClass("wlx-locked") must beTrue) and
-          (doc.select("#newImages_help").text must startWith("The round has no jurors to give new files to."))
-        // the round's name, track and score rule stay editable
-        lockedIn(doc, "#round-form") must not(containAnyOf(Seq("name", "trackLabel", "averageRule")))
+        // its rating and its jurors per file not here (question B3): posted as stored
+        (doc.select("select#voteType, select#distribution, #round-worst-mark, #round-criteria").size === 0) and
+          (doc.select("input[type=hidden][name=voteType], input[type=hidden][name=distribution]").size === 2)
       }
     }
 
@@ -584,7 +596,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
       testDbApp { implicit app =>
         val (contest, admin, _) = fixture()
         val doc = org.jsoup.Jsoup.parse(contentAsString(route(app,
-          get(s"/admin/rounds/edit?contestId=${contest.getId}", admin)).get))
+          get(s"/admin/rounds/new?contestId=${contest.getId}", admin)).get))
         doc.select(".wlx-locked, .wlx-locked-reason, [data-wlx-locked]").size === 0
       }
     }
@@ -593,7 +605,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
       testDbApp { implicit app =>
         val (contest, admin, _) = fixture()
         val doc = org.jsoup.Jsoup.parse(contentAsString(route(app,
-          get(s"/admin/rounds/edit?contestId=${contest.getId}", admin)).get))
+          get(s"/admin/rounds/new?contestId=${contest.getId}", admin)).get))
         val hint = doc.select("#sourceFile_field [data-round-draft-file-again=sourceFile]")
         (hint.size === 1) and (hint.hasAttr("hidden") must beTrue) and
           (hint.attr("id") === "sourceFile-again") and
@@ -608,7 +620,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
     /** The edit page of a round of the contest, parsed. */
     def editPage(contest: ContestJury, admin: User, round: Round)(implicit app: play.api.Application) =
       org.jsoup.Jsoup.parse(contentAsString(route(app,
-        get(s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}", admin)).get))
+        get(s"/admin/rounds/${round.getId}/rules", admin)).get))
 
     /** How many of each the page has: the criteria section, its selects, its hidden marker; the
       * worst mark's box, its checkbox, its hidden marker.
@@ -627,7 +639,9 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
       route(app, FakeRequest(POST, "/admin/rounds/save")
         .withSession(Secured.UserName -> admin.email)
         // a field posted twice binds by its first value: the page's left out for those replaced
-        .withFormUrlEncodedBody(sent(doc).filterNot(f => f._1.startsWith("jurors") || f._1 == "name" ||
+        // the one form, or (given out, task B5) Name and track's own form
+        .withFormUrlEncodedBody(sent(doc, if (doc.getElementById("round-rules-name-form") != null) "round-rules-name-form" else "round-form")
+          .filterNot(f => f._1.startsWith("jurors") || f._1 == "name" ||
           extra.exists(_._1 == f._1)) ++
           jurors ++ Seq("name" -> name) ++ extra: _*).withCSRFToken).get
     }
@@ -645,9 +659,8 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         val savedVoted = saveSent(votedPage, admin, "Voted, renamed", voted)
         val savedLegacy = saveSent(legacyPage, admin, "Legacy, renamed", voted)
         (sections(votedPage) === none) and (sections(legacyPage) === none) and
-          // the rest of the form as before: the rating shown, fixed
-          (votedPage.select("select#voteType[disabled] option[selected]").attr("value") === "binary") and
-          (votedPage.select("input[type=hidden][name=voteType]").attr("value") === "binary") and
+          // given out: its rating on Jurors and voting, no line about it here (question B3)
+          (votedPage.select("[name=voteType]").size === 0) and (votedPage.select("#round-form-rating").size === 0) and
           (status(savedVoted) === SEE_OTHER) and (flash(savedVoted).get("error") must beNone) and
           (status(savedLegacy) === SEE_OTHER) and (flash(savedLegacy).get("error") must beNone) and
           (roundDao.findById(voted.getId).map(r => (r.name, r.worstMark)) must beSome((Some("Voted, renamed"), false))) and
@@ -670,31 +683,31 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "leave both out of a yes/no round's form shown again with an error" in {
+    "leave both out of a yes/no round's form shown again with an error; criteria posted to it dropped (a field that left the form: task B5, no warning)" in {
       testDbApp { implicit app =>
         val (contest, admin, voted) = fixture()
-        // refused when bound (an unknown rejected-by mode), and by the controller (criteria posted)
+        // refused when bound (a track label over its length, Name and track's own field); criteria posted are not this
+        // form's once the round is given out (part 3), nor of its section (task B5): the rest saved
         val refusedBinding = saveSent(editPage(contest, admin, voted), admin, "R", voted,
-          Seq("rejectedMode" -> "everything"))
-        val refusedCriteria = saveSent(editPage(contest, admin, voted), admin, "R", voted,
+          Seq("trackLabel" -> "x" * 300))
+        val droppedCriteria = saveSent(editPage(contest, admin, voted), admin, "R", voted,
           Seq("criteriaShown" -> "true", "criteria[0]" -> "6", "criteria[1]" -> "7"))
         (status(refusedBinding) === BAD_REQUEST) and
           (sections(org.jsoup.Jsoup.parse(contentAsString(refusedBinding))) === none) and
-          (status(refusedCriteria) === BAD_REQUEST) and
-          (contentAsString(refusedCriteria) must contain("Criteria are for rated rounds only.")) and
-          (sections(org.jsoup.Jsoup.parse(contentAsString(refusedCriteria))) === none) and
+          (status(droppedCriteria) === SEE_OTHER) and
+          (flash(droppedCriteria).get(RoundController.WarningFlash) must beNone) and
           (db.scalikejdbc.RoundCriterion.idsOf(voted.getId) must beEmpty)
       }
     }
 
-    "keep a running criteria round's criteria when its locked page is saved as the browser sends it" in {
+    "keep a running criteria round's criteria when its page, which has none (Jurors and voting has them), is saved as the browser sends it" in {
       testDbApp { implicit app =>
         val (contest, admin, voted) = fixture()
         val round = roundDao.create(Round(None, 2, Some("Running"), contest.getId, rates = Round.ratesById(5),
           active = true, criterionIds = Seq(6L, 7L)))
         val page = editPage(contest, admin, round)
         val saved = saveSent(page, admin, "Running, renamed", voted)
-        (page.select("#round-criteria-list li").size === 2) and
+        (page.select("#round-criteria-list li").size === 0) and
           (page.select("select[name^=criteria], input[name=criteriaShown]").size === 0) and
           (status(saved) === SEE_OTHER) and (flash(saved).get("error") must beNone) and
           (db.scalikejdbc.RoundCriterion.idsOf(round.getId) === Seq(6L, 7L)) and
@@ -702,30 +715,49 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "show both on a rated round's page, its own form saved" in {
+    "leave both out of the page of a rated round being created too (question B3), its own form saved keeping them; a given-out one's are on Jurors and voting" in {
       testDbApp { implicit app =>
         val (contest, admin, voted) = fixture()
-        // stopped, without votes: its criteria editable (a running one's are read only, RoundCriteriaSpec)
-        val round = roundDao.create(Round(None, 2, Some("Rated"), contest.getId, rates = Round.ratesById(5)))
+        // being created, without votes: its criteria editable (a running one's are read only, RoundCriteriaSpec); a
+        // given-out round has its rating on Jurors and voting (part 3), none of it on this form
+        val round = roundDao.create(Round(None, 2, Some("Rated"), contest.getId, rates = Round.ratesById(5),
+          distributing = true, status = Some(Round.Status.Draft)))
+        val stopped = roundDao.create(Round(None, 3, Some("Stopped"), contest.getId, rates = Round.ratesById(5)))
         val page = editPage(contest, admin, round)
         val saved = saveSent(page, admin, "Rated, renamed", voted)
-        (sections(page) === Seq(1, org.intracer.wmua.Criterion.MaxPerRound, 1, 1, 1, 1)) and
+        (sections(page) === none) and
+          (sections(editPage(contest, admin, stopped)) === none) and
           (status(saved) === SEE_OTHER) and (flash(saved).get("error") must beNone) and
           (roundDao.findById(round.getId).flatMap(_.name) must beSome("Rated, renamed"))
       }
     }
   }
 
-  "the round stat table fragment [O-01]" should {
-    "list the round's jurors" in {
+  "the round form's line to the texts on Jurors and voting" should {
+    "be on no File rules, nor the texts' fields, in any phase, nor on a new round's (question B3: they are Jurors and voting's)" in {
+      testDbApp { implicit app =>
+        val c = phaseContest()
+        def form(round: Option[Round]) = org.jsoup.Jsoup.parse(contentAsString(route(app,
+          get(round.fold(s"/admin/rounds/new?contestId=${c.id}")(r => s"/admin/rounds/${r.getId}/rules"), c.admin)).get))
+        val line = "#round-form-jurors-texts, #round-form-texts-link"
+        val fields = "#round-form [name=directions], #round-form [name=coordinatorNote], #round-form [name=deadline]"
+        val shown = for (phase <- flow.Phase.all) yield {
+          val d = form(Some(roundIn(c, phase)))
+          (phase.id, d.select(line).size, d.select(fields).size)
+        }
+        val added = form(None)
+        (shown.filter(r => r._2 > 0 || r._3 > 0) must beEmpty) and
+          (added.select(line).size === 0) and (added.select(fields).size === 0)
+      }
+    }
+  }
+
+  "the round stat table fragment" should {
+    "be gone with the round form's Jurors panel: its table is on the statistics and Jurors and voting" in {
       testDbApp { implicit app =>
         val (_, admin, round) = fixture()
-        val table = route(app, get(s"/roundstat/${round.getId}/table", admin)).get
-        status(table) must_== OK
-        contentAsString(table) must contain("juror1@example.com")
-        contentAsString(table) must contain("wlx-stat-table")
-        contentAsString(table) must not(contain("/thumb_urls/")) // the thumbnails come through the proxy, no list
-        contentAsString(table) must not(contain("<html"))
+        // no route: Play's 404
+        status(route(app, get(s"/roundstat/${round.getId}/table", admin)).get) must_== NOT_FOUND
       }
     }
   }
@@ -744,7 +776,6 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
       testDbApp { implicit app =>
         val (_, admin, round) = fixture()
         status(route(app, get(s"/admin/rounds/newfiles?id=${round.getId + 100}", admin)).get) must_== NOT_FOUND
-        status(route(app, get(s"/roundstat/${round.getId + 100}/table", admin)).get) must_== NOT_FOUND
       }
     }
 
@@ -756,8 +787,6 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
           userDao.create(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
         val count = route(app, get(s"/admin/rounds/newfiles?id=${round.getId}", otherAdmin)).get
         status(count) must_== FORBIDDEN
-        val table = route(app, get(s"/roundstat/${round.getId}/table", otherAdmin)).get
-        status(table) must_== FORBIDDEN
       }
     }
   }

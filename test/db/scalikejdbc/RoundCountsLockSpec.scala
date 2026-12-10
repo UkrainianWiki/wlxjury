@@ -23,35 +23,15 @@ import scala.util.Random
   */
 class RoundCountsLockSpec extends Specification with TestDb with BeforeAll with BeforeEach {
 
+  /** The rating a vote's page showed, which every vote names: its round's, a yes/no round here (`Round`'s default). */
+  private val PageRates = Round.binaryRound.id
+
   sequential
 
   override def beforeAll(): Unit = SharedTestDb.init()
   override protected def before: Any = SharedTestDb.truncateAll()
 
   private val recompute = new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false, window = 2))
-
-  /** As RoundImageLockSpec's: "LOCK WAIT" once a transaction waits for a lock, 20 s at most. */
-  private def lockWait(waiter: Future[_]): String = {
-    val url = DB.readOnly(implicit s => s.connection.getMetaData.getURL).takeWhile(_ != '?')
-    val root = java.sql.DriverManager.getConnection(url, "root", SharedTestDb.password)
-    try {
-      def transactions = {
-        val rs = root.createStatement().executeQuery(
-          "SELECT trx_mysql_thread_id, trx_state, trx_query FROM information_schema.INNODB_TRX")
-        Iterator.continually(rs).takeWhile(_.next()).map(r => s"${r.getLong(1)} ${r.getString(2)} ${r.getString(3)}").toList
-      }
-      val deadline = 20.seconds.fromNow
-      var outcome = Option.empty[String]
-      while (outcome.isEmpty) {
-        val now = transactions
-        if (now.exists(_.contains(" LOCK WAIT "))) outcome = Some("LOCK WAIT")
-        else if (waiter.isCompleted) outcome = Some(s"done without waiting: ${waiter.value}")
-        else if (deadline.isOverdue()) outcome = Some(s"no lock wait in 20 s: $now")
-        else Thread.sleep(200)
-      }
-      outcome.get
-    } finally root.close()
-  }
 
   private def withPool[A](threads: Int = 2)(body: ExecutionContext => A): A = {
     val pool = Executors.newFixedThreadPool(threads)
@@ -89,7 +69,7 @@ class RoundCountsLockSpec extends Specification with TestDb with BeforeAll with 
       // juror 1's vote as the gallery's (VoteJdbc.rateIfOpen: the round shared first, the airtight pause), its file's
       // entry (there already) locked exclusively by the upsert, not committed
       val vote = Future(DB.localTx { implicit s =>
-        Round.voteGate(r) must_=== Round.VoteGate.Open
+        Round.voteGate(r, PageRates) must_=== Round.VoteGate.Open
         val n = VoteJdbc.rate(1L, j1.getId, r, 1)
         held.countDown()
         go.await(30, TimeUnit.SECONDS)
@@ -97,7 +77,7 @@ class RoundCountsLockSpec extends Specification with TestDb with BeforeAll with 
       })
       held.await(30, TimeUnit.SECONDS) must beTrue
       val window = Future(WriteTx.write(implicit s => RoundCounts.fileWindow(r)))
-      (lockWait(window) === "LOCK WAIT") and {
+      (LockWaits.lockWait(window) === "LOCK WAIT") and {
         go.countDown()
         (Await.result(vote, 30.seconds) === 1) and (Await.result(window, 30.seconds).cleared === 1) and
           (RoundCounts.of(r, 1L) === Some(Counts(2, 2, 1, 1, 0))) and (entries(r) must beEmpty) and
@@ -114,7 +94,7 @@ class RoundCountsLockSpec extends Specification with TestDb with BeforeAll with 
         val go = new CountDownLatch(1)
         // a vote as the gallery's: the round shared first (the airtight pause), then the vote, not committed
         val vote = Future(DB.localTx { implicit s =>
-          Round.voteGate(r) must_=== Round.VoteGate.Open
+          Round.voteGate(r, PageRates) must_=== Round.VoteGate.Open
           val n = VoteJdbc.rate(2L, j1.getId, r, 1)
           held.countDown()
           go.await(30, TimeUnit.SECONDS)
@@ -149,8 +129,8 @@ class RoundCountsLockSpec extends Specification with TestDb with BeforeAll with 
       })
       held.await(30, TimeUnit.SECONDS) must beTrue
       // the gallery's vote (rateIfOpen): the round shared with the window, the vote's own row, then the entry
-      val vote = Future(VoteJdbc.rateIfOpen(1L, j1.getId, r, -1))
-      (lockWait(vote) === "LOCK WAIT") and {
+      val vote = Future(VoteJdbc.rateIfOpen(1L, j1.getId, r, -1, PageRates))
+      (LockWaits.lockWait(vote) === "LOCK WAIT") and {
         go.countDown()
         val w = Await.result(window, 30.seconds)
         (Await.result(vote, 30.seconds) === Right(1)) and (w.cleared === 1) and
@@ -210,6 +190,57 @@ class RoundCountsLockSpec extends Specification with TestDb with BeforeAll with 
       val free = recompute.untilClean()
       (tookMs must beLessThan(5000L)) and (busy.busy === 1) and (busy.roundsRecounted === 0) and dirtyWhileHeld and
         (free.roundsRecounted === 1) and (RoundCounts.isClean(r) must beTrue)
+    }
+  }
+
+  "a full recount left part-way by a busy round" should {
+    "end at the generation it started from: a bulk write since leaves the round not clean, with stale counts, until " +
+      "the next pass recounts it from its first window" in withPool(3) { implicit ec =>
+      implicit val contest: ContestJury = createContests(10).head
+      val (r, Seq(_)) = setUp(1) // files 1 and 2: a recount of two windows (the two rows, then none)
+      DB.localTx { implicit s => RoundWrites.lock(Seq(r)); RoundCounts.markRounds(Seq(r)) }
+      val genAtStart = RoundCounts.state(r).map(_.gen)
+      // file 1's row held: the recount's first window takes the round, then waits for the row
+      val rowHeld = new CountDownLatch(1)
+      val releaseRow = new CountDownLatch(1)
+      val rowHolder = Future(DB.localTx { implicit s =>
+        sql"SELECT page_id FROM round_image WHERE round_id = $r AND page_id = 1 FOR UPDATE".map(_.long(1)).single()
+        rowHeld.countDown()
+        releaseRow.await(60, TimeUnit.SECONDS)
+        ()
+      })
+      rowHeld.await(30, TimeUnit.SECONDS) must beTrue
+      // without a budget: how long the row is held decides nothing (a tick's 2 s would end it after its first window)
+      val tick = Future(recompute.runOnce(budget = None))
+      val firstWindowWaits = LockWaits.lockWait(tick)
+      // a bulk writer of the round (a file's votes removed, the round's generation bumped) queues on the round behind
+      // that window, and keeps the round until the tick has ended: the recount's second window finds it busy
+      val tickEnded = new CountDownLatch(1)
+      val writer = Future(DB.localTx { implicit s =>
+        RoundWrites.lock(Seq(r))
+        val removed = VoteJdbc.deleteVotes(sqls"v.round_id = $r AND v.page_id = 1", byRoundAndFile = true)
+        tickEnded.await(60, TimeUnit.SECONDS)
+        removed
+      })
+      val writerWaits = LockWaits.lockWaits(2, writer)
+      releaseRow.countDown()
+      Await.result(rowHolder, 30.seconds)
+      val partWay = Await.result(tick, 30.seconds)
+      tickEnded.countDown()
+      val removed = Await.result(writer, 30.seconds)
+      // the same recompute's next pass ends the recount it had begun, at its old generation
+      val ended = recompute.untilClean()
+      val afterEnd = (RoundCounts.state(r).map(st => st.genDone -> st.gen), RoundCounts.isClean(r),
+        RoundCounts.cleanGeneration(r), RoundCounts.drift(r).map(d => (d.pageId, d.stored.assigned, d.actual.assigned)))
+      // the pass after it starts anew
+      val again = recompute.untilClean()
+      (firstWindowWaits === "LOCK WAIT") and (writerWaits === "LOCK WAIT") and (removed === 1) and
+        (partWay.windows === 1) and (partWay.busy === 1) and (partWay.roundsRecounted === 0) and
+        (ended.roundsRecounted === 1) and
+        // not clean, so the lists read the votes (no clean generation) and invariant 5 doesn't apply yet
+        (afterEnd === ((genAtStart.map(g => g -> (g + 1)), false, None, Seq((1L, 1, 0))))) and
+        (again.roundsRecounted === 1) and (RoundCounts.isClean(r) must beTrue) and (RoundCounts.drift(r) must beEmpty) and
+        (RoundImageInvariants.violations(r) must beEmpty)
     }
   }
 
@@ -296,8 +327,8 @@ class RoundCountsLockSpec extends Specification with TestDb with BeforeAll with 
               try {
                 val t0 = System.nanoTime()
                 val written =
-                  if (rnd.nextBoolean()) VoteJdbc.rateIfOpen(1L, j.getId, binary, rnd.nextInt(3) - 1).isRight
-                  else CriteriaRate.rateCriterionIfOpen(criteriaRound, criteriaVote, 1L + rnd.nextInt(2), rnd.nextInt(11)).isRight
+                  if (rnd.nextBoolean()) VoteJdbc.rateIfOpen(1L, j.getId, binary, rnd.nextInt(3) - 1, PageRates).isRight
+                  else CriteriaRate.rateCriterionIfOpen(criteriaRound, criteriaVote, 1L + rnd.nextInt(2), rnd.nextInt(11), Round.ratesById(10).id).isRight
                 val ms = (System.nanoTime() - t0) / 1000000L
                 slowest.accumulateAndGet(ms, (a: Long, b: Long) => math.max(a, b))
                 if (written) votesCast.incrementAndGet() else failures.add("refused by the gate")

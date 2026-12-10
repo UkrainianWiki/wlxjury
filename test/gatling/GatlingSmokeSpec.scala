@@ -146,7 +146,7 @@ class GatlingSmokeSpec extends Specification with AfterAll {
 
   "Round edit page smoke" in {
     val cl = organizerClient()
-    val r  = warmGet(cl, s"/admin/rounds/edit?id=${f.roundBinaryId}&contestId=${f.contestId}")
+    val r  = warmGet(cl, s"/admin/rounds/${f.roundBinaryId}/rules")
     r.status must_== 200
     r.ms must be_<=(MaxMs)
   }
@@ -155,7 +155,8 @@ class GatlingSmokeSpec extends Specification with AfterAll {
     val (cl, jurorId) = jurorClient()
     // one of this juror's own files: a vote on another's is a 404
     val (pageId, roundId, rate) = f.nextVote(jurorId)
-    val r = doPost(cl, s"/rate/round/$roundId/pageid/$pageId/select/$rate", "")
+    // naming the rating its page shows, as the gallery's votes do
+    val r = doPost(cl, s"/rate/round/$roundId/pageid/$pageId/select/$rate?rates=${f.ratesOf(roundId)}", "")
     (r.status == 200 || r.status == 303) must beTrue
     r.ms must be_<=(MaxMs)
   }

@@ -38,6 +38,11 @@ page](#o-contest-files). Root can also use the contest's **Files source** link (
 source** if it has none) on the contests page. The page's **Files source** takes a Commons
 category or a page, or a pasted list of files in **Or file list**, and **Import files** adds
 them. Imports only add: no file is removed, and all the contest's rounds choose from these files.
+An import runs in the background, with its progress above the form. While an import of the
+contest is queued or running, **Import files** and **Update monuments** are disabled, with the
+reason beside them, and work again when it has finished, failed or been cancelled. When it has
+finished, the page loads again to show what the import added, so anything typed in the form
+meanwhile is lost; after a failed or cancelled import the form stays as typed.
 
 <img src="images/admin-import-files.png" alt="The import: Commons category or page with files, with the contest's category, Or file list, the number of files, Import files and Update monuments" width="1280">
 
@@ -78,7 +83,9 @@ For monuments contests **Update monuments** refreshes the files' monument ids. F
 contests it also reads the monument lists on Wikipedia: each monument's name, place, Commons
 category and Wikidata item, which the [monument's page](monuments-authors.md#o-monuments) shows.
 Monuments read before the Wikidata items were stored get theirs the next time it runs. It runs in
-the background, with its progress.
+the background, with its progress. **Update monuments** is also disabled while the monument lists
+are being updated, for this contest or for another year's contest that uses the same lists. This
+page can't follow another contest's update: reload the page to see when it is over.
 
 **Download images locally**, further down the page, fills the tool's [local image
 cache](#a-image-cache).

@@ -1,0 +1,14 @@
+@(page: controllers.RoundRulesPage, filter: controllers.RoundsFilter, link: Boolean)(implicit messages: Messages)
+@* File rules' "Which files" in read mode (task B3 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): the
+   round's file source in one line (a link to Matching files, its lines tab where the source has lines, for a viewer who
+   may open it: `link`), then each rule that chooses its files (views.RoundInfoRows.Files). Where its viewer may change
+   them, a round given out has the section's own form instead (task B5) *@
+@round = @{ page.round }
+<dl class="row mb-0 wlx-rules-rows">
+    <dt class="col-md-4 fw-normal text-body-secondary">@Messages("round.source.heading")@snippets.helpLink(views.RoundInfoRows.SourceTopic)</dt>
+    <dd class="col-md-8 mb-2" id="round-rules-row-source" data-field="source">@page.source match {
+        case Some(source) => {@snippets.roundSource(source, round.getId, bare = true, filter = filter, link = link)}
+        case None => {@views.RoundSourceText.text("round.source.summary.legacy", Nil, bare = true)}
+    }</dd>
+</dl>
+@views.html.round.rules.readRows(page, views.RoundInfoRows.Files, filter)

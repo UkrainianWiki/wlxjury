@@ -1,0 +1,11 @@
+@import db.scalikejdbc.Round
+@(form: Form[_])(implicit layout: views.html.bs.Layout, messages: Messages)
+@* A round's directions for jurors and coordinator note (V119): their textareas, with the forms' limit as the native
+   maxlength (Round.DetailsMaxLength, from the fields' mapping: EditRound.detailMapping). Part of detailsFields; alone
+   on "Jurors and voting", which shows the deadline under a heading of its own (round/jurors/texts). *@
+@views.html.bs.textarea(form("directions"), Symbol("_label") -> Messages("round.directions.label"),
+    Symbol("_help") -> Messages("round.directions.help", Round.DetailsMaxLength), Symbol("_helpTopic") -> "round-directions",
+    Symbol("rows") -> 4)
+@views.html.bs.textarea(form("coordinatorNote"), Symbol("_label") -> Messages("round.coordinator.note.label"),
+    Symbol("_help") -> Messages("round.coordinator.note.help", Round.DetailsMaxLength), Symbol("_helpTopic") -> "coordinator-note",
+    Symbol("rows") -> 3)

@@ -33,6 +33,8 @@ null
 .metals
 .superpowers
 data/cache/
+# review pictures of the docs screenshots run (docs-screenshots.spec.js): uploaded with the run, never committed
+/docs/user/images/review/
 
 .claude/settings.local.json
 # Crash dumps of Git for Windows tools

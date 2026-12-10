@@ -1,4 +1,6 @@
-// The round form (editRound.scala.html), once the page is parsed:
+// The round form (editRound.scala.html), and the rating of the jurors form and of "Jurors and voting"'s Rating section
+// (round/jurorsForm.scala.html, round/jurors/rating.scala.html: the parts below that find their elements there), once
+// the page is parsed:
 // - its multiple selects (previous rounds, rounds to leave out, regions, jurors) as Tom Select dropdowns
 //   (multi-select.js), a locked one left as rendered (its selected options as text);
 // - the previous rounds' filters: shown with a previous round chosen, a binary round's
@@ -26,9 +28,8 @@
 // - the score rule's warning (#averageRule_warning_row, rendered for a rated round with a vote
 //   of stars and shown as it is without scripts): shown only while #averageRule differs from the
 //   saved rule (its data-stored-rule);
-// - the jurors' table, loaded when its panel is first opened (#round-stat-table's data-src),
-//   and the number of new files on request (#count-new-files' data-src): the edit page leaves
-//   out its two expensive parts;
+// - the number of new files on request (#count-new-files' data-src): the edit page leaves out
+//   this expensive part (its jurors' table is on "Jurors and voting", not on the form);
 // - Space on a card's header toggle (snippets/collapsible.scala.html, an a[role=button] for
 //   Bootstrap's collapse) opens or closes it as on a button, instead of scrolling the page;
 //   Enter already follows the link (initCardToggleKeys).
@@ -320,19 +321,7 @@
     update();
   }
 
-  function initLazyParts() {
-    $('#collapseJurors').one('show.bs.collapse', function () {
-      var el = $('#round-stat-table');
-      // parsed apart from the page (jQuery.parseHTML: a detached element), then inserted: the panel is inside the
-      // round form, and an HTML parser drops a form inside a form, which left the juror's pause and resume buttons
-      // submitting the round form; inserted as nodes, they post their own forms (to setRoundUser, back to this form).
-      // Signed out (401) or denied (403): a short message, not the page that says so
-      if (el.length) $.get(el.data('src'))
-        .done(function (html) { el.empty().append($.parseHTML(html)); })
-        .fail(function (xhr) {
-          if (xhr.status === 401 || xhr.status === 403) el.text(el.data('error'));
-        });
-    });
+  function initNewFilesCount() {
     $('#count-new-files').on('click', function () {
       var b = $(this).prop('disabled', true);
       $('#new-files-count').text('…');
@@ -373,7 +362,7 @@
     initCriteria(doc);
     initWorstMark(doc);
     initScoreRuleWarning(doc);
-    initLazyParts();
+    initNewFilesCount();
     initCardToggleKeys(doc);
   }
 

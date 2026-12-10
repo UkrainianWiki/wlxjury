@@ -165,8 +165,9 @@ object GalleryLatencyBenchmark {
         val rate = if (kind == "rated") random.nextInt(f.ratedMaxRate) + 1 else if (random.nextBoolean()) 1 else -1
         val warm = i < warmup
         val (status, _, location, ms) =
+          // the large view's vote form, with its field naming the rating the page shows (large/main_large)
           juror.send("POST", s"/large/round/$roundId/pageid/$pageId/select/$rate?sort=$order",
-            if (warm) "warmup" else s"vote-$kind-$order")
+            if (warm) "warmup" else s"vote-$kind-$order", Map("rates" -> f.ratesOf(roundId).toString))
         require(status == 303 && location.isDefined, s"vote: $status")
         val (nextStatus, _, _, nextMs) = juror.send("GET", location.get, if (warm) "warmup" else s"vote-next-$kind-$order")
         require(nextStatus == 200, s"after vote: $nextStatus for ${location.get}")

@@ -14,7 +14,10 @@
    posted once (submit-once.js); out of date, "Preview again", posting the preview's own filters. Once applied,
    the apply's job (its poll, Retry and Cancel to those who may act on it, its state to organizers), then its
    result and its "Distribute new files". An apply that ended out of date (the round changed since the preview)
-   says that nothing changed, with what changed in the "out of date" banner and "Preview again" there; no Retry. *@
+   says that nothing changed, with what changed in the "out of date" banner and "Preview again" there; no Retry.
+   Under the round's header (round/menu, design D step 3, part 2): the round as the page's one h1, its state and its
+   tabs, the tab that opened it marked (Matching files from the review page, else File rules), a link to it; no button,
+   as no origin names this page. The page's name is its h2, its parts h3; its Back stays. *@
 @st = @{ v.state }
 @round = @{ v.round }
 @* the page that opened the source edit (controllers.RoundOrigin: the round form, Round info, the review page; none, the
@@ -23,14 +26,22 @@
    link (round flow plan D1, findings 4 and 5) *@
 @origin = @{ controllers.RoundOrigin.back(req) }
 @originFields = {@for((name, value) <- origin.fields) {<input type="hidden" name="@name" value="@value">}}
-@editUrl = @{ origin.addTo(routes.RoundSourcePreviewController.edit(round.getId).url) }
+@* "Edit source and filters…": File rules' Which files, its form (task B5 of
+   docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md; the source edit page is retired), with the Rounds page's
+   filter; no origin: File rules is a tab *@
+@editUrl = @{ origin.filter.addTo(routes.RoundController.rules(round.getId).url) + "#" + controllers.RoundRulesPage.anchor(controllers.RoundRulesPage.Files) }
 @pageUrl(tab: String, page: Int) = @{ origin.addTo(routes.RoundSourcePreviewController.page(round.getId, v.job.id, tab, page).url) }
 @* where a job's Retry and Cancel return: this page's own GET URL, also when it was rendered by a POST (a refused
    apply or Preview again), whose path is POST only *@
 @back = @{ views.ReturnTo.here(origin.addTo(routes.RoundSourcePreviewController.page(round.getId, v.job.id).url)) }
-@mainAdmin("round.source.preview.title", user, contestId = Some(round.contestId),
+@* the page's title: the browser's its name and the round ("Preview of a file change: round 3"), the navbar's its name *@
+@main(v.header.fold(views.PageTitle("round.source.preview.title"))(_.titleOf("round.source.preview.title")), user, contestId = Some(round.contestId),
     pager = pagerNav(v.pager, page => pageUrl(v.tab, page)), stickyBar = true) {
-    <h1 class="h4" id="round-source-preview-title">@Messages("round.source.preview.heading", views.RoundLabel.of(round))@snippets.helpLink("edit-source")</h1>
+    @* the round's frame without the bar of rounds (round/frame; a page of a tab, question A7 of
+       docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): the round's header and menu at the frame's start edge
+       and width, as on the tabs; everyone who opens the page gets it (RoundMenuParitySpec), its h1 the page's one *@
+    @views.html.round.framed(v.frame) {
+    <h2 class="h4" id="round-source-preview-title">@Messages("round.source.preview.title")@snippets.helpLink("edit-source")</h2>
     <p id="round-source-preview-help">@Messages("round.source.preview.help")</p>
     <p id="round-source-preview-back"><a id="round-source-preview-back-link" href="@origin.url(round, controllers.RoundOrigin.Review)">@Messages(origin.key(controllers.RoundOrigin.Review))</a></p>
     @* an apply refused while the page offers no form (out of date, not done, no longer distributed); a refused
@@ -49,7 +60,7 @@
     @* the apply of this preview (R4): its job while it runs or failed, then what it did and its "Distribute new files" *@
     @for(a <- v.applyJob) {
         <section class="card card-body p-2 mb-3" id="round-source-apply-job" aria-labelledby="round-source-apply-job-heading">
-            <h2 class="h5" id="round-source-apply-job-heading">@Messages("round.source.apply.job.heading")</h2>
+            <h3 class="h5" id="round-source-apply-job-heading">@Messages("round.source.apply.job.heading")</h3>
             @if(v.applyOutOfDate) {
                 @* "Preview again" (or "Edit source and filters…") below only when the banner offers it *@
                 <p class="mb-0" id="round-source-apply-out-of-date" role="status">@Messages("round.source.apply.state.out.of.date")@if(v.again.isDefined) { @Messages("round.source.apply.state.out.of.date.again")} else if(v.editAgain) { @Messages("round.source.apply.state.out.of.date.edit")}</p>
@@ -105,10 +116,22 @@
         <script src="@routes.Assets.versioned("javascripts/job-status.js")"></script>
     }
 
+    @* a top N's cut refused by the job once it had looked up first uploads (the round form's message): first, with the way
+       back to Which files, where another N is chosen (a Retry, below, would find the same) *@
+    @for(e <- v.job.failure if v.job.isFailed && services.distribution.RoundSourcePreviewHandler.CutRefusalKeys(e.key)) {
+        <div class="alert alert-warning" id="round-source-preview-cut-refused" role="alert">
+            <p class="mb-0">@e.message</p>
+            @if(v.mayManage) {
+                <p class="mb-0 mt-2">@Messages("round.source.preview.again.refused.edit") <a id="round-source-preview-edit-cut" href="@editUrl">@Messages("round.source.edit.link")</a></p>
+            }
+        </div>
+    }
     @if(!v.job.isDone) {
         @if(v.mayManage) {
             <div class="card card-body p-2 mb-3" id="round-source-preview-job">
-                @snippets.jobStatus(v.job, back, label = Some(v.jobTitle))
+                @* a preview that fails while the page shows it running: opened again, once, for the refused cut's
+                   message and its way back above, which the poll does not write *@
+                @snippets.jobStatus(v.job, back, label = Some(v.jobTitle), reloadOnFailed = true)
             </div>
             <script src="@routes.Assets.versioned("javascripts/job-status.js")"></script>
         } else {
@@ -120,7 +143,7 @@
     } else {
         @if(v.stale.nonEmpty) {
             <div class="alert alert-warning" id="round-source-preview-stale" role="status">
-                <h2 class="h6">@Messages("round.source.preview.stale.heading")</h2>
+                <h3 class="h6">@Messages("round.source.preview.stale.heading")</h3>
                 <ul class="mb-0">
                     @for(reason <- v.stale) { <li data-stale="@reason">@Messages(reason)</li> }
                 </ul>
@@ -155,6 +178,11 @@
             <dd class="col-sm-6" id="round-source-preview-after-kept">@st.afterKept</dd>
             <dt class="col-sm-6">@Messages("round.source.preview.counts.after.disqualified")</dt>
             <dd class="col-sm-6" id="round-source-preview-after-disqualified">@st.afterDisqualified</dd>
+            @* a change of the upload dates: the round's files outside the new dates, a removal of their own *@
+            @if(v.newDates) {
+                <dt class="col-sm-6">@Messages("round.source.preview.counts.outside")</dt>
+                <dd class="col-sm-6" id="round-source-preview-outside">@st.diff.tabCount(Category.Outside)</dd>
+            }
         </dl>
 
         <div class="table-responsive" tabindex="0" role="region" aria-labelledby="round-source-preview-settings-caption">
@@ -168,8 +196,8 @@
             <tbody>
                 <tr id="round-source-preview-source">
                     <th scope="row">@Messages("round.source.heading")</th>
-                    <td>@snippets.roundSource(v.sourceBefore)</td>
-                    <td>@snippets.roundSource(v.sourceAfter)</td>
+                    <td>@snippets.roundSource(v.sourceBefore, round.getId, filter = origin.filter, link = controllers.RoundReviewController.mayOpen(user, round))</td>
+                    <td>@snippets.roundSource(v.sourceAfter, round.getId, filter = origin.filter, named = true, link = controllers.RoundReviewController.mayOpen(user, round), addTo = Some(origin.addTo))</td>
                 </tr>
                 @* "Also add these files to the contest's files" (V123): chosen on the edit page, part of the change *@
                 @for((before, after) <- v.toContest) {
@@ -191,18 +219,20 @@
         </div>
         @if(v.settings.isEmpty) { <p id="round-source-preview-settings-none">@Messages("round.source.preview.settings.none")</p> }
 
-        @* a list's proposed version (V120): its lines not found and its files not eligible, paged on the list's page *@
+        @* a list's proposed version (V120): its lines not found and its files not eligible, paged on Matching files' lines tab
+           (design D, step 4, part 3) with the version, the sub-tab, the preview's origin and the Rounds page's filter,
+           which the tab's "Back to the preview" carries back here *@
         @for(list <- v.proposedList; sourceId <- list.id) {
             <section class="mb-3" id="round-source-preview-list" aria-labelledby="round-source-preview-list-heading">
-                <h2 class="h6" id="round-source-preview-list-heading">@Messages("round.source.preview.list")</h2>
+                <h3 class="h6" id="round-source-preview-list-heading">@Messages("round.source.preview.list")</h3>
                 <ul class="mb-0">
-                    <li><a id="round-source-preview-list-notfound" href="@routes.RoundSourceController.browse(sourceId, 1, RoundSourceSnapshot.Show.NotFoundLines)">@Messages("round.source.show.notfound")@snippets.count(list.notFound)</a></li>
-                    <li><a id="round-source-preview-list-ineligible" href="@routes.RoundSourceController.browse(sourceId, 1, RoundSourceSnapshot.Show.Ineligible)">@Messages("round.source.show.ineligible")@snippets.count(list.ineligible)</a></li>
+                    <li><a id="round-source-preview-list-notfound" href="@origin.addTo(routes.RoundReviewController.files(round.getId, controllers.RoundReviewController.LinesTab, version = Some(sourceId), show = RoundSourceSnapshot.Show.NotFoundLines).url)">@Messages("round.source.show.notfound")@snippets.count(list.notFound)</a></li>
+                    <li><a id="round-source-preview-list-ineligible" href="@origin.addTo(routes.RoundReviewController.files(round.getId, controllers.RoundReviewController.LinesTab, version = Some(sourceId), show = RoundSourceSnapshot.Show.Ineligible).url)">@Messages("round.source.show.ineligible")@snippets.count(list.ineligible)</a></li>
                     @* an entries export's rows not taken (Q8), where there are some *@
                     @if(list.skipped > 0) {
-                    <li><a id="round-source-preview-list-skipped" href="@routes.RoundSourceController.browse(sourceId, 1, RoundSourceSnapshot.Show.SkippedLines)">@Messages("round.source.show.skipped")@snippets.count(list.skipped)</a></li>
+                    <li><a id="round-source-preview-list-skipped" href="@origin.addTo(routes.RoundReviewController.files(round.getId, controllers.RoundReviewController.LinesTab, version = Some(sourceId), show = RoundSourceSnapshot.Show.SkippedLines).url)">@Messages("round.source.show.skipped")@snippets.count(list.skipped)</a></li>
                     }
-                    <li><a id="round-source-preview-list-all" href="@routes.RoundSourceController.browse(sourceId, 1, RoundSourceSnapshot.Show.All)">@Messages("round.source.show.all")</a></li>
+                    <li><a id="round-source-preview-list-all" href="@origin.addTo(routes.RoundReviewController.files(round.getId, controllers.RoundReviewController.LinesTab, version = Some(sourceId), show = RoundSourceSnapshot.Show.All).url)">@Messages("round.source.show.all")</a></li>
                 </ul>
             </section>
         }
@@ -231,10 +261,10 @@
         }
 
         <ul class="nav nav-tabs mb-2" id="round-source-preview-tabs">
-        @for(tab <- Category.Tabs) {
+        @for(tab <- v.tabs) {
             <li class="nav-item">
                 <a class="nav-link@if(tab == v.tab) { active}" @if(tab == v.tab) {aria-current="page"} id="round-source-preview-tab-@tab"
-                   href="@pageUrl(tab, 1)">@Messages("round.source.preview.tab." + tab)@snippets.count(st.diff.count(tab))</a>
+                   href="@pageUrl(tab, 1)">@Messages("round.source.preview.tab." + tab)@snippets.count(st.diff.tabCount(tab))</a>
             </li>
         }
         </ul>
@@ -243,6 +273,7 @@
             case Category.Added      => Some(Category.AddedReplacing)
             case Category.Dq         => Some(Category.DqPassing)
             case Category.Exceptions => Some(Category.ExceptionsNotMatching)
+            case Category.Outside    => Some(Category.OutsideVoted)
             case _                   => None
         }) { sub =>
             @for(s <- sub if st.diff.count(s) > 0) {
@@ -250,10 +281,10 @@
             }
         }
         @if(v.tab == Category.Coi && st.diff.count(Category.Coi) > 0) {
-            <p><a id="round-source-preview-conflicts" href="@origin.addTo(routes.RoundConflictsController.page(round.getId).url + "#coi")">@Messages("round.source.preview.conflicts")</a></p>
+            <p><a id="round-source-preview-conflicts" href="@origin.filter.addTo(routes.RoundReviewController.files(round.getId, db.scalikejdbc.RoundImageJdbc.Status.Dq).url)#coi">@Messages("round.source.preview.conflicts")</a></p>
         }
-        @if(st.diff.count(v.tab) > st.diff.ids(v.tab).size && v.tab != Category.Unchanged) {
-            <p id="round-source-preview-capped">@Messages("round.source.preview.first", st.diff.ids(v.tab).size, st.diff.count(v.tab))</p>
+        @if(st.diff.tabCount(v.tab) > st.diff.tabIds(v.tab).size && v.tab != Category.Unchanged) {
+            <p id="round-source-preview-capped">@Messages("round.source.preview.first", st.diff.tabIds(v.tab).size, st.diff.tabCount(v.tab))</p>
         }
         @if(v.tab == Category.Unchanged) {
             <p id="round-source-preview-unlisted">@Messages("round.source.preview.unchanged.unlisted")</p>
@@ -283,4 +314,5 @@
     @if(v.apply.isDefined || v.again.isDefined) {
         <script src="@routes.Assets.versioned("javascripts/submit-once.js")"></script>
     }
+}
 }

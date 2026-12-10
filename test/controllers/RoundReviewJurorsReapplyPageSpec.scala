@@ -59,7 +59,7 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
   private def post(app: Application, email: String, path: String, body: (String, String)*): Future[Result] =
     route(app, request(POST, email, path, body)).get
 
-  private def review(r: Long) = s"/admin/rounds/$r/review"
+  private def review(r: Long) = s"/admin/rounds/$r/files"
   private def distribute(r: Long) = s"/admin/rounds/$r/distribute"
   private def roundUsers(r: Long): Seq[Long] = RoundUser.byRoundId(r).map(_.userId).sorted
   private def files(r: Long): Seq[Long] = RoundImageJdbc.byRound(r).filter(_.status == "in").map(_.pageId)
@@ -108,7 +108,7 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
     "choose the rating and file score on the jurors step and save them with distribution" in {
       testDbAppWith() { app =>
         val (round, jurors) = setUp()
-        val edit = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/edit?contestId=$contestId")))
+        val edit = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/new?contestId=$contestId")))
         val page = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
         val result = post(app, "admin@example.com", distribute(round.getId), "jurorsShown" -> "true",
           "jurors[0]" -> jurors.head.getId.toString, "distribution" -> "0", "voteType" -> "rated", "maxRate" -> "5",
@@ -313,34 +313,61 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
       }
     }
 
-    "say why the rating is locked, and refuse a change with that reason: a later round, files given out (2026-12-01)" in {
+    "save a new rating with Distribute for a round in review whose only vote rows are of rate 0, logged, its criteria dropped for yes/no (2026-12-04)" in {
+      testDbAppWith() { app =>
+        val (round, jurors) = setUp()
+        val Seq(a, b) = CriterionJdbc.all().take(2).map(_.id)
+        DB.localTx { implicit s =>
+          Round.updateRates(round.getId, Round.ratesById(5))
+          RoundCriterion.updateIn(round.getId, Seq(a, b)) must beRight
+        }
+        // a file given to its juror by a distribution that didn't finish: a row of rate 0, no vote
+        round.addUsers(Seq(RoundUser(round.getId, jurors.head.getId, "jury", active = true)))
+        VoteJdbc.create(1L, 0, jurors.head.getId, round.getId)
+        val result = post(app, "admin@example.com", distribute(round.getId), "voteType" -> "binary", "criteriaShown" -> "true")
+        val code = status(result)
+        val logged = ContestChangeJdbc.findByRound(contestId, round.getId, 50, ContestChangeJdbc.RoundSettingKinds)
+          .exists(e => (e.detail \ "changed").asOpt[play.api.libs.json.JsObject].exists(_.keys.contains("rates")))
+        (code === SEE_OTHER) and (flash(result).get("error") must beNone) and
+          (Round.findById(round.getId).get.rates.id === 1) and (RoundCriterion.idsOf(round.getId) must beEmpty) and
+          (logged must beTrue)
+      }(Map("jobs.mode" -> "inline"))
+    }
+
+    "say why the rating is locked, and refuse a change with that reason: a later round, a cast vote, not rows of rate 0 (2026-12-04)" in {
       testDbAppWith() { app =>
         def page(r: Round) = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${r.getId}/jurors")))
         def refused(r: Round, juror: User) = post(app, "admin@example.com", distribute(r.getId), "jurorsShown" -> "true",
           "jurors[0]" -> juror.getId.toString, "voteType" -> "rated", "maxRate" -> "7")
         val taken = "The vote type and the highest rate can’t change: round 2 takes this round’s files."
-        val given = "The vote type and the highest rate can’t change: some of the round’s files were already given to " +
-          "jurors by a distribution that didn’t finish."
-        // row 2: a later round takes its files
+        val voted = "The vote type and the highest rate can’t change once a vote is cast in the round. To use another " +
+          "rating, set up a new round."
+        // a later round takes its files
         val (round, jurors) = setUp()
         roundDao.create(Round(None, 2, Some("Later"), contestId, previous = Some(round.getId.toString)))
         val takenPage = page(round)
         val takenRefusal = refused(round, jurors.head)
         val takenFlash = flash(takenRefusal).get("error")
         val takenRates = Round.findById(round.getId).get.rates
-        // row 4: in review with a vote row (a distribution that didn't finish)
+        // in review with a vote row of rate 0 (a distribution that didn't finish): no vote, the rating free, its
+        // criteria with it
         SharedTestDb.truncateAll()
-        val (other, otherJurors) = setUp()
-        // its juror given a file (the page then has no juror picker: the form posts the rating alone)
-        other.addUsers(Seq(RoundUser(other.getId, otherJurors.head.getId, "jury", active = true)))
-        VoteJdbc.create(1L, 0, otherJurors.head.getId, other.getId)
-        val givenPage = page(other)
-        val givenFlash = flash(post(app, "admin@example.com", distribute(other.getId), "voteType" -> "rated",
+        val (given, givenJurors) = setUp()
+        given.addUsers(Seq(RoundUser(given.getId, givenJurors.head.getId, "jury", active = true)))
+        VoteJdbc.create(1L, 0, givenJurors.head.getId, given.getId)
+        val givenPage = page(given)
+        // and with a cast vote: refused with that reason (the page then has no juror picker: the form posts the rating
+        // alone)
+        VoteJdbc.rate(1L, givenJurors.head.getId, given.getId, 1)
+        val votedPage = page(given)
+        val votedFlash = flash(post(app, "admin@example.com", distribute(given.getId), "voteType" -> "rated",
           "maxRate" -> "7")).get("error")
         (takenPage.select("#voteType_help").text === taken) and (takenFlash must beSome(s"$taken Nothing was saved.")) and
           (takenRates === round.rates) and
-          (givenPage.select("#voteType_help").text === given) and (givenFlash must beSome(s"$given Nothing was saved.")) and
-          (Round.findById(other.getId).get.rates === other.rates)
+          (givenPage.select("#round-jurors-form select#voteType[disabled], #round-jurors-form input#maxRate[readonly]").size === 0) and
+          (givenPage.select("#round-jurors-form #round-criteria").size === 1) and
+          (votedPage.select("#voteType_help").text === voted) and (votedFlash must beSome(s"$voted Nothing was saved.")) and
+          (Round.findById(given.getId).get.rates === given.rates)
       }(Map("jobs.mode" -> "inline"))
     }
 
@@ -446,7 +473,7 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
       testDbApp { app =>
         val (round, _) = setUp()
         val r = round.getId
-        val form = contentAsString(get(app, "admin@example.com", s"/admin/rounds/edit?contestId=$contestId&id=$r"))
+        val form = contentAsString(get(app, "admin@example.com", s"/admin/rounds/$r/rules"))
         val done = post(app, "admin@example.com", "/admin/rounds/save", edit(round, "reapply" -> "true", "minMpx" -> "1"): _*)
         val doneStatus = status(done)
         val page = contentAsString(get(app, "admin@example.com", review(r)))
@@ -467,7 +494,7 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
         val other = post(app, "other-admin@example.com", "/admin/rounds/save", edit(round, "reapply" -> "true", "minMpx" -> "1"): _*)
         val refusedStatuses = (status(organizer), status(other))
         scalikejdbc.DB.localTx { implicit s => RoundWrites.lock(Seq(r)); VoteJdbc.create(5L, 0, jurors.head.getId, r) }
-        val form = contentAsString(get(app, "admin@example.com", s"/admin/rounds/edit?contestId=$contestId&id=$r"))
+        val form = contentAsString(get(app, "admin@example.com", s"/admin/rounds/$r/rules"))
         // a refused re-apply saves nothing of the form: its name neither
         val voted = post(app, "admin@example.com", "/admin/rounds/save",
           editNamed(round, "Renamed", "reapply" -> "true", "minMpx" -> "1"): _*)

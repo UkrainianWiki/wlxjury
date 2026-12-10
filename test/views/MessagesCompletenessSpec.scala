@@ -104,19 +104,20 @@ class MessagesCompletenessSpec extends Specification {
   private val prefixes: Map[String, Seq[String]] = Map(
     "role."  -> (User.FORM_ROLES.filterNot(_ == User.NO_ROLE) :+ User.ROOT_ROLE), // accessDenied
     "theme." -> Theme.All.map(_.value),
-    "coi.requalify.reason." -> db.scalikejdbc.RoundConflicts.RequalifyReason.All, // round/conflicts.scala.html
-    "coi.code." -> db.scalikejdbc.RoundImageJdbc.DqCode.All,                        // round/conflicts.scala.html
-    "coi.event." -> db.scalikejdbc.RoundImageEventJdbc.Action.All,                  // round/conflicts.scala.html
-    "coi.status." -> (db.scalikejdbc.RoundImageJdbc.Status.All :+ "removed"),       // round/conflicts.scala.html
+    "coi.requalify.reason." -> db.scalikejdbc.RoundConflicts.RequalifyReason.All, // round/files/disqualified.scala.html
+    "coi.code." -> db.scalikejdbc.RoundImageJdbc.DqCode.All,                        // round/files/disqualified.scala.html
+    "coi.event." -> db.scalikejdbc.RoundImageEventJdbc.Action.All,                  // round/files/disqualified.scala.html
+    "coi.status." -> (db.scalikejdbc.RoundImageJdbc.Status.All :+ "removed"),       // round/files/disqualified.scala.html
     "round.review.added." -> db.scalikejdbc.RoundImageJdbc.AddedHow.All,             // roundReviewHead.scala.html
-    "round.review.tab." -> controllers.RoundReviewController.Statuses,               // roundReviewHead.scala.html
-    "round.info.group." -> views.RoundInfoRows.Groups.map(_._1),                     // roundInfo.scala.html
+    "round.review.tab." -> controllers.RoundReviewController.PageTabs,           // roundReviewHead.scala.html
+    "round.rules.section." -> Seq("name", "files", "new-files"),                     // round/rules/section.scala.html
     "round.review.match." -> views.Plural.Forms,                                     // roundReviewHead.scala.html, by N's plural form
     "round.distributed.files." -> views.Plural.Forms,                                // DistributedNotice: the files given out, by plural form
     "round.distributed.jurors." -> views.Plural.Forms,                               // DistributedNotice: to how many jurors, by plural form
     "round.source." -> services.distribution.RoundSourceSnapshot.Modes.filterNot(_ == "all"), // editRound: the source choices
     "round.source.all." -> views.Plural.Forms,                                       // editRound: all contest files, by N's plural form
-    "round.source.show." -> services.distribution.RoundSourceSnapshot.Show.Values,                // roundSource.scala.html's tabs
+    "round.source.show." -> services.distribution.RoundSourceSnapshot.Show.Values,                // round/files/lines' status tabs
+    "round.source.reason." -> services.distribution.RoundSourceSnapshot.BreakdownCodes,           // snippets/sourceReasons (V124)
     "round.source.preview.tab." -> services.distribution.SourcePreview.Category.Tabs,       // round/sourcePreview's tabs
     "round.source.preview.about." -> services.distribution.SourcePreview.Category.Tabs,     // and each tab's line
     "round.source.preview.sub." -> Seq(services.distribution.SourcePreview.Category.AddedReplacing,
@@ -147,6 +148,7 @@ class MessagesCompletenessSpec extends Specification {
     db.scalikejdbc.ContestChangeJdbc.Kinds.map("series.change." + _),  // series/changeLog.scala.html, a contest's rows
     Seq("created", "identity", "retired", "unretired").map("series.change.series." + _), // and a series' own rows
     db.scalikejdbc.RoundChanges.Fields.map("round.change.field." + _), // RoundChangeText.label, a settings entry's fields
+    views.RoundChangeText.Keys,                                 // headKey and logKey by path or distribution, its jurors' label
     User.FORM_ROLES.map("role." + _),                           // every role name, as Messages("role." + r)
     Seq("role." + User.ROOT_ROLE),                              // editUser offers root to root
     MediaType.mediaTypes,
@@ -165,9 +167,10 @@ class MessagesCompletenessSpec extends Specification {
     services.distribution.RoundJobHold.Keys,                               // rounds list, setRound: a round held by its job
     Seq(views.RoundLabel.NamedKey),                                        // views.RoundLabel: a named round's quotes
     services.distribution.RoundMembershipHandler.RefusalKeys.toSeq,        // a source edit's refusals, as stored (legacy ones too)
+    services.distribution.RoundConflictsHandler.Keys,                      // a round_conflicts job's errors, title and cancel note
     controllers.RoundEditState.Keys :+ services.distribution.RoundJobGate.ScoreRuleKey, // the round form's and Round info's lock reasons (SettingLock)
     Seq("round.change.field." + db.scalikejdbc.Round.ActiveWhenJobEndsField), // RoundChangeText.label: a held round's start or stop
-    Seq("round.setup.state.2", "round.setup.state.3"),                     // RoundNextStep.stateKey
+    Seq("round.setup.state.2", "round.setup.state.3"),                     // RoundHeader.state
     Seq("retired", "changed", "incomplete.no.jurors", "cancelled.no.jurors", "incomplete.no.jurors.new",
       "cancelled.no.jurors.new").map("round.start.refused." + _),                                      // RoundController.setRound
     Seq("creation", "distribute").map(w => s"round.$w.failed.reference"), // RoundController.saveRound
@@ -187,12 +190,16 @@ class MessagesCompletenessSpec extends Specification {
       Seq(s"api.token.scope.${s.value}", s"api.token.scope.short.${s.value}")), // apiTokens, apiTokenScope
     services.distribution.RoundSourceSnapshot.Dispositions.map("round.source.status." + _), // RoundSourceController.Line.statusKey
     services.distribution.RoundSourceSnapshot.Outcomes.map("round.source.outcome." + _),    // and a line naming no file
+    org.intracer.wmua.cmd.FilterReason.Order.map("round.source.status.ineligible." + _), // Line.statusKeyFor: why not eligible (V124)
     services.distribution.RoundSourceSnapshot.DerivedOutcomes.map("round.source.outcome." + _), // a line with a file_id (R6a)
     db.scalikejdbc.RoundChanges.ToContestFields.map("round.change.field." + _),  // RoundChangeText.label (R6a)
     Seq(services.imports.FirstUploadBackfillHandler.FailedKey),            // the backfill's JobError
     controllers.RoundOrigin.values.map(_.backKey),                         // a round page's "Back to …" (RoundOrigin)
+    controllers.RoundHeader.Keys,                                          // round/menu: the tabs, the nav, the states
+    controllers.RoundFrame.Keys,                                           // round/frame: the tabs' help lines
+    controllers.RoundRulesPage.Keys,                                       // round/rules/section: the sections' headings
     ImageCheckSummary.Keys,                                                // a file list repair's messages, one round's or every round's
-    QuorumSummary.Keys,                                                    // round/quorum's summary of a change of jurors per file
+    QuorumSummary.Keys,                                                    // round/jurors/quorum's summary of a change of jurors per file
     HelpLinks.topics.keys.toSeq.map(HelpLinks.messageKey) :+ HelpLinks.EnglishKey // snippets/helpLink's texts
   ).flatten
 

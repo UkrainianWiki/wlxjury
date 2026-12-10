@@ -264,8 +264,10 @@ class RoundAuthorFilterSpec extends PlaySpecification with PlayTestDb {
           contain(allOf(f.large(u, 1L, "?sort=file"), f.large(u, 4L, "?sort=file")))
         // a file by another author is still in their list
         status(get(f.large(u, 5L, s"?$Q&sort=file"), f.juror)) === OK
+        // the vote form, its field naming the page's rating, the round's (every vote names it)
         val vote = route(app, FakeRequest(POST, s"/large/round/${f.round.getId}/pageid/2/select/-1?$Q&sort=file")
-          .withSession(Secured.UserName -> f.juror.email).withCSRFToken).get
+          .withSession(Secured.UserName -> f.juror.email)
+          .withFormUrlEncodedBody(LargeViewController.RatesField -> f.round.rates.id.toString).withCSRFToken).get
         redirectLocation(vote) must beSome(f.large(u, 4L, "?sort=file"))
         VoteJdbc.findBy(2L, u, f.round.getId).map(_.rate) must beSome(-1)
         // a comment's way back

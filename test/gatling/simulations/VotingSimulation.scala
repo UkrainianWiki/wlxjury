@@ -16,10 +16,10 @@ class VotingSimulation extends Simulation {
       Map("userId" -> id.toString, "email" -> email, "password" -> pass)
   }
 
-  // A vote on one of the juror's own images, in one of the juror's rounds
+  // A vote on one of the juror's own images, in one of the juror's rounds, naming the rating its page shows
   private val nextVote = exec { session =>
     val (pageId, roundId, rate) = GatlingTestFixture.nextVote(session("userId").as[String].toLong)
-    session.set("pageId", pageId).set("roundId", roundId).set("rate", rate)
+    session.set("pageId", pageId).set("roundId", roundId).set("rate", rate).set("rates", GatlingTestFixture.ratesOf(roundId))
   }
 
   private val scn = scenario("Voting")
@@ -33,7 +33,7 @@ class VotingSimulation extends Simulation {
     .repeat(15) {
       exec(nextVote)
         .exec(http("cast vote")
-          .post("/rate/round/#{roundId}/pageid/#{pageId}/select/#{rate}")
+          .post("/rate/round/#{roundId}/pageid/#{pageId}/select/#{rate}?rates=#{rates}")
           .check(status.is(200), bodyString.is("success")))
     }
 

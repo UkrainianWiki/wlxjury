@@ -1490,6 +1490,58 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
     }
   }
 
+  /** V124's rollback SQL after reopen (the script's last comment): the reason's column dropped. */
+  private val v124Rollback = Seq(
+    "ALTER TABLE round_source_file DROP COLUMN IF EXISTS reason, ALGORITHM=INSTANT, LOCK=NONE",
+    "DELETE FROM flyway_schema_history WHERE version = '124'")
+
+  "V124's reason of a list's file not eligible" should {
+    "run after the migration before it instantly, keep the files without a reason, take the reasons and refuse others, rerun as a no-op, and roll back" in {
+      val before = versions.takeWhile(_ != "124").last
+      emptyDb("fw_v124_prev")
+      flyway("fw_v124_prev", production.copy(target = Some(before))).migrate()
+      emptyDb("fw_v124")
+      flyway("fw_v124", production.copy(target = Some(before))).migrate().success must beTrue
+      Using.resource(connect("fw_v124"))(c => run(c, Seq(
+        "INSERT INTO contest_jury (id, name, year, country) VALUES (1, 'WLE', 2026, 'Ukraine')",
+        "INSERT INTO round (id, number, contest_id, name) VALUES (1, 1, 1, 'R1')",
+        "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (1, 1, 1, 7, 'list')",
+        "INSERT INTO round_source_file (source_id, page_id, disposition) VALUES (1, 10, 'eligible'), (1, 11, 'ineligible'), " +
+          "(1, 12, 'deleted'), (1, 13, 'early')")))
+      flyway("fw_v124", production.copy(target = Some("124"))).migrate().success must beTrue
+      val once = schema("fw_v124")
+      def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+      def files = Using.resource(connect("fw_v124"))(c =>
+        rows(c, "SELECT page_id, disposition, reason FROM round_source_file ORDER BY page_id")(rs =>
+          (rs.getLong(1), rs.getString(2), Option(rs.getString(3)))))
+      val existing = files
+      // as org.intracer.wmua.cmd.FilterReason.Order has them (PerImageFiltersSpec holds the two equal)
+      val reasons = Seq("coi", "excluded_round", "category", "region", "monument", "nomination", "media_type", "size",
+        "mpx", "previous", "other")
+      Using.resource(connect("fw_v124"))(c => run(c, Seq(
+        "INSERT INTO round_source_file (source_id, page_id, disposition, reason) VALUES " +
+          reasons.zipWithIndex.map { case (r, i) => s"(1, ${20 + i}, 'ineligible', '$r')" }.mkString(", "))))
+      val stored = files.filter(_._1 >= 20).map(_._3)
+      def refused(reason: String) = scala.util.Try(Using.resource(connect("fw_v124"))(c => run(c, Seq(
+        s"INSERT INTO round_source_file (source_id, page_id, disposition, reason) VALUES (1, 99, 'ineligible', '$reason')"))))
+      (statements("V124__Round_source_file_reason.sql").count(_.contains("ALGORITHM=INSTANT, LOCK=NONE")) === 1) and
+        (history("fw_v124").map(_.split(" \\| ")(1)) === upTo("124")) and
+        (existing === List((10L, "eligible", None), (11L, "ineligible", None), (12L, "deleted", None), (13L, "early", None))) and
+        (stored === reasons.map(Some(_))) and
+        (refused("held") must beFailedTry) and (refused("COI") must beFailedTry) and
+        {
+          Using.resource(connect("fw_v124"))(c => run(c, statements("V124__Round_source_file_reason.sql")))
+          tablesOnly(schema("fw_v124")) === tablesOnly(once)
+        } and {
+          Using.resource(connect("fw_v124"))(c => run(c, v124Rollback))
+          (history("fw_v124").map(_.split(" \\| ")(1)) === upTo(before)) and
+            (tablesOnly(schema("fw_v124")) === tablesOnly(schema("fw_v124_prev"))) and
+            (flyway("fw_v124", production.copy(target = Some("124"))).migrate().success must beTrue) and
+            (tablesOnly(schema("fw_v124")) === tablesOnly(once))
+        }
+    }
+  }
+
   /** V96's rollback SQL after reopen (CHANGELOG, the account change log): the live unsent
     * invitations revoked first, since an older release would show one as mailed; the log dropped.
     */

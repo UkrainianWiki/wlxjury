@@ -18,6 +18,24 @@
     @Messages("vote.busy")
 </div>
 }
+@* a vote not saved: the round's rating changed since its page (Round.VoteGate.RatingChanged), this page showing the
+   new one, so vote again; changed to comments only, it takes no votes: not "vote again" *@
+@if(flash.get(controllers.LargeViewController.VoteRatingChanged).isDefined) {
+<div class="alert alert-warning alert-dismissible me-1" role="status" id="vote-rating-changed">
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="@Messages("close")"></button>
+    @Messages(if (list.round.rates.id == db.scalikejdbc.Round.commentsOnlyRound.id) "vote.rating.changed.comments" else "vote.rating.changed",
+        views.RatingType.label(list.round.rates))
+</div>
+}
+@* a vote not saved: its form named no rating, a page opened before the pages sent it (LargeViewController.VoteOutdated,
+   the maintainer's decision of 2026-12-05), this page showing the round as it is now, so vote again; never "the rating
+   changed", which it may not have; a comments-only round takes no votes: not "vote again" *@
+@if(flash.get(controllers.LargeViewController.VoteOutdated).isDefined) {
+<div class="alert alert-warning alert-dismissible me-1" role="status" id="vote-outdated">
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="@Messages("close")"></button>
+    @Messages(if (list.round.rates.id == db.scalikejdbc.Round.commentsOnlyRound.id) "vote.outdated.comments" else "vote.outdated")
+</div>
+}
 @for(moved <- MovedVote.of(flash)) {
 <div class="alert alert-info alert-dismissible me-1" role="status" id="vote-moved">
     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="@Messages("close")"></button>

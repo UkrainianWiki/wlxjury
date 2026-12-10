@@ -104,19 +104,26 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
         matched(review)
         val html = contentAsString(roundsPage(app, f, f.admin))
         val link = row(html, review).selectFirst("a.round-start-distribute")
-        // one Distribute per row: the review block keeps its files and its review page's link only
-        val distributes = row(html, review).select(s"a[href='/admin/rounds/${review.getId}/jurors']")
+        // one next step to its jurors page per row: its name and its menu's step 3 lead there too (design D, step 6); the
+        // review block keeps the count of its matching files, as text: the menu's Matching files leads there (one way to
+        // each page)
+        val jurors      = s"a[href='/admin/rounds/${review.getId}/jurors']"
+        val distributes = row(html, review).select(s"$jurors:not(.round-name-link):not(.dropdown-item)")
 
         (hasStart(html, review) must beFalse) and
           (stateOf(html, review) must beSome("not.distributed" -> "Step 3 of 3: choose jurors")) and
           (row(html, review).selectFirst(".wlx-round-start-state").attr("data-step") === "3") and
           (link.attr("href") === s"/admin/rounds/${review.getId}/jurors") and
-          (link.text() === "Distribute to jurors") and
+          (link.text() === "Next: jurors and voting") and
           // the state wraps in its cell, the button on a line of its own under it (the maintainer, 2026-12-02)
           (row(html, review).select("> td.wlx-round-active-state > .wlx-round-start-state + .wlx-round-next-step > a.round-start-distribute")
             .size() === 1) and
           (distributes.size() === 1) and
-          (row(html, review).select(s"#round-review-${review.getId} a").size() === 1) and
+          (row(html, review).select(s"$jurors.round-name-link").size() === 1) and
+          (row(html, review).select(s".round-tabs-menu li[data-tab=jurors] > $jurors").size() === 1) and
+          (row(html, review).select(s"#round-review-${review.getId} a").size() === 0) and
+          (row(html, review).select(s"#round-review-${review.getId}").text === "Matching files: 2") and
+          (row(html, review).select(s".round-tabs-menu li[data-tab=files] > a").attr("href") === s"/admin/rounds/${review.getId}/files") and
           (html must not(contain("waiting for distribution")))
       }
     }
@@ -133,9 +140,12 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
         foreach(Seq(none -> "not.distributed", selecting -> "selecting")) { case (r, state) =>
           (hasStart(html, r) must beFalse) and
             (stateOf(html, r) must beSome(state -> "Step 2 of 3: check the files")) and
-            (check(r).attr("href") === s"/admin/rounds/${r.getId}/review") and (check(r).text() === "Check the files") and
+            (check(r).attr("href") === s"/admin/rounds/${r.getId}/files") and (check(r).text() === "Next: matching files") and
             (row(html, r).select("a.round-start-distribute").isEmpty must beTrue) and
-            (row(html, r).select(s"a[href='/admin/rounds/${r.getId}/review']").size() === 1)
+            // (and its source line, a link to Matching files too since design D's step 4, task 7; its name and its menu's
+            // Matching files since design D's step 6)
+            (row(html, r).select(s"a[href='/admin/rounds/${r.getId}/files']:not(.round-source-link):not(.round-name-link):not(.dropdown-item)").size() === 1) and
+            (row(html, r).select("a.round-source-link").size() === 1)
         }
       }
     }
@@ -207,7 +217,7 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
         (status(result) === SEE_OTHER) and
           (flash(result).get("error") must beSome(
             "Round “Round 2” hasn't been distributed to jurors yet: it is still being set up. Its row shows the next " +
-              "step: “Check the files”, then “Distribute to jurors”.")) and
+              "step: “Next: matching files”, then “Next: jurors and voting”.")) and
           unchanged(review)
       }
     }
@@ -310,7 +320,7 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
     val reapply = Seq[(String, play.api.libs.json.Json.JsValueWrapper)]("mode" -> RoundDistributionHandler.Mode.Fill,
       "distributeAfter" -> false, "fromReview" -> true, "reapply" -> true)
 
-    "show a failed or cancelled re-apply at step 2 with Edit round N, a failed or cancelled distribute at step 3 with Distribute (CodeRabbit #192)" in {
+    "show a failed or cancelled re-apply at step 2 with Next: file rules, a failed or cancelled distribute at step 3 with Distribute (CodeRabbit #192)" in {
       testDbApp { implicit app =>
         val f = fixture()
         val failedReapply = inReview(f, 1)
@@ -339,10 +349,10 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
           (stateOf(html, failedDistribute) must beSome("not.distributed" -> "Step 3 of 3: choose jurors")) and
           (stateOf(html, cancelledDistribute) must beSome("not.distributed" -> "Step 3 of 3: choose jurors")) and
           (all.map(distribute) === Seq(false, true, false, true)) and
-          (settings(failedReapply) must beSome(contain(s"/admin/rounds/edit?id=${failedReapply.getId}"))) and
-          (settings(cancelledReapply) must beSome(contain(s"/admin/rounds/edit?id=${cancelledReapply.getId}"))) and
-          // round flow plan D4: the form's link names it, Edit round N
-          (row(html, failedReapply).selectFirst("a.round-start-settings").text === s"Edit round ${failedReapply.number}") and
+          (settings(failedReapply) must beSome(contain(s"/admin/rounds/${failedReapply.getId}/rules"))) and
+          (settings(cancelledReapply) must beSome(contain(s"/admin/rounds/${cancelledReapply.getId}/rules"))) and
+          // its next step named as the page it opens, as "Next: jurors and voting" (design D, step 6, question C3)
+          (row(html, failedReapply).selectFirst("a.round-start-settings").text === "Next: file rules") and
           // a failed job's Retry in its row
           (row(html, failedReapply).select(".job-status[data-status=failed] form.job-retry").size === 1)
       }

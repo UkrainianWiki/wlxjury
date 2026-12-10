@@ -39,20 +39,31 @@ test.describe('a juror', () => {
     for (const path of [
       `/admin/rounds?contestId=${fixture.contestId}`,
       `/admin/users?contestId=${fixture.contestId}`,
-      `/admin/rounds/edit?id=${fixture.roundBinaryId}&contestId=${fixture.contestId}`,
     ]) {
       await test.step(path, async () => {
         await expectAccessDenied(page, await page.goto(path));
         await expect(page.getByText('This page is for: Admin, Root.')).toBeVisible();
       });
     }
+    // File rules (design D, step 5): for the contest's admins and organizers, as Round info was
+    const rules = `/admin/rounds/${fixture.roundBinaryId}/rules`;
+    await test.step(rules, async () => {
+      await expectAccessDenied(page, await page.goto(rules));
+      await expect(page.getByText(/^This page is for: .*Organizer/)).toBeVisible();
+    });
   });
 });
 
 test.describe('an organizer', () => {
   test.use({ role: 'organizer' });
 
-  test('can\'t open the round form, an admin\'s page', { tag: '@S-01' }, async ({ page, fixture, diagnostics }) => {
+  test('can\'t open the round form, an admin\'s page: File rules shows them its settings read only, the old address refuses them', { tag: '@S-01' }, async ({ page, fixture, diagnostics }) => {
+    // File rules (design D, step 5): every section read for an organizer, no form
+    const response = await page.goto(`/admin/rounds/${fixture.roundBinaryId}/rules`);
+    expect(response.status()).toBe(200);
+    await expect(page.locator('#round-rules-name[data-mode="read"]')).toBeVisible();
+    await expect(page.locator('#round-frame form')).toHaveCount(0);
+    // the round form's old address: refused as the form refused it, never a redirect
     diagnostics.expectStatus(403);
     await expectAccessDenied(page, await page.goto(`/admin/rounds/edit?id=${fixture.roundBinaryId}&contestId=${fixture.contestId}`));
   });

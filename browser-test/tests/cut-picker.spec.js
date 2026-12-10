@@ -28,7 +28,7 @@ test.describe('the cut control', () => {
       test.skip(browserName !== 'chromium', 'one engine: a server-rendered control and one fetch');
       test.setTimeout(240_000);
       const name = `Cut list ${browserName} ${Date.now()}`;
-      await page.goto(`/admin/rounds/edit?contestId=${fixture.contestId}`);
+      await page.goto(`/admin/rounds/new?contestId=${fixture.contestId}`);
       await page.getByLabel('Round name (optional)').fill(name);
       // the previous rounds and the cut are the Previous round(s) source's own fields (R1)
       await page.getByRole('radio', { name: 'Previous round(s)' }).check();
@@ -94,6 +94,9 @@ test.describe('the cut control', () => {
       expect(list.y).toBeGreaterThanOrEqual(field.y + field.height - 1);
       await combo.pressSequentially(String(n));
       await listbox.locator(`[role="option"][data-value="${n}"]`).click();
+      // the pick closes the list for good: a search still pending from the typing opened it again over the
+      // link (CI, 2026-12-05), and the link's click below then landed on the list
+      await expect(listbox).toBeHidden();
       await expect(control).toHaveValue(String(n));
       await expect(page.locator('#topImages_field .ts-control .item')).toHaveText(cutText);
       await expect(link).toBeVisible();
@@ -118,17 +121,17 @@ test.describe('the cut control', () => {
 
       // saved with the cut: held in review
       await page.getByRole('button', { name: 'Save and find matching files' }).click();
-      await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/review$/.test(url.pathname), { timeout: 60_000 });
-      const roundId = /^\/admin\/rounds\/(\d+)\/review$/.exec(new URL(page.url()).pathname)[1];
+      await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/files$/.test(url.pathname), { timeout: 60_000 });
+      const roundId = /^\/admin\/rounds\/(\d+)\/files$/.exec(new URL(page.url()).pathname)[1];
       // its files found (a background job): reloaded until the review says how many match
       await expect(async () => {
-        await page.goto(`/admin/rounds/${roundId}/review`);
+        await page.goto(`/admin/rounds/${roundId}/files`);
         await expect(page.locator('#round-review-match')).toBeVisible({ timeout: 1_000 });
       }).toPass({ timeout: 90_000, intervals: [500, 1_000, 2_000] });
 
       // its Edit page (a re-apply): the list asked for as it opens, the saved cut chosen
       const onOpen = cutListAnswer(page);
-      await page.goto(`/admin/rounds/edit?id=${roundId}&contestId=${fixture.contestId}`);
+      await page.goto(`/admin/rounds/${roundId}/rules`);
       expect((await onOpen).status()).toBe(200);
       await expect(page.getByRole('button', { name: 'Re-apply filters' })).toBeVisible();
       await expect(page.locator('select#topImages')).toHaveValue(String(n));

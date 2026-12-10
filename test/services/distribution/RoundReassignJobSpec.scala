@@ -350,14 +350,13 @@ class RoundReassignJobSpec extends Specification with TestDb with BeforeAll with
       DB.localTx { implicit autoSession => DeletedFiles.restore(Seq(p1, p3)) }
       // requalified while the round is stopped (the gate), then started again
       Round.setActive(r, active = false)
-      val requalified = RoundConflicts.requalify(r, Seq(p2), RoundConflicts.RequalifyReason.MistakenMatch, admin,
-        RoundDistributionHandler.dedupeKey(r))
+      val requalified = services.TestConflicts.requalify(r, Seq(p2), admin)
       Round.setActive(r, active = true)
       val holderOf = (p: Long) => Seq(a, b).filter(j => rows(r, j.getId).exists(_._1 == p)).map(_.getId)
       (preview.files.unratedAside === 2L) and (preview.asideGiven === 2L) and (st.asideMoved === 2L) and
         // the rated row aside stays with x, and comes back to x
         (asideAfter === Seq(p3)) and (rows(r, x.getId) === Seq(p3 -> 1)) and
-        (requalified === RoundConflicts.Outcome.Requalified(Seq(p2))) and
+        (requalified === Right(Seq(p2))) and
         (holderOf(p1).size === 1) and (holderOf(p2).size === 1) and
         (perPage(r).get(p1) must beSome(1)) and (perPage(r).get(p2) must beSome(1)) and
         (RoundImageInvariants.violations(r) must beEmpty)

@@ -1,0 +1,41 @@
+@(page: controllers.RoundJurorsPage, filter: controllers.RoundsFilter)(implicit messages: Messages, req: RequestHeader)
+@* "Jurors and voting", its Jurors per file: the number, and its change in place (part 2 of the plan) as
+   flow.RoundActions offers it (`round-quorum-form`): a GET form of the page choosing the new number ("Change…",
+   `?perFile=`), whose preview opens below it (round/jurors/quorum) with the confirm; where it is refused, the reason
+   in its place (an admin who judges the open round: round.own.votes.changes; a job, a round frozen). A confirm refused
+   is said here (`round-quorum-notice`; the locked reason then only if it says something else), and a confirm done
+   (its success message). Its heading's help: what the jurors per file are (`distribution`); "Change…"
+   has its own, to changing them. *@
+@round = @{ page.round }
+<section class="mb-4" id="round-jurors-per-file">
+    <h2 class="h5 border-bottom pb-1 mb-2" id="round-jurors-per-file-heading"><span id="round-jurors-per-file-title">@Messages("round.jurors.section.perFile")</span>@snippets.helpLink("distribution")</h2>
+    <p class="mb-2" id="round-quorum-line" data-distribution="@round.distribution">@if(round.distribution > 0) {@Messages("round.quorum.stat", round.distribution)} else {@Messages("round.quorum.stat.all")}</p>
+    @for(text <- page.noticeOf(controllers.RoundJurorsPage.Section.PerFile)) {
+        @* a refused confirm's page: the reason taken into view and focus (the page opens at its top) *@
+        <div class="alert alert-warning" role="alert" id="round-quorum-notice" tabindex="-1" autofocus>@text</div>
+    }
+    @* a change done or queued: its message where its redirect lands, not at the top of the page *@
+    @for(text <- page.successAt(controllers.RoundJurorsPage.Section.PerFile.anchor)) {
+        <div class="alert alert-info" role="status" id="flash-success">@text</div>
+    }
+    @* refused for the reason the notice gives (a job): said once, by the notice *@
+    @views.html.round.jurors.action(page.actionAt(controllers.RoundJurorsPage.Section.PerFile, controllers.RoundJurorsPage.Quorum), "round-quorum-locked", Seq(round.number)) {
+        @for(p <- page.quorum) {
+            <form method="get" action="@routes.RoundReviewController.jurors(round.getId)#round-jurors-per-file" id="round-quorum-choose" class="mb-3" aria-labelledby="round-jurors-per-file-title">
+                @for((name, value) <- filter.params) {<input type="hidden" name="@name" value="@value">}
+                <label for="round-quorum-to" class="form-label">@Messages("round.quorum.to")</label>
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <select id="round-quorum-to" name="perFile" class="form-select w-auto">
+                        <option value="0" @if(p.to.contains(0)) {selected}>@Messages("each.file.to.all.jurors")</option>
+                        @for(n <- 1 to math.max(p.eligible.size, round.distribution)) {
+                            <option value="@n" @if(p.to.contains(n)) {selected}>@n</option>
+                        }
+                    </select>
+                    @* the preview open: its figures are of the number chosen; another number is shown again first *@
+                    <button type="submit" class="btn btn-outline-secondary">@if(p.to.isDefined) {@Messages("round.quorum.show")} else {@Messages("round.quorum.change")}</button>@snippets.helpLink("jurors-per-file")
+                </div>
+            </form>
+            @if(p.to.isDefined) { @views.html.round.jurors.quorum(page, p, filter) }
+        }
+    }
+</section>

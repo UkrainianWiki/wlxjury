@@ -8,7 +8,7 @@ import services.distribution.RoundQuorum.{Bucket, FileFacts}
 
 import java.nio.file.Paths
 
-/** The jurors per file preview's summary ([[QuorumSummary]], round/quorum.scala.html): what a change does to tasks
+/** The jurors per file preview's summary ([[QuorumSummary]], round/jurors/quorum.scala.html): what a change does to tasks
   * and votes, in words, for a lower, a higher, every-juror and a no-task change; its plurals in every language; and
   * why the page has one table (a file above N keeps only its votes, so the "after" column shows it by votes kept).
   * Pure: no database.

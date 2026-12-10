@@ -1,0 +1,66 @@
+@(form: Form[_], edit: controllers.RoundEditState, catalogue: Seq[org.intracer.wmua.Criterion], contestId: Option[Long],
+    open: Boolean = false)(implicit layout: views.html.bs.Layout, messages: Messages)
+@* A rated round's criteria, from the catalogue, by position, as the round form (a round neither set up nor given out)
+   and "Jurors and voting"'s Rating section (a round given out, part 3 of docs/plans/2026-12-04-jurors-and-voting.md)
+   show them: the empty selects left out (EditRound.criterionIdsOf); read only once the round is started, and any
+   round's while criteria are turned off (`edit.lockedCriteria`; RoundCriterion.update; `edit.criteria` says why), with
+   no selects and no `criteriaShown`, so a save keeps them. `open`: the section open as rendered (asked for, or an error
+   in it). *@
+@criteriaErrors = {
+    @for((error, i) <- form("criteria").errors.zipWithIndex) {
+        <div class="text-danger small mb-2" id="criteria_error_@i">@Messages(error.messages, error.args: _*)</div>
+    }
+}
+@edit.lockedCriteria match {
+case Some(stored) => {
+<div id="round-criteria">
+@snippets.collapsible("criteria", "headingCriteria", "collapseCriteria", open = true, helpTopic = Some("criteria")) {
+    <p class="form-text wlx-locked-reason" id="round-criteria-locked"><i class="bi bi-lock-fill" aria-hidden="true"></i> @edit.criteria.text</p>
+    @criteriaErrors
+    @if(stored.isEmpty) {
+    <p class="form-text" id="round-criteria-none">@Messages("criteria.locked.none")</p>
+    } else {
+    <ol id="round-criteria-list" class="mb-0">
+        @for(id <- stored) {<li>@catalogue.find(_.id == id).fold(s"#$id")(_.name)</li>}
+    </ol>
+    }
+}
+</div>
+}
+case None => {
+<input type="hidden" name="criteriaShown" value="true" />
+@defining(form("criteria").indexes.flatMap(i => form(s"criteria[$i]").value).exists(_.nonEmpty)) { chosen =>
+@* one select per criterion: 10, or a legacy round's more (V83), kept as they are *@
+@defining((org.intracer.wmua.Criterion.MaxPerRound +: form("criteria").indexes.map(_ + 1)).max) { selects =>
+@* hidden and not sent for a yes/no or comments-only rating of a new round (round-form.js) *@
+<div id="round-criteria">
+@snippets.collapsible("criteria", "headingCriteria", "collapseCriteria",
+    open = chosen || open || form.errors.exists(e => org.intracer.wmua.Criterion.ErrorKeys(e.message)) ||
+        controllers.RoundFormErrors.inCriteria(form), helpTopic = Some("criteria")) {
+    @criteriaErrors
+    <p class="form-text">@Messages("criteria.help", org.intracer.wmua.Criterion.MinPerRound, org.intracer.wmua.Criterion.MaxPerRound)
+        <a href="@routes.CriteriaController.list(contestId)" target="_blank" rel="noopener">@Messages("criteria.catalogue")<i class="bi bi-box-arrow-up-right ms-1" aria-hidden="true"></i><span class="visually-hidden"> (@Messages("link.new.tab"))</span></a></p>
+    @* all the selects for a page without scripts; round-form.js (the round form's) shows only the chosen ones, each with
+       a remove button labelled by data-remove-label ($X its position), and the add button's row (#criteria-add-row,
+       hidden as rendered): "Add criteria" with none chosen, else "Add another criterion", up to the selects' number *@
+    <div id="round-criteria-selects" data-remove-label="@Messages("criteria.form.remove", "$X")">
+    @for(i <- 0 until selects) {
+        @bs.select(form(s"criteria[$i]"),
+            catalogue.map(c => (c.id.toString, c.name)),
+            Symbol("_label") -> Messages("criteria.position", i + 1),
+            Symbol("_default") -> "")
+    }
+    </div>
+    <div class="row mb-3" id="criteria-add-row" hidden>
+        <div class="@layout.horizontal.fold("")(_.offsetFieldCol)">
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="criteria-add"
+                data-text-first="@Messages("criteria.form.add")"
+                data-text-more="@Messages("criteria.form.add.another")">@Messages("criteria.form.add")</button>
+        </div>
+    </div>
+}
+</div>
+}
+}
+}
+}

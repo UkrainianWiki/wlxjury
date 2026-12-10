@@ -89,8 +89,12 @@ object RebalanceState {
   *                         ran, bounded ([[ViolationBaseline]]); None for a job queued before this
   *                         check (not checked)
   * @param waitingPages     a reassign's files left waiting, the first [[RoundRebalanceHandler.MaxWaitingChecked]]
+  * @param recounted        a Retry after a failed final check started the job's counts again (`filesGiven`, a
+  *                         reassign's moved, waiting and removed files): they are that run's only, so the job's end
+  *                         in the round's change log leaves them out (here, a state nested below the 22 fields)
   */
-final case class VerifyChecks(violationsBefore: Option[Map[String, ViolationBaseline]] = None, waitingPages: Seq[Long] = Nil)
+final case class VerifyChecks(violationsBefore: Option[Map[String, ViolationBaseline]] = None, waitingPages: Seq[Long] = Nil,
+    recounted: Boolean = false)
 
 /** An invariant's violations at the baseline: how many, and the first [[ViolationBaseline.MaxPages]]
   * pages. While `pages` lists them all, a violation of another page is new; past that, only a count
@@ -127,7 +131,8 @@ object VerifyChecks {
     Reads { js =>
       JsSuccess(VerifyChecks(
         violationsBefore = (js \ "violationsBefore").validate[Map[String, ViolationBaseline]].asOpt,
-        waitingPages = (js \ "waitingPages").validate[Seq[Long]].getOrElse(Nil)))
+        waitingPages = (js \ "waitingPages").validate[Seq[Long]].getOrElse(Nil),
+        recounted = (js \ "recounted").validate[Boolean].getOrElse(false)))
     },
     base)
 }
@@ -277,8 +282,30 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
     if (cancelled && st.jurorAdded && !st.gaveAny && !st.jurorWasActive.contains(true))
       sql"UPDATE round_user SET active = FALSE WHERE round_id = $roundId AND user_id = ${jurorOf(job)}".update()
     if (st.frozen.nonEmpty) ctx.afterCommit(RoundImageCounts.invalidate(roundId))
+    // its end in the round's settings log, once its add is there (its first "stop" wrote it)
+    if (logged(job) && st.jurorAdded) logEnd(job, ctx, cancelled, RoundChanges.Path.JurorAddEnd, Json.obj("juror" -> jurorOf(job)))
     Json.toJsObject(st.copy(frozen = Nil))
   }
+
+  /** A failed or cancelled add's or reassign's end in the round's settings log ([[RoundChanges.Ended]]): failed, by who
+    * queued it, with its error's reference (never an exception's text); cancelled, by who pressed Cancel (none without
+    * one: a shutdown, a script). In the caller's transaction, after the round's lock.
+    */
+  private def logEnd(job: Job, ctx: StepContext, cancelled: Boolean, path: String, more: JsObject)(implicit
+      session: DBSession): Unit =
+    Round.findById(roundIdOf(job)).foreach { round =>
+      if (cancelled)
+        RoundChanges.event(round, ctx.by, path, RoundChanges.job(job.id) ++ RoundChanges.ended(RoundChanges.Outcome.Cancelled, more))
+      else
+        RoundChanges.event(round, actorOf(job), path, RoundChanges.job(job.id) ++ RoundChanges.ended(RoundChanges.Outcome.Failed,
+          more ++ job.failure.flatMap(_.reference).fold(Json.obj())(r => Json.obj("reference" -> r))))
+    }
+
+  /** Whether the job writes the round's change log entries of its add or reassign ([[LoggedParam]]). */
+  private def logged(job: Job): Boolean = (job.params \ LoggedParam).asOpt[Boolean].contains(true)
+
+  /** Who queued the job: the entries' actor. */
+  private def actorOf(job: Job): Option[Long] = byOf(job).orElse(job.createdBy)
 
   /** Releases what a failure left frozen (nothing, normally) and resumes from "stop", which checks
     * the refusals again and pauses the round again. The count check's baseline moves by what
@@ -303,7 +330,8 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
       // fresh accounting and, for a move, fresh quotas from the files as they are now
       else st.copy(cursor = 0L, filesGiven = 0L, jurorRowsBefore = None, total = None, verifyFailed = false,
         quota = Map.empty, given = Map.empty, cursors = Map.empty, exhausted = Nil, donorRowsBefore = Map.empty,
-        quotasSet = false, waitingQuota = 0L, waitingGiven = 0L, waitingCursor = 0L)
+        quotasSet = false, waitingQuota = 0L, waitingGiven = 0L, waitingCursor = 0L,
+        checks = st.checks.copy(recounted = true))
     Json.toJsObject(resumed.copy(phase = Phase.Stop, frozen = Nil))
   }
 
@@ -362,6 +390,14 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
           .map(_.booleanOpt(1).getOrElse(false)).single()
         sql"""INSERT INTO round_user (round_id, user_id, role, active) VALUES ($roundId, $jurorId, ${User.JURY_ROLE}, TRUE)
               ON DUPLICATE KEY UPDATE active = TRUE""".update()
+        // the add in the round's settings log, once (its first "stop": a Retry's adds none), by who queued it, the
+        // juror and the donors ticked (N > 0) by their ids, a paused juror resumed with a fair share as such; after the
+        // round's lock and the juror's row, in this step's transaction (a refusal above writes none)
+        if (logged(job) && !st.jurorAdded)
+          RoundChanges.event(round, actorOf(job), RoundChanges.Path.JurorAdd, RoundChanges.job(job.id) ++
+            RoundChanges.jury(jurorId,
+              (if (round.distribution > 0 && donors.nonEmpty) Json.obj("donors" -> donors.sorted) else Json.obj()) ++
+                (if (before.contains(false)) Json.obj("restart" -> true) else Json.obj())))
         val (wasActive, added) = (if (st.jurorAdded) st.jurorWasActive else before, true)
         val rowsBefore = st.jurorRowsBefore.getOrElse(jurorRows(roundId, jurorId))
         val stopped = st.copy(frozen = frozen, jurorWasActive = wasActive, jurorAdded = added,
@@ -394,12 +430,12 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
         else {
           // the files' images in share mode, in page order (h6): the rows carry the monument id as
           // committed now; one marked deleted on Commons since the window's read is left out, and one whose author
-          // is the juror as committed now (Q6: the window's plain read checked it before the lock)
+          // is the juror as committed now (Q6: the window's plain read checked it before the lock); each file's row
+          // by one lookup (ImageJdbc.lockShared: a list of files in the WHERE locked other files' rows too)
           val own = RoundReassign.accountOf(jurorId)
-          val images = sql"""SELECT page_id, monument_id, author FROM images WHERE page_id IN ($ids) AND deleted_at IS NULL
-                             ORDER BY page_id LOCK IN SHARE MODE"""
-            .map(rs => (rs.long(1), rs.stringOpt(2), rs.stringOpt(3))).list()
-            .collect { case (pageId, monumentId, author) if !authoredBy(own, author) => pageId -> monumentId }
+          val images = ImageJdbc.lockShared(ids).collect {
+            case f if !f.deleted && !authoredBy(own, f.author) => f.pageId -> f.monumentId
+          }
           val rows = images.map { case (pageId, monumentId) =>
             Vote(pageId = pageId, juryId = jurorId, roundId = roundId, rate = 0, monumentId = monumentId)
           }
@@ -439,6 +475,11 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
             (if (st.given.nonEmpty) s"from=${st.given.toSeq.sortBy(_._1.toLong).map { case (d, n) => s"$d:$n" }.mkString(",")} "
              else "") + s"jobId=${job.id} state=done"
           ctx.afterCommit(adminLog.info(line))
+          // its end in the round's settings log: the files given (not after a Retry that counted them again)
+          if (logged(job))
+            RoundChanges.event(round, actorOf(job), RoundChanges.Path.JurorAddEnd, RoundChanges.job(job.id) ++
+              RoundChanges.ended(RoundChanges.Outcome.Finished, Json.obj("juror" -> jurorId) ++
+                (if (st.checks.recounted) Json.obj() else Json.obj("files" -> st.filesGiven))))
           StepResult.Done(Json.toJsObject(st.copy(frozen = Nil)), progress(st))
         }
 
@@ -465,9 +506,9 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
       val pages = window.map(_._1)
       // the author as committed now too (Q6: the window's plain read checked it before the lock)
       val own = RoundReassign.accountOf(jurorId)
-      val images = sql"""SELECT page_id, monument_id, author FROM images WHERE page_id IN ($pages) AND deleted_at IS NULL
-                         ORDER BY page_id LOCK IN SHARE MODE""".map(rs => (rs.long(1), rs.stringOpt(2), rs.stringOpt(3))).list()
-        .collect { case (pageId, monumentId, author) if !authoredBy(own, author) => pageId -> monumentId }
+      val images = ImageJdbc.lockShared(pages).collect {
+        case f if !f.deleted && !authoredBy(own, f.author) => f.pageId -> f.monumentId
+      }
       val rows = images.map { case (pageId, monumentId) =>
         Vote(pageId = pageId, juryId = jurorId, roundId = roundId, rate = 0, monumentId = monumentId)
       }
@@ -521,23 +562,15 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
     val candidates = windows.flatMap(_._3)
     if (candidates.nonEmpty) beforeLock(roundId, candidates.map(_._1))
     val pages = candidates.map(_._2).distinct.sorted
-    // the lock order: the round (held), the files' images in share mode, then the rows by id; a file whose author
-    // is the new juror as committed now stays with its donor (Q6: the candidates' plain read checked it before the lock)
-    val ownPages =
-      if (pages.isEmpty) Set.empty[Long]
-      else sql"SELECT page_id, author FROM images WHERE page_id IN ($pages) ORDER BY page_id LOCK IN SHARE MODE"
-        .map(rs => rs.long(1) -> rs.stringOpt(2)).list().collect { case (p, author) if authoredBy(account, author) => p }.toSet
+    // the lock order: the round (held), the files' images in share mode, then the candidates' rows, each file by one
+    // lookup (VoteJdbc.lockInRoundByIds: a list of 1,000 ids and more read the whole of a table it was most of); a
+    // file whose author is the new juror as committed now stays with its donor (Q6: the candidates' plain read
+    // checked it before the lock)
+    val ownPages = ImageJdbc.lockShared(pages).collect { case f if authoredBy(account, f.author) => f.pageId }.toSet
     val ids = candidates.map(_._1).sorted
-    val locked =
-      if (ids.isEmpty) Nil
-      else
-        sql"""SELECT id, page_id, jury_id, rate, monument_id FROM vote WHERE id IN ($ids) ORDER BY id FOR UPDATE"""
-          .map(rs => (rs.long(1), rs.long(2), rs.long(3), rs.int(4), rs.stringOpt(5))).list()
+    val locked = VoteJdbc.lockInRoundByIds(roundId, candidates)
     // rated meanwhile (its rate, or a criterion), or no longer the donor's: skipped
-    val criteriaRated =
-      if (ids.isEmpty) Set.empty[Long]
-      else sql"SELECT DISTINCT vote_id FROM criteria_rate WHERE vote_id IN ($ids) AND rate > 0 LOCK IN SHARE MODE"
-        .map(_.long(1)).list().toSet
+    val criteriaRated = VoteJdbc.votedByCriteria(ids)
     val byDonor = windows.map(_._1).toSet
     val moving = locked.filter { case (id, page, jury, rate, _) =>
         rate == 0 && byDonor(jury) && !criteriaRated(id) && !ownPages(page) }
@@ -551,10 +584,11 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
         Vote(pageId = page, juryId = jurorId, roundId = roundId, rate = 0, monumentId = monument)
       }, RoundImageJdbc.Origin.Manual)
       val movedIds = moving.map(_._1)
-      // a structural write: the round is locked first (lockRun, recorded)
+      // a structural write: the round is locked first (lockRun, recorded); the rates by their votes' ids and the
+      // rows by round and file, each by one lookup (a list of ids alone read the whole of a small table)
       RoundWrites.requireRounds(Seq(roundId))
-      sql"DELETE FROM criteria_rate WHERE vote_id IN ($movedIds)".update()
-      sql"DELETE FROM vote WHERE id IN ($movedIds)".update()
+      VoteJdbc.deleteRates(roundId, movedIds)
+      VoteJdbc.deleteInRound(roundId, moving.map(r => r._1 -> r._2))
       RoundImageJdbc.syncPairs(movingPages.map(roundId -> _))
       afterMove(roundId, movingPages)
       // the check: each file keeps its number of vote rows; otherwise the whole step rolls back
@@ -602,6 +636,9 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
         sql"UPDATE round_user SET active = FALSE WHERE round_id = $roundId AND user_id IN (${st.restarted})".update()
     }
     if (st.frozen.nonEmpty) ctx.afterCommit(RoundImageCounts.invalidate(roundId))
+    // its end in the round's settings log, once its reassign is there (its first "stop" wrote it)
+    if (logged(job) && st.stopped)
+      logEnd(job, ctx, cancelled, RoundChanges.Path.JurorReassignEnd, Json.obj("juror" -> fromOf(job).get))
     Json.toJsObject(st.copy(frozen = Nil))
   }
 
@@ -640,7 +677,8 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
       else
         st.copy(quotasSet = false, quota = Map.empty, given = Map.empty, asideGiven = Map.empty, cursor = 0L, waiting = 0L,
           removed = 0L, asideRemoved = 0L, kept = 0L, asideCursor = 0L, receiverRowsBefore = Map.empty,
-          fromRatedBefore = None, total = None, repassed = false, verifyFailed = false)
+          fromRatedBefore = None, total = None, repassed = false, verifyFailed = false,
+          checks = st.checks.copy(recounted = true))
     Json.toJsObject(resumed.copy(phase = Phase.Stop, frozen = Nil))
   }
 
@@ -687,6 +725,11 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
                            ORDER BY user_id FOR UPDATE""".map(rs => rs.long(1) -> rs.booleanOpt(2).getOrElse(false)).list().toMap
         sql"UPDATE round_user SET active = FALSE WHERE round_id = $roundId AND user_id = $from".update()
         if (to.nonEmpty) sql"UPDATE round_user SET active = TRUE WHERE round_id = $roundId AND user_id IN ($to)".update()
+        // the reassign in the round's settings log, once (its first "stop"), by who queued it: the juror and the
+        // receivers by their ids, or "to all" where every juror has every file; after the round's lock and the jurors' rows
+        if (logged(job) && !st.stopped)
+          RoundChanges.event(round, actorOf(job), RoundChanges.Path.JurorReassign, RoundChanges.job(job.id) ++
+            RoundChanges.jury(from, if (shares) Json.obj("receivers" -> to) else Json.obj("toAll" -> true)))
         val restartedNow = to.filter(r => before.get(r).contains(false))
         val stopped = st.copy(frozen = frozen, stopped = true, checks = baseline(roundId, st.checks),
           fromWasActive = if (st.stopped) st.fromWasActive else before.get(from),
@@ -710,14 +753,13 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
         if (candidates.isEmpty) reassignContinue(st.copy(phase = Phase.Aside))
         else {
           beforeLock(roundId, candidates.map(_._1))
-          // the lock order: the round (held), the files' images in share mode, then the rows by id
+          // the lock order: the round (held), the files' images in share mode, then the candidates' rows, each file
+          // by one lookup (VoteJdbc.lockInRoundByIds)
           val pages = candidates.map(_._2).distinct.sorted
-          sql"SELECT page_id FROM images WHERE page_id IN ($pages) ORDER BY page_id LOCK IN SHARE MODE".map(_.long(1)).list()
+          ImageJdbc.lockShared(pages)
           val ids = candidates.map(_._1).sorted
-          val locked = sql"""SELECT id, page_id, jury_id, rate, monument_id FROM vote WHERE id IN ($ids) ORDER BY id FOR UPDATE"""
-            .map(rs => (rs.long(1), rs.long(2), rs.long(3), rs.int(4), rs.stringOpt(5))).list()
-          val criteriaRated = sql"SELECT DISTINCT vote_id FROM criteria_rate WHERE vote_id IN ($ids) AND rate > 0 LOCK IN SHARE MODE"
-            .map(_.long(1)).list().toSet
+          val locked = VoteJdbc.lockInRoundByIds(roundId, candidates)
+          val criteriaRated = VoteJdbc.votedByCriteria(ids)
           // rated just before its lock (the juror's vote in flight before the stop): it stays
           val open = locked.filter { case (id, _, jury, rate, _) => rate == 0 && jury == from && !criteriaRated(id) }
           val keep = keptOf(open.map(_._2).distinct)
@@ -735,8 +777,8 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
             }, RoundImageJdbc.Origin.Manual)
             val movedIds = moving.map(_._1)
             RoundWrites.requireRounds(Seq(roundId))
-            sql"DELETE FROM criteria_rate WHERE vote_id IN ($movedIds)".update()
-            sql"DELETE FROM vote WHERE id IN ($movedIds)".update()
+            VoteJdbc.deleteRates(roundId, movedIds)
+            VoteJdbc.deleteInRound(roundId, moving.map(r => r._1 -> r._2))
             // a file left with no vote keeps its row and status (P3-1): it waits for a juror
             RoundImageJdbc.syncPairs(movingPages.map(roundId -> _))
             afterMove(roundId, movingPages)
@@ -776,12 +818,10 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
         if (plain.isEmpty) reassignContinue(st.copy(phase = Phase.Verify))
         else {
           val pages = plain.map(_._2).distinct.sorted
-          sql"SELECT page_id FROM images WHERE page_id IN ($pages) ORDER BY page_id LOCK IN SHARE MODE".map(_.long(1)).list()
+          ImageJdbc.lockShared(pages)
           val ids = plain.map(_._1).sorted
-          val locked = sql"SELECT id, page_id, jury_id, rate FROM vote_aside WHERE id IN ($ids) ORDER BY id FOR UPDATE"
-            .map(rs => (rs.long(1), rs.long(2), rs.long(3), rs.int(4))).list()
-          val criteriaRated = sql"SELECT DISTINCT vote_id FROM criteria_rate WHERE vote_id IN ($ids) AND rate > 0 LOCK IN SHARE MODE"
-            .map(_.long(1)).list().toSet
+          val locked = VoteJdbc.lockInRoundByIds(roundId, plain, aside = true).map(r => (r._1, r._2, r._3, r._4))
+          val criteriaRated = VoteJdbc.votedByCriteria(ids)
           val open = locked.filter { case (id, _, jury, rate) => rate == 0 && jury == from && !criteriaRated(id) }
           val keep = keptOf(open.map(_._2).distinct)
           val rows = open.filterNot(r => keep(r._2))
@@ -792,7 +832,7 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
           val ofRows = rows.map(_._1)
           if (ofRows.nonEmpty) {
             RoundWrites.requireRounds(Seq(roundId))
-            sql"DELETE FROM criteria_rate WHERE vote_id IN ($ofRows)".update()
+            VoteJdbc.deleteRates(roundId, ofRows)
             rows.foreach { case (id, page, _, _) =>
               receiverOf.get(page).flatten match {
                 case Some(r) => sql"UPDATE vote_aside SET jury_id = $r WHERE id = $id".update()
@@ -853,6 +893,15 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
               (if (toText.nonEmpty) s"to=$toText " else "") + s"jobId=${job.id} state=done"
             ctx.afterCommit(adminLog.info(line))
             val done = st.copy(frozen = Nil, kept = kept)
+            // its end in the round's settings log: the files moved and left waiting (N > 0), or removed (every juror has
+            // every file)
+            // (not after a Retry that counted them again)
+            if (logged(job))
+              RoundChanges.event(round, actorOf(job), RoundChanges.Path.JurorReassignEnd, RoundChanges.job(job.id) ++
+                RoundChanges.ended(RoundChanges.Outcome.Finished, Json.obj("juror" -> from) ++
+                  (if (st.checks.recounted) Json.obj()
+                   else if (shares) Json.obj("moved" -> (st.moved + st.asideMoved), "waiting" -> st.waiting)
+                   else Json.obj("removed" -> (st.removed + st.asideRemoved)))))
             StepResult.Done(Json.toJsObject(done), reassignProgress(done))
           }
         }
@@ -957,15 +1006,13 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
             HAVING n > $to ORDER BY ri.page_id LIMIT $chunkRows""".map(rs => rs.long(1) -> rs.int(2)).list(), chunkRows)
     if (window.isEmpty) return quorumContinue(st.copy(phase = Phase.Fill, cursor = 0L))
     beforeQuorumLock(roundId, window)
-    // the lock order: the round (held), the files' images in share mode, the rows by id, their criteria rates
-    sql"SELECT page_id FROM images WHERE page_id IN ($window) ORDER BY page_id LOCK IN SHARE MODE".map(_.long(1)).list()
-    val locked = sql"""SELECT id, page_id, jury_id, rate FROM vote WHERE round_id = $roundId AND page_id IN ($window)
-                       ORDER BY id FOR UPDATE""".map(rs => (rs.long(1), rs.long(2), rs.long(3), rs.int(4))).list()
+    // the lock order: the round (held), the files' images in share mode, their rows in the round, their criteria
+    // rates; each file by one lookup (ImageJdbc.lockShared, VoteJdbc.lockInRound: a list of files in the WHERE read
+    // the whole round, or from 1,000 files the whole table)
+    ImageJdbc.lockShared(window)
+    val locked = VoteJdbc.lockInRound(roundId, window)
     val ids = locked.map(_._1)
-    val criteriaRated =
-      if (ids.isEmpty) Set.empty[Long]
-      else sql"SELECT DISTINCT vote_id FROM criteria_rate WHERE vote_id IN ($ids) AND rate > 0 LOCK IN SHARE MODE"
-        .map(_.long(1)).list().toSet
+    val criteriaRated = VoteJdbc.votedByCriteria(ids)
     val eligible = RoundQuorum.eligibleJurors(round).map(_.getId).toSet
     val load = scala.collection.mutable.Map.from(unratedCounts(roundId, locked.map(_._3).distinct))
     val byPage = locked.groupBy(_._2)
@@ -987,8 +1034,8 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
       val ratedBefore = ratedPerPage(roundId, pages)
       // a structural write: the round is locked first (lockRun, recorded)
       RoundWrites.requireRounds(Seq(roundId))
-      sql"DELETE FROM criteria_rate WHERE vote_id IN ($chosenIds)".update()
-      sql"DELETE FROM vote WHERE id IN ($chosenIds)".update()
+      VoteJdbc.deleteRates(roundId, chosenIds)
+      VoteJdbc.deleteInRound(roundId, chosen.map(r => r._1 -> r._2))
       RoundImageJdbc.syncPairs(pages.map(roundId -> _))
       // the check: rated rows unchanged, each file's rows less exactly those removed; else the step rolls back
       val after = votesPerPage(roundId, pages)
@@ -1157,13 +1204,19 @@ object RoundRebalanceHandler {
 
   val Kind = "round_rebalance"
 
+  /** An add or a reassign queued by this build: its first "stop" writes its entry in the round's change log and its
+    * end writes another ([[services.distribution.RoundRebalanceHandler]]); a job queued before has none, and writes
+    * neither (no end without its start).
+    */
+  val LoggedParam = "logged"
+
   /** The kinds whose jobs hold their round paused for its jurors under its distribution key: a juror's add or a
-    * reassign, and R4's apply of a source edit ([[RoundMembershipHandler]]). The readers of "a rebalance of the
-    * round" read these ([[Round.pausedCond]], [[RoundFreezes.FreezingKinds]],
+    * reassign, R4's apply of a source edit ([[RoundMembershipHandler]]), and a disqualify or requalify of its conflicts
+    * of interest ([[RoundConflictsHandler]]). The readers of "a rebalance of the round" read these ([[Round.pausedCond]], [[RoundFreezes.FreezingKinds]],
     * [[RoundDistributionHandler.requireNoPreviousRebalance]], [[RoundStartBlock.latestJobs]], the Rounds page,
     * [[controllers.RoundFormWait]], [[services.AccountRetirement.RoundJobKinds]]).
     */
-  val PausingKinds: Seq[String] = Seq(Kind, RoundMembershipHandler.Kind)
+  val PausingKinds: Seq[String] = Seq(Kind, RoundMembershipHandler.Kind, RoundConflictsHandler.Kind)
 
   /** Files per "give" step when `jobs.roundRebalance.chunkRows` isn't set: a 22,577-file round in
     * about 12 steps.
@@ -1453,7 +1506,19 @@ object RoundRebalanceHandler {
     /** Open to its jurors: active, not frozen, not being created. A job's own freeze isn't asked: `activeBeforeFreeze`
       * is then the state the round takes at the release, which a start or stop saved meanwhile sets (F11).
       */
-    def running: Boolean = !distributing && active && freezeCount == 0
+    def running: Boolean = RoundRun.running(active, distributing, freezeCount)
+  }
+
+  object RoundRun {
+
+    /** [[RoundRun.running]]'s rule on flags: active, not frozen, not being created. */
+    def running(active: Boolean, distributing: Boolean, freezeCount: Int): Boolean =
+      !distributing && active && freezeCount == 0
+
+    /** [[RoundRun.running]] of a round's flags as read, not locked: for a page that shows what the lock will decide
+      * (the round form's lock of "Leave out conflicts of interest", `RoundEditState.coiJudged`).
+      */
+    def running(round: Round): Boolean = running(round.active, round.distributing, round.freezeCount)
   }
 
   /** Locks the round for update (the lock order's first, [[RoundWrites]]) and reads its flags. */

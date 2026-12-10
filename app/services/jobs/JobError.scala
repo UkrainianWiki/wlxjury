@@ -42,8 +42,23 @@ object JobError {
   /** A text stored before job errors were keys (an exception's message): not shown. */
   val UnknownKey = "job.error.unknown"
 
-  /** The round has another number of images than the distribution added. */
+  /** The round has another number of images than the distribution added (a fill's count check; args: the round's
+    * id, its files, the files expected).
+    */
   val CountMismatchKey = "job.error.count.mismatch"
+
+  /** A distribute ended with files of its round left without jurors (its end check; args: the round's number, the
+    * files).
+    */
+  val DistributeLeftKey = "job.error.distribute.left"
+
+  /** A distribute's "Also give out the files waiting for a juror" ended with waiting files a juror could still
+    * take (args: the round's number, the files).
+    */
+  val DistributeWaitingKey = "job.error.distribute.waiting"
+
+  /** A distribute's end checks: files left for its Retry, no count that differs. */
+  val DistributeEndKeys: Set[String] = Set(DistributeLeftKey, DistributeWaitingKey)
 
   /** Its runs kept ending without an outcome (`jobs.maxAttempts` claims): given up. */
   val AttemptsKey = "job.error.attempts"
@@ -76,8 +91,10 @@ object JobError {
     * list gone.
     */
   val RefusalKeys: Set[String] = services.distribution.RoundDistributionHandler.ExcludeRoundsKeys ++
-    // a top N cutting inside a tie, refused by the job's Rank step (the save's backstop), as the form says it
-    Set(services.TopNCandidates.InTieKey, services.TopNCandidates.InTieUpperKey) +
+    // a top N cutting inside a tie, refused by the job's Rank step (the save's backstop), as the form says it; and a top N
+    // a source preview's job refuses once it has looked up first uploads (no file ranked, fewer files than N): only that
+    // job stores these two
+    services.distribution.RoundSourcePreviewHandler.CutRefusalKeys +
     // a list's source preview whose proposed version is no longer kept (R2b PR 2, V120)
     services.distribution.SourcePreview.ListGoneKey +
     // a Commons category source with no file, or over the files a version takes (R6b)
@@ -89,7 +106,9 @@ object JobError {
     // R4's apply of a source edit refused as it runs (its preview out of date, the round no longer editable)
     services.distribution.RoundMembershipHandler.RefusalKeys ++
     // R5's change of the jurors per file refused as it runs (the round finished, its N changed, too few jurors)
-    services.distribution.RoundQuorum.RefusalKeys
+    services.distribution.RoundQuorum.RefusalKeys ++
+    // a disqualify or requalify of conflicts of interest refused as it runs: a change of the round half applied
+    services.distribution.RoundConflictsHandler.RefusalKeys
 
   /** A stored `job.error`; anything that isn't one of ours (an older row's exception text)
     * reads as [[UnknownKey]], so it is never shown.

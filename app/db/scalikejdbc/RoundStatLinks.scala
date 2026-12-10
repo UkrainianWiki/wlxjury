@@ -16,7 +16,7 @@ object RoundStatLinks {
     *                      the round's `in` files' authors as shown ([[StoredAuthors.shown]]), distinct
     * @param withoutAuthor its files without one ([[controllers.AuthorsPage.withoutAuthor]]): no
     *                      stored author, a blank one, or markup that shows as nothing
-    * @param conflicts     the conflicts page's open conflicts ([[CoiMembers.roundFiles]]): the `in`
+    * @param conflicts     the Disqualified tab's open conflicts ([[CoiMembers.roundFiles]]): the `in`
     *                      and `deleted` files whose author is one of the contest's conflict-of-interest
     *                      people ([[CoiMembers.matchOf]])
     * @param disqualified  its disqualified files (the round's `dq` rows)
@@ -58,7 +58,7 @@ object RoundStatLinks {
     Counts(authors, withoutAuthor, conflicts, disqualified, history)
   }
 
-  /** The round's history events, counted up to one more than the conflicts page lists (its
+  /** The round's history events, counted up to one more than the Disqualified tab lists (its
     * latest [[RoundConflicts.HistoryLimit]]): more than the limit is shown as "500+", as many as
     * the page has. A range of round_image_event_round_page_idx, read no further than that.
     */

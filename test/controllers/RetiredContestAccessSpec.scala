@@ -44,12 +44,12 @@ class RetiredContestAccessSpec extends PlaySpecification with PlayTestDb {
         val jurorPages = Seq(
           send(GET, s"/gallery/round/${round.getId}/user/${juror.getId}/page/1", juror, id),
           send(GET, s"/large/round/${round.getId}/user/${juror.getId}/pageid/1", juror, id),
-          send(POST, s"/rate/round/${round.getId}/pageid/1/select/1", juror, id))
+          send(POST, s"/rate/round/${round.getId}/pageid/1/select/1?rates=${round.rates.id}", juror, id))
         jurorPages.map(status(_)).forall(_ != OK) must beTrue
         votes() === 0L
 
         val adminPages = Seq(s"/admin/contests/$id/health", s"/admin/rounds?contestId=$id",
-          s"/admin/rounds/edit?id=${round.getId}&contestId=$id", s"/admin/users?contestId=$id")
+          s"/admin/rounds/${round.getId}/rules", s"/admin/users?contestId=$id")
         adminPages.map(p => status(send(GET, p, admin, id))).distinct === Seq(FORBIDDEN)
 
         val root = User.create(User("Root", "root.retired@example.org", None, Set(User.ROOT_ROLE), isRoot = true))

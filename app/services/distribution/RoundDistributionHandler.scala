@@ -1,7 +1,7 @@
 package services.distribution
 
 import db.scalikejdbc._
-import org.intracer.wmua.cmd.DistributeImages
+import org.intracer.wmua.cmd.{DistributeImages, FilterReason}
 import org.intracer.wmua.{AverageRule, BinaryOrder, CategoryRule, Image, ImageWithRating, RejectedMode, UploadWindow,
   Vote}
 import play.api.libs.json._
@@ -50,7 +50,8 @@ import scala.util.control.NonFatal
   * @param total          the number of candidates, for the progress
   * @param ranked         top-N: the chosen images, ascending
   * @param frozen         the previous rounds this job holds frozen
-  * @param verifyFailed   the count check failed: a retry rescans with fresh accounting
+  * @param verifyFailed   the count check, or a distribute's end check (files left without jurors, or waiting
+  *                       files a juror could still take), failed: a retry rescans with fresh accounting
   * @param listIndex      the next title of the pasted list (phase "list")
   * @param missing        titles of the pasted list that neither the database nor Commons
   *                       has a file of
@@ -173,11 +174,13 @@ object UploadTally {
   *                       none) copied into it
   * @param toContestLogged the files of `toContest` its `link` step has written in the round's change log already, and
   *                       `ownListLogged` the switch: a Retry after a failed "verify" logs only what is new
+  * @param recounted      a Retry after a failed count check started `imagesAdded` again (the rescan skips the files
+  *                       given before): the distribution's end in the round's change log leaves the files out
   */
 final case class Passes(rescanned: Boolean = false, topUpRescanned: Boolean = false, toppedUp: Long = 0L,
     topUpRows: Long = 0L, toContest: Long = 0L, toContestShared: Boolean = false, toContestSwitched: Boolean = false,
     toContestCopied: Long = 0L, toContestFrom: Option[String] = None, toContestLogged: Long = 0L,
-    ownListLogged: Boolean = false) {
+    ownListLogged: Boolean = false, recounted: Boolean = false) {
 
   /** The switch to the contest's own file list, if this job made it: the category it copied (None: none), and how many
     * files.
@@ -403,6 +406,29 @@ class RoundDistributionHandler @Inject() (
         val known = DistributionSource.firstUploadsOf(ids) ++
           c.listSource.fold(Map.empty[Long, Option[Long]])(DistributionSource.listFirstUploadsOf(_, ids))
         ids.filter(id => window.decide(known.get(id)) == UploadWindow.Unknown).toSet
+      }
+    }
+
+  /** Of `ids` (the round's files after `from` up to `to` that its proposed rules remove), those that fail only the
+    * upload-date rule of `c`: first uploaded before or after its window, or with no upload time on Commons, every other
+    * rule passed. A list's files by the dispositions its version's lookup gave them after its other rules (`early`, `late`,
+    * `no_time`); a top N's by the files of its ranking under the round's saved dates (`rankedSavedDates`: a member that would
+    * have stayed with the other proposed settings and the dates as they were); any other source's by its
+    * candidates and per-image filters without the date rule. A file whose first upload is not checked yet is none of
+    * them (the caller's "upload time not checked"). None without a rule.
+    */
+  private[distribution] def outsideDates(c: Context, roundId: Long, from: Long, to: Long, ids: Seq[Long],
+      rankedSavedDates: Option[Seq[Long]])(implicit session: DBSession): Set[Long] =
+    c.upload.filter(_ => ids.nonEmpty).fold(Set.empty[Long]) { window =>
+      def failing(files: Seq[Long]): Set[Long] = {
+        val known = DistributionSource.firstUploadsOf(files)
+        files.filter(id => Set[UploadWindow.Decision](UploadWindow.Early, UploadWindow.Late, UploadWindow.NoTime)(
+          window.decide(known.get(id)))).toSet
+      }
+      c.listSource match {
+        case Some(sourceId) => DistributionSource.listDatedOut(sourceId, ids)
+        case None if c.topN.isDefined => failing(ids.filter(rankedSavedDates.getOrElse(Nil).toSet))
+        case None => failing(c.filter(candidates(c, roundId, from, to, restrictTo = Some(ids))).map(_.pageId).distinct)
       }
     }
 
@@ -877,20 +903,37 @@ class RoundDistributionHandler @Inject() (
     val roundId = roundIdOf(job)
     lockRounds(stateOf(job).frozen :+ roundId)
     val logged = logToContest(job, roundId, stateOf(job))
+    // its end in the round's settings log, by who queued it, with its error's reference (never an exception's text)
+    logEnd(job, roundId, job.createdBy, RoundChanges.Outcome.Failed,
+      job.failure.flatMap(_.reference).fold(Json.obj())(r => Json.obj("reference" -> r)))
     end(job, ctx).deepMerge(Json.obj("passes" -> Json.toJson(logged.passes)))
   }
+
+  /** A distribution's end ([[startLogged]]) in the round's settings log ([[RoundChanges.Path.DistributionEnd]]), by
+    * `actor` (none without one), with `more`. In the caller's transaction, under the round's lock (`contest_change` after
+    * the round, as `to_contest`'s entry, db practices §7.1).
+    */
+  private def logEnd(job: Job, roundId: Long, actor: Option[Long], outcome: String, more: JsObject = Json.obj())(implicit
+      session: DBSession): Unit =
+    if (startLogged(job)) Round.findById(roundId).foreach { round =>
+      RoundChanges.event(round, actor, RoundChanges.Path.DistributionEnd,
+        RoundChanges.job(job.id) ++ RoundChanges.ended(outcome, more))
+    }
 
   /** [[end]]; a creation that never completed (the round still `distributing`) is `cancelled`
     * (round lineage §2.6: an admin cancelled its creation job), by the admin who cancelled it.
     */
   override def onCancelled(job: Job, ctx: StepContext): JsObject = {
     implicit val session: DBSession = ctx.session
-    lockRounds(stateOf(job).frozen :+ roundIdOf(job))
+    val creating = lockRounds(stateOf(job).frozen :+ roundIdOf(job)).getOrElse(roundIdOf(job), false)
     if (!sourceIsCurrent(job)) throw JobScheduler.CancelRefusal("round.source.stale")
     val roundId = roundIdOf(job)
     // what its committed `link` chunks (or `list` steps) added to the contest's files and no entry logged yet (V123):
     // logged now, under the round's lock taken above; the state keeps it marked logged
     val logged = logToContest(job, roundId, stateOf(job))
+    // its end in the round's settings log, by who pressed Cancel; not for a cancel that cancels the round's creation,
+    // whose own entry below says it (one line for one event)
+    if (!(creating && cancelsCreation(job))) logEnd(job, roundId, ctx.by, RoundChanges.Outcome.Cancelled)
     val ended = end(job, ctx).deepMerge(Json.obj("passes" -> Json.toJson(logged.passes)))
     // locked by end, which runs first
     val distributing = sql"SELECT distributing FROM round WHERE id = $roundId".map(_.boolean(1)).single().getOrElse(false)
@@ -933,7 +976,9 @@ class RoundDistributionHandler @Inject() (
 
   /** Freezes the previous rounds again and resumes. After a failed count check the round is
     * rescanned from the start with fresh accounting, as "Distribute new files" would: the
-    * images already in it are skipped, the missing ones added. After any other failure it
+    * images already in it are skipped, the missing ones added. After a distribute's failed end check
+    * (or its top-up's) the Retry has the two passes of a first run again ([[Passes.rescanned]],
+    * [[Passes.topUpRescanned]] reset). After any other failure it
     * resumes from its cursor, and its next step moves `imagesBefore` by the change of the
     * files others added ([[DistributionState.othersBefore]], `rebase`): the round's count may
     * have changed meanwhile (a file removed from the round, a repair), and the old baseline
@@ -950,7 +995,7 @@ class RoundDistributionHandler @Inject() (
     val prevIds =
       if (listOnly(job) || (distributeMode(job) && !completing)) Nil
       else Round.findById(roundId).map(_.previousIds).getOrElse(Nil)
-    // the round too, as creating the job locks it (RoundConflicts.disqualify)
+    // the round too, as creating the job locks it (RoundConflictsService.queueIn)
     Round.lock((st.frozen ++ prevIds) :+ roundId)
     if (!sourceIsCurrent(job)) throw JobScheduler.RetryRefusal("round.source.stale")
     // a fill queued on a round in review (a re-apply, "Distribute new files" there) only while it still is:
@@ -983,7 +1028,10 @@ class RoundDistributionHandler @Inject() (
           pruned = st.pruned.copy(count = 0L, leftOut = 0L, leftOutTitles = Nil, uploads = UploadTally()),
           imagesAdded = 0L, rowsAdded = 0L, imagesBefore = None, othersBefore = None, ownBefore = None,
           rebase = false, verifyFailed = false, listIndex = 0, missing = 0L,
-          missingTitles = Nil, coiLeftOut = 0L, coiTitles = Nil)
+          missingTitles = Nil, coiLeftOut = 0L, coiTitles = Nil,
+          // a Retry gets the two passes of a first run: its end check and its top-up's go over the round once more
+          // before they fail again
+          passes = st.passes.copy(recounted = true, rescanned = false, topUpRescanned = false))
     Json.toJsObject(resumed.copy(frozen = prevIds))
   }
 
@@ -1252,8 +1300,9 @@ class RoundDistributionHandler @Inject() (
         // a file restored on Commons below the cursor meanwhile: once more over the round
         if (left > 0 && !st.rescanned) continue(st.copy(phase = Phase.Assign, cursor = 0L, passes = st.passes.copy(rescanned = true)))
         else if (left > 0)
+          // files left without jurors after the second pass: its own key, not the fill's count check's
           StepResult.Failed(
-            JobError(JobError.CountMismatchKey, Seq(roundId, left, 0L).map(_.toString)),
+            JobError(JobError.DistributeLeftKey, Seq(c.round.number, left).map(_.toString)),
             Json.toJsObject(st.copy(verifyFailed = true)),
             progress(st)
           )
@@ -1387,6 +1436,12 @@ class RoundDistributionHandler @Inject() (
       c.upload.fold[UploadWindow.Decision](UploadWindow.InWindow)(_.decide(uploads.get(id).map(_.at.map(_.toEpochMilli))))
     def disposition(id: Long) =
       if (markedDeleted(id)) "deleted" else if (passing(id) && !inExcluded(id)) dated(id).disposition else "ineligible"
+    // why a file is `ineligible` (V124): the first rule it fails in FilterReason.Order, the round's filters each asked
+    // alone (they agree with `passing`, the chain's), and the rounds it leaves out
+    def reason(image: Image): Option[String] =
+      if (disposition(image.pageId) != "ineligible") None
+      else FilterReason.first(c.filter.failed(ImageWithRating(image, Nil)) ++
+        Option.when(inExcluded(image.pageId))(FilterReason.ExcludedRound))
     // only an eligible file needs a shared row (the fill joins it), and for a fill one whose first upload is
     // unknown (its uploads phase may make it eligible); a preview keeps that one in its version only; a stored
     // one is not changed
@@ -1400,9 +1455,9 @@ class RoundDistributionHandler @Inject() (
       val upload = uploads.get(image.pageId)
       val uploadMs = upload.flatMap(_.at).map(_.toEpochMilli)
       sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, checked_info, local_info, disposition,
-              first_upload_ms, original_uploader, first_upload_checked)
+              reason, first_upload_ms, original_uploader, first_upload_checked)
             VALUES ($sourceId, ${image.pageId}, ${image.title}, $info, $local, ${disposition(image.pageId)},
-              $uploadMs, ${upload.flatMap(_.uploader)}, ${upload.isDefined})""".update()
+              ${reason(image)}, $uploadMs, ${upload.flatMap(_.uploader)}, ${upload.isDefined})""".update()
     }
     outcomes.foreach { case (number, outcome, file) =>
       sql"""UPDATE round_source_input SET outcome = $outcome, page_id = ${file.map(_.pageId)}
@@ -1465,7 +1520,7 @@ class RoundDistributionHandler @Inject() (
       val left = RoundTopUp.takeable(roundId, perFile, c.jurors)
       if (left > 0 && !st.passes.topUpRescanned) continue(st.copy(cursor = 0L, passes = st.passes.copy(topUpRescanned = true)))
       else if (left > 0)
-        StepResult.Failed(JobError(JobError.CountMismatchKey, Seq(roundId, left, 0L).map(_.toString)),
+        StepResult.Failed(JobError(JobError.DistributeWaitingKey, Seq(c.round.number, left).map(_.toString)),
           Json.toJsObject(st.copy(verifyFailed = true)), progress(st))
       else continue(st.copy(phase = Phase.Complete, cursor = 0L))
     } else {
@@ -1497,6 +1552,10 @@ class RoundDistributionHandler @Inject() (
     val distributing = lockRounds((st.frozen ++ prevIds) :+ roundId).getOrElse(roundId, false)
     Round.release(st.frozen, close = false)
     if (distributing) Round.setStatus(roundId, Round.Status.Paused, job.createdBy)
+    // a distribution's fill that queues no distribute (a creation's list that gave the round no file): its end, nothing
+    // given out; one that queues it leaves the end to it
+    if (distributeAfter(job) && !queueDistribute)
+      logEnd(job, roundId, job.createdBy, RoundChanges.Outcome.Finished, Json.obj("files" -> 0))
     settleFiles(roundId)
     ctx.afterCommit(RoundImageCounts.invalidate(roundId))
     // the previous rounds' votes as this fill read them (they were frozen while it ran): the review
@@ -1519,7 +1578,7 @@ class RoundDistributionHandler @Inject() (
         s"${st.pruned.uploads.late} late, ${st.pruned.uploads.unknown} unknown") +
       (if (followUp.isDefined) "; distributing them next" else if (distributing) "; held for review" else ""))
     StepResult.Done(Json.toJsObject(st.copy(frozen = Nil, prevFingerprint = fingerprint)), progress(st), followUp,
-      onFollowUpQueued = s => Round.freeze(prevIds)(s))
+      onFollowUpQueued = (_, s) => Round.freeze(prevIds)(s))
   }
 
   /** The end of a one-pass job or of a distribute: a creation shown to its jurors (`active`), its
@@ -1538,6 +1597,11 @@ class RoundDistributionHandler @Inject() (
     val jurorChanges = RoundJurorChanges.record(ContestChangeJdbc.RoundJurorClosed,
       (openBefore -- Round.openIds(openBefore.toSeq)).toSeq.sorted, job.createdBy, Some(roundId))
     ctx.afterCommit(RoundJurorChanges.log(jurorChanges))
+    // its end in the round's settings log, by who queued it: the files this job gave out (its state's count, no new
+    // scan; left out after a Retry that counted again) and to how many jurors, and the waiting files it gave out
+    logEnd(job, roundId, job.createdBy, RoundChanges.Outcome.Finished,
+      (if (st.passes.recounted) Json.obj() else Json.obj("files" -> st.imagesAdded)) ++ Json.obj("jurors" -> c.jurors.size) ++
+        (if (st.passes.toppedUp > 0) Json.obj("toppedUp" -> st.passes.toppedUp) else Json.obj()))
     settleFiles(roundId) // after the rounds' updates: rounds before votes, as DeletedFiles locks them
     val visible = visibleImageCount(roundId)
     ctx.afterCommit(RoundImageCounts.refresh(roundId)(visible.toInt))
@@ -1963,6 +2027,35 @@ object RoundDistributionHandler {
     */
   val ExtrasToContestParam = "extrasToContest"
 
+  /** A distribution job's params (`RoundService.enqueueOrFail`'s): the round, the mode, what to do after a fill, "Also
+    * give out the waiting files", whether its start is in the round's change log, the previous rounds' rules as read
+    * now, its source version (a list's or a Commons category's lines looked up), a pasted list (`titles`) and its "Also
+    * add these files to the contest's files".
+    */
+  def jobParams(round: Round, previous: Seq[Round], mode: String, completingCreation: Boolean, distributeAfter: Boolean,
+      fromReview: Boolean = false, reapply: Boolean = false, topUpWaiting: Boolean = false, startLogged: Boolean = false,
+      topNChecked: Boolean = false, sourceVersion: Option[(Long, String)] = None, titles: Seq[String] = Nil,
+      listOnly: Boolean = false, extrasToContest: Boolean = false): JsObject = {
+    val distribute = mode == Mode.Distribute
+    // a list's version, or a Commons category's (R6b): the job looks its lines up
+    val sourceId = sourceVersion.collect { case (id, m) if RoundSourceSnapshot.Checked(m) => id }
+    Json.obj("roundId" -> round.getId, "completingCreation" -> completingCreation, "mode" -> mode) ++
+      (if (distribute) Json.obj() else Json.obj("distributeAfter" -> distributeAfter)) ++
+      (if (fromReview) Json.obj("fromReview" -> true) else Json.obj()) ++
+      (if (reapply) Json.obj("reapply" -> true) else Json.obj()) ++
+      // "Also give out the waiting files" (round-editing plan §7): kept by the distribute it queues
+      (if (topUpWaiting) Json.obj("topUpWaiting" -> true) else Json.obj()) ++
+      (if (startLogged) Json.obj(StartLoggedParam -> true) else Json.obj()) ++
+      (if (topNChecked && round.topImages.isDefined) Json.obj(TopNCheckedParam -> true) else Json.obj()) ++
+      // for the record: the job reads the round, whose settings don't change once created; but prevAverageRule(s) and
+      // prevRejectedMode, which the job reads from here (RoundDistributionHandler.context)
+      Json.obj("settings" -> services.RoundService.distributionSettings(round, previous)) ++
+      sourceId.fold(Json.obj())(id => Json.obj("sourceId" -> id)) ++
+      sourceVersion.fold(Json.obj()) { case (id, _) => Json.obj("sourceVersion" -> id) } ++
+      (if (titles.isEmpty) Json.obj() else Json.obj("titles" -> titles, "titleCount" -> titles.size, "listOnly" -> listOnly)) ++
+      (if (extrasToContest && titles.nonEmpty) Json.obj(ExtrasToContestParam -> true) else Json.obj())
+  }
+
   /** A job's param: it is "Distribute new files" after R4's source edit ([[RoundDistributionHandler.sourceEditFollowUp]]);
     * its end queues no distribute when it added no file.
     */
@@ -2069,7 +2162,8 @@ object RoundDistributionHandler {
       prevRounds: Seq[Round],
       jurors: IndexedSeq[User],
       perImage: Int,
-      filter: Seq[ImageWithRating] => Seq[ImageWithRating],
+      // the per-image filters' chain, each filter named (why a list's file is not eligible, V124)
+      filter: DistributeImages.PerImageFilters,
       coi: Map[String, CoiMembers.Member],
       votes: PrevVotes,
       topN: Option[Int],
@@ -2275,6 +2369,15 @@ object RoundDistributionHandler {
   /** The review's Distribute: mode `distribute`. */
   def distributeMode(job: Job): Boolean = modeOf(job).contains(Mode.Distribute)
 
+  /** The job's distribution to the round's jurors has its start in the round's settings log (the jurors form's
+    * Distribute, "Distribute new files": [[RoundChanges.Path.Jurors]], [[RoundChanges.Path.NewFiles]]): the job writes
+    * its end ([[RoundChanges.Path.DistributionEnd]]). Kept by the distribute a fill queues ([[distributeParams]]): the
+    * fill's end then writes none, the distribute's does.
+    */
+  val StartLoggedParam = "startLogged"
+
+  def startLogged(job: Job): Boolean = (job.params \ StartLoggedParam).asOpt[Boolean].contains(true)
+
   /** Queued on a round in review ("Distribute new files" there): its end leaves it in review. */
   def fromReview(job: Job): Boolean = (job.params \ "fromReview").asOpt[Boolean].getOrElse(false)
 
@@ -2448,11 +2551,13 @@ object RoundDistributionHandler {
       JobJdbc.activeByDedupeKey(dedupeKey(id)).filter(j => RoundRebalanceHandler.PausingKinds.contains(j.kind)).foreach { _ =>
         val number = Round.findById(id).map(_.description).getOrElse(id.toString)
         throw ExcludeRoundsRefused(ExcludeRoundsRefusal(PreviousRebalancing, Seq(number)),
-          s"previous round $id is having a juror added: distribute again when that has finished")
+          s"previous round $id is held by a job that moves or changes its files: distribute again when that has finished")
       }
     }
 
-  /** A previous round has a juror being added ([[requireNoPreviousRebalance]]). */
+  /** A previous round is held by a job of the pausing kinds (a juror's add or reassign, a change of its files or jurors
+    * per file, a disqualify or requalify of its conflicts of interest: [[requireNoPreviousRebalance]]).
+    */
   val PreviousRebalancing = "error.previous.round.rebalancing"
 
   val ExcludeRoundsSelf = "error.exclude.rounds.self"
@@ -2635,6 +2740,16 @@ object DistributionSource {
         .map(rs => rs.long(1) -> rs.longOpt(2)).list()
     }.toMap
 
+  /** Of `ids`, the list version `sourceId`'s files its upload-date rule left out (`early`, `late`, `no_time`: decided
+    * after the version's other rules), by the version's primary key (`source_id`, `page_id`).
+    */
+  def listDatedOut(sourceId: Long, ids: Seq[Long])(implicit session: DBSession): Set[Long] =
+    ids.distinct.grouped(1000).flatMap { chunk =>
+      sql"""SELECT page_id FROM round_source_file WHERE source_id = $sourceId AND page_id IN ($chunk)
+            AND disposition IN (${Seq(UploadWindow.Early, UploadWindow.Late, UploadWindow.NoTime).map(_.disposition)})"""
+        .map(_.long(1)).list()
+    }.toSet
+
   /** The round's own `in` files after `cursor`, at most `limit`, in page order, not deleted on Commons, whose
     * first upload is not checked yet: R4's apply and the source preview look them up with the candidates
     * ([[RoundDistributionHandler.uploadChunk]]), by the `round_image` primary key.
@@ -2694,13 +2809,18 @@ object DistributionSource {
   /** The list's eligible files in (from, to] ([[candidates]]); with `anyChecked`, also those its lookup found not
     * eligible by the round's other rules (`ineligible`; not those marked deleted, nor those its upload-date rule
     * decided): the source preview's conflict-of-interest check of a list ([[RoundSourcePreviewHandler]]), whose
-    * dispositions were decided with the conflicts of interest left out.
+    * dispositions were decided with the conflicts of interest left out. With `unknownToo` (not with `anyChecked`),
+    * also those that passed the other rules but whose first upload is not known yet (`unknown`): the source preview's
+    * and R4's check of a member kept as "upload time not checked"; never the fill's candidates.
     */
   def listCandidates(sourceId: Long, roundId: Long, from: Long, to: Long, excluded: Seq[Long],
-      restrictTo: Option[Seq[Long]], anyChecked: Boolean = false)(implicit session: DBSession): Seq[ImageWithRating] =
+      restrictTo: Option[Seq[Long]], anyChecked: Boolean = false, unknownToo: Boolean = false)(implicit
+      session: DBSession): Seq[ImageWithRating] =
     sql"""SELECT ${i.result.*}, sf.checked_info FROM round_source_file sf JOIN images i ON i.page_id = sf.page_id
           WHERE sf.source_id = $sourceId
-            AND ${if (anyChecked) sqls"sf.disposition IN ('eligible', 'ineligible')" else sqls"sf.disposition = 'eligible'"}
+            AND ${if (anyChecked) sqls"sf.disposition IN ('eligible', 'ineligible')"
+                  else if (unknownToo) sqls"sf.disposition IN ('eligible', ${UploadWindow.Unknown.disposition})"
+                  else sqls"sf.disposition = 'eligible'"}
             AND sf.page_id > $from AND sf.page_id <= $to
             AND i.deleted_at IS NULL AND ${inWindow(roundId, restrictTo, sqls"sf.page_id")}
             ${notInExcluded(excluded, sqls"sf.page_id")} ORDER BY sf.page_id"""

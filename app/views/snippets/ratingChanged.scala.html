@@ -1,0 +1,16 @@
+@(change: Option[db.scalikejdbc.RoundRatingChanges.Change], round: db.scalikejdbc.Round)(implicit messages: Messages)
+@* The jurors' notice that the round's rating changed after it was given out (task 8b of
+   docs/plans/2026-12-04-jurors-and-voting.md): what it is now (the round as the page has it, the rating its votes take),
+   what it was (the change's entry) and the day (UTC, as the round's deadline is written), never who changed it. GalleryController reads `change` only for a juror of the round viewing their own
+   files with no cast vote in it, so it shows until their first vote. A status region, not an alert: it is there when
+   the page loads and needs no action. *@
+@for(c <- change) {
+@defining(c.at.atZone(java.time.ZoneOffset.UTC).toLocalDate.toString) { day =>
+@defining(views.RatingType.label(round.rates)) { now =>
+<div class="alert alert-info me-1" role="status" id="rating-changed-notice">
+    @c.from.fold(Messages("round.rating.changed.notice.short", day, now))(from =>
+        Messages("round.rating.changed.notice", day, now, views.RatingType.label(from)))
+</div>
+}
+}
+}

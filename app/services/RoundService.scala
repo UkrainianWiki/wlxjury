@@ -25,6 +25,9 @@ class RoundService @Inject() (
   /** A job's title, as its status partial's label (snippets/jobStatus). */
   def jobTitle(job: Job): String = jobs.title(job)
 
+  /** The handler of a job's kind (its `mayManage`, for a page that shows the job's Cancel and Retry). */
+  def jobHandler(kind: String): Option[services.jobs.JobHandler] = jobs.handler(kind)
+
   /** Creates the round and distributes its images, waiting for the distribution (scripts,
     * the API, tests): [[submit]], then the job's end.
     *
@@ -231,11 +234,14 @@ class RoundService @Inject() (
       // "Also add these files to the contest's files" (R6a): a param for `titles`, if any (the round's own files by its
       // stored setting, V123, which the job reads)
       toContest: RoundService.ToContest = RoundService.ToContest(),
+      // the caller writes the distribution's start in the round's settings log in this transaction: its job (and the
+      // distribute a fill queues) writes its end (RoundDistributionHandler.StartLoggedParam)
+      startLogged: Boolean = false,
       underLocks: DBSession => Unit = _ => ()
   )(implicit session: DBSession): Job = {
     val distribute = mode == RoundDistributionHandler.Mode.Distribute
     // the round first, with the rounds it freezes: "Leave out conflicts of interest now"
-    // checks for its active job under the round's lock (RoundConflicts.disqualify). And the rounds
+    // checks for its active job under the round's lock (RoundConflictsService.queueIn). And the rounds
     // it leaves out and those leaving it out (V95), in one id order: two such rounds queued at once
     // take turns here, so the second sees the first's job (checked below)
     val excluders = services.RoundLineage.excluders(round, Round.findByContest(round.contestId)).flatMap(_.id)
@@ -270,8 +276,6 @@ class RoundService @Inject() (
     // the previous rounds' rules and rating, read under their lock (RoundService.distributionSettings)
     val previous = if (round.previousIds.isEmpty) Nil else Round.findByIds(round.contestId, round.previousIds)
     val sourceVersion = if (listOnly || distribute) None else DistributionSource.currentSource(round.getId)
-    // a list's version, or a Commons category's (R6b): the job looks its lines up
-    val sourceId = sourceVersion.collect { case (id, mode) if RoundSourceSnapshot.Checked(mode) => id }
     jobs.enqueue(
       NewJob(
         kind = RoundDistributionHandler.Kind,
@@ -279,26 +283,10 @@ class RoundService @Inject() (
         subjectType = Some(RoundDistributionHandler.SubjectType),
         subjectId = round.id,
         dedupeKey = Some(RoundDistributionHandler.dedupeKey(round.getId)),
-        params = Json.obj(
-          "roundId" -> round.getId,
-          "completingCreation" -> completingCreation,
-          "mode" -> mode
-        ) ++ (if (distribute) Json.obj() else Json.obj("distributeAfter" -> distributeAfter)) ++
-          (if (fromReview) Json.obj("fromReview" -> true) else Json.obj()) ++
-          (if (reapply) Json.obj("reapply" -> true) else Json.obj()) ++
-          // "Also give out the waiting files" (round-editing plan §7): kept by the distribute it queues
-          (if (topUpWaiting) Json.obj("topUpWaiting" -> true) else Json.obj()) ++
-          (if (topNChecked && round.topImages.isDefined) Json.obj(RoundDistributionHandler.TopNCheckedParam -> true)
-           else Json.obj()) ++ Json.obj(
-          // for the record: the job reads the round, whose settings don't change once created;
-          // but prevAverageRule(s) and prevRejectedMode, which the job reads from here
-          // (RoundDistributionHandler.context)
-          "settings" -> RoundService.distributionSettings(round, previous)
-        ) ++ sourceId.fold(Json.obj())(id => Json.obj("sourceId" -> id)) ++
-          sourceVersion.fold(Json.obj()) { case (id, _) => Json.obj("sourceVersion" -> id) } ++ (if (titles.isEmpty) Json.obj()
-              else Json.obj("titles" -> titles, "titleCount" -> titles.size, "listOnly" -> listOnly)) ++
-          (if (toContest.extras && titles.nonEmpty) Json.obj(RoundDistributionHandler.ExtrasToContestParam -> true)
-           else Json.obj()),
+        params = RoundDistributionHandler.jobParams(round, previous, mode, completingCreation, distributeAfter,
+          fromReview = fromReview, reapply = reapply, topUpWaiting = topUpWaiting, startLogged = startLogged,
+          topNChecked = topNChecked, sourceVersion = sourceVersion, titles = titles, listOnly = listOnly,
+          extrasToContest = toContest.extras),
         state = state,
         progress = Progress(unit = Some("images")),
         createdBy = createdBy
@@ -394,21 +382,33 @@ class RoundService @Inject() (
             s"Round $roundId: no files to top up (not a distributed round of N > 0 jurors per file)")
         try {
           val reinstating = round.distributing && round.lifecycle == Round.Status.Cancelled
+          // a distribution to the round's jurors (not a fill held in review): its start in the round's settings log, by
+          // who asked, in this transaction after the round's lock (enqueueOrFail), with what was asked; its job (or the
+          // distribute its fill queues) writes its end
+          val logStart = createdBy.isDefined && (topUpOnly || distributeAfter)
+          def started(queued: Job, asked: JsObject)(implicit session: DBSession): Job = {
+            if (logStart)
+              RoundChanges.event(round, createdBy, RoundChanges.Path.NewFiles, RoundChanges.job(queued.id) ++
+                Json.obj(RoundChanges.NewFilesAsked -> asked))
+            queued
+          }
           val job = WriteTx.write { implicit session =>
             if (topUpOnly)
-              enqueueOrFail(round, completingCreation = false, createdBy, mode = RoundDistributionHandler.Mode.Distribute,
-                topUpWaiting = true)
+              started(enqueueOrFail(round, completingCreation = false, createdBy, mode = RoundDistributionHandler.Mode.Distribute,
+                topUpWaiting = true, startLogged = logStart), Json.obj("waiting" -> true))
             else {
               // a reinstated creation's status (cancelled to draft, by createdBy) in the round's settings
               // log (RoundChanges): read under the round's lock, before and after the queueing writes it,
               // for any creation not completed (a cancel committed after the read above included); an
               // unchanged status writes no entry
               var before: Option[RoundChanges.Snapshot] = None
+              val listOnly = titles.nonEmpty && !newFiles && !round.distributing
+              val toppingUp = topUpWaiting && distributeAfter && !round.distributing && round.distribution > 0
               val queued = enqueueOrFail(round, completingCreation = round.distributing, createdBy, titles,
-                listOnly = titles.nonEmpty && !newFiles && !round.distributing,
+                listOnly = listOnly,
                 distributeAfter = distributeAfter, fromReview = round.inReview,
                 // the waiting files are topped up by the distribute after the fill: only a distributed round's
-                topUpWaiting = topUpWaiting && distributeAfter && !round.distributing && round.distribution > 0,
+                topUpWaiting = toppingUp, startLogged = logStart,
                 // the round's own "Also add these files to the contest's files" is its stored setting (V123), which
                 // the job reads: a Commons category read again keeps it
                 toContest = RoundService.ToContest(extras = extrasToContest),
@@ -430,7 +430,9 @@ class RoundService @Inject() (
                 RoundChanges.record(ContestChangeJdbc.RoundChanged, Some(now), r, now, createdBy, RoundChanges.Path.Edit,
                   actions = toContest)
               }
-              queued
+              started(queued, (if (listOnly) Json.obj() else Json.obj("files" -> true)) ++
+                (if (titles.nonEmpty) Json.obj("listed" -> titles.size) else Json.obj()) ++
+                (if (toppingUp) Json.obj("waiting" -> true) else Json.obj()))
             }
           }
           if (reinstating)
@@ -460,7 +462,8 @@ class RoundService @Inject() (
     *
     * `details`: the texts for the jurors (directions, coordinator note, deadline) of the jurors form, written in the
     * same transaction after the checks; with the jurors per file and the rating, in the round's settings log
-    * ([[RoundChanges.Path.Jurors]]).
+    * ([[RoundChanges.Path.Jurors]]): one entry of the distribution ([[RoundChanges.distributed]]: its jurors and jurors
+    * per file), whether or not a setting changed, by `createdBy`; none when refused.
     */
   def distributeReviewed(
       roundId: Long,
@@ -491,14 +494,23 @@ class RoundService @Inject() (
               val perFile = distribution.getOrElse(fresh.distribution)
               enqueueOrFail(fresh.copy(distribution = perFile), completingCreation = true, createdBy,
                 mode = RoundDistributionHandler.Mode.Distribute, requireInReview = true,
-                // the jurors per file it sets, in the round's settings log (RoundChanges)
-                underLocks = s => RoundChanges.logged(roundId, createdBy, ContestChangeJdbc.RoundChanged,
-                  RoundChanges.Path.Jurors)({
-                    reviewJury(fresh, chosen, perFile, confirmPrevChanged, shownJury)(s)
+                // its entry below is written by an account only (RoundChanges.record)
+                startLogged = createdBy.isDefined,
+                // in the round's settings log (RoundChanges): one entry of the distribution, by who pressed Distribute,
+                // with its jurors and jurors per file, whether or not a setting changed, and the settings it changes,
+                // read before and after them in this transaction under the round's lock
+                underLocks = { s =>
+                    val before = createdBy.flatMap(_ => RoundChanges.snapshot(roundId)(s)).map(_._2)
+                    // the round's first distribute (its setup): this form's settings were first chosen here, so the entry
+                    // reads them as chosen, not as changed from a new round's placeholders (a yes/no rating). A plain read
+                    // of the round's jobs under its lock, as enqueueOrFail's of the active one: no lock taken
+                    val atSetup = JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind,
+                      RoundDistributionHandler.SubjectType, roundId, RoundDistributionHandler.Mode.Distribute)(s).isEmpty
+                    val jurorCount = reviewJury(fresh, chosen, perFile, confirmPrevChanged, shownJury)(s)
                     val current = dao.findById(roundId).getOrElse(throw NotInReviewRefused)
                     val oldCriteria = db.scalikejdbc.RoundCriterion.idsOf(roundId)(s)
                     if (shownRating.exists(_ != RoundService.ratingSignature(current, oldCriteria)))
-                      throw ReviewRefused("round.review.rating.changed", Nil)
+                      throw ReviewRefused(RoundService.RatingChangedKey, Nil)
                     val selected = rates.getOrElse(current.rates)
                     val rated = current.copy(rates = selected).isRated
                     val selectedCriteria = if (!rated) {
@@ -506,18 +518,17 @@ class RoundService @Inject() (
                     } else criteria.getOrElse(oldCriteria)
                     val changedRating = selected != current.rates
                     val changedCriteria = selectedCriteria != oldCriteria
-                    // refused with its reason, the first that holds now (RoundEditState.ratesReason): its key and
-                    // arguments, which the page translates into round.rates.locked (RoundEditState.refusalText)
-                    lazy val contestRounds = Round.findByContestIn(current.contestId)(s)
-                    def ratesRefused(): Nothing = {
-                      val (key, args) = controllers.RoundEditState.ratesLockReason(current, contestRounds)(s)
-                      throw ReviewRefused(controllers.RoundController.RatesLockedKey, key +: args)
-                    }
-                    if (changedRating && (RoundImageJdbc.hasVotes(roundId)(s) ||
-                        controllers.RoundController.takenFrom(roundId, contestRounds)))
-                      ratesRefused()
+                    // the rating, and the criteria the jurors form changes with it, refused by the rating's rule read
+                    // under the round's lock (RoundService.ratingChangeRefusal: a cast vote, a later round taking its
+                    // files; the rows of rate 0 of a distribution that didn't finish are no votes), with its reason:
+                    // its key and arguments, which the page translates into round.rates.locked
+                    // (RoundEditState.refusalText). The criteria's own lock (RoundCriterion.updateIn) follows
+                    lazy val ratingRefused = RoundService.ratingChangeRefusal(current)(s)
+                    def ratesRefused(): Unit = ratingRefused.foreach(e =>
+                      throw ReviewRefused(controllers.RoundController.RatesLockedKey, e.key +: e.args))
+                    if (changedRating) ratesRefused()
                     if (changedCriteria) {
-                      if (RoundImageJdbc.hasVotes(roundId)(s)) ratesRefused()
+                      ratesRefused()
                       org.intracer.wmua.Criterion.validationError(selectedCriteria, rated,
                         ids => db.scalikejdbc.CriterionJdbc.existing(ids)(s)).foreach(key =>
                           throw ReviewRefused(key, Seq("1", org.intracer.wmua.Criterion.MaxPerRound.toString)))
@@ -540,7 +551,13 @@ class RoundService @Inject() (
                     // the texts for the jurors (the setup steps plan D2): saved with the distribution, in its
                     // transaction under the round's lock, after the checks that refuse it (a refusal saves none)
                     details.foreach(d => Round.setDetails(roundId, d.directions, d.coordinatorNote, d.deadline)(s))
-                  })(s))
+                    // last, after every check that refuses it (a refusal, an exception, rolls all back: no entry)
+                    for (b <- before; (r, after) <- RoundChanges.snapshot(roundId)(s))
+                      RoundChanges.record(ContestChangeJdbc.RoundChanged, Some(b), r, after, createdBy,
+                        RoundChanges.Path.Jurors, extra = RoundChanges.distributed(jurorCount, r.distribution, atSetup,
+                          // at the first distribute, its rating settings stated whether changed or kept
+                          if (atSetup) RoundChanges.chosenAtSetup(r, after) else Nil))(s)
+                  })
             } catch {
               case StaleRound if left > 0 => attempt(left - 1)
             }
@@ -563,10 +580,10 @@ class RoundService @Inject() (
 
   /** Under the round's lock, before its distribute is queued: the jurors it goes to (`chosen`, else
     * the round's), refused ([[ReviewRefused]]) as [[distributeReviewed]] says, then the chosen ones
-    * and `perFile` written.
+    * and `perFile` written. Returns how many jurors it goes to (the change log's entry says it).
     */
   private def reviewJury(locked: Round, chosen: Option[Seq[User]], perFile: Int, confirmPrevChanged: Boolean,
-      shownJury: Option[String])(implicit session: DBSession): Unit = {
+      shownJury: Option[String])(implicit session: DBSession): Int = {
     val roundId = locked.getId
     val round = dao.findById(roundId).getOrElse(throw NotInReviewRefused)
     // what enqueueOrFail locked and freezes must be the round's now
@@ -606,6 +623,7 @@ class RoundService @Inject() (
       sql"UPDATE round SET distribution = $perFile, created_at = created_at WHERE id = $roundId".update()
     if (changed)
       logger.info(s"Round $roundId: jurors set on its review to ${jury.flatMap(_.id).mkString(",")}, $perFile per file")
+    jury.size
   }
 
   /** [[RoundService.reapplyable]], read on its own connection. */
@@ -620,7 +638,9 @@ class RoundService @Inject() (
     * refused unless it is in review with no job ([[RoundService.ReviewDistribution.NotInReview]],
     * [[RoundService.ReviewDistribution.Running]]) and no vote; previous rounds of another contest, of
     * mixed rating, the round itself or a round taking files from it are refused before anything is
-    * written. Authorization is the caller's: the round's contest's admins and root (D20).
+    * written; so are filters that don't fit the round's source ([[RoundService.sourceRefusal]]): the posted one
+    * (`explicitSource`), else the recorded one (a form without the source choice; a round with none takes them as
+    * before). Authorization is the caller's: the round's contest's admins and root (D20).
     *
     * @param titles a pasted list of files ("Add files"), added after the filters' files
     * @param alsoWrite the caller's other writes of the round, under its lock: done only if the re-apply
@@ -640,8 +660,8 @@ class RoundService @Inject() (
         // a list round whose creation's fill failed: not in review, but its list may be checked and
         // applied again (its creation completes as a re-apply's fill does, held in review)
         val failedCreation = !stored.inReview && RoundService.failedListCreation(stored)
-        // the upload-date rule as the re-apply's form resolved it (V121); not part of withFilters, whose other
-        // caller (the source preview) keeps the round's own window
+        // the upload-date rule as the re-apply's form resolved it (V121); not part of withFilters, whose callers each
+        // take a window of their own (the source preview its posted one, R4's apply the preview's)
         val canonical = RoundService.withFilters(stored, updated).copy(uploadWindow = updated.uploadWindow)
           .withFixedCategories.withCanonicalCategoryRule
         // previous rounds of its contest, one rating (refused by a requirement, which the form shows)
@@ -665,6 +685,13 @@ class RoundService @Inject() (
                     throw NotInReviewRefused
                   // D16: no file is deleted once the round has a vote
                   if (RoundImageJdbc.hasVotes(roundId)(s)) throw ReviewRefused(ReapplyVotedKey, Seq(stored.number.toString))
+                  // none posted (a form without the choice: an older page, a hand-made request) on a round with a recorded
+                  // source: the filters checked against that source by the choice's rules (its list as recorded),
+                  // refused with the key the form shows. A round without one (from before V117) takes them as before:
+                  // its source is what its settings establish (RoundSourceSnapshot.legacyMode)
+                  val recorded = if (explicitSource.isDefined) None else DistributionSource.currentSource(roundId)(s)
+                  recorded.flatMap { case (_, mode) => RoundService.sourceRefusal(mode, configured) }
+                    .foreach(key => throw ReviewRefused(key, Nil))
                   // a source chosen on the form: a new version (a list's text checked again by this fill, its
                   // held files reconsidered); none (a form without the choice): the round's own stays
                   explicitSource.foreach { mode =>
@@ -673,8 +700,9 @@ class RoundService @Inject() (
                   }
                   // none posted on a Commons category round whose categories change (R6b, review of #263): its version
                   // lists the old ones, so the new ones are read as a new version, as the source choice would; a rule
-                  // with no category to take refused, as that choice is
-                  if (explicitSource.isEmpty && DistributionSource.currentSource(roundId)(s).exists(_._2 == RoundSourceSnapshot.CommonsCategory) &&
+                  // with no category to take refused, as that choice is (sourceRefusal, above, has already refused one
+                  // with no category or with previous rounds: validSource below fails now only without an account)
+                  if (recorded.exists(_._2 == RoundSourceSnapshot.CommonsCategory) &&
                       Round.findById(roundId)(s).exists(now =>
                         RoundSourceSnapshot.intakeCategories(now) != RoundSourceSnapshot.intakeCategories(configured))) {
                     if (!RoundService.validSource(Some(RoundSourceSnapshot.CommonsCategory), None, configured, createdBy))
@@ -1027,18 +1055,38 @@ object RoundService {
     * with a line naming a file, within its limits. None: a form without the choice (legacy).
     */
   def validSource(mode: Option[String], list: Option[String], round: Round, by: Option[Long]): Boolean =
-    mode.forall(_ => by.isDefined) && (mode match {
-      case None             => true
-      case Some("all")      => round.previousIds.isEmpty && !RoundSourceSnapshot.includesCategory(round)
-      case Some("category") => round.previousIds.isEmpty && RoundSourceSnapshot.includesCategory(round)
-      // R6b: the categories whose files the fill lists on Commons (`Round.withFixedCategories` names them as such)
-      case Some(RoundSourceSnapshot.CommonsCategory) =>
-        round.previousIds.isEmpty && RoundSourceSnapshot.includesCategory(round)
-      case Some("previous") => round.previousIds.nonEmpty
-      case Some("list")     => round.previousIds.isEmpty &&
-        list.exists(l => RoundSourceSnapshot.readable(l) && !RoundSourceSnapshot.tooLong(l))
-      case _                => false
-    })
+    mode.forall(_ => by.isDefined) && mode.forall(m => sourceRefusal(m, round).isEmpty &&
+      (m != "list" || list.exists(l => RoundSourceSnapshot.readable(l) && !RoundSourceSnapshot.tooLong(l))))
+
+  /** Why source `mode` doesn't fit the round's settings, as the message key the round form shows for it; None if it
+    * fits ([[validSource]]'s rules): "all", "category", a Commons category and "list" take no previous rounds; "all"
+    * no category the round only takes files from, "category" and a Commons category (R6b: the categories whose files
+    * the fill lists on Commons, `Round.withFixedCategories` names them as such) need one; "previous" needs previous
+    * rounds. A list's text isn't read here: [[validSource]] checks a posted one, a recorded one was checked when it
+    * was written. An unknown mode is refused.
+    */
+  def sourceRefusal(mode: String, round: Round): Option[String] = {
+    val previous = round.previousIds.nonEmpty
+    val category = RoundSourceSnapshot.includesCategory(round)
+    mode match {
+      case "all" | "category" | "list" | RoundSourceSnapshot.CommonsCategory if previous => Some(PreviousUnusedKey)
+      case "all"                               => Option.when(category)(AllCategoryKey)
+      case "category"                          => Option.when(!category)(SourceRefusedKey)
+      case RoundSourceSnapshot.CommonsCategory => Option.when(!category)(CommonsCategoryRequiredKey)
+      case "previous"                          => Option.when(!previous)(SourceRefusedKey)
+      case "list"                              => None
+      case _                                   => Some(SourceRefusedKey)
+    }
+  }
+
+  /** A source refused: previous rounds chosen with a source that takes no files from them (the round form's key). */
+  val PreviousUnusedKey = "round.source.previous.unused"
+
+  /** A source refused: all contest files with a category the round only takes files from (the round form's key). */
+  val AllCategoryKey = "round.source.all.category"
+
+  /** A source refused: a Commons category with no category the round takes its files from (the round form's key). */
+  val CommonsCategoryRequiredKey = "round.source.commons_category.category.required"
 
   /** Whether the round can have its filters re-applied now (P3-5): in review (or a list round whose creation's fill
     * failed, [[failedListCreation]]), no vote in it, no job of it queued or running. Plain reads:
@@ -1047,6 +1095,186 @@ object RoundService {
   def reapplyable(round: Round)(implicit session: DBSession): Boolean =
     (round.inReview || failedListCreation(round)) && !RoundImageJdbc.hasVotes(round.getId) &&
       JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).isEmpty
+
+  /** Why a round's vote type and highest rate can't change ([[ratingChangeRefusal]]): one key a state, the first that
+    * holds. `RatingTakenKey` takes the taking round's number.
+    */
+  val RatingVotedKey       = "round.rates.locked.voted"
+  val RatingTakenKey       = "round.rates.locked.taken"
+  val RatingJobKey         = "round.rates.locked.job"
+  val RatingHalfAppliedKey = "round.rates.locked.half.applied"
+  val RatingFrozenKey      = "round.rates.locked.frozen"
+  val RatingSetupKey       = "round.rates.locked.setup"
+  val RatingKeys: Seq[String] =
+    Seq(RatingVotedKey, RatingTakenKey, RatingJobKey, RatingHalfAppliedKey, RatingFrozenKey, RatingSetupKey)
+
+  /** Whether a vote was cast in the round: a rate other than 0, or a criterion's mark, in `vote` or `vote_aside`
+    * ([[VoteJdbc.castIn]]); the rows of rate 0 a distribution adds are no votes.
+    */
+  def votesCast(round: Round)(implicit session: DBSession): Boolean = VoteJdbc.castIn(round.getId, round.hasCriteria)
+
+  /** The lowest number of a round of `rounds` other than `roundId` that takes its files (a previous round of it). */
+  def takenBy(roundId: Long, rounds: Seq[Round]): Option[Long] =
+    rounds.filter(r => !r.id.contains(roundId) && r.deletedAt.isEmpty && r.previousIds.contains(roundId)).map(_.number).minOption
+
+  /** Whether a later round of its contest takes the round's files ([[takenBy]]). */
+  def takenByLaterRound(round: Round)(implicit session: DBSession): Boolean =
+    takenBy(round.getId, Round.findByContestIn(round.contestId)).isDefined
+
+  /** Why the vote type and the highest rate of `round` can't change now, or None if they can: the application's one
+    * statement of the rule (the maintainer's decisions of 2026-12-01, 2026-12-03 and 2026-12-04,
+    * docs/plans/2026-12-01-rating-lock-new-rounds.md; `flow.RoundActions`' `round-rating-save`, held equal to this by
+    * `RoundActionsParitySpec`). They change until the first cast vote ([[votesCast]]), also while the round is open.
+    * The first that holds, the lasting reasons first:
+    *  1. a vote was cast;
+    *  1. a later round takes its files (that round's number, the lowest of them);
+    *  1. a job of the round is queued or running (its files found or given out, a juror added, a change of its files);
+    *  1. given out: a change of its files or of its jurors per file half applied ([[distribution.RoundJobGate.halfApplied]]);
+    *     frozen with no job of its own (for another round's job, or left so);
+    *  1. not given out: none while it is held in review or is a list round whose creation's fill failed (the round
+    *     form's re-apply takes it); else its files are not found yet (a creation that failed, was cancelled or did
+    *     not finish).
+    * It answers for the round alone: who may change it (the round's admins and root, and not one who judges it while
+    * it is open) is the caller's. Plain reads in `session`: a save reads it under the round's lock (`FOR UPDATE`, read
+    * again there), the pages on their own connections.
+    */
+  def ratingChangeRefusal(round: Round)(implicit session: DBSession): Option[JobError] = {
+    val id = round.getId
+    def refused(key: String, args: String*) = Some(JobError(key, args))
+    if (votesCast(round)) refused(RatingVotedKey)
+    else takenBy(id, Round.findByContestIn(round.contestId)) match {
+      case Some(number) => refused(RatingTakenKey, number.toString)
+      case None if JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(id)).isDefined => refused(RatingJobKey)
+      case None if !round.distributing =>
+        if (services.distribution.RoundJobGate.halfApplied(id).isDefined) refused(RatingHalfAppliedKey)
+        else if (round.freezeCount > 0) refused(RatingFrozenKey)
+        else None
+      case None if round.inReview || failedListCreation(round) => None
+      case None => refused(RatingSetupKey)
+    }
+  }
+
+  /** What "Jurors and voting"'s Rating section posts for a round given out ([[saveRating]]): each None keeps the stored
+    * value (a field the section showed read only, or a client without it).
+    *
+    * @param rates       the vote type and the highest rate
+    * @param averageRule the file score rule
+    * @param worstMark   the worst mark (✗, rate -1)
+    * @param criteria    a rated round's criteria, by position
+    * @param shown       the rating the section's page showed ([[ratingSectionSignature]]): another one now refuses the
+    *                    save (`round.rating.stale`), so that a stale page reverts nothing; None: not checked
+    */
+  final case class RatingChange(
+      rates: Option[db.scalikejdbc.Rates] = None,
+      averageRule: Option[org.intracer.wmua.AverageRule] = None,
+      worstMark: Option[Boolean] = None,
+      criteria: Option[Seq[Long]] = None,
+      shown: Option[String] = None
+  )
+
+  /** What [[saveRating]] did. */
+  sealed trait RatingSaved
+  object RatingSaved {
+    /** Saved (`ratingChanged`: its vote type or highest rate among what changed). */
+    final case class Saved(ratingChanged: Boolean) extends RatingSaved
+    /** Nothing changed: why (a message key and its arguments; the rating's own reason as
+      * `round.rates.locked`'s argument, [[controllers.RoundEditState.refusalText]]).
+      */
+    final case class Refused(key: String, args: Seq[String]) extends RatingSaved
+    /** Nothing changed: the round is not given out (its rating is saved with its jurors form's Distribute). */
+    case object NotGivenOut extends RatingSaved
+  }
+
+  /** The Rating section's save refused in its transaction (rolled back). */
+  private final case class RatingRefused(key: String, args: Seq[String]) extends RuntimeException(key, null, false, false)
+
+  /** "Jurors and voting"'s Rating section of a round given out (docs/plans/2026-12-04-jurors-and-voting.md, part 3):
+    * its vote type and highest rate, its file score rule, worst mark and criteria, saved together or not at all, in the
+    * round's change log by `by` (the path [[RoundChanges.Path.Rating]]; a change of the vote type or the highest rate
+    * is its entry's `changed.rates`).
+    *
+    * One transaction, under the round's `FOR UPDATE` (with the rounds that take its files when its score rule changes,
+    * in id order, as the round form's save takes them): the airtight pause (db practices §7.1). The lock waits for the
+    * votes in progress, which hold the round shared ([[Round.voteGate]]) until they commit; a vote that comes while it
+    * is held or asked for (InnoDB queues a new shared request behind the waiting exclusive one) waits at the gate (at
+    * most [[Round.VoteGateWaitSeconds]], then "reload shortly") and writes nothing before the commit. So "no cast vote" ([[ratingChangeRefusal]]), read again under the lock, is true when the rating is
+    * written, and stays true until the commit. The round is not frozen and its Start or Stop is not touched: a failure
+    * rolls everything back and leaves the round as it was.
+    *
+    * Each field under the rule the round form's save applied to it ([[controllers.RoundController]]'s `saveEdit`):
+    *  - the vote type and the highest rate: [[ratingChangeRefusal]] (refused as `round.rates.locked` with its reason),
+    *    after `ownVotesOnly` (the viewer judges the round while it is open, read again under the lock by the caller's
+    *    function: refused with that reason, whatever else holds);
+    *  - changed to yes/no or comments only: the worst mark dropped, the criteria cleared ([[RoundCriterion.updateIn]],
+    *    refused once the round runs or has a vote), as the round form's #184 rule;
+    *  - the criteria ([[RoundCriterion.updateIn]]: refused once the round runs or has a vote), only for a rated round
+    *    (`error.criteria.rated.only`), checked by [[org.intracer.wmua.Criterion.validationError]] when they change;
+    *  - the worst mark only for a rated round without criteria ([[controllers.EditRound.WorstMarkRatedOnly]]);
+    *  - the file score rule: refused while a change to a round taking its files is half applied
+    *    ([[distribution.RoundJobGate.scoreRuleRefusal]]).
+    * Before all of these, the rating the page showed (`change.shown`), compared with the round's under the lock:
+    * another one (a save from another tab or another admin since the page) is refused as `round.rating.stale`.
+    */
+  def saveRating(roundId: Long, by: Option[Long], change: RatingChange,
+      ownVotesOnly: Round => Boolean = _ => false): RatingSaved =
+    Round.findById(roundId) match {
+      case None => RatingSaved.NotGivenOut
+      case Some(stored) =>
+        try WriteTx.write { implicit s =>
+          // the rounds reading its score rule, locked with it when the rule changes (chosen before the lock, §5.4)
+          val ruleChanged = change.averageRule.exists(_ != stored.averageRule)
+          val takers = if (!ruleChanged) Nil else distribution.RoundJobGate.scoreRuleReaders(stored, Round.findByContestIn(stored.contestId))
+          Round.lock((roundId +: takers).distinct.sorted)
+          Round.findById(roundId) match {
+            case Some(fresh) if !fresh.distributing => RatingSaved.Saved(saveRatingLocked(fresh, by, change, ownVotesOnly(fresh)))
+            case _                                  => RatingSaved.NotGivenOut
+          }
+        } catch {
+          case RatingRefused(key, args) => RatingSaved.Refused(key, args)
+        }
+    }
+
+  /** [[saveRating]]'s writes and checks, the round `fresh` read under its lock: whether its rating changed.
+    * `ownVotesOnly` by name: its reads are made only when the rating changed.
+    */
+  private def saveRatingLocked(fresh: Round, by: Option[Long], change: RatingChange, ownVotesOnly: => Boolean)(implicit
+      session: DBSession): Boolean = {
+    import db.scalikejdbc.RoundCriterion
+    val roundId = fresh.getId
+    def refuse(key: String, args: String*): Nothing = throw RatingRefused(key, args)
+    val storedCriteria = RoundCriterion.idsOf(roundId)
+    // the page showed another rating than the round's now (read under the lock): a stale page would revert it
+    if (change.shown.exists(_ != ratingSectionSignature(fresh, storedCriteria))) refuse(RatingStaleKey)
+    val rates = change.rates.getOrElse(fresh.rates)
+    val ratingChanged = rates != fresh.rates
+    val rated = fresh.copy(rates = rates).isRated
+    // the rule, read again under the lock: a vote cast since the page was shown refuses it here. One who judges the
+    // round while it is open now (started since the page) is told that, first, never whether a vote was cast
+    if (ratingChanged && ownVotesOnly)
+      refuse(controllers.RoundController.RatesLockedKey, controllers.RoundEditState.RatesLockedOwnVotesKey)
+    if (ratingChanged) ratingChangeRefusal(fresh).foreach(e => refuse(controllers.RoundController.RatesLockedKey, e.key +: e.args: _*))
+    // changed to yes/no or comments only: cleared; else as posted
+    val criteria = if (ratingChanged && !rated) Nil else change.criteria.getOrElse(storedCriteria)
+    if (criteria != storedCriteria) {
+      // other criteria posted for a yes/no or comments-only round (the round form's error.criteria.rated.only)
+      if (!rated && !ratingChanged) refuse(org.intracer.wmua.Criterion.RatedOnly)
+      org.intracer.wmua.Criterion.validationError(criteria, rated, ids => db.scalikejdbc.CriterionJdbc.existing(ids))
+        .foreach(key => refuse(key, org.intracer.wmua.Criterion.MinPerRound.toString, org.intracer.wmua.Criterion.MaxPerRound.toString))
+    }
+    // changed to an unrated rating: dropped; else as posted, only for a rated round without criteria
+    val worstMark = if (ratingChanged && !rated) false else change.worstMark.getOrElse(fresh.worstMark)
+    if (worstMark && (!rated || criteria.nonEmpty)) refuse(controllers.EditRound.WorstMarkRatedOnly)
+    val averageRule = change.averageRule.getOrElse(fresh.averageRule)
+    if (averageRule != fresh.averageRule)
+      distribution.RoundJobGate.scoreRuleRefusal(fresh, Round.findByContestIn(fresh.contestId)).foreach(e => refuse(e.key, e.args: _*))
+    RoundChanges.logged(roundId, by, ContestChangeJdbc.RoundChanged, RoundChanges.Path.Rating) {
+      if (criteria != storedCriteria) RoundCriterion.updateIn(roundId, criteria).left.foreach(r => refuse(r.messageKey))
+      if (ratingChanged) Round.updateRates(roundId, rates)
+      if (averageRule != fresh.averageRule || worstMark != fresh.worstMark)
+        Round.updateRound(roundId, fresh.copy(averageRule = averageRule, worstMark = worstMark))
+    }
+    ratingChanged
+  }
 
   /** A list round whose creation's fill failed: still being created (`draft`), its latest distribution
     * job a failed fill of the creation. Its list can be checked and applied again
@@ -1092,6 +1320,16 @@ object RoundService {
   /** Rating settings shown on the jurors form, compared again under the round lock. */
   def ratingSignature(round: Round, criteria: Seq[Long]): String =
     s"${round.rates.id}|${round.averageRule.param}|${round.worstMark}|${criteria.mkString(",")}"
+
+  /** [[ratingSignature]] as "Jurors and voting"'s Rating section shows the round: the criteria only of a rated round. */
+  def ratingSectionSignature(round: Round, criteria: Seq[Long]): String =
+    ratingSignature(round, if (round.isRated) criteria else Nil)
+
+  /** The rating settings changed since the page: the jurors form's Distribute's refusal. */
+  val RatingChangedKey = "round.review.rating.changed"
+
+  /** The Rating section's settings changed since its page: its Save's refusal, the section shown as they are now. */
+  val RatingStaleKey = "round.rating.stale"
 
   /** D18: the round is in review and its previous rounds' votes changed since its latest fill read
     * them ([[RoundDistributionHandler.prevFingerprint]]). False without previous rounds, or for a

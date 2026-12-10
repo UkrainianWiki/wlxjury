@@ -91,6 +91,10 @@ If your vote moves the file in your list, or takes it out of the list you are in
 so, for example **The image you rated (Rejected) is no longer in this list.** Click **View it**
 to go back to that file.
 
+If the round's rating changed since you opened the page, your vote isn't saved: the large view shows
+the same file again, with the new rating's buttons or stars and a note saying so (see [When a
+round's rating changes](juror-rounds.md#j-rating-changed)).
+
 <a id="j-rate-criteria"></a>
 ## Rating by criteria
 

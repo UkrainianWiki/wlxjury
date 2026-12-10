@@ -219,6 +219,9 @@ class FakeApache(http.server.BaseHTTPRequestHandler):
         test = self.server.test
         if self.path in test.broken_routes:
             self.reply(502, 'Proxy Error')
+        elif self.path.startswith('/tag/'):  # GitHub's page of the guide at a release's tag.
+            test.tag_requests.append(self.path)
+            self.reply(404 if self.path[len('/tag/'):] in test.missing_tags else 200, 'the guide')
         elif self.path != '/no-snippet' and test.flag.exists():
             if test.timer_fires_during_checks:  # The backup timer starts its job mid-check.
                 (test.state / 'backup.service.on').touch()
@@ -277,6 +280,8 @@ class ReleaseScriptTest(unittest.TestCase):
         (stubs / 'du').write_text(DU_STUB)
         (stubs / 'du').chmod(0o755)
         self.broken_routes = set()
+        self.missing_tags = set()
+        self.tag_requests = []
         self.timer_fires_during_checks = False
         self.apache = http.server.ThreadingHTTPServer(('127.0.0.1', 0), FakeApache)
         self.apache.test = self
@@ -361,6 +366,8 @@ class ReleaseScriptTest(unittest.TestCase):
                   'ready_timeout_seconds': 10, 'minimum_free_bytes': 1,
                   'quiesce_units': WRITERS, 'maintenance_urls': urls or self.urls,
                   'image_cache_dir': str(self.image_cache), 'service_user': 'root',
+                  # GitHub's stand-in: the fake Apache answers for a release's tag (missing_tags: 404).
+                  'release_tag_url': 'http://127.0.0.1:%d/tag/{version}' % self.apache.server_port,
                   # Small numbers and the age rule on, so short histories exercise every rule;
                   # test_prune_defaults covers the defaults (None leaves a setting out).
                   'keep_previous_releases': 2, 'keep_backup_dumps': 3, 'keep_backup_days': 14}
@@ -377,9 +384,11 @@ class ReleaseScriptTest(unittest.TestCase):
         (directory / 'bin' / 'wlxjury').chmod(0o755)
         (directory / 'wlxjury-build.json').write_text(json.dumps(manifest))
 
-    def release_zip(self, schema='60', build='26.11-test', fail=False):
+    def release_zip(self, schema='60', build='26.11-test', fail=False, version='26.11'):
         """A ZIP like sbt dist's: one top-level folder and no permission bits."""
-        manifest = {'build': build, 'version': '26.11', 'schemaVersion': schema}
+        manifest = {'build': build, 'version': version, 'schemaVersion': schema}
+        if version is None:  # As a ZIP older than the manifest's version.
+            del manifest['version']
         if fail:
             manifest['failMigration'] = True
         archive = self.base / ('wlxjury-%s.zip' % build)
@@ -1021,6 +1030,106 @@ class ReleaseScriptTest(unittest.TestCase):
         self.assertEqual((self.root / 'current').resolve(), self.root / 'releases' / ('0.13-same-' + sha[:12]))
         for duplicate in (['--allow-running-jobs', '--allow-running-jobs'], ['--backup', '--backup']):
             self.assertEqual(self.release('deploy', archive, sha, *duplicate).returncode, 2)  # Usage error.
+
+    def assertNoTagNote(self, result):
+        # Every warning and reminder names "the tag"; "tag" alone can be in a temporary folder's random name.
+        self.assertNotIn('the tag', result.stdout + result.stderr)
+
+    def test_deploy_warns_when_the_releases_tag_is_not_on_github(self):
+        self.missing_tags.add('26.11')
+        archive, sha = self.release_zip()
+        result = self.release('deploy', archive, sha)
+        self.assertSucceeded(result)
+        warning = ('wlxjury-release: warning: the tag 26.11 is not on GitHub (http://127.0.0.1:%d/tag/26.11 answers 404):'
+                   % self.apache.server_port)
+        self.assertIn(warning, result.stderr)
+        self.assertIn('git push origin 26.11', result.stderr)
+        operation = self.operation()
+        self.assertIn(warning, (operation / 'operation.log').read_text())
+        # It never stops a deployment: asked once, before anything changed.
+        self.assertEqual(self.milestones(operation), ['started', 'backup-complete', 'migration-may-start', 'ready'])
+        self.assertEqual(self.tag_requests, ['/tag/26.11'])
+        # Said again where the operator reads last, above the one command to run next.
+        self.assertIn('Not done yet: the tag 26.11 is not on GitHub', result.stdout)
+        self.assertNextCommand(result.stdout, 'Smoke-test http://127.0.0.1:%d/ locally, then reopen:' % self.app_port,
+                               'sudo wlxjury-release reopen')
+
+    def test_deploy_says_nothing_of_a_tag_that_is_on_github(self):
+        archive, sha = self.release_zip()
+        result = self.release('deploy', archive, sha)
+        self.assertSucceeded(result)
+        self.assertEqual(self.tag_requests, ['/tag/26.11'])
+        self.assertNoTagNote(result)
+
+    def test_deploy_goes_on_when_the_tag_cannot_be_checked(self):
+        # Nothing listens there, as on a server with no way out.
+        closed = socket.socket()
+        closed.bind(('127.0.0.1', 0))
+        port = closed.getsockname()[1]
+        closed.close()
+        self.write_config(release_tag_url='http://127.0.0.1:%d/tag/{version}' % port)
+        archive, sha = self.release_zip(schema='53', build='0.13-unreachable')
+        unreachable = self.release('deploy', archive, sha)
+        self.assertSucceeded(unreachable)
+        self.assertIn('wlxjury-release: warning: could not check that the tag 26.11 is on GitHub '
+                      '(http://127.0.0.1:%d/tag/26.11: no answer)' % port, unreachable.stderr)
+        self.assertIn('Not checked: the tag 26.11', unreachable.stdout)
+        self.assertEqual(self.milestones(self.operation())[-1], 'ready')
+
+    def test_deploy_says_an_answer_that_tells_nothing_of_the_tag(self):
+        # Neither 200 nor 404: a proxy's error, a rate limit, a redirect.
+        self.broken_routes.add('/tag/26.11')
+        archive, sha = self.release_zip()
+        result = self.release('deploy', archive, sha)
+        self.assertSucceeded(result)
+        self.assertIn('could not check that the tag 26.11 is on GitHub (http://127.0.0.1:%d/tag/26.11: HTTP 502)'
+                      % self.apache.server_port, result.stderr)
+
+    def test_a_build_that_is_no_release_has_no_tag_to_check(self):
+        # A snapshot's help links open the default branch (views.Guide): no tag is expected.
+        self.missing_tags.add('26.12-SNAPSHOT')
+        archive, sha = self.release_zip(version='26.12-SNAPSHOT')
+        result = self.release('deploy', archive, sha)
+        self.assertSucceeded(result)
+        self.assertEqual(self.tag_requests, [])
+        self.assertNoTagNote(result)
+
+    def test_the_tag_is_asked_before_the_database_checks_and_only_for_a_release_version(self):
+        # A queued job refuses each deployment here, after the tag was asked for: the wait for GitHub
+        # (ten seconds at most) never comes between the checks of the database and the outage's start.
+        self.sql("INSERT INTO job (id, kind, contest_id, status) VALUES (1, 'round_distribution', 7, 'queued')")
+        # Nothing but numbers and dots goes into the address: no version (an older ZIP), a name, a
+        # path, a query, an option, several lines, a list.
+        odd = [None, '', 'legacy', '26', '26.11/../../other', '26.11?x=1', '26.11#x', '-26.11', '26.11\n26.12',
+               ['26.11', '26.12'], {'26.11': 1}]
+        for number, version in enumerate(odd):
+            archive, sha = self.release_zip(build='odd-%d' % number, version=version)
+            self.assertJobsRefused(self.release('deploy', archive, sha), 'background jobs are queued or running')
+            self.assertEqual(self.tag_requests, [], version)
+        archive, sha = self.release_zip(version='26.11.17.1')
+        self.assertJobsRefused(self.release('deploy', archive, sha), 'background jobs are queued or running')
+        self.assertEqual(self.tag_requests, ['/tag/26.11.17.1'])
+
+    def test_the_tag_check_can_be_turned_off(self):
+        self.write_config(release_tag_url='none')
+        self.missing_tags.add('26.11')
+        archive, sha = self.release_zip()
+        result = self.release('deploy', archive, sha)
+        self.assertSucceeded(result)
+        self.assertEqual(self.tag_requests, [])
+        self.assertNoTagNote(result)
+
+    def test_the_tag_is_looked_for_where_the_help_links_open_the_guide(self):
+        # The app builds its help links from views.Guide: the repository, then /blob/<version>/docs/user/<page>.
+        guide = (SCRIPT.parents[2] / 'app' / 'views' / 'Guide.scala').read_text(encoding='utf-8')
+        repository = guide.split('val Repository = "', 1)[1].split('"', 1)[0]
+        self.assertIn('s"$Repository/blob/$version/docs/user/$page"', guide)
+        address = '%s/blob/{version}/docs/user/admin-guide.md' % repository
+        self.assertIn("TAG_URL=${TAG_URL:-'%s'}" % address, SCRIPT.read_text())
+        # The example lists every setting with its default: this one must not go stale there.
+        example = json.loads((SCRIPT.parents[2] / 'conf' / 'wlxjury' / 'deployment.json.example').read_text(encoding='utf-8'))
+        self.assertEqual(example['release_tag_url'], address)
+        self.assertTrue((SCRIPT.parents[2] / 'docs' / 'user' / 'admin-guide.md').is_file())
 
     def test_finished_failed_and_cancelled_jobs_do_not_stop_the_deployment(self):
         self.sql("INSERT INTO job (id, kind, contest_id, status) VALUES "

@@ -15,9 +15,20 @@ class BuildIdentitySpec extends Specification {
     }
   }
 
+  "the sources of a release" should {
+    "include the flow module, whose jar is in the release" in {
+      BuildIdentity.SourcePaths must contain("flow")
+      new File("flow/src/main/scala").isDirectory must beTrue
+    }
+  }
+
   "a requested release build ID" should {
     "be refused for sources with uncommitted or untracked changes" in {
       BuildIdentity.buildId("0.13", Some("dbedca565807"), dirty = true, Some("0.13-reviewed")) must beLeft
+    }
+    "say every source path in its refusal" in {
+      BuildIdentity.buildId("0.13", Some("dbedca565807"), dirty = true, Some("0.13-reviewed")) must beLeft(
+        BuildIdentity.SourcePaths.map(contain(_)).reduce(_ and _))
     }
     "always carry the commit it was built from" in {
       BuildIdentity.buildId("0.13", Some("dbedca565807"), dirty = false, Some("0.13-reviewed")) must

@@ -410,8 +410,9 @@ class CommentsFilterSpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val f = fixture()
         val l = list(f, f.juror1.getId)
+        // the vote form, its field naming the page's rating, the round's (every vote names it)
         val result = route(app, FakeRequest(POST, l.voteUrl(3, 1))
-          .withSession(Secured.UserName -> f.juror1.email).withCSRFToken).get
+          .withSession(Secured.UserName -> f.juror1.email).withFormUrlEncodedBody(LargeViewController.RatesField -> f.round.rates.id.toString).withCSRFToken).get
         status(result) === SEE_OTHER
         val location = redirectLocation(result).get
         location must contain("/pageid/5")

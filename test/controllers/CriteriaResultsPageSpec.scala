@@ -250,10 +250,11 @@ class CriteriaResultsPageSpec extends PlaySpecification with PlayTestDb {
           (startWith("/") and contain(s"/select/$i") and contain("criteria=1")))
         keys.hasAttr("data-vote-key-del") must beFalse
 
+        // the vote form, its field naming the page's rating, the round's (every vote names it)
         def vote(f: Fixture, juror: User, pageId: Long, rate: Int) =
           route(app, FakeRequest(POST, s"/large/round/${f.round.getId}/pageid/$pageId/select/$rate?criteria=1")
             .withSession(Secured.UserName -> juror.email, Secured.CurrentContestId -> f.round.contestId.toString)
-            .withHeaders("Accept" -> "text/html").withCSRFToken).get
+            .withHeaders("Accept" -> "text/html").withFormUrlEncodedBody(LargeViewController.RatesField -> f.round.rates.id.toString).withCSRFToken).get
         // juror 2 rates file 0 again: its rate the criterion's, the next file (1) shown
         val first = vote(f, f.juror2, f.images(0).pageId, 7)
         status(first) === SEE_OTHER
@@ -264,7 +265,7 @@ class CriteriaResultsPageSpec extends PlaySpecification with PlayTestDb {
         val cleared = route(app, FakeRequest(POST,
             s"/large/round/${f.round.getId}/pageid/${f.images(0).pageId}/select/0?filter=rated&criteria=1")
           .withSession(Secured.UserName -> f.juror2.email, Secured.CurrentContestId -> f.round.contestId.toString)
-          .withHeaders("Accept" -> "text/html").withCSRFToken).get
+          .withHeaders("Accept" -> "text/html").withFormUrlEncodedBody(LargeViewController.RatesField -> f.round.rates.id.toString).withCSRFToken).get
         status(cleared) === SEE_OTHER
         flash(cleared).get(MovedVote.Key) must beSome(s"${f.images(0).pageId}:out:0")
       }
@@ -281,8 +282,10 @@ class CriteriaResultsPageSpec extends PlaySpecification with PlayTestDb {
         page.select(".wlx-byrate-stars").size === 2
         page.select(".wlx-single-criterion").asScala.map(_.text) === Seq("Rate: Scientific value")
 
+        // the query names the page's rating, the round's (every vote names it), as tile-votes.js sends it
         def tileVote(f: Fixture, pageId: Long, rate: Int, query: String) =
-          route(app, FakeRequest(POST, s"/rate/round/${f.round.getId}/pageid/$pageId/select/$rate$query")
+          route(app, FakeRequest(POST, s"/rate/round/${f.round.getId}/pageid/$pageId/select/$rate" +
+              (if (query.isEmpty) "?" else query + "&") + s"rates=${f.round.rates.id}")
             .withSession(Secured.UserName -> f.juror2.email, Secured.CurrentContestId -> f.round.contestId.toString)
             .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken).get
         def stored(pageId: Long) = {
@@ -345,7 +348,7 @@ class CriteriaResultsPageSpec extends PlaySpecification with PlayTestDb {
         doc.getElementById("large-keys").attributes.asScala.map(_.getKey).filter(_.startsWith("data-vote-key")) must beEmpty
         val result = route(app, FakeRequest(POST, s"/large/round/${f.round.getId}/pageid/${f.images(1).pageId}/select/4?criteria=1")
           .withSession(Secured.UserName -> f.juror2.email, Secured.CurrentContestId -> f.round.contestId.toString)
-          .withHeaders("Accept" -> "text/html").withCSRFToken).get
+          .withHeaders("Accept" -> "text/html").withFormUrlEncodedBody(LargeViewController.RatesField -> f.round.rates.id.toString).withCSRFToken).get
         status(result) === SEE_OTHER
         redirectLocation(result) must beSome(contain(s"/pageid/${f.images(1).pageId}"))
       }

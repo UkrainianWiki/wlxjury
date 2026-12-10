@@ -61,7 +61,9 @@ class DistributeImages @Inject()(imageRepo: ImageRepo) extends Logging {
     * `excludeAuthors` the conflict-of-interest accounts of a round that leaves them out
     * ([[db.scalikejdbc.CoiMembers]]). The candidates are rows, one per file and previous round
     * (tagged with it), each evaluated in its own round: a file passes if one of its rows does, and
-    * comes back once, its first passing row (the rows of a file in a slice together).
+    * comes back once, its first passing row (the rows of a file in a slice together). Each filter is named
+    * ([[DistributeImages.PerImageFilters.failed]]: why a list's file is not eligible, V124) without changing what
+    * the chain takes.
     */
   def perImageFilters(
       round: Round,
@@ -73,11 +75,11 @@ class DistributeImages @Inject()(imageRepo: ImageRepo) extends Logging {
       // the rule the category ids are of, if not the round's (a Commons category source's, R6b:
       // services.distribution.RoundSourceSnapshot.filterRule)
       filterRule: Option[CategoryRule] = None
-  ): Seq[ImageWithRating] => Seq[ImageWithRating] = {
+  ): DistributeImages.PerImageFilters = {
     val prevRound = prevRounds.headOption
     val categoryRule = filterRule.getOrElse(round.categoryRule)
     categoryRule.requireValid()
-    val chain = ImageWithRatingSeqFilter.makeFunChain(
+    new DistributeImages.PerImageFilters(
       Seq(CategoryImages(categoryRule, firstCategoryIds.toSet, secondCategoryIds.toSet)) ++
       Option.when(excludeAuthors.nonEmpty)(ExcludeAuthors(excludeAuthors)).toSeq ++
       ImageWithRatingSeqFilter.funGenerators(
@@ -94,9 +96,9 @@ class DistributeImages @Inject()(imageRepo: ImageRepo) extends Logging {
         mediaType = round.mediaType,
         // a candidate row is evaluated in its own previous round (it is tagged with it)
         prevRounds = prevRounds
-      )
+      ),
+      distinctFiles = prevRounds.nonEmpty && distinctFiles
     )
-    if (prevRounds.isEmpty || !distinctFiles) chain else rows => chain(rows).distinctBy(_.pageId)
   }
 
   private def getFilteredImages(
@@ -237,6 +239,30 @@ class DistributeImages @Inject()(imageRepo: ImageRepo) extends Logging {
 }
 
 object DistributeImages {
+
+  /** A round's per-image filters ([[DistributeImages.perImageFilters]]): as a function, their chain (each filter of
+    * `gens` in turn, then each file once if `distinctFiles`), which the fill, the previews, "Count new files", the cut
+    * picker and R4's apply call; and [[failed]], each filter asked alone. Every filter here decides each row by itself
+    * (none ranks: the top-N is applied apart), so a row passes the chain if and only if it fails none of them.
+    */
+  final class PerImageFilters(val gens: Seq[ImageFilterGen], distinctFiles: Boolean)
+      extends (Seq[ImageWithRating] => Seq[ImageWithRating]) {
+    require(!gens.exists(_.isInstanceOf[SelectTopByRating]), "a top-N ranks the files: not a per-image filter")
+
+    private val chain = ImageWithRatingSeqFilter.makeFunChain(gens)
+    private val named = gens.map(g => g.reason -> g())
+
+    def apply(rows: Seq[ImageWithRating]): Seq[ImageWithRating] =
+      if (distinctFiles) chain(rows).distinctBy(_.pageId) else chain(rows)
+
+    /** The reasons ([[FilterReason]]) of the filters `row` fails, each asked alone, in [[FilterReason.Order]];
+      * empty if the chain takes it.
+      */
+    def failed(row: ImageWithRating): Seq[String] = {
+      val codes = named.collect { case (code, filter) if filter(Seq(row)).isEmpty => code }.toSet
+      FilterReason.Order.filter(codes)
+    }
+  }
 
   /** Yes/no previous rounds' images, grouped with all their votes, for a top-N: with `rated`
     * ("selected by at least" set) those with an approval, else all, each with its approvals as

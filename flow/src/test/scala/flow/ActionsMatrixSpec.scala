@@ -1,0 +1,47 @@
+package flow
+
+import org.specs2.mutable.Specification
+import Fixtures._
+
+/** The two models' buttons against `RoundActions` (docs/plans/2026-12-04-round-actions-core.md, task 4). The rules O1
+  * and O2 compare every button's viewers and phases with where its action would be done; here: that every button is
+  * an action's, that today's pages have a button for every action (the texts' Save since "Jurors and voting",
+  * docs/plans/2026-12-04-jurors-and-voting.md), and that the design shows no button where it would not be done. What today's pages show where it would be refused is in their expected findings (`RulesSpec`).
+  */
+class ActionsMatrixSpec extends Specification {
+
+  private val texts = new Texts(Texts.parse(read("conf/messages.en")))
+
+  private def buttons(model: FlowModel): Set[String] =
+    model.resolved.pages.flatMap(_.controls.collect { case b: Button => b.id }).toSet
+
+  private def unknown(model: FlowModel): Seq[String] =
+    buttons(model).filterNot(id => RoundActions.buttons.contains(id) || RoundActions.withoutRound(id)).toSeq.sorted
+
+  private def ofButtons(model: FlowModel): Seq[Finding] = Rules.check(model, texts).filter(_.rule.startsWith("O"))
+
+  "today's pages" should {
+    "have no button that is no action of a round" in {
+      unknown(models.AsBuilt.model) must beEmpty
+    }
+    "have a button for every action" in {
+      RoundActions.all.filterNot(buttons(models.AsBuilt.model)) must beEmpty
+    }
+    "show every action's button wherever it would be done" in {
+      // the rating's too since part 3 of docs/plans/2026-12-04-jurors-and-voting.md (task 8): the Rating section's Save
+      ofButtons(models.AsBuilt.model).filter(_.rule == "O2") must beEmpty
+    }
+  }
+
+  "design D" should {
+    "have no button that is no action of a round" in {
+      unknown(models.DesignD.model) must beEmpty
+    }
+    "have a button for every action" in {
+      RoundActions.all.filterNot(buttons(models.DesignD.model)) must beEmpty
+    }
+    "show each button exactly where its action would be done" in {
+      ofButtons(models.DesignD.model) must beEmpty
+    }
+  }
+}

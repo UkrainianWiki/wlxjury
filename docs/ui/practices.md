@@ -57,6 +57,40 @@ listed file (secure-coding §8, `RawHtmlSinksSpec`).
 **2.3 Votes and POSTs carry the CSRF token** (`csrfField`, or `Csrf-Token` from `data-csrf-token`);
 a form marked `data-submit-once` is sent once (`submit-once.js`) (secure-coding §11).
 
+**2.4 A button whose start a running job would refuse is disabled, with its reason.** While a
+queued or running job holds what the button starts (read by the job's dedupe key,
+`JobJdbc.activeByDedupeKey`, not from "the latest job" of the page), the page renders the button
+`disabled` with `aria-describedby` naming the reason beside it (`snippets.jobWait`), and
+`job-wait.js` polls that job and gives the button back when it has ended in any way (done, failed,
+cancelled), without a reload. What was typed is kept after a failed or cancelled job; after a job
+that ends done the files page is loaded again by `job-status.js`, to show the import's counts, and
+what was typed is lost (as before this rule). A page with no form to lose is loaded again by
+`job-wait.js` itself (`reload`: the reuse report). A button is never enabled while its job may
+still run: another contest's job, which the page's users may not read, is not polled
+(`poll = false`), and its reason says to reload the page, as it does once a poll is refused and
+while polls keep failing (a long outage; they are still retried). The button has
+`autocomplete="off"`, so a reload never restores a disabled state the server did not render
+(Firefox keeps a form control's). The POST refuses all the same (a second tab). Used by the files
+page's **Import files** and **Update monuments** and the reuse report's **Scan every contest**;
+the round form's wait box (`round-form-wait.js`) is the same for a refused save. *Why:* the refusal
+came after the click, as a flash on a page that had lost what was typed.
+
+**2.5 Typed text is kept in the tab.** The round form's draft guard (`round-form-draft.js`) keeps the
+form's changed editable fields in `sessionStorage` under the form's key (`controllers.RoundFormDraft`:
+a UUID of the account, the contest and the form, no personal data), restores them when the page is
+shown again with a notice and **Reset form**, asks before the page is left with unsaved changes, and
+forgets the draft at the receipt of a save that succeeded (`layout.scala.html`'s
+`data-round-draft-saved`). The texts' form of "Jurors and voting" uses the same script under a key of
+its own (`RoundFormDraft.textsKey`), with `data-round-draft-keep`: its draft is kept past the browser's
+question, because Pause/Resume and the sections' previews come back to the page. The round form drops
+its draft then (the maintainer, 2026-12-02). Where the draft is kept, the browser doesn't ask for the
+page's own way out and back: a form inside the element `data-round-draft-keep` names (`round-frame`,
+the round's frame: its header's buttons, the previews, the confirms, Pause/Resume) or a link to the page's own address (not one that only
+changes the `#fragment`), once the draft is stored again (if that fails, it asks); a link to another
+page, a reload, Back, closing the tab and a form outside it (sign-out) still ask. Signing out in the tab forgets every round draft of the tab
+(`sign-out-drafts.js`, loaded by the layout with the sign-out addresses). Only the listed editable
+fields are stored, never a token or a hidden field.
+
 ## 3. Theme modes and the design system
 
 **3.1 Three modes.** `light`, `dark`, `auto` from the `theme` cookie (and `users.theme`, V71,
@@ -76,12 +110,20 @@ neutral grey, not white. *Why:* one place per colour and mode; photos are judged
 **3.3 One set of form helpers.** `app/views/bs/` (`text`, `password`, `textarea`, `select`,
 `checkbox`, `form`, with `Layout`) render Bootstrap 5 markup: the label's `for`, `is-invalid` with
 `invalid-feedback`, `form-text` help, `visually-hidden` for `_hiddenLabel` (`BsFormHelpersSpec`).
-New forms use them, not hand-written markup.
+New forms use them, not hand-written markup. An argument that is an attribute is given a string (or `true`, a
+number), never an `Option` or a `Seq`: the helpers render it by its `toString`, `Some(round-filters-locked)`; `None`,
+`false` or, for `aria-describedby`, `""` leave it out. An id that `aria-describedby`, `aria-labelledby`,
+`aria-controls` or `for` names is in the page (`RoundRulesPageSpec` scans the round form in every phase). A field's
+constraints give `min`, `max`, `minlength`, `maxlength` and `pattern` as their values are, never looked up as
+message keys: play-bootstrap did, and a number that is a key (a region code, `32`) became that message.
 
 **3.4 Buttons and widths.** One `btn-primary` per form or page for its main action,
 `btn-outline-secondary` for the others, `btn-danger` only for destructive actions; real
 `<button>`s for actions. Galleries and the large view use the full width; admin pages and tables
-`container-xxl`.
+`container-xxl`. A round's four tabs (File rules, Matching files, Jurors and voting, Statistics) are one page at the
+window's width (`main`'s fluid container, the round's frame of §3.7): their tables and the gallery at the frame's
+width, their forms in a column of `max-inline-size: 60rem` that starts at the frame's start edge, never centred
+(`.wlx-round-content-form`), so that the content starts where the header does on every tab.
 
 **3.5 Unchanged behaviour is part of a UI change.** Gallery vote buttons, the region menu, the
 pager's page box, the round form's dependent fields, the large view's keys and failed or deleted
@@ -89,15 +131,133 @@ thumbnails still work after any restyling; the screenshots (§5) and the specs s
 
 **3.6 The sticky top bar (2026-11-23).** A gallery or list page opts in with `stickyBar = true`
 on `main` or `mainAdmin` (the body class `wlx-topbar-sticky`; on now: the galleries, by-rate, file
-list, comments report, contest files, Rounds, round statistics, Round info, Contests, Users). From 576 px wide
+list, comments report, contest files, Rounds, a round's four tabs, the forms of File rules and Jurors and voting
+included, a preview, Contests, Users). From 576 px wide
 its navbar is `position: sticky; top: 0` and never hides, as MediaWiki's Vector 2022 header; below
 576 px (a phone, the bar wraps to about 200 px) it scrolls away with the page. Not in the large
-views, nor on forms. `topbar.js` only keeps the bar's height in `--wlx-topbar-height` on the root,
-which is the root's `scroll-padding-top` from 576 px: a focused element, a fragment's target or
-Back to gallery's file lands below the bar (WCAG 2.4.11). Something else sticky at the top of such
-a page must sit below the bar (`top: var(--wlx-topbar-height)`). A menu in the bar stays above the
-content (z-index), fits the window and scrolls inside itself (main.css). *Why:* the bar's menus
+views, nor on the other forms. A round's tab with tools (Matching files: its place menu and pager, `round/tools`) has
+them in a row under its help line, `nav#round-tools.navbar.wlx-round-tools`, as wide as the window (out over the
+frame's gutters, its first control's text at the frame's start edge), which sticks under the bar
+(`top: var(--wlx-topbar-height)`) from 576 px; the bar of rounds, the round's header and its tabs scroll away. The
+help line's tooltip, while shown, is one layer above the row.
+`topbar.js` only keeps two heights on the root: `--wlx-topbar-height`, the bar's, and `--wlx-sticky-height`, the bar's
+and the tools row's together (the bar's alone on a page without the row), which is the root's `scroll-padding-top`
+from 576 px: a focused element, a fragment's target or Back to gallery's file lands below both (WCAG 2.4.11).
+Something else sticky at the top of such a page must sit below them. A menu in the bar or the tools row stays above
+the content (z-index), fits the window (`menu-fit.js` fits it inside its `.navbar`, and both rows are as wide as the
+window) and scrolls inside itself (main.css); a tools row's menu while the row is not stuck (at the page's top, or on a
+phone) is capped by the room under its own top where that room is at least 12rem, following the page's scroll while
+open and gone once the row sticks (`menu-fit.js`). *Why:* the bar's menus and a tab's tools
 within reach on long pages (`topbar.test.js`, `topbar.spec.js`).
+
+**3.7 The round pages follow a model.** Which round page offers which link, button, Back or Cancel, to whom and in
+which state of the round, where it leads and what it carries, is written down in
+`flow/src/main/scala/flow/models/AsBuilt.scala`. A change of a round page's links, buttons or their targets changes
+that model in the same PR, and its report and the specs' expected files are written again (`sbt "flow/runMain
+flow.FlowTool render"`, then `expected`; testing §4.6). The module's
+rules then check the change (one name per page, the same tab, the filter kept, a way back, one link per target), and
+its view scan fails when a round template and the model no longer list the same links and forms. A button's row
+says every viewer and every phase its page shows it in, and two rules hold it to `flow.RoundActions`, the one
+function that says whether an action would be done: a button is shown only where its action would be done (O1),
+and an action has its button wherever it would be done (O2). A page that shows a button where it would be refused
+is a finding, listed in the model's report; a new page has none. An action allowed in a new state, or to someone
+else, changes `RoundActions` first, with its example. A link's row is listed for an admin and an organizer in the
+six phases of a round being set up or given out, until its page is rebuilt.
+
+A page of the round's menu ("File rules": the round form, or its sections read for an organizer; the review page, "Matching files"; "Jurors and voting";
+the statistics) is one of four tabs of one page: it renders the round's frame, `round/frame`
+(`views.html.round.frame`), from one value, `controllers.RoundFrame`, that its controller builds once from what it
+read already (the contest's rounds and its lineage), inside `main`, which gets the frame's menus and nothing else of
+it (docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, part A). The frame is the bar of rounds
+(`snippets/roundTabs`, `#round-stat-rounds`: each round's link to the same tab of that round, the Rounds page's filter
+kept, nothing of the page's tab of files, page or place; its Status, Type, Track and Order menus in the top bar; on
+Statistics as before, now on every tab), the round's header and menu, the tab's help line (`#round-tab-help`: what the
+tab is for, with its guide's topic; the statistics' help is there, not in the top bar), the tab's tools row (§3.6;
+only where the tab has tools), then the tab's content at the frame's width or in the forms' column (§3.4). The top bar
+is the same on the four tabs, its items in the same boxes: the Pages button names the page but takes the room of the
+widest of the viewer's tabs' names (`RoundFrame.pageNameKeys`, the names laid in one grid cell, the others hidden and
+`aria-hidden`; the shown one at the button's start), and the window's scrollbar's room is kept on every page a
+round's tabs lead to (`scrollbar-gutter: stable` on `html.wlx-round-tab`, which `main` sets where the top bar carries
+the tabs' names); the bars' menus are capped by the window's layout width (`--wlx-window-width`, `menu-fit.js`), never
+`100vw`, which counts the scrollbar's room in some engines; the frame's markup above the content is the same but for the current tab's mark, the
+help line's words and its `data-tab` (`RoundFrameSpec`, `round-frame.spec.js`). A new round's form has the frame
+without the bar of rounds (no round yet), and so does a page of a tab (a preview). The header inside it is `round/menu`
+(`views.html.round.menu`), from one value, `controllers.RoundHeader`, that the controller builds once
+(`RoundHeader.load`, or `RoundHeader.of` with the phase and facts the page read already; the new-round form
+`RoundHeader.forNewRound`), for the user its `Secured` builder passes. The header is the page's one `h1` (the round, `views.RoundLabel`), then the round's state and its buttons on
+one line: Start or Stop, in words, only for a round given out or held (`RoundHeader.StartStopPhases`), and every
+button (Start or Stop, root's release and abandon) as `flow.RoundActions` answers, each posting the page as its
+origin so that it lands back there (on Matching files also its tab, `tab`, and on its List lines tab the version its address named, `version`, none on the unversioned tab, which means the round's current list before and after the button, a preview's proposed list included: `RoundOrigin.landing`). On Matching files `from` rides only on the List lines tab's own links while a preview's proposed list is shown with its "Back to the preview" (which keeps the preview's origin, except after a header button: the landing carries no `from`), that is to a viewer who may open the preview. The page's title is a `views.PageTitle` (`RoundHeader.title`): the navbar names
+the page by its tab, the browser by the tab and the round (`RoundHeader.pageTitle`). The menu
+is a `nav` of links, not an ARIA tab list: the current tab is text with `aria-current`, never a link to the page
+itself, marked by its underline, never by a bolder weight, which would change its width from tab to tab; which tab a viewer gets in a phase is `flow.RoundMenuRule`, which `RoundMenuParitySpec` holds equal to what
+each tab's page lets that viewer open; while a round is set up its first three tabs are the numbered steps, and
+there is no step bar of its own. Links between a round's pages go through the menu: a page's own link to another
+tab's page is a finding of the flow model (D1, one link per target; the model's `RoundMenu` puts the menu's links
+on the pages in `RoundMenu.on`). One such link stays deliberately: the review page's forward button "Next: jurors and
+voting", which names the next step, not the page; the model lists it as a D1 finding accepted with design D's reason
+(the step's own Next button, its main action, beside the menu's step 3). The round's source line (`snippets/roundSource`) links Matching files on purpose, on every
+page that shows it: its List lines tab where the source has lines, else its first tab; the model lists it as a link
+of its own use (the variant "the source line"). The header's help is the menu's topic (`round-menu`), right after the round's name and outside
+the `h1`, so the heading's words stay the round's; while a round is set up, the setup's steps (`setup-steps`) follow
+the state line's words. The page of a tab (a preview, of the tab its Back leads to, `RoundHeader.tabOf`: File rules
+from File rules, else Matching files; the preview's "Edit source and filters…" leads to File rules' Which files)
+renders the same header
+with the tab it belongs to as `here`: there the tab is a link to the tab's page, marked `aria-current="true"` with
+the current tab's look, and text only where its address is the page itself (`RoundHeader.ownPage`). Only a page an
+origin names passes its `origin` and has the header's buttons (the four tabs); on the others (origin none) the header
+has none and reads no fact for them. `controllers.RoundOrigin` names the page a POST pressed on a round's page lands
+back on (the header's buttons, a juror's Pause/Resume, root's repair), with the Rounds page's filter (the image cache's
+start always lands on File rules' cache section, with the filter only);
+its way back with a "Back to …" text (`RoundOrigin.Back`) is the preview's only. No tab carries an origin: File rules is one address for everyone
+(`…/rounds/{id}/rules`), with no Back and no Cancel; once the round is given out, each of its sections is a form of its
+own with its own button (`RoundRulesPage.forms`, `SavedFields`), each with a draft of its own (round-form-draft.js:
+another form of the page sent keeps it, `data-round-draft-home`), a section's refused POST shown in that section. Matching files' four tabs (In the round, Deleted on Commons, Disqualified and,
+where the round's source has lines, List lines) are the page itself, not pages of a tab: their header has its
+buttons. Each
+such page's own name is its `h2` and its browser's title with the round (`RoundHeader.titleOf`). Everyone a round
+page opens for gets its header (`RoundMenuParitySpec`), so a page keeps no heading of its own for a missing header;
+the round form alone has one, for a refused save shown again after the round was deleted. *Why:*
+one way between a round's pages, the same on each, where each page linked the others by its own rules and names.
+
+The Rounds page's row of a round has no buttons of its own to the round's pages: the round's name is a link, while
+the round is set up to the tab of its next step (`flow.RoundMenuRule.nameTab`), else to Statistics, and beside it one
+button opens the menu of the round's tabs (`round/tabsMenu`), a Bootstrap dropdown of links as the navbar's menus are
+(no `role="menu"`). Both are built from the same `controllers.RoundHeader.Tab` values the round's header renders
+(`RoundHeader.row`, from what the page read already: no statement per round, except for a round in review whose setup
+step gave no count of its matching files, which `RoundController.rows` reads as the round's own pages do), so the row and the round's own tabs
+never disagree (`RoundMenuParitySpec`). The row keeps its next step's button ("Next: matching files", "Next: file
+rules", "Next: jurors and voting"), each named as the page it opens; the model accepts its second link to that page
+(design D §9, 1). The table scrolls sideways in its own box on a narrow screen, so the menu is positioned against the
+window (`data-bs-popper-config='{"strategy":"fixed"}'`), never clipped by the box.
+
+A round page's retired address (a page folded into a tab, a page moved) answers a redirect (303) to where its content
+lives now, from `controllers.RetiredRoundPages`, routed in the block "RETIRED ROUND PAGES" of `conf/routes`, never from
+the page's own controller: a GET that only redirects, with the check of the page it was first, and one INFO line on
+`round.retired` with the address's fixed name. Each route of the block says the release that retired it and where it
+leads. No template or script links one (`controllers.RetiredRoundPagesSpec`). The set goes at once, once the log shows
+the addresses unused (the maintainer reads the log four weeks after the release that has design D's step 6, and says
+when): the class, the block, that spec and the rest `RetiredRoundPages`' doc lists are deleted
+together. *Why:* the redirects of several steps of design D can be found and removed as one.
+
+A rebuilt round page (the first: "Jurors and voting", `controllers.RoundJurorsPage`) asks the model, not its own
+checks. Its controller reads the round's phase, the viewer and the facts once (`RoundPhases.read`,
+`RoundViewers.of`, `RoundActionFacts.read`) and asks `flow.RoundActions` for each action the page has. Its template
+renders each button through one helper, `round/jurors/action` (`views.html.round.jurors.action`): the button where
+the action is offered, the reason's message in the button's place where it is refused, nothing where it is hidden
+(the jurors' table, shared with the statistics, takes the answer for Pause/Resume and puts the reason once above
+the table; the statistics' controller asks for that one action, `RoundJurorsPage.availability`, and passes the
+table none of the jury's changes, which are made on "Jurors and voting" only). A change of the jury is a GET of the
+page with the choice (`?add=`, `?reassign=`, `?perFile=`): its section shows the preview, with the confirm, a POST,
+where the action is offered, and Cancel, the page without the choice; the POST lands back on the section, or
+shows its preview again with the reason when it refuses. The texts' save asks the same function before it acts
+(`RoundJurorsPage.offered`), so its Save shown is a POST allowed; the Rating section's Save is shown, and its POST
+acts, where the model offers what the section saves (`RoundJurorsPage.ratingSaveShown`: the vote type and highest
+rate's action, or a rated round's other fields by the round form's save), each field open by its own rule;
+Pause/Resume posts to `RoundController.setRoundUser`, which keeps its own check, and the step's Distribute keeps
+`RoundReviewController.distribute`'s. The round pages rebuilt after it do the same. *Why:* the
+round pages contradicted each other in ways no single page's review saw (`docs/plans/2026-12-04-flow-model.md`
+§1), and a page that decides with its own checks drifts from the model again.
 
 ## 4. Accessibility and the keyboard
 
@@ -239,6 +399,7 @@ changes after the API is prepared; the patched copy stays until then
 | 2.2 raw HTML sinks listed | `security.RawHtmlSinksSpec` | enforced |
 | 3.1 theme value parsed; switch | `ThemeViewSpec`, `ThemeSwitchSpec`, `theme-switch.test.js` | enforced |
 | 3.3 form helpers | `BsFormHelpersSpec` | enforced |
+| 3.7 the round pages' model: its rules, and the views' links and forms against it | the `flow` module's specs (`flow.RulesSpec`, `flow.ViewScanSpec`, `flow.ReportSpec`, `flow.ActionsMatrixSpec`), run by `sbt test` | enforced for the links and forms a round template names, and for a model's buttons against `flow.RoundActions` (rules O1, O2); for a page rebuilt on `flow.RoundActions` ("Jurors and voting", and the statistics' Pause/Resume), its buttons and refusal reasons in every phase and for each account (`controllers.RoundActionsPagesSpec`, `controllers.RoundJurorsPageSpec`); when a link shows, where a button lands, and whether a template shows a button as its model's row says, by review until the pages are built on the model; the retired addresses of round pages: their block of `conf/routes` against `controllers.RetiredRoundPages`, each route's release comment, a 303 to a page that opens, and no retired address linked or written in `app/` or a script (`controllers.RetiredRoundPagesSpec`) |
 | 4.2 one h1 | `views.HeadingsViewSpec` | enforced |
 | 4.4 help links: topics, ids, labels, placed | `views.HelpLinksSpec`, `controllers.HelpLinksPageSpec` | enforced (the icon on every setting: by review) |
 | 4.3 keys vote by path | `views.LargeViewControllerSpec`, `large-view-keys.test.js` | enforced |

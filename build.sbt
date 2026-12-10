@@ -69,8 +69,33 @@ coverageExcludedFiles := ".*/target/.*"
 // Report only: no build fails on coverage yet
 coverageFailOnMinimum := false
 
+// The round pages' flow model (docs/plans/2026-12-04-round-pages-d.md §4): the round's phases, the
+// viewers, the pages and their controls as values, and the rules that check them. No library
+// dependency, and only what Scala 2.13 and 3 share, so that it moves to Scala 3 by a recompile.
+// Its tests and its tool (flow.FlowTool) read app/views, conf/messages.en and docs/plans/flow-model
+// by paths from the repository's root: both are forked there.
+lazy val flow =
+  (project in file("flow"))
+    .settings(
+      name         := "wlxjury-flow",
+      // the application's own: its jar is in the release beside wlxjury's (Docker's layer of our jars, by this prefix)
+      organization := (LocalRootProject / organization).value,
+      version      := (LocalRootProject / version).value,
+      scalaVersion := (LocalRootProject / scalaVersion).value,
+      // a `match` that misses a case is an error here: RoundActions names every phase for every action, so a phase
+      // added later does not compile until each action says what it is there
+      scalacOptions += "-Wconf:cat=other-match-analysis:error",
+      libraryDependencies += "org.specs2" %% "specs2-core" % "4.20.9" % Test,
+      Test / fork          := true,
+      Test / baseDirectory := (LocalRootProject / baseDirectory).value,
+      run / fork           := true,
+      run / baseDirectory  := (LocalRootProject / baseDirectory).value
+    )
+
 lazy val root =
   (project in file("."))
+    .dependsOn(flow)
+    .aggregate(flow)
     .enablePlugins(
       PlayScala,
       PlayNettyServer,
@@ -123,7 +148,7 @@ homepage := Some(url("https://github.com/UkrainianWiki/wlxjury"))
 
 // Calendar version YY.MM (.N for an extra deploy in the same month); the snapshot carries the
 // next release. Release steps: docs/workflow/practices.md §7.4.
-version := "26.12.2-SNAPSHOT"
+version := "26.12.3-SNAPSHOT"
 
 // The same identity is embedded in the app and placed at the ZIP root. The
 // deployment tool compares readiness with this manifest before opening traffic.

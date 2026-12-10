@@ -71,7 +71,7 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
       s"/roundstat/$r",
       s"/roundstat?contestId=$contestId",
       s"/admin/rounds?contestId=$contestId",
-      s"/admin/rounds/edit?contestId=$contestId&id=$r",
+      s"/admin/rounds/$r/rules",
       s"/admin/users?contestId=$contestId",
       s"/admin/importusers?contestId=$contestId",
       s"/contest/$contestId/files",
@@ -101,8 +101,11 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
         val round = setUp()
         val r = round.getId
         val staff = "staff@example.com"
-        status(page(app, staff, s"/rate/round/$r/pageid/1/select/1", POST)) === FORBIDDEN
-        status(page(app, staff, s"/large/round/$r/pageid/1/select/1", POST)) === FORBIDDEN
+        // naming the page's rating, the round's, as every vote does
+        status(page(app, staff, s"/rate/round/$r/pageid/1/select/1?rates=${round.rates.id}", POST)) === FORBIDDEN
+        status(route(app, FakeRequest(POST, s"/large/round/$r/pageid/1/select/1")
+          .withSession(Secured.UserName -> staff, Secured.CurrentContestId -> contestId.toString)
+          .withFormUrlEncodedBody(LargeViewController.RatesField -> round.rates.id.toString).withCSRFToken).get) === FORBIDDEN
         status(page(app, staff, s"/regions/round/$r/user/0/region/all")) === FORBIDDEN
         VoteJdbc.byRound(r).map(_.rate).toSet === Set(0)
       }
@@ -146,11 +149,12 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
     }
   }
 
-  /** The round form of an existing round as the browser posts it, "Leave out conflicts of
-    * interest" ticked or not.
+  /** The conflicts of interest's own form of File rules of a round given out as the browser posts it (task B5 of
+    * docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md: its `section`, its box ticked or not), with the one form's
+    * other fields a stale page posted, which a section's save ignores.
     */
   private def saveRound(round: Round, excludeCoi: Boolean): Seq[(String, String)] =
-    Seq("id" -> round.getId.toString, "number" -> round.number.toString, "name" -> "R",
+    Seq("section" -> "coi", "id" -> round.getId.toString, "number" -> round.number.toString, "name" -> "R",
       "contest" -> round.contestId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "1",
       "minMpx" -> "", "minSize" -> "", "mediaType" -> "all") ++
       User.findRoundJurors(round.getId).zipWithIndex.map { case (u, i) => s"jurors[$i]" -> u.getId.toString } ++
@@ -164,16 +168,26 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
 
   "the round form's \"Leave out conflicts of interest\" of an existing round" should {
 
-    "show the round's own count, and ask before disqualifying them: on a stopped round only" in {
+    "show the round's own count, and ask before disqualifying them, on an open round too, saying it is paused meanwhile; not the admin who judges it [part 3]" in {
       testDbApp { app =>
         val round = setUp()
-        def html = contentAsString(page(app, "admin@example.com", s"/admin/rounds/edit?id=${round.getId}&contestId=$contestId"))
-        // open: saving only sets the flag, nothing to confirm
-        html must contain("2 of this round")
-        html must contain("data-coi-round-files=\"0\"")
+        def form(email: String) = org.jsoup.Jsoup.parse(contentAsString(page(app, email,
+          s"/admin/rounds/${round.getId}/rules"))).select("input[name=excludeCoi]")
+        val open = form("admin@example.com")
+        // its juror, an admin too: the save would refuse them, nothing to confirm
+        val judge = member("judge@example.com", "admin")
+        round.addUsers(Seq(RoundUser(round.getId, judge.getId, "jury", active = true)))
+        val judging = form("judge@example.com")
         Round.setActive(round.getId, active = false)
-        html must contain("data-coi-round-files=\"2\"")
-        html must not(contain("remove-conflicts"))
+        val stopped = form("admin@example.com")
+        val judgingStopped = form("judge@example.com")
+        (contentAsString(page(app, "admin@example.com", s"/admin/rounds/${round.getId}/rules")) must
+          contain("2 of this round")) and
+          (open.attr("data-coi-round-files") === "2") and
+          (open.attr("data-coi-confirm") must endWith("If the round is open, it is paused for its jurors meanwhile.")) and
+          // its admin who judges the open round: the section read, its reason said (task B5), no box to tick
+          (judging.size === 0) and
+          (stopped.attr("data-coi-round-files") === "2") and (judgingStopped.attr("data-coi-round-files") === "2")
       }
     }
 
@@ -188,21 +202,46 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
       }
     }
 
-    "only set the flag of an open round, saying to stop it first (W7)" in {
+    "queue the job on an open round at the save, saying the round is paused for its jurors meanwhile: open again after, the files disqualified with their votes aside, the flag set [part 3, question 10]" in {
       testDbApp { app =>
         val round = setUp()
+        val r = round.getId
         val result = save(app, "admin@example.com", saveRound(round, excludeCoi = true))
-        status(result) === SEE_OTHER
-        flash(result).get("error") must beSome(contain("stop the round"))
-        // a later save does nothing: the rounds list links the round's conflicts page
-        flash(result).get("coiRound") must beSome(round.getId.toString)
-        contentAsString(route(app, FakeRequest(GET, s"/admin/rounds?contestId=$contestId")
-          .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
-          .withFlash("error" -> "x", "coiRound" -> round.getId.toString).withCSRFToken).get) must
-          contain(s"/admin/rounds/${round.getId}/conflicts")
-        VoteJdbc.byRound(round.getId).map(_.pageId).toSet === Set(1L, 2L, 3L)
-        RoundImageJdbc.disqualified(round.getId) must beEmpty
-        roundDao.findById(round.getId).get.excludeCoi must beTrue
+        status(result) // the save done before its job is read
+        val jobs = DB.readOnly(implicit s => sql"""SELECT id FROM job WHERE kind = 'round_conflicts' AND subject_id = $r"""
+          .map(_.long(1)).list()).flatMap(services.jobs.JobJdbc.findById(_))
+        (status(result) === SEE_OTHER) and (flash(result).get("error") must beNone) and
+          (flash(result).get("success") must beSome(contain("Round 1: 2 files are being disqualified as conflicts of interest"))) and
+          (flash(result).get("success") must beSome(contain("Round 1 is paused for its jurors meanwhile."))) and
+          (flash(result).get("coiRound") must beNone) and
+          (jobs.map(j => ((j.params \ "source").as[String], j.status)) === Seq(("form", services.jobs.JobStatus.Done))) and
+          (Round.findById(r).map(x => (x.active, x.freezeCount)) must beSome((true, 0))) and
+          (RoundImageJdbc.disqualified(r).map(_.pageId) === Seq(1L, 2L)) and
+          (VoteJdbc.byRound(r).map(_.pageId).toSet === Set(3L)) and
+          (roundDao.findById(r).get.excludeCoi must beTrue) and (RoundImageInvariants.violations(r) must beEmpty)
+      }
+    }
+
+    "refuse the tick to the admin who judges the open round, saying why in the section: nothing queued, the flag not set, nothing else of the post saved (a crafted POST: the section is read for them, RoundRulesPage; task B5) [part 3, question 4 (5)]" in {
+      testDbApp { app =>
+        val round = setUp()
+        val r = round.getId
+        val judge = member("judge@example.com", "admin")
+        round.addUsers(Seq(RoundUser(r, judge.getId, "jury", active = true)))
+        val result = save(app, "judge@example.com", saveRound(round, excludeCoi = true).map {
+          case ("name", _) => "name" -> "Renamed"
+          case other       => other
+        })
+        val m = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+        status(result) // the save done before its job is counted
+        val jobs = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job WHERE kind = 'round_conflicts' AND subject_id = $r"
+          .map(_.int(1)).single().get)
+        (status(result) === BAD_REQUEST) and
+          (org.jsoup.Jsoup.parse(contentAsString(result)).select("#round-rules-coi .wlx-rules-reason").text must
+            contain(m("round.own.votes.changes"))) and
+          (jobs === 0) and (roundDao.findById(r).get.excludeCoi must beFalse) and
+          (roundDao.findById(r).get.name must beSome("R")) and
+          (RoundImageJdbc.disqualified(r) must beEmpty) and (VoteJdbc.byRound(r).map(_.pageId).toSet === Set(1L, 2L, 3L))
       }
     }
 
@@ -212,7 +251,14 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
         Round.setActive(round.getId, active = false)
         val result = save(app, "admin@example.com", saveRound(round, excludeCoi = true))
         status(result) === SEE_OTHER
-        flash(result).get("success") must beSome(contain("2"))
+        flash(result).get("success") must beSome(contain("Round 1: 2 files are being disqualified as conflicts of interest"))
+        // one round_conflicts job of the round's conflicts, from the form, by the admin (run inline here), then its effect
+        val jobs = DB.readOnly(implicit s => sql"""SELECT id FROM job WHERE kind = 'round_conflicts'
+          AND subject_id = ${round.getId}""".map(_.long(1)).list()).flatMap(services.jobs.JobJdbc.findById(_))
+        jobs.map(j => ((j.params \ "action").as[String], (j.params \ "source").as[String], (j.params \ "asked").as[Long])) ===
+          Seq(("disqualify", "form", 2L))
+        jobs.map(_.createdBy) === Seq(User.findByEmail("admin@example.com").head.id)
+        jobs.map(_.status) === Seq(services.jobs.JobStatus.Done)
         VoteJdbc.byRound(round.getId).map(_.pageId).toSet === Set(3L)
         RoundImageJdbc.disqualified(round.getId).map(_.pageId) === Seq(1L, 2L)
         DB.readOnly(implicit s => sql"SELECT page_id FROM vote_aside WHERE round_id = ${round.getId}".map(_.long(1)).list())
@@ -235,11 +281,14 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
         Round.setActive(r, active = false)
         status(save(app, "admin@example.com", saveRound(round, excludeCoi = true))) === SEE_OTHER
         RoundImageJdbc.disqualified(r).map(_.pageId) === Seq(1L, 2L)
-        val admin = User.findByEmail("admin@example.com").head
-        RoundConflicts.requalify(r, Seq(1L), RoundConflicts.RequalifyReason.MistakenMatch, admin,
-          services.distribution.RoundDistributionHandler.dedupeKey(r)) === RoundConflicts.Outcome.Requalified(Seq(1L))
+        // file 1 requalified on the tab (a job)
+        status(route(app, FakeRequest(POST, s"/admin/rounds/$r/conflicts/requalify")
+          .withFormUrlEncodedBody("pageId[]" -> "1", "reason" -> "mistaken_match")
+          .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
+          .withCSRFToken).get) === SEE_OTHER
+        RoundImageJdbc.disqualified(r).map(_.pageId) === Seq(2L)
         // the form, the flag set: no confirm, and a save changes nothing
-        contentAsString(page(app, "admin@example.com", s"/admin/rounds/edit?id=$r&contestId=$contestId")) must
+        contentAsString(page(app, "admin@example.com", s"/admin/rounds/$r/rules")) must
           contain("data-coi-round-files=\"0\"")
         val again = save(app, "admin@example.com", saveRound(round, excludeCoi = true))
         status(again) === SEE_OTHER
@@ -250,7 +299,7 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
       }
     }
 
-    "say the round is being distributed, also when it has no conflicts, and not set the flag" in {
+    "say in the section that the round is being distributed, also when it has no conflicts, and not set the flag (task B5: the section read with the reason, the POST refused)" in {
       testDbApp { app =>
         setUp()
         val juror = User.findByEmail("juror@example.com").head
@@ -262,7 +311,8 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
             Some(services.distribution.RoundDistributionHandler.dedupeKey(clean.getId))), owner = None)
         }
         val result = save(app, "admin@example.com", saveRound(clean, excludeCoi = true))
-        (status(result) === SEE_OTHER) and (flash(result).get("error") must beSome(contain("distributed"))) and
+        (status(result) === BAD_REQUEST) and
+          (org.jsoup.Jsoup.parse(contentAsString(result)).select("#round-rules-coi .wlx-rules-reason").text must contain("distributed")) and
           (roundDao.findById(clean.getId).get.excludeCoi must beFalse)
       }
     }
@@ -344,3 +394,4 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
     }
   }
 }
+

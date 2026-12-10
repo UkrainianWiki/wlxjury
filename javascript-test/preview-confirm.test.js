@@ -3,8 +3,9 @@
  */
 "use strict";
 
-// The add juror and reassign pages' confirm (preview-confirm.js): it posts the choice the figures were
-// shown for, so it is disabled, with a hint, while the boxes or the select differ from that choice.
+// The confirm of a change previewed on "Jurors and voting" (preview-confirm.js: adding a juror, reassigning a
+// juror's files, the jurors per file): it posts the choice the figures were shown for, so it is disabled, with a
+// hint, while the boxes or the select differ from that choice.
 
 const { stale, sync, init } = require("../public/javascripts/preview-confirm");
 
@@ -101,6 +102,34 @@ describe("preview-confirm", () => {
         p.button.disabled = false;
         window.dispatchEvent(new Event("pageshow"));
         expect(p.button.disabled).toBe(false);
+    });
+
+    test("keeps each confirm of a page with two previews to its own choose form", () => {
+        // "Jurors and voting": each section's preview has its choose form and its confirm, with the texts' form beside
+        document.body.innerHTML = `
+            <form id="add-choose" method="get"><select name="add"><option value="1" selected>A</option><option value="2">B</option></select></form>
+            <p id="add-hint" data-stale-text="Add first"></p>
+            <form id="add-confirm" method="post" data-preview-form="add-choose" data-preview-hint="add-hint"><button type="submit">Add</button></form>
+            <form id="quorum-choose" method="get"><select name="perFile"><option value="0">All</option><option value="1" selected>1</option></select></form>
+            <p id="quorum-hint" data-stale-text="Quorum first"></p>
+            <form id="quorum-confirm" method="post" data-preview-form="quorum-choose" data-preview-hint="quorum-hint"><button type="submit">Change</button></form>
+            <form id="texts" method="post"><textarea name="directions"></textarea><button type="submit">Save</button></form>`;
+        init(document);
+        const select = document.querySelector("#quorum-choose select");
+        select.value = "0";
+        change(select);
+        expect(document.querySelector("#quorum-confirm button").disabled).toBe(true);
+        expect(document.getElementById("quorum-hint").textContent).toBe("Quorum first");
+        expect(document.querySelector("#add-confirm button").disabled).toBe(false);
+        expect(document.getElementById("add-hint").textContent).toBe("");
+        // another section's form changed: no confirm is touched
+        const texts = document.querySelector("#texts textarea");
+        texts.value = "Typed";
+        change(texts);
+        expect(document.querySelector("#add-confirm button").disabled).toBe(false);
+        expect(document.querySelector("#texts button").disabled).toBe(false);
+        expect(submit(document.getElementById("add-confirm")).defaultPrevented).toBe(false);
+        expect(submit(document.getElementById("quorum-confirm")).defaultPrevented).toBe(true);
     });
 
     test("does nothing for a confirm whose choose form is missing", () => {

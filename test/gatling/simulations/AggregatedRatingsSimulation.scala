@@ -59,10 +59,10 @@ class AggregatedRatingsSimulation extends Simulation {
   private val jurorFeeder = Iterator.continually(GatlingTestFixture.jurorsIn(None)).flatten.map {
     case (id, email, pass) => Map("userId" -> id, "email" -> email, "password" -> pass)
   }
-  // a vote on one of the juror's own images
+  // a vote on one of the juror's own images, naming the rating its page shows (GatlingTestFixture.ratesOf)
   private val nextVote = exec { s =>
     val (pageId, roundId, rate) = GatlingTestFixture.nextVote(s("userId").as[Long])
-    s.set("pageId", pageId).set("voteRoundId", roundId).set("rate", rate)
+    s.set("pageId", pageId).set("voteRoundId", roundId).set("rate", rate).set("rates", GatlingTestFixture.ratesOf(roundId))
   }
   private val votingScn = scenario("Voting alongside")
     .feed(jurorFeeder)
@@ -73,7 +73,7 @@ class AggregatedRatingsSimulation extends Simulation {
     .repeat(15) {
       exec(nextVote)
         .exec(http("cast vote")
-          .post("/rate/round/#{voteRoundId}/pageid/#{pageId}/select/#{rate}")
+          .post("/rate/round/#{voteRoundId}/pageid/#{pageId}/select/#{rate}?rates=#{rates}")
           .check(status.is(200), bodyString.is("success")))
     }
 

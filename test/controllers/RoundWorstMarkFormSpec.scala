@@ -9,10 +9,11 @@ import play.api.test.{FakeRequest, PlaySpecification}
 
 import scala.concurrent.Future
 
-/** The round form's worst mark (✗, V92): offered with its help, off by default; saved on an
-  * existing rated round, on and off; kept by a client without the checkbox; refused with the
-  * form's error for a yes/no round and for a criteria round, unchanged; refused, unchanged, to a
-  * juror, an organizer and another contest's admin.
+/** The worst mark (✗, V92): offered with its help, off by default, on the jurors form of a round being set up; saved
+  * on a rated round given out, on and off, in the Rating section of "Jurors and voting" (part 3 of
+  * docs/plans/2026-12-04-jurors-and-voting.md: the round form of a round given out has no rating); kept by a client
+  * without the checkbox; refused with its reason for a yes/no round and for a criteria round, unchanged; refused,
+  * unchanged, to a juror, an organizer and another contest's admin. The round form's rejected-by checks, beside it.
   */
 class RoundWorstMarkFormSpec extends PlaySpecification with PlayTestDb {
 
@@ -52,6 +53,20 @@ class RoundWorstMarkFormSpec extends PlaySpecification with PlayTestDb {
       .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
       .withCSRFToken).get
 
+  /** The Rating section's fields as its page posts them: the rating as stored, `worst` the checkbox, `shown` the hidden
+    * field the section has with it.
+    */
+  private def rating(round: Round, worst: Boolean, shown: Boolean = true, extra: Seq[(String, String)] = Nil) =
+    RatingChoice.fields(round.rates.id).toSeq ++ Option.when(worst)("worstMark" -> "true").toSeq ++
+      Option.when(shown)("worstMarkShown" -> "true").toSeq ++ extra
+
+  /** The Rating section's save of a round given out. */
+  private def saveRating(app: Application, email: String, round: Round, body: Seq[(String, String)]): Future[Result] =
+    route(app, FakeRequest(POST, s"/admin/rounds/${round.getId}/jurors/rating")
+      .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString)
+      .withFormUrlEncodedBody(body: _*)
+      .withCSRFToken).get
+
   private def page(app: Application, email: String, path: String): Future[Result] =
     route(app, FakeRequest(GET, path)
       .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString)
@@ -59,7 +74,7 @@ class RoundWorstMarkFormSpec extends PlaySpecification with PlayTestDb {
 
   private def stored(round: Round): Boolean = Round.findById(round.getId).get.worstMark
 
-  "the round form's worst mark" should {
+  "the worst mark" should {
 
     "be offered unchecked for a new round, with its help and the hidden field" in {
       testDbApp { app =>
@@ -81,23 +96,23 @@ class RoundWorstMarkFormSpec extends PlaySpecification with PlayTestDb {
     "be saved on and off on a rated round, kept by a client without the checkbox, shown checked" in {
       testDbApp { app =>
         val round = setUp()
-        (status(save(app, "admin@example.com", form(round, worst = true))) === SEE_OTHER) and
+        (status(saveRating(app, "admin@example.com", round, rating(round, worst = true))) === SEE_OTHER) and
           (stored(round) must beTrue) and
           (org.jsoup.Jsoup.parse(contentAsString(page(app, "admin@example.com",
-            s"/admin/rounds/edit?contestId=$contestId&id=${round.getId}"))).getElementById("worstMark")
+            s"/admin/rounds/${round.getId}/jurors"))).getElementById("worstMark")
             .hasAttr("checked") must beTrue) and
-          (status(save(app, "admin@example.com", form(round, worst = false, shown = false))) === SEE_OTHER) and
+          (status(saveRating(app, "admin@example.com", round, rating(round, worst = false, shown = false))) === SEE_OTHER) and
           (stored(round) must beTrue) and
-          (status(save(app, "admin@example.com", form(round, worst = false))) === SEE_OTHER) and
+          (status(saveRating(app, "admin@example.com", round, rating(round, worst = false))) === SEE_OTHER) and
           (stored(round) must beFalse)
       }
     }
 
-    "be refused for a yes/no round, with the form's error, the round unchanged" in {
+    "be refused for a yes/no round, with its reason, the round unchanged" in {
       testDbApp { app =>
         val round = setUp(Round.binaryRound)
-        val result = save(app, "admin@example.com", form(round, worst = true))
-        (status(result) === BAD_REQUEST) and
+        val result = saveRating(app, "admin@example.com", round, rating(round, worst = true))
+        (status(result) === CONFLICT) and
           (contentAsString(result) must contain("The worst mark is only for a rated round without criteria.")) and
           (stored(round) must beFalse)
       }
@@ -112,10 +127,10 @@ class RoundWorstMarkFormSpec extends PlaySpecification with PlayTestDb {
         val round = roundDao.create(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(10), active = true,
           criterionIds = criteria))
         round.addUsers(Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
-        val withSelects = save(app, "admin@example.com", form(round, worst = true,
+        val withSelects = saveRating(app, "admin@example.com", round, rating(round, worst = true,
           extra = Seq("criteriaShown" -> "true") ++ criteria.zipWithIndex.map { case (id, i) => s"criteria[$i]" -> id.toString }))
-        val withoutSelects = save(app, "admin@example.com", form(round, worst = true))
-        (criteria.size === 2) and (status(withSelects) === BAD_REQUEST) and (status(withoutSelects) === BAD_REQUEST) and
+        val withoutSelects = saveRating(app, "admin@example.com", round, rating(round, worst = true))
+        (criteria.size === 2) and (status(withSelects) === CONFLICT) and (status(withoutSelects) === CONFLICT) and
           (contentAsString(withoutSelects) must contain("only for a rated round without criteria")) and
           (stored(round) must beFalse)
       }
@@ -144,11 +159,12 @@ class RoundWorstMarkFormSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "refuse an unknown rejected-by mode with 400 (V93)" in {
+    "ignore an unknown rejected-by mode posted with Name and track of a round given out, a field of Which files (task B5: a section's POST changes its own fields; the preview and a round being set up refuse it, V93)" in {
       testDbApp { app =>
         val round = setUp()
-        status(save(app, "admin@example.com", form(round, worst = false,
-          extra = Seq("rejectedBy" -> "1", "rejectedMode" -> "everything")))) === BAD_REQUEST
+        (status(save(app, "admin@example.com", form(round, worst = false,
+          extra = Seq("rejectedBy" -> "1", "rejectedMode" -> "everything")))) === SEE_OTHER) and
+          (roundDao.findById(round.getId).flatMap(_.prevRejectedBy) must beNone)
       }
     }
 
@@ -156,7 +172,7 @@ class RoundWorstMarkFormSpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val round = setUp()
         (Seq("juror@example.com", "organizer@example.com", "other-admin@example.com").map(email =>
-          status(save(app, email, form(round, worst = true)))) === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN)) and
+          status(saveRating(app, email, round, rating(round, worst = true)))) === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN)) and
           (stored(round) must beFalse)
       }
     }

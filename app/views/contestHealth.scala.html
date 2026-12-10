@@ -142,7 +142,7 @@
             <tbody>
                 @for(f <- report.rounds) {
                     <tr class="health-round" data-round="@f.round.getId" data-flagged="@f.flagged.mkString(" ")">
-                        <td><a class="text-decoration-underline" href="@routes.RoundController.editRound(f.round.id, contest.getId)">@f.round.number</a> @f.round.name.filter(_.trim.nonEmpty)
+                        <td><a class="text-decoration-underline" href="@routes.RoundController.rules(f.round.getId)">@f.round.number</a> @f.round.name.filter(_.trim.nonEmpty)
                             @for(code <- f.flagged) {<span class="badge text-bg-warning ms-1 health-flag">@code</span>}</td>
                         <td>@Messages("health.status." + f.round.lifecycle)@if(f.leftFrozen > 0) { · @Messages("health.rounds.frozen")}</td>
                         <td class="text-end health-round-files">@f.files</td>
@@ -157,7 +157,8 @@
                         <td>@f.distribution match {
                             case Some(d) => {<div class="health-distribution" data-job="@d.job.id">@Messages("health.distribution.job", d.job.id.toString, Messages("health.job.status." + d.job.status), ContestHealth.time(d.job.createdAt))</div>
                                 <div>@Messages("health.distribution.counts", d.candidatesSeen, d.imagesAdded)</div>
-                                @for((count, expected) <- d.mismatch) {<div class="health-count-mismatch">@Messages("health.distribution.mismatch", count, expected)</div>}}
+                                @for((count, expected) <- d.mismatch) {<div class="health-count-mismatch">@Messages("health.distribution.mismatch", count, expected)</div>}
+                                @for(e <- d.endCheck) {<div class="health-end-check">@e.message</div>}}
                             case None => {<span class="text-body-secondary">@Messages("health.none")</span>}
                         }</td>
                     </tr>

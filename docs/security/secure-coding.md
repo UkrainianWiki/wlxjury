@@ -209,7 +209,8 @@ running server, a server error and an unparsable request).
 only where it is named exactly in `wlxjury.allowedHosts` (no suffix, no port). Production
 requires the allowed hosts (B5). A `returnTo` passes `Secured.safeLocalPath` (local paths only). The round
 form's error pages link back to the form by `ErrorHandler.formBack`: a `Referer` of the request's own host and the
-exact path `/admin/rounds/edit`, as its path and query only, else no link (`ErrorHandlerSpec`).
+exact path of a round's File rules (`/admin/rounds/<id>/rules`) or of Add round (`/admin/rounds/new`), as its path and
+query only, else no link (`ErrorHandlerSpec`).
 
 **Example.** `services.LinkHost` and `UserService.linkUrl` (mailed links: the request's host if
 allowed exactly, else `wlxjury.host`; scheme always `wlxjury.host`'s); the large view's keys
@@ -556,15 +557,22 @@ or a Google/Wikimedia identity, tombstones included) whose address a non-root ad
 from who may hand it a set-password link (`UserService.invitationRefused`,
 `ShareLinkService.handOverRefusal`). Every change an admin or root makes to another person's
 account is in the account change log (`account_change`, V96; `services.AccountChangeLog`, in the
-change's transaction where there is one), read only by the contest's admins and root
-(`AccountChangeController`, the edit page); the change log is history, never a control. Root's
-"reset password" mails a link. Every refused link shows the same 404 page (N7). The first root of
-an empty database comes from `/setup` with `wlxjury.setup.token` (P20).
+change's transaction where there is one), and so is a set-password link's use, by the account
+itself, in the use's transaction and in the contest the link was made in if the account is a
+member of it then (`AccountChangeLog.linkUsed`: the link's kind and whether it was mailed, never
+the token or its hash), read only by the contest's admins and root (`AccountChangeController`,
+the edit page); the change log is history, never a control. The users page lists each person's
+latest invitation and New password link only as the viewer sees that link on the person's edit
+page (`UserController.passwordLinksListed`): for an admin, the contest's members only and never a
+link of another contest (only this contest's, or root's contest-less ones); for root, as on
+root's edit page, of any contest. Root's "reset password" mails a link. Every refused link shows
+the same 404 page (N7). The first root of an empty database comes from `/setup` with
+`wlxjury.setup.token` (P20).
 
 **Guards.** `AccountInvitationSpec`, `ShareLinkSpec`, `AdminSetPasswordSpec`, `OwnAccountSpec`,
 `AccountReviewFixesSpec`, `SetupSpec`, `db.AccountVerificationMigrationSpec`, `MultiContestUserSpec`,
 `UserControllerSpec`, `AccountSearchSpec`, `WikiTakenPanelSpec`, `RetireAccountSpec`,
-`DuplicateAccountsSpec`, `AccountJoinSpec`, `WikiConfirmSpec`.
+`DuplicateAccountsSpec`, `AccountJoinSpec`, `WikiConfirmSpec`, `PasswordLinksListSpec`.
 
 **Exceptions.** N5 (postponed): the greeting and invitation are sent "From" the inviter. Duplicate
 wiki accounts are refused at sign-in, not merged; root or an admin joins them after the preview.
@@ -649,7 +657,11 @@ not done in S6).
 
 **Exceptions.** `MonumentListSource` uses `contest.listsHost` (root-set configuration). The OAuth
 providers (`services.oauth`) call `oauth.google.issuer` (its discovery document's endpoints and
-keys) and `oauth.wikimedia.baseUrl` only, with `oauth.connectTimeout`/`readTimeout`.
+keys) and `oauth.wikimedia.baseUrl` only, with `oauth.connectTimeout`/`readTimeout`. The release
+tool's `deploy` asks `release_tag_url` (root's `deployment.json`; default GitHub's page of the user
+guide at the release's tag, `none` turns it off) once: only a version of numbers and dots goes into
+the address, 10 seconds at most, no redirects followed, nothing else sent, and no answer ever stops
+a deployment (`scripts/deployment/test_release_script.py`, the tag tests).
 
 ## 18. Limits
 
@@ -668,8 +680,9 @@ actions, which carry a file list (`RoundSourceController.MaxFormBytes`, 2 MB, th
 typed or pasted within the 2 MB). The
 body is read before the session is checked, as for every action: such a request needs a valid CSRF
 token (the filter runs first) but not a signed-in account, so up to 2 MB is buffered for it. The round form is
-multipart (its CSV file, R6a), as is a distributed round's source edit page (its preview POST,
-`/admin/rounds/<id>/source/preview`, with the same CSV file, 2026-12-02), and `FormFileParser` bounds both before and
+multipart (its CSV file, R6a), as is a distributed round's Which files on File rules (its preview POST,
+`/admin/rounds/<id>/source/preview`, with the same CSV file, 2026-12-02; the source edit page's form until
+it was retired), and `FormFileParser` bounds both before and
 while they are read:
 - **signed in first:** a multipart body whose signed session names no account, or is past its
   lifetime (`Secured.signedInSession`, from the cookie, no database read), is refused at once with
@@ -682,9 +695,9 @@ while they are read:
   most 2 MB whatever it sends (a larger one, its length lied about, gets the 413), so the small path holds no more
   than a url-encoded form. Every `ErrorHandler.onClientError` page of the round form's save
   (`/admin/rounds/save`: its 400, 413 and 503; not a CSRF refusal or the sign-in redirect) links back to the form
-  it came from, only a same-host `/admin/rounds/edit` `Referer`'s path and query
-  (`ErrorHandler.formBack`, §7); the source preview's POST gets the same pages, linking back only a same-host
-  `/admin/rounds/<id>/source/edit` `Referer` (`ErrorHandler.isSourcePreviewPost`). *Accepted
+  it came from, only a same-host `/admin/rounds/<id>/rules` or `/admin/rounds/new` `Referer`'s path and query
+  (`ErrorHandler.formBack`, §7); the source preview's POST gets the same pages, linking back the same
+  `Referer`s, File rules being the page its form is on (`ErrorHandler.isSourcePreviewPost`). *Accepted
   (#258):* a signed-in session of any role can hold both permits by sending two slow large bodies until
   the server's idle timeout; then only large uploads get the 503, nothing else waits on them;
 - **per request:** its fields at most 2 MB, its file at most `FormFileParser.MaxFileBytes` (10 MB,
@@ -805,6 +818,39 @@ round's jurors see these, is ignored (no form ever set it; dropped by the multi-
 migration). Judging is still not anonymous: a file's Commons page, which the large view links
 to, names its author. *Why:* votes and authors are the organizers' information.
 
+**Rule: a juror of an open round sees only their own votes there, whatever their role.** An admin, organizer or root
+who is a juror of a round sees only their own votes in it while it is open (`GalleryService.othersVotesVisible`,
+`ownVotesOnlyRounds`; open by `Round.openCond`); once it is closed, its results as any admin. While it runs, such an
+admin is also refused four changes whose counts or outcome tell others' votes: its source and filters
+(`RoundSourcePreviewController.sourceEditState`, `RoundMembershipHandler.mayManage`), its jurors per file
+(`RoundQuorumController.mayPreview`), its vote type and highest rate, and the
+disqualifying or requalifying of its files (`RoundConflictsHandler.refusal`, asked of the press and of the job's
+creator at its "pause" and on Retry; the round form's tick locked, `RoundEditState.excludeCoi`): refused with
+`round.own.votes.changes` (the rating: `round.rates.locked.own.votes`; a failed conflicts job:
+`job.error.coi.own.votes`). They are refused those jobs' status, Cancel and
+Retry too (`JobHandler.mayManage` of `round_membership`, `round_rebalance` and `round_conflicts`). Negative tests:
+`RoundFilesDisqualifiedSpec`, `CoiAuthorizationSpec`, `RoundConflictsHandlerSpec`, `RoundActionsParitySpec`. *Why:*
+the counts a job or a preview shows (files voted, votes moved aside) tell what the other jurors did. **Not refused,
+on purpose (the maintainer, 2026-12-08):** adding a juror, resuming one and reassigning a juror's files
+(`flow.RoundActions.addJuror` and `reassign` ask no such rule): a contest's only admin, who also judges, must be able
+to administer it, the giving out of files included. What these flows show such an admin is each juror's progress
+(files, rated, unrated, and their sums in previews, messages and job statuses), which the jurors' table gives them
+already and which is not "how a juror voted". Two things go beyond the table and are accepted with it: a juror's
+votes set aside, in the reassign's preview; and, for an account that is itself an eligible receiver (root or a
+series' admin with a jury membership), which files a juror has not voted on, when it reassigns them to itself.
+`OwnVotesJurorChangesSpec` pins what each page, message and job answer shows such an admin beside one who does not
+judge the round.
+
+**What such a viewer still sees.** Not the round's statistics by vote, its galleries of all jurors, nor a source
+preview of it, whose page shows which files are voted (`RoundSourcePreviewController.othersVotesSeen`;
+`security.SeriesReachGuardSpec` lists every place that applies the rule). A preview's proposed file list is not among
+them (the maintainer, 2026-12-08): its lines, its counts and its CSV hold no vote of the round, so they follow Matching
+files' own access (`RoundReviewController.mayOpen`), without the link back to the preview for those it is hidden from.
+A list version's dispositions and reasons are decided without any vote, of this round or of another: a list takes no
+previous rounds (`RoundService.sourceRefusal`) and its step asks the round's filters with no votes. A change that lets
+a list take previous rounds, or passes votes to that step, makes this a new question
+([Matching files' plan](../plans/2026-12-05-matching-files.md), "As built: part 3").
+
 Jurors don't open the contest files page, its large view or its region and country menus: all
 four take `contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, …)`, the set of
 `User.canViewContestFiles` (the maintainer's decision of 2026-11-14, which reverses D9 of
@@ -833,8 +879,10 @@ find and lobby a juror through it. Files by a contest member or root (`CoiMember
 author matched to their wiki accounts) are left out of that contest's rounds when the round's
 conflict-of-interest option is on. The matches, with whose they are, are listed to the contest's
 organizers and admins on the contest files page (`CoiAuthorizationSpec`); taking them out of a
-round from the round form is admin-only. Each removal is a line on the `coi` logger, its only
-record until P1b keeps them as `dq` rows. *Why:* a juror judging a member's file, or a
+round from the round form or its Disqualified tab is admin-only, and runs as a `round_conflicts` job. Each
+disqualified file is a `dq` row (code `coi`, the member as its detail) with an event in `round_image_event`; the `coi`
+logger has the actions by ids and counts, and each disqualify's files with the member each matched (`coi_matched`:
+page id, account id, role code), the only record of who a file matched once it is requalified. *Why:* a juror judging a member's file, or a
 participant knowing whom to approach, undermines the result.
 
 **Rule: dumps are anonymised at once.** A production dump lives outside every repository, is

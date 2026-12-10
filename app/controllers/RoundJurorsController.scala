@@ -5,16 +5,22 @@ import modules.BlockingExecutionContext
 import play.api.data.Form
 import play.api.data.Forms.{boolean, longNumber, nonEmptyText, seq, tuple}
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, Result}
+import services.RoundService
 import services.distribution.{RoundFreezes, RoundRebalanceHandler, RoundRebalanceService}
 import services.jobs.JobError
 
 import javax.inject.Inject
 
-/** Adding a juror to a running or a stopped round (docs/plans/2026-11-16-round-editing.md, §5; D3
-  * revised 2026-11-25): the page
-  * (GET, `juror` once chosen: the figures and the confirm form) and its POST, which queues a
-  * [[RoundRebalanceHandler]] job; reassigning a juror's unrated files (§7), the same way; and root's Release of a round left frozen with no job
-  * ([[RoundFreezes]]).
+/** Adding a juror to a running or a stopped round (docs/plans/2026-11-16-round-editing.md, §5; D3 revised
+  * 2026-11-25), which queues a [[RoundRebalanceHandler]] job; reassigning a juror's unrated files (§7), the same way;
+  * and root's Release of a round left frozen with no job ([[RoundFreezes]]).
+  *
+  * The add and the reassign are previewed in place on "Jurors and voting" (docs/plans/2026-12-04-jurors-and-voting.md,
+  * part 2: [[RoundReviewController.jurors]], `?add=`, `?reassign=`), whose confirms post here: done, back to the page
+  * at the section, with the message there; refused (the jury changed since the preview, a job on the round's key, the
+  * service's refusal, a form error), the page again with the section's preview computed again and the reason there,
+  * nothing changed. The old pages' addresses (GET) send to the page's section with the choice: retired addresses, in
+  * [[RetiredRoundPages]] since design D's step 4.
   *
   * The round's contest's admins and root, the round checked in its own contest
   * ([[Secured.inContest]], never switching the session's contest on the POST); organizers and
@@ -23,91 +29,74 @@ import javax.inject.Inject
 class RoundJurorsController @Inject() (
     cc: ControllerComponents,
     rebalance: RoundRebalanceService,
+    roundsService: RoundService,
+    criteriaSwitch: services.CriteriaSwitch,
     blocking: BlockingExecutionContext
 ) extends Secured(cc)
     with play.api.i18n.I18nSupport {
 
   import RoundRebalanceService._
+  import RoundJurorsController.{sharesChanged, sharesWillChange}
+  import RoundJurorsPage.{Choice, Notice, Section}
 
-  def addPage(id: Long, juror: Option[Long]): EssentialAction =
-    withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
-      withAdminRound(sessionUser, id) { (user, round) =>
-        // the donors ticked, once the page's form was sent ("picked"); else the default (D1)
-        val donors = Option.when(request.queryString.contains("picked"))(
-          request.queryString.getOrElse("donor", Nil).flatMap(_.toLongOption))
-        Secured.switchingContest(sessionUser, user)(Ok(page(user, round, juror, notice = None, donors)))
-      }
-    }
-
-  /** Queues the add of the posted juror (`juror`) if the round's jury is still the one the page
-    * showed (`jury`, [[RoundRebalanceService.signature]]); otherwise the page again, with fresh
-    * figures. Back to the page that opened the page (its hidden fields, [[RoundOrigin]]: the round form, Round info;
-    * else the statistics) with its message, keeping the Rounds page's filter (round flow plan D1).
+  /** Queues the add of the posted juror (`juror`) if the round's jury is still the one the preview showed (`jury`,
+    * [[RoundRebalanceService.signature]]); otherwise the page again, its add's preview with fresh figures. Done: the
+    * page at the add, with its message there (and, when files were given, that each juror's share changed; queued,
+    * that it may change); added to a round held in review (its jurors form): that page, saying so.
     */
   def add(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
       withAdminRound(sessionUser, id) { (user, round) =>
         val messages = messagesApi.preferred(request)
+        val filter = RoundOrigin.filterOf(request)
+        def again(status: Status, choice: Option[Choice], text: String): Result =
+          page(status, user, sessionUser, round, choice, Notice(Section.Add, text))
         addForm.bindFromRequest().fold(
-          _ => BadRequest(page(user, round, None, notice = Some(messages("error.invalid")))),
+          errors => again(BadRequest, errors.data.get("juror").flatMap(_.toLongOption).map(Choice.Add(_)),
+            messages("error.invalid")),
           { case (jurorId, shownJury, donors, restart) =>
+            val choice = Some(Choice.Add(jurorId, Some(donors)))
             rebalance.add(round, jurorId, user, shownJury, donors, restart) match {
               case Queued(job) =>
                 val name = User.findById(jurorId).map(_.fullname).getOrElse(jurorId.toString)
                 val text =
-                  if (job.isDone) messages("round.juror.add.done", name, round.number, RoundRebalanceHandler.filesGiven(job))
-                  else messages("round.juror.add.queued", name, round.number)
-                Redirect(RoundOrigin.back(request).url(round, RoundOrigin.Stat)).flashing("success" -> text)
+                  if (job.isDone) {
+                    val given = RoundRebalanceHandler.filesGiven(job)
+                    messages("round.juror.add.done", name, round.number, given) + sharesChanged(given > 0)(messages)
+                  } else messages("round.juror.add.queued", name, round.number) + sharesWillChange(messages)
+                Redirect(RoundJurorsPage.at(round, filter, Section.Add)).flashing(RoundJurorsPage.succeeded(Section.Add.anchor, text): _*)
               case AddedToReview =>
                 val name = User.findById(jurorId).map(_.fullname).getOrElse(jurorId.toString)
-                Redirect(routes.RoundReviewController.review(round.getId))
+                Redirect(filter.addTo(routes.RoundReviewController.jurors(round.getId).url))
                   .flashing("success" -> messages("round.juror.add.review", name, round.number))
-              case JuryChanged =>
-                Conflict(page(user, round, Some(jurorId), notice = Some(messages("round.juror.add.jury.changed")),
-                  Some(donors)))
+              case JuryChanged => again(Conflict, choice, messages("round.juror.add.jury.changed"))
               case Busy(_) =>
-                Conflict(page(user, round, Some(jurorId),
-                  notice = Some(JobError(RoundRebalanceHandler.BusyKey, Seq(round.number.toString)).message(messages)),
-                  Some(donors)))
-              case Refused(error) =>
-                Conflict(page(user, round, Some(jurorId), notice = Some(error.message(messages)), Some(donors)))
+                again(Conflict, choice, JobError(RoundRebalanceHandler.BusyKey, Seq(round.number.toString)).message(messages))
+              case Refused(error) => again(Conflict, choice, error.message(messages))
             }
           }
         )
       }
     }
 
-  /** The reassign page (§7): the juror's files, the receivers (D1: the active jurors ticked, the
-    * stopped ones listed unticked and marked), and what the reassign would do with the receivers
-    * ticked (`picked`: the page's form was sent; else the default). A juror who isn't in the round:
-    * the 404 page.
-    */
-  def reassignPage(id: Long, juror: Long): EssentialAction =
-    withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
-      withAdminRound(sessionUser, id) { (user, round) =>
-        val receivers = Option.when(request.queryString.contains("picked"))(
-          request.queryString.getOrElse("receiver", Nil).flatMap(_.toLongOption))
-        val preview = rebalance.reassignPreview(round, juror, receivers)
-        if (preview.from.isEmpty) jurorNotFound(user)
-        else Secured.switchingContest(sessionUser, user)(Ok(reassignView(user, round, preview, notice = None)))
-      }
-    }
-
-  /** Queues the reassign of the posted juror's (`juror`) unrated files to the ticked receivers, if the
-    * round's jury is still the one the page showed (`jury`); otherwise the page again, with fresh
-    * figures. Back to the page that opened the page, as [[add]].
+  /** Queues the reassign of the posted juror's (`juror`) unrated files to the ticked receivers, if the round's jury is
+    * still the one the preview showed (`jury`); otherwise the page again, its reassign's preview with fresh figures.
+    * Done: the page at the jurors' table, with its message. A juror who isn't in the round: the 404 page.
     */
   def reassign(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
       withAdminRound(sessionUser, id) { (user, round) =>
         val messages = messagesApi.preferred(request)
+        def isJuror(juror: Long) = RoundRebalanceHandler.isRoundJuror(round.getId, juror)(scalikejdbc.AutoSession)
+        def again(status: Status, choice: Option[Choice], text: String): Result =
+          page(status, user, sessionUser, round, choice, Notice(Section.Reassign, text))
         reassignForm.bindFromRequest().fold(
-          _ => BadRequest(views.html.errorPage(Some(user), "error.title", "error.invalid")(messages, request)),
+          errors => again(BadRequest, errors.data.get("juror").flatMap(_.toLongOption).filter(isJuror).map(Choice.Reassign(_)),
+            messages("error.invalid")),
           { case (from, shownJury, receivers) =>
-            if (!RoundRebalanceHandler.isRoundJuror(round.getId, from)(scalikejdbc.AutoSession)) jurorNotFound(user)
+            if (!isJuror(from)) jurorNotFound(user)
             else {
-              def again(notice: String) =
-                Conflict(reassignView(user, round, rebalance.reassignPreview(round, from, Some(receivers)), Some(notice)))
+              val choice = Some(Choice.Reassign(from, Some(receivers)))
               rebalance.reassign(round, from, user, shownJury, receivers) match {
                 case Queued(job) =>
                   val name = User.findById(from).map(_.fullname).getOrElse(from.toString)
@@ -118,14 +107,18 @@ class RoundJurorsController @Inject() (
                       // (files no other active juror has stay with the juror, Q6)
                       if (round.distribution == 0)
                         messages("round.juror.reassign.done.all", name, round.number, st.removed + st.asideRemoved) +
-                          (if (st.kept > 0) " " + messages("round.juror.reassign.done.kept", st.kept) else "")
-                      else messages("round.juror.reassign.done", name, round.number, st.moved + st.asideMoved, st.waiting)
-                    } else messages("round.juror.reassign.queued", name, round.number)
-                  Redirect(RoundOrigin.back(request).url(round, RoundOrigin.Stat)).flashing("success" -> text)
-                case JuryChanged => again(messages("round.juror.add.jury.changed"))
-                case Busy(_) => again(JobError(RoundRebalanceHandler.BusyKey, Seq(round.number.toString)).message(messages))
-                case Refused(error) => again(error.message(messages))
-                case AddedToReview => again(messages("error.invalid"))
+                          (if (st.kept > 0) " " + messages("round.juror.reassign.done.kept", st.kept) else "") +
+                          sharesChanged(st.removed + st.asideRemoved > 0)(messages)
+                      else messages("round.juror.reassign.done", name, round.number, st.moved + st.asideMoved, st.waiting) +
+                        sharesChanged(st.moved + st.asideMoved + st.waiting > 0)(messages)
+                    } else messages("round.juror.reassign.queued", name, round.number) + sharesWillChange(messages)
+                  Redirect(RoundJurorsPage.at(round, RoundOrigin.filterOf(request), Section.Reassign))
+                    .flashing(RoundJurorsPage.succeeded(Section.Reassign.anchor, text): _*)
+                case JuryChanged => again(Conflict, choice, messages("round.juror.add.jury.changed"))
+                case Busy(_) =>
+                  again(Conflict, choice, JobError(RoundRebalanceHandler.BusyKey, Seq(round.number.toString)).message(messages))
+                case Refused(error) => again(Conflict, choice, error.message(messages))
+                case AddedToReview  => again(Conflict, choice, messages("error.invalid"))
               }
             }
           }
@@ -134,7 +127,8 @@ class RoundJurorsController @Inject() (
     }
 
   /** Root's Release of a round left frozen with no job holding it ([[RoundFreezes.release]]):
-    * logged; back to the rounds list.
+    * logged; back to the page it was pressed on (the round header's: its origin, `from`, as filtered), else the
+    * rounds list.
     */
   def releaseFreeze(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(Set(User.ROOT_ROLE))) { user => implicit request =>
@@ -145,26 +139,23 @@ class RoundJurorsController @Inject() (
           val released = RoundFreezes.release(round.getId)
           RoundRebalanceHandler.adminLog.info(s"action=freeze_release accountId=${user.getId} contestId=${round.contestId} " +
             s"roundId=${round.getId} released=$released")
-          Redirect(routes.RoundController.rounds(Some(round.contestId))).flashing(
+          val back = RoundOrigin.of(request).fold(routes.RoundController.rounds(Some(round.contestId)).url)(origin =>
+            RoundOrigin.landing(origin, round, request))
+          Redirect(back).flashing(
             if (released > 0) "success" -> messages("round.freeze.released", round.number)
             else "error" -> messages("round.freeze.none", round.number))
       }
     }
 
-  private def page(user: User, round: Round, juror: Option[Long], notice: Option[String],
-      donors: Option[Seq[Long]] = None)(implicit
-      request: Request[AnyContent]
-  ): play.twirl.api.Html = {
-    val preview = juror.map(rebalance.preview(round, _, donors))
-    val jury = preview.fold(rebalance.jury(round))(_.jury)
-    views.html.round.addJuror(user, round, jury, preview, notice, RoundRebalanceService.signature(jury.jurors),
-      Round.isPaused(round.getId), RoundRebalanceService.createdFrom(round))
-  }
-
-  private def reassignView(user: User, round: Round, preview: ReassignPreview, notice: Option[String])(implicit
-      request: Request[AnyContent]
-  ): play.twirl.api.Html =
-    views.html.round.reassignJuror(user, round, preview, notice, Round.isPaused(round.getId))
+  /** "Jurors and voting" again with `status`, `choice`'s section previewed and the refusal's `notice` there, as `user`
+    * in the round's contest (never switching the session's).
+    */
+  private def page(status: Status, user: User, sessionUser: User, round: Round, choice: Option[Choice], notice: Notice)(
+      implicit request: Request[AnyContent]): Result =
+    RoundReviewController.jurorsPage(user, sessionUser, round, roundsService, rebalance, criteriaSwitch.enabled, choice,
+      Some(notice))(request, messagesApi.preferred(request))
+      .fold[Result](NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found")(
+        messagesApi.preferred(request), request)))(status(_))
 
   private def jurorNotFound(user: User)(implicit request: Request[AnyContent]): Result =
     NotFound(views.html.errorPage(Some(user), "error.title", "error.juror.not.found")(messagesApi.preferred(request), request))
@@ -189,8 +180,8 @@ class RoundJurorsController @Inject() (
     "receiver" -> seq(longNumber).verifying("error.invalid", _.size <= 1000)
   ))
 
-  /** `restart`: sent by the page whose subject is a paused juror of the round (the round statistics'
-    * "Resume and give a fair share"); a paused juror without it is refused.
+  /** `restart`: sent by the preview whose subject is a paused juror of the round (its jurors' table's "Resume and give
+    * a fair share…"); a paused juror without it is refused.
     */
   private val addForm: Form[(Long, String, Seq[Long], Boolean)] = Form(tuple(
     "juror" -> longNumber,
@@ -198,4 +189,22 @@ class RoundJurorsController @Inject() (
     "donor" -> seq(longNumber).verifying("error.invalid", _.size <= 1000),
     "restart" -> boolean
   ))
+}
+
+object RoundJurorsController {
+
+  /** The sentence after a change of the jury that changed the jurors' shares (decided 2026-12-04). */
+  val SharesChangedKey = "round.jurors.shares.changed"
+
+  /** The same after such a change queued, not yet done (the controller's decision, task 5's review). */
+  val SharesWillChangeKey = "round.jurors.shares.will.change"
+
+  /** A success message's last sentence, where the change (an add, a reassign, the jurors per file) moved, gave or
+    * removed files, as its job's outcome says: each juror's share changed, and the texts may need a look.
+    */
+  def sharesChanged(changed: Boolean)(messages: play.api.i18n.Messages): String =
+    if (changed) " " + messages(SharesChangedKey) else ""
+
+  /** The same for a change queued and not yet done: it is taken to move files, its outcome not known yet. */
+  def sharesWillChange(messages: play.api.i18n.Messages): String = " " + messages(SharesWillChangeKey)
 }

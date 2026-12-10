@@ -34,7 +34,7 @@ class RoundEditStateSpec extends Specification {
   "a new round's form" should {
     "have every setting on the form but the jurors per file, chosen on the jurors form" in {
       val s = RoundEditState.NewRound
-      (s.isNew must beTrue) and (s.filters must_== Editable) and (s.uploadDates must_== Editable) and
+      (s.isNew must beTrue) and (s.filters must_== Editable) and
         (s.rates must_== Editable) and (s.criteria must_== Editable) and (s.scoreRule must_== Editable) and
         (s.worstMark must_== Editable) and (s.excludeCoi must_== Editable) and (s.details must_== Editable) and
         (s.jurorsPerFile must_== Locked(RoundEditState.QuorumSetupKey)) and (s.unratedRound must beFalse) and
@@ -45,13 +45,13 @@ class RoundEditStateSpec extends Specification {
   "a round being set up (re-apply)" should {
     "have its source, filters, upload dates and rating type on the form" in {
       val s = saved(inReview).copy(reapply = true)
-      (s.filters must_== Editable) and (s.uploadDates must_== Editable) and (s.rates must_== Editable) and
+      (s.filters must_== Editable) and (s.rates must_== Editable) and
         (s.ratesEditable must beTrue) and (s.unratedRound must beFalse)
     }
 
     "lock its rating type when a later round takes its files" in {
       val s = saved(inReview).copy(reapply = true, takenFrom = true,
-        ratesFacts = OnDemand.now(RoundEditState.RatesFacts(takenBy = Some(3L))))
+        ratingRefusal = OnDemand.now(Some(JobError(RoundEditState.RatesLockedTakenKey, Seq("3")))))
       (s.filters must_== Editable) and (s.ratesEditable must beFalse) and
         (s.rates must_== Locked(RoundEditState.RatesLockedTakenKey, Seq("3"))) and
         (s.unratedRound must beTrue) // a yes/no round whose rating can't change: no criteria, no worst mark
@@ -63,42 +63,41 @@ class RoundEditStateSpec extends Specification {
   }
 
   "a round not being set up" should {
-    "lock its filters, upload dates and rating type, with the filters' general reason when not distributed" in {
-      // e.g. in review with a vote, or with a job running (RoundService.reapplyable false), or a draft
-      val s = saved(inReview)
+    "lock its filters (and with them its upload dates), its rating by the rule's reason, when not distributed" in {
+      // e.g. in review with a job running (RoundService.reapplyable false), or a draft
+      val s = saved(inReview).copy(ratingRefusal = OnDemand.now(Some(JobError(RoundEditState.RatesLockedSetupKey))))
       (s.filters must_== Locked(RoundEditState.FiltersLockedKey)) and
-        (s.uploadDates must_== Locked(RoundEditState.UploadLockedKey)) and
         (s.rates must_== Locked(RoundEditState.RatesLockedSetupKey)) and (s.distributed must beFalse)
     }
 
-    "lock the rating type even with no later round taking its files" in {
-      saved(open).copy(takenFrom = false).rates must_== Locked(RoundEditState.RatesLockedDistributedKey)
+    "change its rating on the form while held in review and the rule lets it, also when its filters are not re-applied" in {
+      // in review with rows of rate 0 of a distribution that didn't finish: no re-apply (a vote row), the rating free
+      val s = saved(inReview)
+      (s.reapply must beFalse) and (s.ratesEditable must beTrue) and (s.rates must_== Editable)
     }
 
-    "say why its rating is locked: the first reason that holds, in the decided order (2026-12-01)" in {
-      import RoundEditState.{RatesFacts, ratesReason}
-      val all = RatesFacts(takenBy = Some(4L), jobActive = true, given = true)
-      // 1 distributed (open, or stopped after its distribution), whatever else holds
-      (ratesReason(Some(open), all) === (RoundEditState.RatesLockedDistributedKey -> Nil)) and
-        (ratesReason(Some(binary), RatesFacts()) === (RoundEditState.RatesLockedDistributedKey -> Nil)) and
-        // 2 a later round taking its files, by its number, before a job and files given out
-        (ratesReason(Some(inReview), all) === (RoundEditState.RatesLockedTakenKey -> Seq("4"))) and
-        // 3 a job, before files given out
-        (ratesReason(Some(inReview), all.copy(takenBy = None)) === (RoundEditState.RatesLockedJobKey -> Nil)) and
-        // 4 files given out
-        (ratesReason(Some(inReview), RatesFacts(given = true)) === (RoundEditState.RatesLockedGivenKey -> Nil)) and
-        // 5 none of them: its files not found yet
-        (ratesReason(Some(inReview), RatesFacts()) === (RoundEditState.RatesLockedSetupKey -> Nil))
+    "say that a round given out, which the rule lets change, changes its rating on Jurors and voting, not on this form" in {
+      (saved(open).rates must_== Elsewhere(RoundEditState.RatesElsewhereKey)) and (saved(open).ratesEditable must beFalse) and
+        (saved(binary).rates must_== Elsewhere(RoundEditState.RatesElsewhereKey)) and
+        (saved(open).voteType must_== Elsewhere(RoundEditState.RatesElsewhereKey))
     }
 
-    "read the rating's facts only when it is locked" in {
+    "lock a given-out round's rating with the rule's reason, and with the own votes' one for an admin who judges it open" in {
+      val voted = OnDemand.now(Some(JobError(RoundEditState.RatesLockedVotedKey)))
+      (saved(open).copy(ratingRefusal = voted).rates must_== Locked(RoundEditState.RatesLockedVotedKey)) and
+        (saved(open).copy(ratingRefusal = voted, ownVotesOnly = true).rates must_== Locked(RoundEditState.RatesLockedOwnVotesKey)) and
+        (saved(open).copy(ownVotesOnly = true).rates must_== Locked(RoundEditState.RatesLockedOwnVotesKey))
+    }
+
+    "read the rule once, and not for a new round" in {
       var reads = 0
-      val counted = OnDemand { reads += 1; RoundEditState.RatesFacts(jobActive = true) }
-      val editable = saved(inReview).copy(reapply = true, ratesFacts = counted).rates
-      val readsWhenEditable = reads
-      val locked = saved(inReview).copy(ratesFacts = counted).rates
-      (editable must_== Editable) and (readsWhenEditable === 0) and
-        (locked must_== Locked(RoundEditState.RatesLockedJobKey)) and (reads === 1)
+      val counted = OnDemand { reads += 1; Option(JobError(RoundEditState.RatesLockedJobKey)) }
+      val created = RoundEditState.NewRound.copy(ratingRefusal = counted).rates
+      val readsForNew = reads
+      val state = saved(inReview).copy(ratingRefusal = counted)
+      val locked = state.rates
+      (created must_== Editable) and (readsForNew === 0) and
+        (locked must_== Locked(RoundEditState.RatesLockedJobKey)) and (state.voteType must_== locked) and (reads === 1)
     }
 
     "keep the details, the worst mark and the file score on the form" in {
@@ -108,23 +107,9 @@ class RoundEditStateSpec extends Specification {
   }
 
   "a distributed round's source and filters" should {
-    "be changed by Edit source and filters… for those offered it" in {
-      val s = saved(open).copy(sourceEdit = Some(SourceEditState.Offered))
-      (s.distributed must beTrue) and (s.filters must_== Elsewhere(RoundEditState.FiltersSourceEditKey)) and
-        (s.filters.editable must beFalse) and (s.uploadDates must_== Locked(RoundEditState.UploadLockedKey))
-    }
-
-    "be locked, the note beside the source saying why, while a change is half applied" in {
-      val s = saved(open).copy(sourceEdit = Some(SourceEditState.HalfApplied(job())))
-      s.filters must_== Locked(RoundEditState.FiltersSourceNoteKey)
-    }
-
-    "be locked, the note beside the source saying why, for an admin who is a juror of the open round" in {
-      saved(open).copy(sourceEdit = Some(SourceEditState.Juror)).filters must_== Locked(RoundEditState.FiltersSourceNoteKey)
-    }
-
-    "be locked with the general reason for a viewer offered nothing (an organizer, a retired contest)" in {
-      saved(open).filters must_== Locked(RoundEditState.FiltersLockedKey)
+    "be locked in the setup's one form whatever the viewer may do: File rules' Which files is their own form (design D, step 5), its note beside the source saying why not" in {
+      Seq(Some(SourceEditState.Offered), Some(SourceEditState.HalfApplied(job())), Some(SourceEditState.Juror), None)
+        .map(e => saved(open).copy(sourceEdit = e).filters) must contain(be_==(Locked(RoundEditState.FiltersLockedKey))).forall
     }
   }
 
@@ -173,17 +158,14 @@ class RoundEditStateSpec extends Specification {
   "the jurors per file of a distributed round" should {
     "be changed by Change… on their own page for those who see the other jurors' votes" in {
       val s = saved(open).copy(quorumChange = Some(true))
-      (s.jurorsPerFile must_== Elsewhere(RoundEditState.QuorumChangeKey)) and
-        (s.jurorsPerFileSaidBesideSource must beFalse)
+      s.jurorsPerFile must_== Elsewhere(RoundEditState.QuorumChangeKey)
     }
 
-    "be locked for an admin who is a juror of the round, said once beside the source" in {
+    "be locked for an admin who is a juror of the round" in {
       val juror = saved(open).copy(quorumChange = Some(false), sourceEdit = Some(SourceEditState.Juror))
       val other = saved(open).copy(quorumChange = Some(false))
       (juror.jurorsPerFile must_== Locked(RoundEditState.OwnVotesKey)) and
-        (juror.jurorsPerFileSaidBesideSource must beTrue) and
-        (other.jurorsPerFile must_== Locked(RoundEditState.OwnVotesKey)) and
-        (other.jurorsPerFileSaidBesideSource must beFalse)
+        (other.jurorsPerFile must_== Locked(RoundEditState.OwnVotesKey))
     }
 
     "be locked with the jurors page's reason when no change is offered (held by a job, being set up)" in {
@@ -206,6 +188,23 @@ class RoundEditStateSpec extends Specification {
 
     "be on a new round's form whatever job is given" in {
       RoundEditState.NewRound.copy(halfApplied = Some(job())).excludeCoi must_== Editable
+    }
+
+    "be locked with its reason for one who judges the open round, where the save would refuse the tick: not ticked yet, the round open to its jurors [part 3 of docs/plans/2026-12-06-disqualify-open-round.md]" in {
+      val judging = saved(open).copy(ownVotesOnly = true)
+      (judging.excludeCoi must_== Locked(RoundEditState.OwnVotesKey)) and (judging.coiHeld must beSome(false))
+    }
+
+    "stay on the form for one who judges the round where the save takes it: ticked already (unticking is theirs), the round stopped, held by a job or frozen for another's" in {
+      val ticked = saved(open.copy(excludeCoi = true)).copy(ownVotesOnly = true)
+      // ownVotesOnly is false on a stopped round (load reads it so); given here to show the round's flags decide too
+      val stopped = saved(binary).copy(ownVotesOnly = true)
+      val held = saved(binary.copy(freezeCount = 1)).copy(ownVotesOnly = true)
+      Seq(ticked, stopped, held).map(s => (s.excludeCoi, s.coiHeld)) must_== Seq.fill(3)((Editable, None))
+    }
+
+    "give a change half applied its own reason before the judging one (question 4's order)" in {
+      saved(open).copy(ownVotesOnly = true, halfApplied = Some(job())).excludeCoi must_== Locked(RoundEditState.CoiLockedKey)
     }
   }
 
@@ -246,11 +245,11 @@ class RoundEditStateSpec extends Specification {
       val s = saved(rated.copy(active = true)).copy(criterionIds = counted(Seq.empty[Long]),
         scoreRuleRefusal = counted(Option.empty[JobError]), hold = counted(Option(hold)))
       // what the round form reads
-      val formLocks = Seq(s.filters, s.uploadDates, s.rates, s.criteria, s.excludeCoi, s.jurorsPerFile, s.details)
-      val formFacts = (s.unratedRound, s.lockedCriteria, s.coiHeld, s.distributed, s.jurorsPerFileSaidBesideSource)
+      val formLocks = Seq(s.filters, s.rates, s.criteria, s.excludeCoi, s.jurorsPerFile, s.details)
+      val formFacts = (s.unratedRound, s.lockedCriteria, s.coiHeld, s.distributed)
       val byForm = reads
       val asked = (s.hold.value, s.hold.value, s.scoreRule, s.worstMark)
-      (formLocks.size === 7) and (formFacts._1 must beFalse) and (byForm === 0) and (asked._1 must beSome(hold)) and (asked._3 must_== Editable) and (asked._4 must_== Editable) and
+      (formLocks.size === 6) and (formFacts._1 must beFalse) and (byForm === 0) and (asked._1 must beSome(hold)) and (asked._3 must_== Editable) and (asked._4 must_== Editable) and
         (reads === 3)
     }
   }

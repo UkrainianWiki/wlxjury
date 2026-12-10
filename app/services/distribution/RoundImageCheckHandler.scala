@@ -1,6 +1,6 @@
 package services.distribution
 
-import db.scalikejdbc.{RegionCountCache, RoundImageCounts, RoundImageJdbc, RoundWrites, User}
+import db.scalikejdbc.{ImageJdbc, RegionCountCache, RoundImageCounts, RoundImageJdbc, RoundWrites, User, VoteJdbc}
 import play.api.Logging
 import play.api.libs.json._
 import scalikejdbc._
@@ -60,7 +60,7 @@ object ImageCheckState {
   * kind `round_image_check` (docs/plans/2026-11-02-round-images-two-step.md, §5): after a
   * deploy of a release that changes how they are written, or after running an older release
   * (which ignores the table) and coming back. Queued by root only, "Repair the round's file list" (one round, from
-  * its Round info page, `params.roundId`) or "Repair every round's file list" (every round, then the criteria rates
+  * its Matching files' first tab, `params.roundId`) or "Repair every round's file list" (every round, then the criteria rates
   * of no vote: `params.all`); its status, Cancel and Retry are root's too ([[mayManage]]).
   *
   * Each step is one short transaction: a window of the round's page ids (up to
@@ -83,10 +83,13 @@ object ImageCheckState {
   * window of their ids: candidates read plainly, then their votes looked up with locks (vote,
   * then vote_aside: one moved meanwhile is found), then the rates still of no vote locked,
   * archived and deleted. A rate is written only while its vote row is locked, so one of no
-  * vote is written by nobody.
+  * vote is written by nobody. A step archives at most [[RoundImageCheckHandler.OrphanBatch]] rates
+  * (each is a few statements of its own, [[db.scalikejdbc.VoteJdbc.archiveOrphanRates]]): a window with
+  * more goes on from the last one taken in the next step.
   */
 @Singleton
-class RoundImageCheckHandler(windowRows: Int, orphanWindow: Int) extends JobHandler with Logging {
+class RoundImageCheckHandler(windowRows: Int, orphanWindow: Int, orphanBatch: Int = RoundImageCheckHandler.OrphanBatch)
+    extends JobHandler with Logging {
 
   import RoundImageCheckHandler._
 
@@ -178,9 +181,9 @@ class RoundImageCheckHandler(windowRows: Int, orphanWindow: Int) extends JobHand
             val fixed =
               if (differ.isEmpty) 0
               else {
-                val monumentIds = sql"""SELECT page_id, monument_id FROM images WHERE page_id IN ($differ)
-                                        ORDER BY page_id LOCK IN SHARE MODE"""
-                  .map(rs => rs.long(1) -> rs.stringOpt(2)).list()
+                // each file's row by one lookup (ImageJdbc.lockShared: a list of up to 10,000 files in the WHERE
+                // read the whole table where it was small beside the list)
+                val monumentIds = ImageJdbc.lockShared(differ).map(f => f.pageId -> f.monumentId)
                 monumentIds.map { case (pageId, monumentId) =>
                   sql"""UPDATE round_image SET monument_id = $monumentId
                         WHERE round_id = ${st.roundId} AND page_id = $pageId AND NOT (monument_id <=> $monumentId)"""
@@ -262,29 +265,21 @@ class RoundImageCheckHandler(windowRows: Int, orphanWindow: Int) extends JobHand
         val candidates = sql"""SELECT cr.id, cr.vote_id FROM criteria_rate cr
                                WHERE cr.id > ${st.cursor} AND cr.id <= $last
                                  AND NOT EXISTS (SELECT 1 FROM vote v WHERE v.id = cr.vote_id)
-                                 AND NOT EXISTS (SELECT 1 FROM vote_aside d WHERE d.id = cr.vote_id)"""
+                                 AND NOT EXISTS (SELECT 1 FROM vote_aside d WHERE d.id = cr.vote_id)
+                               ORDER BY cr.id"""
           .map(rs => rs.long(1) -> rs.long(2)).list()
-        val archived =
-          if (candidates.isEmpty) 0
-          else {
-            val voteIds = candidates.map(_._2).distinct.sorted
-            // their votes, if moved or written meanwhile, locked: vote, then vote_aside
-            val found = Seq(sqls"vote", sqls"vote_aside").flatMap { table =>
-              sql"SELECT id FROM $table WHERE id IN ($voteIds) FOR UPDATE".map(_.long(1)).list()
-            }.toSet
-            val ids = candidates.filterNot(c => found(c._2)).map(_._1).sorted
-            if (ids.isEmpty) 0
-            else {
-              sql"SELECT id FROM criteria_rate WHERE id IN ($ids) FOR UPDATE".map(_.long(1)).list()
-              sql"""INSERT INTO criteria_rate_orphan (id, vote_id, criteria, rate, reason)
-                    SELECT id, vote_id, criterion_id, rate, ${OrphanReason} FROM criteria_rate WHERE id IN ($ids)"""
-                .update()
-              sql"DELETE FROM criteria_rate WHERE id IN ($ids)".update()
-            }
-          }
+        // at most `orphanBatch` of them a step: each is up to five statements (its vote looked up with a lock in vote
+        // and in vote_aside, each id by a statement of its own: as a list of ids that read was a whole index of a
+        // small table, every vote of every round locked; then the rate locked, archived and deleted by its id), and a
+        // step holds its locks for well under a second (db practices §5.5). With more in the window, the next step
+        // goes on after the last one taken
+        val batch = candidates.take(orphanBatch)
+        val upTo = if (candidates.size > orphanBatch) batch.last._1 else last
+        // VoteJdbc.archiveOrphanRates looks the votes up itself and leaves a rate whose vote it finds
+        val archived = if (batch.isEmpty) 0 else VoteJdbc.archiveOrphanRates(batch, OrphanReason)
         if (archived > 0)
-          logger.warn(s"round_image_check: archived and deleted $archived criteria rates of no vote (ids up to $last)")
-        continue(st.copy(cursor = last, orphansArchived = st.orphansArchived + archived))
+          logger.warn(s"round_image_check: archived and deleted $archived criteria rates of no vote (ids up to $upTo)")
+        continue(st.copy(cursor = upTo, orphansArchived = st.orphansArchived + archived))
     }
   }
 
@@ -322,6 +317,11 @@ object RoundImageCheckHandler {
 
   /** Criteria rates per orphans step. */
   val OrphanWindow = 5000
+
+  /** Criteria rates of no vote archived per orphans step, at most: up to five statements each, 1,250 a step (about
+    * 0.1 s measured; 5,000 rates in one step, 25,000 statements, took 1.1 to 2.1 s).
+    */
+  val OrphanBatch = 250
 
   val MaxDrift = 100
 

@@ -23,7 +23,7 @@ in the round.
 With the round's setting [**Also add these files to the contest's
 files**](round-files.md#a-files-to-contest) on, each new reading adds every file of the round
 from outside the contest to the contest's files, not only the new ones. You change the setting on
-a new round's form, when you re-apply the round's filters, or with **Edit source and filters…**.
+a new round's form, when you re-apply the round's filters, or in **Which files** of a running round's **File rules**.
 
 **Count new files** doesn't ask Commons: it counts the files of the latest reading and shows its
 date, so the distribution may take more files than it shows. While a new reading is under way, or
@@ -42,31 +42,58 @@ if this round's rule changes while it runs ([The file score](scoring.md#a-score-
 <a id="a-edit-source"></a>
 ## Changing the files of a running round
 
-Once a round is distributed (open or stopped for its jurors, not finalized or cancelled), its form
-shows the source and the filters read only. To change them, use the button **Edit source and
-filters…**. You find it:
+Once a round is distributed (open or stopped for its jurors, not finalized or cancelled), each section of
+its **File rules** has its own form and its own button, and saves only what it shows:
 
-- at the top of the round form's **Filters** section;
-- beside the round's source at the top of the round form, above its fields;
-- on the round's [review page](round-review.md#a-review);
-- in the **Files** group of the round's [info page](rounds.md#o-round-info).
+- **Name and track**: **Save**.
+- **Which files**: the round's **File source**, **Filters** and **Upload dates**, with **Preview the
+  change**.
+- **Conflicts of interest**: **Leave out conflicts of interest**, with its own **Save**
+  ([Conflicts of interest](conflicts.md#a-leave-out-conflicts)).
+- **New and extra files**: **Add extra files**, **Distribute new files** and **Also give out the N
+  waiting files**, with **Give out the files**.
 
-Its **Cancel**, and the preview page's **Back to …** link, go back to the page you opened it from.
+Text you type in one section stays when you press another section's button: the page comes back with
+it, and says so. Leaving the page another way (a link elsewhere, a reload) asks first.
 
-Only the contest's admins and root have the button; organizers don't. An admin who is a juror of
-the round doesn't have it while the round is open: they see only their own votes there, and the
-page tells them so. Another admin, or root, changes the round's files then. Where the button isn't
-offered, the **Filters** section says why.
+To change the round's files, use **Which files**. The preview page's **Back to …** link goes back to
+**File rules** when you came from there, otherwise to **Matching files**.
+The preview starts with the round's [header and menu](rounds.md#a-round-menu), the tab its **Back to
+…** leads to marked; its header has no Start or Stop.
 
-1. **Edit.** The page shows the round's **File source** and **Filters**, as for a new round.
-   Change them and press **Preview the change**. The round's other settings (its name, conflicts
-   of interest, extra files, jurors) keep their own controls on the round form.
+Only the contest's admins and root have the form; organizers read the section. An admin who is a
+juror of the round doesn't have it while the round is open: they see only their own votes there, and
+the section tells them so. Another admin, or root, changes the round's files then. Where the form
+isn't offered (the round is paused by a job, a change is half applied), the section says why.
+
+1. **Edit.** Change the **File source**, **Filters** and **Upload dates**, as for a new round, and
+   press **Preview the change**. If the form has a mistake, **File rules** comes back with the section, what you typed
+   and the error. The round's other settings keep their own sections and buttons; its jurors are on
+   [Jurors and voting](round-jurors.md#a-jurors-and-voting).
 
    You can also choose or change a [file list](round-files.md#a-file-list): type or paste it, or
    use **Or upload a CSV file** ([A CSV file as the list](round-files.md#a-file-list-csv), with the
    same limits and refusals as on the round form). The preview looks its lines up on Commons and
-   links them by status (not found, not eligible, all), as the review page does for a list round.
+   links them by status (not found, not eligible, all): each link opens the proposed list on the
+   **List lines** tab of the round's **Matching files**, whose **Back to the preview** brings you back.
    Applying the change makes that list the round's source.
+
+   <a id="a-edit-upload-dates"></a>**Upload dates**: choose another rule or other days, as for a
+   [new round](round-files.md#a-upload-dates). **Use contest upload dates** takes the contest's
+   upload period as it is when you preview. For a round saved with **Use contest upload dates**,
+   the section says when the contest's period changed since the round was saved, and when the
+   contest has no upload period now (choose **Custom upload range** or **No date rule** then). A
+   first day after the last day, a day that isn't a date, or the contest's dates when the contest
+   has none: **File rules** comes back with the error, and no preview starts.
+
+   With upload dates, the preview asks Commons for the first uploads the tool hasn't recorded yet.
+   A top N is checked against its cut only after that: if the files Commons dated leave no file to
+   rank, fewer files than N, or the cut inside a tie, the preview ends with the same message the
+   form gives, and nothing is proposed. The preview's page then links **Edit source and
+   filters…** back to **Which files**, where you choose another top N (its **Retry** would only
+   find the same). A cut kept as a score ("at least …") stays a score: it can't fall inside a tie.
+   If the apply's own lookup dates files so that the cut would no longer hold, the apply ends as
+   "Not applied" and nothing changes; preview again, and the preview says why.
 
    With a file list or a Commons category, the panel has [**Also add these files to the contest's
    files**](round-files.md#a-files-to-contest), as on the round form, ticked as the round has it.
@@ -84,8 +111,18 @@ offered, the **Filters** section says why.
    - **Added**
    - **Leaving, no votes**, with their open tasks
    - **Leaving, voted**
+   - **Leaving: outside the upload dates**, only when the change sets new upload dates (not when it
+     keeps the dates, nor when it removes the rule): the files that pass every other rule but were
+     first uploaded before or after the new dates, or have no upload time on Commons. In a top N,
+     a file that would have stayed with the round's dates as they were. They leave as the files a
+     filter removes do; the tab says how many of them have votes, and those leave only if you
+     disqualify the voted files. A file that a filter removes as well is counted under
+     **Leaving**. The counts above the tabs show how many files are outside the new dates.
    - **Conflicts of interest**: not removed here, they have their own page
-   - **Kept: upload time not checked**
+   - **Kept: upload time not checked**: files that pass every other rule but whose first upload
+     Commons didn't give, also after the preview asked: they stay. Once the change is applied,
+     **Matching files** says under the round's upload dates how many such files the round has,
+     while the round is open or stopped; the next preview asks Commons about them again
    - **Added by hand or with “Add extra files”**: kept
    - **Already disqualified**: they stay disqualified, even if they match again
    - **Deleted on Commons**
@@ -116,8 +153,17 @@ offered, the **Filters** section says why.
 
    <img src="images/admin-source-apply.png" alt="Apply this change: the counts of files added, leaving, voted and unchanged, the warning about the cast votes, the choice for the voted files that no longer match, Reason for the change and the button Apply the change" width="1270">
 
+   The row **Voted files that no longer match** counts every voted file that would leave, the
+   filters' and those outside the new upload dates, with their cast votes; the row **Files outside
+   the new upload dates** counts those outside the dates, with and without votes. One choice is
+   for all the voted files.
+
    Pressing **Apply the change** then starts a job:
-   - The round is paused for its jurors while the job runs. When the job ends, the round is open
+   - With upload dates, the job first asks Commons for the first uploads the tool hasn't recorded
+     yet, of the round's files and of the files it could add, before it pauses the round. If
+     Commons answers none of its requests, the job fails there and **Retry** asks again.
+   - The round is paused for its jurors while the job runs, as it is while a juror is added or
+     files are disqualified on its Disqualified tab. When the job ends, the round is open
      or stopped again as it was; if someone starts or stops it meanwhile, that choice stays.
    - <a id="a-apply-out-of-date"></a>The job checks the round again first. If the round changed
      since the preview, nothing changes. It has changed when a file that would leave without votes
@@ -125,6 +171,7 @@ offered, the **Filters** section says why.
      the same. The job then ends as "Not applied: the round changed since this preview", and the
      round is open or stopped again as it was. The round's change log notes it with your reason,
      and the page offers only **Preview again** (no Retry, which would find the same).
+   - The change saves the new upload dates with the round's other settings, in its change log.
    - Files without votes leave the round with their open tasks. The voted files that no longer
      match stay or are disqualified, as you chose. Nothing is deleted: a file that leaves is
      disqualified with the code "source", its votes and tasks kept aside.
@@ -155,11 +202,13 @@ A preview is out of date, and says why, when:
 - the round's source or settings changed since;
 - files were added to the round since;
 - a file that would leave without votes got a vote since;
+- the apply's own check of upload times changed the ranking so that the top N can no longer be kept;
 - the round is no longer distributed.
 
 An out-of-date preview shows **Preview again**, which previews the same change against the round
 as it is now. For a file list, this works while the preview's list is kept: a newer preview
-replaces it, and then you start from **Edit source and filters…**.
+replaces it, and then you start again from **Which files** on **File rules** (the preview's **Edit
+source and filters…** opens it).
 
 While the change runs, **Cancel** on its job stops it before anything is saved. Once the change is
 saved, it can only finish, or, after a failure, be retried from where it stopped (**Retry**).
@@ -167,13 +216,15 @@ saved, it can only finish, or, after a failure, be retried from where it stopped
 While a saved change waits for its Retry, the tool blocks every change its Retry depends on:
 
 - no other change of the round's files or jurors per file starts;
-- the Disqualified files page's **Disqualify** and **Requalify** are refused;
+- **Disqualify** and **Requalify** on the Disqualified tab of **Matching files** are refused;
 - **Re-apply filters** on the round form is refused.
 
 While the change waits, a save of the round form that changes **Leave out conflicts of
-interest** (shown locked meanwhile), or the file score of a round whose files this round takes,
-is refused as a whole: nothing of it is saved. Any other save goes through (the name, the
-directions, the coordinator note, the deadline and the other details). Its **Distribute new
+interest** (shown locked meanwhile), or a save that changes the file score of a round whose files
+this round takes, is refused as a whole: nothing of it is saved. So is a change of the round's vote
+type or highest rate. Any other save goes through (the name and the other details, and the
+directions, the coordinator note and the deadline on [Jurors and
+voting](round-jurors.md#a-jurors-and-voting)). The round form's **Distribute new
 files** and pasted list of files are refused, though, and the form says the round is saved and its
 new files weren't distributed.
 
@@ -182,8 +233,8 @@ source and filters…**, with the job's number and reference. If a Retry can't f
 give the job's number and reference to the tool's administrators.
 
 <a id="a-abandon-change"></a>If a Retry is no longer possible (the round's source or settings
-changed since), root can **Abandon the change** on the Rounds page, with a reason. The change
-stays partly applied, the files it removed stay disqualified with their votes aside, and the
+changed since), root can **Abandon the change** on the Rounds page or in the [round's
+header](rounds.md#a-round-menu), with a reason. The change stays partly applied, the files it removed stay disqualified with their votes aside, and the
 round's files can be changed again.
 
 The review page shows the round's latest change of source and filters, with a link to its preview:

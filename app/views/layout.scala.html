@@ -1,13 +1,15 @@
 @(
         title: String,
         bodyClass: String = "",
-        fullHeight: Boolean = false)(head: Html)(content: Html)(implicit messages: Messages, request: RequestHeader)
+        fullHeight: Boolean = false,
+        rootClass: String = "")(head: Html)(content: Html)(implicit messages: Messages, request: RequestHeader)
 @* The page shell of every page (main, mainAdmin, large/main_large, large/contestFile): the
    frameworks, self-hosted (webjars), the Codex tokens and the look built on them
    (codex-theme.css), the app's colours (theme.css), then main.css, so that its rules win ties with
    Bootstrap's; a shell's own scripts and styles go in `head`, after them. `title` is shown
    as given: the shells localise their message keys. `fullHeight`: the page and its body fill
-   the window (the large views' columns).
+   the window (the large views' columns). `rootClass`: the html element's own classes (`wlx-round-tab` on a page a
+   round's tabs lead to: main.css keeps the window's scrollbar's room there, server-rendered, no script).
    The colour mode (Bootstrap's data-bs-theme) is the user's, from the theme cookie
    (controllers.Theme: light, dark or auto; dark with no cookie or any other value): light or
    dark is rendered as such, so the default needs no script; auto has no data-bs-theme, which
@@ -24,7 +26,7 @@
     case controllers.Theme.Light => { data-bs-theme="light"}
     case controllers.Theme.Dark => { data-bs-theme="dark"}
     case controllers.Theme.Auto => {}
-} data-theme-pref="@theme.value"@if(fullHeight){ class="h-100"}>
+} data-theme-pref="@theme.value"@defining((rootClass +: (if (fullHeight) Seq("h-100") else Nil)).filter(_.nonEmpty).mkString(" ")) { classes =>@if(classes.nonEmpty){ class="@classes"}}>
     <head>
         <meta charset="UTF-8">
         <script>
@@ -55,6 +57,8 @@
            no Bootstrap API, only its data attributes, which work the same deferred. *@
         <script defer src="@routes.WebJars.at("bootstrap/5.3.8/js/bootstrap.bundle.min.js")"></script>
         <script src="@routes.Assets.versioned("javascripts/select-labels.js")"></script>
+        @* signing out in a tab forgets its round drafts (round-form-draft.js): the sign-out addresses *@
+        <script src="@routes.Assets.versioned("javascripts/sign-out-drafts.js")" data-sign-out="@routes.LoginController.logout().url @routes.LoginController.logoutEverywhere().url"></script>
         @if(draftReceipt.isDefined) {
             <script src="@routes.Assets.versioned("javascripts/round-form-draft.js")"></script>
         }

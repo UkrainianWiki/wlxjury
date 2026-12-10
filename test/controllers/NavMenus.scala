@@ -39,9 +39,14 @@ object NavMenus {
   def commentsBy(doc: Document): Seq[Item] =
     doc.select("#comments-menu ul.dropdown-menu .dropdown-item.wlx-comments-by-item").asScala.toSeq.map(item)
 
-  /** A menu's button text, with what only screen readers read ("Votes: All 6 · 3 unrated"). */
+  /** A menu's button text, with what only screen readers read ("Votes: All 6 · 3 unrated"), without what they don't
+    * (`aria-hidden`: the Pages button's reserved names of a round's other tabs). */
   def button(doc: Document, menuId: String): Option[String] =
-    Option(doc.selectFirst(s"#$menuId > button")).map(_.text.trim)
+    Option(doc.selectFirst(s"#$menuId > button")).map { b =>
+      val read = b.clone()
+      read.select("[aria-hidden=true]").remove()
+      read.text.trim
+    }
 
   /** The current item of a menu. */
   def current(doc: Document, menuId: String): Option[Item] = items(doc, menuId).find(_.active)

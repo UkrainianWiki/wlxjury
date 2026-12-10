@@ -28,20 +28,28 @@ class SeriesReachGuardSpec extends Specification {
 
   /** Each action that opts in to derived roles, by file: the count of `derived = true`. */
   private val DerivedOptIns: Map[String, (Int, String)] = Map(
-    "app/controllers/RoundController.scala" -> (12, "rounds: list, create, edit, start, stop, statistics, round set, cut preview; " +
-      "Find the matching files again (saveRound's reinstating path, as the round form)"),
-    "app/controllers/RoundJurorsController.scala" -> (4, "a round's jurors"),
-    "app/controllers/RoundQuorumController.scala" -> (2, "a round's jurors per file: the preview (organizers read " +
-      "only) and its POST (Secured.administersRound decides)"),
-    "app/controllers/RoundReviewController.scala" -> (5, "round review"),
-    "app/controllers/RoundSourceController.scala" -> (3, "browse a round's file list, download its line report and " +
-      "the round's entries (R6a), each with round review visibility"),
-    "app/controllers/RoundSourcePreviewController.scala" -> (4, "a distributed round's source preview: form, POST and " +
-      "the apply's POST (R4) a coarse gate (Secured.realAdminOf decides, by a real row or account reach), the page with " +
-      "round review visibility"),
-    "app/controllers/RoundConflictsController.scala" -> (3, "conflicts of interest"),
-    "app/controllers/RoundInfoController.scala" -> (1, "a round's info page (I2), with the statistics' visibility; its " +
-      "Edit links by Secured.administersRound"),
+    "app/controllers/RoundController.scala" -> (12, "rounds: list, Add round, File rules (the round form, or Round info's " +
+      "content for an organizer, with the statistics' visibility), start, stop, statistics, round set, cut preview; " +
+      "Find the matching files again (saveRound's reinstating path, as the round form); the round form's jurors' table " +
+      "fragment went with its Jurors panel (\"Jurors and voting\" shows the table)"),
+    "app/controllers/RoundJurorsController.scala" -> (2, "a round's jurors: the add's and the reassign's POSTs"),
+    "app/controllers/RoundQuorumController.scala" -> (1, "a round's jurors per file: its POST (Secured.administersRound " +
+      "decides)"),
+    "app/controllers/RoundReviewController.scala" -> (7, "round review (Matching files, its place menu and large view); " +
+      "\"Jurors and voting\" and its texts' and rating's saves (Secured.administersRound decides)"),
+    "app/controllers/RetiredRoundPages.scala" -> (10, "the retired addresses of a round's pages, each a redirect with " +
+      "the check of the page it was: the add and reassign pages (Secured.administersRound decides), the jurors per file " +
+      "preview (organizers too), the review page and its large view (its check, RoundReviewController.mayOpen), the " +
+      "Disqualified files page (its check, User.canViewRoundConflicts), a list's lines (RoundSourceController.visibleList), " +
+      "the round form (its contest permission), Round info (User.canViewOrgInfo) and the source edit page " +
+      "(RoundSourcePreviewController.mayEditSource, Secured.realAdminOf deciding)"),
+    "app/controllers/RoundSourceController.scala" -> (2, "download a round's file list's line report and the round's " +
+      "entries (R6a), each with round review visibility (its lines are Matching files' lines tab)"),
+    "app/controllers/RoundSourcePreviewController.scala" -> (3, "a distributed round's source preview: the POST of File " +
+      "rules' Which files and the apply's POST (R4) a coarse gate (Secured.realAdminOf decides, by a real row or account " +
+      "reach), the page with round review visibility; its form is File rules' since the source edit page was retired"),
+    "app/controllers/RoundConflictsController.scala" -> (2, "conflicts of interest: disqualify and requalify (their page " +
+      "is Matching files' Disqualified tab)"),
     "app/controllers/ImageController.scala" -> (8, "imports, the image cache and the upload period (V121)"),
     "app/controllers/CriteriaController.scala" -> (2, "the criteria catalogue (404 while criteria are turned off: CriteriaSwitch)"),
     "app/controllers/GalleryController.scala" -> (8, "galleries and contest files (votes stay VotePermission)"),
@@ -61,16 +69,21 @@ class SeriesReachGuardSpec extends Specification {
   private val AccountReach: Map[String, (Int, String)] = Map(
     "app/controllers/Secured.scala" -> (4, "the permission's definition; realAdminOf's definition (two lines)"),
     // realAdminOf: a real Admin row or account reach, checked on inContestReal (Secured.realAdminOf)
-    "app/controllers/JobController.scala" -> (1, "a job's poll, Cancel and Retry (adminOf)"),
-    "app/controllers/RoundController.scala" -> (1, "the cut list posted from a distributed round's source edit page"),
-    "app/controllers/RoundSourcePreviewController.scala" -> (2, "a source preview's form, POST and apply (withAdminRound's " +
-      "403 or 404); mayEditSource: those, the page's job buttons and apply form, and the round form's and review page's " +
-      "\"Edit source and filters…\" link"),
+    "app/controllers/JobController.scala" -> (1, "a job's poll, Cancel and Retry (JobController.mayManage, which the " +
+      "Disqualified tab of Matching files asks too, to show a conflicts job's buttons)"),
+    "app/controllers/RoundController.scala" -> (1, "the cut list posted from File rules' Which files of a distributed round"),
+    "app/controllers/RoundSourcePreviewController.scala" -> (2, "a source preview's POST and apply (withAdminRound's " +
+      "403 or 404); mayEditSource: those, the page's job buttons and apply form, File rules' Which files and the review " +
+      "page's \"Edit source and filters…\" link"),
+    "app/controllers/RetiredRoundPages.scala" -> (1, "the source edit page's old address: the old page's own 403 or 404 " +
+      "(an organizer of the contest, or anyone else), after RoundSourcePreviewController.mayEditSource"),
     "app/controllers/UserController.scala" -> (11, "users page, search, adds, import, invitations, share and password links, edit"),
     "app/controllers/AccountChangeController.scala" -> (1, "the contest's change log"),
     "app/controllers/AccountJoinController.scala" -> (3, "account joins: preview, start, mayManage"),
     "app/controllers/DuplicateAccountsController.scala" -> (2, "duplicates: report, keep separate"),
-    "app/controllers/AddFromContestController.scala" -> (2, "add people from another contest")
+    "app/controllers/AddFromContestController.scala" -> (2, "add people from another contest"),
+    "app/controllers/RoundActionFacts.scala" -> (1, "the fact \"administers by a real row or account reach\" that " +
+      "flow.RoundActions asks for about a change of a round's files (RoundFacts.realAdmin); the adapter grants nothing")
   )
 
   /** The files where `.isRoot` or `is_root` may stay: actor checks, the root flag itself, display. */
@@ -95,7 +108,7 @@ class SeriesReachGuardSpec extends Specification {
     "app/services/WikiTakenPanel.scala" -> (2, "the actor"),
     "app/services/imports/FirstUploadBackfillHandler.scala" -> (1, "the actor: root's job (mayManage)"),
     "app/services/distribution/RoundImageCheckHandler.scala" -> (1, "the actor: root's job, a round's too (mayManage)"),
-    "app/controllers/RoundInfoController.scala" -> (1, "the viewer: the repair of the round's file list is root's"),
+    "app/controllers/RoundReviewController.scala" -> (1, "the viewer: the repair of the round's file list is root's (Matching files' first tab)"),
     "app/services/diagnostics/ContestHealth.scala" -> (1, "the viewer"),
     "app/views/users.scala.html" -> (4, "display and hints; the POSTs check isProtectedTarget"),
     "app/views/rounds.scala.html" -> (6, "the viewer; first-upload backfill status and a source edit's Abandon are root-only"),
@@ -220,19 +233,24 @@ class SeriesReachGuardSpec extends Specification {
     "app/controllers/LargeViewController.scala" -> (1, "the large view's every-juror votes panel (juryStat)"),
     "app/controllers/MonumentController.scala" -> (1, "a monument's files in a round: own votes only"),
     "app/controllers/AuthorsController.scala" -> (2, "a round's authors with every juror's votes, and the accessible rounds in its Track menu"),
-    "app/views/roundStatTable.scala.html" -> (1, "the statistics: other jurors' selections, rejections, lists, totals"),
     "app/views/navbar.scala.html" -> (1, "the organisers' bar: the juror menu and all the jurors' views"),
-    "app/controllers/RoundQuorumController.scala" -> (1, "the jurors per file preview and POST: their figures count " +
-      "other jurors' votes and tasks: 404 to a juror of the open round; its mayPreview, read in the round's own contest, " +
-      "also decides the statistics' and the round form's \"Change…\" (a juror of the round: the reason instead)"),
+    "app/controllers/RoundQuorumController.scala" -> (1, "the jurors per file POST: its figures count other jurors' " +
+      "votes and tasks: 404 to a juror of the open round (the old preview's address only redirects to Jurors and voting, " +
+      "which shows them no figures); its mayPreview, read in the round's own contest, also decides the round form's " +
+      "\"Change…\" (a juror of the round: the reason instead)"),
+    "app/controllers/RoundReviewController.scala" -> (1, "Jurors and voting's reading (JurorsReading.others), asked once: " +
+      "its jurors' table's other jurors' selections, rejections, lists and totals (RoundJurorsPage.others, which " +
+      "loadAs takes as it is, never from facts) and the facts' ownVotesOnly"),
     "app/controllers/RoundSourcePreviewController.scala" -> (1, "othersVotesSeen: a source preview's page, form, POST and " +
-      "apply, the edit link (mayEditSource) and the review page's latest-change line (latestChange): its voted and unvoted " +
-      "files and the tiles' tasks and votes (VoteJdbc.taskCounts) are other jurors' votes: 404 to a juror of the open round"),
-    "app/controllers/RoundSourceController.scala" -> (1, "a source preview's proposed file list (V120): its preview page's " +
-      "visibility, 404 to a juror of the open round"),
-    "app/views/roundStat.scala.html" -> (1, "the statistics' comments report link: the viewer's own list in an open round they judge"),
-    "app/controllers/RoundController.scala" -> (2, "the statistics' entries of the round stopped, started again or closed by " +
-      "a juror of it: none for a juror of the open round; the round form's cut control's link to the previous round's " +
+      "apply, the edit link (mayEditSource), the review page's latest-change line (latestChange) and the lines tab's " +
+      "Back to the preview (RoundReviewController.linesTabView): its voted and unvoted files and the tiles' tasks and votes " +
+      "(VoteJdbc.taskCounts) are other jurors' votes: 404 to a juror of the open round. A preview's proposed file list " +
+      "itself (V120: its lines tab, line report and retired address) is no longer behind the rule (the maintainer, " +
+      "2026-12-08): its lines show no vote of the round, so it follows Matching files' own access"),
+    "app/controllers/RoundController.scala" -> (2, "the statistics, read once: the entries of the round stopped, started " +
+      "again or closed by a juror of it (none for a juror of the open round), the jurors' table's other jurors' " +
+      "selections, rejections, lists and totals (roundStatTable's `others`) and the comments report's link (the viewer's " +
+      "own list in an open round they judge); the round form's cut control's link to the previous round's " +
       "rating view (all the jurors' votes): none for a juror of that open round (withCutLinks)")
   )
 
@@ -244,9 +262,10 @@ class SeriesReachGuardSpec extends Specification {
     */
   private val AggregateVoteReaders: Seq[(String, Set[String], String)] = Seq(
     ("""\b(getRoundStat|RoundService\.roundStat)\(""",
-      Set("app/services/RoundService.scala", "app/controllers/RoundController.scala", "app/graphql/RoundQueries.scala"),
-      "each juror's tallies and the totals by vote: the round's stat table only (the edit page's panel and the " +
-        "statistics), which hides other jurors' columns and the totals from a juror of the open round (roundStatTable); " +
+      Set("app/services/RoundService.scala", "app/controllers/RoundController.scala", "app/graphql/RoundQueries.scala",
+        "app/controllers/RoundJurorsPage.scala"),
+      "each juror's tallies and the totals by vote: the round's stat table only (the " +
+        "statistics and \"Jurors and voting\"), which hides other jurors' columns and the totals from a juror of the open round (roundStatTable); " +
         "GraphQL's roundStat (RoundQueries), which hides the same behind GalleryService.othersVotesVisible"),
     // a member import of the reader, after which a plain `roundStat(` call names it (CodeRabbit on #182): only
     // RoundService's class, which imports its companion's members

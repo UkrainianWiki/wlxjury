@@ -82,10 +82,11 @@ object UiShotsServer {
     if (sys.props.get("ui.images").contains("docs"))
       sql"UPDATE users SET email_verified_at = NOW() WHERE id = $jurorId".update()
     // and the binary round has a conflict of interest: its last file is by Juror 12 (its author
-    // that juror's wiki account), so that its statistics page's "Disqualified files and conflicts
-    // of interest" stays a link with a count (with none, roundstat-counts.js makes it plain text)
-    // and the Disqualified files page the organizer guide shows next lists the file. In this run's container
-    // only; the browser tests' rounds have no conflicts
+    // that juror's wiki account), so that its statistics page's "Matching files: disqualified files
+    // and conflicts of interest" stays a link with a count (with none, roundstat-counts.js makes it
+    // plain text) and Matching files' Disqualified tab, which the organizer guide shows next, lists the file. In this run's container
+    // only; the browser tests' rounds have no conflicts (a left-out conflict takes the round form's cut its link to the
+    // rated round's view: cut-picker.spec.js; their table of people is the conflicts round's, below)
     if (sys.props.get("ui.images").contains("docs")) {
       val (coiEmail, coiAccount) = ("juror12@gatling.test", "Juror 12")
       val coiJuror = f.jurors.find(_._2 == coiEmail).map(_._1).getOrElse(sys.error(s"No juror $coiEmail"))
@@ -103,6 +104,16 @@ object UiShotsServer {
       db.scalikejdbc.Round.setDetails(f.roundRatingId,
         Some("Rate the photograph, not the monument's fame.\nUse the whole scale: 1 is weak, 5 is excellent."),
         Some("Set up from the regional lists; results due to the national jury."), Some(java.time.LocalDate.of(2026, 12, 15)))
+    // the browser tests' change of a running round's upload dates (source-apply.spec.js): every file's first upload
+    // recorded and checked, so that no preview or apply asks Commons; an even page id's on 10 September 2025, an odd
+    // one's on 10 August 2025 (noon UTC), so that a custom range of September 2025 leaves the odd ones out. Not for the
+    // guides' screenshots, whose files are uploaded within the contest's period (docsStates, F2)
+    if (!sys.props.get("ui.images").contains("docs")) {
+      val (september, august) = (java.time.Instant.parse("2025-09-10T12:00:00Z").toEpochMilli,
+        java.time.Instant.parse("2025-08-10T12:00:00Z").toEpochMilli)
+      sql"""UPDATE images SET first_upload_ms = IF(MOD(page_id, 2) = 0, $september, $august), first_upload_checked = TRUE
+            WHERE first_upload_checked = FALSE""".update()
+    }
     // the browser tests (browser-test/): jurors with files in both rounds, each engine voting
     // as its own juror and signing in and out as another, so engines may share one server
     val listedJurors = f.jurorsIn(Some(f.roundBinaryId)).filter(j => f.roundsOf(j._1).contains(f.roundRatingId)).take(8)
@@ -125,6 +136,12 @@ object UiShotsServer {
            AND NOT EXISTS (SELECT 1 FROM vote w WHERE w.round_id = v.round_id AND w.page_id = v.page_id
                            AND w.jury_id IN ($listedIds))
            ORDER BY others, v.page_id LIMIT 1""".map(r => (r.long(1), r.long(2), r.long(3))).single().getOrElse((0L, 0L, 0L))
+    // Jurors and voting's typed-text test (browser-test/tests/organizer.spec.js) pauses and resumes a juror of the
+    // binary round: one for each engine, whom no spec signs in as or reads (none of the listed jurors, the first
+    // juror, the comment file's juror, nor juror20, whose row organizer.spec.js reads)
+    val pauseJurors = f.jurorsIn(Some(f.roundBinaryId))
+      .filterNot { case (id, email, _) => listedIds.contains(id) || id == commentJuror || email == "juror20@gatling.test" }
+      .take(3).map { case (id, email, _) => s"""{"id": $id, "login": ${q(email)}}""" }
     val (_, orgEmail, orgPassword) = f.organizer
     // a root account, in this run's container only, for the root-only pages (the contests page)
     val (rootEmail, rootPassword) = ("root@ui-shots.test", "rootpass")
@@ -400,6 +417,36 @@ object UiShotsServer {
       }
       round.getId -> juror
     }
+    // the Disqualified tab's table of people (pages.spec.js's tour; part 2 of
+    // docs/plans/2026-12-06-disqualify-open-round.md): a stopped yes/no round in a contest of its own, whose files of
+    // their own (new images, so no other contest's authors or files change) are by two of its members with a wiki
+    // account, a juror with two and an organizer with one: conflicts of interest of no other contest, round or spec.
+    // Root opens it. Not in the guides' screenshot mode, whose tab is the fixture round's (above)
+    val conflictsRound: Option[Long] = Option.when(f.docsPhotos.isEmpty) {
+      import db.scalikejdbc.{ContestJuryJdbc, Round, RoundUser, User, VoteJdbc}
+      val name = "UI conflicts of interest"
+      val contest = ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
+        .getOrElse(ContestJuryJdbc.create(None, name, 2026, "Ukraine").getId)
+      def member(fullname: String, email: String, role: String, wiki: String) =
+        User.findByEmail(email).headOption.map(_.getId).getOrElse(
+          User.create(User(fullname, email, None, Set(role), None, Some(contest), wikiAccount = Some(wiki))).getId)
+      val juror = member("Conflicts Juror", "conflicts-juror@ui-shots.test", User.JURY_ROLE, "Conflicts tour juror")
+      member("Conflicts Organizer", "conflicts-organizer@ui-shots.test", "organizer", "Conflicts tour organizer")
+      val round = Round.findByContest(contest).headOption.getOrElse {
+        val r = Round.create(Round(None, 1, name = Some("Conflicts of interest"), contestId = contest, distribution = 1,
+          active = false))
+        r.addUsers(Seq(RoundUser(r.getId, juror, User.JURY_ROLE, active = true)))
+        val files = Seq(990000001L -> "Conflicts tour juror", 990000002L -> "Conflicts tour juror",
+          990000003L -> "Conflicts tour organizer")
+        files.foreach { case (p, author) =>
+          sql"""INSERT IGNORE INTO images (page_id, title, width, height, author)
+                VALUES ($p, ${s"File:Conflicts tour $p.jpg"}, 640, 480, $author)""".update()
+          VoteJdbc.create(p, 0, juror, r.getId)
+        }
+        r
+      }
+      round.getId
+    }
     // the comments report's Back checks (gallery-back.spec.js): a running yes/no round of one juror
     // with six files, in a contest of its own, so that the comments the spec writes on them (as
     // root, once per server) never reach another spec's files, lists or menus (comments are the
@@ -510,6 +557,48 @@ object UiShotsServer {
       }
       contest.getId -> Round.findByContest(contest.getId).flatMap(_.id).sorted
     }
+    // the round's four tabs under stress (round-frame.spec.js, Review Focus 4 of
+    // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): a contest of its own with 30 rounds on four tracks (their
+    // labels: Quality, Quantity, Nature and Main), one of them named with 200 characters, given out, no files, no jurors
+    // (no member's menus change); root opens it. Not in the guides' screenshot mode; its rounds' ids, the long one's
+    val frameContest: Option[(Long, Seq[Long], Long)] = Option.when(f.docsPhotos.isEmpty) {
+      import db.scalikejdbc.Round
+      val name = "Round frame"
+      val longName = ("A round whose name is long, as a national campaign's final may be named: " * 3).take(200)
+      val contest = db.scalikejdbc.ContestJuryJdbc.findAll().find(c => c.name == name && c.year == 2019).getOrElse {
+        val c = db.scalikejdbc.ContestJuryJdbc.create(None, name, 2019, "Ukraine")
+        val tracks = Seq("Quality", "Quantity", "Nature", "Main")
+        (1 to 30).foreach { n =>
+          Round.create(Round(None, n, Some(if (n == 30) longName else s"Round frame $n"), c.getId,
+            track = Some(tracks((n - 1) % tracks.size)), active = n % 4 != 1))
+        }
+        c
+      }
+      val rounds = Round.findByContest(contest.getId)
+      (contest.getId, rounds.flatMap(_.id).sorted, rounds.find(_.name.contains(longName)).flatMap(_.id).getOrElse(0L))
+    }
+    // File rules' read rows with unbroken values (round-frame.spec.js; R1 of the fix round of
+    // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): a contest of its own with two rounds given out, no files,
+    // no jurors: the second named with one word of 131 characters, its track labelled with one of 56, taking the files of
+    // the first (named with one of 129) in an unbroken category; an organizer of its own (no other member's menus
+    // change), root its admin. Not in the guides' screenshot mode; the contest's, the second round's ids, the organizer
+    val unbroken: Option[(Long, Long, String, String)] = Option.when(f.docsPhotos.isEmpty) {
+      import db.scalikejdbc.Round
+      val name = "Unbroken values"
+      val contest = db.scalikejdbc.ContestJuryJdbc.findAll().find(c => c.name == name && c.year == 2019).getOrElse {
+        val c = db.scalikejdbc.ContestJuryJdbc.create(None, name, 2019, "Ukraine")
+        val first = Round.create(Round(None, 1, Some("Previous_" + "p" * 120), c.getId))
+        Round.create(Round(None, 2, Some("Wiki_Loves_Monuments_" + "x" * 110), c.getId, track = Some("Track_" + "y" * 50),
+          previous = first.id.map(_.toString), category = Some("Category:Unbroken_" + "z" * 100)))
+        c
+      }
+      val (email, password) = ("unbroken-organizer@ui-shots.test", "unbrokenpass")
+      if (db.scalikejdbc.User.findByEmail(email).isEmpty)
+        db.scalikejdbc.User.create(fullname = "Unbroken organizer", email = email,
+          passwordHash = services.PasswordHasher.default.hash(password),
+          roles = db.scalikejdbc.User.ORG_COM_ROLES, contestId = Some(contest.getId))
+      (contest.getId, Round.findByContest(contest.getId).filter(_.number == 2).flatMap(_.id).headOption.getOrElse(0L), email, password)
+    }
     // the guides' screenshots only (-Dui.images=docs): a running round rated by criteria in the
     // fixture's contest, Aesthetics, Technical quality and Usefulness for Wikipedia (V83's 4, 6
     // and 7, as the juror guide names them), five stars each, with the juror above and the
@@ -604,12 +693,16 @@ object UiShotsServer {
          |  "healthContestId": ${healthContest.getOrElse(0L)},
          |  "roundsContestId": ${roundsContest.getOrElse(0L)},
          |  "tracksContest": ${tracksContest.fold("null") { case (c, rs) => s"""{"contestId": $c, "roundIds": [${rs.mkString(", ")}]}""" }},
+         |  "frameContest": ${frameContest.fold("null") { case (c, rs, long) => s"""{"contestId": $c, "roundIds": [${rs.mkString(", ")}], "longRoundId": $long}""" }},
+         |  "unbroken": ${unbroken.fold("null") { case (c, r, login, password) => s"""{"contestId": $c, "roundId": $r, "organizer": {"login": ${q(login)}, "password": ${q(password)}}}""" }},
          |  "oneCriterion": $oneCriterion,
          |  "docsCriteria": ${docsCriteria.fold("null") { case (r, p) => s"""{"roundId": $r, "pageId": $p}""" }},
          |  "docs": ${docs.getOrElse("null")},
          |  "closedRoundJurors": [${closedRoundJurors.mkString(", ")}],
          |  "aloneRound": ${aloneRound.fold("null") { case (r, j) => s"""{"roundId": $r, "jurorId": $j}""" }},
+         |  "conflictsRoundId": ${conflictsRound.getOrElse(0L)},
          |  "commentFile": {"juror": $commentJuror, "pageId": $commentPage, "otherRounds": $commentOthers},
+         |  "pauseJurors": [${pauseJurors.mkString(", ")}],
          |  "anchorRound": ${anchorRound.fold("null") { case (r, j, files) => s"""{"roundId": $r, "jurorId": $j, "pageIds": [${files.mkString(", ")}]}""" }},
          |  "pageId": $pageId,
          |  "ratedPageId": $ratedPageId
@@ -638,6 +731,10 @@ object UiShotsServer {
     *  - F4: the yes/no round's files as its filters' fill adds them ('fill'), not as the fixture's votes left them
     *    ('manual', which a change of the round's files keeps as exceptions), so that the spec's preview of a change
     *    (F4, F5: made by the spec, not applied) takes some of them out.
+    *  - F9: a round given out and open whose rating changed before its first vote ("Rating changed", part 3 of
+    *    docs/plans/2026-12-04-jurors-and-voting.md): the juror among its jurors with six files and no cast vote, a
+    *    yes/no round made a 1-5 rating by the Rating section's save (`RoundService.saveRating`, which logs the change),
+    *    for that section on Jurors and voting (its fields open, its Save) and the juror's notice on its gallery.
     * F1 and F8 above.
     */
   private def docsStates(f: GatlingTestFixture.type, jurorId: Long)(implicit session: DBSession): Option[String] =
@@ -669,10 +766,11 @@ object UiShotsServer {
       sql"""UPDATE round_image SET added_how = ${db.scalikejdbc.RoundImageJdbc.AddedHow.Fill}
             WHERE round_id = ${f.roundBinaryId} AND added_how = ${db.scalikejdbc.RoundImageJdbc.AddedHow.Manual}""".update()
 
-      // F3: a file-list round, its version's lines with each status
+      // F3: a file-list round, its version's lines with each status (its current source: Matching files' lines tab shows
+      // it without a version, so the shots need only the round's id)
       val listRound = named("File list").getOrElse(Round.create(Round(None, nextNumber, Some("File list"), contestId,
         active = false)))
-      val sourceId = sql"SELECT MAX(id) FROM round_source WHERE round_id = ${listRound.getId} AND mode = 'list'"
+      sql"SELECT MAX(id) FROM round_source WHERE round_id = ${listRound.getId} AND mode = 'list'"
         .map(_.longOpt(1)).single().flatten.getOrElse {
           val files = sql"SELECT page_id, title FROM images ORDER BY page_id LIMIT 4 OFFSET 40"
             .map(r => (r.long(1), r.string(2))).list()
@@ -689,10 +787,12 @@ object UiShotsServer {
               sql"""UPDATE round_source_input SET outcome = 'found', page_id = $pageId
                     WHERE source_id = $id AND line_number = ${i + 1}""".update.apply()(tx)
               val disposition = if (i == files.size - 1) "ineligible" else "eligible"
+              // the not-eligible line's reason (V124), as a list step records it: the guide's shot shows it
+              val reason = Option.when(disposition == "ineligible")(org.intracer.wmua.cmd.FilterReason.Mpx)
               val info = known.get(pageId).map(im => play.api.libs.json.Json.stringify(
                 play.api.libs.json.Json.toJson(im)(services.distribution.RoundSourceSnapshot.imageFormat)))
-              sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, checked_info, disposition)
-                    VALUES ($id, $pageId, $title, $info, $disposition)""".update.apply()(tx)
+              sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, checked_info, disposition, reason)
+                    VALUES ($id, $pageId, $title, $info, $disposition, $reason)""".update.apply()(tx)
             }
             sql"""UPDATE round_source_input SET outcome = 'missing'
                   WHERE source_id = $id AND line_number = ${files.size + 1}""".update.apply()(tx)
@@ -721,6 +821,20 @@ object UiShotsServer {
         r
       }
 
+      // F9: a round given out and open, its rating changed from yes/no to a 1-5 rating before any vote, the juror
+      // among its jurors with no cast vote (the distribution's rows of rate 0 are no votes)
+      val ratingChanged = named("Rating changed").getOrElse {
+        val r = Round.create(Round(None, nextNumber, Some("Rating changed"), contestId, active = true))
+        r.addUsers(Seq(RoundUser(r.getId, jurorId, User.JURY_ROLE, active = true)))
+        sql"SELECT page_id FROM images ORDER BY page_id LIMIT 6 OFFSET 70".map(_.long(1)).list()
+          .foreach(p => VoteJdbc.create(p, 0, jurorId, r.getId))
+        services.RoundService.saveRating(r.getId, Some(organizerId),
+            services.RoundService.RatingChange(rates = Some(Round.rateRounds(2)))) match {
+          case services.RoundService.RatingSaved.Saved(true) => r
+          case other => sys.error(s"the docs round ${r.getId}'s rating was not changed: $other")
+        }
+      }
+
       // F7: comments by two jurors on two of the juror's yes/no files past the gallery's first page
       val commentFiles = sql"""SELECT page_id FROM vote WHERE jury_id = $jurorId AND round_id = ${f.roundBinaryId}
                                ORDER BY page_id LIMIT 2 OFFSET ${DocsPhotos.ShownPerList + 10}"""
@@ -734,8 +848,9 @@ object UiShotsServer {
           name = User.findById(author).map(_.fullname).getOrElse("Juror")
         } org.intracer.wmua.CommentJdbc.create(author, name, f.roundBinaryId, Some(contestId), page, body)
 
-      s"""{"setUpRoundId": ${setUp.getId}, "listRoundId": ${listRound.getId}, "listSourceId": $sourceId, """ +
-        s""""pausedRoundId": ${paused.getId}, "commentPageIds": [${commentFiles.mkString(", ")}]}"""
+      s"""{"setUpRoundId": ${setUp.getId}, "listRoundId": ${listRound.getId}, """ +
+        s""""pausedRoundId": ${paused.getId}, "ratingRoundId": ${ratingChanged.getId}, """ +
+        s""""commentPageIds": [${commentFiles.mkString(", ")}]}"""
     }
 
   /** The titles of the files the guides' shots (docs-screenshots.spec.js) show near the top of a

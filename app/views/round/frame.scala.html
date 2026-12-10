@@ -1,0 +1,40 @@
+@(frame: controllers.RoundFrame, tools: Html = play.twirl.api.HtmlFormat.empty)(content: Html)(implicit messages: Messages, req: RequestHeader)
+@* The frame of a round's four tabs (File rules, Matching files, Jurors and voting, Statistics: one page with four tabs,
+   docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, part A), from controllers.RoundFrame, inside `main`, the
+   same on each tab: the bar of rounds (snippets/roundTabs, #round-stat-rounds: each round's link to the same tab of that
+   round, the Rounds page's filter kept; the top bar has its menus), when no round matches the filter a note with a link
+   to all rounds, then the round's header and menu (round/menu: the round as the page's one h1, its state, its buttons
+   and its four tabs), the tab's help line (#round-tab-help: what the tab is for, with its guide's topic), a tab's own
+   tools (`tools`, task A3), then the tab's content (.wlx-round-content), at the frame's width or in the forms' column
+   (.wlx-round-content-form, main.css). A page of a tab (a preview) has the frame without the bar. *@
+@import controllers.RoundFrame
+@* the help's topic, each written out: HelpLinksSpec reads the topics in the templates *@
+@topicLink(topic: String) = {@topic match {
+    case "edit-round" => {@snippets.helpLink("edit-round")}
+    case "round-info" => {@snippets.helpLink("round-info")}
+    case "create-round" => {@snippets.helpLink("create-round")}
+    case "review" => {@snippets.helpLink("review")}
+    case "jurors-and-voting" => {@snippets.helpLink("jurors-and-voting")}
+    case "round-jurors" => {@snippets.helpLink("round-jurors")}
+    case "statistics" => {@snippets.helpLink("statistics")}
+    case _ => {}
+}}
+<div class="wlx-round-frame" id="round-frame" data-tab="@frame.header.here.id">
+    @for(tabs <- frame.rounds) {
+        @snippets.roundTabs(tabs, Messages("rounds"))
+        @* no round matches the filter: this round is still in the bar (marked as outside it), and a link to all rounds,
+           in the filter's order and grouping *@
+        @for(bar <- frame.bar if bar.filter(bar.rounds).isEmpty) {
+            <p class="text-muted text-center" id="rounds-filter-none">@Messages("rounds.filter.none")
+                <a href="@bar.url(controllers.RoundsFilter.Default.withOrder(bar.filter.order).withGroup(bar.filter.group))" id="rounds-filter-reset">@Messages("rounds.filter.reset")</a></p>
+        }
+    }
+    @views.html.round.menu(frame.header)
+    @for(help <- frame.help) {
+        <p class="form-text mb-3" id="round-tab-help">@Messages(help.key)@topicLink(help.topic)</p>
+    }
+    @if(tools.body.trim.nonEmpty) {@tools}
+    <div class="wlx-round-content@if(frame.width == RoundFrame.Width.Form) { wlx-round-content-form} pb-4">
+        @content
+    </div>
+</div>

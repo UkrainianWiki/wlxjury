@@ -15,11 +15,14 @@ import services.jobs.{JobJdbc, NewJob}
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
-/** A round's info page (round info plan §5, I2; [[RoundInfoController]]): its settings read only, grouped as the round
-  * form, for root and the round's contest's admins and organizers; the Edit links (or the reasons) for its admins and
-  * root only, each to the place the round form's own locks ([[RoundEditState]]) name; a juror, an inactive membership,
-  * another contest's admin or organizer: the 403 page; signed out: the sign-in page; a missing round: 404. The
-  * entry points: the Rounds page's round name, the statistics, the review page and the round form.
+/** What Round info showed (round info plan §5, I2), where it is since design D's step 5 (tasks B2 and B3 of
+  * docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, question B5): File rules at `…/rounds/{id}/rules`
+  * ([[RoundController.rules]]), read for an organizer (name and track, the files' rules, the conflicts of interest), the
+  * round form for root and the round's contest's admins; the texts for the jurors, the jurors per file and the rating on
+  * Statistics (an organizer's rating line) and on Jurors and voting (its admins'); the files' count on Matching files' tabs;
+  * a frozen round's Active or Inactive in the header's state. A juror, an inactive membership, another contest's admin or
+  * organizer: the 403 page; signed out: the sign-in page; a missing round: 404. Its old address `…/info` redirects
+  * (`RoundRulesPageSpec`). The report's inventory has a row of it per element of the old page.
   */
 class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
 
@@ -75,7 +78,15 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
     Jsoup.parse(contentAsString(result))
   }
 
-  private def info(r: Round) = s"/admin/rounds/${r.getId}/info"
+  /** File rules, Round info's address since design D's step 5. */
+  private def info(r: Round) = s"/admin/rounds/${r.getId}/rules"
+
+  /** The round form of `r` (its File rules for those who administer it), not Round info's content. */
+  private def isForm(doc: Document, r: Round): Boolean =
+    ((doc.select("form#round-form").size == 1 && Option(doc.getElementById("id")).exists(_.attr("value") == r.getId.toString)) ||
+      // given out: its sections' own forms (task B5 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md)
+      doc.select(s"#round-rules-name form input[name=id][value=${r.getId}]").size == 1) &&
+      doc.select("section[data-mode=open]").size > 0
 
   private def text(doc: Document, field: String): String =
     Option(doc.selectFirst(s"dd[data-field=$field]")).fold("")(_.text)
@@ -98,7 +109,7 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "say how many files the round has, by state, linking Round files [2026-12-02]" in {
+    "keep Round info's count of files where they are now: the count by state on Matching files' tabs (question B5: dropped from File rules), the disqualified ones linked from File rules' conflicts of interest [2026-12-02; task B3]" in {
       testDbApp { app =>
         val f = setUp()
         val r = f.running.getId
@@ -107,12 +118,13 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           scalikejdbc.SQL(s"INSERT INTO round_image (round_id, page_id, status) VALUES ($r, 101, 'in'), ($r, 102, 'in'), ($r, 103, 'dq')").update.apply()
         }
         val doc = page(app, "organizer@example.com", info(f.running))
-        val legacy = page(app, "organizer@example.com", info(f.legacy))
-        (text(doc, "fileCount") must startWith("2 files, 1 disqualified")) and
-          (doc.select("#round-info-files-link").attr("href") === s"/admin/rounds/$r/review") and
-          // the disqualified ones to the Disqualified files page, which says why, back to Round info
-          (doc.select("#round-info-files-dq-link").attr("href") must startWith(s"/admin/rounds/$r/conflicts?from=info")) and
-          (text(legacy, "fileCount") must startWith("no files"))
+        val files = page(app, "organizer@example.com", s"/admin/rounds/$r/files")
+        (doc.select("dd[data-field=fileCount]").size === 0) and
+          (files.select("#round-review-tabs").text must contain("2")) and
+          (doc.select("a#round-header-tab-files").attr("href") === s"/admin/rounds/$r/files") and
+          // the disqualified ones to Matching files' Disqualified tab, which says why
+          (doc.select("#round-rules-coi #round-rules-files-dq-link").attr("href") === s"/admin/rounds/$r/files?tab=dq") and
+          (doc.select("#round-rules-files-dq-link").text === "1 disqualified")
       }
     }
 
@@ -120,111 +132,110 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val f = setUp()
         val signedOut = get(app, None, info(f.running))
-        val missing = get(app, Some("root@example.com"), s"/admin/rounds/${f.other.getId + 1000}/info")
+        val missing = get(app, Some("root@example.com"), s"/admin/rounds/${f.other.getId + 1000}/rules")
         (status(signedOut) === SEE_OTHER) and (redirectLocation(signedOut) must beSome(startWith("/auth"))) and
           (status(missing) === NOT_FOUND)
       }
     }
 
-    "give the Edit links to the admins and root only; an organizer reads the values without them" in {
+    "give the admins and root the round form there, an organizer File rules read, with no form [design D, step 5, task B3: the Edit links' places are the form's own]" in {
       testDbApp { app =>
         val f = setUp()
         val admin = page(app, "admin@example.com", info(f.running))
         val root = page(app, "root@example.com", info(f.running))
         val organizer = page(app, "organizer@example.com", info(f.running))
-        val form = s"/admin/rounds/edit?id=${f.running.getId}&contestId=$contestId"
-        (admin.select("a.round-info-edit").size must be_>=(4)) and
-          (href(admin, "#round-info-round-edit") must beSome(s"$form&from=info#name_field")) and
-          (href(admin, "#round-info-about-edit") must beSome(s"$form&from=info#directions_field")) and
-          (href(admin, "#round-info-conflicts-edit") must beSome(s"$form&from=info#excludeCoi_field")) and
-          (href(admin, "#round-info-rating-edit") must beSome(s"$form&section=rating&from=info#averageRule_field")) and
-          (href(admin, "#round-info-form") must beSome(s"$form&from=info")) and
-          (root.select("a.round-info-edit").size === admin.select("a.round-info-edit").size) and
-          (organizer.select("a.round-info-edit, #round-info-form, .round-info-locked, .round-info-note").size === 0) and
-          // Change… beside the jurors per file, its figures only, as on the statistics
-          (href(organizer, "#round-info-quorum-link") must beSome(s"/admin/rounds/${f.running.getId}/quorum?from=info")) and
-          // the hub's links for every viewer (Q5), the Disqualified files page's conflicts of interest for both
+        (isForm(admin, f.running) must beTrue) and (isForm(root, f.running) must beTrue) and
+          // the places the Edit links opened: the form's name and conflicts of interest; the texts and the rating are
+          // Jurors and voting's (question B3), no pointer to them on File rules
+          (Seq("name_field", "excludeCoi_field").map(id => Option(admin.getElementById(id)).isDefined) === Seq(true, true)) and
+          (admin.select("#round-form-texts-link, #round-form-rating-link").size === 0) and
+          // File rules, the page's own tab, as text for both
+          (admin.select("span#round-header-tab-rules[aria-current=page]").size === 1) and
+          (organizer.select("span#round-header-tab-rules[aria-current=page]").size === 1) and
+          (organizer.select("#round-frame form, a#round-header-tab-rules, .wlx-rules-reason").size === 0) and
+          // no jury link for an organizer: Jurors and voting is for those who administer the round
+          (organizer.select("a[href*='/jurors']").size === 0) and
           forall(Seq(admin, organizer)) { d =>
-            (href(d, "#round-info-stat") must beSome(s"/roundstat/${f.running.getId}")) and
-              (href(d, "#round-info-review") must beSome(s"/admin/rounds/${f.running.getId}/review")) and
-              (href(d, "#round-info-conflicts-link") must beSome(s"/admin/rounds/${f.running.getId}/conflicts?from=info#coi")) and
-              (d.select("h1").size === 1) and (d.select("a.help-link[data-help-topic=round-info]").size === 1)
+            (href(d, "#round-header-tab-stat") must beSome(s"/roundstat/${f.running.getId}")) and
+              (href(d, "#round-header-tab-files") must beSome(s"/admin/rounds/${f.running.getId}/files")) and
+              (d.select("h1").asScala.map(_.id).toSeq === Seq("round-header-name")) and
+              (href(d, "#round-rules-conflicts-link") must beSome(s"/admin/rounds/${f.running.getId}/files?tab=dq#coi")) and
+              (d.select("section.wlx-rules-section h2").asScala.map(_.id).toSeq.take(3) ===
+                Seq("round-rules-name-heading", "round-rules-files-heading", "round-rules-coi-heading"))
           }
       }
     }
 
-    "show the settings, grouped as the form, with the change log's labels" in {
+    "show the settings where they are now: name, track, the files' rules and the conflicts of interest on File rules read; the texts on Statistics; the jurors per file and the rating on Statistics (question B5)" in {
       testDbApp { app =>
         val f = setUp()
         val doc = page(app, "organizer@example.com", info(f.running))
-        val groups = doc.select("section.wlx-round-info-group").asScala.map(_.id).toSeq
-        (groups === Seq("round", "about", "files", "conflicts", "rating", "jurors").map("round-info-" + _)) and
+        val stat = page(app, "organizer@example.com", s"/roundstat/${f.running.getId}")
+        val sections = doc.select("section.wlx-rules-section").asScala.map(_.id).toSeq
+        (sections === Seq("round-rules-name", "round-rules-files", "round-rules-coi")) and
           (text(doc, "name") === "Stars") and (text(doc, "track") === "Quality") and
-          (text(doc, "directions") === "Look at the light") and (text(doc, "coordinatorNote") === "Ask the board first") and
           (text(doc, "excludeCoi") must startWith("Yes")) and
-          (text(doc, "distribution") must startWith("2 juror(s)")) and
-          (text(doc, "jurors") must startWith("2")) and
-          (doc.select("dd[data-field=worstMark]").size === 1) and
           // no previous rounds: their vote filters left out
           (doc.select("dd[data-field=prevSelectedBy]").size === 0) and
-          (doc.select("dt[data-field=category]").text must startWith("Category"))
+          (doc.select("dt[data-field=category]").text must startWith("Category")) and
+          // the texts for the jurors (snippets/roundDetails), the jurors per file and the rating on Statistics
+          (stat.select("#round-directions").text === "Look at the light") and
+          (stat.select("#round-coordinator-note").text === "Ask the board first") and
+          (stat.select("#round-quorum-line").text must contain("2")) and
+          (stat.select("#round-stat-rating [data-field=worstMark]").size === 1)
       }
     }
 
-    "point a distributed round's files to Edit source and filters, but tell an admin juror of it why not" in {
+    "give an admin of a distributed round Edit source and filters in its File rules, an admin juror of it why not as the section's reason, its texts on Jurors and voting; an organizer the values with neither [design D, step 5: Round info's links moved to the form's]" in {
       testDbApp { app =>
         val f = setUp()
         val admin = page(app, "admin@example.com", info(f.running))
         val adminJuror = page(app, "admin-juror@example.com", info(f.running))
-        (href(admin, "#round-info-files-source-edit") must beSome(s"/admin/rounds/${f.running.getId}/source/edit?from=info")) and
-          // its pencil, as the other groups' Edit links; Add juror's person-plus (the maintainer, 2026-12-02)
-          (admin.select("#round-info-files-source-edit > i.bi-pencil[aria-hidden=true]").size === 1) and
-          (admin.select("#round-info-jurors-add > i.bi-person-plus[aria-hidden=true]").size === 1) and
-          (href(admin, "#round-info-quorum-link") must beSome(s"/admin/rounds/${f.running.getId}/quorum?from=info")) and
-          (href(admin, "#round-info-jurors-add") must beSome(s"/admin/rounds/${f.running.getId}/add-juror?from=info")) and
-          // the upload dates: not changed by the source edit, their own lock under them, in the form's locked look
-          (admin.select("#round-info-uploadDates-note.wlx-locked-reason").size === 1) and
-          (adminJuror.select("#round-info-uploadDates-note.wlx-locked-reason").size === 1) and
-          (adminJuror.select("#round-info-files-source-edit, #round-info-quorum-link").size === 0) and
-          (adminJuror.select("#round-info-source-juror").size === 1)
+        val organizer = page(app, "organizer@example.com", info(f.running))
+        // its Which files the source edit page's form (task B5): open, posting to the preview
+        (admin.select(s"#round-rules-files[data-mode=open] form#round-form[action^=/admin/rounds/${f.running.getId}/source/preview]").size === 1) and
+          (page(app, "admin@example.com", s"/admin/rounds/${f.running.getId}/jurors").select("#round-jurors-texts").size === 1) and
+          (admin.select("a[href*='/add-juror'], a[href*='/quorum']").size === 0) and
+          (isForm(adminJuror, f.running) must beTrue) and
+          (adminJuror.select("#round-form-source-edit").size === 0) and
+          (adminJuror.select("#round-rules-files-reason #round-form-source-juror").size === 1) and
+          (organizer.select("#round-form-source-edit, #round-form-source-juror, a[href*='/source/edit']").size === 0) and
+          // a round given out: the upload dates as fields of its Which files' form, posted to the preview (design D,
+          // step 5, part 3)
+          (admin.select("#round-rules-files #round-upload-saved").size === 0) and
+          (admin.select("#round-rules-files form#round-form input[type=radio][name=uploadRule]").size === 3)
       }
     }
 
-    "point a round being set up to the round form's files and the jurors form, its texts and rating to none before its files are found; list its previous round by its info page" in {
+    "give an admin of a round being set up its form with Re-apply; an organizer its rows, its previous round on that round's File rules" in {
       testDbApp { app =>
         val f = setUp()
-        val doc = page(app, "admin@example.com", info(f.setUp))
-        val form = s"/admin/rounds/edit?id=${f.setUp.getId}&contestId=$contestId"
+        val admin = page(app, "admin@example.com", info(f.setUp))
+        val doc = page(app, "organizer@example.com", info(f.setUp))
         val prev = Option(doc.selectFirst(s"dd[data-field=previous] a[data-round=${f.running.getId}]"))
-        (href(doc, "#round-info-files-edit") must beSome(s"$form&section=files&from=info#sourceMode_field")) and
-          // its rating and texts are its jurors form's (the setup steps plan D1, D2), linked once it may distribute
-          // (RoundSetupWizardSpec); no file found yet here: no link, nor one to the round form
-          (doc.select("#round-info-rating-edit, #round-info-about-edit").size === 0) and
-          (href(doc, "#round-info-jurors-edit") must beSome(s"/admin/rounds/${f.setUp.getId}/jurors")) and
+        (isForm(admin, f.setUp) must beTrue) and (Option(admin.getElementById("sourceMode_field")) must beSome) and
           (prev.map(_.attr("href")) must beSome(info(f.running))) and
           (text(doc, "prevSelectedBy") === "2") and
-          // being set up: the group's Edit (the re-apply) changes the upload dates, so no reason under them
-          (doc.select("#round-info-uploadDates-note").size === 0) and
-          // a yes/no round: no file score, worst mark or criteria
-          (doc.select("dd[data-field=averageRule], dd[data-field=worstMark], dd[data-field=criteria]").size === 0)
+          (doc.select(".wlx-rules-reason, #round-frame form").size === 0) and
+          // a yes/no round's rating on Statistics: no file score, worst mark or criteria
+          (page(app, "organizer@example.com", s"/roundstat/${f.setUp.getId}").select("#round-stat-rating [data-field=worstMark], #round-stat-rating [data-field=criteria]").size === 0)
       }
     }
 
-    "say why the rating can't change, for a yes/no round too: the first reason that holds (2026-12-01)" in {
+    "show an organizer the rating on Statistics without the lock's reason, which its admins read on Jurors and voting in the rule's words: the first reason that holds (2026-12-04)" in {
       testDbApp { app =>
         val f = setUp()
-        // a yes/no round stopped after its distribution, and the rated running one: distributed
-        val yesNo = page(app, "admin@example.com", info(f.legacy))
-        val rated = page(app, "admin@example.com", info(f.running))
-        (f.legacy.rates === Round.binaryRound) and
-          (yesNo.select("#round-info-rates-note.wlx-locked-reason").text === "The vote type and the highest rate can’t change once the round is distributed to its jurors, even before anyone votes. To use another rating, set up a new round.") and
-          (rated.select("#round-info-rates-note.wlx-locked-reason").text === "The vote type and the highest rate can’t change once the round is distributed to its jurors, even before anyone votes. To use another rating, set up a new round.") and
-          // a round being set up: editable, no reason
-          (page(app, "admin@example.com", info(f.setUp)).select("#round-info-rates-note").size === 0)
+        val stat = page(app, "organizer@example.com", s"/roundstat/${f.running.getId}")
+        val jurors = page(app, "admin@example.com", s"/admin/rounds/${f.running.getId}/jurors")
+        (stat.select("#round-stat-rating [data-field=rates]").text must contain("Rating")) and
+          (stat.select("#round-stat-rating .wlx-locked-reason").size === 0) and
+          // a rated round: its vote type read only in the section's form, the reason under it
+          (jurors.select("#round-jurors-rating #voteType_help").text ===
+            "The vote type and the highest rate can’t change: round 2 takes this round’s files.")
       }
     }
 
-    "say why conflicts of interest can't change while a change to the round is half applied" in {
+    "give an admin of a round whose change is half applied the source's own note in its form; an organizer neither reason nor link" in {
       testDbApp { app =>
         val f = setUp()
         DB.localTx { implicit s =>
@@ -233,42 +244,26 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
                 VALUES (${RoundMembershipHandler.Kind}, $contestId, 'round', ${f.running.getId}, 'failed', $params, $state)""".update()
         }
-        val doc = page(app, "admin@example.com", info(f.running))
-        (doc.select("#round-info-conflicts-edit").size === 0) and
-          (doc.select("#round-info-conflicts-locked").text must contain("half applied")) and
-          // the files: the source's own note, not a link
-          (doc.select("#round-info-files-source-edit").size === 0) and
-          (doc.select("#round-info-source-half-applied").size === 1)
-      }
-    }
-    "open each Edit link's round form at an element its fragment names" in {
-      testDbApp { app =>
-        val f = setUp()
-        // the round form's ids change with it (the rating's fields, #286): each link checked against the form itself
-        val links = for {
-          r <- Seq(f.running, f.setUp)
-          a <- page(app, "admin@example.com", info(r)).select("a.round-info-edit[href^=/admin/rounds/edit]").asScala.toSeq
-        } yield a.attr("href")
-        // a round being set up links its name, files and conflicts there (its texts and rating: the jurors form)
-        (links.size must be_>=(7)) and forall(links) { href =>
-          val (url, fragment) = href.span(_ != '#')
-          (fragment must startWith("#")) and
-            (Option(page(app, "admin@example.com", url).getElementById(fragment.drop(1))) aka href must beSome)
-        }
+        val admin = page(app, "admin@example.com", info(f.running))
+        val organizer = page(app, "organizer@example.com", info(f.running))
+        (admin.select("#round-form-source-edit").size === 0) and
+          (admin.select("#round-rules-files-reason #round-form-source-half-applied").size === 1) and
+          // the conflicts of interest read, with why (task B5: its own Save refused, RoundActions' round-coi-save)
+          (admin.select("#round-rules-coi[data-mode=read] .wlx-rules-reason").text must contain("half applied")) and
+          (organizer.select(".wlx-rules-reason, #round-form-source-half-applied").size === 0)
       }
     }
 
-    "show each group's rows from RoundInfoRows, in its order" in {
+    "show each of File rules' read sections' rows from RoundInfoRows, in its order" in {
       testDbApp { app =>
         val f = setUp()
-        val doc = page(app, "admin@example.com", info(f.running))
-        // the rows not of a logged setting: the file source, the number of files, the number of jurors
-        val extra = Set("source", "fileCount", "jurors")
-        forall(views.RoundInfoRows.Groups) { case (id, fields) =>
-          val shown = doc.select(s"#round-info-$id dd[data-field]").asScala.map(_.attr("data-field")).toSeq.filterNot(extra)
+        val doc = page(app, "organizer@example.com", info(f.running))
+        // the rows not of a logged setting: the file source
+        val extra = Set("source")
+        forall(Seq("name" -> views.RoundInfoRows.Round, "files" -> views.RoundInfoRows.Files, "coi" -> views.RoundInfoRows.Conflicts)) { case (id, fields) =>
+          val shown = doc.select(s"#round-rules-$id dd[data-field]").asScala.map(_.attr("data-field")).toSeq.filterNot(extra)
           (shown aka id must not(beEmpty)) and (shown === fields.filter(shown.contains)) and
-            // the groups whose rows always apply show them all
-            ((!Set("round", "about", "conflicts", "jurors")(id) || shown == fields) aka s"$id: all its rows" must beTrue)
+            ((!Set("name", "coi")(id) || shown == fields) aka s"$id: all its rows" must beTrue)
         }
       }
     }
@@ -291,30 +286,35 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val f = setUp()
         Round.setDetails(f.running.getId, Some("<b>bold</b> & more"), Some("<script>x</script>"), None)
-        val result = get(app, Some("organizer@example.com"), info(f.running))
+        // the texts for the jurors on Statistics (question B5)
+        val result = get(app, Some("organizer@example.com"), s"/roundstat/${f.running.getId}")
         val doc = Jsoup.parse(contentAsString(result))
         (contentAsString(result) must contain("&lt;b&gt;bold&lt;/b&gt;")) and
-          (doc.select("dd[data-field=directions] b, dd[data-field=coordinatorNote] script").size === 0) and
-          (text(doc, "directions") === "<b>bold</b> & more")
+          (doc.select("#round-directions b, #round-coordinator-note script").size === 0) and
+          (doc.select("#round-directions").text === "<b>bold</b> & more")
       }
     }
 
     "name an unnamed round once, and give the file source without its \"Source:\"" in {
       testDbApp { app =>
         val f = setUp()
-        val doc = page(app, "admin@example.com", info(f.legacy))
-        (doc.select("h1").text must startWith(s"Round ${f.legacy.number}: its settings")) and
+        val doc = page(app, "organizer@example.com", info(f.legacy))
+        // the round's header names it, the page's h2 names the page (design D, step 3, part 2)
+        (doc.select("h1").text === s"Round ${f.legacy.number}") and (doc.select("h2#round-rules-name-heading").text === "Name and track") and
           (text(doc, "source") must not(startWith("Source"))) and (text(doc, "source") must not(beEmpty))
       }
     }
 
-    "say why nothing in a group changes now: the rating of a stopped yes/no round, a juror that can't be added" in {
+    "show an organizer the rating of a stopped yes/no round a later round takes on Statistics, with no reason and no link; its admin the reason on Jurors and voting, its File rules the form" in {
       testDbApp { app =>
         val f = setUp()
-        val doc = page(app, "admin@example.com", info(f.legacy))
-        (doc.select("#round-info-rating-edit, #round-info-jurors-add").size === 0) and
-          (doc.select("#round-info-rating-locked").text must not(beEmpty)) and
-          (doc.select("#round-info-jurors-locked").text must contain("no list of jurors"))
+        roundDao.create(Round(None, 4, Some("Later"), contestId, previous = Some(f.legacy.getId.toString)))
+        val stat = page(app, "organizer@example.com", s"/roundstat/${f.legacy.getId}")
+        val jurors = page(app, "admin@example.com", s"/admin/rounds/${f.legacy.getId}/jurors")
+        (stat.select("#round-stat-rating [data-field=rates]").text must contain("Yes/No")) and
+          (stat.select("#round-stat-rating a:not(.help-link)").size === 0) and
+          (jurors.select("#round-jurors-rates-note").text must not(beEmpty)) and
+          (isForm(page(app, "admin@example.com", info(f.legacy)), f.legacy) must beTrue)
       }
     }
     "leave the session on the round's contest when the user came in through another (CodeRabbit on #287)" in {
@@ -339,14 +339,38 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           (contestAfter(s"/roundstat/${f.running.getId}") === ((OK, Some(contestId.toString)))) and
           (contestAfter(s"/roundstat/${f.other.getId}") === ((OK, Some(otherId.toString)))) and
           // the review page switches the same way
-          (contestAfter(s"/admin/rounds/${f.running.getId}/review") === ((OK, Some(contestId.toString)))) and
-          (contestAfter(s"/admin/rounds/${f.other.getId}/review") === ((OK, Some(otherId.toString)))) and
+          (contestAfter(s"/admin/rounds/${f.running.getId}/files") === ((OK, Some(contestId.toString)))) and
+          (contestAfter(s"/admin/rounds/${f.other.getId}/files") === ((OK, Some(otherId.toString)))) and
           // a script's request switches nothing, the action's nor the builder's
           forall(Seq(info(f.running), info(f.other), s"/roundstat/${f.running.getId}", s"/roundstat/${f.other.getId}")) { p =>
             // no session written (None), or the request's own contest kept as it was
             contestAfter(p, script)._2.forall(_ == a.toString) aka p must beTrue
           } and
-          (contestAfter(s"/admin/rounds/${f.other.getId + 1000}/info")._1 === NOT_FOUND)
+          (contestAfter(s"/admin/rounds/${f.other.getId + 1000}/rules")._1 === NOT_FOUND)
+      }
+    }
+
+    "show the header's Stop on an open round to its admin on File rules, posting it as its origin, and land there with its message; its success, error and warning shown [design D, step 3, part 2; step 5]" in {
+      testDbApp { app =>
+        val f = setUp()
+        val r = f.running.getId
+        val doc = page(app, "admin@example.com", info(f.running) + "?status=active")
+        val stop = Option(doc.selectFirst("#round-header-start-stop form"))
+        val fields = stop.toSeq.flatMap(_.select("input[name]").asScala).filterNot(_.attr("name") == "csrfToken")
+          .map(i => i.attr("name") -> i.attr("value"))
+        val pressed = route(app, FakeRequest(POST, stop.fold("/admin/setround")(_.attr("action"))).withFormUrlEncodedBody(fields: _*)
+          .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString).withCSRFToken).get
+        val flashed = route(app, FakeRequest(GET, info(f.running)).withSession(Secured.UserName -> "admin@example.com")
+          .withFlash("success" -> "Done here", "error" -> "Refused here", RoundController.WarningFlash -> "Warned here").withCSRFToken).get
+        val landed = Jsoup.parse(contentAsString(flashed))
+        val organizer = page(app, "organizer@example.com", info(f.running))
+        (fields.toMap.get("from") must beSome("rules")) and (fields.toMap.get("setActive") must beSome("false")) and
+          (redirectLocation(pressed) must beSome(s"/admin/rounds/$r/rules?status=active")) and
+          (roundDao.findById(r).get.active must beFalse) and
+          (Seq("flash-success", "flash-error", "flash-warning").map(i => Option(landed.getElementById(i)).map(_.text)) ===
+            Seq(Some("Done here"), Some("Refused here"), Some("Warned here"))) and
+          // an organizer: the header's state, no button
+          (organizer.select("#round-header form").size === 0) and (organizer.getElementById("round-header-state") must not(beNull))
       }
     }
 
@@ -360,51 +384,73 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           createdBy = root.id), owner = None)(AutoSession)
         DB.localTx { implicit s => Round.lock(Seq(f.running.getId)); Round.freeze(Seq(f.running.getId)) }
         val doc = page(app, "organizer@example.com", info(f.running))
-        (doc.select("#round-info-status").text must contain("a juror is being added")) and
-          (doc.select("#round-info-status").text must not(contain("{0}")))
+        // the header's state (design D, step 3, part 2): the page's own status line is gone
+        (doc.select("#round-header-state").text must contain("a juror is being added")) and
+          (doc.select("#round-header-state").text must not(contain("{0}"))) and
+          (doc.select("#round-header-state-badge").size === 0)
+      }
+    }
+
+    "say the round's vote type in words on Statistics' rating line, for an organizer (Round info's type and icon; question B5)" in {
+      testDbApp { app =>
+        val f = setUp()
+        def line(r: Round) = page(app, "organizer@example.com", s"/roundstat/${r.getId}").select("#round-stat-rating [data-field=rates]").text
+        val commentsOnly = roundDao.create(Round(None, 4, Some("Notes"), contestId, active = false,
+          status = Some(Round.Status.Paused), rates = Round.commentsOnlyRound))
+        (line(f.running) must contain("Rating")) and (line(f.setUp) must contain("Yes/No")) and
+          (line(commentsOnly) must contain("Comments only"))
       }
     }
   }
 
   "the pages linking to a round's info [O-12] [A-40]" should {
 
-    "be the Rounds page's Round info button, the statistics, the review page and the round form" in {
+    "be File rules: the Rounds page's File rules in each row's menu (its Round info button gone), the statistics' and the review page's File rules tab for an organizer, the page's own tab as text for an admin [design D, step 5]" in {
       testDbApp { app =>
         val f = setUp()
         val rounds = page(app, "admin@example.com", s"/admin/rounds?contestId=$contestId")
         val stat = page(app, "organizer@example.com", s"/roundstat/${f.running.getId}")
-        val review = page(app, "organizer@example.com", s"/admin/rounds/${f.running.getId}/review")
-        val form = page(app, "admin@example.com", s"/admin/rounds/edit?id=${f.running.getId}&contestId=$contestId")
-        (rounds.select("a.round-info-link").asScala.map(_.attr("href")).toSet ===
-          Set(info(f.running), info(f.setUp), info(f.legacy))) and
-          (href(stat, "#round-stat-info") must beSome(info(f.running))) and
-          (stat.select("#round-stat-edit").size === 0) and
-          (href(review, "#round-review-info") must beSome(info(f.running))) and
-          (href(form, "#round-form-info") must beSome(info(f.running)))
+        val review = page(app, "organizer@example.com", s"/admin/rounds/${f.running.getId}/files")
+        val form = page(app, "admin@example.com", info(f.running))
+        (rounds.select("a.round-info-link, a.round-edit-link").size === 0) and
+          (rounds.select(".round-tabs-menu li[data-tab=rules] > a").asScala.map(_.attr("href")).toSet === Set(info(f.running), info(f.setUp), info(f.legacy))) and
+          (href(stat, "#round-header-tab-rules") must beSome(info(f.running))) and
+          (review.select(s"a[href^='/admin/rounds/${f.running.getId}/rules']").asScala.map(_.id).toSeq === Seq("round-header-tab-rules")) and
+          (form.select("#round-header-tab-rules[aria-current]").size === 1) and (form.select("a#round-header-tab-rules").size === 0)
       }
     }
 
-    "have Add juror… and the jurors per file beside Round info, above the jurors table, also in the form's panel" in {
+    "have the round's pages as the header's tabs, the jurors per file as text above the jurors table, and none of the jury's changes" in {
       testDbApp { app =>
         val f = setUp()
-        val stat = page(app, "admin@example.com", s"/roundstat/${f.running.getId}")
-        val row = stat.getElementById("round-stat-info").parent
-        val panel = page(app, "admin@example.com", s"/roundstat/${f.running.getId}/table?from=form")
-        val above = panel.getElementById("round-stat-table-actions")
-        (row.select("#round-stat-edit, #round-juror-add-link, #round-quorum-line").size === 3) and
+        val stat = page(app, "admin@example.com", s"/roundstat/${f.running.getId}?status=active")
+        val organizer = page(app, "organizer@example.com", s"/roundstat/${f.running.getId}")
+        val row = stat.getElementById("round-quorum-line").parent
+        val organizerRow = organizer.getElementById("round-quorum-line").parent
+        def tabs(doc: Document) = doc.select("#round-header-menu [id^=round-header-tab-]").asScala.map(_.id).toSeq
+        // the jury's changes are made on Jurors and voting (part 2 of docs/plans/2026-12-04-jurors-and-voting.md)
+        val changes = "#round-juror-add-link, #round-quorum-link, #round-quorum-own-juror, a.round-juror-share, a.round-juror-reassign"
+        // the round's other pages are the header's tabs (design D, step 3): the row has no link of them any more
+        (tabs(stat) === Seq("round-header-tab-rules", "round-header-tab-files", "round-header-tab-jurors", "round-header-tab-stat")) and
+          (stat.select("#round-stat-info, #round-stat-edit, #round-stat-jurors").size === 0) and (row.select("a").size === 0) and
+          // the filter kept, no origin: the page has no Back
+          (stat.select("#round-header-tab-jurors").attr("href") === s"/admin/rounds/${f.running.getId}/jurors?status=active") and
+          (row.select("#round-quorum-line").size === 1) and (row.select("#round-quorum-line a").size === 0) and
           (stat.select("#round-stat-table-actions").size === 0) and
-          (stat.select("#round-juror-add-link, #round-quorum-line").size === 2) and
-          (above.select("#round-juror-add-link, #round-quorum-line").size === 2) and
-          (above.nextElementSibling.is("table.wlx-stat-table") must beTrue) and
-          (above.select("#round-juror-add-link").attr("href") must contain("from=form"))
+          (stat.select(changes).size === 0) and
+          // an organizer: File rules (Round info), Matching files and Statistics, and the number, as before
+          (tabs(organizer) === Seq("round-header-tab-rules", "round-header-tab-files", "round-header-tab-stat")) and
+          (organizerRow.select("a").size === 0) and
+          (organizerRow.select("#round-quorum-line").text === row.select("#round-quorum-line").text) and
+          (organizer.select(changes).size === 0)
       }
     }
 
-    "open the round form's section a Round info link names" in {
+    "open the round form's section a link names (`section`, which the retired …/edit carries on)" in {
       testDbApp { app =>
         val f = setUp()
-        val files = page(app, "admin@example.com", s"/admin/rounds/edit?id=${f.setUp.getId}&contestId=$contestId&section=files")
-        val plain = page(app, "admin@example.com", s"/admin/rounds/edit?id=${f.setUp.getId}&contestId=$contestId")
+        val files = page(app, "admin@example.com", s"/admin/rounds/${f.setUp.getId}/rules?section=files")
+        val plain = page(app, "admin@example.com", s"/admin/rounds/${f.setUp.getId}/rules")
         (files.select("#collapseImageFiltering.show").size === 1) and
           (plain.select("#collapseImageFiltering.show").size === 0)
       }

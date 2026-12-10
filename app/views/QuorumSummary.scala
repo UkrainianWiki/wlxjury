@@ -3,9 +3,9 @@ package views
 import play.api.i18n.Messages
 import services.distribution.RoundQuorum
 
-/** What a change of a round's jurors per file does, in plain words, before the table (round/quorum.scala.html): the
-  * tasks added and removed, the votes kept, and the outcome per file. Lines of message keys and arguments, so that the
-  * cases (lower, raise, every juror, no task changing) read in a spec without a page.
+/** What a change of a round's jurors per file does, in plain words, before the table (round/jurors/quorum.scala.html,
+  * the preview on "Jurors and voting"): the tasks added and removed, the votes kept, and the outcome per file. Lines of
+  * message keys and arguments, so that the cases (lower, raise, every juror, no task changing) read in a spec without a page.
   */
 object QuorumSummary {
 

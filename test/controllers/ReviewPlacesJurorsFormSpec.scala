@@ -87,7 +87,7 @@ class ReviewPlacesJurorsFormSpec extends PlaySpecification with PlayTestDb {
 
   private def tiles(html: String): Set[Long] = "data-page(?:Id|-id)=\"(\\d+)\"".r.findAllMatchIn(html).map(_.group(1).toLong).toSet
 
-  private def review(r: Long) = s"/admin/rounds/$r/review"
+  private def review(r: Long) = s"/admin/rounds/$r/files"
   private def jurorsForm(r: Long) = s"/admin/rounds/$r/jurors"
   private def distribute(r: Long) = s"/admin/rounds/$r/distribute"
 
@@ -134,7 +134,7 @@ class ReviewPlacesJurorsFormSpec extends PlaySpecification with PlayTestDb {
         val galleryArmenia = contentAsString(get(app, "admin@example.com", s"/gallery/round/$r/user/0/page/1?country=Armenia"))
         (contestFiles === expected) and (reviewPlaces === expected) and (gallery === expected) and
           (reviewPage must contain("id=\"countrymenu\"")) and (reviewPage must not(contain("id=\"regionmenu\""))) and
-          (tiles(armenia) === Set(1L, 2L, 3L)) and (armenia must contain(s"/admin/rounds/$r/review/file/1?")) and
+          (tiles(armenia) === Set(1L, 2L, 3L)) and (armenia must contain(s"/admin/rounds/$r/files/file/1?")) and
           (form must contain("id=\"round-jurors-places\"")) and
           (form must contain("""<li data-place="Armenia">Armenia<span class="wlx-count"> 3</span></li>""")) and
           (form must contain("""<li data-place="Bénin">Bénin<span class="wlx-count"> 2</span></li>""")) and
@@ -147,7 +147,7 @@ class ReviewPlacesJurorsFormSpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val f = setUp()
         val r = f.round.getId
-        val deleted = places(contentAsJson(script(app, "admin@example.com", review(r) + "/regions?status=deleted")))
+        val deleted = places(contentAsJson(script(app, "admin@example.com", review(r) + "/regions?tab=deleted")))
         (deleted must beEmpty) and
           (status(get(app, "admin@example.com", review(r) + "?country=Nowhere")) === NOT_FOUND)
       }
@@ -221,7 +221,8 @@ class ReviewPlacesJurorsFormSpec extends PlaySpecification with PlayTestDb {
           // its job ran inline: on to the round's statistics (the maintainer's decision of 2026-12-01)
           (doneBack must beSome(beMatching(s"/roundstat/$r[?]distributed=[0-9]+"))) and
           (Round.findById(r).get.openToJurors must beTrue) and (VoteJdbc.byRound(r).size === 6) and
-          (after must contain("id=\"round-jurors-not-in-review\"")) and (after must not(contain("id=\"round-jurors-form\"")))
+          // given out: Jurors and voting's sections, no jurors form (docs/plans/2026-12-04-jurors-and-voting.md)
+          (after must contain("id=\"round-jurors-jurors\"")) and (after must not(contain("id=\"round-jurors-form\"")))
       }
     }
 
@@ -256,7 +257,7 @@ class ReviewPlacesJurorsFormSpec extends PlaySpecification with PlayTestDb {
         val old = contentAsString(get(app, "admin@example.com", jurorsForm(r) + "?waited=3"))
         (page must contain("id=\"round-jurors-state\"")) and (page must contain("data-state=\"incomplete\"")) and
           (page must not(contain("id=\"round-jurors-filling\""))) and (page must not(contain("http-equiv=\"refresh\""))) and
-          (page must not(contain("id=\"round-jurors-form\""))) and (page must contain("id=\"round-jurors-rounds\"")) and
+          (page must not(contain("id=\"round-jurors-form\""))) and (page must contain("id=\"round-header-menu\"")) and
           (old must contain("data-state=\"incomplete\""))
       }
     }
@@ -291,7 +292,7 @@ class ReviewPlacesJurorsFormSpec extends PlaySpecification with PlayTestDb {
           status(res)
           res
         }
-        val form = contentAsString(get(app, "admin@example.com", s"/admin/rounds/edit?contestId=$contestId"))
+        val form = contentAsString(get(app, "admin@example.com", s"/admin/rounds/new?contestId=$contestId"))
         val first = create("First")
         // a form from before the one button posting "Choose jurors next": the review page all the same
         val next = create("Next", "next" -> "jurors")
@@ -302,8 +303,8 @@ class ReviewPlacesJurorsFormSpec extends PlaySpecification with PlayTestDb {
           (form must not(contain("round-form-review-first"))) and (form must not(contain("round-form-jurors-next"))) and
           (form must not(contain("name=\"distributeAfter\""))) and (form must not(contain("id=\"jurors\""))) and
           (form must not(contain("id=\"distribution\""))) and
-          (redirectLocation(first) must beSome(s"/admin/rounds/${named("First").getId}/review")) and
-          (redirectLocation(next) must beSome(s"/admin/rounds/${named("Next").getId}/review")) and
+          (redirectLocation(first) must beSome(s"/admin/rounds/${named("First").getId}/files")) and
+          (redirectLocation(next) must beSome(s"/admin/rounds/${named("Next").getId}/files")) and
           (named("First").inReview must beTrue) and (named("Next").inReview must beTrue) and
           (status(old) === SEE_OTHER) and (named("Old").inReview must beTrue) and
           (RoundUser.byRoundId(named("Old").getId) must beEmpty) and (VoteJdbc.byRound(named("Old").getId) must beEmpty)
@@ -327,9 +328,9 @@ class ReviewPlacesJurorsFormSpec extends PlaySpecification with PlayTestDb {
         val byJuror = comment("juror1@example.com", 1L, "juror's")
         val byOther = comment("other-admin@example.com", 1L, "other's")
         val notInRound = comment("admin@example.com", 99L, "nowhere")
-        val large = contentAsString(get(app, "admin@example.com", s"/admin/rounds/$r/review/file/1"))
+        val large = contentAsString(get(app, "admin@example.com", s"/admin/rounds/$r/files/file/1"))
         val texts = CommentJdbc.findBySubjectAndContest(1L, contestId).map(c => (c.body, c.roundId))
-        (byAdmin._2 must beSome(s"/admin/rounds/$r/review/file/1?country=Armenia#comments")) and
+        (byAdmin._2 must beSome(s"/admin/rounds/$r/files/file/1?country=Armenia#comments")) and
           (byOrganizer._1 === SEE_OTHER) and
           (byJuror._1 === FORBIDDEN) and (byOther._1 === FORBIDDEN) and (notInRound._1 === FORBIDDEN) and
           (texts === Seq("Check the licence" -> r)) and

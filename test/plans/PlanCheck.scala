@@ -26,10 +26,12 @@ object PlanCheck {
   }
 
   final case class Row(id: String, selectType: String, table: String, accessType: String, possibleKeys: String,
-      key: String, ref: String, rows: String, extra: String) {
+      key: String, ref: String, rows: String, extra: String, keyLen: String = null) {
+    /** The bytes of the key the access binds (`key_len`), 0 if none. */
+    def keyBytes: Int = Option(keyLen).flatMap(_.split(",").headOption).flatMap(_.trim.toIntOption).getOrElse(0)
     def keys: Seq[String] = Option(key).toSeq.flatMap(_.split(",").map(_.trim)).filter(_.nonEmpty)
     def intersect: Boolean = accessType == "index_merge" && Option(extra).exists(_.contains("intersect("))
-    def line: String = s"$id $selectType $table $accessType key=${Option(key).getOrElse("-")} ref=${Option(ref).getOrElse("-")} rows=$rows ${Option(extra).getOrElse("")}".trim
+    def line: String = s"$id $selectType $table $accessType key=${Option(key).getOrElse("-")} len=${Option(keyLen).getOrElse("-")} ref=${Option(ref).getOrElse("-")} rows=$rows ${Option(extra).getOrElse("")}".trim
   }
 
   /** A shape's plan; `withSample`: EXPLAINed with its own sample's values, as the corner's left
@@ -103,23 +105,36 @@ object PlanCheck {
     else explainSql(shape, shape.template, shape.sample.getOrElse(Nil)).copy(withSample = true)
   }
 
+  /** EXPLAINs the shape as it ran in one scenario, with that statement's text and values (`Shape.samples`): for
+    * statements whose rows are a fixture's of their own, not the corner's (the vote moves,
+    * [[QueryPlanRun.voteMoveFailures]]).
+    */
+  def explainAsRun(shape: Shape, sql: String, values: Seq[Any]): Plan = explainSql(shape, sql, values)
+
   private def explainSql(shape: Shape, sql: String, params: Seq[Any]): Plan =
     StatementCapture.pausedFor {
       try {
         val rows = DB.readOnly { implicit s =>
           SQL("EXPLAIN " + sql).bind(params.toSeq: _*).map { rs =>
             Row(rs.string("id"), rs.string("select_type"), rs.string("table"), rs.string("type"),
-              rs.string("possible_keys"), rs.string("key"), rs.string("ref"), rs.string("rows"), rs.string("Extra"))
+              rs.string("possible_keys"), rs.string("key"), rs.string("ref"), rs.string("rows"), rs.string("Extra"),
+              rs.string("key_len"))
           }.list()
         }
         Plan(shape, sql, rows, None)
       } catch { case e: Exception => Plan(shape, sql, Nil, Some(e.getMessage.linesIterator.nextOption().getOrElse(e.toString))) }
     }
 
-  /** The aliases of vote in a statement (and `vote` itself). */
-  def voteAliases(sql: String): Set[String] =
-    "(?i)\\b(?:from|join|update|into)\\s+vote\\b(?!_)(?:\\s+(?:as\\s+)?(\\w+))?".r.findAllMatchIn(sql)
-      .flatMap(m => Option(m.group(1))).filterNot(a => Keywords(a.toLowerCase)).toSet + "vote"
+  /** The aliases of vote in a statement (and `vote` itself), also after `STRAIGHT_JOIN`. */
+  def voteAliases(sql: String): Set[String] = aliasesOf(sql, "vote")
+
+  /** The names a statement reads or writes `table` under: its aliases there, and the table's own name. `STRAIGHT_JOIN`
+    * is named apart: the word boundary before `join` is not one after its underscore, and a vote alias joined that way
+    * would be no row of vote's to any rule (a scan of it with no key would pass).
+    */
+  def aliasesOf(sql: String, table: String): Set[String] =
+    s"(?i)(?:\\b(?:from|join|update|into)|\\bstraight_join)\\s+$table\\b(?!_)(?:\\s+(?:as\\s+)?(\\w+))?".r.findAllMatchIn(sql)
+      .flatMap(m => Option(m.group(1))).filterNot(a => Keywords(a.toLowerCase)).toSet + table
 
   private val Keywords = Set("where", "set", "on", "join", "left", "inner", "group", "order", "limit", "using", "for",
     "union", "values", "select", "straight_join", "force", "ignore", "use", "partition", "natural", "cross", "having")

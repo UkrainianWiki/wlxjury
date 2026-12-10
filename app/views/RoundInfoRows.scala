@@ -1,14 +1,17 @@
 package views
 
-import controllers.RoundInfo
+import controllers.RoundRulesPage
 import db.scalikejdbc.RoundChanges
 import db.scalikejdbc.RoundChanges.{AlsoToContestField, TrackField}
 import play.api.i18n.Messages
 import play.api.libs.json.{JsNull, JsValue}
 
-/** The Round info page's rows (round info plan §5): each logged setting ([[RoundChanges.Fields]]) is a row of one
-  * group, in the group's order, or left out with a reason ([[LeftOut]]); RoundInfoRowsSpec checks that every setting is
-  * one or the other, so a setting added to the form is not forgotten here. A row's label is the change log's
+/** A round's settings as read rows (round info plan §5; since design D's step 5, task B3 of
+  * docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, File rules' sections in read mode: the groups Round,
+  * Files and Conflicts; the About, Rating and Jurors groups' settings are read on Jurors and voting and Statistics,
+  * question B5): each logged setting ([[RoundChanges.Fields]]) is a row of one group, in the group's order, or left out
+  * with a reason ([[LeftOut]]); RoundInfoRowsSpec checks that every setting is one or the other, so a setting added to
+  * the form is not forgotten here. A row's label is the change log's
   * ([[RoundChangeText.label]]), its value the change log's text of it ([[RoundChangeText.value]]), but for a few that
   * read better as the other pages show them ([[text]]).
   */
@@ -26,7 +29,9 @@ object RoundInfoRows {
   /** Beside the number of jurors (a row of its own). */
   val Jurors: Seq[String] = Seq("distribution")
 
-  /** The groups by their id (the section's id and its heading's message, `round.info.group.<id>`). */
+  /** The groups by their id; File rules reads the first, third and fourth in its sections (Name and track, Which files,
+    * Conflicts of interest), the others are Jurors and voting's and Statistics'.
+    */
   val Groups: Seq[(String, Seq[String])] = Seq("round" -> Round, "about" -> About, "files" -> Files,
     "conflicts" -> Conflicts, "rating" -> Rating, "jurors" -> Jurors)
 
@@ -63,23 +68,32 @@ object RoundInfoRows {
     * files' mode with its filter, the order of the top files with them, the second category and the combination
     * only when set, "Also add these files to the contest's files" only for a list or a Commons category source (as
     * the form), the score, worst mark and criteria only for a rated round, the criteria not at all while they are
-    * turned off ([[services.CriteriaSwitch]]) for a round that has none.
+    * turned off ([[services.CriteriaSwitch]]) for a round that has none (Jurors and voting's, [[ratingShown]]).
     */
-  def shown(field: String, info: RoundInfo, s: RoundChanges.Snapshot): Boolean = field match {
+  def shown(field: String, info: RoundRulesPage, s: RoundChanges.Snapshot): Boolean = field match {
     case "prevSelectedBy" | "prevRejectedBy" | "prevMinAvgRate" | "topImages" => info.round.previousIds.nonEmpty
     case "prevRejectedMode"                    => stored(s, "prevRejectedBy") != JsNull
     case "topBinaryOrder"                      => stored(s, "topImages") != JsNull && stored(s, field) != JsNull
     case "excludeCategory" | "categoryClause"  => stored(s, field) != JsNull
     case AlsoToContestField                    => info.source.flatMap(_.mode).exists(services.distribution.RoundSourceSnapshot.Checked)
-    case "criteria"                            => info.round.isRated && !(info.edit.criteriaOff && info.criteria.isEmpty)
-    case "averageRule" | "worstMark"           => info.round.isRated
     case _                                     => true
   }
+
+  /** Whether a row of the Rating group applies to the round ([[shown]]; "Jurors and voting"'s rating too): the score,
+    * worst mark and criteria only for a rated round, the criteria not at all while they are turned off for a round
+    * that has none (`hasCriteria`).
+    */
+  def ratingShown(field: String, round: db.scalikejdbc.Round, edit: controllers.RoundEditState, hasCriteria: Boolean): Boolean =
+    field match {
+      case "criteria"                  => round.isRated && !(edit.criteriaOff && !hasCriteria)
+      case "averageRule" | "worstMark" => round.isRated
+      case _                           => true
+    }
 
   /** A row's value as text (the rows whose value is markup, the previous rounds', those left out and the directions'
     * and note's, are the template's).
     */
-  def text(field: String, info: RoundInfo, s: RoundChanges.Snapshot)(implicit messages: Messages): String = field match {
+  def text(field: String, info: RoundRulesPage, s: RoundChanges.Snapshot)(implicit messages: Messages): String = field match {
     case TrackField if stored(s, field) == JsNull =>
       TrackChip.automatic(info.round.getId, info.rounds).fold(messages("round.track.automatic.new"))(t =>
         messages("round.track.automatic", t))

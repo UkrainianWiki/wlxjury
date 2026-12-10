@@ -86,7 +86,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         val counted = DB.readOnly(implicit s => sql"""SELECT COUNT(*), COUNT(CASE WHEN outcome = 'pending' THEN 1 END)
           FROM round_source_input WHERE source_id = $sourceId""".map(rs => rs.int(1) -> rs.int(2)).single().get)
         val edit = Jsoup.parse(contentAsString(getAs(app, Some(admin),
-          s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}")))
+          s"/admin/rounds/${round.getId}/rules")))
         // what a re-apply's retention costs: a 100,000-line version deleted with its lines and files (cascade)
         val copy = DB.localTx(implicit s =>
           services.distribution.RoundSourceSnapshot.write(round.getId, contest.getId, admin.getId, "list",
@@ -115,7 +115,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
           multipart(listFields(contest.getId, ""), Some(Array.fill[Byte](FormFileParser.MaxFileBytes.toInt + 10)('a'.toByte)))).get
         val parser = app.injector.instanceOf[FormFileParser]
         val csv = Some("filename\nOne.jpg\n".getBytes(StandardCharsets.UTF_8))
-        val form = s"/admin/rounds/edit?contestId=${contest.getId}"
+        val form = s"/admin/rounds/new?contestId=${contest.getId}"
         parser.inFlight.acquire(FormFileParser.MaxInFlight)
         // a large body (over the form's 2 MB by its Content-Length) waits for a permit: the 503, with a link back to
         // the form it came from (a same-host round form only); a small one (within the 2 MB) takes none (review F43)
@@ -150,7 +150,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         DB.localTx(implicit s => services.distribution.RoundSourceSnapshot.write(round.getId, contest.getId, admin.getId,
           "list", Some(long.mkString("\n"))))
         val form = Jsoup.parse(contentAsString(getAs(app, Some(admin),
-          s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}")))
+          s"/admin/rounds/${round.getId}/rules")))
         // a re-apply posting the kept flag, a new long CSV, and a field the form refuses
         val reapply = listFields(round.contestId, "").filterNot(_._1 == "number") ++ Seq("id" -> round.getId.toString,
           "number" -> round.number.toString, "reapply" -> "true", RoundController.SourceListKeptField -> "true",
@@ -353,7 +353,8 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         val path = s"/admin/rounds/source/$sourceId/report"
         val report = getAs(app, Some(organizer), path)
         val rows = contentAsString(report)(defaultAwaitTimeout, app.materializer).stripPrefix(Bom).split("\r\n").toSeq
-        val page = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/source/$sourceId")))
+        // its link on Matching files' lines tab (design D, step 4, part 3; the page /admin/rounds/source/{id} before)
+        val page = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/files?tab=lines")))
         (status(report) === OK) and (contentType(report) must beSome("text/csv")) and
           (header(CONTENT_DISPOSITION, report) must beSome(contain(".csv"))) and
           (rows.head === RoundSourceController.ReportHeader.mkString(",")) and
@@ -394,14 +395,14 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         val exported = getAs(app, Some(organizer), path)
         val body = contentAsString(exported)(defaultAwaitTimeout, app.materializer)
         val rows = body.stripPrefix(Bom).split("\r\n").toSeq
-        val review = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/review")))
+        val review = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/files")))
         // the export uploaded as a new round's list: the same files
         status(postMultipart(app, admin, listFields(contest.getId, ""), Some(body.getBytes(StandardCharsets.UTF_8)))) must_== SEE_OTHER
         val again = Round.findByContest(contest.getId).filterNot(_.id == round.id).head
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
-        val againReview = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${again.getId}/review")))
+        val againReview = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${again.getId}/files")))
         val againLines = Jsoup.parse(contentAsString(getAs(app, Some(admin),
-          s"/admin/rounds/source/${DistributionSource.currentList(again.getId).get}")))
+          s"/admin/rounds/${again.getId}/files?tab=lines")))
         (status(exported) === OK) and (rows.head === RoundSourceController.EntriesHeader.mkString(",")) and
           (rows(1) must startWith(s"'-minus.jpg,1,File:-minus.jpg,in,fill,")) and
           (rows(1) must contain(s",$sourceId,list,1,eligible,,")) and
@@ -411,14 +412,14 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
           (inRound(again.getId) === Set(1L, 2L)) and
           (RoundSourceSnapshot.allLines(DistributionSource.currentList(again.getId).get).map(_.shownOutcome) ===
             Seq("found", "found", "skipped_dq")) and
-          // counted apart from "not found", with its own filter on the lines page
+          // counted apart from "not found", with its own status tab on List lines
           (RoundSourceSnapshot.summaries(Seq(again.getId)).get(again.getId).map(s => s.notFound -> s.skipped) ===
             Some(0 -> 1)) and
           (RoundSourceSnapshot.lineCount(DistributionSource.currentList(again.getId).get,
             RoundSourceSnapshot.Show.SkippedLines) === 1) and
           (RoundSourceSnapshot.lineCount(DistributionSource.currentList(again.getId).get,
             RoundSourceSnapshot.Show.NotFoundLines) === 0) and
-          // rendered: the review page's summary and the lines page's tab
+          // rendered: the source line on Matching files and List lines' status tab
           (againReview.select("#round-review-source").text must contain(messages("round.source.summary.skipped", 1))) and
           (againLines.select("#round-source-tab-skipped").text === messages("round.source.show.skipped") + " 1") and
           (status(getAs(app, Some(admin), path)) === OK) and
@@ -467,7 +468,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         val listRound = Round.findByContest(contest.getId).filterNot(_.id == allRound.id).head
         val category = contestDao.findById(contest.getId).get.categoryId.get
         val linked = DB.readOnly(implicit s => linkedIn(category, Seq(1L, 101L)))
-        val review = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${listRound.getId}/review")))
+        val review = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${listRound.getId}/files")))
         val logged = DB.readOnly(implicit s => sql"""SELECT detail FROM contest_change WHERE kind = ${ContestChangeJdbc.RoundCreated}
           ORDER BY id DESC LIMIT 1""".map(_.string(1)).single().get)
         // the distribute its fill queues (its params without the choice, its passes its own): the latest job then
@@ -478,7 +479,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
             owner = None)
           sql"UPDATE job SET status = 'done' WHERE id = $id".update()
         }
-        val afterDistribute = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${listRound.getId}/review")))
+        val afterDistribute = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${listRound.getId}/files")))
         (before === 0L) and (inRound(listRound.getId) === Set(101L)) and (linked === Set(1L, 101L)) and
           (handler.countNew(allRound.getId) === 1L) and (review.select("#round-review-to-contest").text must contain("1")) and
           (afterDistribute.select("#round-review-to-contest").text must contain("1")) and
@@ -574,7 +575,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         val category = contestDao.findById(contest.getId).get.categoryId.get
         val unlinked = DB.readOnly(implicit s => linkedIn(category, Seq(101L)))
         // the round form shows it unticked; the re-apply posts the same list with the box ticked and confirmed
-        val formBefore = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/edit?contestId=${contest.getId}&id=${round.getId}")))
+        val formBefore = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/rules")))
         val reapply = listFields(contest.getId, "File:Outside.jpg").map {
           case ("number", _) => "number" -> round.number.toString
           case p => p
@@ -584,7 +585,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         val now = contestDao.findById(contest.getId).get.categoryId.get
         val logged = DB.readOnly(implicit s => sql"""SELECT detail FROM contest_change
           WHERE kind = ${ContestChangeJdbc.RoundFiltersReapplied} ORDER BY id DESC LIMIT 1""".map(_.string(1)).single())
-        val formAfter = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/edit?contestId=${contest.getId}&id=${round.getId}")))
+        val formAfter = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/rules")))
         (unlinked must beEmpty) and (stored.alsoToContest must beTrue) and
           (DB.readOnly(implicit s => linkedIn(now, Seq(1L, 101L))) === Set(1L, 101L)) and
           (logged must beSome(contain("alsoToContest"))) and
@@ -623,7 +624,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         val (contest, admin) = contestWithFiles(Seq(inContest))
         status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg") ++ Confirmed)) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
-        val form = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/edit?contestId=${contest.getId}&id=${round.getId}")))
+        val form = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/rules")))
         val reapply = listFields(contest.getId, "File:Outside.jpg").map {
           case ("number", _) => "number" -> round.number.toString
           case p => p
@@ -659,7 +660,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         }
         db.scalikejdbc.ContestJuryJdbc.setCategory(contest.getId, legacy)
         // the form says the switch before it is made: which category's files, how many
-        val form = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/edit?contestId=${contest.getId}")))
+        val form = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/new?contestId=${contest.getId}")))
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg") ++ Confirmed)) must_== SEE_OTHER
         val now = contestDao.findById(contest.getId).get.categoryId.get
@@ -691,10 +692,10 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         Seq(contest.getId, other.getId).foreach(db.scalikejdbc.ContestJuryJdbc.setCategory(_, shared))
         val category = contestDao.findById(contest.getId).get.categoryId
         // the box says nothing would be added, and asks no confirmation
-        val form = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/edit?contestId=${contest.getId}")))
+        val form = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/new?contestId=${contest.getId}")))
         status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg") :+ ("listToContest" -> "true"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
-        val review = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/review")))
+        val review = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/files")))
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         (inRound(round.getId) === Set(101L)) and (contestDao.findById(contest.getId).get.categoryId === category) and
           (DB.readOnly(implicit s => linkedIn(category.get, Seq(101L))) must beEmpty) and

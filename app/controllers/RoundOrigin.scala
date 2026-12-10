@@ -6,16 +6,24 @@ import play.api.mvc.{AnyContent, Request, RequestHeader}
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
-/** The page that opened one of a round's own pages (the round form, jurors per file, Add juror, Reassign, Conflicts,
-  * the source edit and its preview), where its Back, Cancel and a success with a message go back to (the round flow
-  * plan, docs/plans/2026-12-02-round-flow-navigation.md, decision D1). Named by a fixed word, never a URL, so that a
-  * link can't send the browser elsewhere: carried as the `from` query parameter of the links into a page, and through
-  * its forms as a hidden field (or in the form's action, where the form has a `from` of its own: jurors per file's
-  * POST). An unknown word is none: the page's own default.
+/** The round page a POST pressed on it lands back on (the round flow plan, docs/plans/2026-12-02-round-flow-navigation.md,
+  * decision D1): the round header's buttons ([[RoundOrigin.landing]]), a juror's Pause/Resume and root's repair of the
+  * round's file list ([[RoundOrigin.landingOf]]). (The local image cache's start always lands on File rules' cache
+  * section, with the filter only.) And, for a preview of a change of the
+  * round's files only, the page its Back ("Back to …") returns to ([[RoundOrigin.Back]], question C4 of
+  * docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md). Named by a fixed word, never a URL, so that a link can't
+  * send the browser elsewhere: carried as the `from` query parameter of the links into a page, and through its forms as
+  * a hidden field. An unknown word is none: the page's own default. No tab takes an origin as a way back: the jury's
+  * changes are previewed on "Jurors and voting" and land there, Matching files' tabs are `tab` (design D, step 4), File
+  * rules is a tab (question B7) whose Save lands back on it.
+  *
+  * The origins: [[Rounds]], [[Stat]], [[Review]], [[Jurors]] and [[Rules]] (File rules, `from=rules`, the page at
+  * `…/rounds/{id}/rules` for everyone who opens it). The words of the pages File rules replaced, `form` (the round form)
+  * and `info` (Round info), are read as none: a bookmark that carries one lands where no origin lands (question C4).
   *
   * The Rounds page's filter ([[RoundsFilter]], decision D3) goes along with it, as query parameters or hidden fields,
-  * and comes back on the way back ([[RoundOrigin.Back]]): the review page alone takes no filter (its `status` is its
-  * own tab).
+  * and comes back with the landing: Matching files takes it whole, its Status too, since its own tabs of files are
+  * `tab` (design D, step 4), as the header's Matching files tab does.
   */
 sealed abstract class RoundOrigin(val name: String, val backKey: String)
 
@@ -28,20 +36,20 @@ object RoundOrigin {
   case object Rounds extends RoundOrigin("rounds", "round.back.rounds")
   /** The round's statistics ([[RoundController.roundStat]]). */
   case object Stat extends RoundOrigin("stat", "round.juror.add.back")
-  /** Round info ([[RoundInfoController.page]]). */
-  case object Info extends RoundOrigin("info", "round.back.info")
-  /** The round's review page ([[RoundReviewController.review]]). */
+  /** The round's review page, Matching files ([[RoundReviewController.files]]). */
   case object Review extends RoundOrigin("review", "round.back.review")
-  /** The round form ([[RoundController.editRound]]). */
-  case object Form extends RoundOrigin("form", "round.back.form")
+  /** File rules ([[RoundController.rules]]): the round form for those who administer the round, every section read for
+    * an organizer (task B3).
+    */
+  case object Rules extends RoundOrigin("rules", "round.back.form")
+  /** "Jurors and voting" ([[RoundReviewController.jurors]]): its table's Pause/Resume. */
+  case object Jurors extends RoundOrigin("jurors", "round.back.jurors")
 
-  val values: Seq[RoundOrigin] = Seq(Rounds, Stat, Info, Review, Form)
+  /** The origins a request may name. */
+  val values: Seq[RoundOrigin] = Seq(Rounds, Stat, Review, Rules, Jurors)
 
   /** One of the names, else none. */
   def parse(value: Option[String]): Option[RoundOrigin] = value.flatMap(v => values.find(_.name == v))
-
-  /** `sourceEditNote`'s id prefix (`round-form`, `round-info`, `round-review`): the page it is on. */
-  def ofIdPrefix(idPrefix: String): Option[RoundOrigin] = parse(Some(idPrefix.stripPrefix("round-")))
 
   /** The request's origin: its query's, else a posted field's (a form posted from the page). */
   def of(request: RequestHeader): Option[RoundOrigin] =
@@ -51,22 +59,58 @@ object RoundOrigin {
   def filterOf(request: RequestHeader): RoundsFilter =
     RoundsFilter.of(name => posted(request, name).orElse(request.getQueryString(name)))
 
-  /** Where the request's page goes back to. */
+  /** Where a preview's request goes back to: its Back ([[Back]], the preview's only). */
   def back(request: RequestHeader): Back = Back(of(request), filterOf(request))
 
-  /** The origin's page of the round (`roundId`; none, a new round: the Rounds page), with the filter where the page
-    * takes one.
+  /** Where a POST pressed on a round's page lands, done or refused (a juror's Pause/Resume, root's repair of the file
+    * list): the page it names (`from`), else `default`, with the Rounds page's filter. The round header's buttons land by
+    * [[landing]], which keeps Matching files' tab too.
+    */
+  def landingOf(request: RequestHeader, round: Round, default: RoundOrigin): String =
+    url(of(request).getOrElse(default), round, filterOf(request))
+
+  /** The origin's page of the round (`roundId`; none, a new round: the Rounds page), with the filter; the review
+    * page's (Matching files) too, its Status included.
     */
   def url(origin: RoundOrigin, contestId: Long, roundId: Option[Long], filter: RoundsFilter): String =
     (origin, roundId) match {
       case (Stat, Some(id))   => filter.addTo(routes.RoundController.roundStat(id).url)
-      case (Info, Some(id))   => filter.addTo(routes.RoundInfoController.page(id).url)
-      case (Review, Some(id)) => routes.RoundReviewController.review(id).url
-      case (Form, Some(id))   => filter.addTo(routes.RoundController.editRound(Some(id), contestId).url)
+      case (Rules, Some(id))  => filter.addTo(routes.RoundController.rules(id).url)
+      case (Review, Some(id)) => filter.addTo(routes.RoundReviewController.files(id).url)
+      case (Jurors, Some(id)) => filter.addTo(routes.RoundReviewController.jurors(id).url)
       case _                  => filter.addTo(routes.RoundController.rounds(Some(contestId)).url)
     }
 
   def url(origin: RoundOrigin, round: Round, filter: RoundsFilter): String = url(origin, round.contestId, round.id, filter)
+
+  /** The hidden field by which the round header's buttons on Matching files post the tab they were pressed on
+    * (`round/menu`, [[RoundHeader.tab]]).
+    */
+  val TabField = "tab"
+
+  /** The hidden field by which they post, on the lines tab, the list version its address named ([[RoundHeader.version]]). */
+  val VersionField = "version"
+
+  /** Where a round header's button (Start or Stop, root's release and abandon) lands, done or refused: the page that
+    * posted it (`origin`), with the filter; on Matching files the tab it was pressed on (`tab`), if it is one of
+    * [[RoundReviewController.PageTabs]], else the page's first (an unknown word or a URL is ignored, never echoed), and
+    * on its lines tab the version its address named (`version`, a number; the tab checks it again; none on the
+    * unversioned tab, which means the round's current list before and after the button). Every other page ignores a
+    * posted tab and version. The one rule of the header's landings.
+    */
+  def landing(origin: RoundOrigin, round: Round, tab: Option[String], filter: RoundsFilter,
+      version: Option[Long] = None): String =
+    (origin, tab.filter(RoundReviewController.PageTabs.contains)) match {
+      case (Review, Some(t)) =>
+        filter.addTo(routes.RoundReviewController.files(round.getId, t,
+          version = version.filter(_ => t == RoundReviewController.LinesTab)).url)
+      case _ => url(origin, round, filter)
+    }
+
+  /** [[landing]] of a header button's request: its origin's page, the posted tab and version, and the filter. */
+  def landing(origin: RoundOrigin, round: Round, request: RequestHeader): String =
+    landing(origin, round, posted(request, TabField), filterOf(request),
+      posted(request, VersionField).flatMap(_.toLongOption).filter(_ > 0))
 
   /** A link from page `here` to another of the round's pages (`url`): `from` naming `here`, and the filter. */
   def link(url: String, here: RoundOrigin, filter: RoundsFilter): String =
@@ -96,22 +140,17 @@ object RoundOrigin {
     case _ => None
   }
 
-  /** Where a round's page goes back to: the page that opened it (`from`; none, the page's default) and the Rounds
-    * page's filter.
+  /** Where a preview of a change of the round's files goes back to (its "Back to …", round/sourcePreview; the apply's
+    * form and a proposed list's lines tab keep it): the page that opened it (`from`; none, the preview's default) and
+    * the Rounds page's filter. No other page has a Back (question C4).
     */
   final case class Back(from: Option[RoundOrigin], filter: RoundsFilter) {
-
-    /** Without `page` as its origin (a page is never its own way back). */
-    def without(page: RoundOrigin): Back = copy(from = from.filterNot(_ == page))
 
     /** The origin, else the page's `default`. */
     def to(default: RoundOrigin): RoundOrigin = from.getOrElse(default)
 
-    /** Back's (or Cancel's, or a success's) URL. */
+    /** Back's URL. */
     def url(round: Round, default: RoundOrigin): String = RoundOrigin.url(to(default), round, filter)
-
-    def url(contestId: Long, roundId: Option[Long], default: RoundOrigin): String =
-      RoundOrigin.url(to(default), contestId, roundId, filter)
 
     /** The Back link's text: it names the page. */
     def key(default: RoundOrigin): String = to(default).backKey

@@ -1,0 +1,4 @@
+@(reasons: Seq[(String, Int)])(implicit messages: Messages)
+@* A list version's not-eligible files by why (V124, services.distribution.RoundSourceSnapshot.breakdown), in one
+   line: Matching files' List lines tab's, and the head's of its other tabs. *@
+@Messages("round.source.reasons", reasons.map { case (code, n) => Messages("round.source.reasons.part", Messages("round.source.reason." + code), n) }.mkString(", "))

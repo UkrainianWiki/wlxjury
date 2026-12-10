@@ -453,14 +453,15 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
                 done.followUp.foreach { next =>
                   enqueue(next) match {
                     case Right(queued) =>
-                      done.onFollowUpQueued(s)
+                      done.onFollowUpQueued(queued, s)
                       ctx.afterCommit(started(queued.id))
                     case Left(active) =>
                       logger.warn(s"Job $jobId: its follow-up was not queued, job ${active.id} holds its key")
                   }
                 }
               case StepResult.Failed(error, state, p) =>
-                val after = h.onFailed(j.copy(state = state), ctx)
+                // the job as it fails, with its error (a handler's change log entry keeps its reference)
+                val after = h.onFailed(j.copy(state = state, error = Some(error.encode)), ctx)
                 JobJdbc.update(jobId, JobStatus.Failed, after, p, Some(error.encode), giveBackClaim = true)
             }
             (result, ctx)
@@ -489,6 +490,15 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
           attempt += 1
           logger.warn(s"Job $jobId (${job.kind}): transient error, retrying the step ($attempt): ${SqlLogging.describe(e)}")
           Thread.sleep(100L * attempt)
+        // a step's own check failed after its writes: thrown, so that the writes and the job's state roll back together;
+        // the job fails with the check's key and the reference of this line, which has what it found (ids and counts)
+        case failure: JobScheduler.StepCheckFailed =>
+          val reference = controllers.Secured.newReference()
+          logger.error(s"job_check_failed ${JobScheduler.jobFields(job)} ref=$reference error=${failure.error.key} " +
+            controllers.Secured.logValue(failure.detail))
+          fail(jobId, failure.error.copy(reference = Some(reference)))
+          h.forget(jobId)
+          return false
         case NonFatal(e) =>
           val reference = controllers.Secured.newReference()
           logger.error(s"job_crashed ${JobScheduler.jobFields(job)} ref=$reference", e)
@@ -506,7 +516,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
       val ctx = DB.localTx { implicit s =>
         JobJdbc.lock(jobId).filter(j => j.status == JobStatus.Running && j.owner.contains(instanceId)).map { j =>
           val ctx = new StepContext(s)
-          val state = handlers.get(j.kind).fold(j.state)(_.onFailed(j, ctx))
+          val state = handlers.get(j.kind).fold(j.state)(_.onFailed(j.copy(error = Some(error.encode)), ctx))
           JobJdbc.update(jobId, JobStatus.Failed, state, progressOf(j), Some(error.encode), giveBackClaim = true)
           ctx
         }
@@ -528,8 +538,9 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
       DB.localTx { implicit s =>
         JobJdbc.lockExhausted(jobId, settings.lease.toSeconds, settings.maxAttempts).map { j =>
           val ctx = new StepContext(s)
-          val state = if (cleanup) handlers.get(j.kind).fold(j.state)(_.onFailed(j, ctx)) else j.state
           val error = JobError.attemptsExhausted(j.attempts, reference)
+          val state = if (cleanup) handlers.get(j.kind).fold(j.state)(_.onFailed(j.copy(error = Some(error.encode)), ctx))
+            else j.state
           JobJdbc.update(jobId, JobStatus.Failed, state, progressOf(j), Some(error.encode))
           (j, ctx)
         }
@@ -558,14 +569,21 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
 
 object JobScheduler {
 
-  /** A job's fields of the `job_done`, `job_failed` and `job_crashed` lines (INFO / WARN /
-    * ERROR on `services.jobs`, operations §1): key-value, `-` for a job of no contest.
+  /** A job's fields of the `job_done`, `job_failed`, `job_crashed` and `job_check_failed` lines (INFO / WARN / ERROR /
+    * ERROR on `services.jobs`, operations §1): key-value, `-` for a job of no contest. A step's failed check
+    * ([[StepCheckFailed]]) is `job_check_failed` only: neither `job_failed` nor `job_crashed`.
     */
   def jobFields(job: Job): String =
     s"job=${job.id} kind=${job.kind} contestId=${job.contestId.getOrElse("-")}"
 
   /** Why a job can't be retried: a message key and its arguments. */
   final case class RetryRefused(messageKey: String, args: String*)
+
+  /** Thrown by a step whose own check failed after its writes (a `round_conflicts` window's): the step's transaction rolls
+    * back, writes and state together, and the job fails with `error` and the reference of the logged line, which carries
+    * `detail` (ids and counts only, never a name or a request's text).
+    */
+  final case class StepCheckFailed(error: JobError, detail: String) extends RuntimeException(error.key)
 
   /** Thrown by a handler's [[JobHandler.onRetry]] to refuse the Retry (rolled back; the job stays
     * failed): [[retry]] answers it as a [[RetryRefused]] with its message key and arguments.

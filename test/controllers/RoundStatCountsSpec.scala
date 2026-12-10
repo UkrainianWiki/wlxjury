@@ -199,7 +199,7 @@ class RoundStatCountsSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "equal the conflicts page's open conflicts, disqualified files and history" in {
+    "equal the Disqualified tab's open conflicts, disqualified files and history" in {
       testDbApp { app =>
         val f = fixture()
         val r = okCounts(app, f.round, f.organizer)
@@ -208,14 +208,14 @@ class RoundStatCountsSpec extends PlaySpecification with PlayTestDb {
         val e = okCounts(app, f.empty, f.admin)
         // contest B has no conflict-of-interest people: its file by A's organizer is none
         val b = okCounts(app, f.roundB, f.adminB)
-        ((r \ "conflicts").as[Int] === review.matches.size) and (review.matches.map(_._1) === Seq(7L, 8L)) and
-          ((r \ "disqualified").as[Int] === review.disqualified.size) and (review.disqualified.size === 1) and
+        ((r \ "conflicts").as[Int] === review.matchesTotal) and (review.matches.map(_._1) === Seq(7L, 8L)) and
+          ((r \ "disqualified").as[Int] === review.disqualifiedTotal) and (review.disqualifiedTotal === 1) and
           // the history is read only with neither a conflict nor a disqualified file
           ((r \ "history").toOption must beNone) and
           ((h \ "conflicts").as[Int] === 0) and ((h \ "disqualified").as[Int] === 0) and
           ((h \ "history").as[Int] === RoundConflicts.review(f.history).history.size) and ((h \ "history").as[Int] === 2) and
           ((e \ "history").as[Int] === 0) and
-          ((b \ "conflicts").as[Int] === RoundConflicts.review(f.roundB).matches.size) and ((b \ "conflicts").as[Int] === 0) and
+          ((b \ "conflicts").as[Int] === RoundConflicts.review(f.roundB).matchesTotal) and ((b \ "conflicts").as[Int] === 0) and
           ((b \ "authors").as[Int] === 1)
       }
     }
@@ -257,7 +257,7 @@ class RoundStatCountsSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "count the history only as far as the conflicts page lists it, and one more" in {
+    "count the history only as far as the Disqualified tab lists it, and one more" in {
       testDbApp { app =>
         val f = fixture()
         def events(n: Int): Unit = DB.autoCommit { implicit s =>
@@ -316,7 +316,8 @@ class RoundStatCountsSpec extends PlaySpecification with PlayTestDb {
         }
         val controller = new RoundController(app.injector.instanceOf[ControllerComponents],
           app.injector.instanceOf[ContestController], app.injector.instanceOf[RoundService], blocking,
-          app.injector.instanceOf[FormFileParser], app.injector.instanceOf[services.CriteriaSwitch])
+          app.injector.instanceOf[FormFileParser], app.injector.instanceOf[services.CriteriaSwitch],
+          app.injector.instanceOf[services.distribution.RoundConflictsService])
         val result = controller.roundStatCounts(f.round.getId)
           .apply(request(s"/roundstat/${f.round.getId}/counts", Some(f.organizer), script = true)).run()
         (status(result) === OK) and ((contentAsJson(result) \ "conflicts").as[Int] === 2) and

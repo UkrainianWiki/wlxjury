@@ -1,7 +1,8 @@
-@(pager: Pager, pageUrl: Int => String)(implicit messages: Messages)
+@(pager: Pager, pageUrl: Int => String, id: String = "pagenav")(implicit messages: Messages)
 @* The pager's links: the first and the previous page, the items shown ("46–60 of 5,712"), which
    opens a box to go to a page by its number (pager-jump.js), and the next and the last page;
-   those with no page to go to (on the first or the last page) shown disabled *@
+   those with no page to go to (on the first or the last page) shown disabled. `id`: the list's, the navbar's pager
+   `pagenav`; a page with pagers of its own beside its tables (Matching files' Disqualified tab) names each *@
 @link(enabled: Boolean, page: Int, rel: String, title: String, symbol: Html) = {
     @if(enabled) {
         <li class="page-item"><a class="page-link" href="@pageUrl(page)" rel="@rel" title="@Messages(title)">@symbol</a></li>
@@ -9,7 +10,7 @@
         <li class="page-item disabled"><span class="page-link" aria-disabled="true" title="@Messages(title)">@symbol</span></li>
     }
 }
-<ul class="pagination pagination-sm mb-0" id="pagenav">
+<ul class="pagination pagination-sm mb-0" id="@id">
     @link(pager.hasPrev, 1, "first", "pager.first", Html("&laquo;"))
     @link(pager.hasPrev, pager.page - 1, "prev", "pager.previous", Html("&lsaquo;"))
     <li class="page-item dropdown pager-jump-menu">

@@ -3,8 +3,9 @@
 How a rated round scores its files, the criteria a round can rate on, and the worst mark.
 Admins set them with the rating type (the vote type **Rating** and its highest rate). For a new
 round that is on its jurors form, step 3 of its setup ([Choosing the
-jurors](round-jurors.md#a-round-jurors)); for an existing round, on its round form. The results
-show the scores and the worst marks.
+jurors](round-jurors.md#a-round-jurors)); once the round is given out, in the **Rating** section of
+its [Jurors and voting](round-jurors.md#a-rating-type) page. The results show the scores and the
+worst marks.
 
 <a id="a-score-rule"></a>
 ## The file score
@@ -32,7 +33,7 @@ the round has votes and you pick another rule. The warning says that:
 - the later rounds that took their minimum score from this round are named. Their
   files don't change, but a later **Distribute new files** there uses the new rule.
 
-<img src="images/admin-score-rule-warning.png" alt="The file score option and its warning" width="877">
+<img src="images/admin-score-rule-warning.png" alt="The File score option in the Rating section of Jurors and voting, another rule chosen, and its warning" width="1090">
 
 <a id="o-score"></a>
 **Organizers:** the admins choose each rated round's rule. The results rank the files by the score
@@ -56,22 +57,25 @@ star, which is different from leaving it unrated:
 
 Jurors give a worst mark with a button and clear a vote with another (see [Rated rounds
 (stars)](juror-rounds.md#j-rated) in the jurors' pages). The form hides the option for a yes/no
-round, a comments-only round and a round with criteria. You can turn it on or off on an existing
-round.
+round, a comments-only round and a round with criteria. You can turn it on or off on a round given
+out, in the **Rating** section of its Jurors and voting page.
 
 <a id="a-criteria"></a>
 ## Criteria
 
 A rated round can ask its jurors for stars on several criteria instead of one rate per file, for
 example **Aesthetics**, **Technical quality** and **Usefulness for Wikipedia**. They are chosen in
-the **Criteria** section of the round's jurors form, and of its round form while they can change.
+the **Criteria** section of the round's jurors form and, once it is given out, of the **Rating**
+section of its Jurors and voting page while they can change.
 
 <a id="a-criteria-off"></a>
-**Criteria are turned off for new rounds for now.** The round form and the jurors form have no
-**Criteria** section and no link to the **Criteria catalogue**, and the catalogue's page shows
-"not found": a new round is rated with one rate per file.
+**Criteria are turned off for new rounds for now.** The jurors form offers no criteria and no link
+to the **Criteria catalogue**, nor does the **Rating** section of Jurors and voting once the round
+is given out, and the catalogue's page shows "not found": a new round is rated with one rate per
+file.
 
-A round that already has criteria keeps them: its forms list them read only, with the reason; its
+A round that already has criteria keeps them: the jurors form and the **Rating** section list them
+read only, with the reason; its
 jurors vote and its results show as before. Its vote type stays **Rating**: you can't change it,
 so you can't drop its criteria by mistake (you couldn't choose them again). You can still change
 its highest rate while the rating type can change.
@@ -80,25 +84,25 @@ The tool's administrators can turn criteria back on; the rest of this section de
 they work then.
 
 <a id="a-criteria-catalogue"></a>**The criteria catalogue.** The criteria come from one catalogue
-that the whole tool shares: the round forms of every contest offer the same criteria. It starts
+that the whole tool shares: the rounds of every contest are offered the same criteria. It starts
 with criteria such as **Aesthetics**, **Technical quality**, **Usefulness**, **Usefulness for
 Wikipedia**, **Scientific value**, **Uniqueness**, **Originality of the photo**, **Caption** and
 **Extra points**, each translated into the tool's languages.
 
 To see the catalogue, open **Criteria catalogue**, a link under **Criteria** on the jurors form
-and on an existing round's form, while the round's criteria can be changed. Any contest's admins
-and root can add a criterion there: type its name (up to 255 characters) in **New criterion** and
-press **Add criterion**. The new criterion is shown by the name you typed in every language until
-the tool's translators translate it. A name the catalogue already has, in your language or as
+and in the **Rating** section of a round given out, while the round's criteria can be changed. Any
+contest's admins and root can add a criterion there: type its name (up to 255 characters) in
+**New criterion** and press **Add criterion**. The new criterion is shown by the name you typed in
+every language until the tool's translators translate it. A name the catalogue already has, in your language or as
 typed, is refused.
 
 Criteria are never changed or removed in the catalogue, because rounds of every contest and their
 rates refer to them; if a name is wrong, ask the tool's administrators.
 
 **Choosing a round's criteria.** The **Criteria** section is on the jurors form for a new round,
-and on the round form for an existing one. For a rated round, **Add criteria** shows the first
-criterion's list, **Add another criterion** one more, and × beside a criterion removes it. A
-round has 1 to 10 criteria, in the order chosen: jurors see them in that order. A round with none
+and in the **Rating** section of Jurors and voting once the round is given out. For a rated round,
+**Add criteria** shows the first criterion's list, **Add another criterion** one more, and × beside a
+criterion removes it. A round has 1 to 10 criteria, in the order chosen: jurors see them in that order. A round with none
 is rated as usual, one rate per file. The section is hidden for a yes/no or comments-only round.
 If the contest's latest round has criteria, a new round starts with them and with that round's
 rating type (not while criteria are turned off).
@@ -113,8 +117,9 @@ mark](#a-worst-mark), and its votes can't be used by the [rejection
 filter](round-files.md#a-rejection-filter).
 
 **When criteria can't change.** Once a round is started (running, or with a vote), its criteria
-are fixed: the form lists them with a lock and the words "The round's criteria can't be changed
-while it is running or once it has votes". A round started without criteria can't get any. A
-round stopped before its first vote keeps the full form. A later round can take a round with
+are fixed: the **Rating** section of Jurors and voting lists them with a lock and the words "The
+round's criteria can't be changed while it is running or once it has votes." A round started
+without criteria can't get any. A round stopped before its first vote can still change them there.
+A later round can take a round with
 criteria as its previous round only together with rounds rated on the same scale with the same
 number of criteria.

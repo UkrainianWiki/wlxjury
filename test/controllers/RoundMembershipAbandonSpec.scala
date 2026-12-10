@@ -197,22 +197,23 @@ class RoundMembershipAbandonSpec extends PlaySpecification with PlayTestDb {
     /** The round form's save of `r`, as the contest's admin: its fields, `extra` replacing those it names. */
     def save(app: Application, f: Fixture, r: Round, extra: (String, String)*): Future[Result] =
       route(app, FakeRequest(POST, "/admin/rounds/save")
-        .withFormUrlEncodedBody((Seq("id" -> r.getId.toString, "number" -> r.number.toString, "name" -> "Renamed",
+        .withFormUrlEncodedBody(RulesSection.withSection(Seq("id" -> r.getId.toString, "number" -> r.number.toString, "name" -> "Renamed",
           "contest" -> f.contest.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> r.rates.id.toString,
           "minMpx" -> "", "minSize" -> "", "mediaType" -> "all").filterNot(b => extra.exists(_._1 == b._1)) ++ extra): _*)
         .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> f.contest.toString)
         .withCSRFToken).get
 
-    "refuse as a whole a save changing what its Retry reads, and a re-apply; save its name, refusing its new files " +
-      "in the saved form; show the setting locked" in {
+    "refuse the conflicts' Save and \"Give out the files\", each in its section, nothing saved (task B5: their actions " +
+      "refused while half applied); a stale one-form post saves nothing; save its name; show the setting read with why" in {
       testDbApp { app =>
         val f = setUp()
         job(f)
         val r = f.round
         val before = changeCount
-        val coi = save(app, f, r, "excludeCoi" -> "true")
+        val coi = save(app, f, r, "section" -> "coi", "excludeCoi" -> "true")
         val coiCode = status(coi)
-        val reapplied = save(app, f, r, "reapply" -> "true")
+        // a round given out has no re-apply (its one form only while set up): a post naming no section is stale
+        val reapplied = save(app, f, r, "reapply" -> "true", "section" -> "files")
         val reappliedCode = status(reapplied)
         val nothingSaved = (Round.findById(r.getId).map(x => (x.name, x.excludeCoi)) must beSome((Some("Open"), false))) and
           (changeCount === before)
@@ -221,49 +222,45 @@ class RoundMembershipAbandonSpec extends PlaySpecification with PlayTestDb {
         val renamedCode = status(renamed)
         val nameSaved = Round.findById(r.getId).flatMap(_.name)
         val afterRename = changeCount
-        // with "Distribute new files": the edit saved, the form again saying its new files weren't distributed, why
-        val distributed = save(app, f, r, "name" -> "Renamed again", "newImages" -> "true")
+        // "Give out the files": refused in its section, nothing of the post saved
+        val distributed = save(app, f, r, "section" -> "new-files", "name" -> "Renamed again", "newImages" -> "true")
         val distributedPage = contentAsString(distributed)
-        // the edit page: the checkbox locked, read only, with why
+        // the edit page: the conflicts read, with why
         val page = Jsoup.parse(contentAsString(route(app, FakeRequest(GET,
-          s"/admin/rounds/edit?id=${r.getId}&contestId=${f.contest}").withSession(Secured.UserName -> "admin@example.com",
+          s"/admin/rounds/${r.getId}/rules").withSession(Secured.UserName -> "admin@example.com",
           Secured.CurrentContestId -> f.contest.toString).withCSRFToken).get))
-        val box = page.getElementById("excludeCoi")
-        (coiCode === BAD_REQUEST) and (contentAsString(coi) must contain("Nothing was saved: ")) and
-          (contentAsString(coi) must contain(s"change while a change to round ${r.number} is half applied")) and
-          (reappliedCode === BAD_REQUEST) and (contentAsString(reapplied) must contain("is half applied")) and
+        (coiCode === BAD_REQUEST) and
+          (Jsoup.parse(contentAsString(coi)).select("#round-rules-coi .wlx-rules-reason").text must contain("a change to this round is half applied")) and
+          (reappliedCode === BAD_REQUEST) and (contentAsString(reapplied) must contain("nothing was saved")) and
           nothingSaved and (renamedCode === SEE_OTHER) and (nameSaved must beSome("Renamed")) and
           (flash(renamed).get("error") must beNone) and (afterRename === before + 1) and
-          (status(distributed) === BAD_REQUEST) and (distributedPage must contain(s"Round ${r.number} is saved. Its new files weren")) and
-          (distributedPage must contain("is half applied")) and
-          (Round.findById(r.getId).flatMap(_.name) must beSome("Renamed again")) and
-          (box.hasAttr("disabled") must beTrue) and (box.hasAttr("checked") must beFalse) and
-          (page.text must contain("a change to this round is half applied"))
+          (status(distributed) === BAD_REQUEST) and
+          (Jsoup.parse(distributedPage).select("#round-rules-new-files .wlx-rules-reason").text must contain("half applied")) and
+          (Round.findById(r.getId).flatMap(_.name) must beSome("Renamed")) and
+          (page.getElementById("excludeCoi") must beNull) and
+          (page.select("#round-rules-coi[data-mode=read] .wlx-rules-reason").text must contain("a change to this round is half applied"))
       }
     }
 
-    "after a refused change, hold the setting at its stored value, so that the form posted again saves; also when " +
-      "the round is stopped" in {
+    "after a refused change of the conflicts, save Name and track as the page posts it, the setting as stored; also " +
+      "when the round is stopped (task B5)" in {
       testDbApp { app =>
         val f = setUp()
         job(f)
         val r = f.round
-        // stopped: the source edit's note isn't offered, the setting is held all the same (the save's own test)
         Round.setActive(r.getId, active = false)
-        val refused = save(app, f, r, "excludeCoi" -> "true")
+        val refused = save(app, f, r, "section" -> "coi", "excludeCoi" -> "true")
         val refusedCode = status(refused)
-        val form = Jsoup.parse(contentAsString(refused)).select("form[action^=\"/admin/rounds/save\"]").first
-          .asInstanceOf[org.jsoup.nodes.FormElement]
-        val box = form.getElementById("excludeCoi")
-        // the form as the browser would post it again, only its name changed
+        val doc = Jsoup.parse(contentAsString(refused))
+        val form = doc.select("#round-rules-name form").first.asInstanceOf[org.jsoup.nodes.FormElement]
+        // Name and track's form as the browser would post it again, only its name changed
         val again = form.formData().asScala.map(kv => kv.key -> kv.value).toSeq
-          // its "Distribute new files" left out: refused apart while half applied, the first example's case
-          .filterNot(kv => Set("name", "csrfToken", "newImages")(kv._1)) :+ ("name" -> "Posted again")
+          .filterNot(kv => Set("name", "csrfToken")(kv._1)) :+ ("name" -> "Posted again")
         val posted = route(app, FakeRequest(POST, "/admin/rounds/save").withFormUrlEncodedBody(again: _*)
           .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> f.contest.toString)
           .withCSRFToken).get
         val postedCode = status(posted)
-        (refusedCode === BAD_REQUEST) and (box.hasAttr("disabled") must beTrue) and (box.hasAttr("checked") must beFalse) and
+        (refusedCode === BAD_REQUEST) and (doc.getElementById("excludeCoi") must beNull) and
           (again.exists(_._1 == "excludeCoi") must beFalse) and
           (postedCode === SEE_OTHER) and
           (Round.findById(r.getId).map(x => (x.name, x.excludeCoi)) must beSome((Some("Posted again"), false)))
@@ -318,19 +315,25 @@ class RoundMembershipAbandonSpec extends PlaySpecification with PlayTestDb {
           rates = Round.ratesById(5), previous = Some(first.getId.toString)), Seq(juror.getId))
         val stored = Round.findById(first.getId).get
         val other = if (stored.averageRule.param == "sum") "rated" else "sum"
-        def ruleSave(rule: String, name: String) = save(app, f, stored, "name" -> name, "averageRule" -> rule)
+        // the rule with the worst mark, as "Jurors and voting"'s Rating section posts them (a round given out: part 3 of
+        // the jurors and voting plan)
+        def ruleSave(rule: String) = route(app, FakeRequest(POST, s"/admin/rounds/${stored.getId}/jurors/rating")
+          .withFormUrlEncodedBody((RatingChoice.fields(stored.rates.id).toSeq ++
+            Seq("averageRule" -> rule, "worstMarkShown" -> "true", "worstMark" -> "true")): _*)
+          .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> f.contest.toString)
+          .withCSRFToken).get
         // the round taking its files has a half-applied change
         job(f, round = taking.getId)
         val before = changeCount
-        val refused = ruleSave(other, "Renamed")
+        val refused = ruleSave(other)
         val refusedCode = status(refused)
-        val kept = Round.findById(first.getId).map(x => (x.name, x.averageRule.param))
-        // its rule as it is: saved
-        val same = ruleSave(stored.averageRule.param, "Renamed")
-        (refusedCode === BAD_REQUEST) and
+        val kept = Round.findById(first.getId).map(x => (x.worstMark, x.averageRule.param))
+        // its rule as it is: the rest saved
+        val same = ruleSave(stored.averageRule.param)
+        (refusedCode === CONFLICT) and
           (contentAsString(refused) must contain(s"while a change to round ${taking.number}, which takes its files")) and
-          (kept must beSome((Some("Rated"), stored.averageRule.param))) and
-          (status(same) === SEE_OTHER) and (Round.findById(first.getId).flatMap(_.name) must beSome("Renamed")) and
+          (kept must beSome((false, stored.averageRule.param))) and
+          (status(same) === SEE_OTHER) and (Round.findById(first.getId).map(_.worstMark) must beSome(true)) and
           (changeCount === before + 1)
       }
     }

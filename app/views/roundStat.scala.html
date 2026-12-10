@@ -3,14 +3,19 @@
 @import db.scalikejdbc.RoundStatLinks
 @import db.scalikejdbc.RoundConflicts
 @import org.intracer.wmua.CommentJdbc
-@(user: User, round: Round, stat: RoundStat, comments: CommentJdbc.RoundCounts,
+@(user: User, round: Round, stat: RoundStat, comments: CommentJdbc.RoundCounts, others: Boolean,
   filter: controllers.RoundsFilter = controllers.RoundsFilter.Default, noActiveJuror: Boolean = false,
   roundChanges: Seq[(db.scalikejdbc.ContestChange, String)] = Nil,
   lineage: Option[services.RoundLineage.Lineage] = None,
-  setupStep: Option[controllers.RoundNextStep] = None, administers: Boolean = false,
-  quorumChange: Option[Boolean] = None,
-  distributed: Option[controllers.DistributedNotice] = None)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+  frame: Option[controllers.RoundFrame] = None,
+  pause: flow.Availability = flow.Availability.Hidden,
+  distributed: Option[controllers.DistributedNotice] = None,
+  rating: Seq[(String, String)] = Nil,
+  names: Map[Long, String] = Map.empty,
+  jurorsChosen: Option[Int] = None)(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
+@* `others`: the viewer sees the other jurors' votes in the round (GalleryService.othersVotesVisible), read once by
+   the controller: the jurors' table and the comments report's link *@
 @* the label templates roundstat-counts.js fills in with the counts (`{0}` kept as it is) *@
 @template(key: String) = @{ Messages(key, "{0}") }
 @pluralTemplates(prefix: String, attr: String) = {@for(form <- views.Plural.Forms) { data-@attr-@form="@template(s"$prefix.$form")"}}
@@ -23,48 +28,25 @@
 @countsUrl = @{ Option.when(RoundStatLinks.mayView(user, round))(routes.RoundController.roundStatCounts(round.getId).url) }
 @countsScript = {@if(countsUrl.nonEmpty) {<script src="@routes.Assets.versioned("javascripts/roundstat-counts.js")"></script>}}
 
-@* The round menu's rounds: those whose statistics the viewer may see, the ones the navbar's Status
-   and Type menus keep, in its Order menu's order (RoundsFilter, the maintainer's decisions of
-   2026-11-18), the links to each and to the Rounds page keeping the filter. Each Status, Type and
-   Order item opens this round if its filter keeps it, else the first round it keeps in its order,
-   else (none) this round (RoundsFilter.statRound, the maintainer's decision of 2026-11-19: no
-   redirect, no script). This round always in the row, in its place in that order and selected:
-   opened with a filter that leaves it out (a saved or shared link), its chip marked as outside
-   the filter (`outside`: a dashed outline, main.css; a tooltip, the item's title, so that the
-   link's description doesn't repeat the words its name has for screen readers); and if no round
-   matches, a note with a link to all rounds *@
-@visible = @{ stat.rounds.filter(user.canViewOrgInfo) }
-@listed = @{ filter.sort(visible.filter(r => filter.matches(r) || r.id == round.id)) }
-@outside = @{ !filter.matches(round) }
-@statUrl(f: controllers.RoundsFilter) = @{ f.addTo(routes.RoundController.roundStat(f.statRound(round, visible).getId).url) }
+@* the page's title: the browser's the tab's name and the round, the navbar's the page's name, Statistics
+   (RoundHeader.title); the top bar's Status, Type, Track and Order menus are the frame's bar's *@
+@pageTitle = @{ frame.fold(views.PageTitle("statistics"))(_.header.title) }
+@* the round's frame (round/frame, controllers.RoundFrame; part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md):
+   the bar of rounds (the statistics' alone before: the rounds whose statistics the viewer may see, kept and ordered by
+   the top bar's menus, RoundsFilter), the round's header and menu (round/menu, design D step 3: its Start or Stop
+   landing back here, from=stat, and the tabs to its other pages, which the page links no other way) and the tab's help
+   line, which was in the top bar; then the page's content at the frame's width *@
 
-    @main("statistics", user, user.getId, Some(round), stat.rounds, gallery = false, head = countsScript,
-        roundFilter = Some(controllers.RoundsFilterBar(filter, statUrl, visible, lineage, tabs = true)), stickyBar = true) {
-        @* the page's title, for screen readers: the navbar shows where it is *@
-        <h1 class="visually-hidden">@Messages("statistics")</h1>
+    @main(pageTitle, user, user.getId, Some(round), stat.rounds, gallery = false, head = countsScript,
+        roundFilter = frame.flatMap(_.bar), stickyBar = true) {
+    @views.html.round.framed(frame) {
 
-        @* the round tabs (snippets/roundTabs, shared with the authors page): grouped by track as the
-           Order menu says (RoundsFilter.grouped), the current round marked if outside the filter *@
-        @if(user.canViewOrgInfo(round)) {
-            @snippets.roundTabs(views.RoundTabs("round-stat-rounds", listed, round.id,
-                r => filter.addTo(routes.RoundController.roundStat(r.getId).url), lineage, filter.grouped(lineage),
-                outside = r => outside), Messages("rounds"))
-            @if(filter(visible).isEmpty) {
-                <p class="text-muted text-center" id="rounds-filter-none">@Messages("rounds.filter.none")
-                    <a href="@statUrl(controllers.RoundsFilter.Default.withOrder(filter.order).withGroup(filter.group))" id="rounds-filter-reset">@Messages("rounds.filter.reset")</a></p>
-            }
-        }
-        @* the round's form, to see or change its settings, for those who may (`administers`: its
-           contest's admins, a series admin whose grant gives the Admin role there (this action opts
-           in to derived roles), root; organizers read only), keeping the filter as the Rounds page's
-           pencil buttons do (the maintainer, 2026-12-01) *@
-        @* and the round's info (its settings read only, round info plan Q5), for every viewer of the page (the page's help link is in the top
-           bar, after the page's name: navbar, the maintainer, 2026-12-04) *@
-        @* then Add juror… and the round's jurors per file (round/statActions), above the jurors table, not under it
-           (the maintainer, 2026-12-03) *@
-        @if(user.canViewOrgInfo(round)) {
-            <p class="mb-2 d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary btn-sm" id="round-stat-info" href="@filter.addTo(routes.RoundInfoController.page(round.getId).url)"><i class="bi bi-info-circle" aria-hidden="true"></i> @Messages("round.info")</a>@if(administers) {
-                <a class="btn btn-outline-secondary btn-sm" id="round-stat-edit" href="@controllers.RoundOrigin.link(routes.RoundController.editRound(id = round.id, contestId = round.contestId).url, controllers.RoundOrigin.Stat, filter)"><i class="bi bi-pencil" aria-hidden="true"></i> @Messages("edit.round.n", round.number)</a>}@views.html.round.statActions(user, round, quorumChange)</p>
+        @* the round's jurors per file as text (round/statActions), above the jurors table, not under it (the
+           maintainer, 2026-12-03), and before it is given out its jurors' number with it, once they are chosen
+           (`jurorsChosen`). A page to read: the jury's changes are made on "Jurors and voting" only (part 2 of
+           docs/plans/2026-12-04-jurors-and-voting.md) *@
+        @if(user.canViewOrgInfo(round) && (!round.distributing || jurorsChosen.isDefined)) {
+            <p class="mb-2 d-flex flex-wrap gap-2">@views.html.round.statActions(user, round, jurorsChosen)</p>
         }
 
         @* landed here as the round's distribute ended (its review page's job status, or Distribute; the
@@ -98,14 +80,20 @@
         }
 
         @* the jurors table scrolls sideways in its own box on a phone, never the page; a round not yet distributed, a
-           line saying it has no votes, with Round files unless its setup line below links that page (D2) *@
+           line saying it has no votes (its files are the header's Matching files tab). Its Pause/Resume as
+           flow.RoundActions has it for the viewer (`pause`) *@
         <div class="row">
             <div class="table-responsive">
-            @roundStatTable(user, round, stat, quorumChange, filesLink = user.canViewRoundConflicts(round.contestId) &&
-                controllers.RoundReviewController.mayOpen(user, round) && !setupStep.exists(_.linksReview(administers, mayView = true)), actions = false)
+            @roundStatTable(user, round, stat, pause, others)
             </div>
         </div>
 
+        @* the round's rating (its vote type and highest rate; a rated round's worst mark and criteria) for a viewer who has no
+           Rating section of Jurors and voting to read it on (an organizer; an admin before the round's files are found or
+           while it is created: question B5 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md) *@
+        @if(rating.nonEmpty) {
+            <p class="text-muted small mb-1" id="round-stat-rating">@for(((field, value), i) <- rating.zipWithIndex) {@if(i > 0) { · }<span data-field="@field">@views.RoundChangeText.label(field): @value</span>@for(t <- views.RoundInfoRows.Topics.get(field)) {@snippets.helpLink(t)}}</p>
+        }
         @* how the round scores its files in its results (V90), for a rated round *@
         @if(round.isRated) {
             <p class="text-muted small" id="round-average-rule">@Messages("round.average.rule.of", Messages(round.averageRule.messageKey))@snippets.helpLink("score")</p>
@@ -117,26 +105,20 @@
            contest's comments on the round's files when there are more; a 0 is plain text *@
         @if(user.canViewOrgInfo(round)) {
             @* a juror of the open round: their own list's report (the conflict-of-interest rule) *@
-            @defining(RoundList(round, if (services.GalleryService.othersVotesVisible(user, round)) 0 else user.getId).withView(GalleryView.Comments)) { report =>
+            @defining(RoundList(round, if (others) 0 else user.getId).withView(GalleryView.Comments)) { report =>
             <p id="round-comments-link">@snippets.textLink(report.pageUrl(1),
                 if (comments.roundComments > 0) Messages("comments.report.link") else Messages("comments.report.link.none"),
                 comments.roundComments != 0, Some("chat-left-text"), Option.when(comments.roundComments > 0)(comments.roundComments.toLong))@if(comments.allComments > comments.roundComments) { · @snippets.textLink(report.withScope(CommentScope.AllRounds).pageUrl(1), Messages("comments.report.link.all"), number = Some(comments.allComments.toLong))}</p>
             }
         }
 
-        @* the round's Disqualified files page (its disqualified files and conflicts of interest), for its
+        @* Matching files' Disqualified tab (the round's disqualified files and conflicts of interest), for its
            contest's admins and organizers: the organizers' way there (they have no round form, the admins' other link). Its count
            comes after the page (roundstat-counts.js); until then, without script or if that
            fails, the link as it is *@
-        @* a round being set up (UI-path plan §4 step 1, §0 row 7): its state in one line and a link to its
-           current step, for its contest's admins (`administers`: "Distribute to jurors" once its files
-           matched) and organizers (its review page, D20); its Round files (a round in review, P3, too) on the line
-           in place of the jurors' table *@
+        @* a round being set up: its state is the header's (no line of its own), its current step a tab *@
         @if(user.canViewRoundConflicts(round.contestId)) {
-            @for(step <- setupStep) { @views.html.round.setupState(step, mayAct = administers, mayView = true, here = Some(controllers.RoundOrigin.Stat), filter = filter) }
-        }
-        @if(user.canViewRoundConflicts(round.contestId)) {
-            <p id="round-conflicts-link"><a href="@controllers.RoundOrigin.link(routes.RoundConflictsController.page(round.getId).url, controllers.RoundOrigin.Stat, filter)"@for(url <- countsUrl) { data-roundstat-counts="@url" data-kind="conflicts" data-lang="@messages.lang.language" data-label-count="@Messages("coi.round.page.link")" data-label-none="@template("coi.round.none")"@pluralTemplates("coi.round.files", "files")@pluralTemplates("coi.round.link.disqualified", "disqualified") data-history="@Messages("coi.round.history")" data-history-limit="@RoundConflicts.HistoryLimit"}>@Messages("coi.round.page.link")</a></p>
+            <p id="round-conflicts-link"><a href="@filter.addTo(routes.RoundReviewController.files(round.getId, db.scalikejdbc.RoundImageJdbc.Status.Dq).url)"@for(url <- countsUrl) { data-roundstat-counts="@url" data-kind="conflicts" data-lang="@messages.lang.language" data-label-count="@Messages("coi.round.page.link")" data-label-none="@template("coi.round.none")"@pluralTemplates("coi.round.files", "files")@pluralTemplates("coi.round.link.disqualified", "disqualified") data-history="@Messages("coi.round.history")" data-history-limit="@RoundConflicts.HistoryLimit"}>@Messages("coi.round.page.link")</a></p>
         }
 
         @* the round's authors with their files and votes, for those who may see authors; its
@@ -160,7 +142,8 @@
         }
 
         @* the round's settings saved by the round form, a start or stop, or its jurors form
-           (RoundChanges), newest first: what changed, from and to, with who and when; a source edit's
+           (RoundChanges), newest first: what changed, from and to, with who and when (the accounts a jury's change
+           names by `names`, as its actor is: the viewers may see the round's jurors); a source edit's
            (R4), its Abandon's and an out-of-date apply's reason, as plain text (RoundChangeText.reason; an
            out-of-date apply by its own line, RoundChangeText.headKey); for the same viewers as
            the entries above *@
@@ -169,7 +152,7 @@
                 <p class="mb-1">@Messages("round.changes")@snippets.helpLink("round-changes")</p>
                 <ul class="small">
                 @for((c, name) <- settingChanges) {
-                    <li class="round-setting-change" data-kind="@c.kind" data-path="@{(c.detail \ "path").asOpt[String].getOrElse("")}">@views.LinkTimes.utc(c.createdAt) — @Messages(views.RoundChangeText.headKey(c), views.RoundChangeText.number(c), name)@if(views.RoundChangeText.items(c).nonEmpty) {: @roundChangeItems(c)}@for(reason <- views.RoundChangeText.reason(c)) {<span class="d-block round-change-reason">@Messages("round.change.reason", reason)</span>}</li>
+                    <li class="round-setting-change" data-kind="@c.kind" data-path="@{(c.detail \ "path").asOpt[String].getOrElse("")}">@views.LinkTimes.utc(c.createdAt) — @Messages(views.RoundChangeText.headKey(c), views.RoundChangeText.number(c), name)@if(views.RoundChangeText.items(c, names).nonEmpty) {: @roundChangeItems(c, names)}@for(reason <- views.RoundChangeText.reason(c)) {<span class="d-block round-change-reason">@Messages("round.change.reason", reason)</span>}</li>
                 }
                 </ul>
             </div>
@@ -191,4 +174,5 @@
                 </div>
             </div>
         }
+    }
     }

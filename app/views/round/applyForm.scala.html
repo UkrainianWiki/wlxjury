@@ -11,11 +11,13 @@
    settings table shows it. A refusal comes back with its
    message (role="alert") and the field it is about marked invalid. Posted once (data-submit-once). *@
 @st = @{ v.state }
-@votedRemovals = @{ st.diff.count(Category.Voted) }
+@* the voted files leaving, the filters' and the upload dates': one choice for them all, one row with their cast votes;
+   the row of the files outside the new dates counts those of them too *@
+@votedRemovals = @{ st.diff.votedRemovals }
 @invalid(name: String) = @{ form.field.contains(name) }
 <section class="card mb-3" id="round-source-apply" aria-labelledby="round-source-apply-heading">
     <div class="card-body">
-        <h2 class="h5" id="round-source-apply-heading">@Messages("round.source.apply.heading")@snippets.helpLink("apply-source")</h2>
+        <h3 class="h5" id="round-source-apply-heading">@Messages("round.source.apply.heading")@snippets.helpLink("apply-source")</h3>
         <p id="round-source-apply-help">@Messages("round.source.apply.help")</p>
         @for((key, args) <- form.error) {
             <div class="alert alert-danger" role="alert" id="round-source-apply-error" data-key="@key">@Messages(key, args: _*)</div>
@@ -28,6 +30,10 @@
             <dd class="col-sm-4" id="round-source-apply-unvoted">@st.diff.count(Category.Unvoted)</dd>
             <dt class="col-sm-8">@Messages("round.source.apply.count.voted")</dt>
             <dd class="col-sm-4" id="round-source-apply-voted" data-cast="@st.votedCast">@Messages("round.source.apply.count.voted.cast", votedRemovals, st.votedCast)</dd>
+            @if(v.newDates) {
+                <dt class="col-sm-8">@Messages("round.source.apply.count.outside")</dt>
+                <dd class="col-sm-4" id="round-source-apply-outside" data-voted="@st.diff.count(Category.OutsideVoted)">@Messages("round.source.apply.count.outside.voted", st.diff.tabCount(Category.Outside), st.diff.count(Category.OutsideVoted))</dd>
+            }
             <dt class="col-sm-8">@Messages("round.source.apply.count.unchanged")</dt>
             <dd class="col-sm-4" id="round-source-apply-unchanged">@st.diff.count(Category.Unchanged)</dd>
             <dt class="col-sm-8">@Messages("round.source.apply.count.coi")</dt>

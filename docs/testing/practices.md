@@ -118,7 +118,14 @@ spec's raw `INSERT INTO vote` adds its `round_image` row too, or calls `RoundIma
 **3.1 Lock specs wait on `INNODB_TRX`, never on sleeps.** Hold the lock in one transaction, start
 the other on a thread, poll `information_schema.INNODB_TRX` until it shows `LOCK WAIT`, assert
 nothing changed, release, assert the outcome; then check that the spec fails without the lock.
-Details: db §7.6. *Examples:* `CriteriaRateSpec`, `RoundImageLockSpec`, `WritePathLockSpec`.
+Every lock spec waits through `LockWaits` (`test/db/scalikejdbc/`), never a copy of its own: its
+first read waits 200 ms too (the view's cache keeps a read's rows for 100 ms). Where the example
+knows what its waiter must wait for, the wait says so: `rowLockWaits` counts only waits for that
+row's primary-key record lock in that mode (not waits on other rows; any transaction's wait on
+that row still counts), `waitsFor` only waits for a lock the given holder's transaction holds on
+that table. Where it matters which transaction waits, pass the waiter's connection (`of`).
+Details: db §7.6. *Examples:* `CriteriaRateSpec`,
+`RoundImageLockSpec`, `WritePathLockSpec`.
 *Why:* a sleep is either too short on a slow runner or wastes time on a fast one, and proves
 nothing about blocking.
 
@@ -163,11 +170,59 @@ migrated production's history (`docs/plans/2026-11-03-flyway.md` §1).
 [`2026-11-13-query-plan-checks.md`](../plans/2026-11-13-query-plan-checks.md)) checks the juror
 statements' query plans on a seeded corner with production-scaled statistics:
 `sbt -Dwlxjury.query-plans=true "testOnly plans.QueryPlanSpec"`, about 1 min, in a forked JVM and
-MariaDB container (datadir on disk) of its own (`Test / testGrouping`). Without the property,
+MariaDB container (datadir on disk) of its own (`Test / testGrouping`). It also checks the vote moves
+(`ImageJdbc.moveVotesAside`, `moveVotesBack`, db §7.3a) on a fixture of their own: files in four rounds with three
+jurors each and a small `vote_aside`, then an archive and a restore of 1,100 files; every statement EXPLAINed with
+the values it ran with in each scenario that ran it (the first of a scenario's runs of it: an archive's first 500
+files), its access to `vote` and to `vote_aside` held to the move's own index with round and file
+bound (no other round's entries, no scan, no subquery, no list of ids, not the round alone); a scenario without a
+plan of its own move's statements fails by name. On the same fixture it checks the locking statements of the jobs
+that move or remove votes by their ids (`RoundRebalanceHandler`, `RoundImageCheckHandler`: `PlanScenarios.handlerLocks`
+runs their DAO functions on 600 files of a round): `images`, `vote`, `vote_aside`, `criteria_rate` and `round_image`
+each by one lookup of the statement's own row, and every function must have left a plan. The rules on made-up plans, without a database:
+`plans.PlanCheckSpec`, in the default group. Without the property,
 `sbt test` and `testOnly` leave it out and say so: it runs where it guards a release, CI's master
 pushes, weekly and manual runs, `release/*` PRs and PRs labelled `query-plans` (one that changes
 queries or indexes; the maintainer, 2026-12-02). Outside its group, or on 10.11, it skips and says
 why; `testOnly db.*` doesn't include it. Its report: `target/query-plans/summary.md`.
+
+**4.6 The flow module's specs.** The `flow` project (the round pages' flow model, UI practices §3.7) has specs of its
+own: no database, no Play, a few seconds (`sbt flow/test`; `sbt test` runs them too). Three of them compare with
+files: `RulesSpec` with the findings expected of each model (`flow/src/test/resources/flow/*.findings.tsv`),
+`StatsSpec` with the models' comparison (`compare.md`), `ReportSpec` with the reports beside the plans. When a model
+changes on purpose, these files are written again with the module's tool (`sbt "flow/runMain flow.FlowTool
+expected"` for the first two, `render` for the reports) and their diff is read in review: it is the change of what
+the round pages offer. They are pinned to LF (`.gitattributes`), since the specs compare line for line.
+`ViewScanSpec` fails on a view folder with no template or no route, so it can't pass by reading nothing (§4.2).
+It compares what a link carries only where the URL is written in the link's `href` itself: a template that builds an
+address in a def (the lineage links' `snippets/roundLinks`) is matched by route alone, and a controller spec holds what
+its links carry (`RoundFilesPageSpec` for Matching files), as the model's rows say.
+The round menu's links are addresses `controllers.RoundHeader` builds, not routes its template writes, so the scan
+does not look for them in the template (it still reports a route the template writes that the model lacks);
+`AsBuiltMenuSpec` holds them to `RoundMenuRule` for every phase and viewer on each page that shows the menu
+(`RoundMenu.on`), and the header's buttons to where the header shows them: none on a page no origin names
+(`RoundMenu.noOrigin`).
+`RoundActionsSpec` has, for each action of a round, the phases, viewers and facts in which it is offered, refused
+(with which message key) or hidden, written from the application's function that decides it. The rules O1 and O2
+hold both models' buttons to it; `ActionsMatrixSpec` has what they leave: every button is an action's, and the
+proposed design shows no button where it would not be done. What today's pages show where it would be refused is
+in their expected findings. A missed phase in `RoundActions` is a compile error in the module.
+
+In the application, four specs hold the module to the pages (they need the test database): `RoundPhasesSpec` and
+`RoundViewersSpec` for the adapters that give a round its phase and a user their viewer, and the two below.
+`RoundPhaseFixtures` (`test/controllers`) makes a contest with an account of each kind (`phaseContest()`) and a
+round in any phase (`roundIn(contest, phase)`), as the specs of the round's states make them; a spec of a round page
+mixes it in and loops over `flow.Phase.all` rather than building its own rounds (its header says what its rounds
+are not: a job there is a row, never run). `RoundActionsParitySpec` compares `RoundActions`' answer, for the
+actions whose decision is a function of the application, in every phase and for each account, with that function;
+`RoundActionsPagesSpec` opens today's pages for a round of every phase and holds the model's button rows to what
+they show (a submit that is disabled with its reason beside it counts as not shown). Some buttons' rows it does
+not open, and they are read from their templates (a preview's two forms, root's Abandon); Matching files'
+Disqualify and Requalify it opens on the Disqualified tab of rounds it gives a conflict and a disqualified file. Both specs fail if they compared nothing: an action offered in no case, a button found on no page, an
+account that opens no page it may. A page rebuilt on `RoundActions` gets its rows checked the same way, and then
+has no O1 finding. A rebuilt page's own spec loops over the phases too: `RoundJurorsPageSpec` opens "Jurors and
+voting" for a round of every phase from `RoundPhaseFixtures`, as its admin and root, checks which sections and
+buttons each phase shows and the reason in a refused button's place, and posts its save as every account.
 
 ## 5. Wikimedia, live and high-load tests
 
@@ -500,9 +555,9 @@ file's vote, so the three engines can run at once against one server and a rerun
 The jurors per engine: [browser-tests.md](browser-tests.md#jurors-and-fixture-data). A page that
 reloads itself when a background job ends (`job-status.js`: the Rounds page, a round's review and
 jurors pages) changes under a test while a spec in another worker runs a job in its contest:
-`review.spec.js` and `round-form-back.spec.js` add rounds to the fixture contest, whose fill and
-distribution are jobs. A test that works on such a page after its load (opens menus, measures,
-scans) opens it in a contest no spec writes to: `phone-menus.spec.js` takes the round icons
+`review.spec.js`, `round-form-back.spec.js` and `round-menu.spec.js` add rounds to the fixture
+contest, whose fill and distribution are jobs. A test that works on such a page after its load
+(opens menus, measures, scans) opens it in a contest no spec writes to: `phone-menus.spec.js` takes the round icons
 contest's Rounds page, as root (it lost the fixture contest's page to such a reload). The
 specs that still open the fixture contest's Rounds page that way: §12, T9.
 
@@ -657,8 +712,10 @@ Ids continue the dependencies doc's T1–T4.
 - **T8 (4.2):** `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec` and `ExportsSpec` have no
   self-test that their scan still matches anything.
 - **T9 (10.4):** tests that work on the fixture contest's Rounds page after its load, which a
-  round job of `review.spec.js` or `round-form-back.spec.js` in another worker can reload (or
-  change: their rounds are listed there): `pages.spec.js`'s "rounds" (its axe scan; it once failed
-  on a review round's link), `rounds-filter.spec.js`'s "no item of 0" (root) and
-  `organizer.spec.js`'s rounds list. Fix: give the round-creating specs a contest of their own
+  round job of `review.spec.js`, `round-form-back.spec.js` or `round-menu.spec.js` in another
+  worker can reload (or change: their rounds are listed there): `pages.spec.js`'s "rounds" (its
+  axe scan; it once failed on a review round's link), `rounds-filter.spec.js`'s "no item of 0"
+  (root) and
+  `organizer.spec.js`'s rounds list; `review.spec.js`'s A-28 test ("keeps the Rounds page's filter through Matching
+  files") clicks a link there, and retries the page's load and the click until it lands. Fix: give the round-creating specs a contest of their own
   (images of the two monuments, jurors, an admin), or point these at one no spec writes to.

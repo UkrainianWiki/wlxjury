@@ -133,6 +133,14 @@ object FormFileParser {
   /** The multipart framing a body may add to its fields and files (boundaries and part headers). */
   private[controllers] val Framing: Long = 64L * 1024
 
+  /** The action's body is a form: url-encoded fields, as this parser gives a url-encoded or a multipart form. Any
+    * other body it lets through (JSON, text, none) is not, and the round form's actions refuse it before reading it.
+    */
+  def isForm(request: play.api.mvc.Request[AnyContent]): Boolean = request.body match {
+    case AnyContentAsFormUrlEncoded(_) => true
+    case _                             => false
+  }
+
   private def isMultipart(request: RequestHeader): Boolean =
     request.mediaType.exists(t => t.mediaType.equalsIgnoreCase("multipart") && t.mediaSubType.equalsIgnoreCase("form-data"))
 

@@ -17,7 +17,10 @@
  *                      (data-reload-url, reloadTarget), never posted again; a page that
  *                      names where to go when the job is done goes there instead
  *                      (data-done-url, doneTarget: a round's distribute, to its statistics);
- *                      a failed or cancelled job stays on the page. On 401 or 403
+ *                      a failed or cancelled job stays on the page, but on a page that asks
+ *                      for a reload when a job it saw active fails (data-reload-on-failed: a
+ *                      notice the server renders beside a failed job), which is opened again
+ *                      once, at its own address (reloadTarget, never data-done-url). On 401 or 403
  *                      (signed out, or no access to the job) it stops and shows the
  *                      element's data-denied-text; on other failures it retries, slower.
  * reloadTarget(el)   – pure: the element's data-reload-url if it is a path of this site
@@ -124,11 +127,13 @@ function pollJobStatus(el, options) {
     var interval = opts.interval || 3000;
     // a page a POST rendered: its GET URL, the history entry replaced (a reload would post the form again);
     // a page that names where to go when the job is done: there (doneTarget)
-    var reload = opts.reload || function () {
-        var target = doneTarget(el);
+    function goTo(target) {
         if (target) window.location.replace(target);
         else window.location.reload();
-    };
+    }
+    var reload = opts.reload || function () { goTo(doneTarget(el)); };
+    // a job that failed: the page itself again, not where a done job leads
+    var reloadFailed = opts.reloadFailed || function () { goTo(reloadTarget(el)); };
     var wasActive = el.getAttribute("data-status") === "queued" || el.getAttribute("data-status") === "running";
     // the partial shows a label (the job's title, or the page's name for it) above the text
     var labelled = el.getAttribute("data-labelled") === "true";
@@ -169,6 +174,9 @@ function pollJobStatus(el, options) {
                     setTimeout(update, interval);
                 } else if (wasActive && p.status === "done" && el.getAttribute("data-reload-on-done") === "true") {
                     reload();
+                } else if (wasActive && p.status === "failed" && el.getAttribute("data-reload-on-failed") === "true") {
+                    // once: the page then renders the job failed, which this script does not see as active
+                    reloadFailed();
                 }
                 return p;
             })

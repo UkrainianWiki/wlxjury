@@ -18,33 +18,13 @@ import scala.concurrent.{Await, ExecutionContext, Future}
   */
 class WritePathLockSpec extends Specification with TestDb with BeforeAll with BeforeEach {
 
+  /** The rating a vote's page showed, which every vote names: its round's, a yes/no round here (`Round`'s default). */
+  private val PageRates = Round.binaryRound.id
+
   sequential
 
   override def beforeAll(): Unit = SharedTestDb.init()
   override protected def before: Any = SharedTestDb.truncateAll()
-
-  /** Waits, 20 s at most, until a transaction waits for a lock (as RoundImageLockSpec's). */
-  private def lockWait(waiter: Future[_]): String = {
-    val url = SharedTestDb.jdbcUrl.takeWhile(_ != '?')
-    val root = java.sql.DriverManager.getConnection(url, "root", SharedTestDb.password)
-    try {
-      def transactions = {
-        val rs = root.createStatement().executeQuery(
-          "SELECT trx_mysql_thread_id, trx_state, trx_query FROM information_schema.INNODB_TRX")
-        Iterator.continually(rs).takeWhile(_.next()).map(r => s"${r.getLong(1)} ${r.getString(2)} ${r.getString(3)}").toList
-      }
-      val deadline = 20.seconds.fromNow
-      var outcome = Option.empty[String]
-      while (outcome.isEmpty) {
-        val now = transactions
-        if (now.exists(_.contains(" LOCK WAIT "))) outcome = Some("LOCK WAIT")
-        else if (waiter.isCompleted) outcome = Some(s"done without waiting: ${waiter.value}")
-        else if (deadline.isOverdue()) outcome = Some(s"no lock wait in 20 s: $now")
-        else Thread.sleep(200)
-      }
-      outcome.get
-    } finally root.close()
-  }
 
   private def withPool[A](body: ExecutionContext => A): A = {
     val pool = Executors.newFixedThreadPool(2)
@@ -82,8 +62,8 @@ class WritePathLockSpec extends Specification with TestDb with BeforeAll with Be
         implicit s => sql"DELETE FROM vote WHERE id = ${vote.getId}".update()
       }
       ready.await(30, TimeUnit.SECONDS) must beTrue
-      val voting = Future(VoteJdbc.rateIfOpen(1L, juror.getId, round, 1))
-      (lockWait(voting) === "LOCK WAIT") and {
+      val voting = Future(VoteJdbc.rateIfOpen(1L, juror.getId, round, 1, PageRates))
+      (LockWaits.rowLockWaits("vote", vote.getId, Seq("X"), voting) === "LOCK WAIT") and {
         go.countDown()
         (Await.result(deleter, 30.seconds) === 1) and (Await.result(voting, 30.seconds) === Right(0)) and
           (VoteJdbc.findBy(1L, juror.getId, round) must beNone)
@@ -107,8 +87,8 @@ class WritePathLockSpec extends Specification with TestDb with BeforeAll with Be
             .updateAndReturnGeneratedKey()
       }
       ready.await(30, TimeUnit.SECONDS) must beTrue
-      val voting = Future(VoteJdbc.rateIfOpen(1L, juror.getId, round, 1))
-      (lockWait(voting) === "LOCK WAIT") and {
+      val voting = Future(VoteJdbc.rateIfOpen(1L, juror.getId, round, 1, PageRates))
+      (LockWaits.rowLockWaits("vote", vote.getId, Seq("X"), voting) === "LOCK WAIT") and {
         go.countDown()
         val restored = Await.result(restorer, 30.seconds)
         (restored !== vote.getId) and (Await.result(voting, 30.seconds) === Right(1)) and
@@ -128,8 +108,8 @@ class WritePathLockSpec extends Specification with TestDb with BeforeAll with Be
       val go = new CountDownLatch(1)
       val stop = held({ implicit s => sql"UPDATE round_user SET active = FALSE WHERE round_id = $round".update(); () }, go, ready)(_ => ())
       ready.await(30, TimeUnit.SECONDS) must beTrue
-      val voting = Future(VoteJdbc.rateIfOpen(1L, juror.getId, round, 1))
-      (lockWait(voting) === "LOCK WAIT") and {
+      val voting = Future(VoteJdbc.rateIfOpen(1L, juror.getId, round, 1, PageRates))
+      (LockWaits.lockWait(voting) === "LOCK WAIT") and {
         go.countDown()
         Await.result(stop, 30.seconds)
         (Await.result(voting, 30.seconds) === Right(0)) and (VoteJdbc.findBy(1L, juror.getId, round).map(_.rate) === Some(0))
@@ -148,11 +128,14 @@ class WritePathLockSpec extends Specification with TestDb with BeforeAll with Be
       sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 1".update.apply()(AutoSession)
       val ready = new CountDownLatch(1)
       val go = new CountDownLatch(1)
-      // DeletedFiles.restore's lock and clear, held
-      val restore = held({ implicit s => ImageJdbc.lockFiles(Seq(1L)); ImageJdbc.clearDeleted(Seq(1L)) }, go, ready)(_ => ())
+      // DeletedFiles.restore's lock and clear, held (deleted_at is indexed: its index's entries held too)
+      val restorer = new LockWaits.Connection
+      val restore = held({ implicit s =>
+        restorer.record(); ImageJdbc.lockFiles(Seq(1L)); ImageJdbc.clearDeleted(Seq(1L))
+      }, go, ready)(_ => ())
       ready.await(30, TimeUnit.SECONDS) must beTrue
       val opening = Future(Round.setActiveGuarded(round, active = true))
-      (lockWait(opening) === "LOCK WAIT") and {
+      (LockWaits.waitsFor(restorer, "images", "S", opening) === "LOCK WAIT") and {
         go.countDown()
         Await.result(restore, 30.seconds)
         (Await.result(opening, 30.seconds) must beTrue) and
@@ -178,13 +161,15 @@ class WritePathLockSpec extends Specification with TestDb with BeforeAll with Be
       val ready = new CountDownLatch(1)
       val go = new CountDownLatch(1)
       // ImageJdbc.updateMonumentIdIn on file 2 (in no round now), held after the image's update
+      val changer = new LockWaits.Connection
       val change = held({ implicit s =>
+        changer.record()
         RoundWrites.lockForFiles(Seq(2L))
         sql"UPDATE images SET monument_id = '46-101-0002' WHERE page_id = 2".update(); ()
       }, go, ready)(implicit s => ImageJdbc.updateMonumentIdIn(2L, "46-101-0002"))
       ready.await(30, TimeUnit.SECONDS) must beTrue
       val distribute = Future(service.distributeNewImages(round))
-      (lockWait(distribute) === "LOCK WAIT") and {
+      (LockWaits.waitsFor(changer, "images", "S", distribute) === "LOCK WAIT") and {
         go.countDown()
         Await.result(change, 30.seconds)
         (Await.result(distribute, 60.seconds) === 1) and
