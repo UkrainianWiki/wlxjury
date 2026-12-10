@@ -90,8 +90,10 @@ the account, and the old password works until the link is used.
 
 A shared link doesn't prove that the person owns the email, because anyone who has it could use
 it. So using it **marks the email and the wiki account unverified**: if another contest then adds
-the person, they get an invitation by email first. Accepting a mailed link verifies the address
-again.
+the person by their email or wiki account, they get an invitation by email first. Accepting a mailed
+link verifies the address again. An admin who adds them with [Add people from another of your
+contests](people.md#a-add-from-contest), from a contest where they are a Juror, Organizer or Admin,
+adds them at once all the same.
 
 Treat the link like a password: anyone who has it can set the account's password until it is
 used. Pass it on to the person only, and not in a public place.

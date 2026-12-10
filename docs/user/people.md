@@ -227,9 +227,15 @@ there; **All** shows everyone.
   [greeting](invitations.md#a-greeting) by email.
 - At most 200 people are added at a time.
 
-Press **Add the ticked people**. Each person is added the same way as with **Add to this contest**
-in the search (see [What adding an existing account does](#a-add-existing)); the result says
-which people no invitation can reach. The role counts for [conflicts of
+Press **Add the ticked people**. A person with the **Juror**, **Organizer** or **Admin** role in the
+other contest joins this one at once with the role you chose, whether their email is verified or
+not: you pick them as a member of your other contest, not by an address. Anyone else is added the
+same way as with **Add to this contest** in the search (see [What adding an existing account
+does](#a-add-existing)): a person whose email isn't verified (for example, one who set their
+password with a [shared link](invitations.md#a-share-link)) gets an invitation, and the role
+applies once they accept it. Send it by email with the envelope button: accepting a mailed
+invitation verifies the address, a link you share doesn't. The result says which people no
+invitation can reach. The role counts for [conflicts of
 interest](conflicts.md#o-conflicts) as any role does.
 
 Each person added sees a notice in the tool when they next sign in, which names the contest they
@@ -241,6 +247,6 @@ root.
 The users page then says:
 
 - how many people joined;
-- how many were invited;
+- how many were invited, as their email isn't verified yet, with what to do about it;
 - how many were given the Admin role;
 - how many were skipped, and why.

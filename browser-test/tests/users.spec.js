@@ -277,7 +277,8 @@ test.describe('an admin of two contests', () => {
       await page.getByLabel(target.name, { exact: true }).check();
       await page.getByRole('button', { name: 'Add the ticked people' }).click();
       await expect(page).toHaveURL((url) => url.pathname === '/admin/users');
-      await expect(page.getByText('Joined the contest: 1. Invited (role given once they accept): 0. Skipped: 0.'))
+      await expect(page.getByText(
+        "Joined the contest: 1. Invited, as their email address isn't verified yet (the role is given once they accept the invitation): 0. Skipped: 0."))
         .toBeVisible();
       await expect(page.getByRole('cell', { name: target.name, exact: true })).toBeVisible();
     });
