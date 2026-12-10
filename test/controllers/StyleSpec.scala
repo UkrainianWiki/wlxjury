@@ -152,6 +152,9 @@ class StyleSpec extends PlaySpecification with PlayTestDb {
         shown(root) === "codex"
         styleCookie(root).map(_.value) === Some("codex")
         session(root).get(Secured.CurrentContestId) must beNone
+        val lone = page(app, loneEmail, None)
+        status(lone) === OK
+        shown(lone) === "codex"
       }
     }
 
