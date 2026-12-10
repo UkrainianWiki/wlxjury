@@ -134,27 +134,35 @@ object ContestChangeJdbc {
         .map(extract).list.apply()
     }
 
-  /** How many of a contest's newest entries [[latestRoundPathSinceJob]] reads: a job holds a round for minutes, and
+  /** How many of a contest's newest entries [[latestRoundPathsSinceJobs]] reads: a job holds a round for minutes, and
     * a start or stop saved meanwhile is among the contest's newest entries; one further back only changes a hint
     * ("will stay stopped" for "will be stopped").
     */
   val RecentEntries = 200
 
-  /** The latest round settings entry of round `roundId` with one of `paths`, written since job `jobId` was created,
-    * among the contest's [[RecentEntries]] newest: its path (a start or stop saved while that job holds the round,
-    * F11). One read, bounded by the `(contest_id, id)` index (the Rounds page reads it for each held, stopped round).
+  /** For each round of `held` (a round of contest `contestId` and the job holding it), its latest round settings entry
+    * with one of `paths` written since that job was created, among the contest's [[RecentEntries]] newest: its path (a
+    * start or stop saved while the job holds the round, F11). One read for all the rounds, bounded by the
+    * `(contest_id, id)` index (the Rounds page's held, stopped rounds); a round with no such entry has no key.
     */
-  def latestRoundPathSinceJob(contestId: Long, roundId: Long, paths: Seq[String], jobId: Long)(implicit
-      session: DBSession = AutoSession): Option[String] =
-    if (paths.isEmpty) None
-    else
-      sql"""SELECT JSON_UNQUOTE(JSON_EXTRACT(recent.detail, '$$.path')) FROM
+  def latestRoundPathsSinceJobs(contestId: Long, held: Seq[(Long, Long)], paths: Seq[String])(implicit
+      session: DBSession = AutoSession): Map[Long, String] =
+    if (paths.isEmpty || held.isEmpty) Map.empty
+    else {
+      // the rounds and their jobs as a derived table, every value bound
+      val pairs = SQLSyntax.join(held.distinct.map { case (roundId, jobId) =>
+        sqls"SELECT $roundId AS round_id, $jobId AS job_id" }, sqls"UNION ALL")
+      sql"""SELECT p.round_id, recent.id, JSON_UNQUOTE(JSON_EXTRACT(recent.detail, '$$.path')) FROM
               (SELECT id, kind, detail, created_at FROM contest_change WHERE contest_id = $contestId
                ORDER BY id DESC LIMIT $RecentEntries) recent
-            WHERE recent.kind = $RoundChanged AND JSON_EXTRACT(recent.detail, '$$.round') = $roundId
+            JOIN ($pairs) p ON JSON_EXTRACT(recent.detail, '$$.round') = p.round_id
+            JOIN job j ON j.id = p.job_id
+            WHERE recent.kind = $RoundChanged
               AND JSON_UNQUOTE(JSON_EXTRACT(recent.detail, '$$.path')) IN ($paths)
-              AND recent.created_at >= (SELECT created_at FROM job WHERE id = $jobId)
-            ORDER BY recent.id DESC LIMIT 1""".map(_.string(1)).single.apply()
+              AND recent.created_at >= j.created_at"""
+        .map(rs => (rs.long(1), rs.long(2), rs.string(3))).list.apply()
+        .groupBy(_._1).map { case (roundId, rows) => roundId -> rows.maxBy(_._2)._3 }
+    }
 
   def findBySeries(seriesId: Long, limit: Int)(implicit session: DBSession = AutoSession): Seq[ContestChange] =
     sql"SELECT $columns FROM contest_change WHERE series_id = $seriesId ORDER BY id DESC LIMIT $limit"

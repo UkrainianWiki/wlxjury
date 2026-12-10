@@ -15,9 +15,13 @@ class RoundsRowSpec extends PlaySpecification with PlayTestDb with RoundPhaseFix
 
   sequential
 
-  /** The statements of one GET of `path` for `who`, after a first GET that fills the caches. */
+  /** The statements of one GET of `path` for `who`, after a first GET that fills the caches. The session is a sign-in's
+    * ([[Secured.signedInSession]]), as the browser sends it: a session of the user name alone is one from before S3,
+    * which [[modules.SessionLifetimeFilter]] upgrades, reading the account once more.
+    */
   private def statements(app: Application, who: User, path: String): Int = {
-    def get() = status(route(app, FakeRequest(GET, path).withSession(Secured.UserName -> who.email).withCSRFToken).get)
+    def get() = status(route(app, FakeRequest(GET, path)
+      .withSession(Secured.signedInSession(who, who.email, keep = false): _*).withCSRFToken).get)
     get()
     var seen = 0
     val previous = GlobalSettings.queryCompletionListener
@@ -39,14 +43,20 @@ class RoundsRowSpec extends PlaySpecification with PlayTestDb with RoundPhaseFix
         val sizes  = Seq(fifteen, thirty).map(c => Round.findByContest(c.id).size)
         val counts = Seq(fifteen, thirty).map(c => statements(app, c.admin, s"/admin/rounds?contestId=${c.id}"))
         println(s"RoundsRowSpec statements per GET of Rounds (an admin; ${sizes.mkString(" and ")} rounds): ${counts.mkString(" and ")}")
-        // before the row's name and menu, counted by this example on the page as it was (6b4e101b): 23 and 30, before and
-        // after. The seven more for fifteen more rounds are the page's reads per round of before: the matching files of
-        // the ready and the no-files rounds (RoundController.setupSteps, one each), the saved stop of the held-stopped
-        // round (RoundJobHold.of, one) and the jurors of the cancelled and the unfinished creation (User.findRoundJurors
-        // for RoundStartBlock.mayFindFilesAgain, two each). The row's phase and tabs read nothing here: every round in
-        // review has its setup step (the next example has one without)
-        (sizes === Seq(15, 30)) and (counts(0) must be_<=(23)) and (counts(1) must be_<=(30)) and
-          (counts(1) - counts(0) must be_<=(30 - 23))
+        // 14 for each, none per round (docs/db/practices.md §3.6): the account (User.byUserName), its retiring join
+        // (AccountJoinJdbc.retiring), memberships (UserContestJdbc.findByUser) and series grants
+        // (SeriesAdminJdbc.liveByUser) of Secured.sessionUser; the contest; the rounds; their latest jobs of each kind
+        // (RoundStartBlock.latestByKind: JobJdbc.latestBySubjectsOfKinds); the jobs holding freezes
+        // (RoundFreezes.holders); the matching files of the rounds in review with nothing to wait for
+        // (RoundController.filesIn: RoundImageJdbc.statusCountsOf); the held rounds (Round.heldByJob) and the stops saved
+        // during their jobs (ContestChangeJdbc.latestRoundPathsSinceJobs); the open rounds with no active juror
+        // (RoundUser.openWithoutActiveJuror); the jurors of the creations that may find their files again
+        // (RoundStartBlock.mayFindFilesAgainOf: User.roundsWithJurors); the rounds' sources
+        // (RoundSourceSnapshot.summaries). Before (34fe92ec), with this session: 22 and 29, the latest jobs read once
+        // per kind and again for the distributions, and the matching files, the saved stop and the jurors once per round
+        // that needed them. The row's phase and tabs read nothing here: every round in review has its setup step (the
+        // next example has one without)
+        (sizes === Seq(15, 30)) and (counts(0) must be_<=(14)) and (counts(1) === counts(0))
       }
     }
 
@@ -70,7 +80,8 @@ class RoundsRowSpec extends PlaySpecification with PlayTestDb with RoundPhaseFix
         (phase === Phase.Ready) and (row.attr("data-phase") === phase.id) and
           (row.selectFirst("a.round-name-link").attr("href") === s"/admin/rounds/${r.getId}/jurors") and
           (row.select(".round-tabs-menu li[data-tab=jurors] > a").size === 1) and
-          // the fallback's read (RoundNextStep.inCount) among the statements the new job's row adds
+          // the fallback's matching files (RoundController.filesIn: read for no round before, this round now) among the
+          // statements the new job's row adds
           (withJob must be_>(without))
       }
     }

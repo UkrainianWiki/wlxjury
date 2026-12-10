@@ -645,6 +645,19 @@ object User extends CRUDMapper[User] {
       case found => found
     }
 
+  /** Of the rounds, those [[findRoundJurors]] finds a juror of, in one statement: a user with vote rows in the round,
+    * else one of its active round_user rows (the Rounds page's "Find the matching files again", for the few rounds it
+    * may be offered to).
+    */
+  def roundsWithJurors(roundIds: Seq[Long])(implicit session: DBSession = autoSession): Set[Long] =
+    if (roundIds.isEmpty) Set.empty
+    else
+      sql"""SELECT r.id FROM round r WHERE r.id IN (${roundIds.distinct}) AND (
+              EXISTS (SELECT 1 FROM vote v JOIN users u ON u.id = v.jury_id WHERE v.round_id = r.id)
+              OR EXISTS (SELECT 1 FROM round_user ru JOIN users u ON u.id = ru.user_id
+                         WHERE ru.round_id = r.id AND ru.active = TRUE))"""
+        .map(_.long(1)).list().toSet
+
   /** The jurors a distribution to the round gives images to, ordered by id: its active
     * jurors in round_user, so a juror stopped on the round gets no new images; never a deleted
     * (retired) account. Rounds
@@ -919,6 +932,12 @@ object User extends CRUDMapper[User] {
     */
   def otherAccountsWithWikiAccount(id: Long, wikiAccount: String): Seq[User] =
     findByAccount(wikiAccount).filter(u => u.deletedAt.isEmpty && !u.id.contains(id))
+
+  /** The longest name of a person stored (V2's `users.fullname`, VARCHAR(255) utf8mb4), in characters. */
+  val FullnameMaxLength = 255
+
+  /** The longest email stored (`users.email`, VARCHAR(190) since V2; `account_token.email`, V77), in characters. */
+  val EmailMaxLength = 190
 
   /** The longest user name MediaWiki takes. */
   val WikiAccountMaxLength = 85

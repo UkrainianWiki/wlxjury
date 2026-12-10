@@ -28,7 +28,8 @@
                 <ul class="mb-2">
                     @* at most ImportResults.MaxProblems lines; the rest are counted *@
                     @for(p <- problems.take(controllers.ImportResults.MaxProblems)) {
-                        <li>@p.reference.fold(Messages("users.import.line.invalid", p.line.toString, p.entry))(ref =>
+                        <li>@p.reference.fold(p.tooLong.fold(Messages("users.import.line.invalid", p.line.toString, p.entry))(t =>
+                            Messages(t.key, p.line.toString, p.entry, t.max)))(ref =>
                             Messages("users.import.line.failed", p.line.toString, p.entry, ref))</li>
                     }
                 </ul>
