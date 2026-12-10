@@ -109,11 +109,10 @@
         .filter(function (value) { return value !== '' || ts.options[''] !== undefined; });
     }
 
-    /** The text of the field's chosen option of `value` (an input's value is its own text). */
-    function textOf(value) {
-      if (field.tagName !== 'SELECT') return value;
-      var option = Array.prototype.filter.call(field.options, function (o) { return o.selected && o.value === value; })[0];
-      return option ? option.text : value;
+    /** The field's chosen option of `value`; null for an input, which has none. */
+    function nativeOption(value) {
+      if (field.tagName !== 'SELECT') return null;
+      return Array.prototype.filter.call(field.options, function (o) { return o.selected && o.value === value; })[0] || null;
     }
 
     function sameItems(values) {
@@ -127,9 +126,13 @@
       if (!sameItems(values)) {
         values.forEach(function (value) {
           if (ts.options[value] !== undefined) return;
+          // with its own option as Tom Select reads a select's ($option), so that Tom Select chooses that one
+          // rather than adding a second option of the value to the field
+          var own = nativeOption(value);
           var option = {};
           option[ts.settings.valueField] = value;
-          option[ts.settings.labelField] = textOf(value);
+          option[ts.settings.labelField] = own ? own.text : value;
+          if (own) option.$option = own;
           ts.addOption(option);
         });
         ts.setValue(values, true);

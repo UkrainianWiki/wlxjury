@@ -817,9 +817,13 @@ describe("cut-list: the cut's control as a Tom Select", () => {
         expect(ts().items).toEqual([]);
         expect(reported()).toBe(ts().focus_node);
         // a cut a script adds and chooses: added to the list alone, "No top N" still the empty value's text
-        select.add(new Option("top 7", "7", true, true));
+        const seven = new Option("top 7", "7", true, true);
+        select.add(seven);
         select.dispatchEvent(new Event("change", { bubbles: true }));
         expect(ts().items).toEqual(["7"]);
+        // the script's own option, chosen and alone: Tom Select made no second one
+        expect(Array.from(select.options).filter((o) => o.value === "7")).toEqual([seven]);
+        expect(seven.selected).toBe(true);
         expect(Object.keys(ts().options).sort()).toEqual(["", "4", "7", "9"]);
         expect(ts().options[""].text).toBe("No top N");
         choose("Choose N from the list");

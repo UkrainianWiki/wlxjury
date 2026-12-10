@@ -191,9 +191,12 @@ describe("the field a Tom Select hides", () => {
 
     test("an option a script adds is added to the list alone, the Choose placeholder never one", () => {
         const { select, ts } = page({});
-        select.add(new Option("top 30", "30", true, true));
+        const thirty = new Option("top 30", "30", true, true);
+        select.add(thirty);
         select.dispatchEvent(new Event("change", { bubbles: true }));
         expect(ts.items).toEqual(["30"]);
+        expect(Array.from(select.options).map((o) => o.value)).toEqual(["", "10", "20", "30"]);
+        expect(thirty.selected).toBe(true);
         expect(Object.keys(ts.options).sort()).toEqual(["10", "20", "30"]);
         select.selectedIndex = 0;
         select.dispatchEvent(new Event("change", { bubbles: true }));
