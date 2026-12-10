@@ -1,7 +1,7 @@
 package controllers
 
 import controllers.CsrfTestApp.{token => csrfToken, withCsrfApp}
-import db.scalikejdbc.{AccountTokenJdbc, PlayTestDb, User, UserContest, UserContestJdbc}
+import db.scalikejdbc.{AccountTokenJdbc, PlayTestDb, User, UserContest, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import org.apache.pekko.stream.Materializer
 import play.api.Application
 import play.api.mvc.Result
@@ -310,7 +310,8 @@ class AccountInvitationSpec extends PlaySpecification with PlayTestDb with Accou
         val mail = new RecordingMail
 
         status(add(mail, admin, 10, "verified@example.com")) === SEE_OTHER
-        status(add(mail, admin, 10, "placeholder@example.com", "organizer")) === SEE_OTHER
+        val passwordless = add(mail, admin, 10, "placeholder@example.com", "organizer")
+        status(passwordless) === SEE_OTHER
 
         roles(verified.getId) === Seq(UserContest(verified.getId, 10, "jury"))
         roles(placeholder.getId) === Seq(UserContest(placeholder.getId, 10, "organizer"))
@@ -318,6 +319,80 @@ class AccountInvitationSpec extends PlaySpecification with PlayTestDb with Accou
         // the passwordless account joins at once, and gets an invitation to set its password
         tokenRows.map(r => (r._2, r._3)) === List((AccountTokenJdbc.Invitation, None))
         mail.sent.filter(_._4.contains("/invitation/")).map(_._2.email).toSeq === Seq("placeholder@example.com")
+        // counted as joined, not invited: the role is given already, the invitation only sets a password
+        val text = flash(passwordless).get("users-added").get
+        text must contain("Existing accounts added to the contest: 1.")
+        text must contain("Of those who joined, without a password yet: 1. The role is theirs already; " +
+          "the invitation only lets them set a password.")
+        text must not(contain("Invited (role given once they accept)"))
+      }
+    }
+
+    "join an account that signs in with Google or Wikimedia without a password invitation, greeted if asked" in {
+      testDbApp { implicit app =>
+        createContests(10)
+        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        // no password: it signs in with Google only (the identity linked by its verified address)
+        val google = account("google@example.com", None, "no", password = None, verified = true)
+        UserIdentityJdbc.create(UserIdentity("google", "g-sub", google.getId, Some("google@example.com")))
+        // a password and an identity: greeted with "the password you already use", as before
+        val both = account("both@example.com", None, "no", verified = true)
+        UserIdentityJdbc.create(UserIdentity("wikimedia", "w-sub", both.getId, Some("both@example.com")))
+        // an unlinked identity (a tombstone) signs in no more: an invitation sets a password
+        val unlinked = account("unlinked@example.com", None, "no", password = None, verified = true)
+        UserIdentityJdbc.create(UserIdentity("google", "g-gone", unlinked.getId, Some("unlinked@example.com")))
+        UserIdentityJdbc.deleteByUser(unlinked.getId)
+        val mail = new RecordingMail
+
+        val r = add(mail, admin, 10, "google@example.com")
+        status(r) === SEE_OTHER
+        roles(google.getId) === Seq(UserContest(google.getId, 10, "jury"))
+        AccountTokenJdbc.findByUser(google.getId) must beEmpty
+        // the contest's greeting, not an invitation
+        mail.sent.map(_._2.email).toSeq === Seq("google@example.com")
+        mail.sent.head._4 must not(contain("/invitation/"))
+        mail.sent.head._4 must contain("none needed: sign in with your Google or Wikimedia account, as you do now")
+        val text = flash(r).get("users-added").get
+        text must contain("Existing accounts added to the contest: 1.")
+        text must not(contain("without a password yet"))
+        text must not(contain("Invitations"))
+
+        mail.sent.clear()
+        status(add(mail, admin, 10, "both@example.com")) === SEE_OTHER
+        AccountTokenJdbc.findByUser(both.getId) must beEmpty
+        mail.sent.map(_._2.email).toSeq === Seq("both@example.com")
+        mail.sent.head._4 must contain("the password you already use in WLX Jury")
+
+        mail.sent.clear()
+        val gone = add(mail, admin, 10, "unlinked@example.com")
+        status(gone) === SEE_OTHER
+        roles(unlinked.getId) === Seq(UserContest(unlinked.getId, 10, "jury"))
+        AccountTokenJdbc.findByUser(unlinked.getId).map(t => (t.purpose, t.role)) ===
+          Seq((AccountTokenJdbc.Invitation, None))
+        mail.sent.map(_._2.email).toSeq === Seq("unlinked@example.com")
+        mail.sent.head._4 must contain("/invitation/")
+        flash(gone).get("users-added") must beSome(contain("Of those who joined, without a password yet: 1."))
+      }
+    }
+
+    "mail no greeting for an add with No role, nor for a role without access" in {
+      testDbApp { implicit app =>
+        createContests(10)
+        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val noRole = account("norole@example.com", None, "no", verified = true)
+        val board = account("board@example.com", None, "no", verified = true)
+        val juror = account("juror@example.com", None, "no", verified = true)
+        val mail = new RecordingMail
+
+        status(add(mail, admin, 10, "norole@example.com", User.NO_ROLE)) === SEE_OTHER
+        status(add(mail, admin, 10, "board@example.com", User.BOARD_ROLE)) === SEE_OTHER
+        roles(noRole.getId) === Seq(UserContest(noRole.getId, 10, User.NO_ROLE))
+        roles(board.getId) === Seq(UserContest(board.getId, 10, User.BOARD_ROLE))
+        mail.sent must beEmpty
+        // a Juror still gets it
+        status(add(mail, admin, 10, "juror@example.com")) === SEE_OTHER
+        mail.recipients === Seq("juror@example.com")
+        roles(juror.getId) === Seq(UserContest(juror.getId, 10, "jury"))
       }
     }
 

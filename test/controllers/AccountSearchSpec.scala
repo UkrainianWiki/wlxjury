@@ -2,7 +2,7 @@ package controllers
 
 import controllers.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import db.scalikejdbc.{AccountChangeJdbc, AccountTokenJdbc, ContestJuryJdbc, LockWaits, PlayTestDb, SharedTestDb, User,
-  UserContest, UserContestJdbc}
+  UserContest, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import org.apache.pekko.stream.Materializer
 import play.api.Application
 import play.api.libs.json.{JsArray, JsValue}
@@ -379,6 +379,47 @@ class AccountSearchSpec extends PlaySpecification with PlayTestDb with AccountTe
       }
     }
 
+    "tell the owner of an account without a password that the role is theirs, and need no password for Google sign-in [M1]" in {
+      testDbApp { implicit app =>
+        createContests(10)
+        val admin = person("Admin", "admin@example.com", Some(10), "admin")
+        val noPassword = person("No Password", "nopass@example.org", None, verified = false, password = None)
+        val google = person("Google", "google@example.org", None, password = None)
+        UserIdentityJdbc.create(UserIdentity("google", "g-sub", google.getId, Some("google@example.org")))
+        val mail = new RecordingMail
+        implicit val messages: play.api.i18n.Messages = messagesOf
+        val service = userService(mail)
+        val contest = ContestJuryJdbc.findById(10).get
+
+        // joined, the invitation (unsent, not asked for) only sets a password
+        val joined = service.addAccountToContest(admin, noPassword.getId, contest, "jury", tellOwner = true)
+        joined.added must beLike { case UserService.JoinedContest(_, UserService.Mail.NotAsked) => ok }
+        joined.notice === UserService.SearchNotice.Sent
+        UserContestJdbc.find(noPassword.getId, 10) must beSome(UserContest(noPassword.getId, 10, "jury"))
+        mail.sent.head._4 must contain("The role is yours already. To sign in, set a password with the invitation " +
+          "or link the contest's admins send you.")
+        mail.sent.head._4 must not(contain("once you accept the invitation"))
+        services.AccountNotices.pending(noPassword.getId, 0L).map(n => (n.role, n.invited)) === Seq(("jury", false))
+
+        // Google sign-in, no password: joined, nothing made to set one, even with the invitation ticked
+        mail.sent.clear()
+        val signsIn = service.addAccountToContest(admin, google.getId, contest, "jury", sendInvitation = true,
+          tellOwner = true)
+        signsIn.added must beLike { case UserService.JoinedContest(_, UserService.Mail.NotNeeded) => ok }
+        AccountTokenJdbc.findByUser(google.getId) must beEmpty
+        mail.sent.map(m => m._2.email).toSeq === Seq("google@example.org", "google@example.org")
+        mail.sent.exists(_._4.contains("/invitation/")) must beFalse
+        mail.sent.exists(_._4.contains("You can open the contest the next time you sign in.")) must beTrue
+
+        // through the page: counted as joined, without a password yet
+        val other = person("Other", "other@example.org", None, verified = false, password = None)
+        val text = flash(add(admin, 10, other.getId.toString)).get("users-added").get
+        text must contain("Existing accounts added to the contest: 1.")
+        text must contain("Of those who joined, without a password yet: 1.")
+        text must not(contain("Invited (role given once they accept)"))
+      }
+    }
+
     "never mail the owner unless asked, and always leave them a notice in the tool [M1]" in {
       testDbApp { implicit app =>
         createContests(10, 20)
@@ -411,14 +452,28 @@ class AccountSearchSpec extends PlaySpecification with PlayTestDb with AccountTe
           .and(contain("Added by Admin Ten, an admin of the contest."))
         services.AccountNotices.pending(unverified.getId, 0L).map(n => (n.role, n.invited)) === Seq(("organizer", true))
 
-        // a role without access, by an admin without a name: their own sentence and the fallback
+        // a role without access, by an admin without a name: nothing for them to do, and the fallback
         mail.sent.clear()
         val unnamed = person("", "unnamed@example.com", Some(10), "admin")
-        service.addAccountToContest(unnamed, noRole.getId, contest, User.NO_ROLE, tellOwner = true).notice ===
+        val board = person("Board", "board@example.org", None)
+        service.addAccountToContest(unnamed, board.getId, contest, User.BOARD_ROLE, tellOwner = true).notice ===
           UserService.SearchNotice.Sent
-        mail.sent.head._4 must contain("with the role No role")
-          .and(contain("This role doesn't open the contest's pages for you."))
+        mail.sent.head._4 must contain("with the role Board")
+          .and(contain("There is nothing you need to do: this role doesn't open the contest's pages for you."))
           .and(contain("Added by an admin of the contest."))
+        services.AccountNotices.pending(board.getId, 0L).map(n => (n.role, n.invited)) === Seq(("board", false))
+
+        // "No role": a membership, but nothing for its owner to open or do: no notice, no mail, ticked or not
+        mail.sent.clear()
+        val (noRoleAdd, noRoleLines) =
+          accountLog(service.addAccountToContest(unnamed, noRole.getId, contest, User.NO_ROLE, tellOwner = true))
+        noRoleAdd.notice === UserService.SearchNotice.NoRole
+        noRoleAdd.added must beAnInstanceOf[UserService.JoinedContest]
+        UserContestJdbc.find(noRole.getId, 10) must beSome(UserContest(noRole.getId, 10, User.NO_ROLE))
+        mail.sent must beEmpty
+        noRoleLines === Seq(s"account_added_notice accountId=${noRole.getId} byAccountId=${unnamed.getId} " +
+          "contestId=10 outcome=no_role inApp=false")
+        services.AccountNotices.pending(noRole.getId, 0L) must beEmpty
 
         // ticked without an email: nothing mailed; a member already: nothing at all
         mail.sent.clear()
@@ -436,6 +491,12 @@ class AccountSearchSpec extends PlaySpecification with PlayTestDb with AccountTe
         val told = person("Page Told", "told@example.org", Some(20))
         flash(add(admin, 10, told.getId.toString, tell = true)).get("users-added") must
           beSome(contain("and was told by email"))
+        // "No role" through the page: added, and the page says its owner isn't told
+        val quiet = person("Page Quiet", "quiet@example.org", Some(20))
+        val quietText = flash(add(admin, 10, quiet.getId.toString, User.NO_ROLE, tell = true)).get("users-added").get
+        quietText must contain("Existing accounts added to the contest: 1")
+        quietText must contain("Its owner isn't told: with the role No role there is nothing for them to open or do.")
+        services.AccountNotices.pending(quiet.getId, 0L) must beEmpty
       }
     }
 

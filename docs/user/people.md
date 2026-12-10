@@ -50,6 +50,10 @@ contest](accounts.md#a-roles)).
   [Inviting people](invitations.md#a-invitations)).
 - An email whose account exists and whose owner has proved it (they accepted an invitation or a
   mailed link) joins your contest with the role at once. Nothing is changed in the account itself.
+- An email whose account has no password joins at once too, with the role. If it signs in with
+  Google or Wikimedia, it needs nothing more (with the box ticked it gets the contest's greeting);
+  otherwise an invitation lets its owner set a password, and the page counts them as joined
+  "without a password yet", not as invited.
 - An account that hasn't proved its email, for example one made unverified by a shared link,
   gets an invitation instead, and the role applies when they accept it. If you leave the box
   unticked, the invitation waits in the invitations list as **Not sent**, for you to send or
@@ -67,6 +71,8 @@ The page then tells you:
 
 - how many accounts were created;
 - how many people joined, and how many were members already;
+- of those who joined, how many have no password yet (the role is theirs already; the invitation
+  only lets them set a password);
 - how many invitations were not emailed because the box was unticked;
 - any invitations that could not be sent.
 
@@ -145,7 +151,8 @@ if you had typed its email in the add row (see [Adding a person](#a-add-person))
 
 - an account whose owner proved its email joins at once;
 - an account with an email but no password joins at once, and needs an invitation to set its
-  password;
+  password, unless it signs in with Google or Wikimedia: then it needs none, and nothing is made
+  for it;
 - an account with neither an email nor a password joins at once. No invitation can reach it: the
   person signs in once you [share a link](invitations.md#a-share-link) with them, or with a link
   from root where you may not create one;
@@ -162,9 +169,11 @@ Whether you can [share a link](invitations.md#a-share-link) or [set a
 password](signing-in.md#a-passwords) for the account follows the usual rule: not for an account
 that is also in a contest you don't administer.
 
-The account's owner always sees a notice in the tool when they next sign in: that you added them
-to your contest, with the role. **Tell its owner by email**, also unticked by default, mails them
-the same from the tool's own address. Nothing is mailed unless you tick one of the two boxes. The
+The account's owner sees a notice in the tool when they next sign in: that you added them to your
+contest, with the role. **Tell its owner by email**, also unticked by default, mails them the same
+from the tool's own address. For **Board**, **Audit committee** and **Staff** the notice says there
+is nothing they need to do. An add with **No role** gives them nothing to open or do, so they get
+no notice and no email, ticked or not, and the page says so. Nothing is mailed unless you tick one of the two boxes. The
 page says what happened: that the owner will see the notice, and whether the email went out (or
 couldn't, for an account without an email).
 
@@ -215,7 +224,9 @@ aren't listed. **Jurors**, **Organizers** and **Admins** show only the people wi
 there; **All** shows everyone.
 
 - Nobody is ticked. Tick the people to add, or **Tick all shown**, and change a role where you
-  need another.
+  need another. **Tick all shown** leaves out people whose role here is **No role** (as their role
+  there was), since such an add gives them nothing: choose a role for them first, or tick them
+  yourself.
 - A person already in this contest can't be ticked: the row says **Already in this contest**, with
   their role here. Nor can a person already invited into it (**Invited already**): adding them
   again would cancel that invitation and make a new one.
@@ -243,4 +254,5 @@ The users page then says:
 - how many people joined;
 - how many were invited;
 - how many were given the Admin role;
+- of those who joined, how many have no password yet;
 - how many were skipped, and why.

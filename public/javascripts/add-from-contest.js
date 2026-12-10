@@ -1,21 +1,34 @@
 // "Add people from another of your contests" (addFromContest.scala.html): "Tick all shown" ticks
 // or unticks every person the list shows that can be ticked (not those disabled: members of the
-// contest already, or invited into it), and follows the boxes ticked one by one (ticked when all
-// are, mixed when some are). Without scripts the box stays hidden and each person is ticked by
-// hand. A row whose role here is Admin is bold, as the page draws it, also when its select changes.
+// contest already, or invited into it; nor those whose role here is "No role", an add that gives
+// them nothing, until a role is chosen for them), and follows the boxes ticked one by one (ticked
+// when all are, mixed when some are). Without scripts the box stays hidden and each person is
+// ticked by hand. A row whose role here is Admin is bold, as the page draws it, also when its
+// select changes.
 (function () {
   'use strict';
 
-  /** The people's boxes that can be ticked. */
+  /** The row's role here: its select's value, if it has one. */
+  function roleOf(box) {
+    var row = box.closest ? box.closest('tr') : null;
+    var select = row ? row.querySelector('select.add-from-role') : null;
+    return select ? select.value : null;
+  }
+
+  /** The people's boxes that "Tick all shown" ticks: not disabled, and with a role here other than
+   * "No role". */
   function picks(root) {
     return Array.prototype.slice.call(root.querySelectorAll('input.add-from-pick')).filter(function (b) {
-      return !b.disabled;
+      return !b.disabled && roleOf(b) !== 'no';
     });
   }
 
-  /** "Tick all shown" as the boxes are: ticked if all are, mixed if some are. */
+  /** "Tick all shown" as the boxes are: ticked if all are, mixed if some are; shown while it has a
+   * box to tick. */
   function sync(all, root) {
     var boxes = picks(root);
+    var box = root.ownerDocument.getElementById('add-from-all-box');
+    if (box) box.hidden = boxes.length === 0;
     var ticked = boxes.filter(function (b) { return b.checked; }).length;
     all.checked = boxes.length > 0 && ticked === boxes.length;
     all.indeterminate = ticked > 0 && ticked < boxes.length;
@@ -37,8 +50,6 @@
     var all = doc.getElementById('add-from-all');
     var form = doc.getElementById('add-from-form');
     if (!all || !form) return;
-    var box = doc.getElementById('add-from-all-box');
-    if (box && picks(form).length > 0) box.hidden = false;
     all.addEventListener('change', function () {
       tickAll(form, all.checked);
       sync(all, form);
@@ -47,7 +58,10 @@
       var t = e.target;
       if (!t || !t.classList) return;
       if (t.classList.contains('add-from-pick')) sync(all, form);
-      else if (t.classList.contains('add-from-role')) markAdmin(t);
+      else if (t.classList.contains('add-from-role')) {
+        markAdmin(t);
+        sync(all, form);
+      }
     });
     sync(all, form);
   }

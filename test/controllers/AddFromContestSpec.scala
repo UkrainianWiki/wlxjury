@@ -1,7 +1,8 @@
 package controllers
 
 import controllers.CsrfTestApp.{token => csrfToken, withCsrfApp}
-import db.scalikejdbc.{AccountChangeJdbc, AccountTokenJdbc, ContestJuryJdbc, PlayTestDb, User, UserContest, UserContestJdbc}
+import db.scalikejdbc.{AccountChangeJdbc, AccountTokenJdbc, ContestJuryJdbc, PlayTestDb, User, UserContest, UserContestJdbc,
+  UserIdentity, UserIdentityJdbc}
 import org.apache.pekko.stream.Materializer
 import play.api.Application
 import play.api.mvc.Result
@@ -458,6 +459,73 @@ class AddFromContestSpec extends PlaySpecification with PlayTestDb with AccountT
       }
     }
 
+    "count a member without a password as joined, need no password for Google sign-in, and tell nobody added with No role" in {
+      testDbApp { implicit app =>
+        createContests(10, 20)
+        val admin = join(person("Admin", "admin@example.com", Some(10), "admin"), 20, "admin")
+        val noPassword = person("No Password", "nopass@example.org", Some(20), password = None)
+        val google = person("Google", "google@example.org", Some(20), password = None)
+        UserIdentityJdbc.create(UserIdentity("google", "g-sub", google.getId, Some("google@example.org")))
+        val noRole = person("No Role", "norole@example.org", Some(20), User.NO_ROLE)
+        val board = person("Board", "board@example.org", Some(20))
+        val juror = person("Juror", "juror@example.org", Some(20))
+        val mail = new RecordingMail
+        val service = userService(mail)
+        implicit val messages: play.api.i18n.Messages = messagesOf
+        val contest = ContestJuryJdbc.findById(10).get
+        val source = ContestJuryJdbc.findById(20).get
+
+        val outcome = AddFromContest.add(service, admin, source, contest, Seq(noPassword.getId -> "jury",
+          google.getId -> "jury", noRole.getId -> User.NO_ROLE, board.getId -> User.BOARD_ROLE, juror.getId -> "jury"),
+          sendInvitation = true)
+        (outcome.joined, outcome.invited, outcome.noPassword, outcome.noticed) === ((5, 0, 1, 4))
+        val message = outcome.message
+        message must contain("Joined the contest: 5.")
+        message must contain("Of those who joined, without a password yet: 1. The role is theirs already; " +
+          "the invitation only lets them set a password.")
+        message must contain("Each person added will see a notice in the tool when they next sign in.")
+
+        // the password invitation only where it signs in with nothing else
+        AccountTokenJdbc.findByUser(noPassword.getId).map(t => (t.purpose, t.role)) ===
+          Seq((AccountTokenJdbc.Invitation, None))
+        AccountTokenJdbc.findByUser(google.getId) must beEmpty
+        // mailed: that invitation, and the greeting to the Google account and the Juror; nothing for No role or Board
+        mail.recipients.sorted === Seq("google@example.org", "juror@example.org", "nopass@example.org")
+        mail.sent.find(_._2.email == "nopass@example.org").get._4 must contain("/invitation/")
+        mail.sent.find(_._2.email == "google@example.org").get._4 must not(contain("/invitation/"))
+
+        // a notice for each but No role, whose membership is there all the same
+        UserContestJdbc.find(noRole.getId, 10) must beSome(UserContest(noRole.getId, 10, User.NO_ROLE))
+        AccountNotices.pending(noRole.getId, 0L) must beEmpty
+        AccountNotices.pending(board.getId, 0L).map(n => (n.role, n.invited)) === Seq((User.BOARD_ROLE, false))
+        AccountNotices.pending(juror.getId, 0L).map(n => (n.role, n.invited)) === Seq(("jury", false))
+        AccountNotices.pending(google.getId, 0L).map(n => (n.role, n.invited)) === Seq(("jury", false))
+
+        // only people added with No role: nobody gets a notice, and the result doesn't promise one
+        val other = person("Other No Role", "other@example.org", Some(20), User.NO_ROLE)
+        val quiet = AddFromContest.add(service, admin, source, contest, Seq(other.getId -> User.NO_ROLE),
+          sendInvitation = true)
+        (quiet.joined, quiet.noticed) === ((1, 0))
+        quiet.message must not(contain("will see a notice"))
+      }
+    }
+
+    "leave people whose role there is No role out of Tick all shown, with a word why" in {
+      testDbApp { implicit app =>
+        implicit val mat: Materializer = app.materializer
+        createContests(10, 20)
+        val admin = join(person("Admin", "admin@example.com", Some(10), "admin"), 20, "admin")
+        val noRole = person("No Role", "norole@example.org", Some(20), User.NO_ROLE)
+        val html = contentAsString(page(admin, 10, "&from=20"))
+        html must beMatching(s"""(?s).*id="add-from-role-${noRole.getId}".*?<option value="no" selected>.*""")
+        html must contain("""aria-describedby="add-from-all-help"""")
+        html must contain("Leaves out people whose role here is No role")
+        // without anyone with No role there: no such word
+        UserContestJdbc.updateRole(noRole.getId, 20, "jury")
+        contentAsString(page(admin, 10, "&from=20")) must not(contain("add-from-all-help"))
+      }
+    }
+
     "refuse more than the most people one add takes, and a source where the actor is no longer an admin" in {
       testDbApp { implicit app =>
         createContests(10, 20)
@@ -539,8 +607,8 @@ class AddFromContestSpec extends PlaySpecification with PlayTestDb with AccountT
         val source = ContestJuryJdbc.findById(20).get
         // an account without an id: the read of its membership after the add fails
         val failing = serviceWith(new RecordingMail, after = r => r.copy(added = r.added match {
-          case UserService.JoinedContest(u) => UserService.JoinedContest(u.copy(id = None))
-          case other                        => other
+          case UserService.JoinedContest(u, m) => UserService.JoinedContest(u.copy(id = None), m)
+          case other                           => other
         }))
         val (outcome, lines) = accountLog(AddFromContest.add(failing, admin, source, contest,
           Seq(anna.getId -> "jury"), sendInvitation = false))

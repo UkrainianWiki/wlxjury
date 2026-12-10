@@ -4,8 +4,8 @@
 "use strict";
 
 // "Add people from another of your contests" (add-from-contest.js): "Tick all shown" is shown only
-// with someone to tick, ticks and unticks every box that can be ticked (never a disabled one), and
-// follows the boxes ticked one by one.
+// with someone to tick, ticks and unticks every box that can be ticked (never a disabled one, nor
+// one whose role here is No role), and follows the boxes ticked one by one.
 
 const { init } = require("../public/javascripts/add-from-contest");
 
@@ -79,6 +79,55 @@ describe("Tick all shown", () => {
         select.value = "jury";
         select.dispatchEvent(new Event("change", { bubbles: true }));
         expect(row.classList.contains("fw-bold")).toBe(false);
+    });
+
+    test("leaves out a person whose role here is No role, until another role is chosen for them", () => {
+        document.body.innerHTML = `
+            <form id="add-from-form">
+                <div id="add-from-all-box" hidden><input type="checkbox" id="add-from-all"></div>
+                <table><tbody>
+                    <tr><td><input type="checkbox" class="add-from-pick"></td>
+                        <td><select class="add-from-role"><option value="no">No role</option>
+                            <option value="jury" selected>Juror</option></select></td></tr>
+                    <tr><td><input type="checkbox" class="add-from-pick"></td>
+                        <td><select class="add-from-role"><option value="no" selected>No role</option>
+                            <option value="jury">Juror</option></select></td></tr>
+                </tbody></table>
+            </form>`;
+        init(document);
+        const all = document.getElementById("add-from-all");
+        const boxes = Array.from(document.querySelectorAll("input.add-from-pick"));
+        const selects = Array.from(document.querySelectorAll("select"));
+        click(all);
+        expect(boxes.map((b) => b.checked)).toEqual([true, false]);
+        expect(all.checked).toBe(true);
+        // ticked by hand, it is added all the same; "Tick all shown" doesn't count it
+        click(boxes[1]);
+        expect(all.checked).toBe(true);
+        click(boxes[1]);
+        selects[1].value = "jury";
+        selects[1].dispatchEvent(new Event("change", { bubbles: true }));
+        expect(all.checked).toBe(false);
+        expect(all.indeterminate).toBe(true);
+        click(all);
+        expect(boxes.map((b) => b.checked)).toEqual([true, true]);
+    });
+
+    test("stays hidden while everyone shown has No role here, and shows once a role is chosen", () => {
+        document.body.innerHTML = `
+            <form id="add-from-form">
+                <div id="add-from-all-box" hidden><input type="checkbox" id="add-from-all"></div>
+                <table><tbody><tr><td><input type="checkbox" class="add-from-pick"></td>
+                    <td><select class="add-from-role"><option value="no" selected>No role</option>
+                        <option value="jury">Juror</option></select></td></tr></tbody></table>
+            </form>`;
+        init(document);
+        const box = document.getElementById("add-from-all-box");
+        expect(box.hidden).toBe(true);
+        const select = document.querySelector("select");
+        select.value = "jury";
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        expect(box.hidden).toBe(false);
     });
 
     test("stays hidden when nobody can be ticked, and does nothing without the form", () => {

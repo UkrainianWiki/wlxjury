@@ -13,7 +13,8 @@ import java.time.Instant
   * of the comments only the tool writes ([[UserService.NoticeComments]], or a
   * [[UserService.fromContestComment]]): the
   * role given (`role`), or an invitation that waits to give one (`invitation` with a role), of
-  * the last [[ShownDays]] days. No table of their own: the owner dismisses them in this browser
+  * the last [[ShownDays]] days; never the role "No role", which gives its owner nothing to open or
+  * do. No table of their own: the owner dismisses them in this browser
   * (a cookie with the newest row's id they saw, [[CookieName]]); at sign-in a session flag
   * ([[SessionKey]]) shows a bar under the navbar that leads to the list on their own profile.
   */
@@ -47,7 +48,7 @@ object AccountNotices {
             AND (BINARY ac.comment IN (${UserService.NoticeComments})
                  OR BINARY ac.comment REGEXP ${UserService.FromContestCommentPattern})
             AND ac.field IN (${AccountChangeJdbc.Role}, ${AccountChangeJdbc.Invitation})
-            AND ac.new_value IS NOT NULL
+            AND ac.new_value IS NOT NULL AND ac.new_value <> ${User.NO_ROLE}
             AND ac.created_at > NOW(3) - INTERVAL $ShownDays DAY
           ORDER BY ac.id DESC LIMIT $MaxShown"""
       .map { rs =>
@@ -84,12 +85,18 @@ object AccountNotices {
       .removingFromSession(SessionKey)
 
   /** The sentence of what the role does for its owner: an invitation's, a role that opens the
-    * contest's pages, or one that doesn't ([[User.INACTIVE_ROLES]]); the mail's too.
+    * contest's pages, or one that doesn't ([[User.INACTIVE_ROLES]]: nothing for them to do); the
+    * mail's too.
     */
   def outcomeKey(role: String, invited: Boolean): String =
     if (invited) "account.added.notice.invited"
     else if (User.INACTIVE_ROLES.contains(role)) "account.added.notice.no.access"
     else "account.added.notice.member"
+
+  /** The mail's sentence for an account that joined without a usable password: the role is given,
+    * and an invitation (or a shared link) only lets its owner set a password.
+    */
+  val NeedsPasswordKey = "account.added.notice.password"
 
   /** Who added the account, for a notice: the admin's name, or "an admin of the contest". */
   def byText(byName: String)(implicit messages: play.api.i18n.Messages): String =

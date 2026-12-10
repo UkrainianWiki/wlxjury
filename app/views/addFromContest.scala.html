@@ -12,7 +12,8 @@
    their other contests (root: any) and ticks some of its members, none ticked at first, each with
    the role they have there, which they may change. Addresses as the users page's search shows them
    (in full: the source is one of the admin's contests); a member of this contest already, or a
-   person with a live invitation into it, can't be ticked. A row whose role here is Admin is bold
+   person with a live invitation into it, can't be ticked; "Tick all shown" leaves out those whose
+   role here is No role (add-from-contest.js). A row whose role here is Admin is bold
    (add-from-contest.js follows the select). "Send an invitation email" is
    unticked. A form POST with the CSRF token; the server checks every id again *@
 @pageScripts = {
@@ -70,10 +71,17 @@
                         <input type="hidden" name="from" value="@sourceId">
 
                         @* shown by add-from-contest.js *@
+                        @* people with "No role" here are left out of it (an add that gives them nothing) *@
+                        @defining(rows.exists(r => r.blocked.isEmpty && r.sourceRole == db.scalikejdbc.User.NO_ROLE)) { noRole =>
                         <div class="form-check mb-2" id="add-from-all-box" hidden>
-                            <input class="form-check-input" type="checkbox" id="add-from-all">
+                            <input class="form-check-input" type="checkbox" id="add-from-all"
+                                @if(noRole) {aria-describedby="add-from-all-help"}>
                             <label class="form-check-label" for="add-from-all">@Messages("users.add.from.tick.all")</label>
+                            @if(noRole) {
+                                <div class="form-text" id="add-from-all-help">@Messages("users.add.from.tick.all.no.role")</div>
+                            }
                         </div>
+                        }
 
                         <div class="table-responsive position-relative">
                         <table class="table table-sm align-middle" id="add-from-table">

@@ -185,6 +185,7 @@ class UserController @Inject()(cc: ControllerComponents,
       case UserService.SearchNotice.Sent      => Some(messages("account.added.notice.sent"))
       case UserService.SearchNotice.Failed    => Some(messages("account.added.notice.failed"))
       case UserService.SearchNotice.NoEmail   => Some(messages("account.added.notice.no.email"))
+      case UserService.SearchNotice.NoRole    => Some(messages("account.added.notice.none.no.role"))
     }
 
   /** The page that asks the admin to pick and confirm the account an unverified wiki account names
@@ -1121,9 +1122,10 @@ class UserController @Inject()(cc: ControllerComponents,
     contestIdParam.orElse(user.currentContest).fold(Redirect(routes.ContestController.list()))(f)
 
   /** The flash message for people added to a contest: how many got a new account, how many
-    * joined it with the account they had, and how many were in it already; the invitations that
-    * could not be mailed, and those not mailed because no mail was asked for ("Send an
-    * invitation email" unticked).
+    * joined it with the account they had (and of those, how many have no password yet: the role is
+    * theirs, an invitation only sets the password), and how many were in it already; how many were
+    * invited (the role given once they accept); the invitations that could not be mailed, and those
+    * not mailed because no mail was asked for ("Send an invitation email" unticked).
     */
   private def addedMessage(added: Seq[UserService.Added])(implicit messages: Messages): String = {
     import UserService._
@@ -1137,9 +1139,15 @@ class UserController @Inject()(cc: ControllerComponents,
     val noEmail = added.count(_.isInstanceOf[NoEmailToInvite])
     val inJoin = added.count(_.isInstanceOf[InJoin])
     def mailOf(a: Added): Option[Mail] = a match {
-      case NewAccount(_, mail) => Some(mail)
-      case Invited(_, mail)    => Some(mail)
-      case _                   => None
+      case NewAccount(_, mail)    => Some(mail)
+      case Invited(_, mail)       => Some(mail)
+      case JoinedContest(_, mail) => Some(mail)
+      case _                      => None
+    }
+    // joined with the role, but no password yet: an invitation only sets one
+    val noPassword = added.count {
+      case JoinedContest(_, m) => m != Mail.NotNeeded && m != Mail.Retired
+      case _                   => false
     }
     val notSent = added.count(a => mailOf(a).contains(Mail.Failed))
     val notAsked = added.count(a => mailOf(a).contains(Mail.NotAsked))
@@ -1149,6 +1157,7 @@ class UserController @Inject()(cc: ControllerComponents,
                   added.count(_.isInstanceOf[NewAccount]),
                   added.count(_.isInstanceOf[JoinedContest]),
                   added.count(_.isInstanceOf[AlreadyMember]))) ++
+      (if (noPassword > 0) Seq(messages("users.joined.no.password", noPassword)) else Nil) ++
       (if (invited > 0) Seq(messages("users.invited", invited)) else Nil) ++
       (if (toConfirm > 0) Seq(messages("users.not.added.wiki.confirm", toConfirm)) else Nil) ++
       (if (byEmailOnly > 0) Seq(messages("users.not.added.wiki.unverified", byEmailOnly)) else Nil) ++
