@@ -214,7 +214,11 @@ Each colour set sets these roles, the same Codex tokens that `codex-theme.css` a
 - **Border, focus ring and navbar band:** `--border-color-progressive` and `--border-color-progressive--focus`, and the new
   `--wlx-accent`.
 - **Bootstrap's rgb companions:** `--bs-primary-rgb`, `--bs-link-color-rgb` and `--bs-link-hover-color-rgb`.
-- **Links on the light image grey:** the hover tone, as Codex does.
+- **Links on the image grey:** `--wlx-link-on-image-rgb` and its hover, `--wlx-link-hover-on-image-rgb` (step 1). In light
+  mode the link takes the hover tone and its hover the active tone, as Codex does; in dark mode they are the page's link
+  and link hover.
+- **The selected highlight pointed at:** `--wlx-current-hover-bg` and `--wlx-current-hover-fg` (step 1), the selected
+  fill's hover tone with the link's hover tone. They follow the tokens above, so a set sets nothing more for them.
 
 Everything else stays Codex's: the greys, the text, the hover grey, the borders of controls, alerts, badges other than
 primary, and the vote, danger and star colours.
@@ -234,6 +238,7 @@ Autumn's columns are Chestnut (D6).
 | … active | `#c7e3a3` | `#3a5519` | `#d1c1b2` | `#5d412d` | `#b6d4fb` / `#3056a9` |
 | Border, focus ring, navbar band | `#3c7000` | `#8fb83c` | `#704c32` | `#9a8573` | `#3366cc` / `#6485d1` |
 | Link on the image grey | `#2f5900` | `#b3d65a` | `#5c3e29` | `#c8ab92` | `#3056a9` / `#88a3e8` |
+| … hover | `#224000` | `#c9e38a` | `#452f1f` | `#d8c4b3` | `#233566` / `#a6bbf5` |
 
 **Spring** is a leaf green with more chroma than the site's (OKLCH C 0.16 against 0.12). It sits on the yellow side of
 green, about 24° from the ✓ green in light mode and 36° from it in dark mode, where it is a lime.
@@ -257,9 +262,10 @@ Computed with the WCAG 2 relative-luminance formula. Every pair passes.
 | link / selected text on page | `#3c7000` on `#ffffff` | 5.98 | 4.5 |
 | link on hover grey | `#3c7000` on `#eaecf0` | 5.06 | 4.5 |
 | link on image grey (galleries) | `#2f5900` on `#e3e3e3` | 6.42 | 4.5 |
+| link hover on image grey | `#224000` on `#e3e3e3` | 9.08 | 4.5 |
 | link hover on page | `#2f5900` on `#ffffff` | 8.24 | 4.5 |
 | selected text on selected fill | `#3c7000` on `#edf6e0` | 5.37 | 4.5 |
-| selected text on selected fill, hovered | `#3c7000` on `#dfefc9` | 4.94 | 4.5 |
+| selected text on selected fill, hovered (the hover tone, step 1) | `#2f5900` on `#dfefc9` | 6.80 | 4.5 |
 | primary button: white on fill | `#ffffff` on `#3c7000` | 5.98 | 4.5 |
 | primary button hovered | `#ffffff` on `#2f5900` | 8.24 | 4.5 |
 | primary button pressed | `#ffffff` on `#224000` | 11.66 | 4.5 |
@@ -277,9 +283,10 @@ Computed with the WCAG 2 relative-luminance formula. Every pair passes.
 | link / selected text on page | `#b3d65a` on `#101418` | 11.17 | 4.5 |
 | link on hover grey | `#b3d65a` on `#27292d` | 8.80 | 4.5 |
 | link on image grey (galleries) | `#b3d65a` on `#202122` | 9.74 | 4.5 |
+| link hover on image grey | `#c9e38a` on `#202122` | 11.40 | 4.5 |
 | link hover on page | `#c9e38a` on `#101418` | 13.07 | 4.5 |
 | selected text on selected fill | `#b3d65a` on `#1e2b0c` | 9.02 | 4.5 |
-| selected text on selected fill, hovered | `#b3d65a` on `#2b3f12` | 6.96 | 4.5 |
+| selected text on selected fill, hovered (the hover tone, step 1) | `#c9e38a` on `#2b3f12` | 8.14 | 4.5 |
 | primary button: white on fill | `#ffffff` on `#3c7000` | 5.98 | 4.5 |
 | primary button hovered | `#ffffff` on `#2f5900` | 8.24 | 4.5 |
 | primary button pressed | `#ffffff` on `#224000` | 11.66 | 4.5 |
@@ -304,9 +311,10 @@ Chestnut (D6), on the same surfaces. Every pair passes.
 | link / selected text on page | `#704c32` on `#ffffff` | 7.58 | 4.5 |
 | link on hover grey | `#704c32` on `#eaecf0` | 6.41 | 4.5 |
 | link on image grey (galleries) | `#5c3e29` on `#e3e3e3` | 7.52 | 4.5 |
+| link hover on image grey | `#452f1f` on `#e3e3e3` | 9.74 | 4.5 |
 | link hover on page | `#5c3e29` on `#ffffff` | 9.65 | 4.5 |
 | selected text on selected fill | `#704c32` on `#ece2d6` | 5.93 | 4.5 |
-| selected text on selected fill, hovered | `#704c32` on `#e4d7ca` | 5.37 | 4.5 |
+| selected text on selected fill, hovered (the hover tone, step 1) | `#5c3e29` on `#e4d7ca` | 6.83 | 4.5 |
 | primary button: white on fill | `#ffffff` on `#704c32` | 7.58 | 4.5 |
 | primary button hovered | `#ffffff` on `#5c3e29` | 9.65 | 4.5 |
 | primary button pressed | `#ffffff` on `#452f1f` | 12.50 | 4.5 |
@@ -324,9 +332,10 @@ Chestnut (D6), on the same surfaces. Every pair passes.
 | link / selected text on page | `#c8ab92` on `#101418` | 8.54 | 4.5 |
 | link on hover grey | `#c8ab92` on `#27292d` | 6.73 | 4.5 |
 | link on image grey (galleries) | `#c8ab92` on `#202122` | 7.45 | 4.5 |
+| link hover on image grey | `#d8c4b3` on `#202122` | 9.57 | 4.5 |
 | link hover on page | `#d8c4b3` on `#101418` | 10.98 | 4.5 |
 | selected text on selected fill | `#c8ab92` on `#403025` | 5.81 | 4.5 |
-| selected text on selected fill, hovered | `#c8ab92` on `#4e3829` | 5.05 | 4.5 |
+| selected text on selected fill, hovered (the hover tone, step 1) | `#d8c4b3` on `#4e3829` | 6.49 | 4.5 |
 | primary button: white on fill | `#ffffff` on `#7e5e46` | 5.87 | 4.5 |
 | primary button hovered | `#ffffff` on `#6b503c` | 7.40 | 4.5 |
 | primary button pressed | `#ffffff` on `#584231` | 9.38 | 4.5 |
@@ -442,9 +451,12 @@ The table below gives two distances:
 
   The modern-web-guidance `design-token-reactivity` guide names the attribute selector as the way for a core feature.
 - **Hard-coded companions:** first, give them a variable each, so that a colour set overrides a variable instead of
-  repeating selectors:
-  - `--bs-primary-rgb` and the link rgb values;
-  - the light image grey's link override, through a new `--wlx-link-on-image-rgb`.
+  repeating selectors (done in step 1, #386):
+  - `--bs-primary-rgb` and the link rgb values, set on the root once per mode;
+  - the image grey's link override, through the new root companions `--wlx-link-on-image-rgb` and
+    `--wlx-link-hover-on-image-rgb`;
+  - the selected highlight pointed at, through `--wlx-current-hover-bg` and `--wlx-current-hover-fg`, which read the
+    tokens.
 
   Then `codex-tokens.py --check` learns to check each set's `/* = token */` companions against that set's values.
 - **Navbar band (D8):** a 3 px band along the top of the navbar in `--wlx-accent`, after the two sites' menus. It is
@@ -654,7 +666,13 @@ Each step is a PR to `master`, merged after review.
    - `controllers.Style` (the fixed values and the parse), and the layout's `data-wlx-style`, read from the `style` cookie
      only;
    - `theme.spec.js`'s contrast checks and axe per set;
-   - UI practices §3.2 and §3.1.
+   - UI practices §3.2 and §3.1;
+   - two colours that don't follow a set yet, found in step 1:
+     - the add-from page's active pill (`.nav-pills` in `app/views/addFromContest.scala.html`) keeps Bootstrap's own
+       blue, `--bs-nav-pills-link-active-bg: #0d6efd`: map it to `--wlx-current-bg` and `--wlx-current-fg`;
+     - the round's cut line (`li.wlx-cut-divider` in `main.css`) has its text in `--bs-primary-text-emphasis`, Bootstrap's
+       blue: point it at a Codex token such as `--color-progressive--active`, so that it follows a set without a new
+       role.
 
    No user-facing control yet: a tester sets the cookie. Step 3 makes the cookie the signed-out pages' only (D10).
 3. **The contest's default and the user's choice:**

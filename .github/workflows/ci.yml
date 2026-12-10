@@ -92,6 +92,15 @@ jobs:
         working-directory: scripts
         run: python3 -B -m unittest -v test_check_private_strings
 
+      # The Codex tokens (docs/vendor/codex.md): codex-tokens.css as generated from the vendored
+      # files, and the rgb() companions of codex-theme.css and of theme.css's colour sets equal to
+      # their tokens; then the script's tests (fixtures in memory). Standard library only.
+      - name: codex tokens check and tests
+        working-directory: scripts
+        run: |
+          python3 -B codex-tokens.py --check
+          python3 -B -m unittest -v test_codex_tokens
+
       # The support diagnostics CLI (synthetic API answers and log lines). Standard library only.
       - name: wlxjury-diag tests
         working-directory: scripts/diagnostics

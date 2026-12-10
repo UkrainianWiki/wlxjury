@@ -900,6 +900,15 @@ div.thumb_small.wlx-thumb-failed img {
    enhances, Tom Select's wrapper takes the class with the select's others, and its list (Tom Select's
    own, in the wrapper) is exactly as wide as the field, under it */
 .wlx-field-narrow { max-inline-size: 24rem; }
+/* a searchable list (select-search.js) with its button beside it ("Juror to add", the source contest of "Add people
+   from another of your contests"): one width, focused or not, as wide as the column on a phone. Sized by its content,
+   Tom Select's field was wider while focused (its typed input shown) than after, so a press on the button, which
+   left the field, moved the button away before the click */
+.wlx-field-fixed { inline-size: 24rem; max-inline-size: 100%; }
+/* a searchable list's field one line high, focused or not: its chosen value shortened (ellipsis) to leave room for the
+   input typed in, which otherwise wrapped to a second line on focus and moved what is beside and below the field */
+:root .ts-wrapper.single.wlx-select-search .ts-control { flex-wrap: nowrap; }
+:root .ts-wrapper.single.wlx-select-search .ts-control > .item { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* a date field as wide as a date and its calendar button: full width, its button sat at the far end of the form's
    column while the browser's calendar opened under its start (the maintainer, 2026-12-02); the contest's upload
    period, a round's own upload days, its deadline */

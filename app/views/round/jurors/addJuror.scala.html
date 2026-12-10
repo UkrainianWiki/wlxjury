@@ -91,7 +91,9 @@
                     </div>
                 }
                 case None => {
-                    @* only the contest's jurors outside the round *@
+                    @* only the contest's jurors outside the round; a searchable list (select-search.js), its list under
+                       the field: Chrome opened a long native list upward over the field, and the click's release picked a
+                       juror. Without scripts the select as it is *@
                     @if(jury.candidates.isEmpty) {
                         <p id="round-juror-add-none">@Messages("round.juror.add.none")</p>
                     } else {
@@ -99,9 +101,9 @@
                            the refusal names them, the select chooses no one *@
                         @defining(preview.isDefined && !jury.candidates.exists(c => chosen == c.id)) { noneChosen =>
                         <div class="row g-2 align-items-end mb-3">
-                            <div class="col-auto">
+                            <div class="col-12 col-sm-auto">
                                 <label for="round-juror-add-select" class="form-label">@Messages("round.juror.add.choose")</label>
-                                <select name="add" id="round-juror-add-select" class="form-select" @if(noneChosen) {required}>
+                                <select name="add" id="round-juror-add-select" class="form-select wlx-field-fixed" @if(noneChosen) {required} data-select-search="@views.JsTexts.selectSearch.body">
                                 @if(noneChosen) {
                                     <option value="" selected disabled>@Messages("round.juror.add.choose.placeholder")</option>
                                 }

@@ -469,7 +469,8 @@ class AccountSearchSpec extends PlaySpecification with PlayTestDb with AccountTe
         // the join committed, then the account was retired before its invitation (A-4)
         val retiring = new UserService(new RecordingMail, app.configuration) {
           override def addAccountToContest(creator: User, accountId: Long, contest: org.intracer.wmua.ContestJury,
-              role: String, sendInvitation: Boolean, tellOwner: Boolean, comment: String, keepLiveInvitation: Boolean)(
+              role: String, sendInvitation: Boolean, tellOwner: Boolean, comment: String, keepLiveInvitation: Boolean,
+              fromSource: Option[Long])(
               implicit messages: play.api.i18n.Messages, linkHost: services.LinkHost): UserService.SearchAdded =
             UserService.SearchAdded(UserService.JoinedContest(User.findById(accountId).get, UserService.Mail.Retired),
               UserService.SearchNotice.NotNeeded)

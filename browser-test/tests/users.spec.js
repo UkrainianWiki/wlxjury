@@ -251,7 +251,16 @@ test.describe('an admin of two contests', () => {
       await page.goto(`/admin/users?contestId=${data.targetId}`);
       await page.getByRole('link', { name: 'Add people from another of your contests' }).click();
       await expect(page.getByRole('heading', { level: 1 })).toContainText('Add people from another of your contests');
-      await page.getByLabel('Contest to add people from').selectOption({ label: 'UI add-from source 2025 in Ukraine' });
+      // the source contest: a searchable list (select-search.js), found by typing part of its name
+      const source = page.locator('#add-from-select-ts-control');
+      await expect(source).toHaveAccessibleName('Contest to add people from');
+      // the box around the combo box, which a person clicks
+      await source.locator('..').click();
+      await page.keyboard.type('add-from source');
+      const sources = page.getByRole('listbox', { name: 'Contest to add people from' });
+      await expect(sources.getByRole('option')).toHaveCount(1);
+      await sources.getByRole('option', { name: 'UI add-from source 2025 in Ukraine', exact: true }).click();
+      await expect(page.locator('#add-from-select option:checked')).toHaveText('UI add-from source 2025 in Ukraine');
       await page.getByRole('button', { name: 'Show its people' }).click();
       await expect(page.getByRole('heading', { name: 'People of UI add-from source 2025 in Ukraine' })).toBeVisible();
 
@@ -277,7 +286,8 @@ test.describe('an admin of two contests', () => {
       await page.getByLabel(target.name, { exact: true }).check();
       await page.getByRole('button', { name: 'Add the ticked people' }).click();
       await expect(page).toHaveURL((url) => url.pathname === '/admin/users');
-      await expect(page.getByText('Joined the contest: 1. Invited (role given once they accept): 0. Skipped: 0.'))
+      await expect(page.getByText(
+        "Joined the contest: 1. Invited, as their email address isn't verified yet (the role is given once they accept the invitation): 0. Skipped: 0."))
         .toBeVisible();
       await expect(page.getByRole('cell', { name: target.name, exact: true })).toBeVisible();
     });

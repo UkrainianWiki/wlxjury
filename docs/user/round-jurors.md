@@ -245,8 +245,8 @@ why. The buttons are back once the job has finished: reload the page.
 
 The person must first be a juror of the contest (**Users**). **Add juror…** is under the jurors'
 table in the **Jurors** section of [Jurors and voting](#a-jurors-and-voting), the only place a
-juror is added. Its list of people to add has only the contest's jurors who aren't in the round.
-Choose one and press **Add juror…**: the preview opens in place, under the table, and says how many
+juror is added. Its list of people to add has only the contest's jurors who aren't in the round;
+type part of a name to find them. Choose one and press **Add juror…**: the preview opens in place, under the table, and says how many
 files they get, or why they can't be added now. Nothing changes until you confirm.
 
 The confirm button, **Add** with the juror's name, queues the work and brings you back to the

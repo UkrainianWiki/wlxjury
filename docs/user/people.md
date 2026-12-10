@@ -218,8 +218,8 @@ contests](#a-add-from-contest).
 **Add people from another of your contests**, on the users page, adds people who are members of
 another contest of yours, for example last year's jurors. The button is there when you are an
 admin of another contest (root sees it always). Pick the contest under **Contest to add people
-from**: the contests where you are an admin, the newest first (root: every contest), and press
-**Show its people**.
+from**: the contests where you are an admin, the newest first (root: every contest); type part of a
+name to find them. Then press **Show its people**.
 
 The list shows that contest's members: **Full name**, **Role there**, **Wiki account** (with
 **verified** if its owner proved it), **Email** (in full: they are in a contest of yours) and
@@ -244,21 +244,26 @@ there; **All** shows everyone.
   [greeting](invitations.md#a-greeting) by email.
 - At most 200 people are added at a time.
 
-Press **Add the ticked people**. Each person is added the same way as with **Add to this contest**
-in the search (see [What adding an existing account does](#a-add-existing)); the result says
-which people no invitation can reach. The role counts for [conflicts of
+Press **Add the ticked people**. A person with the **Juror**, **Organizer** or **Admin** role in the
+other contest joins this one at once with the role you chose, whether their email is verified or
+not: you pick them as a member of your other contest, not by an address. Anyone else is added the
+same way as with **Add to this contest** in the search (see [What adding an existing account
+does](#a-add-existing)): a person whose email isn't verified (for example, one who set their
+password with a [shared link](invitations.md#a-share-link)) gets an invitation, and the role
+applies once they accept it. Send it by email with the envelope button: accepting a mailed
+invitation verifies the address, a link you share doesn't. The result says which people no
+invitation can reach. The role counts for [conflicts of
 interest](conflicts.md#o-conflicts) as any role does.
 
 Each person added sees a notice in the tool when they next sign in, which names the contest they
-were added from. [Account changes](editing-people.md#a-account-changes) lists each person added
+were added from (except those added with **No role**). [Account changes](editing-people.md#a-account-changes) lists each person added
 with that contest, as "from Wiki Loves Earth 2020 in Nepal (#20)", a link to its users page. This
 contest's admins see where the people came from; the link opens only for that contest's admins and
 root.
 
 The users page then says:
 
-- how many people joined;
-- how many were invited;
+- how many people joined, and of those, how many have no password yet;
+- how many were invited, as their email isn't verified yet, with what to do about it;
 - how many were given the Admin role;
-- of those who joined, how many have no password yet;
 - how many were skipped, and why.

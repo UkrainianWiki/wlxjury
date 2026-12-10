@@ -122,6 +122,9 @@ export function fixtureFor(browserName) {
     // a running round of one juror per file whose one juror has unrated files, in a contest of its
     // own (organizer.spec.js: no "Reassign files…"); null in the guides' screenshot mode
     aloneRound: s.aloneRound || null,
+    // a running round of one juror in a contest of its own, whose fifty other jurors can be added (organizer.spec.js:
+    // "Juror to add"); null in the guides' screenshot mode
+    addJurorRoundId: s.addJurorRoundId || null,
   };
 }
 

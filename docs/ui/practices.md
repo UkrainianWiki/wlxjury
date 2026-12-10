@@ -103,7 +103,7 @@ cookie value is never written into HTML as given (secure-coding §6).
 
 **3.2 Colours are variables.** Bootstrap 5.3's `--bs-*` and the app's own `--wlx-*` in
 `public/stylesheets/theme.css` and `codex-theme.css` (Wikimedia Codex tokens, `docs/vendor/codex.md`:
-`--wlx-image-bg`, `--wlx-selected`/`--wlx-rejected`, `--wlx-current-bg` (the selected highlight; `--wlx-selected` is the vote green), `--wlx-hover-bg`, …), per mode; `main.css` has no hex colour, templates no inline colour. Text
+`--wlx-image-bg`, `--wlx-selected`/`--wlx-rejected`, `--wlx-current-bg` (the selected highlight, pointed at `--wlx-current-hover-bg`; `--wlx-selected` is the vote green), `--wlx-hover-bg`, …), per mode; `main.css` has no hex colour, templates no inline colour. An `rgb()` companion of a Codex token (`--bs-link-color-rgb`, `--wlx-link-on-image-rgb`) is written only on the root of `codex-theme.css` or a colour set, once per mode and naming its token; any other rule, `main.css`'s too, reads it with `var()` (`scripts/codex-tokens.py --check`, `docs/vendor/codex.md`). The other `rgb()` variables, such as `theme.css`'s danger `--bs-danger-rgb`, are not companions of a token. Text
 on the navbar's vote tabs has at least 4.5:1 contrast in both modes. In light mode photos sit on a
 neutral grey, not white. The tab icon (`public/images/favicon.svg`, the wordmark's ✓ and ✗) is the
 exception: a file the browser draws outside the page can't read the variables, so it repeats
@@ -125,6 +125,14 @@ saved to a `VARCHAR` column has the column's length as its constraint, `controll
 constant beside its DAO (`Round.NameMaxLength`), counted in characters as the column counts them: a longer value is a
 field error, never the database's, and the input gets that `maxlength` (db practices §2.5). A browser counts `maxlength`
 in UTF-16 units, so for characters outside the BMP (an emoji) it stops typing earlier than the server refuses, never later.
+
+A single select whose list can be long (people, accounts, contests: "Juror to add", a series admin's account,
+the source contest of "Add people from another of your contests", the timezone) is a searchable list
+(`data-select-search`, `select-search.js`), whose list is the page's own and opens under the field. *Why:* Chrome
+opened a long native list (one with its own scrollbar) upward, clamped at the top of the page area and so over the
+field, and the release of the click that opened it picked the option under the pointer (the maintainer,
+2026-12-10). Browser tests can't catch that on a native select: Playwright's input reaches the page, never
+Chrome's popup.
 
 **3.4 Buttons and widths.** One `btn-primary` per form or page for its main action,
 `btn-outline-secondary` for the others, `btn-danger` only for destructive actions; real

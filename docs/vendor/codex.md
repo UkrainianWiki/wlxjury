@@ -27,9 +27,22 @@ with its contrast numbers; the vendored files are never edited.
 
 Bootstrap also reads `rgb()` companions of some colours (`--bs-body-bg-rgb`, `--bs-link-color-rgb`,
 ...), which can't be computed from a `var()`: `codex-theme.css` writes them out, each line naming
-its token (`--bs-body-bg-rgb: 255, 255, 255; /* = --background-color-base */`).
-`python scripts/codex-tokens.py --check` fails when `codex-tokens.css` is out of date or when a
-companion differs from its token's vendored value in its rule's mode (or names no token).
+its token (`--bs-body-bg-rgb: 255, 255, 255; /* = --background-color-base */`), and so do the
+app's own (`--wlx-link-on-image-rgb`, the links on the image grey). They are written only on the
+root, once per mode; a rule for part of the page reads one with `var()` (`body.gallery`'s
+`--bs-link-color-rgb: var(--wlx-link-on-image-rgb)`), so that a colour set of `theme.css`
+(the contest themes plan, `docs/plans/2026-12-10-contest-themes.md`) overrides the root's values only.
+
+`python scripts/codex-tokens.py --check` fails when `codex-tokens.css` is out of date, or when a
+companion differs from its token's value or names no token. It checks Wikimedia Codex in each
+mode against the vendored values, and each colour set of `theme.css` (its rules on
+`:root[data-wlx-style=<set>]`, with or without `[data-bs-theme=dark]`) in each mode against the
+tokens the set changes, so a set that changes a token but not its companion fails too. A
+companion written as a number below the root, where a set can't override it, fails as well, and
+so does a Codex companion set anywhere but `codex-theme.css`'s and the sets' root rules
+(`main.css`, `theme.css`'s other rules), unless read with `var()`. A root rule is `:root` and the
+`data-bs-theme` / `data-wlx-style` attributes alone; a set's needs `:root` in front. CI runs it
+with its tests (`scripts/test_codex_tokens.py`).
 
 `.gitattributes` marks `public/stylesheets/vendor/codex/**` `-text`, so a checkout with
 `core.autocrlf` keeps the vendored bytes and their hashes above.
@@ -39,7 +52,9 @@ companion differs from its token's vendored value in its rule's mode (or names n
 1. `npm pack @wikimedia/codex-design-tokens@<version>` in an empty directory and unpack it.
 2. Copy `dist/theme-wikimedia-ui-root.css` and `dist/theme-wikimedia-ui-mode-dark.css` over the
    two files above; run `python scripts/codex-tokens.py`, then `python scripts/codex-tokens.py
-   --check` (fix any `rgb()` companion it names in `codex-theme.css`).
+   --check` (fix any `rgb()` companion it names in `codex-theme.css`, or in a colour set of
+   `theme.css`: a set inherits Codex's tokens it doesn't change, so a new Codex value can change
+   what a set's companion must be).
 3. Update the version, tarball hash and file hashes here and the version in `NOTICE`.
 4. Diff the token values; check `codex-theme.css` (contrast comments) and run the browser tests
    `theme.spec.js`, `voting.spec.js`, `navbar.spec.js`.
