@@ -103,6 +103,11 @@ jobs:
         working-directory: browser-test
         run: npm run check:proxy-errors
 
+      # The tour's accessibility triage: a stale KNOWN entry and an unknown page are reported (seconds)
+      - name: Check the accessibility triage
+        working-directory: browser-test
+        run: npm run check:a11y-triage
+
       # Playwright's own build of the engine, for the version in package-lock.json
       - name: Restore the browser
         id: browsers

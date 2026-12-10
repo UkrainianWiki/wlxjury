@@ -568,8 +568,13 @@ specs that still open the fixture contest's Rounds page that way: §12, T9.
 AA rules; axe is injected from `node_modules` by `@axe-core/playwright`, never a CDN); its
 findings go to `target/browser-test/a11y/<page>.json` and the test's attachments (CI: the
 `accessibility-report` artifact). A serious or critical finding fails the test unless the spec's
-`KNOWN` list has its rule for that page, pointing to its triage entry (U19, U20,
-[UI](../ui/practices.md) §9): the same rule on another page fails.
+`KNOWN` list has its rule for that page, pointing to its triage entry ([UI](../ui/practices.md)
+§9): the same rule on another page fails. An entry whose rule has no serious or critical
+finding on its page fails as stale, and one naming no page of the tour fails too
+(`lib/a11y-triage.js`; `npm run check:a11y-triage` tests both while the list is empty). So only
+a finding that shows on every run is triaged; an intermittent one (a fading tooltip or menu, a
+page still loading) is fixed instead, since its entry would make the test flaky. The list is
+empty since U19 and U20 were found gone (2026-12-10).
 
 **10.6 Run it locally** (Git Bash; Docker running; Python 3, since `start` takes a slot of the
 shared sbt lock itself, [workflow](../workflow/practices.md) §4.2):

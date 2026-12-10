@@ -76,11 +76,10 @@ async function emptyItems(page, ids) {
     .map((a) => `${id}: ${a.textContent.trim()}`)), ids);
 }
 
-/** An axe scan: no serious or critical finding but those triaged for the page (`known`: rule ->
-  * its triage entry, as pages.spec.js's KNOWN). */
-async function axe(page, testInfo, name, known = {}) {
+/** An axe scan: no serious or critical finding (none is triaged for these pages: pages.spec.js's KNOWN). */
+async function axe(page, testInfo, name) {
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
-  const serious = results.violations.filter((v) => ['serious', 'critical'].includes(v.impact) && !known[v.id])
+  const serious = results.violations.filter((v) => ['serious', 'critical'].includes(v.impact))
     .map((v) => ({ rule: v.id, impact: v.impact, nodes: v.nodes.map((n) => n.target.join(' ')) }));
   await testInfo.attach(`axe ${name}`, { body: JSON.stringify(serious, null, 1), contentType: 'application/json' });
   expect(serious, `${name}: serious or critical accessibility findings`).toEqual([]);
@@ -294,8 +293,7 @@ for (const mode of ['light', 'dark']) {
         const order = page.locator('#rounds-order-menu');
         await order.locator('> button').click();
         await expect(order.locator('.dropdown-menu')).toBeVisible();
-        // the statistics table's disabled view links: triaged as U20 (pages.spec.js KNOWN)
-        if (browserName === 'chromium') await axe(page, testInfo, `round statistics ${mode}`, { 'aria-prohibited-attr': 'U20' });
+        if (browserName === 'chromium') await axe(page, testInfo, `round statistics ${mode}`);
         await Promise.all([page.waitForURL(/order=newest/), order.getByRole('link', { name: 'Newest first' }).click()]);
         const newest = await ids();
         expect(ours(newest)).toEqual([...fixtureIds].reverse());
@@ -609,8 +607,7 @@ for (const mode of ['light', 'dark']) {
       await expect(page.locator('#rounds-filter-none')).toHaveCount(0);
       await status.locator('> button').click();
       await expect(status.locator('.dropdown-menu')).toBeVisible();
-      // the statistics table's disabled view links: triaged as U20 (pages.spec.js KNOWN)
-      if (browserName === 'chromium') await axe(page, testInfo, `round statistics outside the filter ${mode}`, { 'aria-prohibited-attr': 'U20' });
+      if (browserName === 'chromium') await axe(page, testInfo, `round statistics outside the filter ${mode}`);
       await context.close();
     });
 }

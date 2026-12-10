@@ -9,7 +9,8 @@
     "test": "playwright test",
     "report": "allure generate ../target/browser-test/allure-results && node allure-offline.mjs",
     "report:selftest": "node allure-offline.mjs --self-test",
-    "check:proxy-errors": "node lib/proxy-errors.check.mjs"
+    "check:proxy-errors": "node lib/proxy-errors.check.mjs",
+    "check:a11y-triage": "node lib/a11y-triage.check.mjs"
   },
   "engines": {
     "node": ">=20"
