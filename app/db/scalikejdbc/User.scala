@@ -1096,8 +1096,10 @@ object User extends CRUDMapper[User] {
     * add juror, reassign, jurors per file; the remove-member plan's PR 1). In the lock order of secure-coding §14:
     * `users`, then `user_contest`, every users row before any membership. A role change (Edit user) takes the
     * account's row for update first, so it either committed before (a juror set to "No role" is left out here) or
-    * waits for this transaction to commit. A locking read, so it reads the latest committed membership, never an older
-    * snapshot.
+    * waits for this transaction to commit. The users rows' shared locks decide it: every writer of a membership
+    * (a role change, an add, an invitation's acceptance, a join, a retirement) holds its account's users row for
+    * update, and the pool reads at READ COMMITTED, so a plain read of the memberships would see the same. Their shared
+    * lock is kept as a second line, for a membership writer that might one day skip the users row.
     */
   def lockLiveJurors(contestId: Long, ids: Seq[Long])(implicit session: DBSession): Set[Long] = {
     val live = lockLive(ids)

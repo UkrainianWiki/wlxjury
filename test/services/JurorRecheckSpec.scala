@@ -20,8 +20,8 @@ import scala.concurrent.{Await, Future}
   * they are still a juror of the contest, as it re-checks that the account isn't retired. Each path's plain read sees
   * the juror as committed before the role change; the role change, held open as Edit user's save takes its locks
   * (the account's row, then the membership), makes the path wait, and once it commits the path leaves the juror out
-  * or refuses, as it does for a retired account: round creation (left out), the review's chosen jurors (refused as
-  * changed), add juror to a running round and to one in review (refused), reassign to a receiver (refused), and
+  * or refuses, as it does for a retired account: round creation (left out), the review's Distribute (its jurors, chosen
+  * or the round's own, refused as changed, also with no race), add juror to a running round and to one in review (refused), reassign to a receiver (refused), and
   * jurors per file's fill (no task given). Jobs run inline; truncation, not AutoRollback.
   */
 class JurorRecheckSpec extends Specification with TestDb with BeforeAll with BeforeEach {
@@ -99,6 +99,27 @@ class JurorRecheckSpec extends Specification with TestDb with BeforeAll with Bef
       (waited === "LOCK WAIT") and
         (outcome === RoundService.ReviewDistribution.Refused(RoundService.JurorsChangedKey, Seq(number))) and
         (roundUsers(roundId) === js.map(_.getId)) and (Round.findById(roundId).get.inReview must beTrue)
+    }
+
+    "refuse the review's Distribute with the same jurors as the round's, chosen before the change committed" in {
+      val (contest, js, _, admin) = setUp()
+      val roundId = roundService.submit(newRound(contest, 1), js.map(_.getId), None, review = true).round.getId
+      val (outcome, waited) = whileSetToNoRole(js.last)(
+        roundService.distributeReviewed(roundId, admin.id, jurors = Some(js.map(_.getId))))
+      val number = Round.findById(roundId).get.number.toString
+      (waited === "LOCK WAIT") and
+        (outcome === RoundService.ReviewDistribution.Refused(RoundService.JurorsChangedKey, Seq(number))) and
+        (tasks(roundId, js.last.getId) === 0L) and (Round.findById(roundId).get.inReview must beTrue)
+    }
+
+    "refuse the review's Distribute from a page without the jurors (the round's own jurors), no race needed" in {
+      val (contest, js, _, admin) = setUp()
+      val roundId = roundService.submit(newRound(contest, 1), js.map(_.getId), None, review = true).round.getId
+      UserContestJdbc.updateRole(js.last.getId, 10, User.NO_ROLE)
+      val outcome = roundService.distributeReviewed(roundId, admin.id)
+      val number = Round.findById(roundId).get.number.toString
+      (outcome === RoundService.ReviewDistribution.Refused(RoundService.JurorsChangedKey, Seq(number))) and
+        (VoteJdbc.byRound(roundId) must beEmpty) and (Round.findById(roundId).get.inReview must beTrue)
     }
 
     "refuse adding them to a running round (Add juror)" in {

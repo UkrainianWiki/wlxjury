@@ -8,7 +8,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
-import services.LastAdminGuard
+import services.{AccountTokenService, LastAdminGuard}
 import services.series.{ContestSeries, SeriesAdmins}
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}
@@ -164,40 +164,108 @@ class LastAdminGuardSpec extends PlaySpecification with PlayTestDb with AccountT
       }
     }
 
-    "not count where it doesn't give Admin (a later start year): the last Admin membership stays" in {
+    "not count where it doesn't give Admin (a later start year), nor revoked, nor waiting for root's confirmation" in {
       testDbApp { implicit app =>
         val contest: ContestJury = createContests(10).head
         val a = admin("a@example.com")
         val holder = account("holder@example.com", contest.id, "organizer", verified = true)
         series(rootAccount, holder, Some(contest.year))
-        DB.autoCommit(s => sql"UPDATE series_admin SET admin_from_year = ${contest.year + 1}".update()(s))
-        (status(save(a, 10, form(a, 10, "no"))) === BAD_REQUEST) and (role(a) === Some(User.ADMIN_ROLE))
+        def refusedWith(change: SQLSyntax) = {
+          DB.autoCommit(s => sql"UPDATE series_admin SET $change".update()(s))
+          val outcome = (status(save(a, 10, form(a, 10, "no"))), role(a))
+          DB.autoCommit(s => sql"""UPDATE series_admin SET admin_from_year = ${contest.year}, revoked_at = NULL,
+                                   confirm_needed_at = NULL""".update()(s))
+          outcome
+        }
+        (refusedWith(sqls"admin_from_year = ${contest.year + 1}") === ((BAD_REQUEST, Some("admin")))) and
+          (refusedWith(sqls"revoked_at = NOW(3)") === ((BAD_REQUEST, Some("admin")))) and
+          (refusedWith(sqls"confirm_needed_at = NOW(3)") === ((BAD_REQUEST, Some("admin")))) and
+          // the grant as given again: it counts
+          (status(save(a, 10, form(a, 10, "no"))) === SEE_OTHER)
+      }
+    }
+
+    "let the series admin (an Admin by the grant, no Admin membership) demote the last Admin membership" in {
+      testDbApp { implicit app =>
+        val contest: ContestJury = createContests(10).head
+        val a = admin("a@example.com")
+        val holder = account("holder@example.com", contest.id, "organizer", verified = true)
+        series(rootAccount, holder, Some(contest.year))
+        (status(save(holder, 10, form(a, 10, "no"))) === SEE_OTHER) and (role(a) === Some(User.NO_ROLE))
       }
     }
   }
 
   "an invitation's role" should {
 
-    "not demote the contest's last admin when accepted: the role is dropped and logged" in {
+    /** A pending invitation of `u` into contest 10 with the role, sent by `by`: its token. */
+    def invitation(u: User, role: String, by: User, contestId: Long = 10): String =
+      AccountTokenService.create(u.getId, AccountTokenJdbc.Invitation, u.email, Some(contestId), Some(role), by.id)._2
+
+    def accept(token: String)(implicit app: Application): Result = {
+      implicit val mat: Materializer = app.materializer
+      Await.result(call(loginController(new RecordingMail).acceptInvitation(),
+        FakeRequest(POST, "/invitation").withFormUrlEncodedBody("token" -> token, "password" -> "a new secret 1",
+          "repeat.password" -> "a new secret 1").withCSRFToken), 30.seconds)
+    }
+
+    def dropped(log: Seq[String], u: User, contestId: Long = 10): Boolean =
+      log.exists(l => l.startsWith("invitation_role_dropped reason=last_admin") && l.contains(s"accountId=${u.getId}") &&
+        l.contains(s"contestId=$contestId"))
+
+    "not demote the contest's last admin when accepted (an invitation a fellow admin, or they, sent): dropped, logged" in {
       testDbApp { implicit app =>
         createContests(10)
-        val a = admin("a@example.com")
-        // a password and an unverified email: root's demotion of b waits for b's invitation (O2)
+        // a password and an unverified email; its own invitation, made while another admin remained
         val b = admin("b@example.com", verified = false)
-        val r = rootAccount
-        val mail = new RecordingMail
-        val demoted = status(save(r, 10, form(b, 10, "jury", "sendInvitation" -> "true"), mail))
-        val token = mail.lastToken
-        // b, still an admin, demotes a: allowed, b remains. Now b is the last admin
-        val other = status(save(b, 10, form(a, 10, "no")))
-        implicit val mat: Materializer = app.materializer
-        val (accepted, log) = accountLog(Await.result(call(loginController(new RecordingMail).acceptInvitation(),
-          FakeRequest(POST, "/invitation").withFormUrlEncodedBody("token" -> token, "password" -> "a new secret 1",
-            "repeat.password" -> "a new secret 1").withCSRFToken), 30.seconds))
-        (demoted === SEE_OTHER) and (other === SEE_OTHER) and (accepted.header.status must beLessThan(400)) and
-          ((role(a), role(b)) === ((Some("no"), Some("admin")))) and
-          (log.exists(l => l.startsWith("invitation_role_dropped reason=last_admin") && l.contains(s"accountId=${b.getId}"))
-            must beTrue)
+        val token = invitation(b, "jury", b)
+        val (accepted, log) = accountLog(accept(token))
+        (accepted.header.status must beLessThan(400)) and (role(b) === Some(User.ADMIN_ROLE)) and (dropped(log, b) must beTrue)
+      }
+    }
+
+    "demote the last admin when root sent it (root as stored now)" in {
+      testDbApp { implicit app =>
+        createContests(10)
+        val b = admin("b@example.com", verified = false)
+        val token = invitation(b, "jury", rootAccount)
+        val (accepted, log) = accountLog(accept(token))
+        (accepted.header.status must beLessThan(400)) and (role(b) === Some(User.JURY_ROLE)) and (dropped(log, b) must beFalse)
+      }
+    }
+
+    "drop it in each contest where they are the last admin, in one acceptance" in {
+      testDbApp { implicit app =>
+        createContests(10, 20)
+        val b = admin("b@example.com", verified = false)
+        UserContestJdbc.createMembership(b.getId, 20, User.ADMIN_ROLE)
+        val token = invitation(b, "jury", b, 20)
+        invitation(b, "organizer", b)
+        val (accepted, log) = accountLog(accept(token))
+        (accepted.header.status must beLessThan(400)) and (role(b, 10) === Some("admin")) and (role(b, 20) === Some("admin")) and
+          (dropped(log, b, 10) must beTrue) and (dropped(log, b, 20) must beTrue)
+      }
+    }
+
+    "not demote the last admin through a Google or Wikimedia acceptance (acceptByProvider)" in {
+      testDbApp { implicit app =>
+        createContests(10)
+        // no password: the provider's verified address accepts the link
+        val b = account("b@example.com", Some(10), User.ADMIN_ROLE, password = None)
+        invitation(b, "jury", b)
+        val (accepted, log) = accountLog(AccountTokenService.acceptByProvider[String](b.getId, b.email)((_, _) => Right(())))
+        (accepted must beRight) and (role(b) === Some(User.ADMIN_ROLE)) and (dropped(log, b) must beTrue)
+      }
+    }
+
+    "not demote the last admin when root sets their password with the invitation pending (setPasswordByAdmin)" in {
+      testDbApp { implicit app =>
+        createContests(10)
+        val b = admin("b@example.com", verified = false)
+        invitation(b, "jury", b)
+        val (set, log) = accountLog(AccountTokenService.setPasswordByAdmin(rootAccount, b.getId, Some(10),
+          hash("a new secret 1"), wikimediaSignIn = false))
+        (set must beRight) and (role(b) === Some(User.ADMIN_ROLE)) and (dropped(log, b) must beTrue)
       }
     }
   }

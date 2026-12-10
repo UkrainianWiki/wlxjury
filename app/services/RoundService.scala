@@ -611,13 +611,15 @@ class RoundService @Inject() (
     // a partial distribution (a failed or cancelled distribute) gave files to the jurors: they stay
     if (changed && RoundImageJdbc.hasVotes(roundId)) throw ReviewRefused(JurorsLockedKey, Seq(number))
     if (!confirmPrevChanged && RoundService.prevChanged(round)) throw ReviewRefused(PrevChangedKey, Seq(number))
+    // every juror the distribute goes to, chosen on the page or the round's own (a page without the jurors, or
+    // the same ones), their users rows share-locked and re-checked (A-4), then their memberships: one retired, or
+    // no longer a juror of the contest ("No role"), since the page was read refuses the review's jury as changed
+    // (shown again without them); a role change meanwhile waits for this transaction
+    val juryIds = jury.flatMap(_.id)
+    if (User.lockLiveJurors(round.contestId, juryIds).size != juryIds.distinct.size)
+      throw ReviewRefused(JurorsChangedKey, Seq(number))
     chosen.filter(_ => changed).foreach { users =>
       val ids = users.flatMap(_.id)
-      // each chosen juror's users row share-locked and re-checked (A-4), then their memberships: one
-      // retired, or no longer a juror of the contest ("No role"), since the page was read refuses the
-      // review's jury as changed (shown again without it)
-      if (User.lockLiveJurors(round.contestId, ids).size != ids.distinct.size)
-        throw ReviewRefused(JurorsChangedKey, Seq(number))
       // an account in a join (J-2) is added to no round: read after the shared lock, which the
       // join's start takes exclusively
       AccountJoinJdbc.joining(ids).headOption.foreach(id => throw ReviewRefused(JoiningKey, Seq(number, id.toString)))
