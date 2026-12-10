@@ -1,8 +1,9 @@
 """Tests of scripts/codex-tokens.py: the generated file and the rgb() companions of the real
 stylesheets, and the colour sets' rules (docs/plans/2026-12-10-contest-themes.md) on fixtures
-appended to the real theme.css's text here, never written to a file."""
+appended here to the real theme.css's text without its own colour sets, never written to a file."""
 import importlib.util
 import os
+import re
 import unittest
 
 _path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "codex-tokens.py")
@@ -10,7 +11,12 @@ _spec = importlib.util.spec_from_file_location("codex_tokens", _path)
 ct = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ct)
 
-THEME_CSS = ct.read(ct.SETS)
+REAL_THEME_CSS = ct.read(ct.SETS)
+# a rule of a colour set on the root, from its selector to the closing brace at a line's start
+SET_RULE = re.compile(r"^:root\[data-wlx-style=[^{]*\{.*?^\}\n?", re.M | re.S)
+# the real theme.css without its colour sets' rules: the fixtures below add their own, which the real
+# ones would otherwise fill in (a companion a fixture leaves out would come from the real set)
+THEME_CSS = SET_RULE.sub("", REAL_THEME_CSS)
 
 # Spring as the plan's Palettes table gives it (docs/plans/2026-12-10-contest-themes.md): its rules
 # for both modes and for dark; the image grey's link is the "Link on the image grey" row and its
@@ -62,6 +68,18 @@ class RealFilesTest(unittest.TestCase):
 
     def test_the_companions_match_their_tokens(self):
         self.assertEqual([], ct.companion_errors())
+
+    def test_the_real_sets_are_on_the_root_in_both_modes(self):
+        errors = []
+        keys = {tuple(key) for role, scopes, _, _ in ct.read_sheet(REAL_THEME_CSS, "theme.css", errors)
+                if role == "set" for key in scopes or []}
+        self.assertEqual([], errors)
+        self.assertEqual({("spring", None), ("spring", "dark"), ("autumn", None), ("autumn", "dark")}, keys)
+
+    def test_the_fixtures_base_has_no_colour_set(self):
+        errors = []
+        self.assertEqual([], [r for r in ct.read_sheet(THEME_CSS, "theme.css", errors) if r[0] == "set"])
+        self.assertEqual([], errors)
 
     def test_the_image_greys_links_read_root_companions(self):
         # master's light-only rule with rgb() literals, which a colour set couldn't override
