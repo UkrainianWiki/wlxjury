@@ -3,7 +3,7 @@ package controllers
 import db.scalikejdbc.{Series, User}
 import org.intracer.wmua.ContestJury
 import org.specs2.mutable.Specification
-import play.api.mvc.{AnyContentAsEmpty, Results}
+import play.api.mvc.{AnyContentAsEmpty, Request, Results}
 import play.api.test.FakeRequest
 import services.ContestStyles
 
@@ -169,7 +169,7 @@ class PageStyleSpec extends Specification {
 
     "keep a set already on the request" in {
       val reads = new Reads
-      val fixed: FakeRequest[AnyContentAsEmpty.type] = FakeRequest("GET", "/x").addAttr(Style.Page, PageStyle.fixed(Style.Spring))
+      val fixed: Request[AnyContentAsEmpty.type] = FakeRequest("GET", "/x").addAttr(Style.Page, PageStyle.fixed(Style.Spring))
       val result = Secured.styled(juror1, fixed, reads)(request => Results.Ok(Style.forPage(request).value))
       reads.ids must beEmpty
       result.attrs.get(Style.Shown) === Some(Style.Spring)

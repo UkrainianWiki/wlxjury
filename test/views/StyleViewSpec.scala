@@ -136,9 +136,12 @@ class StyleViewSpec extends PlaySpecification {
           contentAsString(views.html.errorPage(Some(juror), "error.title", "error.not.found")))
         forall(pages)(page => htmlTag(page) must contain(s""" data-wlx-style="${set.value}""""))
       }
-      implicit val codex: RequestHeader = FakeRequest("GET", "/").withCookies(cookiesWith(Some("autumn"), None): _*)
-        .withCSRFToken.addAttr(Style.Page, controllers.PageStyle.fixed(Style.Codex))
-      htmlTag(contentAsString(views.html.mainAdmin("users")(Html("")))) must not(contain("data-wlx-style"))
+      val codexPage = {
+        implicit val codex: RequestHeader = FakeRequest("GET", "/").withCookies(cookiesWith(Some("autumn"), None): _*)
+          .withCSRFToken.addAttr(Style.Page, controllers.PageStyle.fixed(Style.Codex))
+        contentAsString(views.html.mainAdmin("users")(Html("")))
+      }
+      htmlTag(codexPage) must not(contain("data-wlx-style"))
     }
   }
 
