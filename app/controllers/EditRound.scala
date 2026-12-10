@@ -533,7 +533,8 @@ object EditRound {
     mapping(
       "id" -> optional(longNumber),
       "number" -> longNumber,
-      "name" -> optional(text),
+      // at most round.name's length (V3): a longer name is a field error, not the database's
+      "name" -> optional(text.verifying(ColumnLength(Round.NameMaxLength))),
       "contest" -> longNumber,
       // the hidden field is always "jury" (editRound.scala.html); a contest role, never root or a list (G1)
       "roles" -> text.verifying("error.invalid", User.isContestRole(_)),

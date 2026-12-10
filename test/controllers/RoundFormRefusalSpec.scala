@@ -105,6 +105,22 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
 
   private def open(page: Document, collapse: String): Boolean = page.getElementById(collapse).hasClass("show")
 
+  /** The events logged at ERROR on any logger while `f` runs: each its message and its exception's class and message. */
+  private def errorsLogged[T](f: => T): (T, Seq[String]) = {
+    import ch.qos.logback.classic.{Level, Logger}
+    import ch.qos.logback.classic.spi.ILoggingEvent
+    val root = org.slf4j.LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).asInstanceOf[Logger]
+    val appender = new ch.qos.logback.core.read.ListAppender[ILoggingEvent]
+    appender.start()
+    root.addAppender(appender)
+    try {
+      val result = f
+      (result, appender.list.asScala.toSeq.filter(_.getLevel.isGreaterOrEqual(Level.ERROR)).map { e =>
+        e.getFormattedMessage + Option(e.getThrowableProxy).fold("")(t => s" ${t.getClassName}: ${t.getMessage}")
+      })
+    } finally root.detachAppender(appender)
+  }
+
   private def supportLines[T](f: => T): (T, Seq[String]) = {
     val (result, lines) = LogCapture("support.event")(f)
     (result, lines("support.event"))
@@ -729,6 +745,104 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         (status(refused) === BAD_REQUEST) and (doc(refused).select("#round-form-wait-unknown").size === 1) and
           (doc(refused).select("#round-form-wait").attr("data-src") === s"/admin/jobs/$jobId") and
           (status(poll) === OK) and ((contentAsJson(poll) \ "status").as[String] === "running")
+      }
+    }
+  }
+
+  "a round name longer than its column (round.name, VARCHAR(255): Round.NameMaxLength)" should {
+
+    val tooLong = "N" * 600
+
+    /** The name refused at its field: marked, the reason in the page's language, the name as typed kept, listed in the
+      * summary linking to it.
+      */
+    def nameRefused(page: Document, typed: String) =
+      (page.select("input#name.is-invalid").size === 1) and (page.select("input#name").attr("value") === typed) and
+        (page.select("#name_field .invalid-feedback").text === s"Maximum length is ${Round.NameMaxLength}") and
+        (summary(page).map(_._1) must contain("#name_field"))
+
+    "be refused by a new round's save, no round written, nothing logged at ERROR" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val (refused, errors) = errorsLogged {
+          val r = save(app, "admin@example.com", newRound(contest, token(), "name" -> tooLong): _*)
+          status(r)
+          r
+        }
+        (status(refused) === BAD_REQUEST) and nameRefused(doc(refused), tooLong) and
+          (Round.findByContest(contest.getId) must beEmpty) and (errors must beEmpty)
+      }
+    }
+
+    "be refused by the form of a round being set up, its name as stored" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val round = inReview(contest)
+        val (refused, errors) = errorsLogged {
+          val r = save(app, "admin@example.com", edit(round, "name" -> tooLong): _*)
+          status(r)
+          r
+        }
+        (status(refused) === BAD_REQUEST) and nameRefused(doc(refused), tooLong) and
+          (Round.findById(round.getId).flatMap(_.name) must beSome("Semi")) and (errors must beEmpty)
+      }
+    }
+
+    "be refused by a given-out round's Name and track, in that section, its name as stored" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val jurors = User.findByContest(contest.getId).filter(_.email.startsWith("juror")).flatMap(_.id)
+        val open = roundDao.findById(TestRoundServices.roundService().createNewRound(
+          Round(None, 0, Some("Open"), contest.getId, active = true), jurors).getId).get
+        val (refused, errors) = errorsLogged {
+          // edit() names the section: Name and track
+          val r = save(app, "admin@example.com", edit(open, "name" -> tooLong): _*)
+          status(r)
+          r
+        }
+        val page = doc(refused)
+        (status(refused) === BAD_REQUEST) and nameRefused(page, tooLong) and
+          (page.select(s"#${RoundRulesPage.anchor(RoundRulesPage.Name)} #name_field .invalid-feedback").size === 1) and
+          (Round.findById(open.getId).flatMap(_.name) must beSome("Open")) and (errors must beEmpty)
+      }
+    }
+
+    "save a name of exactly the column's length, counted in characters as the column counts them (Latin, Cyrillic, " +
+      "an emoji of 4 bytes), and refuse one character more" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        // the column as the test database has it: its characters' set and its length in characters
+        val column = scalikejdbc.DB.readOnly { implicit s =>
+          scalikejdbc.SQL("""SELECT CHARACTER_SET_NAME, CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'round' AND COLUMN_NAME = 'name'""")
+            .map(rs => (rs.string(1), rs.long(2))).single.apply()
+        }
+        val letters = Seq("x", "\u0457", "\uD83D\uDCF7") // x, Cyrillic yi, a camera emoji (U+1F4F7, 4 bytes in UTF-8)
+        val saved = letters.map { l =>
+          val name = l * Round.NameMaxLength
+          status(save(app, "admin@example.com", newRound(contest, token(), "name" -> name): _*)) ->
+            Round.findByContest(contest.getId).exists(_.name.contains(name))
+        }
+        val longer = letters.map { l =>
+          val r = save(app, "admin@example.com", newRound(contest, token(), "name" -> l * (Round.NameMaxLength + 1)): _*)
+          status(r) -> doc(r).select("input#name.is-invalid").size
+        }
+        (column must beSome(("utf8mb4", Round.NameMaxLength.toLong))) and
+          (saved === Seq.fill(3)(SEE_OTHER -> true)) and (longer === Seq.fill(3)(BAD_REQUEST -> 1)) and
+          (Round.findByContest(contest.getId).size === 3)
+      }
+    }
+
+    "be given to the name's input as its maxlength, on a new round's form and on File rules" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val round = inReview(contest)
+        val jurors = User.findByContest(contest.getId).filter(_.email.startsWith("juror")).flatMap(_.id)
+        val open = TestRoundServices.roundService().createNewRound(Round(None, 0, Some("Open"), contest.getId, active = true), jurors)
+        def maxlength(path: String) = doc(get(app, "admin@example.com", path)).select("input#name").eachAttr("maxlength").asScala.toSeq
+        val limit = Seq(Round.NameMaxLength.toString)
+        (maxlength(s"/admin/rounds/new?contestId=${contest.getId}") === limit) and
+          (maxlength(s"/admin/rounds/${round.getId}/rules") === limit) and (maxlength(s"/admin/rounds/${open.getId}/rules") === limit)
       }
     }
   }
