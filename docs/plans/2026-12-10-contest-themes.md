@@ -1,7 +1,7 @@
 # Contest themes: "Spring" and "Autumn" beside Wikimedia Codex
 
-**Status:** mostly decided (2026-12-10). The maintainer's decisions are under [Decisions](#decisions). Q4, Q6, Q7 and Q8
-are still open. Nothing is built.
+**Status:** mostly decided (2026-12-10). The maintainer's decisions are under [Decisions](#decisions). Only Q4 is still
+open. Nothing is built.
 
 **Goal:** besides today's look, "Wikimedia Codex", two more colour sets, after the two Ukrainian contest sites:
 
@@ -68,6 +68,15 @@ them on the palettes sheet. `spring-pages-*.png` shows them on the real pages be
   - the earlier reds;
   - the four candidates that were not red;
   - the other wood and stone variants: Stone, Walnut, Oak and Olive-brown.
+
+**D7. The wordmark and the tab icon stay fixed** (2026-12-10, was Q6). They don't follow the colour set. Both draw the ✓
+and ✗ in the vote colours, which are the same in every set.
+
+**D8. Spring and Autumn get a 3 px band in their colour on the navbar** (2026-12-10, was Q7). Wikimedia Codex gets none.
+See "Navbar band" under [Mechanism](#mechanism).
+
+**D9. The default brightness doesn't change with the colour set** (2026-12-10, was Q8). Brightness and colours stay
+independent. A user who never chose a brightness gets dark, as today, in every set.
 
 ## Today
 
@@ -424,7 +433,7 @@ The table below gives two distances:
   - the light image grey's link override, through a new `--wlx-link-on-image-rgb`.
 
   Then `codex-tokens.py --check` learns to check each set's `/* = token */` companions against that set's values.
-- **Navbar band:** a 3 px band along the top of the navbar in `--wlx-accent`, after the two sites' menus. It is
+- **Navbar band (D8):** a 3 px band along the top of the navbar in `--wlx-accent`, after the two sites' menus. It is
   `border-top` on `body > .navbar` and transparent for Wikimedia Codex, so the bar is the same height in every set. The
   previews add it only for Spring and Autumn, so there the bar is 3 px taller. The band is decoration and carries no meaning.
 - **Unchanged:** `color-scheme` is still set by Bootstrap per `data-bs-theme`. Print stays black on white.
@@ -482,7 +491,7 @@ WLE contest each contest's own colours. Someone who wants one set everywhere pic
 
 **The wordmark and the tab icon:** unchanged in every set. Both draw the ✓ and ✗ in the vote colours, which no set
 changes. The tab icon is one static SVG with a `prefers-color-scheme` rule. A per-set icon would need per-set link
-`href`s and image files, and would set the WLX mark apart from the votes it shows (open question Q6).
+`href`s and image files, and would set the WLX mark apart from the votes it shows (D7).
 
 **Tests:**
 
@@ -614,7 +623,7 @@ Each step is a PR to `master`, merged after review.
    - the user guide's text and screenshots;
    - the changelog fragment.
 
-The tab icon (`fix/tab-icon`) is independent of all of these. It needs no change, whichever way Q6 goes.
+The tab icon (`fix/tab-icon`) is independent of all of these. It needs no change (D7).
 
 ## Open questions
 
@@ -626,29 +635,21 @@ The tab icon (`fix/tab-icon`) is independent of all of these. It needs no change
 
 *Recommendation:* (a). (c) is a small addition later. No Colours switch on the login page.
 
-**Q6. Do the wordmark and the tab icon follow the colour set?**
+*The maintainer's thoughts (2026-12-10), not a decision:*
 
-- (a) **No.** Both show the vote colours, which are the same in every set.
-- (b) The wordmark's W in the set's colour.
-- (c) A tab icon per set.
-
-*Recommendation:* (a).
-
-**Q7. The navbar band.**
-
-- (a) **A 3 px band in the set's colour on Spring and Autumn**, as the sites have, and none for Wikimedia Codex.
-- (b) No band: only the controls change colour.
-
-*Recommendation:* (a). It is what makes the set recognisable at a glance in the previews.
-
-**Q8. Does the default brightness change with the colour set?** Today a user who never chose one gets dark.
-*Recommendation:* no. Brightness and colours stay independent.
+- **By calendar:** the signed-out pages might choose by date: Spring in spring and summer, Autumn in autumn and winter.
+  The open problem is the hemispheres: the seasons are the other way round in the south.
+- **Two pickers on the login screen:** it is not settled whether both Brightness and Colours belong there. Brightness
+  serves comfort by day and by night; the colour set is a subtler matter.
 
 Decided and closed:
 
 - Q2 (who decides a contest's default) and Q3 (per user or per contest): D1.
 - Q5 (the wording): D2 to D4.
 - Q1 (Autumn's colour): D6.
+- Q6 (the wordmark and the tab icon): D7.
+- Q7 (the navbar band): D8.
+- Q8 (the default brightness): D9.
 
 ## Not in this plan
 
