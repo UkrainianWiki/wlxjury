@@ -6,6 +6,7 @@ import db.scalikejdbc.Round.RoundStatRow
 import db.scalikejdbc.{AccountJoinJdbc, ContestChangeJdbc, ImageJdbc, Round, RoundChanges, RoundImageCounts, RoundImageJdbc, RoundUser, VoteJdbc, User, WriteTx}
 import org.intracer.wmua.cmd.DistributeImages
 import play.api.Logging
+import play.api.i18n.Messages
 import play.api.libs.json.{JsNull, JsObject, JsString, JsValue, Json}
 import scalikejdbc.{DB, DBSession}
 import scalikejdbc._
@@ -22,8 +23,11 @@ class RoundService @Inject() (
 
   import RoundService._
 
-  /** A job's title, as its status partial's label (snippets/jobStatus). */
-  def jobTitle(job: Job): String = jobs.title(job)
+  /** A job's title, as its status partial's label (snippets/jobStatus): its round named by its label, from `rounds`
+    * when there (views.JobTitleText).
+    */
+  def jobTitle(job: Job, rounds: Seq[Round] = Nil)(implicit messages: Messages): String =
+    views.JobTitleText(jobs.title(job), rounds)
 
   /** The handler of a job's kind (its `mayManage`, for a page that shows the job's Cancel and Retry). */
   def jobHandler(kind: String): Option[services.jobs.JobHandler] = jobs.handler(kind)

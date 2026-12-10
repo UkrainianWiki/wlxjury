@@ -88,7 +88,7 @@ class RoundController @Inject() (
               RoundStartBlock.mayFindFilesAgainOf(rounds, distributions),
               steps,
               // each job's title: its status's label (snippets/jobStatus)
-              jobs.values.map(j => j.id -> roundsService.jobTitle(j)).toMap,
+              jobs.values.map(j => j.id -> roundsService.jobTitle(j, rounds)).toMap,
               services.distribution.RoundSourceSnapshot.summariesFor(rounds),
               Option.when(user.isRoot)(JobJdbc.latestByDedupeKey(services.imports.FirstUploadBackfillHandler.Kind)).flatten,
               holds,

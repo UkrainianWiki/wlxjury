@@ -595,18 +595,25 @@ class RoundTrackSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "warn of a previous round that no longer exists; a root named after itself has its chip as its later rounds do" in {
+    "warn of a previous round that no longer exists, counted, never by its id; a root named after itself has its chip as its later rounds do" in {
       testDbApp { app =>
         val f = fixture()
         val orphan = roundDao.create(Round(None, 5, Some("Orphan"), f.contest.getId, previous = Some("987654")))
         val next = roundDao.create(Round(None, 6, Some("Orphan 2"), f.contest.getId, previous = Some(orphan.getId.toString)))
         // one of two previous rounds gone: its track comes from the other, so it starts none of its own
         val half = roundDao.create(Round(None, 7, Some("Half"), f.contest.getId, previous = Some(s"${f.q00.getId},987653")))
+        // both of its previous rounds gone; two of three gone
+        val both = roundDao.create(Round(None, 8, Some("Both"), f.contest.getId, previous = Some("987652,987651")))
+        val twoOf = roundDao.create(Round(None, 9, Some("Two of three"), f.contest.getId,
+          previous = Some(s"${f.q00.getId},987650,987649")))
         val doc = page(app, f.admin, s"/admin/rounds?contestId=${f.contest.getId}")
-        (doc.select(s".wlx-round-missing-previous[data-round=${orphan.getId}]").text must
-          contain("Previous round 987654 no longer exists: this round starts a track of its own.")) and
-          (doc.select(s".wlx-round-missing-previous[data-round=${half.getId}]").text ===
-            "Previous round 987653 no longer exists: it is left out when this round's track is chosen.") and
+        def warning(r: Round) = doc.select(s".wlx-round-missing-previous[data-round=${r.getId}]").text
+        val warnings = Seq(orphan, half, both, twoOf).map(warning)
+        (warning(orphan) === "Its previous round no longer exists: this round starts a track of its own.") and
+          (warning(half) === "One of its previous rounds no longer exists: it is left out when this round's track is chosen.") and
+          (warning(both) === "Its previous rounds no longer exist: this round starts a track of its own.") and
+          (warning(twoOf) === "2 of its previous rounds no longer exist: they are left out when this round's track is chosen.") and
+          (warnings.filter(w => "9876\\d\\d".r.findFirstIn(w).isDefined) aka "a deleted round's id" must beEmpty) and
           (rowChips(doc).get("Orphan") === Some("Orphan")) and (rowChips(doc).get("Orphan 2") === Some("Orphan"))
       }
     }

@@ -97,8 +97,9 @@ class RoundImageCheckHandler(windowRows: Int, orphanWindow: Int, orphanBatch: In
 
   val kind: String = Kind
 
-  override def title(job: Job): String =
-    roundOf(job).fold("Repairing every round's file list")(r => s"Repairing the file list of round $r")
+  override def title(job: Job): JobTitle =
+    roundOf(job).fold[JobTitle](JobTitle.Plain("job.title.image.check.all"))(r =>
+      JobTitle.OfRound("job.title.image.check", Some(r)))
 
   /** Root's job, a round's too (the maintainer's decision of 2026-12-02): its status, Cancel and Retry are root's, not
     * the round's contest's admins'.

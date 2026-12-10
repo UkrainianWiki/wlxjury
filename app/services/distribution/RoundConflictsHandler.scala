@@ -130,10 +130,7 @@ class RoundConflictsHandler @Inject() (config: Configuration)
 
   override def forget(jobId: Long): Unit = { pageSets.remove(jobId); () }
 
-  override def title(job: Job): String = actionOf(job) match {
-    case Action.Requalify => s"Requalifying files in round ${job.subjectId.getOrElse("?")}"
-    case _                => s"Disqualifying conflicts of interest in round ${job.subjectId.getOrElse("?")}"
-  }
+  override def title(job: Job): JobTitle = JobTitle.OfRound(titleKey(job), job.subjectId)
 
   /** The job's files and counts, never a vote or a rate. */
   override def details(job: Job): JsObject = {

@@ -297,16 +297,16 @@ class RoundDistributionHandler @Inject() (
   /** The candidates' first uploads not known yet, looked up on Commons, of each job's next "uploads" step. */
   private val uploadChunks = TrieMap.empty[Long, UploadChunk]
 
-  override def title(job: Job): String = {
-    val round = job.subjectId.getOrElse("?")
+  override def title(job: Job): JobTitle = {
+    val round = job.subjectId
     // "Also give out the files waiting for a juror" (round-editing plan §7), alone or after new files
-    if (distributeMode(job) && topUpWaiting(job)) s"Distributing images of round $round and its files waiting for a juror"
-    else if (distributeMode(job)) s"Distributing the reviewed images of round $round"
-    else if (fillOnly(job)) s"Selecting the images of round $round for review"
+    if (distributeMode(job) && topUpWaiting(job)) JobTitle.OfRound("job.title.round.distribute.topup", round)
+    else if (distributeMode(job)) JobTitle.OfRound("job.title.round.distribute.reviewed", round)
+    else if (fillOnly(job)) JobTitle.OfRound("job.title.round.select", round)
     else titleCountOf(job) match {
-      case 0                  => s"Distributing images to round $round"
-      case n if listOnly(job) => s"Adding $n listed files to round $round"
-      case n                  => s"Distributing images and $n listed files to round $round"
+      case 0                  => JobTitle.OfRound("job.title.round.distribute", round)
+      case n if listOnly(job) => JobTitle.OfRound("job.title.round.add.listed", round, Seq(n))
+      case n                  => JobTitle.OfRound("job.title.round.distribute.listed", round, Seq(n))
     }
   }
 

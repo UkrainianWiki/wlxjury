@@ -118,7 +118,7 @@ class AuthorNormalizeHandler(source: CommonsSource, scanRows: Int, chunkRows: In
 
   val kind: String = Kind
 
-  override def title(job: Job): String = "Normalizing the stored authors"
+  override def title(job: Job): JobTitle = JobTitle.Plain("job.title.authors.normalize")
 
   override def details(job: Job): JsObject = Json.toJsObject(stateOf(job))
 

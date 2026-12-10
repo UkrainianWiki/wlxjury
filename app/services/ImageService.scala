@@ -3,6 +3,7 @@ package services
 import db.scalikejdbc.{CategoryJdbc, CategoryLinkJdbc, ContestJuryJdbc, ImageJdbc, RegionCountCache}
 import org.intracer.wmua.{ContestJury, Image}
 import play.api.Logging
+import play.api.i18n.Messages
 import scalikejdbc.{AutoSession, DB, DBSession}
 import services.imports.ImageImportHandler.Mode
 import services.imports.{ImageImportHandler, ImportParams, ImportSource, MonumentListImportHandler}
@@ -119,7 +120,7 @@ class ImageService @Inject() (
       .sortBy(-_.id)
 
   /** What the job does, for messages, e.g. "Importing files from Category:…". */
-  def title(job: Job): String = jobs.title(job)
+  def title(job: Job)(implicit messages: Messages): String = views.JobTitleText(jobs.title(job))
 
   /** Creates the job in a transaction, and starts it once that has committed. */
   private def start(create: DBSession => Either[Job, Job]): Either[Job, Job] = {

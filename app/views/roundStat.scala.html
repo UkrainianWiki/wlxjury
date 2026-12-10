@@ -136,7 +136,7 @@
                 <p class="mb-1">@Messages("round.juror.changes")</p>
                 <ul class="small">
                 @for((c, name) <- jurorChanges) {
-                    <li class="round-juror-change" data-kind="@c.kind">@views.LinkTimes.utc(c.createdAt) — @Messages("round.juror.change." + c.kind, name)@for(next <- (c.detail \ "byRoundNumber").asOpt[Long]) { (@Messages("round.juror.change.by.round", next))}</li>
+                    <li class="round-juror-change" data-kind="@c.kind">@views.LinkTimes.utc(c.createdAt) — @Messages("round.juror.change." + c.kind, name)@for(number <- (c.detail \ "byRoundNumber").asOpt[Long]) { (@Messages("round.juror.change.by.round", number))}</li>
                 }
                 </ul>
             </div>

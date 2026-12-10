@@ -58,7 +58,7 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
   /** The next `uploads` step's lookup, per job. */
   private val uploadChunks = TrieMap.empty[Long, RoundDistributionHandler.UploadChunk]
 
-  override def title(job: Job): String = s"Previewing a change of round ${job.subjectId.getOrElse("?")}'s files"
+  override def title(job: Job): JobTitle = JobTitle.OfRound("job.title.round.source.preview", job.subjectId)
 
   override def details(job: Job): JsObject = {
     val st = SourcePreview.stateOf(job)

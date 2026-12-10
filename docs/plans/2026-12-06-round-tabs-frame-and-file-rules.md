@@ -867,15 +867,10 @@ are shown, secure-coding §22).
 - The preview's own tabs for a proposed list (step 4's question 6).
 - Stories as paths in the model (design D's plan §9, 9).
 - The move to Scala 3 (design D's plan §4.1, §9, 8).
-- The job handlers' titles (`RoundDistributionHandler.title`, `RoundMembershipHandler`'s, `RoundSourcePreviewHandler`'s):
-  English text that names the round by its id, shown in `.job-status-label` on the round pages; message keys naming
-  the round through `views.RoundLabel` are a follow-up PR (review I1 of `fix/round-texts`).
-- `security.RoundArgIdsSpec` spots a round's id only by an argument's name (`getId`, `roundId`, `.id`): a stronger
-  rule, that an argument right after "round" must read as a round's number, is a follow-up (re-check of
-  `fix/round-texts`).
-- `round.track.previous.missing` and `.missing.some` (`rounds.scala.html`, the Rounds page's warning of a previous
-  round gone) put round ids right after "Previous round", against the convention in `views.RoundLabel.roundArgs`' doc;
-  older than `fix/round-texts` and not relabelled: to reword ("A previous round, id {0}, …").
+- Done by `fix/round-names-not-ids`: the job handlers' titles are message keys (`services.jobs.JobTitle`) naming the
+  round by its label (`views.JobTitleText`); `security.RoundArgIdsSpec` also reads every message lookup (Scala and
+  templates), where an argument after "round(s)" must read as a label or number, and every job title;
+  `round.track.previous.missing` and `.missing.some` count the deleted previous rounds instead of naming their ids.
 
 ## As built: part A
 

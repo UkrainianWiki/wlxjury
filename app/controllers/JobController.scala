@@ -114,7 +114,7 @@ object JobController {
     Json.obj(
       "id" -> job.id,
       "kind" -> job.kind,
-      "title" -> jobs.handler(job.kind).fold(job.kind)(_.title(job)),
+      "title" -> views.JobTitleText(jobs.title(job)),
       "status" -> job.status,
       "active" -> job.isActive,
       "progressDone" -> job.progressDone,

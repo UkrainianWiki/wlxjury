@@ -50,9 +50,9 @@ class AccountJoinHandler @Inject() (mail: AccountJoinMail) extends JobHandler {
 
   val kind: String = AccountJoinJdbc.Kind
 
-  override def title(job: Job): String = {
+  override def title(job: Job): JobTitle = {
     val p = paramsOf(job)
-    s"Joining account #${p.joinedId} into #${p.keptId}"
+    JobTitle.Plain("job.title.account.join", Seq(p.joinedId.toString, p.keptId.toString))
   }
 
   override def details(job: Job): JsObject = {

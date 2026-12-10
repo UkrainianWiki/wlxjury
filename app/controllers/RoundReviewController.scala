@@ -163,7 +163,7 @@ class RoundReviewController @Inject() (
                 // its conflicts' count, a link to their section on the Disqualified tab: on that tab none (its section)
                 conflicts = if (dqTab) 0 else RoundStatLinks.counts(round).conflicts,
                 job = job,
-                jobTitle = job.map(roundsService.jobTitle),
+                jobTitle = job.map(roundsService.jobTitle(_, Seq(round))),
                 mayDistribute = mayDistribute(user, round) && round.inReview && !job.exists(_.isActive),
                 mayEdit = mayDistribute(user, round),
                 // its coordinator note (V119): for those who see the round's organisation info
@@ -701,7 +701,7 @@ object RoundReviewController {
     JurorsFormView(
       round = round,
       job = job,
-      jobTitle = job.map(roundsService.jobTitle),
+      jobTitle = job.map(roundsService.jobTitle(_, Seq(round))),
       filling = filling,
       ready = ready,
       inCount = inCount,

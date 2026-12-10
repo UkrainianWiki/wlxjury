@@ -131,7 +131,7 @@ class MonumentListImportHandler @Inject() (lists: MonumentListSource, config: Co
       )
     }
 
-  override def title(job: Job): String = s"Updating the monument lists of ${paramsOf(job).contest.name}"
+  override def title(job: Job): JobTitle = JobTitle.Plain("job.title.monument.lists", Seq(paramsOf(job).contest.name))
 
   override def details(job: Job): JsObject = {
     val st = stateOf(job)

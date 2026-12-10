@@ -208,11 +208,11 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
   /** Files per "give" or "move" step. */
   val chunkRows: Int = config.getOptional[Int]("jobs.roundRebalance.chunkRows").getOrElse(DefaultChunkRows)
 
-  override def title(job: Job): String = if (isQuorum(job))
-    s"Changing round ${job.subjectId.getOrElse("?")}'s jurors per file from ${quorumFrom(job)} to ${quorumTo(job)}"
+  override def title(job: Job): JobTitle = if (isQuorum(job))
+    JobTitle.OfRound("job.title.round.quorum", job.subjectId, Seq(quorumFrom(job), quorumTo(job)))
   else fromOf(job) match {
-    case Some(from) => s"Reassigning juror $from's unrated files in round ${job.subjectId.getOrElse("?")}"
-    case None       => s"Adding juror ${jurorOf(job)} to round ${job.subjectId.getOrElse("?")}"
+    case Some(from) => JobTitle.OfRound("job.title.round.reassign", job.subjectId, Seq(from.toString))
+    case None       => JobTitle.OfRound("job.title.round.add.juror", job.subjectId, Seq(jurorOf(job).toString))
   }
 
   override def details(job: Job): JsObject = if (isQuorum(job)) {
