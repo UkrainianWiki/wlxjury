@@ -170,6 +170,21 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
       }
     }
 
+    "name the round in a re-apply's confirmation by the name it saves, not the one it had (review of #373)" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val a     = accounts(c)
+        val ready = roundIn(c, Phase.Ready)
+        val form  = doc(app, a.admin, rules(ready)).selectFirst("form#round-form").asInstanceOf[FormElement]
+        form.selectFirst("input[name=name]").`val`("Renamed on re-apply")
+        val reapplied = submit(app, a.admin, form)
+        val m = messagesEn(app)
+        (status(reapplied) === SEE_OTHER) and
+          (Round.findById(ready.getId).flatMap(_.name) must beSome("Renamed on re-apply")) and
+          (flash(reapplied).get("success") must beSome(m("round.reapply.started", m("round.label.named", "Renamed on re-apply"))))
+      }
+    }
+
     "land the header's Start pressed on it back on it, with the Rounds page's filter" in {
       testDbApp { app =>
         val c       = phaseContest()
@@ -771,6 +786,8 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         val id    = r.getId
         storedOtherwise(id, coi = true)
         val form   = doc(app, admin, rules(r)).selectFirst("#round-rules-new-files form").asInstanceOf[FormElement]
+        // renamed by Name and track's save after this form was loaded: the confirmation names it as saved (review of #373)
+        Round.updateById(id).withAttributes("name" -> "Renamed meanwhile")
         val before = roundRow(id)
         val given  = route(app, FakeRequest(POST, form.attr("action"))
           .withFormUrlEncodedBody((posted(form).filterNot(f => f._1 == "csrfToken") :+ ("newImages" -> "true")): _*)
@@ -778,7 +795,8 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         status(given)
         val after = roundRow(id)
         (status(given) === SEE_OTHER) and (redirectLocation(given) must beSome(rules(r))) and
-          (flash(given).get("success") must beSome(messagesEn(app)("round.new.files.started", views.RoundLabel.of(Round.findById(id).get)(messagesEn(app))))) and
+          (flash(given).get("success") must beSome(messagesEn(app)("round.new.files.started",
+            messagesEn(app)("round.label.named", "Renamed meanwhile")))) and
           (Seq("name", "track", "exclude_coi", "rates", "distribution", "average_rule", "directions").map(after) ===
             Seq("name", "track", "exclude_coi", "rates", "distribution", "average_rule", "directions").map(before)) and
           (jobsOf(id).last === services.distribution.RoundDistributionHandler.Kind)

@@ -1112,8 +1112,10 @@ class RoundController @Inject() (
                   }) match {
                     case RoundService.ReviewDistribution.Started(_) =>
                       RoundConflicts.logDisqualified(roundId, user.getId, disqualified)
-                      val coi = if (disqualified.isEmpty) "" else " " + messages("coi.disqualified.reapply", disqualified.size, views.RoundLabel.of(stored)(messages))
-                      toReview.flashing((Seq("success" -> (messages("round.reapply.started", views.RoundLabel.of(stored)(messages)) + coi)) ++
+                      // named as saved: the re-apply wrote the posted name (review of #373)
+                      val label = views.RoundLabel.of(stored.copy(name = edited.name))(messages)
+                      val coi = if (disqualified.isEmpty) "" else " " + messages("coi.disqualified.reapply", disqualified.size, label)
+                      toReview.flashing((Seq("success" -> (messages("round.reapply.started", label) + coi)) ++
                         draftReceipt): _*)
                     case RoundService.ReviewDistribution.Running(_) =>
                       reRender(round, "round.distribute.running", views.RoundLabel.of(stored)(messagesApi.preferred(request)))
@@ -1242,11 +1244,13 @@ class RoundController @Inject() (
               val roundId = stored.getId
               // one message per kind: an error of the distribution wins over the removal's; the
               // round saved said first ("Round N (name) is saved.", "Round N is saved." unnamed)
+              // named as committed: a section other than Name and track writes the name the row has under the lock,
+              // which a save committed after this request read the round may have changed (review of #373)
+              val label = views.RoundLabel.of(stored.number, Round.findById(roundId).fold(round.name)(_.name))(
+                messagesApi.preferred(request))
               val savedLine =
-                if (section.contains(RoundRulesPage.NewFiles)) messagesApi.preferred(request)("round.new.files.started",
-                  views.RoundLabel.of(stored.number, round.name)(messagesApi.preferred(request)))
-                else messagesApi.preferred(request)("round.saved",
-                  views.RoundLabel.of(stored.number, round.name)(messagesApi.preferred(request)))
+                if (section.contains(RoundRulesPage.NewFiles)) messagesApi.preferred(request)("round.new.files.started", label)
+                else messagesApi.preferred(request)("round.saved", label)
               def flashing(errors: (String, String)*) = {
                 val all = (coi ++ errors).toMap
                 val success = (savedLine +: all.get("success").toSeq).mkString(" ")
