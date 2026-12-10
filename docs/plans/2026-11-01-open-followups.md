@@ -108,7 +108,8 @@ a label's `for` at its own control, so the native select it hides stays in the a
 screen reader meets an unlabelled duplicate "combo box" (axe `select-name`, accepted as U21 for the new round form in
 `browser-test/tests/pages.spec.js`). The timezone's list was fixed this way (`select-search.js` names the native select by
 the label's id); the same for `category-suggest.js`, `multi-select.js` and the cut list's, then U21 removed from the
-triage list. Only screen-reader users notice it.
+triage list. Only screen-reader users notice it. Done (2026-12-10, `fix/hidden-selects-named`): `select-labels.js`'s
+`tomLabel` names every field Tom Select hides by its label, and U21 left the triage list.
 
 **Why a round's files are disqualified** (the maintainer, 2026-12-02, for the release after 26.12.1). Round info's Files
 group says "331 files, 90 disqualified" with no reason; the reasons are recorded (`round_image.dq_code`: `coi`, `source`
