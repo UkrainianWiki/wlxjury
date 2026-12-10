@@ -1,6 +1,7 @@
 # Removing a person from a contest
 
-**Status:** Proposed (2026-12-10). Q1 to Q8 are open, each with a recommended answer. Nothing is built.
+**Status:** Decided (2026-12-10). The maintainer's decisions are under [Decisions](#decisions). No question is open.
+Nothing is built.
 
 **Goal:** an admin who added a person to a contest by mistake (with the users page's add row, Import users, a search
 result's "Add to this contest" or "Add people from another of your contests") can take them out of it again.
@@ -12,6 +13,19 @@ result's "Add to this contest" or "Add people from another of your contests") ca
 - [db practices](../db/practices.md): §5 (transactions) and §7.1 (lock order);
 - the [existing accounts plan](2026-11-16-existing-accounts.md) (retiring an account, A-4) and the
   [account join plan](2026-11-03-account-join.md).
+
+## Decisions
+
+All decided by the maintainer on 2026-12-10, each the recommended answer.
+
+- **D1 (Q1):** a member with rounds, votes or comments in the contest is not removed; the page offers "No role" instead.
+- **D2 (Q2):** the last-admin guard also applies to a role change away from admin, for everyone but root, in PR 1.
+- **D3 (Q3):** an admin may remove themselves while another admin remains, with the `member.remove.self` line.
+- **D4 (Q4):** a placeholder left with no ties is retired in the same step, automatically, as the confirm page says.
+- **D5 (Q5):** the owner learns of the removal by an in-app notice only, no mail.
+- **D6 (Q6):** one person at a time: no bulk removal and none from Import users.
+- **D7 (Q7):** board, auditor and staff members are removed like any empty member, with the COI line on the confirm page.
+- **D8 (Q8):** an admin may remove another admin of the contest, except the last one and a series-protected Admin row.
 
 ## Today
 
@@ -190,21 +204,7 @@ membership. Nothing in rounds is lost, since only members with nothing in the co
 
 ## Open questions
 
-- **Q1. A member with rounds, votes or comments in the contest: refused, with "No role" offered?** Recommended: yes
-  (option A). A later plan can let jurors with work leave the list if it is wanted.
-- **Q2. Does the last-admin guard also apply to a role change away from admin, which today has none?** Recommended:
-  yes, for everyone but root, in PR 1. Otherwise Remove's guard can be bypassed in two steps.
-- **Q3. May an admin remove themselves while another admin remains?** Recommended: yes, with the `member.remove.self`
-  line. Root's own memberships are root's to change, and root never loses access.
-- **Q4. Is a placeholder left with no ties retired in the same step?** Recommended: yes, automatically, said on the
-  confirm page. Nobody can sign in to it, and otherwise only root could ever retire it.
-- **Q5. Does the owner learn of the removal?** Recommended: an in-app notice only, no mail, as the adds do.
-- **Q6. Should Remove also be possible from Import users or as a bulk action with checkboxes?** Recommended: no, one
-  person at a time. A batch of mistakes is rare, and each removal decides its own refusals.
-- **Q7. Board, auditor and staff members: removed without asking more, with the COI line on the confirm page?**
-  Recommended: yes. "No role" already drops their COI.
-- **Q8. May an admin remove another admin of the contest (not the last one, not series-protected)?** Recommended: yes,
-  since the role change already lets them demote one.
+None. Q1 to Q8 were decided and closed as D1 to D8 ([Decisions](#decisions)).
 
 ## Work order
 
