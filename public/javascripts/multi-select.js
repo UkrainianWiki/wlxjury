@@ -3,7 +3,8 @@
 // "select all" checkbox above them, and the control summing up the selection as it did (none
 // selected; up to three names; "4 selected"; "all selected (5)"). The original <select> stays
 // the form's field: Tom Select keeps its selected options and fires its change event, which the
-// page's own handlers (round-form.js) listen to. A disabled select stays disabled.
+// page's own handlers (round-form.js) listen to. A disabled select stays disabled. The label names
+// Tom Select's control, and the hidden select by the label's id (select-labels.js's tomLabel).
 // A select with a data-multi-select attribute (monuments.scala.html) starts by itself once the
 // page is parsed, with that attribute's JSON as its texts (views.JsTexts.multiSelect), and is
 // cleared when its form is reset.
