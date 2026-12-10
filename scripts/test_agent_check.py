@@ -438,16 +438,15 @@ class SlotTest(unittest.TestCase):
 
     # the number of slots
 
-    def test_slots_come_from_memory_and_cores_with_a_cap(self):
-        self.assertEqual(helper.DEFAULT_MAX_SLOTS, 2)
-        self.assertEqual(helper.default_slots((62.7, 50.0), cores=12), 2)   # the cap: memory and cores allow 3
-        self.assertEqual(helper.default_slots((62.7, 1.0), cores=12), 2)    # the total, not what is free now
-        self.assertEqual(helper.default_slots((125.0, 100.0), cores=64), 2)
+    def test_slots_come_from_memory_and_cores(self):
+        self.assertFalse(hasattr(helper, "DEFAULT_MAX_SLOTS"))  # no cap (plan decision 1, 2026-12-10)
+        self.assertEqual(helper.default_slots((62.7, 50.0), cores=12), 3)   # the cores: 12 / 4
+        self.assertEqual(helper.default_slots((62.7, 1.0), cores=12), 3)    # the total, not what is free now
+        self.assertEqual(helper.default_slots((125.0, 100.0), cores=128), 23)  # the memory: (125 - 8) / 5
+        self.assertEqual(helper.default_slots((125.0, 100.0), cores=64), 16)  # the cores: 64 / 4
         self.assertEqual(helper.default_slots((31.3, 20.0), cores=8), 2)    # two per eight cores
+        self.assertEqual(helper.default_slots((31.3, 20.0), cores=64), 4)   # the memory: (31.3 - 8) / 5
         self.assertEqual(helper.default_slots((62.7, 50.0), cores=7), 1)    # one per four cores
-        with mock.patch.object(helper, "DEFAULT_MAX_SLOTS", 8):
-            self.assertEqual(helper.default_slots((62.7, 50.0), cores=12), 3)   # the cores
-            self.assertEqual(helper.default_slots((31.3, 20.0), cores=64), 4)   # the memory: (31.3 - 8) / 5
         self.assertEqual(helper.default_slots((62.7, 50.0), cores=4), 1)
         self.assertEqual(helper.default_slots((15.6, 12.0), cores=16), 1)   # (15.6 - 8) / 5
         self.assertEqual(helper.default_slots((18.0, 12.0), cores=16), 2)

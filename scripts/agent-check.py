@@ -91,11 +91,10 @@ STALE_LOCK_SECONDS = 3600
 POLL_SECONDS = 2.0
 LOCK_POLL_SECONDS = 15.0  # between two looks at a held slot or at memory
 
-# Slots (docs/workflow/practices.md §4.2). The cap and the two memory figures are provisional:
-# two runs side by side haven't been measured yet (docs/plans/2026-12-04-sbt-run-slots.md).
+# Slots (docs/workflow/practices.md §4.2): no cap; the figures were measured with three runs side
+# by side (docs/plans/2026-12-04-sbt-run-slots.md §5).
 DEFAULT_RUN_GB = 5.0      # one sbt run with its test JVM and MariaDB (workflow practices §4.7)
 DEFAULT_RESERVE_GB = 8.0  # kept for everything else on the host
-DEFAULT_MAX_SLOTS = 2     # the cap on the slots counted from memory and cores
 CORES_PER_RUN = 4         # sbt and scalac, the forked test JVM, MariaDB, Jest's workers
 YOUNG_SECONDS = 600       # a run this young may not have reached its memory yet (a cold compile)
 MEMINFO = "/proc/meminfo"
@@ -477,13 +476,13 @@ def read_memory(path=None):
 
 def default_slots(memory, run_gb=DEFAULT_RUN_GB, reserve_gb=DEFAULT_RESERVE_GB, cores=None):
     """How many runs this host takes at once when nothing says so: as many as fit its memory less
-    the reserve, one per CORES_PER_RUN cores, at most DEFAULT_MAX_SLOTS, at least 1; and 1 where
-    the memory is unknown (read_memory: macOS, Windows)."""
+    the reserve, one per CORES_PER_RUN cores, at least 1; and 1 where the memory is unknown
+    (read_memory: macOS, Windows)."""
     if memory is None:
         return 1
     by_memory = int((memory[0] - reserve_gb) // run_gb)
     by_cores = (cores or 1) // CORES_PER_RUN
-    return max(1, min(DEFAULT_MAX_SLOTS, by_memory, by_cores))
+    return max(1, min(by_memory, by_cores))
 
 
 def slot_path(lock, index):
@@ -738,8 +737,8 @@ def main():
                              "Default %(default)s")
     parser.add_argument("--slots", type=int, default=os.environ.get("AGENT_CHECK_SLOTS") or None,
                         help="How many runs the lock admits at once (default $AGENT_CHECK_SLOTS, else from the "
-                             "host's memory and cores, at most {}; 1 where its memory can't be read). "
-                             "With 1 the run is alone".format(DEFAULT_MAX_SLOTS))
+                             "host's memory and cores; 1 where its memory can't be read). "
+                             "With 1 the run is alone")
     parser.add_argument("--exclusive", action="store_true",
                         help="This run must be alone: one slot, whatever the host allows")
     parser.add_argument("--run-gb", type=float, default=os.environ.get("AGENT_CHECK_RUN_GB") or DEFAULT_RUN_GB,
