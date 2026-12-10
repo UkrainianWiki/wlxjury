@@ -1310,13 +1310,17 @@ class UserController @Inject()(cc: ControllerComponents,
   val editUserForm = Form(
     mapping(
       "id" -> longNumber,
-      "fullname" -> nonEmptyText,
+      // at most users.fullname's length (V2): a longer name is a field error
+      "fullname" -> nonEmptyText.verifying(ColumnLength(User.FullnameMaxLength)),
       // as pasted from a spreadsheet or messenger: without surrounding spaces, tabs or
       // non-breaking spaces ([[LoginText.clean]]), before the email is checked
       "wikiAccount" -> optional(text).transform[Option[String]](_.map(LoginText.clean).filter(_.nonEmpty), identity),
-      "email" -> text.transform[String](LoginText.clean, identity).verifying(Constraint[String]("constraint.email") { e =>
-        if (e.trim.isEmpty) Valid else Constraints.emailAddress()(e)
-      }),
+      // at most users.email's length (V2), as typed (an address the check takes is ASCII: its cleaned form is no
+      // longer), before the transform, so the input gets its maxlength
+      "email" -> text.verifying(ColumnLength(User.EmailMaxLength)).transform[String](LoginText.clean, identity)
+        .verifying(Constraint[String]("constraint.email") { e =>
+          if (e.trim.isEmpty) Valid else Constraints.emailAddress()(e)
+        }),
       // a new password: not blank, at most 72 bytes (bcrypt's limit)
       "password" -> optional(text.verifying(PasswordHasher.newPassword)),
       // exactly one contest role, never root ([[User.mayAssignRoles]]); no trimming, case

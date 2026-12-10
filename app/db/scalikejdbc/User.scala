@@ -920,6 +920,12 @@ object User extends CRUDMapper[User] {
   def otherAccountsWithWikiAccount(id: Long, wikiAccount: String): Seq[User] =
     findByAccount(wikiAccount).filter(u => u.deletedAt.isEmpty && !u.id.contains(id))
 
+  /** The longest name of a person stored (V2's `users.fullname`, VARCHAR(255) utf8mb4), in characters. */
+  val FullnameMaxLength = 255
+
+  /** The longest email stored (`users.email`, VARCHAR(190) since V2; `account_token.email`, V77), in characters. */
+  val EmailMaxLength = 190
+
   /** The longest user name MediaWiki takes. */
   val WikiAccountMaxLength = 85
 
