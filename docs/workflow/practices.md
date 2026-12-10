@@ -121,8 +121,8 @@ its worktrees, the same for every worktree:
 overrides it for `agent-check.py`). Slot 0 is that directory, slot N the directory `$LOCK.N` beside
 it. A slot is held while its directory exists (`mkdir`, so two runs never take one), with an
 `owner` file inside: `owner=` (the agent or person), `pid=`, `host=`, `started=` (ISO time with
-offset), `timeout=` (seconds, 0 for none), `cwd=` and `command=`, one per line, and `slots=` (the
-number of slots it counted) if the run shares the lock.
+offset), `timeout=` (seconds, 0 for none), `cwd=` and `command=`, one per line, and, if the run shares
+the lock, `slots=` (the number of slots it counted) and `run_gb=` (the memory it reserves).
 
 *How many.* `agent-check.py` counts the slots on the host it runs on: as many runs of 5 GB as fit
 the total memory less 8 GB, one for every 4 cores, at least 1, with no fixed cap (`default_slots`;
@@ -136,10 +136,11 @@ alone count. The figures were measured with three runs side by side on 2026-12-1
 included ([the slots plan](../plans/2026-12-04-sbt-run-slots.md) §5).
 
 *Admission.* A run that shares the lock takes the lowest free slot. Before it does, memory must
-allow it (`memory_refusal`): beside a held slot, the held slots and this run, at 5 GB each, fit
-the total less the reserve; and 5 GB are available now (`MemAvailable`), and 5 GB more for every
-held slot younger than 10 minutes, whose run hasn't taken its memory yet. A held slot and memory
-are waited for (`--lock-wait`, default 3600 s; then `LOCK BUSY`, exit 75).
+allow it (`memory_refusal`), each held slot counted at its own `run_gb=` (5 GB where an older
+script wrote none) and this run at its `--run-gb`: beside a held slot, the held slots and this
+run fit the total less the reserve; and this run's memory is available now (`MemAvailable`),
+plus that of every held slot younger than 10 minutes, whose run hasn't taken its memory yet. A
+held slot and memory are waited for (`--lock-wait`, default 3600 s; then `LOCK BUSY`, exit 75).
 
 *Alone.* With one slot a run is alone, and `--exclusive` asks for that on any host: the run takes
 slot 0 with no `slots=` line and holds it while it waits for the other slots to empty. Nobody else
@@ -160,8 +161,21 @@ The full suite (`sbt test`) shares the lock like any other run. The fixture serv
 (`UiShotsServer`) takes an ordinary slot, admitted as a run of 8 GB (`--run-gb 8`: its database
 is larger than a test run's), and holds it from its start to its stop: `browser-test/fixture-server.mjs start` and `scripts/ui-shots.py shoot
 --start-server` run sbt through `agent-check.py --lock --run-gb 8` themselves (the script's own
-lines go to `target/ui-shots/server-lock.log`, or `server-<label>-lock.log`), and a server started
-by hand runs through it too (testing §10.6, performance §1.7). It also takes §4.7's heavy-run slot.
+lines go to `target/ui-shots/server-lock.log`, or `server-<label>-lock.log`; the owner is
+`AGENT_CHECK_OWNER`, else `fixture-server@<folder>` or `ui-shots-fixture@<folder>`), and a server
+started by hand runs through it too (testing §10.6, performance §1.7). Fixture servers and the
+Playwright runs against them go side by side, with each other and with sbt runs, when the lock
+admits them; only `npx playwright install` runs once at a time on a host (§4.7).
+
+*Stopping a run.* `agent-check.py` gives its slot back when its command ends, on a timeout, on
+SIGTERM, SIGHUP or SIGINT (POSIX), on Ctrl+C or Ctrl+Break (Windows), and when the file named by
+`--stop-file` appears (exit 143; it looks every 2 s, also while it waits for a slot). A hard kill
+runs none of that: SIGKILL, and on Windows any terminate (`TerminateProcess`: Node's
+`child.kill()`, Python's `Popen.terminate()`), which leaves the slot to read as `LOCK OWNER GONE`.
+A script that starts `agent-check.py` and must stop it creates the stop file and kills only if
+that fails: `fixture-server.mjs` (`target/ui-shots/server-lock.stop`, on its start deadline, on
+Ctrl+C or SIGTERM before the server is ready, and in `stop` when the start was cut short) and
+`ui-shots.py` (`server-<label>-lock.stop`).
 
 *Taking it.* Prefer `python scripts/agent-check.py --lock --owner <name> -- <sbt command>`: it
 takes a slot, writes `owner` (its own PID: the process that holds the slot for the whole run),
@@ -232,37 +246,27 @@ java.exe`) would have killed a parallel batch's run.
 
 **4.7 Free memory, and two builders.** Before a heavy run (sbt, the fixture server, Playwright),
 check free RAM: about 5 GB when it includes a fresh worktree's first test compile, about 3.5 GB
-otherwise. On Linux `agent-check.py --lock` makes the 5 GB check itself for a run that shares the
-lock (§4.2); a run that is alone (one slot, `--exclusive`), a run on macOS or Windows and a run
-without the script are checked by hand. That compile needs sbt's own heap, the launcher's `-Xmx`, at `-Xmx3g` (CLAUDE.md,
+otherwise, 8 GB for the fixture server. On Linux `agent-check.py --lock` makes the check itself
+for a run that shares the lock (§4.2), the fixture server's included; a run that is alone (one
+slot, `--exclusive`), a run on macOS or Windows and a run without the script are checked by hand. That compile needs sbt's own heap, the launcher's `-Xmx`, at `-Xmx3g` (CLAUDE.md,
 "Running checks as an agent"): a process of about 3.5–4 GB, plus the 768m forked test JVM and
 MariaDB. scalac runs in sbt's JVM, so an `OutOfMemoryError` in its typer needs a larger launcher
 heap, not a larger `Test / javaOptions`. CI's test jobs, the browser tests' fixture server and
 `scripts/ui-shots.py` start sbt at 3g too.
 
-The heavy-run slot is the file `.heavy-run.lock` in the folder that holds the repository and its
-worktrees, next to §4.2's `.sbt-jvm.lock`
-(`SLOT="$(cd "$(git rev-parse --git-common-dir)/../.." && pwd)/.heavy-run.lock"`). It covers the
-heavy work that §4.2's lock doesn't admit by memory: the browser tests' fixture server and the
-Playwright runs against it (testing §10.6), and `scripts/ui-shots.py` (its server and its shots).
-The fixture server holds both, from its start to its stop: an ordinary slot of §4.2's lock,
-counted as 8 GB, and this slot. Any other sbt or test run under §4.2's lock doesn't take the
-heavy-run slot: the lock's slots and its memory check admit it, or it runs alone after the
-free-RAM check above. Read it before
-writing; create it only if absent, atomically
-(`set -o noclobber; printf '%s %s\n' <branch> "$(date -u -Iseconds)" > "$SLOT"`), with the branch
-name and the UTC time; delete it after the run, a failed one too, and only if its text is yours.
-One older than 90 minutes is reported to the orchestrator, not deleted. Two builders
-(implementers, §2.1) work at once: their sbt runs go side by side when §4.2 admits them, and they
-share the heavy-run slot, one fixture-server or Playwright run at a time, while the other codes,
-writes or runs sbt checks that the lock admits, beside the fixture server too. A
-builder opens its draft PR early, once the affected specs
-pass locally, so CI runs the full suite and all three browsers; locally it runs the affected specs
+Two builders (implementers, §2.1) and more work at once: their sbt runs, fixture servers and
+Playwright runs go side by side when §4.2 admits them. One rule beyond the lock: no two `npx
+playwright install` at once on a host (both write the browser cache in the home folder). A
+builder opens its draft PR early, once the affected specs pass locally, so CI runs the full suite and
+all three browsers; locally it runs the affected specs
 plus `security.*`, and Playwright on Chromium only. *Why:* several heavy runs at once made the
 host kill processes (2026-11-16/17), and builders that wrote the lock without reading it
 overwrote each other's (2026-11-26); fresh-worktree compiles ran out of heap at 1536m, and a CI
 fixture server's at 2g (2026-11-30); the documented `-Xmx512m` dated from about 242 test sources
-(now about 455).
+(now about 455). A heavy-run slot (`.heavy-run.lock`) kept the fixture server and Playwright one
+at a time across worktrees until 2026-12-10, when two fixture servers and a Playwright run went
+side by side beside a full suite with no failure; the lock's memory check now covers them
+([the slots plan](../plans/2026-12-04-sbt-run-slots.md), decisions 4 and 6).
 
 ## 5. Commits
 

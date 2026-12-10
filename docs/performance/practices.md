@@ -116,7 +116,10 @@ for the schema before the round counts (V89) and the dropped single-column index
 **2.3 Same settings for both, like with like.** SQL debug logging off
 (`-Dscalikejdbc.global.loggingSQLAndTime.enabled=false`), recorded for both variants; the same
 buffer pool, fixture and JVM flags; no other DB benchmark or test running against the server, and
-no tests while a benchmark runs (check free memory first: the laptop is short of it). Never
+no tests while a benchmark runs (check free memory first: the laptop is short of it): a
+benchmark, a Gatling simulation and the stress harness run with `agent-check.py --lock
+--exclusive`, which holds the whole sbt lock, every other worktree's runs kept out
+([workflow](../workflow/practices.md) §4.2). Never
 benchmark (Gatling, JMH or another) in an sbt session with `coverage` on: scoverage-instrumented
 classes run slower (start a new session, or run `coverageOff`, first). A
 production-like run models the server rather than throttling it: production's packages, MariaDB

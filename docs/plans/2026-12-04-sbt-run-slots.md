@@ -1,10 +1,10 @@
 # sbt run slots: several sbt and test runs at once when memory allows
 
 Status: **decided and measured**: decided by the maintainer on 2026-12-04 (§6), and decisions 1,
-3 and 6 revised on 2026-12-10 from three runs side by side (§5): no fixed cap, the full suite
-shares the lock, and the fixture server takes an ordinary slot. The script, its tests and the
-practices text are in PR #319 (branch `feature/sbt-run-slots`); what is not verified is §7.
-Dates: 2026-12-04, 2026-12-10.
+3, 4 and 6 revised on 2026-12-10 from runs side by side (§5): no fixed cap, the full suite
+shares the lock, the fixture server takes an ordinary slot, and the heavy-run slot is gone. The
+script, its tests and the practices text are in PR #319 (branch `feature/sbt-run-slots`); what
+is not verified is §7. Dates: 2026-12-04, 2026-12-10.
 
 **Goal.** Until now exactly one sbt or test JVM ran at a time across all worktrees
 ([workflow practices](../workflow/practices.md) §4.2, `scripts/agent-check.py --lock`). The rule
@@ -20,7 +20,8 @@ builder's sbt run went through this branch's script.
 
 - **Slots.** Slot 0 is the lock directory `.sbt-jvm.lock` itself, slot N the directory
   `.sbt-jvm.lock.N` beside it. A slot is taken with `mkdir` and holds one `owner` file with the
-  fields the lock had; a run that shares the lock adds a `slots=` line.
+  fields the lock had; a run that shares the lock adds a `slots=` line and a `run_gb=` line (the
+  memory it reserves, `--run-gb`).
 - **How many.** `default_slots`: `min(cores // 4, floor((MemTotal − 8 GB) / 5 GB))`, at least 1,
   with no fixed cap (decision 1, revised 2026-12-10). `--slots` or `AGENT_CHECK_SLOTS` sets the
   number; `--run-gb` or `AGENT_CHECK_RUN_GB` and `--reserve-gb` or `AGENT_CHECK_RESERVE_GB` change
@@ -29,9 +30,10 @@ builder's sbt run went through this branch's script.
   unless `AGENT_CHECK_SLOTS` says more, and then only the slots count. The reason is not only the
   missing file: the test database runs in Docker's VM there, whose memory limit the host's figures
   don't show.
-- **Admission** of a run that shares the lock (`memory_refusal`): a slot is free; the held slots
-  and this run, at 5 GB each, fit the total less the reserve; and `MemAvailable` has 5 GB for this
-  run and 5 GB more for every held slot younger than 10 minutes. The lowest free slot is taken.
+- **Admission** of a run that shares the lock (`memory_refusal`): a slot is free; the held slots,
+  each at its own `run_gb=` (5 GB where an owner file has none), and this run at its `--run-gb`
+  fit the total less the reserve; and `MemAvailable` has this run's memory plus that of every held
+  slot younger than 10 minutes. The lowest free slot is taken.
 - **One slot is the old lock.** A run with one slot takes slot 0 with no `slots=` line, never
   reads memory, and writes the same owner file as before. `--exclusive` is one slot on any host.
 - **Alone.** A slot 0 without a `slots=` line admits nobody else, whoever wrote it: a run with
@@ -42,6 +44,12 @@ builder's sbt run went through this branch's script.
 - **Abandoned slots.** `LOCK OWNER GONE` and `STALE LOCK` are judged for every slot that exists,
   each one is printed, the run exits 75, and nothing is removed. No run is admitted while any slot
   is in that state, also when another slot is free.
+- **Stopping a run so that it gives its slot back.** A timeout, SIGTERM, SIGHUP and SIGINT
+  (POSIX), Ctrl+C and Ctrl+Break (Windows), and the file named by `--stop-file` (checked every
+  2 s, also while waiting for a slot; exit 143). A hard kill (SIGKILL; on Windows any terminate,
+  Node's `child.kill()` and Python's `Popen.terminate()` included) leaves the slot as `LOCK OWNER
+  GONE`. `fixture-server.mjs` and `ui-shots.py` stop the `agent-check.py` they started through
+  its stop file, and kill only if it hasn't ended a minute later.
 
 ## 2. Where it differs from the first sketch, and why
 
@@ -62,6 +70,13 @@ builder's sbt run went through this branch's script.
   write a shared store). It is the caller's to pass: the script doesn't read the command.
 - **A run that is alone restamps its owner file** (`started=`) while it waits with slot 0 for the
   others, and when it starts: otherwise a long wait would make its slot read as stale.
+- **Each held slot counts its own memory** (`run_gb=`, 2026-12-10): with one figure for all, a
+  fixture server's 8 GB counted only at its own admission, and the runs after it counted it as 5.
+- **A stop file beside the signals** (2026-12-10): on Windows a script that started
+  `agent-check.py` detached has no signal to send it that runs its cleanup (a terminate is
+  `TerminateProcess`, and Ctrl+Break reaches only a process of the same console), so a deadline or
+  an interrupt of `fixture-server.mjs` or `ui-shots.py` would leave the slot as `LOCK OWNER GONE`.
+  A file is the one way that works on every platform and can be tested on Linux.
 
 ## 3. Scripts without slots, and the migration
 
@@ -99,7 +114,7 @@ Line numbers are of this branch's base.
 | The test database's memory | counted in the 5 GB: 1 GB tmpfs cap, 128M buffer pool, about 350 MB in use | `test/db/scalikejdbc/SharedTestDb.scala:71`, `:59`–`:68` |
 | `QueryPlanSpec`'s own MariaDB | safe: a second container of the same run, only with `-Dwlxjury.query-plans=true` | `test/plans/PlanDb.scala:67`; `build.sbt:413` |
 | Play test servers | safe, with a small race: the port is found free, closed, then bound, so two runs can in theory pick the same one | `test/security/SecurityHeadersSpec.scala:289`; `test/gatling/setup/GatlingTestFixture.scala:268` |
-| The fixture server (`UiShotsServer`, browser tests, `ui-shots.py`) | safe across worktrees: a free port, and its state file under the worktree's `target/`; heavy, with a larger database than a test run's and Playwright beside it: an ordinary slot counted as 8 GB (`--run-gb 8`), and the heavy-run slot (decisions 4 and 6, revised 2026-12-10) | `test/gatling/setup/GatlingTestFixture.scala:73`; `test/gatling/setup/UiShotsServer.scala:40`; `browser-test/lib/server.js:9` |
+| The fixture server (`UiShotsServer`, browser tests, `ui-shots.py`) | safe across worktrees: a free port, and its state file under the worktree's `target/`; heavy, with a larger database than a test run's and Playwright beside it: an ordinary slot counted as 8 GB (`--run-gb 8`), beside other fixture servers and sbt runs (decisions 4 and 6, revised 2026-12-10). Two at once beside a full suite: no failure (§5) | `test/gatling/setup/GatlingTestFixture.scala:73`; `test/gatling/setup/UiShotsServer.scala:40`; `browser-test/lib/server.js:9` |
 | Gatling, fixture mode | no shared port or file (a free port; the dump cache under the worktree's `data/cache`), but **alone**: a load test's numbers | `test/gatling/setup/GatlingDbCache.scala:23`; `docs/performance/practices.md:115` |
 | Gatling, external target | **unsafe** together: one target at fixed ports | `test/resources/gatling-perf.conf:100`, `:102` |
 | Benchmarks, JMH, the stress harness | **alone**: "no tests while a benchmark runs" | `docs/performance/practices.md:114`–`:115` |
@@ -110,7 +125,8 @@ Line numbers are of this branch's base.
 | Build output, logs, coverage | safe: under each worktree's `target/` | `scripts/agent-check.py` (`target/checks`); `build.sbt:11` |
 | The live specs (`-Dintegration=true`, `-Ddocker.tests=true`) | **alone**: twice the anonymous requests from one address; and one fixed directory | `docs/testing/practices.md:193`–`:196`; `test/services/LocalImageCacheServiceDockerSpec.scala:38` |
 | `sbt run` (the dev server) | **unsafe** two at once: port 9000; not a check, and not under the lock by this change | `DEV.md:41` |
-| The heavy-run slot (`.heavy-run.lock`) | as found it covered every sbt run, so two builders' runs went one at a time whatever the lock admitted; since decision 4 it covers the fixture server, Playwright and `ui-shots.py` only | `docs/workflow/practices.md` §4.7 |
+| The heavy-run slot (`.heavy-run.lock`) | as found it covered every sbt run, so two builders' runs went one at a time whatever the lock admitted; from decision 4 (2026-12-04) it covered the fixture server, Playwright and `ui-shots.py` only; gone since 2026-12-10 (decisions 4 and 6): the lock's memory check covers them | `docs/workflow/practices.md` §4.7 |
+| `npx playwright install` | **one at a time** on a host: it writes the browser cache in the home folder that every worktree's Playwright reads; the one rule left of the heavy-run slot | `docs/workflow/practices.md` §4.7; `docs/testing/practices.md` §10.6 |
 | Cores | one run uses several (sbt, the forked test JVM, MariaDB, Jest's workers, Playwright's 3); hence one slot for every 4 cores. Three runs on 12 cores: a load average of 12 at the peak, full suites 25 % slower, no failure (§5) | `build.sbt:398`, `:430`; `javascript-test/package.json:5`; `browser-test/playwright.config.js:23` |
 | Specs that measure time | no failure in the full suites run beside one or two others (§5): a bound of the wait plus 2 s, sleeps of 500 ms before an assertion; Playwright's 10 s expectations beside full suites were not counted apart | `test/db/scalikejdbc/VotePauseLockSpec.scala:232`; `test/controllers/RetireAccountSpec.scala:486`; `browser-test/playwright.config.js:18`–`:19` |
 | Time limits of a run | 1800 s holds for the full suite: 19:00 at most beside two others (§5); 1200 s for targeted specs | `docs/testing/practices.md:270`–`:272`; `test/db/TestDocker.scala:17`, `:22` |
@@ -151,7 +167,15 @@ less `MemAvailable`, of 62.7 GB):
 | 3 | 76 | 14.7 GB | **18.9 GB** (03:30:29) | **43.8 GB** (03:30:29) | 12.0 |
 
 The peak, three slots held, is about 12 GB above the host idle: about 4 GB a run, inside the 5 GB
-figure. Five builders' work, each with its own full suite, went from brief to reviewed PR in about
+figure.
+
+**Fixture servers side by side (2026-12-10, 05:07–05:15).** Two fixture servers, each in an
+ordinary slot counted as 8 GB, and a Playwright run against one of them (`health.spec.js` on
+Chromium, 9 tests passed) went side by side beside a full suite, all three slots held: no
+failure. The one whose start was timed served after 364 s. In that
+window the host used 20.1 GB at the peak (05:14:33), kept 42.7 GB available at the lowest
+(05:14:33), and the load average peaked at 14.4 (05:10:03). That is one Playwright run of one
+spec, not two full Playwright runs (§7). Five builders' work, each with its own full suite, went from brief to reviewed PR in about
 four hours, and no run waited for the lock longer than another run's own slot.
 
 **The defaults.**
@@ -185,17 +209,20 @@ session recommended; decisions 1, 3 and 6 were revised on 2026-12-10 from the me
    benchmarks and load tests, runs that write what other worktrees read (scalawiki's
    `publishLocal`, `Docker/publishLocal`), the live specs, and a lock taken by hand. *Before:* the
    full suite alone (2026-12-04), until measured.
-4. **An sbt or test run under the sbt lock no longer takes the heavy-run slot** of workflow §4.7:
-   the lock's slots and its memory check do that job. The heavy-run slot stays for the browser
-   tests' fixture server and the Playwright runs against it, and `scripts/ui-shots.py`, one at a
-   time (the maintainer, 2026-12-04). Two notes from applying it:
+4. **No run takes the heavy-run slot** of workflow §4.7; the slot is gone from the practices
+   (2026-12-10). An sbt or test run under the sbt lock stopped taking it on 2026-12-04 (the
+   maintainer): the lock's slots and its memory check do that job. The fixture server and the
+   Playwright runs against it, and `scripts/ui-shots.py`, kept it until 2026-12-10, one at a
+   time across worktrees; with decision 6 they are in the lock's memory check (8 GB a server),
+   and two fixture servers and a Playwright run beside a full suite failed nothing (§5), so the
+   coordinator dropped it for them too, within the maintainer's "your call" on decision 6. No code
+   ever took it: it was a rule for agents, written by hand. One rule of it stays: no two `npx
+   playwright install` at once on a host (the shared browser cache). *Before:* the heavy-run slot
+   for the fixture server, Playwright and `ui-shots.py`, one at a time (2026-12-04). A note from
+   applying it:
    - A run that is alone (one slot, `--exclusive`, macOS, Windows, a lock taken by hand) gets no
      memory check from the script. What covers it is the lock held alone, which keeps every other
      sbt run and the fixture server out, and §4.7's free-RAM check by hand, which stays.
-   - The fixture server shares the lock since decision 6's revision, counted as 8 GB
-     (`--run-gb 8`): its larger database is in the memory check. It keeps the heavy-run slot, so
-     there is one fixture server or Playwright run at a time across worktrees, beside sbt runs
-     that the lock admits (2026-12-10).
 5. **`--lock` shares by default;** the runs workflow §4.2 lists pass `--exclusive` (the
    maintainer, 2026-12-04).
 6. **The fixture server takes an ordinary slot** through `agent-check.py --lock`, counted as a run
@@ -203,11 +230,20 @@ session recommended; decisions 1, 3 and 6 were revised on 2026-12-10 from the me
    builders at once, a fixture server waiting alone first stops every new run and then waits for
    the runs going (a full suite: about 16 minutes), so each browser-test pass held every builder.
    Its port is free-picked and its state is under its own worktree's `target/` (§4), and memory is
-   counted for it. Every way it starts takes the slot: `browser-test/fixture-server.mjs start`
-   (outside CI; a CI job is alone on its runner), `scripts/ui-shots.py shoot --start-server`, and
-   the commands by hand of testing §10.6 and performance §1.7; each holds the slot until the
-   server stops, with a limit of 2 h for a server left running. *Before:* the lock taken by hand,
-   alone (2026-12-04): while the server was up no sbt run was admitted.
+   counted for it, at 8 GB in every later run's admission too (`run_gb=` in its owner file). Every
+   way it starts takes the slot: `browser-test/fixture-server.mjs start` (outside CI, `CI` unset or
+   `0`, `false`, `no`, `off`; a CI job is alone on its runner), `scripts/ui-shots.py shoot
+   --start-server`, and the commands by hand of testing §10.6 and performance §1.7; each holds the
+   slot until the server stops, with a limit of 2 h (`--timeout 7200`, `FIXTURE_TIMEOUT`) for a
+   server left running, whose slot reads as stale only after 2 h 5 min. The two scripts name the
+   slot's owner (`AGENT_CHECK_OWNER`, else `fixture-server@<folder>` or
+   `ui-shots-fixture@<folder>`) and stop `agent-check.py` through its stop file (§1): on a start's
+   deadline, on Ctrl+C or SIGTERM before the server is ready (`fixture-server.mjs` also sends
+   SIGTERM on POSIX), and `fixture-server.mjs stop` for a start cut short (a live `server.pid`, no
+   `server.json`); `stop` removes a stale `server.json` whose process is gone and whose URL doesn't
+   answer. With no Python, `start` says so and names `PYTHON`. It needs no other slot (decision 4,
+   2026-12-10). *Before:* the lock taken by hand, alone (2026-12-04): while the server was up no
+   sbt run was admitted.
 7. **The gap of §3 is accepted** (the maintainer, 2026-12-04): open worktrees merge master, and
    `AGENT_CHECK_SLOTS=1` is the way back to one run at a time on a host.
 
@@ -218,8 +254,15 @@ session recommended; decisions 1, 3 and 6 were revised on 2026-12-10 from the me
   one slot is the default, so nothing runs side by side unless `AGENT_CHECK_SLOTS` says so.
   `fixture-server.mjs` on Windows without the sbt launcher runs `sbt.bat` through the script: not
   tried.
-- More than one fixture server at once, each beside full suites: the heavy-run slot keeps them one
-  at a time, and the 8 GB of a fixture server is an estimate. Whether that slot can go is open
-  until such runs are measured.
+- **Two full Playwright runs beside full suites** (the open measurement): two fixture servers
+  and one Playwright run of one spec beside a full suite were measured (§5), not two runs of the
+  whole Playwright suite, three engines each, beside one or two full suites. The 8 GB of a
+  fixture server is an estimate, not measured on its own. To be recorded in §5 when such runs
+  happen.
+- The stop file and Ctrl+Break on Windows: the stop file was tried on Linux only (unit tests, and
+  `fixture-server.mjs` and `ui-shots.py` against a fake sbt with the POSIX signal left out), and
+  Ctrl+Break not at all. If it fails there, a deadline or an interrupt of either script leaves
+  the slot as `LOCK OWNER GONE` (`agent-check.py` exits 75 for the next run): the person checks
+  that the owner's `pid=` is gone and removes the slot (workflow §4.6).
 - sbt's and npm's shared caches (§4): the runs of §5 used them side by side without an error; not
   examined further.

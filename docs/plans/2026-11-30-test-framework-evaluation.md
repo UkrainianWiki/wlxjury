@@ -297,9 +297,9 @@ leaves off. Server tuning is therefore not a new step.
 
 **Conditions:**
 - [ ] Hold the sbt lock alone (`agent-check.py --lock --exclusive`: a measurement is a benchmark,
-  workflow §4.2), after the free-RAM check by hand (≥ 5 GB for cold compiles). Since 2026-12-04 an
-  sbt run no longer takes the heavy-run slot ([slots plan](2026-12-04-sbt-run-slots.md),
-  decision 4); part H below is the one part that isn't alone.
+  workflow §4.2), after the free-RAM check by hand (≥ 5 GB for cold compiles). The heavy-run slot
+  is gone since 2026-12-10 ([slots plan](2026-12-04-sbt-run-slots.md), decision 4); part H below
+  is the one part that isn't alone.
 - [ ] Record free RAM and whether Defender's real-time scan covers `target/`.
 - [ ] Laptop on AC; Temurin 17.0.9; the direct launcher; Docker up with the image pulled.
 - [ ] Warm dependency caches (`update` and `Test/update` once).
@@ -418,8 +418,8 @@ Each question's *Default* below is the decision.
 - **Q1.** Raise CI's sbt heap from 2g? *Default: no, while CI passes; revisit after A3.*
 - **Q2.** Is §7's target (pass at 2g, ≤ 150 s cold) right? *Default: yes.*
 - **Q3.** May stage 2 take the heavy-run slot for 2–3 days of idle batches? *Default: yes, one
-  part (A–G) per idle window.* (Since 2026-12-04 that is the sbt lock held alone, not the
-  heavy-run slot: §6's first condition.)
+  part (A–G) per idle window.* (Since 2026-12-04 that is the sbt lock held alone; the heavy-run
+  slot is gone: §6's first condition.)
 - **Q4.** May §5.1 items 1–3 go ahead before the framework decision? *Default: yes, one PR after
   baseline A.*
 - **Q5.** If migrating, to what? *Default: ScalaTest `AnyWordSpec` assertions-only, unless MUnit

@@ -115,13 +115,17 @@ Playwright fixture server alike) by prefixing the command with
   `-Xmx3g` is sbt's own heap (scalac runs there): a fresh checkout's first test compile needs
   about 3 GB, and the process then takes 3.5–4 GB besides the 768m test JVM and MariaDB
   ([workflow practices](docs/workflow/practices.md) §4.7).
-  Run one test JVM at a time.
+  Run one test JVM at a time, unless the host has about 5 GB free for each run; with
+  `agent-check.py --lock` the script decides: it admits a run into a slot of the shared lock
+  `.sbt-jvm.lock` beside the checkout when memory and cores allow (workflow practices §4.2).
 - **Jest** (page scripts in `public/javascripts/`): `cd javascript-test && npm ci && npm test`;
   the lint: `npm --prefix javascript-test run lint`.
 - **Playwright** (Chromium, Firefox, WebKit): in `browser-test/`, `npm ci`, start the fixture
   server first (`node fixture-server.mjs start`), then `npx playwright test` (one engine:
-  `--project=firefox`), and `node fixture-server.mjs stop` at the end. Setup and reports:
-  [testing practices](docs/testing/practices.md) §10.6.
+  `--project=firefox`), and `node fixture-server.mjs stop` at the end. Outside CI `start` needs
+  Python 3 (`PYTHON` names it if `python3`, or `python` on Windows, isn't it): it runs the server
+  through `scripts/agent-check.py`, in a slot of the `.sbt-jvm.lock` beside the checkout, held
+  until `stop`. Setup and reports: [testing practices](docs/testing/practices.md) §10.6.
 - For templates, the specs under `test/views/`; a large-view template change also needs
   `views.LargeViewFixturesSpec` and `views.LargeViewSideSpec`. Documentation-only changes need
   no local tests.

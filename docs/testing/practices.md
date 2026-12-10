@@ -569,14 +569,13 @@ findings go to `target/browser-test/a11y/<page>.json` and the test's attachments
 `KNOWN` list has its rule for that page, pointing to its triage entry (U19, U20,
 [UI](../ui/practices.md) §9): the same rule on another page fails.
 
-**10.6 Run it locally** (Git Bash; Docker running; the heavy-run slot, workflow §4.7, held while
-the server runs; `start` takes a slot of the shared sbt lock itself, [workflow](../workflow/practices.md)
-§4.2):
+**10.6 Run it locally** (Git Bash; Docker running; Python 3, since `start` takes a slot of the
+shared sbt lock itself, [workflow](../workflow/practices.md) §4.2):
 
 ```bash
 cd browser-test
 npm ci
-npx playwright install chromium firefox webkit   # once per Playwright version
+npx playwright install chromium firefox webkit   # once per Playwright version; never two at once
 env -u COMMONS_USER -u COMMONS_PASSWORD -u SCALAWIKI_LOGIN -u SCALAWIKI_PASSWORD node fixture-server.mjs start
 npx playwright test                          # the three engines; or --project=firefox
 npx playwright test tests/voting.spec.js --project=webkit --headed
@@ -590,8 +589,13 @@ node fixture-server.mjs stop
 server that already answers. Outside CI it runs sbt through `scripts/agent-check.py --lock
 --run-gb 8`: an ordinary slot of the lock, admitted as a run of 8 GB, held until `stop` (the
 script's lines, such as a wait for a slot, in `target/ui-shots/server-lock.log`; `FIXTURE_TIMEOUT`,
-default 7200 s, stops a server left running). sbt runs of other worktrees go beside it when memory
-allows. On CI each job is alone on its runner and sbt starts without the lock. Stop a server started by `ui-shots.py` first: it lacks
+default 7200 s, stops a server left running; `PYTHON` names the Python 3 if `python3`, or `python`
+on Windows, isn't it; the slot's owner is `AGENT_CHECK_OWNER`, else `fixture-server@<folder>`).
+sbt runs, and the fixture servers and Playwright runs of other worktrees, go beside it when memory
+allows. Ctrl+C during `start`, or its deadline, stops what it started and gives the slot back;
+`stop` also stops a start that was cut short (a live `server.pid` without `server.json`) and
+clears a `server.json` whose server was killed. On CI (`CI` set and not `0`, `false`, `no` or
+`off`) each job is alone on its runner and sbt starts without the lock. Stop a server started by `ui-shots.py` first: it lacks
 `-Dui.csrf=on`, `-Dui.images=stub` and `-Dwlxjury.session.touchMinutes=1440`. Flags: `--project=<engine>`, `--headed`, `--debug`,
 `-g <title>`, `--trace on`; `WLX_CHROMIUM_BFCACHE=off` runs the routeless Chromium without its
 back/forward cache (U23). A failed test keeps its trace and screenshot under
