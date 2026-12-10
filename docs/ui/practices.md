@@ -130,8 +130,8 @@ of its own; a colour that must follow the set reads a Codex token or a `--wlx-*`
 Bootstrap's own primary (`--bs-primary-text-emphasis`, `.nav-pills`' `#0d6efd`). The greys, the text, the vote, danger
 and star colours and the tab icon are the same in every set. The navbar's band, `--wlx-accent` on `body > .navbar`'s
 3 px top border, is transparent in Codex, so the bar is as tall in every set. Every pair of the plan's contrast
-tables is asserted per set and mode on the real page (`theme.spec.js`, "the colour sets"), and axe's scan runs on the
-page tour in each set and mode (`pages.spec.js`).
+tables is asserted per set and mode on the real page (`theme.spec.js`, "the colour sets"), and axe's colour rules run on
+the page tour in each set and mode (`pages.spec.js`). In forced colours the band takes `Canvas`, unseen in every set.
 
 **3.3 One set of form helpers.** `app/views/bs/` (`text`, `password`, `textarea`, `select`,
 `checkbox`, `form`, with `Layout`) render Bootstrap 5 markup: the label's `for`, `is-invalid` with

@@ -103,39 +103,57 @@ const summarize = (violations) => violations.map((v) => ({
   targets: v.nodes.slice(0, 5).map((n) => n.target.join(' ')),
 }));
 
-test.describe('the page tour', { tag: '@S-04' }, () => {
-  for (const [name, role, pathOf, menu, follow, shows] of TOUR) {
-    test(name, async ({ contextAs, fixture, browserName }, testInfo) => {
-      const context = await contextAs(role);
-      const page = await context.newPage();
-      const target = pathOf(fixture);
-      test.skip(!target, "the fixture has no such page (the guides' screenshot mode)");
-      const response = await page.goto(target);
-      expect(response.status()).toBe(200);
-      await expect(page.locator('h1'), 'one h1 (UI §4.2)').toHaveCount(1);
-      if (shows) await expect(page.locator(shows).first(), `the page shows ${shows}`).toBeVisible();
-      if (follow && await page.locator(follow).count() > 0) {
-        await Promise.all([page.waitForNavigation(), page.locator(follow).first().click()]);
-        await expect(page.locator('a.wlx-comment-filter-link.active[aria-current="true"]').first()).toBeVisible();
-      }
-      if (menu) {
-        await page.locator(`${menu} > button`).click();
-        await expect(page.locator(`${menu} .dropdown-menu`)).toBeVisible();
-      }
+/** Opens one page of the tour and, in Chromium, scans it with axe. `set`: null for the tour as it
+  * is (Wikimedia Codex, the default mode, every rule of the tags), else { style, mode, rules }: the
+  * style and theme cookies, the root checked to name them, and axe limited to `rules`, with KNOWN's
+  * entries of those rules only. */
+async function tourPage({ contextAs, fixture, browserName, baseURL }, testInfo, [name, role, pathOf, menu, follow, shows], set) {
+  const target = pathOf(fixture);
+  test.skip(!target, "the fixture has no such page (the guides' screenshot mode)");
+  const context = await contextAs(role);
+  if (set) {
+    await context.addCookies([{ name: 'style', value: set.style, url: baseURL }, { name: 'theme', value: set.mode, url: baseURL }]);
+  }
+  const page = await context.newPage();
+  const response = await page.goto(target);
+  expect(response.status()).toBe(200);
+  if (set) {
+    await expect(page.locator('html')).toHaveAttribute('data-wlx-style', set.style);
+    await expect(page.locator('html')).toHaveAttribute('data-bs-theme', set.mode);
+  }
+  await expect(page.locator('h1'), 'one h1 (UI §4.2)').toHaveCount(1);
+  if (shows) await expect(page.locator(shows).first(), `the page shows ${shows}`).toBeVisible();
+  if (follow && await page.locator(follow).count() > 0) {
+    await Promise.all([page.waitForNavigation(), page.locator(follow).first().click()]);
+    await expect(page.locator('a.wlx-comment-filter-link.active[aria-current="true"]').first()).toBeVisible();
+  }
+  if (menu) {
+    await page.locator(`${menu} > button`).click();
+    await expect(page.locator(`${menu} .dropdown-menu`)).toBeVisible();
+  }
 
-      if (browserName !== 'chromium') return;
-      const results = await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-        .analyze();
-      const found = summarize(results.violations);
-      fs.mkdirSync(A11Y_DIR, { recursive: true });
-      const file = path.join(A11Y_DIR, `${name.replace(/[^a-z0-9]+/gi, '-')}.json`);
-      fs.writeFileSync(file, JSON.stringify({ name, role, path: target, violations: found }, null, 1));
-      await testInfo.attach('accessibility', { path: file, contentType: 'application/json' });
-      const { failing, stale } = triage(found, KNOWN[name]);
-      expect(failing, 'serious or critical accessibility findings not triaged for this page').toEqual([]);
-      expect(stale, "KNOWN's rules that no longer fail on this page: remove them (UI practices §9)").toEqual([]);
-    });
+  if (browserName !== 'chromium') return;
+  const builder = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']);
+  if (set) builder.withRules(set.rules);
+  const results = await builder.analyze();
+  const found = summarize(results.violations);
+  fs.mkdirSync(A11Y_DIR, { recursive: true });
+  const suffix = set ? `-${set.style}-${set.mode}` : '';
+  const file = path.join(A11Y_DIR, `${name.replace(/[^a-z0-9]+/gi, '-')}${suffix}.json`);
+  fs.writeFileSync(file, JSON.stringify({ name, role, path: target, ...(set ?? {}), violations: found }, null, 1));
+  await testInfo.attach('accessibility', { path: file, contentType: 'application/json' });
+  const known = set && KNOWN[name]
+    ? Object.fromEntries(Object.entries(KNOWN[name]).filter(([rule]) => set.rules.includes(rule)))
+    : KNOWN[name];
+  const { failing, stale } = triage(found, known);
+  expect(failing, 'serious or critical accessibility findings not triaged for this page').toEqual([]);
+  expect(stale, "KNOWN's rules that no longer fail on this page: remove them (UI practices §9)").toEqual([]);
+}
+
+test.describe('the page tour', { tag: '@S-04' }, () => {
+  for (const entry of TOUR) {
+    test(entry[0], async ({ contextAs, fixture, browserName, baseURL }, testInfo) =>
+      tourPage({ contextAs, fixture, browserName, baseURL }, testInfo, entry, null));
   }
 
   test('KNOWN names pages of the tour', () => {
@@ -144,44 +162,19 @@ test.describe('the page tour', { tag: '@S-04' }, () => {
 });
 
 // The colour sets (docs/plans/2026-12-10-contest-themes.md, step 2): the same tour in Spring and in
-// Autumn (the style cookie, which a tester sets), each in light and dark mode, for axe's scan, so in
-// Chromium only; its color-contrast rule checks each set's colours on every page. The tour above
-// is Wikimedia Codex in the default mode, dark. KNOWN's entries are the page's, whatever the set.
-const SET_VARIANTS = ['spring', 'autumn'].flatMap((style) => ['light', 'dark'].map((mode) => [style, mode]));
+// Autumn (the style cookie, which a tester sets), each in light and dark mode, in Chromium only. A
+// set changes only colours, so axe runs only its colour rules there (SET_RULES); the tour above is
+// Wikimedia Codex in the default mode, dark, with every rule. KNOWN's entries are the page's,
+// whatever the set.
+const SET_RULES = ['color-contrast', 'link-in-text-block'];
+const SET_VARIANTS = ['spring', 'autumn'].flatMap((style) => ['light', 'dark'].map((mode) => ({ style, mode, rules: SET_RULES })));
 
 test.describe('the page tour in the colour sets', { tag: '@S-04' }, () => {
-  for (const [style, mode] of SET_VARIANTS) {
-    for (const [name, role, pathOf, menu, follow, shows] of TOUR) {
-      test(`${name} (${style}, ${mode})`, async ({ contextAs, fixture, browserName, baseURL }, testInfo) => {
-        test.skip(browserName !== 'chromium', 'the scan runs in Chromium (practices §10.5)');
-        const target = pathOf(fixture);
-        test.skip(!target, "the fixture has no such page (the guides' screenshot mode)");
-        const context = await contextAs(role);
-        await context.addCookies([{ name: 'style', value: style, url: baseURL }, { name: 'theme', value: mode, url: baseURL }]);
-        const page = await context.newPage();
-        const response = await page.goto(target);
-        expect(response.status()).toBe(200);
-        await expect(page.locator('html')).toHaveAttribute('data-wlx-style', style);
-        await expect(page.locator('html')).toHaveAttribute('data-bs-theme', mode);
-        if (shows) await expect(page.locator(shows).first(), `the page shows ${shows}`).toBeVisible();
-        if (follow && await page.locator(follow).count() > 0) {
-          await Promise.all([page.waitForNavigation(), page.locator(follow).first().click()]);
-        }
-        if (menu) {
-          await page.locator(`${menu} > button`).click();
-          await expect(page.locator(`${menu} .dropdown-menu`)).toBeVisible();
-        }
-        const results = await new AxeBuilder({ page })
-          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-          .analyze();
-        const found = summarize(results.violations);
-        fs.mkdirSync(A11Y_DIR, { recursive: true });
-        const file = path.join(A11Y_DIR, `${name.replace(/[^a-z0-9]+/gi, '-')}-${style}-${mode}.json`);
-        fs.writeFileSync(file, JSON.stringify({ name, role, path: target, style, mode, violations: found }, null, 1));
-        await testInfo.attach('accessibility', { path: file, contentType: 'application/json' });
-        const { failing, stale } = triage(found, KNOWN[name]);
-        expect(failing, 'serious or critical accessibility findings not triaged for this page').toEqual([]);
-        expect(stale, "KNOWN's rules that no longer fail on this page: remove them (UI practices §9)").toEqual([]);
+  for (const set of SET_VARIANTS) {
+    for (const entry of TOUR) {
+      test(`${entry[0]} (${set.style}, ${set.mode})`, async ({ contextAs, fixture, browserName, baseURL }, testInfo) => {
+        test.skip(browserName !== 'chromium', 'the colour scan runs in Chromium (practices §10.5)');
+        await tourPage({ contextAs, fixture, browserName, baseURL }, testInfo, entry, set);
       });
     }
   }

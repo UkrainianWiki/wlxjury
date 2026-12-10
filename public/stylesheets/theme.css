@@ -197,6 +197,9 @@
 :root { --wlx-accent: transparent; }
 body > .navbar { border-block-start: 3px solid var(--wlx-accent); }
 @media print { body > .navbar { border-block-start-color: transparent; } }
+/* in forced colours the browser draws every border in a system colour, a transparent one too, so Codex would get a
+   band (D8: none): the page's own system colour keeps it unseen, in every set, as the band is decoration */
+@media (forced-colors: active) { body > .navbar { border-block-start-color: Canvas; } }
 
 /* Spring: #3c7000, #b3d65a in dark */
 :root[data-wlx-style=spring] {

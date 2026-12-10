@@ -1,8 +1,8 @@
 # Contest themes: "Spring" and "Autumn" beside Wikimedia Codex
 
 **Status:** Decided (2026-12-10). The maintainer's decisions are under [Decisions](#decisions). No question is open.
-Built: step 1 (#386), and step 2, the sets' CSS and `controllers.Style` read from the `style` cookie (see [Work
-order](#work-order)).
+Built: step 1 (#386), and step 2 (#391), the sets' CSS and `controllers.Style` read from the `style` cookie (see
+[Work order](#work-order)).
 
 **Goal:** besides today's look, "Wikimedia Codex", two more colour sets, after the two Ukrainian contest sites:
 
@@ -237,7 +237,7 @@ Autumn's columns are Chestnut (D6).
 | Selected fill | `#edf6e0` | `#1e2b0c` | `#ece2d6` | `#403025` | `#e8eeff` / `#1b223d` |
 | … hover | `#dfefc9` | `#2b3f12` | `#e4d7ca` | `#4e3829` | `#d9e2ff` / `#233566` |
 | … active | `#c7e3a3` | `#3a5519` | `#d1c1b2` | `#5d412d` | `#b6d4fb` / `#3056a9` |
-| Border, focus ring, navbar band | `#3c7000` | `#8fb83c` | `#704c32` | `#9a8573` | `#3366cc` / `#6485d1` |
+| Border, focus ring, navbar band, cut line | `#3c7000` | `#8fb83c` | `#704c32` | `#9a8573` | `#3366cc` / `#6485d1` |
 | Link on the image grey | `#2f5900` | `#b3d65a` | `#5c3e29` | `#c8ab92` | `#3056a9` / `#88a3e8` |
 | … hover | `#224000` | `#c9e38a` | `#452f1f` | `#d8c4b3` | `#233566` / `#a6bbf5` |
 
@@ -276,6 +276,7 @@ Computed with the WCAG 2 relative-luminance formula. Every pair passes.
 | focus ring on image grey | `#3c7000` on `#e3e3e3` | 4.66 | 3 |
 | checkbox fill on page | `#3c7000` on `#ffffff` | 5.98 | 3 |
 | navbar band on page | `#3c7000` on `#ffffff` | 5.98 | 3 |
+| cut line border on image grey | `#3c7000` on `#e3e3e3` | 4.66 | 3 |
 
 **Spring, dark**
 
@@ -297,6 +298,7 @@ Computed with the WCAG 2 relative-luminance formula. Every pair passes.
 | focus ring on image grey | `#8fb83c` on `#202122` | 6.98 | 3 |
 | checkbox fill on page | `#3c7000` on `#101418` | 3.09 | 3 |
 | navbar band on page | `#8fb83c` on `#101418` | 8.01 | 3 |
+| cut line border on image grey | `#8fb83c` on `#202122` | 6.98 | 3 |
 
 For comparison, Codex fails one of these rows today: in light mode, selected text on the hovered selected fill, `#36c` on
 `#d9e2ff`, is 4.16:1.
@@ -325,6 +327,7 @@ Chestnut (D6), on the same surfaces. Every pair passes.
 | focus ring on image grey | `#704c32` on `#e3e3e3` | 5.91 | 3 |
 | checkbox fill on page | `#704c32` on `#ffffff` | 7.58 | 3 |
 | navbar band on page | `#704c32` on `#ffffff` | 7.58 | 3 |
+| cut line border on image grey | `#704c32` on `#e3e3e3` | 5.91 | 3 |
 
 **Chestnut, dark**
 
@@ -346,6 +349,7 @@ Chestnut (D6), on the same surfaces. Every pair passes.
 | focus ring on image grey | `#9a8573` on `#202122` | 4.59 | 3 |
 | checkbox fill on page | `#7e5e46` on `#101418` | 3.15 | 3 |
 | navbar band on page | `#9a8573` on `#101418` | 5.26 | 3 |
+| cut line border on image grey | `#9a8573` on `#202122` | 4.59 | 3 |
 
 **Distances.** ΔE is measured to the ✗ red `#8f0000` (dark `#ff968a`), the rating star `--wlx-star` `#a36a00` (dark
 `#ffc107`), Spring and Codex:

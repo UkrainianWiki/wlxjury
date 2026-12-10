@@ -465,10 +465,10 @@ const PALETTES = {
       subtle: '#403025', subtleHover: '#4e3829', subtleActive: '#5d412d', border: '#9a8573', imageLink: '#c8ab92', imageLinkHover: '#d8c4b3' },
   },
 };
-// the colours no set changes: the page, the greys, the votes and danger
+// the colours no set changes: the page, the greys, the votes, danger and the rating star
 const FIXED = {
-  light: { page: '#ffffff', image: '#e3e3e3', hover: '#eaecf0', voteSelected: '#025935', voteRejected: '#8f0000', danger: '#8f0000' },
-  dark: { page: '#101418', image: '#202122', hover: '#27292d', voteSelected: '#44cc8e', voteRejected: '#ff968a', danger: '#f46e5d' },
+  light: { page: '#ffffff', image: '#e3e3e3', hover: '#eaecf0', voteSelected: '#025935', voteRejected: '#8f0000', danger: '#8f0000', star: '#a36a00' },
+  dark: { page: '#101418', image: '#202122', hover: '#27292d', voteSelected: '#44cc8e', voteRejected: '#ff968a', danger: '#f46e5d', star: '#ffc107' },
 };
 
 /** #rrggbb as getComputedStyle writes it. */
@@ -535,6 +535,7 @@ test.describe('the colour sets', { tag: '@J-30' }, () => {
         expect(await token('--wlx-selected'), 'the ✓ vote colour').toBe(rgbOf(fixed.voteSelected));
         expect(await token('--wlx-rejected'), 'the ✗ vote colour').toBe(rgbOf(fixed.voteRejected));
         expect(await token('--bs-danger'), 'danger').toBe(rgbOf(fixed.danger));
+        expect(await token('--wlx-star'), 'the rating star').toBe(rgbOf(fixed.star));
 
         // the real controls: the pager's range box (the selected highlight), pointed at too; a
         // primary button, a checked box, the add-from page's pills and the cut line (probes)
@@ -569,7 +570,7 @@ test.describe('the colour sets', { tag: '@J-30' }, () => {
         expect(probes.button, 'a primary button: white on the fill').toEqual({ bg: rgbOf(want.fill), color: 'rgb(255, 255, 255)' });
         expect(probes.checkbox, 'a checked box').toBe(rgbOf(want.fill));
         expect(probes.pill, 'the active pill: the selected highlight').toEqual({ bg: rgbOf(want.subtle), color: rgbOf(want.link) });
-        expect(probes.cut, 'the cut line').toEqual({ color: rgbOf(want.linkActive), border: rgbOf(want.fill) });
+        expect(probes.cut, 'the cut line').toEqual({ color: rgbOf(want.linkActive), border: rgbOf(want.border) });
 
         // the navbar's band: 3 px in every set, the border colour in Spring and Autumn, none in Codex
         const band = await page.evaluate(() => {
@@ -600,6 +601,7 @@ test.describe('the colour sets', { tag: '@J-30' }, () => {
           ['focus ring on image grey', got.focus, imageBg, 3],
           ['checkbox fill on page', probes.checkbox, pageBg, 3],
           ['cut line on image grey', probes.cut.color, imageBg, 4.5],
+          ['cut line border on image grey', probes.cut.border, imageBg, 3],
         ];
         if (style !== 'codex') {
           pairs.push(['navbar band on page', band.color, pageBg, 3]);
