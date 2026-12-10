@@ -1,36 +1,69 @@
-# Contest themes: a WLM and a WLE style beside Codex
+# Contest themes: "Spring" and "Autumn" beside Wikimedia Codex
 
-**Status:** proposed (2026-12-10). Partly decided: the maintainer's first answers (2026-12-10) are under
-[Decisions](#decisions); the WLM colour (Q1) and the wording (Q5) are still open. On 2026-12-10 the maintainer also liked the WLE green and rejected
-all three WLM reds, so Q1 now has four candidates that are not red. Nothing is built.
+**Status:** partly decided (2026-12-10). The maintainer's decisions so far are under [Decisions](#decisions). Q1 (Autumn's
+colour), Q4, Q6, Q7 and Q8 are still open. Nothing is built.
 
-**Goal:** besides today's look (Wikimedia Codex), two more looks: **WLM**, after https://wlm.org.ua/, and **WLE**, after
-https://wikilovesearth.org.ua/ but with a stronger green than that site's. A WLM contest shows the WLM look by default, a
-WLE contest the WLE look, and every other contest shows Codex. A user can still choose Codex, WLM or WLE. The light, dark and
-system modes stay as they are, and each look has both modes. The two choices get names that tell them apart.
+**Goal:** besides today's look, "Wikimedia Codex", two more colour sets, after the two Ukrainian contest sites:
 
-**Spec:** the maintainer's request of 2026-12-10. Read with [UI practices](../ui/practices.md) §3.1 (the three modes), §3.2
-(colours are variables) and §6.1a (the browser floor: Chrome 109, Firefox 115); [secure-coding](../security/secure-coding.md)
-§6 (only fixed strings reach the page) and §11 (CSRF); `docs/vendor/codex.md`.
+- **Spring:** a leaf green, after https://wikilovesearth.org.ua/ but stronger than that site's green. It is the default
+  for WLE contests.
+- **Autumn:** warm wood or stone. It is the default for WLM contests, after https://wlm.org.ua/ but not its red, which is
+  the ✗ vote colour.
+
+A WLE contest defaults to Spring, a WLM contest to Autumn, and every other contest to Wikimedia Codex. Each user can choose
+for themselves, with one choice for all contests. Brightness (Light / Dark / System) stays as it is, and each colour set
+has both a light and a dark version.
+
+**Spec:** the maintainer's request of 2026-12-10 and the answers below. Read with:
+
+- [UI practices](../ui/practices.md): §3.1 (the three modes), §3.2 (colours are variables) and §6.1a (the browser floor:
+  Chrome 109, Firefox 115);
+- [secure-coding](../security/secure-coding.md): §6 (only fixed strings reach the page) and §11 (CSRF);
+- `docs/vendor/codex.md`.
 
 ## Decisions
 
-**D1 (2026-12-10): users choose the look themselves, with one choice for all their contests.**
+All decided by the maintainer on 2026-12-10.
 
-- **The maintainer's question:** "should a user be able to select themselves?" **Answer: yes.** Each user has one
-  setting, "As the contest" by default, which they can set to Codex, WLM or WLE. It applies in every contest
-  ("One choice, all contests", decided). There is no choice per contest (this was Q3).
-- **The contest's look is derived:** from the series type, else the campaign, else the name ([Which look a page
-  shows](#which-look-a-page-shows)). Nobody sets it.
-- **No admin override per contest** (this was Q2 (b)). Users choose for themselves, so an override would add little.
-  It would serve one case: a contest whose series, campaign and name don't show its type, for example a WLE contest named
-  only after a region. Such a contest is better fixed by putting it in its series, which root already does for other
-  reasons (series plan); the series' `contest_type` then gives the look. If such a case still comes up, a nullable
-  `contest_jury.style` can be added later without changing anything here.
+**D1. Users choose themselves, with one choice for all contests.**
+
+- **The setting:** each user has one setting, "As the contest" by default, which they can set to Wikimedia Codex, Spring
+  or Autumn. It applies in every contest. There is no choice per contest.
+- **The contest's default is derived,** from the series type, else the campaign, else the name ([Which colours a page
+  shows](#which-colours-a-page-shows)). Nobody sets it.
+- **No admin override per contest:** users choose for themselves, so an override would add little. It would serve one
+  case: a contest whose series, campaign and name don't show its type, for example a WLE contest named only after a region.
+  Putting that contest in its series fixes it: root does that anyway, and the series' `contest_type` then gives the
+  default. If such a case still comes up, a nullable `contest_jury.style` can be added later without changing anything
+  here.
+
+**D2. The wording is "Brightness" and "Colours",** under "Appearance" ([Wording](#wording)):
+
+| | en | fr | ru | uk |
+|---|---|---|---|---|
+| The menu and the profile's fieldset | Appearance | Apparence | Внешний вид | Зовнішній вигляд |
+| Light / Dark / System | **Brightness** | **Luminosité** | **Яркость** | **Яскравість** |
+| The colour set | **Colours** | **Couleurs** | **Цвета** | **Кольори** |
+
+- ru and uk keep today's values for Light / Dark / System.
+- In fr, "Clair" becomes "Claire".
+
+**D3. The two new colour sets are "Spring" and "Autumn",** not "WLM" and "WLE":
+
+- Spring: Printemps / Весна / Весна.
+- Autumn: Automne / Осень / Осінь.
+- A WLE contest defaults to Spring, and a WLM contest to Autumn.
+- The names are about the colours, not the contests, so a user of any contest can pick either.
+
+**D4. Today's look is called "Wikimedia Codex",** in every language, untranslated. So the choices read: As the contest /
+Wikimedia Codex / Spring / Autumn.
+
+**D5. Spring's colours are the leaf green of the first draft:** `#3c7000`, and `#b3d65a` in dark mode. The maintainer liked
+them on the palettes sheet. `spring-pages-*.png` shows them on the real pages beside Codex.
 
 ## Today
 
-### The colour mode (Light / Dark / System)
+### Brightness: Light / Dark / System
 
 - `controllers.Theme` (`app/controllers/Theme.scala`) has three values, `light`, `dark` and `auto`. With no cookie, or with
   any other cookie value, the mode is `Theme.Default`, which is `dark`.
@@ -47,7 +80,7 @@ system modes stay as they are, and each look has both modes. The two choices get
   stylesheet loads. Each stylesheet keys its colours on `[data-bs-theme=light]` and `[data-bs-theme=dark]`. No template nests
   a second `data-bs-theme`; one script sets it, on the root.
 - **Messages:** `theme` is "Theme", `theme.light` / `theme.dark` / `theme.auto` are "Light" / "Dark" / "System", and
-  `theme.switch` is "Theme: {0}". In fr the switch is "Thème", in ru and uk "Тема".
+  `theme.switch` is "Theme: {0}". In fr the label is "Thème", in ru and uk "Тема".
 
 ### How Codex maps onto Bootstrap
 
@@ -82,15 +115,15 @@ system modes stay as they are, and each look has both modes. The two choices get
   (the ✓ and ✗ buttons). They come from the WLM logo's dark green and red: `#025935` and `#8f0000` in light mode. In dark
   mode they are `#44cc8e` and `#ff968a` as text, and `#019f62` and `#d85546` as fills.
 - **Danger:** Bootstrap's danger family, as the "WLM red" `#8f0000` (`#f46e5d` in dark mode).
-- **Stars:** the rating star, `#a36a00` (`#ffc107` in dark mode).
+- **Stars:** the rating star `--wlx-star`, `#a36a00` (`#ffc107` in dark mode).
 - **Failed files:** the failed-thumbnail greys and the deleted-file frame.
 - **Track chips:** the round lineage's track chips.
 
-None of these depends on the look, and this plan keeps all of them. **The wordmark** (`snippets/wordmark`) draws the W in
-the text colour and the ✓ and ✗ in the vote colours, so it needs no change.
+None of these depends on the colour set, and this plan keeps all of them. **The wordmark** (`snippets/wordmark`) draws the
+W in the text colour and the ✓ and ✗ in the vote colours, so it needs no change.
 
 **The tab icon,** being built on `fix/tab-icon`, is `public/images/favicon.svg`. It shows the wordmark's ✓ and ✗ in the
-vote text colours and follows the browser's `prefers-color-scheme`. It doesn't depend on the look either.
+vote text colours and follows the browser's `prefers-color-scheme`. It doesn't depend on the colour set either.
 
 ### Whether a contest knows it is WLM or WLE
 
@@ -106,8 +139,13 @@ vote text colours and follows the browser's `prefers-color-scheme`. It doesn't d
   `science`).
 - **`series.contest_type`** (V109) is a series' type code, which root sets when creating the series.
 
-So the default look needs no new column. Read the contest's series type if it has one, else `typeOf(contest)`. `wlm`
-gives WLM, `wle` gives WLE, and anything else, or nothing, gives Codex.
+So the default needs no new column. Read the contest's series type if it has one, else `typeOf(contest)`.
+
+| Type code | Default colours |
+|---|---|
+| `wle` | Spring |
+| `wlm` | Autumn |
+| anything else, or none | Wikimedia Codex |
 
 ## The two sites
 
@@ -116,27 +154,27 @@ Both are WordPress sites on the ColorMag theme. Their colours are in the theme's
 
 | | wlm.org.ua | wikilovesearth.org.ua |
 |---|---|---|
-| Primary (`--color--primary`: buttons, current menu item, the menu's top border, the current page number) | `#8f0000` | `#0c8e63` |
-| Second accent | none | `#32a33b` (category labels, inline) |
+| Primary (buttons, current menu item, the menu's top border) | `#8f0000` | `#0c8e63` |
+| Second accent | none | `#32a33b` (category labels) |
 | Footer links | `#207daf` | `#207daf` |
-| Body text, page | ColorMag's `#313131`-family greys on white | the same |
+| Imagery | the WLM logo (red and grey); a cover photo of sky blue, teal near `#48a8a8`, stone greys and beiges | — |
 
 **What they mean for us:**
 
-- **WLM's primary is our red.** `#8f0000` is already the ✗ vote colour and the danger colour. A WLM look in exactly that red
-  would give a chosen menu item the colour of "rejected" and "error". The first draft moved it to a crimson. The maintainer rejected every
-  red, so Q1 now proposes WLM accents that are not red.
-- **WLE's green is our ✓ green.** `#0c8e63` is the "washed-out green" of the request. It has only 4.15:1 on white, so it
-  fails the text minimum as a link. Its hue, 163° in OKLCH, is 5° from the ✓ green `#025935` (158°), and it is almost
-  the dark-mode ✓ fill `#019f62`. Used as the primary, it would make "selected" and "voted for" one colour. The WLE
-  palette below takes a stronger leaf green, in the direction of the site's second accent `#32a33b` (144°) and beyond it,
-  darker so that it carries text.
+- **wlm.org.ua's primary is our red.** `#8f0000` is already the ✗ vote colour and the danger colour. A colour set in that
+  red would give a chosen menu item the colour of "rejected" and "error". The maintainer rejected every red, so Autumn takes
+  the site's stone and wood tones instead.
+- **wikilovesearth.org.ua's green is our ✓ green.** `#0c8e63` is the "washed-out green" of the request.
+  - It has only 4.15:1 on white, so it fails the text minimum as a link.
+  - Its hue, 163° in OKLCH, is 5° from the ✓ green `#025935` (158°), and it is almost the dark-mode ✓ fill `#019f62`.
+  - As the primary, it would make "selected" and "voted for" one colour. Spring takes a stronger leaf green, in the
+    direction of the site's second accent `#32a33b` and beyond it, darker so that it carries text.
 
 ## Palettes
 
 ### Roles
 
-Each look sets these roles, the same Codex tokens that `codex-theme.css` already reads:
+Each colour set sets these roles, the same Codex tokens that `codex-theme.css` already reads:
 
 - **Link / selected text:** `--color-progressive`, with `--hover` and `--active` tones.
 - **Button fill:** `--background-color-progressive`, with `--hover` and `--active` tones. Buttons have white text in both
@@ -150,32 +188,26 @@ Each look sets these roles, the same Codex tokens that `codex-theme.css` already
 Everything else stays Codex's: the greys, the text, the hover grey, the borders of controls, alerts, badges other than
 primary, and the vote, danger and star colours.
 
-The WLM columns below are the first draft's crimson, which the maintainer rejected. Q1 has the candidates that replace it.
+Autumn's column is the recommended variant of Q1, Chestnut. It is not decided yet.
 
-| Role | WLM light (rejected) | WLM dark (rejected) | WLE light | WLE dark | Codex light / dark (today) |
+| Role | Spring light | Spring dark | Autumn light (Chestnut, Q1) | Autumn dark (Chestnut, Q1) | Codex light / dark (today) |
 |---|---|---|---|---|---|
-| Link, selected text | `#b3164b` | `#f490c8` | `#3c7000` | `#b3d65a` | `#3366cc` / `#88a3e8` |
-| … hover | `#93123e` | `#f8b5da` | `#2f5900` | `#c9e38a` | `#3056a9` / `#a6bbf5` |
-| … active | `#6e0e2f` | `#fbd2e9` | `#224000` | `#dcedb3` | `#233566` / `#b6d4fb` |
-| Button fill (white text) | `#b3164b` | `#c2185b` | `#3c7000` | `#3c7000` | `#3366cc` / `#3366cc` |
-| … hover | `#93123e` | `#a3154d` | `#2f5900` | `#2f5900` | `#3056a9` |
-| … active | `#6e0e2f` | `#7d103b` | `#224000` | `#224000` | `#233566` |
-| Selected fill | `#fdebf1` | `#3a1229` | `#edf6e0` | `#1e2b0c` | `#e8eeff` / `#1b223d` |
-| … hover | `#fad7e3` | `#53193b` | `#dfefc9` | `#2b3f12` | `#d9e2ff` / `#233566` |
-| … active | `#f3b9cd` | `#6f2150` | `#c7e3a3` | `#3a5519` | `#b6d4fb` / `#3056a9` |
-| Border, focus ring, navbar band | `#b3164b` | `#e062a6` | `#3c7000` | `#8fb83c` | `#3366cc` / `#6485d1` |
-| Link on the image grey | `#93123e` | `#f490c8` | `#2f5900` | `#b3d65a` | `#3056a9` / `#88a3e8` |
+| Link, selected text | `#3c7000` | `#b3d65a` | `#704c32` | `#c8ab92` | `#3366cc` / `#88a3e8` |
+| … hover | `#2f5900` | `#c9e38a` | `#5c3e29` | `#d8c4b3` | `#3056a9` / `#a6bbf5` |
+| … active | `#224000` | `#dcedb3` | `#452f1f` | `#e3d5c8` | `#233566` / `#b6d4fb` |
+| Button fill (white text) | `#3c7000` | `#3c7000` | `#704c32` | `#7e5e46` | `#3366cc` / `#3366cc` |
+| … hover | `#2f5900` | `#2f5900` | `#5c3e29` | `#6b503c` | `#3056a9` / `#3056a9` |
+| … active | `#224000` | `#224000` | `#452f1f` | `#584231` | `#233566` / `#233566` |
+| Selected fill | `#edf6e0` | `#1e2b0c` | `#ece2d6` | `#403025` | `#e8eeff` / `#1b223d` |
+| … hover | `#dfefc9` | `#2b3f12` | `#e4d7ca` | `#4e3829` | `#d9e2ff` / `#233566` |
+| … active | `#c7e3a3` | `#3a5519` | `#d1c1b2` | `#5d412d` | `#b6d4fb` / `#3056a9` |
+| Border, focus ring, navbar band | `#3c7000` | `#8fb83c` | `#704c32` | `#9a8573` | `#3366cc` / `#6485d1` |
+| Link on the image grey | `#2f5900` | `#b3d65a` | `#5c3e29` | `#c8ab92` | `#3056a9` / `#88a3e8` |
 
-**WLM (first draft, rejected 2026-12-10)** was a crimson: the WLM red moved about 20° toward rose and made lighter, so that a selected item doesn't read as a
-rejected vote. In dark mode it becomes a rose-pink. A dark-mode red light enough for text on `#101418` would otherwise sit
-next to the dark ✗ text `#ff968a`.
+**Spring** is a leaf green with more chroma than the site's (OKLCH C 0.16 against 0.12). It sits on the yellow side of
+green, about 24° from the ✓ green in light mode and 36° from it in dark mode, where it is a lime.
 
-**WLE** is a leaf green with more chroma than the site's (OKLCH C 0.16 against 0.12). It sits on the yellow side of green,
-about 24° from the ✓ green in light mode and 36° from it in dark mode, where it is a lime. The previews show that it isn't
-washed out (see [Previews](#previews)). The maintainer liked it on the palettes sheet, and `wle-pages-*.png` shows it on
-the real pages beside Codex.
-
-### Contrast (WCAG 2)
+### Spring's contrast (WCAG 2)
 
 The minimums are 4.5:1 for text and 3:1 for control borders, the focus ring and checkbox fills. The surfaces are:
 
@@ -187,47 +219,7 @@ The minimums are 4.5:1 for text and 3:1 for control borders, the focus ring and 
 
 Computed with the WCAG 2 relative-luminance formula. Every pair passes.
 
-**WLM, light**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#b3164b` on `#ffffff` | 6.70 | 4.5 |
-| link on hover grey | `#b3164b` on `#eaecf0` | 5.67 | 4.5 |
-| link on image grey (galleries) | `#93123e` on `#e3e3e3` | 6.83 | 4.5 |
-| link hover on page | `#93123e` on `#ffffff` | 8.76 | 4.5 |
-| selected text on selected fill | `#b3164b` on `#fdebf1` | 5.85 | 4.5 |
-| selected text on selected fill, hovered | `#b3164b` on `#fad7e3` | 5.07 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#b3164b` | 6.70 | 4.5 |
-| primary button hovered | `#ffffff` on `#93123e` | 8.76 | 4.5 |
-| primary button pressed | `#ffffff` on `#6e0e2f` | 11.89 | 4.5 |
-| selected border on page | `#b3164b` on `#ffffff` | 6.70 | 3 |
-| selected border on its fill | `#b3164b` on `#fdebf1` | 5.85 | 3 |
-| focus ring on page | `#b3164b` on `#ffffff` | 6.70 | 3 |
-| focus ring on image grey | `#b3164b` on `#e3e3e3` | 5.22 | 3 |
-| checkbox fill on page | `#b3164b` on `#ffffff` | 6.70 | 3 |
-| navbar band on page | `#b3164b` on `#ffffff` | 6.70 | 3 |
-
-**WLM, dark**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#f490c8` on `#101418` | 8.52 | 4.5 |
-| link on hover grey | `#f490c8` on `#27292d` | 6.71 | 4.5 |
-| link on image grey (galleries) | `#f490c8` on `#202122` | 7.43 | 4.5 |
-| link hover on page | `#f8b5da` on `#101418` | 11.11 | 4.5 |
-| selected text on selected fill | `#f490c8` on `#3a1229` | 7.45 | 4.5 |
-| selected text on selected fill, hovered | `#f490c8` on `#53193b` | 6.16 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#c2185b` | 5.87 | 4.5 |
-| primary button hovered | `#ffffff` on `#a3154d` | 7.58 | 4.5 |
-| primary button pressed | `#ffffff` on `#7d103b` | 10.45 | 4.5 |
-| selected border on page | `#e062a6` on `#101418` | 5.70 | 3 |
-| selected border on its fill | `#e062a6` on `#3a1229` | 4.98 | 3 |
-| focus ring on page | `#e062a6` on `#101418` | 5.70 | 3 |
-| focus ring on image grey | `#e062a6` on `#202122` | 4.97 | 3 |
-| checkbox fill on page | `#c2185b` on `#101418` | 3.15 | 3 |
-| navbar band on page | `#e062a6` on `#101418` | 5.70 | 3 |
-
-**WLE, light**
+**Spring, light**
 
 | Pair | Colours | Ratio | Needs |
 |---|---|---:|---:|
@@ -247,7 +239,7 @@ Computed with the WCAG 2 relative-luminance formula. Every pair passes.
 | checkbox fill on page | `#3c7000` on `#ffffff` | 5.98 | 3 |
 | navbar band on page | `#3c7000` on `#ffffff` | 5.98 | 3 |
 
-**WLE, dark**
+**Spring, dark**
 
 | Pair | Colours | Ratio | Needs |
 |---|---|---:|---:|
@@ -270,100 +262,94 @@ Computed with the WCAG 2 relative-luminance formula. Every pair passes.
 For comparison, Codex fails one of these rows today: in light mode, selected text on the hovered selected fill, `#36c` on
 `#d9e2ff`, is 4.16:1.
 
-### Telling the primary from the vote colours
+Autumn's tables are under [Q1](#open-questions).
 
-The table below gives two distances between each look's primary and the vote colours:
+### Telling Spring from the vote colours
+
+The table below gives two distances:
 
 - **ΔE:** the Euclidean distance in OKLab. 0.02 is barely visible, and 0.1 is clearly different side by side.
 - **Δh:** the hue difference in OKLCH.
 
-It compares the text colour and the fill of each look with the vote colours of the same mode.
-
-| Look, mode | vs ✓ | vs ✗ / danger | Codex for comparison |
+| Spring | vs ✓ | vs ✗ / danger | Codex for comparison |
 |---|---|---|---|
-| WLM light (`#b3164b`) | ΔE 0.29, Δh 148° | ΔE **0.11**, Δh **20°** | ✗: ΔE 0.33, Δh 127° |
-| WLM dark text (`#f490c8`) | ΔE 0.29, Δh 173° | ✗ text `#ff968a`: ΔE **0.09**, Δh **41°**; danger `#f46e5d`: ΔE 0.14 | ✗ text: ΔE 0.21 |
-| WLM dark fill (`#c2185b`) | ΔE 0.35 | ✗ fill `#d85546`: ΔE **0.12**, Δh **24°** | ✗ fill: ΔE 0.31 |
-| WLE light (`#3c7000`) | ΔE **0.10**, Δh **24°** | ΔE 0.26, Δh 105° | ✓: ΔE 0.25, Δh 105° |
-| WLE dark text (`#b3d65a`) | ✓ text `#44cc8e`: ΔE **0.12**, Δh **36°** | ΔE 0.22 | ✓ text: ΔE 0.21 |
-| WLE dark fill (`#3c7000`) | ✓ fill `#019f62`: ΔE **0.14**, Δh 24° | ΔE 0.28 | ✓ fill: ΔE 0.26 |
-| *The sites' own: WLE `#0c8e63`* | *✓ `#025935`: Δh 5°, and near the dark ✓ fill `#019f62`* | | |
-| *The sites' own: WLM `#8f0000`* | | *✗ and danger: ΔE 0, the same colour* | |
+| light (`#3c7000`) | ΔE **0.10**, Δh **24°** | ΔE 0.26, Δh 105° | ✓: ΔE 0.25, Δh 105° |
+| dark text (`#b3d65a`) | ✓ text `#44cc8e`: ΔE **0.12**, Δh **36°** | ΔE 0.22 | ✓ text: ΔE 0.21 |
+| dark fill (`#3c7000`) | ✓ fill `#019f62`: ΔE **0.14**, Δh 24° | ΔE 0.28 | ✓ fill: ΔE 0.26 |
+| *the site's own `#0c8e63`* | *✓ `#025935`: Δh 5°, and near the dark ✓ fill `#019f62`* | | |
 
 **Reading:**
 
-- Codex's blue is 0.2–0.36 from every vote colour. WLM and WLE can't reach that and still be red and green: their closest
-  pairs are 0.09–0.14.
-- The difference is still clear side by side. The ✓ green is a dark blue-green and WLE is a yellow leaf green. The ✗ red
-  is a brown maroon and the first draft's WLM a crimson, a rose in dark mode. Q1's candidates that are not red are further
-  apart.
+- Codex's blue is 0.2–0.36 from every vote colour. A green can't reach that from the ✓ green and stay a green.
+- It is still clearly apart: the ✓ green is a dark blue-green, Spring a yellow leaf green.
 - The vote is never told by colour alone (WCAG 1.4.1). Its marks are the ✓ and ✗ glyphs, and the menus and tabs carry
   the words "Selected" and "Rejected". So the closeness is a matter of taste and quick reading, not of accessibility.
-- The Votes menu preview shows both together: the "All" item in the selected highlight above "✓ Selected" and "✗ Rejected".
 
 ## Mechanism
 
 ### Recommended: `data-wlx-style` on `<html>`, overriding the Codex tokens
 
-- **Rendering:** `layout.scala.html` renders `data-wlx-style="wlm"` or `"wle"` next to `data-bs-theme`. For Codex it renders
-  nothing.
-  - The value is one of the fixed strings of a new `controllers.Style` (`Codex`, `Wlm`, `Wle`), as `Theme` does. No cookie
-    or database text reaches the page (secure-coding §6).
-  - The server always knows the look, so it needs no script and gets no flash. The `auto` mode keeps its script, which only
-    sets `data-bs-theme`.
-- **Name:** `data-wlx-style`, not `data-wlx-theme`. The code and the cookie already use "theme" for the mode (`Theme`,
-  `theme`, `users.theme`, `data-bs-theme`), so "style" keeps the two apart in code as in words.
-- **CSS:** a new section of `theme.css`, about 3 KB. It is already linked on every page, so the looks cost **no extra
+- **Rendering:** `layout.scala.html` renders `data-wlx-style="spring"` or `"autumn"` next to `data-bs-theme`. For
+  Wikimedia Codex it renders nothing.
+  - The value is one of the fixed strings of a new `controllers.Style` (`Codex`, `Spring`, `Autumn`), as `Theme` does. No
+    cookie or database text reaches the page (secure-coding §6).
+  - The server always knows the colours, so it needs no script and gets no flash. The `auto` mode keeps its script, which
+    only sets `data-bs-theme`.
+- **Name:** `data-wlx-style`, not `data-wlx-theme`. The code and the cookie already use "theme" for brightness (`Theme`,
+  `theme`, `users.theme`, `data-bs-theme`), so "style" keeps the two apart in code. Users see "Colours" (D2).
+- **CSS:** a new section of `theme.css`, about 3 KB. It is already linked on every page, so the colour sets cost **no extra
   request**: about 1 KB more after compression, cached with the file.
-  - It overrides the Codex tokens of the roles above under `:root[data-wlx-style=wlm]` and
-    `:root[data-wlx-style=wlm][data-bs-theme=dark]` (and the same for `wle`). Their specificity (0,2,0) and (0,3,0) beats
-    the tokens' (0,1,0), whatever the order of the files.
+  - It overrides the Codex tokens of the roles above under `:root[data-wlx-style=spring]` and
+    `:root[data-wlx-style=spring][data-bs-theme=dark]` (and the same for `autumn`). Their specificity (0,2,0) and (0,3,0)
+    beats the tokens' (0,1,0), whatever the order of the files.
   - `codex-theme.css` reads the tokens by name, so every component it styles follows: links, buttons, the selected
     highlight, focus, tabs, the pager, menus, checkboxes and Tom Select. None of its rules is repeated.
-- **Values:** plain hex, per look and mode, like today's `[data-bs-theme=…]` blocks. Three newer features are below the
-  floor, so the CSS doesn't use them:
+- **Values:** plain hex, per colour set and mode, like today's `[data-bs-theme=…]` blocks. Three newer features are below
+  the floor, so the CSS doesn't use them:
   - `light-dark()` needs Chrome 123 and Firefox 120;
   - `color-mix()` needs Chrome 111;
   - container style queries need Chrome 111 and Firefox 151.
 
   The modern-web-guidance `design-token-reactivity` guide names the attribute selector as the way for a core feature.
-- **Hard-coded companions:** first, give them a variable each, so that a look overrides a variable instead of repeating
-  selectors:
+- **Hard-coded companions:** first, give them a variable each, so that a colour set overrides a variable instead of
+  repeating selectors:
   - `--bs-primary-rgb` and the link rgb values;
   - the light image grey's link override, through a new `--wlx-link-on-image-rgb`.
 
-  Then `codex-tokens.py --check` learns to check each look's `/* = token */` companions against that look's values.
+  Then `codex-tokens.py --check` learns to check each set's `/* = token */` companions against that set's values.
 - **Navbar band:** a 3 px band along the top of the navbar in `--wlx-accent`, after the two sites' menus. It is
-  `border-top` on `body > .navbar` and transparent for Codex, so the bar is the same height in every look. The previews
-  add it only for WLM and WLE, so there the bar is 3 px taller. The band is decoration and carries no meaning.
+  `border-top` on `body > .navbar` and transparent for Wikimedia Codex, so the bar is the same height in every set. The
+  previews add it only for Spring and Autumn, so there the bar is 3 px taller. The band is decoration and carries no meaning.
 - **Unchanged:** `color-scheme` is still set by Bootstrap per `data-bs-theme`. Print stays black on white.
 
 **Alternatives considered:**
 
-- **One stylesheet per look** (`styles/wlm.css`, linked only on WLM pages). It costs one request on those pages, though a
-  cached one, and gives a second place per colour. Choose it only if the looks grow beyond colours.
+- **One stylesheet per colour set** (`styles/autumn.css`, linked only where it applies). It costs one request on those
+  pages, though a cached one, and gives a second place per colour. Choose it only if the sets grow beyond colours.
 - **A body class** instead of a root attribute. The tokens live on `:root`, so the override has to be on the root.
-- **Generating the looks with `color-mix()` from one colour per look:** below the floor (Chrome 111), and the guide warns
-  that mixed tints come out washed out.
+- **Generating the sets with `color-mix()` from one colour each:** below the floor (Chrome 111), and the guide warns that
+  mixed tints come out washed out.
 
-### Which look a page shows
+### Which colours a page shows
 
-1. **The user's choice:** a new column, `users.style` (a nullable `VARCHAR(16)` in a new migration). NULL, the default,
-   means "as the contest". `codex`, `wlm` and `wle` are explicit choices. As with `users.theme`, only those values are
-   ever read.
+1. **The user's choice:** a new column, `users.style` (a nullable `VARCHAR(16)` in a new migration).
+   - NULL, the default, means "As the contest".
+   - `codex`, `spring` and `autumn` are explicit choices.
+   - As with `users.theme`, only those values are ever read.
 2. **Else the page's contest:**
    - Which contest: the contest the request runs in, that is the permitted user's `contestId` after `Secured`'s
-     switch, so a link into another contest shows that contest's look.
-   - Its type: the series' `contest_type` if the contest has a series, else `SeriesIdentity.typeOf(contest)`.
+     switch, so a link into another contest shows that contest's colours.
+   - Its type: the series' `contest_type` if the contest has a series, else `SeriesIdentity.typeOf(contest)`. `wle` gives
+     Spring, `wlm` gives Autumn, and anything else gives Wikimedia Codex.
    - How it reaches the page: `Secured` puts the resolved `Style` on the request (a `TypedKey`), and the layout reads it.
      The lookup is one primary-key read of the contest and its series per page, or it is folded into the session user's
-     load. It is cheap enough not to need a cache. A contest saved with a new name or campaign shows its new look on the
+     load. It is cheap enough not to need a cache. A contest saved with a new name or campaign shows its new colours on the
      next page.
 3. **Else, with no contest (root without one, a signed-out page):** the `style` cookie if it holds an explicit choice,
-   else Codex.
+   else Wikimedia Codex.
 
-**Per user, one choice for all contests** (decided, D1): "As the contest" is the default. It already gives a juror of a
-WLM and a WLE contest each contest's own look. Someone who doesn't want the coloured looks picks Codex once.
+**One choice per user, for all contests** (D1): "As the contest" is the default. It already gives a juror of a WLM and a
+WLE contest each contest's own colours. Someone who wants one set everywhere picks it once.
 
 **Cookie:** `style`, like `theme`: not HttpOnly, `SameSite=Lax`, a year, holding only explicit choices.
 
@@ -373,187 +359,140 @@ WLM and a WLE contest each contest's own look. Someone who doesn't want the colo
 
 **Where the choice is offered:**
 
-- **Navbar:** today's mode menu (`#theme-menu`) becomes one "Appearance" menu with two groups: the mode (Light, Dark,
-  System) and the colours (As the contest (…), Wikimedia (Codex), Wiki Loves Monuments, Wiki Loves Earth). The group
-  names are [Wording](#wording)'s, open as Q5.
+- **Navbar:** today's mode menu (`#theme-menu`) becomes one "Appearance" menu with two groups: Brightness (Light, Dark,
+  System) and Colours (As the contest (…), Wikimedia Codex, Spring, Autumn).
   - Each group is its own CSRF form: today's POST `/theme`, and a new POST `/style` with `withAuth(_ => true)` on the own
     row only. Each sends `returnTo`, as `/theme` does.
-  - The "As the contest" item names the look it gives now, "(WLE)", so the user sees what it means.
-  - The toggle keeps the mode's icon.
-- **Profile:** a second radio group under the mode's, in an "Appearance" fieldset, saved by the profile form.
-- **Login page:** only the mode switch, as today (open question Q4).
+  - The "As the contest" item names the colours it gives now, for example "As the contest (Autumn)", so the user sees what
+    it means.
+  - The toggle keeps the brightness icon.
+- **Profile:** an "Appearance" fieldset with the Brightness group, as today, and the Colours group stacked under it (see
+  [At phone width](#at-phone-width)), saved by the profile form.
+- **Login page:** only the Brightness switch, as today (open question Q4).
 
-**Signed-out pages** (sign-in, password links, invitations, signed-out errors): Codex, unless the browser's `style` cookie
-holds an explicit choice. An invitation page that names a contest could show that contest's look (open question Q4).
+**Signed-out pages** (sign-in, password links, invitations, signed-out errors): Wikimedia Codex, unless the browser's
+`style` cookie holds an explicit choice (open question Q4).
 
-**The wordmark and the tab icon:** unchanged in every look. Both draw the ✓ and ✗ in the vote colours, which no look
-changes. The tab icon is one static SVG with a `prefers-color-scheme` rule. A per-look icon would need per-look link
+**The wordmark and the tab icon:** unchanged in every set. Both draw the ✓ and ✗ in the vote colours, which no set
+changes. The tab icon is one static SVG with a `prefers-color-scheme` rule. A per-set icon would need per-set link
 `href`s and image files, and would set the WLX mark apart from the votes it shows (open question Q6).
 
 **Tests:**
 
-- `theme.spec.js`'s contrast assertions run for each look in both modes, and axe's `color-contrast` runs on the same pages.
+- `theme.spec.js`'s contrast assertions run for each colour set in both modes, and axe's `color-contrast` runs on the same
+  pages.
 - A view spec checks that the layout renders only the fixed values: an unknown cookie or column value gives Codex.
 - Authorization specs for POST `/style`, as for `/theme`: signed out, CSRF missing, and the own row only.
-- A unit spec covers the contest's look: by campaign, by name, by series type, other types and no contest.
-- `codex-tokens.py --check` covers the looks' companions.
+- A unit spec covers the contest's default: by campaign, by name, by series type, other types and no contest.
+- `codex-tokens.py --check` covers the sets' companions.
+- A browser spec at 360 px checks that the Appearance menu and the profile's groups stay inside the window.
 
 ## Wording
 
-**Today:**
+**Decided (D2):** "Brightness" and "Colours", under "Appearance". The colour sets are named "Wikimedia Codex", "Spring"
+and "Autumn" (D3, D4).
 
-- **en:** the mode is "Theme" with "Light / Dark / System", and the switch reads "Theme: {0}".
-- **fr:** "Thème" with "Clair / Sombre / Système".
-- **ru:** "Тема" with "Светлая / Тёмная / Как в системе".
-- **uk:** "Тема" with "Світла / Темна / Як у системі".
-
-No message uses "Style", "Appearance", "Mode", "Стиль", "Оформлення" or "Оформление". The nearest is uk
-`nav.group.order` "Порядок і вигляд" (ru "Порядок и вид", en "Sorting and view"), the sort menu's group, which is close to
-uk "Зовнішній вигляд".
-
-**How other products put it:**
-
-- **Wikipedia** (Vector 2022's Appearance menu, the messages read from each wiki's API on 2026-12-10):
-
-  | | en | fr | ru | uk |
-  |---|---|---|---|---|
-  | Menu | Appearance | Apparence | Внешний вид | Зовнішній вигляд |
-  | The mode (`skin-theme-name`) | Color | Couleur | Цвета | Кольорова тема |
-  | Its values | Light / Dark / Automatic | Clair / Sombre / Automatique | Светлые / Тёмные / Автоматические | Світла / Темна / Автоматична |
-
-  The look itself is MediaWiki's "Skin" preference (`prefs-skin`): Skin / Habillage / Тема оформления / Оформлення.
-- **GitHub:** "Appearance", with "Theme mode" (single or synced with the system), then a light theme and a dark theme.
-- **Slack:** "Themes", with a separate "Color mode".
-- **Google's apps:** "Appearance" or "Theme", with Light / Dark / Device default.
-
-The two choices are:
-
-- **a luminosity:** light or dark, which is shades of grey;
-- **a palette:** the colours of links, buttons and the selected highlight.
-
-**What the maintainer said (2026-12-10):** "I see nothing of colour in light/dark (it's a luminosity, shades of grey
-choice)". So the first draft's "Colour mode", like Wikipedia's "Color", is the wrong name for Light / Dark / System, and
-the word "colour" belongs to the palette.
-
-**Words to avoid:**
-
-- **"Colour scheme" for the palette.** CSS calls light or dark `color-scheme` (the property and the
-  `prefers-color-scheme` media query), and so do Firefox's and Chrome's settings. The term would point a technical reader
-  the wrong way.
-- **"Theme" for the luminosity:** that is today's label and the source of the confusion. Using "Theme" for the palette
-  instead is option B.
-
-**Collisions:** no message today uses "Mode", "Colours", "Palette", "Brightness", "Режим", "Кольори", "Цвета",
-"Палітра", "Палитра", "Яскравість" or "Яркость".
-
-### Options
-
-All four options keep "Appearance" (Apparence / Внешний вид / Зовнішній вигляд, Wikipedia's word) as the name of the menu
-and of the profile's fieldset.
-
-**A: "Mode" and "Colours"**
+### The messages
 
 | Key | en | fr | ru | uk |
 |---|---|---|---|---|
 | `appearance` (menu, fieldset) | Appearance | Apparence | Внешний вид | Зовнішній вигляд |
-| `theme` (the luminosity) | Mode | Mode | Режим | Режим |
-| `theme.light / dark / auto` | Light / Dark / System | Clair / Sombre / Système (unchanged) | Светлый / Тёмный / Как в системе | Світлий / Темний / Як у системі |
-| `style` (the palette) | Colours | Couleurs | Цвета | Кольори |
+| `theme` (Brightness) | Brightness | Luminosité | Яркость | Яскравість |
+| `theme.light` | Light | Claire | Светлая | Світла |
+| `theme.dark` | Dark | Sombre | Тёмная | Темна |
+| `theme.auto` | System | Système | Как в системе | Як у системі |
+| `style` (Colours) | Colours | Couleurs | Цвета | Кольори |
 | `style.contest` | As the contest ({0}) | Selon le concours ({0}) | Как у конкурса ({0}) | Як у конкурсу ({0}) |
-| `style.codex` | Wikimedia (Codex) | Wikimedia (Codex) | Викимедиа (Codex) | Вікімедіа (Codex) |
-| `style.wlm` / `style.wle` | Wiki Loves Monuments / Wiki Loves Earth | the same | the same | the same |
-| `theme.switch` (toggle's title) | Appearance: {0}, {1} | Apparence : {0}, {1} | Внешний вид: {0}, {1} | Зовнішній вигляд: {0}, {1} |
+| `style.codex` | Wikimedia Codex | Wikimedia Codex | Wikimedia Codex | Wikimedia Codex |
+| `style.spring` | Spring | Printemps | Весна | Весна |
+| `style.autumn` | Autumn | Automne | Осень | Осінь |
+| `theme.switch` (the toggle's title) | Appearance: {0}, {1} | Apparence : {0}, {1} | Внешний вид: {0}, {1} | Зовнішній вигляд: {0}, {1} |
 
-**For A:**
+**Notes on the messages:**
 
-- **"Mode"** is the plainest name for a two-way switch with "System". It says nothing about colour, and it is what
-  GitHub ("Theme mode") and Slack ("Color mode") reduce to.
-- **"Colours"** says exactly what the palette changes and nothing more: fonts, shapes and layout stay the same.
-- **Translation:** ru and uk "Режим" is masculine, so the three values are retranslated once: "Світлий / Темний", "Светлый /
-  Тёмный". fr "Mode" keeps "Clair / Sombre / Système" as they are.
+- **What changes:** only `theme` and fr `theme.light` change. ru "Яркость" and uk "Яскравість" are feminine like
+  today's "Тема", so "Светлая / Тёмная", "Світла / Темна" stay. In fr, "Luminosité" is feminine, so "Clair" becomes
+  "Claire". "Sombre" and "Système" don't change.
+- **"Wikimedia Codex" in ru and uk:** the name stays in Latin letters, as a product's name. The same files already
+  write "Wikimedia" so where it names the sign-in ("Входить через Wikimedia як {0}"), beside the Cyrillic "Вікімедіа" /
+  "Викимедиа" in running text. In a list of Cyrillic words it reads as a name, not a description.
+- **`style.contest`:** its `{0}` is the localised name of the set the contest gives: "As the contest (Autumn)",
+  "Selon le concours (Automne)", "Как у конкурса (Осень)", "Як у конкурсу (Осінь)".
+- **Collisions:** no message today uses "Brightness", "Colours", "Spring", "Autumn", "Luminosité", "Couleurs", "Яркость",
+  "Яскравість", "Цвета", "Кольори", "Весна", "Осень" or "Осінь". The nearest is uk `nav.group.order` "Порядок і вигляд"
+  (ru "Порядок и вид"), the sort menu's group, which is close to uk "Зовнішній вигляд".
+- **"Colour scheme" is avoided for the colour set:** CSS calls light or dark `color-scheme` (the property and the
+  `prefers-color-scheme` media query), and so do the browsers' settings.
 
-**B: "Mode" and "Theme"**
+**How other products put it** (for the record):
 
-| | en | fr | ru | uk |
-|---|---|---|---|---|
-| The luminosity | Mode | Mode | Режим | Режим |
-| The palette | Theme | Thème | Тема | Тема |
+- **Wikipedia's Appearance menu** (messages read from each wiki's API on 2026-12-10):
 
-- **For:** "Theme" is what most apps call a set of colours: VS Code's "Color Theme", Slack's "Themes".
-- **Against:** today "Theme" / "Тема" labels Light / Dark, so a returning user finds "Theme: Dark" turned into "Theme: WLM"
-  under the same word, and the code's `Theme` and `theme` cookie would mean the other axis.
+  | | en | fr | ru | uk |
+  |---|---|---|---|---|
+  | Menu | Appearance | Apparence | Внешний вид | Зовнішній вигляд |
+  | The light/dark choice | Color | Couleur | Цвета | Кольорова тема |
 
-**C (recommended, 2026-12-10): "Brightness" and "Colours"**
+  The maintainer rejected "colour" for light or dark: "it's a luminosity, shades of grey choice".
+- **MediaWiki's name for a look** is "Skin" / Habillage / Тема оформления / Оформлення.
+- **GitHub** has "Theme mode", **Slack** "Color mode" and "Themes".
 
-The maintainer leans to "Brightness" for Light / Dark / System, and the coordinator recommended pairing it with
-"Colours".
+### At phone width
 
-| Key | en | fr | ru | uk |
-|---|---|---|---|---|
-| `theme` (the luminosity) | Brightness | Luminosité | Яркость | Яскравість |
-| `theme.light / dark / auto` | Light / Dark / System (unchanged) | Claire / Sombre / Système | Светлая / Тёмная / Как в системе (unchanged) | Світла / Темна / Як у системі (unchanged) |
-| `style` (the palette) | Colours | Couleurs | Цвета | Кольори |
+Checked at 360 px, the narrowest common phone, in all four languages. Each group was mocked into a real fixture page
+(`mobile-*.png`):
 
-The look names and `appearance` are as in A.
+- **The navbar's Appearance menu fits** in every language. The widest item is fr "Selon le concours (Automne)", which fits
+  in the menu inside the window. "Wikimedia Codex" is shorter than the "As the contest (…)" item in every language. No
+  wrapping is needed.
+- **The profile's Colours group doesn't fit as one row of buttons** (`.btn-group`, like today's Brightness group):
+  - en: 366 px wide;
+  - fr: 412 px;
+  - ru and uk: just fit, at 353 and 349 px.
 
-**For C:**
-
-- **"Brightness"** names what the maintainer says the switch is: a luminosity, shades of grey.
-- **Translation:** ru "Яркость" and uk "Яскравість" are feminine like today's "Тема", so the three values stay as they
-  are. In fr only "Clair" becomes "Claire".
-- **"Colours"** says what the second choice changes, in the plainest word.
-
-**Against C:** "Brightness" can read as the screen's brightness, a slider. Under the "Appearance" heading, with the values
-Light / Dark / System beside it, that reading is unlikely.
-
-**D: "Brightness" and "Palette"** (the alternative)
-
-Like C, with "Palette" / "Palette" / "Палитра" / "Палітра" for the second choice.
-
-- **For:** exact, and it can't be read as "the colour of everything".
-- **Against:** a designer's word, less plain than "Colours".
-
-**Look names, in every option:** WLM and WLE are spelled out, as the contests call themselves. "Codex" alone means nothing
-to a juror, so it is named "Wikimedia". The names stay in English in every language, as on Commons.
-
-**Code names:** these are not shown to users and stay as planned. `Theme` and the `theme` cookie keep the luminosity, and
-`Style`, `users.style` and `data-wlx-style` hold the palette. A later rename of `Theme` to `Mode` is possible but not
-needed.
+  It wraps inside its buttons and runs out of the window. **Proposal:** stack the four choices
+  (`.btn-group-vertical`, one per line, full labels). Stacked, they take 205–258 px in every language (`mobile-profile-vertical.png`).
+  Brightness stays one row.
+- **Today, ru's Brightness row** already wraps "Как в системе" inside its button at 360 px. It is still readable; this is
+  not new and not in scope.
 
 ## Previews
 
-The previews were made with the browser fixture server (production CSP; jurors' placeholder images). The WLM and WLE
-looks were injected as the CSS of [Mechanism](#mechanism) for the screenshots only. They are rendered locally into the
-git-ignored `.superpowers/tmp/themes/` of the worktree and are not committed:
+The previews were made with the browser fixture server (production CSP; jurors' placeholder images). The colour sets were
+injected as the CSS of [Mechanism](#mechanism) for the screenshots only. They are rendered locally into the git-ignored
+`.superpowers/tmp/themes/` of the worktree and are not committed.
 
-- **`palettes.png`:** the six palettes side by side, with a tab, a link, a button, a toggle, the focus ring and the vote
-  marks on the page and the image grey.
-- **`gallery-<look>-<mode>.png`:** a juror's gallery of a yes/no round, with its navbar.
-- **`votes-<look>-<mode>.png`:** the Votes menu open, with the selected "All" above "✓ Selected" and "✗ Rejected".
-- **`round-<look>-<mode>.png`:** a round's Statistics tab: the bar of rounds, the round's tabs, the pager and the table.
-- **`navbar-<look>-<mode>.png`:** the navbar with option A's Appearance menu mocked in place.
-- **`sheet-*.png`:** contact sheets, each kind in the 3 × 2 looks and modes.
-- **`wlm-variants-<kind>.png`:** the three WLM colours of Q1, one row per variant, light and dark side by side, at full
-  size. The kinds are:
-  - `votes`: the gallery with the Votes menu open on "All";
-  - `rejected`: the gallery filtered to Rejected, with the menu open again;
-  - `navbar`: the navbar with the mode menu open;
-  - `round`: a round's Statistics tab, with the bar of rounds, the tabs and the help marks.
-- **`wle-pages-<kind>.png`:** the same four kinds, with Codex as the first row and WLE as the second.
-- **`wlm-alt-<kind>.png`:** the same four kinds for Q1's four candidates that are not red, one row each.
+Each sheet below has one row per variant, with light and dark side by side at full size. Each covers four kinds of page:
+
+- **`votes`:** the gallery with the Votes menu open on "All";
+- **`rejected`:** the gallery filtered to Rejected, with the menu open again;
+- **`navbar`:** the navbar with its menu open;
+- **`round`:** a round's Statistics tab, with the bar of rounds, the tabs and the help marks.
+
+The sheets:
+
+- **`spring-pages-<kind>.png`:** Wikimedia Codex (first row) and Spring.
+- **`autumn-<kind>.png`:** the five Autumn variants of Q1.
+- **`mobile-menu.png`, `mobile-profile.png`, `mobile-profile-vertical.png`:** the Appearance menu and the profile's groups
+  at 360 px, in en, fr, ru and uk.
+- **Earlier rounds:**
+  - `palettes.png` and `sheet-*.png` (the first draft);
+  - `wlm-variants-*.png` (the rejected reds);
+  - `wlm-alt-*.png` (the four candidates that were not red).
 
 ## Work order
 
 Each step is a PR to `master`, merged after review.
 
-1. **Variables first** (no visible change). Give the hard-coded companions variables (`--wlx-link-on-image-rgb`, the
-   primary and link rgb values) and extend `codex-tokens.py --check` to the per-look blocks. This PR also fixes Codex's
-   hovered selected text (4.16:1): `--wlx-current-fg` becomes the hover tone on the hover fill.
-2. **The looks' CSS and `Style`:**
-   - the WLM and WLE blocks in `theme.css`, with the navbar band;
+1. **Variables first** (no visible change):
+   - give the hard-coded companions variables: `--wlx-link-on-image-rgb`, and the primary and link rgb values;
+   - extend `codex-tokens.py --check` to the per-set blocks;
+   - fix Codex's hovered selected text (4.16:1): `--wlx-current-fg` becomes the hover tone on the hover fill.
+2. **The sets' CSS and `Style`:**
+   - the Spring and Autumn blocks in `theme.css`, with the navbar band;
    - `controllers.Style` (the fixed values and the parse), and the layout's `data-wlx-style`, read from the `style` cookie
      only;
-   - `theme.spec.js`'s contrast checks and axe per look;
+   - `theme.spec.js`'s contrast checks and axe per set;
    - UI practices §3.2 and §3.1.
 
    No user-facing control yet: a tester sets the cookie.
@@ -563,242 +502,331 @@ Each step is a PR to `master`, merged after review.
    - the specs, including the negative authorization cases for `/style`;
    - the register line if the security review asks for one.
 4. **The Appearance menu and the profile:**
-   - the navbar menu's two groups and the profile fieldset;
-   - the messages in all four files, with the chosen wording;
+   - the navbar menu's two groups and the profile fieldset, with Colours stacked;
+   - the messages of D2 to D4 in all four files;
    - the user guide's text and screenshots;
    - the changelog fragment.
+
 The tab icon (`fix/tab-icon`) is independent of all of these. It needs no change, whichever way Q6 goes.
 
 ## Open questions
 
-**Q1. WLM's colour: not red.**
+**Q1. Autumn's colour: which wood or stone?**
 
-**Rejected:** the maintainer saw the three reds on the site (`wlm-variants-*.png`) and rejected all three (2026-12-10):
+**Where it stands:** of the four candidates that were not red (below), the maintainer liked stone `#6b5d4f` best ("stone
+(wood?)") and asked for more variants around warm wood and stone. Here are four, with stone as the reference.
 
-- (a) crimson `#b3164b`;
-- (b) the site's `#8f0000`, which is the ✗ colour itself;
-- (c) magenta-crimson `#a8166e`.
+**Each one is checked against:**
 
-**Where the new candidates come from:**
+- the ✗ red `#8f0000` (dark `#ff968a`);
+- the rating star `--wlx-star` `#a36a00` (dark `#ffc107`);
+- Spring's `#3c7000` (dark `#b3d65a`);
+- Codex's `#3366cc` (dark `#88a3e8`).
 
-- **wlm.org.ua:** apart from its red, the site has its footer links' blue `#207daf`. Its cover photo is sky blue, a teal
-  near `#48a8a8`, and stone greys and beiges. The WLM logo it uses is red and grey.
-- **"Monuments" ideas:** stone, slate, brick and gold.
+Each one passes 4.5:1 for text and 3:1 for borders, focus and checkbox fills in both modes.
 
-**Each candidate must be clearly apart** from:
+The selected fills are warm tints:
 
-- both vote colours: ✓ `#025935` (dark `#44cc8e`) and ✗ `#8f0000` (dark `#ff968a`);
-- WLE's `#3c7000` (dark `#b3d65a`);
-- the rating star `#a36a00` (dark `#ffc107`);
+- **light mode:** the colour mixed with a cream `#fff8ee`, so that a chosen item doesn't read as the grey hover;
+- **dark mode:** the light-mode colour mixed with the page.
 
-and pass 4.5:1 for text and 3:1 for borders and focus in both modes.
+The previews are `autumn-*.png`.
 
-**Directions dropped:**
-
-- **Brick or terracotta orange** (light `#9c4a1a`, dark `#f5a66b`): in dark mode its text is ΔE 0.06 from the ✗ text
-  `#ff968a`, the same salmon.
-- **Deep gold or ochre** (light `#8a6500`, dark `#e8b04a`): ΔE 0.05–0.07 from the rating star, so a selected item would look
-  like a star.
-
-**The four candidates,** rendered on the real pages in `wlm-alt-*.png`, one row per option:
-
-1. **Steel blue** (after the site's link blue and the cover's sky): light `#1d6a96`, dark `#7cc0e8`.
-2. **Teal** (after the cover's teal): light `#006d77`, dark `#62c2d6`.
-3. **Slate violet** (dressed stone in shadow): light `#5b4e8c`, dark `#c4aaf5`.
-4. **Stone** (sandstone, a warm grey-brown): light `#6b5d4f`, dark `#cbb89f`.
-
-The distances (ΔE in OKLab) of each one's text colour, and the lowest contrast among its pairs (the full tables follow):
-
-| Option | Mode | Text | ΔE ✓ | ΔE ✗ | ΔE WLE | ΔE Codex | ΔE star | Lowest text ratio | Lowest border/focus ratio |
-|---|---|---|---:|---:|---:|---:|---:|---:|---:|
-| steel | light | `#1d6a96` | 0.16 | 0.28 | 0.19 | 0.09 | 0.23 | 4.60 | 4.60 |
-| steel | dark | `#7cc0e8` | 0.15 | 0.21 | 0.21 | 0.08 | 0.26 | 5.91 | 3.13 |
-| teal | light | `#006d77` | 0.11 | 0.26 | 0.14 | 0.15 | 0.21 | 4.71 | 4.74 |
-| teal | dark | `#62c2d6` | 0.12 | 0.22 | 0.19 | 0.10 | 0.26 | 5.67 | 3.26 |
-| slate | light | `#5b4e8c` | 0.19 | 0.21 | 0.24 | 0.12 | 0.23 | 5.42 | 5.62 |
-| slate | dark | `#c4aaf5` | 0.24 | 0.16 | 0.27 | 0.09 | 0.27 | 5.74 | 3.22 |
-| stone | light | `#6b5d4f` | 0.13 | 0.17 | 0.13 | 0.20 | 0.13 | 4.94 | 4.95 |
-| stone | dark | `#cbb89f` | 0.15 | 0.11 | 0.14 | 0.16 | 0.14 | 5.20 | 3.56 |
+| Variant | Light text | Dark text / fill / border | Lowest text ratio, light / dark | Lowest border, focus, fill ratio, light / dark | ΔE ✗, light / dark | ΔE star | ΔE Spring | ΔE Codex |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| Stone | `#6b5d4f` | `#cbb89f` / `#726558` / `#9c8f7d` | 4.63 / 5.03 | 4.95 / 3.27 | 0.17 / 0.11 | 0.13 / 0.14 | 0.13 / 0.14 | 0.20 / 0.16 |
+| Walnut | `#5e4b3c` | `#cbb3a2` / `#766659` / `#9c8b80` | 5.79 / 5.50 | 6.42 / 3.36 | 0.14 / 0.10 | 0.17 / 0.15 | 0.15 / 0.15 | 0.23 / 0.15 |
+| Chestnut | `#704c32` | `#c8ab92` / `#7e5e46` / `#9a8573` | 5.37 / 5.05 | 5.91 / 3.15 | 0.12 / 0.10 | 0.14 / 0.15 | 0.15 / 0.15 | 0.24 / 0.16 |
+| Oak (amber-brown) | `#705425` | `#d6b27a` / `#7e653b` / `#a48a62` | 5.05 / 5.17 | 5.48 / 3.36 | 0.14 / 0.10 | 0.12 / 0.11 | 0.12 / 0.12 | 0.25 / 0.20 |
+| Olive-brown | `#615628` | `#cdc39a` / `#71673e` / `#9e977a` | 5.21 / 5.66 | 5.70 / 3.27 | 0.16 / 0.12 | 0.14 / 0.12 | 0.10 / 0.11 | 0.25 / 0.19 |
 
 **Reading:**
 
-- **Steel blue** is the furthest from the votes, but the nearest to Codex (ΔE 0.08–0.09): a WLM look that is "a darker
-  Codex".
-- **Teal** is apart from Codex and the votes, and nearest to ✓ in light mode (ΔE 0.11). The two differ in hue by 48°: one
-  is a blue-teal, the other a bottle green.
-- **Slate violet** is the most distinct from everything: at least 0.16 from the votes and 0.21 from WLE.
-- **Stone** reads as monuments and is quiet. Its selected highlight is the weakest of the four, and in dark mode it is the
-  nearest to ✗ (ΔE 0.11), being a warm tone.
+- **Distances:** every variant is at least ΔE 0.10 from every reference colour.
+  - The tightest pair is a warm dark-mode text against the dark ✗ text `#ff968a`, a salmon: Stone 0.11, the others 0.10.
+    In dark mode every warm light tone is near a salmon, and none is a red.
+  - Oak is nearest the rating star, at 0.11–0.12, and Olive-brown nearest Spring, at 0.10–0.11.
+- **Stone** is the quietest: its highlight is close to the hover grey's warmth, and the set reads as "no colour".
+- **Walnut** is a darker, deeper stone.
+- **Chestnut** is the warmest wood. Its selected highlight is the clearest of the five on the previews, and it reads as
+  autumn at a glance.
+- **Oak** turns golden in dark mode, near the stars.
+- **Olive-brown** turns khaki, near Spring's green family.
 
-*Recommendation:* **teal** or **slate violet**. Teal for a WLM look that echoes the site's cover photo, slate violet for
-the clearest difference from the votes, WLE and Codex. Not steel blue, which is too close to Codex to be a look of its
-own.
+*Recommendation:* **Chestnut** (`#704c32`, dark `#c8ab92`), or **Walnut** (`#5e4b3c`, dark `#cbb3a2`) if the
+maintainer wants to stay close to the stone they liked. Not Oak (the stars) or Olive-brown (Spring).
 
-<details><summary>The contrast tables of the four candidates</summary>
+<details><summary>The contrast tables of the five Autumn variants</summary>
 
-**steel, light**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#1d6a96` on `#ffffff` | 5.91 | 4.5 |
-| link on hover grey | `#1d6a96` on `#eaecf0` | 5.00 | 4.5 |
-| link on image grey (galleries) | `#17577b` on `#e3e3e3` | 6.09 | 4.5 |
-| link hover on page | `#17577b` on `#ffffff` | 7.82 | 4.5 |
-| selected text on selected fill | `#1d6a96` on `#e6f1f8` | 5.15 | 4.5 |
-| selected text on selected fill, hovered | `#1d6a96` on `#d2e6f2` | 4.60 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#1d6a96` | 5.91 | 4.5 |
-| primary button hovered | `#ffffff` on `#17577b` | 7.82 | 4.5 |
-| primary button pressed | `#ffffff` on `#11415d` | 10.84 | 4.5 |
-| selected border on page | `#1d6a96` on `#ffffff` | 5.91 | 3 |
-| selected border on its fill | `#1d6a96` on `#e6f1f8` | 5.15 | 3 |
-| focus ring on page | `#1d6a96` on `#ffffff` | 5.91 | 3 |
-| focus ring on image grey | `#1d6a96` on `#e3e3e3` | 4.60 | 3 |
-| checkbox fill on page | `#1d6a96` on `#ffffff` | 5.91 | 3 |
-| navbar band on page | `#1d6a96` on `#ffffff` | 5.91 | 3 |
-
-**steel, dark**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#7cc0e8` on `#101418` | 9.30 | 4.5 |
-| link on hover grey | `#7cc0e8` on `#27292d` | 7.33 | 4.5 |
-| link on image grey (galleries) | `#7cc0e8` on `#202122` | 8.11 | 4.5 |
-| link hover on page | `#a6d5f0` on `#101418` | 11.80 | 4.5 |
-| selected text on selected fill | `#7cc0e8` on `#102838` | 7.64 | 4.5 |
-| selected text on selected fill, hovered | `#7cc0e8` on `#173a52` | 5.99 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#1d6a96` | 5.91 | 4.5 |
-| primary button hovered | `#ffffff` on `#17577b` | 7.82 | 4.5 |
-| primary button pressed | `#ffffff` on `#11415d` | 10.84 | 4.5 |
-| selected border on page | `#4fa3d4` on `#101418` | 6.63 | 3 |
-| selected border on its fill | `#4fa3d4` on `#102838` | 5.44 | 3 |
-| focus ring on page | `#4fa3d4` on `#101418` | 6.63 | 3 |
-| focus ring on image grey | `#4fa3d4` on `#202122` | 5.78 | 3 |
-| checkbox fill on page | `#1d6a96` on `#101418` | 3.13 | 3 |
-| navbar band on page | `#4fa3d4` on `#101418` | 6.63 | 3 |
-
-**teal, light**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#006d77` on `#ffffff` | 6.08 | 4.5 |
-| link on hover grey | `#006d77` on `#eaecf0` | 5.14 | 4.5 |
-| link on image grey (galleries) | `#005961` on `#e3e3e3` | 6.29 | 4.5 |
-| link hover on page | `#005961` on `#ffffff` | 8.07 | 4.5 |
-| selected text on selected fill | `#006d77` on `#e2f3f4` | 5.32 | 4.5 |
-| selected text on selected fill, hovered | `#006d77` on `#cbe8ea` | 4.71 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#006d77` | 6.08 | 4.5 |
-| primary button hovered | `#ffffff` on `#005961` | 8.07 | 4.5 |
-| primary button pressed | `#ffffff` on `#00434a` | 11.04 | 4.5 |
-| selected border on page | `#006d77` on `#ffffff` | 6.08 | 3 |
-| selected border on its fill | `#006d77` on `#e2f3f4` | 5.32 | 3 |
-| focus ring on page | `#006d77` on `#ffffff` | 6.08 | 3 |
-| focus ring on image grey | `#006d77` on `#e3e3e3` | 4.74 | 3 |
-| checkbox fill on page | `#006d77` on `#ffffff` | 6.08 | 3 |
-| navbar band on page | `#006d77` on `#ffffff` | 6.08 | 3 |
-
-**teal, dark**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#62c2d6` on `#101418` | 8.99 | 4.5 |
-| link on hover grey | `#62c2d6` on `#27292d` | 7.08 | 4.5 |
-| link on image grey (galleries) | `#62c2d6` on `#202122` | 7.84 | 4.5 |
-| link hover on page | `#93d6e3` on `#101418` | 11.42 | 4.5 |
-| selected text on selected fill | `#62c2d6` on `#0b2a30` | 7.35 | 4.5 |
-| selected text on selected fill, hovered | `#62c2d6` on `#103d45` | 5.75 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#00727d` | 5.67 | 4.5 |
-| primary button hovered | `#ffffff` on `#005e67` | 7.51 | 4.5 |
-| primary button pressed | `#ffffff` on `#004a51` | 10.01 | 4.5 |
-| selected border on page | `#3aa9be` on `#101418` | 6.69 | 3 |
-| selected border on its fill | `#3aa9be` on `#0b2a30` | 5.47 | 3 |
-| focus ring on page | `#3aa9be` on `#101418` | 6.69 | 3 |
-| focus ring on image grey | `#3aa9be` on `#202122` | 5.84 | 3 |
-| checkbox fill on page | `#00727d` on `#101418` | 3.26 | 3 |
-| navbar band on page | `#3aa9be` on `#101418` | 6.69 | 3 |
-
-**slate, light**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#5b4e8c` on `#ffffff` | 7.21 | 4.5 |
-| link on hover grey | `#5b4e8c` on `#eaecf0` | 6.09 | 4.5 |
-| link on image grey (galleries) | `#4a3f74` on `#e3e3e3` | 7.26 | 4.5 |
-| link hover on page | `#4a3f74` on `#ffffff` | 9.32 | 4.5 |
-| selected text on selected fill | `#5b4e8c` on `#efedf7` | 6.22 | 4.5 |
-| selected text on selected fill, hovered | `#5b4e8c` on `#e1ddf0` | 5.42 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#5b4e8c` | 7.21 | 4.5 |
-| primary button hovered | `#ffffff` on `#4a3f74` | 9.32 | 4.5 |
-| primary button pressed | `#ffffff` on `#372f57` | 12.30 | 4.5 |
-| selected border on page | `#5b4e8c` on `#ffffff` | 7.21 | 3 |
-| selected border on its fill | `#5b4e8c` on `#efedf7` | 6.22 | 3 |
-| focus ring on page | `#5b4e8c` on `#ffffff` | 7.21 | 3 |
-| focus ring on image grey | `#5b4e8c` on `#e3e3e3` | 5.62 | 3 |
-| checkbox fill on page | `#5b4e8c` on `#ffffff` | 7.21 | 3 |
-| navbar band on page | `#5b4e8c` on `#ffffff` | 7.21 | 3 |
-
-**slate, dark**
-
-| Pair | Colours | Ratio | Needs |
-|---|---|---:|---:|
-| link / selected text on page | `#c4aaf5` on `#101418` | 9.17 | 4.5 |
-| link on hover grey | `#c4aaf5` on `#27292d` | 7.23 | 4.5 |
-| link on image grey (galleries) | `#c4aaf5` on `#202122` | 8.00 | 4.5 |
-| link hover on page | `#d8c6f9` on `#101418` | 11.77 | 4.5 |
-| selected text on selected fill | `#c4aaf5` on `#251d3d` | 7.88 | 4.5 |
-| selected text on selected fill, hovered | `#c4aaf5` on `#342a55` | 6.48 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#6a5ba6` | 5.74 | 4.5 |
-| primary button hovered | `#ffffff` on `#5b4e8c` | 7.21 | 4.5 |
-| primary button pressed | `#ffffff` on `#4a3f74` | 9.32 | 4.5 |
-| selected border on page | `#9d86dc` on `#101418` | 6.06 | 3 |
-| selected border on its fill | `#9d86dc` on `#251d3d` | 5.20 | 3 |
-| focus ring on page | `#9d86dc` on `#101418` | 6.06 | 3 |
-| focus ring on image grey | `#9d86dc` on `#202122` | 5.28 | 3 |
-| checkbox fill on page | `#6a5ba6` on `#101418` | 3.22 | 3 |
-| navbar band on page | `#9d86dc` on `#101418` | 6.06 | 3 |
-
-**stone, light**
+**Stone, light**
 
 | Pair | Colours | Ratio | Needs |
 |---|---|---:|---:|
 | link / selected text on page | `#6b5d4f` on `#ffffff` | 6.36 | 4.5 |
 | link on hover grey | `#6b5d4f` on `#eaecf0` | 5.37 | 4.5 |
-| link on image grey (galleries) | `#574b3f` on `#e3e3e3` | 6.59 | 4.5 |
-| link hover on page | `#574b3f` on `#ffffff` | 8.46 | 4.5 |
-| selected text on selected fill | `#6b5d4f` on `#f3f0ec` | 5.60 | 4.5 |
-| selected text on selected fill, hovered | `#6b5d4f` on `#e8e2db` | 4.94 | 4.5 |
+| link on image grey (galleries) | `#584c41` on `#e3e3e3` | 6.48 | 4.5 |
+| link hover on page | `#584c41` on `#ffffff` | 8.32 | 4.5 |
+| selected text on selected fill | `#6b5d4f` on `#ece4d9` | 5.04 | 4.5 |
+| selected text on selected fill, hovered | `#6b5d4f` on `#e3dbd0` | 4.63 | 4.5 |
 | primary button: white on fill | `#ffffff` on `#6b5d4f` | 6.36 | 4.5 |
-| primary button hovered | `#ffffff` on `#574b3f` | 8.46 | 4.5 |
-| primary button pressed | `#ffffff` on `#40372e` | 11.64 | 4.5 |
+| primary button hovered | `#ffffff` on `#584c41` | 8.32 | 4.5 |
+| primary button pressed | `#ffffff` on `#423a31` | 11.16 | 4.5 |
 | selected border on page | `#6b5d4f` on `#ffffff` | 6.36 | 3 |
-| selected border on its fill | `#6b5d4f` on `#f3f0ec` | 5.60 | 3 |
+| selected border on its fill | `#6b5d4f` on `#ece4d9` | 5.04 | 3 |
 | focus ring on page | `#6b5d4f` on `#ffffff` | 6.36 | 3 |
 | focus ring on image grey | `#6b5d4f` on `#e3e3e3` | 4.95 | 3 |
 | checkbox fill on page | `#6b5d4f` on `#ffffff` | 6.36 | 3 |
 | navbar band on page | `#6b5d4f` on `#ffffff` | 6.36 | 3 |
 
-**stone, dark**
+**Stone, dark**
 
 | Pair | Colours | Ratio | Needs |
 |---|---|---:|---:|
 | link / selected text on page | `#cbb89f` on `#101418` | 9.60 | 4.5 |
 | link on hover grey | `#cbb89f` on `#27292d` | 7.56 | 4.5 |
 | link on image grey (galleries) | `#cbb89f` on `#202122` | 8.37 | 4.5 |
-| link hover on page | `#ddcfbc` on `#101418` | 12.09 | 4.5 |
-| selected text on selected fill | `#cbb89f` on `#2a241d` | 7.96 | 4.5 |
-| selected text on selected fill, hovered | `#cbb89f` on `#3a3228` | 6.54 | 4.5 |
-| primary button: white on fill | `#ffffff` on `#7a6a5a` | 5.20 | 4.5 |
-| primary button hovered | `#ffffff` on `#6b5d4f` | 6.36 | 4.5 |
-| primary button pressed | `#ffffff` on `#574b3f` | 8.46 | 4.5 |
-| selected border on page | `#a8957e` on `#101418` | 6.40 | 3 |
-| selected border on its fill | `#a8957e` on `#2a241d` | 5.31 | 3 |
-| focus ring on page | `#a8957e` on `#101418` | 6.40 | 3 |
-| focus ring on image grey | `#a8957e` on `#202122` | 5.58 | 3 |
-| checkbox fill on page | `#7a6a5a` on `#101418` | 3.56 | 3 |
-| navbar band on page | `#a8957e` on `#101418` | 6.40 | 3 |
+| link hover on page | `#dbcdbc` on `#101418` | 11.87 | 4.5 |
+| selected text on selected fill | `#cbb89f` on `#3e3834` | 5.99 | 4.5 |
+| selected text on selected fill, hovered | `#cbb89f` on `#4b433c` | 5.03 | 4.5 |
+| primary button: white on fill | `#ffffff` on `#726558` | 5.65 | 4.5 |
+| primary button hovered | `#ffffff` on `#61564b` | 7.14 | 4.5 |
+| primary button pressed | `#ffffff` on `#50473e` | 9.08 | 4.5 |
+| selected border on page | `#9c8f7d` on `#101418` | 5.85 | 3 |
+| selected border on its fill | `#9c8f7d` on `#3e3834` | 3.65 | 3 |
+| focus ring on page | `#9c8f7d` on `#101418` | 5.85 | 3 |
+| focus ring on image grey | `#9c8f7d` on `#202122` | 5.10 | 3 |
+| checkbox fill on page | `#726558` on `#101418` | 3.27 | 3 |
+| navbar band on page | `#9c8f7d` on `#101418` | 5.85 | 3 |
+
+**Walnut, light**
+
+| Pair | Colours | Ratio | Needs |
+|---|---|---:|---:|
+| link / selected text on page | `#5e4b3c` on `#ffffff` | 8.24 | 4.5 |
+| link on hover grey | `#5e4b3c` on `#eaecf0` | 6.97 | 4.5 |
+| link on image grey (galleries) | `#4d3e31` on `#e3e3e3` | 7.99 | 4.5 |
+| link hover on page | `#4d3e31` on `#ffffff` | 10.25 | 4.5 |
+| selected text on selected fill | `#5e4b3c` on `#eae2d7` | 6.42 | 4.5 |
+| selected text on selected fill, hovered | `#5e4b3c` on `#e0d7cc` | 5.79 | 4.5 |
+| primary button: white on fill | `#ffffff` on `#5e4b3c` | 8.24 | 4.5 |
+| primary button hovered | `#ffffff` on `#4d3e31` | 10.25 | 4.5 |
+| primary button pressed | `#ffffff` on `#3a2f25` | 13.02 | 4.5 |
+| selected border on page | `#5e4b3c` on `#ffffff` | 8.24 | 3 |
+| selected border on its fill | `#5e4b3c` on `#eae2d7` | 6.42 | 3 |
+| focus ring on page | `#5e4b3c` on `#ffffff` | 8.24 | 3 |
+| focus ring on image grey | `#5e4b3c` on `#e3e3e3` | 6.42 | 3 |
+| checkbox fill on page | `#5e4b3c` on `#ffffff` | 8.24 | 3 |
+| navbar band on page | `#5e4b3c` on `#ffffff` | 8.24 | 3 |
+
+**Walnut, dark**
+
+| Pair | Colours | Ratio | Needs |
+|---|---|---:|---:|
+| link / selected text on page | `#cbb3a2` on `#101418` | 9.26 | 4.5 |
+| link on hover grey | `#cbb3a2` on `#27292d` | 7.29 | 4.5 |
+| link on image grey (galleries) | `#cbb3a2` on `#202122` | 8.07 | 4.5 |
+| link hover on page | `#dbcabe` on `#101418` | 11.63 | 4.5 |
+| selected text on selected fill | `#cbb3a2` on `#37302a` | 6.49 | 4.5 |
+| selected text on selected fill, hovered | `#cbb3a2` on `#43382f` | 5.69 | 4.5 |
+| primary button: white on fill | `#ffffff` on `#766659` | 5.50 | 4.5 |
+| primary button hovered | `#ffffff` on `#64574c` | 6.98 | 4.5 |
+| primary button pressed | `#ffffff` on `#53473e` | 8.98 | 4.5 |
+| selected border on page | `#9c8b80` on `#101418` | 5.65 | 3 |
+| selected border on its fill | `#9c8b80` on `#37302a` | 3.97 | 3 |
+| focus ring on page | `#9c8b80` on `#101418` | 5.65 | 3 |
+| focus ring on image grey | `#9c8b80` on `#202122` | 4.93 | 3 |
+| checkbox fill on page | `#766659` on `#101418` | 3.36 | 3 |
+| navbar band on page | `#9c8b80` on `#101418` | 5.65 | 3 |
+
+**Chestnut, light**
+
+| Pair | Colours | Ratio | Needs |
+|---|---|---:|---:|
+| link / selected text on page | `#704c32` on `#ffffff` | 7.58 | 4.5 |
+| link on hover grey | `#704c32` on `#eaecf0` | 6.41 | 4.5 |
+| link on image grey (galleries) | `#5c3e29` on `#e3e3e3` | 7.52 | 4.5 |
+| link hover on page | `#5c3e29` on `#ffffff` | 9.65 | 4.5 |
+| selected text on selected fill | `#704c32` on `#ece2d6` | 5.93 | 4.5 |
+| selected text on selected fill, hovered | `#704c32` on `#e4d7ca` | 5.37 | 4.5 |
+| primary button: white on fill | `#ffffff` on `#704c32` | 7.58 | 4.5 |
+| primary button hovered | `#ffffff` on `#5c3e29` | 9.65 | 4.5 |
+| primary button pressed | `#ffffff` on `#452f1f` | 12.50 | 4.5 |
+| selected border on page | `#704c32` on `#ffffff` | 7.58 | 3 |
+| selected border on its fill | `#704c32` on `#ece2d6` | 5.93 | 3 |
+| focus ring on page | `#704c32` on `#ffffff` | 7.58 | 3 |
+| focus ring on image grey | `#704c32` on `#e3e3e3` | 5.91 | 3 |
+| checkbox fill on page | `#704c32` on `#ffffff` | 7.58 | 3 |
+| navbar band on page | `#704c32` on `#ffffff` | 7.58 | 3 |
+
+**Chestnut, dark**
+
+| Pair | Colours | Ratio | Needs |
+|---|---|---:|---:|
+| link / selected text on page | `#c8ab92` on `#101418` | 8.54 | 4.5 |
+| link on hover grey | `#c8ab92` on `#27292d` | 6.73 | 4.5 |
+| link on image grey (galleries) | `#c8ab92` on `#202122` | 7.45 | 4.5 |
+| link hover on page | `#d8c4b3` on `#101418` | 10.98 | 4.5 |
+| selected text on selected fill | `#c8ab92` on `#403025` | 5.81 | 4.5 |
+| selected text on selected fill, hovered | `#c8ab92` on `#4e3829` | 5.05 | 4.5 |
+| primary button: white on fill | `#ffffff` on `#7e5e46` | 5.87 | 4.5 |
+| primary button hovered | `#ffffff` on `#6b503c` | 7.40 | 4.5 |
+| primary button pressed | `#ffffff` on `#584231` | 9.38 | 4.5 |
+| selected border on page | `#9a8573` on `#101418` | 5.26 | 3 |
+| selected border on its fill | `#9a8573` on `#403025` | 3.58 | 3 |
+| focus ring on page | `#9a8573` on `#101418` | 5.26 | 3 |
+| focus ring on image grey | `#9a8573` on `#202122` | 4.59 | 3 |
+| checkbox fill on page | `#7e5e46` on `#101418` | 3.15 | 3 |
+| navbar band on page | `#9a8573` on `#101418` | 5.26 | 3 |
+
+**Oak (amber-brown), light**
+
+| Pair | Colours | Ratio | Needs |
+|---|---|---:|---:|
+| link / selected text on page | `#705425` on `#ffffff` | 7.04 | 4.5 |
+| link on hover grey | `#705425` on `#eaecf0` | 5.95 | 4.5 |
+| link on image grey (galleries) | `#5c451e` on `#e3e3e3` | 7.04 | 4.5 |
+| link hover on page | `#5c451e` on `#ffffff` | 9.03 | 4.5 |
+| selected text on selected fill | `#705425` on `#ece3d4` | 5.53 | 4.5 |
+| selected text on selected fill, hovered | `#705425` on `#e4d9c8` | 5.05 | 4.5 |
+| primary button: white on fill | `#ffffff` on `#705425` | 7.04 | 4.5 |
+| primary button hovered | `#ffffff` on `#5c451e` | 9.03 | 4.5 |
+| primary button pressed | `#ffffff` on `#453417` | 11.95 | 4.5 |
+| selected border on page | `#705425` on `#ffffff` | 7.04 | 3 |
+| selected border on its fill | `#705425` on `#ece3d4` | 5.53 | 3 |
+| focus ring on page | `#705425` on `#ffffff` | 7.04 | 3 |
+| focus ring on image grey | `#705425` on `#e3e3e3` | 5.48 | 3 |
+| checkbox fill on page | `#705425` on `#ffffff` | 7.04 | 3 |
+| navbar band on page | `#705425` on `#ffffff` | 7.04 | 3 |
+
+**Oak (amber-brown), dark**
+
+| Pair | Colours | Ratio | Needs |
+|---|---|---:|---:|
+| link / selected text on page | `#d6b27a` on `#101418` | 9.26 | 4.5 |
+| link on hover grey | `#d6b27a` on `#27292d` | 7.29 | 4.5 |
+| link on image grey (galleries) | `#d6b27a` on `#202122` | 8.07 | 4.5 |
+| link hover on page | `#e2c9a2` on `#101418` | 11.55 | 4.5 |
+| selected text on selected fill | `#d6b27a` on `#40341e` | 6.08 | 4.5 |
+| selected text on selected fill, hovered | `#d6b27a` on `#4e3e20` | 5.17 | 4.5 |
+| primary button: white on fill | `#ffffff` on `#7e653b` | 5.51 | 4.5 |
+| primary button hovered | `#ffffff` on `#6b5632` | 6.99 | 4.5 |
+| primary button pressed | `#ffffff` on `#584729` | 8.94 | 4.5 |
+| selected border on page | `#a48a62` on `#101418` | 5.63 | 3 |
+| selected border on its fill | `#a48a62` on `#40341e` | 3.70 | 3 |
+| focus ring on page | `#a48a62` on `#101418` | 5.63 | 3 |
+| focus ring on image grey | `#a48a62` on `#202122` | 4.91 | 3 |
+| checkbox fill on page | `#7e653b` on `#101418` | 3.36 | 3 |
+| navbar band on page | `#a48a62` on `#101418` | 5.63 | 3 |
+
+**Olive-brown, light**
+
+| Pair | Colours | Ratio | Needs |
+|---|---|---:|---:|
+| link / selected text on page | `#615628` on `#ffffff` | 7.32 | 4.5 |
+| link on hover grey | `#615628` on `#eaecf0` | 6.19 | 4.5 |
+| link on image grey (galleries) | `#504721` on `#e3e3e3` | 7.23 | 4.5 |
+| link hover on page | `#504721` on `#ffffff` | 9.27 | 4.5 |
+| selected text on selected fill | `#615628` on `#eae3d4` | 5.73 | 4.5 |
+| selected text on selected fill, hovered | `#615628` on `#e1d9c8` | 5.21 | 4.5 |
+| primary button: white on fill | `#ffffff` on `#615628` | 7.32 | 4.5 |
+| primary button hovered | `#ffffff` on `#504721` | 9.27 | 4.5 |
+| primary button pressed | `#ffffff` on `#3c3519` | 12.24 | 4.5 |
+| selected border on page | `#615628` on `#ffffff` | 7.32 | 3 |
+| selected border on its fill | `#615628` on `#eae3d4` | 5.73 | 3 |
+| focus ring on page | `#615628` on `#ffffff` | 7.32 | 3 |
+| focus ring on image grey | `#615628` on `#e3e3e3` | 5.70 | 3 |
+| checkbox fill on page | `#615628` on `#ffffff` | 7.32 | 3 |
+| navbar band on page | `#615628` on `#ffffff` | 7.32 | 3 |
+
+**Olive-brown, dark**
+
+| Pair | Colours | Ratio | Needs |
+|---|---|---:|---:|
+| link / selected text on page | `#cdc39a` on `#101418` | 10.45 | 4.5 |
+| link on hover grey | `#cdc39a` on `#27292d` | 8.23 | 4.5 |
+| link on image grey (galleries) | `#cdc39a` on `#202122` | 9.12 | 4.5 |
+| link hover on page | `#dcd5b8` on `#101418` | 12.55 | 4.5 |
+| selected text on selected fill | `#cdc39a` on `#383520` | 6.99 | 4.5 |
+| selected text on selected fill, hovered | `#cdc39a` on `#453f22` | 5.97 | 4.5 |
+| primary button: white on fill | `#ffffff` on `#71673e` | 5.66 | 4.5 |
+| primary button hovered | `#ffffff` on `#605835` | 7.13 | 4.5 |
+| primary button pressed | `#ffffff` on `#4f482b` | 9.15 | 4.5 |
+| selected border on page | `#9e977a` on `#101418` | 6.31 | 3 |
+| selected border on its fill | `#9e977a` on `#383520` | 4.22 | 3 |
+| focus ring on page | `#9e977a` on `#101418` | 6.31 | 3 |
+| focus ring on image grey | `#9e977a` on `#202122` | 5.50 | 3 |
+| checkbox fill on page | `#71673e` on `#101418` | 3.27 | 3 |
+| navbar band on page | `#9e977a` on `#101418` | 6.31 | 3 |
 
 </details>
 
-<details><summary>The rejected reds' contrast tables</summary>
+<details><summary>Rejected earlier (2026-12-10): the WLM reds and the candidates that were not red</summary>
+
+**The three reds:** rejected as reds.
+
+| Red | Light | Dark | ΔE from ✗, light / dark |
+|---|---|---|---|
+| (a) crimson | `#b3164b` | `#f490c8` | 0.11 / 0.09 |
+| (b) the site's own red, the ✗ colour itself | `#8f0000` | `#ff968a` | 0 / 0 |
+| (c) magenta-crimson | `#a8166e` | `#ec8fd9` | 0.15 / 0.12 |
+
+**The four candidates that were not red.** The maintainer liked Stone best, which led to Q1's variants.
+
+| Option | Mode | Text | ΔE ✓ | ΔE ✗ | ΔE Spring | ΔE Codex | ΔE star | Lowest text ratio | Lowest border/focus ratio |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Steel blue | light | `#1d6a96` | 0.16 | 0.28 | 0.19 | 0.09 | 0.23 | 4.60 | 4.60 |
+| Steel blue | dark | `#7cc0e8` | 0.15 | 0.21 | 0.21 | 0.08 | 0.26 | 5.91 | 3.13 |
+| Teal | light | `#006d77` | 0.11 | 0.26 | 0.14 | 0.15 | 0.21 | 4.71 | 4.74 |
+| Teal | dark | `#62c2d6` | 0.12 | 0.22 | 0.19 | 0.10 | 0.26 | 5.67 | 3.26 |
+| Slate violet | light | `#5b4e8c` | 0.19 | 0.21 | 0.24 | 0.12 | 0.23 | 5.42 | 5.62 |
+| Slate violet | dark | `#c4aaf5` | 0.24 | 0.16 | 0.27 | 0.09 | 0.27 | 5.74 | 3.22 |
+| Stone | light | `#6b5d4f` | 0.13 | 0.17 | 0.13 | 0.20 | 0.13 | 4.94 | 4.95 |
+| Stone | dark | `#cbb89f` | 0.15 | 0.11 | 0.14 | 0.16 | 0.14 | 5.20 | 3.56 |
+
+**Directions dropped before rendering:**
+
+- **Brick or terracotta** (`#9c4a1a`, dark `#f5a66b`): its dark text is ΔE 0.06 from the ✗ text.
+- **Gold or ochre** (`#8a6500`, dark `#e8b04a`): it is ΔE 0.05–0.07 from the rating star.
+
+**(a) crimson, light**
+
+| Pair | Colours | Ratio | Needs |
+|---|---|---:|---:|
+| link / selected text on page | `#b3164b` on `#ffffff` | 6.70 | 4.5 |
+| link on hover grey | `#b3164b` on `#eaecf0` | 5.67 | 4.5 |
+| link on image grey (galleries) | `#93123e` on `#e3e3e3` | 6.83 | 4.5 |
+| link hover on page | `#93123e` on `#ffffff` | 8.76 | 4.5 |
+| selected text on selected fill | `#b3164b` on `#fdebf1` | 5.85 | 4.5 |
+| selected text on selected fill, hovered | `#b3164b` on `#fad7e3` | 5.07 | 4.5 |
+| primary button: white on fill | `#ffffff` on `#b3164b` | 6.70 | 4.5 |
+| primary button hovered | `#ffffff` on `#93123e` | 8.76 | 4.5 |
+| primary button pressed | `#ffffff` on `#6e0e2f` | 11.89 | 4.5 |
+| selected border on page | `#b3164b` on `#ffffff` | 6.70 | 3 |
+| selected border on its fill | `#b3164b` on `#fdebf1` | 5.85 | 3 |
+| focus ring on page | `#b3164b` on `#ffffff` | 6.70 | 3 |
+| focus ring on image grey | `#b3164b` on `#e3e3e3` | 5.22 | 3 |
+| checkbox fill on page | `#b3164b` on `#ffffff` | 6.70 | 3 |
+| navbar band on page | `#b3164b` on `#ffffff` | 6.70 | 3 |
+
+**(a) crimson, dark**
+
+| Pair | Colours | Ratio | Needs |
+|---|---|---:|---:|
+| link / selected text on page | `#f490c8` on `#101418` | 8.52 | 4.5 |
+| link on hover grey | `#f490c8` on `#27292d` | 6.71 | 4.5 |
+| link on image grey (galleries) | `#f490c8` on `#202122` | 7.43 | 4.5 |
+| link hover on page | `#f8b5da` on `#101418` | 11.11 | 4.5 |
+| selected text on selected fill | `#f490c8` on `#3a1229` | 7.45 | 4.5 |
+| selected text on selected fill, hovered | `#f490c8` on `#53193b` | 6.16 | 4.5 |
+| primary button: white on fill | `#ffffff` on `#c2185b` | 5.87 | 4.5 |
+| primary button hovered | `#ffffff` on `#a3154d` | 7.58 | 4.5 |
+| primary button pressed | `#ffffff` on `#7d103b` | 10.45 | 4.5 |
+| selected border on page | `#e062a6` on `#101418` | 5.70 | 3 |
+| selected border on its fill | `#e062a6` on `#3a1229` | 4.98 | 3 |
+| focus ring on page | `#e062a6` on `#101418` | 5.70 | 3 |
+| focus ring on image grey | `#e062a6` on `#202122` | 4.97 | 3 |
+| checkbox fill on page | `#c2185b` on `#101418` | 3.15 | 3 |
+| navbar band on page | `#e062a6` on `#101418` | 5.70 | 3 |
 
 **(b) the site's red, light**
 
@@ -880,54 +908,203 @@ own.
 | checkbox fill on page | `#c4207f` on `#101418` | 3.40 | 3 |
 | navbar band on page | `#d965b9` on `#101418` | 5.74 | 3 |
 
+**Steel blue, light**
+
+| Pair | Colours | Ratio | Needs |
+|---|---|---:|---:|
+| link / selected text on page | `#1d6a96` on `#ffffff` | 5.91 | 4.5 |
+| link on hover grey | `#1d6a96` on `#eaecf0` | 5.00 | 4.5 |
+| link on image grey (galleries) | `#17577b` on `#e3e3e3` | 6.09 | 4.5 |
+| link hover on page | `#17577b` on `#ffffff` | 7.82 | 4.5 |
+| selected text on selected fill | `#1d6a96` on `#e6f1f8` | 5.15 | 4.5 |
+| selected text on selected fill, hovered | `#1d6a96` on `#d2e6f2` | 4.60 | 4.5 |
+| primary button: white on fill | `#ffffff` on `#1d6a96` | 5.91 | 4.5 |
+| primary button hovered | `#ffffff` on `#17577b` | 7.82 | 4.5 |
+| primary button pressed | `#ffffff` on `#11415d` | 10.84 | 4.5 |
+| selected border on page | `#1d6a96` on `#ffffff` | 5.91 | 3 |
+| selected border on its fill | `#1d6a96` on `#e6f1f8` | 5.15 | 3 |
+| focus ring on page | `#1d6a96` on `#ffffff` | 5.91 | 3 |
+| focus ring on image grey | `#1d6a96` on `#e3e3e3` | 4.60 | 3 |
+| checkbox fill on page | `#1d6a96` on `#ffffff` | 5.91 | 3 |
+| navbar band on page | `#1d6a96` on `#ffffff` | 5.91 | 3 |
+
+**Steel blue, dark**
+
+| Pair | Colours | Ratio | Needs |
+|---|---|---:|---:|
+| link / selected text on page | `#7cc0e8` on `#101418` | 9.30 | 4.5 |
+| link on hover grey | `#7cc0e8` on `#27292d` | 7.33 | 4.5 |
+| link on image grey (galleries) | `#7cc0e8` on `#202122` | 8.11 | 4.5 |
+| link hover on page | `#a6d5f0` on `#101418` | 11.80 | 4.5 |
+| selected text on selected fill | `#7cc0e8` on `#102838` | 7.64 | 4.5 |
+| selected text on selected fill, hovered | `#7cc0e8` on `#173a52` | 5.99 | 4.5 |
+| primary button: white on fill | `#ffffff` on `#1d6a96` | 5.91 | 4.5 |
+| primary button hovered | `#ffffff` on `#17577b` | 7.82 | 4.5 |
+| primary button pressed | `#ffffff` on `#11415d` | 10.84 | 4.5 |
+| selected border on page | `#4fa3d4` on `#101418` | 6.63 | 3 |
+| selected border on its fill | `#4fa3d4` on `#102838` | 5.44 | 3 |
+| focus ring on page | `#4fa3d4` on `#101418` | 6.63 | 3 |
+| focus ring on image grey | `#4fa3d4` on `#202122` | 5.78 | 3 |
+| checkbox fill on page | `#1d6a96` on `#101418` | 3.13 | 3 |
+| navbar band on page | `#4fa3d4` on `#101418` | 6.63 | 3 |
+
+**Teal, light**
+
+| Pair | Colours | Ratio | Needs |
+|---|---|---:|---:|
+| link / selected text on page | `#006d77` on `#ffffff` | 6.08 | 4.5 |
+| link on hover grey | `#006d77` on `#eaecf0` | 5.14 | 4.5 |
+| link on image grey (galleries) | `#005961` on `#e3e3e3` | 6.29 | 4.5 |
+| link hover on page | `#005961` on `#ffffff` | 8.07 | 4.5 |
+| selected text on selected fill | `#006d77` on `#e2f3f4` | 5.32 | 4.5 |
+| selected text on selected fill, hovered | `#006d77` on `#cbe8ea` | 4.71 | 4.5 |
+| primary button: white on fill | `#ffffff` on `#006d77` | 6.08 | 4.5 |
+| primary button hovered | `#ffffff` on `#005961` | 8.07 | 4.5 |
+| primary button pressed | `#ffffff` on `#00434a` | 11.04 | 4.5 |
+| selected border on page | `#006d77` on `#ffffff` | 6.08 | 3 |
+| selected border on its fill | `#006d77` on `#e2f3f4` | 5.32 | 3 |
+| focus ring on page | `#006d77` on `#ffffff` | 6.08 | 3 |
+| focus ring on image grey | `#006d77` on `#e3e3e3` | 4.74 | 3 |
+| checkbox fill on page | `#006d77` on `#ffffff` | 6.08 | 3 |
+| navbar band on page | `#006d77` on `#ffffff` | 6.08 | 3 |
+
+**Teal, dark**
+
+| Pair | Colours | Ratio | Needs |
+|---|---|---:|---:|
+| link / selected text on page | `#62c2d6` on `#101418` | 8.99 | 4.5 |
+| link on hover grey | `#62c2d6` on `#27292d` | 7.08 | 4.5 |
+| link on image grey (galleries) | `#62c2d6` on `#202122` | 7.84 | 4.5 |
+| link hover on page | `#93d6e3` on `#101418` | 11.42 | 4.5 |
+| selected text on selected fill | `#62c2d6` on `#0b2a30` | 7.35 | 4.5 |
+| selected text on selected fill, hovered | `#62c2d6` on `#103d45` | 5.75 | 4.5 |
+| primary button: white on fill | `#ffffff` on `#00727d` | 5.67 | 4.5 |
+| primary button hovered | `#ffffff` on `#005e67` | 7.51 | 4.5 |
+| primary button pressed | `#ffffff` on `#004a51` | 10.01 | 4.5 |
+| selected border on page | `#3aa9be` on `#101418` | 6.69 | 3 |
+| selected border on its fill | `#3aa9be` on `#0b2a30` | 5.47 | 3 |
+| focus ring on page | `#3aa9be` on `#101418` | 6.69 | 3 |
+| focus ring on image grey | `#3aa9be` on `#202122` | 5.84 | 3 |
+| checkbox fill on page | `#00727d` on `#101418` | 3.26 | 3 |
+| navbar band on page | `#3aa9be` on `#101418` | 6.69 | 3 |
+
+**Slate violet, light**
+
+| Pair | Colours | Ratio | Needs |
+|---|---|---:|---:|
+| link / selected text on page | `#5b4e8c` on `#ffffff` | 7.21 | 4.5 |
+| link on hover grey | `#5b4e8c` on `#eaecf0` | 6.09 | 4.5 |
+| link on image grey (galleries) | `#4a3f74` on `#e3e3e3` | 7.26 | 4.5 |
+| link hover on page | `#4a3f74` on `#ffffff` | 9.32 | 4.5 |
+| selected text on selected fill | `#5b4e8c` on `#efedf7` | 6.22 | 4.5 |
+| selected text on selected fill, hovered | `#5b4e8c` on `#e1ddf0` | 5.42 | 4.5 |
+| primary button: white on fill | `#ffffff` on `#5b4e8c` | 7.21 | 4.5 |
+| primary button hovered | `#ffffff` on `#4a3f74` | 9.32 | 4.5 |
+| primary button pressed | `#ffffff` on `#372f57` | 12.30 | 4.5 |
+| selected border on page | `#5b4e8c` on `#ffffff` | 7.21 | 3 |
+| selected border on its fill | `#5b4e8c` on `#efedf7` | 6.22 | 3 |
+| focus ring on page | `#5b4e8c` on `#ffffff` | 7.21 | 3 |
+| focus ring on image grey | `#5b4e8c` on `#e3e3e3` | 5.62 | 3 |
+| checkbox fill on page | `#5b4e8c` on `#ffffff` | 7.21 | 3 |
+| navbar band on page | `#5b4e8c` on `#ffffff` | 7.21 | 3 |
+
+**Slate violet, dark**
+
+| Pair | Colours | Ratio | Needs |
+|---|---|---:|---:|
+| link / selected text on page | `#c4aaf5` on `#101418` | 9.17 | 4.5 |
+| link on hover grey | `#c4aaf5` on `#27292d` | 7.23 | 4.5 |
+| link on image grey (galleries) | `#c4aaf5` on `#202122` | 8.00 | 4.5 |
+| link hover on page | `#d8c6f9` on `#101418` | 11.77 | 4.5 |
+| selected text on selected fill | `#c4aaf5` on `#251d3d` | 7.88 | 4.5 |
+| selected text on selected fill, hovered | `#c4aaf5` on `#342a55` | 6.48 | 4.5 |
+| primary button: white on fill | `#ffffff` on `#6a5ba6` | 5.74 | 4.5 |
+| primary button hovered | `#ffffff` on `#5b4e8c` | 7.21 | 4.5 |
+| primary button pressed | `#ffffff` on `#4a3f74` | 9.32 | 4.5 |
+| selected border on page | `#9d86dc` on `#101418` | 6.06 | 3 |
+| selected border on its fill | `#9d86dc` on `#251d3d` | 5.20 | 3 |
+| focus ring on page | `#9d86dc` on `#101418` | 6.06 | 3 |
+| focus ring on image grey | `#9d86dc` on `#202122` | 5.28 | 3 |
+| checkbox fill on page | `#6a5ba6` on `#101418` | 3.22 | 3 |
+| navbar band on page | `#9d86dc` on `#101418` | 6.06 | 3 |
+
+**Stone (first version), light**
+
+| Pair | Colours | Ratio | Needs |
+|---|---|---:|---:|
+| link / selected text on page | `#6b5d4f` on `#ffffff` | 6.36 | 4.5 |
+| link on hover grey | `#6b5d4f` on `#eaecf0` | 5.37 | 4.5 |
+| link on image grey (galleries) | `#574b3f` on `#e3e3e3` | 6.59 | 4.5 |
+| link hover on page | `#574b3f` on `#ffffff` | 8.46 | 4.5 |
+| selected text on selected fill | `#6b5d4f` on `#f3f0ec` | 5.60 | 4.5 |
+| selected text on selected fill, hovered | `#6b5d4f` on `#e8e2db` | 4.94 | 4.5 |
+| primary button: white on fill | `#ffffff` on `#6b5d4f` | 6.36 | 4.5 |
+| primary button hovered | `#ffffff` on `#574b3f` | 8.46 | 4.5 |
+| primary button pressed | `#ffffff` on `#40372e` | 11.64 | 4.5 |
+| selected border on page | `#6b5d4f` on `#ffffff` | 6.36 | 3 |
+| selected border on its fill | `#6b5d4f` on `#f3f0ec` | 5.60 | 3 |
+| focus ring on page | `#6b5d4f` on `#ffffff` | 6.36 | 3 |
+| focus ring on image grey | `#6b5d4f` on `#e3e3e3` | 4.95 | 3 |
+| checkbox fill on page | `#6b5d4f` on `#ffffff` | 6.36 | 3 |
+| navbar band on page | `#6b5d4f` on `#ffffff` | 6.36 | 3 |
+
+**Stone (first version), dark**
+
+| Pair | Colours | Ratio | Needs |
+|---|---|---:|---:|
+| link / selected text on page | `#cbb89f` on `#101418` | 9.60 | 4.5 |
+| link on hover grey | `#cbb89f` on `#27292d` | 7.56 | 4.5 |
+| link on image grey (galleries) | `#cbb89f` on `#202122` | 8.37 | 4.5 |
+| link hover on page | `#ddcfbc` on `#101418` | 12.09 | 4.5 |
+| selected text on selected fill | `#cbb89f` on `#2a241d` | 7.96 | 4.5 |
+| selected text on selected fill, hovered | `#cbb89f` on `#3a3228` | 6.54 | 4.5 |
+| primary button: white on fill | `#ffffff` on `#7a6a5a` | 5.20 | 4.5 |
+| primary button hovered | `#ffffff` on `#6b5d4f` | 6.36 | 4.5 |
+| primary button pressed | `#ffffff` on `#574b3f` | 8.46 | 4.5 |
+| selected border on page | `#a8957e` on `#101418` | 6.40 | 3 |
+| selected border on its fill | `#a8957e` on `#2a241d` | 5.31 | 3 |
+| focus ring on page | `#a8957e` on `#101418` | 6.40 | 3 |
+| focus ring on image grey | `#a8957e` on `#202122` | 5.58 | 3 |
+| checkbox fill on page | `#7a6a5a` on `#101418` | 3.56 | 3 |
+| navbar band on page | `#a8957e` on `#101418` | 6.40 | 3 |
+
 </details>
 
-**Q2. Who decides a contest's look?** *Decided (D1):* it is derived, with no admin override.
+**Q4. Which colours do the signed-out pages show?**
 
-**Q3. Per user or per user and contest?** *Decided (D1):* one choice per user, for all contests.
+- (a) **Wikimedia Codex, unless the browser's `style` cookie holds an explicit choice.**
+- (b) The last contest's colours, from a cookie written with the resolved set on each page.
+- (c) As (a), and an invitation or password page that names a contest shows that contest's colours.
 
-**Q4. Which look do the signed-out pages show?**
+*Recommendation:* (a). (c) is a small addition later. No Colours switch on the login page.
 
-- (a) **Codex, unless the browser's `style` cookie holds an explicit choice.**
-- (b) The last contest's look, from a cookie written with the resolved look on each page.
-- (c) As (a), and an invitation or password page that names a contest shows that contest's look.
+**Q6. Do the wordmark and the tab icon follow the colour set?**
 
-*Recommendation:* (a). (c) is a small addition later. No palette switch on the login page.
-
-**Q5. The wording.** See [Wording](#wording).
-
-- (a) "Mode" and "Colours".
-- (b) "Mode" and "Theme".
-- (c) **"Brightness" and "Colours"**, under "Appearance".
-- (d) "Brightness" and "Palette".
-
-The maintainer leans to "Brightness" and asked "Colours or Palette?". Not "Colour scheme" for the palette: that is CSS's
-name for light or dark.
-
-*Recommendation:* (c), with (d) as the alternative. Still open.
-
-**Q6. Do the wordmark and the tab icon follow the look?**
-
-- (a) **No.** Both show the vote colours, which are the same in every look.
-- (b) The wordmark's W in the look's colour.
-- (c) A tab icon per look.
+- (a) **No.** Both show the vote colours, which are the same in every set.
+- (b) The wordmark's W in the set's colour.
+- (c) A tab icon per set.
 
 *Recommendation:* (a).
 
 **Q7. The navbar band.**
 
-- (a) **A 3 px band in the look's colour on WLM and WLE**, as the sites have, and none for Codex.
+- (a) **A 3 px band in the set's colour on Spring and Autumn**, as the sites have, and none for Wikimedia Codex.
 - (b) No band: only the controls change colour.
 
-*Recommendation:* (a). It is what makes the look recognisable at a glance in the previews.
+*Recommendation:* (a). It is what makes the set recognisable at a glance in the previews.
 
-**Q8. Does the default mode change with the look?** Today a user who never chose a mode gets dark. *Recommendation:* no.
-The mode and the look stay independent.
+**Q8. Does the default brightness change with the colour set?** Today a user who never chose one gets dark.
+*Recommendation:* no. Brightness and colours stay independent.
+
+Decided and closed:
+
+- Q2 (who decides a contest's default) and Q3 (per user or per contest): D1.
+- Q5 (the wording): D2 to D4.
 
 ## Not in this plan
 
-- Fonts, shapes or layouts per look. A look is only colours.
+- Fonts, shapes or layouts per colour set: a set is only colours.
 - Changing the vote, danger, star or track colours.
-- A look for other contest types (Wiki Loves Folklore, Science). They get Codex (D1).
-- An admin's override of a contest's look (D1).
+- A default set for other contest types (Wiki Loves Folklore, Science): they get Wikimedia Codex (D1).
+- An admin's override of a contest's default (D1).
 - The user guide's screenshots, which step 4 updates.
