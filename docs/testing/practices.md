@@ -429,13 +429,15 @@ one too; a malformed ID (`J-7`, `X-01`, `j-01`, `J01`) in a tag, a Scala name or
 row; a tag string not attached to a test's or a describe's `tag` option; a Scala ID outside its
 `[..]` group (`J-27]`, `[J-27`; string data shaped like an ID, `"S-10"`, counts too: build
 such a value instead); a duplicate row; a guide section link without its `#anchor`, and
-a guide or Notes link to a missing file or heading; and a vacuous run: no tag in either layer, or
+a guide or Notes link to a missing file, heading or explicit `<a id="…">` (headings and ids in a
+code block or an HTML comment are none, as `scripts/docs-links.py` reads them); and a vacuous run: no tag in either layer, or
 a raw count of the quoted tags (`'@J-21'`, comments included) and of the `[J-27` groups in the
 Scala code (comments left out; a type parameter such as `[A1]` is no ID) that differs from
 what it parsed (§4.2; `--self-test` runs each case on
 `scripts/testdata/story-coverage/`). **It reports, without failing:** the uncovered stories by
 role, those cited by one layer only, the tests in `test.fixme`/`test.skip` (not counted), and
-the guide's sections no story links (drift). States: *covered* (cited, no *Part:*), *partly
+the guide's sections no story links, by their slug or by an `<a id>` on the id lines right above
+the heading, which `scripts/docs-links.py` requires on topic pages (drift). States: *covered* (cited, no *Part:*), *partly
 covered* (cited, with *Part:*), *uncovered*. It is static: a tag says a test cites the story, not
 that the test asserts the whole outcome (reviewers check a new tag against the sentence) or that
 it passed (the Allure report, §10.10). A guard (`RouteAuthSpec`'s scan) shows a rule, not a
