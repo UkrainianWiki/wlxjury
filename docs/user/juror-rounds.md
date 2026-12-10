@@ -59,7 +59,7 @@ paused while the contest's admins change how its files are shared out among the 
 seconds when they add a juror, a few minutes on a large round when they change which files it has
 or disqualify files that are conflicts of interest.
 Unlike an admin pausing your own voting, this keeps the round in your menu, but its gallery and
-large view show the page **Round paused** ("Files of round N are being updated; this may take a few
+large view show the page **Round paused** ("Files of round “Name” are being updated; this may take a few
 minutes. Reload the page in a minute or two.") with a **Reload** button. Wait a minute or two and
 press it.
 

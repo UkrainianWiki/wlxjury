@@ -102,7 +102,12 @@ more on the same day, for the Rounds page's row (#362): `admin-rounds-list` (the
 the menu of its round's tabs; no Actions column), `admin-rounds-actions` (a round's menu open) and
 `admin-track-chips` (the row's menu button before the track chip); the others of that run, compared
 with a run of `master` on the same day, show the same to the eye (a shift of a pixel or two, clock
-times, tokens, references) and were not copied. Text rendering
+times, tokens, references) and were not copied. Four more on 2026-12-10, after the round pages'
+layout (#371) and texts (#373): `admin-review-head` (the buttons under the pager in line with the
+page), `admin-rounds-list` (the Files column's numbers aligned right), `organizer-round-statistics`
+(one gap between the round tabs and the heading) and `juror-round-paused` (the notice names the round,
+not its id); the others of that run, a run of `master`, show the same to the eye (a shift of a pixel
+or two, clock times, tokens, references, the fixture's seeded counts) and were not copied. Text rendering
 depends on the operating system, so regenerate all the images together on CI and update this line.
 
 **Review pictures** are not guide images: the spec writes them to `docs/user/images/review/`
