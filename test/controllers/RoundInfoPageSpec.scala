@@ -231,7 +231,7 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           (stat.select("#round-stat-rating .wlx-locked-reason").size === 0) and
           // a rated round: its vote type read only in the section's form, the reason under it
           (jurors.select("#round-jurors-rating #voteType_help").text ===
-            "The vote type and the highest rate can’t change: round 2 takes this round’s files.")
+            "The vote type and the highest rate can’t change: round “Next” takes this round’s files.")
       }
     }
 

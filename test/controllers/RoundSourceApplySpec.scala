@@ -524,7 +524,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         val notes = Seq(note(review, "round-review-source-half-applied"), note(form, "round-form-source-half-applied"))
         (review.getElementById("round-review-source-edit") must beNull) and
           (form.getElementById("round-form-source-edit") must beNull) and
-          (notes.forall(n => n.contains("jurors per file is half applied") && n.contains(s"job $job") &&
+          (notes.forall(n => n.contains("A change of the jurors per file of round") && n.contains("is half applied") && n.contains(s"job $job") &&
             n.contains("reference ef56ab78")) must beTrue)
       }
     }
