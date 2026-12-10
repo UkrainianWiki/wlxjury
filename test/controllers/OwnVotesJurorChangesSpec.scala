@@ -289,7 +289,11 @@ class OwnVotesJurorChangesSpec extends PlaySpecification with PlayTestDb {
   private def entries(d: Document, viewer: User): String = {
     val name = java.util.regex.Pattern.quote(User.findById(viewer.getId).get.fullname)
     val found = d.select("#round-setting-changes li, #round-juror-changes li").asScala
-      .map(_.text.replaceFirst("^.*? — ", "").replaceAll(s"\\bby $name\\b", "by VIEWER")).toSeq
+      .map(_.text.replaceFirst("^.*? — ", "").replaceAll(s"\\bby $name\\b", "by VIEWER"))
+      // a list of names in the order of the accounts' ids, which differ by walk: sorted
+      .map(t => "Files taken from: ([^;‖]+)".r.replaceAllIn(t, m =>
+        java.util.regex.Matcher.quoteReplacement("Files taken from: " + m.group(1).split(", ").map(_.trim).sorted.mkString(", "))))
+      .toSeq
     if (found.isEmpty) Absent else found.mkString(" ‖ ")
   }
 
@@ -301,11 +305,11 @@ class OwnVotesJurorChangesSpec extends PlaySpecification with PlayTestDb {
   private def latestOf(kind: String, r: Round): Option[Long] =
     JobJdbc.latestBySubjects(kind, RoundDistributionHandler.SubjectType, Seq(r.getId)).get(r.getId).map(_.id)
 
-  /** A failed job of `kind` on the round as stored (never run), asked by the admin. */
-  private def failedRow(fx: Fx, r: Round, kind: String, params: JsObject): Long = DB.autoCommit { implicit s =>
+  /** A failed job of `kind` on the round as stored (never run), asked by `by`. */
+  private def failedRow(by: User, r: Round, kind: String, params: JsObject): Long = DB.autoCommit { implicit s =>
     sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state, created_by)
           VALUES ($kind, $contestId, ${RoundDistributionHandler.SubjectType}, ${r.getId}, 'failed', ${Json.stringify(params)},
-            '{}', ${fx.admin.getId})""".updateAndReturnGeneratedKey()
+            '{}', ${by.getId})""".updateAndReturnGeneratedKey()
   }
 
   /** What each of the six changes shows `walker`'s viewer of the open rounds, in the order an admin meets them, and
@@ -387,14 +391,16 @@ class OwnVotesJurorChangesSpec extends PlaySpecification with PlayTestDb {
     see("coi: job", latestOf(services.distribution.RoundConflictsHandler.Kind, shares).fold(Absent)(jobSeen(app, viewer, _)))
     see("coi: disqualified", RoundImageJdbc.disqualified(shares.getId).map(_.pageId).mkString(","))
 
-    // 5. those jobs failed: their poll, Cancel and Retry, and the pages that draw them (the Rounds page, the Disqualified tab)
+    // 5. those jobs failed: their poll, Cancel and Retry, and the pages that draw them (the Rounds page, the Disqualified tab);
+    // asked by another admin, whose name the change log's entries then show to each walker alike
+    val other = member("other", "admin")
     val failed = Seq(
-      "source edit" -> failedRow(fx, fresh, services.distribution.RoundMembershipHandler.Kind, Json.obj("roundId" -> fresh.getId,
+      "source edit" -> failedRow(other, fresh, services.distribution.RoundMembershipHandler.Kind, Json.obj("roundId" -> fresh.getId,
         "previewJobId" -> 0, "action" -> "source_edit", "voted" -> "keep", "reason" -> "Why")),
-      "preview" -> failedRow(fx, fresh, services.distribution.SourcePreview.Kind, Json.obj("roundId" -> fresh.getId)),
-      "jurors per file" -> failedRow(fx, fresh, RoundRebalanceHandler.Kind, Json.obj("roundId" -> fresh.getId,
+      "preview" -> failedRow(other, fresh, services.distribution.SourcePreview.Kind, Json.obj("roundId" -> fresh.getId)),
+      "jurors per file" -> failedRow(other, fresh, RoundRebalanceHandler.Kind, Json.obj("roundId" -> fresh.getId,
         "action" -> RoundRebalanceHandler.Action.Quorum, "from" -> 0, "to" -> 2)),
-      "conflicts" -> failedRow(fx, fresh, services.distribution.RoundConflictsHandler.Kind, Json.obj("roundId" -> fresh.getId,
+      "conflicts" -> failedRow(other, fresh, services.distribution.RoundConflictsHandler.Kind, Json.obj("roundId" -> fresh.getId,
         "action" -> services.distribution.RoundConflictsHandler.Action.Disqualify, "asked" -> 1)))
     val conflictsId = failed.last._2
     val row = doc(get(app, viewer, s"/admin/rounds?contestId=$contestId")).selectFirst(s"tbody tr.round-row[data-round=${fresh.getId}]")
@@ -411,7 +417,6 @@ class OwnVotesJurorChangesSpec extends PlaySpecification with PlayTestDb {
     }.mkString("\n"))
 
     // 6. the change log on Statistics: the viewer's changes above, and an add of a juror by another admin
-    val other = member("other", "admin")
     val (addAction, addFields) = hidden(doc(get(app, other, jurorsPath(shares) + s"?add=${candidate.getId}")), "round-juror-add-form")
     status(post(app, other, addAction, addFields))
     Seq(all, shares, rated, fresh).foreach(r =>
@@ -527,10 +532,11 @@ class OwnVotesJurorChangesSpec extends PlaySpecification with PlayTestDb {
         (adminSaw("rated: running jurors per file, job") === "200 running 2/7 tasks: above=0, added=0, from=0, removed=4, short=0, to=1")
     }
 
-    "see none of the changes' entries in the round's change log while it is open, which the other admin sees with their counts" in {
-      (Seq("all: add, change log", "shares: reassign, change log").map(judgeSaw) === Seq(Absent, Absent)) and
-        (adminSaw("all: add, change log") must contain("adding a juror finished: candidate; Files given out: 8")) and
-        (adminSaw("shares: reassign, change log") must contain("reassigning a juror's files finished: juror1; Files moved: 3"))
+    "see the changes' entries in the round's change log while it is open, with their names and counts, as the other admin [2026-12-10]" in {
+      forall(Seq(judgeSaw, adminSaw)) { saw =>
+        (saw("all: add, change log") must contain("adding a juror finished: candidate; Files given out: 8")) and
+          (saw("shares: reassign, change log") must contain("reassigning a juror's files finished: juror1; Files moved: 3"))
+      }
     }
   }
 
@@ -547,6 +553,11 @@ class OwnVotesJurorChangesSpec extends PlaySpecification with PlayTestDb {
         (adminDid("quorum: after") === "2")
     }
 
+    "change its vote type and highest rate as an admin who does not judge it, while no vote is cast [area 3]" in {
+      (differing("rating: ") must beEmpty) and (adminDid("rating: save") must startWith("303")) and
+        (adminDid("rating: after") === "5")
+    }
+
     "disqualify its files as an admin who does not judge it: File rules' box, the Disqualified tab, the press, its job [area 4]" in {
       (differing("coi: ") must beEmpty) and (adminDid("coi: File rules' box") === s"$Absent [disabled 0]") and
         (adminDid("coi: disqualify") must startWith("303")) and (adminDid("coi: disqualified") === "4")
@@ -556,6 +567,12 @@ class OwnVotesJurorChangesSpec extends PlaySpecification with PlayTestDb {
       (differing("jobs: ") must beEmpty) and (adminDid("jobs: Rounds page") must not(beEqualTo("0 0 0"))) and
         (adminDid("jobs: Disqualified tab") must not(beEqualTo("0"))) and
         (adminDid("jobs: answers").linesIterator.toSeq must contain(startWith("conflicts: poll 200")).atLeastOnce)
+    }
+
+    "read the round's change log on Statistics, with its entries' names, as an admin who does not judge it [area 6]" in {
+      (differing("change log: ") must beEmpty) and
+        (adminDid("change log: Shares") must contain("adding a juror finished: candidate")) and
+        (adminDid("change log: Shares") must contain("juror added by other: candidate; Files taken from: judge, juror1, juror2"))
     }
 
     "still see no other juror's votes: the galleries of all jurors and of another juror refused, the statistics' table without the others' votes [what must hold, 2]" in {

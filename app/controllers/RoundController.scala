@@ -1660,17 +1660,19 @@ class RoundController @Inject() (
               val comments = org.intracer.wmua.CommentJdbc.roundCounts(round.contestId, round.getId)
               // open, but nobody can vote in it: a notice (DG10)
               val noActiveJuror = RoundUser.openWithoutActiveJuror(Seq(round)).nonEmpty
+              // whether the viewer sees the other jurors' votes, read once, after the counts it guards (the table's and the
+              // comments link's, read above): the jurors' table's and the comments link's answer
+              val others = services.GalleryService.othersVotesVisible(user, round)
               // the round stopped, started again or closed by a juror of it (RoundJurorChanges), and
-              // its settings saved (RoundChanges), with who: for those who see the organiser view,
-              // not a juror of the open round. Two lists, each with its own limit: many settings
-              // entries never push a juror's out
+              // its settings saved (RoundChanges), with who: for those who see the organiser view and the other jurors'
+              // votes, and for those who administer the round, also while they judge it open (the maintainer's decision
+              // of 2026-12-10: its entries say what changed, files and counts, not how anyone voted). Two lists, each
+              // with its own limit: many settings entries never push a juror's out
               // the accounts an entry names besides its actor (a jury's change: its juror, donors, receivers) by the
               // same names, for the same viewers: those who may see the round's jurors (its jurors' table)
-              // whether the viewer sees the other jurors' votes, read once, after the counts it guards (the table's and the
-              // comments link's, read above): also the jurors' table's and the comments link's answer
-              val others = services.GalleryService.othersVotesVisible(user, round)
+              val changeLog = others || Secured.administersRound(user, round)
               val (roundChanges, changeNames) =
-                if (!others) (Nil, Map.empty[Long, String])
+                if (!changeLog) (Nil, Map.empty[Long, String])
                 else {
                   val changes = Seq(ContestChangeJdbc.RoundJurorKinds, ContestChangeJdbc.RoundSettingKinds).flatMap(kinds =>
                     ContestChangeJdbc.findByRound(round.contestId, round.getId, RoundController.JurorChangesShown, kinds))
