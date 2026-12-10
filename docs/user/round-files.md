@@ -101,7 +101,7 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   page's other tabs stay above it, and the Rounds page's filter stays in its links. Long lists are paged.
 
   A round keeps its last versions of the list: a preview of a change of its files links the list it
-  proposes, which the tab shows with **Back to the preview**, and an older version opens from the link
+  proposes, which the tab shows with **Back to Preview of a file change**, and an older version opens from the link
   that names it. The tab is there for a round whose source is a file list or a
   [Commons category](#a-commons-category); for another round only while it shows such a version.
 

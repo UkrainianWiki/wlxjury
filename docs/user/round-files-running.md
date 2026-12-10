@@ -75,7 +75,7 @@ round is paused by a job, a change is half applied), the section says why.
    use **Or upload a CSV file** ([A CSV file as the list](round-files.md#a-file-list-csv), with the
    same limits and refusals as on **File rules**). The preview looks its lines up on Commons and
    links them by status (not found, not eligible, all): each link opens the proposed list on the
-   **List lines** tab of the round's **Matching files**, whose **Back to the preview** brings you back.
+   **List lines** tab of the round's **Matching files**, whose **Back to Preview of a file change** brings you back.
    Applying the change makes that list the round's source.
 
    <a id="a-edit-upload-dates"></a>**Upload dates**: choose another rule or other days, as for a

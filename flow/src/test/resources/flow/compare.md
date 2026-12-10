@@ -9,7 +9,7 @@
 | Pages with a Back to the page that opened them | 2 | 2 |
 | Links that must carry the way back | 10 | 5 |
 | Most controls an admin sees on one page | 21 (Jurors and voting) | 13 (Jurors and voting) |
-| Findings | 2 | 0 |
+| Findings | 0 | 0 |
 | Findings accepted with a reason | 10 | 4 |
 | **Clicks from Rounds to the button, with it** |  |  |
 | Distribute a round to its jurors | 2 | 2 |

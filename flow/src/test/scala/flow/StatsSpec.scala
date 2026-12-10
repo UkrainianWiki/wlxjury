@@ -145,7 +145,9 @@ class StatsSpec extends Specification {
       // the menu's tab of the same page (Matching files, File rules, Jurors and voting; design D §9, 1)
       // Task C3 (the clean-up): finding 16, D1 of Matching files' "Next: jurors and voting" beside the menu's tab,
       // accepted with design D's reason
-      (today.findings, today.accepted) must_== ((2, 10))
+      // The ways back (fix/round-ways-back): both gone, F1 of Statistics' lineage links (they carry the filter now) and
+      // N2 of a preview's way back (named "Back to Preview of a file change", the page's name, now)
+      (today.findings, today.accepted) must_== ((0, 10))
     }
     "be the pilot's for design D, with the same two buttons" in {
       // part 3 of the jurors and voting plan: the Rating section's Save on Jurors and voting; design D step 4, task 7:

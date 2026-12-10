@@ -97,6 +97,17 @@ class RoundLinksSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "carry the Rounds page's filter on Statistics' links, as Matching files' and File rules' do (flow finding F1, stat)" in {
+      testDbApp { app =>
+        val (Seq(first, second, third, _, _), _) = setUp()
+        Seq("admin@example.com", "organizer@example.com").map { email =>
+          val links = block(contentAsString(get(app, email, stat(second) + "?status=active")))
+          (links aka email must contain(s"""<a href="/roundstat/${first.getId}?status=active" data-round="${first.getId}">""")) and
+            (links aka email must contain(s"""<a href="/roundstat/${third.getId}?status=active" data-round="${third.getId}">"""))
+        }.reduce(_ and _)
+      }
+    }
+
     "show a juror none of them: no organiser page, and their gallery as before" in {
       testDbApp { app =>
         val (Seq(_, second, _, _, _), users) = setUp()
