@@ -1,7 +1,7 @@
 # Contest themes: a WLM and a WLE style beside Codex
 
-**Status:** proposed (2026-12-10), waiting for the maintainer's decisions on the [open questions](#open-questions).
-Nothing is built.
+**Status:** proposed (2026-12-10). Partly decided: the maintainer's first answers (2026-12-10) are under
+[Decisions](#decisions); the WLM colour (Q1) and the wording (Q5) are still open. Nothing is built.
 
 **Goal:** besides today's look (Wikimedia Codex), two more looks: **WLM**, after https://wlm.org.ua/, and **WLE**, after
 https://wikilovesearth.org.ua/ but with a stronger green than that site's. A WLM contest shows the WLM look by default, a
@@ -11,6 +11,21 @@ system modes stay as they are, and each look has both modes. The two choices get
 **Spec:** the maintainer's request of 2026-12-10. Read with [UI practices](../ui/practices.md) §3.1 (the three modes), §3.2
 (colours are variables) and §6.1a (the browser floor: Chrome 109, Firefox 115); [secure-coding](../security/secure-coding.md)
 §6 (only fixed strings reach the page) and §11 (CSRF); `docs/vendor/codex.md`.
+
+## Decisions
+
+**D1 (2026-12-10): users choose the look themselves, with one choice for all their contests.**
+
+- **The maintainer's question:** "should a user be able to select themselves?" **Answer: yes.** Each user has one
+  setting, "As the contest" by default, which they can set to Codex, WLM or WLE. It applies in every contest
+  ("One choice, all contests", decided). There is no choice per contest (this was Q3).
+- **The contest's look is derived:** from the series type, else the campaign, else the name ([Which look a page
+  shows](#which-look-a-page-shows)). Nobody sets it.
+- **No admin override per contest** (this was Q2 (b)). Users choose for themselves, so an override would add little.
+  It would serve one case: a contest whose series, campaign and name don't show its type, for example a WLE contest named
+  only after a region. Such a contest is better fixed by putting it in its series, which root already does for other
+  reasons (series plan); the series' `contest_type` then gives the look. If such a case still comes up, a nullable
+  `contest_jury.style` can be added later without changing anything here.
 
 ## Today
 
@@ -342,10 +357,8 @@ It compares the text colour and the fill of each look with the vote colours of t
 3. **Else, with no contest (root without one, a signed-out page):** the `style` cookie if it holds an explicit choice,
    else Codex.
 
-**Per user or per user and contest:** per user, with "As the contest" as the default (open question Q3). "As the contest"
-already gives a juror of a WLM and a WLE contest each contest's own look. Someone who doesn't want the coloured looks picks
-Codex once. A choice per contest would need a table, another value to resolve on each page, and a way to explain why a look
-"comes back".
+**Per user, one choice for all contests** (decided, D1): "As the contest" is the default. It already gives a juror of a
+WLM and a WLE contest each contest's own look. Someone who doesn't want the coloured looks picks Codex once.
 
 **Cookie:** `style`, like `theme`: not HttpOnly, `SameSite=Lax`, a year, holding only explicit choices.
 
@@ -355,8 +368,9 @@ Codex once. A choice per contest would need a table, another value to resolve on
 
 **Where the choice is offered:**
 
-- **Navbar:** today's mode menu (`#theme-menu`) becomes one "Appearance" menu with two groups: the colour mode (Light, Dark,
-  System) and the style (As the contest (…), Wikimedia (Codex), Wiki Loves Monuments, Wiki Loves Earth).
+- **Navbar:** today's mode menu (`#theme-menu`) becomes one "Appearance" menu with two groups: the mode (Light, Dark,
+  System) and the colours (As the contest (…), Wikimedia (Codex), Wiki Loves Monuments, Wiki Loves Earth). The group
+  names are [Wording](#wording)'s, open as Q5.
   - Each group is its own CSRF form: today's POST `/theme`, and a new POST `/style` with `withAuth(_ => true)` on the own
     row only. Each sends `returnTo`, as `/theme` does.
   - The "As the contest" item names the look it gives now, "(WLE)", so the user sees what it means.
@@ -407,57 +421,81 @@ uk "Зовнішній вигляд".
 - **Slack:** "Themes", with a separate "Color mode".
 - **Google's apps:** "Appearance" or "Theme", with Light / Dark / Device default.
 
-The two choices are a **mode** (light or dark) and a **look** (a set of colours). Products name the mode by "colour",
-"mode" or "theme", and the look by "theme", "style" or "skin". So "theme" is ambiguous, and today it means the mode here.
+The two choices are:
+
+- **a luminosity:** light or dark, which is shades of grey;
+- **a palette:** the colours of links, buttons and the selected highlight.
+
+**What the maintainer said (2026-12-10):** "I see nothing of colour in light/dark (it's a luminosity, shades of grey
+choice)". So the first draft's "Colour mode", like Wikipedia's "Color", is the wrong name for Light / Dark / System, and
+the word "colour" belongs to the palette.
+
+**Words to avoid:**
+
+- **"Colour scheme" for the palette.** CSS calls light or dark `color-scheme` (the property and the
+  `prefers-color-scheme` media query), and so do Firefox's and Chrome's settings. The term would point a technical reader
+  the wrong way.
+- **"Theme" for the luminosity:** that is today's label and the source of the confusion. Using "Theme" for the palette
+  instead is option B.
+
+**Collisions:** no message today uses "Mode", "Colours", "Palette", "Brightness", "Режим", "Кольори", "Цвета",
+"Палітра", "Палитра", "Яскравість" or "Яркость".
 
 ### Options
 
-**A (recommended): "Appearance", with "Colour mode" and "Style"**
+All three options keep "Appearance" (Apparence / Внешний вид / Зовнішній вигляд, Wikipedia's word) as the name of the menu
+and of the profile's fieldset.
+
+**A (recommended): "Mode" and "Colours"**
 
 | Key | en | fr | ru | uk |
 |---|---|---|---|---|
 | `appearance` (menu, fieldset) | Appearance | Apparence | Внешний вид | Зовнішній вигляд |
-| `theme` (the mode) | Colour mode | Mode | Цветовая тема | Кольорова тема |
-| `theme.light / dark / auto` | Light / Dark / System (unchanged) | Clair / Sombre / Système (unchanged) | Светлая / Тёмная / Как в системе (unchanged) | Світла / Темна / Як у системі (unchanged) |
-| `style` | Style | Style | Оформление | Оформлення |
+| `theme` (the luminosity) | Mode | Mode | Режим | Режим |
+| `theme.light / dark / auto` | Light / Dark / System | Clair / Sombre / Système (unchanged) | Светлый / Тёмный / Как в системе | Світлий / Темний / Як у системі |
+| `style` (the palette) | Colours | Couleurs | Цвета | Кольори |
 | `style.contest` | As the contest ({0}) | Selon le concours ({0}) | Как у конкурса ({0}) | Як у конкурсу ({0}) |
 | `style.codex` | Wikimedia (Codex) | Wikimedia (Codex) | Викимедиа (Codex) | Вікімедіа (Codex) |
-| `style.wlm` | Wiki Loves Monuments | Wiki Loves Monuments | Wiki Loves Monuments | Wiki Loves Monuments |
-| `style.wle` | Wiki Loves Earth | Wiki Loves Earth | Wiki Loves Earth | Wiki Loves Earth |
+| `style.wlm` / `style.wle` | Wiki Loves Monuments / Wiki Loves Earth | the same | the same | the same |
 | `theme.switch` (toggle's title) | Appearance: {0}, {1} | Apparence : {0}, {1} | Внешний вид: {0}, {1} | Зовнішній вигляд: {0}, {1} |
 
 **Why A:**
 
-- It follows Wikipedia, which jurors know: the menu is the same word in all four languages, and the uk and ru mode names
-  are Wikipedia's own. In uk and ru, the "Тема" of today's switch survives inside "Кольорова тема" / "Цветовая тема", and
-  the values keep their gender, so none is retranslated.
-- "Style" and "Оформлення" / "Оформление" can't be mistaken for light or dark. "Оформлення" is MediaWiki's uk name for a
-  skin.
-- **fr:** "Mode : Clair / Sombre / Système" keeps the masculine values.
-- **Contest names:** WLM and WLE are spelled out, as the contests call themselves. "Codex" alone means nothing to a juror,
-  so it is named "Wikimedia". The look names stay in English in every language, as the contests' own names do on Commons
-  (open question Q5).
+- **"Mode"** is the plainest name for a two-way switch with "System". It says nothing about colour, and it is what
+  GitHub ("Theme mode") and Slack ("Color mode") reduce to.
+- **"Colours"** says exactly what the palette changes and nothing more: fonts, shapes and layout stay the same.
+- **Translation:** ru and uk "Режим" is masculine, so the three values are retranslated once: "Світлий / Темний", "Светлый /
+  Тёмный". fr "Mode" keeps "Clair / Sombre / Système" as they are.
 
-**B: "Mode" and "Theme"** (the request's example)
+**B: "Mode" and "Theme"**
 
 | | en | fr | ru | uk |
 |---|---|---|---|---|
-| The mode | Mode | Mode | Режим | Режим |
-| The look | Theme: Codex / WLM / WLE | Thème | Тема | Тема |
+| The luminosity | Mode | Mode | Режим | Режим |
+| The palette | Theme | Thème | Тема | Тема |
 
-- **For:** short, and "Theme" is the word most apps use for a set of colours.
-- **Against:** "Theme" changes meaning under users who know "Theme: Dark", and the values of "Режим" in ru and uk would be
-  retranslated ("Світлий", masculine).
+- **For:** "Theme" is what most apps call a set of colours: VS Code's "Color Theme", Slack's "Themes".
+- **Against:** today "Theme" / "Тема" labels Light / Dark, so a returning user finds "Theme: Dark" turned into "Theme: WLM"
+  under the same word, and the code's `Theme` and `theme` cookie would mean the other axis.
 
-**C: "Colours" and "Look"**
+**C: "Brightness" and "Palette"**
 
 | | en | fr | ru | uk |
 |---|---|---|---|---|
-| The mode | Colours | Couleurs | Цвета | Кольори |
-| The look | Look | Style | Стиль | Стиль |
+| The luminosity | Brightness | Luminosité | Яркость | Яскравість |
+| The palette | Palette | Palette | Палитра | Палітра |
 
-- **For:** plain.
-- **Against:** "Colours: Light" next to "Look: WLM" is muddy, because the look is also a matter of colours.
+- **For:** both words are exact.
+- **Against:**
+  - "Brightness" reads as the screen's brightness, a slider, and "Brightness: System" is odd.
+  - "Palette" is a designer's word.
+
+**Look names, in every option:** WLM and WLE are spelled out, as the contests call themselves. "Codex" alone means nothing
+to a juror, so it is named "Wikimedia". The names stay in English in every language, as on Commons.
+
+**Code names:** these are not shown to users and stay as planned. `Theme` and the `theme` cookie keep the luminosity, and
+`Style`, `users.style` and `data-wlx-style` hold the palette. A later rename of `Theme` to `Mode` is possible but not
+needed.
 
 ## Previews
 
@@ -472,6 +510,12 @@ git-ignored `.superpowers/tmp/themes/` of the worktree and are not committed:
 - **`round-<look>-<mode>.png`:** a round's Statistics tab: the bar of rounds, the round's tabs, the pager and the table.
 - **`navbar-<look>-<mode>.png`:** the navbar with option A's Appearance menu mocked in place.
 - **`sheet-*.png`:** contact sheets, each kind in the 3 × 2 looks and modes.
+- **`wlm-variants-<kind>.png`:** the three WLM colours of Q1, one row per variant, light and dark side by side, at full
+  size. The kinds are:
+  - `votes`: the gallery with the Votes menu open on "All";
+  - `rejected`: the gallery filtered to Rejected, with the menu open again;
+  - `navbar`: the navbar with the mode menu open;
+  - `round`: a round's Statistics tab, with the bar of rounds, the tabs and the help marks.
 
 ## Work order
 
@@ -498,38 +542,116 @@ Each step is a PR to `master`, merged after review.
    - the messages in all four files, with the chosen wording;
    - the user guide's text and screenshots;
    - the changelog fragment.
-5. **Optional, if Q2 says so:** a contest's own look chosen by its admin (`contest_jury.style`, NULL = by type), on the
-   contest form.
-
 The tab icon (`fix/tab-icon`) is independent of all of these. It needs no change, whichever way Q6 goes.
 
 ## Open questions
 
-**Q1. WLM's colour: how close to the WLM red?**
+**Q1. WLM's colour: how close to the WLM red?** The maintainer asked to see the variants on the site. The previews are
+in `wlm-variants-*.png` ([Previews](#previews)), and every pair below passes the contrast minimums.
 
-- (a) **Crimson `#b3164b` (rose `#f490c8` in dark mode).** Clearly apart from the ✗ and danger red (ΔE 0.11, 20°), and
-  still red.
-- (b) The site's `#8f0000` as it is. This is the site's exact colour, but a chosen item then has the colour of ✗ and of
-  errors (ΔE 0).
-- (c) A pinker crimson `#c2185b` in light mode too. Further from ✗ (ΔE 0.15), but less "WLM".
+- **(a) Crimson `#b3164b`, dark `#f490c8` (fill `#c2185b`).**
+  - Apart from the ✗ and danger red: ΔE 0.11, Δh 20° in light mode; ΔE 0.09, Δh 41° against the dark ✗ text.
+  - Next to "✗ Rejected" in the Votes menu it reads as another red, but a related one.
+  - The contrast tables are in [Palettes](#contrast-wcag-2).
+- **(b) The site's red `#8f0000`, dark `#ff968a` (fill `#c80e0e`).**
+  - This is exactly the ✗ vote and danger colour in both modes: ΔE 0.
+  - The previews show the conflict. With the Rejected filter on, the menu toggle, the chosen menu item, the pager's range
+    box and the ✗ buttons are all one red. The selected item can't be told from a rejected vote or an error by colour.
+  - The dark text `#ff968a` is the dark ✗ text itself.
+- **(c) Magenta-crimson `#a8166e`, dark `#ec8fd9` (fill `#c4207f`).**
+  - The furthest from ✗ that still reads as WLM's red family: ΔE 0.15, Δh 39° in light mode; ΔE 0.12, Δh 53° against the
+    dark ✗ text.
+  - In dark mode it turns orchid.
 
-*Recommendation:* (a).
+*Recommendation:* (a) if the look should stay recognisably WLM-red, (c) if telling it from ✗ matters more. Not (b).
 
-**Q2. Who decides a contest's default look?**
+<details><summary>The contrast tables of (b) and (c)</summary>
 
-- (a) **Derived only:** series type, else campaign, else name. No new column.
-- (b) Derived, and a contest admin may override it with a column on the contest form, for example to give a Wiki Loves
-  Folklore contest the WLE look, or a WLE contest Codex.
-- (c) Root sets it on the series.
+**(b) the site's red, light**
 
-*Recommendation:* (a) now, and (b) as step 5 if someone asks.
+| Pair | Colours | Ratio | Needs |
+|---|---|---:|---:|
+| link / selected text on page | `#8f0000` on `#ffffff` | 9.69 | 4.5 |
+| link on hover grey | `#8f0000` on `#eaecf0` | 8.19 | 4.5 |
+| link on image grey (galleries) | `#8f0000` on `#e3e3e3` | 7.55 | 4.5 |
+| link hover on page | `#6f0000` on `#ffffff` | 12.53 | 4.5 |
+| selected text on selected fill | `#8f0000` on `#f8e5e5` | 7.99 | 4.5 |
+| selected text on selected fill, hovered | `#8f0000` on `#f0cfcf` | 6.70 | 4.5 |
+| primary button: white on fill | `#ffffff` on `#8f0000` | 9.69 | 4.5 |
+| primary button hovered | `#ffffff` on `#6f0000` | 12.53 | 4.5 |
+| primary button pressed | `#ffffff` on `#5c0000` | 14.43 | 4.5 |
+| selected border on page | `#8f0000` on `#ffffff` | 9.69 | 3 |
+| selected border on its fill | `#8f0000` on `#f8e5e5` | 7.99 | 3 |
+| focus ring on page | `#8f0000` on `#ffffff` | 9.69 | 3 |
+| focus ring on image grey | `#8f0000` on `#e3e3e3` | 7.55 | 3 |
+| checkbox fill on page | `#8f0000` on `#ffffff` | 9.69 | 3 |
+| navbar band on page | `#8f0000` on `#ffffff` | 9.69 | 3 |
 
-**Q3. Is the user's choice per user or per user and contest?**
+**(b) the site's red, dark**
 
-- (a) **Per user, with "As the contest" as the default.**
-- (b) Per user and contest.
+| Pair | Colours | Ratio | Needs |
+|---|---|---:|---:|
+| link / selected text on page | `#ff968a` on `#101418` | 8.79 | 4.5 |
+| link on hover grey | `#ff968a` on `#27292d` | 6.93 | 4.5 |
+| link on image grey (galleries) | `#ff968a` on `#202122` | 7.67 | 4.5 |
+| link hover on page | `#ffb8ae` on `#101418` | 11.20 | 4.5 |
+| selected text on selected fill | `#ff968a` on `#2b110e` | 8.39 | 4.5 |
+| selected text on selected fill, hovered | `#ff968a` on `#46190f` | 7.10 | 4.5 |
+| primary button: white on fill | `#ffffff` on `#c80e0e` | 5.96 | 4.5 |
+| primary button hovered | `#ffffff` on `#a60b0b` | 7.85 | 4.5 |
+| primary button pressed | `#ffffff` on `#850909` | 10.29 | 4.5 |
+| selected border on page | `#f46e5d` on `#101418` | 6.37 | 3 |
+| selected border on its fill | `#f46e5d` on `#2b110e` | 6.08 | 3 |
+| focus ring on page | `#f46e5d` on `#101418` | 6.37 | 3 |
+| focus ring on image grey | `#f46e5d` on `#202122` | 5.56 | 3 |
+| checkbox fill on page | `#c80e0e` on `#101418` | 3.10 | 3 |
+| navbar band on page | `#f46e5d` on `#101418` | 6.37 | 3 |
 
-*Recommendation:* (a). "As the contest" already follows each contest, and (b) needs a table and is hard to explain.
+**(c) magenta-crimson, light**
+
+| Pair | Colours | Ratio | Needs |
+|---|---|---:|---:|
+| link / selected text on page | `#a8166e` on `#ffffff` | 6.99 | 4.5 |
+| link on hover grey | `#a8166e` on `#eaecf0` | 5.91 | 4.5 |
+| link on image grey (galleries) | `#89125a` on `#e3e3e3` | 7.12 | 4.5 |
+| link hover on page | `#89125a` on `#ffffff` | 9.14 | 4.5 |
+| selected text on selected fill | `#a8166e` on `#fbe8f3` | 5.97 | 4.5 |
+| selected text on selected fill, hovered | `#a8166e` on `#f6d2e8` | 5.09 | 4.5 |
+| primary button: white on fill | `#ffffff` on `#a8166e` | 6.99 | 4.5 |
+| primary button hovered | `#ffffff` on `#89125a` | 9.14 | 4.5 |
+| primary button pressed | `#ffffff` on `#670d44` | 12.23 | 4.5 |
+| selected border on page | `#a8166e` on `#ffffff` | 6.99 | 3 |
+| selected border on its fill | `#a8166e` on `#fbe8f3` | 5.97 | 3 |
+| focus ring on page | `#a8166e` on `#ffffff` | 6.99 | 3 |
+| focus ring on image grey | `#a8166e` on `#e3e3e3` | 5.45 | 3 |
+| checkbox fill on page | `#a8166e` on `#ffffff` | 6.99 | 3 |
+| navbar band on page | `#a8166e` on `#ffffff` | 6.99 | 3 |
+
+**(c) magenta-crimson, dark**
+
+| Pair | Colours | Ratio | Needs |
+|---|---|---:|---:|
+| link / selected text on page | `#ec8fd9` on `#101418` | 8.37 | 4.5 |
+| link on hover grey | `#ec8fd9` on `#27292d` | 6.59 | 4.5 |
+| link on image grey (galleries) | `#ec8fd9` on `#202122` | 7.29 | 4.5 |
+| link hover on page | `#f3b4e6` on `#101418` | 10.99 | 4.5 |
+| selected text on selected fill | `#ec8fd9` on `#3a1030` | 7.32 | 4.5 |
+| selected text on selected fill, hovered | `#ec8fd9` on `#521843` | 6.05 | 4.5 |
+| primary button: white on fill | `#ffffff` on `#c4207f` | 5.44 | 4.5 |
+| primary button hovered | `#ffffff` on `#a51b6b` | 7.07 | 4.5 |
+| primary button pressed | `#ffffff` on `#821555` | 9.60 | 4.5 |
+| selected border on page | `#d965b9` on `#101418` | 5.74 | 3 |
+| selected border on its fill | `#d965b9` on `#3a1030` | 5.02 | 3 |
+| focus ring on page | `#d965b9` on `#101418` | 5.74 | 3 |
+| focus ring on image grey | `#d965b9` on `#202122` | 5.00 | 3 |
+| checkbox fill on page | `#c4207f` on `#101418` | 3.40 | 3 |
+| navbar band on page | `#d965b9` on `#101418` | 5.74 | 3 |
+
+</details>
+
+**Q2. Who decides a contest's look?** *Decided (D1):* it is derived, with no admin override.
+
+**Q3. Per user or per user and contest?** *Decided (D1):* one choice per user, for all contests.
 
 **Q4. Which look do the signed-out pages show?**
 
@@ -537,17 +659,17 @@ The tab icon (`fix/tab-icon`) is independent of all of these. It needs no change
 - (b) The last contest's look, from a cookie written with the resolved look on each page.
 - (c) As (a), and an invitation or password page that names a contest shows that contest's look.
 
-*Recommendation:* (a). (c) is a small addition later. No style switch on the login page.
+*Recommendation:* (a). (c) is a small addition later. No palette switch on the login page.
 
-**Q5. The wording.**
+**Q5. The wording** (rethought after the maintainer's remark that light and dark are not colour; see
+[Wording](#wording)).
 
-- (a) **Option A:** "Appearance", with "Colour mode" and "Style", and the looks named "As the contest (…)",
-  "Wikimedia (Codex)", "Wiki Loves Monuments" and "Wiki Loves Earth".
+- (a) **Option A:** "Mode" (Light / Dark / System) and "Colours" (As the contest (…) / Wikimedia (Codex) / Wiki Loves
+  Monuments / Wiki Loves Earth), under "Appearance".
 - (b) Option B: "Mode" and "Theme".
-- (c) Option C: "Colours" and "Look".
+- (c) Option C: "Brightness" and "Palette".
 
-Also: should the look names be translated ("Вікі любить пам'ятки")? *Recommendation:* (a), with the contest names in
-English, as on Commons.
+Not "Colour scheme" for the palette: that is CSS's name for light or dark. *Recommendation:* (a).
 
 **Q6. Do the wordmark and the tab icon follow the look?**
 
@@ -571,5 +693,6 @@ The mode and the look stay independent.
 
 - Fonts, shapes or layouts per look. A look is only colours.
 - Changing the vote, danger, star or track colours.
-- A look for other contest types (Wiki Loves Folklore, Science). Under Q2 (a) they get Codex.
+- A look for other contest types (Wiki Loves Folklore, Science). They get Codex (D1).
+- An admin's override of a contest's look (D1).
 - The user guide's screenshots, which step 4 updates.
