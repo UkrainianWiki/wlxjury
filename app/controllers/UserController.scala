@@ -1130,12 +1130,11 @@ class UserController @Inject()(cc: ControllerComponents,
     * the page it goes back to shows the set and writes the `style` cookie if it changed
     * ([[modules.StyleCookieFilter]]).
     */
-  def setStyle(): EssentialAction = withAuth(_ => true) { user => request =>
-    val form = request.body.asFormUrlEncoded.getOrElse(Map.empty)
-    def field(name: String) = form.get(name).flatMap(_.headOption)
-    val back = Redirect(Secured.safeLocalPath(field("returnTo")).getOrElse(routes.LoginController.index.url))
-    field("style").flatMap(Style.choice).foreach(User.updateStyle(user.getId, _))
-    back
+  def setStyle(): EssentialAction = withAuth(_ => true) { user => implicit request =>
+    // a form that doesn't bind is as no fields: the choice stays, the start page
+    val (choice, returnTo) = UserController.styleForm.bindFromRequest().fold(_ => (None, None), identity)
+    choice.foreach(User.updateStyle(user.getId, _))
+    Redirect(Secured.safeLocalPath(returnTo).getOrElse(routes.LoginController.index.url))
   }
 
   /** Runs `f` on `contestIdParam`, else the user's current contest; without either (a root
@@ -1723,6 +1722,18 @@ object UserController {
       "comment" -> optional(text(maxLength = AccountChangeJdbc.CommentMaxLength)
         .verifying("account.change.comment.reserved", c => !UserService.isReservedComment(c)))
     )(EditExtras.apply)(EditExtras.unapply)
+  )
+
+  /** POST /style's fields ([[UserController.setStyle]]): the choice, `Some(Some(set))` for one of the three sets,
+    * `Some(None)` for "As the contest" (`contest`, which clears it), `None` for any other value or none (nothing
+    * changes); and the page to go back to, checked by the action ([[Secured.safeLocalPath]]).
+    */
+  val styleForm: Form[(Option[Option[Style]], Option[String])] = Form(
+    tuple(
+      "style" -> optional(text).transform[Option[Option[Style]]](
+        _.flatMap(Style.choice), _.map(_.fold(Style.AsContest)(_.value))),
+      "returnTo" -> optional(text)
+    )
   )
 
   /** "Add to this contest" on a search result ([[UserController.addExistingAccount]]): the
