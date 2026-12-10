@@ -105,8 +105,9 @@ class RoundsRowSpec extends PlaySpecification with PlayTestDb with RoundPhaseFix
     }
   }
 
-  /** The statements of the example above on the page before the job column asked `mayManage` (the most of the two
-    * viewers, counted on master at 34fe92ec).
+  /** The statements of the example above on the page without the job column's `mayManage` (the most of the two
+    * viewers: 28 on master at 34fe92ec; 15 since master's #369 reads the page in a fixed number, counted with the
+    * column's set taken as every job).
     */
-  private val SourceEditsBefore = 28
+  private val SourceEditsBefore = 15
 }
