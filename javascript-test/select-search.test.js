@@ -201,4 +201,17 @@ describe("initAll", () => {
         expect(plain.dropdown_content.querySelector(".no-results")).toBeNull();
         plain.destroy();
     });
+
+    test("texts that aren't an object, or none, are none; a select made without texts has no message", () => {
+        const select = page({ texts: "null" });
+        expect(textsOf(select)).toEqual({});
+        select.setAttribute("data-select-search", "5");
+        expect(textsOf(select)).toEqual({});
+        select.removeAttribute("data-select-search");
+        expect(textsOf(select)).toEqual({});
+        const ts = selectSearch(select);
+        type(ts, "Atlantis");
+        expect(ts.dropdown_content.querySelector(".no-results")).toBeNull();
+        ts.destroy();
+    });
 });

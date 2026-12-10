@@ -365,6 +365,9 @@ object Round extends RoundRepo with CRUDMapper[Round] {
       if (distributing) Draft else if (open) Active else Paused
   }
 
+  /** The longest round name stored (V3's `round.name`, VARCHAR(255) utf8mb4), in characters (code points). */
+  val NameMaxLength = 255
+
   /** The longest track label stored (V115's `round.track`), in characters. */
   val TrackMaxLength = 64
 

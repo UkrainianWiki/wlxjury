@@ -755,7 +755,7 @@ test.describe('the guides\' screenshots', () => {
         // (its Tom Select keeps the native select in step, and shows the round chosen)
         await chooseInTomSelect(page, 'select#previousRound', fixture.roundRatingId);
         await expect(page.locator('#top-n-status')).toHaveText(/^Cuts available: [\d,]+$/);
-        await expect(page.getByRole('combobox', { name: 'Number of top files from the previous rounds' })).toBeAttached();
+        await expect(page.locator('#topImages-ts-control')).toHaveAccessibleName('Number of top files from the previous rounds');
         // the field, not its one-character input, which the chosen item can push out of view
         await page.locator('#topImages_field .ts-control').click();
         await expect(page.locator('#topImages-ts-dropdown [role="option"]').nth(1)).toBeVisible();

@@ -3,7 +3,7 @@
 // gets an accessibility scan (axe-core, from node_modules, injected by @axe-core/playwright: no
 // CDN); its findings are written to target/browser-test/a11y/ as a report. A serious or critical
 // finding fails the test unless KNOWN has its rule for that page: the triaged ones (UI practices
-// §9, U19–U21), so the same rule failing on another page fails.
+// §9, U19 and U20), so the same rule failing on another page fails.
 import fs from 'node:fs';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
@@ -15,16 +15,15 @@ import { OUT } from '../lib/server.js';
 // 2026-11-04.
 const U19 = 'U19: contrast below 4.5:1';
 const U20 = 'U20: a control without an accessible name';
-const U21 = 'U21: a field without a label';
 const KNOWN = {
   login: { 'color-contrast': U19 },
   'gallery, rated': { 'link-name': U20 },
   'own profile': { 'color-contrast': U19 },
   'contest files': { 'color-contrast': U19 },
   'round form': { 'color-contrast': U19 },
-  'new round form': { 'color-contrast': U19, 'select-name': U21 },
+  'new round form': { 'color-contrast': U19 },
   users: { 'color-contrast': U19, 'button-name': U20, 'link-name': U20 },
-  'contest images': { 'color-contrast': U19, label: U21 },
+  'contest images': { 'color-contrast': U19 },
   // the organisers' comments list: its "Comments CSV" button (btn-outline-primary), first scanned
   // on 2026-11-15 with its Comments menu open (its "Comments by" section has no finding of its own)
   'comments list, all jurors, Comments menu open': { 'color-contrast': U19 },
