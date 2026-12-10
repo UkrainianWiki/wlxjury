@@ -1,7 +1,7 @@
 # Contest themes: "Spring" and "Autumn" beside Wikimedia Codex
 
-**Status:** mostly decided (2026-12-10). The maintainer's decisions are under [Decisions](#decisions). Only Q4 is still
-open. Nothing is built.
+**Status:** Decided (2026-12-10). The maintainer's decisions are under [Decisions](#decisions). No question is open.
+Nothing is built.
 
 **Goal:** besides today's look, "Wikimedia Codex", two more colour sets, after the two Ukrainian contest sites:
 
@@ -77,6 +77,20 @@ See "Navbar band" under [Mechanism](#mechanism).
 
 **D9. The default brightness doesn't change with the colour set** (2026-12-10, was Q8). Brightness and colours stay
 independent. A user who never chose a brightness gets dark, as today, in every set.
+
+**D10. The signed-out pages** (2026-12-10, was Q4):
+
+- **No Colours picker before sign-in.** The login page keeps its Brightness switch only. Brightness is a comfort setting
+  for day and night; the colours aren't needed before sign-in.
+- **An invitation page** (`/invitation/:token` with a live invitation) shows the look of the contest it invites to, by
+  the "As the contest" rule: a WLM contest gives Autumn, a WLE contest Spring, and any other contest Wikimedia Codex.
+- **The login page and the other signed-out pages** show the look this browser last showed while signed in. The `style`
+  cookie stores that resolved set (`codex`, `spring` or `autumn`), never "As the contest".
+- **A first visit with no cookie** shows Wikimedia Codex.
+- **Rejected: choosing by calendar or season.** The hemisphere is unknown, and colours that change with the date would
+  feel arbitrary.
+
+The cookie and the security points are under [Which colours a page shows](#which-colours-a-page-shows).
 
 ## Today
 
@@ -461,17 +475,29 @@ The table below gives two distances:
      The lookup is one primary-key read of the contest and its series per page, or it is folded into the session user's
      load. It is cheap enough not to need a cache. A contest saved with a new name or campaign shows its new colours on the
      next page.
-3. **Else, with no contest (root without one, a signed-out page):** the `style` cookie if it holds an explicit choice,
-   else Wikimedia Codex.
+3. **Else, signed in with no contest (root without one):** Wikimedia Codex.
+
+A signed-out page follows [Signed-out pages](#signed-out-pages-d10) below.
 
 **One choice per user, for all contests** (D1): "As the contest" is the default. It already gives a juror of a WLM and a
 WLE contest each contest's own colours. Someone who wants one set everywhere picks it once.
 
-**Cookie:** `style`, like `theme`: not HttpOnly, `SameSite=Lax`, a year, holding only explicit choices.
+**Cookie (D10):** `style`, beside today's `theme` cookie (`ThemeCookies`).
 
-- **Writes:** signing in copies `users.style`, as it does `users.theme`.
-- **Reads:** the cookie serves only the signed-out pages. A signed-in page reads the user's row, which the session's user
-  already carries.
+- **Value:** the resolved set this browser last showed while signed in: `codex`, `spring` or `autumn`. It never holds
+  "As the contest" or a contest id.
+- **Attributes:** as `theme`'s: `Secure` when the session cookie is (`play.http.session.secure`), `SameSite=Lax`, path
+  `/`, kept for a year and renewed when written. One difference: it is `HttpOnly`. No script writes it, since the login
+  page has no Colours switch, and secure-coding §6 makes a new cookie `HttpOnly` unless script must read it.
+- **Written:** on a signed-in page GET (`Secured.isPageRequest`), when the page's resolved set differs from the
+  request's cookie value. So a page sets it only on a change: after a switch of contest, a change of the user's choice,
+  or a contest's new type. A POST, a poll or a JSON call never writes it. Signing out keeps it: that is its purpose.
+- **Read:** only by the signed-out pages. A signed-in page resolves from the user's row and the contest, which the
+  request already carries, and never from the cookie.
+- **No personal data:** one of three fixed words. No account, email, name or contest id is in it. It tells at most which
+  of three looks the browser last showed (secure-coding §22).
+- **Not an auth cookie:** it only picks the page's colours. It is parsed into `Style`'s three values, any other value
+  gives Wikimedia Codex, and the raw value never reaches a page or an authorization check (secure-coding §6).
 
 **Where the choice is offered:**
 
@@ -484,10 +510,25 @@ WLE contest each contest's own colours. Someone who wants one set everywhere pic
   - The toggle keeps the brightness icon.
 - **Profile:** an "Appearance" fieldset with the Brightness group, as today, and the Colours group stacked under it (see
   [At phone width](#at-phone-width)), saved by the profile form.
-- **Login page:** only the Brightness switch, as today (open question Q4).
+- **Login page:** only the Brightness switch, as today (D10).
 
-**Signed-out pages** (sign-in, password links, invitations, signed-out errors): Wikimedia Codex, unless the browser's
-`style` cookie holds an explicit choice (open question Q4).
+### Signed-out pages (D10)
+
+- **An invitation page** (`LoginController.invitation`) with a live invitation token: the look of the token's contest
+  (`account_token.contest_id`), by the "As the contest" rule. A token without a contest gives the cookie rule below.
+- **Every other signed-out page** (sign-in, password links, the invalid-link page, signed-out errors): the `style`
+  cookie's set, else Wikimedia Codex.
+
+**Security points:**
+
+- **The invitation page's contest comes from the token only,** after `AccountTokenService.check` accepts it. It is never
+  a request parameter, so no contest's look can be asked for by id. The route stays public and token-checked
+  (secure-coding §9, "Exceptions"; §14).
+- **It reveals no more than the page shows.** The page gains one of three looks, not the contest's name or anything
+  else. Only the holder of a live link sees it.
+- **The invalid-link page doesn't change.** An expired, used, revoked or unknown token gets the same page in the
+  cookie's look, whatever the reason, so the look tells nothing about the token (N7, secure-coding §14).
+- **The cookie** is not an auth cookie and holds no personal data (see Cookie above; secure-coding §6 and §22).
 
 **The wordmark and the tab icon:** unchanged in every set. Both draw the ✓ and ✗ in the vote colours, which no set
 changes. The tab icon is one static SVG with a `prefers-color-scheme` rule. A per-set icon would need per-set link
@@ -499,6 +540,10 @@ changes. The tab icon is one static SVG with a `prefers-color-scheme` rule. A pe
   pages.
 - A view spec checks that the layout renders only the fixed values: an unknown cookie or column value gives Codex.
 - Authorization specs for POST `/style`, as for `/theme`: signed out, CSRF missing, and the own row only.
+- Cookie specs (D10): a signed-in page GET writes `style` with the resolved set only on a change, with `theme`'s
+  attributes and `HttpOnly`; a POST or a poll doesn't write it; the login page shows the cookie's set, and Codex with
+  none; an invitation page with a live token shows its contest's set; the invalid-link page looks the same for every
+  reason.
 - A unit spec covers the contest's default: by campaign, by name, by series type, other types and no contest.
 - `codex-tokens.py --check` covers the sets' companions.
 - A browser spec at 360 px checks that the Appearance menu and the profile's groups stay inside the window.
@@ -611,10 +656,11 @@ Each step is a PR to `master`, merged after review.
    - `theme.spec.js`'s contrast checks and axe per set;
    - UI practices §3.2 and §3.1.
 
-   No user-facing control yet: a tester sets the cookie.
+   No user-facing control yet: a tester sets the cookie. Step 3 makes the cookie the signed-out pages' only (D10).
 3. **The contest's default and the user's choice:**
    - the migration (`users.style`) and the resolution in `Secured` (contest type, series type);
-   - POST `/style` and the sign-in copy;
+   - POST `/style`, the `style` cookie of the resolved set written by signed-in page GETs, and the invitation page's
+     look (D10);
    - the specs, including the negative authorization cases for `/style`;
    - the register line if the security review asks for one.
 4. **The Appearance menu and the profile:**
@@ -627,20 +673,7 @@ The tab icon (`fix/tab-icon`) is independent of all of these. It needs no change
 
 ## Open questions
 
-**Q4. Which colours do the signed-out pages show?**
-
-- (a) **Wikimedia Codex, unless the browser's `style` cookie holds an explicit choice.**
-- (b) The last contest's colours, from a cookie written with the resolved set on each page.
-- (c) As (a), and an invitation or password page that names a contest shows that contest's colours.
-
-*Recommendation:* (a). (c) is a small addition later. No Colours switch on the login page.
-
-*The maintainer's thoughts (2026-12-10), not a decision:*
-
-- **By calendar:** the signed-out pages might choose by date: Spring in spring and summer, Autumn in autumn and winter.
-  The open problem is the hemispheres: the seasons are the other way round in the south.
-- **Two pickers on the login screen:** it is not settled whether both Brightness and Colours belong there. Brightness
-  serves comfort by day and by night; the colour set is a subtler matter.
+None.
 
 Decided and closed:
 
@@ -650,6 +683,7 @@ Decided and closed:
 - Q6 (the wordmark and the tab icon): D7.
 - Q7 (the navbar band): D8.
 - Q8 (the default brightness): D9.
+- Q4 (the signed-out pages): D10.
 
 ## Not in this plan
 
