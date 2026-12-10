@@ -267,8 +267,12 @@ round pages contradicted each other in ways no single page's review saw (`docs/p
 
 **4.1 Every control has an accessible name.** An icon-only button or link has `aria-label` or
 `visually-hidden` text, from a message key; a form field has a `<label for>` (the `bs` helpers);
-a toggle shows its state (`aria-pressed` on the current theme). Tests find controls by role and
-name (testing §6.1). *Why:* a screen reader announces an unnamed icon as "button".
+a toggle shows its state (`aria-pressed` on the current theme). A field a library hides behind
+its own control keeps its label's name: Tom Select points the label's `for` at its control, so
+`select-labels.js`'s `tomLabel` names the hidden select or input by the label's id
+(`aria-labelledby`). Tests find controls by role and
+name (testing §6.1); a single Tom Select's hidden select is then a second combo box of the same
+name, so a test finds its control by `#<id>-ts-control`. *Why:* a screen reader announces an unnamed icon as "button".
 
 **4.2 One `h1` per page,** its title: visible on admin and error pages, `visually-hidden` where the
 page shows none (a gallery, the large view) (`HeadingsViewSpec`).
@@ -407,7 +411,7 @@ changes after the API is prepared; the patched copy stays until then
 | 4.2 one h1 | `views.HeadingsViewSpec` | enforced |
 | 4.4 help links: topics, ids, labels, placed | `views.HelpLinksSpec`, `controllers.HelpLinksPageSpec` | enforced (the icon on every setting: by review) |
 | 4.3 keys vote by path | `views.LargeViewControllerSpec`, `large-view-keys.test.js` | enforced |
-| 4.1 accessible names | axe-core per page in the browser tests' tour (`pages.spec.js`, Chromium) | enforced in CI once the job runs, for serious and critical findings not triaged for that page (U19–U21); the rest a report; not yet a required check |
+| 4.1 accessible names | axe-core per page in the browser tests' tour (`pages.spec.js`, Chromium) | enforced in CI once the job runs, for serious and critical findings not triaged for that page (U19, U20); the rest a report; not yet a required check |
 | 5 zero CSP violations and console errors | the browser tests' guards (`browser-test/lib/fixtures.js`), every page of every test | enforced in CI once the job runs; not yet a required check |
 | 6.1 one current build per engine, in a browser | `browser.yml`: a job per engine on every PR | enforced in CI once the job runs; not yet a required check |
 | 6.1, 6.1a the supported range: previous majors, Chrome 109, Firefox 115 | the compatibility lint (`.browserslistrc`; `eslint-plugin-compat`, `stylelint-no-unsupported-browser-features`), a step of `ci.yml`'s job | enforced for our scripts' APIs and syntax and the CSS features caniuse lists; not run in those browsers |
@@ -494,6 +498,11 @@ texts, for view specs. Each can get a browser test with its fix.
   statistics).
 - **U21 (4.1, 3.3):** form fields without a label (axe `label`, `select-name`, critical): the
   contest images page's `#source`, and the new round form's `#jurors` select behind Tom Select.
+  Fixed (2026-12-10): both were fields Tom Select hides; `select-labels.js` names them by their
+  label (§4.1), and `pages.spec.js` no longer accepts the rule on any page. The new round form's
+  entry was stale before the fix (its `#jurors` is in a hidden block there); the shown `#jurors`
+  is on Jurors and voting while the round is ready, which the tour doesn't open: Jest holds its
+  name.
 - **U22 (2, testing §10.2):** in Firefox, leaving a gallery by a form POST (sign-out, the theme
   switch) twice raised a page error on the page being left, `TypeError: can't access property
   "hasAttribute", document.body is null` (Bootstrap 5.3's jQuery check, `document.body.hasAttribute`),

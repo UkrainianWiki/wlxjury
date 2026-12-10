@@ -70,6 +70,19 @@ describe("multiSelect", () => {
         ts.destroy();
     });
 
+    test("the hidden native select keeps its label's name (aria-labelledby), until Tom Select goes", () => {
+        const select = jurors();
+        select.insertAdjacentHTML("beforebegin", '<label for="jurors"><span>Jurors</span></label>');
+        const ts = multiSelect(select, TEXTS);
+        const label = document.querySelector("label");
+        // the label now names Tom Select's control; the select it hides is named by the label's id (axe's select-name)
+        expect(label.getAttribute("for")).toBe(ts.focus_node.id);
+        expect(ts.focus_node.getAttribute("aria-labelledby")).toBe(label.id);
+        expect(select.getAttribute("aria-labelledby")).toBe(label.id);
+        ts.destroy();
+        expect(select.hasAttribute("aria-labelledby")).toBe(false);
+    });
+
     test("sums up the selection the page comes with", () => {
         multiSelect(jurors([2, 4]), TEXTS);
         expect(summary()).toBe("Bob, Dan");
