@@ -38,8 +38,11 @@ companion differs from its token's value or names no token. It checks Wikimedia 
 mode against the vendored values, and each colour set of `theme.css` (its rules on
 `:root[data-wlx-style=<set>]`, with or without `[data-bs-theme=dark]`) in each mode against the
 tokens the set changes, so a set that changes a token but not its companion fails too. A
-companion written as a number below the root, where a set can't override it, fails as well.
-CI runs it with its tests (`scripts/test_codex_tokens.py`).
+companion written as a number below the root, where a set can't override it, fails as well, and
+so does a Codex companion set anywhere but `codex-theme.css`'s and the sets' root rules
+(`main.css`, `theme.css`'s other rules), unless read with `var()`. A root rule is `:root` and the
+`data-bs-theme` / `data-wlx-style` attributes alone; a set's needs `:root` in front. CI runs it
+with its tests (`scripts/test_codex_tokens.py`).
 
 `.gitattributes` marks `public/stylesheets/vendor/codex/**` `-text`, so a checkout with
 `core.autocrlf` keeps the vendored bytes and their hashes above.
@@ -49,7 +52,9 @@ CI runs it with its tests (`scripts/test_codex_tokens.py`).
 1. `npm pack @wikimedia/codex-design-tokens@<version>` in an empty directory and unpack it.
 2. Copy `dist/theme-wikimedia-ui-root.css` and `dist/theme-wikimedia-ui-mode-dark.css` over the
    two files above; run `python scripts/codex-tokens.py`, then `python scripts/codex-tokens.py
-   --check` (fix any `rgb()` companion it names in `codex-theme.css`).
+   --check` (fix any `rgb()` companion it names in `codex-theme.css`, or in a colour set of
+   `theme.css`: a set inherits Codex's tokens it doesn't change, so a new Codex value can change
+   what a set's companion must be).
 3. Update the version, tarball hash and file hashes here and the version in `NOTICE`.
 4. Diff the token values; check `codex-theme.css` (contrast comments) and run the browser tests
    `theme.spec.js`, `voting.spec.js`, `navbar.spec.js`.

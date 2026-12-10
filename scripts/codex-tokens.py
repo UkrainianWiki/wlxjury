@@ -20,9 +20,14 @@ companion is checked where it applies, as the cascade on <html> gives it:
   Codex's, against the tokens those rules give, else the vendored ones. So a set that changes
   a token but leaves a companion of it at Codex's value fails too.
 
-A companion is a literal only on the root (:root, [data-bs-theme=...], [data-wlx-style=...]),
-where a colour set can override it; a rule for part of the page reads one with var(), and the
-variable it names must be a companion on the root in every mode and colour set.
+A companion is a literal only on the root, where a colour set can override it: a selector of
+:root and [data-bs-theme=...] / [data-wlx-style=...] alone, with no space or combinator, and
+:root in front of a colour set (:root[data-wlx-style=<set>], whose weight beats the tokens'). A
+rule for part of the page reads one with var(), and the variable it names must be a companion on
+the root in every mode and colour set. A Codex companion (one codex-theme.css sets) is set
+nowhere else: main.css and theme.css's rules that name no set may only read one with var(); the
+other rgb() variables there (theme.css's --bs-danger-rgb) are not Codex's and not checked. A
+var() cycle is reported, as is a companion inside an at-rule (@media).
 """
 import pathlib, re, sys
 
@@ -31,6 +36,7 @@ D = ROOT / "public/stylesheets/vendor/codex"
 OUT = D / "codex-tokens.css"
 THEME = ROOT / "public/stylesheets/codex-theme.css"
 SETS = ROOT / "public/stylesheets/theme.css"
+MAIN = ROOT / "public/stylesheets/main.css"
 MODES = ("light", "dark")
 VAR = r"var\(\s*(--[\w-]+)\s*\)"
 
@@ -142,69 +148,90 @@ def split_selectors(selector):
     return parts
 
 
-STYLE = r"\[data-wlx-style=\"?([\w-]+)\"?\]"
-MODE = r"\[data-bs-theme=\"?(light|dark)\"?\]"
+ATTR = r"\[data-(bs-theme|wlx-style)=(\"[\w-]+\"|[\w-]+)\]"
+ROOT_SELECTOR = re.compile(r"(?::root)?(?:\[data-(?:bs-theme|wlx-style)=(?:\"[\w-]+\"|[\w-]+)\])*")
 
 
-def root_scope(selector):
-    """(set, mode) of a selector of the root (set None: Wikimedia Codex; mode None: both), or
-    None for a selector of part of the page."""
-    if re.sub(rf":root|{STYLE}|{MODE}", "", selector).strip():
+def root_scope(selector, errors):
+    """(set, mode) of a selector of the root (set None: Wikimedia Codex; mode None: both): the
+    whole selector is :root and the two attributes, no space or combinator. None for a selector of
+    part of the page. A root selector that names a set without :root in front, an unknown mode or two
+    values of one attribute is reported in errors, and read as part of the page."""
+    if not selector or not ROOT_SELECTOR.fullmatch(selector):
         return None
-    style, mode = re.search(STYLE, selector), re.search(MODE, selector)
-    return (style.group(1) if style else None, mode.group(1) if mode else None)
+    attrs = [(m.group(1), m.group(2).strip('"')) for m in re.finditer(ATTR, selector)]
+    styles = [v for k, v in attrs if k == "wlx-style"]
+    modes = [v for k, v in attrs if k == "bs-theme"]
+    problem = ("names a colour set without :root in front (:root[data-wlx-style=<set>])"
+               if styles and not selector.startswith(":root") else
+               "names more than one colour set or mode" if len(styles) > 1 or len(modes) > 1 else
+               f"names the mode {modes[0]}" if modes and modes[0] not in MODES else None)
+    if problem:
+        errors.append(f"'{selector}' {problem}")
+        return None
+    return (styles[0] if styles else None, modes[0] if modes else None)
 
 
 class Decl:
-    def __init__(self, name, value, token, selector):
-        self.name, self.value, self.token, self.selector = name, value.strip(), token, selector
+    def __init__(self, name, value, token, selector, sheet):
+        self.name, self.value, self.token, self.selector, self.sheet = name, value.strip(), token, selector, sheet
 
     def rgb(self):
         return tuple(int(v) for v in re.findall(r"\d+", self.value))
 
 
-def read_sheet(text, sets_only, errors):
-    """A sheet's root declarations, (set, mode) -> {name: Decl}, a later one replacing an earlier
-    one, and the companions it declares below the root, [Decl]. With sets_only only the rules
-    naming a colour set are read (theme.css's others are the vote and danger colours)."""
-    scopes, below = {}, []
+def read_sheet(text, sheet, errors):
+    """A sheet's rules as (role, root scopes or None, nested, [Decl]): role "set" for a rule that
+    names a colour set, else "codex" in codex-theme.css and "other" in theme.css and main.css."""
+    rules = []
     for selector, body, plain, nested in css_rules(text.replace("\r\n", "\n")):
-        if sets_only and "data-wlx-style" not in selector:
-            continue
         decls = []
         for d in re.finditer(r"(--[\w-]+)\s*:\s*([^;]*);", plain):
             line = body[d.end():].split("\n", 1)[0]
             token = re.match(r"\s*/\*\s*=\s*(--[\w-]+)\s*\*/", line)
-            decls.append(Decl(d.group(1), d.group(2), token.group(1) if token else None, selector))
-        companions = [d for d in decls if d.name.endswith("-rgb")]
-        keys = [root_scope(s) for s in split_selectors(selector)]
-        if nested:
-            errors += [f"{d.name} in '{selector}': a companion inside an at-rule" for d in companions]
-        elif None in keys:
-            below += companions
+            decls.append(Decl(d.group(1), d.group(2), token.group(1) if token else None, selector, sheet))
+        selectors = split_selectors(selector)
+        if "data-wlx-style" in selector:
+            role = "set"
+            for s in selectors:
+                if s.count("[data-wlx-style=") != len(re.findall(r":root(\[[^\]]*\])*\[data-wlx-style=", s)):
+                    errors.append(f"'{s}' names a colour set without :root in front (:root[data-wlx-style=<set>])")
         else:
-            for key in dict.fromkeys(keys):
-                scopes.setdefault(key, {}).update({d.name: d for d in decls})
-    return scopes, below
+            role = "codex" if sheet == "codex-theme.css" else "other"
+        keys = [root_scope(s, errors) for s in selectors]
+        rules.append((role, None if None in keys else list(dict.fromkeys(keys)), nested, decls))
+    return rules
 
 
 def fmt(values):
     return ", ".join(map(str, values))
 
 
-def companion_errors(theme_text=None, sets_text=None, light=None, dark=None):
+def companion_errors(theme_text=None, sets_text=None, light=None, dark=None, main_text=None):
     """The rgb() companions that differ from their tokens, name none, or are hard-coded below
-    the root, for Wikimedia Codex and each colour set in each mode (see the module's text)."""
+    the root, for Wikimedia Codex and each colour set in each mode, and Codex's companions set
+    outside codex-theme.css and the colour sets (see the module's text)."""
     light = tokens("theme-wikimedia-ui-root.css") if light is None else light
     dark = tokens("theme-wikimedia-ui-mode-dark.css") if dark is None else dark
     vendored = {"light": [light], "dark": [dark, light]}
     errors = []
-    codex, below = read_sheet(read(THEME) if theme_text is None else theme_text, False, errors)
-    sets, sets_below = read_sheet(read(SETS) if sets_text is None else sets_text, True, errors)
-    below += sets_below
-    scopes = {**codex, **sets}
+    rules = (read_sheet(read(THEME) if theme_text is None else theme_text, "codex-theme.css", errors)
+             + read_sheet(read(SETS) if sets_text is None else sets_text, "theme.css", errors)
+             + read_sheet(read(MAIN) if main_text is None else main_text, "main.css", errors))
+    scopes, below, other = {}, [], []
+    for role, keys, nested, decls in rules:
+        companions = [d for d in decls if d.name.endswith("-rgb")]
+        if role == "other":
+            other += [(d, keys) for d in companions]
+        elif nested:
+            errors += [f"{d.name} in '{d.selector}': a companion inside an at-rule" for d in companions]
+        elif keys is None:
+            below += companions
+        else:
+            for key in keys:
+                scopes.setdefault(key, {}).update({d.name: d for d in decls})
     checked, on_root = 0, []
-    for style in [None] + sorted({key[0] for key in sets}):
+    for style in [None] + sorted({key[0] for key in scopes if key[0]}):
         for mode in MODES:
             own = [(style, mode), (style, None)] if style else []
             layers = [scopes.get(k, {}) for k in own + [(None, mode), (None, None)]]
@@ -215,31 +242,44 @@ def companion_errors(theme_text=None, sets_text=None, light=None, dark=None):
                 companions.update({n: d for n, d in layer.items() if n.endswith("-rgb")})
             on_root.append(set(companions))
             for name, d in sorted(companions.items()):
-                if re.fullmatch(VAR, d.value):
-                    if lookup(name, values) is None:
-                        errors.append(f"{name} in '{d.selector}' ({where}): {d.value} is not set")
-                    continue
-                if not d.token:
-                    errors.append(f"{name} in '{d.selector}' names no token (/* = --token */)")
-                    continue
                 try:
+                    if re.fullmatch(VAR, d.value):
+                        if lookup(name, values) is None:
+                            errors.append(f"{name} in '{d.selector}' ({where}): {d.value} is not set")
+                        continue
+                    if not d.token:
+                        errors.append(f"{name} in '{d.selector}' names no token (/* = --token */)")
+                        continue
                     want = rgb(d.token, values)
                 except (KeyError, ValueError) as e:
-                    errors.append(f"{name} in '{d.selector}' ({where}): {e}")
+                    errors.append(f"{name} in '{d.selector}' ({where}): {e.args[0]}")
                     continue
                 checked += 1
                 if d.rgb() != want:
                     inherited = style and not any(name in scopes.get(k, {}) for k in own)
                     errors.append(f"{name} in '{d.selector}' ({where}): {fmt(d.rgb())}, but {d.token} is "
                                   f"{fmt(want)}" + (f": the set's rules need their own {name}" if inherited else ""))
-    for d in below:
+
+    def read_by_var(d):
         ref = re.fullmatch(VAR, d.value)
         if not ref:
-            errors.append(f"{d.name} in '{d.selector}': hard-coded below the root, where a colour set "
+            errors.append(f"{d.sheet}: {d.name} in '{d.selector}': hard-coded below the root, where a colour set "
                           f"can't override it; set a companion on the root and read it with var()")
         elif not all(ref.group(1) in found for found in on_root):
-            errors.append(f"{d.name} in '{d.selector}': {ref.group(1)} is not a companion on the root "
+            errors.append(f"{d.sheet}: {d.name} in '{d.selector}': {ref.group(1)} is not a companion on the root "
                           f"in every mode and colour set")
+
+    for d in below:
+        read_by_var(d)
+    codex_names = set().union(*on_root)
+    for d, keys in other:
+        if d.name not in codex_names:
+            continue  # not a Codex companion (theme.css's --bs-danger-rgb)
+        if keys is not None:
+            errors.append(f"{d.sheet}: {d.name} in '{d.selector}': a Codex companion is set on the root only in "
+                          f"codex-theme.css and the colour sets' rules")
+        else:
+            read_by_var(d)
     if checked == 0:
         errors.append("no rgb() companions found in codex-theme.css")
     return list(dict.fromkeys(errors))

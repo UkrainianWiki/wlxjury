@@ -12,13 +12,22 @@ _spec.loader.exec_module(ct)
 
 THEME_CSS = ct.read(ct.SETS)
 
-# Spring of the plan's Palettes table: its own rules for both modes and for dark
+# Spring as the plan's Palettes table gives it (docs/plans/2026-12-10-contest-themes.md): its rules
+# for both modes and for dark; the image grey's link is the "Link on the image grey" row and its
+# hover the "… hover" row under it (light: the hover and active tones; dark: the link and its hover)
 SPRING = """
 :root[data-wlx-style=spring] {
     --color-progressive: #3c7000;
     --color-progressive--hover: #2f5900;
     --color-progressive--active: #224000;
     --background-color-progressive: #3c7000;
+    --background-color-progressive--hover: #2f5900;
+    --background-color-progressive--active: #224000;
+    --background-color-progressive-subtle: #edf6e0;
+    --background-color-progressive-subtle--hover: #dfefc9;
+    --background-color-progressive-subtle--active: #c7e3a3;
+    --border-color-progressive: #3c7000;
+    --border-color-progressive--focus: #3c7000;
     --bs-primary-rgb: 60, 112, 0; /* = --background-color-progressive */
     --bs-link-color-rgb: 60, 112, 0; /* = --color-progressive */
     --bs-link-hover-color-rgb: 47, 89, 0; /* = --color-progressive--hover */
@@ -29,16 +38,22 @@ SPRING = """
     --color-progressive: #b3d65a;
     --color-progressive--hover: #c9e38a;
     --color-progressive--active: #dcedb3;
+    --background-color-progressive-subtle: #1e2b0c;
+    --background-color-progressive-subtle--hover: #2b3f12;
+    --background-color-progressive-subtle--active: #3a5519;
+    --border-color-progressive: #8fb83c;
+    --border-color-progressive--focus: #8fb83c;
     --bs-link-color-rgb: 179, 214, 90; /* = --color-progressive */
     --bs-link-hover-color-rgb: 201, 227, 138; /* = --color-progressive--hover */
     --wlx-link-on-image-rgb: 179, 214, 90; /* = --color-progressive */
     --wlx-link-hover-on-image-rgb: 201, 227, 138; /* = --color-progressive--hover */
 }
 """
+MAIN_CSS = ct.read(ct.MAIN)
 
 
-def errors(sets):
-    return ct.companion_errors(sets_text=THEME_CSS + sets)
+def errors(sets, main=""):
+    return ct.companion_errors(sets_text=THEME_CSS + sets, main_text=MAIN_CSS + main)
 
 
 class RealFilesTest(unittest.TestCase):
@@ -100,19 +115,19 @@ class ColourSetTest(unittest.TestCase):
 
     def test_a_companion_below_the_root_must_be_a_var(self):
         found = errors(SPRING + """
-[data-wlx-style=spring] body.gallery { --bs-link-color-rgb: 47, 89, 0; /* = --color-progressive--hover */ }
+:root[data-wlx-style=spring] body.gallery { --bs-link-color-rgb: 47, 89, 0; /* = --color-progressive--hover */ }
 """)
         self.assertEqual(1, len(found), found)
-        self.assertIn("'[data-wlx-style=spring] body.gallery': hard-coded below the root", found[0])
+        self.assertIn("':root[data-wlx-style=spring] body.gallery': hard-coded below the root", found[0])
         self.assertEqual([], errors(SPRING + """
-[data-wlx-style=spring] .large-side { --bs-link-color-rgb: var(--wlx-link-on-image-rgb); }
+:root[data-wlx-style=spring] .large-side { --bs-link-color-rgb: var(--wlx-link-on-image-rgb); }
 """))
 
     def test_a_var_below_the_root_must_name_a_root_companion(self):
         found = errors(SPRING + """
-[data-wlx-style=spring] .large-side { --bs-link-color-rgb: var(--wlx-link-on-imgae-rgb); }
+:root[data-wlx-style=spring] .large-side { --bs-link-color-rgb: var(--wlx-link-on-imgae-rgb); }
 """)
-        self.assertEqual(["--bs-link-color-rgb in '[data-wlx-style=spring] .large-side': --wlx-link-on-imgae-rgb "
+        self.assertEqual(["theme.css: --bs-link-color-rgb in ':root[data-wlx-style=spring] .large-side': --wlx-link-on-imgae-rgb "
                           "is not a companion on the root in every mode and colour set"], found)
 
     def test_two_sets_are_checked_apart(self):
@@ -132,6 +147,65 @@ class ColourSetTest(unittest.TestCase):
         # the danger family's --bs-danger-rgb names no Codex token, and is not checked
         self.assertIn("--bs-danger-rgb", THEME_CSS)
         self.assertEqual([], errors(""))
+
+
+class RootSelectorTest(unittest.TestCase):
+    def test_a_set_on_the_root_needs_root_in_front(self):
+        found = errors(SPRING.replace(":root[data-wlx-style=spring][data-bs-theme=dark]",
+                                      "[data-wlx-style=spring][data-bs-theme=dark]"))
+        self.assertIn("'[data-wlx-style=spring][data-bs-theme=dark]' names a colour set without :root in front "
+                      "(:root[data-wlx-style=<set>])", found)
+
+    def test_a_selector_with_a_space_is_part_of_the_page(self):
+        # the dark rule written with a descendant space: no longer the root, so its numbers fail
+        found = errors(SPRING.replace(":root[data-wlx-style=spring][data-bs-theme=dark]",
+                                      ":root[data-wlx-style=spring] [data-bs-theme=dark]"))
+        self.assertIn("theme.css: --bs-link-color-rgb in ':root[data-wlx-style=spring] [data-bs-theme=dark]': "
+                      "hard-coded below the root, where a colour set can't override it; set a companion on the root "
+                      "and read it with var()", found)
+
+    def test_an_unknown_mode_is_named(self):
+        found = errors(SPRING.replace("[data-bs-theme=dark]", "[data-bs-theme=dim]"))
+        self.assertIn("':root[data-wlx-style=spring][data-bs-theme=dim]' names the mode dim", found)
+
+    def test_a_var_cycle_is_an_error_not_a_crash(self):
+        cycle = SPRING.replace("--color-progressive: #b3d65a;", "--color-progressive: var(--color-progressive--hover);") \
+            .replace("--color-progressive--hover: #c9e38a;", "--color-progressive--hover: var(--color-progressive);")
+        found = errors(cycle)
+        self.assertTrue(found)
+        self.assertTrue(all("(spring, dark)" in e and "a var() cycle" in e for e in found), found)
+
+
+class OtherRulesTest(unittest.TestCase):
+    """main.css and theme.css's rules naming no set: Codex's companions only read there."""
+
+    def test_a_codex_companion_hard_coded_in_main_css_fails(self):
+        found = errors("", main=".large-side { --bs-link-color-rgb: 1, 2, 3; }")
+        self.assertEqual(["main.css: --bs-link-color-rgb in '.large-side': hard-coded below the root, where a colour "
+                          "set can't override it; set a companion on the root and read it with var()"], found)
+
+    def test_a_codex_companion_hard_coded_below_the_root_in_theme_css_fails(self):
+        found = errors(".large-side { --bs-link-color-rgb: 1, 2, 3; }")
+        self.assertEqual(["theme.css: --bs-link-color-rgb in '.large-side': hard-coded below the root, where a colour "
+                          "set can't override it; set a companion on the root and read it with var()"], found)
+
+    def test_a_codex_companion_on_the_root_outside_codex_theme_fails(self):
+        expected = ("theme.css: --bs-link-color-rgb in '[data-bs-theme=dark]': a Codex companion is set on the root "
+                    "only in codex-theme.css and the colour sets' rules")
+        self.assertEqual([expected], errors("[data-bs-theme=dark] { --bs-link-color-rgb: 1, 2, 3; }"))
+        # even with the right value, and in main.css
+        self.assertEqual([expected.replace("theme.css:", "main.css:")],
+                         errors("", main="[data-bs-theme=dark] { --bs-link-color-rgb: 136, 163, 232; }"))
+
+    def test_a_codex_companion_read_by_var_passes(self):
+        self.assertEqual([], errors("", main=".wlx-image-panel { --bs-link-color-rgb: var(--wlx-link-on-image-rgb); }"))
+        found = errors("", main=".wlx-image-panel { --bs-link-color-rgb: var(--wlx-link-on-imgae-rgb); }")
+        self.assertEqual(["main.css: --bs-link-color-rgb in '.wlx-image-panel': --wlx-link-on-imgae-rgb is not a "
+                          "companion on the root in every mode and colour set"], found)
+
+    def test_other_rgb_variables_are_not_checked(self):
+        self.assertEqual([], errors(".btn-x { --bs-btn-focus-shadow-rgb: 1, 2, 3; }",
+                                    main=":root { --bs-danger-rgb: 1, 2, 3; }"))
 
 
 if __name__ == "__main__":
