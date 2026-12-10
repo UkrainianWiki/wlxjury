@@ -14,6 +14,7 @@ class ColumnLengthSpec extends Specification with BeforeAll {
   /** (table, column) -> the constant the forms read. */
   private val limits: Seq[((String, String), Int)] = Seq(
     ("round", "name") -> Round.NameMaxLength,
+    ("round", "track") -> Round.TrackMaxLength,
     ("contest_jury", "name") -> ContestJuryJdbc.NameMaxLength,
     ("contest_jury", "country") -> ContestJuryJdbc.CountryMaxLength,
     ("contest_jury", "images") -> ContestJuryJdbc.ImagesMaxLength,
