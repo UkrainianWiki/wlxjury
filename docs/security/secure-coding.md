@@ -439,11 +439,12 @@ production with the code that logs.
   `services.AddFromContest`; the maintainer's decision of 2026-12-10, email verification being
   optional in this tool). A member of the source contest with an access role joins with the role
   chosen whether its email is verified or not: the actor picks the account by its membership of a
-  contest they administer, not by an address, so the email rule's threat (a stranger who registered
-  an address they don't own, matched by it) doesn't apply. `UserService.addAccountToContest`'s
+  contest they administer, not by an address, and trusts that membership; whoever controls the
+  account there gets the role (see the residual risks below). `UserService.addAccountToContest`'s
   `fromSource` is only the source's id: `memberOfSource` decides, under the account's row lock,
   that the actor administers both contests (root, or an active Admin row or live series grant of
-  each, read again), neither is retired, and the account is a member of the source with an access
+  each, read again; the series grants by `AccountSearch.administered`'s own connection), neither is
+  retired, and the account is a member of the source with an access
   role. A role without access in the source vouches for nothing (it joins by email unproven), so
   such a member follows the email rule. A deleted, protected (root, series admin: root's only) or
   joining account is refused before, as for any add; a role is one the actor may assign. Logged
@@ -538,8 +539,19 @@ production with the code that logs.
 [account join plan](../plans/2026-11-03-account-join.md)):
 - A contest admin can bring a verified account with no ties into their contest (by search or by
   email) and then share a reset link for it or set its password. The account becomes unverified, so
-  it can't be pulled into other contests; the owner gets it back through root's reset or a mailed
-  invitation, and sees the add as a notice.
+  an add by typed email or wiki account into another contest becomes an invitation; but "Add people
+  from another of your contests" can still pull it in (next item). The owner gets it back through
+  root's reset or a mailed invitation, and sees the add as a notice.
+- **An account one admin controls can be pulled into other contests** (the maintainer's decision of
+  2026-12-10, accepted until the planned move to sign-in by Google or Wikimedia only, which takes
+  password and email verification out of the question). An admin of contest A can control an
+  account that is a member of A with an access role: by creating it with an address they choose (a
+  placeholder) and accepting its shared link themselves, or by setting the password of a juror or
+  organizer whose ties are all in A. Root, a series admin or any co-admin of A and B who adds A's
+  people into B ("Add people from another of your contests") then gives that account the role they
+  pick in B, Admin included, without an invitation; and from B into C, and so on. The account
+  change log (with the source contest), the `account_joined_unverified` log line and the owner's
+  notice are what show it; the adding admin sees the person's address and can check it.
 - After a wiki-account confirmation the role goes to whoever controls the matched account, who may
   not be the person the admin meant. The confirmation, the email rule, the owner's notice and the log
   are what stand between them.

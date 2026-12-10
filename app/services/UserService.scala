@@ -293,6 +293,9 @@ class UserService @Inject()(val sendMail: SMTPOrWikiMail,
               val added = UserContestJdbc.createMembership(locked.getId, cId, role)
               if (added) AccountChangeLog.record(creator, locked.getId, Some(cId), AccountChangeJdbc.Role,
                 newValue = Some(role), comment = comment)
+              // an add from another contest: a live invitation into the contest (another add's, made
+              // after AddFromContest's check) would set its own role on acceptance; the role is this one
+              if (added && fromSource.nonEmpty) AccountTokenJdbc.revokePendingRoles(locked.getId, cId)
               if (added && vouched && !locked.mayTakeAccessRole)
                 accountLogger.info(s"account_joined_unverified via=add_from_contest accountId=${locked.getId} " +
                   s"byAccountId=${creator.getId} contestId=$cId sourceContestId=${fromSource.getOrElse(0L)} role=$role")
@@ -357,8 +360,9 @@ class UserService @Inject()(val sendMail: SMTPOrWikiMail,
     * membership or a live series grant of each, [[AccountSearch.administered]], read again here),
     * neither retired, and the account is a member of the source with an access role (jury,
     * organizer, admin: a role given by the email rule, an accepted invitation, or such an add; a
-    * role without access joins by email unproven, so it vouches for nothing). Read in the
-    * caller's transaction, under the account's row lock; the caller has refused a deleted,
+    * role without access joins by email unproven, so it vouches for nothing). The memberships and
+    * contests are read in the caller's transaction, under the account's row lock (the actor's
+    * series grants by [[AccountSearch.administered]]'s own connection); the caller has refused a deleted,
     * protected (root's only) or joining account already.
     */
   private def memberOfSource(creator: User, accountId: Long, sourceId: Long, contestId: Long)(implicit

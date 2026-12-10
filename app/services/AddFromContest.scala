@@ -220,8 +220,9 @@ object AddFromContest {
       }
     }
 
-    /** One person: the checks before the add (the fast path; the add checks a live invitation
-      * again under the account's row lock), the add, then what the summary reads after it. A
+    /** One person: the checks before the add (the fast path; under the account's row lock the add
+      * keeps a live invitation into the contest if it would invite, and revokes its role if the
+      * person joins), the add, then what the summary reads after it. A
       * failure of those reads after the add counts the person by what the add returned, without
       * the sign-in link's detail, with a reference in the log.
       */

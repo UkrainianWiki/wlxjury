@@ -743,7 +743,59 @@ class AddFromContestSpec extends PlaySpecification with PlayTestDb with AccountT
         UserContestJdbc.find(target.getId, 10) must beNone
         AccountTokenJdbc.findByUser(target.getId) must beEmpty
       }
-    }  }
+    }
+
+    "an actor who administers the source but not the target, or is retired: an invitation" in {
+      testDbApp { implicit app =>
+        val (admin, target, contest, source) = setUp()
+        val service = userService(new RecordingMail)
+        // an Admin of the source, an Organizer of the target (the page would refuse them; the service too)
+        val sourceOnly = join(person("Source Only", "source-only@example.com", Some(20), "admin"), 10, "organizer")
+        addAs(service, sourceOnly, target, contest, source) must beAnInstanceOf[UserService.Invited]
+        invitedOnly(target)
+        // retired since the session read them: their rows are still there
+        DB.autoCommit(implicit s => sql"DELETE FROM account_token WHERE user_id = ${target.getId}".update.apply())
+        delete(admin)
+        addAs(service, admin, target, contest, source) must beAnInstanceOf[UserService.Invited]
+        invitedOnly(target)
+      }
+    }
+
+    "a target retired meanwhile, also for root: an invitation" in {
+      testDbApp { implicit app =>
+        val (_, target, contest, source) = setUp()
+        val root = account("root@example.com", None, "no", root = true, verified = true)
+        DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = 10".update.apply())
+        addAs(userService(new RecordingMail), root, target, contest, source) must beAnInstanceOf[UserService.Invited]
+        invitedOnly(target)
+      }
+    }
+
+    "the source being the target: the person is a member already, nothing changes" in {
+      testDbApp { implicit app =>
+        val (admin, target, _, source) = setUp()
+        addAs(userService(new RecordingMail), admin, target, source, source) must
+          beAnInstanceOf[UserService.AlreadyMember]
+        UserContestJdbc.find(target.getId, 20) must beSome(UserContest(target.getId, 20, "admin"))
+        AccountTokenJdbc.findByUser(target.getId) must beEmpty
+      }
+    }
+
+    "a live invitation made after the check loses its role when the person joins" in {
+      testDbApp { implicit app =>
+        val (admin, target, contest, source) = setUp()
+        val mail = new RecordingMail
+        implicit val messages: play.api.i18n.Messages = messagesOf
+        // another add's invitation as Juror, made between this add's check and its add
+        val racing = serviceWith(mail, before = id =>
+          { userService(new RecordingMail).invite(admin, User.findById(id).get, Some(contest), Some("jury"), mail = false); () })
+        AddFromContest.add(racing, admin, source, contest, Seq(target.getId -> "admin"), sendInvitation = false).joined === 1
+        UserContestJdbc.find(target.getId, 10) must beSome(UserContest(target.getId, 10, "admin"))
+        // no live invitation left to set Juror on acceptance
+        AccountTokenJdbc.findByUser(target.getId).filter(t => t.live && t.role.nonEmpty) must beEmpty
+      }
+    }
+  }
 
   "an add racing another add, or failing after it [A-30]" should {
 
