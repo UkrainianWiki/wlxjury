@@ -86,10 +86,10 @@ class JobController @Inject() (cc: ControllerComponents, jobs: JobScheduler, blo
 object JobController {
 
   /** Whether `user` may see the job's status, Cancel and Retry: the job page's one rule ([[JobController]]'s `withJob`),
-    * which a page showing a job's buttons asks too (Matching files' Disqualified tab), so that the two never drift. The user
-    * administers the job's contest by a real Admin row, or by a live series grant that reaches it for the account rules
-    * (CA17): [[Secured.realAdminOf]], never a merged role (contest series plan §3.3, account-kind jobs); and the job's
-    * handler allows it ([[services.jobs.JobHandler.mayManage]]).
+    * which a page showing a job's buttons asks too (Matching files' Disqualified tab, the Rounds page's job column), so that
+    * the two never drift. The user administers the job's contest by a real Admin row, or by a live series grant that
+    * reaches it for the account rules (CA17): [[Secured.realAdminOf]], never a merged role (contest series plan §3.3,
+    * account-kind jobs); and the job's handler allows it ([[services.jobs.JobHandler.mayManage]]).
     */
   def mayManage(user: User, job: Job, handler: Option[services.jobs.JobHandler]): Boolean =
     Secured.realAdminOf(user, job.contestId) && handler.forall(_.mayManage(job, user))
