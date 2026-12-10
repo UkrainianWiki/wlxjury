@@ -155,6 +155,13 @@ async function start() {
     console.log(`[fixture-server] already serving ${running.baseUrl} (images: ${IMAGES})`);
     return;
   }
+  // a start cut short (killed while it waited for a slot or compiled) may still run: a second one
+  // would run beside it, and its record would be lost
+  const pending = readPid();
+  if (pending > 0 && alive(pending) && spawnedByStart(pending) !== false) {
+    throw new Error(`an earlier start (pid ${pending}, server.pid) still runs without a ready server: ` +
+      'stop it first (node fixture-server.mjs stop)');
+  }
   fs.mkdirSync(SHOTS, { recursive: true });
   for (const f of [SERVER_JSON, STOP_FILE, AGENT_STOP, PID_FILE]) fs.rmSync(f, { force: true });
   const env = { ...process.env };
@@ -208,6 +215,8 @@ async function start() {
       }
       const ready = readServerJson();
       if (ready && (await answers(ready.baseUrl))) {
+        // a signal that came while the request was out stops it all the same
+        if (interrupted !== null) continue;
         console.log(`[fixture-server] serving ${ready.baseUrl} after ${Math.round((Date.now() - started) / 1000)} s`);
         break;
       }
@@ -226,10 +235,12 @@ async function start() {
   * agent-check, the SIGTERM (POSIX) or a kill (Windows). A kill is the last resort after
   * AGENT_STOP_MS: on Windows it leaves the slot to read as LOCK OWNER GONE (workflow §4.6).
   * With `signals` false (a pid that can't be verified as this checkout's start) only the stop
-  * file is written: no signal or kill goes to a process that may be someone else's. */
-async function stopStarted(pid, ended = () => !alive(pid), signals = true) {
+  * file is written: no signal or kill goes to a process that may be someone else's. `stopFile`:
+  * the one the process watches (ui-shots.py's start names its own). Throws, keeping server.pid,
+  * if the process still runs after it all. */
+async function stopStarted(pid, ended = () => !alive(pid), signals = true, stopFile = AGENT_STOP) {
   if (!pid) return;
-  if (LOCKED) fs.writeFileSync(AGENT_STOP, '');
+  if (LOCKED) fs.writeFileSync(stopFile, '');
   if (!signals) {
     // agent-check, if it is ours, stops itself on the stop file
   } else if (process.platform !== 'win32') {
@@ -244,7 +255,7 @@ async function stopStarted(pid, ended = () => !alive(pid), signals = true) {
   const deadline = Date.now() + AGENT_STOP_MS;
   while (!ended() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 500));
   if (!ended() && !signals) {
-    fs.rmSync(AGENT_STOP, { force: true });
+    fs.rmSync(stopFile, { force: true });
     throw new Error(`pid ${pid} (server.pid) still runs after the stop file; it could not be verified as this ` +
       'checkout\'s start, so it was not signalled: check it by hand (workflow practices §4.6)');
   }
@@ -252,9 +263,15 @@ async function stopStarted(pid, ended = () => !alive(pid), signals = true) {
     console.error(`[fixture-server] pid ${pid} did not stop in ${AGENT_STOP_MS / 1000} s: killed; a slot it held ` +
       'reads as LOCK OWNER GONE (workflow practices §4.6)');
     try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ }
+    const killed = Date.now() + 10 * 1000;
+    while (!ended() && Date.now() < killed) await new Promise((resolve) => setTimeout(resolve, 200));
+    if (!ended()) {
+      fs.rmSync(stopFile, { force: true });
+      throw new Error(`pid ${pid} still runs after SIGKILL; server.pid is kept: check it by hand (workflow practices §4.6)`);
+    }
   }
-  fs.rmSync(PID_FILE, { force: true });
-  fs.rmSync(AGENT_STOP, { force: true });
+  // its server, if it got as far as server.json, is gone with it
+  for (const f of [PID_FILE, stopFile, SERVER_JSON]) fs.rmSync(f, { force: true });
 }
 
 async function stop() {
@@ -263,10 +280,10 @@ async function stop() {
     // a start cut short (killed before its server was ready): what it spawned may still run,
     // holding a slot of the lock
     const ours = pid > 0 && alive(pid) ? spawnedByStart(pid) : false;
-    if (ours === true || (ours === null && LOCKED)) {
+    if (ours === null ? LOCKED : ours !== false) {
       console.log(`[fixture-server] no server.json, but pid ${pid} from start still runs: stopping it` +
         (ours === null ? ' through its stop file only (its command line can\'t be read here)' : ''));
-      await stopStarted(pid, undefined, ours === true);
+      await stopStarted(pid, undefined, ours !== null, typeof ours === 'string' ? ours : AGENT_STOP);
       console.log(`[fixture-server] stopped pid ${pid}`);
       return;
     }
@@ -321,11 +338,12 @@ function removeStale() {
   console.log('[fixture-server] not running: its process is gone and its URL doesn\'t answer; removed the stale server.json');
 }
 
-/** Whether `pid` is verifiably the process this checkout's `start` spawned, from its command line
-  * in /proc (Linux): agent-check at this checkout's path with this checkout's --stop-file, or on CI
-  * sbt running UiShotsServer in this checkout's folder. true or false; null where /proc can't be
-  * read (macOS, Windows): then nothing but the stop file is used. A pid reused by another
-  * worktree's sbt or agent-check is never ours. */
+/** Whether `pid` is verifiably a fixture start of this checkout, from its command line in /proc
+  * (Linux): agent-check at this checkout's path with a stop file of this checkout's
+  * target/ui-shots (server-lock.stop of `start`, server-<label>-lock.stop of ui-shots.py), whose
+  * path is returned; on CI, sbt running UiShotsServer in this checkout's folder (true). false
+  * otherwise; null where /proc can't be read (macOS, Windows): then nothing but the stop file is
+  * used. A pid reused by another worktree's sbt or agent-check is never this checkout's. */
 function spawnedByStart(pid) {
   let args;
   try {
@@ -335,7 +353,10 @@ function spawnedByStart(pid) {
   }
   if (LOCKED) {
     const stopAt = args.indexOf('--stop-file');
-    return args.includes(AGENT_CHECK) && stopAt >= 0 && args[stopAt + 1] === AGENT_STOP;
+    const stopFile = stopAt >= 0 ? args[stopAt + 1] ?? '' : '';
+    const ours = args.includes(AGENT_CHECK) && path.dirname(stopFile) === SHOTS &&
+      /^server(-.+)?-lock\.stop$/.test(path.basename(stopFile));
+    return ours ? stopFile : false;
   }
   let cwd;
   try {

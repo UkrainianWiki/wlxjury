@@ -593,6 +593,7 @@ default 7200 s, stops a server left running; `PYTHON` names the Python 3 if `pyt
 on Windows, isn't it; the slot's owner is `AGENT_CHECK_OWNER`, else `fixture-server@<folder>`).
 sbt runs, and the fixture servers and Playwright runs of other worktrees, go beside it when memory
 allows. Ctrl+C during `start`, or its deadline, stops what it started and gives the slot back;
+`start` refuses while an earlier start of the checkout still runs without a ready server;
 `stop` also stops a start that was cut short (a live `server.pid` without `server.json`; on
 Linux only a process that is verifiably this checkout's start, elsewhere through the stop file
 alone) and

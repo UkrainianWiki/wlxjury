@@ -58,6 +58,9 @@ ROOT = Path(__file__).resolve().parent.parent
 SHOTS = ROOT / "target" / "ui-shots"
 SERVER_JSON = SHOTS / "server.json"
 STOP_FILE = SHOTS / "server.stop"
+# the id of agent-check, which ends after the server: as browser-test/fixture-server.mjs writes it,
+# so that its `stop` can tell a server.json whose server was killed (its process gone)
+PID_FILE = SHOTS / "server.pid"
 SBT_LAUNCHER = os.environ.get("SBT_LAUNCHER", "C:/Program Files (x86)/sbt/bin/sbt-launch.jar")
 AGENT_CHECK = ROOT / "scripts" / "agent-check.py"
 # The server takes an ordinary slot of the shared sbt lock (docs/workflow/practices.md §4.2),
@@ -218,6 +221,7 @@ def start_server(log_path, csp=None):
     env = dict(os.environ, PYTHONUNBUFFERED="1")
     proc = subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env)
     proc.stop_file = stop_file
+    PID_FILE.write_text(str(proc.pid), encoding="ascii")
     deadline = time.time() + 1800 + LOCK_WAIT_SECONDS
     try:
         while not SERVER_JSON.exists():
@@ -228,20 +232,38 @@ def start_server(log_path, csp=None):
                 raise SystemExit("the server wasn't ready in an hour (up to 30 minutes for a slot of the lock, "
                                  "30 to start)")
             time.sleep(2)
+        time.sleep(1)
     except BaseException:
-        # a deadline, Ctrl+C: the server and its slot go too
+        # a deadline, Ctrl+C: the server and its slot go too; once this returns, the caller's
+        # finally (stop_server) takes over
         stop_process(proc)
         raise
-    time.sleep(1)
     return proc
 
 
 def stop_server(proc):
-    STOP_FILE.touch()
+    if proc.poll() is None:
+        STOP_FILE.touch()
+        try:
+            proc.wait(timeout=180)
+        except subprocess.TimeoutExpired:
+            stop_process(proc)
+            return
+    forget(proc)
+
+
+def forget(proc):
+    """After agent-check has ended: the files of this run that its server didn't remove itself,
+    as when its time limit (SERVER_TIMEOUT_SECONDS) killed the server, whose server.json would then
+    name a dead URL."""
+    for f in (proc.stop_file, SERVER_JSON, STOP_FILE):
+        if f.exists():
+            f.unlink()
     try:
-        proc.wait(timeout=180)
-    except subprocess.TimeoutExpired:
-        stop_process(proc)
+        if PID_FILE.read_text(encoding="ascii").strip() == str(proc.pid):
+            PID_FILE.unlink()
+    except OSError:
+        pass
 
 
 def stop_process(proc, wait_seconds=AGENT_STOP_SECONDS):
@@ -258,10 +280,7 @@ def stop_process(proc, wait_seconds=AGENT_STOP_SECONDS):
                   "its slot of the sbt lock reads as LOCK OWNER GONE", file=sys.stderr)
             proc.kill()
             proc.wait()
-    # the server was stopped without its own shutdown: its server.json would name a dead URL
-    for f in (proc.stop_file, SERVER_JSON):
-        if f.exists():
-            f.unlink()
+    forget(proc)
 
 
 def shoot(args):
