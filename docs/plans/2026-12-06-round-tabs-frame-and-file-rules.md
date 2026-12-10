@@ -1477,7 +1477,10 @@ these rounds. `RoundController.rows` has one fallback read: a round in review wh
 matching files (its latest job is not its distribution's) reads them (`RoundNextStep.inCount`), as its own pages do;
 `RoundsRowSpec` sets one up by writing the job's row itself (after a failed re-apply, an ended job of another kind on
 the round's key: 15 statements, then 16 with that job). No action found produces such a job on a round in review: an
-add of a juror there writes no job, and the other job kinds refuse a round being set up.
+add of a juror there writes no job, and the other job kinds refuse a round being set up. Since `fix/rounds-page-reads`
+(2026-12-10) the page reads 14 statements for 15 rounds and 14 for 30 (22 and 29 before, with a sign-in's session):
+the latest jobs of every kind in one read, and the matching files, the saved stops and the jurors each in one read
+for all the rounds that need them, the fallback's count among them.
 
 **Findings of the model:** today's pages 8 and 6 accepted before, 3 and 9 after (gone: D1 of the two links to File
 rules, F1 of Release without the filter, N1 of "Check the files" and of "Edit round N" twice; come, accepted: D1 of the
