@@ -122,8 +122,10 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
         Seq(Seq(Some(Viewer.Root)), Seq(Some(Viewer.Admin)), Seq(Some(Viewer.Admin)), Seq(Some(Viewer.Organizer)))
       all.filter(c => c.account == "juror" && c.viewer.contains(Viewer.Juror)).map(_.phase).toSet must_==
         Phase.givenOut ++ Phase.held + Phase.Distributing
-      all.filter(c => c.account == "admin who judges it" && c.facts.ownVotesOnly).map(_.phase).toSet must_==
-        Set[Phase](Phase.Open, Phase.HeldOpen, Phase.FrozenForOther, Phase.LeftFrozen)
+      // the admin who judges it: the admin's facts in every phase (no fact of judging since the maintainer's
+      // decision of 2026-12-10), the round being the same
+      (all.filter(_.account == "admin who judges it").map(c => (c.phase, c.round.getId, c.facts)).toSet must_==
+        all.filter(_.account == "admin").map(c => (c.phase, c.round.getId, c.facts)).toSet)
     }
 
     "say of adding a juror what its page says (RoundRebalanceService.preview) and its link (addOffered)" in {

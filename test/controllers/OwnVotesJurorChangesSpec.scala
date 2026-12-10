@@ -598,7 +598,7 @@ class OwnVotesJurorChangesSpec extends PlaySpecification with PlayTestDb {
         import fx._
         UserContestJdbc.createMembership(root.getId, contestId, User.JURY_ROLE)
         shares.addUsers(Seq(RoundUser(shares.getId, root.getId, "jury", active = true)))
-        val judges = RoundActionFacts.read(sessionOf(root), shares).ownVotesOnly
+        val judges = !services.GalleryService.othersVotesVisible(sessionOf(root), shares)
         val preview = doc(get(app, root, jurorsPath(shares) + s"?reassign=${juror1.getId}&picked=1&receiver=${root.getId}"))
         val (action, fields) = hidden(preview, "round-juror-reassign-form")
         val before = pages(shares, root)

@@ -31,7 +31,6 @@ object Availability {
   *                         what the jury's changes and the re-apply read
   * @param reassignable     a juror has unrated files and enough others can take them
   * @param abandonable      its failed change is one root may abandon
-  * @param ownVotesOnly     the viewer judges the round while it is open to its jurors: sees only their own votes in it
   * @param failedListCreation a round of a file list whose creation's fill failed: its list can be applied again
   * @param inReview         while a job matches its files or gives them out: the round is held in review (set up in
   *                         steps), not a creation that opens by itself
@@ -54,7 +53,6 @@ final case class RoundFacts(
     hasVotes: Boolean = false,
     reassignable: Boolean = true,
     abandonable: Boolean = false,
-    ownVotesOnly: Boolean = false,
     failedListCreation: Boolean = false,
     inReview: Boolean = true,
     votesCast: Boolean = false,
@@ -81,7 +79,8 @@ object RoundActions {
   private type Rule = (Phase, Viewer, RoundFacts) => Availability
 
   /** Those who administer the round, also one who judges it while it is open (the maintainer's decision of 2026-12-10:
-    * its jurors per file, its source and filters and its disqualified files show voting activity, not how anyone voted).
+    * its jurors per file, its source and filters, its rating and its disqualified files show voting activity, not how
+    * anyone voted; [[RoundFacts]] has no fact of it).
     */
   private def acts(v: Viewer): Boolean = v == Viewer.Admin || v == Viewer.Root
 

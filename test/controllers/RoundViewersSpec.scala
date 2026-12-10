@@ -125,17 +125,18 @@ class RoundViewersSpec extends Specification with TestDb with RoundPhaseFixtures
       read.copy(hasVotes = false, reassignable = true) must_== RoundFacts(inReview = false)
       read.reassignable must_== RoundReassign.reassignableJurors(r).nonEmpty
     }
-    "say who sees only their own votes: one who judges the round while it is open, an admin, root or an organizer alike" in {
+    "be the same for one who judges the open round as for one who does not, an admin or root (the maintainer, 2026-12-10), while the own-votes rule still holds for them: an admin, root or an organizer alike" in {
       val c = phaseContest()
       val r = roundIn(c, Phase.Open)
       r.addUsers(Seq(RoundUser(r.getId, c.root.getId, "jury", active = true), RoundUser(r.getId, c.organizer.getId, "jury", active = true)))
-      Seq(c.adminJuror, c.root, c.organizer, c.admin).map(facts(c, _, r).ownVotesOnly) must_== Seq(true, true, true, false)
+      def ownOnly(u: User) = !services.GalleryService.othersVotesVisible(Secured.inContest(sessionOf(u, c.id), c.id), r)
+      (facts(c, c.adminJuror, r).copy(realAdmin = true) must_== facts(c, c.admin, r)) and
+        (Seq(c.adminJuror, c.root, c.organizer, c.admin).map(ownOnly) must_== Seq(true, true, true, false))
     }
-    "say it no longer once the round is stopped, and still while a job holds it open" in {
+    "keep the own-votes rule only while the round is open, also while a job holds it open" in {
       val c = phaseContest()
-      facts(c, c.adminJuror, roundIn(c, Phase.Stopped)).ownVotesOnly must beFalse
-      facts(c, c.adminJuror, roundIn(c, Phase.HeldStopped)).ownVotesOnly must beFalse
-      facts(c, c.adminJuror, roundIn(c, Phase.HeldOpen)).ownVotesOnly must beTrue
+      def ownOnly(r: Round) = !services.GalleryService.othersVotesVisible(Secured.inContest(sessionOf(c.adminJuror, c.id), c.id), r)
+      Seq(Phase.Stopped, Phase.HeldStopped, Phase.HeldOpen).map(p => ownOnly(roundIn(c, p))) must_== Seq(false, false, true)
     }
     "say a round held in review, also while a job matches its files or gives them out" in {
       val c = phaseContest()

@@ -344,7 +344,7 @@ object RoundJurorsPage {
   /** [[load]], with the viewer, the phase and the facts as the page read them already (for its header too,
     * [[RoundHeader.of]]): read no second time. None outside [[Phases]] or for a viewer the page is not for. `others`:
     * whether the user sees the other jurors' votes, the rule's answer ([[RoundReviewController.JurorsReading.others]]),
-    * never derived from `facts`, which may be the header's (no `ownVotesOnly`) or none.
+    * never derived from `facts`, which have no fact of it.
     */
   def loadAs(sessionUser: User, round: Round, roundsService: RoundService, rebalance: RoundRebalanceService,
       criteriaEnabled: Boolean, choice: Option[Choice], notice: Option[Notice], viewer: Viewer, phase: Phase,

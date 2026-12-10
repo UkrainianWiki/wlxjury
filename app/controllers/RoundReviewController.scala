@@ -191,7 +191,7 @@ class RoundReviewController @Inject() (
                     s.pending == 0).fold(Seq.empty[(String, Int)])(s =>
                   services.distribution.RoundSourceSnapshot.breakdown(s.notEligible,
                     showCoi = user.canViewRoundConflicts(round.contestId))),
-                // beside a distributed round's source, a half-applied change's or a judging admin's note (R4, F26), and
+                // beside a distributed round's source, a half-applied change's note (R4), and
                 // its latest change of source and filters, linked
                 sourceEdit = RoundSourcePreviewController.sourceEditState(sessionUser, round),
                 sourceChange = RoundSourcePreviewController.latestChange(user, round),
@@ -780,7 +780,8 @@ object RoundReviewController {
   /** "Jurors and voting"'s reading of `round` for `sessionUser` (the user as the action's builder passes them): the
     * viewer, the phase with what it was read from, and the facts, read once (the facts on first use) for the page's
     * sections, its header and a POST's own check of what it offers; and whether the user sees the other jurors' votes
-    * (`others`), the rule asked once, for the jurors' table and for the facts' `ownVotesOnly`.
+    * (`others`), the rule asked once, for the jurors' table (no fact of `flow.RoundActions` asks it since the
+    * maintainer's decision of 2026-12-10).
     */
   final class JurorsReading(sessionUser: User, round: Round) {
     val viewer: Option[flow.Viewer]  = RoundViewers.of(sessionUser, round)
@@ -790,10 +791,8 @@ object RoundReviewController {
       */
     lazy val others: Boolean =
       services.GalleryService.othersVotesVisible(Secured.inContest(sessionUser, round.contestId), round)
-    // `others` by name: asked inside the read, after the facts that tell of a vote
     lazy val facts: flow.RoundFacts =
-      RoundActionFacts.read(sessionUser, round, reading.latestJob, reading.latestDistribution, others)(
-        scalikejdbc.AutoSession)
+      RoundActionFacts.read(sessionUser, round, reading.latestJob, reading.latestDistribution)(scalikejdbc.AutoSession)
 
     /** What `flow.RoundActions` says of `action` now, as [[RoundJurorsPage.availability]] does: Hidden for anyone but the
       * round's admins and root, whose facts are then not read.

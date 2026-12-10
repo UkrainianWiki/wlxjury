@@ -106,14 +106,3 @@ class RoundQuorumController @Inject() (
     "outcome" -> nonEmptyText(maxLength = 200)
   ))
 }
-
-object RoundQuorumController {
-
-  /** Whether `sessionUser` sees the other jurors' votes of `round` (the conflict-of-interest rule,
-    * [[services.GalleryService.othersVotesVisible]]), read as the user in the round's own contest
-    * ([[Secured.inContest]]), never in the session's: the rating's own-votes reason asks it (`RoundActionFacts.ownVotesOnly`,
-    * `RoundEditState.load`). The jurors per file no longer do (the maintainer, 2026-12-10).
-    */
-  def mayPreview(sessionUser: User, round: Round): Boolean =
-    services.GalleryService.othersVotesVisible(Secured.inContest(sessionUser, round.contestId), round)
-}
