@@ -82,24 +82,26 @@ class RoundLabelPagesSpec extends PlaySpecification with PlayTestDb with RoundPh
       testDbApp { app =>
         val c = phaseContest()
         val rounds = Phase.all.map(p => p -> roundIn(c, p))
-        // one round at a time named Name, the others Other: its pages read before the next is named
+        def hits(d: Document): Seq[String] = {
+          val text = words(d)
+          // the bar's and the tabs' menus and a select's options list rounds by their names (r.description): items, not running text
+          val running = { val b = d.clone(); b.select("nav, select").remove(); words(b) }
+          val own = d.select(OwnTexts).asScala.map(_.text).mkString(" ‖ ")
+          ByNumber.findAllMatchIn(text).map(m => text.substring((m.start - 40).max(0), m.end))
+            .filterNot(h => Accepted.exists(_.findFirstIn(h).isDefined)).toSeq ++
+            (unquoted(running, Name) ++ unquoted(running, Other)).map("unquoted: " + _) ++
+            Option.when(own.contains(s"“$Other”"))("another round's label: " + own) ++
+            Option.when(!d.select("h1").text.contains(s"“$Name”"))("h1: " + d.select("h1").text)
+        }
+        // one round at a time named Name, the others Other: its pages read before the next is named; a tab that
+        // doesn't render is a hit, not left out (review of #373)
         val found = rounds.flatMap { case (phase, round) =>
           namedAtHand(c, round)
           for {
-            user <- Seq(c.admin, c.root)
-            path <- tabs(round)
+            user   <- Seq(c.admin, c.root)
+            path   <- tabs(round)
             result = get(app, user, path)
-            if status(result) == OK
-            d = Jsoup.parse(contentAsString(result))
-            text = words(d)
-            // the bar's and the tabs' menus and a select's options list rounds by their names (r.description): items, not running text
-            running = { val b = d.clone(); b.select("nav, select").remove(); words(b) }
-            own = d.select(OwnTexts).asScala.map(_.text).mkString(" ‖ ")
-            hit <- ByNumber.findAllMatchIn(text).map(m => text.substring((m.start - 40).max(0), m.end))
-              .filterNot(h => Accepted.exists(_.findFirstIn(h).isDefined)).toSeq ++
-              (unquoted(running, Name) ++ unquoted(running, Other)).map("unquoted: " + _) ++
-              Option.when(own.contains(s"“$Other”"))("another round's label: " + own) ++
-              Option.when(!d.select("h1").text.contains(s"“$Name”"))("h1: " + d.select("h1").text)
+            hit    <- if (status(result) != OK) Seq(s"status ${status(result)}") else hits(Jsoup.parse(contentAsString(result)))
           } yield s"${phase.id} ${user.email} $path: $hit"
         }
         found must beEmpty
