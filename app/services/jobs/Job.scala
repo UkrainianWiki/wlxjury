@@ -150,6 +150,13 @@ object JobJdbc {
   def activeByDedupeKey(key: String)(implicit session: DBSession = AutoSession): Option[Job] =
     sql"SELECT $columns FROM job WHERE active_dedupe_key = $key".map(extract).single()
 
+  /** [[activeByDedupeKey]] of each of the keys, in one statement: the keys with an active job. */
+  def activeByDedupeKeys(keys: Seq[String])(implicit session: DBSession = AutoSession): Map[String, Job] =
+    if (keys.isEmpty) Map.empty
+    else
+      sql"SELECT $columns FROM job WHERE active_dedupe_key IN (${keys.distinct})".map(extract).list()
+        .flatMap(j => j.dedupeKey.map(_ -> j)).toMap
+
   /** The latest job of each subject, e.g. of each round of a contest. */
   def latestBySubjects(kind: String, subjectType: String, subjectIds: Seq[Long])(implicit
       session: DBSession = AutoSession
@@ -163,6 +170,24 @@ object JobJdbc {
         .list()
         .flatMap(j => j.subjectId.map(_ -> j))
         .toMap
+
+  /** [[latestBySubjects]] of each of `kinds`, in one statement (the Rounds page's latest jobs, docs/db/practices.md
+    * §3.6): the latest job of each kind and subject, by id; every kind a key, with no job an empty map.
+    */
+  def latestBySubjectsOfKinds(kinds: Seq[String], subjectType: String, subjectIds: Seq[Long])(implicit
+      session: DBSession = AutoSession
+  ): Map[String, Map[Long, Job]] = {
+    val found =
+      if (kinds.isEmpty || subjectIds.isEmpty) Nil
+      else
+        sql"""SELECT $columns FROM job j WHERE j.id IN (
+                SELECT MAX(id) FROM job WHERE kind IN (${kinds.distinct}) AND subject_type = $subjectType
+                  AND subject_id IN (${subjectIds.distinct}) GROUP BY kind, subject_id)"""
+          .map(extract)
+          .list()
+    val byKind = found.groupBy(_.kind)
+    kinds.map(kind => kind -> byKind.getOrElse(kind, Nil).flatMap(j => j.subjectId.map(_ -> j)).toMap).toMap
+  }
 
   /** The subject's failed jobs of the kind, the newest first (the job subject index): few, as a failure waits for its
     * Retry or its Abandon.
