@@ -448,6 +448,7 @@ class SlotTest(unittest.TestCase):
         self.assertEqual(helper.default_slots((31.3, 20.0), cores=64), 4)   # the memory: (31.3 - 8) / 5
         self.assertEqual(helper.default_slots((62.7, 50.0), cores=7), 1)    # one per four cores
         self.assertEqual(helper.default_slots((62.7, 50.0), cores=4), 1)
+        self.assertEqual(helper.default_slots((62.7, 50.0), cores=64), 10)  # the memory: (62.7 - 8) / 5
         self.assertEqual(helper.default_slots((15.6, 12.0), cores=16), 1)   # (15.6 - 8) / 5
         self.assertEqual(helper.default_slots((18.0, 12.0), cores=16), 2)
         self.assertEqual(helper.default_slots((3.8, 2.0), cores=16), 1)     # never less than one
@@ -574,12 +575,13 @@ class SlotTest(unittest.TestCase):
         second = self.acquire(3, memory)
         self.assertEqual((first[0], second[0]), (self.lock, self.slot(1)))
         self.assertIsNone(self.acquire(3, memory))
-        self.assertIn("LOCK BUSY: gave up waiting for memory (3 runs of 5 GB don't fit 20.0 GB less 8 GB kept free)",
-                      self.err.getvalue())
+        self.assertIn("LOCK BUSY: gave up waiting for memory (3 runs, 15 GB in all, don't fit 20.0 GB less 8 GB "
+                      "kept free)", self.err.getvalue())
         self.assertIn("Waiting for memory (", self.out.getvalue())
         self.assertFalse(self.slot(2).exists())
-        # the reservation and the reserve are the caller's to set
-        third = self.acquire(3, memory, run_gb=4, reserve_gb=8)
+        # the reservation and the reserve are the caller's to set; the held slots keep their 5 GB
+        self.assertIsNone(self.acquire(3, memory, run_gb=4, reserve_gb=8))  # 5 + 5 + 4 > 12
+        third = self.acquire(3, memory, run_gb=4, reserve_gb=6)
         self.assertEqual(third[0], self.slot(2))
 
     def test_a_run_needs_available_memory_also_for_runs_that_have_just_started(self):
@@ -599,6 +601,37 @@ class SlotTest(unittest.TestCase):
         self.assertIn("LOCK BUSY: gave up waiting for memory (2.0 GB available, 5 GB needed", self.err.getvalue())
         self.assertEqual(os.listdir(str(self.dir)), [])
         self.assertEqual(self.acquire(1, (64.0, 2.0))[0], self.lock)  # as before slots
+
+    def test_each_held_slot_counts_at_its_own_figure(self):
+        memory = (30.0, 30.0)  # 22 GB less the reserve
+        fixture = self.acquire(3, memory, run_gb=8)
+        self.assertIn("run_gb=8\n", fixture[1])
+        test_run = self.acquire(3, memory)  # 8 + 5 of 22
+        self.assertEqual(test_run[0], self.slot(1))
+        self.assertIn("run_gb=5\n", test_run[1])
+        # 8 + 5 = 13 held: a third run of 9.5 makes 22.5, past the 22; one of 9 fits
+        self.assertIsNone(self.acquire(3, memory, run_gb=9.5))
+        self.assertIn("3 runs, 22.5 GB in all, don't fit 30.0 GB less 8 GB kept free", self.err.getvalue())
+        self.assertEqual(self.acquire(3, memory, run_gb=9)[0], self.slot(2))
+
+    def test_an_owner_file_without_run_gb_counts_as_the_default(self):
+        hold(self.lock, owner_text("old-copy", slots=3))  # a script from before run_gb=
+        hold(self.slot(1), owner_text("odd", slots=3) + "run_gb=nonsense\n")
+        self.assertEqual(helper.slot_run_gb(self.lock), helper.DEFAULT_RUN_GB)
+        self.assertEqual(helper.slot_run_gb(self.slot(1)), helper.DEFAULT_RUN_GB)
+        hold(self.slot(2), owner_text("zero", slots=3) + "run_gb=0\n")
+        self.assertEqual(helper.slot_run_gb(self.slot(2)), helper.DEFAULT_RUN_GB)
+        self.assertIsNone(self.acquire(4, (25.9, 60.0)))  # 4 runs of 5 don't fit 17.9
+        self.assertIn("4 runs, 20 GB in all, don't fit 25.9 GB less 8 GB kept free", self.err.getvalue())
+        self.assertEqual(self.acquire(4, (28.0, 60.0))[0], self.slot(3))
+
+    def test_young_slots_count_at_their_own_figure_in_the_available_memory(self):
+        fixture = self.acquire(3, (64.0, 30.0), run_gb=8)
+        self.assertEqual(fixture[0], self.lock)
+        self.assertIsNone(self.acquire(3, (64.0, 12.9)))  # 5 for this run and 8 for the young fixture
+        self.assertIn("12.9 GB available, 13 GB needed (5 GB for this run and 8 GB for the 1 started in the last "
+                      "10 min)", self.err.getvalue())
+        self.assertEqual(self.acquire(3, (64.0, 13.0))[0], self.slot(1))
 
     def test_unknown_memory_leaves_the_slots_alone_to_count(self):
         first = self.acquire(2, None)
@@ -676,7 +709,9 @@ class SlotTest(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             self.lock.mkdir()  # its whole test
         fields = helper.owner_fields(self.lock)
-        self.assertEqual(sorted(fields), ["command", "cwd", "host", "owner", "pid", "slots", "started", "timeout"])
+        self.assertEqual(sorted(fields),
+                         ["command", "cwd", "host", "owner", "pid", "run_gb", "slots", "started", "timeout"])
+        self.assertEqual(fields["run_gb"], "5")
         self.assertFalse(helper.owner_gone(fields))
         self.assertLess(helper.lock_age(self.lock), helper.stale_after(fields))
 
@@ -741,6 +776,72 @@ class SlotTest(unittest.TestCase):
         self.assertIn("LOCK BUSY: gave up waiting for {} after".format(self.lock), self.err.getvalue())
         self.assertIn("owner=alone", self.err.getvalue())
         self.assertEqual(os.listdir(str(self.dir)), ["jvm.lock"])
+
+    # the stop file
+
+    def test_the_stop_file_stops_the_run_and_gives_the_slot_back(self):
+        stop = self.dir / "agent.stop"
+        marker = self.dir / "grandchild-alive"
+        log = self.dir / "run.log"
+        run = start_check("--lock", str(self.lock), "--slots", "2", *SMALL, "--stop-file", str(stop),
+                          "--log", str(log), "--", sys.executable, "-c", CHILD, str(marker))
+        wait_for(log, "child started")
+        self.assertIn("slots=2", (self.lock / "owner").read_text())
+        started = time.monotonic()
+        stop.write_text("")
+        out, err = run.communicate(timeout=30)
+        self.assertLess(time.monotonic() - started, 15)
+        self.assertEqual(run.returncode, helper.STOP_EXIT, out + err)
+        self.assertIn("STOPPED: {} appeared; the command's tree was stopped".format(stop), err)
+        self.assertFalse(self.lock.exists(), "the slot was not given back")
+        self.assertFalse(stop.exists(), "the stop file was left")
+        time.sleep(GRANDCHILD_DELAY + 2)
+        self.assertFalse(marker.exists(), "the tree outlived the stop file")
+
+    def test_the_stop_file_ends_a_wait_for_a_slot_holding_nothing(self):
+        stop = self.dir / "agent.stop"
+        hold(self.lock, owner_text("alone"))
+        for mode in (["--slots", "2"] + SMALL, ["--exclusive"]):
+            run = start_check("--lock", str(self.lock), *mode, "--lock-wait", "600", "--stop-file", str(stop),
+                              "--log", str(self.dir / "never.log"), "--", sys.executable, "-c", "print('ran')")
+            time.sleep(2)  # waiting
+            started = time.monotonic()
+            stop.write_text("")
+            out, err = run.communicate(timeout=30)
+            self.assertLess(time.monotonic() - started, 10)
+            self.assertEqual(run.returncode, helper.STOP_EXIT, out + err)
+            self.assertIn("gave up waiting for a slot", err)
+            self.assertFalse((self.dir / "never.log").exists())
+            self.assertFalse(stop.exists())
+            self.assertEqual(sorted(os.listdir(str(self.dir))), ["jvm.lock"])
+            self.assertIn("owner=alone", (self.lock / "owner").read_text())
+
+    def test_the_stop_file_ends_a_wait_with_slot_0_claimed_and_gives_it_back(self):
+        hold(self.slot(1), owner_text("shares", slots=2))
+        stop = self.dir / "agent.stop"
+        timer = threading.Timer(1.0, stop.write_text, [""])
+        timer.start()
+        try:
+            with self.assertRaises(helper.StopRequested):
+                self.acquire(1, wait=30, stop_file=stop)
+        finally:
+            timer.cancel()
+        self.assertEqual(sorted(os.listdir(str(self.dir))), ["agent.stop", "jvm.lock.1"])
+
+    def test_on_windows_a_signal_or_the_stop_file_stops_the_job_without_a_process_group(self):
+        for stop in (helper.Terminated(21), helper.StopRequested("x.stop")):
+            process = mock.MagicMock(pid=999999)
+            process.wait.side_effect = stop
+            job = mock.MagicMock()
+            with mock.patch.object(helper, "ON_WINDOWS", True), \
+                    mock.patch.object(helper, "_start", return_value=(process, job, "job-object")), \
+                    mock.patch.object(helper, "kill_tree") as kill_tree, \
+                    mock.patch.object(helper.os, "killpg", create=True) as killpg:
+                with self.assertRaises(type(stop)):
+                    helper._run_with_timeout(["anything"], None, 10)
+            killpg.assert_not_called()
+            kill_tree.assert_called_once_with(process, job)
+            job.close.assert_called_once_with()
 
     def test_a_slot_taken_first_by_another_run_is_not_taken_twice(self):
         take = helper.take_slot

@@ -9,9 +9,12 @@ browsers aren't downloaded. A venv inside the checkout keeps it local:
     target/ui-venv/Scripts/python -m pip install "playwright==1.48.0" "pillow<11"
 
 Take screenshots (`--start-server` runs `Test/runMain gatling.setup.UiShotsServer` in an
-ordinary slot of the shared sbt lock, through `agent-check.py --lock --run-gb 8`, waits for
+ordinary slot of the shared sbt lock, through `agent-check.py --lock --run-gb 8` with the owner
+$AGENT_CHECK_OWNER, else ui-shots-fixture@<this checkout's folder name>, waits for
 target/ui-shots/server.json and stops the server afterwards, which gives the slot back; without
-it, the script uses a server that is already running):
+it, the script uses a server that is already running). agent-check is stopped through its stop
+file (`--stop-file`), never by a kill, which on Windows would leave its slot to read as
+LOCK OWNER GONE:
 
     target/ui-venv/Scripts/python scripts/ui-shots.py shoot --label baseline --start-server
 
@@ -62,6 +65,7 @@ AGENT_CHECK = ROOT / "scripts" / "agent-check.py"
 RUN_GB = "8"
 LOCK_WAIT_SECONDS = 1800
 SERVER_TIMEOUT_SECONDS = 7200  # stops a server left running; the shots take minutes
+AGENT_STOP_SECONDS = 60  # agent-check looks at its stop file every 2 s, then gives sbt 10 s
 
 # The only hosts a page may load from: the app's own.
 ALLOWED_HOSTS = {"localhost", "127.0.0.1"}
@@ -201,24 +205,33 @@ def start_server(log_path, csp=None):
     # agent-check writes the server's output to log_path (a new file) and its own lines (a wait
     # for a slot, LOCK BUSY) to the lock log; it gives the slot back when the server ends
     lock_log_path = log_path.with_name(log_path.stem + "-lock.log")
-    if log_path.exists():
-        log_path.unlink()
+    stop_file = log_path.with_name(log_path.stem + "-lock.stop")
+    for f in (log_path, stop_file):
+        if f.exists():
+            f.unlink()
+    owner = os.environ.get("AGENT_CHECK_OWNER") or f"ui-shots-fixture@{ROOT.name}"
     cmd = [sys.executable, str(AGENT_CHECK), "--lock", "--run-gb", RUN_GB,
            "--lock-wait", str(LOCK_WAIT_SECONDS), "--timeout", str(SERVER_TIMEOUT_SECONDS),
-           "--log", str(log_path), "--"] + cmd
+           "--owner", owner, "--stop-file", str(stop_file), "--log", str(log_path), "--"] + cmd
     log = open(lock_log_path, "w", encoding="utf-8")
     print(f"[ui-shots] starting the server in a slot of the sbt lock, log: {log_path}, lock: {lock_log_path}")
     env = dict(os.environ, PYTHONUNBUFFERED="1")
     proc = subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env)
+    proc.stop_file = stop_file
     deadline = time.time() + 1800 + LOCK_WAIT_SECONDS
-    while not SERVER_JSON.exists():
-        if proc.poll() is not None:
-            raise SystemExit(f"the server exited ({proc.returncode}) before it was ready; see {log_path} "
-                             f"and {lock_log_path}")
-        if time.time() > deadline:
-            stop_process(proc)
-            raise SystemExit("the server wasn't ready in an hour (up to 30 minutes for a slot of the lock, 30 to start)")
-        time.sleep(2)
+    try:
+        while not SERVER_JSON.exists():
+            if proc.poll() is not None:
+                raise SystemExit(f"the server exited ({proc.returncode}) before it was ready; see {log_path} "
+                                 f"and {lock_log_path}")
+            if time.time() > deadline:
+                raise SystemExit("the server wasn't ready in an hour (up to 30 minutes for a slot of the lock, "
+                                 "30 to start)")
+            time.sleep(2)
+    except BaseException:
+        # a deadline, Ctrl+C: the server and its slot go too
+        stop_process(proc)
+        raise
     time.sleep(1)
     return proc
 
@@ -231,14 +244,24 @@ def stop_server(proc):
         stop_process(proc)
 
 
-def stop_process(proc):
-    """Stops agent-check: a terminate first, which it forwards to the server's process group
-    before it gives the slot back (a kill would leave the slot to read as LOCK OWNER GONE)."""
-    proc.terminate()
-    try:
-        proc.wait(timeout=30)
-    except subprocess.TimeoutExpired:
-        proc.kill()
+def stop_process(proc, wait_seconds=AGENT_STOP_SECONDS):
+    """Stops agent-check through its stop file, on every platform: it stops the server's tree and
+    gives the slot back. A terminate would be a hard kill on Windows (TerminateProcess), which
+    runs none of its cleanup; a kill is the last resort, after `wait_seconds`, and then the slot
+    reads as LOCK OWNER GONE (workflow practices §4.6)."""
+    if proc.poll() is None:
+        proc.stop_file.touch()
+        try:
+            proc.wait(timeout=wait_seconds)
+        except subprocess.TimeoutExpired:
+            print(f"[ui-shots] agent-check (pid {proc.pid}) did not stop in {wait_seconds} s: killed; "
+                  "its slot of the sbt lock reads as LOCK OWNER GONE", file=sys.stderr)
+            proc.kill()
+            proc.wait()
+    # the server was stopped without its own shutdown: its server.json would name a dead URL
+    for f in (proc.stop_file, SERVER_JSON):
+        if f.exists():
+            f.unlink()
 
 
 def shoot(args):

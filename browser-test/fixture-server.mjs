@@ -20,9 +20,16 @@
 // scripts/agent-check.py --lock, counted as a run of 8 GB (--run-gb 8; workflow practices §4.2):
 // sbt runs of other worktrees go beside it when memory allows. The slot is held until the server
 // stops; agent-check's own lines (a wait for a slot, LOCK BUSY) go to
-// target/ui-shots/server-lock.log. FIXTURE_TIMEOUT (seconds, default 7200) stops a server left
-// running. Python: $PYTHON, else python3 (python on Windows). On CI (CI set) each job is alone
-// on its runner and sbt starts without the lock, as before.
+// target/ui-shots/server-lock.log, and its owner is $AGENT_CHECK_OWNER, else
+// fixture-server@<this checkout's folder name>. FIXTURE_TIMEOUT (seconds, default 7200) stops a
+// server left running. Python 3: $PYTHON, else python3 (python on Windows). On CI (CI set, and
+// not 0, false, no or off) each job is alone on its runner and sbt starts without the lock.
+//
+// agent-check is stopped through its stop file (target/ui-shots/server-lock.stop, --stop-file),
+// never by a kill: a kill on Windows (TerminateProcess) runs none of its cleanup and leaves its
+// slot to read as LOCK OWNER GONE. That is how `start` stops it when the server isn't ready in
+// time or `start` itself gets SIGINT or SIGTERM (on POSIX also a SIGTERM to it), and how `stop`
+// stops a server whose start was cut short (server.pid names a live process, no server.json).
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,11 +47,18 @@ const STOP_FILE = path.join(SHOTS, 'server.stop');
 const PID_FILE = path.join(SHOTS, 'server.pid');
 const LOG = path.join(SHOTS, 'server-browser-test.log');
 const LOCK_LOG = path.join(SHOTS, 'server-lock.log');
+// agent-check's --stop-file: it stops the server and gives its slot back when this file appears
+const AGENT_STOP = path.join(SHOTS, 'server-lock.stop');
 const AGENT_CHECK = path.join(ROOT, 'scripts', 'agent-check.py');
 // the fixture's database is larger than a test run's: counted as 8 GB, not the default 5
 const RUN_GB = '8';
 const LOCK_WAIT_S = 30 * 60;
-const LOCKED = !process.env.CI;
+/** Whether this is a CI job: CI set to anything but empty, 0, false, no or off. */
+function ciOn(env = process.env) {
+  return !['', '0', 'false', 'no', 'off'].includes((env.CI ?? '').trim().toLowerCase());
+}
+const LOCKED = !ciOn();
+const OWNER = process.env.AGENT_CHECK_OWNER || `fixture-server@${path.basename(ROOT)}`;
 const FIXTURE_TIMEOUT_S = Number(process.env.FIXTURE_TIMEOUT || 7200);
 if (!Number.isInteger(FIXTURE_TIMEOUT_S) || FIXTURE_TIMEOUT_S <= 0) {
   throw new Error(`FIXTURE_TIMEOUT=${process.env.FIXTURE_TIMEOUT}: seconds, a whole number above 0`);
@@ -54,6 +68,9 @@ const WINDOWS_LAUNCHER = 'C:/Program Files (x86)/sbt/bin/sbt-launch.jar';
 // outside CI also the wait for a slot of the lock
 const START_TIMEOUT_MS = 40 * 60 * 1000 + (LOCKED ? LOCK_WAIT_S * 1000 : 0);
 const STOP_TIMEOUT_MS = 3 * 60 * 1000;
+// how long agent-check gets to stop the server and give its slot back (it looks every 2 s, then
+// gives the server's process group 10 s)
+const AGENT_STOP_MS = 60 * 1000;
 const CREDENTIALS = ['COMMONS_USER', 'COMMONS_PASSWORD', 'SCALAWIKI_LOGIN', 'SCALAWIKI_PASSWORD'];
 
 // Docs mode (the user guides' screenshots, docs/user/images/README.md): the photos that
@@ -93,9 +110,13 @@ function sbtCommand() {
 function serverCommand() {
   const [command, args] = sbtCommand();
   if (!LOCKED) return [command, args];
-  const python = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
-  return [python, [AGENT_CHECK, '--lock', '--run-gb', RUN_GB, '--lock-wait', String(LOCK_WAIT_S),
-    '--timeout', String(FIXTURE_TIMEOUT_S), '--log', LOG, '--', command, ...args]];
+  return [python(), [AGENT_CHECK, '--lock', '--run-gb', RUN_GB, '--lock-wait', String(LOCK_WAIT_S),
+    '--timeout', String(FIXTURE_TIMEOUT_S), '--owner', OWNER, '--stop-file', AGENT_STOP,
+    '--log', LOG, '--', command, ...args]];
+}
+
+function python() {
+  return process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
 }
 
 async function answers(baseUrl) {
@@ -133,7 +154,7 @@ async function start() {
     return;
   }
   fs.mkdirSync(SHOTS, { recursive: true });
-  for (const f of [SERVER_JSON, STOP_FILE]) fs.rmSync(f, { force: true });
+  for (const f of [SERVER_JSON, STOP_FILE, AGENT_STOP, PID_FILE]) fs.rmSync(f, { force: true });
   const env = { ...process.env };
   for (const name of CREDENTIALS) delete env[name];
   // agent-check's wait for a slot shows in LOCK_LOG as it happens
@@ -149,29 +170,101 @@ async function start() {
     shell: process.platform === 'win32' && command === 'sbt',
   });
   let exited = null;
+  let failed = null;
   child.on('exit', (code) => { exited = code ?? 'signal'; });
-  fs.writeFileSync(PID_FILE, String(child.pid));
-  while (true) {
-    if (exited !== null) {
-      throw new Error(`the server exited (${exited}) before it was ready; see ${LOG}` + (LOCKED ? ` and ${LOCK_LOG}` : ''));
+  child.on('error', (error) => {
+    failed = error.code === 'ENOENT'
+      ? `${command} was not found: ` + (LOCKED ? 'start needs Python 3 (set PYTHON to its path)' : 'sbt must be on the PATH')
+      : `${command} could not be started: ${error.message}`;
+  });
+  // undefined when the command can't be spawned (the error event follows)
+  if (child.pid) fs.writeFileSync(PID_FILE, String(child.pid));
+  const see = `see ${LOG}` + (LOCKED ? ` and ${LOCK_LOG}` : '');
+  // Ctrl+C or a SIGTERM to this script before the server is ready: the server and its slot go too
+  let interrupted = null;
+  const onSignal = (signal) => { interrupted ??= signal; };
+  process.on('SIGINT', onSignal);
+  process.on('SIGTERM', onSignal);
+  try {
+    while (true) {
+      if (failed !== null) {
+        fs.rmSync(PID_FILE, { force: true });
+        throw new Error(failed);
+      }
+      if (exited !== null) {
+        fs.rmSync(PID_FILE, { force: true });
+        throw new Error(`the server exited (${exited}) before it was ready; ${see}`);
+      }
+      if (interrupted !== null) {
+        await stopStarted(child.pid, () => exited !== null);
+        console.error(`[fixture-server] ${interrupted} before the server was ready: stopped it`);
+        process.exit(interrupted === 'SIGINT' ? 130 : 143);
+      }
+      if (Date.now() - started > START_TIMEOUT_MS) {
+        await stopStarted(child.pid, () => exited !== null);
+        throw new Error(`the server wasn't ready in ${START_TIMEOUT_MS / 60000} minutes; ${see}`);
+      }
+      const ready = readServerJson();
+      if (ready && (await answers(ready.baseUrl))) {
+        console.log(`[fixture-server] serving ${ready.baseUrl} after ${Math.round((Date.now() - started) / 1000)} s`);
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2000));
     }
-    if (Date.now() - started > START_TIMEOUT_MS) {
-      child.kill();
-      throw new Error(`the server wasn't ready in ${START_TIMEOUT_MS / 60000} minutes; see ${LOG}` + (LOCKED ? ` and ${LOCK_LOG}` : ''));
-    }
-    const ready = readServerJson();
-    if (ready && (await answers(ready.baseUrl))) {
-      console.log(`[fixture-server] serving ${ready.baseUrl} after ${Math.round((Date.now() - started) / 1000)} s`);
-      break;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 2000));
+  } finally {
+    process.off('SIGINT', onSignal);
+    process.off('SIGTERM', onSignal);
   }
   child.unref();
 }
 
+/** Stops the process `start` spawned before its server was ready, so that agent-check gives its
+  * slot back: its stop file (every platform; agent-check looks every 2 s), on POSIX also a SIGTERM
+  * to its process group (agent-check forwards it to sbt's); on CI, where sbt runs without
+  * agent-check, the SIGTERM (POSIX) or a kill (Windows). A kill is the last resort after
+  * AGENT_STOP_MS: on Windows it leaves the slot to read as LOCK OWNER GONE (workflow §4.6). */
+async function stopStarted(pid, ended = () => !alive(pid)) {
+  if (!pid) return;
+  if (LOCKED) fs.writeFileSync(AGENT_STOP, '');
+  if (process.platform !== 'win32') {
+    try {
+      process.kill(-pid, 'SIGTERM');
+    } catch {
+      try { process.kill(pid, 'SIGTERM'); } catch { /* gone */ }
+    }
+  } else if (!LOCKED) {
+    try { process.kill(pid); } catch { /* gone */ }
+  }
+  const deadline = Date.now() + AGENT_STOP_MS;
+  while (!ended() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 500));
+  if (!ended()) {
+    console.error(`[fixture-server] pid ${pid} did not stop in ${AGENT_STOP_MS / 1000} s: killed; a slot it held ` +
+      'reads as LOCK OWNER GONE (workflow practices §4.6)');
+    try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ }
+  }
+  fs.rmSync(PID_FILE, { force: true });
+  fs.rmSync(AGENT_STOP, { force: true });
+}
+
 async function stop() {
+  const pid = readPid();
   if (!fs.existsSync(SERVER_JSON)) {
+    // a start cut short (killed before its server was ready): what it spawned may still run,
+    // holding a slot of the lock
+    if (pid > 0 && alive(pid) && spawnedByStart(pid)) {
+      console.log(`[fixture-server] no server.json, but pid ${pid} from start still runs: stopping it`);
+      await stopStarted(pid);
+      console.log(`[fixture-server] stopped pid ${pid}`);
+      return;
+    }
+    fs.rmSync(PID_FILE, { force: true });
     console.log('[fixture-server] not running (no server.json)');
+    return;
+  }
+  // a server killed without its own shutdown (FIXTURE_TIMEOUT, a terminate) leaves server.json:
+  // with its process gone and nothing answering, the files are removed
+  if (pid > 0 && !alive(pid) && !(await answers(readServerJson()?.baseUrl))) {
+    removeStale();
     return;
   }
   fs.writeFileSync(STOP_FILE, '');
@@ -179,18 +272,49 @@ async function stop() {
   while (fs.existsSync(SERVER_JSON)) {
     if (Date.now() - started > STOP_TIMEOUT_MS) throw new Error('the server did not stop in 3 minutes');
     await new Promise((resolve) => setTimeout(resolve, 1000));
+    // the server removes server.json before its process ends: still there with the process gone
+    // is a server that was killed meanwhile
+    if (pid > 0 && !alive(pid) && fs.existsSync(SERVER_JSON)) {
+      removeStale();
+      return;
+    }
   }
   // then sbt's exit (and agent-check's, which then gives the slot back): until it is gone it
   // still writes and removes files in the checkout (a CI step hashing the checkout right after
   // failed on a file gone under it), and a new sbt in the same directory is refused ("server
   // already booting")
-  const pid = Number(fs.existsSync(PID_FILE) ? fs.readFileSync(PID_FILE, 'utf8') : 0);
   while (pid > 0 && alive(pid)) {
     if (Date.now() - started > STOP_TIMEOUT_MS) throw new Error(`the server's process (pid ${pid}) did not exit in 3 minutes`);
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
   fs.rmSync(PID_FILE, { force: true });
   console.log(`[fixture-server] stopped after ${Math.round((Date.now() - started) / 1000)} s`);
+}
+
+function readPid() {
+  try {
+    const pid = Number(fs.readFileSync(PID_FILE, 'utf8').trim());
+    return Number.isInteger(pid) && pid > 0 ? pid : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function removeStale() {
+  for (const f of [SERVER_JSON, STOP_FILE, AGENT_STOP, PID_FILE]) fs.rmSync(f, { force: true });
+  console.log('[fixture-server] not running: its process is gone and its URL doesn\'t answer; removed the stale server.json');
+}
+
+/** Whether `pid` is still the process start spawned (agent-check or sbt), not one that reused the
+  * id: read from /proc on Linux; elsewhere the pid file is trusted. */
+function spawnedByStart(pid) {
+  let cmdline;
+  try {
+    cmdline = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8');
+  } catch {
+    return true;
+  }
+  return /agent-check|sbt|java/.test(cmdline);
 }
 
 /** Whether the process `pid` still runs (signal 0 only checks; EPERM: it runs as another user). */

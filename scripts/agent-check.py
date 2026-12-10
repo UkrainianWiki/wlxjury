@@ -10,10 +10,19 @@ start): a timeout terminates the job, and so does this script's own death, a har
 tree=taskkill). On a normal exit, closing the job kills anything the command left running (an
 `sbt --client` server, a daemon): this script is not for commands that start daemons.
 Elsewhere the command gets its own process group: SIGTERM, SIGHUP or SIGINT to
-this script is forwarded to that group, which is then killed (exit 128 + the signal). The
-deadline is checked against time.monotonic() in short polls: on Windows that is
-GetTickCount64(), which counts sleep and hibernation, so a run the host slept past is stopped
-soon after it wakes; Linux's CLOCK_MONOTONIC doesn't count a suspend.
+this script is forwarded to that group, which is then killed (exit 128 + the signal). On Windows
+Ctrl+C and Ctrl+Break (SIGBREAK) stop the job's tree. The deadline is checked against
+time.monotonic() in short polls: on Windows that is GetTickCount64(), which counts sleep and
+hibernation, so a run the host slept past is stopped soon after it wakes; Linux's
+CLOCK_MONOTONIC doesn't count a suspend.
+
+A hard kill of this script (TerminateProcess, which is what Node's child.kill() and Python's
+Popen.terminate() do on Windows, or a POSIX SIGKILL) runs none of its cleanup: the tree goes with
+the job on Windows, but a slot of the lock stays and reads as LOCK OWNER GONE. A caller that must
+stop it names a file with --stop-file and creates it: within about two seconds the run, or the
+wait for a slot, stops as on SIGTERM, the slot is given back, the file is removed and the exit is
+143. That works on every platform, also where no signal reaches the script (a detached process
+on Windows).
 
 On Windows, while the command runs, the waiting thread holds a keep-awake request
 (SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED), released at the end, a timeout or
@@ -27,8 +36,9 @@ file inside it (who, PID, host, start time, timeout, working directory, command)
 at exit, a timeout included. Slot 0 is the lock directory itself, slot N the directory beside it
 named <lock>.N. The number of slots (--slots, $AGENT_CHECK_SLOTS) is 1 unless the host's memory
 and cores allow more (default_slots): with one slot the run is alone, as --exclusive asks for on
-any host. With more, a run takes the lowest free slot, writes a `slots=` line into its owner
-file, and is admitted only if memory allows it (memory_refusal; Linux's /proc/meminfo). A slot 0
+any host. With more, a run takes the lowest free slot, writes `slots=` and `run_gb=` (--run-gb,
+the memory it reserves) into its owner file, and is admitted only if memory allows it, each held
+slot counted at its own run_gb (memory_refusal; Linux's /proc/meminfo). A slot 0
 whose owner file has no `slots=` line (a run that must be alone, a lock taken by hand, a script
 that knows the one lock only) admits nobody else, and a run that must be alone holds slot 0
 while it waits for the other slots to empty.
@@ -68,6 +78,7 @@ DOWNLOAD = re.compile(r"download error|HTTP response code")
 
 TIMEOUT_EXIT = 124
 LOCK_EXIT = 75
+STOP_EXIT = 143  # 128 + SIGTERM: what --stop-file's stop exits with, on every platform
 DEFAULT_TIMEOUT = 1200
 
 
@@ -135,11 +146,37 @@ ERROR_ACCESS_DENIED = 5
 
 
 class Terminated(BaseException):
-    """SIGTERM, SIGHUP or SIGINT to this script (POSIX): forwarded to the child's group."""
+    """SIGTERM, SIGHUP or SIGINT to this script (POSIX): forwarded to the child's group; SIGBREAK
+    (Ctrl+Break, Windows): the job's tree is stopped."""
 
     def __init__(self, signum):
         super().__init__(signum)
         self.signum = signum
+
+
+class StopRequested(BaseException):
+    """The --stop-file appeared: the run stops as on SIGTERM, and the slot is given back."""
+
+    def __init__(self, path):
+        super().__init__(path)
+        self.path = path
+
+
+def check_stop(stop_file):
+    """Raises StopRequested if the stop file exists."""
+    if stop_file is not None and os.path.exists(str(stop_file)):
+        raise StopRequested(stop_file)
+
+
+def pause(seconds, stop_file=None):
+    """Sleeps, looking at the stop file every second."""
+    end = time.monotonic() + seconds
+    while True:
+        check_stop(stop_file)
+        left = end - time.monotonic()
+        if left <= 0:
+            return
+        time.sleep(min(1.0, left))
 
 
 def _kernel32():
@@ -300,13 +337,14 @@ class KeepAwake:
         return False
 
 
-def run_with_timeout(command, output, timeout, keep_awake=True, use_job=True):
+def run_with_timeout(command, output, timeout, keep_awake=True, use_job=True, stop_file=None):
     """Returns (exit code, timed out, how the tree is stopped: "job-object", "taskkill" or
     "process-group"). On Windows the child runs in a job object (taskkill /T if one can't be
     made, or use_job is False) and the host is kept from idle sleep while it runs, unless
-    keep_awake is False; elsewhere it gets a process group of its own."""
+    keep_awake is False; elsewhere it gets a process group of its own. Raises StopRequested,
+    after the tree is stopped, once `stop_file` exists."""
     with KeepAwake(keep_awake):
-        return _run_with_timeout(command, output, timeout, use_job)
+        return _run_with_timeout(command, output, timeout, use_job, stop_file)
 
 
 def _start(command, output, use_job):
@@ -348,7 +386,7 @@ def _start(command, output, use_job):
     return process, job, "job-object" if job is not None else "taskkill"
 
 
-def _run_with_timeout(command, output, timeout, use_job=True):
+def _run_with_timeout(command, output, timeout, use_job=True, stop_file=None):
     process, job, method = _start(command, output, use_job)
     deadline = time.monotonic() + timeout if timeout > 0 else None
     try:
@@ -364,13 +402,16 @@ def _run_with_timeout(command, output, timeout, use_job=True):
                 if deadline is not None and time.monotonic() >= deadline:
                     kill_tree(process, job)
                     return process.returncode, True, method
-    except Terminated as stop:
-        # forwarded first, so the tree can stop cleanly; then killed
-        try:
-            os.killpg(process.pid, stop.signum)
-            process.wait(timeout=10)
-        except (ProcessLookupError, PermissionError, subprocess.TimeoutExpired):
-            pass
+                check_stop(stop_file)
+    except (Terminated, StopRequested) as stop:
+        # POSIX: forwarded first, so the tree can stop cleanly; then killed (the job on Windows)
+        if not ON_WINDOWS:
+            import signal
+            try:
+                os.killpg(process.pid, getattr(stop, "signum", signal.SIGTERM))
+                process.wait(timeout=10)
+            except (ProcessLookupError, PermissionError, subprocess.TimeoutExpired):
+                pass
         kill_tree(process, job)
         raise
     except BaseException:
@@ -386,9 +427,10 @@ class LockError(Exception):
     """The lock can't be taken at all (e.g. its parent directory is missing)."""
 
 
-def lock_owner_text(owner, command, timeout=0, slots=1):
-    """The owner file's text. A run that shares the lock (more than one slot) adds `slots=`:
-    without that line the holder of slot 0 is alone (alone_hold)."""
+def lock_owner_text(owner, command, timeout=0, slots=1, run_gb=DEFAULT_RUN_GB):
+    """The owner file's text. A run that shares the lock (more than one slot) adds `slots=`
+    (without that line the holder of slot 0 is alone: alone_hold) and `run_gb=`, the memory it
+    reserves, which the admission of the runs after it counts (slot_run_gb)."""
     fields = [
         ("owner", owner),
         ("pid", os.getpid()),
@@ -400,6 +442,7 @@ def lock_owner_text(owner, command, timeout=0, slots=1):
     ]
     if slots > 1:
         fields.append(("slots", slots))
+        fields.append(("run_gb", "{:g}".format(run_gb)))
     return "".join("{}={}\n".format(k, v) for k, v in fields)
 
 
@@ -513,23 +556,37 @@ def alone_hold(lock):
     return lock.exists() and "slots" not in owner_fields(lock)
 
 
+def slot_run_gb(slot):
+    """The memory the run in this slot reserves: its owner file's `run_gb=`, DEFAULT_RUN_GB where
+    there is none (an owner file of a script from before the line) or it isn't a positive number."""
+    try:
+        value = float(owner_fields(slot).get("run_gb", ""))
+    except ValueError:
+        return DEFAULT_RUN_GB
+    return value if value > 0 else DEFAULT_RUN_GB
+
+
 def memory_refusal(held, memory, run_gb, reserve_gb):
-    """Why memory doesn't allow one more run beside the `held` slots, or None. Two rules, since
-    available memory doesn't show yet what a run that has just started will take: every held
-    slot and this run reserve `run_gb` of the total less the reserve; and `run_gb` is available
-    now, once more for each held slot younger than YOUNG_SECONDS. Unknown memory refuses nothing:
-    the slots alone then count."""
+    """Why memory doesn't allow one more run beside the `held` slots, or None. Each held slot
+    counts at its own figure (slot_run_gb: a fixture server's 8 GB, a test run's 5), this run at
+    `run_gb`. Two rules, since available memory doesn't show yet what a run that has just started
+    will take: the held slots and this run fit the total less the reserve; and this run's memory
+    is available now, plus that of each held slot younger than YOUNG_SECONDS. Unknown memory
+    refuses nothing: the slots alone then count."""
     if memory is None:
         return None
     total, available = memory
+    figures = [(slot_run_gb(path), lock_age(path) < YOUNG_SECONDS) for _, path in held]
     runs = len(held) + 1
-    if held and runs * run_gb > total - reserve_gb:
-        return "{} runs of {:g} GB don't fit {:.1f} GB less {:g} GB kept free".format(
-            runs, run_gb, total, reserve_gb)
-    young = sum(1 for _, path in held if lock_age(path) < YOUNG_SECONDS)
-    if available < (1 + young) * run_gb:
-        return "{:.1f} GB available, {:g} GB needed ({:g} GB for this run and for each of {} started " \
-               "in the last {:g} min)".format(available, (1 + young) * run_gb, run_gb, young, YOUNG_SECONDS / 60)
+    reserved = run_gb + sum(gb for gb, _ in figures)
+    if held and reserved > total - reserve_gb:
+        return "{} runs, {:g} GB in all, don't fit {:.1f} GB less {:g} GB kept free".format(
+            runs, reserved, total, reserve_gb)
+    young = [gb for gb, is_young in figures if is_young]
+    needed = run_gb + sum(young)
+    if available < needed:
+        return "{:.1f} GB available, {:g} GB needed ({:g} GB for this run and {:g} GB for the {} started " \
+               "in the last {:g} min)".format(available, needed, run_gb, sum(young), len(young), YOUNG_SECONDS / 60)
     return None
 
 
@@ -604,10 +661,10 @@ def owners_text(slots):
 
 
 def acquire_lock(lock, owner, command, wait_seconds, stale_seconds=STALE_LOCK_SECONDS, timeout=0,
-                 slots=1, run_gb=DEFAULT_RUN_GB, reserve_gb=DEFAULT_RESERVE_GB):
+                 slots=1, run_gb=DEFAULT_RUN_GB, reserve_gb=DEFAULT_RESERVE_GB, stop_file=None):
     """Returns (the slot's directory, the owner text written), or None after reporting a busy,
     stale or abandoned slot, or memory that didn't allow the run in time. Never removes someone
-    else's slot: the user decides.
+    else's slot: the user decides. Raises StopRequested, holding nothing, once `stop_file` exists.
 
     With one slot the run is alone: it takes slot 0 without a `slots=` line, which admits nobody
     else, and holds it while it waits for the other slots to empty. With more it takes the lowest
@@ -648,7 +705,7 @@ def acquire_lock(lock, owner, command, wait_seconds, stale_seconds=STALE_LOCK_SE
                 else:
                     index = min(set(range(slots)) - indexes)
                     slot = slot_path(lock, index)
-                    text = lock_owner_text(owner, command, timeout, slots)
+                    text = lock_owner_text(owner, command, timeout, slots, run_gb)
                     key, what, blocking, retry = "race", str(slot), [slot], True
                     if take_slot(slot, text):
                         if slots == 1:
@@ -670,7 +727,7 @@ def acquire_lock(lock, owner, command, wait_seconds, stale_seconds=STALE_LOCK_SE
                 return None
             if retry:
                 # another run took the slot, or slot 0, in between: look again soon
-                time.sleep(0.1 + 0.3 * random.random())
+                pause(0.1 + 0.3 * random.random(), stop_file)
                 continue
             if said != key:
                 if key == "lock":
@@ -682,7 +739,7 @@ def acquire_lock(lock, owner, command, wait_seconds, stale_seconds=STALE_LOCK_SE
                     print("Waiting for {}.".format(what))
                 sys.stdout.flush()
                 said = key
-            time.sleep(min(LOCK_POLL_SECONDS, max(0.1, deadline - time.monotonic())))
+            pause(min(LOCK_POLL_SECONDS, max(0.1, deadline - time.monotonic())), stop_file)
     finally:
         if claim is not None:
             release_lock(claim, own_text(claim, texts))
@@ -750,6 +807,9 @@ def main():
                              "$AGENT_CHECK_RESERVE_GB, else {:g})".format(DEFAULT_RESERVE_GB))
     parser.add_argument("--owner", default=os.environ.get("AGENT_CHECK_OWNER"),
                         help="Who takes the lock (default $AGENT_CHECK_OWNER, else user@host)")
+    parser.add_argument("--stop-file", type=Path,
+                        help="Stop the run, or the wait for a slot, once this file exists, as on SIGTERM: the "
+                             "slot is given back and the file removed (exit {})".format(STOP_EXIT))
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     if args.summarize:
@@ -770,14 +830,17 @@ def main():
     log = args.log or Path("target/checks") / (stamp + "-" + str(os.getpid()) + ".log")
     log.parent.mkdir(parents=True, exist_ok=True)
     held = None
-    if not ON_WINDOWS:
-        import signal
+    import signal
 
-        def forward(signum, _frame):
-            raise Terminated(signum)
+    def forward(signum, _frame):
+        raise Terminated(signum)
 
-        for name in ("SIGTERM", "SIGHUP", "SIGINT"):
+    # Windows: Ctrl+C is a KeyboardInterrupt, which stops the tree too; Ctrl+Break would end the
+    # script with no cleanup, leaving its slot to read as LOCK OWNER GONE
+    for name in (("SIGBREAK",) if ON_WINDOWS else ("SIGTERM", "SIGHUP", "SIGINT")):
+        if hasattr(signal, name):
             signal.signal(getattr(signal, name), forward)
+    started = None
     try:
         if args.lock:
             owner = args.owner or "{}@{}".format(getpass.getuser(), socket.gethostname())
@@ -789,7 +852,8 @@ def main():
                 slots = default_slots(read_memory(), args.run_gb, args.reserve_gb, os.cpu_count())
             try:
                 held = acquire_lock(args.lock, owner, command, args.lock_wait, timeout=args.timeout,
-                                    slots=slots, run_gb=args.run_gb, reserve_gb=args.reserve_gb)
+                                    slots=slots, run_gb=args.run_gb, reserve_gb=args.reserve_gb,
+                                    stop_file=args.stop_file)
             except LockError as error:
                 print("agent-check: " + str(error), file=sys.stderr)
                 return 2
@@ -802,7 +866,8 @@ def main():
             # No shell interpolation; never overwrite evidence from an earlier check.
             with log.open("xb") as output:
                 code, timed_out, method = run_with_timeout(command, output, args.timeout,
-                                                           keep_awake=not args.allow_sleep)
+                                                           keep_awake=not args.allow_sleep,
+                                                           stop_file=args.stop_file)
         except OSError as error:
             print("Could not run check: " + str(error), file=sys.stderr)
             return 2
@@ -819,6 +884,15 @@ def main():
         print("STOPPED by signal {}: the command's process group was sent it, then killed; log={}".format(
             stop.signum, log.resolve()), file=sys.stderr)
         return 128 + stop.signum
+    except StopRequested as stop:
+        print("STOPPED: {} appeared; {}".format(
+            stop.path, "the command's tree was stopped; log={}".format(log.resolve()) if started is not None
+            else "gave up waiting for a slot"), file=sys.stderr)
+        try:
+            os.remove(str(stop.path))
+        except OSError:
+            pass
+        return STOP_EXIT
     finally:
         if held is not None:
             release_lock(*held)
