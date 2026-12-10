@@ -157,7 +157,8 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb with RoundPhas
         status(second) must_== SEE_OTHER
         val saved = roundDao.findByContest(contest.getId).find(_.name.contains("Round 2")).get
         redirectLocation(second) must beSome(s"/admin/rounds/${saved.getId}/rules")
-        flash(second).get("success") must beSome(s"Round ${saved.number} is saved. You can change its settings here.")
+        // the round by its name in quotes (views.RoundLabel)
+        flash(second).get("success") must beSome("Round “Round 2” is saved. You can change its settings here.")
 
         roundDao.findByContest(contest.getId).count(_.name.contains("Round 2")) === 1
       }

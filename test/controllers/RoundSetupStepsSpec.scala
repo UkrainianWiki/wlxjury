@@ -159,7 +159,8 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         val main = review.selectFirst("#round-next-step a.btn-primary")
         (status(saved) === SEE_OTHER) and (redirectLocation(saved) must beSome(s"/admin/rounds/$r/files")) and
           (text(review.selectFirst("#flash-success")) ===
-            "Round 1 is saved. Step 2 of 3: its matching files are being found. Check them, then choose jurors.") and
+            // the round by its name in quotes, as its heading names it (views.RoundLabel)
+            "Round “Final” is saved. Step 2 of 3: its matching files are being found. Check them, then choose jurors.") and
           // the header's numbered tabs (design D, step 3): step 1's form comes back here (round flow plan D1), step 2
           // the page itself, as text; no step bar of the page's own, no "Open to jurors" step
           (menuSteps(review) === Seq(("1", false, true, Some(s"/admin/rounds/$r/rules")),

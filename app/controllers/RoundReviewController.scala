@@ -566,15 +566,15 @@ class RoundReviewController @Inject() (
                 case Some(done) if user.canViewOrgInfo(round) =>
                   Redirect(filter.addTo(routes.RoundController.roundStat(round.getId, Some(done.id)).url))
                 case _ =>
-                  toReview.flashing("success" -> messages("round.review.distribute.started", round.number),
+                  toReview.flashing("success" -> messages("round.review.distribute.started", views.RoundLabel.of(round)(messages)),
                     DistributeFlash -> job.id.toString)
               }
             case RoundService.ReviewDistribution.Running(_) =>
-              back.flashing("error" -> messages("round.distribute.running", round.number))
+              back.flashing("error" -> messages("round.distribute.running", views.RoundLabel.of(round)(messages)))
             case RoundService.ReviewDistribution.Refused(key, args) =>
               refused(key, RoundEditState.refusalText(key, args)(messages))
             case RoundService.ReviewDistribution.NotInReview =>
-              back.flashing("error" -> messages("round.review.distribute.not.in.review", round.number))
+              back.flashing("error" -> messages("round.review.distribute.not.in.review", views.RoundLabel.of(round)(messages)))
           }
       }
     }
@@ -862,7 +862,7 @@ object RoundReviewController {
     */
   def distributedNotice(round: Round, jobId: Long): Option[DistributedNotice] =
     distributedJob(round, jobId).map(_ =>
-      DistributedNotice(round.number, RoundImageJdbc.givenOutCount(round.getId), User.distributionJurors(round.getId).size))
+      DistributedNotice(round, RoundImageJdbc.givenOutCount(round.getId), User.distributionJurors(round.getId).size))
 
   /** Where the review page's job status goes when the round's distribute ends: the round's statistics with its
     * notice; None for any other job (a fill, a re-apply, a distributed round's top-up: the page reloads).
@@ -1011,10 +1011,10 @@ final case class DistributeChoice(
 /** The round statistics page's notice after a distribute ([[RoundReviewController.distributedNotice]]): round
   * `round`'s `files` given out to its `jurors`, each count by its plural form.
   */
-final case class DistributedNotice(round: Long, files: Long, jurors: Int) {
+final case class DistributedNotice(round: Round, files: Long, jurors: Int) {
   def text(implicit messages: Messages): String = {
     val lang = messages.lang.language
-    messages("round.distributed.notice", round,
+    messages("round.distributed.notice", views.RoundLabel.of(round),
       messages("round.distributed.files." + views.Plural.form(files, lang), files),
       messages("round.distributed.jurors." + views.Plural.form(jurors.toLong, lang), jurors))
   }

@@ -60,11 +60,11 @@
     @for(job <- tab.job) {
         <div id="coi-job" class="mb-3">
         @if(tab.mayManage) {
-            @snippets.jobStatus(job, req.uri, label = Some(Messages(services.distribution.RoundConflictsHandler.titleKey(job), round.number)),
+            @snippets.jobStatus(job, req.uri, label = Some(Messages(services.distribution.RoundConflictsHandler.titleKey(job), views.RoundLabel.of(round))),
                 doneUrl = Some(tab.url), reloadOnFailed = true)
             <script src="@controllers.routes.Assets.versioned("javascripts/job-status.js")"></script>
         } else {
-            <div id="coi-job-label">@Messages(services.distribution.RoundConflictsHandler.titleKey(job), round.number)</div>
+            <div id="coi-job-label">@Messages(services.distribution.RoundConflictsHandler.titleKey(job), views.RoundLabel.of(round))</div>
             <span id="coi-job-text">@views.JobStatusText.text(job)</span>
         }
         </div>
@@ -103,7 +103,7 @@
             </tbody>
         </table>
         </div>
-        @views.html.round.jurors.action(tab.disqualify, "coi-disqualify-refused", Seq(round.number)) {
+        @views.html.round.jurors.action(tab.disqualify, "coi-disqualify-refused", Seq(views.RoundLabel.of(round))) {
             <form method="post" action="@controllers.routes.RoundConflictsController.disqualify(round.getId)" id="coi-disqualify">
                 @csrfField()
                 @filterFields
@@ -179,7 +179,7 @@
         </table>
         </div>
         @pager("coi-disqualified-pager", "coi.pager.disqualified", tab.dqPager, tab.dqPageUrl)
-        @views.html.round.jurors.action(tab.requalify, "coi-requalify-refused", Seq(round.number)) {
+        @views.html.round.jurors.action(tab.requalify, "coi-requalify-refused", Seq(views.RoundLabel.of(round))) {
             <form method="post" action="@controllers.routes.RoundConflictsController.requalify(round.getId)" id="coi-requalify">
                 @csrfField()
                 @filterFields

@@ -68,7 +68,7 @@
            (this page is theirs): what to do for those who can (its admins, root), the fact for its
            organizers; not twice under the flash that said it *@
         @if(noActiveJuror && user.canViewOrgInfo(round) && flash.get(controllers.RoundController.WarningFlash).isEmpty) {
-            <div class="alert alert-warning" role="status" id="round-no-active-juror">@Messages(if (controllers.Secured.administersRound(user, round)) "round.warning.nojurors.act" else "round.warning.nojurors", round.number)</div>
+            <div class="alert alert-warning" role="status" id="round-no-active-juror">@Messages(if (controllers.Secured.administersRound(user, round)) "round.warning.nojurors.act" else "round.warning.nojurors", views.RoundLabel.of(round))</div>
         }
 
         @* the rounds it was created from and those created from it (RoundLineage.links), from the
@@ -152,7 +152,7 @@
                 <p class="mb-1">@Messages("round.changes")@snippets.helpLink("round-changes")</p>
                 <ul class="small">
                 @for((c, name) <- settingChanges) {
-                    <li class="round-setting-change" data-kind="@c.kind" data-path="@{(c.detail \ "path").asOpt[String].getOrElse("")}">@views.LinkTimes.utc(c.createdAt) — @Messages(views.RoundChangeText.headKey(c), views.RoundChangeText.number(c), name)@if(views.RoundChangeText.items(c, names).nonEmpty) {: @roundChangeItems(c, names)}@for(reason <- views.RoundChangeText.reason(c)) {<span class="d-block round-change-reason">@Messages("round.change.reason", reason)</span>}</li>
+                    <li class="round-setting-change" data-kind="@c.kind" data-path="@{(c.detail \ "path").asOpt[String].getOrElse("")}">@views.LinkTimes.utc(c.createdAt) — @Messages(views.RoundChangeText.headKey(c), views.RoundLabel.of(round), name)@if(views.RoundChangeText.items(c, names).nonEmpty) {: @roundChangeItems(c, names)}@for(reason <- views.RoundChangeText.reason(c)) {<span class="d-block round-change-reason">@Messages("round.change.reason", reason)</span>}</li>
                 }
                 </ul>
             </div>

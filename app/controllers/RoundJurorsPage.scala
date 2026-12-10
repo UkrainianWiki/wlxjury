@@ -97,7 +97,7 @@ final case class RoundJurorsPage(
     */
   def actionAt(section: RoundJurorsPage.Section, id: String)(implicit messages: Messages): Availability =
     action(id) match {
-      case Availability.Refused(key) if noticeOf(section).contains(messages(key, round.number)) => Availability.Hidden
+      case Availability.Refused(key) if noticeOf(section).contains(messages(key, views.RoundLabel.of(round))) => Availability.Hidden
       case availability                                                                       => availability
     }
 

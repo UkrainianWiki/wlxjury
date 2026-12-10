@@ -107,7 +107,7 @@ class RoundMembershipAbandonSpec extends PlaySpecification with PlayTestDb {
           (RoundMembershipHandler.stateOf(JobJdbc.findById(id).get).abandonedBy === f.root.id) and
           (RoundMembershipHandler.halfApplied(f.round.getId) must beNone) and
           (entry must beSome((Some("source_edit_abandoned"), Some("Settings changed by hand"), f.root.getId))) and
-          (stats must contain(s"Round ${f.round.number}: change of files abandoned by")) and
+          (stats must contain("Round “Open”: change of files abandoned by")) and
           (stats must not(contain("filters re-applied"))) and
           (log must contain("Round change of files abandoned")) and (log must contain("Settings changed by hand"))
       }

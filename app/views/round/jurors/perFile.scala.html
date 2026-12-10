@@ -19,7 +19,7 @@
         <div class="alert alert-info" role="status" id="flash-success">@text</div>
     }
     @* refused for the reason the notice gives (a job): said once, by the notice *@
-    @views.html.round.jurors.action(page.actionAt(controllers.RoundJurorsPage.Section.PerFile, controllers.RoundJurorsPage.Quorum), "round-quorum-locked", Seq(round.number)) {
+    @views.html.round.jurors.action(page.actionAt(controllers.RoundJurorsPage.Section.PerFile, controllers.RoundJurorsPage.Quorum), "round-quorum-locked", Seq(views.RoundLabel.of(round))) {
         @for(p <- page.quorum) {
             <form method="get" action="@routes.RoundReviewController.jurors(round.getId)#round-jurors-per-file" id="round-quorum-choose" class="mb-3" aria-labelledby="round-jurors-per-file-title">
                 @for((name, value) <- filter.params) {<input type="hidden" name="@name" value="@value">}

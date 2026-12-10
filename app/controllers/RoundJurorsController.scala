@@ -62,16 +62,16 @@ class RoundJurorsController @Inject() (
                 val text =
                   if (job.isDone) {
                     val given = RoundRebalanceHandler.filesGiven(job)
-                    messages("round.juror.add.done", name, round.number, given) + sharesChanged(given > 0)(messages)
-                  } else messages("round.juror.add.queued", name, round.number) + sharesWillChange(messages)
+                    messages("round.juror.add.done", name, views.RoundLabel.of(round)(messages), given) + sharesChanged(given > 0)(messages)
+                  } else messages("round.juror.add.queued", name, views.RoundLabel.of(round)(messages)) + sharesWillChange(messages)
                 Redirect(RoundJurorsPage.at(round, filter, Section.Add)).flashing(RoundJurorsPage.succeeded(Section.Add.anchor, text): _*)
               case AddedToReview =>
                 val name = User.findById(jurorId).map(_.fullname).getOrElse(jurorId.toString)
                 Redirect(filter.addTo(routes.RoundReviewController.jurors(round.getId).url))
-                  .flashing("success" -> messages("round.juror.add.review", name, round.number))
+                  .flashing("success" -> messages("round.juror.add.review", name, views.RoundLabel.of(round)(messages)))
               case JuryChanged => again(Conflict, choice, messages("round.juror.add.jury.changed"))
               case Busy(_) =>
-                again(Conflict, choice, JobError(RoundRebalanceHandler.BusyKey, Seq(round.number.toString)).message(messages))
+                again(Conflict, choice, JobError(RoundRebalanceHandler.BusyKey, Seq(views.RoundLabel.of(round)(messages))).message(messages))
               case Refused(error) => again(Conflict, choice, error.message(messages))
             }
           }
@@ -106,17 +106,17 @@ class RoundJurorsController @Inject() (
                       // every file to every juror: nothing given, the juror's unrated rows removed
                       // (files no other active juror has stay with the juror, Q6)
                       if (round.distribution == 0)
-                        messages("round.juror.reassign.done.all", name, round.number, st.removed + st.asideRemoved) +
+                        messages("round.juror.reassign.done.all", name, views.RoundLabel.of(round)(messages), st.removed + st.asideRemoved) +
                           (if (st.kept > 0) " " + messages("round.juror.reassign.done.kept", st.kept) else "") +
                           sharesChanged(st.removed + st.asideRemoved > 0)(messages)
-                      else messages("round.juror.reassign.done", name, round.number, st.moved + st.asideMoved, st.waiting) +
+                      else messages("round.juror.reassign.done", name, views.RoundLabel.of(round)(messages), st.moved + st.asideMoved, st.waiting) +
                         sharesChanged(st.moved + st.asideMoved + st.waiting > 0)(messages)
-                    } else messages("round.juror.reassign.queued", name, round.number) + sharesWillChange(messages)
+                    } else messages("round.juror.reassign.queued", name, views.RoundLabel.of(round)(messages)) + sharesWillChange(messages)
                   Redirect(RoundJurorsPage.at(round, RoundOrigin.filterOf(request), Section.Reassign))
                     .flashing(RoundJurorsPage.succeeded(Section.Reassign.anchor, text): _*)
                 case JuryChanged => again(Conflict, choice, messages("round.juror.add.jury.changed"))
                 case Busy(_) =>
-                  again(Conflict, choice, JobError(RoundRebalanceHandler.BusyKey, Seq(round.number.toString)).message(messages))
+                  again(Conflict, choice, JobError(RoundRebalanceHandler.BusyKey, Seq(views.RoundLabel.of(round)(messages))).message(messages))
                 case Refused(error) => again(Conflict, choice, error.message(messages))
                 case AddedToReview  => again(Conflict, choice, messages("error.invalid"))
               }
@@ -142,8 +142,8 @@ class RoundJurorsController @Inject() (
           val back = RoundOrigin.of(request).fold(routes.RoundController.rounds(Some(round.contestId)).url)(origin =>
             RoundOrigin.landing(origin, round, request))
           Redirect(back).flashing(
-            if (released > 0) "success" -> messages("round.freeze.released", round.number)
-            else "error" -> messages("round.freeze.none", round.number))
+            if (released > 0) "success" -> messages("round.freeze.released", views.RoundLabel.of(round)(messages))
+            else "error" -> messages("round.freeze.none", views.RoundLabel.of(round)(messages)))
       }
     }
 

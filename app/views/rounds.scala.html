@@ -204,7 +204,7 @@
                             @* frozen with no job holding it (RoundFreezes): flagged; root releases it *@
                             @for(n <- leftFrozen.get(round.getId)) {
                                 <div class="text-danger small round-left-frozen" data-round="@round.getId" data-excess="@n">
-                                    @Messages("round.freeze.left", round.number)
+                                    @Messages("round.freeze.left", views.RoundLabel.of(round))
                                     @if(adminUser.isRoot) {
                                         @helper.form(routes.RoundJurorsController.releaseFreeze(round.getId), Symbol("class") -> "d-inline") {
                                             @csrfField()

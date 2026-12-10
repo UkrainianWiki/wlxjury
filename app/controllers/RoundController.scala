@@ -403,7 +403,7 @@ class RoundController @Inject() (
                 !(RoundController.sourcePreviewPosted(request) && services.distribution.SourcePreview.editable(stored) &&
                   Secured.realAdminOf(user, Some(stored.contestId))) =>
               Conflict(Json.obj("error" -> "not_editable",
-                "message" -> messagesApi.preferred(request)("top.n.not.editable", stored.number)))
+                "message" -> messagesApi.preferred(request)("top.n.not.editable", views.RoundLabel.of(stored)(messagesApi.preferred(request)))))
             // a re-apply's ranking skips the round's disqualified files, as its fill does (D17)
             // (a rating the form would refuse taken as the stored one, as for a new round)
             case Some(stored) => cutBox(user, stored, EditRound.withRating(bound, stored.rates.id), skipDqOf = Some(id))
@@ -506,7 +506,7 @@ class RoundController @Inject() (
     */
   private def distributionResumedForm(user: User, round: Round, form: Form[EditRound])(implicit request: RequestHeader): Result =
     RoundController.formPage(Ok(roundFormView(user, round, form,
-      summaryHeading = Some(messagesApi.preferred(request)("round.new.files.resumed", round.number)))))
+      summaryHeading = Some(messagesApi.preferred(request)("round.new.files.resumed", views.RoundLabel.of(round)(messagesApi.preferred(request)))))))
 
   /** The form after a saved edit whose "Distribute new files" (or list, or top-up) was refused: the
     * round form again, headed "Round N is saved. Its new files weren't distributed:", not "Nothing
@@ -522,7 +522,7 @@ class RoundController @Inject() (
       BadRequest(roundFormView(user, round, form,
         // "Give out the files" of a round given out saved nothing else (task B5): its own heading
         summaryHeading = Some(messages(if (request.attrs.get(RoundRulesPage.Posted).contains(RoundRulesPage.NewFiles))
-          "round.new.files.not.given" else "round.saved.not.distributed", round.number)), waitKey = waitKey))))
+          "round.new.files.not.given" else "round.saved.not.distributed", views.RoundLabel.of(round)(messages))), waitKey = waitKey))))
   }
 
   /** The round form's conflicts of interest: the contest's files that are, the round's too
@@ -581,11 +581,11 @@ class RoundController @Inject() (
       case None => Nil
       case Some(Right(job)) =>
         conflicts.started(job)
-        Seq("success" -> (messages("coi.disqualified", RoundConflictsHandler.askedOf(job), stored.number) +
+        Seq("success" -> (messages("coi.disqualified", RoundConflictsHandler.askedOf(job), views.RoundLabel.of(stored)(messages)) +
           RoundConflictsService.pausedNote(stored)(messages)))
       // refused before the flag was set: said whether or not the round has conflicts
       case Some(Left(e)) if e.key == "coi.action.busy" || e.key == "coi.action.setup" =>
-        Seq("error" -> messages("coi.remove.distributing", stored.number))
+        Seq("error" -> messages("coi.remove.distributing", views.RoundLabel.of(stored)(messages)))
       // an admin who judges the open round: the flag not set, said why
       case Some(Left(e)) if e.key == RoundConflictsService.OwnVotesKey => Seq("error" -> messages(e.key))
       // the flag is set, and a later save changes nothing: the Disqualified tab of the round's Matching files disqualifies
@@ -593,7 +593,7 @@ class RoundController @Inject() (
       // (`coiRound`), the round's other pages (where a save may land) with nothing: their header has its Matching files tab
       case Some(Left(e)) if e.key == "coi.disqualify.frozen" =>
         if (inRound.isEmpty) Nil
-        else Seq("error" -> messages("coi.disqualify.frozen", stored.number), "coiRound" -> roundId.toString)
+        else Seq("error" -> messages("coi.disqualify.frozen", views.RoundLabel.of(stored)(messages)), "coiRound" -> roundId.toString)
       // no conflict in the round: the flag set, nothing to say
       case Some(Left(_)) => Nil
     }
@@ -808,7 +808,7 @@ class RoundController @Inject() (
       FormRefusal.logger.warn(FormRefusal.resubmitLine(Secured.newReference(), RoundController.FormId, user,
         saved.contestId, saved.getId, if (same) "same" else "changed", distribution))
       val problem = again.fold(text => Some(text), r =>
-        Option.when(r.givenUp)(messages("round.distribute.attempts", saved.number, r.reference)))
+        Option.when(r.givenUp)(messages("round.distribute.attempts", views.RoundLabel.of(saved)(messages), r.reference)))
       val receipt = if (same && problem.isEmpty) RoundFormDraft.saved(user.getId, saved.contestId, None, Some(token)) else Nil
       RoundController.toSavedRound(saved, messages, (problem.map("error" -> _).toSeq ++ receipt): _*)
     }
@@ -1104,13 +1104,13 @@ class RoundController @Inject() (
                   }) match {
                     case RoundService.ReviewDistribution.Started(_) =>
                       RoundConflicts.logDisqualified(roundId, user.getId, disqualified)
-                      val coi = if (disqualified.isEmpty) "" else " " + messages("coi.disqualified.reapply", disqualified.size, stored.number)
-                      toReview.flashing((Seq("success" -> (messages("round.reapply.started", stored.number) + coi)) ++
+                      val coi = if (disqualified.isEmpty) "" else " " + messages("coi.disqualified.reapply", disqualified.size, views.RoundLabel.of(stored)(messages))
+                      toReview.flashing((Seq("success" -> (messages("round.reapply.started", views.RoundLabel.of(stored)(messages)) + coi)) ++
                         draftReceipt): _*)
                     case RoundService.ReviewDistribution.Running(_) =>
-                      reRender(round, "round.distribute.running", stored.number)
+                      reRender(round, "round.distribute.running", views.RoundLabel.of(stored)(messagesApi.preferred(request)))
                     case RoundService.ReviewDistribution.NotInReview =>
-                      reRender(round, "round.reapply.not.in.review", stored.number)
+                      reRender(round, "round.reapply.not.in.review", views.RoundLabel.of(stored)(messagesApi.preferred(request)))
                     case RoundService.ReviewDistribution.Refused(key, args) =>
                       reRender(round, key, RoundEditState.refusalArgs(key, args)(messagesApi.preferred(request)): _*)
                   }
@@ -1219,7 +1219,7 @@ class RoundController @Inject() (
                 stalePost(user, Round.findById(roundId).getOrElse(stored), request.body.asFormUrlEncoded.getOrElse(Map.empty))
               else coiRefused match {
                 case Some(e) if e.key == "coi.action.busy" || e.key == "coi.action.setup" =>
-                  reRender(round, "coi.remove.distributing", stored.number)
+                  reRender(round, "coi.remove.distributing", views.RoundLabel.of(stored)(messagesApi.preferred(request)))
                 case Some(e) => reRender(round, e.key, e.args: _*)
                 case None =>
               saved.fold({ case (key, args) => reRender(round, key, args: _*) }, { outcome =>
@@ -1235,7 +1235,8 @@ class RoundController @Inject() (
               // one message per kind: an error of the distribution wins over the removal's; the
               // round saved said first ("Round N (name) is saved.", "Round N is saved." unnamed)
               val savedLine =
-                if (section.contains(RoundRulesPage.NewFiles)) messagesApi.preferred(request)("round.new.files.started", stored.number)
+                if (section.contains(RoundRulesPage.NewFiles)) messagesApi.preferred(request)("round.new.files.started",
+                  views.RoundLabel.of(stored.number, round.name)(messagesApi.preferred(request)))
                 else messagesApi.preferred(request)("round.saved",
                   views.RoundLabel.of(stored.number, round.name)(messagesApi.preferred(request)))
               def flashing(errors: (String, String)*) = {
@@ -1262,7 +1263,7 @@ class RoundController @Inject() (
                     case RoundService.AlreadyRunning(_) =>
                       refused(messagesApi.preferred(request)(
                         if (titles.nonEmpty) "round.distribute.running.files" else "round.distribute.running",
-                        stored.number))
+                        views.RoundLabel.of(stored)(messagesApi.preferred(request))))
                     // "Give out the files" that resumed a failed distribution instead: said as what happened, the list
                     // kept to send again (G2)
                     case RoundService.Resumed(_) if (titles.nonEmpty || topUp) && section.contains(RoundRulesPage.NewFiles) =>
@@ -1270,15 +1271,15 @@ class RoundController @Inject() (
                       distributionResumedForm(user, now, Seq(
                         Option.when(titles.nonEmpty)("round.new.files.resumed.kept"),
                         Option.when(topUp)("round.waiting.topup.resumed")).flatten
-                        .foldLeft(refilled(now))((form, key) => form.withGlobalError(key, stored.number)))
+                        .foldLeft(refilled(now))((form, key) => form.withGlobalError(key, views.RoundLabel.of(stored)(messagesApi.preferred(request)))))
                     // a failed distribution resumed instead: the list and the tick weren't applied, said
                     case RoundService.Resumed(_) if titles.nonEmpty || topUp =>
                       val m = messagesApi.preferred(request)
                       refused(Seq(
-                        Option.when(titles.nonEmpty)(m("round.distribute.resumed.files", stored.number)),
-                        Option.when(topUp)(m("round.waiting.topup.resumed", stored.number))).flatten.mkString(" "))
+                        Option.when(titles.nonEmpty)(m("round.distribute.resumed.files", views.RoundLabel.of(stored)(m))),
+                        Option.when(topUp)(m("round.waiting.topup.resumed", views.RoundLabel.of(stored)(m)))).flatten.mkString(" "))
                     case givenUp: RoundService.GivenUp =>
-                      refused(messagesApi.preferred(request)("round.distribute.attempts", stored.number,
+                      refused(messagesApi.preferred(request)("round.distribute.attempts", views.RoundLabel.of(stored)(messagesApi.preferred(request)),
                         givenUp.reference))
                     case _ => flashing()
                   }
@@ -1334,7 +1335,7 @@ class RoundController @Inject() (
                     case created: RoundService.Created =>
                       liveToken.foreach(t => RoundController.SavedForms.remember(t, RoundController.postedHash(request)))
                       Redirect(RoundOrigin.filterOf(request).addTo(routes.RoundReviewController.files(created.round.getId).url)).flashing(
-                        (Seq("success" -> messagesApi.preferred(request)("round.saved.matching", created.round.number)) ++
+                        (Seq("success" -> messagesApi.preferred(request)("round.saved.matching", views.RoundLabel.of(created.round)(messagesApi.preferred(request)))) ++
                           draftReceipt): _*)
                     // the same token saved a round meanwhile (two submits at once; a later one is
                     // answered by savedAgain before the form is validated): that round's Edit page
@@ -1434,7 +1435,7 @@ class RoundController @Inject() (
                 // started with no active juror (DG10: warned, never refused): nobody can vote in it, now or, saved for
                 // a job's end, then
                 def noJuror(r: Round) = Option.when(selectRound.active && RoundUser.openWithoutActiveJuror(Seq(r)).nonEmpty)(
-                  RoundController.WarningFlash -> messages("round.warning.nojurors.act", r.number))
+                  RoundController.WarningFlash -> messages("round.warning.nojurors.act", views.RoundLabel.of(r)(messages)))
                 // a round not yet distributed isn't started: its own reason, before any change (a crafted
                 // POST too; the Rounds page shows no Start for it)
                 val blocked = Option.when(selectRound.active)(RoundStartBlock.of(round)).flatten
@@ -1458,7 +1459,7 @@ class RoundController @Inject() (
                       // stopped while a reassign of it is queued, not yet holding it: stopped now, and the reassign,
                       // which needs a running round, is refused when it runs; said so (F11)
                       val queued = Option.when(!selectRound.active)(RoundJobHold.queuedNeedingRunning(round)).flatten.map(j =>
-                        RoundController.WarningFlash -> messages(RoundJobHold.QueuedKey, round.number, messages(RoundJobHold.whatKey(j))))
+                        RoundController.WarningFlash -> messages(RoundJobHold.QueuedKey, views.RoundLabel.of(round)(messages), messages(RoundJobHold.whatKey(j))))
                       val flashed = noJuror(round).toSeq ++ queued
                       if (flashed.isEmpty) back else back.flashing(flashed: _*)
                   }
@@ -1492,7 +1493,7 @@ class RoundController @Inject() (
               case RoundService.AlreadyRunning(_)                    => back.flashing("error" -> said("round.find.again.running"))
               // not reached: given up only a failed job, which isn't offered (its Retry is in its row)
               case givenUp: RoundService.GivenUp =>
-                back.flashing("error" -> messages("round.distribute.attempts", round.number, givenUp.reference))
+                back.flashing("error" -> messages("round.distribute.attempts", views.RoundLabel.of(round)(messages), givenUp.reference))
             }
           catch {
             // the rounds it leaves out, or its previous rounds, refused it: their message
@@ -1540,14 +1541,14 @@ class RoundController @Inject() (
                       if (setRoundUser.active)
                         // stopped: not open to jurors, nor only frozen while open (a job reads it)
                         Option.when(!round.openToJurors && !Round.isFrozenOpen(roundId))(
-                          messages("round.warning.stopped.juror", round.number))
+                          messages("round.warning.stopped.juror", views.RoundLabel.of(round)(messages)))
                       else
                         Option.when(RoundUser.openWithoutActiveJuror(Seq(round)).nonEmpty)(
-                          messages("round.warning.nojurors.act", round.number))
+                          messages("round.warning.nojurors.act", views.RoundLabel.of(round)(messages)))
                     warning.fold(back)(w => back.flashing(RoundController.WarningFlash -> w))
                   } else
                     back
-                      .flashing("error" -> messagesApi.preferred(request)("round.juror.busy", round.number))
+                      .flashing("error" -> messagesApi.preferred(request)("round.juror.busy", views.RoundLabel.of(round)(messagesApi.preferred(request))))
                 }
               case _ => BadRequest
             }
@@ -2185,9 +2186,8 @@ object RoundController {
     */
   final case class ScoreRuleWarning(storedRule: org.intracer.wmua.AverageRule, laterRounds: Seq[Round]) {
 
-    /** The later rounds as the note names them: each one's number, and its name if it has one. */
-    def laterRoundsText: String =
-      laterRounds.map(r => r.number.toString + r.name.map(_.trim).filter(_.nonEmpty).fold("")(n => s" ($n)")).mkString(", ")
+    /** The later rounds as the note names them (views.RoundLabel): each one's name in quotes, else its number. */
+    def laterRoundsText(implicit messages: Messages): String = laterRounds.map(views.RoundLabel.of(_)).mkString(", ")
   }
 
   object ScoreRuleWarning {
@@ -2297,7 +2297,7 @@ object RoundController {
     */
   def toSavedRound(saved: Round, messages: Messages, more: (String, String)*)(implicit request: RequestHeader): Result =
     play.api.mvc.Results.Redirect(RoundOrigin.url(RoundOrigin.Rules, saved, RoundOrigin.filterOf(request)))
-      .flashing((("success" -> messages("round.saved.edit.here", saved.number)) +: more): _*)
+      .flashing((("success" -> messages("round.saved.edit.here", views.RoundLabel.of(saved)(messages))) +: more): _*)
 
   /** A new-round form's token as its address carries it: trimmed, in its own format (a UUID's), else none. */
   def validToken(given: Option[String]): Option[String] = given.map(_.trim).filter(TokenPattern.matches)

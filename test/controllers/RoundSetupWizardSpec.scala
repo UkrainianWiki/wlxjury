@@ -375,7 +375,7 @@ class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
           (written.map(e => (e.kind, (e.detail \ "path").asOpt[String], e.actorId)) ===
             Seq((ContestChangeJdbc.RoundChanged, Some(RoundChanges.Path.DistributionEnd), user("admin@example.com").getId),
               (ContestChangeJdbc.RoundChanged, Some(RoundChanges.Path.Jurors), user("admin@example.com").getId))) and
-          (lines.lift(1) must beSome(s"Round ${held.number}: distribution to its jurors started by admin@example.com: " +
+          (lines.lift(1) must beSome(s"Round “Semi”: distribution to its jurors started by admin@example.com: " +
             "Jurors: 2; Jurors per file: All jurors; Rating type: 1-20 rating; " +
             "File score: Average over the jurors who rated it; Worst mark: No"))
       }
@@ -396,7 +396,7 @@ class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
           // its job's end, newest first, then the Distribute's line
           (written.map(e => (e.detail \ "path").asOpt[String]) ===
             Seq(Some(RoundChanges.Path.DistributionEnd), Some(RoundChanges.Path.Jurors))) and
-          (lines.lift(1) must beSome(s"Round ${held.number}: distribution to its jurors started by admin@example.com: " +
+          (lines.lift(1) must beSome(s"Round “Semi”: distribution to its jurors started by admin@example.com: " +
             "Jurors: 2; Jurors per file: All jurors; Rating type: Yes/No"))
       }
     }

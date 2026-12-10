@@ -282,7 +282,7 @@ class RoundJobHoldSpec extends PlaySpecification with PlayTestDb {
         sourceJob(f, stopped)
         val start = setRound(app, Some(f.admin), f, stopped, active = true)
         (flash(start).get("success") must beSome(startWith("Round “Round 1” will be started when its job ends"))) and
-          (flash(start).get(RoundController.WarningFlash) must beSome(startWith("No juror can vote in round 1")))
+          (flash(start).get(RoundController.WarningFlash) must beSome(startWith("No juror can vote in round “Round 1”")))
       }
     }
 
@@ -299,7 +299,7 @@ class RoundJobHoldSpec extends PlaySpecification with PlayTestDb {
         status(stop)
         val start = setRound(app, Some(f.admin), f, open, active = true)
         status(start)
-        (flash(stop).get(RoundController.WarningFlash) must beSome("A job of round 1 is waiting to run (a juror's files are " +
+        (flash(stop).get(RoundController.WarningFlash) must beSome("A job of round “Round 1” is waiting to run (a juror's files are " +
           "being reassigned). If it needs a running round, it will be refused when it runs; retry it once the round is running.")) and
           (flash(stop).get("success") must beNone) and
           (logged(open) === Seq(RoundChanges.Path.Stop -> None, RoundChanges.Path.Start -> None)) and

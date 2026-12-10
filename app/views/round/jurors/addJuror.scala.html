@@ -36,7 +36,7 @@
         <div class="alert alert-info" role="status" id="flash-success">@text</div>
     }
     @* refused for the reason the notice gives (a job): said once, by the notice *@
-    @views.html.round.jurors.action(page.actionAt(controllers.RoundJurorsPage.Section.Add, controllers.RoundJurorsPage.AddJuror), "round-juror-add-locked", Seq(round.number)) {
+    @views.html.round.jurors.action(page.actionAt(controllers.RoundJurorsPage.Section.Add, controllers.RoundJurorsPage.AddJuror), "round-juror-add-locked", Seq(views.RoundLabel.of(round))) {
     @for(jury <- page.jury) {
         @if(preview.isDefined) {
             <p>@Messages("round.juror.add.help")</p>
@@ -162,7 +162,7 @@
                             @if(services.distribution.RoundRebalanceHandler.isRunning(round)) {
                                 <p class="text-muted" id="round-juror-add-pause">@Messages("round.juror.add.pause")</p>
                             } else {
-                                <p class="text-muted" id="round-juror-add-stopped">@Messages("round.juror.add.stopped.round", round.number)</p>
+                                <p class="text-muted" id="round-juror-add-stopped">@Messages("round.juror.add.stopped.round", views.RoundLabel.of(round))</p>
                             }
                         </div>
                         <p class="text-muted" id="round-juror-add-stale" role="status" data-stale-text="@Messages("round.juror.preview.stale", Messages("round.juror.add.show"))"></p>

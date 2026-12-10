@@ -87,7 +87,7 @@
                         <p id="round-jurors-state" data-state="@b.reason">@Messages(b.stateKey)</p>
                     }
                     case _ => {
-                        <p id="round-jurors-not-in-review">@Messages("round.jurors.not.in.review", v.round.number)</p>
+                        <p id="round-jurors-not-in-review">@Messages("round.jurors.not.in.review", views.RoundLabel.of(v.round))</p>
                     }
                 }
             }

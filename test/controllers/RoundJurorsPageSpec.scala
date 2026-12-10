@@ -703,7 +703,7 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
           def check(action: String, offered: Boolean, locked: String) = actions(action) match {
             case flow.Availability.Offered => Option.when(!offered)(s"$action offered, not shown")
             case flow.Availability.Refused(key) =>
-              Option.when(offered || !Option(d.getElementById(locked)).exists(_.text.contains(messages(key, round.number))))(
+              Option.when(offered || !Option(d.getElementById(locked)).exists(_.text.contains(messages(key, views.RoundLabel.of(round)(messages)))))(
                 s"$action refused ($key), its reason not in place")
             case flow.Availability.Hidden => Option.when(offered || d.getElementById(locked) != null)(s"$action hidden, shown")
           }

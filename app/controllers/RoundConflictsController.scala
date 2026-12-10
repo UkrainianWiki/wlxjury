@@ -99,10 +99,18 @@ class RoundConflictsController @Inject() (
   private def answer(round: Round, queued: Either[JobError, Job], queuedKey: String)(messages: Messages)(implicit
       request: Request[AnyContent]): Result =
     queued match {
-      case Right(job)  => back(round).flashing("success" -> (messages(queuedKey, RoundConflictsHandler.askedOf(job), round.number) +
+      case Right(job)  => back(round).flashing("success" -> (messages(queuedKey, RoundConflictsHandler.askedOf(job), views.RoundLabel.of(round)(messages)) +
         RoundConflictsService.pausedNote(round)(messages)))
-      case Left(error) => back(round).flashing("error" -> error.message(messages))
+      case Left(error) => back(round).flashing("error" -> refusal(round, error)(messages))
     }
+
+  /** A refusal of the round's own checks (`RoundConflictsService.queue`: being set up, busy, nothing left to change),
+    * its only argument the round's number, names the round as its tab's heading and the reason in the buttons' place
+    * do (`views.RoundLabel`); any other error as it is.
+    */
+  private def refusal(round: Round, error: JobError)(messages: Messages): String =
+    if (error.args == Seq(round.number.toString)) messages(error.key, views.RoundLabel.of(round)(messages))
+    else error.message(messages)
 
   /** The round, checked in its own contest by `allowed` (root needs no membership): `f` with
     * the user in that contest; 404 for no round, 403 (logged, naming `roles`) otherwise.

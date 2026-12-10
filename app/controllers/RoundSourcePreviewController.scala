@@ -430,7 +430,7 @@ class RoundSourcePreviewController @Inject() (
                 .withFixedCategories.withCanonicalCategoryRule
               val prevRounds = RoundDistributionHandler.previousRounds(canonical)
               if (canonical.previousIds.exists(_ >= roundId))
-                refused(user, stored, bound, RoundService.PreviousSelfKey, stored.number.toString)
+                refused(user, stored, bound, RoundService.PreviousSelfKey, views.RoundLabel.of(stored)(messagesApi.preferred(request)))
               else {
                 val configured = canonical.withExplicitTopOrder(prevRounds.exists(_.isBinary))
                 if (!RoundService.validSource(Some(mode), list, configured, user.id))
@@ -449,8 +449,8 @@ class RoundSourcePreviewController @Inject() (
                         // form again, saying so, never their change shown as this one (F22)
                         case SourcePreviewService.Running(job) if job.createdBy.exists(user.id.contains) =>
                           Redirect(RoundOrigin.back(request).addTo(routes.RoundSourcePreviewController.page(roundId, job.id).url))
-                        case SourcePreviewService.Running(_) => refused(user, stored, bound, OtherRunningKey, stored.number)
-                        case SourcePreviewService.Busy(_) => refused(user, stored, bound, BusyKey, stored.number)
+                        case SourcePreviewService.Running(_) => refused(user, stored, bound, OtherRunningKey, views.RoundLabel.of(stored)(messagesApi.preferred(request)))
+                        case SourcePreviewService.Busy(_) => refused(user, stored, bound, BusyKey, views.RoundLabel.of(stored)(messagesApi.preferred(request)))
                         case SourcePreviewService.NotEditable => refused(user, stored, bound, NotDistributedKey)
                       }
                   }
@@ -785,20 +785,20 @@ object SourceEditState {
     /** The job's failure's logged reference, if it has one. */
     def reference: Option[String] = job.failure.flatMap(_.reference)
 
-    /** The message key and arguments: the round's number, the job's number as digits (no grouping: it is passed on
-      * to root as it reads), and the reference when there is one.
+    /** The message key and arguments: the round (views.RoundLabel), the job's number as digits (no grouping: it is
+      * passed on to root as it reads), and the reference when there is one.
       */
-    def message(roundNumber: Long): (String, Seq[Any]) = HalfApplied.message(
+    def message(round: String): (String, Seq[Any]) = HalfApplied.message(
       if (job.kind == RoundMembershipHandler.Kind) "round.membership.half.applied.state" else "round.quorum.half.applied.state",
-      roundNumber, job)
+      round, job)
   }
 
   object HalfApplied {
     /** `key` (with the job and its reference) or `key.noref` (with the job only): the job's number as digits. */
-    def message(key: String, roundNumber: Long, job: Job): (String, Seq[Any]) =
+    def message(key: String, round: String, job: Job): (String, Seq[Any]) =
       job.failure.flatMap(_.reference) match {
-        case Some(ref) => (key, Seq(roundNumber, job.id.toString, ref))
-        case None      => (key + ".noref", Seq(roundNumber, job.id.toString))
+        case Some(ref) => (key, Seq(round, job.id.toString, ref))
+        case None      => (key + ".noref", Seq(round, job.id.toString))
       }
   }
 }
