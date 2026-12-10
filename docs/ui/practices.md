@@ -267,7 +267,8 @@ a toggle shows its state (`aria-pressed` on the current theme). A field a librar
 its own control keeps its label's name: Tom Select points the label's `for` at its control, so
 `select-labels.js`'s `tomLabel` names the hidden select or input by the label's id
 (`aria-labelledby`). Tests find controls by role and
-name (testing §6.1). *Why:* a screen reader announces an unnamed icon as "button".
+name (testing §6.1); a single Tom Select's hidden select is then a second combo box of the same
+name, so a test finds its control by `#<id>-ts-control`. *Why:* a screen reader announces an unnamed icon as "button".
 
 **4.2 One `h1` per page,** its title: visible on admin and error pages, `visually-hidden` where the
 page shows none (a gallery, the large view) (`HeadingsViewSpec`).
@@ -494,7 +495,10 @@ texts, for view specs. Each can get a browser test with its fix.
 - **U21 (4.1, 3.3):** form fields without a label (axe `label`, `select-name`, critical): the
   contest images page's `#source`, and the new round form's `#jurors` select behind Tom Select.
   Fixed (2026-12-10): both were fields Tom Select hides; `select-labels.js` names them by their
-  label (§4.1), and `pages.spec.js` no longer accepts the rule on any page.
+  label (§4.1), and `pages.spec.js` no longer accepts the rule on any page. The new round form's
+  entry was stale before the fix (its `#jurors` is in a hidden block there); the shown `#jurors`
+  is on Jurors and voting while the round is ready, which the tour doesn't open: Jest holds its
+  name.
 - **U22 (2, testing §10.2):** in Firefox, leaving a gallery by a form POST (sign-out, the theme
   switch) twice raised a page error on the page being left, `TypeError: can't access property
   "hasAttribute", document.body is null` (Bootstrap 5.3's jQuery check, `document.body.hasAttribute`),
