@@ -472,7 +472,8 @@ class SlotTest(unittest.TestCase):
             self.assertIsNone(helper.read_memory())
 
     def test_the_slot_options_are_checked(self):
-        for args in (["--slots", "0"], ["--run-gb", "0"], ["--reserve-gb", "-1"]):
+        for args in (["--slots", "0"], ["--run-gb", "0"], ["--reserve-gb", "-1"], ["--run-gb", "nan"],
+                     ["--run-gb", "inf"], ["--reserve-gb", "nan"], ["--reserve-gb", "inf"]):
             result = self.check(*args, "--", sys.executable, "-c", "print('ran')")
             self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
             self.assertFalse(self.lock.exists())
@@ -556,7 +557,11 @@ class SlotTest(unittest.TestCase):
             go.write_text("go")
             outputs = [run.communicate(timeout=60) for run in runs]
         self.assertEqual([run.returncode for run in runs], [0, 0], outputs)
-        self.assertEqual(sorted(out.splitlines()[0] for out, _ in outputs),
+        # a run may first print a wait (the other's slot 0 seen before its owner file): the
+        # admission line is the one that counts
+        admitted = [[line for line in out.splitlines() if line.startswith("lock: ")] for out, _ in outputs]
+        self.assertEqual([len(lines) for lines in admitted], [1, 1], outputs)
+        self.assertEqual(sorted(lines[0] for lines in admitted),
                          ["lock: {} (of 2 slots)".format(slot) for slot in (self.lock, self.slot(1))])
         self.assertEqual(sorted(os.listdir(str(self.dir))), ["go", "run-1.log", "run-2.log"])
 
@@ -810,7 +815,7 @@ class SlotTest(unittest.TestCase):
             out, err = run.communicate(timeout=30)
             self.assertLess(time.monotonic() - started, 10)
             self.assertEqual(run.returncode, helper.STOP_EXIT, out + err)
-            self.assertIn("gave up waiting for a slot", err)
+            self.assertIn("the command was not started", err)
             self.assertFalse((self.dir / "never.log").exists())
             self.assertFalse(stop.exists())
             self.assertEqual(sorted(os.listdir(str(self.dir))), ["jvm.lock"])
@@ -827,6 +832,50 @@ class SlotTest(unittest.TestCase):
         finally:
             timer.cancel()
         self.assertEqual(sorted(os.listdir(str(self.dir))), ["agent.stop", "jvm.lock.1"])
+
+    def test_a_stop_file_there_before_the_start_never_runs_the_command(self):
+        stop = self.dir / "agent.stop"
+        for lock_args in (["--lock", str(self.lock), "--slots", "2"] + SMALL, ["--lock", str(self.lock)], []):
+            stop.write_text("")
+            log = self.dir / "never.log"
+            result = run_check(*lock_args, "--stop-file", str(stop), "--log", str(log),
+                               "--", sys.executable, "-c", "print('ran')")
+            self.assertEqual(result.returncode, helper.STOP_EXIT, result.stdout + result.stderr)
+            self.assertIn("the command was not started", result.stderr)
+            self.assertFalse(log.exists(), "the command ran")
+            self.assertFalse(stop.exists())
+            self.assertEqual(os.listdir(str(self.dir)), [])
+
+    def test_a_slot_whose_owner_file_is_not_written_yet_is_waited_for(self):
+        self.slot(1).mkdir()  # taken by a run that hasn't written its owner file yet
+        self.assertIsNone(self.acquire(3))
+        self.assertIn("the owner file of {} isn't written yet".format(self.slot(1)), self.err.getvalue())
+        self.assertFalse(self.lock.exists())
+        (self.slot(1) / "owner").write_text(owner_text("fixture", slots=3) + "run_gb=8\n")
+        self.assertEqual(self.acquire(3)[0], self.lock)
+
+    def test_a_slot_claimed_by_another_run_between_the_check_and_the_claim_is_counted(self):
+        memory = (20.0, 20.0)  # 12 GB less the reserve
+        take = helper.take_slot
+
+        def a_fixture_first(slot, text):
+            if slot == self.lock and not self.slot(1).exists():
+                hold(self.slot(1), owner_text("fixture", slots=3) + "run_gb=8\n")  # after this run's check
+            return take(slot, text)
+
+        with mock.patch.object(helper, "take_slot", side_effect=a_fixture_first) as taking:
+            self.assertIsNone(self.acquire(3, memory, wait=0.5))  # 8 + 5 don't fit 12
+        taking.assert_called_once_with(self.lock, mock.ANY)  # claimed, then given back
+        self.assertIn("2 runs, 13 GB in all, don't fit 20.0 GB less 8 GB kept free", self.err.getvalue())
+        self.assertEqual(sorted(os.listdir(str(self.dir))), ["jvm.lock.1"])
+
+    def test_a_run_that_is_alone_does_not_start_when_its_owner_file_could_not_be_refreshed(self):
+        hold(self.slot(1), owner_text("shares", slots=2))
+        threading.Timer(0.5, lambda: (self.slot(1) / "owner").unlink() or self.slot(1).rmdir()).start()
+        with mock.patch.object(helper, "restamp", return_value=False):
+            self.assertIsNone(self.acquire(1, wait=30))
+        self.assertIn("could not refresh the owner file of {}; giving it back".format(self.lock), self.err.getvalue())
+        self.assertEqual(os.listdir(str(self.dir)), [])
 
     def test_on_windows_a_signal_or_the_stop_file_stops_the_job_without_a_process_group(self):
         for stop in (helper.Terminated(21), helper.StopRequested("x.stop")):

@@ -30,10 +30,13 @@ builder's sbt run went through this branch's script.
   unless `AGENT_CHECK_SLOTS` says more, and then only the slots count. The reason is not only the
   missing file: the test database runs in Docker's VM there, whose memory limit the host's figures
   don't show.
-- **Admission** of a run that shares the lock (`memory_refusal`): a slot is free; the held slots,
-  each at its own `run_gb=` (5 GB where an owner file has none), and this run at its `--run-gb`
-  fit the total less the reserve; and `MemAvailable` has this run's memory plus that of every held
-  slot younger than 10 minutes. The lowest free slot is taken.
+- **Admission** of a run that shares the lock (`memory_refusal`): a slot is free; beside at least
+  one held slot, the held slots, each at its own `run_gb=` (5 GB where an owner file has none),
+  and this run at its `--run-gb` fit the total less the reserve (a first run, with no slot held,
+  skips this rule, as a run with one slot does); and `MemAvailable` has this run's memory plus
+  that of every held slot younger than 10 minutes. A held slot whose owner file isn't written yet
+  is waited for. The lowest free slot is taken, and memory is checked again with every slot held
+  after the claim: if it no longer allows the run, the slot is given back and the run waits.
 - **One slot is the old lock.** A run with one slot takes slot 0 with no `slots=` line, never
   reads memory, and writes the same owner file as before. `--exclusive` is one slot on any host.
 - **Alone.** A slot 0 without a `slots=` line admits nobody else, whoever wrote it: a run with
@@ -72,6 +75,11 @@ builder's sbt run went through this branch's script.
   others, and when it starts: otherwise a long wait would make its slot read as stale.
 - **Each held slot counts its own memory** (`run_gb=`, 2026-12-10): with one figure for all, a
   fixture server's 8 GB counted only at its own admission, and the runs after it counted it as 5.
+- **Memory is checked again after the claim** (2026-12-10, from the review): the check and the
+  `mkdir` aren't one step, so two runs claiming at once could both pass against a budget that fits
+  only one. After its `mkdir` a run looks at every other slot again, so of two such runs the later
+  one sees the earlier; a slot without its owner file yet counts as unknown, not as 5 GB. No
+  admission lock: it would be one more directory to be left behind by a killed run.
 - **A stop file beside the signals** (2026-12-10): on Windows a script that started
   `agent-check.py` detached has no signal to send it that runs its cleanup (a terminate is
   `TerminateProcess`, and Ctrl+Break reaches only a process of the same console), so a deadline or

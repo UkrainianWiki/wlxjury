@@ -140,7 +140,10 @@ allow it (`memory_refusal`), each held slot counted at its own `run_gb=` (5 GB w
 script wrote none) and this run at its `--run-gb`: beside a held slot, the held slots and this
 run fit the total less the reserve; and this run's memory is available now (`MemAvailable`),
 plus that of every held slot younger than 10 minutes, whose run hasn't taken its memory yet. A
-held slot and memory are waited for (`--lock-wait`, default 3600 s; then `LOCK BUSY`, exit 75).
+held slot whose owner file isn't written yet is waited for, and after its claim the run checks
+memory again with every other slot, giving its slot back if two runs claimed at once and don't
+both fit. A held slot and memory are waited for (`--lock-wait`, default 3600 s; then `LOCK BUSY`,
+exit 75).
 
 *Alone.* With one slot a run is alone, and `--exclusive` asks for that on any host: the run takes
 slot 0 with no `slots=` line and holds it while it waits for the other slots to empty. Nobody else
@@ -169,7 +172,8 @@ admits them; only `npx playwright install` runs one at a time on a host (§4.7).
 
 *Stopping a run.* `agent-check.py` gives its slot back when its command ends, on a timeout, on
 SIGTERM, SIGHUP or SIGINT (POSIX), on Ctrl+C or Ctrl+Break (Windows), and when the file named by
-`--stop-file` appears (exit 143; it looks every 2 s, also while it waits for a slot). A hard kill
+`--stop-file` appears (exit 143; it looks every 2 s, also while it waits for a slot and just
+before the command starts, which then never starts). A hard kill
 runs none of that: SIGKILL, and on Windows any terminate (`TerminateProcess`: Node's
 `child.kill()`, Python's `Popen.terminate()`), which leaves the slot to read as `LOCK OWNER GONE`.
 A script that starts `agent-check.py` and must stop it creates the stop file and kills only if

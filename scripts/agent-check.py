@@ -51,6 +51,7 @@ is in that state no run is admitted.
 import argparse
 import datetime
 import getpass
+import math
 import os
 from pathlib import Path
 import random
@@ -575,6 +576,10 @@ def memory_refusal(held, memory, run_gb, reserve_gb):
     refuses nothing: the slots alone then count."""
     if memory is None:
         return None
+    # a slot taken a moment ago whose owner file isn't written yet: its figure is unknown
+    unwritten = [str(path) for _, path in held if not (path / "owner").exists()]
+    if unwritten:
+        return "the owner file of {} isn't written yet".format(", ".join(unwritten))
     total, available = memory
     figures = [(slot_run_gb(path), lock_age(path) < YOUNG_SECONDS) for _, path in held]
     runs = len(held) + 1
@@ -631,14 +636,16 @@ def take_slot(slot, text):
 def restamp(slot, texts, text):
     """Replaces this run's owner file with `text` (a new `started`) in one step. `texts`, the
     owner texts this run wrote, gets it before the file does: a run stopped half-way still
-    knows the slot as its own (own_text). If the file can't be replaced, the old one stays."""
+    knows the slot as its own (own_text). If the file can't be replaced, the old one stays, and
+    the result is False."""
     texts.append(text)
     fresh = slot / "owner.new"
     try:
         fresh.write_text(text, encoding="utf-8")
         os.replace(str(fresh), str(slot / "owner"))
+        return True
     except OSError:
-        pass
+        return False
     finally:
         try:
             fresh.unlink()
@@ -678,6 +685,7 @@ def acquire_lock(lock, owner, command, wait_seconds, stale_seconds=STALE_LOCK_SE
     waited = False
     try:
         while True:
+            check_stop(stop_file)
             held = held_slots(lock)
             indexes = set(index for index, _ in held)
             theirs = [slot for index, slot in held if claim is None or index != 0]
@@ -686,10 +694,17 @@ def acquire_lock(lock, owner, command, wait_seconds, stale_seconds=STALE_LOCK_SE
                 return None
             retry = False
             if claim is not None:
+                fresh = True
                 if theirs or waited:
                     # the stale clock counts the run, not this wait
-                    restamp(claim, texts, lock_owner_text(owner, command, timeout))
+                    fresh = restamp(claim, texts, lock_owner_text(owner, command, timeout))
                 if not theirs:
+                    if not fresh:
+                        # its owner file would still date from before the wait: others would soon
+                        # read the run as stale
+                        print("agent-check: could not refresh the owner file of {}; giving it back".format(claim),
+                              file=sys.stderr)
+                        return None
                     taken, claim = (claim, own_text(claim, texts)), None
                     return taken
                 waited = True
@@ -714,13 +729,22 @@ def acquire_lock(lock, owner, command, wait_seconds, stale_seconds=STALE_LOCK_SE
                             continue
                         try:
                             alone = index > 0 and alone_hold(lock)
+                            # memory again, with every slot taken meanwhile (the check above and
+                            # the mkdir aren't one step): of two runs that claim at once, the later
+                            # one sees the earlier, and gives its slot back if they don't fit
+                            late = None if alone else memory_refusal(
+                                [(i, path) for i, path in held_slots(lock) if path != slot],
+                                read_memory(), run_gb, reserve_gb)
                         except BaseException:
                             release_lock(slot, text)
                             raise
-                        if not alone:
+                        if not alone and not late:
                             return slot, text
                         release_lock(slot, text)
-                        what, blocking = str(lock), [lock]
+                        if alone:
+                            what, blocking = str(lock), [lock]
+                        else:
+                            what, blocking = "memory ({})".format(late), theirs
             if time.monotonic() >= deadline:
                 print("LOCK BUSY: gave up waiting for {} after {:g} s.\n{}".format(
                     what, wait_seconds, owners_text(blocking)), file=sys.stderr, end="")
@@ -824,8 +848,9 @@ def main():
         parser.error("--timeout must be 0 (no limit) or positive")
     if args.slots is not None and args.slots < 1:
         parser.error("--slots must be 1 or more")
-    if args.run_gb <= 0 or args.reserve_gb < 0:
-        parser.error("--run-gb must be positive and --reserve-gb 0 or more")
+    if not (math.isfinite(args.run_gb) and math.isfinite(args.reserve_gb)) or args.run_gb <= 0 \
+            or args.reserve_gb < 0:
+        parser.error("--run-gb must be a positive number and --reserve-gb 0 or more")
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     log = args.log or Path("target/checks") / (stamp + "-" + str(os.getpid()) + ".log")
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -861,6 +886,7 @@ def main():
                 return LOCK_EXIT
             if slots > 1:
                 print("lock: {} (of {} slots)".format(held[0], slots))
+        check_stop(args.stop_file)  # a stop asked for before the command starts: it never starts
         started = time.monotonic()
         try:
             # No shell interpolation; never overwrite evidence from an earlier check.
@@ -887,7 +913,7 @@ def main():
     except StopRequested as stop:
         print("STOPPED: {} appeared; {}".format(
             stop.path, "the command's tree was stopped; log={}".format(log.resolve()) if started is not None
-            else "gave up waiting for a slot"), file=sys.stderr)
+            else "the command was not started"), file=sys.stderr)
         try:
             os.remove(str(stop.path))
         except OSError:
