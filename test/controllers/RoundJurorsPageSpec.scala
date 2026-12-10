@@ -963,7 +963,7 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
         val reassigned = postTo(app, c.admin, s"/admin/rounds/${forReassign.getId}/reassign-juror",
           "juror" -> c.jurors.head.getId.toString, "jury" -> jury(forReassign), "receiver[]" -> c.jurors.last.getId.toString)
         val changed = postTo(app, c.admin, s"/admin/rounds/${forQuorum.getId}/quorum", "from" -> "0", "to" -> "1",
-          "jury" -> jury(forQuorum), "outcome" -> services.distribution.RoundQuorum.preview(forQuorum, Some(1), scores = true).plan.get.outcome)
+          "jury" -> jury(forQuorum), "outcome" -> services.distribution.RoundQuorum.preview(forQuorum, Some(1)).plan.get.outcome)
         // a queued change may give nothing, or be refused when it runs: "may" (part 2's fix wave); the page shows a job
         // that runs by the hold line above the jurors, not a job column
         val will = "Each juror's share may change. Check the directions and the deadline below."

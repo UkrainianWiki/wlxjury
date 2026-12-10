@@ -2793,7 +2793,6 @@ round.quorum.scores = Effet sur les scores
 round.quorum.scores.own = la règle de ce tour
 round.quorum.scores.rated = Moyenne sur les jurés ayant noté : aucun changement maintenant ; plus tard la moyenne de chaque fichier porte sur les votes qu''il reçoit.
 round.quorum.scores.assigned = Moyenne sur les jurés assignés : la moyenne de {0,number,integer} fichiers monte (moins de tâches non notées) ; celle de {1,number,integer} baisse jusqu''à ce que les nouveaux jurés les notent.
-round.quorum.scores.assigned.rule = Moyenne sur les jurés assignés : un fichier à la note positive voit sa moyenne monter quand il perd une tâche non notée, et baisser quand il reçoit une nouvelle tâche, jusqu''à ce que le nouveau juré le note. Les fichiers ne sont pas comptés ici, car vous êtes juré de ce tour et ne voyez que vos propres votes.
 round.quorum.scores.sum = Somme des notes, et comptes oui/non : {0,number,integer} fichiers ont un autre nombre de jurés que le nouveau, leurs sommes ou comptes ne se comparent donc pas à ceux des autres.
 round.quorum.scores.partly = {0,number,integer} fichiers ont un vote à critères partiellement noté : il est gardé, compté comme assigné mais pas comme noté.
 round.quorum.confirm = {0,choice,0#Donner chaque fichier à tous les jurés|1#Passer à 1 juré par fichier|1<Passer à {0,number,integer} jurés par fichier}

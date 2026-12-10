@@ -99,7 +99,7 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
     val fresh = Round.findById(round.getId).get
     Seq("from" -> fresh.distribution.toString, "to" -> to.toString,
       "jury" -> RoundRebalanceService.signature(RoundRebalanceService.juryOf(fresh).jurors),
-      "outcome" -> RoundQuorum.preview(fresh, Some(to), scores = true).plan.fold("-")(_.outcome))
+      "outcome" -> RoundQuorum.preview(fresh, Some(to)).plan.fold("-")(_.outcome))
   }
 
   private def rebalanceJobs(): Long =

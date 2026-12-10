@@ -122,7 +122,7 @@ class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with B
 
   /** The jury and the plan's outcome as the page shows them for N `to`. */
   private def shown(round: Round, to: Int): (String, String) = {
-    val p = RoundQuorum.preview(round, Some(to), scores = true)
+    val p = RoundQuorum.preview(round, Some(to))
     (p.signature, p.plan.fold("-")(_.outcome))
   }
 
@@ -143,7 +143,7 @@ class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with B
   }
 
   private def plan(round: Round, to: Int): RoundQuorum.Plan =
-    RoundQuorum.preview(Round.findById(round.getId).get, Some(to), scores = true).plan.get
+    RoundQuorum.preview(Round.findById(round.getId).get, Some(to)).plan.get
 
   /** The round's invariants hold, and its stored counts are its votes': marked for a recount by the job's writes, or
     * equal to them; after the recount, equal.
@@ -287,7 +287,7 @@ class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with B
       sql"UPDATE user_contest SET role = 'no' WHERE user_id = ${js(2).getId}".update()
       implicit val (service, _) = inline(new Hooks(chunkRows = 3))
       val before = perPage(r)
-      val preview = RoundQuorum.preview(Round.findById(r).get, Some(3), scores = true)
+      val preview = RoundQuorum.preview(Round.findById(r).get, Some(3))
       (refusedKey(change(service, round, 3, admin)) must beSome(RoundQuorum.TooManyKey)) and
         (preview.eligible.size === 2) and (preview.refusal.map(_.key) must beSome(RoundQuorum.TooManyKey)) and
         (perPage(r) === before) and (distribution(r) === 1) and
@@ -445,10 +445,10 @@ class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with B
         // Sum: each file's sum of grades unchanged by the trim and by the fill (its coverage, below, apart)
         (trimmed(AverageRule.Sum) === all(AverageRule.Sum)) and (filled(AverageRule.Sum) === all(AverageRule.Sum)) and
         (all(AverageRule.Sum).values.flatten.sum must be_>(0L)) and
-        (down.trimmedScored === Some(changed(all(AverageRule.Assigned), trimmed(AverageRule.Assigned), up = true).toLong)) and
-        (down.trimmedScored === Some(4L)) and
-        (up.filledScored === Some(changed(trimmed(AverageRule.Assigned), filled(AverageRule.Assigned), up = false).toLong)) and
-        (up.filledScored === Some(4L)) and
+        (down.trimmedScored === changed(all(AverageRule.Assigned), trimmed(AverageRule.Assigned), up = true)) and
+        (down.trimmedScored === 4L) and
+        (up.filledScored === changed(trimmed(AverageRule.Assigned), filled(AverageRule.Assigned), up = false)) and
+        (up.filledScored === 4L) and
         // file 4 keeps both rated rows above N: uneven coverage for Sum
         (down.aboveFiles === 1L) and (down.uneven === 1L) and clean(r)
     }
@@ -483,7 +483,7 @@ class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with B
       queued(change(service, round, 1, admin))
       val after = keys(r, AverageRule.Assigned)
       val rose = assigned.count { case (p, k) => (k, after(p)) match { case (Some(x), Some(y)) => y > x; case _ => false } }
-      (down.partlyKept === 1L) and (down.trimmedScored === Some(rose.toLong)) and (rose === 1) and
+      (down.partlyKept === 1L) and (down.trimmedScored === rose.toLong) and (rose === 1) and
         (keys(r, AverageRule.Rated) === rated) and (rows(r, 1L).map(_._1) === Seq(a.getId)) and clean(r)
     }
   }

@@ -237,9 +237,7 @@ class SeriesReachGuardSpec extends Specification {
     "app/views/navbar.scala.html" -> (1, "the organisers' bar: the juror menu and all the jurors' views"),
     "app/controllers/RoundReviewController.scala" -> (1, "Jurors and voting's reading (JurorsReading.others), asked once: " +
       "its jurors' table's other jurors' selections, rejections, lists and totals (RoundJurorsPage.others, which " +
-      "loadAs takes as it is, never from facts; no fact of flow.RoundActions asks it since 2026-12-10), and the jurors " +
-      "per file preview's count of files with a grade a change moves (RoundQuorum.preview's scores: a figure of the " +
-      "votes' values, review of 2026-12-10)"),
+      "loadAs takes as it is, never from facts; no fact of flow.RoundActions asks it since 2026-12-10)"),
     "app/controllers/RoundSourcePreviewController.scala" -> (1, "othersVotesSeen, in mayOpenPreview beside mayEditSource: " +
       "a source preview's page, the review page's latest-change line (latestChange) and the lines tab's Back to the " +
       "preview (RoundReviewController.linesTabView) for one who does not administer the round (an organizer): its voted " +
@@ -295,13 +293,6 @@ class SeriesReachGuardSpec extends Specification {
       "every juror's open tasks and cast votes of a file, cast or not and never a vote's value: the source preview's " +
         "removal tiles, its page for the round's administrators, a juror of the open round too (2026-12-10), and " +
         "otherwise behind othersVotesVisible (mayOpenPreview)"),
-    ("""\bRoundQuorum\.preview\(""", Set("app/controllers/RoundJurorsPage.scala"),
-      "the jurors per file's preview: its count of files with a grade a change moves (a figure of the votes' values) " +
-        "only with scores = the page's others (GalleryService.othersVotesVisible); a new caller passes the rule's answer"),
-    ("""\bbuckets\(""", Set("app/services/distribution/RoundQuorum.scala", "app/services/distribution/RoundRebalanceService.scala",
-      "app/services/distribution/RoundRebalanceHandler.scala"),
-      "the quorum plan's buckets, which read each file's grades above 0 with scores: the preview (its viewer's rule), " +
-        "and the POST's and the job's outcome check, which show no grade (Plan.outcome counts tasks and files)"),
     ("""RoundImageQuery\.of\(""", Set("app/controllers/RoundList.scala"),
       "a list's files with round_image's sums: RoundList only")
   )

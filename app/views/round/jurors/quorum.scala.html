@@ -6,9 +6,7 @@
    docs/plans/2026-12-04-jurors-and-voting.md): the round's jurors, those who can take files, and its N; what the
    change does, computed on request (in words first: tasks added and removed, votes kept, files at, above or short of
    N; then the files by jurors before and after, files set aside, paused and former jurors' open tasks, the rounds
-   created from this one, the effect on the scores per rule, the round's own highlighted: the Assigned rule's count of
-   the files with a grade it moves only to who sees the other jurors' votes, as it is a figure of the votes' values,
-   to one who judges the open round the rule in words), or why it can't be done
+   created from this one, the effect on the scores per rule, the round's own highlighted), or why it can't be done
    now; and the confirm form, a POST with the CSRF token, the N shown before and chosen, the jury and the plan's
    outcome as shown (checked again under the round's lock: changed, the page again), sent once (submit-once.js).
    preview-confirm.js disables it while the select differs from the figures shown. Only where flow.RoundActions
@@ -19,11 +17,6 @@
 @* the round runs (not stopped): its jurors' "Reassign files…" is offered (roundStatTable), and the job pauses it *@
 @running = @{ services.distribution.RoundRebalanceHandler.isRunning(round) }
 @ownRule = @{ if (round.isBinary) "binary" else round.averageRule.param }
-@* the Assigned rule's effect: its files counted (RoundQuorum.Plan.trimmedScored), else the rule in words *@
-@assigned(plan: RoundQuorum.Plan) = @{
-    plan.trimmedScored.zip(plan.filledScored).fold(Messages("round.quorum.scores.assigned.rule")) { case (trimmed, filled) =>
-        Messages("round.quorum.scores.assigned", trimmed, filled) }
-}
 @rule(key: String, text: String) = {
     <li data-rule="@key" @if(ownRule == key || (key == "sum" && ownRule == "binary")) {class="fw-semibold" aria-current="true"}>@text
         @if(ownRule == key || (key == "sum" && ownRule == "binary")) { <span class="badge text-bg-secondary">@Messages("round.quorum.scores.own")</span>}</li>
@@ -85,7 +78,7 @@
                 <h3 class="h6">@Messages("round.quorum.scores")</h3>
                 <ul id="round-quorum-scores">
                     @rule(AverageRule.Rated.param, Messages("round.quorum.scores.rated"))
-                    @rule(AverageRule.Assigned.param, assigned(plan))
+                    @rule(AverageRule.Assigned.param, Messages("round.quorum.scores.assigned", plan.trimmedScored, plan.filledScored))
                     @rule(AverageRule.Sum.param, Messages("round.quorum.scores.sum", plan.uneven))
                     @if(plan.partlyKept > 0) {
                         <li data-rule="partly">@Messages("round.quorum.scores.partly", plan.partlyKept)</li>

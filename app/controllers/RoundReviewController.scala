@@ -780,9 +780,8 @@ object RoundReviewController {
   /** "Jurors and voting"'s reading of `round` for `sessionUser` (the user as the action's builder passes them): the
     * viewer, the phase with what it was read from, and the facts, read once (the facts on first use) for the page's
     * sections, its header and a POST's own check of what it offers; and whether the user sees the other jurors' votes
-    * (`others`), the rule asked once, for the jurors' table and the jurors per file preview's count of files with a
-    * grade (a figure of the votes' values; no fact of `flow.RoundActions` asks it since the maintainer's decision of
-    * 2026-12-10).
+    * (`others`), the rule asked once, for the jurors' table (no fact of `flow.RoundActions` asks it since the
+    * maintainer's decision of 2026-12-10).
     */
   final class JurorsReading(sessionUser: User, round: Round) {
     val viewer: Option[flow.Viewer]  = RoundViewers.of(sessionUser, round)

@@ -392,10 +392,9 @@ in the contest's jury), and the round's number now. Nothing changes until you co
 figures of another number, choose it and press **Preview the change**; if you change the number
 after showing the figures, the confirm button is greyed out until you show them again.
 
-An admin or root who is also a juror of a running round gets **Change…** as any admin does: the
-figures count the round's files and tasks, not whose votes they are. As you see only your own votes
-there, the effect on the scores under **Average over its assigned jurors** is said in words, without
-the number of files whose average rises or falls.
+An admin or root who is also a juror of a running round gets **Change…** as any admin does, with
+the same figures, the effect on the scores included: they count the round's files and tasks, and
+how many files' averages rise or fall, not whose votes they are.
 
 The page first says, under **What the change does**:
 

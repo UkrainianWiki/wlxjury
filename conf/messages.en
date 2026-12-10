@@ -2809,7 +2809,6 @@ round.quorum.scores = Effect on the scores
 round.quorum.scores.own = this round''s rule
 round.quorum.scores.rated = Average over the jurors who rated: no change now; later each file''s average is over the votes it gets.
 round.quorum.scores.assigned = Average over the assigned jurors: {0,number,integer} files'' averages rise (fewer unrated tasks); {1,number,integer} fall until the new jurors rate them.
-round.quorum.scores.assigned.rule = Average over the assigned jurors: a file with a positive grade gets a higher average when it loses an unrated task, and a lower one when it gets a new task, until the new juror rates it. The files aren''t counted here, as you judge this round and see only your own votes.
 round.quorum.scores.sum = Sum of grades, and yes/no counts: {0,number,integer} files have another number of jurors than the new one, so their sums or counts don''t compare with the others''.
 round.quorum.scores.partly = {0,number,integer} files have a partly rated criteria vote: it is kept, counted as assigned but not as rated.
 round.quorum.confirm = {0,choice,0#Give each file to all jurors|1#Change to 1 juror per file|1<Change to {0,number,integer} jurors per file}

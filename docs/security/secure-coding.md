@@ -835,11 +835,9 @@ round's contest). Adding a juror, resuming one and reassigning a juror's files w
 (the maintainer, 2026-12-08): a contest's only admin, who also judges, must be able to administer it. Abandon stays
 root's alone. What these flows show is each juror's progress and the files and counts a change touches (files given,
 rated, unrated, voted, set aside, and their sums in previews, messages, job statuses and change-log entries), not how a
-juror voted. No figure of the votes' values reaches such an admin: the jurors per file's preview counts the files with
-a grade above 0 whose Assigned average a change moves only for a viewer who sees the other jurors' votes
-(`RoundQuorum.preview`'s `scores`, from `GalleryService.othersVotesVisible`; without it the query reads no grade), and
-gives one who judges the open round that rule in words; the source preview's tiles and counts count open tasks and
-cast votes (`VoteJdbc.taskCounts`, `castCount`), cast or not. An account that is itself an eligible receiver (root or a series' admin with a jury membership) also
+juror voted. The aggregates it sees as any admin, a cut's figures and the jurors per file's effect on the scores, are
+below; the source preview's tiles and counts count open tasks and cast votes (`VoteJdbc.taskCounts`, `castCount`),
+cast or not. An account that is itself an eligible receiver (root or a series' admin with a jury membership) also
 learns which files a juror has not voted on when it reassigns them to itself. Organizers and jurors gain nothing by
 it. Before 2026-12-10 the four changes were refused with `round.own.votes.changes` (removed) and
 `round.rates.locked.own.votes` (removed); a conflicts job that an earlier version failed at its pause keeps
@@ -853,8 +851,7 @@ the votes are the jurors' and stay hidden from a juror while the round is open.
 **What such a viewer still sees.** Not the round's galleries of all jurors or of another juror, other jurors' votes in
 the large view, the statistics' table by vote (other jurors' selections, rejections, lists and totals, and the
 comments report's link to all of them), Jurors and voting's columns of others' votes
-(`RoundReviewController.JurorsReading.others`), the jurors per file preview's count of files with a grade whose
-average a change moves, the cut control's link to the previous open round's rating view, nor,
+(`RoundReviewController.JurorsReading.others`), the cut control's link to the previous open round's rating view, nor,
 for one who does not administer the round (an organizer who judges it), a source preview's page, the review page's
 latest-change line and the lines tab's link back to the preview, whose counts are every juror's votes
 (`RoundSourcePreviewController.mayOpenPreview`, `othersVotesSeen`; `security.SeriesReachGuardSpec` lists every place
@@ -867,15 +864,18 @@ another: a list takes no previous rounds (`RoundService.sourceRefusal`) and its 
 votes. A change that lets a list take previous rounds, or passes votes to that step, makes this a new question
 ([Matching files' plan](../plans/2026-12-05-matching-files.md), "As built: part 3").
 
-**A cut's figures from its previous rounds are aggregates (the maintainer's decision of 2026-12-10).** The cut picker's
-"score ≥ X" (a yes/no source's counts by vote) and its vote filters' counts, a change-log entry's reasons for a
-candidate cut and a round's stored threshold (`prevMinAvgRate`) are shown to the round's admins as before, also while
-they judge the open source round: they don't tell a juror which files they concern, and a shared sense of the range
-may even help jurors; and shown the same way every time, they don't confuse an admin or juror with a page that shows
-a figure on one occasion and not on another (the review of #372; a commit that hid them was reverted). Only the rating view behind the cut
-control's link stays behind the rule (`withCutLinks`). The jurors per file preview is different: its count of files
-with a grade above 0 whose average a change moves would let a judge narrow down which files got a "yes", so it stays
-hidden from one who judges the open round (`round.quorum.scores.assigned.rule`, above).
+**Aggregates of the votes are shown to a judging admin as to any admin (the maintainer's decisions of 2026-12-10).**
+A cut's figures from its previous rounds (the cut picker's "score ≥ X", a yes/no source's counts by vote, its vote
+filters' counts, a change-log entry's reasons for a candidate cut and a round's stored threshold, `prevMinAvgRate`)
+and the jurors per file preview's effect on the scores ("N files' averages rise / M fall", `Plan.trimmedScored` /
+`filledScored`) are shown to the round's admins and root also while they judge the open round they come from. They
+don't tell a juror which files they concern: the preview's count could point at a file only in a tiny group of files
+with equal vote counts, which is highly theoretical, since rating rounds have hundreds of files until the final and
+the final has no next round; a shared sense of the range may even help jurors. Shown the same way every time, they
+don't confuse an admin or juror with a page that shows a figure on one occasion and not on another. And an admin who
+wanted the numbers could more easily use a second account than probe rare cases. (The review of #372; the commits
+that hid them were reverted.) Only the rating view behind the cut control's link stays behind the rule
+(`withCutLinks`).
 
 Jurors don't open the contest files page, its large view or its region and country menus: all
 four take `contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, …)`, the set of

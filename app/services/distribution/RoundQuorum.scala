@@ -214,17 +214,15 @@ object RoundQuorum {
     * @param above        files left above N, by their kept (rated and partly rated) rows
     * @param short        files left short of N, by reason
     * @param openDeparted stopped jurors' open tasks: they stay (and count toward coverage) unless a trim removes them
-    * @param trimmedScored trimmed files with a grade above 0: their Assigned average rises. None: not counted, a figure
-    *                     of the votes' values, for a viewer who sees only their own votes in the round ([[preview]])
-    * @param filledScored  filled files with a grade above 0: their Assigned average falls until the new jurors rate;
-    *                     None as `trimmedScored`
+    * @param trimmedScored trimmed files with a grade above 0: their Assigned average rises
+    * @param filledScored  filled files with a grade above 0: their Assigned average falls until the new jurors rate
     * @param partlyKept   files with a partly rated criteria vote (kept)
     * @param heldAside    files an eligible juror holds only in `vote_aside` ([[FileFacts.aside]]): to every juror (0),
     *                     these don't go to that juror, so the summary says so (review of #295)
     */
   final case class Plan(from: Int, to: Int, eligible: Int, files: Long, before: Map[Int, Long], after: Map[Int, Long],
       added: Long, removed: Long, removedDeparted: Long, above: Map[Int, Long], short: Map[String, Long],
-      openDeparted: Long, trimmedScored: Option[Long], filledScored: Option[Long], partlyKept: Long, heldAside: Long = 0L) {
+      openDeparted: Long, trimmedScored: Long, filledScored: Long, partlyKept: Long, heldAside: Long = 0L) {
     def aboveFiles: Long = above.values.sum
     def shortFiles: Long = short.values.sum
     def shortBy(reason: String): Long = short.getOrElse(reason, 0L)
@@ -253,13 +251,10 @@ object RoundQuorum {
       Seq(added, removed, aboveFiles, shortBy(Reason.Jurors), shortBy(Reason.Author)).mkString(":")
   }
 
-  /** The figures from the buckets: a pure function. `scores`: the buckets' `positive` was read ([[buckets]]), so the
-    * files with a grade above 0 that the change moves are counted; otherwise they are None.
-    */
-  def plan(buckets: Seq[Bucket], from: Int, to: Int, eligible: Int, scores: Boolean = true): Plan = {
+  /** The figures from the buckets: a pure function. */
+  def plan(buckets: Seq[Bucket], from: Int, to: Int, eligible: Int): Plan = {
     def add[K](m: Map[K, Long], k: K, n: Long) = if (n == 0) m else m.updated(k, m.getOrElse(k, 0L) + n)
-    val scored = Option.when(scores)(0L)
-    buckets.foldLeft(Plan(from, to, eligible, 0L, Map.empty, Map.empty, 0L, 0L, 0L, Map.empty, Map.empty, 0L, scored, scored, 0L)) {
+    buckets.foldLeft(Plan(from, to, eligible, 0L, Map.empty, Map.empty, 0L, 0L, 0L, Map.empty, Map.empty, 0L, 0L, 0L, 0L)) {
       case (p, Bucket(f, n)) =>
         val fp = perFile(f, to, eligible)
         p.copy(
@@ -272,8 +267,8 @@ object RoundQuorum {
           above = if (fp.above) add(p.above, f.kept, n) else p.above,
           short = fp.short.fold(p.short)(r => add(p.short, r, n)),
           openDeparted = p.openDeparted + f.openDeparted.toLong * n,
-          trimmedScored = p.trimmedScored.map(_ + (if (fp.removed > 0 && f.positive > 0) n else 0L)),
-          filledScored = p.filledScored.map(_ + (if (fp.added > 0 && f.positive > 0) n else 0L)),
+          trimmedScored = p.trimmedScored + (if (fp.removed > 0 && f.positive > 0) n else 0L),
+          filledScored = p.filledScored + (if (fp.added > 0 && f.positive > 0) n else 0L),
           partlyKept = p.partlyKept + (if (f.partly > 0) n else 0L),
           heldAside = p.heldAside + (if (f.aside > 0) n else 0L))
     }
@@ -333,21 +328,19 @@ object RoundQuorum {
 
   /** The round's acted-on files ([[actedOn]]) grouped by their [[FileFacts]]: one aggregate query over the files and
     * their vote rows, a few dozen buckets for a round of any size. The eligible jurors holding a row are counted from
-    * the joined rows, those holding one only aside and the blocked authors from two small lookups. Without `scores`
-    * the query reads no vote's value beyond cast or not: `positive` is 0 ([[preview]]).
+    * the joined rows, those holding one only aside and the blocked authors from two small lookups.
     */
-  def buckets(roundId: Long, eligible: Seq[User], scores: Boolean = true)(implicit session: DBSession): Seq[Bucket] = {
+  def buckets(roundId: Long, eligible: Seq[User])(implicit session: DBSession): Seq[Bucket] = {
     val ids = eligible.map(_.getId)
     val blocked = caseOf(blockedCounts(roundId, eligible))
     val aside = caseOf(asideHeld(roundId, ids))
     val departed = if (ids.isEmpty) sqls"TRUE" else sqls"v.jury_id NOT IN ($ids)"
     val heldVote = if (ids.isEmpty) sqls"0" else sqls"COUNT(DISTINCT IF(v.jury_id IN ($ids), v.jury_id, NULL))"
     val criterion = sqls"EXISTS (SELECT 1 FROM criteria_rate cr WHERE cr.vote_id = v.id AND cr.rate > 0)"
-    val positive = if (scores) sqls"COALESCE(SUM(v.rate > 0), 0)" else sqls"0"
     sql"""SELECT t.n, t.rated, t.positive, t.partly, t.departed, t.held, t.blocked, t.aside, COUNT(*) FROM (
             SELECT ri.page_id, COUNT(v.id) n,
                    COALESCE(SUM(v.rate <> 0), 0) rated,
-                   $positive positive,
+                   COALESCE(SUM(v.rate > 0), 0) positive,
                    COALESCE(SUM(v.rate = 0 AND $criterion), 0) partly,
                    COALESCE(SUM(v.rate = 0 AND NOT $criterion AND $departed), 0) departed,
                    $heldVote + $aside held, $blocked blocked, $aside aside
@@ -399,13 +392,8 @@ object RoundQuorum {
   final case class Preview(round: Round, to: Option[Int], jurors: Int, eligible: Seq[User], plan: Option[Plan],
       refusal: Option[JobError], signature: String, aside: Long, next: Seq[Round])
 
-  /** The page's figures for `to` (None: the form only), from plain reads. `scores`: the viewer sees the other jurors'
-    * votes in the round (`GalleryService.othersVotesVisible`). Only then are the files with a grade above 0 that the
-    * change moves counted (the Assigned rule's effect, [[Plan.trimmedScored]]): a figure of the votes' values, which an
-    * admin or root who judges the open round, administering it (the maintainer's decision of 2026-12-10), is not
-    * shown; every other figure counts files and tasks, cast or not.
-    */
-  def preview(round: Round, to: Option[Int], scores: Boolean): Preview = DB.readOnly { implicit session =>
+  /** The page's figures for `to` (None: the form only), from plain reads. */
+  def preview(round: Round, to: Option[Int]): Preview = DB.readOnly { implicit session =>
     val eligible = eligibleJurors(round)
     val run = RoundRebalanceHandler.RoundRun(round.active, round.distributing, round.freezeCount, activeBeforeFreeze = false)
     val busy = JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId))
@@ -413,7 +401,7 @@ object RoundQuorum {
     val refused = busy.orElse(RoundJobGate.refusal(round))
       .orElse(to.flatMap(n => refusal(round, run, frozenByUs = false, n, eligible.size)))
     val plan = to.filter(_ => refused.isEmpty)
-      .map(n => RoundQuorum.plan(buckets(round.getId, eligible, scores), round.distribution, n, eligible.size, scores))
+      .map(n => RoundQuorum.plan(buckets(round.getId, eligible), round.distribution, n, eligible.size))
     val jury = RoundRebalanceService.juryOf(round).jurors
     Preview(round, to, jury.size, eligible, plan, refused, RoundRebalanceService.signature(jury), asideFiles(round.getId),
       services.RoundLineage.links(round, Round.findByContest(round.contestId)).next)

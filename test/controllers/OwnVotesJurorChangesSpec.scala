@@ -22,8 +22,9 @@ import scala.jdk.CollectionConverters._
   * These two changes are offered to such an admin (docs/plans/2026-12-04-jurors-and-voting.md, Review Focus 3), on
   * purpose (the maintainer, 2026-12-08: a contest's only admin who also judges must be able to administer it, assigning
   * files included; secure-coding §22); since the maintainer's decision of 2026-12-10, the source and filters, the
-  * jurors per file, the rating, disqualifying, those jobs and the change log too, while no figure of the votes' values
-  * reaches them. A change of what these flows show such an admin changes this spec with it.
+  * jurors per file, the rating, disqualifying, those jobs and the change log too, their figures as an admin who does
+  * not judge sees them (the maintainer's decisions of 2026-12-10, secure-coding §22). A change of what these flows show
+  * such an admin changes this spec with it.
   *
   * Through the router, jobs run inline. Three open rounds of one contest, each judged by two jurors and by an admin:
   *  - `all`: yes/no, every file to every juror (8 files); juror1 selected 2 and rejected 1, juror2 selected 1;
@@ -339,8 +340,8 @@ class OwnVotesJurorChangesSpec extends PlaySpecification with PlayTestDb {
     def inRound(r: Round) = RoundImageJdbc.pageIds(r.getId, RoundImageJdbc.Status.In).sorted.mkString(",")
 
     // the jurors per file's effect on the scores of the yes/no `all` and the rated `rated`, before anything changes
-    // them: how many files with a grade above 0 a trim or a fill moves is a figure of the votes' values (the
-    // coordinator's decision under the maintainer's "votes stay their own", 2026-12-10); the other lines count tasks
+    // them: how many files with a grade above 0 a trim or a fill moves, shown to a judge as to any admin (the
+    // maintainer's decision of 2026-12-10, secure-coding §22)
     Seq("yes/no" -> all, "rated" -> rated).foreach { case (name, r) =>
       val d = doc(get(app, viewer, jurorsPath(r) + "?perFile=2"))
       see(s"scores: $name, Assigned", textOf(d, "#round-quorum-scores [data-rule=assigned]"))
@@ -372,10 +373,7 @@ class OwnVotesJurorChangesSpec extends PlaySpecification with PlayTestDb {
 
     // 2. the jurors per file of `rated`: the preview on Jurors and voting, its confirm, its job
     val perFile = doc(get(app, viewer, jurorsPath(rated) + "?perFile=2"))
-    // without the Assigned rule's line, whose figures are the votes' ("scores: " above)
-    val perFileShown = perFile.clone()
-    perFileShown.select("#round-quorum-scores [data-rule=assigned]").remove()
-    see("quorum: preview", textOf(perFileShown, "#round-jurors-per-file"))
+    see("quorum: preview", textOf(perFile, "#round-jurors-per-file"))
     val quorum = Option(perFile.getElementById("round-quorum-form")).map { _ =>
       val (action, fields) = hidden(perFile, "round-quorum-form")
       answered(post(app, viewer, action, fields))
@@ -567,14 +565,12 @@ class OwnVotesJurorChangesSpec extends PlaySpecification with PlayTestDb {
         (adminDid("quorum: after") === "2")
     }
 
-    "see the jurors per file's effect on the scores without a figure of the votes' values, which an admin who does not judge it sees, on a yes/no and a rated round [review of 2026-12-10, finding 1]" in {
+    "see the jurors per file's effect on the scores with the same figures as an admin who does not judge it, on a yes/no and a rated round [the maintainer's decision of 2026-12-10]" in {
       val rounds = Seq("yes/no", "rated")
-      // the admin: files 1, 2 and 8 (yes/no) and 1-3 (rated) have a grade above 0, each loses an unrated task
-      (rounds.map(n => adminDid(s"scores: $n, Assigned")) must contain(contain("3 files' averages rise")).forall) and
-        // the judging admin and root: the rule in words, no number of files
-        (rounds.flatMap(n => Seq(judgeDid(s"scores: $n, Assigned"), rootDid(s"scores: $n, Assigned"))) must
-          contain(startWith("Average over the assigned jurors") and not(beMatching("(?s).*\\d.*"))).forall) and
-        (differing("scores: ").filterNot(_.contains(", Assigned")) must beEmpty)
+      // files 1, 2 and 8 (yes/no) and 1-3 (rated) have a grade above 0, each loses an unrated task: the three see it
+      (rounds.flatMap(n => Seq(adminDid, judgeDid, rootDid).map(_(s"scores: $n, Assigned"))) must
+        contain(contain("3 files' averages rise")).forall) and
+        (differing("scores: ") must beEmpty)
     }
 
     "change its vote type and highest rate as an admin who does not judge it, while no vote is cast [area 3]" in {

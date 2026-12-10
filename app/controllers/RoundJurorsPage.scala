@@ -22,9 +22,8 @@ import java.nio.charset.StandardCharsets
   * a juror to add, a juror's files to reassign, a number of jurors per file) shows that section's preview and its
   * confirm, computed by the services' previews (`RoundRebalanceService.preview`, `reassignPreview`,
   * `RoundQuorum.preview`), only where `RoundActions` offers the change. An admin or root who judges the open round gets
-  * them as one who does not (the maintainer's decision of 2026-12-10), but for the jurors per file's count of the files
-  * with a grade that the change moves, a figure of the votes' values, left out where the viewer sees only their own
-  * votes (`others`).
+  * them as one who does not, the jurors per file's effect on the scores included (the maintainer's decisions of
+  * 2026-12-10).
   *
   * @param phase    the round's phase ([[RoundPhases.read]]): open, stopped, held by a job, or frozen
   * @param viewer   who the user is to the round ([[RoundViewers.of]]): Admin or Root, as the page lets in only them
@@ -385,8 +384,7 @@ object RoundJurorsPage {
         // says which, with no confirm
         reassign = choice.collect { case Choice.Reassign(juror, receivers) if !refused(Reassign) && reassignOf.isDefined =>
           rebalance.reassignPreview(round, juror, receivers) }.filter(_.from.isDefined),
-        quorum = Option.when(offered(Quorum))(RoundQuorum.preview(round, choice.collect { case Choice.PerFile(n) => n },
-          scores = others)),
+        quorum = Option.when(offered(Quorum))(RoundQuorum.preview(round, choice.collect { case Choice.PerFile(n) => n })),
         notice = notice,
         rating = ratingOf(round, criteria.map(_.id)),
         scoreRuleWarning = Option.when(round.isRated)(RoundController.ScoreRuleWarning.of(round.getId, rounds)).flatten,
