@@ -424,7 +424,7 @@ changes after the API is prepared; the patched copy stays until then
 | 4.2 one h1 | `views.HeadingsViewSpec` | enforced |
 | 4.4 help links: topics, ids, labels, placed | `views.HelpLinksSpec`, `controllers.HelpLinksPageSpec` | enforced (the icon on every setting: by review) |
 | 4.3 keys vote by path | `views.LargeViewControllerSpec`, `large-view-keys.test.js` | enforced |
-| 4.1 accessible names | axe-core per page in the browser tests' tour (`pages.spec.js`, Chromium) | enforced in CI once the job runs, for serious and critical findings not triaged for that page (U19, U20); the rest a report; not yet a required check |
+| 4.1 accessible names | axe-core per page in the browser tests' tour (`pages.spec.js`, Chromium) | enforced in CI once the job runs, for serious and critical findings not triaged for that page (none is since U19–U21 closed, 2026-12-10), and against a triage entry whose rule no longer fails on its page; the rest a report; not yet a required check |
 | 5 zero CSP violations and console errors | the browser tests' guards (`browser-test/lib/fixtures.js`), every page of every test | enforced in CI once the job runs; not yet a required check |
 | 6.1 one current build per engine, in a browser | `browser.yml`: a job per engine on every PR | enforced in CI once the job runs; not yet a required check |
 | 6.1, 6.1a the supported range: previous majors, Chrome 109, Firefox 115 | the compatibility lint (`.browserslistrc`; `eslint-plugin-compat`, `stylelint-no-unsupported-browser-features`), a step of `ci.yml`'s job | enforced for our scripts' APIs and syntax and the CSS features caniuse lists; not run in those browsers |
@@ -502,13 +502,19 @@ texts, for view specs. Each can get a browser test with its fix.
 - **U19 (3.2, 4.1):** colour contrast below 4.5:1 (axe `color-contrast`, serious) on 7 of the
   tour's 17 pages: the `btn-outline-secondary` buttons and links (round form, new round form,
   contest files' import, contest images, users), the theme switch's unpressed labels (login
-  page, profile), and `text-muted`-like text on the users page.
+  page, profile), and `text-muted`-like text on the users page. Gone (re-checked 2026-12-10):
+  after the theme and layout work the rule passes on all of them and on the two comments lists
+  added on 2026-11-15, in Chromium and Firefox; axe leaves a few contrasts to review (text over
+  a background image or partly covered), which it doesn't fail. The entries left `pages.spec.js`,
+  which now fails an entry whose rule passes on its page.
 - **U20 (4.1):** controls without an accessible name (axe `button-name` critical, `link-name`
   serious): the icon-only buttons nested in links on the users page (31, one per row,
   `<a><button>`; the contests page's two were fixed on 2026-11-05: links styled as buttons, with
   `aria-label` and a tooltip), and an empty thumbnail link in the rated gallery's strip;
   `aria-prohibited-attr` (serious): `aria-label` on the navbar's disabled view links (round
-  statistics).
+  statistics). Gone (re-checked 2026-12-10): all three rules pass on the users page, the rated
+  gallery, round statistics and round info in Chromium and Firefox, and on the statistics page
+  `rounds-filter.spec.js` scans in light and dark mode; the entries left both specs.
 - **U21 (4.1, 3.3):** form fields without a label (axe `label`, `select-name`, critical): the
   contest images page's `#source`, and the new round form's `#jurors` select behind Tom Select.
   Fixed (2026-12-10): both were fields Tom Select hides; `select-labels.js` names them by their
