@@ -43,7 +43,7 @@
         </li>
     }
 }
-<section class="wlx-round-header mb-3" id="round-header" aria-labelledby="round-header-name">
+<section class="wlx-round-header" id="round-header" aria-labelledby="round-header-name">
     <div class="mb-1 fs-3 lh-sm wlx-round-header-heading"><h1 class="h3 mb-0 d-inline wlx-round-header-name" id="round-header-name">@header.round.fold(Messages("add.round"))(r => Messages("round.links.round", views.RoundLabel.of(r)))</h1>@snippets.helpLink("round-menu")</div>
     @for(round <- header.round) {
     @defining(views.RoundLabel.of(round)) { label =>

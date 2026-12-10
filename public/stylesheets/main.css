@@ -12,6 +12,18 @@ body.gallery {
    frame's width (tables, the gallery), its forms in a column of 60rem from the frame's start edge, not centred, so that
    the content's start edge stays where the header's is from tab to tab */
 .wlx-round-content-form { max-inline-size: 60rem; }
+/* the frame's rows (the bar of rounds, the note that no round matches the filter, the round's header, the tab's help
+   line, the tools row, the content) one gap apart, the same on every tab whichever rows it has: the rows' own block
+   margins off but the first row's top (the bar's distance from the top bar), the gap before each row but the first. Of
+   two specificity points, so that it stands over a row's own class (.wlx-round-tabs, .form-text, .wlx-round-tools);
+   the rows' templates carry no margin utility (part D of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md) */
+.wlx-round-frame { --wlx-round-frame-gap: 1rem; }
+.wlx-round-frame > :nth-child(n) { margin-block-end: 0; }
+.wlx-round-frame > :nth-child(n + 2) { margin-block-start: var(--wlx-round-frame-gap); }
+/* Matching files' Import and Authors buttons (contestFiles' contestLinks, after the contest's name on its own files
+   page, each with its start margin there): on their own line under the frame, the first at the frame's start edge */
+#round-review-contest-links { display: flex; flex-wrap: wrap; gap: .5rem; }
+#round-review-contest-links > .btn { margin-inline-start: 0 !important; }
 /* the window's scrollbar's room kept on every page a round's tabs lead to (the four tabs, an organizer's Round info:
    layout's `rootClass`, server-rendered) whether the page scrolls or not (a short page did not), so that the window's
    layout width, the top bar's items and its wrapping are the same on the tabs */
@@ -255,18 +267,25 @@ a.round-source-link[href] { text-decoration: underline; text-underline-offset: .
 /* the Rounds table (rounds.scala.html): the Number, Active, Jurors per file, Rating type and Images
    columns as wide as their contents, on one line, so that the name takes the width left (it wrapped
    over four or five lines beside a wide Number column: the maintainer, 2026-11-19); the
-   distribution's state a fifth. On a phone those columns wrap, and the name's cell keeps 17rem (the
+   distribution's state a fifth. Their cells stay on one line at every width (on a phone they wrapped a word to a line,
+   "All / jurors", three lines to a row: part D of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md); below
+   576 px their headings wrap by words, the cells' widths the columns'. The name's cell keeps 17rem (the
    name about 11.5rem of it beside its icon and the button of its menu of tabs; below), so the name
    reads by lines, not a word or two to a line; the table may scroll sideways in its own box
-   (table-responsive), never the page */
+   (table-responsive), never the page. The files' counts at the column's end, their digits of one width, so that
+   they line up by place */
 .wlx-rounds-table > * > tr > :is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6)) {
     width: 1%;
 }
+.wlx-rounds-table > tbody > tr > :is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6)) {
+    white-space: nowrap;
+}
 @media (min-width: 576px) {
-    .wlx-rounds-table > * > tr > :is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6)) {
+    .wlx-rounds-table > thead > tr > :is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6)) {
         white-space: nowrap;
     }
 }
+.wlx-rounds-table > * > tr > :nth-child(6) { text-align: end; font-variant-numeric: tabular-nums; }
 /* the name's cell at every width: at least 17rem, so that between a phone and a desktop, where the table's columns
    don't all fit and it scrolls in its box, an ordinary name still reads by words beside its icon and button (the name
    wraps anywhere, which would let the table give the column one character); on a narrow phone no wider than the
@@ -1412,12 +1431,12 @@ div.thumb_small.wlx-thumb-failed .wlx-video-mark {
    menu-fit.js, which fits an open menu inside its .navbar, fits the row's menus inside the window, and so that the row
    clips nothing of them on a phone (.navbar's overflow-x: clip); its padding puts the first control's text at the
    frame's start edge (the controls' own .6rem padding, main.css), never under 3 px, so that the first control's focus
-   ring (3 px, codex-theme.css) stays whole */
+   ring (3 px, codex-theme.css) stays whole; the content one frame's gap under it, as under the help line on the tabs
+   without tools (.wlx-round-frame, above) */
 .wlx-round-tools {
     margin-inline: calc(var(--bs-gutter-x, 1.5rem) * -.5);
     padding-inline: max(3px, calc(var(--bs-gutter-x, 1.5rem) * .5 - .6rem));
     border-block-end: var(--bs-border-width) solid var(--bs-border-color);
-    margin-block-end: .5rem;
 }
 
 /* The sticky top bar (the maintainer's decision of 2026-11-23, as MediaWiki's sticky header): on a
