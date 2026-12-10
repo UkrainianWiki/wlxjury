@@ -1255,13 +1255,16 @@ class RoundDistributionHandler @Inject() (
         // its own files exactly: what it added is all there, whatever others changed
         val own = st.ownBefore.map(_ => RoundImageJdbc.countAddedBy(roundId, job.id))
         val ownExpected = st.ownBefore.map(_ + st.imagesAdded)
-        val reported =
-          if (count != expected) Some(expected)
-          else if (own != ownExpected) Some(count - own.get + ownExpected.get) // the total its own files should give
+        // what the check found, in its own words: the round's files against those expected, or, the total right, the
+        // files this job added against those it should have
+        val failure =
+          if (count != expected) Some(JobError(JobError.CountTotalKey, Seq(c.round.number, count, expected).map(_.toString)))
+          else if (own != ownExpected)
+            Some(JobError(JobError.CountOwnKey, Seq(c.round.number, own.get, ownExpected.get).map(_.toString)))
           else None
-        if (reported.isDefined)
+        if (failure.isDefined)
           StepResult.Failed(
-            JobError(JobError.CountMismatchKey, Seq(roundId, count, reported.get).map(_.toString)),
+            failure.get,
             Json.toJsObject(st.copy(verifyFailed = true)),
             progress(st)
           )

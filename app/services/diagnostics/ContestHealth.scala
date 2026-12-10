@@ -124,7 +124,7 @@ object ContestHealth {
   final case class Filter(key: String, value: String)
 
   /** A round's distribution job and its count check's numbers: the candidates it read, the files
-    * it added, and on a failed check (`job.error.count.mismatch`) the round's files and the
+    * it added, and on a failed check of the round's total ([[countCheck]]) the round's files and the
     * expected number.
     */
   final case class Distribution(job: Job, candidatesSeen: Long, imagesAdded: Long, imagesBefore: Option[Long],
@@ -425,14 +425,18 @@ object ContestHealth {
 
   private def distribution(job: Job): Distribution = {
     val st = RoundDistributionHandler.stateOf(job)
-    val mismatch = job.failure.filter(_.key == JobError.CountMismatchKey).flatMap { e =>
-      e.args match {
-        case Seq(_, count, expected) => for (c <- count.toLongOption; x <- expected.toLongOption) yield c -> x
-        case _                       => None
-      }
-    }
-    Distribution(job, st.candidatesSeen, st.imagesAdded, st.imagesBefore, st.removed, mismatch)
+    Distribution(job, st.candidatesSeen, st.imagesAdded, st.imagesBefore, st.removed, job.failure.flatMap(countCheck))
   }
+
+  /** A failed count check's numbers, the round's files and the files expected: the check's error as it is written
+    * since it has words of its own (`job.error.count.total`), or as an older job stored it. Not the check of the job's
+    * own files (`job.error.count.own`), whose numbers are not the round's.
+    */
+  def countCheck(error: JobError): Option[(Long, Long)] =
+    Option.when(error.key == JobError.CountMismatchKey || error.key == JobError.CountTotalKey)(error.args).flatMap {
+      case Seq(_, count, expected) => for (c <- count.toLongOption; x <- expected.toLongOption) yield c -> x
+      case _                       => None
+    }
 
   /** A job of the contest, a new round or a round's status change in the last `days` (the
     * database's clock, as the rows' times).
