@@ -20,7 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from '../lib/fixtures.js';
-import { galleryPath } from '../lib/actions.js';
+import { galleryPath, holdJobPolls } from '../lib/actions.js';
 
 const SHOTS = process.env.ROUNDS_FILTER_SHOTS;
 const ICON_SHOTS = process.env.ROUND_ICONS_SHOTS;
@@ -823,14 +823,8 @@ test('the Status and Type menus list no item of 0 but the chosen one and All', {
   // A page that shows a running job reloads itself when the job ends (job-status.js,
   // data-reload-on-done), and the other tests start jobs in these contests meanwhile: such a reload
   // destroyed page.evaluate's context in emptyItems ("Execution context was destroyed", chromium).
-  // This test reads only the server-rendered menus, so the job polls get the real answer with an
-  // ended job still shown as running (not refused: the fixture counts a failed request as a
-  // problem), and each page stays as loaded.
-  await page.route('**/admin/jobs/*', async (route) => {
-    const response = await route.fetch();
-    const job = await response.json();
-    await route.fulfill({ response, json: { ...job, status: job.status === 'queued' ? 'queued' : 'running' } });
-  });
+  // This test reads only the server-rendered menus: each page stays as loaded (holdJobPolls).
+  await holdJobPolls(page);
   const MENUS = ['rounds-status-menu', 'rounds-type-menu'];
   const pages = [`/admin/rounds?contestId=${fixture.contestId}`, `/roundstat/${fixture.roundBinaryId}`];
   if (fixture.roundsContestId) pages.push(`/admin/rounds?contestId=${fixture.roundsContestId}`);
@@ -853,6 +847,8 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
   test(`the Rounds page's heading, help icon and Add round at ${viewport.width} px`, { tag: '@A-28' },
     async ({ contextAs, fixture }) => {
       const context = await contextAs('root', { viewport });
+      // the fixture contest's page, kept as loaded while another worker's round job there ends (holdJobPolls)
+      await holdJobPolls(context);
       const page = await context.newPage();
       await page.goto(`/admin/rounds?contestId=${fixture.contestId}`);
       const heading = page.getByRole('heading', { level: 1 });

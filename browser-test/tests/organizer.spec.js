@@ -2,6 +2,7 @@
 // contest's admin, opened, changed and reset (Montage's edit-then-cancel flows; File rules, a tab, has no Cancel since
 // design D's step 5), so no round is saved and no distribution job starts.
 import { test, expect } from '../lib/fixtures.js';
+import { holdJobPolls } from '../lib/actions.js';
 
 test.describe('an organizer', () => {
   test.use({ role: 'organizer' });
@@ -34,6 +35,8 @@ test.describe('an admin', () => {
   test.use({ role: 'admin' });
 
   test('opens a round\'s File rules from the rounds list, its jurors on Jurors and voting by the header\'s tab', { tag: '@A-02' }, async ({ page, fixture }) => {
+    // the rounds list kept as loaded while another worker's round job there ends: its row's menu stays open (holdJobPolls)
+    await holdJobPolls(page);
     await page.goto(`/admin/rounds?contestId=${fixture.contestId}`);
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Contest');
     // the row's menu of the round's tabs, its button named for the round by its name in quotes (views.RoundLabel,
@@ -208,6 +211,8 @@ test.describe('an admin', () => {
   test('keeps the users and rounds pages within a phone\'s width, their tables scrolling in their boxes', { tag: ['@A-07', '@A-03'] },
     async ({ page, fixture }) => {
       await page.setViewportSize({ width: 390, height: 800 });
+      // the rounds page kept as loaded while another worker's round job there ends (holdJobPolls)
+      await holdJobPolls(page);
       for (const path of [`/admin/users?contestId=${fixture.contestId}`, `/admin/rounds?contestId=${fixture.contestId}`]) {
         await page.goto(path);
         await expect(page.locator('.table-responsive table').first()).toBeVisible();
