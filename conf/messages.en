@@ -226,7 +226,6 @@ comments.report.author.filter = Show only {0}''s comments
 comments.report.commenter.remove = Show all authors'' comments
 comments.report.count.commenter = {0} by {1}
 comments.report.author.gallery = Gallery of juror {0} in round {1}
-comments.report.author.gallery.deleted = Gallery of juror {0} in a deleted round
 comments.report.others.one = {0} other comment on this file
 comments.report.others.few = {0} other comments on this file
 comments.report.others.many = {0} other comments on this file

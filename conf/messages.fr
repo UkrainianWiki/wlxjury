@@ -213,7 +213,6 @@ comments.report.author.filter = Afficher seulement les commentaires de {0}
 comments.report.commenter.remove = Afficher les commentaires de tous les auteurs
 comments.report.count.commenter = {0} de {1}
 comments.report.author.gallery = Galerie du juré {0} dans le tour {1}
-comments.report.author.gallery.deleted = Galerie du juré {0} dans un tour supprimé
 comments.report.others.one = {0} autre commentaire sur ce fichier
 comments.report.others.few = {0} autres commentaires sur ce fichier
 comments.report.others.many = {0} autres commentaires sur ce fichier

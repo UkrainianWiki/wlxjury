@@ -671,7 +671,6 @@ comments.report.author.filter = Показать только комментар
 comments.report.commenter.remove = Показать комментарии всех авторов
 comments.report.count.commenter = {0}, автор: {1}
 comments.report.author.gallery = Галерея члена жюри {0} в раунде {1}
-comments.report.author.gallery.deleted = Галерея члена жюри {0} в удалённом раунде
 comments.report.others.one = Ещё {0} комментарий к этому файлу
 comments.report.others.few = Ещё {0} комментария к этому файлу
 comments.report.others.many = Ещё {0} комментариев к этому файлу

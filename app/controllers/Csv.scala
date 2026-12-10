@@ -133,7 +133,8 @@
     /** The comments report's comments ([[GalleryView.CommentsCsv]]), one row each, the header
       * first with a BOM: the file's title, page id and page on Commons, the comment's author,
       * time (UTC, ISO 8601; its stored text if that can't be read, [[org.intracer.wmua.Comment.parseTime]]),
-      * round (its name, its id if not found) and text. Its files as the report lists them: the
+      * round (as its badge names it, views.CommentRound: "Round 3", "Round “Final”", or "a deleted round", never its
+      * id) and text. Its files as the report lists them: the
       * list's (juror, filter, region, order) with comments in its scope ([[CommentScope]]; with the
       * filter by author, [[RoundList.commentsBy]], only that account's comments, files and rows), their
       * page ids read at once, then their files and comments a [[Chunk]] of files at a time on

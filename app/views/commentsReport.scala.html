@@ -64,11 +64,9 @@
         }
         }
     }
-    @if(staff && msg.userId > 0 && jurorGalleries.contains(msg.roundId -> msg.userId)) {
-        @* the round by its label, "a deleted round" if it no longer exists (views.CommentRound), never its id *@
-        @defining((if (msg.roundId == list.roundId) Some(list.round) else commentRounds.get(msg.roundId)).fold(
-            Messages("comments.report.author.gallery.deleted", msg.username))(r =>
-            Messages("comments.report.author.gallery", msg.username, views.RoundLabel.of(r)))) { label =>
+    @* the round by its label (views.RoundLabel): jurorGalleries holds only rounds of `rounds`, which exist *@
+    @for(r <- rounds.find(_.id.contains(msg.roundId)) if staff && msg.userId > 0 && jurorGalleries.contains(msg.roundId -> msg.userId)) {
+        @defining(Messages("comments.report.author.gallery", msg.username, views.RoundLabel.of(r))) { label =>
         <a class="wlx-comment-author-link wlx-comment-gallery-link" href="@routes.GalleryController.list(msg.userId, 1, "all", msg.roundId)" title="@label" aria-label="@label"><i class="bi bi-images" aria-hidden="true"></i></a>
         }
     }
