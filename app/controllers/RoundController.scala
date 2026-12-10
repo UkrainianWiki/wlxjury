@@ -93,8 +93,7 @@ class RoundController @Inject() (
               holds,
               RoundController.rows(user, rounds, jobs, holds, leftFrozen, steps, filter),
               // the jobs whose status line, Cancel and Retry the user may use: the job's endpoints' own rule, asked once a
-              // job (a source edit's, a conflicts job's or a jurors-per-file change's handler reads the round, whether it
-              // is open and whether the user judges it: up to three statements each); the others' state as text
+              // job (no handler of these kinds reads anything; Secured.realAdminOf reads a series admin's reach)
               jobs.values.filter(j => JobController.mayManage(user, j, roundsService.jobHandler(j.kind))).map(_.id).toSet
             )
           )

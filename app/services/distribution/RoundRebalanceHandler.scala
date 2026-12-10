@@ -231,14 +231,6 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
         "given" -> st.given, "waiting" -> st.waitingGiven)
   }
 
-  /** A quorum job's poll, Cancel and Retry (the job page): not for a juror of the open round, as its preview and POST
-    * (`GalleryService.othersVotesVisible`): its counts come from the other jurors' votes (review of #261). An add's
-    * and a reassign's stay the job page's own rule.
-    */
-  override def mayManage(job: Job, user: User): Boolean =
-    !isQuorum(job) || job.subjectId.flatMap(Round.findById(_)).exists(round =>
-      !services.GalleryService.ownVotesOnlyRounds(user, Seq(round)).contains(round.getId))
-
   /** Hook for tests: runs in a "give" step's transaction before its rows are inserted. */
   protected def beforeGive(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit = ()
 

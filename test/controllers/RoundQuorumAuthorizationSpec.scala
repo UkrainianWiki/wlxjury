@@ -345,7 +345,7 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "get 404 for a quorum job's poll, Cancel and Retry as an admin; an admin who isn't a juror gets the poll" in {
+    "be answered a quorum job's poll, Cancel and Retry as an admin who isn't a juror (the maintainer, 2026-12-10)" in {
       testDbApp { app =>
         val f = setUp()
         val r = f.round.getId
@@ -356,8 +356,8 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
         def jobPost(action: String) =
           route(app, FakeRequest(POST, s"/admin/jobs/$job/$action").withSession(Secured.UserName -> "admin-juror@example.com",
             Secured.CurrentContestId -> f.now.toString).withCSRFToken).get
-        (status(get(app, f, Some("admin-juror@example.com"), s"/admin/jobs/$job")) === NOT_FOUND) and
-          (status(jobPost("cancel")) === NOT_FOUND) and (status(jobPost("retry")) === NOT_FOUND) and
+        (status(get(app, f, Some("admin-juror@example.com"), s"/admin/jobs/$job")) === OK) and
+          (status(jobPost("cancel")) === SEE_OTHER) and (status(jobPost("retry")) === SEE_OTHER) and
           (status(get(app, f, Some("admin@example.com"), s"/admin/jobs/$job")) === OK)
       }
     }

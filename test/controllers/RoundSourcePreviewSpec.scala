@@ -887,7 +887,7 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
 
   "an admin who is a juror of the open round" should {
 
-    "be offered no Which files form on File rules, refused the POST, the page, the job's poll and its Cancel (404); an admin who isn't gets them" in {
+    "be offered no Which files form on File rules, refused the POST and the page (404); answered the job's poll and its Cancel as an admin who isn't (2026-12-10)" in {
       testDbApp { app =>
         val (open, _, _) = setUp()
         val r = open.getId
@@ -907,7 +907,7 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
         val adminPoll = status(get(app, Some("admin@example.com"), s"/admin/jobs/$job"))
         val adminPage = status(get(app, Some("admin@example.com"), page(r, job)))
         (form must beFalse) and (refusedPost === NOT_FOUND) and (queuedByThem must beEmpty) and
-          (shown === NOT_FOUND) and (poll === NOT_FOUND) and (cancel === NOT_FOUND) and
+          (shown === NOT_FOUND) and (poll === OK) and (cancel === SEE_OTHER) and
           (adminForm must beTrue) and (adminPoll === OK) and (adminPage === OK)
       }
     }
@@ -965,7 +965,7 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
   "series admins" should {
 
     "edit in a contest of their series from their start year, and be refused below it (no account reach): " +
-      "the form, the POST and the cut list; with reach, the job's poll and page, refused once a juror of the open round" in {
+      "the form, the POST and the cut list; with reach, the job's poll and page; once a juror of the open round the poll still (2026-12-10), the page refused" in {
       testDbApp { app =>
         val thisYear = java.time.Year.now().getValue
         val root = User.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
@@ -998,7 +998,7 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
         val cutOld = status(postAs(old, "/admin/rounds/cut-list", "contest" -> old.toString, "id" -> rOld.toString,
           "sourcePreview" -> "true"))
         // by account reach, no real row: the preview queued, its poll and page shown (the poll's user has no derived
-        // role, the rule doesn't need one); once a juror of the open round, both 404
+        // role, the rule doesn't need one); once a juror of the open round, the poll still, the page 404
         val form = as(now, edit(rNow))
         val queued = status(postAs(now, submit(rNow), narrowed: _*))
         val job = previews(rNow).head._1
@@ -1011,7 +1011,7 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
         (juror.id must beSome) and (status(form) === OK) and (contentAsString(form) must contain("round-source-preview-submit")) and
           (contentAsString(as(old, edit(rOld))) must not(contain("round-source-preview-submit"))) and (postOld === FORBIDDEN) and (cutOld === FORBIDDEN) and
           (previews(rOld) must beEmpty) and (queued === SEE_OTHER) and (poll === OK) and (shown === OK) and
-          (pollAsJuror === NOT_FOUND) and (shownAsJuror === NOT_FOUND)
+          (pollAsJuror === OK) and (shownAsJuror === NOT_FOUND)
       }
     }
   }

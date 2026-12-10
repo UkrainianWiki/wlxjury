@@ -75,13 +75,12 @@ class RoundsRowSpec extends PlaySpecification with PlayTestDb with RoundPhaseFix
       }
     }
 
-    "read at most three statements more per job whose handler asks the own-votes rule, for the job column's buttons (JobController.mayManage, once per job), for the contest's admin and the admin who judges its rounds [fix/rounds-job-manage]" in {
+    "read no statement more for the job column's buttons (JobController.mayManage, once per job: no handler of the column's kinds reads anything since 2026-12-10), for the contest's admin and the admin who judges its rounds [fix/rounds-job-manage]" in {
       testDbApp { app =>
         val c = phaseContest()
         Phase.all.foreach(roundIn(c, _))
         val rounds = Round.findByContest(c.id)
-        // a failed source edit (round_membership) as each round's latest job: its handler reads the round, whether it is
-        // open and whether the viewer judges it
+        // a failed source edit (round_membership) as each round's latest job
         rounds.foreach(r => scalikejdbc.DB.localTx { implicit s =>
           scalikejdbc.SQL("""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
               VALUES (?, ?, ?, ?, 'failed', ?, '{}')""").bind(services.distribution.RoundMembershipHandler.Kind, c.id,
@@ -90,7 +89,7 @@ class RoundsRowSpec extends PlaySpecification with PlayTestDb with RoundPhaseFix
         val counts = Seq(c.admin, c.adminJuror).map(statements(app, _, s"/admin/rounds?contestId=${c.id}"))
         println(s"RoundsRowSpec statements per GET of Rounds, ${rounds.size} rounds each with a failed source edit " +
           s"(its admin, the admin who judges): ${counts.mkString(" and ")}")
-        counts must contain(be_<=(SourceEditsBefore + 3 * rounds.size)).forall
+        counts must contain(be_<=(SourceEditsBefore)).forall
       }
     }
   }

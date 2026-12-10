@@ -747,7 +747,7 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
         (RoundImageInvariants.violations(r) must beEmpty)
     }
 
-    "refuse an admin who judges the open round at pause and on Retry, nothing written, managing its job neither; take the same admin's job once the round is stopped [part 3, question 4 (5)]" in {
+    "refuse an admin who judges the open round at pause and on Retry, nothing written, managing its job all the same; take the same admin's job once the round is stopped [part 3, question 4 (5)]" in {
       val f = new Fixture(conflicts = 4, window = 2)
       val r = f.r
       f.round.addUsers(Seq(RoundUser(r, f.admin.getId, "jury", active = true)))
@@ -763,7 +763,8 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
       val retryStopped = f.scheduler.retry(failed.id, by = Some(f.admin.getId))
       (atFailure === ((JobStatus.Failed, Some(RoundConflictsHandler.OwnVotesKey), Open, Set.empty[Long], Nil))) and
         (retryOpen.left.map(_.messageKey) must beLeft(RoundConflictsHandler.OwnVotesKey)) and
-        (managesOpen must beFalse) and (managesStopped must beTrue) and
+        // its job managed by them while the round is open as once it is stopped (the maintainer, 2026-12-10)
+        (managesOpen must beTrue) and (managesStopped must beTrue) and
         (retryStopped must beRight) and (JobJdbc.findById(failed.id).get.status === JobStatus.Done) and
         (withStatus(r, "dq") === f.conflictIds.toSet) and (roundState(r) === Stopped) and
         (RoundImageInvariants.violations(r) must beEmpty)

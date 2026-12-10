@@ -214,13 +214,6 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
       "keptUnchecked" -> st.counts.keptUnchecked)
   }
 
-  /** As the preview's ([[RoundSourcePreviewHandler.mayManage]]): not a juror of the open round, who sees only their
-    * own votes there, since the counts tell voted files.
-    */
-  override def mayManage(job: Job, user: User): Boolean =
-    job.subjectId.flatMap(Round.findById(_)).exists(round =>
-      !services.GalleryService.ownVotesOnlyRounds(user, Seq(round)).contains(round.getId))
-
   // ── hooks for tests ────────────────────────────────────────────────────────
 
   /** Runs in a "remove" step's transaction before the votes' lock: the window's removals. */

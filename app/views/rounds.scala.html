@@ -172,9 +172,9 @@
                                (round_membership) also done, with what it did, until the round's next job; the apply's
                                Cancel hidden once it saved the change (it can only finish). Its status line, polled, with
                                Cancel and Retry, only for a viewer the job's own endpoints let manage it (`managedJobs`:
-                               JobController.mayManage, asked by the controller); to another (an admin who judges the open
-                               round, for a job whose counts tell its votes) its label and state as text, not polled, as
-                               Matching files' Disqualified tab shows its conflicts job *@
+                               JobController.mayManage, asked by the controller): every viewer the page admits (its
+                               contest's admins by a real row or a series grant's reach, root) since an admin who judges
+                               the open round manages its jobs (the maintainer, 2026-12-10); nothing for another *@
                             <td>@for(job <- jobs.get(round.getId) if !job.isDone || (round.distributing && !round.inReview) ||
                                     services.distribution.RoundRebalanceHandler.PausingKinds.contains(job.kind)) {
                                 @* a source edit that ended out of date changed nothing: said so, not "Done" *@
@@ -183,9 +183,6 @@
                                 } else if (managedJobs.contains(job.id)) {
                                 @snippets.jobStatus(job, req.uri, label = jobTitles.get(job.id),
                                     cancellable = services.distribution.RoundJobGate.cancellable(job))
-                                } else {
-                                    @for(label <- jobTitles.get(job.id)) {<div class="round-job-label" data-job="@job.id">@label</div>}
-                                    <span class="round-job-text" data-job="@job.id">@views.JobStatusText.text(job)</span>
                                 }
                                 @* root's way out of a source edit failed after saving its change (R4) or quorum change (R5): Abandon, the
                                    change left partly applied; the POST refuses it while a Retry is possible *@

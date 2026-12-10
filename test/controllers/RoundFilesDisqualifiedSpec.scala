@@ -992,7 +992,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
       }
     }
 
-    "refuse the admin who judges the open round at each of the tab's POSTs, saying why, nothing queued, the reason in the buttons' place; its job's status, Cancel and Retry too; the same admin offered all on the stopped round [part 3, question 4 (5)]" in {
+    "refuse the admin who judges the open round at each of the tab's POSTs, saying why, nothing queued, the reason in the buttons' place; its job's status, Cancel and Retry answered and drawn (the maintainer, 2026-12-10); the same admin offered all on the stopped round [part 3, question 4 (5)]" in {
       testDbApp { app =>
         val (round, _) = setUp()
         val r = round.getId
@@ -1009,14 +1009,18 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", mistaken),
           post(app, Some("admin@example.com"), requalify(r), "ended" -> "true")).map(res => flash(res).get("error"))
         val d = doc(app, "admin@example.com", tab(r))
-        // its job, failed: neither its status nor Cancel nor Retry while the round is open
+        // its job, failed: its status, Cancel and Retry while the round is open, as for any admin (2026-12-10); Cancel and
+        // Retry asked of a copy made done, so that they act on nothing
         val id = queuedJob(round, services.distribution.RoundConflictsHandler.Action.Requalify, held = false)
         DB.autoCommit(implicit s => sql"""UPDATE job SET status = 'failed',
           error = ${services.jobs.JobError(services.distribution.RoundConflictsHandler.FrozenKey, Seq("1")).encode} WHERE id = $id""".update())
-        val job = (status(get(app, "admin@example.com", s"/admin/jobs/$id")),
-          status(post(app, Some("admin@example.com"), s"/admin/jobs/$id/cancel", "returnTo" -> tab(r))),
-          status(post(app, Some("admin@example.com"), s"/admin/jobs/$id/retry", "returnTo" -> tab(r))))
         val jobTab = doc(app, "admin@example.com", tab(r))
+        val poll = status(get(app, "admin@example.com", s"/admin/jobs/$id"))
+        def setStatus(st: String) = DB.autoCommit(implicit s => sql"UPDATE job SET status = $st WHERE id = $id".update())
+        setStatus(services.jobs.JobStatus.Done)
+        val acts = (status(post(app, Some("admin@example.com"), s"/admin/jobs/$id/cancel", "returnTo" -> tab(r))),
+          status(post(app, Some("admin@example.com"), s"/admin/jobs/$id/retry", "returnTo" -> tab(r))))
+        setStatus(services.jobs.JobStatus.Failed)
         Round.setActive(r, active = false)
         val jobStopped = status(get(app, "admin@example.com", s"/admin/jobs/$id"))
         (status(stopped) === SEE_OTHER) and (flash(stopped).get("success") must beSome) and
@@ -1024,9 +1028,9 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           (conflictJobs(r).size === 2) and (disqualified(round) === Seq(1L, 2L)) and
           (d.select("#coi-requalify-refused").text === m("round.own.votes.changes")) and
           (d.select("form#coi-requalify, form#coi-requalify-ended, form#coi-disqualify").size === 0) and
-          (job._1 must not(beEqualTo(OK))) and (job._2 must not(beEqualTo(SEE_OTHER))) and (job._3 must not(beEqualTo(SEE_OTHER))) and
+          (poll === OK) and (acts === ((SEE_OTHER, SEE_OTHER))) and
           (jobStatusOf(id) === services.jobs.JobStatus.Failed) and
-          (jobTab.select("#coi-job form, #coi-job .job-status").size === 0) and
+          (jobTab.select("#coi-job form, #coi-job .job-status").size must be_>(0)) and
           (jobStopped === OK)
       }
     }

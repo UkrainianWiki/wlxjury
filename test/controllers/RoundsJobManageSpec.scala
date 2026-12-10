@@ -19,9 +19,9 @@ import scala.concurrent.Future
 /** The Rounds page's job column (`rounds.scala.html`) against the job's own endpoints (`JobController`: its status, Cancel
   * and Retry, one rule, `JobController.mayManage`): for every viewer who opens the page, every kind of job the column
   * shows, and a round of every phase (`RoundPhaseFixtures`), the line's buttons and its poll are offered exactly where
-  * the job's status answers the viewer; elsewhere the job's label and its state as text, as Matching files' Disqualified
-  * tab shows its conflicts job to one who may not manage it. The jobs are rows, failed (so that Cancel and Retry are
-  * both drawn), never run.
+  * the job's status, Cancel and Retry answer the viewer. Since the maintainer's decision of 2026-12-10 an admin or root
+  * who judges an open round manages its jobs, so every viewer of the page is offered every line; a line the endpoints
+  * refused would be drawn not at all. The jobs are rows, failed (so that Cancel and Retry are both drawn), never run.
   */
 class RoundsJobManageSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
 
@@ -54,8 +54,9 @@ class RoundsJobManageSpec extends PlaySpecification with PlayTestDb with RoundPh
               ${Json.stringify(kind.params(c, r))}, ${Json.stringify(state)}, ${c.admin.getId})""".updateAndReturnGeneratedKey()
     }
 
-  /** The viewers who open the page (root, its admin, the admin who judges the rounds given out, a series admin whose
-    * series reaches the contest), and those it refuses (an organizer, another contest's admin).
+  /** The viewers who open the page (root, its admin, the admin who judges the rounds given out, root who judges them
+    * too, the admin who judges them whose session is in another contest they administer, a series admin whose series
+    * reaches the contest), and those it refuses (an organizer, another contest's admin).
     */
   private def accounts(c: PhaseContest): (Seq[Who], Seq[Who]) = {
     val other  = phaseContest("WLE", "Nepal")
@@ -65,9 +66,18 @@ class RoundsJobManageSpec extends PlaySpecification with PlayTestDb with RoundPh
       Some("hash"), c.contest.id))
     require(SeriesAdmins.grant(c.root, series, sa.getId, Some(c.contest.year), None).isRight, "the grant")
     UserContestJdbc.delete(sa.getId, c.id)
+    UserContestJdbc.createMembership(c.adminJuror.getId, other.id, User.ADMIN_ROLE)
     (Seq(Who("root", c.root, c.id), Who("admin", c.admin, c.id), Who("admin who judges", c.adminJuror, c.id),
+      Who("root who judges", c.root, c.id), Who("admin who judges, session in another contest", c.adminJuror, other.id),
       Who("series admin", sa, c.id)),
       Seq(Who("organizer", c.organizer, c.id), Who("other contest's admin", other.admin, other.id)))
+  }
+
+  /** Root a juror of every round the admin who judges is a juror of, with a juror's membership of the contest. */
+  private def rootJudges(c: PhaseContest): Unit = {
+    UserContestJdbc.createMembership(c.root.getId, c.id, User.JURY_ROLE)
+    DB.autoCommit(implicit s => sql"""INSERT INTO round_user (user_id, round_id, role, active)
+        SELECT ${c.root.getId}, round_id, role, active FROM round_user WHERE user_id = ${c.adminJuror.getId}""".update())
   }
 
   private def signed[A](who: Who, r: FakeRequest[A]) =
@@ -92,20 +102,31 @@ class RoundsJobManageSpec extends PlaySpecification with PlayTestDb with RoundPh
     row.select(s""".job-status[data-src="/admin/jobs/$id"], form[action="/admin/jobs/$id/cancel"], """ +
       s"""form[action="/admin/jobs/$id/retry"]""").size > 0
 
-  /** One cell of the table: a viewer, a kind of job, a round's phase; what the page offered and what the endpoint said. */
-  private final case class Cell(who: String, kind: String, phase: String, offered: Boolean, allowed: Boolean,
-      label: String, text: String)
+  /** Cancel's and Retry's answers to `who` for the job `id` as drawn, made done for the two POSTs so that they act on
+    * nothing (a done job is neither cancelled nor retried: refused after the job's own rule, with the page again), then
+    * failed again: the 404 of a job not the viewer's, or the 303 back.
+    */
+  private def acts(app: Application, who: Who, id: Long): (Int, Int) = {
+    DB.autoCommit(implicit s => sql"UPDATE job SET status = ${JobStatus.Done} WHERE id = $id".update())
+    try (status(post(app, who, s"/admin/jobs/$id/cancel")), status(post(app, who, s"/admin/jobs/$id/retry")))
+    finally DB.autoCommit(implicit s => sql"UPDATE job SET status = ${JobStatus.Failed} WHERE id = $id".update())
+  }
 
-  /** The phases where the admin who judges the rounds given out is a juror of an open round (`Round.openCond`). */
-  private val JudgedOpen = Seq(Phase.Open, Phase.HeldOpen, Phase.FrozenForOther, Phase.LeftFrozen).map(_.id)
+  /** One cell of the table: a viewer, a kind of job, a round's phase; what the page offered and what the endpoints said. */
+  private final case class Cell(who: String, kind: String, phase: String, offered: Boolean, poll: Int, cancel: Int, retry: Int) {
+    def allowed: Boolean = poll == OK
+    /** The three endpoints agree: all answer the viewer, or none. */
+    def agrees: Boolean = (poll == OK) == (cancel == SEE_OTHER) && (poll == OK) == (retry == SEE_OTHER)
+  }
 
   "the Rounds page's job column" should {
 
-    "offer a job's Cancel, Retry and poll exactly where its status answers the viewer, for every viewer of the page, every kind of job the column shows and a round of every phase; elsewhere its label and state as text [point 1, point 3]" in {
+    "offer a job's Cancel, Retry and poll exactly where its status, Cancel and Retry answer the viewer, for every viewer of the page, every kind of job the column shows and a round of every phase: every viewer, the admin and root who judge an open round included [point 1, point 4, 2026-12-10]" in {
       testDbApp { app =>
         val c = phaseContest()
         val (viewers, refusedPage) = accounts(c)
         val named = Phase.all.map(p => roundIn(c, p).getId -> p.id).toMap
+        rootJudges(c)
         // a frozen-for-other round's next round, being created, is one more
         val all = Round.findByContest(c.id).map(r => named.getOrElse(r.getId, "next of frozen-for-other") -> r)
         val pages = viewers.map(w => w.name -> status(get(app, w, rounds(c))))
@@ -115,51 +136,43 @@ class RoundsJobManageSpec extends PlaySpecification with PlayTestDb with RoundPh
             val d = Jsoup.parse(contentAsString(get(app, who, rounds(c))))
             jobs.map { case (phase, r, id) =>
               val tr = d.selectFirst(s"tbody tr.round-row[data-round=${r.getId}]")
-              Cell(who.name, kind.name, phase, offered(tr, id), poll(app, who, id) == OK,
-                tr.select(s".round-job-label[data-job=$id]").text, tr.select(s".round-job-text[data-job=$id]").text)
+              val (cancel, retry) = acts(app, who, id)
+              Cell(who.name, kind.name, phase, offered(tr, id), poll(app, who, id), cancel, retry)
             }
           }
         }
-        val refused = cells.filterNot(_.allowed)
-        // the table of point 3: who is refused which kind in which phases
-        refused.groupBy(c => (c.who, c.kind)).toSeq.sortBy(_._1).foreach { case ((who, kind), cs) =>
+        cells.filterNot(_.allowed).groupBy(c => (c.who, c.kind)).toSeq.sortBy(_._1).foreach { case ((who, kind), cs) =>
           println(s"RoundsJobManageSpec refused: $who, $kind: ${cs.map(_.phase).sorted.mkString(", ")}")
         }
-        val expected = (for (k <- Seq(Quorum, SourceEdit, Conflicts); p <- JudgedOpen) yield ("admin who judges", k.name, p)).toSet
         (pages.filterNot(_._2 == OK) must beEmpty) and
           (refusedPage.map(w => w.name -> status(get(app, w, rounds(c)))) === refusedPage.map(_.name -> FORBIDDEN)) and
           (cells.size === Kinds.size * viewers.size * all.size) and
-          // offered where it works, never where it answers 404
+          // the poll, Cancel and Retry answer alike, and the line is offered where they answer, never where they don't
+          (cells.filterNot(_.agrees).map(c => (c.who, c.kind, c.phase, c.poll, c.cancel, c.retry)) must beEmpty) and
           (cells.filter(c => c.offered != c.allowed).map(c => (c.who, c.kind, c.phase, c.offered)) must beEmpty) and
-          // only the admin who judges an open round, and only for the jobs whose handler asks the own-votes rule
-          (refused.map(c => (c.who, c.kind, c.phase)).toSet === expected) and
-          // to whom it refuses: the job's title and its state, as text
-          (refused.filterNot(c => c.label.nonEmpty && c.text.startsWith("Failed")) must beEmpty) and
-          (cells.filter(c => c.allowed && (c.label.nonEmpty || c.text.nonEmpty)) must beEmpty)
+          // nobody the page admits is refused a job of its rounds: the admin and root who judge an open round included
+          (cells.filterNot(_.allowed).map(c => (c.who, c.kind, c.phase)) must beEmpty) and
+          // the column draws no line of a job as text: none is left for a viewer refused its endpoints
+          (contentAsString(get(app, viewers(2), rounds(c))) must not(contain("round-job-text")))
       }
     }
 
-    "not draw Cancel for the admin who judges the open round, whose POST to JobController.cancel answers 404 and changes nothing; the round's admin who does not judge it keeps Cancel, and it cancels [point 1]" in {
+    "draw Cancel for the admin who judges the open round, whose POST to JobController.cancel cancels it, as for the round's admin who does not judge it [point 1, 2026-12-10]" in {
       testDbApp { app =>
         val c = phaseContest()
-        val r = roundIn(c, Phase.Open)
-        val id = failedJob(c, r, SourceEdit)
-        val judging = Who("admin who judges", c.adminJuror, c.id)
-        val admin = Who("admin", c.admin, c.id)
-        val judgingRow = row(app, judging, c, r)
-        val refused = status(post(app, judging, s"/admin/jobs/$id/cancel"))
-        val after = JobJdbc.findById(id).map(_.status)
-        val adminRow = row(app, admin, c, r)
-        val cancelled = status(post(app, admin, s"/admin/jobs/$id/cancel"))
-        // the Cancel drawn, and its POST's answer, side by side
-        ((judgingRow.select(s"""form.job-cancel[action="/admin/jobs/$id/cancel"]""").size, refused) === ((0, NOT_FOUND))) and
-          (judgingRow.select(".job-status").size === 0) and (after must beSome(JobStatus.Failed)) and
-          (adminRow.select(s"""form.job-cancel[action="/admin/jobs/$id/cancel"]""").size === 1) and
-          (cancelled === SEE_OTHER) and (JobJdbc.findById(id).map(_.status) must beSome(JobStatus.Cancelled))
+        // an open round each, its source edit failed
+        val seen = Seq(Who("admin who judges", c.adminJuror, c.id), Who("admin", c.admin, c.id)).map { who =>
+          val r = roundIn(c, Phase.Open)
+          val id = failedJob(c, r, SourceEdit)
+          val drawn = row(app, who, c, r).select(s"""form.job-cancel[action="/admin/jobs/$id/cancel"]""").size
+          val cancelled = status(post(app, who, s"/admin/jobs/$id/cancel"))
+          (drawn, cancelled, JobJdbc.findById(id).map(_.status))
+        }
+        seen === Seq((1, SEE_OTHER, Some(JobStatus.Cancelled)), (1, SEE_OTHER, Some(JobStatus.Cancelled)))
       }
     }
 
-    "keep root's Abandon of a source edit failed after saving its change, root's alone, also for root who judges the open round; the admin never [point 2]" in {
+    "keep root's Abandon of a source edit failed after saving its change, root's alone, also for root who judges the open round, beside the line's buttons; the admin never [point 2]" in {
       testDbApp { app =>
         val c = phaseContest()
         val r = roundIn(c, Phase.Open)
@@ -171,9 +184,8 @@ class RoundsJobManageSpec extends PlaySpecification with PlayTestDb with RoundPh
         val judging = row(app, root, c, r)
         val admin = row(app, Who("admin", c.admin, c.id), c, r)
         (notJudging.select(abandon).size === 1) and (offered(notJudging, id) must beTrue) and
-          // judging it: the line as text (the handler's rule), Abandon still offered (its POST asks root alone)
-          (judging.select(abandon).size === 1) and (offered(judging, id) must beFalse) and
-          (judging.select(s".round-job-text[data-job=$id]").text must startWith("Failed")) and
+          // judging it: the same line, Abandon still offered (its POST asks root alone)
+          (judging.select(abandon).size === 1) and (offered(judging, id) must beTrue) and
           (admin.select(abandon).size === 0) and (offered(admin, id) must beTrue)
       }
     }

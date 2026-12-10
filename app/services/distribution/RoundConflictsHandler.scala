@@ -143,11 +143,6 @@ class RoundConflictsHandler @Inject() (config: Configuration)
       reasonOf(job).fold(Json.obj())(r => Json.obj("reason" -> r))
   }
 
-  /** As the source edit's ([[RoundMembershipHandler.mayManage]]): not a juror of the open round, who sees only their
-    * own votes there.
-    */
-  override def mayManage(job: Job, user: User): Boolean = RoundConflictsHandler.ownVotesAllowed(job, user)
-
   // ── hooks for tests ────────────────────────────────────────────────────────
 
   /** Runs in an "apply" step's transaction after the window's writes, before its state is returned. */
@@ -641,10 +636,5 @@ object RoundConflictsHandler {
 
   /** The job's state, the default if it doesn't read ([[readState]]): for the pages and the counts only. */
   def stateOf(job: Job): ConflictsState = readState(job).getOrElse(ConflictsState())
-
-  /** Not a juror of the open round, who sees only their own votes there (the handler's [[RoundConflictsHandler.mayManage]]). */
-  def ownVotesAllowed(job: Job, user: User): Boolean =
-    job.subjectId.flatMap(Round.findById(_)).exists(round =>
-      !services.GalleryService.ownVotesOnlyRounds(user, Seq(round)).contains(round.getId))
 
 }
