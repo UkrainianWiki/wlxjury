@@ -1003,10 +1003,12 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
         DB.autoCommit(implicit s => sql"UPDATE images SET author = 'Former member' WHERE page_id = 2".update())
         Round.setActive(r, active = true)
         val d = doc(app, "admin@example.com", tab(r))
+        // one after another, each sent once the one before answered (`sent`): its job runs inline within that answer, so
+        // the next one finds no job of the round running (sent all at once, the requalify met the disqualify's job on CI)
         val done = Seq(
-          post(app, Some("admin@example.com"), disqualify(r), "all" -> "true"),
-          post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", mistaken),
-          post(app, Some("admin@example.com"), requalify(r), "ended" -> "true")).map(res => (status(res), flash(res).get("error")))
+          () => sent(app, Some("admin@example.com"), disqualify(r), "all" -> "true"),
+          () => sent(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", mistaken),
+          () => sent(app, Some("admin@example.com"), requalify(r), "ended" -> "true")).map(_()).map(res => (status(res), flash(res).get("error")))
         // its job, failed: its status, Cancel and Retry while the round is open, as for any admin (2026-12-10); Cancel and
         // Retry asked of a copy made done, so that they act on nothing
         val id = queuedJob(round, services.distribution.RoundConflictsHandler.Action.Requalify, held = false)
