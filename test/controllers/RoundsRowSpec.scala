@@ -46,9 +46,11 @@ class RoundsRowSpec extends PlaySpecification with PlayTestDb with RoundPhaseFix
         val sizes  = Seq(fifteen, thirty).map(c => Round.findByContest(c.id).size)
         val counts = Seq(fifteen, thirty).map(c => statements(app, c.admin, s"/admin/rounds?contestId=${c.id}"))
         println(s"RoundsRowSpec statements per GET of Rounds (an admin; ${sizes.mkString(" and ")} rounds): ${counts.mkString(" and ")}")
-        // 14 for each, none per round (docs/db/practices.md §3.6): the account (User.byUserName), its retiring join
+        // 15 for each, none per round (docs/db/practices.md §3.6): the account (User.byUserName), its retiring join
         // (AccountJoinJdbc.retiring), memberships (UserContestJdbc.findByUser) and series grants
-        // (SeriesAdminJdbc.liveByUser) of Secured.sessionUser; the contest; the rounds; their latest jobs of each kind
+        // (SeriesAdminJdbc.liveByUser) of Secured.sessionUser; the contest's colour set, read once before the action
+        // for a user without a choice of their own (services.ContestStyles.byId, the contest by primary key; its
+        // series too if it is in one: contest themes, step 3, #393); the contest; the rounds; their latest jobs of each kind
         // (RoundStartBlock.latestByKind: JobJdbc.latestBySubjectsOfKinds); the jobs holding freezes
         // (RoundFreezes.holders); the matching files of the rounds in review with nothing to wait for
         // (RoundPhases.readings: RoundImageJdbc.statusCountsOf); the held rounds (Round.heldByJob) and the stops saved
@@ -59,7 +61,7 @@ class RoundsRowSpec extends PlaySpecification with PlayTestDb with RoundPhaseFix
         // per kind and again for the distributions, and the matching files, the saved stop and the jurors once per round
         // that needed them. The row's phase and tabs read nothing here: they read the setup step's count, also for a
         // round whose latest job is not its distribution's (the next example)
-        (sizes === Seq(15, 30)) and (counts(0) must be_<=(14)) and (counts(1) === counts(0))
+        (sizes === Seq(15, 30)) and (counts(0) must be_<=(15)) and (counts(1) === counts(0))
       }
     }
 
@@ -162,7 +164,7 @@ class RoundsRowSpec extends PlaySpecification with PlayTestDb with RoundPhaseFix
 
   /** The statements of the example above on the page without the job column's `mayManage` (the most of the two
     * viewers: 28 on master at 34fe92ec; 15 since master's #369 reads the page in a fixed number, counted with the
-    * column's set taken as every job).
+    * column's set taken as every job; 16 since the contest's colour set is read once per page, #393).
     */
-  private val SourceEditsBefore = 15
+  private val SourceEditsBefore = 16
 }

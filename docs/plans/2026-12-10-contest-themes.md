@@ -703,7 +703,9 @@ Refinements of the design above, none changing a decision:
   in; `Secured.styled`, in the page builders (`withAuth`, `withAuthForm`, `withAuthOn`), puts it on the request as
   `Style.Page` and reads the contest's set (`services.ContestStyles.byId`: the contest and its series by primary key)
   before the action of any request not sent by script, so that no template runs the read. `Secured.switchingContest`
-  moves it to the resource's contest. A user with a choice costs no read. The JSON builders put nothing on the request.
+  moves it to the resource's contest. A user with a choice costs no read; without one, a signed-in page costs one
+  statement more (the contest by primary key, and its series if it is in one), the same on every page, none per row:
+  `RoundsRowSpec`'s budgets for the Rounds page name it. The JSON builders put nothing on the request.
 - **The cookie is written by a filter,** `modules.StyleCookieFilter` (after `SessionLifetimeFilter` in
   `play.filters.enabled`): the builders mark a page GET's result with the set it showed (`Style.Shown`), and the filter
   writes the cookie if the request's differs. A filter, because the cookie's `Secure` follows the session's setting,
