@@ -78,7 +78,7 @@ class RoundScoreRuleWarningSpec extends PlaySpecification with PlayTestDb {
         roundDao.create(Round(None, 4, Some("All"), contestId, rates = Round.ratesById(5), previous = prev))
         val later = editPage(app, round).getElementById("averageRule_warning_later")
         (later must not(beNull)) and
-          (later.text must startWith("Rounds 2 (Top), 3 took their files")) and
+          (later.text must startWith("These rounds took their files by the scores of this round: Round “Top”, Round 3. ")) and
           (later.text must contain("the new rule"))
       }
     }

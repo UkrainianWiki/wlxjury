@@ -360,7 +360,9 @@ class RoundReviewController @Inject() (
           val user = Secured.inContest(sessionUser, round.contestId)
           val messages = messagesApi.preferred(request)
           val page = RoundOrigin.filterOf(request).addTo(routes.RoundReviewController.jurors(round.getId).url)
-          lazy val refused = Redirect(page).flashing("error" -> messages(TextsRefusedKey, round.number))
+          // the round as it is now: its phase says why (set up, or being created)
+          lazy val refused = Redirect(page).flashing("error" -> messages(
+            notGivenOutKey(TextsRefusedKey, Round.findById(round.getId).getOrElse(round)), views.RoundLabel.of(round)(messages)))
           if (!mayDistribute(user, round)) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
           else {
             // the viewer, the phase and the facts, for the Save's own check; refused at binding, the page shown again
@@ -419,7 +421,8 @@ class RoundReviewController @Inject() (
           val user = Secured.inContest(sessionUser, round.contestId)
           val messages = messagesApi.preferred(request)
           val page = RoundOrigin.filterOf(request).addTo(routes.RoundReviewController.jurors(round.getId).url)
-          lazy val notGivenOut = Redirect(page).flashing("error" -> messages(RatingRefusedKey, round.number))
+          lazy val notGivenOut = Redirect(page).flashing("error" -> messages(
+            notGivenOutKey(RatingRefusedKey, Round.findById(round.getId).getOrElse(round)), views.RoundLabel.of(round)(messages)))
           // the page again, as the round is now, the reason at the section (or the form as posted, its errors at its fields)
           def shown(notice: Option[String], posted: Option[Form[RoundJurorsPage.RatingPosted]]): Option[play.twirl.api.Html] =
             jurorsPage(user, sessionUser, Round.findById(round.getId).getOrElse(round), roundsService, rebalance,
@@ -436,7 +439,7 @@ class RoundReviewController @Inject() (
             def ratingRefused: String = actions.get(RoundJurorsPage.RatingSave) match {
               case Some(flow.Availability.Refused(key)) =>
                 val args = RoundService.ratingChangeRefusal(round)(scalikejdbc.AutoSession).filter(_.key == key).fold(Seq.empty[String])(_.args)
-                RoundEditState.refusalText(RoundController.RatesLockedKey, key +: args)(messages)
+                RoundEditState.refusalText(RoundController.RatesLockedKey, key +: args, RoundController.labelRounds(round))(messages)
               case _ => messages("error.invalid")
             }
             // offered means allowed: nothing in the section can be saved now
@@ -469,7 +472,7 @@ class RoundReviewController @Inject() (
                   // refusal (a duplicate criterion, a worst mark with criteria, a half-applied score rule): what was
                   // posted, as the round form keeps it on its refusals
                   case RoundService.RatingSaved.Refused(key, args) =>
-                    val text = Some(RoundEditState.refusalText(key, args)(messages))
+                    val text = Some(RoundEditState.refusalText(key, args, RoundController.labelRounds(round))(messages))
                     if (key == RoundService.RatingStaleKey || key == RoundController.RatesLockedKey) again(Conflict, text)
                     else shown(text, Some(bound)).fold(notFound(user, "error.contest.not.found"))(Conflict(_))
                   case RoundService.RatingSaved.NotGivenOut => notGivenOut
@@ -561,15 +564,15 @@ class RoundReviewController @Inject() (
                 case Some(done) if user.canViewOrgInfo(round) =>
                   Redirect(filter.addTo(routes.RoundController.roundStat(round.getId, Some(done.id)).url))
                 case _ =>
-                  toReview.flashing("success" -> messages("round.review.distribute.started", round.number),
+                  toReview.flashing("success" -> messages("round.review.distribute.started", views.RoundLabel.of(round)(messages)),
                     DistributeFlash -> job.id.toString)
               }
             case RoundService.ReviewDistribution.Running(_) =>
-              back.flashing("error" -> messages("round.distribute.running", round.number))
+              back.flashing("error" -> messages("round.distribute.running", views.RoundLabel.of(round)(messages)))
             case RoundService.ReviewDistribution.Refused(key, args) =>
-              refused(key, RoundEditState.refusalText(key, args)(messages))
+              refused(key, RoundEditState.refusalText(key, args, RoundController.labelRounds(round))(messages))
             case RoundService.ReviewDistribution.NotInReview =>
-              back.flashing("error" -> messages("round.review.distribute.not.in.review", round.number))
+              back.flashing("error" -> messages("round.review.distribute.not.in.review", views.RoundLabel.of(round)(messages)))
           }
       }
     }
@@ -639,15 +642,26 @@ object RoundReviewController {
   /** "Jurors and voting"'s texts saved (the round's label). */
   val TextsSavedKey = "round.texts.saved"
 
-  /** The texts' save of a round not given out: its texts are saved with its Distribute (the round's number). */
+  /** The texts' save of a round set up, not given out: its texts are saved with its Distribute (the round's label). */
   val TextsRefusedKey = "round.texts.refused"
 
   /** "Jurors and voting"'s rating saved (the round's label); for a new vote type or highest rate, the sentence after
-    * it; and the save of a round not given out (its number).
+    * it; and the save of a round set up, not given out (its label).
     */
   val RatingSavedKey   = "round.rating.saved"
   val RatingReloadKey  = "round.rating.saved.reload"
   val RatingRefusedKey = "round.rating.refused"
+
+  /** The suffix of [[TextsRefusedKey]]'s and [[RatingRefusedKey]]'s refusal for a round being created, or whose
+    * creation failed, was cancelled or did not finish (`flow.Phase.creating`): no Distribute saves them there.
+    */
+  val CreatingSuffix = ".creating"
+
+  /** The refusal `key` ([[TextsRefusedKey]], [[RatingRefusedKey]]) of a save of `round` not given out, as its phase
+    * says why: set up, `key` (saved with its Distribute); being created, or its creation gone wrong, `key.creating`.
+    */
+  def notGivenOutKey(key: String, round: Round): String =
+    if (flow.Phase.creating(RoundPhases.reading(round).phase)) key + CreatingSuffix else key
 
   /** Whether the posted texts for the jurors are the round's own (nothing typed would be lost by a refusal). */
   def sameDetails(posted: RoundService.Details, round: Round): Boolean =
@@ -679,7 +693,7 @@ object RoundReviewController {
     // while the form is shown; locked: its reason, as the round form and Round info say it
     val ratingRefusal = if (ready) RoundService.ratingChangeRefusal(round)(scalikejdbc.AutoSession) else None
     val ratesEditable = ready && ratingRefusal.isEmpty
-    val ratesLock = ratingRefusal.fold[SettingLock](SettingLock.Editable)(e => SettingLock.Locked(e.key, e.args))
+    val ratesLock = ratingRefusal.fold[SettingLock](SettingLock.Editable)(e => SettingLock.Locked(e.key, e.args, round +: contestRounds))
     // the images that passed the filters, and per place: only once the fill ended
     val places = if (!ready) None else placeCounts(contest, round, RoundImageJdbc.Status.In, None).map {
       case (scheme, counts) => (scheme, scheme.places(counts.map { case (p, n) => p -> Some(n) }))
@@ -845,7 +859,7 @@ object RoundReviewController {
     */
   def distributedNotice(round: Round, jobId: Long): Option[DistributedNotice] =
     distributedJob(round, jobId).map(_ =>
-      DistributedNotice(round.number, RoundImageJdbc.givenOutCount(round.getId), User.distributionJurors(round.getId).size))
+      DistributedNotice(round, RoundImageJdbc.givenOutCount(round.getId), User.distributionJurors(round.getId).size))
 
   /** Where the review page's job status goes when the round's distribute ends: the round's statistics with its
     * notice; None for any other job (a fill, a re-apply, a distributed round's top-up: the page reloads).
@@ -994,10 +1008,10 @@ final case class DistributeChoice(
 /** The round statistics page's notice after a distribute ([[RoundReviewController.distributedNotice]]): round
   * `round`'s `files` given out to its `jurors`, each count by its plural form.
   */
-final case class DistributedNotice(round: Long, files: Long, jurors: Int) {
+final case class DistributedNotice(round: Round, files: Long, jurors: Int) {
   def text(implicit messages: Messages): String = {
     val lang = messages.lang.language
-    messages("round.distributed.notice", round,
+    messages("round.distributed.notice", views.RoundLabel.of(round),
       messages("round.distributed.files." + views.Plural.form(files, lang), files),
       messages("round.distributed.jurors." + views.Plural.form(jurors.toLong, lang), jurors))
   }

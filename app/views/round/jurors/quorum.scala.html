@@ -28,7 +28,7 @@
     </p>
     @p.refusal match {
         case Some(error) => {
-            <div class="alert alert-danger" role="alert" id="round-quorum-refused">@error.message</div>
+            <div class="alert alert-danger" role="alert" id="round-quorum-refused">@views.RoundLabel.message(error, Seq(round))</div>
         }
         case None => {
             @for(plan <- p.plan) {
@@ -88,7 +88,7 @@
                 @if(running) {
                     <p class="text-muted" id="round-quorum-pause">@Messages("round.juror.add.pause")</p>
                 } else {
-                    <p class="text-muted" id="round-quorum-stopped">@Messages("round.juror.add.stopped.round", round.number)</p>
+                    <p class="text-muted" id="round-quorum-stopped">@Messages("round.juror.add.stopped.round", views.RoundLabel.of(round))</p>
                 }
             </div>
             <p class="text-muted" id="round-quorum-stale" role="status" data-stale-text="@Messages("round.quorum.preview.stale", Messages("round.quorum.show"))"></p>

@@ -289,7 +289,7 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
           (page.select("#round-jurors-form input[type=hidden][name=voteType]").asScala.map(_.attr("value")).toSeq === Seq("rated")) and
           (box.attr("value") === "7") and (box.hasAttr("readonly") must beTrue) and (box.hasAttr("disabled") must beFalse) and
           (box.hasClass("wlx-locked") must beTrue) and
-          (page.select("#voteType_help").text === "The vote type and the highest rate can’t change: round 2 takes this round’s files.")
+          (page.select("#voteType_help").text === "The vote type and the highest rate can’t change: round “Later” takes this round’s files.")
       }
     }
 
@@ -339,7 +339,7 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
         def page(r: Round) = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${r.getId}/jurors")))
         def refused(r: Round, juror: User) = post(app, "admin@example.com", distribute(r.getId), "jurorsShown" -> "true",
           "jurors[0]" -> juror.getId.toString, "voteType" -> "rated", "maxRate" -> "7")
-        val taken = "The vote type and the highest rate can’t change: round 2 takes this round’s files."
+        val taken = "The vote type and the highest rate can’t change: round “Later” takes this round’s files."
         val voted = "The vote type and the highest rate can’t change once a vote is cast in the round. To use another " +
           "rating, set up a new round."
         // a later round takes its files

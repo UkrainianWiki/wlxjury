@@ -87,7 +87,7 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
   /** Its words as shown, without a help link's hidden words (views.HelpLinksCheck). */
   private def text(e: Element): String = views.HelpLinksCheck.visibleText(e)
 
-  private val DistributedText = "The round's files have been given out to its jurors. Follow the voting on its statistics."
+  private val DistributedText = "The round's files have been given out to its jurors. Follow the voting on Statistics."
 
   "a successful Distribute" should {
 
@@ -101,14 +101,14 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
         val stat = page(app, "admin@example.com", location)
         (status(res) === SEE_OTHER) and (location must beMatching(s"/roundstat/$r[?]distributed=[0-9]+")) and
           (Round.findById(r).get.openToJurors must beTrue) and
-          (text(stat.selectFirst("#round-distributed-notice.alert-success")) === "Round 1: 8 files given out to 2 jurors.") and
+          (text(stat.selectFirst("#round-distributed-notice.alert-success")) === "Round “Final”: 8 files given out to 2 jurors.") and
           (stat.selectFirst("#round-distributed-notice").attr("role") === "status") and
           // the plain statistics, without the job: no notice
           (page(app, "admin@example.com", s"/roundstat/$r").select("#round-distributed-notice").size === 0) and
           // its organizer sees the same notice (read only, as the page); a juror and another contest's admin are
           // refused the page as before, signed out goes to the sign-in
           (text(page(app, "organizer@example.com", location).selectFirst("#round-distributed-notice")) ===
-            "Round 1: 8 files given out to 2 jurors.") and
+            "Round “Final”: 8 files given out to 2 jurors.") and
           (status(get(app, "juror1@example.com", location)) === FORBIDDEN) and
           (status(get(app, "other-admin@example.com", location)) === FORBIDDEN) and
           (redirectLocation(route(app, FakeRequest(GET, location)).get) must beSome(startWith("/auth")))
@@ -185,7 +185,7 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
         val stat = page(app, "admin@example.com", location)
         (location must beMatching(s"/roundstat/$r[?]distributed=[0-9]+")) and
           (jobId.flatMap(services.jobs.JobJdbc.findById(_)).map(RoundDistributionHandler.imagesAdded) must beSome(5L)) and
-          (text(stat.selectFirst("#round-distributed-notice")) === "Round 1: 8 files given out to 2 jurors.")
+          (text(stat.selectFirst("#round-distributed-notice")) === "Round “Final”: 8 files given out to 2 jurors.")
       }
     }
   }
@@ -386,7 +386,7 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
       testDbApp { implicit app =>
         val api = app.injector.instanceOf[play.api.i18n.MessagesApi]
         def notice(lang: String, files: Long, jurors: Int) =
-          DistributedNotice(3, files, jurors).text(api.preferred(Seq(play.api.i18n.Lang(lang))))
+          DistributedNotice(db.scalikejdbc.Round(None, 3, None, contestId = 1L), files, jurors).text(api.preferred(Seq(play.api.i18n.Lang(lang))))
         (notice("en", 1, 1) === "Round 3: 1 file given out to 1 juror.") and
           (notice("en", 120, 5) === "Round 3: 120 files given out to 5 jurors.") and
           (notice("ru", 21, 1) === "Раунд 3: роздано 21 файл 1 члену жюри.") and

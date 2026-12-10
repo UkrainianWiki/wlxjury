@@ -8,7 +8,7 @@
    form, or New and extra files' own form of a round given out (task B5 of
    docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md) *@
 @job = @{ w.job }
-@number = @{ w.round.number }
+@number = @{ views.RoundLabel.of(w.round) }
 @progress = @{ (for (done <- job.progressDone; total <- job.progressTotal if total > 0)
     yield Messages("round.wait.progress", done, total, job.progressUnit.getOrElse(""))).getOrElse("") }
 @ended = @{ !job.isActive && !job.isDone }

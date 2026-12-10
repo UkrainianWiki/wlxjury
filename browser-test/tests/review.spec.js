@@ -149,7 +149,8 @@ test.describe('an admin', () => {
       await page.getByRole('button', { name: 'Distribute to jurors' }).click();
       await expect(page).toHaveURL((url) => url.pathname === `/roundstat/${roundId}` &&
         /^\d+$/.test(url.searchParams.get('distributed') || ''), { timeout: 90_000 });
-      await expect(page.locator('#round-distributed-notice')).toHaveText(new RegExp(`^Round \\d+: ${after} files? given out to 2 jurors\\.$`));
+      // the round by its name in quotes, as its heading names it (views.RoundLabel)
+      await expect(page.locator('#round-distributed-notice')).toHaveText(new RegExp(`^Round “${name}”: ${after} files? given out to 2 jurors\\.$`));
 
       // its review page now: its files given out, the statistics the header's tab; no link of its own to File rules,
       // "Edit source and filters…" included (D2 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): the
@@ -202,7 +203,7 @@ test.describe('an admin', () => {
       await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${roundId}/jurors`
         && !url.searchParams.has('reassign') && url.hash === '#round-jurors-jurors');
       const message = page.locator('#round-jurors-jurors #flash-success');
-      await expect(message).toHaveText(/files in round \d+ reassigned|files in round \d+: queued/);
+      await expect(message).toHaveText(/files in round “[^”]+” reassigned|files in round “[^”]+”: queued/);
       await expect(page.locator('#flash-success')).toHaveCount(1);
       await expect(message).toBeInViewport();
       expect(dialogs).toEqual([]);

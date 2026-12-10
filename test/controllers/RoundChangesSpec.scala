@@ -171,7 +171,7 @@ class RoundChangesSpec extends PlaySpecification with PlayTestDb {
           .select("#round-setting-changes li.round-setting-change")
         val admin = lines("admin@example.com")
         (admin.eachText().asScala.map(_.replaceFirst("^.* UTC — ", "")) ===
-          Seq("Round 1 changed by admin@example.com: Name: R → R2")) and
+          Seq("Round “R2” changed by admin@example.com: Name: R → R2")) and
           (admin.eachAttr("data-path").asScala === Seq("edit")) and
           (lines("organizer@example.com").size === 1) and
           // an admin who judges the open round administers it: the entries (was none); an organizer who judges it: none
@@ -216,7 +216,7 @@ class RoundChangesSpec extends PlaySpecification with PlayTestDb {
         val line = Jsoup.parse(contentAsString(page(app, "admin@example.com", s"/roundstat/${round.getId}")))
           .select("#round-setting-changes li.round-setting-change").first
         (line.attr("data-path") === RoundChanges.Path.SourceEditOutOfDate) and
-          (line.text must contain("Round 1: a change of files by admin@example.com was not applied")) and
+          (line.text must contain("Round “R”: a change of files by admin@example.com was not applied")) and
           (line.text must not(contain("filters re-applied"))) and (line.select(".round-change-reason").text === "Reason: Late")
       }
     }
@@ -241,7 +241,7 @@ class RoundChangesSpec extends PlaySpecification with PlayTestDb {
         val lines = Jsoup.parse(contentAsString(page(app, "admin@example.com", s"/roundstat/${round.getId}")))
           .select("#round-setting-changes li.round-setting-change").asScala.map(l => l.attr("data-path") -> l.text).toMap
         forall(paths) { case (path, _, text) =>
-          (lines.get(path) aka path must beSome(contain(s"Round 1: $text admin@example.com"))) and
+          (lines.get(path) aka path must beSome(contain(s"Round “R”: $text admin@example.com"))) and
             // root's reason with an Abandon, the admin's with a source edit; none with a re-apply or a quorum change
             (lines(path).contains(s"Reason: Why $path") aka s"$path reason" must_==
               Set(RoundChanges.Path.SourceEdit, RoundChanges.Path.SourceEditAbandoned, RoundChanges.Path.QuorumAbandoned)
@@ -285,12 +285,12 @@ class RoundChangesSpec extends PlaySpecification with PlayTestDb {
         // the score rule's texts (round.average.rule.*)
         val (sum, rated) = ("Total of the rates (a file a juror skipped adds nothing)", "Average over the jurors who rated it")
         (lines.toSeq === Seq(
-          s"Round 1 changed by admin@example.com: File score: $sum → $rated",
-          s"Round 1: distribution to its jurors started by admin@example.com: Jurors: 4; Jurors per file: All jurors → 3; " +
+          s"Round “R” changed by admin@example.com: File score: $sum → $rated",
+          s"Round “R”: distribution to its jurors started by admin@example.com: Jurors: 4; Jurors per file: All jurors → 3; " +
             s"File score: $rated → $sum",
-          "Round 1: distribution to its jurors started by admin@example.com: Jurors: 12; Jurors per file: All jurors; " +
+          "Round “R”: distribution to its jurors started by admin@example.com: Jurors: 12; Jurors per file: All jurors; " +
             s"Rating type: 1-20 rating; File score: $rated; Worst mark: No",
-          "Round 1 changed by admin@example.com: Jurors per file: 0 → 2")) and
+          "Round “R” changed by admin@example.com: Jurors per file: 0 → 2")) and
           (log.toSeq === Seq(
             "Round settings changed" -> s"Round 1: File score: $sum → $rated",
             "Round distribution to its jurors started" ->
@@ -335,20 +335,20 @@ class RoundChangesSpec extends PlaySpecification with PlayTestDb {
           .toSeq.reverse
         val by = "admin@example.com"
         val expected = Seq(
-          s"Round 1: juror added by $by: Jane Juror; Files taken from: juror@example.com",
-          "Round 1: adding a juror finished: Jane Juror; Files given out: 4",
-          s"Round 1: juror resumed with a fair share of files by $by: Jane Juror",
-          s"Round 1: juror's files reassigned by $by: juror@example.com; Files to: Jane Juror",
-          s"Round 1: juror's files reassigned by $by: juror@example.com; Files to: all the other jurors",
-          "Round 1: reassigning a juror's files failed: juror@example.com; Reference: abc123",
-          s"Round 1: juror paused by $by: Jane Juror",
-          s"Round 1: juror resumed by $by: Jane Juror",
-          s"Round 1: distribution of new files to its jurors started by $by: New files matching the round: Yes; " +
+          s"Round “R”: juror added by $by: Jane Juror; Files taken from: juror@example.com",
+          "Round “R”: adding a juror finished: Jane Juror; Files given out: 4",
+          s"Round “R”: juror resumed with a fair share of files by $by: Jane Juror",
+          s"Round “R”: juror's files reassigned by $by: juror@example.com; Files to: Jane Juror",
+          s"Round “R”: juror's files reassigned by $by: juror@example.com; Files to: all the other jurors",
+          "Round “R”: reassigning a juror's files failed: juror@example.com; Reference: abc123",
+          s"Round “R”: juror paused by $by: Jane Juror",
+          s"Round “R”: juror resumed by $by: Jane Juror",
+          s"Round “R”: distribution of new files to its jurors started by $by: New files matching the round: Yes; " +
             "Files of a list: 3; Also give out the files waiting for a juror: Yes",
-          "Round 1: distribution to its jurors finished: Files given out: 1240; Jurors: 12; Waiting files given out: 5",
-          "Round 1: distribution to its jurors failed: Reference: ref1",
-          s"Round 1: distribution to its jurors cancelled by $by",
-          s"Round 1: juror added by $by: #999999")
+          "Round “R”: distribution to its jurors finished: Files given out: 1240; Jurors: 12; Waiting files given out: 5",
+          "Round “R”: distribution to its jurors failed: Reference: ref1",
+          s"Round “R”: distribution to its jurors cancelled by $by",
+          s"Round “R”: juror added by $by: #999999")
         User.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
         val log = Jsoup.parse(contentAsString(page(app, "root@example.com", s"/admin/contests/$contestId/series")))
           .select("tr.contest-change[data-kind=round_changed]").asScala.map(row =>
@@ -387,11 +387,11 @@ class RoundChangesSpec extends PlaySpecification with PlayTestDb {
         val log = Jsoup.parse(contentAsString(page(app, "root@example.com", s"/admin/contests/$contestId/series")))
           .select("tr.contest-change[data-kind=round_changed]").asScala.map(row => row.select("td").get(1).text).toSeq.reverse
         (lines === Seq(
-          s"Round 1: disqualifying conflicts of interest, started by $by: Files asked: 1200",
-          s"Round 1: disqualifying conflicts of interest finished: Files changed: 1199; Files already as asked: 0; $skipped: 1",
-          s"Round 1: requalifying files, started by $by: Files asked: 3; Reason: The conflict has ended",
-          s"Round 1: requalifying files failed: Files changed: 2; Files already as asked: 0; $skipped: 0; Reference: ref7",
-          s"Round 1: requalifying files cancelled by $by: Files changed: 1; Files already as asked: 1; $skipped: 0")) and
+          s"Round “R”: disqualifying conflicts of interest, started by $by: Files asked: 1200",
+          s"Round “R”: disqualifying conflicts of interest finished: Files changed: 1199; Files already as asked: 0; $skipped: 1",
+          s"Round “R”: requalifying files, started by $by: Files asked: 3; Reason: The conflict has ended",
+          s"Round “R”: requalifying files failed: Files changed: 2; Files already as asked: 0; $skipped: 0; Reference: ref7",
+          s"Round “R”: requalifying files cancelled by $by: Files changed: 1; Files already as asked: 1; $skipped: 0")) and
           (log === Seq("Round conflicts of interest disqualifying started", "Round conflicts of interest disqualifying finished",
             "Round files requalifying started", "Round files requalifying failed", "Round files requalifying cancelled"))
       }
@@ -411,8 +411,8 @@ class RoundChangesSpec extends PlaySpecification with PlayTestDb {
         val lines = Jsoup.parse(contentAsString(page(app, "admin@example.com", s"/roundstat/${round.getId}")))
           .select("#round-setting-changes li.round-setting-change").eachText().asScala.map(_.replaceFirst("^.* UTC — ", ""))
           .toSeq.reverse
-        lines === Seq("Round 1: juror paused by admin@example.com: WikiJuror",
-          s"Round 1: juror paused by admin@example.com: #${bare.getId}")
+        lines === Seq("Round “R”: juror paused by admin@example.com: WikiJuror",
+          s"Round “R”: juror paused by admin@example.com: #${bare.getId}")
       }
     }
 

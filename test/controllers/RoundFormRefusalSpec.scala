@@ -383,11 +383,11 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         val editPage = contentAsString(route(app, FakeRequest(GET, edit).withSession(Secured.UserName -> "admin@example.com")
           .withFlash(flash(again).data.toSeq: _*).withCSRFToken).get)
         def dropped(lines: Seq[String]) = lines.filter(_.startsWith("resubmit_dropped "))
-        (firstFlash must beSome("Round 1 is saved. Step 2 of 3: its matching files are being found. Check them, then choose jurors.")) and
+        (firstFlash must beSome("Round “Final” is saved. Step 2 of 3: its matching files are being found. Check them, then choose jurors.")) and
           (draftKey must not(beEmpty)) and (draftKey must not(contain(t))) and
           (flash(first).get(RoundFormDraft.Saved) must beSome(draftKey)) and
           (status(again) === SEE_OTHER) and (redirectLocation(again) must beSome(edit)) and
-          (flash(again).get("success") must beSome("Round 1 is saved. You can change its settings here.")) and
+          (flash(again).get("success") must beSome("Round “Final” is saved. You can change its settings here.")) and
           (status(changed) === SEE_OTHER) and (redirectLocation(changed) must beSome(edit)) and
           (flash(changed).get(RoundFormDraft.Saved) must beNone) and
           (Round.findByContest(contest.getId).size === 1) and (Round.findById(saved.getId).get.monuments === saved.monuments) and
@@ -396,7 +396,7 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
           (dropped(changedLines).size === 1) and (dropped(changedLines).head must contain("outcome=changed")) and
           ((sameLines ++ changedLines).mkString must not(contain("Final"))) and
           (changedLines.filter(_.startsWith("form_refused ")) must beEmpty) and
-          (Jsoup.parse(editPage).select("#flash-success").text === "Round 1 is saved. You can change its settings here.") and
+          (Jsoup.parse(editPage).select("#flash-success").text === "Round “Final” is saved. You can change its settings here.") and
           (Jsoup.parse(editPage).select("[data-round-draft-saved]").attr("data-round-draft-saved") === draftKey)
       }
     }
@@ -414,7 +414,7 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
           (unusedPage.select(s"input[name=submitToken][value=$t]").size === 1) and
           (status(back) === SEE_OTHER) and
           (redirectLocation(back) must beSome(s"/admin/rounds/${saved.getId}/rules")) and
-          (flash(back).get("success") must beSome("Round 1 is saved. You can change its settings here."))
+          (flash(back).get("success") must beSome("Round “Final” is saved. You can change its settings here."))
       }
     }
 
@@ -501,7 +501,7 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
           .withSession(Secured.UserName -> "admin@example.com").withFlash(flash(saved).data.toSeq: _*).withCSRFToken).get)
         val onReview = review.select("#flash-success").text
         (redirectLocation(saved) must beSome(s"/admin/rounds/${round.getId}/files")) and
-          (onReview === "Round 1 is saved. Step 2 of 3: its matching files are being found. Check them, then choose jurors.") and
+          (onReview === "Round “Final” is saved. Step 2 of 3: its matching files are being found. Check them, then choose jurors.") and
           (onReview must not(contain("created"))) and (onReview must not(contain("ready"))) and
           (draftKey must not(beEmpty)) and
           (review.select("[data-round-draft-saved]").attr("data-round-draft-saved") === draftKey) and
@@ -624,10 +624,10 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         (status(refused) === BAD_REQUEST) and (box must not(beNull)) and
           (page.select("#round-form #round-form-wait").size === 0) and
           (box.attr("data-src") === s"/admin/jobs/$jobId") and (box.attr("data-status") === "running") and
-          (page.select("#round-form-wait-running").text must contain("Round 1 is being distributed: 1,200 of 1,800 files")) and
+          (page.select("#round-form-wait-running").text must contain("Round “Busy” is being distributed: 1,200 of 1,800 files")) and
           (page.select("#round-form-wait-running").hasAttr("hidden") must beFalse) and
           (page.select("#round-form-wait-link").attr("href") === s"/admin/rounds?contestId=${contest.getId}#round-${busy.getId}") and
-          (page.select("#round-form-wait-done").text === "Round 1 has finished. You can save now.") and
+          (page.select("#round-form-wait-done").text === "Round “Busy” has finished. You can save now.") and
           (page.select("#round-form-wait-done").hasAttr("hidden") must beTrue) and
           (page.select("input#name").attr("value") === "Kept as entered") and
           (page.select(s"select#excludeRounds option[value=${busy.getId}][selected]").size === 1) and
@@ -647,8 +647,8 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         val page = doc(refused)
         (status(refused) === BAD_REQUEST) and
           (page.select("#round-form-wait").attr("data-src") === s"/admin/jobs/$jobId") and
-          (page.select("#round-form-wait-running").text must contain("Jurors’ files are being moved in round 1: 1,200 of 1,800 files")) and
-          (page.select("#round-form-wait-done").text === "Moving jurors’ files in round 1 has finished. You can save now.") and
+          (page.select("#round-form-wait-running").text must contain("Jurors’ files are being moved in round “Semi”: 1,200 of 1,800 files")) and
+          (page.select("#round-form-wait-done").text === "Moving jurors’ files in round “Semi” has finished. You can save now.") and
           (summary(page).map(_._2).mkString must contain("Jurors")) and
           (Round.findByContest(contest.getId).size === 1)
       }
@@ -699,7 +699,7 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         }
         val page = doc(refused)
         (status(refused) === BAD_REQUEST) and (Round.findById(open.getId).get.name must beSome("Open")) and
-          (page.select("#round-rules-new-files #round-form-errors h3").text === "The files of round 1 weren\u2019t given out:") and
+          (page.select("#round-rules-new-files #round-form-errors h3").text === "The files of round “Open” weren\u2019t given out:") and
           (page.select("#round-form-errors li").text must contain("Could not distribute new files")) and
           (page.select("#round-form-wait").attr("data-src") === s"/admin/jobs/$jobId") and
           (lines.filter(_.startsWith("distribution_refused ")).map(_.contains(s"roundId=${open.getId}")) === Seq(true)) and
@@ -949,7 +949,7 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
           (page.select("input[type=hidden][name=voteType]").asScala.map(_.attr("value")).toSeq === Seq("rated")) and
           (max.attr("value") === "7") and (max.hasAttr("readonly") must beTrue) and (max.hasAttr("disabled") must beFalse) and
           (max.hasClass("wlx-locked") must beTrue) and
-          (page.select("#voteType_help").text === "The vote type and the highest rate can’t change: round 2 takes this round’s files.") and
+          (page.select("#voteType_help").text === "The vote type and the highest rate can’t change: round “Later” takes this round’s files.") and
           (status(other) === SEE_OTHER) and (Round.findById(round.getId).get.rates.id === 7)
       }
     }

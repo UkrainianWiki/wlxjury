@@ -200,7 +200,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
             val ok = if (rows == 0) form.isEmpty && reason.isEmpty && boxes == 0
               else want match {
                 case Availability.Offered     => form.isDefined && boxes == rows && reason.isEmpty
-                case Availability.Refused(key) => form.isEmpty && boxes == 0 && reason.contains(m(key, stored.number))
+                case Availability.Refused(key) => form.isEmpty && boxes == 0 && reason.contains(m(key, views.RoundLabel.of(stored)(m)))
                 case Availability.Hidden      => form.isEmpty && boxes == 0 && reason.isEmpty
               }
             Option.when(!ok)(s"${phase.id}, ${who.name}: $action is $want, the tab has form ${form.isDefined}, " +
@@ -241,7 +241,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           (offered(Viewer.Admin) must not(beEmpty)) and
           // a round held by a job of its own: the tab's own words, about its job (review C1)
           (Jsoup.parse(contentAsString(getAs(app, a.admin, tab(rounds.toMap.apply(Phase.HeldOpen).getId))))
-            .select("#coi-disqualify-refused").text === s"Round ${rounds.toMap.apply(Phase.HeldOpen).number}: a job is " +
+            .select("#coi-disqualify-refused").text === s"Round ${views.RoundLabel.of(rounds.toMap.apply(Phase.HeldOpen))(m)}: a job is " +
             "changing its files or jurors. Disqualify or requalify once it has finished.") and
           // the organizer's tab: the tables, no form, no reason
           (Jsoup.parse(contentAsString(getAs(app, a.organizer, tab(rounds.toMap.apply(Phase.Stopped).getId))))
@@ -529,7 +529,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
         val staleRequalify = post(app, Some("admin@example.com"), requalify(r), (("pageId[]" -> "3") +: filter) :+ mistaken: _*)
         val tooMany = post(app, Some("admin@example.com"), requalify(r),
           ((1 to RoundConflicts.PageSize + 1).map(p => "pageId[]" -> p.toString) ++ filter :+ mistaken): _*)
-        val staleText = "Round 1: none of the ticked people's files is left to disqualify: each is already disqualified or no " +
+        val staleText = "Round “R”: none of the ticked people's files is left to disqualify: each is already disqualified or no " +
           "longer a conflict of interest. Nothing changed."
         (shown.select("form#coi-disqualify").size === 1) and
           (redirectLocation(started) must beSome(landing)) and (startedFlash must beSome(contain("Try again once it has finished"))) and
@@ -543,7 +543,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           (flash(again2).get("error") must beSome(staleText)) and (flash(again2).get("success") must beNone) and
           (disqualified(round) === Seq(2L)) and
           (redirectLocation(staleRequalify) must beSome(landing)) and
-          (flash(staleRequalify).get("error") must beSome("Round 1: none of the ticked files is disqualified now. Nothing changed.")) and
+          (flash(staleRequalify).get("error") must beSome("Round “R”: none of the ticked files is disqualified now. Nothing changed.")) and
           (flash(staleRequalify).get("success") must beNone) and
           (redirectLocation(tooMany) must beSome(landing)) and (flash(tooMany).get("error") must beSome("Invalid value")) and
           (voted(round) === Set(1L, 3L))
@@ -666,7 +666,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           (redirectLocation(done) must beSome(s"${tab(open.getId)}&status=active")) and
           (flash(done).get("success") must beSome) and
           (redirectLocation(notFrozen) must beSome(s"${tab(stopped.getId)}&status=active")) and
-          (flash(notFrozen).get("error") must beSome(s"Round ${stopped.number} had nothing to release."))
+          (flash(notFrozen).get("error") must beSome(s"Round “${stopped.name.get}” had nothing to release."))
       }
     }
   }
@@ -958,7 +958,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           VoteJdbc.findBy(1L, juror, r).map(_.rate))
         val onBack = vote(1L)
         (before.select("form#coi-disqualify").size === 1) and (before.select("#coi-disqualify-refused").size === 0) and
-          (firstFlash must beSome(endWith("Round 1 is paused for its jurors meanwhile."))) and
+          (firstFlash must beSome(endWith("Round “R” is paused for its jurors meanwhile."))) and
           (conflictJobs(r).map(_.status) === Seq(services.jobs.JobStatus.Done, services.jobs.JobStatus.Done)) and
           (afterDq === ((Some((true, 0)), Seq(1L, 2L), Set(3L)))) and
           (onDqAnswer._1 === NOT_FOUND) and (onDqAnswer._2 must contain("not_found")) and
@@ -967,7 +967,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           (largeDqCode === NOT_FOUND) and (largeDq.select(".alert p").first.text === m("vote.error.not.found.page")) and
           (largeDq.select(s".alert a[href*=/round/$r]").text === m("vote.error.not.found.back")) and
           (largeNeverCode === NOT_FOUND) and (largeNever.select(".alert").outerHtml === largeDq.select(".alert").outerHtml) and
-          (backFlash must beSome(endWith("Round 1 is paused for its jurors meanwhile."))) and
+          (backFlash must beSome(endWith("Round “R” is paused for its jurors meanwhile."))) and
           (afterBack === ((Some((true, 0)), Seq(2L), Set(1L, 3L), Some(0)))) and
           (status(onBack) === OK) and (VoteJdbc.findBy(1L, juror, r).map(_.rate) must beSome(1)) and
           (RoundImageInvariants.violations(r) must beEmpty)
@@ -1067,7 +1067,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           val html = contentAsString(get(app, "admin@example.com", tab(r)))
           (html, Jsoup.parse(html))
         }
-        val setup = "Round 1 is being set up: its jurors don't see it yet, and files can't be disqualified or requalified " +
+        val setup = "Round “R” is being set up: its jurors don't see it yet, and files can't be disqualified or requalified " +
           "here until it has been distributed."
         setState(Round.Status.Paused)
         val (html, d) = pageOf()
@@ -1360,7 +1360,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
         val all = conflictJobs(r)
         def param(j: services.jobs.Job, key: String) = (j.params \ key).asOpt[play.api.libs.json.JsValue].map(_.toString)
         (redirectLocation(first) must beSome(tab(r))) and
-          (firstFlash must beSome("Round 1: 2 files are being disqualified as conflicts of interest, their votes kept " +
+          (firstFlash must beSome("Round “R”: 2 files are being disqualified as conflicts of interest, their votes kept " +
             "aside; its progress is on the Disqualified tab of the round's Matching files.")) and
           (dqJobs.size === 1) and (param(dqJobs.head, "action") must beSome("\"disqualify\"")) and
           (param(dqJobs.head, "asked") must beSome("2")) and (param(dqJobs.head, "source") must beSome("\"tab\"")) and
@@ -1369,7 +1369,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           // run inline here: done, its files disqualified
           (dqJobs.head.status === services.jobs.JobStatus.Done) and
           (redirectLocation(back) must beSome(tab(r))) and
-          (backFlash must beSome("Round 1: 1 file is being requalified, back with their votes (a file deleted on Commons " +
+          (backFlash must beSome("Round “R”: 1 file is being requalified, back with their votes (a file deleted on Commons " +
             "stays out, its votes kept aside; on a stopped round, one deleted only after it was disqualified comes back with " +
             "its votes until the round is started); its progress is on the Disqualified tab of the round's Matching files.")) and
           (all.size === 2) and (param(all.last, "action") must beSome("\"requalify\"")) and
@@ -1387,7 +1387,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
         val queued = queuedJob(round, services.distribution.RoundConflictsHandler.Action.Disqualify, held = false)
         val again = post(app, Some("admin@example.com"), disqualify(r), boardPerson)
         val back = post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", mistaken)
-        val busy = "Round 1: a job is changing its files or jurors. Disqualify or requalify once it has finished."
+        val busy = "Round “R”: a job is changing its files or jurors. Disqualify or requalify once it has finished."
         (redirectLocation(again) must beSome(tab(r))) and (flash(again).get("error") must beSome(busy)) and
           (flash(back).get("error") must beSome(busy)) and
           (conflictJobs(r).map(_.id) === Seq(queued)) and (jobStatusOf(queued) === services.jobs.JobStatus.Queued) and
@@ -1403,7 +1403,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           "person[]" -> "999999")
         val notDq = post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", mistaken)
         (flash(none).get("error") must beSome(contain("none of the ticked people's files is left to disqualify"))) and
-          (flash(notDq).get("error") must beSome("Round 1: none of the ticked files is disqualified now. Nothing changed.")) and
+          (flash(notDq).get("error") must beSome("Round “R”: none of the ticked files is disqualified now. Nothing changed.")) and
           (conflictJobs(r) must beEmpty) and (disqualified(round) must beEmpty)
       }
     }
@@ -1424,18 +1424,18 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           // failed while the tab is open, the tab is opened again once: the notice of a distribution that waits is the
           // server's (CodeRabbit C3)
           (status.attr("data-reload-on-failed") === "true") and
-          (d.select("#coi-job .job-status-label").text === "Disqualifying conflicts of interest in round 1") and
+          (d.select("#coi-job .job-status-label").text === "Disqualifying conflicts of interest in round “R”") and
           (d.select(s"#coi-job form.job-cancel[action=/admin/jobs/$id/cancel]").size === 1) and
           (d.select(s"#coi-job form.job-retry[action=/admin/jobs/$id/retry]").size === 1) and
           (d.select("script[src*=job-status]").size === 1) and
           // the forms not offered meanwhile: a job holds the round's key
           (d.select("form#coi-disqualify").size === 0) and (d.select("input[name='pageId[]'], input[name='person[]']").size === 0) and
-          (d.select("#coi-disqualify-refused").text === "Round 1: a job is changing its files or jurors. Disqualify or " +
+          (d.select("#coi-disqualify-refused").text === "Round “R”: a job is changing its files or jurors. Disqualify or " +
             "requalify once it has finished.") and
           (Option(d.getElementById("round-header-state")).map(_.text) must
             beSome(startWith("Stopped – conflicts of interest are being disqualified"))) and
           // an organizer: the job's label and state, no Cancel, no Retry, no poll (its status is for the admins)
-          (o.select("#coi-job").text must contain("Disqualifying conflicts of interest in round 1")) and
+          (o.select("#coi-job").text must contain("Disqualifying conflicts of interest in round “R”")) and
           (o.select("#coi-job").text must contain("Queued")) and
           (o.select("#coi-job form, #coi-job .job-status").size === 0) and
           (o.select("script[src*=job-status]").size === 0)
@@ -1747,7 +1747,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           (flash(ended).get("success") must beSome(contain("30 files"))) and
           (services.distribution.RoundConflictsHandler.pagesParam(endedJob).ids === c.ended) and
           (services.distribution.RoundConflictsHandler.reasonOf(endedJob) must beSome(RoundConflicts.RequalifyReason.ConflictEnded)) and
-          (flash(again).get("error") must beSome("Round 1: no disqualified file's conflict of interest has ended now. Nothing changed.")) and
+          (flash(again).get("error") must beSome("Round “R”: no disqualified file's conflict of interest has ended now. Nothing changed.")) and
           (flash(page).get("success") must beSome(contain("100 files"))) and
           (disqualified(round) === c.still.drop(100)) and (RoundImageInvariants.violations(r) must beEmpty)
       }

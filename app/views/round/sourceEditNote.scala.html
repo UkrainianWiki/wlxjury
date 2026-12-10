@@ -1,5 +1,5 @@
 @import controllers.SourceEditState
-@(roundNumber: Long, state: Option[SourceEditState], idPrefix: String)(implicit messages: Messages)
+@(round: String, state: Option[SourceEditState], idPrefix: String)(implicit messages: Messages)
 @* Beside a distributed round's source, on the review page (RoundSourcePreviewController.sourceEditState), and File
    rules' reason for its Which files: while the round's latest source edit is half applied, what that means and what to
    do (F23): Retry its job on the Rounds page, else ask the tool's administrators (root, who may abandon it there) with
@@ -8,7 +8,7 @@
    docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md). Inside the source's paragraph: phrasing content only. *@
 @state match {
     case Some(h: SourceEditState.HalfApplied) => {
-        <span class="d-block alert alert-warning py-2 mt-2 mb-0" id="@idPrefix-source-half-applied" role="status" data-job="@h.job.id">@defining(h.message(roundNumber)) { m => @Messages(m._1, m._2: _*) }</span>
+        <span class="d-block alert alert-warning py-2 mt-2 mb-0" id="@idPrefix-source-half-applied" role="status" data-job="@h.job.id">@defining(h.message(round)) { m => @Messages(m._1, m._2: _*) }</span>
     }
     case _ => {}
 }

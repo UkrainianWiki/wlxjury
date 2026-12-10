@@ -1,7 +1,7 @@
 @(availability: flow.Availability, id: String, args: Seq[Any] = Nil)(button: Html)(implicit messages: Messages)
 @* A round's action on "Jurors and voting", and the statistics' Pause/Resume (docs/plans/2026-12-04-jurors-and-voting.md,
    "offered means allowed"), as flow.RoundActions says it for the viewer now: the `button` where it is offered; where
-   it is refused, in the button's place, the reason (its message key with `args`: the round's number for round.juror.busy), as the
+   it is refused, in the button's place, the reason (its message key with `args`: the round, views.RoundLabel, for round.juror.busy), as the
    page's locked reasons look; nothing where it is hidden. `id`: the reason's. *@
 @availability match {
     case flow.Availability.Offered => {@button}

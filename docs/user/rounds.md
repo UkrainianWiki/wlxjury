@@ -4,7 +4,7 @@
 This page and the round pages after it are for the admins: the rounds, their files and jurors,
 starting and stopping them, and conflicts of interest. Admins and organizers both follow the
 voting and read the results, on pages of their own: the
-[statistics](statistics.md#o-statistics), the [results](results.md#o-results), the
+[Statistics](statistics.md#o-statistics), the [results](results.md#o-results), the
 [CSV](results.md#o-csv), the [contest's files](contest-files.md#o-contest-files) and
 the [Disqualified tab](conflicts.md#o-conflicts-page) of a round's **Matching files**.
 
@@ -79,8 +79,8 @@ setup steps:
 1. **File rules:** you fill in the round's sections and press **Save and find matching files**. The
    tool finds the contest's files that match the round's settings, in the background
    ([Creating a round](round-create.md#a-create-round)).
-2. **Matching files:** the round's review page shows them. If they aren't right, change the
-   settings on **File rules** and press **Re-apply filters** ([Reviewing a round's
+2. **Matching files:** this tab shows them. If they aren't right, change the
+   settings on **File rules** and press **Re-apply filters** ([Matching files: reviewing a round's
    files](round-review.md#a-review)).
 3. **Jurors and voting:** **Next: jurors and voting** opens the round's jurors form. There you
    choose the jurors, the file distribution and the rating type, then press **Distribute to
@@ -91,7 +91,7 @@ After the setup:
 
 1. When all files are given, the round opens to its jurors: they see it and vote. The round's
    header then says **Active**.
-2. You follow the voting on the [statistics page](statistics.md#o-statistics), as the
+2. You follow the voting on the round's [Statistics](statistics.md#o-statistics), as the
    contest's organizers do. The round's jury (pausing or adding a juror, the jurors per file), its
    directions, coordinator note and deadline, and its rating change on [Jurors and
    voting](round-jurors.md#a-jurors-and-voting); its vote type and highest rate only until the
@@ -260,12 +260,12 @@ Under the header, the menu has four tabs:
 - **File rules**: the round's name, its track label and what decides its files, in sections (see
   [Changing a round](round-create.md#a-edit-round)); organizers read them (see [File rules,
   read](#o-round-info))
-- **Matching files**: the round's files, as they go to the jurors (see [Reviewing a round's
-  files](round-review.md#a-review))
+- **Matching files**: the round's files, as they go to the jurors (see [Matching files: reviewing a
+  round's files](round-review.md#a-review))
 - **Jurors and voting**: the round's jury, its rating and its texts for jurors (see [The Jurors
   and voting page](round-jurors.md#a-jurors-and-voting))
-- **Statistics**: each juror's progress and the round's changes (see [A round's statistics
-  table](statistics.md#o-statistics))
+- **Statistics**: each juror's progress and the round's changes (see [A round's
+  Statistics](statistics.md#o-statistics))
 
 The tab of the page you're on is marked and isn't a link. On a page that belongs to a tab, the tab
 is marked too and is a link back to the tab's page: from the preview of a change of the round's
@@ -320,13 +320,13 @@ takes**. Then the sections:
 The round's other settings are on its other tabs:
 
 - the **Directions for jurors**, the **Coordinator note** and the **Deadline**: on its
-  [statistics](statistics.md#o-statistics) and its **Matching files**, under the header;
+  [Statistics](statistics.md#o-statistics) and its **Matching files**, under the header;
 - the rating: the rating type, and for a rated round the worst mark and the criteria, in a line on
-  its statistics (the file score is the line under the jurors' table); admins change it on [Jurors and
-  voting](round-jurors.md#a-rating-type);
-- how many jurors the round has and its **Jurors per file**: on its statistics, once its jurors are
-  chosen (before the round is given out, a line with both; after, the jurors' table and the jurors
-  per file);
+  its **Statistics** (the file score is the line under the jurors' table); admins change it on
+  [Jurors and voting](round-jurors.md#a-rating-type);
+- how many jurors the round has and its **Jurors per file**: on its **Statistics**, once its jurors
+  are chosen (before the round is given out, a line with both; after, the jurors' table and the
+  jurors per file);
 - how many files it has: the counts on the tabs of its **Matching files**;
 - for a round frozen by another round's job, or left frozen after one, whether it is **Active** or
   **Inactive**: in the header's state.

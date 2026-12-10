@@ -43,7 +43,7 @@ for (const [button, landing] of [['Save and find matching files', /^\/admin\/rou
         page.waitForResponse((r) => r.request().method() === 'GET' && landing.test(new URL(r.url()).pathname)),
         page.getByRole('button', { name: button }).click(),
       ]);
-      expect(await landed.text()).toMatch(/id="flash-success"[^>]*>\s*Round \d+ is saved\. Step 2 of 3: its matching files are being found\./);
+      expect(await landed.text()).toMatch(/id="flash-success"[^>]*>\s*Round “[^”]+” is saved\. Step 2 of 3: its matching files are being found\./);
       await page.waitForURL((url) => landing.test(url.pathname));
       // The matching job reloads the review page when it completes. Wait for that reload before
       // navigating back, so it cannot cancel Back's navigation in WebKit.
@@ -57,7 +57,7 @@ for (const [button, landing] of [['Save and find matching files', /^\/admin\/rou
         page.waitForResponse((r) => r.request().method() === 'GET' && isEdit(new URL(r.url()))),
         page.goBack({ waitUntil: 'commit' }),
       ]);
-      expect(await edit.text()).toMatch(/id="flash-success"[^>]*>\s*Round \d+ is saved\. You can change its settings here\.\s*</);
+      expect(await edit.text()).toMatch(/id="flash-success"[^>]*>\s*Round “[^”]+” is saved\. You can change its settings here\.\s*</);
       await expect(page).toHaveURL(isEdit);
       // the round's header (design D, step 3): the round as the h1, File rules the current tab
       await expect(page.getByRole('heading', { level: 1, name: `Round “${name}”` })).toBeVisible();

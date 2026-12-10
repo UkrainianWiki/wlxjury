@@ -99,7 +99,7 @@ class RoundJurorWarningsSpec extends PlaySpecification with PlayTestDb {
         val (_, stopped, users) = setUp()
         val result = setJuror(app, stopped, users("juror"), active = true)
         (status(result) === SEE_OTHER) and (active(stopped, users("juror")) must beSome(true)) and
-          (warning(result) must beSome(contain("2"))) and (flash(result).get("error") must beNone)
+          (warning(result) must beSome(contain("round “Stopped”"))) and (flash(result).get("error") must beNone)
       }
     }
 
@@ -127,7 +127,7 @@ class RoundJurorWarningsSpec extends PlaySpecification with PlayTestDb {
         val first = setJuror(app, open, users("juror"), active = false)
         val firstWarning = warning(first)
         val last = setJuror(app, open, users("juror2"), active = false)
-        (firstWarning must beNone) and (warning(last) must beSome(contain("1"))) and
+        (firstWarning must beNone) and (warning(last) must beSome(contain("round “Open”"))) and
           (warning(last) must beSome(contain(Act))) and (active(open, users("juror2")) must beSome(false))
       }
     }
@@ -140,7 +140,7 @@ class RoundJurorWarningsSpec extends PlaySpecification with PlayTestDb {
         val nowActive = Round.findById(stopped.getId).map(_.active)
         status(setRound(app, stopped, active = false))
         val byRoot = setRound(app, stopped, active = true, by = "root@example.com")
-        (startedWarning must beSome(contain("2"))) and (nowActive must beSome(true)) and
+        (startedWarning must beSome(contain("round “Stopped”"))) and (nowActive must beSome(true)) and
           (status(byRoot) === SEE_OTHER) and (warning(byRoot) must beSome(contain(Act)))
       }
     }

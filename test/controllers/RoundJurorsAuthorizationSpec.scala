@@ -142,7 +142,7 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val r = round.getId
         val active = get(app, Some("admin@example.com"), page(r) + s"?add=${users("juror").getId}")
         (status(active) === OK) and (contentAsString(active) must contain("round-juror-add-refused")) and
-          (contentAsString(active) must contain("is already an active juror of round 1")) and
+          (contentAsString(active) must contain("is already an active juror of round “R”")) and
           (contentAsString(active) must not(contain("round-juror-add-form"))) and
         Seq("other-juror", "organizer", "inactive").map { k =>
           val result = get(app, Some("admin@example.com"), page(r) + s"?add=${users(k).getId}")
@@ -172,7 +172,7 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
         (options(body) === Seq("", users("newjuror").getId.toString)) and
           (body must contain("<option value=\"\" selected disabled>")) and
           (body must not(contain(s"<option value=\"${users("newjuror").getId}\" selected"))) and
-          (body must contain("juror@example.com is already an active juror of round 1"))
+          (body must contain("juror@example.com is already an active juror of round “R”"))
       }
     }
 
@@ -274,7 +274,7 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val shown = jury(r)
         val result = post(app, Some("admin@example.com"), addAt(r), "juror" -> juror.getId.toString, "jury" -> shown)
         (status(result) === CONFLICT) and (contentAsString(result) must contain("round-juror-add-notice")) and
-          (contentAsString(result) must contain(s"${juror.fullname} is already an active juror of round 1")) and
+          (contentAsString(result) must contain(s"${juror.fullname} is already an active juror of round “R”")) and
           (rebalanceJobs() === 0) and (files(r, juror) === 3) and (jury(r) === shown) and
           (Round.findById(r).map(r => r.active -> r.freezeCount) must beSome(true -> 0))
       }
@@ -447,7 +447,7 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
         (body must contain(s"id=\"round-juror-add-subject\" data-juror=\"${stopped.getId}\"")) and
           (body must not(contain("id=\"round-juror-add-select\""))) and
           (body must contain("name=\"restart\" value=\"true\"")) and (body must contain("round-juror-add-form")) and
-          (status(tampered) === CONFLICT) and (tamperedBody must contain("juror2@example.com is paused in round 1")) and
+          (status(tampered) === CONFLICT) and (tamperedBody must contain("juror2@example.com is paused in round “R”")) and
           (jobsAfterTamper === 0) and
           (status(restarted) === SEE_OTHER) and (files(r, stopped) === 3) and
           (RoundUser.byRoundId(r).find(_.userId == stopped.getId).map(_.active) must beSome(true))

@@ -30,7 +30,7 @@
     @for(from <- page.reassignOf) {
     @* refused for the reason the notice gives (a job): said once, by the notice *@
     @page.actionAt(controllers.RoundJurorsPage.Section.Reassign, controllers.RoundJurorsPage.Reassign) match {
-    case refused: flow.Availability.Refused => {@views.html.round.jurors.action(refused, "round-juror-reassign-locked", Seq(round.number))(play.twirl.api.HtmlFormat.empty)}
+    case refused: flow.Availability.Refused => {@views.html.round.jurors.action(refused, "round-juror-reassign-locked", Seq(views.RoundLabel.of(round)))(play.twirl.api.HtmlFormat.empty)}
     case availability => {
     @* hidden: no juror's files can be reassigned now; the preview says why for this one, and has no confirm *@
     @defining(availability == flow.Availability.Offered) { offered =>
@@ -73,7 +73,7 @@
 
         @p.refusal match {
             case Some(error) => {
-                <div class="alert alert-danger" role="alert" id="round-juror-reassign-refused">@error.message</div>
+                <div class="alert alert-danger" role="alert" id="round-juror-reassign-refused">@views.RoundLabel.message(error, Seq(round))</div>
             }
             case None => {@if(offered) {
                 <div id="round-juror-reassign-figures" data-moved="@p.moved" data-waiting="@p.waiting">

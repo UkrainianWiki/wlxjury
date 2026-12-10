@@ -7,7 +7,7 @@
 @main("round.paused.title", user, user.getId, Some(round), rounds, backHere = false) {
     <div class="alert alert-info mt-3" role="status" id="round-paused" data-round="@round.getId">
         <h1 class="h4">@Messages("round.paused.title")</h1>
-        <p>@Messages("round.paused.text", round.number)</p>
+        <p>@Messages("round.paused.text", views.RoundLabel.of(round))</p>
         <p><a class="btn btn-primary" href="@reload">@Messages("round.paused.reload")</a></p>
     </div>
 }

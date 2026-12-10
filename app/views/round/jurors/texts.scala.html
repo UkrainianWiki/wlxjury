@@ -47,7 +47,7 @@
         <h2 class="h5 border-bottom pb-1 mb-2" id="round-jurors-deadline-heading"><span id="round-jurors-deadline-title">@Messages("round.jurors.section.deadline")</span>@snippets.helpLink("round-deadline")</h2>
         @views.html.round.edit.detailsDeadline(form)
     </section>
-    @views.html.round.jurors.action(page.action(controllers.RoundJurorsPage.TextsSave), "round-texts-save-refused", Seq(page.round.number)) {
+    @views.html.round.jurors.action(page.action(controllers.RoundJurorsPage.TextsSave), "round-texts-save-refused", Seq(views.RoundLabel.of(page.round))) {
         <button type="submit" class="btn btn-primary" id="round-texts-save-button">@Messages("save")</button>
         @if(page.textsDraft.isDefined) {
             <button type="button" class="btn btn-outline-secondary ms-2" id="round-texts-reset" hidden data-round-draft-reset

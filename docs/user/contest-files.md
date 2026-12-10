@@ -6,7 +6,7 @@ period and the local image cache.
 
 **Contest files** shows all the files of the contest in a gallery, with the region menu of a
 monuments contest, and a large view of each file. It is in the pages menu at the start of the top
-bar, on the statistics page (where you start) and on a gallery; on a page without filters, the top
+bar, on **Statistics** (where you start) and on a gallery; on a page without filters, the top
 bar has a link to it instead.
 
 The page has three tabs, each with its number of files after its name (the **Conflicts of
@@ -125,7 +125,7 @@ is waiting for review, takes the new values. Contests created before this settin
 ## The local image cache
 
 > **For admins.** The section **Local image cache** is at the bottom of the page for importing the
-> contest's files and of an existing round's form.
+> contest's files and of an existing round's **File rules**.
 
 The tool shows the files' thumbnails from its own server, not straight from Wikimedia Commons. The
 first time a thumbnail is needed, the tool fetches it from Commons and keeps a copy: the local
@@ -138,7 +138,7 @@ download from Commons). Admins don't have to do anything for it to work: a galle
 viewed. **Download images locally** fills it ahead, so that the jurors' first views are fast too:
 
 - on the page for **importing the contest's files**, for all the contest's files;
-- on an **existing round's form**, for that round's files only, for example before you start
+- on an existing round's **File rules**, for that round's files only, for example before you start
   the round.
 
 <img src="images/admin-image-cache.png" alt="The Local image cache section with its Download images locally button" width="1280">

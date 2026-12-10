@@ -507,7 +507,10 @@ class RoundDistributionJobSpec extends Specification with TestDb with BeforeAll 
       pageIds(roundId) === (2L to 6L).toSet
 
       service.distributeNewImages(roundId) must throwA[RoundService.RoundDistributionFailed]
-      jobOf(roundId).failure must beSome(_root_.services.jobs.JobError(_root_.services.jobs.JobError.CountMismatchKey, Seq(roundId.toString, "19", "20")))
+      // the check's own words: the round's number, its files and the files expected (no longer the fill's "N of M" with
+      // the round's id)
+      jobOf(roundId).failure must beSome(_root_.services.jobs.JobError(_root_.services.jobs.JobError.CountTotalKey,
+        Seq(Round.findById(roundId).get.number.toString, "19", "20")))
       service.distributeNewImages(roundId) // the retry after a failed count check rescans
       jobOf(roundId).status === JobStatus.Done
       pageIds(roundId) === imgs.map(_.pageId).toSet
@@ -597,8 +600,8 @@ class RoundDistributionJobSpec extends Specification with TestDb with BeforeAll 
       })
       service.distributeNewImages(roundId) must throwA[RoundService.RoundDistributionFailed]
       val failed = jobOf(roundId)
-      // the total: 20 + 6 - 1 + 1 = 26, as expected; its own rows: 5 of 6
-      failed.failure must beSome(JobError(JobError.CountMismatchKey, Seq(roundId.toString, "26", "27")))
+      // the total: 20 + 6 - 1 + 1 = 26, as expected; its own rows: 5 of 6, which the check says (not "26 of 27 files")
+      failed.failure must beSome(JobError(JobError.CountOwnKey, Seq(Round.findById(roundId).get.number.toString, "5", "6")))
       // the retry after a failed count check rescans: file 101 is added again
       service.distributeNewImages(roundId)
       jobOf(roundId).status === JobStatus.Done
@@ -617,7 +620,7 @@ class RoundDistributionJobSpec extends Specification with TestDb with BeforeAll 
               WHERE round_id = $roundId AND page_id = 101""".update()
       })
       service.distributeNewImages(roundId) must throwA[RoundService.RoundDistributionFailed]
-      jobOf(roundId).failure.map(_.key) must beSome(JobError.CountMismatchKey)
+      jobOf(roundId).failure.map(_.key) must beSome(JobError.CountOwnKey)
       service.distributeNewImages(roundId)
       jobOf(roundId).status === JobStatus.Done
       pageIds(roundId) === imgs.map(_.pageId).toSet ++ (101L to 106L)
@@ -642,7 +645,7 @@ class RoundDistributionJobSpec extends Specification with TestDb with BeforeAll 
       val failed = JobJdbc.findById(fill.id).get
       val retried = scheduler.retry(fill.id)
       val after = jobsOf(roundId).filter(_.id >= fill.id)
-      (failed.failure.map(_.key) must beSome(JobError.CountMismatchKey)) and
+      (failed.failure.map(_.key) must beSome(JobError.CountOwnKey)) and
         ((pageIds(roundId) -- imgs.map(_.pageId)) === (101L to 106L).toSet) and (retried must beRight) and
         (RoundDistributionHandler.sourceEditFollowUpOf(failed) must beTrue) and
         (RoundDistributionHandler.imagesAdded(JobJdbc.findById(fill.id).get) === 0L) and

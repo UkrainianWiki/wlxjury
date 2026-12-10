@@ -42,10 +42,20 @@ object JobError {
   /** A text stored before job errors were keys (an exception's message): not shown. */
   val UnknownKey = "job.error.unknown"
 
-  /** The round has another number of images than the distribution added (a fill's count check; args: the round's
-    * id, its files, the files expected).
+  /** The count check's words before it had its own (args: the round's id, its files, the files expected): no longer
+    * written; a job row stored with it still renders.
     */
   val CountMismatchKey = "job.error.count.mismatch"
+
+  /** The count check after a job added a round's files: the round has another number of files than expected (args:
+    * the round's number, its files, the files expected).
+    */
+  val CountTotalKey = "job.error.count.total"
+
+  /** The count check after a job added a round's files: the total came out right, but the round has another number
+    * of the files this job added than expected (args: the round's number, those files, the files expected).
+    */
+  val CountOwnKey = "job.error.count.own"
 
   /** A distribute ended with files of its round left without jurors (its end check; args: the round's number, the
     * files).

@@ -42,7 +42,7 @@
             @snippets.roundSource(source, r.round.getId, filter = r.filter, onTab = view.reviewStatus, shownVersion = r.lines.map(_.sourceId))
             @* while a change of its files is half applied, what to do (round/sourceEditNote;
                RoundSourcePreviewController.sourceEditState) *@
-            @views.html.round.sourceEditNote(r.round.number, r.sourceEdit, "round-review")
+            @views.html.round.sourceEditNote(views.RoundLabel.of(r.round), r.sourceEdit, "round-review")
         </p>
         @* its list's files not eligible by why (V124); not on the lines tab, which shows those of the version it shows
            (#round-source-reasons: two counts of different versions read as a contradiction; review V3) *@

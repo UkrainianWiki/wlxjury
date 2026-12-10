@@ -170,6 +170,21 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
       }
     }
 
+    "name the round in a re-apply's confirmation by the name it saves, not the one it had (review of #373)" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val a     = accounts(c)
+        val ready = roundIn(c, Phase.Ready)
+        val form  = doc(app, a.admin, rules(ready)).selectFirst("form#round-form").asInstanceOf[FormElement]
+        form.selectFirst("input[name=name]").`val`("Renamed on re-apply")
+        val reapplied = submit(app, a.admin, form)
+        val m = messagesEn(app)
+        (status(reapplied) === SEE_OTHER) and
+          (Round.findById(ready.getId).flatMap(_.name) must beSome("Renamed on re-apply")) and
+          (flash(reapplied).get("success") must beSome(m("round.reapply.started", m("round.label.named", "Renamed on re-apply"))))
+      }
+    }
+
     "land the header's Start pressed on it back on it, with the Rounds page's filter" in {
       testDbApp { app =>
         val c       = phaseContest()
@@ -374,7 +389,7 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
                     case flow.Availability.Refused(key) =>
                       Option.when(mode != "read" || reason.forall(_.isEmpty) ||
                           (key != "round.membership.half.applied" && key != "round.quorum.half.applied" &&
-                            !reason.exists(_.contains(messages(key, r.number).take(40)))))(s"$where: $s refused ($key), $mode, $reason").toSeq
+                            !reason.exists(_.contains(messages(key, views.RoundLabel.of(r)(messages)).take(40)))))(s"$where: $s refused ($key), $mode, $reason").toSeq
                     // the files of a round still set up: the old form's sentence for those who administer it (R6)
                     case flow.Availability.Hidden if s == "files" && Phase.setup(phase) && account != c.organizer =>
                       Option.when(mode != "read" || !reason.contains(messages("round.filters.locked")))(s"$where: $s hidden while set up, $mode, $reason").toSeq
@@ -771,6 +786,8 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         val id    = r.getId
         storedOtherwise(id, coi = true)
         val form   = doc(app, admin, rules(r)).selectFirst("#round-rules-new-files form").asInstanceOf[FormElement]
+        // renamed by Name and track's save after this form was loaded: the confirmation names it as saved (review of #373)
+        Round.updateById(id).withAttributes("name" -> "Renamed meanwhile")
         val before = roundRow(id)
         val given  = route(app, FakeRequest(POST, form.attr("action"))
           .withFormUrlEncodedBody((posted(form).filterNot(f => f._1 == "csrfToken") :+ ("newImages" -> "true")): _*)
@@ -778,7 +795,8 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         status(given)
         val after = roundRow(id)
         (status(given) === SEE_OTHER) and (redirectLocation(given) must beSome(rules(r))) and
-          (flash(given).get("success") must beSome(messagesEn(app)("round.new.files.started", r.number))) and
+          (flash(given).get("success") must beSome(messagesEn(app)("round.new.files.started",
+            messagesEn(app)("round.label.named", "Renamed meanwhile")))) and
           (Seq("name", "track", "exclude_coi", "rates", "distribution", "average_rule", "directions").map(after) ===
             Seq("name", "track", "exclude_coi", "rates", "distribution", "average_rule", "directions").map(before)) and
           (jobsOf(id).last === services.distribution.RoundDistributionHandler.Kind)
@@ -802,7 +820,7 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         val messages = messagesEn(app)
         val seen = results.map { res =>
           val d = Jsoup.parse(contentAsString(res))
-          (status(res), d.select("#round-rules-stale").text.contains(messages("round.rules.stale", r.number)),
+          (status(res), d.select("#round-rules-stale").text.contains(messages("round.rules.stale", views.RoundLabel.of(r)(messages))),
             d.select("#round-rules-name form input[name=name]").attr("value"),
             d.select("#round-rules-coi form input[name=excludeCoi][checked]").size,
             d.select("#round-rules-new-files form textarea[name=fileList]").text)
@@ -839,10 +857,10 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         val tickDoc = Jsoup.parse(contentAsString(ticked))
         (status(setupPost) === BAD_REQUEST) and (changed(givenOut, roundRow(ready.getId)) must beEmpty) and
           (jobsOf(ready.getId) === jobs) and
-          (setupDoc.select("#round-rules-stale").text must contain(messages("round.rules.stale", ready.number))) and
+          (setupDoc.select("#round-rules-stale").text must contain(messages("round.rules.stale", views.RoundLabel.of(ready)(messages)))) and
           (setupDoc.select("#round-rules-name form input[name=name]").attr("value") === "Typed") and
           (status(ticked) === BAD_REQUEST) and (changed(coiBefore, roundRow(stopped.getId)) must beEmpty) and
-          (tickDoc.select("#round-rules-coi .wlx-rules-reason").text must contain(messages("coi.remove.distributing", stopped.number)))
+          (tickDoc.select("#round-rules-coi .wlx-rules-reason").text must contain(messages("coi.remove.distributing", views.RoundLabel.of(stopped)(messages))))
       }
     }
 
@@ -1220,12 +1238,12 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
           val givenDoc = Jsoup.parse(givenHtml)
           val shown = givenDoc.select("#round-rules-new-files-posted")
           (tickWaited === "LOCK WAIT") and (givenWaited === "LOCK WAIT") and (status(tick) === BAD_REQUEST) and (roundRow(coi.getId)("exclude_coi") === "false") and
-            (tickDoc.select("#round-rules-coi").text must contain(messages("coi.remove.distributing", coi.number))) and
+            (tickDoc.select("#round-rules-coi").text must contain(messages("coi.remove.distributing", views.RoundLabel.of(coi)(messages)))) and
             (tickDoc.text must not(contain("is saved"))) and
             (status(given) === BAD_REQUEST) and
-            (givenDoc.text must contain(messages("round.new.files.not.given", give.number))) and
-            (givenDoc.text must contain(messages("round.distribute.running", give.number))) and
-            (givenDoc.select("#round-rules-new-files #round-form-errors").text must contain(messages("round.distribute.running", give.number))) and
+            (givenDoc.text must contain(messages("round.new.files.not.given", views.RoundLabel.of(give)(messages)))) and
+            (givenDoc.text must contain(messages("round.distribute.running", views.RoundLabel.of(give)(messages)))) and
+            (givenDoc.select("#round-rules-new-files #round-form-errors").text must contain(messages("round.distribute.running", views.RoundLabel.of(give)(messages)))) and
             (givenDoc.text must not(contain("is saved"))) and (givenDoc.select(".alert-success").size === 0) and
             // the list as posted, read (no field), escaped; the tick named
             (shown.select("pre").asScala.map(_.wholeText).toSeq === Seq(typed)) and
@@ -1272,9 +1290,9 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         val retried = scalikejdbc.DB.readOnly { implicit s =>
           scalikejdbc.SQL(s"SELECT status FROM job WHERE id = $failed").map(_.string(1)).single.apply() }
         (status(res) === OK) and
-          (page.select("#round-rules-new-files #round-form-errors").text must contain(messages("round.new.files.resumed", r.number))) and
+          (page.select("#round-rules-new-files #round-form-errors").text must contain(messages("round.new.files.resumed", views.RoundLabel.of(r)(messages)))) and
           (page.select("#round-rules-new-files #round-form-errors").text must contain(messages("round.new.files.resumed.kept"))) and
-          (page.text must not(contain(messages("round.new.files.not.given", r.number)))) and
+          (page.text must not(contain(messages("round.new.files.not.given", views.RoundLabel.of(r)(messages))))) and
           (page.select("#round-rules-new-files textarea[name=fileList]").first.wholeText.trim === "File:Listed for later.jpg") and
           (retried must not(beSome("failed")))
       }

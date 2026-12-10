@@ -49,11 +49,11 @@
        filters…" beside it (where a tie's other N is chosen, or the refused settings changed) *@
     @for((key, args) <- v.refusal if v.apply.isEmpty || v.againRefused) {
         @if(v.againRefused) {
-            <div class="alert alert-danger" role="alert" id="round-source-preview-again-error" data-key="@key">@Messages(key, args: _*)
+            <div class="alert alert-danger" role="alert" id="round-source-preview-again-error" data-key="@key">@Messages(key, views.RoundLabel.relabel(key, args, Seq(v.round)): _*)
                 <p class="mb-0 mt-2">@Messages("round.source.preview.again.refused.edit") <a id="round-source-preview-edit-again" href="@editUrl">@Messages("round.source.edit.link")</a></p>
             </div>
         } else {
-            <div class="alert alert-danger" role="alert" id="round-source-apply-error" data-key="@key">@Messages(key, args: _*)</div>
+            <div class="alert alert-danger" role="alert" id="round-source-apply-error" data-key="@key">@Messages(key, views.RoundLabel.relabel(key, args, Seq(v.round)): _*)</div>
         }
     }
 
@@ -77,7 +77,7 @@
                 }
                 @* beside its Retry (to those who may act on it): Retry here; else the tool's administrators (Q4) *@
                 @if(services.distribution.RoundMembershipHandler.abandonOffered(a)) {
-                    <p class="mb-0" id="round-source-apply-half">@if(v.mayManage) {@defining(controllers.SourceEditState.HalfApplied.message("round.membership.half.applied.here", round.number, a)) { m => @Messages(m._1, m._2: _*) }} else {@Messages("round.membership.half.applied", round.number)}</p>
+                    <p class="mb-0" id="round-source-apply-half">@if(v.mayManage) {@defining(controllers.SourceEditState.HalfApplied.message("round.membership.half.applied.here", views.RoundLabel.of(round), a)) { m => @Messages(m._1, m._2: _*) }} else {@Messages("round.membership.half.applied", views.RoundLabel.of(round))}</p>
                 }
             } else {
                 @defining(services.distribution.RoundMembershipHandler.stateOf(a).counts) { c =>
@@ -257,7 +257,7 @@
         }
         @* in its place while the round's latest source edit is half applied: its Retry, or root's Abandon, first *@
         @for(h <- v.halfApplied) {
-            <p class="alert alert-warning" id="round-source-apply-half-applied" role="status" data-job="@h.job.id">@defining(h.message(round.number)) { m => @Messages(m._1, m._2: _*) }</p>
+            <p class="alert alert-warning" id="round-source-apply-half-applied" role="status" data-job="@h.job.id">@defining(h.message(views.RoundLabel.of(round))) { m => @Messages(m._1, m._2: _*) }</p>
         }
 
         <ul class="nav nav-tabs mb-2" id="round-source-preview-tabs">

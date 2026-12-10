@@ -41,7 +41,8 @@ class RoundMembershipJobController @Inject() (cc: ControllerComponents, service:
               back.flashing("success" -> messagesApi.preferred(request)(
                 if (j.kind == RoundMembershipHandler.Kind) RoundMembershipHandler.AbandonedKey else RoundQuorum.AbandonedKey))
             case RoundMembershipService.Refused(key, args) =>
-              back.flashing("error" -> messagesApi.preferred(request)(key, args: _*))
+              val messages = messagesApi.preferred(request)
+              back.flashing("error" -> messages(key, views.RoundLabel.relabel(key, args, round.toSeq)(messages): _*))
           }
       }
     }

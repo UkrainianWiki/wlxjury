@@ -93,14 +93,14 @@
 @* the files section's reason, where flow.RoundActions refuses its action: a change half applied in the words the source's
    note has (round/sourceEditNote, its ids kept), else the action's key *@
 @filesReason = {@for(p <- rules; key <- p.reason(S.Files)) {@edit.sourceEdit match {
-    case Some(h: controllers.SourceEditState.HalfApplied) => {@views.html.round.sourceEditNote(p.round.number, Some(h), "round-form")}
-    case _ => {<i class="bi bi-lock-fill" aria-hidden="true"></i> @Messages(key, p.round.number)}
+    case Some(h: controllers.SourceEditState.HalfApplied) => {@views.html.round.sourceEditNote(views.RoundLabel.of(p.round), Some(h), "round-form")}
+    case _ => {<i class="bi bi-lock-fill" aria-hidden="true"></i> @Messages(key, views.RoundLabel.of(p.round))}
 }}}
 @draftKey = @{ contestId.flatMap(cid => controllers.RoundFormDraft.key(user.getId, cid,
     editRoundForm("id").value.flatMap(_.toLongOption), submitToken)) }
 @* File rules of a round given out: its sections' own forms (task B5; RoundRulesPage.forms) *@
 @givenOutForms = @{ rules.exists(_.forms) }
-@reasonOf(p: controllers.RoundRulesPage, section: String) = {@for(key <- p.reason(section)) {<i class="bi bi-lock-fill" aria-hidden="true"></i> @Messages(key, p.round.number)}}
+@reasonOf(p: controllers.RoundRulesPage, section: String) = {@for(key <- p.reason(section)) {<i class="bi bi-lock-fill" aria-hidden="true"></i> @Messages(key, views.RoundLabel.of(p.round))}}
 @* a refused POST of the section that its action refuses now: its reason announced *@
 @refusedHere(p: controllers.RoundRulesPage, section: String) = @{ state.posted.contains(section) && !p.open(section) }
 @sectionKey(p: controllers.RoundRulesPage, section: String) = @{ controllers.RoundFormDraft.sectionKey(user.getId, p.round.contestId, p.round.getId, section) }
@@ -317,7 +317,7 @@
             @if(givenOutForms) {
             @for(p <- rules) {
                 @if(state.posted.contains(S.Stale)) {
-                    <div class="alert alert-danger" role="alert" id="round-rules-stale" tabindex="-1">@Messages(S.StaleKey, p.round.number)</div>
+                    <div class="alert alert-danger" role="alert" id="round-rules-stale" tabindex="-1">@Messages(S.StaleKey, views.RoundLabel.of(p.round))</div>
                 }
                 @round.rules.section(S.Name, open = p.open(S.Name), reason = reasonOf(p, S.Name), announce = refusedHere(p, S.Name)) {
                     @if(p.open(S.Name)) {

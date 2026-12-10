@@ -99,9 +99,9 @@ class RoundConflictsController @Inject() (
   private def answer(round: Round, queued: Either[JobError, Job], queuedKey: String)(messages: Messages)(implicit
       request: Request[AnyContent]): Result =
     queued match {
-      case Right(job)  => back(round).flashing("success" -> (messages(queuedKey, RoundConflictsHandler.askedOf(job), round.number) +
+      case Right(job)  => back(round).flashing("success" -> (messages(queuedKey, RoundConflictsHandler.askedOf(job), views.RoundLabel.of(round)(messages)) +
         RoundConflictsService.pausedNote(round)(messages)))
-      case Left(error) => back(round).flashing("error" -> error.message(messages))
+      case Left(error) => back(round).flashing("error" -> views.RoundLabel.message(error, Seq(round))(messages))
     }
 
   /** The round, checked in its own contest by `allowed` (root needs no membership): `f` with

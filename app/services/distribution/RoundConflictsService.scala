@@ -137,7 +137,7 @@ object RoundConflictsService {
     * paused for them while the job runs. Empty for any other round.
     */
   def pausedNote(round: Round)(implicit messages: play.api.i18n.Messages): String =
-    if (round.active && !round.distributing && round.freezeCount == 0) " " + messages(PausedKey, round.number) else ""
+    if (round.active && !round.distributing && round.freezeCount == 0) " " + messages(PausedKey, views.RoundLabel.of(round)) else ""
 
   /** [[pausedNote]]'s words. */
   val PausedKey: String = "coi.paused.meanwhile"

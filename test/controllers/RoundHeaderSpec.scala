@@ -735,10 +735,10 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
         val none     = release(open, ("from" -> "stat") +: filter.params: _*)
         val plain    = release(frozen2)
         (redirectLocation(done) must beSome(page("jurors", frozen))) and
-          (flash(done).get("success") must beSome(messages("round.freeze.released", frozen.number))) and
+          (flash(done).get("success") must beSome(messages("round.freeze.released", views.RoundLabel.of(frozen)(messages)))) and
           (RoundFreezes.leftFrozen(Seq(stored(frozen))) must beEmpty) and
           (redirectLocation(none) must beSome(page("stat", open))) and
-          (flash(none).get("error") must beSome(messages("round.freeze.none", open.number))) and
+          (flash(none).get("error") must beSome(messages("round.freeze.none", views.RoundLabel.of(open)(messages)))) and
           (redirectLocation(plain) must beSome(s"/admin/rounds?contestId=${c.id}")) and
           (Seq(done, none, plain).map(session(_).get(Secured.CurrentContestId)) must contain(not(beSome(c.id.toString))).forall)
       }

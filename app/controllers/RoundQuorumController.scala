@@ -59,14 +59,14 @@ class RoundQuorumController @Inject() (
                 val text =
                   if (job.isDone) {
                     val st = RoundRebalanceHandler.quorumStateOf(job)
-                    messages("round.quorum.done", round.number, to, st.added, st.removed) +
+                    messages("round.quorum.done", views.RoundLabel.of(round)(messages), to, st.added, st.removed) +
                       sharesChanged(st.added + st.removed > 0)(messages)
-                  } else messages("round.quorum.queued", round.number, to) + sharesWillChange(messages)
+                  } else messages("round.quorum.queued", views.RoundLabel.of(round)(messages), to) + sharesWillChange(messages)
                 Redirect(RoundJurorsPage.at(round, RoundOrigin.filterOf(request), Section.PerFile))
                   .flashing(RoundJurorsPage.succeeded(Section.PerFile.anchor, text): _*)
               case JuryChanged    => again(messages(RoundQuorum.StaleKey))
-              case Busy(_)        => again(JobError(RoundQuorum.BusyKey, Seq(round.number.toString)).message(messages))
-              case Refused(error) => again(error.message(messages))
+              case Busy(_)        => again(JobError(RoundQuorum.BusyKey, Seq(views.RoundLabel.of(round)(messages))).message(messages))
+              case Refused(error) => again(views.RoundLabel.message(error, Seq(round))(messages))
               case AddedToReview  => again(messages("error.invalid"))
             }
           }
