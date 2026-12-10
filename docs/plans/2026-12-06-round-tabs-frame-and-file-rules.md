@@ -1473,14 +1473,20 @@ rounds before (6b4e101b) and after. The seven more for fifteen more rounds are t
 the matching files of the ready and the no-files rounds (`RoundController.setupSteps`, one each), the saved stop of the
 held-stopped round (`RoundJobHold.of`, one) and the jurors of the cancelled and the unfinished creations
 (`User.findRoundJurors` for `RoundStartBlock.mayFindFilesAgain`, two each). The row's phase and tabs read nothing for
-these rounds. `RoundController.rows` has one fallback read: a round in review whose setup step gave no count of its
-matching files (its latest job is not its distribution's) reads them (`RoundNextStep.inCount`), as its own pages do;
+these rounds. `RoundController.rows` had one fallback read: a round in review whose setup step gave no count of its
+matching files (its latest job is not its distribution's) read them (`RoundNextStep.inCount`), as its own pages do;
 `RoundsRowSpec` sets one up by writing the job's row itself (after a failed re-apply, an ended job of another kind on
-the round's key: 15 statements, then 16 with that job). No action found produces such a job on a round in review: an
-add of a juror there writes no job, and the other job kinds refuse a round being set up. Since `fix/rounds-page-reads`
-(2026-12-10) the page reads 14 statements for 15 rounds and 14 for 30 (22 and 29 before, with a sign-in's session):
-the latest jobs of every kind in one read, and the matching files, the saved stops and the jurors each in one read
-for all the rounds that need them, the fallback's count among them.
+the round's key). No action found produces such a job on a round in review: an add of a juror there writes no job, and
+the other job kinds refuse a round being set up. Since `fix/rounds-page-reads` (2026-12-10) the page reads 14
+statements for 15 rounds and 14 for 30 (22 and 29 before, with a sign-in's session): the latest jobs of every kind in
+one read, and the matching files, the saved stops and the jurors each in one read for all the rounds that need them.
+The fallback's count is in the matching files' read (`RoundController.filesIn`, `RoundImageJdbc.statusCountsOf`):
+`RoundsRowSpec`'s contest of that one round reads 10 statements, then 11 with the job, the one more being that read,
+which no round needed before. The plans of the new reads (`EXPLAIN` on the test MariaDB 10.6 with synthetic rows, the
+branch's review): `JobJdbc.latestBySubjectsOfKinds` a range scan on `job_subject_idx` at 60k jobs (a full scan at
+4.8k, as the per-kind read it replaces); `RoundImageJdbc.statusCountsOf` a range on `round_image`'s primary key at 400k
+rows; `User.roundsWithJurors` a dependent `EXISTS` on `vote_round_jury_rate_idx` per round, its `round_user` branch
+materialised; `JobJdbc.activeByDedupeKeys` a range on `job_active_dedupe_uidx`.
 
 **Findings of the model:** today's pages 8 and 6 accepted before, 3 and 9 after (gone: D1 of the two links to File
 rules, F1 of Release without the filter, N1 of "Check the files" and of "Edit round N" twice; come, accepted: D1 of the

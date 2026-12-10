@@ -129,11 +129,34 @@ class RoundsPageReadsSpec extends PlaySpecification with PlayTestDb with RoundPh
         val all     = Round.findByContest(c.id)
         val latest  = RoundStartBlock.latestJobs(all.flatMap(_.id))
         val holds   = RoundJobHold.of(all, latest)
-        val each    = all.flatMap(r => RoundJobHold.of(r).map(r.getId -> _)).toMap
-        (holds === each) and (holds.size === 5) and
+        // each held round's job: the active one on its key, as the read of before found it (JobJdbc.activeByDedupeKey)
+        val onKey   = holds.keys.map(id => id -> JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(id)).map(_.id)).toMap
+        (holds.map { case (id, h) => id -> Option(h.job.id) } === onKey) and (holds.size === 5) and
           (held.map(r => holds(r.getId).savedStop) === Seq(true, false, false)) and
           (held.map(r => holds(r.getId).afterKey) === Seq(RoundJobHold.AfterStoppedKey, RoundJobHold.AfterStaysStoppedKey,
             RoundJobHold.AfterStaysStoppedKey))
+      }
+    }
+
+    "take the job holding a round from its key, in one read, where the round's latest job is not that one" in {
+      testDbApp { _ =>
+        val c = phaseContest()
+        // held open by a juror's add (an active job on its key), then a newer job of a pausing kind with no key, ended:
+        // the round's latest job, not the one holding it
+        val r      = roundIn(c, Phase.HeldOpen)
+        val holder = JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(r.getId)).get
+        val newer  = DB.autoCommit { implicit s =>
+          val id = JobJdbc.insert(services.jobs.NewJob(RoundRebalanceHandler.Kind, c.contest.id, Some(subject), r.id,
+            dedupeKey = None, params = Json.obj("add" -> c.jurors.last.getId), createdBy = c.admin.id), owner = None)
+          sql"UPDATE job SET status = 'done' WHERE id = $id".update()
+          id
+        }
+        val rounds = Round.findByContest(c.id)
+        val latest = RoundStartBlock.latestJobs(rounds.flatMap(_.id))
+        val holds  = RoundJobHold.of(rounds, latest)
+        (latest.get(r.getId).map(_.id) must beSome(newer)) and (newer must be_>(holder.id)) and
+          (holds.keySet === Set(r.getId)) and (holds(r.getId).job.id === holder.id) and (holds(r.getId).open must beTrue) and
+          (holds(r.getId).whatKey === RoundJobHold.AddKey) and (holds(r.getId).savedStop must beFalse)
       }
     }
   }

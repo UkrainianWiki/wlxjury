@@ -1922,12 +1922,13 @@ object RoundController {
     * and where its name leads ([[RoundHeader.row]]), for `user` as the page's `Secured` builder passes them, from what
     * the page read already: the rounds' latest jobs (`jobs`, [[RoundStartBlock.latestJobs]], as a round's pages read
     * them), their holds, those left frozen and their setup steps, whose matching files decide "none matched" for a
-    * round in review. No statement more; a round in review the steps did not read (its latest job not its latest
-    * distribution's) reads its matching files, as its pages do.
+    * round in review. No statement more: a round in review whose setup step gave no count (its latest job not its
+    * latest distribution's) takes its matching files from `filesIn` ([[filesIn]], read with the steps' in one
+    * statement); only a round `filesIn` lacks would read its own (`RoundNextStep.inCount`), and the page passes none.
     */
   def rows(user: User, rounds: Seq[Round], jobs: Map[Long, Job], holds: Map[Long, services.distribution.RoundJobHold],
       leftFrozen: Map[Long, Int], steps: Map[Long, RoundNextStep], filter: RoundsFilter,
-      filesIn: Map[Long, Int] = Map.empty): Map[Long, RoundHeader.Row] =
+      filesIn: Map[Long, Int]): Map[Long, RoundHeader.Row] =
     rounds.flatMap { r =>
       val id = r.getId
       val fromStep = steps.get(id).collect {
@@ -1946,9 +1947,10 @@ object RoundController {
     * cancelled or didn't finish, has none: its block's own state.
     *
     * @param distributions each round's latest distribution job
-    * @param filesIn       the rounds' matching files as [[filesIn]] read them (a round missing: read for it)
+    * @param filesIn       the rounds' matching files as [[filesIn]] read them (a round it lacks would read its own; the
+    *                      page passes none)
     */
-  def setupSteps(rounds: Seq[Round], distributions: Map[Long, Job], filesIn: Map[Long, Int] = Map.empty): Map[Long, RoundNextStep] =
+  def setupSteps(rounds: Seq[Round], distributions: Map[Long, Job], filesIn: Map[Long, Int]): Map[Long, RoundNextStep] =
     rounds.flatMap(r => RoundNextStep.of(r, distributions.get(r.getId),
       filesIn.getOrElse(r.getId, RoundNextStep.inCount(r))).map(r.getId -> _)).toMap
 
