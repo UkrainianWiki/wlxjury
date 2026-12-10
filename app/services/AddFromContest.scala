@@ -12,10 +12,13 @@ import scala.util.control.NonFatal
   * administers, listed as the users page's search shows accounts ([[AccountSearch.describe]]: root
   * accounts to root only, deleted accounts never; every address in full, the source being one of
   * the actor's contests), none ticked, each with the role they have there. The actor ticks some and adds them, each
-  * as the search's "Add to this contest" adds an account by id ([[UserService.addAccountToContest]]:
-  * it joins if it may take the role, otherwise an invitation, mailed only if asked), recorded in the
-  * account change log with the source contest ([[UserService.fromContestComment]]), which makes the
-  * owner's notice in the app ([[AccountNotices]]).
+  * as the search's "Add to this contest" adds an account by id ([[UserService.addAccountToContest]]),
+  * with one difference (the maintainer's decision of 2026-12-10, secure-coding §14): a member of the
+  * source with an access role joins directly whether its email is verified or not, the actor
+  * vouching by that membership, not by an address (`fromSource`, checked again under the account's
+  * row lock); anyone else joins if they may take the role, otherwise gets an invitation, mailed
+  * only if asked. Recorded in the account change log with the source contest
+  * ([[UserService.fromContestComment]]), which makes the owner's notice in the app ([[AccountNotices]]).
   *
   * The source: one of the contests the actor holds an active Admin membership of, other than the
   * current one; root: any other contest. Anything else is a 404, as is an id that is not a member
@@ -133,6 +136,8 @@ object AddFromContest {
         if (s == Skip.Failed) messages(s.key, n, reference.getOrElse("")) else messages(s.key, n)
       })
       (Seq(messages("users.add.from.result", joined, invited, skippedCount)) ++
+        // invited, not joined: no access role in the source, and an address its owner hasn't proved
+        Option.when(invited > 0)(messages("users.add.from.invited.why")) ++
         Option.when(admins > 0)(messages("users.add.from.admins", admins)) ++
         Option.when(reasons.nonEmpty)(messages("users.add.from.reasons", reasons.mkString("; "))) ++
         Option.when(notMailed > 0)(messages("users.invitations.not.mailed", notMailed)) ++
@@ -215,8 +220,9 @@ object AddFromContest {
       }
     }
 
-    /** One person: the checks before the add (the fast path; the add checks a live invitation
-      * again under the account's row lock), the add, then what the summary reads after it. A
+    /** One person: the checks before the add (the fast path; under the account's row lock the add
+      * keeps a live invitation into the contest if it would invite, and revokes its role if the
+      * person joins), the add, then what the summary reads after it. A
       * failure of those reads after the add counts the person by what the add returned, without
       * the sign-in link's detail, with a reference in the log.
       */
@@ -232,7 +238,7 @@ object AddFromContest {
       checked.getOrElse {
         val added =
           try Right(userService.addAccountToContest(actor, id, contest, role, sendInvitation, tellOwner = false,
-            comment = comment, keepLiveInvitation = true).added)
+            comment = comment, keepLiveInvitation = true, fromSource = source.id).added)
           catch {
             // retired (or deleted) since the list was read
             case _: UserService.AccountNotFound => Left(Done(Some(Skip.Retired)))
