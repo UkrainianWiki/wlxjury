@@ -305,16 +305,20 @@ class WikiConfirmSpec extends PlaySpecification with PlayTestDb with AccountTest
       }
     }
 
-    "confirm after a name longer than the confirmation keeps, typed in the add row" in {
+    "confirm after a name of the column's length typed in the add row, which refuses a longer one at its field" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
         createContests(10)
         val admin = person("Admin", "admin@example.com", Some(10), "admin")
         val target = person("Target", "target@example.org", None, wiki = Some("Long Name Wiki"))
-        val page = addRow(admin, 10, "Long Name Wiki", name = "N" * 300)
+        // longer than users.fullname: the add row's field error (controllers.ColumnLength), no confirmation asked
+        val longer = addRow(admin, 10, "Long Name Wiki", name = "N" * (User.FullnameMaxLength + 1))
+        status(longer) === BAD_REQUEST
+        contentAsString(longer) must contain(s"Maximum length is ${User.FullnameMaxLength}")
+        val page = addRow(admin, 10, "Long Name Wiki", name = "N" * User.FullnameMaxLength)
         status(page) === OK
         val kept = """name="typedName" value="([^"]*)"""".r.findFirstMatchIn(contentAsString(page)).map(_.group(1))
-        kept must beSome("N" * 255)
+        kept must beSome("N" * User.FullnameMaxLength)
         val r = route(app, FakeRequest(POST, "/admin/users/add-wiki-confirmed?contestId=10")
           .withSession(session(admin, Some(10)): _*)
           .withFormUrlEncodedBody("wikiAccount" -> "Long Name Wiki", "accountId" -> target.getId.toString,
