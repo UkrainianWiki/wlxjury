@@ -45,7 +45,7 @@ class FirstUploadBackfillHandler(source: CommonsSource, chunkRows: Int) extends 
   @Inject() def this(source: CommonsSource) = this(source, CommonsSource.AuthorBatch)
   require(chunkRows > 0 && chunkRows <= CommonsSource.AuthorBatch)
   val kind: String = Kind
-  override def title(job: Job): String = "Checking first uploads"
+  override def title(job: Job): JobTitle = JobTitle.Plain("job.title.first.uploads")
   override def details(job: Job): JsObject = Json.toJsObject(stateOf(job))
   def cursorOf(job: Job): JsValue = Json.obj("cursor" -> stateOf(job).cursor)
 

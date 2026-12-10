@@ -9,6 +9,7 @@ import play.api.libs.json.Json
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, PlaySpecification}
+import scalikejdbc._
 
 import java.io.StringReader
 import scala.concurrent.Future
@@ -474,8 +475,8 @@ class CommentsReportSpec extends PlaySpecification with PlayTestDb {
         doc.selectFirst("#comments-report-count").text === "· 5 files, 7 comments"
         val five = doc.getElementById("5").select(".msg").asScala
         five.map(_.selectFirst(".wlx-comment-body").text) === Seq("five, this round", "five, earlier")
-        five.map(_.select(".wlx-comment-round [aria-hidden=true]").text) === Seq("", "Pre-screening")
-        five.map(_.select(".wlx-comment-round .visually-hidden").text) === Seq("", "Written in round Pre-screening")
+        five.map(_.select(".wlx-comment-round [aria-hidden=true]").text) === Seq("", "Round “Pre-screening”")
+        five.map(_.select(".wlx-comment-round .visually-hidden").text) === Seq("", "Written in round “Pre-screening”")
         five.map(_.hasClass("wlx-comment-other-round")) === Seq(false, true)
         doc.getElementById("3").selectFirst("time.wlx-comment-time").attr("datetime") === "2016-10-05T09:34:56Z"
         // the comment chip counts the row's comments in this scope, another round's included
@@ -698,11 +699,11 @@ class CommentsReportSpec extends PlaySpecification with PlayTestDb {
         val csv = csvOf(app, f.organizer, s"/comments/round/${f.round.getId}/user/0/region/all/csv?sort=latest-comment")
         csv.head === Csv.CommentHeader.toList
         csv.tail.map(r => (r.head, r(1), r(5), r(6))) === List(
-          ("File:Image4.jpg", "4", "Round 2", "'" + EvilBody),
-          ("File:Image1.jpg", "1", "Round 2", "one, first"),
-          ("File:Image1.jpg", "1", "Round 2", "one, second"),
-          ("File:Image7.jpg", "7", "Round 2", "seven"),
-          ("File:Image5.jpg", "5", "Round 2", "five, this round"))
+          ("File:Image4.jpg", "4", "Round “Round 2”", "'" + EvilBody),
+          ("File:Image1.jpg", "1", "Round “Round 2”", "one, first"),
+          ("File:Image1.jpg", "1", "Round “Round 2”", "one, second"),
+          ("File:Image7.jpg", "7", "Round “Round 2”", "seven"),
+          ("File:Image5.jpg", "5", "Round “Round 2”", "five, this round"))
         val evil = csv(1)
         // as the contest files page links it (Global.commonsPageUrl)
         evil(2) === "https://commons.wikimedia.org/wiki/File%3AImage4.jpg"
@@ -717,11 +718,35 @@ class CommentsReportSpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val f = fixture()
         val all = csvOf(app, f.organizer, s"/comments/round/${f.round.getId}/user/0/region/all/csv?scope=contest&sort=file")
-        all.tail.map(r => (r(1), r(5))) === List("1" -> "Round 2", "1" -> "Round 2", "3" -> "Pre-screening",
-          "5" -> "Round 2", "5" -> "Pre-screening", "4" -> "Round 2", "7" -> "Round 2")
+        val r2 = "Round “Round 2”"
+        val pre = "Round “Pre-screening”"
+        all.tail.map(r => (r(1), r(5))) === List("1" -> r2, "1" -> r2, "3" -> pre,
+          "5" -> r2, "5" -> pre, "4" -> r2, "7" -> r2)
         val juror2 = csvOf(app, f.organizer,
           s"/comments/round/${f.round.getId}/user/${f.juror2.getId}/region/80/csv?filter=selected")
         juror2.tail.map(_(1)) === List("7")
+      }
+    }
+  }
+
+  "a comment from a round that no longer exists" should {
+
+    "be marked \"a deleted round\", never by the round's id, on its badge, in the large view and in the CSV (#381)" in {
+      testDbApp { app =>
+        val f = fixture()
+        val gone = 987654L
+        DB.autoCommit(implicit s => sql"UPDATE comment SET round_id = $gone WHERE body = 'five, earlier'".update())
+        val doc = page(app, f.organizer, path(f, 0, "?scope=contest&sort=latest-comment"))
+        val five = doc.getElementById("5").select(".msg").asScala
+        val large = Jsoup.parse(contentAsString(get(app, f.organizer, s"/large/round/${f.round.getId}/user/0/pageid/5")))
+        val csv = csvOf(app, f.organizer, s"/comments/round/${f.round.getId}/user/0/region/all/csv?scope=contest&sort=file")
+        (five.map(_.select(".wlx-comment-round [aria-hidden=true]").text) === Seq("", "a deleted round")) and
+          (five.map(_.select(".wlx-comment-round").attr("title")) === Seq("", "Written in a deleted round")) and
+          (five.map(_.select(".wlx-comment-round .visually-hidden").text) === Seq("", "Written in a deleted round")) and
+          (large.select(".large-comments .wlx-comment-round [aria-hidden=true]").text === "a deleted round") and
+          (csv.tail.filter(_(1) == "5").map(_(5)) === List("Round “Round 2”", "a deleted round")) and
+          (doc.html must not(contain(gone.toString))) and (large.html must not(contain(gone.toString))) and
+          (csv.flatten.exists(_.contains(gone.toString)) must beFalse)
       }
     }
   }

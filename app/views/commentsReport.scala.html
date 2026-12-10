@@ -9,7 +9,7 @@
         regionMenu: Option[RegionMenu],
         rates: RateDistribution,
         comments: Map[Long, Seq[Comment]],
-        roundNames: Map[Long, String],
+        commentRounds: Map[Long, Round],
         commentTotal: Int,
         commenter: Option[(Long, Option[String])] = None,
         jurorGalleries: Set[(Long, Long)] = Set.empty,
@@ -64,9 +64,9 @@
         }
         }
     }
-    @if(staff && msg.userId > 0 && jurorGalleries.contains(msg.roundId -> msg.userId)) {
-        @defining(Messages("comments.report.author.gallery", msg.username,
-            if (msg.roundId == list.roundId) list.round.description else roundNames.getOrElse(msg.roundId, msg.roundId.toString))) { label =>
+    @* the round by its label (views.RoundLabel): jurorGalleries holds only rounds of `rounds`, which exist *@
+    @for(r <- rounds.find(_.id.contains(msg.roundId)) if staff && msg.userId > 0 && jurorGalleries.contains(msg.roundId -> msg.userId)) {
+        @defining(Messages("comments.report.author.gallery", msg.username, views.RoundLabel.of(r))) { label =>
         <a class="wlx-comment-author-link wlx-comment-gallery-link" href="@routes.GalleryController.list(msg.userId, 1, "all", msg.roundId)" title="@label" aria-label="@label"><i class="bi bi-images" aria-hidden="true"></i></a>
         }
     }
@@ -114,7 +114,7 @@
 }
 
 @comment(msg: Comment) = {
-    @snippets.comment(msg, Option.when(staff && msg.roundId != list.roundId)(roundNames.getOrElse(msg.roundId, msg.roundId.toString)), authorLinks(msg))
+    @snippets.comment(msg, Option.when(staff && msg.roundId != list.roundId)(views.CommentRound.of(commentRounds, msg.roundId)), authorLinks(msg))
 }
 
 @* a file's result in the round: as galleryByRate's, without ranks or stars to click *@

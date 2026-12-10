@@ -30,7 +30,8 @@ object RoundLabel {
     * The convention every message keeps: an argument right after "round" is a round's **number**. A round's id, or
     * any other text that names a round (a stored label such as "Final (#17)"), is written otherwise: "This round
     * (id {0})", "A round, {0}, …". Else [[relabel]] would read an id as a number and name another round.
-    * `security.RoundArgIdsSpec` checks the refusals and job errors built in `app/`.
+    * `security.RoundArgIdsSpec` checks the refusals and job errors built in `app/`, every message a page looks up (an
+    * argument there must read as a round's label or number) and every job title ([[JobTitleText]]).
     */
   def roundArgs(key: String)(implicit messages: Messages): Set[Int] = messages match {
     case impl: MessagesImpl =>

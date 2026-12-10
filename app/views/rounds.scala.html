@@ -127,9 +127,10 @@
                                     <div class="small round-deadline" data-round="@round.getId"><i class="bi bi-calendar-event" aria-hidden="true"></i> @Messages("round.deadline.label") <time datetime="@d.toString">@d.toString</time></div>
                                 }
                                 @* a previous round that no longer exists: with none left the round is a root of
-                                   its own track; with some left, it is placed by them alone *@
+                                   its own track; with some left, it is placed by them alone. Counted, never named: a
+                                   deleted round has no label, and its id is no name (views.RoundLabel) *@
                                 @for(l <- lineage; gone <- l.missingPrevious.get(round.getId)) {
-                                    <div class="small text-warning-emphasis wlx-round-missing-previous" data-round="@round.getId"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> @Messages(if (l.allPreviousMissing(round.getId)) "round.track.previous.missing" else "round.track.previous.missing.some", gone.mkString(", "))</div>
+                                    <div class="small text-warning-emphasis wlx-round-missing-previous" data-round="@round.getId"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> @Messages(if (l.allPreviousMissing(round.getId)) "round.track.previous.missing" else "round.track.previous.missing.some", gone.size)</div>
                                 }
                             </td>
                             @* an open round with no active juror, nobody can vote in it (DG10): a warning icon after

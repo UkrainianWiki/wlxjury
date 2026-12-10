@@ -203,7 +203,7 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
       set
     }
 
-  override def title(job: Job): String = s"Applying a change of round ${job.subjectId.getOrElse("?")}'s files"
+  override def title(job: Job): JobTitle = JobTitle.OfRound("job.title.round.membership", job.subjectId)
 
   override def details(job: Job): JsObject = {
     val st = stateOf(job)

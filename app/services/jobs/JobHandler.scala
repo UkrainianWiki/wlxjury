@@ -64,8 +64,8 @@ trait JobHandler {
     */
   def priority: Boolean = false
 
-  /** A short human description of the work, for the status display. */
-  def title(job: Job): String = kind
+  /** What the job does, for the status display: a message key ([[JobTitle]]), its round named where shown. */
+  def title(job: Job): JobTitle = JobTitle.Plain(JobTitle.KindKey, Seq(kind))
 
   /** Kind-specific figures for the status display, e.g. {"imagesAdded": 1200}. */
   def details(job: Job): JsObject = JsObject.empty

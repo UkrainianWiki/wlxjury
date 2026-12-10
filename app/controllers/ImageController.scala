@@ -76,7 +76,7 @@ class ImageController @Inject() (
     )(f)
 
   /** The contest's latest import jobs, each with what it does. */
-  private def importJobs(contestId: Long): Seq[(Job, String)] =
+  private def importJobs(contestId: Long)(implicit messages: play.api.i18n.Messages): Seq[(Job, String)] =
     imageService.latestJobs(contestId).map(j => j -> imageService.title(j))
 
   /** The number of files in the contest's source, if it is a category. */
@@ -191,7 +191,10 @@ class ImageController @Inject() (
         if (pairs.isEmpty) back else back.flashing(pairs: _*)
       case running =>
         back.flashing("error" ->
-          running.map(j => messagesApi.preferred(request)("import.already.running", imageService.title(j))).mkString(" "))
+          running.map { j =>
+            val messages = messagesApi.preferred(request)
+            messages("import.already.running", imageService.title(j)(messages))
+          }.mkString(" "))
     }
   }
 

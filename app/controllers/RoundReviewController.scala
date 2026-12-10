@@ -163,7 +163,7 @@ class RoundReviewController @Inject() (
                 // its conflicts' count, a link to their section on the Disqualified tab: on that tab none (its section)
                 conflicts = if (dqTab) 0 else RoundStatLinks.counts(round).conflicts,
                 job = job,
-                jobTitle = job.map(roundsService.jobTitle),
+                jobTitle = job.map(roundsService.jobTitle(_, Seq(round))),
                 mayDistribute = mayDistribute(user, round) && round.inReview && !job.exists(_.isActive),
                 mayEdit = mayDistribute(user, round),
                 // its coordinator note (V119): for those who see the round's organisation info
@@ -301,8 +301,8 @@ class RoundReviewController @Inject() (
             val comments = CommentJdbc.findBySubjectAndContest(pageId, round.contestId)
             val otherRounds = comments.map(_.roundId).filter(_ != round.getId).distinct
             val commentRounds =
-              if (otherRounds.isEmpty) Map.empty[Long, String]
-              else Round.findByIds(round.contestId, otherRounds).map(r => r.getId -> r.description).toMap
+              if (otherRounds.isEmpty) Map.empty[Long, Round]
+              else Round.findByIds(round.contestId, otherRounds).map(r => r.getId -> r).toMap
             Secured.switchingContest(sessionUser, user)(
               Ok(views.html.large.contestFile(user, view, files, index, following, Pager.pageOf(offset + index), monument,
                 // the form where the comment's POST takes it now (ImageDiscussionController.takesComment): a round in
@@ -701,7 +701,7 @@ object RoundReviewController {
     JurorsFormView(
       round = round,
       job = job,
-      jobTitle = job.map(roundsService.jobTitle),
+      jobTitle = job.map(roundsService.jobTitle(_, Seq(round))),
       filling = filling,
       ready = ready,
       inCount = inCount,
@@ -1239,7 +1239,7 @@ final case class LinesTabView(round: Round, sourceId: Long, named: Option[Long],
 /** The comments of a review list's file (its large view): the contest's on it, the names of the
   * other rounds they were written in, and whether the viewer may write one.
   */
-final case class ReviewComments(comments: Seq[org.intracer.wmua.Comment], rounds: Map[Long, String], mayComment: Boolean)
+final case class ReviewComments(comments: Seq[org.intracer.wmua.Comment], rounds: Map[Long, Round], mayComment: Boolean)
 
 /** The jurors form of a round in review ([[RoundReviewController.jurors]]).
   *

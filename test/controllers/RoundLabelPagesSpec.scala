@@ -37,13 +37,11 @@ class RoundLabelPagesSpec extends PlaySpecification with PlayTestDb with RoundPh
     routes.RoundReviewController.jurors(r.getId).url,
     routes.RoundController.roundStat(r.getId).url)
 
-  /** The page's words a person reads or hears: its text, and its titles and accessible names. Not a job's title
-    * (`.job-status-label`): the job handlers' titles are English texts of their own, naming the round by its id, an
-    * open point of their own (not message keys yet).
+  /** The page's words a person reads or hears: its text, and its titles and accessible names; a job's title
+    * (`.job-status-label`, `views.JobTitleText`) too.
     */
   private def words(d: Document): String = {
-    val body = d.body.clone()
-    body.select(".job-status-label").remove()
+    val body = d.body
     (Seq(body.text) ++ body.select("[title], [aria-label]").asScala.flatMap(e => Seq(e.attr("title"), e.attr("aria-label"))))
       .mkString(" ‖ ")
   }

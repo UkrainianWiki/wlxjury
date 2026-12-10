@@ -56,7 +56,7 @@ class ReuseScanHandler @Inject() (config: Configuration) extends JobHandler with
 
   val kind: String = Kind
 
-  override def title(job: Job): String = "Scanning contests for reuse"
+  override def title(job: Job): JobTitle = JobTitle.Plain("job.title.reuse.scan")
 
   override def details(job: Job): JsObject = {
     val st = stateOf(job)

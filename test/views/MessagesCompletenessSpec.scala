@@ -92,6 +92,7 @@ class MessagesCompletenessSpec extends Specification {
     "SelectionItem\\(" + str + "(?![^\\n]*localized = false)",
     "RegionMenu\\(\"[^\"]*\",\\s*" + str + ",\\s*" + str,
     "AccessSuggestion\\([^\\n]*?\"(access\\.[a-z.]+)\"",
+    "JobTitle\\.(?:Plain|OfRound)\\(\\s*" + str,                       // a job's title (services.jobs.JobTitle)
     "reRender\\([^,\\n]+,\\s*" + str,
     "withGlobalError\\(\\s*" + str,
     "withError\\(\"[^\"]+\",\\s*" + str,
@@ -170,6 +171,8 @@ class MessagesCompletenessSpec extends Specification {
     Seq(views.RoundLabel.NamedKey),                                        // views.RoundLabel: a named round's quotes
     services.distribution.RoundMembershipHandler.RefusalKeys.toSeq,        // a source edit's refusals, as stored (legacy ones too)
     services.distribution.RoundConflictsHandler.Keys,                      // a round_conflicts job's errors, title and cancel note
+    Seq(services.jobs.JobTitle.KindKey),                                   // a job of a kind with no handler here
+    views.CommentRound.Keys,                                               // a comment's other round: its badge, or a deleted round
     controllers.RoundEditState.Keys :+ services.distribution.RoundJobGate.ScoreRuleKey, // the round form's and Round info's lock reasons (SettingLock)
     Seq("round.change.field." + db.scalikejdbc.Round.ActiveWhenJobEndsField), // RoundChangeText.label: a held round's start or stop
     Seq("round.setup.state.2", "round.setup.state.3"),                     // RoundHeader.state

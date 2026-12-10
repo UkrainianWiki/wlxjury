@@ -264,7 +264,7 @@ class CommentsByPersonSpec extends PlaySpecification with PlayTestDb {
         // icons only: the words in title and aria-label
         forall(j1)(l => (l._5 === "") and (l._3 === l._4))
         j1.head._3 === "Show only Juror 1's comments"
-        j1(1)._3 === "Gallery of juror Juror 1 in round Round 2"
+        j1(1)._3 === "Gallery of juror Juror 1 in round “Round 2”"
         msgOf(doc, "j1 on one").select("a.wlx-comment-author-link i[aria-hidden=true]").size === 2
         // the funnel: outlined, not current, the list filtered by them with the scope and order kept,
         // the same link as their item in the Comments menu
@@ -287,7 +287,7 @@ class CommentsByPersonSpec extends PlaySpecification with PlayTestDb {
         msgOf(doc, "j1 on one").selectFirst(".wlx-comment-meta strong").text === "Juror 1"
         // the pre-screener's gallery is the earlier round's, where they are a juror
         links(msgOf(doc, "pre on three")).filter(_._1 == "gallery").map(l => l._2 -> l._3) === Seq(
-          s"/gallery/round/${f.earlier.getId}/user/${f.prescreener.getId}/page/1" -> "Gallery of juror Pre in round Pre-screening")
+          s"/gallery/round/${f.earlier.getId}/user/${f.prescreener.getId}/page/1" -> "Gallery of juror Pre in round “Pre-screening”")
         // an organizer who commented: the funnel alone; a comment without an account: none
         links(msgOf(doc, "org on one")).map(l => (l._1, l._3)) === Seq("filter" -> "Show only Org's comments")
         links(msgOf(doc, "legacy on six")) === Nil
@@ -460,7 +460,7 @@ class CommentsByPersonSpec extends PlaySpecification with PlayTestDb {
         doc.selectFirst("#comments-menu > button").attr("title") === s"Comments list · $EvilName"
         menu(doc).filter(_._4).map(_._1) === Seq(EvilName)
         val evil = msgOf(page(app, f.organizer, path(f, 0, "")), "j2 on four")
-        evil.selectFirst("a.wlx-comment-gallery-link").attr("title") === s"Gallery of juror $EvilName in round Round 2"
+        evil.selectFirst("a.wlx-comment-gallery-link").attr("title") === s"Gallery of juror $EvilName in round “Round 2”"
         funnel(evil).map(l => (l._2, l._3)) === Some((s"Show only $EvilName's comments", s"Show only $EvilName's comments"))
         evil.select(".wlx-comment-meta b").size === 0
       }
@@ -478,7 +478,7 @@ class CommentsByPersonSpec extends PlaySpecification with PlayTestDb {
         val msg = msgOf(doc, "j2 on seven")
         links(msg).map(l => (l._3, l._4, l._5)) === Seq(
           ("Показати лише коментарі автора Juror 2", "Показати лише коментарі автора Juror 2", ""),
-          ("Галерея члена журі Juror 2 у раунді Round 2", "Галерея члена журі Juror 2 у раунді Round 2", ""))
+          ("Галерея члена журі Juror 2 у раунді «Round 2»", "Галерея члена журі Juror 2 у раунді «Round 2»", ""))
         funnel(msgOf(doc, "j1 on seven")).map(l => (l._2, l._3)) ===
           Some(("Показати коментарі всіх авторів", "Показати коментарі всіх авторів"))
         doc.getElementById("7").selectFirst("details summary").text === "Ще 1 коментар до цього файлу"

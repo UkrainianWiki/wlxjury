@@ -556,7 +556,7 @@ class RoundSourcePreviewController @Inject() (
       header = RoundHeader.load(round, sessionUser, RoundHeader.tabOf(RoundOrigin.of(request)), None,
         RoundOrigin.filterOf(request)),
       job = job,
-      jobTitle = jobs.title(job),
+      jobTitle = views.JobTitleText(jobs.title(job), Seq(round)),
       mayManage = mayApply,
       state = st,
       stale = stale,
@@ -568,9 +568,9 @@ class RoundSourcePreviewController @Inject() (
       editAgain = offered && stale.nonEmpty && again.isEmpty,
       applyJob = applyJob,
       applyOutOfDate = applyOutOfDate.isDefined,
-      applyJobTitle = applyJob.map(jobs.title).getOrElse(""),
+      applyJobTitle = applyJob.fold("")(j => views.JobTitleText(jobs.title(j), Seq(round))),
       followUp = followUp,
-      followUpTitle = followUp.map(jobs.title).getOrElse(""),
+      followUpTitle = followUp.fold("")(j => views.JobTitleText(jobs.title(j), Seq(round))),
       // what the preview proposed, from the round as it found it (kept with the job): the same after an apply of it
       // or a later edit, which change the live round; a preview from before that: the live round
       settings = RoundChanges.diff(Some(RoundChanges.values(SourcePreview.baseRoundOf(job, round).getOrElse(round), Nil)),

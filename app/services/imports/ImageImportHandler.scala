@@ -150,11 +150,11 @@ class ImageImportHandler @Inject() (source: CommonsSource, config: Configuration
     )
   }
 
-  override def title(job: Job): String = {
+  override def title(job: Job): JobTitle = {
     val p = paramsOf(job)
-    if (p.mode == Mode.MonumentIds) s"Updating the monument ids of the files from ${p.source}"
-    else if (p.titleCount > 0) s"Importing ${p.titleCount} listed files"
-    else s"Importing files from ${p.source}"
+    if (p.mode == Mode.MonumentIds) JobTitle.Plain("job.title.import.monument.ids", Seq(p.source))
+    else if (p.titleCount > 0) JobTitle.Plain("job.title.import.listed", Seq(p.titleCount))
+    else JobTitle.Plain("job.title.import", Seq(p.source))
   }
 
   override def details(job: Job): JsObject = {

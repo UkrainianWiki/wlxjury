@@ -133,7 +133,8 @@
     /** The comments report's comments ([[GalleryView.CommentsCsv]]), one row each, the header
       * first with a BOM: the file's title, page id and page on Commons, the comment's author,
       * time (UTC, ISO 8601; its stored text if that can't be read, [[org.intracer.wmua.Comment.parseTime]]),
-      * round (its name, its id if not found) and text. Its files as the report lists them: the
+      * round (as its badge names it, views.CommentRound: "Round 3", "Round “Final”", or "a deleted round", never its
+      * id) and text. Its files as the report lists them: the
       * list's (juror, filter, region, order) with comments in its scope ([[CommentScope]]; with the
       * filter by author, [[RoundList.commentsBy]], only that account's comments, files and rows), their
       * page ids read at once, then their files and comments a [[Chunk]] of files at a time on
@@ -141,9 +142,11 @@
       * [[cell]] ([[writeRow]]): an author's name or a text can't be a formula; a text's line
       * breaks and quotes are kept, quoted.
       */
-    def commentRows(list: RoundList, chunk: Int = Chunk)(implicit ec: ExecutionContext): Source[Seq[String], NotUsed] = {
+    def commentRows(list: RoundList, chunk: Int = Chunk)(implicit ec: ExecutionContext,
+        messages: play.api.i18n.Messages): Source[Seq[String], NotUsed] = {
       val pageIds = list.query.pageKeys(Nil).map(_._1)
-      val roundNames = Round.findByContest(list.round.contestId).map(r => r.getId -> r.description).toMap
+      // a comment's round by its label, "a deleted round" if it no longer exists (views.CommentRound), never its id
+      val rounds = Round.findByContest(list.round.contestId).map(r => r.getId -> r).toMap
       Source.single(addBom(Seq(CommentHeader)).head) ++
         Source.fromIterator(() => pageIds.grouped(chunk))
           .mapAsync(1)(ids => Future {
@@ -157,7 +160,7 @@
               comment <- comments.getOrElse(pageId, Nil)
             } yield Seq(image.title, pageId.toString, Global.commonsPageUrl(image), comment.username,
               comment.createdInstant.fold(comment.createdAt)(_.toString),
-              roundNames.getOrElse(comment.roundId, comment.roundId.toString), comment.body)
+              views.CommentRound.of(rounds, comment.roundId).badge, comment.body)
           }
     }
 
