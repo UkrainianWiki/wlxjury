@@ -71,6 +71,9 @@
                 @flash.get("users-added").map { msg =>
                     <div class="alert alert-info">@msg</div>
                 }
+                @flash.get(controllers.UserController.MemberRemovedFlash).map { msg =>
+                    <div class="alert alert-info" id="member-removed">@msg</div>
+                }
 
                 <div class="mb-2">
                     <a href="@routes.UserController.importUsers(contest.id)" class="btn btn-outline-secondary me-1">@Messages("mass.import")</a>
@@ -203,7 +206,7 @@
                                 @* removing the member from this contest: a page that says what it does or why it can't
                                    (UserController.removeFromContestPage), named with the person for screen readers *@
                                 @for(contest <- contestOpt; contestId <- contest.id) {
-                                    <a href="@routes.UserController.removeFromContestPage(user.getId, contestId)" class="btn btn-outline-danger btn-sm member-remove-link">@Messages("member.remove")<span class="visually-hidden">: @controllers.UserController.shownName(user)</span></a>
+                                    <a href="@routes.UserController.removeFromContestPage(user.getId, contestId)" class="btn btn-outline-danger btn-sm member-remove-link">@Messages("member.remove")<span class="visually-hidden"> @controllers.UserController.shownName(user)</span></a>
                                 }
                             </td>
                         </tr>

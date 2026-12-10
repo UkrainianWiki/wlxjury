@@ -115,6 +115,11 @@ object UserContestJdbc extends JoinTable[UserContest] {
           ORDER BY user_id FOR UPDATE"""
       .map(rs => rs.long(1) -> rs.string(2)).list.apply().collect { case (id, User.ADMIN_ROLE) => id }
 
+  /** The ids of the contest's Admin memberships, as [[lockAdmins]] reads them, without a lock (a page's read). */
+  def adminIds(contestId: Long)(implicit session: DBSession = AutoSession): Seq[Long] =
+    sql"""SELECT user_id FROM user_contest WHERE contest_id = $contestId AND role = ${User.ADMIN_ROLE}
+          ORDER BY user_id""".map(_.long(1)).list.apply()
+
   def delete(userId: Long, contestId: Long)
             (implicit session: DBSession = AutoSession): Unit =
     deleteBy(sqls.eq(column.userId, userId).and.eq(column.contestId, contestId))

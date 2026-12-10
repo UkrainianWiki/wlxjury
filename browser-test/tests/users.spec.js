@@ -306,8 +306,7 @@ test.describe('root removing a person added by mistake', () => {
       test.skip(fixture.retireTargets.length === 0, 'the fixture has no retire contest (the guides\' screenshot mode)');
       const contestId = fixture.retireTargets[0].contestId;
       const name = `Removed ${browserName} ${Date.now()}`;
-      // the visually hidden part is out of flow, so the browsers put a space before its colon ("Remove… : {name}")
-      const removeLink = page.getByRole('link', { name: new RegExp(`^Remove…\\s*: ${name}$`) });
+      const removeLink = page.getByRole('link', { name: `Remove… ${name}`, exact: true });
       await page.goto(`/admin/users?contestId=${contestId}`);
       await page.getByPlaceholder('Full name', { exact: true }).fill(name);
       await page.getByPlaceholder('Wiki account', { exact: true }).fill(name);

@@ -31,7 +31,7 @@
                     </div>
                 }
                 case Some(refusal) => {
-                    <div class="alert alert-warning" role="alert" id="member-remove-refused" data-reason="@refusal.reason">
+                    <div class="alert alert-warning" role="status" id="member-remove-refused" data-reason="@refusal.reason">
                         <p class="mb-0">@Messages(refusal.key, name)</p>
                         @if(refusal == MembershipRemoval.Work) {
                             @* "No role" is set on Edit user's Role *@

@@ -79,6 +79,15 @@ class RemoveMemberSpec extends PlaySpecification with PlayTestDb with AccountTes
 
   private def retired(u: User): Boolean = User.findById(u.getId).exists(_.deletedAt.nonEmpty)
 
+  private def placeholder(name: String): User =
+    User.create(User(name, "", None, Set("jury"), None, Some(10L), wikiAccount = Some(name)))
+
+  private def series(r: User, contestIds: Long*): Long = {
+    val s = ContestSeries.createSeriesTx(s"Series ${System.nanoTime()}", None, None, None, r.getId).toOption.get
+    contestIds.foreach(c => ContestSeries.setSeries(c, Some(s), r.getId, None) must beRight)
+    s
+  }
+
   private var nextPage = 7000L
 
   private def image(): Image = {
@@ -103,7 +112,7 @@ class RemoveMemberSpec extends PlaySpecification with PlayTestDb with AccountTes
         val notices = AccountNotices.pending(j.getId, 0L)
         (result.header.status === SEE_OTHER) and
           (result.header.headers.get(LOCATION) must beSome(routes.UserController.users(Some(10)).url)) and
-          (result.newFlash.flatMap(_.get("users-added")) must beSome("j@example.org was removed from this contest.")) and
+          (result.newFlash.flatMap(_.get(UserController.MemberRemovedFlash)) must beSome("j@example.org was removed from this contest.")) and
           (role(j) must beNone) and (role(j, 20) must beSome("organizer")) and (retired(j) must beFalse) and
           // contest 20's invitation stays; contest 10's invitation and password link go
           (liveLinks(j) === 1L) and
@@ -113,6 +122,60 @@ class RemoveMemberSpec extends PlaySpecification with PlayTestDb with AccountTes
           (log === Seq(s"membership_removed accountId=${j.getId} byAccountId=${a.getId} contestId=10 role=jury links=2 " +
             "retired=false")) and
           (notices.map(n => (n.removed, n.contestId, n.role)) === Seq((true, Some(10L), "jury")))
+      }
+    }
+
+    "write one invitation_cancelled row per invitation, and take the form sent twice as the removal done" in {
+      testDbApp { implicit app =>
+        createContests(10)
+        val a = admin("a@example.com")
+        val j = member("j@example.org", "jury")
+        invitation(j, 10)
+        invitation(j, 10)
+        val first = Await.result(post(a, j.getId), 30.seconds)
+        val second = Await.result(post(a, j.getId), 30.seconds)
+        (first.header.status === SEE_OTHER) and (second.header.status === SEE_OTHER) and
+          (second.header.headers.get(LOCATION) must beSome(routes.UserController.users(Some(10)).url)) and
+          (second.newFlash.flatMap(_.get(UserController.MemberRemovedFlash)) must
+            beSome("j@example.org was removed from this contest.")) and
+          (changes(j, AccountChangeJdbc.InvitationCancelled).size === 2) and
+          (changes(j, AccountChangeJdbc.MembershipRemoved).size === 1)
+      }
+    }
+
+    "let an admin remove themselves as the only Admin membership while another account's series grant reaches the contest" in {
+      testDbApp { implicit app =>
+        val contest: ContestJury = createContests(10).head
+        val r = rootAccount
+        val a = admin("a@example.com")
+        val holder = member("holder@example.com", "organizer")
+        SeriesAdmins.grant(r, series(r, 10), holder.getId, Some(contest.year), None, thisYear = contest.year) must beRight
+        val self = Await.result(post(a, a.getId), 30.seconds)
+        (self.header.status === SEE_OTHER) and (self.header.headers.get(LOCATION) must beSome(routes.LoginController.index.url)) and
+          (role(a) must beNone)
+      }
+    }
+
+    "refuse the second of two admins removing each other at once: it waits, then finds the last admin [D2, D8]" in {
+      testDbApp { implicit app =>
+        createContests(10)
+        val (a, b) = (admin("a@example.com"), admin("b@example.com"))
+        val (release, held) = (new CountDownLatch(1), new CountDownLatch(1))
+        val first = Future {
+          DB.localTx { s =>
+            val r = MembershipRemoval.removeIn(a, b.getId, 10)(s)
+            held.countDown()
+            release.await()
+            r
+          }
+        }
+        held.await()
+        val second = Future(MembershipRemoval.remove(b, a.getId, 10))
+        val waited = LockWaits.lockWait(second)
+        release.countDown()
+        Await.result(first, 30.seconds)
+        (waited === "LOCK WAIT") and (Await.result(second, 30.seconds) === Left(LastAdmin)) and
+          (role(a) must beSome("admin")) and (role(b) must beNone)
       }
     }
 
@@ -276,6 +339,24 @@ class RemoveMemberSpec extends PlaySpecification with PlayTestDb with AccountTes
       }
     }
 
+    "refuse a series admin whose grant doesn't reach the contest, and one with a Juror row there (CA17)" in {
+      testDbApp { implicit app =>
+        val contests = createContests(10, 20)
+        val year = contests.head.year
+        val r = rootAccount
+        admin("a@example.com")
+        val target = member("t@example.org")
+        val elsewhere = member("elsewhere@example.com", "organizer")
+        UserContestJdbc.createMembership(elsewhere.getId, 20, "organizer")
+        val juror = member("juror@example.com", "jury")
+        SeriesAdmins.grant(r, series(r, 20), elsewhere.getId, Some(year), None, thisYear = year) must beRight
+        SeriesAdmins.grant(r, series(r, 10), juror.getId, Some(year), None, thisYear = year) must beRight
+        (Seq(elsewhere, juror).map(u => status(post(u, target.getId))) === Seq(FORBIDDEN, FORBIDDEN)) and
+          (Seq(elsewhere, juror).map(u => status(page(u, target.getId))) === Seq(FORBIDDEN, FORBIDDEN)) and
+          (role(target) must beSome("jury"))
+      }
+    }
+
     "let a series admin remove a member of a contest their grant reaches as Admin" in {
       testDbApp { implicit app =>
         val contest: ContestJury = createContests(10).head
@@ -335,8 +416,6 @@ class RemoveMemberSpec extends PlaySpecification with PlayTestDb with AccountTes
       testDbApp { implicit app =>
         createContests(10, 20)
         val a = admin("a@example.com")
-        def placeholder(name: String) =
-          User.create(User(name, "", None, Set("jury"), None, Some(10L), wikiAccount = Some(name)))
         val (alone, elsewhere) = (placeholder("Lone Wiki"), placeholder("Twice Wiki"))
         UserContestJdbc.createMembership(elsewhere.getId, 20, "jury")
         val lonePage = contentAsString(page(a, alone.getId))
@@ -347,9 +426,58 @@ class RemoveMemberSpec extends PlaySpecification with PlayTestDb with AccountTes
           (changes(alone, AccountChangeJdbc.AccountRetired).size === 1) and
           (changes(alone, AccountChangeJdbc.MembershipRemoved).map(_.oldValue) === Seq(Some("jury"))) and
           (log === Seq(s"membership_removed accountId=${alone.getId} byAccountId=${a.getId} contestId=10 role=jury " +
-            "links=0 retired=true")) and
+            "links=0 retired=true",
+            s"account_retired accountId=${alone.getId} byAccountId=${a.getId} contestId=10 via=membership_removed")) and
           (status(post(a, elsewhere.getId)) === SEE_OTHER) and (retired(elsewhere) must beFalse) and
           (role(elsewhere, 20) must beSome("jury"))
+      }
+    }
+  }
+
+  "a placeholder with work elsewhere, and a round job queued during the removal" should {
+
+    "remove a placeholder with votes in another contest's round, without closing the account" in {
+      testDbApp { implicit app =>
+        createContests(10, 20)
+        val a = admin("a@example.com")
+        val p = placeholder("Voted Wiki")
+        val elsewhere = roundDao.create(Round(None, 1, Some("R"), 20, rates = Round.binaryRound, active = true))
+        selectionDao.batchInsert(Seq(Vote(image().pageId, p.getId, elsewhere.getId, 1)))
+        val shown = contentAsString(page(a, p.getId))
+        (shown must not(contain("closed too"))) and (status(post(a, p.getId)) === SEE_OTHER) and (role(p) must beNone) and
+          (retired(p) must beFalse)
+      }
+    }
+
+    "refuse as a round job, writing nothing, when the placeholder's retirement finds a job queued after the rules' read" in {
+      testDbApp { implicit app =>
+        createContests(10)
+        val a = admin("a@example.com")
+        val p = placeholder("Raced Wiki")
+        val link = invitation(p, 10, AccountTokenJdbc.PasswordReset)
+        val (release, held) = (new CountDownLatch(1), new CountDownLatch(1))
+        // holds the password link's row: the removal reads its rules, then waits to revoke it
+        val holding = Future {
+          DB.localTx { s =>
+            s.single("SELECT id FROM account_token WHERE id = ? FOR UPDATE", link)(_.long(1))
+            held.countDown()
+            release.await()
+          }
+        }
+        held.await()
+        val (removing, log) = {
+          val f = Future(accountLog(MembershipRemoval.remove(a, p.getId, 10)))
+          val waited = LockWaits.lockWait(f)
+          sql"""INSERT INTO job (kind, contest_id, status, params, state)
+                VALUES (${services.distribution.RoundDistributionHandler.Kind}, 10, 'running', '{}', '{}')""".update()
+          release.countDown()
+          Await.result(holding, 30.seconds)
+          val (result, lines) = Await.result(f, 30.seconds)
+          ((waited, result), lines)
+        }
+        (removing === ("LOCK WAIT" -> Left(RoundJob))) and (role(p) must beSome("jury")) and (retired(p) must beFalse) and
+          (liveLinks(p) === 1L) and (changes(p, AccountChangeJdbc.MembershipRemoved) must beEmpty) and
+          (log === Seq(s"membership_remove_refused accountId=${p.getId} byAccountId=${a.getId} contestId=10 reason=round_job"))
       }
     }
   }

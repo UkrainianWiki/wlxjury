@@ -554,7 +554,14 @@ production with the code that logs.
   `round_user` writer that gives a juror tasks waits on the row and then finds no jury membership
   (`User.lockLiveJurors`). A placeholder in no other contest, with no live invitation into another one, is retired
   in the same transaction (`AccountRetirement.retireIn`) where retirement's rules allow it. Recorded as an
-  `account_change` row `membership_removed` (the former role), the owner's in-app notice (`AccountNotices`, no mail).
+  `account_change` row `membership_removed` (the former role) and one `invitation_cancelled` row per invitation
+  revoked, the owner's in-app notice (`AccountNotices`, no mail); a retirement is logged `account_retired
+  via=membership_removed` too, and a retirement refused inside the transaction (a round job or work since the rules'
+  read) refuses the removal. The GET's last-admin read takes no lock; the POST locks the Admin memberships. Accepted
+  gap: a comment's insert takes no lock on its author's `users` row, so a comment by the person committed between
+  the last read and the commit stays, by a non-member; the comment writers are not changed for it. Removing an
+  admin's membership (D8), like demoting it, can leave another admin's account open to a co-admin's password or
+  set-password link: register AA1, open (the planned sign-in by Google and Wikimedia only closes it).
 - **Joining two accounts** (`services.AccountJoin`, the `account_join` job). Root, or an active
   admin of every contest each account is in or worked in; never a root account. The performer
   chooses the account kept; the preview is recomputed under both accounts' row locks and runs only

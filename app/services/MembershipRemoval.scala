@@ -28,7 +28,9 @@ import services.jobs.JobJdbc
   *
   * '''A placeholder''' ([[UserService.isPlaceholder]]) that is in no other contest and has no live invitation into
   * another one is retired in the same transaction ([[AccountRetirement.retireIn]], D4), where retirement's own rules
-  * allow it ([[AccountRetirement.refusal]], read under the same lock); otherwise only its membership goes.
+  * allow it ([[AccountRetirement.refusal]], read under the same lock); otherwise only its membership goes. A
+  * retirement refused inside the transaction after all (a round job queued, or work written, after the rules were
+  * read) refuses the removal as [[RoundJob]] or [[Work]].
   *
   * '''One transaction''' (secure-coding §14's lock order: the account's `users` row, then `user_contest`, then
   * `account_token`): the account's row locked ([[User.lockRow]]), every rule read again under it (the contest's Admin
@@ -38,8 +40,13 @@ import services.jobs.JobJdbc
   * new tasks re-checks the jury membership under a shared lock on the account's row ([[User.lockLiveJurors]]), so
   * it either committed before (refused here) or leaves the removed person out.
   *
+  * '''The accepted gap:''' a comment's insert takes no lock on its author's `users` row, so a comment by the person
+  * that commits between the last read and the removal's commit stays, by someone no longer a member (an organizer's
+  * comment on a file, say). The comment writers are not changed for it (secure-coding §14).
+  *
   * '''Logged''' on `security.account` by ids only, after the commit: `membership_removed accountId= byAccountId=
-  * contestId= role= links= retired=` and `membership_remove_refused accountId= byAccountId= contestId= reason=`.
+  * contestId= role= links= retired=` (and `account_retired accountId= byAccountId= contestId= via=membership_removed`
+  * when the account was retired too) and `membership_remove_refused accountId= byAccountId= contestId= reason=`.
   */
 object MembershipRemoval {
 
@@ -103,6 +110,10 @@ object MembershipRemoval {
       case Right(done) =>
         accountLogger.info(s"membership_removed accountId=$accountId byAccountId=${actor.getId} contestId=$contestId " +
           s"role=${done.role} links=${done.links} retired=${done.retired}")
+        // as AccountRetirement.retire logs it, so a search for retirements finds this one too
+        if (done.retired)
+          accountLogger.info(s"account_retired accountId=$accountId byAccountId=${actor.getId} contestId=$contestId " +
+            "via=membership_removed")
       case Left(Gone) =>
       case Left(refusal) =>
         accountLogger.info(s"membership_remove_refused accountId=$accountId byAccountId=${actor.getId} " +
@@ -125,14 +136,21 @@ object MembershipRemoval {
     val retire = closesAccount(actor, account, contestId)
     val invitations = AccountTokenJdbc.revokeInvitations(accountId, contestId)
     val passwordLinks = AccountTokenJdbc.revokeUnused(accountId, Seq(AccountTokenJdbc.PasswordReset), Some(contestId))
-    if (invitations > 0)
+    // one row per invitation revoked (the plan's audit), each as Cancel writes it
+    for (_ <- 1 to invitations)
       AccountChangeLog.record(actor, accountId, Some(contestId), AccountChangeJdbc.InvitationCancelled)
     // on the account even when it is the actor's own (D3): the change log is the removal's record
     AccountChangeJdbc.create(accountId, actor.getId, Some(contestId), AccountChangeJdbc.MembershipRemoved,
       oldValue = Some(membership.role))
     // the retirement deletes the membership itself, and needs it there first (its tie to the contest)
     val retiredLinks =
-      if (retire) AccountRetirement.retireIn(actor, accountId, Some(contestId), None).links
+      if (retire)
+        try AccountRetirement.retireIn(actor, accountId, Some(contestId), None).links
+        catch {
+          // a round job queued, or work written, since the rules were read: the removal is refused as they would be
+          case r: AccountRetirement.Refused =>
+            refuse(if (r.refusal == AccountRetirement.RoundBusy) RoundJob else Work)
+        }
       else { UserContestJdbc.delete(accountId, contestId); 0 }
     // again, once the membership is gone: an assignment, a vote or a comment that committed meanwhile refuses
     if (!User.workInContest(accountId, contestId).isEmpty) refuse(Work)
@@ -157,11 +175,10 @@ object MembershipRemoval {
   }
 
   /** The removal leaves the contest without an admin. Under the lock: [[LastAdminGuard.leavesNoAdmin]], which locks
-    * the contest's Admin memberships. The preview reads the same in autocommit, so it holds no lock after the read.
+    * the contest's Admin memberships; the preview (a GET) reads the same without a lock.
     */
   private def lastAdmin(accountId: Long, contestId: Long, locking: Boolean)(implicit session: DBSession): Boolean =
-    if (locking) LastAdminGuard.leavesNoAdmin(accountId, contestId, User.NO_ROLE)
-    else LastAdminGuard.leavesNoAdmin(accountId, contestId, User.NO_ROLE)(AutoSession)
+    LastAdminGuard.leavesNoAdmin(accountId, contestId, User.NO_ROLE, locking)
 
   /** Whether the account administers the contest as stored now: an active Admin membership there, or a live series
     * grant whose account reach includes it (CA17).

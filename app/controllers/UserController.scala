@@ -1470,40 +1470,57 @@ class UserController @Inject()(cc: ControllerComponents,
   /** The confirm page of removing a person from the contest (the remove-member plan, step 2;
     * [[services.MembershipRemoval]]): what the removal does, or why it can't be done, with the
     * person's role and their rounds, votes and comments in the contest. Only reads. Root, an admin
-    * of the contest or a series admin whose reach includes it; anyone else gets the denial. A person
-    * who is neither a member nor invited, or a retired account, is not found.
+    * of the contest or a series admin whose reach includes it; anyone else gets the denial, also
+    * one the service finds no longer administers it as stored now. A person who is neither a member
+    * nor invited, or a retired account, is not found.
     */
   def removeFromContestPage(id: Long, contestId: Long): EssentialAction =
     withAuth(accountAdminPermission(Some(contestId))) { user => implicit request =>
       val actor = Secured.inContest(user, contestId)
       (ContestJuryJdbc.findById(contestId), services.MembershipRemoval.preview(actor, id, contestId)) match {
+        case (Some(_), Some(preview)) if preview.refusal.contains(services.MembershipRemoval.NotAllowed) =>
+          removalDenied(user, request, id, contestId)
         case (Some(contest), Some(preview)) => Ok(views.html.removeMember(actor, contest, contestId, preview))
         case _ => NotFound(views.html.errorPage(Some(user), "error.title", "error.user.not.found"))
       }
     }
 
+  /** The removal's denial when the service finds the actor no longer administers the contest: the
+    * denial page with its logged reference (`security.authz`), as the permission's own.
+    */
+  private def removalDenied(user: User, request: play.api.mvc.RequestHeader, id: Long, contestId: Long): Result =
+    onUnAuthorized(user, request, Secured.Denial(Some(contestId), Some(s"account:$id"), Set(User.ADMIN_ROLE),
+      Some(services.MembershipRemoval.NotAllowed.reason)))
+
   /** Removes the person from the contest (a POST with the CSRF token, from the confirm page):
     * everything is decided again in [[services.MembershipRemoval.remove]], under the account's
     * lock. Done: back to the users page with a flash (one's own removal: to the start page, since
     * the contest no longer opens). Refused: the confirm page again with the reason (409); the
-    * actor no longer an admin as stored now, the denial page (403); gone, a 404. The check runs as
-    * the user in that contest; a POST never switches the session's contest.
+    * actor no longer an admin as stored now, the denial page (403); gone, a 404, unless the form was
+    * sent twice: no membership and a `membership_removed` row of the account in the contest, the
+    * users page with the same flash. The check runs as the user in that contest; a POST never
+    * switches the session's contest.
     */
   def removeFromContest(id: Long, contestId: Long): EssentialAction =
     withAuth(accountAdminPermission(Some(contestId))) { user => implicit request =>
       import services.MembershipRemoval
       val actor = Secured.inContest(user, contestId)
       def notFound = NotFound(views.html.errorPage(Some(user), "error.title", "error.user.not.found"))
+      def removed = {
+        val name = User.findById(id).map(UserController.shownName).getOrElse(s"#$id")
+        if (actor.id.contains(id)) Redirect(routes.LoginController.index)
+        else Redirect(routes.UserController.users(Some(contestId)))
+          .flashing(UserController.MemberRemovedFlash -> Messages("member.removed", name))
+      }
       ContestJuryJdbc.findById(contestId).fold(notFound) { contest =>
         MembershipRemoval.remove(actor, id, contestId) match {
-          case Right(_) =>
-            val name = User.findById(id).map(UserController.shownName).getOrElse(s"#$id")
-            if (actor.id.contains(id)) Redirect(routes.LoginController.index)
-            else Redirect(routes.UserController.users(Some(contestId)))
-              .flashing("users-added" -> Messages("member.removed", name))
+          case Right(_) => removed
+          // sent twice: the first one removed them
+          case Left(MembershipRemoval.Gone) if UserContestJdbc.find(id, contestId).isEmpty &&
+              AccountChangeJdbc.findByUser(id, Some(contestId), 50).exists(_.field == AccountChangeJdbc.MembershipRemoved) =>
+            removed
           case Left(MembershipRemoval.Gone) => notFound
-          case Left(MembershipRemoval.NotAllowed) =>
-            Forbidden(views.html.errorPage(Some(user), "error.title", MembershipRemoval.NotAllowed.key))
+          case Left(MembershipRemoval.NotAllowed) => removalDenied(user, request, id, contestId)
           case Left(refusal) =>
             MembershipRemoval.preview(actor, id, contestId).fold(notFound)(p =>
               Conflict(views.html.removeMember(actor, contest, contestId, p.copy(refusal = Some(refusal)))))
@@ -1629,6 +1646,9 @@ object UserController {
     */
   val ImportResultKey = "import-result"
   val ImportResultCount = "import-result-count"
+
+  /** The users page's flash after a removal from the contest ([[UserController.removeFromContest]]). */
+  val MemberRemovedFlash = "member-removed"
 
   /** "Import users"' people, each with the line (1-based) it is on: [[User.parseList]] line by
     * line (it splits at line ends as well as commas and `|`, so this finds the same people).
