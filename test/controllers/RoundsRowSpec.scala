@@ -51,41 +51,51 @@ class RoundsRowSpec extends PlaySpecification with PlayTestDb with RoundPhaseFix
         // (SeriesAdminJdbc.liveByUser) of Secured.sessionUser; the contest; the rounds; their latest jobs of each kind
         // (RoundStartBlock.latestByKind: JobJdbc.latestBySubjectsOfKinds); the jobs holding freezes
         // (RoundFreezes.holders); the matching files of the rounds in review with nothing to wait for
-        // (RoundController.filesIn: RoundImageJdbc.statusCountsOf); the held rounds (Round.heldByJob) and the stops saved
+        // (RoundPhases.readings: RoundImageJdbc.statusCountsOf); the held rounds (Round.heldByJob) and the stops saved
         // during their jobs (ContestChangeJdbc.latestRoundPathsSinceJobs); the open rounds with no active juror
         // (RoundUser.openWithoutActiveJuror); the jurors of the creations that may find their files again
         // (RoundStartBlock.mayFindFilesAgainOf: User.roundsWithJurors); the rounds' sources
         // (RoundSourceSnapshot.summaries). Before (34fe92ec), with this session: 22 and 29, the latest jobs read once
         // per kind and again for the distributions, and the matching files, the saved stop and the jurors once per round
-        // that needed them. The row's phase and tabs read nothing here: every round in review has its setup step (the
-        // next example has one without)
+        // that needed them. The row's phase and tabs read nothing here: they read the setup step's count, also for a
+        // round whose latest job is not its distribution's (the next example)
         (sizes === Seq(15, 30)) and (counts(0) must be_<=(14)) and (counts(1) === counts(0))
       }
     }
 
-    "give a round in review whose latest job is not its distribution's the phase its own pages give it, its matching files read for it (RoundController.rows' fallback) [design D, step 6]" in {
+    "give a round in review whose latest job is not its distribution's one reading, the one Distribute's refusal holds: in its row, its phase and its own page [fix/round-one-reading]" in {
       testDbApp { app =>
         val c = phaseContest()
         // a re-apply that failed (its setup step: unfinished), then a newer job of another kind on the round's key, its
-        // row written here (no action is known to queue one for a round in review): the round's latest job is that
-        // one, so its phase is read as its own pages read it (in review, nothing running: ready, its files matched),
-        // and the setup step says nothing of its matching files
+        // row written here (no action is known to queue one for a round in review). Its files are still half chosen:
+        // Distribute refuses it (RoundService.reviewJury reads the latest distribution job), and its row's Active
+        // column, its phase, where its name leads and its own page's header and body say so too, each from that job
+        // (RoundStartBlock.of); the Rounds page reads no statement more for it
         val r = roundIn(c, Phase.Unfinished)
         val path = s"/admin/rounds?contestId=${c.id}"
         val without = statements(app, c.admin, path)
         job(c, r, services.distribution.RoundRebalanceHandler.Kind, Some("done"), "add" -> c.jurors.head.getId)
         val withJob = statements(app, c.admin, path)
-        val doc = org.jsoup.Jsoup.parse(contentAsString(route(app,
-          FakeRequest(GET, path).withSession(Secured.UserName -> c.admin.email).withCSRFToken).get))
-        val row = doc.selectFirst(s"tbody tr.round-row[data-round=${r.getId}]")
-        val phase = RoundPhases.read(roundDao.findById(r.getId).get)
-        println(s"RoundsRowSpec statements per GET of Rounds, a round in review without its setup step's count: $without, then $withJob")
-        (phase === Phase.Ready) and (row.attr("data-phase") === phase.id) and
-          (row.selectFirst("a.round-name-link").attr("href") === s"/admin/rounds/${r.getId}/jurors") and
-          (row.select(".round-tabs-menu li[data-tab=jurors] > a").size === 1) and
-          // the fallback's matching files (RoundController.filesIn: read for no round before, this round now) among the
-          // statements the new job's row adds
-          (withJob must be_>(without))
+        def page(p: String) = org.jsoup.Jsoup.parse(contentAsString(route(app,
+          FakeRequest(GET, p).withSession(Secured.UserName -> c.admin.email).withCSRFToken).get))
+        val row    = page(path).selectFirst(s"tbody tr.round-row[data-round=${r.getId}]")
+        val jurors = page(s"/admin/rounds/${r.getId}/jurors")
+        val stored = roundDao.findById(r.getId).get
+        val phase  = RoundPhases.read(stored)
+        val en     = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+        val refused = services.TestRoundServices.roundService().distributeReviewed(r.getId, c.admin.id,
+          jurors = Some(c.jurors.flatMap(_.id)))
+        println(s"RoundsRowSpec statements per GET of Rounds, a round in review whose latest job is not its distribution's: $without, then $withJob")
+        (refused === services.RoundService.ReviewDistribution.Refused(services.RoundService.ReapplyUnfinishedKey,
+          Seq(stored.number.toString))) and
+          (phase === Phase.Unfinished) and (row.attr("data-phase") === phase.id) and
+          (row.selectFirst(".wlx-round-start-state").attr("data-state") ===
+            services.distribution.RoundStartBlock.ReapplyFailed.reason) and
+          (row.selectFirst("a.round-name-link").attr("href") === s"/admin/rounds/${r.getId}/rules") and
+          (jurors.getElementById("round-header-state").text ===
+            en(services.distribution.RoundStartBlock.ReapplyFailed.stateKey)) and
+          (jurors.getElementById("round-jurors-reapply-unfinished") must not(beNull)) and
+          (withJob must be_<=(without))
       }
     }
 

@@ -64,7 +64,7 @@ object RoundActionFacts {
       realAdmin = Secured.realAdminOf(sessionUser, Some(round.contestId)),
       hasJurors = User.findRoundJurors(id).nonEmpty,
       reviewFirst = RoundStartBlock.reviewFirst(distribution),
-      reapplyCancelled = RoundStartBlock.of(round, latestJob).contains(RoundStartBlock.ReapplyCancelled),
+      reapplyCancelled = RoundStartBlock.of(round, distribution).contains(RoundStartBlock.ReapplyCancelled),
       hasVotes = RoundImageJdbc.hasVotes(id),
       reassignable = RoundReassign.reassignableJurors(round).nonEmpty,
       abandonable = latestJob.exists(RoundJobGate.abandonOffered),

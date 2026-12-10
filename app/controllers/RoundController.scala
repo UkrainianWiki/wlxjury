@@ -55,12 +55,13 @@ class RoundController @Inject() (
           val lineage = services.RoundLineage.of(rounds, contest)
           // each round's phase as its own pages read it, with what it was read from, one read of each kind
           // for all the rounds (RoundPhases.readings): the latest of each round's distribution and juror-add
-          // jobs (as a refused start reads them), the rounds held by a job of their own (F11: their state in
-          // place of Start and Stop), those left frozen with no job holding them (flagged, root may release
-          // them) and the matching files of the rounds whose setup step or phase needs them
+          // jobs, the rounds held by a job of their own (F11: their state in place of Start and Stop), those
+          // left frozen with no job holding them (flagged, root may release them) and the matching files of
+          // the rounds whose setup step or phase needs them
           val read          = RoundPhases.readings(rounds)
           val jobs          = read.jobs
-          // each round's latest distribution job (`jobs` has juror adds too)
+          // each round's latest distribution job (`jobs` has juror adds too): its state, setup step and phase,
+          // as Distribute's refusal reads it (RoundStartBlock.of)
           val distributions = read.distributions
           val filter        = RoundsFilter.fromRequest(request).withLineage(lineage)
           val leftFrozen    = read.leftFrozen
@@ -86,7 +87,7 @@ class RoundController @Inject() (
               // "Find the matching files again" (#194), from each round's latest distribution job (as the POST
               // reads it); the jurors read only for a cancelled or unfinished setup meant for review, one read
               RoundStartBlock.mayFindFilesAgainOf(rounds, distributions),
-              steps,
+              RoundController.startStates(rounds, distributions, steps),
               // each job's title: its status's label (snippets/jobStatus)
               jobs.values.map(j => j.id -> roundsService.jobTitle(j)).toMap,
               services.distribution.RoundSourceSnapshot.summariesFor(rounds),
@@ -1956,6 +1957,16 @@ object RoundController {
   def setupSteps(rounds: Seq[Round], distributions: Map[Long, Job], filesIn: Map[Long, Int]): Map[Long, RoundNextStep] =
     rounds.flatMap(r => RoundNextStep.of(r, distributions.get(r.getId),
       filesIn.getOrElse(r.getId, RoundNextStep.inCount(r))).map(r.getId -> _)).toMap
+
+  /** A round's state in the Rounds page's Active column: its start block and, being set up, its setup step. */
+  final case class StartState(block: RoundStartBlock, step: Option[RoundNextStep])
+
+  /** Each round's [[StartState]], from its latest distribution job (`distributions`), as its phase ([[rows]]) and
+    * Distribute's refusal read it; `steps`, [[setupSteps]] of the same jobs. A round that may be started has none.
+    */
+  def startStates(rounds: Seq[Round], distributions: Map[Long, Job], steps: Map[Long, RoundNextStep]): Map[Long, StartState] =
+    rounds.flatMap(r => steps.get(r.getId).map(_.block).orElse(RoundStartBlock.of(r, distributions.get(r.getId)))
+      .map(b => r.getId -> StartState(b, steps.get(r.getId)))).toMap
 
   /** The round form's check of a posted cut ([[RoundController]]'s save, a re-apply, the source preview's
     * POST): a posted cut checked against the files it would take now (§10.4; one control, decided 2026-11-26),

@@ -15,7 +15,7 @@
         noActiveJuror: Set[Long] = Set.empty,
         lineage: Option[services.RoundLineage.Lineage] = None,
         findAgain: Set[Long] = Set.empty,
-        setupSteps: Map[Long, controllers.RoundNextStep] = Map.empty,
+        startStates: Map[Long, controllers.RoundController.StartState] = Map.empty,
         jobTitles: Map[Long, String] = Map.empty,
         sources: Map[Long, services.distribution.RoundSourceSnapshot.Summary] = Map.empty,
         firstUploadJob: Option[services.jobs.Job] = None,
@@ -29,8 +29,10 @@
 @shown = @{ filter(rounds) }
 @* this page with another filter; and a link of it to a round's statistics or form, keeping this one *@
 @roundsUrl(f: controllers.RoundsFilter) = @{ f.addTo(routes.RoundController.rounds(contest.id).url) }
-@* a round's start block (RoundStartBlock) and, being set up, its setup step *@
-@startState(round: Round) = @{ (setupSteps.get(round.getId).map(_.block).orElse(RoundStartBlock.of(round, jobs.get(round.getId))), setupSteps.get(round.getId)) }
+@* a round's start block (RoundStartBlock) and, being set up, its setup step: both from its latest distribution job
+   (RoundController.startStates; `jobs` is the Jobs column's latest job of any kind), as its phase and Distribute's
+   refusal *@
+@startState(round: Round) = @{ startStates.get(round.getId).fold[(Option[RoundStartBlock], Option[controllers.RoundNextStep])]((None, None))(s => (Some(s.block), s.step)) }
 @* where a round's name leads (controllers.RoundHeader.Row.name): its tab and its address; none, its name as text *@
 @nameLink(round: Round) = @{ rows.get(round.getId).flatMap(_.name).flatMap(t => t.url.map(url => (t, url))) }
 @filterFields = {@for((name, value) <- filter.params) {<input type="hidden" name="@name" value="@value">}}

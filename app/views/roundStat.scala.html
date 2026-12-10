@@ -74,7 +74,7 @@
         @* the rounds it was created from and those created from it (RoundLineage.links), from the
            contest's rounds the statistics already read; only those the viewer may see *@
         @if(user.canViewOrgInfo(round)) {
-            @snippets.roundLinks(services.RoundLineage.links(round, stat.rounds).visibleTo(user))
+            @snippets.roundLinks(services.RoundLineage.links(round, stat.rounds).visibleTo(user), filter)
             @* its deadline, its directions for jurors and its coordinator note (V119) *@
             @snippets.roundDetails(round, showNote = true)
         }

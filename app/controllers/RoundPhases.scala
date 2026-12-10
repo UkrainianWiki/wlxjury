@@ -18,13 +18,15 @@ object RoundPhases {
 
   /** The phase of `round`.
     *
-    * @param latestJob  the round's latest job, as the Rounds page has it ([[RoundStartBlock.latestJobs]])
+    * @param distribution the round's latest distribution job, the one its start block reads ([[RoundStartBlock.of]],
+    *                     as Distribute's refusal does): a newer job of another kind changes no phase of a round being
+    *                     set up
     * @param hold       the job of its own holding it, if one does
     * @param leftFrozen frozen with no job holding it
     * @param filesIn    its matching files, read only for a round held in review with no job to wait for
     */
-  def of(round: Round, latestJob: Option[Job], hold: Option[RoundJobHold], leftFrozen: Boolean, filesIn: => Int): Phase =
-    RoundStartBlock.of(round, latestJob) match {
+  def of(round: Round, distribution: Option[Job], hold: Option[RoundJobHold], leftFrozen: Boolean, filesIn: => Int): Phase =
+    RoundStartBlock.of(round, distribution) match {
       case Some(block) =>
         block match {
           case RoundStartBlock.Selecting                                        => Phase.Matching
@@ -76,8 +78,7 @@ object RoundPhases {
     */
   def readings(rounds: Seq[Round])(implicit session: DBSession = AutoSession): Readings = {
     val byKind = RoundStartBlock.latestByKind(rounds.flatMap(_.id))
-    val jobs   = RoundStartBlock.latestOf(byKind)
-    val counts = filesInOf(rounds, jobs, byKind.getOrElse(RoundDistributionHandler.Kind, Map.empty))
+    val counts = filesInOf(rounds, byKind.getOrElse(RoundDistributionHandler.Kind, Map.empty))
     readAll(rounds, byKind, r => r.id.flatMap(counts.get).getOrElse(0), counts)._1
   }
 
@@ -108,14 +109,13 @@ object RoundPhases {
   def read(round: Round)(implicit session: DBSession = AutoSession): Phase = reading(round).phase
 
   /** The matching files ([[RoundNextStep.inCount]]) of the rounds held in review with no job to wait for
-    * ([[RoundStartBlock.NotDistributed]]) by their latest job (their phase) or by their latest distribution job (their
-    * setup step on the Rounds page, [[RoundController.setupSteps]]), in one statement; none for no such round. Read for
-    * either job, so that the count is there whichever of the two the start block reads.
+    * ([[RoundStartBlock.NotDistributed]]) by their latest distribution job (their phase, and their setup step on the
+    * Rounds page, [[RoundController.setupSteps]]), in one statement; none for no such round.
     */
-  private def filesInOf(rounds: Seq[Round], jobs: Map[Long, Job], distributions: Map[Long, Job])(implicit
+  private def filesInOf(rounds: Seq[Round], distributions: Map[Long, Job])(implicit
       session: DBSession): Map[Long, Int] = {
-    val needed = rounds.filter(r => Seq(jobs, distributions).exists(latest =>
-      RoundStartBlock.of(r, r.id.flatMap(latest.get)).contains(RoundStartBlock.NotDistributed))).flatMap(_.id)
+    val needed = rounds.filter(r =>
+      RoundStartBlock.of(r, r.id.flatMap(distributions.get)).contains(RoundStartBlock.NotDistributed)).flatMap(_.id)
     val counts = RoundImageJdbc.statusCountsOf(needed)
     needed.map(id => id -> counts.get(id).flatMap(_.get(RoundImageJdbc.Status.In)).getOrElse(0)).toMap
   }
@@ -144,11 +144,10 @@ object RoundPhases {
       val latestJob    = round.id.flatMap(jobs.get)
       val distribution = latestOfKind(RoundDistributionHandler.Kind, round.id)
       val hold         = round.id.flatMap(holds.get)
-      // the job the start block reads (RoundStartBlock.of): named once here, for every form of the reading
-      val startJob     = latestJob
-      // the round's latest conflicts job, read with the other pausing kinds' (no statement of its own): the Disqualified
-      // tab shows it, also behind a newer job of another kind (a failed one keeps its Retry)
-      Reading(of(round, startJob, hold, round.id.exists(frozen.contains), filesIn(round)), latestJob, distribution,
+      // the phase's start block from the round's latest distribution job ([[of]]); the round's latest conflicts job,
+      // read with the other pausing kinds' (no statement of its own): the Disqualified tab shows it, also behind a
+      // newer job of another kind (a failed one keeps its Retry)
+      Reading(of(round, distribution, hold, round.id.exists(frozen.contains), filesIn(round)), latestJob, distribution,
         hold, latestOfKind(RoundConflictsHandler.Kind, round.id))
     }
     val byRound = rounds.zip(read).flatMap { case (r, rd) => r.id.map(_ -> rd) }.toMap
