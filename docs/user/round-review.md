@@ -113,10 +113,10 @@ Once the round is distributed:
   preview**. The state is one of: previewed, being applied, applied, failed, cancelled, not applied
   because the round had changed since its preview, or left partly applied and abandoned by root. A
   change previewed after it and not applied has a line and a link of its own. On **List lines**
-  showing that preview's proposed list, the line has no link: **Back to the preview** is there.
+  showing that preview's proposed list, the line has no link: **Back to Preview of a file change** is there.
   An organizer who is a juror of the open round sees neither the line nor the preview (a preview
   shows which files are voted); a proposed list's **List lines** and its CSV open for them as for the
-  rest of the page's staff, saying that it is a proposed list, without **Back to the preview**. An
+  rest of the page's staff, saying that it is a proposed list, without **Back to Preview of a file change**. An
   admin or root who is a juror of the round sees them as any admin does.
 
   <img src="images/admin-review-latest-change.png" alt="The latest change of source and filters, previewed and not applied, with View the preview, above Download the round's files (CSV)" width="1280">

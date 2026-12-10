@@ -235,6 +235,8 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
           (o.select("#round-review-tab-lines").attr("href") === tab(r, older)) and
           (rows(p).size === 2) and (p.select("#round-source-proposed").size === 1) and
           (p.select("#round-source-preview").attr("href") === s"/admin/rounds/$r/source/preview/$job?from=rules&$qs") and
+          // named after the page it goes back to (flow rule N2)
+          (p.select("#round-source-preview").text === "Back to Preview of a file change") and
           (rows(cur).size === 5) and (cur.select("#round-source-proposed").size === 0) and
           // the header's buttons post the version shown too
           (o.select("#round-header form input[name=version]").asScala.map(_.attr("value")).toSet === Set(older.toString))

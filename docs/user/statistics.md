@@ -116,7 +116,8 @@ cancelled or didn't finish), the line also says how many jurors it has: **Jurors
 Above the table, the round's own information, when it has any:
 
 - **Created from:** the rounds this round took its files from, and **Rounds created from it:** the
-  rounds that took files from it, each a link to its **Statistics**;
+  rounds that took files from it, each a link to its **Statistics**, keeping the choices made on the
+  **Rounds** page;
 - **Deadline:** and its date, for information only (voting stays open after it);
 - **Directions for jurors**, the text the round's jurors see in their gallery, and the
   **Coordinator note (not shown to jurors)**, which only the contest's admins and organizers, and
