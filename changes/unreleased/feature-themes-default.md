@@ -4,4 +4,4 @@ section: Features
 
 section: Operations
 
-- Migrations: V126 (#393).
+- Migrations: V126.
