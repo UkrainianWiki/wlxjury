@@ -140,7 +140,7 @@ class RoundExcludeRoundsFormSpec extends PlaySpecification with PlayTestDb {
         (overlapStatus must_== BAD_REQUEST) and
           (overlap must contain("A round to leave out can't also be a previous round of this round")) and
           (busyStatus must_== BAD_REQUEST) and
-          (busy must contain("The round to leave out, Round 2, is still being distributed, or its distribution failed")) and
+          (busy must contain("Round “Round 2”, to leave out, is still being distributed, or its distribution failed")) and
           (roundDao.findByContest(contest.getId).map(_.name.get) === Seq("Round 1", "Round 2"))
       }
     }
@@ -163,7 +163,7 @@ class RoundExcludeRoundsFormSpec extends PlaySpecification with PlayTestDb {
             "newImages" -> "true"))).get
         (status(result) must_== BAD_REQUEST) and
           (Jsoup.parse(contentAsString(result)).text must contain(
-            "A round that leaves out this round's files, Round 3, is still being filled. Distribute again when it has finished.")) and
+            "Round “Round 3”, which leaves out this round's files, is still being filled. Distribute again when it has finished.")) and
           (VoteJdbc.byRound(second.getId).size === before) and
           (services.jobs.JobJdbc.activeByDedupeKey(
             services.distribution.RoundDistributionHandler.dedupeKey(second.getId)) must beNone)

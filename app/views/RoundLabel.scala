@@ -26,6 +26,11 @@ object RoundLabel {
   /** The arguments of `key` that name a round: those its English text (`messages.en`, the one every language
     * translates) puts right after the word "round" ("round {0}", "Round {1}"), alone. None when the pattern can't
     * be read (a [[Messages]] other than Play's).
+    *
+    * The convention every message keeps: an argument right after "round" is a round's **number**. A round's id, or
+    * any other text that names a round (a stored label such as "Final (#17)"), is written otherwise: "This round
+    * (id {0})", "A round, {0}, …". Else [[relabel]] would read an id as a number and name another round.
+    * `security.RoundArgIdsSpec` checks the refusals and job errors built in `app/`.
     */
   def roundArgs(key: String)(implicit messages: Messages): Set[Int] = messages match {
     case impl: MessagesImpl =>

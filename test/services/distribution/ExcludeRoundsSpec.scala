@@ -235,7 +235,7 @@ class ExcludeRoundsSpec extends Specification with TestDb with BeforeAll with Be
       Round.updateById(s.q01.getId).withAttributes("distributing" -> true)
       val creating = s.service.submit(s.q001Settings, s.jurors.map(_.getId), review = false) must
         throwA[H.ExcludeRoundsRefused].like { case e: H.ExcludeRoundsRefused =>
-          (e.refusal.key === H.ExcludeRoundsBusy) and (e.refusal.args === Seq("Q-01")) }
+          (e.refusal.key === H.ExcludeRoundsBusy) and (e.refusal.args === Seq(s.q01.number.toString)) }
       // "Count new files" only reads: it counts by Q-01's files as they are, busy or not
       val counted = roundDao.create(s.q001Settings.copy(number = 9))
       counted.addUsers(s.jurors.map(u => RoundUser(counted.getId, u.getId, "jury", active = true)))
@@ -252,7 +252,7 @@ class ExcludeRoundsSpec extends Specification with TestDb with BeforeAll with Be
       val q01Job = DB.localTx(implicit session => JobJdbc.insert(distributionJob(h, s.q01), owner = None))
       val atService = s.service.submit(s.q001Settings, s.jurors.map(_.getId), review = false) must
         throwA[H.ExcludeRoundsRefused].like { case e: H.ExcludeRoundsRefused =>
-          (e.refusal.key === H.ExcludeRoundsBusy) and (e.refusal.args === Seq("Q-01")) }
+          (e.refusal.key === H.ExcludeRoundsBusy) and (e.refusal.args === Seq(s.q01.number.toString)) }
       // Q-00-1 stored (as by a run that passed the service's check before Q-01's job was queued),
       // its job run now: the job's check refuses it, the job page says why
       val q001 = roundDao.create(s.q001Settings.copy(number = 9))
@@ -260,7 +260,7 @@ class ExcludeRoundsSpec extends Specification with TestDb with BeforeAll with Be
       val job = runJob(h, q001)
       (roundDao.findById(s.q01.getId).get.distributing must beFalse) and
         (H.distributingNow(roundDao.findById(s.q01.getId).get) must beTrue) and atService and
-        (job.status === JobStatus.Failed) and (job.failure must beSome(JobError(H.ExcludeRoundsBusy, Seq("Q-01")))) and
+        (job.status === JobStatus.Failed) and (job.failure must beSome(JobError(H.ExcludeRoundsBusy, Seq(s.q01.number.toString)))) and
         (roundFiles(q001.getId) must beEmpty) and
         (JobJdbc.findById(q01Job).map(_.status) must beSome(JobStatus.Queued))
     }
@@ -279,7 +279,7 @@ class ExcludeRoundsSpec extends Specification with TestDb with BeforeAll with Be
       val parked = new RoundService(Round, new JobScheduler(Seq(h), JobScheduler.Settings()), h)
       val q001 = parked.submit(s.q001Settings, s.jurors.map(_.getId), review = false)
       def excluderBusy(call: => Any) = call must throwA[H.ExcludeRoundsRefused].like { case e: H.ExcludeRoundsRefused =>
-        (e.refusal.key === H.ExcludeRoundsExcluderBusy) and (e.refusal.args === Seq("Q-00-1")) }
+        (e.refusal.key === H.ExcludeRoundsExcluderBusy) and (e.refusal.args === Seq(q001.round.number.toString)) }
       // "Distribute new files" on Q-01 resumes its failed job: refused, the job left failed
       val resumed = excluderBusy(s.service.distributeNewFiles(s.q01.getId))
       val stillFailed = JobJdbc.findById(q01Failed).map(_.status)
@@ -291,7 +291,7 @@ class ExcludeRoundsSpec extends Specification with TestDb with BeforeAll with Be
       val fresh = excluderBusy(s.service.distributeNewFiles(s.q01.getId))
       (q001.job.map(_.status) must beSome(JobStatus.Queued)) and resumed and (stillFailed must beSome(JobStatus.Failed)) and
         (retried must beRight) and (after.status === JobStatus.Failed) and
-        (after.failure must beSome(JobError(H.ExcludeRoundsExcluderBusy, Seq("Q-00-1")))) and fresh and
+        (after.failure must beSome(JobError(H.ExcludeRoundsExcluderBusy, Seq(q001.round.number.toString)))) and fresh and
         (JobJdbc.activeByDedupeKey(H.dedupeKey(s.q01.getId)) must beNone) and
         (roundFiles(s.q01.getId) === q01Files) and
         (H.excluderBusy(roundDao.findById(s.q01.getId).get).flatMap(_.id) === q001.round.id)

@@ -526,7 +526,7 @@ class RoundRebalanceJobSpec extends Specification with TestDb with BeforeAll wit
       val distributions = TestRoundServices.inlineScheduler(TestRoundServices.handler())
       val retry = distributions.retry(failedId)
       val resume = scala.util.Try(roundService.distributeNewFiles(next.getId))
-      (retry must beLeft(JobScheduler.RetryRefused(RoundDistributionHandler.PreviousRebalancing, round.description))) and
+      (retry must beLeft(JobScheduler.RetryRefused(RoundDistributionHandler.PreviousRebalancing, round.number.toString))) and
         (JobJdbc.findById(failedId).map(_.status) must beSome(JobStatus.Failed)) and
         (resume.failed.toOption.collect { case e: RoundDistributionHandler.ExcludeRoundsRefused => e.refusal.key }
           must beSome(RoundDistributionHandler.PreviousRebalancing)) and

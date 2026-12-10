@@ -365,8 +365,9 @@ class RoundSourcePreviewController @Inject() (
   /** The form again with its errors, 400, logged as `form_refused`; for "Preview again" of a list preview, that
     * preview's page with the first error's message and its own "Preview again" instead (its list is never in a form).
     */
-  private def refusedForm(user: User, stored: Round, form: Form[EditRound], cutPicker: Option[services.CutPicker])(implicit
-      request: Request[AnyContent], again: Again): Result =
+  private def refusedForm(user: User, stored: Round, posted: Form[EditRound], cutPicker: Option[services.CutPicker])(implicit
+      request: Request[AnyContent], again: Again): Result = {
+    val form = RoundController.labelErrors(posted, stored)(messagesApi.preferred(request))
     again.job match {
       case Some(job) =>
         val placed = RoundFormErrors.placed(form)
@@ -386,6 +387,7 @@ class RoundSourcePreviewController @Inject() (
         RoundController.formPage(FormRefusal.badRequest(FormId, user, Some(stored.contestId), stored.id,
           RoundFormErrors.placed(form))(rounds.filesRefused(again.sessionUser, stored, form, cutPicker)))
     }
+  }
 
   /** The checks of a re-apply (RoundController's `reapplyFilters` and RoundService's), in its order, then
     * the queueing.

@@ -2456,7 +2456,7 @@ object RoundDistributionHandler {
           case ExcludeRoundsPrevious =>
             s"rounds to leave out [${ids.mkString(", ")}] include one of its previous rounds [${round.previousIds.mkString(", ")}]"
           case ExcludeRoundsBusy     =>
-            s"round ${refusal.args.mkString} to leave out is being distributed, or its creation failed: " +
+            s"the round numbered ${refusal.args.mkString} to leave out is being distributed, or its creation failed: " +
               "finish or retry its distribution first"
           case ExcludeRoundsMissing  =>
             s"round ${refusal.args.mkString}, left out by round ${round.id.orNull}, no longer exists: a database admin " +
@@ -2498,13 +2498,13 @@ object RoundDistributionHandler {
     else {
       val found = lookup(ids)
       val ofContest = found.filter(_.contestId == round.contestId)
-      val missing = ids.filterNot(id => found.exists(_.id.contains(id)))
-      if (tellMissing && missing.nonEmpty) Some(ExcludeRoundsRefusal(ExcludeRoundsMissing, Seq(missing.head.toString)))
+      val missingIds = ids.filterNot(id => found.exists(_.id.contains(id)))
+      if (tellMissing && missingIds.nonEmpty) Some(ExcludeRoundsRefusal(ExcludeRoundsMissing, Seq(missingIds.head.toString)))
       else if (!ids.forall(id => ofContest.exists(_.id.contains(id)))) Some(ExcludeRoundsRefusal(ExcludeRoundsOther))
       else if (ids.exists(round.previousIds.contains)) Some(ExcludeRoundsRefusal(ExcludeRoundsPrevious))
       else
         ofContest.find(busy)
-          .map(r => ExcludeRoundsRefusal(ExcludeRoundsBusy, Seq(r.description)))
+          .map(r => ExcludeRoundsRefusal(ExcludeRoundsBusy, Seq(r.number.toString)))
     }
   }
 
@@ -2538,7 +2538,7 @@ object RoundDistributionHandler {
   def requireNoExcluderBusy(round: Round): Unit =
     excluderBusy(round).foreach { r =>
       throw ExcludeRoundsRefused(
-        ExcludeRoundsRefusal(ExcludeRoundsExcluderBusy, Seq(r.description)),
+        ExcludeRoundsRefusal(ExcludeRoundsExcluderBusy, Seq(r.number.toString)),
         s"round ${r.getId}, which leaves out round ${round.getId}'s files, is being distributed: " +
           s"distribute round ${round.getId} again when it has finished")
     }
@@ -2552,7 +2552,8 @@ object RoundDistributionHandler {
   def requireNoPreviousRebalance(round: Round)(implicit session: DBSession = AutoSession): Unit =
     round.previousIds.foreach { id =>
       JobJdbc.activeByDedupeKey(dedupeKey(id)).filter(j => RoundRebalanceHandler.PausingKinds.contains(j.kind)).foreach { _ =>
-        val number = Round.findById(id).map(_.description).getOrElse(id.toString)
+        // its number, which a page shows by its label (views.RoundLabel.relabel); a round gone meanwhile by its id
+        val number = Round.findById(id).fold(s"(id $id)")(_.number.toString)
         throw ExcludeRoundsRefused(ExcludeRoundsRefusal(PreviousRebalancing, Seq(number)),
           s"previous round $id is held by a job that moves or changes its files: distribute again when that has finished")
       }

@@ -347,7 +347,7 @@ class RoundController @Inject() (
   private[controllers] def refusedForm(user: User, round: Round, form: Form[EditRound], submitToken: Option[String],
       cutPicker: Option[services.CutPicker] = None)(implicit
       request: RequestHeader): Result = {
-    val placed = RoundFormErrors.placed(form)
+    val placed = RoundFormErrors.placed(RoundController.labelErrors(form, round)(messagesApi.preferred(request)))
     RoundController.formPage(FormRefusal.badRequest(RoundController.FormId, user, Some(round.contestId), round.id,
       placed)(roundFormView(user, round, placed, submitToken = submitToken, cutPicker = cutPicker)))
   }
@@ -1506,7 +1506,8 @@ class RoundController @Inject() (
             // the rounds it leaves out, or its previous rounds, refused it: their message
             case refused: RoundDistributionHandler.ExcludeRoundsRefused =>
               logger.warn(s"Round ${round.getId}: matching files not found again: ${refused.text}")
-              back.flashing("error" -> said("round.find.again.failed", messages(refused.refusal.key, refused.refusal.args: _*)))
+              back.flashing("error" -> said("round.find.again.failed", messages(refused.refusal.key,
+                views.RoundLabel.relabel(refused.refusal.key, refused.refusal.args, RoundController.labelRounds(round))(messages): _*)))
             case NonFatal(e) =>
               RoundController.refusal(e) match {
                 case Some(text) =>
@@ -2332,12 +2333,24 @@ object RoundController {
   /** A new-round form's token as its address carries it: trimmed, in its own format (a UUID's), else none. */
   def validToken(given: Option[String]): Option[String] = given.map(_.trim).filter(TokenPattern.matches)
 
-  /** Whether a round of `rounds` other than `roundId` takes files from it (a previous round of it). */
   /** The rounds a refusal shown now may name ([[views.RoundLabel.relabel]]): `round` first, then its contest's others
     * (a later round that takes its files, a round to leave out); a new round's form, its contest's.
     */
   def labelRounds(round: Round): Seq[Round] = round +: Round.findByContest(round.contestId)
 
+  /** `form`'s errors as the page names its rounds ([[views.RoundLabel.relabel]] by [[labelRounds]] of `round`): a
+    * check of the form's own (a round to leave out still being distributed) names a round by its number. The
+    * contest's rounds are read only for an error whose message names one.
+    */
+  def labelErrors[T](form: Form[T], round: Round)(messages: Messages): Form[T] = {
+    lazy val rounds = labelRounds(round)
+    form.copy(errors = form.errors.map { e =>
+      if (views.RoundLabel.roundArgs(e.message)(messages).isEmpty) e
+      else e.copy(args = views.RoundLabel.relabel(e.message, e.args, rounds)(messages))
+    })
+  }
+
+  /** Whether a round of `rounds` other than `roundId` takes files from it (a previous round of it). */
   def takenFrom(roundId: Long, rounds: Seq[Round]): Boolean =
     rounds.exists(r => !r.id.contains(roundId) && r.deletedAt.isEmpty && r.previousIds.contains(roundId))
 
