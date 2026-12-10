@@ -320,6 +320,26 @@ class ApiSpec extends PlaySpecification with PlayTestDb with JsonFormat {
         json(otherPath) === Json.obj("error" -> "not_found")
       }
     }
+
+    "be bad_request for a text longer than its column, on create and on update, nothing written" in {
+      testDbApp { app =>
+        setUp()
+        val token = tokenOf(rootEmail)
+        val before = ContestJuryJdbc.findAll().sortBy(_.getId)
+        val long = "N" * 600
+        val tooLong = Seq(newContest.copy(name = long), newContest.copy(country = long),
+          newContest.copy(images = Some("Category:" + "x" * ContestJuryJdbc.ImagesMaxLength)),
+          newContest.copy(monumentIdTemplate = Some(long)), newContest.copy(campaign = Some(long)))
+        val created = tooLong.map(c => send(app, Req(POST, "/api/contests", Some(Json.toJson(c))), Seq(bearer(token))))
+        val updated = tooLong.map(c => send(app, Req(PUT, "/api/contests", Some(Json.toJson(c.copy(id = Some(10))))),
+          Seq(bearer(token))))
+        val exact = send(app, Req(POST, "/api/contests",
+          Some(Json.toJson(newContest.copy(name = "\uD83D\uDCF7" * ContestJuryJdbc.NameMaxLength)))), Seq(bearer(token)))
+        ((created ++ updated).map(r => (status(r), json(r))) === Seq.fill(10)((BAD_REQUEST, Json.obj("error" -> "bad_request")))) and
+          (ContestJuryJdbc.findAll().sortBy(_.getId).take(before.size) === before) and (status(exact) === OK) and
+          (ContestJuryJdbc.findAll().size === before.size + 1)
+      }
+    }
   }
 
   "the API docs" should {

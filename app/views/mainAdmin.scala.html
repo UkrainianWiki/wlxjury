@@ -29,7 +29,7 @@
         @head
 } {
         @navbar(title.name, user, asUserId, selectedRound, rounds, pager = pager, contestId = contestId, pagesInline = !gallery, roundFilter = roundFilter,
-            filters = filters, orders = orders)
+            filters = filters, orders = orders, pageRound = title.round, pageFilter = title.filter)
         @accountNoticeBar(user)
 
         @* admin pages and their tables: up to the xxl container's width; forms narrow

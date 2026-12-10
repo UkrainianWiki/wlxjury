@@ -62,17 +62,18 @@ final case class RoundHeader(
       messages(RoundHeader.TitleKey, messages(RoundHeader.labelKey(here)), views.RoundLabel.of(r)))
 
   /** The page's title for `main` and `mainAdmin`: the navbar names the page by its tab ("Matching files"), the browser
-    * by the tab and the round ([[pageTitle]]); a new round's is "Add round" for both.
+    * by the tab and the round ([[pageTitle]]); a new round's is "Add round" for both. With the round, whose statistics
+    * the Pages menu's Statistics opens on the round's pages, and the header's filter ([[views.PageTitle]]).
     */
   def title(implicit messages: play.api.i18n.Messages): views.PageTitle =
-    round.fold(views.PageTitle("add.round"))(_ => views.PageTitle(RoundHeader.labelKey(here), Some(pageTitle)))
+    round.fold(views.PageTitle("add.round"))(r => views.PageTitle(RoundHeader.labelKey(here), Some(pageTitle), Some(r), filter))
 
   /** The title of a page of a tab that is not the tab's own (Round info, ...): the navbar names it
     * by its own name, `nameKey`, the browser by that name and the round ("Round info: round 3"), as [[pageTitle]].
     */
   def titleOf(nameKey: String)(implicit messages: play.api.i18n.Messages): views.PageTitle =
     round.fold(views.PageTitle(nameKey))(r =>
-      views.PageTitle(nameKey, Some(messages(RoundHeader.TitleKey, messages(nameKey), views.RoundLabel.of(r)))))
+      views.PageTitle(nameKey, Some(messages(RoundHeader.TitleKey, messages(nameKey), views.RoundLabel.of(r))), Some(r), filter))
 }
 
 object RoundHeader {

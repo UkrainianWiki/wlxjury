@@ -831,6 +831,10 @@ describe("cut-list: the cut's control as a Tom Select", () => {
         expect(node.getAttribute("aria-describedby")).toBe("topImages_help topImages_error_0");
         expect(node.getAttribute("aria-invalid")).toBe("true");
         expect(ts().wrapper.classList.contains("is-invalid")).toBe(true);
+        // the hidden native select keeps the label's name (axe's select-name), until Tom Select goes
+        const select = document.getElementById("topImages");
+        expect(select.getAttribute("aria-labelledby")).toBe(label.id);
+        const first = ts();
 
         node.focus();
         ts().close();
@@ -841,6 +845,10 @@ describe("cut-list: the cut's control as a Tom Select", () => {
         expect(document.activeElement).toBe(ts().focus_node);
         expect(ts().isOpen).toBe(false);
         expect(ts().focus_node.hasAttribute("aria-invalid")).toBe(false);
+        // the old control's select given back as it was; the new box's select named by its own label
+        expect(first.input.hasAttribute("aria-labelledby")).toBe(false);
+        const again = document.querySelector('label[for="topImages-ts-control"]');
+        expect(document.getElementById("topImages").getAttribute("aria-labelledby")).toBe(again.id);
     });
 
     test("Enter on the closed list opens it and doesn't send the form", () => {

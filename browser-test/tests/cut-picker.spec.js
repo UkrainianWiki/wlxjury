@@ -48,9 +48,13 @@ test.describe('the cut control', () => {
       expect((await first).status()).toBe(200);
 
       const control = page.locator('select#topImages');
-      // the enhanced control, named by the field's label
-      const combo = page.getByRole('combobox', { name: 'Number of top files from the previous rounds' });
+      // the enhanced control, named by the field's label; by its id, as the native select it hides is a
+      // combo box of that name too (select-labels.js names it for screen readers)
+      const combo = page.locator('#topImages-ts-control');
       await expect(combo).toBeVisible();
+      await expect(combo).toHaveRole('combobox');
+      await expect(combo).toHaveAccessibleName('Number of top files from the previous rounds');
+      await expect(control).toHaveAccessibleName('Number of top files from the previous rounds');
       expect(await page.evaluate(() => window.cutListMarker)).toBe(1);
       const status = page.locator('#top-n-status');
       await expect(status).toHaveAttribute('aria-live', 'polite');

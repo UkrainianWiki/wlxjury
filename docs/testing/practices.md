@@ -562,7 +562,7 @@ specs that still open the fixture contest's Rounds page that way: §12, T9.
 AA rules; axe is injected from `node_modules` by `@axe-core/playwright`, never a CDN); its
 findings go to `target/browser-test/a11y/<page>.json` and the test's attachments (CI: the
 `accessibility-report` artifact). A serious or critical finding fails the test unless the spec's
-`KNOWN` list has its rule for that page, pointing to its triage entry (U19–U21,
+`KNOWN` list has its rule for that page, pointing to its triage entry (U19, U20,
 [UI](../ui/practices.md) §9): the same rule on another page fails.
 
 **10.6 Run it locally** (Git Bash; Docker running; the shared sbt lock, [workflow](../workflow/practices.md) §4,

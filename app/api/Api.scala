@@ -1,6 +1,6 @@
 package api
 
-import db.scalikejdbc.User
+import db.scalikejdbc.{ContestJuryJdbc, User}
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.stream.Materializer
 import org.intracer.wmua.ContestJury
@@ -94,7 +94,11 @@ class Api @Inject() (
     .in(jsonBody[ContestJury])
     .out(jsonBody[ContestJury])
     .description("Creates a contest; an id in the body is ignored.")
-    .serverLogicSuccess(caller => contest => blocking(contestService.createContest(contest.copy(id = None), Some(caller.user.getId))))
+    .serverLogic(caller => contest =>
+      blocking(
+        // a text longer than its column: 400, not the database's error (a 500)
+        if (!ContestJuryJdbc.fitsColumns(contest)) Left(ApiFailure.BadRequest)
+        else Right(contestService.createContest(contest.copy(id = None), Some(caller.user.getId)))))
 
   private val getContest = secured("getContest", rootOnly).get
     .in(contests / path[Long]("id"))
@@ -109,6 +113,7 @@ class Api @Inject() (
       contest =>
         blocking(contest.id match {
           case None                                              => Left(ApiFailure.BadRequest)
+          case Some(_) if !ContestJuryJdbc.fitsColumns(contest)  => Left(ApiFailure.BadRequest)
           case Some(id) if contestService.getContest(id).isEmpty => Left(ApiFailure.NotFound)
           // a series contest whose new type, country or year no longer fits its series (plan §3.1)
           case Some(_) => contestService.updateContest(contest, Some(caller.user.getId)).left.map(_ => ApiFailure.BadRequest)
