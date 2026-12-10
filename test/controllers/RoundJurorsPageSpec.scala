@@ -358,7 +358,7 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
         }
         foreach(said) { case (phase, code, error, kept) =>
           (code aka phase.id must_== SEE_OTHER) and (error aka phase.id must contain("is being created, or its creation stopped")) and
-            (error aka phase.id must contain("Once its files are found")) and (error aka phase.id must not(contain("yet"))) and (kept aka phase.id must_== ((None, None, None)))
+            (error aka phase.id must contain("here once it is given out, or with Distribute if its files are found again")) and (error aka phase.id must not(contain("yet"))) and (kept aka phase.id must_== ((None, None, None)))
         }
       }
     }
@@ -1355,7 +1355,7 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
         }
         foreach(said) { case (phase, code, error, rates) =>
           (code aka phase.id must_== SEE_OTHER) and (error aka phase.id must contain("is being created, or its creation stopped")) and
-            (error aka phase.id must contain("Once its files are found")) and (error aka phase.id must not(contain("yet"))) and (rates aka phase.id must_== Round.binaryRound.id)
+            (error aka phase.id must contain("here once it is given out, or with Distribute if its files are found again")) and (error aka phase.id must not(contain("yet"))) and (rates aka phase.id must_== Round.binaryRound.id)
         }
       }
     }
