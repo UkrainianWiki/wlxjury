@@ -111,8 +111,8 @@ object RoundStartBlock {
     * (the round's distribution, [[controllers.RoundPhases.reading]]) without reading it again.
     */
   def latestByKind(roundIds: Seq[Long]): Map[String, Map[Long, Job]] =
-    (RoundDistributionHandler.Kind +: RoundRebalanceHandler.PausingKinds).map(kind =>
-      kind -> JobJdbc.latestBySubjects(kind, RoundDistributionHandler.SubjectType, roundIds)).toMap
+    JobJdbc.latestBySubjectsOfKinds(RoundDistributionHandler.Kind +: RoundRebalanceHandler.PausingKinds,
+      RoundDistributionHandler.SubjectType, roundIds)
 
   /** [[latestJobs]] of what [[latestByKind]] read: each round's latest job of any of the kinds. */
   def latestOf(byKind: Map[String, Map[Long, Job]]): Map[Long, Job] = {
@@ -153,6 +153,14 @@ object RoundStartBlock {
     */
   def mayFindFilesAgain(round: Round, latestJob: Option[Job], hasJurors: => Boolean): Boolean =
     of(round, latestJob).exists(b => b == Cancelled || b == Incomplete) && reviewFirst(latestJob) && !hasJurors
+
+  /** Of `rounds`, those [[mayFindFilesAgain]] offers it to, each with its latest distribution job of `distributions`:
+    * the jurors read once, for the rounds it would be offered to without them (the Rounds page).
+    */
+  def mayFindFilesAgainOf(rounds: Seq[Round], distributions: Map[Long, Job]): Set[Long] = {
+    val without = rounds.filter(r => mayFindFilesAgain(r, distributions.get(r.getId), hasJurors = false)).flatMap(_.id)
+    without.toSet -- db.scalikejdbc.User.roundsWithJurors(without)
+  }
 
   /** [[mayFindFilesAgain]] with the round's latest distribution job and jurors read now. */
   def mayFindFilesAgain(round: Round): Boolean =
