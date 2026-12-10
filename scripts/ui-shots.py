@@ -8,9 +8,10 @@ browsers aren't downloaded. A venv inside the checkout keeps it local:
     python -m venv target/ui-venv
     target/ui-venv/Scripts/python -m pip install "playwright==1.48.0" "pillow<11"
 
-Take screenshots (`--start-server` runs `Test/runMain gatling.setup.UiShotsServer`, waits
-for target/ui-shots/server.json and stops the server afterwards; without it, the script
-uses a server that is already running):
+Take screenshots (`--start-server` runs `Test/runMain gatling.setup.UiShotsServer` in an
+ordinary slot of the shared sbt lock, through `agent-check.py --lock --run-gb 8`, waits for
+target/ui-shots/server.json and stops the server afterwards, which gives the slot back; without
+it, the script uses a server that is already running):
 
     target/ui-venv/Scripts/python scripts/ui-shots.py shoot --label baseline --start-server
 
@@ -55,6 +56,12 @@ SHOTS = ROOT / "target" / "ui-shots"
 SERVER_JSON = SHOTS / "server.json"
 STOP_FILE = SHOTS / "server.stop"
 SBT_LAUNCHER = os.environ.get("SBT_LAUNCHER", "C:/Program Files (x86)/sbt/bin/sbt-launch.jar")
+AGENT_CHECK = ROOT / "scripts" / "agent-check.py"
+# The server takes an ordinary slot of the shared sbt lock (docs/workflow/practices.md §4.2),
+# counted as 8 GB: the fixture's database is larger than a test run's.
+RUN_GB = "8"
+LOCK_WAIT_SECONDS = 1800
+SERVER_TIMEOUT_SECONDS = 7200  # stops a server left running; the shots take minutes
 
 # The only hosts a page may load from: the app's own.
 ALLOWED_HOSTS = {"localhost", "127.0.0.1"}
@@ -191,16 +198,26 @@ def start_server(log_path, csp=None):
         # (GatlingTestFixture.cspConfig)
         cmd.append(f'set Test / javaOptions += "-Dui.csp={csp}"')
     cmd.append("Test/runMain gatling.setup.UiShotsServer")
-    log = open(log_path, "w", encoding="utf-8")
-    print(f"[ui-shots] starting the server, log: {log_path}")
-    proc = subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
-    deadline = time.time() + 1800
+    # agent-check writes the server's output to log_path (a new file) and its own lines (a wait
+    # for a slot, LOCK BUSY) to the lock log; it gives the slot back when the server ends
+    lock_log_path = log_path.with_name(log_path.stem + "-lock.log")
+    if log_path.exists():
+        log_path.unlink()
+    cmd = [sys.executable, str(AGENT_CHECK), "--lock", "--run-gb", RUN_GB,
+           "--lock-wait", str(LOCK_WAIT_SECONDS), "--timeout", str(SERVER_TIMEOUT_SECONDS),
+           "--log", str(log_path), "--"] + cmd
+    log = open(lock_log_path, "w", encoding="utf-8")
+    print(f"[ui-shots] starting the server in a slot of the sbt lock, log: {log_path}, lock: {lock_log_path}")
+    env = dict(os.environ, PYTHONUNBUFFERED="1")
+    proc = subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env)
+    deadline = time.time() + 1800 + LOCK_WAIT_SECONDS
     while not SERVER_JSON.exists():
         if proc.poll() is not None:
-            raise SystemExit(f"the server exited ({proc.returncode}) before it was ready; see {log_path}")
+            raise SystemExit(f"the server exited ({proc.returncode}) before it was ready; see {log_path} "
+                             f"and {lock_log_path}")
         if time.time() > deadline:
-            proc.kill()
-            raise SystemExit("the server wasn't ready in 30 minutes")
+            stop_process(proc)
+            raise SystemExit("the server wasn't ready in an hour (up to 30 minutes for a slot of the lock, 30 to start)")
         time.sleep(2)
     time.sleep(1)
     return proc
@@ -210,6 +227,16 @@ def stop_server(proc):
     STOP_FILE.touch()
     try:
         proc.wait(timeout=180)
+    except subprocess.TimeoutExpired:
+        stop_process(proc)
+
+
+def stop_process(proc):
+    """Stops agent-check: a terminate first, which it forwards to the server's process group
+    before it gives the slot back (a kill would leave the slot to read as LOCK OWNER GONE)."""
+    proc.terminate()
+    try:
+        proc.wait(timeout=30)
     except subprocess.TimeoutExpired:
         proc.kill()
 
