@@ -83,31 +83,48 @@ class RoundArgIdsSpec extends Specification {
 
   private val Construction = """\b(?:JobError|ExcludeRoundsRefusal|Refused|refuse|ReviewRefused|RetryRefusal)\(""".r
 
-  /** Each construction with a key and a `Seq(…)` of arguments: (where, its keys, its arguments). */
-  private lazy val built: Seq[(String, Seq[String], Seq[String])] =
-    sources.flatMap { s =>
-      Construction.findAllMatchIn(s.text).toSeq.flatMap { m =>
-        split(SourceScan.callText(s.text, m.end)) match {
-          case key +: seqArg +: _ if seqArg.startsWith("Seq(") =>
-            val args = split(SourceScan.callText(seqArg, 4).stripSuffix(")"))
-            Some((s"${s.path}:${s.lineOf(m.start)}", keysOf(key, s.path, s.text), args))
-          case _ => None
-        }
+  /** Each construction in `s` with a key and a `Seq(…)` of arguments: (where, its keys, its arguments). */
+  private def constructionsIn(s: SourceScan.Source): Seq[(String, Seq[String], Seq[String])] =
+    Construction.findAllMatchIn(s.text).toSeq.flatMap { m =>
+      split(SourceScan.callText(s.text, m.end)) match {
+        case key +: seqArg +: _ if seqArg.startsWith("Seq(") =>
+          val args = split(SourceScan.callText(seqArg, 4).stripSuffix(")"))
+          Some((s"${s.path}:${s.lineOf(m.start)}", keysOf(key, s.path, s.text), args))
+        case _ => None
       }
     }
+
+  private lazy val built: Seq[(String, Seq[String], Seq[String])] = sources.flatMap(constructionsIn)
+
+  /** The constructions of `found` with an id-like argument where its key's English text names a round's number. */
+  private def violations(found: Seq[(String, Seq[String], Seq[String])]): Seq[String] =
+    for {
+      (where, keys, args) <- found
+      key                 <- keys
+      pattern             <- english.get(key).toSeq
+      i                   <- roundPositions(pattern).toSeq.sorted
+      arg                 <- args.lift(i).toSeq
+      if IdLike.findFirstIn(arg).isDefined
+    } yield s"$where: $key's {$i} is $arg"
 
   "a round's id in a refusal or a job error" should {
 
     "never sit where the key's English text puts a round's number, right after \"round\" (review N1)" in {
-      val found = for {
-        (where, keys, args) <- built
-        key                 <- keys
-        pattern             <- english.get(key).toSeq
-        i                   <- roundPositions(pattern).toSeq.sorted
-        arg                 <- args.lift(i).toSeq
-        if IdLike.findFirstIn(arg).isDefined
-      } yield s"$where: $key's {$i} is $arg"
-      found must beEmpty
+      violations(built) must beEmpty
+    }
+
+    "be flagged by the scan, a round's number not (a bad and a good example, testing practices §4.2)" in {
+      // "error.exclude.rounds.busy" is "Round {0}, to leave out, …": its {0} names a round by its number
+      def scan(arg: String, key: String) =
+        violations(constructionsIn(SourceScan.Source("app/Example.scala",
+          s"""object Example { def refuse(round: Round) = ExcludeRoundsRefusal($key, Seq($arg)) }""")))
+      val (literal, constant) = ("\"error.exclude.rounds.busy\"", "RoundDistributionHandler.ExcludeRoundsBusy")
+      (english.get("error.exclude.rounds.busy").toSeq.flatMap(roundPositions) === Seq(0)) and
+        (scan("round.getId.toString", literal) must haveSize(1)) and
+        (scan("round.getId.toString", constant) must haveSize(1)) and
+        (scan("roundId.toString", literal) must haveSize(1)) and
+        (scan("round.number.toString", literal) must beEmpty) and
+        (scan("round.number.toString", constant) must beEmpty)
     }
 
     "read the constructions it guards (a scan that finds nothing guards nothing), and list those it skips" in {
