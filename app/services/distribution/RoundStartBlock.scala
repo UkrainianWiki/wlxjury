@@ -78,12 +78,17 @@ object RoundStartBlock {
     * Distribute distributes it again (RoundService: "retried … by the review's Distribute"); a failed one's
     * Retry is in its row too.
     *
-    * @param latestJob the round's latest distribution job (the Rounds page's; any other kind is ignored)
+    * One reading of the round, the one Distribute's refusal holds ([[services.RoundService.latestJob]], read by
+    * `RoundService.reviewJury`): every caller passes the round's latest distribution job, never its latest job of any
+    * kind, so a newer job of another kind on the round's key (a juror's add, a source edit) leaves the block as its
+    * distribution gives it (fix/round-one-reading).
+    *
+    * @param distribution the round's latest distribution job, any status (a job of another kind is ignored)
     */
-  def of(round: Round, latestJob: Option[Job]): Option[RoundStartBlock] =
+  def of(round: Round, distribution: Option[Job]): Option[RoundStartBlock] =
     if (!round.distributing) None
     else {
-      val job = latestJob.filter(_.kind == RoundDistributionHandler.Kind)
+      val job = distribution.filter(_.kind == RoundDistributionHandler.Kind)
       def reapply(status: String) = job.exists(j => j.status == status && RoundDistributionHandler.reapplyMode(j))
       job.filter(_.isActive) match {
         case Some(j) if opensWhenDone(j)                       => Some(Distributing)
@@ -97,13 +102,15 @@ object RoundStartBlock {
       }
     }
 
-  /** [[of]] with the round's latest job read now, as the Rounds page reads it ([[latestJobs]]). */
+  /** [[of]] with the round's latest distribution job read now ([[services.RoundService.latestJob]]'s read). */
   def of(round: Round): Option[RoundStartBlock] =
     if (!round.distributing) None
-    else of(round, round.id.flatMap(id => latestJobs(Seq(id)).get(id)))
+    else of(round, round.id.flatMap(id => JobJdbc.latestBySubjects(RoundDistributionHandler.Kind,
+      RoundDistributionHandler.SubjectType, Seq(id)).get(id)))
 
-  /** The latest of each round's distribution, juror-add and source-edit jobs (they share the round's key): the
-    * Rounds page's jobs column and states, and a refused start's reason, from one source.
+  /** The latest of each round's distribution, juror-add, source-edit and conflicts jobs (they share the round's key):
+    * the Rounds page's jobs column and the job holding a round ([[RoundJobHold]]). Its state ([[of]]) reads the
+    * latest distribution job alone ([[latestByKind]]).
     */
   def latestJobs(roundIds: Seq[Long]): Map[Long, Job] = latestOf(latestByKind(roundIds))
 

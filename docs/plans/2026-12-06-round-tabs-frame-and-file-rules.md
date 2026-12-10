@@ -1556,7 +1556,14 @@ the menu's button, no Actions column) and `admin-track-chips` (the table's start
   distribution job; the phase is the latest job's). The round's own pages showed both before this part (the header
   "step 3 of 3: choose jurors", the bodies the unfinished re-apply, whose refusal of Distribute is the one that
   holds); inside one row of Rounds they are new with the menu. Only a job row written by hand reaches it, as far as
-  the review found.
+  the review found. Fixed in the follow-up `fix/round-one-reading`: one reading, the one Distribute's refusal holds
+  (`RoundService.reviewJury` reads the latest distribution job). A round's start block (`RoundStartBlock.of`) is read
+  from its latest distribution job everywhere: its phase (`RoundPhases.of`), the Rounds row's Active column and menu,
+  the header's state, the facts (`reapplyCancelled`) and a refused start (`RoundStartBlock.of(round)`); a job of
+  another kind on the round's key, newer or not, changes none of them. The round of the example reads "re-applying
+  its filters failed" in its row and its header, its name leads to File rules and Distribute is refused, as its pages'
+  bodies said; `RoundController.rows`' fallback read of the matching files went (the Rounds page reads no statement
+  more for such a round). No round reached by an action changes: other job kinds refuse a round being set up.
 
 **The fix round** (after the whole-branch review of PR #362, F1 to F6):
 
