@@ -248,20 +248,39 @@
                     @bs.select(editUserForm("lang"), Seq("en", "fr", "ru", "uk").map(x => (x, User.LANGS(x))),
                         Symbol("_label") -> Messages("language"))
 
-                    @* the colour mode, on the user's own profile only: a radio button per mode with its
-                       icon (an <option> can't hold one), the form's one checked, else the default *@
+                    @* Appearance, on the user's own profile only (docs/plans/2026-12-10-contest-themes.md): a radio
+                       button per choice, the form's one checked, else the default. Brightness, one row with each
+                       mode's icon (an <option> can't hold one); Colours stacked, one per line, since four in a row
+                       run out of a phone's window in English and French ("At phone width"): As the contest (naming
+                       the set it gives here), Wikimedia Codex, Spring, Autumn *@
                     @if(editUserForm("id").value.contains(user.getId.toString)) {
-                        @defining(editUserForm("theme")) { field =>
-                        <fieldset class="mb-3">
-                            <legend class="form-label fs-6" id="theme-label">@Messages("theme")</legend>
-                            <div class="btn-group" role="group" aria-labelledby="theme-label">
-                            @for(theme <- controllers.Theme.All) {
-                                <input type="radio" class="btn-check" name="@field.name" id="theme-@theme.value" value="@theme.value" autocomplete="off"@if(theme == controllers.Theme.parse(field.value)){ checked}>
-                                <label class="btn btn-outline-secondary" for="theme-@theme.value"><i class="bi bi-@theme.icon" aria-hidden="true"></i> @Messages("theme." + theme.value)</label>
+                        <fieldset class="mb-3" id="appearance">
+                            <legend class="form-label fs-6">@Messages("appearance")@snippets.helpLink("appearance")</legend>
+                            @defining(editUserForm("theme")) { field =>
+                            <fieldset class="mb-2">
+                                <legend class="form-label small mb-1">@Messages("theme")</legend>
+                                <div class="btn-group">
+                                @for(theme <- controllers.Theme.All) {
+                                    <input type="radio" class="btn-check" name="@field.name" id="theme-@theme.value" value="@theme.value" autocomplete="off"@if(theme == controllers.Theme.parse(field.value)){ checked}>
+                                    <label class="btn btn-outline-secondary" for="theme-@theme.value"><i class="bi bi-@theme.icon" aria-hidden="true"></i> @Messages("theme." + theme.value)</label>
+                                }
+                                </div>
+                            </fieldset>
                             }
-                            </div>
+                            @defining(editUserForm("style")) { field =>
+                            @defining(field.value.flatMap(controllers.Style.find)) { chosen =>
+                            <fieldset>
+                                <legend class="form-label small mb-1">@Messages("style")</legend>
+                                <div class="btn-group-vertical">
+                                @for(choice <- controllers.Style.Choices) {
+                                    <input type="radio" class="btn-check" name="@field.name" id="style-@controllers.Style.choiceValue(choice)" value="@controllers.Style.choiceValue(choice)" autocomplete="off"@if(choice == chosen){ checked}>
+                                    <label class="btn btn-outline-secondary text-start" for="style-@controllers.Style.choiceValue(choice)">@controllers.Style.label(choice, controllers.Style.contestSet(req))</label>
+                                }
+                                </div>
+                            </fieldset>
+                            }
+                            }
                         </fieldset>
-                        }
                     }
 
                     @* one's own password: a new one, and the current one for it or for a new email (N2).

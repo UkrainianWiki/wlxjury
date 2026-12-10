@@ -30,7 +30,7 @@ new contest in the contest menu at the top of the page.
 On the sign-in page, type your email address (or your wiki user name, if your contest admin
 set one for you) and your password, then press **Sign in**.
 
-<img src="images/juror-sign-in.png" alt="The sign-in form: Login, Your password, Keep me signed in, Sign in, and the Theme buttons" width="664">
+<img src="images/juror-sign-in.png" alt="The sign-in form: Login, Your password, Keep me signed in, Sign in, and the Brightness buttons" width="664">
 
 **Keep me signed in** is ticked by default. On a shared computer, untick it and choose
 **Logout** before you leave (see [Signing out](#j-sign-out)): closing the browser may not sign

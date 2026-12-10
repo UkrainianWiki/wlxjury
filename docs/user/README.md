@@ -31,8 +31,8 @@ guide](juror-guide.md).
 
 - [Signing in](signing-in.md): invitations, passwords, signing out and sessions; for admins,
   setting another person's password; for root, API tokens.
-- [Your settings](settings.md): the theme, the interface language, your profile, and the
-  supported browsers.
+- [Your settings](settings.md): the appearance (brightness and colours), the interface language,
+  your profile, and the supported browsers.
 - [Common problems](troubleshooting.md): expired pages, "Access denied", being signed out, other
   errors.
 

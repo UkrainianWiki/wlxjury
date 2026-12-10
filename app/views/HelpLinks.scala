@@ -135,6 +135,7 @@ object HelpLinks {
     "guide"                -> HelpTopic("juror-guide.md", ""),
     // everyone: one's own profile (the edit page of one's own account)
     "own-profile"          -> HelpTopic("settings.md", "j-profile"),
+    "appearance"           -> HelpTopic("settings.md", "j-theme"),
     // root
     "contest-settings"     -> HelpTopic("contest.md", "a-contest-settings"),
     "manage-series"        -> HelpTopic("root.md", "a-manage-series"),

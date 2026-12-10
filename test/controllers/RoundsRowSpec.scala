@@ -49,8 +49,9 @@ class RoundsRowSpec extends PlaySpecification with PlayTestDb with RoundPhaseFix
         // 15 for each, none per round (docs/db/practices.md §3.6): the account (User.byUserName), its retiring join
         // (AccountJoinJdbc.retiring), memberships (UserContestJdbc.findByUser) and series grants
         // (SeriesAdminJdbc.liveByUser) of Secured.sessionUser; the contest's colour set, read once before the action
-        // for a user without a choice of their own (services.ContestStyles.byId, the contest by primary key; its
-        // series too if it is in one: contest themes, step 3, #393); the contest; the rounds; their latest jobs of each kind
+        // (services.ContestStyles.byId, the contest by primary key; its series too if it is in one: contest themes,
+        // step 3, #393; also for a user with a choice of their own, whose Appearance menu names it, step 4); the
+        // contest; the rounds; their latest jobs of each kind
         // (RoundStartBlock.latestByKind: JobJdbc.latestBySubjectsOfKinds); the jobs holding freezes
         // (RoundFreezes.holders); the matching files of the rounds in review with nothing to wait for
         // (RoundPhases.readings: RoundImageJdbc.statusCountsOf); the held rounds (Round.heldByJob) and the stops saved

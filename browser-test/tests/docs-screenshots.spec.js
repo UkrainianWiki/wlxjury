@@ -335,6 +335,16 @@ test.describe('the guides\' screenshots', () => {
         await expect(page.locator('#comments-menu .dropdown-menu')).toBeVisible();
       },
     });
+    // settings.md: the Appearance menu open, its Brightness and Colours groups (the fixture contest is WLM: As the
+    // contest names Autumn)
+    await shot(contextAs, 'juror', galleryPath(fixture.roundBinaryId, juror.id), 'juror-appearance-menu', {
+      crop: ['#theme-menu', '#theme-menu + .dropdown-menu'],
+      margin: 6, // the menu and its button in the bar
+      prepare: async (page) => {
+        await page.locator('#theme-menu').click();
+        await expect(page.locator('#theme-menu + .dropdown-menu')).toBeVisible();
+      },
+    });
     await shot(contextAs, 'juror', largePath(fixture.roundBinaryId, juror.id, juror.pageId), 'juror-large-view-yes-no', LARGE_TOP);
     // the comment box, under the photo
     await shot(contextAs, 'juror', largePath(fixture.roundBinaryId, juror.id, juror.pageId), 'juror-large-view-comments', { crop: '.large-comments', cropTop: 2 });
@@ -369,10 +379,10 @@ test.describe('the guides\' screenshots', () => {
           await expect(page.locator('#round-directions-button [data-directions-unread]'), 'the Directions button with its dot').toBeVisible();
         },
       });
-    // signing-in.md: Sessions under "Signing out"; settings.md: the theme and the language
+    // signing-in.md: Sessions under "Signing out"; settings.md: the language and Appearance
     await shot(contextAs, 'juror', `/users/edit/${juror.id}`, 'juror-profile', { crop: '#sessions' });
     await shot(contextAs, 'juror', `/users/edit/${juror.id}`, 'juror-profile-theme',
-      { crop: [fieldRow('lang'), '#theme-label', '[role="group"][aria-labelledby="theme-label"]'] });
+      { crop: [fieldRow('lang'), '#appearance'] });
   });
 
   test('organizer pages', async ({ contextAs, fixture }) => {

@@ -287,6 +287,7 @@ object User extends CRUDMapper[User] {
         Option[Long],
         Option[String],
         Option[String],
+        Option[String],
         Option[Boolean]
     )
   ] = {
@@ -302,6 +303,7 @@ object User extends CRUDMapper[User] {
         user.contestId,
         user.lang,
         user.theme,
+        user.style,
         Some(user.isRoot || user.hasRole(ROOT_ROLE))
       )
     )
@@ -317,6 +319,7 @@ object User extends CRUDMapper[User] {
       contest: Option[Long],
       lang: Option[String],
       theme: Option[String],
+      style: Option[String],
       root: Option[Boolean] = None
   ): User = {
     new User(
@@ -329,6 +332,9 @@ object User extends CRUDMapper[User] {
       lang,
       wikiAccount = wikiAccount,
       theme = theme,
+      // the profile's Colours as sent: a set's value, or `contest` for "As the contest", which no row keeps
+      // (only controllers.Style.find's values are written); UserController.updateUser saves the own profile's
+      style = style,
       // what the Root field asks for; only root's save of another account applies it
       // (UserController.updateUser, UserService.createAccount)
       isRoot = root.contains(true)

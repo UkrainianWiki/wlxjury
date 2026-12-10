@@ -107,7 +107,11 @@ layout (#371) and texts (#373): `admin-review-head` (the buttons under the pager
 page), `admin-rounds-list` (the Files column's numbers aligned right), `organizer-round-statistics`
 (one gap between the round tabs and the heading) and `juror-round-paused` (the notice names the round,
 not its id); the others of that run, a run of `master`, show the same to the eye (a shift of a pixel
-or two, clock times, tokens, references, the fixture's seeded counts) and were not copied. Text rendering
+or two, clock times, tokens, references, the fixture's seeded counts) and were not copied. Sixty-nine on
+2026-12-10, for the contest themes' Appearance menu and colour sets (#394): the new `juror-appearance-menu` (the menu
+open, Brightness and Colours), `juror-profile-theme` (the profile's Appearance, Colours stacked under Brightness), and
+every other shot whose pixels changed: the fixture contest is WLM, so its signed-in pages show the Autumn colours and
+the 3 px band along the top bar; the six that show the same pixels were not copied. Text rendering
 depends on the operating system, so regenerate all the images together on CI and update this line.
 
 **Review pictures** are not guide images: the spec writes them to `docs/user/images/review/`

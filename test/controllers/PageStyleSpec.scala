@@ -80,14 +80,24 @@ class PageStyleSpec extends Specification {
 
   "a page's set" should {
 
-    "be the user's choice, whatever the contest, without reading it" in {
-      val reads = new Reads
+    "be the user's choice, whatever the contest; the contest's beside it, read once resolved, for As the contest (…)" in {
       forall(Seq("codex" -> Style.Codex, "spring" -> Style.Spring, "autumn" -> Style.Autumn)) { case (value, set) =>
+        val reads = new Reads
         val page = PageStyle(Some(value), Some(1L), reads)
-        page.moveTo(Some(2L))
-        (page.read === Some(set)) and (page.resolve() === set)
+        // known before any read; the contest's isn't, and nothing but resolve reads it
+        (page.read === Some(set)) and (page.contestSet must beNone) and (reads.ids must beEmpty) and
+          (page.resolve() === set) and (page.contestSet === Some(Style.Autumn)) and (reads.ids.toSeq === Seq(1L)) and {
+            // a move keeps the choice, and the contest's set follows the page's contest
+            page.moveTo(Some(2L))
+            (page.read === Some(set)) and (page.contestSet === Some(Style.Spring)) and (reads.ids.toSeq === Seq(1L, 2L))
+          }
       }
-      reads.ids must beEmpty
+    }
+
+    "give As the contest Wikimedia Codex with no contest (root without one), reading nothing" in {
+      val reads = new Reads
+      val page = PageStyle(Some("spring"), None, reads)
+      (page.resolve() === Style.Spring) and (page.contestSet === Some(Style.Codex)) and (reads.ids must beEmpty)
     }
 
     "be the contest's for no choice and for any other stored value, read once" in {
@@ -127,10 +137,11 @@ class PageStyleSpec extends Specification {
       lazyReads.ids.toSeq === Seq(2L)
     }
 
-    "stay fixed when fixed" in {
+    "stay fixed when fixed, As the contest the same set" in {
       val page = PageStyle.fixed(Style.Spring)
       page.moveTo(Some(1L))
-      page.read === Some(Style.Spring)
+      (page.read === Some(Style.Spring)) and (page.contestSet === Some(Style.Spring)) and
+        (page.resolve() === Style.Spring)
     }
   }
 

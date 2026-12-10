@@ -105,6 +105,7 @@ class MessagesCompletenessSpec extends Specification {
   private val prefixes: Map[String, Seq[String]] = Map(
     "role."  -> (User.FORM_ROLES.filterNot(_ == User.NO_ROLE) :+ User.ROOT_ROLE), // accessDenied
     "theme." -> Theme.All.map(_.value),
+    "style." -> controllers.Style.All.map(_.value), // logged.scala.html's Appearance menu, Style.label
     "coi.requalify.reason." -> db.scalikejdbc.RoundConflicts.RequalifyReason.All, // round/files/disqualified.scala.html
     "coi.code." -> db.scalikejdbc.RoundImageJdbc.DqCode.All,                        // round/files/disqualified.scala.html
     "coi.event." -> db.scalikejdbc.RoundImageEventJdbc.Action.All,                  // round/files/disqualified.scala.html

@@ -61,7 +61,7 @@ a guide or a test needs them.
 | J-27 | A juror sees only their own votes; another juror's are refused | [Your own votes only](../user/juror-visibility.md#your-own-votes-only) | |
 | J-28 | In a round that allows it, a juror gets the organizers' view | [Your own votes only](../user/juror-visibility.md#your-own-votes-only) | *(retired)* 26.11: the legacy `jury_org_view` flag is ignored; jurors get only their own votes (J-27) |
 | J-29 | A disqualified file leaves the juror's list; requalified, it returns with the vote; while the admins do it in an open round, the round is paused for the juror (the page **Round paused**, a vote refused), and a vote from an old page on a file that left is answered as no longer theirs (a gallery's vote by its script; a large view's by a page that says so, with a link back to their files of the round) | [Disqualified files](../user/juror-visibility.md#disqualified-files) | |
-| J-30 | A juror picks light, dark or system theme, shown from the first frame | [Light, dark or system theme](../user/settings.md#light-dark-or-system-theme) | |
+| J-30 | A juror picks a brightness (light, dark or system), shown from the first frame, and colours (as the contest, Wikimedia Codex, Spring or Autumn), in the Appearance menu or the profile | [Appearance: brightness and colours](../user/settings.md#j-theme) | |
 | J-31 | A juror changes the interface language | [Interface language](../user/settings.md#interface-language) | |
 | J-32 | A juror opens their profile and links a Wikimedia account | [Your profile](../user/settings.md#your-profile) | browser: the page tour opens the profile only |
 | J-33 | The large view's side sections stay as the juror left them | – | *Part:* the first frame is `fixme` (U18, UI practices §9) |

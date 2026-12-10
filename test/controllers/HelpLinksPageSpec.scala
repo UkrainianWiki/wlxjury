@@ -364,8 +364,10 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         val users = page(app, f.admin, s"/admin/users?contestId=${f.contest.getId}")
         (topics(admin) must containAllOf(Seq("edit-person", "roles", "edit-send-invitation", "change-comment"))) and
           (admin.select("h1 a.help-link").attr("data-help-topic") === "edit-person") and
-          // one's own profile: the heading's link to "Your profile", nothing of the admins' guide
-          (topics(own) === Seq("own-profile")) and
+          // one's own profile: the heading's link to "Your profile", and Appearance's to its section, nothing of the
+          // admins' guide
+          (topics(own) === Seq("own-profile", "appearance")) and
+          (own.select("#appearance legend a.help-link").attr("href") must endWith("settings.md#j-theme")) and
           (own.select("h1 a.help-link").attr("data-help-topic") === "own-profile") and
           (own.select("h1 a.help-link").attr("href") must endWith("settings.md#j-profile")) and
           linksRight(own) and

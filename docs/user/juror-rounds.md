@@ -81,7 +81,7 @@ that contest. The menu leaves out contests where you're only a juror and no roun
 
 Opening a link to a page of another contest you belong to also takes you to that contest.
 
-The contest menu is at the right end of the top bar, right before the theme menu (a sun, moon or
+The contest menu is at the right end of the top bar, right before the Appearance menu (a sun, moon or
 half-filled circle) and your account menu (person icon). In its list the contest you are in now
 is highlighted.
 

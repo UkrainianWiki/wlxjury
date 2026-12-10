@@ -4,6 +4,7 @@ import controllers.CsrfTestApp.{token, withCsrfApp}
 import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, PlayTestDb, SeriesJdbc, SharedTestDb, User, UserContestJdbc}
 import play.api.Application
 import play.api.mvc.{Cookie, Result}
+import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, PlaySpecification}
 import scalikejdbc._
 import services.AccountTokenService
@@ -19,7 +20,7 @@ import scala.concurrent.Future
   * value). The signed-out pages show the cookie's set, Codex with none; an invitation its contest's.
   * The rules without the router: [[PageStyleSpec]].
   */
-class StyleSpec extends PlaySpecification with PlayTestDb {
+class StyleSpec extends PlaySpecification with PlayTestDb with org.specs2.mock.Mockito {
 
   sequential
 
@@ -306,6 +307,206 @@ class StyleSpec extends PlaySpecification with PlayTestDb {
           body = Seq("style" -> "spring", "csrfToken" -> sessionToken))
         status(lone) === SEE_OTHER
         styleOf(loneEmail) === Some("spring")
+      }
+    }
+  }
+
+  /** The page, parsed. */
+  private def doc(result: Future[Result]): org.jsoup.nodes.Document = org.jsoup.Jsoup.parse(contentAsString(result))
+
+  /** The Colours items of the navbar's Appearance menu: each one's value, text and whether it is marked current. */
+  private def menuItems(d: org.jsoup.nodes.Document): Seq[(String, String, Boolean)] = {
+    import scala.jdk.CollectionConverters._
+    d.select("form#style-switch button[name=style]").asScala.toSeq.map { b =>
+      (b.attr("value"), b.text, b.hasClass("active") && b.attr("aria-current") == "true")
+    }
+  }
+
+  private val menuValues = Seq("contest", "codex", "spring", "autumn")
+
+  "the Appearance menu [J-30]" should {
+
+    "offer Colours under Brightness, as a POST form with the token and this page, As the contest naming the contest's set and marked" in {
+      withCsrfApp { app =>
+        setUp()
+        val result = route(app, FakeRequest(GET, "/users/edit/" + idOf(email))
+          .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+          .withSession(Secured.UserName -> email, Secured.CurrentContestId -> "10", "csrfToken" -> token(app))).get
+        status(result) === OK
+        val d = doc(result)
+        val form = d.select("form#style-switch")
+        // the toggle names the mode (none chosen: dark) and the set the page shows
+        (d.select("#theme-menu").attr("title") === "Appearance: Dark, Autumn") and
+          (d.select("#theme-menu .visually-hidden").text === "Appearance: Dark, Autumn") and
+          // one menu: Brightness, then Colours
+          (d.select("#theme-menu + ul.dropdown-menu form").eachAttr("id").toString === "[theme-switch, style-switch]") and
+          (d.select("#theme-switch-label").text === "Brightness") and
+          (form.attr("method") === "post") and (form.attr("action") === "/style") and (form.attr("role") === "group") and
+          (d.select("#" + form.attr("aria-labelledby")).text === "Colours") and
+          (form.select("input[name=csrfToken]").size === 1) and
+          (form.select("input[name=returnTo]").attr("value") === "/users/edit/" + idOf(email)) and
+          (menuItems(d) === Seq(
+            ("contest", "As the contest (Autumn)", true),
+            ("codex", "Wikimedia Codex", false),
+            ("spring", "Spring", false),
+            ("autumn", "Autumn", false)))
+      }
+    }
+
+    "mark the user's own choice, As the contest still naming the contest's set" in {
+      testDbApp { implicit app =>
+        setUp()
+        forall(Seq(Style.Codex -> "Wikimedia Codex", Style.Spring -> "Spring", Style.Autumn -> "Autumn")) { case (set, name) =>
+          User.updateStyle(idOf(email), Some(set))
+          val d = doc(page(app, email, Some("20"), Seq(Cookie(Theme.CookieName, "light"))))
+          (d.select("#theme-menu").attr("title") === s"Appearance: Light, $name") and
+            (menuItems(d).map(_._2).head === "As the contest (Spring)") and
+            (menuItems(d).filter(_._3).map(_._1) === Seq(set.value)) and
+            (menuItems(d).map(_._1) === menuValues)
+        }
+      }
+    }
+
+    "name Wikimedia Codex for As the contest of root without a contest, and of a user in no contest" in {
+      testDbApp { implicit app =>
+        setUp()
+        User.updateStyle(idOf(rootEmail), Some(Style.Autumn))
+        val root = doc(page(app, rootEmail, None))
+        val lone = doc(page(app, loneEmail, None))
+        (menuItems(root).head === (("contest", "As the contest (Wikimedia Codex)", false))) and
+          (menuItems(root).filter(_._3).map(_._1) === Seq("autumn")) and
+          (menuItems(lone).head === (("contest", "As the contest (Wikimedia Codex)", true)))
+      }
+    }
+
+    "name no set for As the contest on an error page, whose set the builders didn't read" in {
+      testDbApp { implicit app =>
+        setUp()
+        val result = route(app, FakeRequest(GET, "/no-such-page")
+          .withHeaders(ACCEPT -> "text/html")
+          .withSession(Secured.UserName -> email, Secured.CurrentContestId -> "10")).get
+        status(result) === NOT_FOUND
+        menuItems(doc(result)) === Seq(
+          ("contest", "As the contest", true),
+          ("codex", "Wikimedia Codex", false),
+          ("spring", "Spring", false),
+          ("autumn", "Autumn", false))
+      }
+    }
+  }
+
+  "the profile's Appearance [J-30]" should {
+
+    /** The profile form's POST as `as`, in contest 10, for `user`'s row, with `extra` fields. */
+    def save(app: Application, as: String, user: User, extra: (String, String)*) =
+      route(app, FakeRequest(POST, "/users/save")
+        .withSession(Secured.UserName -> as, Secured.CurrentContestId -> "10")
+        .withFormUrlEncodedBody(Seq(
+          "id" -> user.getId.toString,
+          "fullname" -> user.fullname,
+          "email" -> user.email,
+          "contest" -> "10"
+        ) ++ extra: _*)).get
+
+    /** The Colours radios of a profile page: each one's value, label and whether it is checked. */
+    def radios(d: org.jsoup.nodes.Document): Seq[(String, String, Boolean)] = {
+      import scala.jdk.CollectionConverters._
+      d.select("input[name=style]").asScala.toSeq.map { input =>
+        (input.attr("value"), d.select(s"label[for=${input.id}]").text, input.hasAttr("checked"))
+      }
+    }
+
+    "stack Colours under Brightness in the own profile's Appearance fieldset, the choice checked" in {
+      testDbApp { implicit app =>
+        setUp()
+        val d = doc(page(app, email, Some("10")))
+        val fieldset = d.select("fieldset#appearance")
+        val legend = d.select("fieldset#appearance > legend")
+        val own = (legend.text must startWith("Appearance")) and
+          (legend.select("a.help-link").size === 1) and
+          (d.select("fieldset#appearance fieldset > legend").eachText.toString === "[Brightness, Colours]") and
+          (fieldset.select(".btn-group-vertical input[name=style]").size === 4) and
+          (fieldset.select(".btn-group input[name=theme]").size === 3) and
+          (radios(d) === Seq(
+            ("contest", "As the contest (Autumn)", true),
+            ("codex", "Wikimedia Codex", false),
+            ("spring", "Spring", false),
+            ("autumn", "Autumn", false)))
+        User.updateStyle(idOf(email), Some(Style.Spring))
+        val chosen = radios(doc(page(app, email, Some("10")))).filter(_._3).map(_._1) === Seq("spring")
+
+        // another user's edit page has none
+        val admin = User.create(User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
+        val other = route(app, FakeRequest(GET, "/users/edit/" + idOf(email))
+          .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> "10")).get
+        own and chosen and (status(other) === OK) and (doc(other).select("input[name=style]").size === 0)
+      }
+    }
+
+    "store the own profile's Colours, clear it for As the contest, and write no cookie" in {
+      testDbApp { implicit app =>
+        setUp()
+        val tina = User.findByEmail(email).head
+        forall(Seq("spring" -> Some("spring"), "codex" -> Some("codex"), "autumn" -> Some("autumn"), "contest" -> None)) {
+          case (value, stored) =>
+            val result = save(app, email, tina, "style" -> value)
+            (status(result) === SEE_OTHER) and (styleOf(email) === stored) and (styleCookie(result) must beNone)
+        }
+      }
+    }
+
+    "change nothing for another value, or without the field" in {
+      testDbApp { implicit app =>
+        setUp()
+        val tina = User.findByEmail(email).head
+        User.updateStyle(tina.getId, Some(Style.Spring))
+        forall(Seq(Some("purple"), Some("SPRING"), Some(""), Some("wle"), None)) { value =>
+          val result = save(app, email, tina, value.map("style" -> _).toSeq: _*)
+          (status(result) === SEE_OTHER) and (styleOf(email) === Some("spring"))
+        }
+      }
+    }
+
+    "not touch another user's choice when an admin saves their profile, which is saved" in {
+      testDbApp { implicit app =>
+        setUp()
+        val admin = User.create(User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
+        val omar = User.findByEmail(otherEmail).head
+        User.updateStyle(omar.getId, Some(Style.Spring))
+        forall(Seq("autumn", "contest")) { value =>
+          // a new name too: the save went through (a refusal is a redirect as well)
+          val result = save(app, admin.email, omar.copy(fullname = s"Omar $value"), "style" -> value)
+          (status(result) === SEE_OTHER) and (User.findByEmail(otherEmail).head.fullname === s"Omar $value") and
+            (styleOf(otherEmail) === Some("spring")) and (styleOf(admin.email) must beNone)
+        }
+      }
+    }
+
+    "not give a new account a set when an admin creates it with one" in {
+      testDbApp { implicit app =>
+        setUp()
+        val admin = User.create(User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
+        implicit val mat: org.apache.pekko.stream.Materializer = app.materializer
+        // a mailer that sends nothing: a new member may get the contest's greeting
+        val controller = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents],
+          new services.UserService(mock[services.SMTPOrWikiMail], app.configuration),
+          app.injector.instanceOf[modules.BlockingExecutionContext])
+        val result = call(controller.saveUser(), FakeRequest(POST, "/users/save")
+          .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> "10")
+          .withFormUrlEncodedBody(
+            "id" -> "0", "fullname" -> "New Juror", "email" -> "new@example.com", "roles" -> "jury",
+            "contest" -> "10", "style" -> "spring").withCSRFToken)
+        (status(result) === SEE_OTHER) and (User.findByEmail("new@example.com").map(_.style) === Seq(None))
+      }
+    }
+
+    "keep the Colours sent when the form comes back with an error, storing nothing" in {
+      testDbApp { implicit app =>
+        setUp()
+        val tina = User.findByEmail(email).head
+        val result = save(app, email, tina.copy(fullname = ""), "style" -> "spring")
+        (status(result) === BAD_REQUEST) and (styleOf(email) must beNone) and
+          (radios(doc(result)).filter(_._3).map(_._1) === Seq("spring"))
       }
     }
   }
