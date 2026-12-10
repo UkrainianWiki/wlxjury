@@ -19,7 +19,13 @@
         pagesInline: Boolean = true,
         roundFilter: Option[RoundsFilterBar] = None,
         orders: Html = Html(""),
-        directions: Html = Html(""))(implicit messages: Messages, request: RequestHeader)
+        directions: Html = Html(""),
+        pageRound: Option[Round] = None,
+        pageFilter: RoundsFilter = RoundsFilter.Default)(implicit messages: Messages, request: RequestHeader)
+@* `pageRound`: the round a page of one round shows without its list (a round's tabs, a preview; main's title's round):
+   only the Pages menu's Statistics uses it (pageItems); `selectedRound`, the round of the page's list, also brings the
+   round's menus. `pageFilter`: the round header's Rounds page filter (the title's), which Statistics carries on a page
+   without the bar of rounds (a preview), as the header's Statistics tab does *@
 
 @* The organisers' bar of a round's results (another's votes, or all together): with its round,
    juror, filter, order, view and region menus and the pager it is the most crowded, so its links
@@ -367,9 +373,11 @@
    a contest), the contest's files, its users and rounds (admins), and the statistics (those who
    may see a round's): (url, message key, icon, element id). None for a juror.
    The statistics are on every page of the contest (the maintainer, 2026-11-14: they no longer
-   wait for a page with rounds, which kept the bar short): the selected round's if the viewer may
-   see it, else the current round's (RoundController.currentRoundStat), only if the contest has a
-   round (the page's rounds, else one count query), so the link never ends on "no round yet" *@
+   wait for a page with rounds, which kept the bar short): the round of the page (its list's, or
+   `pageRound` on a round's tabs and its preview) if the viewer may see it, else the current round's
+   (RoundController.currentRoundStat), only if the contest has a round (the page's rounds, else one
+   count query), so the link never ends on "no round yet"; with the bar's filter, or on a page without the bar of
+   rounds the header's (`pageFilter`: a preview), as its header's Statistics tab *@
 @pageItems = @{
     if (user == null) Nil
     else {
@@ -385,11 +393,11 @@
         else contestId.toSeq.flatMap(_ => Seq(
           (routes.UserController.users(contestId).url, "users", "bi-people", "menu-users"),
           (withRoundFilter(routes.RoundController.rounds(contestId).url), "rounds", "bi-collection", "menu-rounds")))
-      val stat = selectedRound.filter(r => user.canViewOrgInfo(r)).map(r => routes.RoundController.roundStat(r.getId).url)
+      val stat = selectedRound.orElse(pageRound).filter(r => user.canViewOrgInfo(r)).map(r => routes.RoundController.roundStat(r.getId).url)
         .orElse(contestId.filter(c => user.canViewContestStats(c) &&
           (rounds.exists(_.contestId == c) || Round.countByContest(c) > 0))
           .map(c => routes.RoundController.currentRoundStat(Some(c)).url))
-        .map(url => (withRoundFilter(url), "statistics", "bi-bar-chart", "menu-statistics")).toSeq
+        .map(url => (roundFilter.fold(pageFilter.addTo(url))(_.filter.addTo(url)), "statistics", "bi-bar-chart", "menu-statistics")).toSeq
       rootItems ++ files ++ admin ++ stat
     }
 }

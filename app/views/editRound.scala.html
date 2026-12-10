@@ -153,15 +153,14 @@
                        track, named in the field as its placeholder (the chip's name, whole; a new round's
                        comes from its previous rounds once saved: "Automatic"); any time, also for an
                        existing round (Round.setTrack); the contest's labels and Main offered as they are
-                       spelled, since identical labels share a track. No native maxlength (false: not the
-                       one its maxLength constraint would add): it counts UTF-16 units, so an emoji would
-                       count twice; the form refuses more than Round.TrackMaxLength code points, its error
-                       at the field and at the top *@
+                       spelled, since identical labels share a track. Its maxlength the column's, from its
+                       constraint (controllers.ColumnLength), as the name's; the form refuses more than
+                       Round.TrackMaxLength characters, its error at the field and at the top *@
                     @bs.text(trackField, Symbol("_label") -> Messages("round.track.label"),
                         Symbol("_help") -> Messages("round.track.help", Messages("round.track.main")), Symbol("_helpTopic") -> "tracks",
                         Symbol("placeholder") -> automaticTrack.fold(Messages("round.track.automatic.new"))(t =>
                             Messages(if (inheritsTrack) "round.track.automatic.inherited" else "round.track.automatic", t)),
-                        Symbol("maxlength") -> false, Symbol("list") -> "round-track-labels",
+                        Symbol("list") -> "round-track-labels",
                         Symbol("autocomplete") -> "off")
                     <datalist id="round-track-labels">
                         <option value="@Messages("round.track.main")"></option>

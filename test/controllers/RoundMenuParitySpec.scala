@@ -431,4 +431,94 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
   }
+
+  "the top bar's Pages menu on a round's pages" should {
+
+    "lead Statistics to that round's statistics on each tab and the preview, for each account that may see them; marked current on Statistics only" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = accounts(c)
+        // what the item leads to: this round's statistics, the contest's current round's (its redirect), none, or another
+        def kind(href: Option[String], id: Long): String = href match {
+          case None                                                => "none"
+          case Some(h) if h.takeWhile(_ != '?') == s"/roundstat/$id" => "this round"
+          case Some(h) if h.startsWith("/roundstat?contestId=")    => "the current round"
+          case Some(h)                                             => s"other: $h"
+        }
+        val mayStat = scala.collection.mutable.Map.empty[(Long, String), Boolean]
+        val seen = for {
+          phase <- Phase.all
+          r      = roundDao.findById(roundIn(c, phase).getId).get
+          id     = r.getId
+          (page, path) <- Seq(
+            "rules"   -> address(Rules, r),
+            "files"   -> address(Review, r),
+            "dq"      -> s"/admin/rounds/$id/files?tab=dq",
+            "lines"   -> s"/admin/rounds/$id/files?tab=lines&version=${listVersion(c, r)}",
+            "jurors"  -> address(Jurors, r),
+            "stat"    -> address(Stat, r),
+            "preview" -> s"/admin/rounds/$id/source/preview/${previewJob(c, r)}")
+          who   <- a.all
+          result = get(app, who, path)
+          if status(result) == OK
+        } yield {
+          val doc     = Jsoup.parse(contentAsString(result))
+          val item    = Option(doc.selectFirst("#pages-menu #menu-statistics")).map(_.attr("href"))
+          val opens   = mayStat.getOrElseUpdate(id -> who.name, answer(get(app, who, s"/roundstat/$id")) == "200")
+          val marked  = doc.select("nav.navbar #pages-menu [aria-current], nav.navbar .wlx-page-link [aria-current]").asScala
+            .map(_.id).toSeq
+          val where   = s"$page, ${phase.id}, ${who.name}"
+          val problems = Seq(
+            // the round's own statistics, with no filter here (the Rounds page's default), for everyone they open for
+            Option.when(opens && item != Some(s"/roundstat/$id"))(s"$where: Statistics leads to ${item}, not /roundstat/$id"),
+            Option.when(!opens && item.isDefined)(s"$where: Statistics ($item) for an account they refuse"),
+            Option.when(item.isDefined && marked != (if (page == "stat") Seq("menu-statistics") else Nil))(
+              s"$where: the Pages menu marks $marked")
+          ).flatten
+          (page, who.name, kind(item, id), problems)
+        }
+        val table = seen.groupBy(s => (s._1, s._2)).map { case (k, v) => k -> v.map(_._3).distinct.sorted }
+        println(s"RoundMenuParitySpec Statistics item (page, account) -> where it leads: ${table.toSeq.sortBy(_._1).mkString("; ")}")
+        // not by seeing nothing: every page opens with the item for those who administer the round and its organizers
+        (seen.flatMap(_._4) must beEmpty) and
+          (seen.map(_._1).toSet === Set("rules", "files", "dq", "lines", "jurors", "stat", "preview")) and
+          (seen.collect { case (_, who, "this round", _) => who }.toSet ===
+            Set("admin", "root", "organizer", "admin-juror", "series-admin", "series-organizer"))
+      }
+    }
+
+    "keep the Rounds page's filter on the Statistics item of each tab and the preview, which leads to the round's statistics: on the preview the header's Statistics tab's filter" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = accounts(c)
+        val r = roundDao.findById(roundIn(c, Phase.Open).getId).get
+        // the whole filter: the round's own track (one the contest has: the bar of rounds drops any other), and the grouping
+        val track  = services.RoundLineage.of(Round.findByContest(c.id), c.contest).keys(r.getId)
+        val query  = Map("status" -> "active", "type" -> "binary", "track" -> track, "order" -> "newest", "group" -> "none")
+        val filter = RoundsFilter.of(query.get)
+        def params(url: String): Map[String, String] =
+          url.split('?').drop(1).headOption.toSeq.flatMap(_.split('&')).map { kv =>
+            val Array(k, v) = kv.split("=", 2)
+            k -> URLDecoder.decode(v, StandardCharsets.UTF_8)
+          }.toMap
+        val preview = filter.addTo(s"/admin/rounds/${r.getId}/source/preview/${previewJob(c, r)}")
+        val seen = for {
+          who           <- Seq(a.admin, a.organizer)
+          (page, path)  <- Seq(RoundOrigin.Rules, RoundOrigin.Review, RoundOrigin.Jurors, RoundOrigin.Stat)
+                             .map(o => o.toString -> RoundOrigin.url(o, r, filter)) :+ ("preview" -> preview)
+          result         = get(app, who, path)
+          if status(result) == OK
+        } yield {
+          val doc  = Jsoup.parse(contentAsString(result))
+          val href = Option(doc.selectFirst("#pages-menu #menu-statistics")).map(_.attr("href"))
+          val tab  = Option(doc.selectFirst("#round-header-tab-stat")).map(_.attr("href"))
+          (who.name, page, href.map(_.takeWhile(_ != '?')), href.map(params), Option.when(page == "preview")(href == tab))
+        }
+        (seen.size === 9) and forall(seen) { case (who, page, path, ps, sameAsTab) =>
+          ((who, page, path, ps, sameAsTab) ===
+            ((who, page, Some(s"/roundstat/${r.getId}"), Some(query), Option.when(page == "preview")(true))))
+        }
+      }
+    }
+  }
 }

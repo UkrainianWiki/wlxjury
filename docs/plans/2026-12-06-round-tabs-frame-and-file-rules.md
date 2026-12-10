@@ -936,12 +936,14 @@ came).
 - Matching files, once given out, shows two help marks close together: the help line's and the green notice's (polish).
 - The bar drops a track the contest does not have, the header's tabs keep it (above).
 - The Pages menu's **Statistics** item on a round's tab opens the contest's current round's statistics, not this round's
-  (as before part A on these pages; polish).
+  (as before part A on these pages; polish). Fixed on 2026-12-10: on each tab and the preview it opens this round's
+  statistics, with the Rounds page's filter (the bar's; on the preview the header's) (`pageRound`, navbar.scala.html).
 - File rules at 320 px in French and Russian scrolls sideways by 10 and 26 px: "Edit source and filters…" with its help
   icon in one `text-nowrap` beside the source (`round/sourceEditNote`), unchanged since before this branch (the same
   template and the same column width there); polish.
 - A round name of 600 characters posted to the form's save fails with "Data too long for column 'name'" instead of a
-  form error: older than this branch, outside it; recorded.
+  form error: older than this branch, outside it; recorded. Fixed in the follow-up `fix/round-name-length`: the form refuses a name
+  longer than the column at its field.
 - A phone held sideways (844 × 390): the sticky top bar and the tools row take 98 px (49 + 49) of 390, a quarter, in
   English and in Ukrainian (a headless render of the fix round); left as it is.
 

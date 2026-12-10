@@ -340,7 +340,9 @@ class LoginController @Inject() (
   val setupForm: Form[(String, String, String, String)] = Form(
     tuple(
       "token" -> nonEmptyText,
-      "login" -> text.transform[String](LoginText.email, identity).verifying(Constraints.emailAddress()),
+      // at most users.email's length, as typed (ColumnLength before the transform: the input gets its maxlength)
+      "login" -> text.verifying(ColumnLength(User.EmailMaxLength)).transform[String](LoginText.email, identity)
+        .verifying(Constraints.emailAddress()),
       "password" -> newPassword,
       "repeat.password" -> nonEmptyText
     ).verifying("passwords.differ", f => f._3 == f._4)

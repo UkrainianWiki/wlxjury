@@ -139,6 +139,17 @@ describe("categorySuggest", () => {
         expect(document.querySelector("label").getAttribute("for")).toBe(ts.control_input.id);
     });
 
+    test("the hidden input keeps its label's name (aria-labelledby), until Tom Select goes", () => {
+        const input = field();
+        const ts = suggest.categorySuggest(input);
+        const label = document.querySelector("label");
+        expect(ts.control_input.getAttribute("aria-labelledby")).toBe(label.id);
+        // the input Tom Select hides, its label's `for` now at the control, is named by the label's id (axe's label)
+        expect(input.getAttribute("aria-labelledby")).toBe(label.id);
+        ts.destroy();
+        expect(input.hasAttribute("aria-labelledby")).toBe(false);
+    });
+
     test("no description added to a field without one", () => {
         const ts = suggest.categorySuggest(field());
         expect(ts.control_input.hasAttribute("aria-describedby")).toBe(false);
