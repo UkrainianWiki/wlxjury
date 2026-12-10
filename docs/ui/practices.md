@@ -264,10 +264,11 @@ round pages contradicted each other in ways no single page's review saw (`docs/p
 **4.1 Every control has an accessible name.** An icon-only button or link has `aria-label` or
 `visually-hidden` text, from a message key; a form field has a `<label for>` (the `bs` helpers);
 a toggle shows its state (`aria-pressed` on the current theme). Tests find controls by role and
-name (testing §6.1). A Tom Select is passed to `select-labels.js`'s `tomLabel`, which also has a failed
-submit reported at its control, not at the field it hides, and shows that field's changes there (`tomField`).
-*Why:* a screen reader announces an unnamed icon as "button"; the browser focused the hidden field, whose
-arrow keys changed the posted value while the control showed none.
+name (testing §6.1). *Why:* a screen reader announces an unnamed icon as "button".
+
+A Tom Select is passed to `select-labels.js`'s `tomLabel`, which also has a failed submit reported at its
+control, not at the field it hides, and shows that field's changes there (`tomField`). *Why:* the browser
+focused the hidden field, whose arrow keys changed the posted value while the control showed none.
 
 **4.2 One `h1` per page,** its title: visible on admin and error pages, `visually-hidden` where the
 page shows none (a gallery, the large view) (`HeadingsViewSpec`).
