@@ -823,56 +823,86 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
-    "choose the round's own jurors per file until another is previewed; offer the numbers up to the jurors who can take files, saying so under the select where they are fewer than the round's; refuse the change before any number where none can" in {
+    "choose the round's own jurors per file, marked as now, until another is previewed; offer the numbers up to the jurors who can take files, saying so under the select where they are fewer than the round's; refuse the change before any number where none can" in {
       testDbApp { app =>
         val c = phaseContest()
         val messages = en(app)
-        def setRound(sql: SQL[Nothing, NoExtractor]): Unit = DB.autoCommit(implicit s => sql.update(): Unit)
-        // the round's two jurors only (the admin who judges it, in the contest's jury by no membership, left out), 2 per file
+        val api = app.injector.instanceOf[play.api.i18n.MessagesApi]
+        def in(lang: String) = play.api.i18n.MessagesImpl(play.api.i18n.Lang(lang), api)
+        def update(q: SQL[Nothing, NoExtractor]): Unit = DB.autoCommit(implicit s => q.update(): Unit)
+        // the fixture's open round as it is: its admin who judges it is a juror of the round in the contest's jury by no
+        // membership (it takes no files), none paused
+        val judged = page(app, c.admin, roundIn(c, Phase.Open))
+        // the round's two jurors only (the admin who judges it left out), 2 per file
         val round = roundIn(c, Phase.Open)
-        setRound(sql"DELETE FROM round_user WHERE round_id = ${round.getId} AND user_id = ${c.adminJuror.getId}")
-        setRound(sql"UPDATE round SET distribution = 2 WHERE id = ${round.getId}")
+        update(sql"DELETE FROM round_user WHERE round_id = ${round.getId} AND user_id = ${c.adminJuror.getId}")
+        update(sql"UPDATE round SET distribution = 2 WHERE id = ${round.getId}")
         def pause(juror: User): Unit =
-          setRound(sql"UPDATE round_user SET active = FALSE WHERE round_id = ${round.getId} AND user_id = ${juror.getId}")
-        def options(d: Document) = d.select("#round-quorum-to option").asScala.map(_.attr("value")).toSeq
+          update(sql"UPDATE round_user SET active = FALSE WHERE round_id = ${round.getId} AND user_id = ${juror.getId}")
+        def leaveJury(juror: User): Unit =
+          update(sql"UPDATE user_contest SET role = 'no' WHERE user_id = ${juror.getId} AND contest_id = ${c.id}")
+        def at(query: String = "", lang: String = "en"): Document = {
+          val result = route(app, signed(FakeRequest(GET, jurorsPath(round) + query).withHeaders("Accept-Language" -> lang),
+            Some(c.admin), None).withCSRFToken).get
+          status(result) aka (jurorsPath(round) + query) must_== OK
+          doc(result)
+        }
+        def options(d: Document) = d.select("#round-quorum-to option").asScala.map(o => o.attr("value") -> o.text).toSeq
         def selected(d: Document) = d.select("#round-quorum-to option[selected]").asScala.map(_.attr("value")).toSeq
         def note(d: Document) = Option(d.getElementById("round-quorum-capped")).map(_.text)
         def describedBy(d: Document) = d.select("#round-quorum-to").attr("aria-describedby")
+        def locked(d: Document) = (d.select("#round-quorum-choose, #round-quorum-to, #round-quorum-figures").size,
+          Option(d.getElementById("round-quorum-locked")).map(_.text))
+        def refused(key: String) = (0, Some(messages(key, views.RoundLabel.of(round)(messages))))
+        def capped(lang: String, eligible: Int, jurors: Int, then: String) =
+          Some(in(lang)("round.quorum.capped", eligible, jurors) + " " + in(lang)(then))
 
-        val normal = page(app, c.admin, round)
-        val previewed = page(app, c.admin, round, "?perFile=1")
+        val normal = at()
+        val previewed = at("?perFile=1")
         // "Change…" with the number unchanged: the preview says the round has it already, and has no confirm
-        val unchanged = page(app, c.admin, round, "?perFile=2")
+        val unchanged = at("?perFile=2")
+        val negative = at("?perFile=-1")
+        // 3 per file, one of the two jurors paused: 1 can take files; 2 is no longer offered, the round's 3 is, as now
+        update(sql"UPDATE round SET distribution = 3 WHERE id = ${round.getId}")
         pause(c.jurors.head)
-        val capped = page(app, c.admin, round)
-        val cappedPreview = page(app, c.admin, round, "?perFile=1")
+        val cappedPage = at()
+        val tooMany = at("?perFile=5")
+        val langs = Seq("fr", "ru", "uk").map(lang => lang -> note(at(lang = lang)))
+        // the paused juror left the contest's jury: resuming them would not help
+        leaveJury(c.jurors.head)
+        val leftJury = at()
+        // the other paused too: nobody can take files; resuming the one still in the jury would help, then nobody's
         pause(c.jurors(1))
-        val none = page(app, c.admin, round)
-        val nonePreview = page(app, c.admin, round, "?perFile=1")
-        // the fixture's round: its admin who judges it is a juror of the round who takes no files, none paused
-        val judged = page(app, c.admin, roundIn(c, Phase.Open))
+        val none = Seq(at(), at("?perFile=1"))
+        leaveJury(c.jurors(1))
+        val noneToResume = at()
 
-        (selected(normal) === Seq("2")) and (options(normal) === Seq("0", "1", "2")) and (note(normal) must beNone) and
-          (describedBy(normal) === "") and
+        (selected(normal) === Seq("2")) and (options(normal) === Seq("0" -> "All jurors", "1" -> "1", "2" -> "2 (now)")) and
+          (note(normal) must beNone) and (describedBy(normal) === "") and
           (normal.select("#round-quorum-choose button[type=submit]").text === "Change…") and
           (selected(previewed) === Seq("1")) and (previewed.select("#round-quorum-figures").size === 1) and
           (selected(unchanged) === Seq("2")) and
           (unchanged.select("#round-quorum-refused").text must endWith("already gives each file to 2 jurors.")) and
           (unchanged.select("#round-quorum-form, #round-quorum-figures").size === 0) and
-          // one of the two paused: 1 can take files; the round's own 2 stays, chosen
-          (selected(capped) === Seq("2")) and (options(capped) === Seq("0", "1", "2")) and
-          (note(capped) must beSome(messages("round.quorum.capped", 1, 2) + " " + messages("round.quorum.capped.paused"))) and
-          (note(capped) must beSome(startWith("Only 1 of the 2 jurors of the round can take files now"))) and
-          (describedBy(capped) === "round-quorum-capped") and
-          (cappedPreview.select("#round-quorum-figures").size === 1) and (note(cappedPreview) must beSome) and
-          // both paused: no number to choose, the reason in its place, also with a number asked for
-          (Seq(none, nonePreview).map(d => (d.select("#round-quorum-choose, #round-quorum-to, #round-quorum-figures").size,
-            Option(d.getElementById("round-quorum-locked")).map(_.text))) === Seq.fill(2)((0,
-            Some(messages(services.distribution.RoundQuorum.NoneActiveKey, views.RoundLabel.of(round)(messages)))))) and
-          (none.getElementById("round-quorum-locked").text must startWith("None of the jurors of round")) and
+          (selected(negative) === Seq("2")) and
+          (selected(cappedPage) === Seq("3")) and (options(cappedPage) === Seq("0" -> "All jurors", "1" -> "1", "3" -> "3 (now)")) and
+          (note(cappedPage) === capped("en", 1, 2, "round.quorum.capped.paused")) and
+          (note(cappedPage) must beSome(startWith("Only 1 of the 2 jurors of the round can take files now"))) and
+          (describedBy(cappedPage) === "round-quorum-capped") and
+          // a number asked for above the limit: chosen, listed, and refused in words that name resuming
+          (selected(tooMany) === Seq("5")) and (options(tooMany).map(_._1) === Seq("0", "1", "3", "5")) and
+          (tooMany.select("#round-quorum-refused").text === views.RoundLabel.message(
+            services.jobs.JobError(services.distribution.RoundQuorum.TooManyPausedKey, Seq(round.number.toString, "5", "1")),
+            Seq(round))(messages)) and
+          (tooMany.select("#round-quorum-refused").text must contain("too few for 5 per file. First resume a paused juror")) and
+          (langs === Seq("fr", "ru", "uk").map(lang => lang -> capped(lang, 1, 2, "round.quorum.capped.paused"))) and
+          (note(leftJury) === capped("en", 1, 2, "round.quorum.capped.add")) and
+          (none.map(locked) === Seq.fill(2)(refused(services.distribution.RoundQuorum.NoneActivePausedKey))) and
+          (none.head.getElementById("round-quorum-locked").text must startWith("None of the jurors of round")) and
+          (locked(noneToResume) === refused(services.distribution.RoundQuorum.NoneActiveAddKey)) and
           // 2 of its 3 jurors take files, none paused: adding a juror is what raises the number
-          (selected(judged) === Seq("0")) and (options(judged) === Seq("0", "1", "2")) and
-          (note(judged) must beSome(messages("round.quorum.capped", 2, 3) + " " + messages("round.quorum.capped.add")))
+          (selected(judged) === Seq("0")) and (options(judged).head === ("0" -> "All jurors (now)")) and
+          (note(judged) === capped("en", 2, 3, "round.quorum.capped.add"))
       }
     }
 

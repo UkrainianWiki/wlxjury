@@ -6,10 +6,12 @@
    is said here (`round-quorum-notice`; the locked reason then only if it says something else), and a confirm done
    (its success message). Its heading's help: what the jurors per file are (`distribution`); "Change…"
    has its own, to changing them.
-   The select: the round's number chosen until another is previewed; "All jurors", then each number up to the jurors
-   who can take files (RoundQuorum.eligibleJurors: a higher one is refused, TooManyKey), the round's own and the one
-   previewed. Where those jurors are fewer than the round's, the note under it (`round-quorum-capped`) says so and
-   what raises the limit (resuming its paused jurors, where it has some; adding a juror); with none, the change is refused before any number (flow.RoundActions' `takers`). *@
+   The select: the round's number chosen (marked "now") until another is previewed; "All jurors", then each number
+   up to the jurors who can take files (RoundQuorum.eligibleJurors: a higher one is refused, TooManyKey), the
+   round's own and the one previewed. Where those jurors are fewer than the round's, the note under it
+   (`round-quorum-capped`) says so and what raises the limit (resuming its paused jurors who could take files, where
+   it has some; adding a juror). With none, the change is refused before any number: flow.RoundActions' `takers`,
+   and the preview read here, if it disagrees (RoundQuorum.noneActive), in the same place. *@
 @round = @{ page.round }
 <section class="mb-4" id="round-jurors-per-file">
     <h2 class="h5 border-bottom pb-1 mb-2" id="round-jurors-per-file-heading"><span id="round-jurors-per-file-title">@Messages("round.jurors.section.perFile")</span>@snippets.helpLink("distribution")</h2>
@@ -25,29 +27,42 @@
     @* refused for the reason the notice gives (a job): said once, by the notice *@
     @views.html.round.jurors.action(page.actionAt(controllers.RoundJurorsPage.Section.PerFile, controllers.RoundJurorsPage.Quorum), "round-quorum-locked", Seq(views.RoundLabel.of(round))) {
         @for(p <- page.quorum) {
-            <form method="get" action="@routes.RoundReviewController.jurors(round.getId)#round-jurors-per-file" id="round-quorum-choose" class="mb-3" aria-labelledby="round-jurors-per-file-title">
-                @for((name, value) <- filter.params) {<input type="hidden" name="@name" value="@value">}
-                @defining(p.to.getOrElse(round.distribution)) { chosen =>
-                @defining(p.eligible.size < p.jurors) { capped =>
-                <label for="round-quorum-to" class="form-label">@Messages("round.quorum.to")</label>
-                <div class="d-flex flex-wrap gap-2 align-items-center">
-                    <select id="round-quorum-to" name="perFile" class="form-select w-auto" @if(capped) {aria-describedby="round-quorum-capped"}>
-                        <option value="0" @if(chosen == 0) {selected}>@Messages("each.file.to.all.jurors")</option>
-                        @* those not refused for too many, and the round's own and the one previewed *@
-                        @for(n <- ((1 to p.eligible.size) ++ Seq(round.distribution) ++ p.to.toSeq).filter(_ > 0).distinct.sorted) {
-                            <option value="@n" @if(chosen == n) {selected}>@n</option>
-                        }
-                    </select>
-                    @* the preview open: its figures are of the number chosen; another number is shown again first *@
-                    <button type="submit" class="btn btn-outline-secondary">@if(p.to.isDefined) {@Messages("round.quorum.show")} else {@Messages("round.quorum.change")}</button>@snippets.helpLink("jurors-per-file")
-                </div>
-                @if(capped) {
-                    <p class="form-text mb-0" id="round-quorum-capped" data-jurors="@p.jurors" data-eligible="@p.eligible.size">@Messages("round.quorum.capped", p.eligible.size, p.jurors) @if(p.paused > 0) {@Messages("round.quorum.capped.paused")} else {@Messages("round.quorum.capped.add")}</p>
+        @* no number chosen and refused all the same (no juror who can take files, read after the facts): the reason in
+           the form's place, as the locked reasons, unless the notice says it *@
+        @defining(p.refusal.filter(_ => p.to.isEmpty).map(e => views.RoundLabel.message(e, Seq(round)))) { reason =>
+        @reason match {
+            case Some(text) => {
+                @if(!page.noticeOf(controllers.RoundJurorsPage.Section.PerFile).contains(text)) {
+                <p class="form-text wlx-locked-reason mb-2" id="round-quorum-locked"><i class="bi bi-lock-fill" aria-hidden="true"></i> @text</p>
                 }
-                }
-                }
-            </form>
-            @if(p.to.isDefined) { @views.html.round.jurors.quorum(page, p, filter) }
+            }
+            case None => {
+                <form method="get" action="@routes.RoundReviewController.jurors(round.getId)#round-jurors-per-file" id="round-quorum-choose" class="mb-3" aria-labelledby="round-jurors-per-file-title">
+                    @for((name, value) <- filter.params) {<input type="hidden" name="@name" value="@value">}
+                    @defining(p.to.filter(_ >= 0).getOrElse(round.distribution)) { chosen =>
+                    @defining(p.eligible.nonEmpty && p.eligible.size < p.jurors) { capped =>
+                    <label for="round-quorum-to" class="form-label">@Messages("round.quorum.to")</label>
+                    <div class="d-flex flex-wrap gap-2 align-items-center">
+                        <select id="round-quorum-to" name="perFile" class="form-select w-auto" @if(capped) {aria-describedby="round-quorum-capped"}>
+                            <option value="0" @if(chosen == 0) {selected}>@if(round.distribution == 0) {@Messages("round.quorum.to.now", Messages("each.file.to.all.jurors"))} else {@Messages("each.file.to.all.jurors")}</option>
+                            @* those not refused for too many, and the round's own and the one previewed *@
+                            @for(n <- ((1 to p.eligible.size) ++ Seq(round.distribution) ++ p.to.toSeq).filter(_ > 0).distinct.sorted) {
+                                <option value="@n" @if(chosen == n) {selected}>@if(n == round.distribution) {@Messages("round.quorum.to.now", n.toString)} else {@n}</option>
+                            }
+                        </select>
+                        @* the preview open: its figures are of the number chosen; another number is shown again first *@
+                        <button type="submit" class="btn btn-outline-secondary">@if(p.to.isDefined) {@Messages("round.quorum.show")} else {@Messages("round.quorum.change")}</button>@snippets.helpLink("jurors-per-file")
+                    </div>
+                    @if(capped) {
+                        <p class="form-text mb-0" id="round-quorum-capped" data-jurors="@p.jurors" data-eligible="@p.eligible.size">@Messages("round.quorum.capped", p.eligible.size, p.jurors) @if(p.paused > 0) {@Messages("round.quorum.capped.paused")} else {@Messages("round.quorum.capped.add")}</p>
+                    }
+                    }
+                    }
+                </form>
+            }
+        }
+        }
+        @if(p.to.isDefined) { @views.html.round.jurors.quorum(page, p, filter) }
         }
     }
 </section>

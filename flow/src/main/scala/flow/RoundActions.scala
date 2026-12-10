@@ -42,6 +42,8 @@ object Availability {
   *                         job and to no admin who judges it, only ticking is (the conflicts' own Save)
   * @param takers           a juror of the round can take files now: active in the round and in the contest's jury
   *                         (`RoundQuorum.eligibleJurors`); with none, every new number of jurors per file is refused
+  * @param resumable        a paused juror of the round would take files once resumed (`RoundQuorum.resumableJurors`):
+  *                         what the refusal for no `takers` advises; read only where there are none
   */
 final case class RoundFacts(
     contestRetired: Boolean = false,
@@ -60,7 +62,8 @@ final case class RoundFacts(
     votesCast: Boolean = false,
     takenByLaterRound: Boolean = false,
     coiLeftOut: Boolean = false,
-    takers: Boolean = true
+    takers: Boolean = true,
+    resumable: Boolean = false
 )
 
 /** For every action of a round: offered, refused with its reason, or hidden, from the round's phase, the viewer and
@@ -141,7 +144,7 @@ object RoundActions {
 
   /** RoundQuorum.preview, in its order: a job on the round's key, in the change's own words; a change half
     * applied; then RoundRebalanceHandler.roundRefusal; then no juror who can take files (`takers`), where
-    * RoundQuorum.refusal would refuse every number but the round's own (RoundQuorum.NoneActiveKey).
+    * RoundQuorum.refusal refuses every number (RoundQuorum.noneActive: resume a paused juror, `resumable`, or add one).
     * RoundQuorum.offered: not for a round being set up or created.
     */
   private val quorum: Rule = acting { (phase, facts) =>
@@ -155,7 +158,8 @@ object RoundActions {
         unlessBusy(Busy, facts) {
           if (facts.contestRetired) Refused("job.error.rebalance.retired")
           else if (facts.legacy) Refused("job.error.rebalance.legacy")
-          else if (!facts.takers) Refused("round.quorum.refused.none.active")
+          else if (!facts.takers)
+            Refused(if (facts.resumable) "round.quorum.refused.none.active.paused" else "round.quorum.refused.none.active.add")
           else Offered
         }
     }

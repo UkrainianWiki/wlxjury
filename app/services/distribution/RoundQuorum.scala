@@ -84,12 +84,18 @@ object RoundQuorum {
   val InReviewKey = "round.quorum.refused.review"
   /** The new N is the round's N. */
   val SameKey = "round.quorum.refused.same"
-  /** More jurors per file than eligible active jurors (or none eligible): add a juror first. */
-  val TooManyKey = "round.quorum.refused.too.many"
-  /** No juror of the round can take files ([[eligibleJurors]]): every number but the round's own would be refused
-    * ([[TooManyKey]], [[SameKey]]), so the page offers none and says this instead (flow.RoundActions, `takers`).
+  /** More jurors per file than eligible jurors, none of the round's paused jurors able to take files once resumed
+    * ([[resumableJurors]]): add a juror first.
     */
-  val NoneActiveKey = "round.quorum.refused.none.active"
+  val TooManyKey = "round.quorum.refused.too.many"
+  /** [[TooManyKey]] where a paused juror could take files once resumed: resume one, or add a juror. */
+  val TooManyPausedKey = "round.quorum.refused.too.many.paused"
+  /** No juror of the round can take files ([[eligibleJurors]]), whatever the number: the page offers none and says
+    * this instead (flow.RoundActions, `takers`); a paused juror could take files once resumed ([[resumableJurors]]).
+    */
+  val NoneActivePausedKey = "round.quorum.refused.none.active.paused"
+  /** [[NoneActivePausedKey]] with no paused juror who could take files once resumed: add a juror. */
+  val NoneActiveAddKey = "round.quorum.refused.none.active.add"
   /** The round's N changed since the page showed it. */
   val ChangedKey = "round.quorum.refused.changed"
   /** The outcome the admin confirmed changed between the POST and the job's "stop" (votes cast meanwhile): nothing
@@ -115,7 +121,8 @@ object RoundQuorum {
   val VerifyKey = "job.error.quorum.verify"
   val RatedKey = "job.error.quorum.rated"
 
-  val RefusalKeys: Set[String] = Set(NotEditableKey, InReviewKey, SameKey, TooManyKey, ChangedKey, HalfAppliedKey,
+  val RefusalKeys: Set[String] = Set(NotEditableKey, InReviewKey, SameKey, TooManyKey, TooManyPausedKey,
+    NoneActivePausedKey, NoneActiveAddKey, ChangedKey, HalfAppliedKey,
     OutcomeChangedKey)
 
   // ── who may take a file ────────────────────────────────────────────────────
@@ -124,17 +131,28 @@ object RoundQuorum {
     * the contest ([[RoundRebalanceHandler.eligibleJuror]]'s rule), the account not deleted nor in an account join
     * (J-2). By id. Plain reads.
     */
-  def eligibleJurors(round: Round)(implicit session: DBSession = AutoSession): Seq[User] = {
-    val active = sql"SELECT user_id FROM round_user WHERE round_id = ${round.getId} AND active = TRUE"
-      .map(_.long(1)).list()
-    if (active.isEmpty) Nil
+  def eligibleJurors(round: Round)(implicit session: DBSession = AutoSession): Seq[User] =
+    takersAmong(round, sql"SELECT user_id FROM round_user WHERE round_id = ${round.getId} AND active = TRUE"
+      .map(_.long(1)).list())
+
+  /** The round's paused jurors (`round_user.active` false or unset, as [[RoundRebalanceService.juryOf]] reads it) who
+    * would take files once resumed: [[eligibleJurors]]' other rules. By id. Plain reads.
+    */
+  def resumableJurors(round: Round)(implicit session: DBSession = AutoSession): Seq[User] =
+    takersAmong(round, sql"SELECT user_id FROM round_user WHERE round_id = ${round.getId} AND COALESCE(active, FALSE) = FALSE"
+      .map(_.long(1)).list())
+
+  /** Of the accounts `ids`, those who can take the round's files: an active jury membership of the contest
+    * ([[RoundRebalanceHandler.eligibleJuror]]'s rule), the account not deleted nor in an account join (J-2). By id.
+    */
+  private def takersAmong(round: Round, ids: Seq[Long])(implicit session: DBSession): Seq[User] =
+    if (ids.isEmpty) Nil
     else {
-      val members = User.contestMembers(round.contestId, roles = Some(Seq(User.JURY_ROLE)), ids = Some(active))
+      val members = User.contestMembers(round.contestId, roles = Some(Seq(User.JURY_ROLE)), ids = Some(ids))
         .filter(_.deletedAt.isEmpty)
       val joining = AccountJoinJdbc.joining(members.map(_.getId))
       members.filterNot(m => joining.contains(m.getId)).sortBy(_.getId)
     }
-  }
 
   /** The jurors by normalized wiki account (as [[CoiMembers]] keys a contest's people), every juror of each: a
     * file's author gets no task of it (D2), under any of their juror accounts (one person with several juror accounts
@@ -370,26 +388,35 @@ object RoundQuorum {
 
   /** Why changing the round's N to `to` is refused now, if it is: the round's own refusals
     * ([[RoundRebalanceHandler.roundRefusal]]: frozen by another job, being set up, retired, legacy); not editable
-    * (finalized or cancelled); held in review (its jurors form sets N); `to` the round's N; more than the eligible
-    * jurors (none eligible: refused too). Checked by the page, by the POST and by the job's "stop", each under the
-    * round's lock but the page.
+    * (finalized or cancelled); held in review (its jurors form sets N); no eligible juror, whatever `to` ([[noneActive]]);
+    * `to` the round's N; more than the eligible jurors (resuming a paused juror named where one could take files).
+    * Checked by the page, by the POST and by the job's "stop", each under the round's lock but the page.
     */
   def refusal(round: Round, run: RoundRebalanceHandler.RoundRun, frozenByUs: Boolean, to: Int, eligible: Int)(implicit
       session: DBSession): Option[JobError] = {
     val n = round.number.toString
+    lazy val resumable = resumableJurors(round).nonEmpty
     RoundRebalanceHandler.roundRefusal(round, run, frozenByUs)
       .orElse(Option.when(!RoundMembershipHandler.editable(round))(JobError(NotEditableKey, Seq(n))))
       .orElse(Option.when(round.inReview)(JobError(InReviewKey, Seq(n))))
       .orElse(Option.when(to < 0)(JobError(InvalidKey)))
+      .orElse(noneActive(round, eligible, resumable))
       .orElse(Option.when(to == round.distribution)(JobError(SameKey, Seq(n, to.toString))))
-      .orElse(Option.when(eligible == 0 || to > eligible)(JobError(TooManyKey, Seq(n, to.toString, eligible.toString))))
+      .orElse(Option.when(to > eligible)(
+        JobError(if (resumable) TooManyPausedKey else TooManyKey, Seq(n, to.toString, eligible.toString))))
   }
+
+  /** No juror can take files (`eligible` none): refused whatever the number, in the words of what would change that
+    * (`resumable`: a paused juror who could take files once resumed, [[resumableJurors]]).
+    */
+  def noneActive(round: Round, eligible: Int, resumable: => Boolean): Option[JobError] =
+    Option.when(eligible == 0)(JobError(if (resumable) NoneActivePausedKey else NoneActiveAddKey, Seq(round.number.toString)))
 
   /** What the page shows: the plan (None when refused before any figure), the refusal, and what the POST carries
     * back (`signature`, and the plan's [[Plan.outcome]]).
     *
     * @param jurors the round's jurors (its `round_user` rows: active and paused), of whom `eligible` can take files
-    * @param paused of `jurors`, those paused in the round: resumed, they can take files again (if in the contest's jury)
+    * @param paused of `jurors`, those paused who would take files once resumed ([[resumableJurors]])
     * @param next   the rounds created from this one ([[services.RoundLineage]]): a later Sum round's cut picker scales
     *               by this round's N
     * @param aside  files with rows set aside: untouched
@@ -398,27 +425,28 @@ object RoundQuorum {
       refusal: Option[JobError], signature: String, aside: Long, next: Seq[Round], paused: Int = 0)
 
   /** The page's figures for `to` (None: the form only, refused only for a job, a change half applied or no juror who
-    * can take files), from plain reads.
+    * can take files, [[noneActive]]), from plain reads.
     */
   def preview(round: Round, to: Option[Int]): Preview = DB.readOnly { implicit session =>
     val eligible = eligibleJurors(round)
     val run = RoundRebalanceHandler.RoundRun(round.active, round.distributing, round.freezeCount, activeBeforeFreeze = false)
     val busy = JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId))
       .map(_ => JobError(BusyKey, Seq(round.number.toString)))
-    // no number chosen and no juror who can take files: every number would be refused (a number chosen is refused
-    // by `refusal`, in its own words)
+    val resumable = resumableJurors(round)
     val refused = busy.orElse(RoundJobGate.refusal(round))
-      .orElse(to.flatMap(n => refusal(round, run, frozenByUs = false, n, eligible.size)))
-      .orElse(Option.when(eligible.isEmpty)(JobError(NoneActiveKey, Seq(round.number.toString))))
+      .orElse(to.fold(noneActive(round, eligible.size, resumable.nonEmpty))(
+        n => refusal(round, run, frozenByUs = false, n, eligible.size)))
     val plan = to.filter(_ => refused.isEmpty)
       .map(n => RoundQuorum.plan(buckets(round.getId, eligible), round.distribution, n, eligible.size))
     val jury = RoundRebalanceService.juryOf(round).jurors
     Preview(round, to, jury.size, eligible, plan, refused, RoundRebalanceService.signature(jury), asideFiles(round.getId),
-      services.RoundLineage.links(round, Round.findByContest(round.contestId)).next, jury.count(!_.active))
+      services.RoundLineage.links(round, Round.findByContest(round.contestId)).next, resumable.size)
   }
 
-  /** Whether the statistics offer "Change…" beside the round's jurors per file: running or stopped, distributed, not
-    * held in review nor by a job, editable (plain reads, as [[RoundRebalanceHandler.addOffered]]).
+  /** Whether the round's jurors per file are changed on "Jurors and voting" (the round form says so in their place):
+    * running or stopped, distributed, not held in review nor by a job, editable (plain reads, as
+    * [[RoundRebalanceHandler.addOffered]]). Whether a number would pass is that page's: with no juror who can take
+    * files it says why not ([[noneActive]]).
     */
   def offered(round: Round)(implicit session: DBSession = AutoSession): Boolean =
     !round.inReview && RoundRebalanceHandler.addOffered(round) && RoundMembershipHandler.editable(round)
