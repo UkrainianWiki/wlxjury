@@ -35,7 +35,8 @@
    navbar's Pages button shows where no item of it is the page, and the browser's title where it says more, composed
    from a key: a round's page with its header, "Statistics: round 3" (RoundHeader.title). Never a user's text alone.
    A page whose top bar carries a round's tabs' names (`roundFilter`'s `pageNames`: a round's tabs, an organizer's Round
-   info) marks its root `wlx-round-tab` (layout's `rootClass`), where main.css keeps the scrollbar's room. *@
+   info) marks its root `wlx-round-tab` (layout's `rootClass`), where main.css keeps the scrollbar's room. The title's
+   round (a page with the round's header: its tabs, a preview) is the round whose statistics the Pages menu opens. *@
 @layout(title.browser.getOrElse(Messages(title.name)), bodyClass = Seq(if (gallery) "gallery" else "", if (stickyBar) "wlx-topbar-sticky" else "").filter(_.nonEmpty).mkString(" "),
     rootClass = if (roundFilter.exists(_.pageNames.nonEmpty)) "wlx-round-tab" else "") {
         <script src="@routes.Assets.versioned("javascripts/region-menu.js")"></script>
@@ -53,7 +54,7 @@
 } {
         @navbar(title.name, user, asUserId, selectedRound, rounds, list, pager,
             contestId = contestId.orElse(selectedRound.map(_.contestId)), rates, filters, backHere, commented, commentsBy, commentsByName,
-            pagesInline = !gallery, roundFilter = roundFilter, directions = directions)
+            pagesInline = !gallery, roundFilter = roundFilter, directions = directions, pageRound = title.round)
         @accountNoticeBar(user)
 
      <div class="container-fluid">

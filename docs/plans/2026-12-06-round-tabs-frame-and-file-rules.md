@@ -929,7 +929,8 @@ came).
 - Matching files, once given out, shows two help marks close together: the help line's and the green notice's (polish).
 - The bar drops a track the contest does not have, the header's tabs keep it (above).
 - The Pages menu's **Statistics** item on a round's tab opens the contest's current round's statistics, not this round's
-  (as before part A on these pages; polish).
+  (as before part A on these pages; polish). Fixed on 2026-12-10: on each tab and the preview it opens this round's
+  statistics, with the bar's filter (`pageRound`, navbar.scala.html).
 - File rules at 320 px in French and Russian scrolls sideways by 10 and 26 px: "Edit source and filters…" with its help
   icon in one `text-nowrap` beside the source (`round/sourceEditNote`), unchanged since before this branch (the same
   template and the same column width there); polish.
