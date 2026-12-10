@@ -344,6 +344,18 @@ rows locked by primary key (deadlocks retried): the actor must still be an activ
 than the target, so a removal always leaves a root; a grant needs an active target and L2 (not
 for an account with a password and an unverified email). A role field in a form has an allowlist `verifying`. No role can grant more than
 its holder has (`User.mayAssignRoles`).
+A contest's last admin (no other Admin membership, no other account's live series grant giving
+Admin there) keeps the role: only root changes it, to any role, "No role" included
+(`services.LastAdminGuard`: Edit user's save, a role that would wait for an invitation included,
+and an invitation's acceptance, which drops such a role and logs `invitation_role_dropped
+reason=last_admin`). It is read after the changed account's users row is locked, with the
+contest's Admin memberships locked for update (`UserContestJdbc.lockAdmins`), so of two admins
+demoting each other at once the second is refused. A juror whose role changed from jury is given
+no new tasks: every path that gives files (round creation, the review's jurors, add juror and its
+"stop", reassign and its "stop", jurors per file's fill) re-checks the jury membership of the
+round's contest under a shared lock on the account's users row, then its membership
+(`User.lockLiveJurors`), and leaves the juror out or refuses as it does for a retired account.
+*Source:* the remove-member plan (docs/plans/2026-12-10-remove-contest-member.md), D2 and PR 1.
 Adding a role needs a migration replacing V76's `CHECK` constraint. (N1: a free-text role
 field split on commas made any contest admin root.)
 
@@ -357,7 +369,8 @@ any write;
 
 **Guards.** `security.RoleValuesSpec` (G1: no split of a role value; role form fields
 allowlisted; the allowlist is exact), `RoleAssignmentSpec`, `UserContestSpec`,
-`UserContestRolesSpec`, `db.UserContestRoleMigrationSpec` (the constraint).
+`UserContestRolesSpec`, `db.UserContestRoleMigrationSpec` (the constraint), `LastAdminGuardSpec`
+(the last admin), `services.JurorRecheckSpec` (a juror set to "No role" while a page is open).
 
 The round form's hidden `"roles"` (always `jury`, `editRound.scala.html`; `round.roles` is
 read only by the navbar) verifies `User.isContestRole` too.
@@ -490,7 +503,8 @@ production with the code that logs.
   themselves, root, or (for an admin) an account with another role than jury or organizer; not while
   a distribution or rebalance job runs in its contests. One transaction under the accounts' row
   locks; every `round_user` insert and new comment re-checks the account under a shared lock
-  (`User.lockLive`, `CommentJdbc.createLive`). Retired accounts are left out of sign-in, sessions,
+  (`User.lockLive`, `CommentJdbc.createLive`; a path that gives a juror files also their jury
+  membership after it, `User.lockLiveJurors`, §10). Retired accounts are left out of sign-in, sessions,
   searches, member and juror lists.
   - An admin acts only from a contest the account is a member (any role) or a live invitee of
     (`AccountRetirement.tiedTo`): an account with no ties anywhere is retired by root only.

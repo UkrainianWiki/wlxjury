@@ -299,6 +299,11 @@ object AccountTokenService {
         if mayStillGrant(p, contestId) || { logger.warn(
           s"invitation_role_dropped reason=inviter_no_longer_admin tokenId=${p.id} accountId=${user.getId} " +
             s"contestId=$contestId"); false }
+        // the contest's last admin keeps the role (the remove-member plan's D2): an invitation made while another
+        // admin remained doesn't demote them once none does (read under the account's row lock, then the contest's
+        // Admin memberships', LastAdminGuard)
+        if !LastAdminGuard.leavesNoAdmin(user.getId, contestId, role) || { logger.warn(
+          s"invitation_role_dropped reason=last_admin tokenId=${p.id} accountId=${user.getId} contestId=$contestId"); false }
       } yield {
         UserContestJdbc.setMembership(user.getId, contestId, role)
         s"$contestId:$role"

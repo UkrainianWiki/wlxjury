@@ -101,6 +101,18 @@ object UserContestJdbc extends JoinTable[UserContest] {
       .withAttributes("role" -> role)
   }
 
+  /** The accounts whose membership of the contest is exactly the Admin role, by id, those rows locked for update until
+    * the transaction ends (one ordered locking read through the `(contest_id, role)` index): the last-admin guard's
+    * read ([[services.LastAdminGuard]]). Two role changes in one contest that each read it wait for each other on the
+    * Admin rows, so of two admins demoting each other at once the second sees the first's change. Taken after the
+    * changed account's users row (secure-coding §14: `users`, then `user_contest`). No gap lock is relied on: a
+    * membership made Admin meanwhile is not waited for, which only refuses a demotion it would have allowed.
+    */
+  def lockAdmins(contestId: Long)(implicit session: DBSession): Seq[Long] =
+    sql"""SELECT user_id, role FROM user_contest WHERE contest_id = $contestId AND role = ${User.ADMIN_ROLE}
+          ORDER BY user_id FOR UPDATE"""
+      .map(rs => rs.long(1) -> rs.string(2)).list.apply().collect { case (id, User.ADMIN_ROLE) => id }
+
   def delete(userId: Long, contestId: Long)
             (implicit session: DBSession = AutoSession): Unit =
     deleteBy(sqls.eq(column.userId, userId).and.eq(column.contestId, contestId))

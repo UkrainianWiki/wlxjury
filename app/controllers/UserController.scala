@@ -13,7 +13,7 @@ import play.api.i18n.{I18nSupport, Lang, Messages}
 import play.api.mvc.{Action, AnyContent, ControllerComponents, EssentialAction, Result}
 import modules.BlockingExecutionContext
 import services.oauth.{OAuthProviders, OAuthSettings}
-import services.{AccountChangeLog, AccountRetirement, AccountTokenService, ApiTokenService, PasswordHasher, ShareLinkService, UserService}
+import services.{AccountChangeLog, AccountRetirement, AccountTokenService, ApiTokenService, LastAdminGuard, PasswordHasher, ShareLinkService, UserService}
 import spray.util.pimpFuture
 
 import javax.inject.Inject
@@ -839,7 +839,8 @@ class UserController @Inject()(cc: ControllerComponents,
       // a save refused inside its transaction: the address's, or the account no longer the editor's
       def refusedInside(key: String): Result =
         refused(if (key == "user.in.other.contests" || key == "account.retired.meanwhile" ||
-          key == "series.admin.protected.role") None else Some("email"), key,
+          key == "series.admin.protected.role") None else if (key == LastAdminGuard.RefusedKey) Some("roles")
+          else Some("email"), key,
           emailWas = Option.when(key == "user.email.changed.meanwhile")(
             User.findById(userId).map(_.emailLo).getOrElse("")))
       val save: Option[String] => Result = {
@@ -948,6 +949,11 @@ class UserController @Inject()(cc: ControllerComponents,
         // the series rule again, under the account's row lock (a grant committed meanwhile)
         if (newRole.exists { case (role, _) => !UserController.seriesRoleWriteAllowed(user, editedUser, role) })
           throw new UserController.Refused("series.admin.protected.role")
+        // the contest's last admin keeps the role, unless root changes it (the remove-member plan's D2), an
+        // invitation's role included: read under the account's row lock and the contest's Admin memberships'
+        // (LastAdminGuard), so of two admins demoting each other at once the second is refused
+        if (newRole.exists { case (role, contestId) => LastAdminGuard.refuses(user, userId, contestId, role) })
+          throw new UserController.Refused(LastAdminGuard.RefusedKey)
         var emailChange = Option.empty[UserService.EmailChanged]
         var wikiUnlinked = 0
         if (mayEdit) {

@@ -2159,6 +2159,7 @@ account.change.field.series_admin_granted = Назначен администр�
 account.change.field.series_admin_revoked = Администратор серии отозван
 account.change.field.series_admin_from_year = Начальный год администратора серии
 series.admin.protected.role = Эта учётная запись является администратором серии этого конкурса: только root может сделать её жюри здесь или убрать либо понизить её роль администратора.
+user.role.last.admin = Это единственный администратор конкурса, поэтому роль остаётся «Администратор». Сначала назначьте администратором кого-то другого или обратитесь к root.
 series.admin.to.confirm = ожидает подтверждения
 series.admin.confirm = Подтвердить
 series.admin.confirm.of = Подтвердить {0}
