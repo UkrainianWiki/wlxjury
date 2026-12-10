@@ -155,6 +155,11 @@
     * Without that property the refresh isn't cancelled: the field may be focused again, its value
     * in the box and still in the form's input, never lost. */
   function editOnFocus(ts) {
+    /** The form's input set beside Tom Select, its control's validity with it (select-labels.js). */
+    function setField(value) {
+      ts.input.value = value;
+      if (window.wlxSelectLabels && window.wlxSelectLabels.refreshField) window.wlxSelectLabels.refreshField(ts);
+    }
     var kept = false; // a value made text on focus, until the field is left
     function edit() {
       var box = ts.control_input;
@@ -163,7 +168,7 @@
       var option = ts.options[value];
       var text = option ? option[ts.settings.labelField] : value;
       ts.removeItem(value, true);
-      ts.input.value = value;
+      setField(value);
       kept = true;
       if (!box.value) ts.setTextboxValue(text);
       ts.inputState(); // the box shown and typed in at once, before Tom Select's own focus handling
@@ -172,7 +177,7 @@
     ts.on('focus', edit);
     ts.control_input.addEventListener('focus', edit);
     ts.control_input.addEventListener('input', function () {
-      if (kept && !ts.items.length) ts.input.value = ts.control_input.value.trim();
+      if (kept && !ts.items.length) setField(ts.control_input.value.trim());
     });
     // left before Tom Select's own focus handling ran (its timer; its blur handling skips a field
     // it never saw focused): the text, as typed or kept, is the value again, an item, silently
@@ -190,7 +195,7 @@
           ts.addOption(option);
         }
         ts.addItem(text, true);
-        ts.input.value = text;
+        setField(text);
       } else {
         ts.input.value = '';
         ts.input.dispatchEvent(new Event('change', { bubbles: true }));

@@ -64,6 +64,8 @@
       if (selectAll) selectAll.checked = total > 0 && labels.length === total;
     }
     ts.on('change', refresh);
+    // a change of the select by a script, which tomLabel has already shown in Tom Select (silently)
+    select.addEventListener('change', refresh);
     refresh();
     return ts;
   }

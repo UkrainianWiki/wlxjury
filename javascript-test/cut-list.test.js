@@ -783,6 +783,54 @@ describe("cut-list: the cut's control as a Tom Select", () => {
         expect(ts().items).toEqual([]);
     });
 
+    test("a pick needed: a save without one is reported at the control; a change of the hidden select is shown", () => {
+        page({ prev: "1", loaded: true, box: LABELLED(2, { placeholder: "", required: true }) });
+        create(document, { fetch: jest.fn() });
+        const select = document.getElementById("topImages");
+        const form = document.getElementById("round-form");
+        // the browser's check of a submit: the first invalid field whose invalid event isn't cancelled is reported
+        const reported = () => {
+            const events = [];
+            const record = (e) => events.push(e);
+            form.addEventListener("invalid", record, true);
+            form.reportValidity();
+            form.removeEventListener("invalid", record, true);
+            const first = events.find((e) => !e.defaultPrevented);
+            return first ? first.target : null;
+        };
+        expect(reported()).toBe(ts().focus_node);
+        expect(ts().focus_node.validationMessage).toBe(select.validationMessage);
+
+        // "No top N" (the second empty value) chosen on the select itself: the control shows it, the form is valid
+        const choose = (text) => {
+            for (const o of select.options) o.selected = o.text === text;
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        choose("No top N");
+        expect(ts().items).toEqual([""]);
+        expect(reported()).toBeNull();
+        choose("top 4 · score ≥ 8");
+        expect(ts().items).toEqual(["4"]);
+        // the placeholder isn't made an option of the list
+        expect(Object.keys(ts().options).sort()).toEqual(["", "4", "9"]);
+        choose("Choose N from the list");
+        expect(ts().items).toEqual([]);
+        expect(reported()).toBe(ts().focus_node);
+        // a cut a script adds and chooses: added to the list alone, "No top N" still the empty value's text
+        const seven = new Option("top 7", "7", true, true);
+        select.add(seven);
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        expect(ts().items).toEqual(["7"]);
+        // the script's own option, chosen and alone: Tom Select made no second one
+        expect(Array.from(select.options).filter((o) => o.value === "7")).toEqual([seven]);
+        expect(seven.selected).toBe(true);
+        expect(Object.keys(ts().options).sort()).toEqual(["", "4", "7", "9"]);
+        expect(ts().options[""].text).toBe("No top N");
+        choose("Choose N from the list");
+        expect(ts().items).toEqual([]);
+        expect(ts().options[""].text).toBe("No top N");
+    });
+
     test("named by its label, described and marked invalid as the native select; focus back without opening", async () => {
         page({ prev: "1", loaded: true, box: LABELLED(2, { invalid: true }) });
         const { fetch, calls } = deferredFetch();
