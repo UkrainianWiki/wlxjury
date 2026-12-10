@@ -855,6 +855,12 @@ For the maintainer to order after step 6:
 - The job handlers' titles (`RoundDistributionHandler.title`, `RoundMembershipHandler`'s, `RoundSourcePreviewHandler`'s):
   English text that names the round by its id, shown in `.job-status-label` on the round pages; message keys naming
   the round through `views.RoundLabel` are a follow-up PR (review I1 of `fix/round-texts`).
+- `security.RoundArgIdsSpec` spots a round's id only by an argument's name (`getId`, `roundId`, `.id`): a stronger
+  rule, that an argument right after "round" must read as a round's number, is a follow-up (re-check of
+  `fix/round-texts`).
+- `round.track.previous.missing` and `.missing.some` (`rounds.scala.html`, the Rounds page's warning of a previous
+  round gone) put round ids right after "Previous round", against the convention in `views.RoundLabel.roundArgs`' doc;
+  older than `fix/round-texts` and not relabelled: to reword ("A previous round, id {0}, …").
 
 ## As built: part A
 

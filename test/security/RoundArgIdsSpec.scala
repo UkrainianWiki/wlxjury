@@ -11,8 +11,16 @@ import java.nio.file.{Files, Paths}
   * of fix/round-texts). This guard scans `app/` for refusals and job errors built with a key and a `Seq(…)` of
   * arguments (`JobError`, `ExcludeRoundsRefusal`, `Refused`, `refuse`, `ReviewRefused`, `RetryRefusal`) and fails
   * where an argument that reads as an id (`getId`, `roundId`, `ids`, `.id`) sits at a position the key's English
-  * text puts right after "round". A text scan, not a parser: a key it can't resolve (built at run time) is not
-  * checked; review covers it.
+  * text puts right after "round".
+  *
+  * What it doesn't cover (a text scan, not a parser; review covers the rest):
+  *  - an id is spotted only by the argument's name (`getId`, `*Id`, `*Ids`, `.id`): a `Seq(x.toString)` holding an
+  *    id gets through;
+  *  - only a literal `Seq(…)` second argument of those six constructors is read: not a varargs refusal
+  *    (`RoundService.refused(key, args: String*)`), `reRender`, `withError` or `ValidationError`, nor a template's
+  *    `Messages(…)`;
+  *  - a key it can't resolve (a variable, a key built at run time, a constant it doesn't find) is skipped: the
+  *    second example counts and prints those constructions.
   */
 class RoundArgIdsSpec extends Specification {
 
@@ -102,9 +110,11 @@ class RoundArgIdsSpec extends Specification {
       found must beEmpty
     }
 
-    "read the constructions it guards (a scan that finds nothing guards nothing)" in {
-      (built.size must beGreaterThan(50)) and
-        (built.count(_._2.exists(english.contains)) must beGreaterThan(40))
+    "read the constructions it guards (a scan that finds nothing guards nothing), and list those it skips" in {
+      val unresolved = built.filterNot(_._2.exists(english.contains))
+      println(s"RoundArgIdsSpec: ${unresolved.size} of ${built.size} constructions with a key not resolved, not checked:" +
+        unresolved.map { case (where, keys, _) => s"\n  $where ${keys.mkString("[", ", ", "]")}" }.mkString)
+      (built.size must beGreaterThan(50)) and (built.size - unresolved.size must beGreaterThan(40))
     }
   }
 }
