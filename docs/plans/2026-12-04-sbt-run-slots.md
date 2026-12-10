@@ -114,7 +114,7 @@ Line numbers are of this branch's base.
 | The test database's memory | counted in the 5 GB: 1 GB tmpfs cap, 128M buffer pool, about 350 MB in use | `test/db/scalikejdbc/SharedTestDb.scala:71`, `:59`–`:68` |
 | `QueryPlanSpec`'s own MariaDB | safe: a second container of the same run, only with `-Dwlxjury.query-plans=true` | `test/plans/PlanDb.scala:67`; `build.sbt:413` |
 | Play test servers | safe, with a small race: the port is found free, closed, then bound, so two runs can in theory pick the same one | `test/security/SecurityHeadersSpec.scala:289`; `test/gatling/setup/GatlingTestFixture.scala:268` |
-| The fixture server (`UiShotsServer`, browser tests, `ui-shots.py`) | safe across worktrees: a free port, and its state file under the worktree's `target/`; heavy, with a larger database than a test run's and Playwright beside it: an ordinary slot counted as 8 GB (`--run-gb 8`), beside other fixture servers and sbt runs (decisions 4 and 6, revised 2026-12-10). Two at once beside a full suite: no failure (§5) | `test/gatling/setup/GatlingTestFixture.scala:73`; `test/gatling/setup/UiShotsServer.scala:40`; `browser-test/lib/server.js:9` |
+| The fixture server (`UiShotsServer`, browser tests, `ui-shots.py`) | safe across worktrees: a free port, and its state file under the worktree's `target/`; heavy, with a larger database than a test run's and Playwright beside it: an ordinary slot counted as 8 GB (`--run-gb 8`), beside other fixture servers and sbt runs (decisions 4 and 6, revised 2026-12-10). Two at once beside targeted sbt runs (all three slots held): no failure (§5) | `test/gatling/setup/GatlingTestFixture.scala:73`; `test/gatling/setup/UiShotsServer.scala:40`; `browser-test/lib/server.js:9` |
 | Gatling, fixture mode | no shared port or file (a free port; the dump cache under the worktree's `data/cache`), but **alone**: a load test's numbers | `test/gatling/setup/GatlingDbCache.scala:23`; `docs/performance/practices.md:115` |
 | Gatling, external target | **unsafe** together: one target at fixed ports | `test/resources/gatling-perf.conf:100`, `:102` |
 | Benchmarks, JMH, the stress harness | **alone**: "no tests while a benchmark runs" | `docs/performance/practices.md:114`–`:115` |
@@ -167,16 +167,17 @@ less `MemAvailable`, of 62.7 GB):
 | 3 | 76 | 14.7 GB | **18.9 GB** (03:30:29) | **43.8 GB** (03:30:29) | 12.0 |
 
 The peak, three slots held, is about 12 GB above the host idle: about 4 GB a run, inside the 5 GB
-figure.
+figure. Five builders' work, each with its own full suite, went from brief to reviewed PR in about
+four hours, and no run waited for the lock longer than another run's own slot.
 
 **Fixture servers side by side (2026-12-10, 05:07–05:15).** Two fixture servers, each in an
 ordinary slot counted as 8 GB, and a Playwright run against one of them (`health.spec.js` on
-Chromium, 9 tests passed) went side by side beside a full suite, all three slots held: no
-failure. The one whose start was timed served after 364 s. In that
-window the host used 20.1 GB at the peak (05:14:33), kept 42.7 GB available at the lowest
-(05:14:33), and the load average peaked at 14.4 (05:10:03). That is one Playwright run of one
-spec, not two full Playwright runs (§7). Five builders' work, each with its own full suite, went from brief to reviewed PR in about
-four hours, and no run waited for the lock longer than another run's own slot.
+Chromium, 9 tests passed) went side by side beside targeted sbt runs (`testOnly`, among them
+`security.*`; all three slots held): no failure. No full suite ran in that window. The one whose
+start was timed served after 364 s. In that window the host used 20.1 GB at the peak
+(05:14:33), kept 42.7 GB available at the lowest (05:14:33), and the load average peaked at
+14.4 (05:10:03). That is one Playwright run of one spec beside targeted runs, not two full
+Playwright runs beside full suites (§7).
 
 **The defaults.**
 
@@ -214,7 +215,8 @@ session recommended; decisions 1, 3 and 6 were revised on 2026-12-10 from the me
    maintainer): the lock's slots and its memory check do that job. The fixture server and the
    Playwright runs against it, and `scripts/ui-shots.py`, kept it until 2026-12-10, one at a
    time across worktrees; with decision 6 they are in the lock's memory check (8 GB a server),
-   and two fixture servers and a Playwright run beside a full suite failed nothing (§5), so the
+   and two fixture servers and a Playwright run beside targeted sbt runs (all three slots held)
+   failed nothing (§5), so the
    coordinator dropped it for them too, within the maintainer's "your call" on decision 6. No code
    ever took it: it was a rule for agents, written by hand. One rule of it stays: no two `npx
    playwright install` at once on a host (the shared browser cache). *Before:* the heavy-run slot
@@ -240,7 +242,10 @@ session recommended; decisions 1, 3 and 6 were revised on 2026-12-10 from the me
    `ui-shots-fixture@<folder>`) and stop `agent-check.py` through its stop file (§1): on a start's
    deadline, on Ctrl+C or SIGTERM before the server is ready (`fixture-server.mjs` also sends
    SIGTERM on POSIX), and `fixture-server.mjs stop` for a start cut short (a live `server.pid`, no
-   `server.json`); `stop` removes a stale `server.json` whose process is gone and whose URL doesn't
+   `server.json`). `stop` signals that pid only when Linux's `/proc` shows this checkout's
+   `agent-check.py` with this checkout's `--stop-file` (on CI: sbt running `UiShotsServer` in
+   this checkout's folder); where `/proc` can't be read it writes the stop file only, and any
+   other process is left alone (a reused pid may be another worktree's run). It removes a stale `server.json` whose process is gone and whose URL doesn't
    answer. With no Python, `start` says so and names `PYTHON`. It needs no other slot (decision 4,
    2026-12-10). *Before:* the lock taken by hand, alone (2026-12-04): while the server was up no
    sbt run was admitted.
@@ -255,12 +260,13 @@ session recommended; decisions 1, 3 and 6 were revised on 2026-12-10 from the me
   `fixture-server.mjs` on Windows without the sbt launcher runs `sbt.bat` through the script: not
   tried.
 - **Two full Playwright runs beside full suites** (the open measurement): two fixture servers
-  and one Playwright run of one spec beside a full suite were measured (§5), not two runs of the
+  and one Playwright run of one spec beside targeted sbt runs were measured (§5), not two runs of the
   whole Playwright suite, three engines each, beside one or two full suites. The 8 GB of a
   fixture server is an estimate, not measured on its own. To be recorded in §5 when such runs
   happen.
 - The stop file and Ctrl+Break on Windows: the stop file was tried on Linux only (unit tests, and
-  `fixture-server.mjs` and `ui-shots.py` against a fake sbt with the POSIX signal left out), and
+  `fixture-server.mjs` and `ui-shots.py` against a fake sbt with the POSIX signal left out, and
+  `stop` with `/proc` made unreadable, as on macOS and Windows), and
   Ctrl+Break not at all. If it fails there, a deadline or an interrupt of either script leaves
   the slot as `LOCK OWNER GONE` (`agent-check.py` exits 75 for the next run): the person checks
   that the owner's `pid=` is gone and removes the slot (workflow §4.6).

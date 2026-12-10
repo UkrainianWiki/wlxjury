@@ -29,7 +29,9 @@
 // never by a kill: a kill on Windows (TerminateProcess) runs none of its cleanup and leaves its
 // slot to read as LOCK OWNER GONE. That is how `start` stops it when the server isn't ready in
 // time or `start` itself gets SIGINT or SIGTERM (on POSIX also a SIGTERM to it), and how `stop`
-// stops a server whose start was cut short (server.pid names a live process, no server.json).
+// stops a server whose start was cut short (server.pid names a live process, no server.json):
+// signals only to a process whose command line shows it is this checkout's start (Linux's /proc),
+// the stop file alone where that can't be read, and nothing to any other process.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -222,11 +224,15 @@ async function start() {
   * slot back: its stop file (every platform; agent-check looks every 2 s), on POSIX also a SIGTERM
   * to its process group (agent-check forwards it to sbt's); on CI, where sbt runs without
   * agent-check, the SIGTERM (POSIX) or a kill (Windows). A kill is the last resort after
-  * AGENT_STOP_MS: on Windows it leaves the slot to read as LOCK OWNER GONE (workflow §4.6). */
-async function stopStarted(pid, ended = () => !alive(pid)) {
+  * AGENT_STOP_MS: on Windows it leaves the slot to read as LOCK OWNER GONE (workflow §4.6).
+  * With `signals` false (a pid that can't be verified as this checkout's start) only the stop
+  * file is written: no signal or kill goes to a process that may be someone else's. */
+async function stopStarted(pid, ended = () => !alive(pid), signals = true) {
   if (!pid) return;
   if (LOCKED) fs.writeFileSync(AGENT_STOP, '');
-  if (process.platform !== 'win32') {
+  if (!signals) {
+    // agent-check, if it is ours, stops itself on the stop file
+  } else if (process.platform !== 'win32') {
     try {
       process.kill(-pid, 'SIGTERM');
     } catch {
@@ -237,6 +243,11 @@ async function stopStarted(pid, ended = () => !alive(pid)) {
   }
   const deadline = Date.now() + AGENT_STOP_MS;
   while (!ended() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 500));
+  if (!ended() && !signals) {
+    fs.rmSync(AGENT_STOP, { force: true });
+    throw new Error(`pid ${pid} (server.pid) still runs after the stop file; it could not be verified as this ` +
+      'checkout\'s start, so it was not signalled: check it by hand (workflow practices §4.6)');
+  }
   if (!ended()) {
     console.error(`[fixture-server] pid ${pid} did not stop in ${AGENT_STOP_MS / 1000} s: killed; a slot it held ` +
       'reads as LOCK OWNER GONE (workflow practices §4.6)');
@@ -251,11 +262,16 @@ async function stop() {
   if (!fs.existsSync(SERVER_JSON)) {
     // a start cut short (killed before its server was ready): what it spawned may still run,
     // holding a slot of the lock
-    if (pid > 0 && alive(pid) && spawnedByStart(pid)) {
-      console.log(`[fixture-server] no server.json, but pid ${pid} from start still runs: stopping it`);
-      await stopStarted(pid);
+    const ours = pid > 0 && alive(pid) ? spawnedByStart(pid) : false;
+    if (ours === true || (ours === null && LOCKED)) {
+      console.log(`[fixture-server] no server.json, but pid ${pid} from start still runs: stopping it` +
+        (ours === null ? ' through its stop file only (its command line can\'t be read here)' : ''));
+      await stopStarted(pid, undefined, ours === true);
       console.log(`[fixture-server] stopped pid ${pid}`);
       return;
+    }
+    if (pid > 0 && alive(pid)) {
+      console.log(`[fixture-server] server.pid names pid ${pid}, which is not this checkout's start: left alone`);
     }
     fs.rmSync(PID_FILE, { force: true });
     console.log('[fixture-server] not running (no server.json)');
@@ -305,16 +321,29 @@ function removeStale() {
   console.log('[fixture-server] not running: its process is gone and its URL doesn\'t answer; removed the stale server.json');
 }
 
-/** Whether `pid` is still the process start spawned (agent-check or sbt), not one that reused the
-  * id: read from /proc on Linux; elsewhere the pid file is trusted. */
+/** Whether `pid` is verifiably the process this checkout's `start` spawned, from its command line
+  * in /proc (Linux): agent-check at this checkout's path with this checkout's --stop-file, or on CI
+  * sbt running UiShotsServer in this checkout's folder. true or false; null where /proc can't be
+  * read (macOS, Windows): then nothing but the stop file is used. A pid reused by another
+  * worktree's sbt or agent-check is never ours. */
 function spawnedByStart(pid) {
-  let cmdline;
+  let args;
   try {
-    cmdline = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8');
+    args = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0');
   } catch {
-    return true;
+    return null;
   }
-  return /agent-check|sbt|java/.test(cmdline);
+  if (LOCKED) {
+    const stopAt = args.indexOf('--stop-file');
+    return args.includes(AGENT_CHECK) && stopAt >= 0 && args[stopAt + 1] === AGENT_STOP;
+  }
+  let cwd;
+  try {
+    cwd = fs.realpathSync(`/proc/${pid}/cwd`);
+  } catch {
+    return false;
+  }
+  return cwd === fs.realpathSync(ROOT) && args.includes('Test/runMain gatling.setup.UiShotsServer');
 }
 
 /** Whether the process `pid` still runs (signal 0 only checks; EPERM: it runs as another user). */

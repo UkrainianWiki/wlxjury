@@ -174,7 +174,9 @@ runs none of that: SIGKILL, and on Windows any terminate (`TerminateProcess`: No
 `child.kill()`, Python's `Popen.terminate()`), which leaves the slot to read as `LOCK OWNER GONE`.
 A script that starts `agent-check.py` and must stop it creates the stop file and kills only if
 that fails: `fixture-server.mjs` (`target/ui-shots/server-lock.stop`, on its start deadline, on
-Ctrl+C or SIGTERM before the server is ready, and in `stop` when the start was cut short) and
+Ctrl+C or SIGTERM before the server is ready, and in `stop` when the start was cut short: a
+signal only to a process `/proc` shows is this checkout's start, the stop file alone where `/proc`
+can't be read, nothing to any other process) and
 `ui-shots.py` (`server-<label>-lock.stop`).
 
 *Taking it.* Prefer `python scripts/agent-check.py --lock --owner <name> -- <sbt command>`: it
@@ -265,7 +267,7 @@ overwrote each other's (2026-11-26); fresh-worktree compiles ran out of heap at 
 fixture server's at 2g (2026-11-30); the documented `-Xmx512m` dated from about 242 test sources
 (now about 455). A heavy-run slot (`.heavy-run.lock`) kept the fixture server and Playwright one
 at a time across worktrees until 2026-12-10, when two fixture servers and a Playwright run went
-side by side beside a full suite with no failure; the lock's memory check now covers them
+side by side beside targeted sbt runs (all three slots held) with no failure; the lock's memory check now covers them
 ([the slots plan](../plans/2026-12-04-sbt-run-slots.md), decisions 4 and 6).
 
 ## 5. Commits
