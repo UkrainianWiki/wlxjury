@@ -149,7 +149,7 @@
                         <section class="large-box large-comments" aria-labelledby="comments">
                             <h2 id="comments" class="h6 mb-2">@Messages("comments")</h2>
                             @for(msg <- c.comments) {
-                                @snippets.comment(msg, view.round.filter(_.id.exists(_ != msg.roundId)).map(_ => c.rounds.getOrElse(msg.roundId, msg.roundId.toString)))
+                                @snippets.comment(msg, view.round.filter(_.id.exists(_ != msg.roundId)).map(_ => views.CommentRound.of(c.rounds, msg.roundId)))
                             }
                             @for(url <- view.commentUrl(image.pageId) if c.mayComment) {
                                 <form method="post" action="@url" id="addComment">

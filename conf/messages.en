@@ -189,6 +189,9 @@ comments.count.other = {0} comments
 # the count in words ("3 comments")
 comments.open = {0}: open the comments
 comment.round.other = Written in round {0}
+comment.round.other.deleted = Written in a deleted round
+comment.round.badge = Round {0}
+comment.round.deleted = a deleted round
 # the comments report (a round list's view, GalleryView.Comments; the organisers', and a juror's own list): its scope, order,
 # CSV, file count (by the language's plural form: views.CommentCount.files), and its link in the
 # round's statistics
@@ -223,6 +226,7 @@ comments.report.author.filter = Show only {0}''s comments
 comments.report.commenter.remove = Show all authors'' comments
 comments.report.count.commenter = {0} by {1}
 comments.report.author.gallery = Gallery of juror {0} in round {1}
+comments.report.author.gallery.deleted = Gallery of juror {0} in a deleted round
 comments.report.others.one = {0} other comment on this file
 comments.report.others.few = {0} other comments on this file
 comments.report.others.many = {0} other comments on this file

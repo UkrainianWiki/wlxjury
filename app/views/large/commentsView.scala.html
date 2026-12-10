@@ -3,15 +3,15 @@
         objectId: Long,
         list: RoundList,
         comments: Seq[Comment],
-        rounds: Map[Long, String] = Map.empty,
+        rounds: Map[Long, db.scalikejdbc.Round] = Map.empty,
         showsRounds: Boolean = true)(
         implicit flash: Flash, request: Request[Any], messages: Messages)
 @import helper._
 
 @* A file's comments in the round's contest, in the order written (by id), each with its author,
    its time and, if written in another round of the contest and the viewer is shown it
-   (`showsRounds`, LargeViewController.showsCommentRounds), that round's name (`rounds`, by id;
-   its id if not found): snippets.comment. The form only while the round is open *@
+   (`showsRounds`, LargeViewController.showsCommentRounds), that round (`rounds`, by id;
+   views.CommentRound: its label, or "a deleted round" if not found): snippets.comment. The form only while the round is open *@
 @defining(list.round) { round =>
 @if(round.active || comments.nonEmpty) {
     @* below the file, as wide as the column but never wider than a readable line; the button
@@ -19,7 +19,7 @@
     <section class="large-box large-comments" aria-labelledby="comments">
         <h2 id="comments" class="h6 mb-2">@Messages("comments")</h2>
         @for(msg <- comments) {
-            @snippets.comment(msg, Option.when(showsRounds && msg.roundId != round.getId)(rounds.getOrElse(msg.roundId, msg.roundId.toString)))
+            @snippets.comment(msg, Option.when(showsRounds && msg.roundId != round.getId)(views.CommentRound.of(rounds, msg.roundId)))
         }
         @if(round.active) {
             @form(Call("POST", list.commentUrl(objectId)), Symbol("id") -> "addComment") {

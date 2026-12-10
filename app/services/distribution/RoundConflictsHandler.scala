@@ -130,7 +130,10 @@ class RoundConflictsHandler @Inject() (config: Configuration)
 
   override def forget(jobId: Long): Unit = { pageSets.remove(jobId); () }
 
-  override def title(job: Job): JobTitle = JobTitle.OfRound(titleKey(job), job.subjectId)
+  override def title(job: Job): JobTitle = actionOf(job) match {
+    case Action.Requalify => JobTitle.OfRound(TitleRequalifyKey, job.subjectId)
+    case _                => JobTitle.OfRound(TitleDisqualifyKey, job.subjectId)
+  }
 
   /** The job's files and counts, never a vote or a rate. */
   override def details(job: Job): JsObject = {

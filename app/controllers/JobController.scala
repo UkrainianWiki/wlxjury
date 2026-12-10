@@ -107,14 +107,19 @@ object JobController {
   private def allowed(user: User, job: Job, handler: Option[services.jobs.JobHandler], realAdmin: Boolean): Boolean =
     realAdmin && handler.forall(_.mayManage(job, user))
 
-  /** `error` is the failure's message (a key and a log reference: [[services.jobs.JobError]]),
+  /** `title` only for a job whose title names no round ([[services.jobs.JobTitle.Plain]]). `error` is the failure's message (a key and a log reference: [[services.jobs.JobError]]),
     * `errorKey` and `errorReference` the same as data; never an exception's text.
     */
   def json(job: Job, jobs: JobScheduler)(implicit messages: Messages): JsObject =
     Json.obj(
       "id" -> job.id,
       "kind" -> job.kind,
-      "title" -> views.JobTitleText(jobs.title(job)),
+      // a title that names no round (an import, an account join); a round's job has none here: its page labels it
+      // (snippets/jobStatus), and a poll every few seconds reads no round for it
+      "title" -> (jobs.title(job) match {
+        case plain: services.jobs.JobTitle.Plain => Some(views.JobTitleText(plain))
+        case _: services.jobs.JobTitle.OfRound   => None
+      }),
       "status" -> job.status,
       "active" -> job.isActive,
       "progressDone" -> job.progressDone,

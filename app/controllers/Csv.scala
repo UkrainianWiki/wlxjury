@@ -141,9 +141,11 @@
       * [[cell]] ([[writeRow]]): an author's name or a text can't be a formula; a text's line
       * breaks and quotes are kept, quoted.
       */
-    def commentRows(list: RoundList, chunk: Int = Chunk)(implicit ec: ExecutionContext): Source[Seq[String], NotUsed] = {
+    def commentRows(list: RoundList, chunk: Int = Chunk)(implicit ec: ExecutionContext,
+        messages: play.api.i18n.Messages): Source[Seq[String], NotUsed] = {
       val pageIds = list.query.pageKeys(Nil).map(_._1)
-      val roundNames = Round.findByContest(list.round.contestId).map(r => r.getId -> r.description).toMap
+      // a comment's round by its label, "a deleted round" if it no longer exists (views.CommentRound), never its id
+      val rounds = Round.findByContest(list.round.contestId).map(r => r.getId -> r).toMap
       Source.single(addBom(Seq(CommentHeader)).head) ++
         Source.fromIterator(() => pageIds.grouped(chunk))
           .mapAsync(1)(ids => Future {
@@ -157,7 +159,7 @@
               comment <- comments.getOrElse(pageId, Nil)
             } yield Seq(image.title, pageId.toString, Global.commonsPageUrl(image), comment.username,
               comment.createdInstant.fold(comment.createdAt)(_.toString),
-              roundNames.getOrElse(comment.roundId, comment.roundId.toString), comment.body)
+              views.CommentRound.of(rounds, comment.roundId).badge, comment.body)
           }
     }
 

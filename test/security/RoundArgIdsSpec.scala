@@ -10,17 +10,22 @@ import java.nio.file.{Files, Paths}
   * ("This round (id {0})"), or a live round's number would be read from an id and the wrong round named (review N1
   * of fix/round-texts). This guard scans `app/` for three kinds of construction, each with its own rule, where an
   * argument sits right after "round" or "rounds" in the key's English text (`round {1}`, `Previous round {0}`,
-  * `rounds {1}`):
+  * `rounds {1}`, `round #{0}`, `round ({0})`):
   *  - refusals and job errors built with a key and a `Seq(…)` of arguments (`JobError`, `ExcludeRoundsRefusal`,
   *    `Refused`, `refuse`, `ReviewRefused`, `RetryRefusal`), relabelled where shown: the argument must not read as an
   *    id (`getId`, `roundId`, `ids`, `.id`);
-  *  - a message looked up in Scala or a template (`Messages(…)`, `messages(…)`, `messagesApi.preferred(…)(…)`), shown
+  *  - a message looked up in Scala or a template (`Messages(…)`, `messages(…)`, a local `m(…)`, `messagesApi(…)`,
+  *    `messagesApi.preferred(…)(…)`), shown
   *    as it is: the argument must read as a round's label or number (`RoundLabel.`, `label`, `number`), as `views`'
   *    helpers name them, or be in [[Allowed]] with its reason (a page's ids or names in a variable read as neither);
   *  - a job's title (`JobTitle.Plain`, `JobTitle.OfRound`): no argument of the job's sits after "round", but an
   *    `OfRound`'s `{0}`, the round's label put in where the title is shown (`views.JobTitleText`).
   *
   * What it doesn't cover (a text scan, not a parser; review covers the rest):
+  *  - "round: {0}": after a colon comes a reason, a count or a list ("Could not create the round: {0}", "rounds: {0}"),
+  *    not a round's name, so it isn't read as one;
+  *  - a `Messages` under another name than those above, and a key passed on to a helper that looks it up
+  *    (`withGlobalError`, `refused(…)`, `SettingLock.Locked`);
   *  - in a refusal, an id is spotted only by the argument's name (`getId`, `*Id`, `*Ids`, `.id`): a `Seq(x.toString)`
   *    holding an id gets through; in a message, a variable named `label` or `number` holding an id gets through;
   *  - only a literal `Seq(…)` second argument of those six constructors is read: not a varargs refusal
@@ -42,10 +47,11 @@ class RoundArgIdsSpec extends Specification {
       .toMap
 
   /** `views.RoundLabel.roundArgs`' rule, `{i}` alone right after "round", and after "rounds" too (a list: "rounds
-    * {1}–{2}"; a count of rounds, as "rounds {2}" in `wiki.taken.activity`, is in [[Allowed]]).
+    * {1}–{2}"; a count of rounds, as "rounds {2}" in `wiki.taken.activity`, is in [[Allowed]]), and after "round #" or
+    * "round (".
     */
   private def roundPositions(pattern: String): Set[Int] =
-    """(?i)\brounds? \{\s*(\d+)\s*\}""".r.findAllMatchIn(pattern).map(_.group(1).toInt).toSet
+    """(?i)\brounds? [#(]?\{\s*(\d+)\s*\}""".r.findAllMatchIn(pattern).map(_.group(1).toInt).toSet
 
   /** Constants holding a message key: name → (the file's object, its key), every definition. */
   private lazy val constants: Map[String, Seq[(String, String, String)]] =
@@ -125,8 +131,11 @@ class RoundArgIdsSpec extends Specification {
       if IdLike.findFirstIn(arg).isDefined
     } yield s"$where: $key's {$i} is $arg"
 
-  /** A message looked up where it is shown: `Messages(`, `messages(`, `messagesApi.preferred(request)(`. */
-  private val Lookup = """(?<![\w.])(?:Messages|messages)\(|\.preferred\([^()\n]*(?:\([^()\n]*\))?[^()\n]*\)\(""".r
+  /** A message looked up where it is shown: `Messages(`, `messages(`, a local alias `m(`, `messagesApi(` (its key; the
+    * language follows), `messagesApi.preferred(request)(`.
+    */
+  private val Lookup =
+    """(?<![\w.])(?:Messages|messages|m|messagesApi)\(|\.preferred\([^()\n]*(?:\([^()\n]*\))?[^()\n]*\)\(""".r
 
   /** An argument that reads as a round's label or number, as `views` names them: `RoundLabel.of(…)`, a value named
     * `label`, anything with `number` in its name (`r.number`, `RoundChangeText.number(c)`, `form("number")`).
@@ -140,13 +149,7 @@ class RoundArgIdsSpec extends Specification {
     ("app/views/round/jurorsForm.scala.html", "round.average.rule.change.later") ->
       "ScoreRuleWarning.laterRoundsText: each later round by RoundLabel.of",
     ("app/views/round/jurors/rating.scala.html", "round.average.rule.change.later") ->
-      "ScoreRuleWarning.laterRoundsText: each later round by RoundLabel.of",
-    // open (fix/round-names-not-ids): a comment's other round is named by its description, by its id where its caller
-    // doesn't find it (commentsReport, large/commentsView, large/contestFile; Csv's column too)
-    ("app/views/snippets/comment.scala.html", "comment.round.other") ->
-      "otherRound: its callers' round description, or the round's id when they don't find it (open)",
-    ("app/views/commentsReport.scala.html", "comments.report.author.gallery") ->
-      "the round's description, or its id when not found (open, as comment.round.other)"
+      "ScoreRuleWarning.laterRoundsText: each later round by RoundLabel.of"
   )
 
   /** Each message lookup in `s` with a key: (where, the file, its keys, its arguments after the key). */
@@ -173,7 +176,8 @@ class RoundArgIdsSpec extends Specification {
       if NamesRound.findFirstIn(arg).isEmpty && !Allowed.contains(path -> key)
     } yield s"$where: $key's {$i} is $arg"
 
-  private val TitleConstruction = """\bJobTitle\.(Plain|OfRound)\(""".r
+  /** A title built (not a `case JobTitle.Plain(…)` that takes one apart). */
+  private val TitleConstruction = """(?<!case )\bJobTitle\.(Plain|OfRound)\(""".r
 
   /** Each job title built in `s`: (where, its kind, its keys). */
   private def titlesIn(s: SourceScan.Source): Seq[(String, String, Seq[String])] =
@@ -235,6 +239,8 @@ class RoundArgIdsSpec extends Specification {
       def scan(call: String) =
         lookupViolations(lookupsIn(SourceScan.Source("app/views/example.scala.html", s"<p>@$call</p>")))
       (english.get("round.wait.link").toSeq.flatMap(roundPositions) === Seq(0)) and
+        (roundPositions("Round #{0}, round ({1}), rounds {2}–{3}; the round: {4}, round {5,number}") === Set(0, 1, 2)) and
+        (scan("""m("round.wait.link", r.getId)""") must haveSize(1)) and
         (scan("""Messages("round.wait.link", round.getId)""") must haveSize(1)) and
         // the shape of round.track.previous.missing before fix/round-names-not-ids: ids in a name that says nothing
         (scan("""Messages("round.wait.link", gone.mkString(", "))""") must haveSize(1)) and
@@ -272,11 +278,14 @@ class RoundArgIdsSpec extends Specification {
         (scan("""JobTitle.Plain("job.title.import", Seq(p.source))""") must beEmpty)
     }
 
-    "read every handler's title" in {
+    "read every handler's title, each key resolved" in {
       val resolved = titles.filter(_._3.exists(english.contains))
+      // the handlers' titles: at least one construction each
+      val handlers = """override def title\(job: Job\): JobTitle""".r.findAllMatchIn(sources.map(_.text).mkString).size
       println(s"RoundArgIdsSpec: ${titles.size - resolved.size} of ${titles.size} job titles with a key not resolved:" +
         titles.filterNot(resolved.contains).map { case (where, _, keys) => s"\n  $where ${keys.mkString("[", ", ", "]")}" }.mkString)
-      (titles.size must beGreaterThan(20)) and (resolved.size must beGreaterThan(20))
+      (handlers must beGreaterThanOrEqualTo(12)) and (titles.size must beGreaterThanOrEqualTo(handlers + 10)) and
+        (titles.filterNot(resolved.contains) aka "titles whose key isn't resolved" must beEmpty)
     }
   }
 }

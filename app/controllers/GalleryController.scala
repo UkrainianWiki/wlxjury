@@ -286,9 +286,9 @@ class GalleryController @Inject() (
         val comments = list.commentsOf(files)
         val otherRounds =
           if (!staff) Nil else comments.values.flatten.map(_.roundId).filter(_ != round.getId).toSeq.distinct
-        val roundNames =
-          if (otherRounds.isEmpty) Map.empty[Long, String]
-          else Round.findByIds(round.contestId, otherRounds).map(r => r.getId -> r.description).toMap
+        val commentRounds =
+          if (otherRounds.isEmpty) Map.empty[Long, Round]
+          else Round.findByIds(round.contestId, otherRounds).map(r => r.getId -> r).toMap
         // a criteria round's results drawn per criterion, as by rate: the round with its number
         // of criteria (withCriteria), else a 3-criteria 4/4/4 vote would be 12 stars
         // the filter by author's name, from their comments in the contest ([[CommentJdbc.authorName]])
@@ -301,11 +301,11 @@ class GalleryController @Inject() (
           if (!staff) list.commentCount()
           else list.commentsBy.fold(authors.map(_._2).sum)(id => authors.find(_._1 == id).fold(0)(_._2))
         Ok(RequestTiming.render(views.html.commentsReport(user, withCriteria(list, criteriaResults(list, files)), files,
-          pager, rounds, menu, rates, comments, roundNames, total, commenter,
+          pager, rounds, menu, rates, comments, commentRounds, total, commenter,
           if (staff) jurorGalleries(comments.values.flatten.toSeq, rounds) else Set.empty, authors, ratingChange)))
 
       case GalleryView.CommentsCsv =>
-        csvStream(Csv.commentRows(list)(blocking), "WLXJury_Round_" + round.description + "_comments")
+        csvStream(Csv.commentRows(list)(blocking, messagesApi.preferred(request)), "WLXJury_Round_" + round.description + "_comments")
 
       case GalleryView.FileList =>
         val useTable = !round.isBinary || asUserId == 0

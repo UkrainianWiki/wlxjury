@@ -644,6 +644,9 @@ comments.count.other = {0} комментария
 # a gallery tile's link to the file's large view at its comments, after the count in words
 comments.open = {0}: открыть комментарии
 comment.round.other = Написано в раунде {0}
+comment.round.other.deleted = Написано в удалённом раунде
+comment.round.badge = Раунд {0}
+comment.round.deleted = удалённый раунд
 # отчёт о комментариях (вид списка раунда, GalleryView.Comments; организаторов, а также собственного списка члена жюри)
 comments.report.scope = Какие комментарии
 comments.report.scope.round = Этого раунда
@@ -668,6 +671,7 @@ comments.report.author.filter = Показать только комментар
 comments.report.commenter.remove = Показать комментарии всех авторов
 comments.report.count.commenter = {0}, автор: {1}
 comments.report.author.gallery = Галерея члена жюри {0} в раунде {1}
+comments.report.author.gallery.deleted = Галерея члена жюри {0} в удалённом раунде
 comments.report.others.one = Ещё {0} комментарий к этому файлу
 comments.report.others.few = Ещё {0} комментария к этому файлу
 comments.report.others.many = Ещё {0} комментариев к этому файлу
@@ -2924,7 +2928,7 @@ round.conflicts.job.disqualify = Дисквалификация файлов с 
 round.conflicts.job.requalify = Повторный допуск файлов в раунде {0}
 # job titles (services.jobs.JobTitle): a round's {0} is its label, as its heading names it
 job.title.kind = Задание {0}
-job.title.account.join = Объединение учётной записи №{0} с №{1}
+job.title.account.join = Объединение учётной записи №{0} в №{1}
 job.title.monument.lists = Обновление списков памятников для {0}
 job.title.first.uploads = Проверка первых загрузок
 job.title.authors.normalize = Нормализация сохранённых авторов

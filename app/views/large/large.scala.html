@@ -14,7 +14,7 @@
         criteria: Seq[(org.intracer.wmua.Criterion, Double)] = Nil,
         jurorCriteria: org.intracer.wmua.JurorCriteria = org.intracer.wmua.JurorCriteria.empty,
         commentCounts: Map[Long, Int] = Map.empty,
-        commentRounds: Map[Long, String] = Map.empty,
+        commentRounds: Map[Long, db.scalikejdbc.Round] = Map.empty,
         showsCommentRounds: Boolean = true,
         monumentLine: Option[MonumentLine] = None,
         regions: Option[services.regions.RegionScheme] = None)(

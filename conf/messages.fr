@@ -186,6 +186,9 @@ comments.count.other = {0} commentaires
 # a gallery tile's link to the file's large view at its comments, after the count in words
 comments.open = {0} : ouvrir les commentaires
 comment.round.other = Écrit au tour {0}
+comment.round.other.deleted = Écrit dans un tour supprimé
+comment.round.badge = Tour {0}
+comment.round.deleted = un tour supprimé
 # le rapport des commentaires (une vue de la liste d'un tour, GalleryView.Comments) : pour les organisateurs, et pour la liste d'un juré lui-même
 comments.report.scope = Quels commentaires
 comments.report.scope.round = De ce tour
@@ -210,6 +213,7 @@ comments.report.author.filter = Afficher seulement les commentaires de {0}
 comments.report.commenter.remove = Afficher les commentaires de tous les auteurs
 comments.report.count.commenter = {0} de {1}
 comments.report.author.gallery = Galerie du juré {0} dans le tour {1}
+comments.report.author.gallery.deleted = Galerie du juré {0} dans un tour supprimé
 comments.report.others.one = {0} autre commentaire sur ce fichier
 comments.report.others.few = {0} autres commentaires sur ce fichier
 comments.report.others.many = {0} autres commentaires sur ce fichier
