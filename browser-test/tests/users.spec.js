@@ -292,3 +292,41 @@ test.describe('an admin of two contests', () => {
       await expect(page.getByRole('cell', { name: target.name, exact: true })).toBeVisible();
     });
 });
+
+// Removing a person added by mistake (docs/plans/2026-12-10-remove-contest-member.md, step 2), as root in the retire
+// pairs' contest (no rounds there, so no other test's round job refuses it): a person added in the add row by a wiki
+// account alone (a new placeholder, in no other contest) has Remove… on their row; its page says what happens, that
+// the account is closed too, and is axe-clean in Chromium; the removal lands on the users page with its message, the
+// row gone. A new wiki account each run, so a rerun starts over.
+test.describe('root removing a person added by mistake', () => {
+  test.use({ role: 'root' });
+
+  test('removes them from the contest, and their empty account is closed', { tag: '@A-45' },
+    async ({ page, fixture, browserName }) => {
+      test.skip(fixture.retireTargets.length === 0, 'the fixture has no retire contest (the guides\' screenshot mode)');
+      const contestId = fixture.retireTargets[0].contestId;
+      const name = `Removed ${browserName} ${Date.now()}`;
+      await page.goto(`/admin/users?contestId=${contestId}`);
+      await page.getByPlaceholder('Full name', { exact: true }).fill(name);
+      await page.getByPlaceholder('Wiki account', { exact: true }).fill(name);
+      await page.locator('#add-user-button').click();
+      await expect(page).toHaveURL((url) => url.pathname === '/admin/users');
+
+      // the row's link, named with the person for screen readers
+      await page.getByRole('link', { name: `Remove…: ${name}`, exact: true }).click();
+      await expect(page).toHaveURL((url) => url.pathname.endsWith('/remove'));
+      await expect(page.getByRole('heading', { name: new RegExp(`^Remove ${name} from `) })).toBeVisible();
+      await expect(page.getByText('Role in this contest: Juror. Rounds: 0, votes: 0, comments: 0.')).toBeVisible();
+      await expect(page.getByText('so it will be closed too')).toBeVisible();
+      if (browserName === 'chromium') {
+        const results = await new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+        expect(results.violations.map((v) => v.id), 'the remove page: no accessibility findings').toEqual([]);
+      }
+
+      await page.getByRole('button', { name: 'Remove from this contest' }).click();
+      await expect(page).toHaveURL((url) => url.pathname === '/admin/users');
+      await expect(page.getByText(`${name} was removed from this contest.`)).toBeVisible();
+      await expect(page.getByRole('link', { name: `Remove…: ${name}`, exact: true })).toHaveCount(0);
+    });
+});

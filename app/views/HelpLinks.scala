@@ -97,6 +97,7 @@ object HelpLinks {
     "mass-import"          -> HelpTopic("people.md", "a-mass-import"),
     "add-from-contest"     -> HelpTopic("people.md", "a-add-from-contest"),
     "add-person"           -> HelpTopic("people.md", "a-add-person"),
+    "remove-person"        -> HelpTopic("people.md", "a-remove-person"),
     "edit-person"          -> HelpTopic("editing-people.md", "a-edit-person"),
     "edit-send-invitation" -> field("editing-people.md", "a-edit-send-invitation", "invitation.send.email"),
     "set-password"         -> field("signing-in.md", "a-passwords", "password.set.by.admin"),

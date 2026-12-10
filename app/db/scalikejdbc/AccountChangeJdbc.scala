@@ -72,17 +72,23 @@ object AccountChangeJdbc {
   /** Root confirmed a grant waiting since its series was un-retired: old_value the start year. */
   val SeriesAdminConfirmed = "series_admin_confirmed"
 
+  /** A member removed from a contest (the remove-member plan, V125, [[services.MembershipRemoval]]): on the removed
+    * account, in that contest, old_value the former role.
+    */
+  val MembershipRemoved = "membership_removed"
+
   /** The series fields, whose rows carry their series in the comment ([[seriesComment]]). */
   val SeriesFields: Seq[String] = Seq(SeriesAdminGranted, SeriesAdminRevoked, SeriesAdminFromYear, SeriesAdminConfirmed)
 
   /** The comment of a series field's row: `series #<id>`, which the contest's change log matches. */
   def seriesComment(seriesId: Long): String = s"series #$seriesId"
 
-  /** The fields the check allows (V96's, V106's `account_joined`, V107's `account_retired` and
-    * V112's series fields).
+  /** The fields the check allows (V96's, V106's `account_joined`, V107's `account_retired`,
+    * V112's series fields and V125's `membership_removed`).
     */
   val Fields: Seq[String] = Seq(Email, Password, Role, Name, WikiAccount, Root, AccountCreated, Invitation,
-    InvitationCancelled, PasswordLink, ShareLink, SessionsEnded, AccountJoined, AccountRetired) ++ SeriesFields
+    InvitationCancelled, PasswordLink, ShareLink, SessionsEnded, AccountJoined, AccountRetired) ++ SeriesFields :+
+    MembershipRemoved
 
   /** The longest old or new value, and comment, the columns take: longer ones are cut. */
   val ValueMaxLength = 255

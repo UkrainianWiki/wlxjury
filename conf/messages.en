@@ -1527,11 +1527,11 @@ wiki.taken.retire = Retire the account being edited ({0})
 wiki.taken.retire.help = The account being edited has no votes, rounds or comments. Retiring it removes it from its contests, revokes its invitations and links, frees its email address and ends its sessions; it can''t be undone. No mail is sent.
 wiki.taken.retire.coi = The conflict-of-interest filter then no longer checks its wiki account {0}, and checks {1} once that account is added.
 wiki.taken.retire.refused = {0} can''t be retired: {1}.
-account.notices.title = Added to contests
+account.notices.title = Changes to your contests
 account.notices.item = You were added to {0} by {1}, with the role {2}.
 account.notices.role.changed = In {0}, {1} changed your role to {2}.
 account.notices.dismiss = Dismiss
-account.notices.bar = An admin added you to a contest or changed your role.
+account.notices.bar = An admin added you to a contest, removed you from one, or changed your role.
 account.notices.bar.link = See the details
 account.change.comment.reserved = The tool writes this comment itself: write another one.
 # the duplicates report (the account join plan's J-1)
@@ -3013,3 +3013,23 @@ job.error.coi.then.jury = round {0}''s jurors can''t take the files (check its j
 job.error.coi.then.topup = round {0} has no waiting files to give out (it is not a distributed round of one or more jurors per file)
 job.error.coi.then.previous = the previous rounds of round {0} can''t be read (one is missing, or they are of different ratings)
 job.error.coi.then.removed = this version of the tool no longer gives out new files after a conflicts job: give them out with “Give out the files” on round {0}''s File rules
+
+# Removing a person from a contest (the remove-member plan): the users page's and Edit user's link, the confirm page
+member.remove = Remove…
+member.remove.title = Remove {0} from {1}?
+member.remove.facts = Role in this contest: {0}. Rounds: {1}, votes: {2}, comments: {3}.
+member.remove.what = They will no longer be able to open this contest. Their account and their other contests stay as they are. Their unused invitations and password links into this contest are cancelled.
+member.remove.coi = Their files will then no longer be conflicts of interest in this contest.
+member.remove.self = You will no longer be able to open this contest.
+member.remove.placeholder = Nobody can sign in to this account, and it is in no other contest, so it will be closed too.
+member.remove.confirm = Remove from this contest
+member.remove.back = Back to the users page
+member.removed = {0} was removed from this contest.
+member.remove.refused.work = {0} has rounds, votes or comments in this contest, which stay in its results. Set their role to “No role” instead: they will no longer be able to open the contest. To stop them in an open round, pause them on its “Jurors and voting” page.
+member.remove.refused.last.admin = {0} is this contest’s only admin. Make someone else an admin first, or ask root.
+member.remove.refused.protected = Only root can remove a root user or a series admin.
+member.remove.refused.round.job = A round of this contest is being given out to its jurors. Try again when that has finished.
+member.remove.invitee = {0} has only an invitation into this contest: cancel it in the users page’s list of invitations.
+account.notices.removed = You were removed from {0} by {1}.
+account.change.field.membership_removed = Removed from the contest
+help.more.remove-person = More about removing a person

@@ -200,6 +200,11 @@
                                     title="@Messages("edit")" aria-label="@Messages("edit")">
                                     <i class="bi bi-pencil-square" aria-hidden="true"></i>
                                 </a>
+                                @* removing the member from this contest: a page that says what it does or why it can't
+                                   (UserController.removeFromContestPage), named with the person for screen readers *@
+                                @for(contest <- contestOpt; contestId <- contest.id) {
+                                    <a href="@routes.UserController.removeFromContestPage(user.getId, contestId)" class="btn btn-outline-danger btn-sm member-remove-link">@Messages("member.remove")<span class="visually-hidden">: @controllers.UserController.shownName(user)</span></a>
+                                }
                             </td>
                         </tr>
                     }

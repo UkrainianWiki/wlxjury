@@ -539,6 +539,22 @@ production with the code that logs.
     (`AccountRetirement.tiedTo`): an account with no ties anywhere is retired by root only.
   - The checkbox's account id is a form field: the POST decides everything again, so a forged id
     is refused by the same rules.
+- **Removing a person from a contest** (`services.MembershipRemoval`, `UserController.removeFromContestPage` and
+  `removeFromContest`; the remove-member plan, D1-D8). Root, or an admin of the contest (a series admin through its
+  account reach), removes one member at a time: a GET page that only reads, then a POST with the CSRF token that
+  decides everything again; a missing or retired account, or one neither a member nor invited, is a 404. Refused:
+  a root account or a series admin (`User.isProtectedTarget`) by anyone but root, the actor's own included; the
+  contest's last admin (`LastAdminGuard.leavesNoAdmin`) by anyone but root, the actor's own membership included; a
+  member with rounds, votes (set aside and orphaned too) or comments in the contest (`User.workInContest`: "No role"
+  is the way); an account a join holds; while a distribution or rebalance job is queued or running in the contest;
+  a pending invitee (Cancel covers it). One transaction in §14's lock order: the account's row
+  (`User.lockRow`), every rule read again under it (the contest's Admin memberships locked for an admin's
+  removal), its unused invitations into the contest and password links made in it revoked, the membership deleted,
+  then the work read once more, so an assignment or vote that committed first refuses and nothing is written; a
+  `round_user` writer that gives a juror tasks waits on the row and then finds no jury membership
+  (`User.lockLiveJurors`). A placeholder in no other contest, with no live invitation into another one, is retired
+  in the same transaction (`AccountRetirement.retireIn`) where retirement's rules allow it. Recorded as an
+  `account_change` row `membership_removed` (the former role), the owner's in-app notice (`AccountNotices`, no mail).
 - **Joining two accounts** (`services.AccountJoin`, the `account_join` job). Root, or an active
   admin of every contest each account is in or worked in; never a root account. The performer
   chooses the account kept; the preview is recomputed under both accounts' row locks and runs only
@@ -592,7 +608,7 @@ production with the code that logs.
 
 **Example.** `UserService.addToContest`, `addConfirmedWikiAccount`, `addAccountToContest` (looked up
 before its row lock and checked again under it); `services.AccountSearch`; `services.WikiTakenPanel`;
-`services.AccountRetirement`; `services.AccountJoin`; `AccountTokenService.check` (acceptance in one
+`services.AccountRetirement`; `services.MembershipRemoval`; `services.AccountJoin`; `AccountTokenService.check` (acceptance in one
 transaction with the token row locked); `ShareLinkService.refusal`.
 
 **How it works.** There is no sign-up. An add of a new person creates an account without a
@@ -626,7 +642,7 @@ the same 404 page (N7). The first root of an empty database comes from `/setup` 
 **Guards.** `AccountInvitationSpec`, `ShareLinkSpec`, `AdminSetPasswordSpec`, `OwnAccountSpec`,
 `AccountReviewFixesSpec`, `SetupSpec`, `db.AccountVerificationMigrationSpec`, `MultiContestUserSpec`,
 `UserControllerSpec`, `AccountSearchSpec`, `WikiTakenPanelSpec`, `RetireAccountSpec`,
-`DuplicateAccountsSpec`, `AccountJoinSpec`, `WikiConfirmSpec`, `PasswordLinksListSpec`.
+`DuplicateAccountsSpec`, `AccountJoinSpec`, `WikiConfirmSpec`, `PasswordLinksListSpec`, `RemoveMemberSpec`.
 
 **Exceptions.** N5 (postponed): the greeting and invitation are sent "From" the inviter. Duplicate
 wiki accounts are refused at sign-in, not merged; root or an admin joins them after the preview.
