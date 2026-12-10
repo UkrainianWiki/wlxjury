@@ -136,7 +136,7 @@ Above the table, the round's own information, when it has any:
 The icons next to the counts open the juror's gallery or file list, or only their selected,
 unrated or rejected files.
 
-<img src="images/organizer-round-statistics.png" alt="The statistics page: the Status, Type and Order menus in the top bar, the row of rounds with their type icons, the round's header and its menu of three tabs with Statistics marked, Jurors per file, and the first three jurors' rows with their counts and icons" width="1280">
+<img src="images/organizer-round-statistics.png" alt="A round's Statistics: the Status, Type and Order menus in the top bar, the row of rounds with their type icons, the round's header and its menu of three tabs with Statistics marked, Jurors per file, and the first three jurors' rows with their counts and icons" width="1280">
 
 The **Voting** column shows **Active**, or **Paused** when the admins have paused the juror's
 voting in this round: the round is then hidden from that juror, and their votes are kept.
