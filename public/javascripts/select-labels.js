@@ -14,6 +14,7 @@
   }
 
   function tomLabel(ts) {
+    tomField(ts);
     var label = document.getElementById(ts.focus_node.getAttribute('aria-labelledby'));
     if (!label) return;
     var mouseDown = function (event) {
@@ -35,6 +36,99 @@
     ts.on('destroy', function () {
       label.removeEventListener('mousedown', mouseDown);
       label.removeEventListener('click', click, true);
+    });
+  }
+
+  /**
+    * The field a Tom Select hides (`ts.input`: the native select or input it keeps as the form's field) and the
+    * control typed in (`ts.focus_node`) kept as one; tomLabel calls it for every Tom Select, labelled or not.
+    * - A failed submit is reported at the control: the control carries the field's validity (setCustomValidity with
+    *   the field's own message) and the field's `invalid` event is cancelled, so the browser focuses the control and
+    *   shows the message there, in the form's order. Without it the browser focused the hidden field, whose arrow
+    *   keys changed what is posted while the control showed nothing (Tom Select 2.6.2 keeps `required` on the field;
+    *   orchidjs/tom-select#1099). The focus of that report doesn't open the list, as a native select's doesn't.
+    * - The control is aria-invalid="false" while the field is invalid but not yet reported (Firefox exposes an
+    *   untouched invalid field as invalid), "true" once reported, "false" again once valid; a server's "true" (the
+    *   callers copy the field's) is left as it is.
+    * - A change of the field by other means (keyboard, a script with a `change` event) is shown by the control.
+    * A valid field is left as it was. A control that isn't a form field (no typed input) keeps the field's report.
+    */
+  function tomField(ts) {
+    var field = ts.input;
+    var node = ts.focus_node;
+    if (!field || !node) return;
+    var reports = typeof node.setCustomValidity === 'function' && !!field.validity;
+    // aria-invalid on the control set here (not the server's)
+    var marked = false;
+
+    function refresh() {
+      if (!reports) return;
+      var message = field.validity.valid ? '' : field.validationMessage;
+      node.setCustomValidity(message);
+      if (marked && !message) node.setAttribute('aria-invalid', 'false');
+    }
+
+    /** The field's chosen values as Tom Select keeps them: a "Choose…" placeholder chosen is none. */
+    function chosen() {
+      var options = Array.prototype.filter.call(field.options, function (o) { return o.selected; });
+      var first = field.options[0];
+      if (!field.multiple && options[0] === first && first.value === '' && (field.required || !ts.options[''])) {
+        return [];
+      }
+      return options.map(function (o) { return o.value; })
+        .filter(function (value) { return value !== '' || ts.options[''] !== undefined; });
+    }
+
+    function sameItems(values) {
+      var a = values.slice().sort();
+      var b = ts.items.slice().sort();
+      return a.length === b.length && a.every(function (v, i) { return v === b[i]; });
+    }
+
+    var onChange = function () {
+      if (field.tagName !== 'SELECT') {
+        if (ts.getValue() !== field.value) ts.sync();
+      } else {
+        var values = chosen();
+        if (!sameItems(values)) {
+          var known = values.every(function (value) { return ts.options[value] !== undefined; });
+          if (known) ts.setValue(values, true);
+          else ts.sync();
+        }
+      }
+      refresh();
+    };
+    var onFieldInvalid = function (event) {
+      // reported at the control if it carried the field's error as the form was checked
+      var carried = reports && node.validity.customError;
+      refresh();
+      if (carried) event.preventDefault();
+    };
+    var onNodeInvalid = function () {
+      if (marked || !node.hasAttribute('aria-invalid')) {
+        node.setAttribute('aria-invalid', 'true');
+        marked = true;
+      }
+      var openOnFocus = ts.settings.openOnFocus;
+      if (openOnFocus) {
+        ts.settings.openOnFocus = false;
+        setTimeout(function () { ts.settings.openOnFocus = openOnFocus; }, 0);
+      }
+    };
+
+    if (reports && !field.validity.valid && !node.hasAttribute('aria-invalid')) {
+      node.setAttribute('aria-invalid', 'false');
+      marked = true;
+    }
+    refresh();
+    ts.hook('after', 'updateOriginalInput', refresh);
+    field.addEventListener('change', onChange);
+    field.addEventListener('invalid', onFieldInvalid);
+    if (reports) node.addEventListener('invalid', onNodeInvalid);
+    ts.on('destroy', function () {
+      field.removeEventListener('change', onChange);
+      field.removeEventListener('invalid', onFieldInvalid);
+      node.removeEventListener('invalid', onNodeInvalid);
     });
   }
 

@@ -137,4 +137,50 @@ test.describe('the cut control', () => {
       await expect(page.locator('select#topImages')).toHaveValue(String(n));
       await expect(page.locator('#top-n-status')).toHaveText(/^Cuts available: [\d,]+$/);
     });
+
+  // A held threshold no file reaches (as a legacy round's form posts it, minAvgRate) needs a pick: the select is
+  // `required`, its placeholder chosen. A save without one is stopped by the browser and reported at the Tom
+  // Select's control (select-labels.js tomField), not at the native select it hides, where arrow keys changed the
+  // posted cut while the control showed none. Both engines: the report is each browser's own. Nothing is saved.
+  test('a pick needed: a save without one is reported at the control, nothing is posted',
+    { tag: ['@A-16'] }, async ({ page, fixture, browserName }) => {
+      test.skip(browserName === 'webkit', 'Chromium and Firefox, the engines the fault was seen in');
+      // the cut list asked with a held threshold above every score
+      await page.route(`**${CUT_LIST}`, (route) => route.continue({ postData: `${route.request().postData()}&minAvgRate=999` }));
+      await page.goto(`/admin/rounds/new?contestId=${fixture.contestId}`);
+      await page.getByRole('radio', { name: 'Previous round(s)' }).check();
+      const listed = cutListAnswer(page);
+      await page.evaluate((prev) => {
+        const select = document.querySelector('select#previousRound');
+        for (const o of select.options) o.selected = (o.value === String(prev));
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      }, fixture.roundRatingId);
+      expect((await listed).status()).toBe(200);
+      const control = page.locator('select#topImages');
+      const combo = page.locator('#topImages-ts-control');
+      await expect(combo).toBeVisible();
+      await expect(page.locator('#top-n-held')).toBeVisible();
+      await expect(control).toHaveJSProperty('required', true);
+      await expect(page.locator('#topImages_field .ts-control .item')).toHaveCount(0);
+
+      const posts = [];
+      page.on('request', (r) => {
+        if (r.method() === 'POST' && new URL(r.url()).pathname !== CUT_LIST) posts.push(r.url());
+      });
+      await page.getByRole('button', { name: 'Save and find matching files' }).click();
+      // focus on the control, the browser's own message there, the list closed (the message not covered)
+      await expect(combo).toBeFocused();
+      const message = await control.evaluate((s) => s.validationMessage);
+      expect(message).not.toBe('');
+      await expect(combo).toHaveJSProperty('validationMessage', message);
+      await expect(combo).toHaveAttribute('aria-invalid', 'true');
+      await expect(page.locator('#topImages-ts-dropdown')).toBeHidden();
+      // a key there is Tom Select's: the native select keeps no cut the control doesn't show
+      await page.keyboard.press('ArrowDown');
+      await expect(page.locator('#topImages_field .ts-control .item')).toHaveCount(0);
+      await expect(control).toHaveJSProperty('selectedIndex', 0);
+      await page.keyboard.press('Escape');
+      await expect(page).toHaveURL((url) => url.pathname === '/admin/rounds/new');
+      expect(posts).toEqual([]);
+    });
 });

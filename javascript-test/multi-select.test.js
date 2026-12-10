@@ -90,6 +90,15 @@ describe("multiSelect", () => {
         expect(summary()).toBe("Ann, Cid");
     });
 
+    test("options chosen on the original select by a script (its change event) are summed up", () => {
+        const select = jurors([1]);
+        const ts = multiSelect(select, TEXTS);
+        for (const o of select.options) o.selected = ["2", "5"].includes(o.value);
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        expect([...ts.items].sort()).toEqual(["2", "5"]);
+        expect(summary()).toBe("Bob, Eve");
+    });
+
     test("jQuery's change handlers, as the page's, see the new value", () => {
         const $ = require("jquery");
         const select = jurors();
