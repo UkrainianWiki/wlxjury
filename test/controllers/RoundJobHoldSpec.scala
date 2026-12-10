@@ -353,7 +353,7 @@ class RoundJobHoldSpec extends PlaySpecification with PlayTestDb {
         entry(RoundChanges.Path.StopDuringJob)
         Thread.sleep(20) // the job created after it, in another millisecond
         val job = sourceJob(f, stopped)
-        def latest = ContestChangeJdbc.latestRoundPathSinceJob(f.contest.getId, stopped.getId, paths, job)
+        def latest = ContestChangeJdbc.latestRoundPathsSinceJobs(f.contest.getId, Seq(stopped.getId -> job), paths).get(stopped.getId)
         val none = latest
         entry(RoundChanges.Path.StopDuringJob)
         val found = latest

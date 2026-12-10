@@ -88,20 +88,26 @@ object RoundJobHold {
 
   /** Of `rounds`, those held ([[Round.heldByJob]], one read), each with its job: the Rounds page's latest one of the
     * round ([[RoundStartBlock.latestJobs]]) when it is an active job of the pausing kinds, else the one holding its
-    * key, read.
+    * key (one read for those rounds); and, for a stopped one, whether a Stop was saved during the job (one read per
+    * contest), so that the reads do not grow with the rounds.
     */
   def of(rounds: Seq[Round], latestJobs: Map[Long, Job])(implicit session: DBSession = AutoSession): Map[Long, RoundJobHold] = {
     val byId = rounds.flatMap(r => r.id.map(_ -> r)).toMap
-    Round.heldByJob(byId.keys.toSeq).flatMap { case (id, open) =>
-      latestJobs.get(id).filter(j => j.isActive && RoundRebalanceHandler.PausingKinds.contains(j.kind))
-        .orElse(JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(id)))
-        .map { job =>
-          // a stopped round: stopped by a Stop saved during the job, or stopped before it (one read, rare)
-          val savedStop = !open && db.scalikejdbc.ContestChangeJdbc.latestRoundPathSinceJob(byId(id).contestId, id,
-            Seq(db.scalikejdbc.RoundChanges.Path.StartDuringJob, db.scalikejdbc.RoundChanges.Path.StopDuringJob), job.id)
-            .contains(db.scalikejdbc.RoundChanges.Path.StopDuringJob)
-          id -> RoundJobHold(job, open, savedStop)
-        }
+    val held = Round.heldByJob(byId.keys.toSeq)
+    def pausing(id: Long) = latestJobs.get(id).filter(j => j.isActive && RoundRebalanceHandler.PausingKinds.contains(j.kind))
+    val keys = held.keys.toSeq.filter(pausing(_).isEmpty).map(RoundDistributionHandler.dedupeKey)
+    val byKey = JobJdbc.activeByDedupeKeys(keys)
+    val jobs = held.flatMap { case (id, _) =>
+      pausing(id).orElse(byKey.get(RoundDistributionHandler.dedupeKey(id))).map(id -> _)
+    }
+    // a stopped round: stopped by a Stop saved during the job, or stopped before it (one read per contest, rare)
+    val paths = Seq(db.scalikejdbc.RoundChanges.Path.StartDuringJob, db.scalikejdbc.RoundChanges.Path.StopDuringJob)
+    val saved = jobs.keys.toSeq.filter(id => !held(id)).groupBy(byId(_).contestId).flatMap { case (contestId, ids) =>
+      db.scalikejdbc.ContestChangeJdbc.latestRoundPathsSinceJobs(contestId, ids.map(id => id -> jobs(id).id), paths)
+    }
+    jobs.map { case (id, job) =>
+      val open = held(id)
+      id -> RoundJobHold(job, open, savedStop = !open && saved.get(id).contains(db.scalikejdbc.RoundChanges.Path.StopDuringJob))
     }
   }
 

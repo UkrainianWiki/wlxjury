@@ -452,6 +452,17 @@ object RoundImageJdbc {
               ORDER BY page_id LIMIT $limit""".map(_.long(1)).list()
     }
 
+  /** [[statusCounts]] of each of the rounds, in one statement (the Rounds page's matching files); a round with no file
+    * has no key.
+    */
+  def statusCountsOf(roundIds: Seq[Long])(implicit session: DBSession = AutoSession): Map[Long, Map[String, Int]] =
+    if (roundIds.isEmpty) Map.empty
+    else
+      sql"""SELECT round_id, status, COUNT(*) FROM round_image WHERE round_id IN (${roundIds.distinct})
+            GROUP BY round_id, status"""
+        .map(rs => (rs.long(1), rs.string(2), rs.int(3))).list()
+        .groupBy(_._1).map { case (id, rows) => id -> rows.map(r => r._2 -> r._3).toMap }
+
   /** The round's files by status (`in`, `deleted`, `dq`): its review page's tabs. */
   def statusCounts(roundId: Long)(implicit session: DBSession = AutoSession): Map[String, Int] =
     sql"SELECT status, COUNT(*) FROM round_image WHERE round_id = $roundId GROUP BY status"
