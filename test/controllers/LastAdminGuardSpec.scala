@@ -234,6 +234,21 @@ class LastAdminGuardSpec extends PlaySpecification with PlayTestDb with AccountT
       }
     }
 
+    "apply root's invitations into several contests in one acceptance (their Admin rows locked first, in order)" in {
+      testDbApp { implicit app =>
+        createContests(10, 20)
+        val b = admin("b@example.com", verified = false)
+        UserContestJdbc.createMembership(b.getId, 20, User.ADMIN_ROLE)
+        val r = rootAccount
+        // the later contest's first: the writes go in the invitations' order, the locks in contest order
+        val token = invitation(b, "organizer", r, 20)
+        invitation(b, "jury", r)
+        val (accepted, log) = accountLog(accept(token))
+        (accepted.header.status must beLessThan(400)) and (role(b, 10) === Some("jury")) and
+          (role(b, 20) === Some("organizer")) and (dropped(log, b, 10) must beFalse) and (dropped(log, b, 20) must beFalse)
+      }
+    }
+
     "drop it in each contest where they are the last admin, in one acceptance" in {
       testDbApp { implicit app =>
         createContests(10, 20)

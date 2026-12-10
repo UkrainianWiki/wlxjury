@@ -304,12 +304,13 @@ object AccountTokenService {
     }
     // the contest's last admin keeps the role (the remove-member plan's D2) unless root sent the invitation (root as
     // stored now, as mayGrant reads the sender): one made while another admin remained doesn't demote them once none
-    // does. The contests where the role would lower the account's Admin membership have their Admin memberships
-    // locked first, in contest id order, once every link is marked (users → account_token → user_contest), so that
-    // two acceptances never take them in opposite orders (LastAdminGuard)
-    val guarded = granted.filterNot { case (p, _, _) => sentByRoot(p.createdBy) }
-    guarded.collect { case (_, c, r) if r != User.ADMIN_ROLE && LastAdminGuard.isAdmin(user.getId, c) => c }
+    // does. Every contest where a role would lower the account's Admin membership, root's invitations included (their
+    // writes take Admin rows too), has its Admin memberships locked first, in contest id order, once every link is
+    // marked (users → account_token → user_contest), so that two acceptances never take them in opposite orders
+    // (LastAdminGuard); the check itself is for the others' invitations only
+    granted.collect { case (_, c, r) if r != User.ADMIN_ROLE && LastAdminGuard.isAdmin(user.getId, c) => c }
       .distinct.sorted.foreach(UserContestJdbc.lockAdmins(_))
+    val guarded = granted.filterNot { case (p, _, _) => sentByRoot(p.createdBy) }
     val roles = granted.flatMap { case (p, contestId, role) =>
       if (guarded.exists(_._1.id == p.id) && LastAdminGuard.leavesNoAdmin(user.getId, contestId, role)) {
         logger.warn(s"invitation_role_dropped reason=last_admin tokenId=${p.id} accountId=${user.getId} contestId=$contestId")

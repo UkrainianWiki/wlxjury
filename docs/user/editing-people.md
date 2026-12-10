@@ -11,8 +11,9 @@ contest:
 
 - the **Role** in this contest (the text under it says which roles make the person's own photos
   conflicts of interest). <a id="a-last-admin"></a>The contest's only admin keeps the role **Admin**,
-  also as their own change: make someone else an admin first, or ask root. An admin of the contest's
-  series counts as another admin. A person whose role you change from **Juror** isn't made a juror
+  also as their own change: make someone else an admin first, or ask root. Another account counts
+  as an admin by a series grant only if the grant gives Admin in this contest: it is live and
+  starts no later than the contest's year. A person whose role you change from **Juror** isn't made a juror
   of a round any more: a round created, **Distribute** on a round's review, **Add juror…** and
   **Reassign files…** leave them out or refuse, also when that page was open before the change. In
   a round they are already a juror of, they keep their files and can still be given new ones (when

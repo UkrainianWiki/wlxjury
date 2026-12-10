@@ -511,8 +511,9 @@ production with the code that logs.
   themselves, root, or (for an admin) an account with another role than jury or organizer; not while
   a distribution or rebalance job runs in its contests. One transaction under the accounts' row
   locks; every `round_user` insert and new comment re-checks the account under a shared lock
-  (`User.lockLive`, `CommentJdbc.createLive`; a path that gives a juror files also their jury
-  membership after it, `User.lockLiveJurors`, §10). Retired accounts are left out of sign-in, sessions,
+  (`User.lockLive`, `CommentJdbc.createLive`; the paths §10 lists, which add jurors or move files
+  to them, also their jury membership after it, `User.lockLiveJurors`; a round's other paths, a
+  top-up among them, don't). Retired accounts are left out of sign-in, sessions,
   searches, member and juror lists.
   - An admin acts only from a contest the account is a member (any role) or a live invitee of
     (`AccountRetirement.tiedTo`): an account with no ties anywhere is retired by root only.
