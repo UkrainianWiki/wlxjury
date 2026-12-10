@@ -359,8 +359,8 @@ class RoundTrackSpec extends PlaySpecification with PlayTestDb {
         Round.setTrack(f.q01.getId, Some("Second look"))
         val doc = page(app, f.admin, s"/admin/rounds/${f.q01.getId}/rules")
         val input = doc.getElementById("trackLabel")
-        // no native maxlength (it counts UTF-16 units, the server code points)
-        (input must not(beNull)) and (input.hasAttr("maxlength") must beFalse) and (input.attr("value") === "Second look") and
+        // the column's length as its maxlength, from the constraint, as the name's (controllers.ColumnLength)
+        (input must not(beNull)) and (input.attr("maxlength") === Round.TrackMaxLength.toString) and (input.attr("value") === "Second look") and
           (doc.select("datalist#round-track-labels option").eachAttr("value").asScala.toSeq === Seq("Main", "Second look")) and
           (doc.select("input[name=trackShown][type=hidden]").attr("value") === "true") and
           // the automatic track in the field (Q-01's from its previous round), the help one short line

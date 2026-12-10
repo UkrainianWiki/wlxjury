@@ -12,7 +12,8 @@
 // body (Tom Select's dropdownParent), for a field inside a box that clips (a .table-responsive
 // table's overflow would cut the list off); Tom Select positions it under the field and keeps
 // its aria-* and keys, and this script places it again when that box scrolls (no window event
-// then). Any other value, or none, keeps the list in the field's wrapper.
+// then). Any other value, or none, keeps the list in the field's wrapper. The label names Tom
+// Select's control, and the hidden input by the label's id (select-labels.js's tomLabel).
 (function () {
   'use strict';
 

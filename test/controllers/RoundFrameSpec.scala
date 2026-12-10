@@ -452,9 +452,11 @@ class RoundFrameSpec extends PlaySpecification with PlayTestDb with RoundPhaseFi
         // (its address names the round, no longer its contest: the page's check), and its header's facts from the contest
         // the form read since task B3 (one statement fewer): the form's 46 again; an organizer's File rules, every section
         // read since task B3, 17 (Round info's was 28)
-        val before = Map("rules" -> 46, "files" -> 37, "jurors" -> 98, "stat" -> 63)
+        // read since the Pages menu's Statistics names the page's round (fix/pages-menu-statistics): one fewer on File
+        // rules, Matching files and Jurors and voting, whose navbar no longer counts the contest's rounds
+        val before = Map("rules" -> 44, "files" -> 36, "jurors" -> 77, "stat" -> 41)
         forall(AdminTabs.map(_.id)) { id => (id, counts(id)) must beLike { case (_, n) => n must be_<=(before(id)) } } and
-          (organizerRules must be_<=(17))
+          (organizerRules must be_<=(16))
       }
     }
   }

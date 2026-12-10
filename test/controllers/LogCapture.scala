@@ -31,4 +31,20 @@ object LogCapture {
       logger.setLevel(level)
     }
   }
+
+  /** The events logged at ERROR on any logger while `f` runs (the root logger's appender, its levels unchanged):
+    * each its message and its exception's class and message.
+    */
+  def errors[T](f: => T): (T, Seq[String]) = {
+    val root = org.slf4j.LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).asInstanceOf[Logger]
+    val appender = new ListAppender[ILoggingEvent]
+    appender.start()
+    root.addAppender(appender)
+    try {
+      val result = f
+      (result, appender.list.asScala.toSeq.filter(_.getLevel.isGreaterOrEqual(Level.ERROR)).map { e =>
+        e.getFormattedMessage + Option(e.getThrowableProxy).fold("")(t => s" ${t.getClassName}: ${t.getMessage}")
+      })
+    } finally root.detachAppender(appender)
+  }
 }

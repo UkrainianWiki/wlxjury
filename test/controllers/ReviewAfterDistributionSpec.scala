@@ -324,7 +324,8 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
             (review.select("#round-review-distributed a[data-help-topic=review]").size === 0) and
             (review.select("#round-frame a[data-help-topic=review]").asScala.map(_.parent.id).toSeq === Seq("round-tab-help")) and
             (review.select("#round-review-distributed a:not(.help-link)").size === 0) and
-            (review.select(s"a[href^='/roundstat/$r']").asScala.map(_.id).toSeq === Seq("round-header-tab-stat")) and
+            // (and the top bar's Pages menu's Statistics, the round's own on its tabs: RoundMenuParitySpec)
+            (review.select(s"a[href^='/roundstat/$r']").asScala.map(_.id).toSeq === Seq("menu-statistics", "round-header-tab-stat")) and
             // the notice first, under the header and the tab's help line (the round's frame, part A of
             // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): the first of the tab's content
             (review.selectFirst("#round-header").nextElementSibling().id === "round-tab-help") and
@@ -350,7 +351,7 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
         (Round.findById(r).get.distributing must beFalse) and
           (review.select("h1").asScala.map(_.text).toSeq === Seq("Round “Direct”")) and
           (text(review.selectFirst("#round-review-distributed #round-review-state")) === DistributedText) and
-          (review.select(s"a[href^='/roundstat/$r']").asScala.map(_.id).toSeq === Seq("round-header-tab-stat")) and
+          (review.select(s"a[href^='/roundstat/$r']").asScala.map(_.id).toSeq === Seq("menu-statistics", "round-header-tab-stat")) and
           (review.select("a[href$='/rules'], a[href*='/rules?']").asScala.map(_.id).toSeq === Seq("round-header-tab-rules"))
       }
     }

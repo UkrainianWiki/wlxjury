@@ -128,6 +128,10 @@ R193-4 is the first Medium.
 
 ### R225-1: An email over 190 characters gives a server error
 
+**Done** in `fix/round-name-length`: the account form's email, the setup form's login and the users import refuse
+an address over `User.EmailMaxLength` (190) with a message, nothing written; the fields still open are db
+practices §11, V3.
+
 - **PR:** #225 (42, tip `88b55929`). `app/controllers/UserController.scala:605`
   (the `"email"` mapping of `editUserForm`); also the `setupForm` `"login"`
   mapping in `app/controllers/LoginController.scala`.

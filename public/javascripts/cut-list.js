@@ -119,7 +119,8 @@
     *   browser's `required` still asks for one. A held N's placeholder posts the N: a choice;
     * - the native select's aria-describedby (its help, the refused save's errors), aria-invalid and
     *   required carried to the control typed in (its label names it: Tom Select points it there),
-    *   its classes (is-invalid) to Tom Select's wrapper;
+    *   its classes (is-invalid) to Tom Select's wrapper; the hidden native select named by the
+    *   label's id (select-labels.js's tomLabel);
     * - Enter on the closed list opens it rather than sending the form (a native select's Enter
     *   never sends it); Enter on the open list picks the highlighted cut and closes it; arrows,
     *   Escape and typing are Tom Select's.

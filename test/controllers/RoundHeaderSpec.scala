@@ -300,9 +300,9 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
           (render(app, unnamed).select("#round-header form, #round-header-start-stop").size === 0) and
           (render(app, unnamed).getElementById("round-header-state") must not(beNull)) and
           ((load -- base) must beEmpty) and
-          // the title of such a page: its own name and the round
+          // the title of such a page: its own name and the round (and the round, for the Pages menu's Statistics)
           (infoAdmin.titleOf("round.source.edit.link")(messages) === views.PageTitle("round.source.edit.link",
-            Some(s"Edit source and filters…: round $label"))) and
+            Some(s"Edit source and filters…: round $label"), infoAdmin.round, infoAdmin.filter)) and (infoAdmin.round must beSome) and
           // a preview's tab: the one its Back leads to, the page that opened it; Matching files without one, as its Back
           (Seq(Some(RoundOrigin.Review), Some(RoundOrigin.Rules), None).map(RoundHeader.tabOf) ===
             Seq(MenuTab.Files, MenuTab.Rules, MenuTab.Files))
@@ -528,9 +528,11 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
           val base  = statements { RoundViewers.of(user, r); RoundPhases.reading(r) }
           val facts = statements { val rd = RoundPhases.reading(r); RoundActionFacts.read(user, r, rd.latestJob, rd.latestDistribution)(AutoSession) }
           val load  = statements(RoundHeader.load(r, user, MenuTab.Statistics, Some(RoundOrigin.Stat), filter))
-          // not by counting nothing: the facts' read has statements of its own, which load runs none of
+          // not by counting nothing: the reading has statements (its latest jobs of every kind in one,
+          // JobJdbc.latestBySubjectsOfKinds, and its hold: two at least), and the facts' read has statements of its own,
+          // which load runs none of
           (RoundViewers.of(user, r) must beSome(viewer)) and (RoundHeader.factsNeeded(viewer, RoundPhases.read(r)) must beFalse) and
-            (base.size must beGreaterThan(3)) and ((facts -- base).size must beGreaterThan(5)) and
+            (base.size must beGreaterThan(1)) and ((facts -- base).size must beGreaterThan(5)) and
             ((load -- base) must beEmpty) and (load.intersect(facts -- base) must beEmpty)
         }
         check(c.organizer, open, Viewer.Organizer) and check(c.admin, ready, Viewer.Admin) and

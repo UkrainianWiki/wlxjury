@@ -34,11 +34,12 @@ you make a choice:
   the newest or the first active);
 - if no round matches, the page stays on the round and says so, with a link to all rounds.
 
-**Statistics** in the pages menu applies the choices made on the **Rounds** page the same way,
-starting from the round it opens (the open round, or the latest). The choices stay in the page's
-address and when you switch round. A round opened from a saved or shared link whose choices leave
-it out still shows in the row, selected, with a dashed outline: point at it for **Not in the
-chosen filter**.
+**Statistics** in the pages menu opens the round you are on, keeping the choices made on the
+**Rounds** page. On a page of no round (the **Rounds** page itself, for example) it opens the open
+round, or the latest, and only there do these choices pick another round, the same way as above.
+The choices stay in the page's address and when you switch round. A round opened from a saved or
+shared link, or from **Statistics** on one of its pages, whose choices leave it out still shows in
+the row, selected, with a dashed outline: point at it for **Not in the chosen filter**.
 
 The round menu of the galleries shows the same icons and grey names, without these menus. It
 groups the rounds by track as the row does, each track's name as a heading.

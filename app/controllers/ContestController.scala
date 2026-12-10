@@ -138,14 +138,15 @@ class ContestController @Inject() (
   val editContestForm = Form(
     mapping(
       "id" -> optional(longNumber),
-      "name" -> nonEmptyText,
+      // the texts at most their columns' lengths (contest_jury, V4, V36): a longer one is a field error
+      "name" -> nonEmptyText.verifying(ColumnLength(ContestJuryJdbc.NameMaxLength)),
       "year" -> number,
-      "country" -> nonEmptyText,
+      "country" -> nonEmptyText.verifying(ColumnLength(ContestJuryJdbc.CountryMaxLength)),
       "images" -> services.imports.WikiTitle.optionalMapping,
-      "monumentIdTemplate" -> optional(text),
+      "monumentIdTemplate" -> optional(text.verifying(ColumnLength(ContestJuryJdbc.MonumentIdTemplateMaxLength))),
       "greetingText" -> optional(text),
       "useGreeting" -> boolean,
-      "campaign" -> optional(text)
+      "campaign" -> optional(text.verifying(ColumnLength(ContestJuryJdbc.CampaignMaxLength)))
     )(
       (
           id,
