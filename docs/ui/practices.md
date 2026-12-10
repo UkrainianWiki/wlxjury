@@ -126,6 +126,14 @@ constant beside its DAO (`Round.NameMaxLength`), counted in characters as the co
 field error, never the database's, and the input gets that `maxlength` (db practices §2.5). A browser counts `maxlength`
 in UTF-16 units, so for characters outside the BMP (an emoji) it stops typing earlier than the server refuses, never later.
 
+A single select whose list can be long (people, accounts, contests: "Juror to add", a series admin's account,
+the source contest of "Add people from another of your contests", the timezone) is a searchable list
+(`data-select-search`, `select-search.js`), whose list is the page's own and opens under the field. *Why:* Chrome
+opened a long native list (one with its own scrollbar) upward, clamped at the top of the page area and so over the
+field, and the release of the click that opened it picked the option under the pointer (the maintainer,
+2026-12-10). Browser tests can't catch that on a native select: Playwright's input reaches the page, never
+Chrome's popup.
+
 **3.4 Buttons and widths.** One `btn-primary` per form or page for its main action,
 `btn-outline-secondary` for the others, `btn-danger` only for destructive actions; real
 `<button>`s for actions. Galleries and the large view use the full width; admin pages and tables

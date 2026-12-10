@@ -15,8 +15,14 @@
    person with a live invitation into it, can't be ticked. A row whose role here is Admin is bold
    (add-from-contest.js follows the select). "Send an invitation email" is
    unticked. A form POST with the CSRF token; the server checks every id again *@
+@* the source contest: a searchable list (select-search.js; root picks from every contest), its list under the field:
+   Chrome opened a long native list upward over the field, and the release of the click that opened it picked one *@
 @pageScripts = {
     <script src="@routes.Assets.versioned("javascripts/add-from-contest.js")"></script>
+    @if(sources.nonEmpty) {
+        @snippets.tomSelectScripts()
+        <script src="@routes.Assets.versioned("javascripts/select-search.js")"></script>
+    }
 }
 @roleNames(roles: Set[String]) = @{ roles.toSeq.sorted.map(r => Messages("role." + r)).mkString(", ") }
 @mainAdmin("users", adminUser, adminUser.getId, contestId = contest.id, head = pageScripts) {
@@ -36,7 +42,7 @@
                 <input type="hidden" name="contestId" value="@contest.id">
                 <label for="add-from-select" class="form-label">@Messages("users.add.from.source")</label>
                 <div class="d-flex flex-wrap gap-2 align-items-center">
-                    <select id="add-from-select" name="from" class="form-select w-auto mw-100">
+                    <select id="add-from-select" name="from" class="form-select wlx-field-fixed" data-select-search="@views.JsTexts.selectSearch.body">
                         @for(c <- sources; id <- c.id) {
                             <option value="@id" @if(source.exists(_.id.contains(id))) {selected}>@c.fullName</option>
                         }
