@@ -374,8 +374,8 @@ object RoundActions {
     * 2026-12-03 and 2026-12-04, docs/plans/2026-12-01-rating-lock-new-rounds.md): they change until the first cast
     * vote (`votesCast`: the rows of rate 0 a distribution adds are no votes), also while the round is open; on the
     * jurors form while it is held in review (saved with Distribute), on "Jurors and voting" once it is given out. In
-    * this order: one who judges the open round is told why not, whatever else holds (whether the others voted is not
-    * theirs to see: the plan's "Own votes"); the lasting reasons, a vote cast and a later round taking its files; then
+    * this order (an admin or root who judges the open round as one who does not, the maintainer's decision of
+    * 2026-12-10): the lasting reasons, a vote cast and a later round taking its files; then
     * a job that has the round (on its key, holding it or giving its files out), a change half applied, a round frozen.
     * Hidden before its files are found: while they are matched, and for a creation that failed, was cancelled or did
     * not finish (the pages say the round's state there).
@@ -383,8 +383,7 @@ object RoundActions {
   private val ratingSave: Rule = acting { (phase, facts) =>
     val Job = Refused("round.rates.locked.job")
     def lasting(otherwise: => Availability): Availability =
-      if (facts.ownVotesOnly) Refused("round.rates.locked.own.votes")
-      else if (facts.votesCast) Refused("round.rates.locked.voted")
+      if (facts.votesCast) Refused("round.rates.locked.voted")
       else if (facts.takenByLaterRound) Refused("round.rates.locked.taken")
       else otherwise
     def unlessChanging(otherwise: => Availability): Availability =

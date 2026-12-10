@@ -459,9 +459,7 @@ class RoundReviewController @Inject() (
                     // criteria turned off (CriteriaSwitch): any posted ignored, the round's kept
                     criteria = Option.when(criteriaSwitch.enabled && p.criteriaShown)(EditRound.criterionIdsOf(p.criteria)),
                     // the rating the page showed, compared under the round's lock: a stale page reverts nothing
-                    shown = p.ratingSignature),
-                    // read again under the round's lock: started since the page, the round may now be one this viewer judges
-                    ownVotesOnly = RoundActionFacts.ownVotesOnly(sessionUser, _)) match {
+                    shown = p.ratingSignature)) match {
                   case RoundService.RatingSaved.Saved(ratingChanged) =>
                     val saved = messages(RatingSavedKey, views.RoundLabel.of(round)(messages))
                     val text = if (ratingChanged) saved + " " + messages(RatingReloadKey) else saved

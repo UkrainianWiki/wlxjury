@@ -206,19 +206,6 @@ class RoundRatingChangeSpec extends Specification with TestDb with RoundPhaseFix
         (cases.flatMap { case (r, _) => ratingEntries(r) } must beEmpty)
     }
 
-    "read the viewer's own-votes fact only when the rating changes" in {
-      val c     = phaseContest()
-      val round = roundIn(c, Phase.Stopped)
-      var asked = 0
-      def ownVotes(r: Round): Boolean = { asked += 1; false }
-      val other = AverageRule.all.find(_ != AverageRule.Default).get
-      val ruleOnly = RoundService.saveRating(round.getId, c.admin.id, RatingChange(averageRule = Some(other)), ownVotes)
-      val askedForRule = asked
-      (ruleOnly === RatingSaved.Saved(ratingChanged = false)) and (askedForRule === 0) and
-        (RoundService.saveRating(round.getId, c.admin.id, RatingChange(rates = Some(Rated5)), ownVotes) === RatingSaved.Saved(true)) and
-        (asked === 1)
-    }
-
     "refuse a round not given out, changing nothing" in {
       val c     = phaseContest()
       val round = roundIn(c, Phase.Ready)
@@ -319,15 +306,13 @@ class RoundRatingChangeSpec extends Specification with TestDb with RoundPhaseFix
         }
       }
 
-    "refuse a new rating as one who judges the round while it is open, under the lock, never saying that a vote was cast" in {
+    "refuse a new rating to one who judges the round while it is open as to an admin who does not, under the lock: a vote cast (the maintainer, 2026-12-10)" in {
       val c     = phaseContest()
       val round = roundIn(c, Phase.Open)
       val row   = votes(round).head
       VoteJdbc.rate(row.pageId, row.juryId, round.getId, 1)
-      // the viewer's fact read again under the lock (the controller passes RoundActionFacts.ownVotesOnly)
-      def as(u: User) = RoundService.saveRating(round.getId, u.id, RatingChange(rates = Some(Rated5)),
-        controllers.RoundActionFacts.ownVotesOnly(sessionOf(u, c.id), _))
-      (as(c.adminJuror) === refusedFor(controllers.RoundEditState.RatesLockedOwnVotesKey)) and
+      def as(u: User) = RoundService.saveRating(round.getId, u.id, RatingChange(rates = Some(Rated5)))
+      (as(c.adminJuror) === refusedFor(RoundService.RatingVotedKey)) and
         (as(c.admin) === refusedFor(RoundService.RatingVotedKey)) and (stored(round).rates.id === Round.binaryRound.id)
     }
   }

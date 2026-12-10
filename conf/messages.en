@@ -2243,7 +2243,6 @@ round.rates.locked.job = The vote type and the highest rate can’t change while
 round.rates.locked.half.applied = The vote type and the highest rate can’t change while a change of this round’s files or of its jurors per file is half applied. Retry it first (its job on the Rounds page).
 round.rates.locked.frozen = The vote type and the highest rate can’t change while the round is frozen: a job of another round reads it, or a job left it frozen (root can release it on the Rounds page).
 round.rates.locked.setup = The vote type and the highest rate can’t change until the round’s files are found. To use another rating, set up a new round.
-round.rates.locked.own.votes = You are a juror of this round while it is open, so you see only your own votes in it: another admin, or root, changes its vote type and highest rate.
 round.rates.elsewhere = The vote type and the highest rate change on Jurors and voting, until the first vote is cast.
 # a round form refused to wait for another round’s job (UI-path plan Q7)
 round.wait.distributing = Round {0} is being distributed:

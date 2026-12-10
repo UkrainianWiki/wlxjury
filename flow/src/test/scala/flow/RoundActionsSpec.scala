@@ -28,7 +28,8 @@ class RoundActionsSpec extends Specification {
     for {
       v <- acting; p <- Phase.all
       f <- Seq(RoundFacts(), RoundFacts(busy = true), RoundFacts(halfApplied = Some("round.half.applied.x")),
-        RoundFacts(coiLeftOut = true), RoundFacts(contestRetired = true), RoundFacts(realAdmin = false))
+        RoundFacts(coiLeftOut = true), RoundFacts(contestRetired = true), RoundFacts(realAdmin = false),
+        RoundFacts(votesCast = true), RoundFacts(takenByLaterRound = true))
       if of(action, p, v, f.copy(ownVotesOnly = true)) != of(action, p, v, f)
     } yield (p, v, f)
 
@@ -362,10 +363,8 @@ class RoundActionsSpec extends Specification {
         (of(rating, LeftFrozen, facts = half) must_== Refused("round.rates.locked.half.applied")) and
         (of(rating, HeldOpen, facts = half) must_== Refused("round.rates.locked.job"))
     }
-    "tell one who judges the open round why not, before every other reason: whether others voted is not theirs to see" in {
-      val judgingAll = judging.copy(votesCast = true, takenByLaterRound = true, busy = true)
-      (for (v <- acting; f <- Seq(judging, judgingAll)) yield in(rating, Seq(Open, HeldOpen, FrozenForOther, LeftFrozen), v, f))
-        .flatten.distinct must_== Seq(Refused("round.rates.locked.own.votes"))
+    "answer one who judges the open round as one who does not (the maintainer, 2026-12-10)" in {
+      judgingDiffers(rating) must beEmpty
     }
     "be hidden before the round's files are found: while they are matched, and for a creation that failed, was cancelled or did not finish" in {
       (for (f <- Seq(RoundFacts(), voted, taken, RoundFacts(failedListCreation = true), RoundFacts(busy = true), judging))

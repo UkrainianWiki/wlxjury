@@ -234,8 +234,8 @@ class SeriesReachGuardSpec extends Specification {
     "app/controllers/MonumentController.scala" -> (1, "a monument's files in a round: own votes only"),
     "app/controllers/AuthorsController.scala" -> (2, "a round's authors with every juror's votes, and the accessible rounds in its Track menu"),
     "app/views/navbar.scala.html" -> (1, "the organisers' bar: the juror menu and all the jurors' views"),
-    "app/controllers/RoundQuorumController.scala" -> (1, "mayPreview, read in the round's own contest: the rating's " +
-      "own-votes reason only (RoundActionFacts.ownVotesOnly, RoundEditState.load). The jurors per file POST and " +
+    "app/controllers/RoundQuorumController.scala" -> (1, "mayPreview, read in the round's own contest: the facts' " +
+      "ownVotesOnly (RoundActionFacts), which no action reads since 2026-12-10. The jurors per file POST, the rating and " +
       "\"Change…\" are an administrator's, a juror of the open round too (the maintainer, 2026-12-10): its figures " +
       "count every juror's tasks and votes per file, not whose"),
     "app/controllers/RoundReviewController.scala" -> (1, "Jurors and voting's reading (JurorsReading.others), asked once: " +

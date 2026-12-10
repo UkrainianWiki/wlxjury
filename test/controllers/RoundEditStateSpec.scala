@@ -82,11 +82,9 @@ class RoundEditStateSpec extends Specification {
         (saved(open).voteType must_== Elsewhere(RoundEditState.RatesElsewhereKey))
     }
 
-    "lock a given-out round's rating with the rule's reason, and with the own votes' one for an admin who judges it open" in {
+    "lock a given-out round's rating with the rule's reason, for an admin who judges it open too (the maintainer, 2026-12-10)" in {
       val voted = OnDemand.now(Some(JobError(RoundEditState.RatesLockedVotedKey)))
-      (saved(open).copy(ratingRefusal = voted).rates must_== Locked(RoundEditState.RatesLockedVotedKey)) and
-        (saved(open).copy(ratingRefusal = voted, ownVotesOnly = true).rates must_== Locked(RoundEditState.RatesLockedOwnVotesKey)) and
-        (saved(open).copy(ownVotesOnly = true).rates must_== Locked(RoundEditState.RatesLockedOwnVotesKey))
+      saved(open).copy(ratingRefusal = voted).rates must_== Locked(RoundEditState.RatesLockedVotedKey)
     }
 
     "read the rule once, and not for a new round" in {
@@ -157,7 +155,7 @@ class RoundEditStateSpec extends Specification {
 
   "the jurors per file of a distributed round" should {
     "be changed by Change… on their own page, also for an admin who judges the round (the maintainer, 2026-12-10)" in {
-      val s = saved(open).copy(quorumChange = true, ownVotesOnly = true)
+      val s = saved(open).copy(quorumChange = true)
       s.jurorsPerFile must_== Elsewhere(RoundEditState.QuorumChangeKey)
     }
 
@@ -185,9 +183,9 @@ class RoundEditStateSpec extends Specification {
 
     "be on the form for one who judges the open round as for one who does not (the maintainer, 2026-12-10), a change half applied still holding it" in {
       val judging = Seq(open, open.copy(excludeCoi = true), binary, binary.copy(freezeCount = 1))
-        .map(r => saved(r).copy(ownVotesOnly = true)).map(s => (s.excludeCoi, s.coiHeld))
+        .map(r => saved(r)).map(s => (s.excludeCoi, s.coiHeld))
       (judging must_== Seq.fill(4)((Editable, None))) and
-        (saved(open).copy(ownVotesOnly = true, halfApplied = Some(job())).excludeCoi must_== Locked(RoundEditState.CoiLockedKey))
+        (saved(open).copy(halfApplied = Some(job())).excludeCoi must_== Locked(RoundEditState.CoiLockedKey))
     }
   }
 

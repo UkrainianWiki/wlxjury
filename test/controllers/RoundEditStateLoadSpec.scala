@@ -191,7 +191,7 @@ class RoundEditStateLoadSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "tell an admin who judges the open round why not, whatever else holds; once it is stopped, the rule's reason" in {
+    "tell an admin who judges the open round the rule's reason, as once it is stopped (the maintainer, 2026-12-10; was the own-votes reason)" in {
       testDbApp { implicit app =>
         val contest = contestDao.create(None, "Wiki Loves Earth", 2026, "Nepal")
         val c = contest.getId
@@ -203,7 +203,7 @@ class RoundEditStateLoadSpec extends PlaySpecification with PlayTestDb {
         def reason() = RoundEditState.load(admin, Round.findById(r.getId).get, Round.findByContest(c), criteriaEnabled = true).rates
         val judging = reason()
         Round.setActiveOutcome(r.getId, active = false, admin.id)
-        (judging must_== Locked(RoundEditState.RatesLockedOwnVotesKey)) and
+        (judging must_== Locked(RoundEditState.RatesLockedVotedKey)) and
           (reason() must_== Locked(RoundEditState.RatesLockedVotedKey))
       }
     }

@@ -450,9 +450,8 @@ class OwnVotesJurorChangesSpec extends PlaySpecification with PlayTestDb {
 
   "an admin who judges an open round" should {
 
-    "be offered every action of the round an admin who does not judge it is: the add, the reassign, Pause/Resume, the jurors per file, the source and filters [2026-12-10]; the rating refused for its own-votes reason" in {
-      (judgeSaw("actions") === adminSaw("actions").replace("round-rating-save=Refused(round.rates.locked.voted)",
-        "round-rating-save=Refused(round.rates.locked.own.votes)")) and
+    "be offered every action of the round an admin who does not judge it is: the add, the reassign, Pause/Resume, the jurors per file, the source and filters; the rating refused for the same reason, a vote cast [2026-12-10]" in {
+      (judgeSaw("actions") === adminSaw("actions")) and
         // the other admin: only the rating refused, as a vote is cast
         (adminSaw("actions").linesIterator.filterNot(_.endsWith("=Offered")).toSeq === Seq("round-rating-save=Refused(round.rates.locked.voted)"))
     }

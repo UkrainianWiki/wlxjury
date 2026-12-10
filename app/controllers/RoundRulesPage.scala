@@ -167,7 +167,7 @@ object RoundRulesPage {
   /** The facts the sections' actions look at, from what the round form read already (no statement): the contest's
     * retired flag; the form's own state ([[RoundEditState]]: a re-apply allowed, `reapply`, is RoundService.reapplyable;
     * the source's state beside it, `sourceEdit`, is RoundSourcePreviewController.sourceEditState; a change half
-    * applied; whether the viewer judges the open round); a job on the round's key from the phase's reading.
+    * applied); a job on the round's key from the phase's reading.
     */
   def factsOf(round: Round, edit: RoundEditState, contestRetired: Boolean, reading: RoundPhases.Reading,
       hasJurors: Boolean = true): RoundFacts =
@@ -179,7 +179,6 @@ object RoundRulesPage {
       halfApplied = edit.halfApplied.map(RoundJobGate.keyOf),
       realAdmin = contestRetired || edit.sourceEdit.isDefined || !RoundEditState.givenOut(round),
       hasVotes = !edit.reapply,
-      ownVotesOnly = edit.ownVotesOnly,
       failedListCreation = edit.reapply,
       inReview = round.inReview
     )

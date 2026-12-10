@@ -58,14 +58,12 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
   private val FilesNotFound: Set[RoundStartBlock] =
     Set(RoundStartBlock.Selecting, RoundStartBlock.Failed, RoundStartBlock.Cancelled, RoundStartBlock.Incomplete)
 
-  /** The rating's change as the application decides it: for those who administer the round, once its files are found;
-    * to one who judges it while it is open (RoundQuorumController.mayPreview), why not; else
-    * RoundService.ratingChangeRefusal.
+  /** The rating's change as the application decides it: for those who administer the round, once its files are found,
+    * RoundService.ratingChangeRefusal (one who judges the open round as one who does not, the maintainer, 2026-12-10).
     */
   private def rating(c: Case): Availability =
     acting(c) {
       if (RoundStartBlock.of(c.round).exists(FilesNotFound)) Hidden
-      else if (!RoundQuorumController.mayPreview(c.session, c.round)) Refused(RoundEditState.RatesLockedOwnVotesKey)
       else RoundService.ratingChangeRefusal(c.round)(AutoSession).fold[Availability](Offered)(e => Refused(e.key))
     }
 
@@ -468,11 +466,10 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
         Set(RoundMembershipHandler.BusyKey, RoundMembershipHandler.LinkedBusyKey)
       keys("round-start-stop", RoundFacts(reapplyCancelled = true)) ++ keys("round-start-stop") must_==
         RoundStartBlock.All.map(_.refusedKey).toSet
-      // the rating's: every state's key of RoundService.ratingChangeRefusal but "files not found" (hidden there), and
-      // one who judges the open round
-      Seq(RoundFacts(votesCast = true), RoundFacts(takenByLaterRound = true), RoundFacts(halfApplied = Some("x")), all,
-          RoundFacts(ownVotesOnly = true)).flatMap(keys("round-rating-save", _)).toSet ++ keys("round-rating-save") must_==
-        (RoundService.RatingKeys.toSet - RoundService.RatingSetupKey + RoundEditState.RatesLockedOwnVotesKey)
+      // the rating's: every state's key of RoundService.ratingChangeRefusal but "files not found" (hidden there)
+      Seq(RoundFacts(votesCast = true), RoundFacts(takenByLaterRound = true), RoundFacts(halfApplied = Some("x")), all)
+        .flatMap(keys("round-rating-save", _)).toSet ++ keys("round-rating-save") must_==
+        (RoundService.RatingKeys.toSet - RoundService.RatingSetupKey)
     }
   }
 }

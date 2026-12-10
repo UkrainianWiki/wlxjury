@@ -78,8 +78,6 @@ object SettingLock {
   *                       chosen or changed; a round that has some lists them read only
   * @param ratingRefusal  why its vote type and highest rate can't change now, if they can't
   *                       ([[services.RoundService.ratingChangeRefusal]], the rule; read on demand)
-  * @param ownVotesOnly   the viewer judges the round while it is open (sees only their own votes in it): its rating is
-  *                       not theirs to change, and whether others voted not theirs to see
   */
 final case class RoundEditState(
     stored: Option[Round] = None,
@@ -94,7 +92,6 @@ final case class RoundEditState(
     scoreRuleRefusal: RoundEditState.OnDemand[Option[JobError]] = RoundEditState.OnDemand.now(None),
     hold: RoundEditState.OnDemand[Option[RoundJobHold]] = RoundEditState.OnDemand.now(None),
     ratingRefusal: RoundEditState.OnDemand[Option[JobError]] = RoundEditState.OnDemand.now(None),
-    ownVotesOnly: Boolean = false,
     criteriaOff: Boolean = false
 ) {
   import RoundEditState._
@@ -168,7 +165,6 @@ final case class RoundEditState(
     */
   def rates: SettingLock =
     if (isNew || ratesEditable) Editable
-    else if (givenOut && ownVotesOnly) Locked(RatesLockedOwnVotesKey)
     else ratingRefusal.value.fold[SettingLock](Elsewhere(RatesElsewhereKey))(e => Locked(e.key, e.args))
 
   /** The vote type alone (the highest rate following [[rates]]): [[rates]]'s lock; else, with criteria turned off, held
@@ -256,7 +252,6 @@ object RoundEditState {
   /** A round given out that the rule lets change: its rating changes on "Jurors and voting", not on the round form. */
   val RatesElsewhereKey = "round.rates.elsewhere"
   /** The rating's reason for one who judges the round while it is open: whether others voted is not theirs to see. */
-  val RatesLockedOwnVotesKey = "round.rates.locked.own.votes"
   val CriteriaLockedKey = "criteria.locked"
   val CriteriaOffKey = "criteria.off"
   val VoteTypeCriteriaKey = "round.vote.type.locked.criteria"
@@ -289,13 +284,12 @@ object RoundEditState {
 
   /** Every reason's key. */
   val Keys: Seq[String] = Seq(FiltersLockedKey, RatesLockedVotedKey, RatesLockedTakenKey, RatesLockedJobKey, RatesLockedHalfAppliedKey, RatesLockedFrozenKey,
-    RatesLockedSetupKey, RatesLockedOwnVotesKey, RatesElsewhereKey, CriteriaLockedKey, CriteriaOffKey, VoteTypeCriteriaKey, VoteTypeStartedKey, WorstMarkKey, CoiLockedKey, QuorumLockedKey, QuorumSetupKey, QuorumChangeKey,
+    RatesLockedSetupKey, RatesElsewhereKey, CriteriaLockedKey, CriteriaOffKey, VoteTypeCriteriaKey, VoteTypeStartedKey, WorstMarkKey, CoiLockedKey, QuorumLockedKey, QuorumSetupKey, QuorumChangeKey,
     ScoreRuleLockedKey)
 
   /** The state of a saved round for `user`, its facts read here in plain reads, each on its own connection
-    * ([[scalikejdbc.AutoSession]]; the viewer's checks, [[RoundSourcePreviewController.sourceEditState]] and
-    * [[RoundQuorumController.mayPreview]], read the viewer's memberships and votes the same way): never inside a
-    * transaction. The on-demand facts are read when first asked for.
+    * ([[scalikejdbc.AutoSession]]; the viewer's check, [[RoundSourcePreviewController.sourceEditState]], reads the
+    * viewer's memberships the same way): never inside a transaction. The on-demand facts are read when first asked for.
     *
     * @param rounds         the round's contest's rounds (the later rounds taking its files)
     * @param storedCriteria the round's stored criteria, if already read
@@ -319,9 +313,6 @@ object RoundEditState {
       scoreRuleRefusal = OnDemand(RoundJobGate.scoreRuleRefusal(stored, rounds)),
       hold = OnDemand(RoundJobHold.of(Seq(stored), Map.empty[Long, Job]).get(id)),
       ratingRefusal = OnDemand(RoundService.ratingChangeRefusal(stored)),
-      // given out and open, judged by the viewer: as "Jurors and voting" reads it (RoundActionFacts.ownVotesOnly)
-      ownVotesOnly = givenOut(stored) && Secured.inContest(user, stored.contestId).canViewOrgInfo(stored) &&
-        !RoundQuorumController.mayPreview(user, stored),
       criteriaOff = !criteriaEnabled
     )
   }
