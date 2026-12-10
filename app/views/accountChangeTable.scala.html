@@ -8,7 +8,7 @@
 @value(field: String, v: Option[String]) = @{
     v.map { s =>
         field match {
-            case AccountChangeJdbc.Role | AccountChangeJdbc.Invitation => Messages("role." + s)
+            case AccountChangeJdbc.Role | AccountChangeJdbc.Invitation | AccountChangeJdbc.MembershipRemoved => Messages("role." + s)
             case AccountChangeJdbc.Root => Messages(if (s == "true") "yes" else "no")
             case AccountChangeJdbc.ShareLink => Messages("link.purpose." + s)
             // a password a link set: the link's kind (AccountChangeLog.linkUsed)

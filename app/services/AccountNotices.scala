@@ -15,7 +15,8 @@ import java.time.Instant
   * role given (`role`), or an invitation that waits to give one (`invitation` with a role), of
   * the last [[ShownDays]] days; never the role "No role", which gives its owner nothing to open or
   * do. Also a later change of a role without access to one with access by someone else
-  * ([[isPromotion]], any comment). No table of their own: the owner dismisses them in this browser
+  * ([[isPromotion]], any comment), and a removal from a contest by someone else (`membership_removed`, the
+  * remove-member plan's D5: an in-app notice only, no mail). No table of their own: the owner dismisses them in this browser
   * (a cookie with the newest row's id they saw, [[CookieName]]); at sign-in a session flag
   * ([[SessionKey]]) shows a bar under the navbar that leads to the list on their own profile.
   */
@@ -36,7 +37,8 @@ object AccountNotices {
     * change of the role, from this one without access ([[isPromotion]]).
     */
   final case class Notice(changeId: Long, contestId: Option[Long], contestName: String, role: String, byName: String,
-      invited: Boolean, createdAt: Instant, fromContest: Option[String] = None, changedFrom: Option[String] = None)
+      invited: Boolean, createdAt: Instant, fromContest: Option[String] = None, changedFrom: Option[String] = None,
+      removed: Boolean = false)
 
   /** Whether a role change makes a notice although no add wrote it: from a role without access
     * (No role, Board, Audit committee, Staff, [[User.INACTIVE_ROLES]]) to one with access (Juror,
@@ -58,12 +60,13 @@ object AccountNotices {
           LEFT JOIN users a ON a.id = ac.actor_id
           LEFT JOIN contest_jury s ON ac.comment IS NOT NULL AND BINARY ac.comment = CONCAT('from contest #', s.id)
           WHERE ac.user_id = $accountId AND ac.id > $seenUpTo
-            AND (BINARY ac.comment IN (${UserService.NoticeComments})
-                 OR BINARY ac.comment REGEXP ${UserService.FromContestCommentPattern}
-                 OR (ac.field = ${AccountChangeJdbc.Role} AND ac.old_value IN ($inactiveRoles)
-                     AND ac.new_value IN ($accessRoles) AND (ac.actor_id IS NULL OR ac.actor_id <> ac.user_id)))
-            AND ac.field IN (${AccountChangeJdbc.Role}, ${AccountChangeJdbc.Invitation})
-            AND ac.new_value IS NOT NULL AND ac.new_value <> ${User.NO_ROLE}
+            AND ((ac.field = ${AccountChangeJdbc.MembershipRemoved} AND ac.actor_id <> ac.user_id)
+                 OR ((BINARY ac.comment IN (${UserService.NoticeComments})
+                      OR BINARY ac.comment REGEXP ${UserService.FromContestCommentPattern}
+                      OR (ac.field = ${AccountChangeJdbc.Role} AND ac.old_value IN ($inactiveRoles)
+                          AND ac.new_value IN ($accessRoles) AND (ac.actor_id IS NULL OR ac.actor_id <> ac.user_id)))
+                     AND ac.field IN (${AccountChangeJdbc.Role}, ${AccountChangeJdbc.Invitation})
+                     AND ac.new_value IS NOT NULL AND ac.new_value <> ${User.NO_ROLE}))
             AND ac.created_at > NOW(3) - INTERVAL $ShownDays DAY
           ORDER BY ac.id DESC LIMIT $MaxShown"""
       .map { rs =>
@@ -72,10 +75,14 @@ object AccountNotices {
         val from = rs.stringOpt(10).flatMap(UserService.fromContestId).map { id =>
           rs.stringOpt(11).fold(s"#$id")(n => s"$n ${rs.int(12)} in ${rs.stringOpt(13).getOrElse("")}".trim + s" (#$id)")
         }
-        Notice(rs.long(1), rs.longOpt(2), name.getOrElse(rs.longOpt(2).fold("")(_.toString)), rs.string(7),
+        // a removal: the role it ended (old_value), never a promotion
+        val removed = rs.string(6) == AccountChangeJdbc.MembershipRemoved
+        Notice(rs.long(1), rs.longOpt(2), name.getOrElse(rs.longOpt(2).fold("")(_.toString)),
+          (if (removed) rs.stringOpt(14) else rs.stringOpt(7)).getOrElse(User.NO_ROLE),
           rs.stringOpt(8).getOrElse(""), invited = rs.string(6) == AccountChangeJdbc.Invitation,
           db.scalikejdbc.DbTime.instant(rs, "ac.created_at"), from,
-          changedFrom = rs.stringOpt(14).filter(old => isPromotion(Some(old), rs.stringOpt(7))))
+          changedFrom = rs.stringOpt(14).filter(old => !removed && isPromotion(Some(old), rs.stringOpt(7))),
+          removed = removed)
       }.list.apply()
 
   /** The newest notice id dismissed in this browser by `accountId` (0: none). */

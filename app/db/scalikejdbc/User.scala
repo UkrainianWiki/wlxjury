@@ -567,6 +567,33 @@ object User extends CRUDMapper[User] {
           SELECT r.contest_id FROM (SELECT DISTINCT round_id FROM vote WHERE jury_id = $userId) s
           JOIN round r ON r.id = s.round_id""".map(_.long(1)).list()
 
+  /** What the account has in the contest's rounds and comments ([[WorkInContest]]), in one statement: the rounds it is
+    * assigned to (`round_user`) or has a vote, a set-aside vote or an orphaned vote in; those vote rows; its comments
+    * of the contest (by `contest_id`, or by a round of the contest). The removal of a member reads it
+    * ([[services.MembershipRemoval]]): only an account with none of these leaves the contest.
+    */
+  def workInContest(userId: Long, contestId: Long)(implicit session: DBSession = autoSession): WorkInContest =
+    sql"""SELECT
+            (SELECT COUNT(*) FROM (
+               SELECT ru.round_id FROM round_user ru JOIN round r ON r.id = ru.round_id
+                 WHERE ru.user_id = $userId AND r.contest_id = $contestId
+               UNION SELECT v.round_id FROM vote v JOIN round r ON r.id = v.round_id
+                 WHERE v.jury_id = $userId AND r.contest_id = $contestId
+               UNION SELECT va.round_id FROM vote_aside va JOIN round r ON r.id = va.round_id
+                 WHERE va.jury_id = $userId AND r.contest_id = $contestId
+               UNION SELECT vo.round_id FROM vote_orphan vo JOIN round r ON r.id = vo.round_id
+                 WHERE vo.jury_id = $userId AND r.contest_id = $contestId) rounds),
+            (SELECT COUNT(*) FROM vote v JOIN round r ON r.id = v.round_id
+               WHERE v.jury_id = $userId AND r.contest_id = $contestId)
+              + (SELECT COUNT(*) FROM vote_aside va JOIN round r ON r.id = va.round_id
+                   WHERE va.jury_id = $userId AND r.contest_id = $contestId)
+              + (SELECT COUNT(*) FROM vote_orphan vo JOIN round r ON r.id = vo.round_id
+                   WHERE vo.jury_id = $userId AND r.contest_id = $contestId),
+            (SELECT COUNT(*) FROM comment c WHERE c.user_id = $userId
+               AND (c.contest_id = $contestId OR c.round_id IN (SELECT id FROM round WHERE contest_id = $contestId)))"""
+      .map(rs => WorkInContest(rs.long(1), rs.long(2), rs.long(3))).single.apply()
+      .getOrElse(WorkInContest(0, 0, 0))
+
   /** [[contestsWorkedIn]] of each of the users, in one query (the users page's batch). */
   def contestsWorkedInBy(userIds: Seq[Long])(implicit session: DBSession = autoSession): Map[Long, Seq[Long]] =
     if (userIds.isEmpty) Map.empty
@@ -1193,4 +1220,11 @@ object User extends CRUDMapper[User] {
                            (implicit session: DBSession = autoSession): Seq[User] =
     contestMembers(contestId, roles = Some(roles))
 
+}
+
+/** What an account has in one contest ([[User.workInContest]]): the rounds it is assigned to or voted in, its vote
+  * rows there (set aside and orphaned included) and its comments there.
+  */
+final case class WorkInContest(rounds: Long, votes: Long, comments: Long) {
+  def isEmpty: Boolean = rounds == 0 && votes == 0 && comments == 0
 }

@@ -78,7 +78,8 @@ class SeriesReachGuardSpec extends Specification {
       "page's \"Edit source and filters…\" link, and mayOpenPreview beside the rule"),
     "app/controllers/RetiredRoundPages.scala" -> (1, "the source edit page's old address: the old page's own 403 or 404 " +
       "(an organizer of the contest, or anyone else), after RoundSourcePreviewController.mayEditSource"),
-    "app/controllers/UserController.scala" -> (11, "users page, search, adds, import, invitations, share and password links, edit"),
+    "app/controllers/UserController.scala" -> (13, "users page, search, adds, import, invitations, share and password links, " +
+      "edit, removing a member (its page and POST)"),
     "app/controllers/AccountChangeController.scala" -> (1, "the contest's change log"),
     "app/controllers/AccountJoinController.scala" -> (3, "account joins: preview, start, mayManage"),
     "app/controllers/DuplicateAccountsController.scala" -> (2, "duplicates: report, keep separate"),
@@ -103,6 +104,8 @@ class SeriesReachGuardSpec extends Specification {
     "app/services/UserService.scala" -> (7, "actors; a root account is never invited; placeholders; the add's own row lock"),
     "app/services/AccountJoin.scala" -> (2, "the actor"),
     "app/services/AccountRetirement.scala" -> (1, "the helper, used on the target with isProtectedTarget next to it"),
+    "app/services/MembershipRemoval.scala" -> (1, "the helper: on the actor read again, and on the target, whose " +
+      "files stay conflicts of interest and who still opens the contest (the page's lines)"),
     "app/services/AccountSearch.scala" -> (2, "the actor; root accounts hidden from non-root (CA21 shows series admins)"),
     "app/services/AccountTokenService.scala" -> (1, "the inviter (an actor)"),
     "app/services/ShareLinkService.scala" -> (1, "the helper; a root account never gets an invitation, even from root"),
@@ -152,6 +155,8 @@ class SeriesReachGuardSpec extends Specification {
         "app/services/AccountJoin.scala",
         // whether another account's grant administers a contest whose last Admin membership changes (LastAdminGuard)
         "app/services/LastAdminGuard.scala",
+        // whether the actor, read again under the removed account's lock, administers the contest (the remove-member plan)
+        "app/services/MembershipRemoval.scala",
         // a series admin grants only members of the contests their grant reaches (review of #140, L5)
         "app/services/series/SeriesAdmins.scala")) must beEmpty
     }
