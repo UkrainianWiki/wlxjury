@@ -133,11 +133,14 @@ account for (review B1 on `round_image`'s key). Their integrity is `RoundImageIn
 (1–8) and the repair job (`round_image_check`, round-images §5).
 
 **2.5 Column types and lengths match the forms.** A `VARCHAR(n)` column's form field has
-`maxLength(n)` (and a typed mapping for numbers), so too-long input is a 400 with a field
-error, not "Data too long" under `STRICT_TRANS_TABLES` and a 500. *Today:* R225-1:
-`users.email` and `account_token.email` are `VARCHAR(190)`, the forms have no limit;
-`fullname` and other free text likewise (§11, V3). Example done right:
-`ApiTokensCard.scala:39` (`maxLength(ApiTokenService.NameMaxLength)`).
+`controllers.ColumnLength(n)`, with `n` the column's one constant beside its DAO (`Round.NameMaxLength`,
+`ContestJuryJdbc.NameMaxLength`, `User.EmailMaxLength`), counted in characters (code points) as a utf8mb4 column
+counts them; a number has a typed mapping. Too-long input is then a 400 with a field error, not "Data too long"
+under `STRICT_TRANS_TABLES` and a 500, and the input gets that `maxlength` (ui practices §3.3). Text that is not a
+form field (an import's line, an API body) is checked against the same constants before it is written
+(`UserController.tooLong`, `ContestJuryJdbc.fitsColumns`). `db.ColumnLengthSpec` holds each constant to its column
+as migrated. *Today:* the round, contest, account and setup forms, the users import and the contests API follow
+it; what is still open is §11, V3.
 
 **2.6 TIMESTAMP columns are explicit.** `NULL` (or `NULL DEFAULT NULL`), or `NOT NULL DEFAULT
 …`, never left to the server: MariaDB 10.10 turned `explicit_defaults_for_timestamp` on, so a
@@ -884,7 +887,8 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
 **Proposed, by value and cost** (not built):
 1. **Form length vs column length** (2.5, R225-1): high value, medium cost. A source scan
    ratchet that every `text`/`nonEmptyText`/`email` mapping in `app/controllers` has
-   `maxLength` or an allowlist entry; stronger: a DB spec mapping forms to columns.
+   `ColumnLength` (or `maxLength`) or an allowlist entry. Its DB half is built: `db.ColumnLengthSpec`
+   holds the constants to their columns.
 2. **Log redaction** (1.6, R227-1): high value, medium cost: with the redacting converter, a
    spec logging a duplicate-key error and asserting no quoted value in the output.
 3. **`LIKE` escaping** (1.3): low cost: `like $x` in SQL only through an escaping helper.
@@ -903,10 +907,16 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
   `prepareStep`, `runStep`, `fail`, `record` and `runAfterCommit`; `RoundController.saveRound`
   (its `failedOtherwise`); `ImageProxyController.serveThumbnail` (also the message and the
   filename) and `serveImage` (the message).
-- **V3 (2.5, R225-1):** no `maxLength` on `UserController`'s `email`/`fullname`,
-  `LoginController`'s `login`, `ContestController`'s fields, `CriteriaController`'s `name`,
-  `ImageDiscussionController`'s `text`, `EditRound`'s text fields (`ApiTokensCard` and the users
-  page's comment, wiki account and typed name have one).
+- **V3 (2.5, R225-1):** fixed for the round form's name and track, the contest form, the account
+  form's name and email, the setup form, the users import and the contests API (`fix/round-name-length`).
+  Still open, each a crafted POST or an edge only: the account form's `lang` (`users.lang` CHAR(10), a
+  select: needs a whitelist), the round form's `mediaType` (`round.media_type` VARCHAR(256), a select:
+  a whitelist) and `previousRound[]` (`round.previous` VARCHAR(255), ids joined with commas); the series
+  form's `country` and `campaign` (`series` VARCHAR(255) and VARCHAR(32), read by hand in
+  `SeriesController.create`, their inputs with `maxlength` only); TEXT columns without a limit, which a
+  64–100 KB body (under Play's 100 KB) could overflow (`round.regions`, `round.monuments`,
+  `contest_jury.greeting`, `comment.body`); and the contests' import from Commons
+  (`monument_id_template`, `campaign`), not from a form.
 - **V4 (9.5): fixed** (`9cc2fd85`, `0880122b`): the test config no longer reads
   `COMMONS_USER`/`COMMONS_PASSWORD`, and scalawiki's environment login is closed for its bots.
 - **V5 (2.1):** pre-P0 names remain (`FK_round_user_round_id`, `fk_api_token_user`,

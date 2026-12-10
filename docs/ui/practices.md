@@ -117,8 +117,9 @@ number), never an `Option` or a `Seq`: the helpers render it by its `toString`, 
 constraints give `min`, `max`, `minlength`, `maxlength` and `pattern` as their values are, never looked up as
 message keys: play-bootstrap did, and a number that is a key (a region code, `32`) became that message. A text field
 saved to a `VARCHAR` column has the column's length as its constraint, `controllers.ColumnLength` with the column's one
-constant (`Round.NameMaxLength`), counted in characters as the column counts them: a longer value is a field error, never
-the database's, and the input gets that `maxlength`.
+constant beside its DAO (`Round.NameMaxLength`), counted in characters as the column counts them: a longer value is a
+field error, never the database's, and the input gets that `maxlength` (db practices §2.5). A browser counts `maxlength`
+in UTF-16 units, so for characters outside the BMP (an emoji) it stops typing earlier than the server refuses, never later.
 
 **3.4 Buttons and widths.** One `btn-primary` per form or page for its main action,
 `btn-outline-secondary` for the others, `btn-danger` only for destructive actions; real
