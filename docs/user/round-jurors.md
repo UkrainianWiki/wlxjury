@@ -386,11 +386,13 @@ section of [Jurors and voting](#a-jurors-and-voting): under the line **Jurors pe
 list **New number of jurors per file** and **Change…**. [Statistics](statistics.md#o-statistics)
 shows the number only.
 
-In the section, choose the new number (or **All jurors**) and press **Change…**: the preview opens
-in place, with the round's jurors, how many of them can take new files now (active in the round and
-in the contest's jury), and the round's number now. Nothing changes until you confirm. To see the
-figures of another number, choose it and press **Preview the change**; if you change the number
-after showing the figures, the confirm button is greyed out until you show them again.
+In the section, the list starts at the round's number now, marked **(now)**. Choose the new number
+(or **All jurors**) and press **Change…**: the preview opens in place, with the round's jurors, how
+many of them can take new files now (active in the round and in the contest's jury), and the round's
+number now. With the number unchanged, it says only that the round already gives each file to that
+many jurors. Nothing changes until you confirm. To see the figures of another number, choose it and
+press **Preview the change**; if you change the number after showing the figures, the confirm button
+is greyed out until you show them again.
 
 An admin or root who is also a juror of a running round gets **Change…** as any admin does, with
 the same figures, the effect on the scores included: they count the round's files and tasks, and
@@ -444,9 +446,15 @@ The details:
 - Going down, a file loses only unrated tasks: paused jurors' first, then those of the jurors with
   the most unrated files. Going up (or to every juror), a file gets the jurors who don't have it
   yet (also not set aside), the least loaded first.
-- The new number can't be above the number of jurors who can take new files: add a juror first
-  (**Add juror…**). A round waiting for review sets it on its jurors form; a finished or cancelled
-  round, or one of a retired contest, can't change it.
+- The new number can't be above the number of jurors who can take new files (active in the round
+  and in the contest's jury), so the list offers no higher number than that, besides the round's
+  own and a number the page's address asks for. Where they are fewer than the round's jurors, a
+  line under the list says how many of them can take files, and what allows a higher number:
+  resuming paused jurors ([**Pause/Resume**](#a-pause-juror) in the jurors' table), where some
+  could take files again, or adding a juror (**Add juror…**). Where none of the round's jurors can
+  take files, the section says so, with the same advice, in place of the list. A round waiting for
+  review sets the number on its jurors form; a finished or cancelled round, or one of a retired
+  contest, can't change it.
 - The round pauses while the job changes the tasks, as when a juror is added; a stopped round
   stays stopped. Confirming brings you back to the section, with a message; the rounds list's job
   column shows the progress, and the round's change log the change, with who made it.

@@ -56,6 +56,7 @@ object RoundActionFacts {
   def read(sessionUser: User, round: Round, latestJob: Option[services.jobs.Job], distribution: Option[services.jobs.Job])(
       implicit session: DBSession): RoundFacts = {
     val id = round.getId
+    val takers = RoundQuorum.eligibleJurors(round).nonEmpty
     RoundFacts(
       contestRetired = ContestJuryJdbc.findById(round.contestId).exists(_.retired),
       legacy = !RoundRebalanceHandler.hasRoundUsers(id),
@@ -74,7 +75,11 @@ object RoundActionFacts {
       votesCast = RoundService.votesCast(round),
       takenByLaterRound = RoundService.takenByLaterRound(round),
       // the conflicts' own Save refuses only the box's tick (RoundActions.coiSave)
-      coiLeftOut = round.excludeCoi
+      coiLeftOut = round.excludeCoi,
+      // the jurors per file: refused where no juror can take files (RoundQuorum.noneActive), in the words of a paused
+      // juror who could take files once resumed
+      takers = takers,
+      resumable = !takers && RoundQuorum.resumableJurors(round).nonEmpty
     )
   }
 }

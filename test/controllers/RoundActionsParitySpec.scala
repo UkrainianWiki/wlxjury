@@ -146,16 +146,41 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
       } must beEmpty
     }
 
-    "say of the jurors per file what the statistics show (RoundQuorum.offered) and its page (RoundQuorum.preview), for the admin who judges it too (2026-12-10)" in {
-      differences("round-quorum-form") { c =>
-        acting(c) {
-          val offered = RoundQuorum.offered(c.round)
-          if (offered) Offered
-          else if (c.round.distributing) Hidden
-          else RoundQuorum.preview(c.round, Some(if (c.round.distribution == 1) 2 else 1)).refusal
-            .fold[Availability](Hidden)(e => Refused(e.key))
-        }
-      } must beEmpty
+    "say of the jurors per file what the round form shows (RoundQuorum.offered) and what the change answers each number (RoundQuorum.refusal, through the preview), for the admin who judges it too (2026-12-10), also of rounds where no juror can take files" in {
+      val c = phaseContest()
+      val candidate = User.create(User("candidate@example.com", "candidate@example.com", None, Set("jury"), Some("hash"), c.contest.id))
+      def update(q: SQL[Nothing, NoExtractor]): Unit = DB.autoCommit(implicit s => q.update(): Unit)
+      // an open and a stopped round whose jurors are all paused, each of whom would take files once resumed
+      val paused = Seq(Phase.Open, Phase.Stopped).map { phase =>
+        val r = roundIn(c, phase)
+        update(sql"UPDATE round_user SET active = FALSE WHERE round_id = ${r.getId}")
+        phase -> Round.findById(r.getId).get
+      }
+      // an open round whose only juror's row is the admin who judges it (in the contest's jury by no membership), paused
+      val noTaker = {
+        val r = roundIn(c, Phase.Open)
+        update(sql"DELETE FROM round_user WHERE round_id = ${r.getId} AND user_id <> ${c.adminJuror.getId}")
+        update(sql"UPDATE round_user SET active = FALSE WHERE round_id = ${r.getId}")
+        Phase.Open -> Round.findById(r.getId).get
+      }
+      val all = casesOf(c, candidate, Phase.all.map(phase => phase -> roundIn(c, phase)) ++ paused :+ noTaker)
+      def answersOf(r: Round) = all.filter(cs => cs.round.getId == r.getId && cs.administers).map(_.answers("round-quorum-form")).distinct
+      (paused.flatMap(p => answersOf(p._2)).distinct === Seq(Refused(RoundQuorum.NoneActivePausedKey))) and
+        (answersOf(noTaker._2) === Seq(Refused(RoundQuorum.NoneActiveAddKey))) and
+        (differences("round-quorum-form", all) { c =>
+          acting(c) {
+            if (RoundQuorum.offered(c.round)) {
+              // what the change itself answers every number from all jurors to one above the round's: offered if one
+              // passes; refused, in its one reason, if none does
+              val answers = (0 to c.round.distribution + 1).map(n => RoundQuorum.preview(c.round, Some(n)).refusal.map(_.key))
+              if (answers.contains(None)) Offered
+              else Refused(answers.flatten.distinct.mkString(" | "))
+            }
+            else if (c.round.distributing) Hidden
+            else RoundQuorum.preview(c.round, Some(if (c.round.distribution == 1) 2 else 1)).refusal
+              .fold[Availability](Hidden)(e => Refused(e.key))
+          }
+        } must beEmpty)
     }
 
     "say of a change of the files what the round form shows beside the source (sourceEditState), then a job on the key" in {
@@ -463,6 +488,8 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
         RoundRebalanceHandler.ReassignNotRunningKey)
       keys("round-juror-reassign-form", RoundFacts(legacy = true)) must contain(RoundRebalanceHandler.ReassignLegacyKey)
       keys("round-quorum-form") ++ keys("round-quorum-form", all) must_== Set(RoundQuorum.BusyKey, RoundRebalanceHandler.FrozenKey)
+      keys("round-quorum-form", RoundFacts(takers = false)) ++ keys("round-quorum-form", RoundFacts(takers = false, resumable = true)) must
+        contain(allOf(RoundQuorum.NoneActiveAddKey, RoundQuorum.NoneActivePausedKey))
       keys("round-source-preview-submit", all) must_== Set(RoundSourcePreviewController.BusyKey)
       keys("round-source-apply-submit") ++ keys("round-source-apply-submit", all) must_==
         Set(RoundMembershipHandler.BusyKey, RoundMembershipHandler.LinkedBusyKey)

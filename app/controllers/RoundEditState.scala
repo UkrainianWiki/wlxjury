@@ -72,8 +72,9 @@ object SettingLock {
   *                       with a vote, criterion rates included, as the save checks): they can't change
   *                       ([[RoundCriterion.update]]), so the form lists them read only. None for a round not started
   *                       (stopped before its first vote: the selects) and for a yes/no or comments-only round
-  * @param quorumChange   a running or stopped round whose jurors per file can change ([[RoundQuorum.offered]]): changed
-  *                       on "Jurors and voting", also by an admin who judges the open round (the maintainer, 2026-12-10)
+  * @param quorumChange   a running or stopped round whose jurors per file are changed on "Jurors and voting"
+  *                       ([[RoundQuorum.offered]]), also by an admin who judges the open round (the maintainer,
+  *                       2026-12-10); that page says why not where no number would pass (no juror who can take files)
   * @param sourceEdit     beside a distributed round's source: why it can't be changed now, if so (half applied;
   *                       [[RoundSourcePreviewController.sourceEditState]])
   * @param halfApplied    the round's source edit or change of its jurors per file that failed after its commit

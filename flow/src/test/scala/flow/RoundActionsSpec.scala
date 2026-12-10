@@ -129,6 +129,17 @@ class RoundActionsSpec extends Specification {
       of(quorum, Stopped, facts = all.copy(busy = false)) must_== Refused("round.half.applied.x")
       of(quorum, Stopped, facts = all.copy(busy = false, halfApplied = None)) must_== Refused("job.error.rebalance.retired")
       of(quorum, Stopped, facts = RoundFacts(legacy = true)) must_== Refused("job.error.rebalance.legacy")
+      of(quorum, Stopped, facts = RoundFacts(legacy = true, takers = false)) must_== Refused("job.error.rebalance.legacy")
+    }
+    "be refused, last, where no juror of the round can take files: every number would be refused" in {
+      val none = RoundFacts(takers = false)
+      in(quorum, Seq(Open, Stopped), facts = none) must_== Seq(Refused("round.quorum.refused.none.active.add"))
+      in(quorum, Seq(Open, Stopped), facts = none.copy(resumable = true)) must_==
+        Seq(Refused("round.quorum.refused.none.active.paused"))
+      of(quorum, Open, facts = RoundFacts(resumable = true)) must_== Offered
+      of(quorum, Open, facts = none.copy(busy = true)) must_== Refused("round.quorum.refused.busy")
+      in(quorum, frozen, facts = none) must_== Seq(Refused("job.error.rebalance.frozen"))
+      of(quorum, Open, Viewer.Organizer, none) must_== Hidden
     }
   }
 
