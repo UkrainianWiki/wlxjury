@@ -816,6 +816,15 @@ describe("cut-list: the cut's control as a Tom Select", () => {
         choose("Choose N from the list");
         expect(ts().items).toEqual([]);
         expect(reported()).toBe(ts().focus_node);
+        // a cut a script adds and chooses: added to the list alone, "No top N" still the empty value's text
+        select.add(new Option("top 7", "7", true, true));
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        expect(ts().items).toEqual(["7"]);
+        expect(Object.keys(ts().options).sort()).toEqual(["", "4", "7", "9"]);
+        expect(ts().options[""].text).toBe("No top N");
+        choose("Choose N from the list");
+        expect(ts().items).toEqual([]);
+        expect(ts().options[""].text).toBe("No top N");
     });
 
     test("named by its label, described and marked invalid as the native select; focus back without opening", async () => {

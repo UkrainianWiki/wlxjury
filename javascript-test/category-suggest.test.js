@@ -469,6 +469,26 @@ describe("categorySuggest", () => {
         expect(changes).not.toHaveBeenCalled();
     });
 
+    test("a required field with a value, focused and typed in, keeps the form valid at every step", () => {
+        const input = field("mixed", SAVED, " required");
+        const ts = suggest.categorySuggest(input);
+        const form = input.form;
+        expect(form.checkValidity()).toBe(true);
+        ts.control_input.focus();
+        expect(input.value).toBe(SAVED);
+        expect(form.checkValidity()).toBe(true);
+        type(ts, "Category:Other");
+        expect(form.checkValidity()).toBe(true);
+        type(ts, "");
+        expect(form.checkValidity()).toBe(false); // cleared: the field's own error, at the control
+        expect(ts.control_input.validationMessage).toBe(input.validationMessage);
+        type(ts, "Category:Other");
+        ts.blur();
+        jest.runOnlyPendingTimers();
+        expect(input.value).toBe("Category:Other");
+        expect(form.checkValidity()).toBe(true);
+    });
+
     test("an item shows its whole value in its title, as text", () => {
         const input = field("category", "Category:A <b>&amp;</b> B");
         const ts = suggest.categorySuggest(input);

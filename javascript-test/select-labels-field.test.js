@@ -145,6 +145,62 @@ describe("the field a Tom Select hides", () => {
         expect([...ts.items].sort()).toEqual(["10", "20"]);
     });
 
+    test("`required` added to the field later makes the control carry its error; removed, the error goes", async () => {
+        let { form, select, ts } = page({ attrs: "" });
+        select.setAttribute("required", "");
+        await flush();
+        expect(report(form).at).toBe(ts.focus_node);
+        ({ form, select, ts } = page({}));
+        select.removeAttribute("required");
+        await flush();
+        expect(report(form)).toEqual({ valid: true, at: null });
+        expect(ts.focus_node.validationMessage).toBe("");
+    });
+
+    test("the field disabled (out of the form's check) leaves the control without its error", async () => {
+        const { form, select, ts } = page({});
+        select.disabled = true;
+        await flush();
+        expect(report(form)).toEqual({ valid: true, at: null });
+        expect(ts.focus_node.validationMessage).toBe("");
+    });
+
+    test("a form reset: the control follows the field's reset value, and its error with it", async () => {
+        let { form, ts } = page({ chosen: "10" });
+        ts.setValue("20");
+        form.reset();
+        await flush();
+        expect(ts.items).toEqual(["10"]);
+        ({ form, ts } = page({}));
+        ts.setValue("10");
+        expect(report(form).valid).toBe(true);
+        form.reset();
+        await flush();
+        expect(ts.items).toEqual([]);
+        expect(report(form).at).toBe(ts.focus_node);
+    });
+
+    test("a control out of the form's check (read only) leaves the report to the field, never to no one", () => {
+        const { form, select, ts } = page({});
+        ts.setReadOnly(true);
+        expect(ts.focus_node.willValidate).toBe(false);
+        const { valid, at } = report(form);
+        expect(valid).toBe(false);
+        expect(at === select).toBe(true);
+    });
+
+    test("an option a script adds is added to the list alone, the Choose placeholder never one", () => {
+        const { select, ts } = page({});
+        select.add(new Option("top 30", "30", true, true));
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        expect(ts.items).toEqual(["30"]);
+        expect(Object.keys(ts.options).sort()).toEqual(["10", "20", "30"]);
+        select.selectedIndex = 0;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        expect(ts.items).toEqual([]);
+        expect(Object.keys(ts.options).sort()).toEqual(["10", "20", "30"]);
+    });
+
     test("destroyed, the field is given back without the listeners", () => {
         const { select, ts } = page({});
         ts.destroy();

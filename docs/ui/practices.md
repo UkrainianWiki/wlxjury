@@ -275,8 +275,10 @@ name (testing §6.1); a single Tom Select's hidden select is then a second combo
 name, so a test finds its control by `#<id>-ts-control`. *Why:* a screen reader announces an unnamed icon as "button".
 
 A Tom Select is passed to `select-labels.js`'s `tomLabel`, which also has a failed submit reported at its
-control, not at the field it hides, and shows that field's changes there (`tomField`). *Why:* the browser
-focused the hidden field, whose arrow keys changed the posted value while the control showed none.
+control, not at the field it hides, and shows that field's changes there (`tomField`). A script that sets
+such a field's value fires `change` on it; one that writes it beside Tom Select calls `refreshField`
+(`category-suggest.js`). *Why:* the browser focused the hidden field, whose arrow keys changed the posted
+value while the control showed none; a value written without either leaves the control's error stale.
 
 **4.2 One `h1` per page,** its title: visible on admin and error pages, `visually-hidden` where the
 page shows none (a gallery, the large view) (`HeadingsViewSpec`).
