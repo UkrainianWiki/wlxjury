@@ -97,9 +97,10 @@ fields are stored, never a token or a hidden field.
 copied to the cookie at sign-in); `Theme.parse` accepts exactly those, and no cookie or anything
 else is `Theme.Default`, `dark`; only the fixed strings reach the page. `layout.scala.html` renders
 `<html data-bs-theme=… data-theme-pref=…>`; for `auto` the hashed inline script resolves
-`prefers-color-scheme` before the first paint. The navbar's Appearance menu (`#theme-menu`) has the
-mode's group, Brightness, a CSRF POST to `/theme`; the login page's switch only sets the cookie. *Why:* no flash of the wrong mode, and a
-cookie value is never written into HTML as given (secure-coding §6).
+`prefers-color-scheme` before the first paint. The navbar's Appearance menu (`#theme-menu`) has
+the mode's group, Brightness, a CSRF POST to `/theme`; the login page's switch only sets the
+cookie. *Why:* no flash of the wrong mode, and a cookie value is never written into HTML as given
+(secure-coding §6).
 
 Apart from the mode, the page has a **colour set** (docs/plans/2026-12-10-contest-themes.md): Wikimedia
 Codex, Spring or Autumn, each with a light and a dark version, so either goes with any mode. In code the set is the

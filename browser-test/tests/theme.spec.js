@@ -2,6 +2,7 @@
 // navbar's switch is a CSRF POST that stores the mode; and `auto` follows the browser's scheme
 // from the first frame, light and dark, with no frame in the other mode (the "Firefox theme
 // flash" check of the roadmap's "Every release", now in all three engines).
+import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from '../lib/fixtures.js';
 import { allowFirefoxLeavingGallery, galleryPath, signIn } from '../lib/actions.js';
 
@@ -734,7 +735,8 @@ test.describe('the Appearance menu and the profile at 360 px', { tag: '@J-30' },
       await expect(menu).toBeVisible();
       await inside(menu, 'the Appearance menu');
       expect(await menu.evaluate((l) => l.scrollWidth <= l.clientWidth), `${lang}: the menu not scrolled sideways`).toBe(true);
-      // no item wraps: each on one line
+      // the Colours items all as tall as one another: none grew a second line (a dropdown item doesn't wrap, so
+      // this guards the nowrap more than the text)
       const heights = await menu.locator('#style-switch .dropdown-item').evaluateAll((items) =>
         items.map((i) => Math.round(i.getBoundingClientRect().height)));
       expect(new Set(heights).size, `${lang}: the Colours items one line each (${heights})`).toBe(1);
@@ -749,5 +751,42 @@ test.describe('the Appearance menu and the profile at 360 px', { tag: '@J-30' },
         .toBeLessThanOrEqual(width);
       await context.close();
     });
+  }
+});
+
+// axe on the Appearance menu open and on the profile's Appearance fieldset, in Spring and Autumn (the fixture's
+// wlx-fixture-style cookie), light and dark: the chosen items in the set's selected highlight. Chromium: the rules
+// are the engine's computed colours and the markup, the same in every engine (as health.spec.js's).
+test.describe('the Appearance menu and fieldset, scanned by axe', { tag: '@J-30' }, () => {
+  test.use({ role: 'juror' });
+  for (const style of ['spring', 'autumn']) {
+    for (const mode of ['light', 'dark']) {
+      test(`no serious finding in ${style}, ${mode} mode`, async ({ context, page, fixture, baseURL, browserName }, testInfo) => {
+        test.skip(browserName !== 'chromium', 'one engine is enough for axe (health.spec.js)');
+        await context.addCookies([{ name: 'wlx-fixture-style', value: style, url: baseURL },
+          { name: 'theme', value: mode, url: baseURL }]);
+        const scan = async (name, include) => {
+          const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+            .include(include).analyze();
+          const serious = results.violations.filter((v) => ['serious', 'critical'].includes(v.impact))
+            .map((v) => ({ rule: v.id, impact: v.impact, nodes: v.nodes.map((n) => n.target.join(' ')) }));
+          await testInfo.attach(`axe ${name}`, { body: JSON.stringify(serious, null, 1), contentType: 'application/json' });
+          expect(serious, `${name}: serious or critical accessibility findings`).toEqual([]);
+        };
+        const juror = fixture.accounts.juror;
+        await page.goto(galleryPath(fixture.roundBinaryId, juror.id));
+        await expect(page.locator('html')).toHaveAttribute('data-wlx-style', style);
+        await page.locator('#theme-menu').click();
+        const menu = page.locator('#theme-menu + .dropdown-menu');
+        await expect(menu).toBeVisible();
+        await expect(menu.locator('.dropdown-item.active')).toHaveCount(2); // a mode and a set chosen
+        await scan(`the Appearance menu, ${style} ${mode}`, '#theme-menu + .dropdown-menu');
+        await page.keyboard.press('Escape');
+
+        await page.goto(`/users/edit/${juror.id}`);
+        await expect(page.locator('#appearance input:checked')).toHaveCount(2);
+        await scan(`the profile's Appearance, ${style} ${mode}`, '#appearance');
+      });
+    }
   }
 });

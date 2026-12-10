@@ -258,7 +258,7 @@
                             <legend class="form-label fs-6">@Messages("appearance")@snippets.helpLink("appearance")</legend>
                             @defining(editUserForm("theme")) { field =>
                             <fieldset class="mb-2">
-                                <legend class="form-label small mb-1" id="theme-label">@Messages("theme")</legend>
+                                <legend class="form-label small mb-1">@Messages("theme")</legend>
                                 <div class="btn-group">
                                 @for(theme <- controllers.Theme.All) {
                                     <input type="radio" class="btn-check" name="@field.name" id="theme-@theme.value" value="@theme.value" autocomplete="off"@if(theme == controllers.Theme.parse(field.value)){ checked}>
@@ -270,7 +270,7 @@
                             @defining(editUserForm("style")) { field =>
                             @defining(field.value.flatMap(controllers.Style.find)) { chosen =>
                             <fieldset>
-                                <legend class="form-label small mb-1" id="style-label">@Messages("style")</legend>
+                                <legend class="form-label small mb-1">@Messages("style")</legend>
                                 <div class="btn-group-vertical">
                                 @for(choice <- controllers.Style.Choices) {
                                     <input type="radio" class="btn-check" name="@field.name" id="style-@controllers.Style.choiceValue(choice)" value="@controllers.Style.choiceValue(choice)" autocomplete="off"@if(choice == chosen){ checked}>

@@ -425,8 +425,9 @@ class UserService @Inject()(val sendMail: SMTPOrWikiMail,
     // a random, non-zero auth version: a session from before S2 (version 0, no account id) that
     // names this address or wiki account never resolves to the new account (H2)
     val createdUser = scalikejdbc.DB.localTx { implicit session =>
+      // no colour set: only its owner chooses one (their profile, POST /style), never the form that creates it
       val created = User.create(allowed.copy(password = None, emailVerifiedAt = None,
-        authVersion = User.newAuthVersion()))
+        authVersion = User.newAuthVersion(), style = None))
       AccountChangeLog.record(creator, created.getId, created.contestId, AccountChangeJdbc.AccountCreated,
         newValue = Some(created.emailLo).filter(_.nonEmpty).orElse(created.wikiAccount))
       for (contestId <- created.contestId; role <- created.contestRole)

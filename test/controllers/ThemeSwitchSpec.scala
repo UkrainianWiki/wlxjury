@@ -313,8 +313,8 @@ class ThemeSwitchSpec extends PlaySpecification with PlayTestDb with Mockito {
         status(own) === OK
         val html = contentAsString(own)
         // a group of its own in the Appearance fieldset, named by its legend
-        html must contain("""<legend class="form-label small mb-1" id="theme-label">Brightness</legend>""")
-        html.indexOf("""<fieldset class="mb-3" id="appearance">""") must be_<(html.indexOf("""id="theme-label""""))
+        html must contain("""<legend class="form-label small mb-1">Brightness</legend>""")
+        html.indexOf("""<fieldset class="mb-3" id="appearance">""") must be_<(html.indexOf(">Brightness</legend>"))
         html must contain("""<input type="radio" class="btn-check" name="theme" id="theme-light" value="light" autocomplete="off">""")
         html must contain("""<input type="radio" class="btn-check" name="theme" id="theme-dark" value="dark" autocomplete="off" checked>""")
         html must contain("""<input type="radio" class="btn-check" name="theme" id="theme-auto" value="auto" autocomplete="off">""")

@@ -4,6 +4,7 @@ import controllers.CsrfTestApp.{token, withCsrfApp}
 import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, PlayTestDb, SeriesJdbc, SharedTestDb, User, UserContestJdbc}
 import play.api.Application
 import play.api.mvc.{Cookie, Result}
+import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, PlaySpecification}
 import scalikejdbc._
 import services.AccountTokenService
@@ -19,7 +20,7 @@ import scala.concurrent.Future
   * value). The signed-out pages show the cookie's set, Codex with none; an invitation its contest's.
   * The rules without the router: [[PageStyleSpec]].
   */
-class StyleSpec extends PlaySpecification with PlayTestDb {
+class StyleSpec extends PlaySpecification with PlayTestDb with org.specs2.mock.Mockito {
 
   sequential
 
@@ -466,16 +467,36 @@ class StyleSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "not touch another user's choice when an admin saves their profile" in {
+    "not touch another user's choice when an admin saves their profile, which is saved" in {
       testDbApp { implicit app =>
         setUp()
         val admin = User.create(User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
         val omar = User.findByEmail(otherEmail).head
         User.updateStyle(omar.getId, Some(Style.Spring))
         forall(Seq("autumn", "contest")) { value =>
-          val result = save(app, admin.email, omar, "style" -> value)
-          (status(result) === SEE_OTHER) and (styleOf(otherEmail) === Some("spring")) and (styleOf(admin.email) must beNone)
+          // a new name too: the save went through (a refusal is a redirect as well)
+          val result = save(app, admin.email, omar.copy(fullname = s"Omar $value"), "style" -> value)
+          (status(result) === SEE_OTHER) and (User.findByEmail(otherEmail).head.fullname === s"Omar $value") and
+            (styleOf(otherEmail) === Some("spring")) and (styleOf(admin.email) must beNone)
         }
+      }
+    }
+
+    "not give a new account a set when an admin creates it with one" in {
+      testDbApp { implicit app =>
+        setUp()
+        val admin = User.create(User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
+        implicit val mat: org.apache.pekko.stream.Materializer = app.materializer
+        // a mailer that sends nothing: a new member may get the contest's greeting
+        val controller = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents],
+          new services.UserService(mock[services.SMTPOrWikiMail], app.configuration),
+          app.injector.instanceOf[modules.BlockingExecutionContext])
+        val result = call(controller.saveUser(), FakeRequest(POST, "/users/save")
+          .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> "10")
+          .withFormUrlEncodedBody(
+            "id" -> "0", "fullname" -> "New Juror", "email" -> "new@example.com", "roles" -> "jury",
+            "contest" -> "10", "style" -> "spring").withCSRFToken)
+        (status(result) === SEE_OTHER) and (User.findByEmail("new@example.com").map(_.style) === Seq(None))
       }
     }
 
