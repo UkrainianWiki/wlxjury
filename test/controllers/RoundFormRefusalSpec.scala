@@ -105,21 +105,7 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
 
   private def open(page: Document, collapse: String): Boolean = page.getElementById(collapse).hasClass("show")
 
-  /** The events logged at ERROR on any logger while `f` runs: each its message and its exception's class and message. */
-  private def errorsLogged[T](f: => T): (T, Seq[String]) = {
-    import ch.qos.logback.classic.{Level, Logger}
-    import ch.qos.logback.classic.spi.ILoggingEvent
-    val root = org.slf4j.LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).asInstanceOf[Logger]
-    val appender = new ch.qos.logback.core.read.ListAppender[ILoggingEvent]
-    appender.start()
-    root.addAppender(appender)
-    try {
-      val result = f
-      (result, appender.list.asScala.toSeq.filter(_.getLevel.isGreaterOrEqual(Level.ERROR)).map { e =>
-        e.getFormattedMessage + Option(e.getThrowableProxy).fold("")(t => s" ${t.getClassName}: ${t.getMessage}")
-      })
-    } finally root.detachAppender(appender)
-  }
+  private def errorsLogged[T](f: => T): (T, Seq[String]) = LogCapture.errors(f)
 
   private def supportLines[T](f: => T): (T, Seq[String]) = {
     val (result, lines) = LogCapture("support.event")(f)

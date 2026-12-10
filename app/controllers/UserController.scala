@@ -203,7 +203,7 @@ class UserController @Inject()(cc: ControllerComponents,
     val shown = services.AccountSearch.describe(user, contest.id, matches)
     play.api.Logger("security.account").info(s"wiki_confirm_page byAccountId=${user.getId} contestId=${contest.getId} " +
       s"matches=${shown.size}")
-    status(views.html.wikiConfirm(user, contest, wikiAccount, shown, role, typedName.map(_.trim.take(255)).filter(_.nonEmpty),
+    status(views.html.wikiConfirm(user, contest, wikiAccount, shown, role, typedName.map(n => ColumnLength.cut(n.trim, User.FullnameMaxLength)).filter(_.nonEmpty),
       sendInvitation, tellOwner, picked, missing))
   }
 
@@ -1207,6 +1207,9 @@ class UserController @Inject()(cc: ControllerComponents,
               // for a failed line (the invitation's mail is its last step, UserService.invite).
               val (added, problems) =
                 parsed.foldLeft((Vector.empty[UserService.Added], Vector.empty[UserController.ImportProblem])) {
+                  // a name or an email longer than its column: the admin's to correct, nothing written
+                  case ((done, problems), (line, pu)) if UserController.tooLong(pu).isDefined =>
+                    (done, problems :+ UserController.ImportProblem(line, pu, None, UserController.tooLong(pu)))
                   case ((done, problems), (line, pu)) =>
                     Try(userService.addToContest(user, pu.copy(roles = Set(role)), contest, sendInvitation)) match {
                       case Success(a) => (done :+ a, problems)
@@ -1567,10 +1570,30 @@ object UserController {
   def importEntries(text: String): Seq[(Int, User)] =
     text.split("\n", -1).toSeq.zipWithIndex.flatMap { case (line, i) => User.parseList(line).map(i + 1 -> _) }
 
-  /** An imported person not added: on `line`, as entered; with the reference of the server log's
-    * line for an error (None: an invalid wiki account name, the admin's to correct).
+  /** An imported person's name or email longer than its column (users.fullname, users.email): the message's key and
+    * the column's length.
     */
-  final case class ImportProblem(line: Int, person: User, reference: Option[String]) {
+  final case class ImportTooLong(key: String, max: Int)
+
+  val ImportNameTooLongKey  = "users.import.line.name.too.long"
+  val ImportEmailTooLongKey = "users.import.line.email.too.long"
+
+  /** Why an imported person can't be saved as parsed: a name or an email longer than its column (counted as
+    * [[ColumnLength]] counts). None: it fits.
+    */
+  def tooLong(person: User): Option[ImportTooLong] =
+    if (!ColumnLength.fits(Option(person.fullname).getOrElse(""), User.FullnameMaxLength))
+      Some(ImportTooLong(ImportNameTooLongKey, User.FullnameMaxLength))
+    else if (!ColumnLength.fits(Option(person.email).getOrElse(""), User.EmailMaxLength))
+      Some(ImportTooLong(ImportEmailTooLongKey, User.EmailMaxLength))
+    else None
+
+  /** An imported person not added: on `line`, as entered; with the reference of the server log's
+    * line for an error (None: an invalid wiki account name, or a name or email too long ([[tooLong]]), the
+    * admin's to correct).
+    */
+  final case class ImportProblem(line: Int, person: User, reference: Option[String],
+      tooLong: Option[ImportTooLong] = None) {
 
     /** The email or the wiki account, as the import read it. */
     def entry: String = Option(person.email).filter(_.nonEmpty).orElse(person.wikiAccount).getOrElse("")
@@ -1626,7 +1649,7 @@ object UserController {
       "wikiAccount" -> nonEmptyText(maxLength = 255),
       "accountId" -> optional(longNumber),
       "role" -> nonEmptyText.verifying("error.invalid", User.isContestRole(_)),
-      "typedName" -> optional(text(maxLength = 255)),
+      "typedName" -> optional(text.verifying(ColumnLength(User.FullnameMaxLength))),
       "sendInvitation" -> default(boolean, false),
       "tellOwner" -> default(boolean, false),
       "confirmed" -> default(boolean, false)

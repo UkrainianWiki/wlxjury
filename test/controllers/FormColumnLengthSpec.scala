@@ -128,6 +128,36 @@ class FormColumnLengthSpec extends PlaySpecification with PlayTestDb with Accoun
     }
   }
 
+  "the users import" should {
+
+    "list a line whose name or email is longer than its column, without a reference, add the other lines, and log " +
+      "nothing at ERROR" in {
+      testDbApp { implicit app =>
+        createContests(10)
+        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val longName = "N" * (User.FullnameMaxLength + 1)
+        val longEmail = "a" * (User.EmailMaxLength + 1 - "@example.com".length) + "@example.com"
+        val lines = Seq("first@example.com", s"$longName <named@example.com>", longEmail, "last@example.com")
+        val (imported, errors) = LogCapture.errors {
+          val r = post(app, "/admin/importusers?contestId=10", Some(admin), Some(10), "sendInvitation" -> "false",
+            "userstoimport" -> lines.mkString("\n"), "role" -> "jury")
+          status(r)
+          r
+        }
+        val page = contentAsString(route(app, FakeRequest(GET, "/admin/importusers?contestId=10")
+          .withSession(session(admin, Some(10)): _*).withFlash(flash(imported).data.toSeq: _*).withCSRFToken).get)
+        val problems = Jsoup.parse(page).select("#import-problems li").eachText.asScala.toSeq
+        (status(imported) === SEE_OTHER) and
+          (problems === Seq(s"Line 2: named@example.com: the name is longer than ${User.FullnameMaxLength} characters.",
+            s"Line 3: $longEmail: the email address is longer than ${User.EmailMaxLength} characters.")) and
+          (page must not(contain("reference"))) and
+          (Seq("first@example.com", "last@example.com").map(User.findByEmail(_).size) === Seq(1, 1)) and
+          (Seq("named@example.com", longEmail).map(User.findByEmail(_).size) === Seq(0, 0)) and
+          (errors must beEmpty)
+      }
+    }
+  }
+
   "the setup form" should {
     implicit val config: Map[String, String] = Map("wlxjury.setup.token" -> "s" * 40)
 

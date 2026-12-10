@@ -12,7 +12,14 @@ import play.api.data.validation.{Constraint, Invalid, Valid, ValidationError}
 object ColumnLength {
 
   def apply(max: Int): Constraint[String] = Constraint[String]("constraint.maxLength", max) { s =>
-    if (s.codePointCount(0, s.length) <= max) Valid
+    if (fits(s, max)) Valid
     else Invalid(ValidationError("error.maxLength", max))
   }
+
+  /** Whether `s` fits a column of `max` characters (code points). */
+  def fits(s: String, max: Int): Boolean = s.codePointCount(0, s.length) <= max
+
+  /** `s` cut to at most `max` characters, on a character's boundary (never half of an emoji's surrogate pair). */
+  def cut(s: String, max: Int): String =
+    if (fits(s, max)) s else s.substring(0, s.offsetByCodePoints(0, max))
 }
