@@ -41,7 +41,12 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>@title</title>
 
-        <link rel="shortcut icon" type="image/png" href="@routes.Assets.versioned("images/favicon.png")">
+        @* the tab icon: the wordmark's ✓ and ✗ (public/images/favicon.svg, which follows the browser's
+           colour scheme); the PNGs for a browser without SVG icons and for a phone's home screen are
+           drawn from it (browser-test/favicon.mjs). A page without these links gets /favicon.ico. *@
+        <link rel="icon" type="image/png" sizes="32x32" href="@routes.Assets.versioned("images/favicon-32.png")">
+        <link rel="icon" type="image/svg+xml" href="@routes.Assets.versioned("images/favicon.svg")">
+        <link rel="apple-touch-icon" href="@routes.Assets.versioned("images/apple-touch-icon.png")">
         <link rel="stylesheet" href="@routes.WebJars.at("bootstrap/5.3.8/css/bootstrap.min.css")">
         <link rel="stylesheet" href="@routes.WebJars.at("bootstrap-icons/1.13.1/font/bootstrap-icons.min.css")">
         <link rel="stylesheet" href="@routes.Assets.versioned("stylesheets/vendor/codex/codex-tokens.css")">

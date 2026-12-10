@@ -66,6 +66,18 @@ class LayoutSpec extends PlaySpecification {
       html must contain("""<script defer src="/webjars/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>""")
     }
 
+    "link the tab icon: the SVG, its 32 px PNG and the touch icon, files in public/images" in {
+      val links = """<link rel="([^"]+)"(?: type="([^"]+)")?(?: sizes="([^"]+)")? href="/assets/images/([^"]+)">""".r
+        .findAllMatchIn(html).map(m => (m.group(1), Option(m.group(2)), Option(m.group(3)), m.group(4))).toList
+      links must containTheSameElementsAs(Seq(
+        ("icon", Some("image/png"), Some("32x32"), "favicon-32.png"),
+        ("icon", Some("image/svg+xml"), None, "favicon.svg"),
+        ("apple-touch-icon", None, None, "apple-touch-icon.png")
+      ))
+      forall(links)(l => new File("public/images/" + l._4).isFile must beTrue)
+      html must not(contain("shortcut icon"))
+    }
+
     "show the title as given" in {
       html must contain("<title>A title</title>")
     }

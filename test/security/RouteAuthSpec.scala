@@ -264,6 +264,7 @@ object RouteAuthSpec {
   val Public: Map[String, String] = Map(
     "controllers.ReadinessController.ready" -> "answers loopback clients only (the deploy tool), others 404; no data",
     "controllers.Assets.versioned" -> "static files",
+    "controllers.Assets.at" -> "the tab icon at /favicon.ico, one fixed static file (public/images/favicon.ico)",
     "controllers.WebJars.at" -> "static files of the listed webjars, others 404",
     "controllers.LoginController.login" -> "the sign-in page",
     "controllers.LoginController.auth" -> "sign-in (bcrypt turns bounded)",

@@ -29,6 +29,7 @@ class AssetDigestSpec extends Specification {
     Files.write(dir.resolve("javascripts/app.js"), "var x;".getBytes(UTF_8))
     Files.write(dir.resolve("javascripts/app.js.md5"), md5.getBytes(UTF_8))
     Files.write(dir.resolve("images/star.png"), Array[Byte](1, 2, 3))
+    Files.write(dir.resolve("images/favicon.ico"), Array[Byte](0, 0, 1, 0))
     dir
   }
 
@@ -42,7 +43,7 @@ class AssetDigestSpec extends Specification {
   lazy val meta = new DefaultAssetsMetadata(
     AssetsConfiguration(enableCacheControl = true),
     resource _,
-    new DefaultFileMimeTypes(FileMimeTypesConfiguration(Map("js" -> "text/javascript", "png" -> "image/png")))
+    new DefaultFileMimeTypes(FileMimeTypesConfiguration(Map("js" -> "text/javascript", "png" -> "image/png", "ico" -> "image/x-icon")))
   )
   lazy val assets = new Assets(new DefaultHttpErrorHandler(), meta, Environment.simple(mode = Mode.Prod))
 
@@ -67,6 +68,14 @@ class AssetDigestSpec extends Specification {
     "be cached for an hour under its plain name" in {
       cacheControl("javascripts/app.js") must beSome("public, max-age=3600")
       cacheControl("images/star.png") must beSome("public, max-age=3600")
+    }
+
+    "be cached for an hour at /favicon.ico, the route's fixed file (conf/routes)" in {
+      val routes = new String(Files.readAllBytes(Paths.get("conf", "routes")), UTF_8)
+      routes must contain("""@controllers.Assets.at(path="/public", file="images/favicon.ico")""")
+      val result = Await.result(assets.at("/public", "images/favicon.ico")(FakeRequest()), 10.seconds)
+      result.header.status === 200
+      result.header.headers.get("Cache-Control") must beSome("public, max-age=3600")
     }
   }
 

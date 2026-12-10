@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<!-- The browser tab's icon: the wordmark's check and cross marks (app/views/snippets/wordmark.scala.html,
+     the same paths) side by side, in theme.css's vote text colours (wlx-selected and wlx-rejected):
+     the light mode's, and on a dark browser or system the dark mode's, which keep 4.5:1 on a dark
+     tab bar. No font, no artwork from elsewhere. The PNGs and favicon.ico next to this file are
+     drawn from it by browser-test/favicon.mjs. -->
+<style>
+.c { stroke: #025935; }
+.x { stroke: #8f0000; }
+@media (prefers-color-scheme: dark) {
+  .c { stroke: #44cc8e; }
+  .x { stroke: #ff968a; }
+}
+</style>
+<g fill="none" stroke-width="3.6" stroke-linecap="square" stroke-linejoin="miter" transform="translate(16 16) scale(0.838) translate(-18.5 -12.15)">
+<path class="c" d="M2.5 13L7 19.5L16 4"/>
+<path class="x" transform="translate(19.5 0)" d="M3 4L15 20M15 4L3 20"/>
+</g>
+</svg>

@@ -17,6 +17,10 @@ GET         /wikipedia/commons/thumb/*path                                      
 # (<md5>-<name>, from sbt-digest) is cached for a year, a plain name for an hour
 GET         /assets/*file                                                           @controllers.Assets.versioned(path="/public", file: Asset)
 
+# The tab icon for a page without an icon link (an error page or JSON shown in a tab, a browser's own
+# request): the same file the layout's links name (public/images/favicon.ico), cached for an hour
+GET         /favicon.ico                                                            @controllers.Assets.at(path="/public", file="images/favicon.ico")
+
 GET         /logout                                                                 @controllers.LoginController.logoutPage(returnTo: Option[String] ?= None)
 POST        /logout                                                                 @controllers.LoginController.logout()
 # every session of the account, this one included (the own profile; a POST with the CSRF token)

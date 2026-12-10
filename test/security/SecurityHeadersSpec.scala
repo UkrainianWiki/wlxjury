@@ -114,6 +114,23 @@ class SecurityHeadersSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "carry the headers: the tab icon, at /favicon.ico and as the layout links it, signed out" in {
+      ProductionFilters.withSharedApp { app =>
+        forall(Seq(
+          "/favicon.ico"                        -> "image/x-icon",
+          "/assets/images/favicon.svg"          -> "image/svg+xml",
+          "/assets/images/favicon-32.png"       -> "image/png",
+          "/assets/images/apple-touch-icon.png" -> "image/png"
+        )) { case (path, mime) =>
+          val result = file(app, path)
+          status(result) aka path must_== OK
+          contentType(result) aka path must beSome(mime)
+          secured(result)
+        }
+        contentAsBytes(file(app, "/favicon.ico"))(defaultAwaitTimeout, app.materializer).toArray.take(4).toSeq === Seq[Byte](0, 0, 1, 0)
+      }
+    }
+
     "carry the headers, with its own no-referrer: a mailed link's page, whose URL holds the token" in {
       ProductionFilters.withSharedApp { app =>
         val page = get(app, "/invitation/not-a-token")
