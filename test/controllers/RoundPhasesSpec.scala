@@ -4,7 +4,7 @@ import db.scalikejdbc._
 import flow.Phase
 import org.specs2.mutable.Specification
 import org.specs2.specification.{BeforeAll, BeforeEach}
-import services.distribution.{RoundJobHold, RoundStartBlock}
+import services.distribution.{RoundDistributionHandler, RoundJobHold, RoundStartBlock}
 
 /** A round's phase (`flow.Phase`) from what the Rounds page reads of it: the round of each phase is in it, a round
   * in a state nobody listed has a phase too, and the four phases of a round being set up are `RoundNextStep`'s.
@@ -42,7 +42,7 @@ class RoundPhasesSpec extends Specification with TestDb with RoundPhaseFixtures 
         Phase.Unfinished -> RoundNextStep.Unfinished, Phase.Ready -> RoundNextStep.Ready)
       Phase.all.map { phase =>
         val round = roundIn(c, phase)
-        val job   = RoundStartBlock.latestJobs(Seq(round.getId)).get(round.getId)
+        val job   = RoundStartBlock.latestByKind(Seq(round.getId)).get(RoundDistributionHandler.Kind).flatMap(_.get(round.getId))
         val count = RoundNextStep.inCount(round)
         val read  = RoundPhases.of(round, job, RoundJobHold.of(round), leftFrozen = false, filesIn = count)
         states.get(read) -> RoundNextStep.of(round, job, count).map(_.state)

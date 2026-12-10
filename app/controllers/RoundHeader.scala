@@ -269,8 +269,8 @@ object RoundHeader {
       val actions     = facts.filter(_ => origin.isDefined).fold(Map.empty[String, Availability])(RoundActions.of(phase, viewer, _))
       def action(id: String) = actions.getOrElse(id, Availability.Hidden)
       // a re-apply that did not finish was cancelled, not failed: what the facts' reapplyCancelled reads, from the
-      // reading's latest job (RoundActionFacts.read)
-      val reapplyCancelled = RoundStartBlock.of(round, reading.latestJob).contains(RoundStartBlock.ReapplyCancelled)
+      // reading's latest distribution job, as the phase (RoundActionFacts.read)
+      val reapplyCancelled = RoundStartBlock.of(round, reading.latestDistribution).contains(RoundStartBlock.ReapplyCancelled)
       // the job of its own holding it, as the phase was read: only a round held (the phase's own reading)
       val hold    = reading.hold.filter(_ => phase == Phase.HeldOpen || phase == Phase.HeldStopped)
       val abandon = action("round-job-abandon")

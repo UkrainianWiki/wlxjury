@@ -17,13 +17,15 @@ object RoundPhases {
 
   /** The phase of `round`.
     *
-    * @param latestJob  the round's latest job, as the Rounds page has it ([[RoundStartBlock.latestJobs]])
+    * @param distribution the round's latest distribution job, the one its start block reads ([[RoundStartBlock.of]],
+    *                     as Distribute's refusal does): a newer job of another kind changes no phase of a round being
+    *                     set up
     * @param hold       the job of its own holding it, if one does
     * @param leftFrozen frozen with no job holding it
     * @param filesIn    its matching files, read only for a round held in review with no job to wait for
     */
-  def of(round: Round, latestJob: Option[Job], hold: Option[RoundJobHold], leftFrozen: Boolean, filesIn: => Int): Phase =
-    RoundStartBlock.of(round, latestJob) match {
+  def of(round: Round, distribution: Option[Job], hold: Option[RoundJobHold], leftFrozen: Boolean, filesIn: => Int): Phase =
+    RoundStartBlock.of(round, distribution) match {
       case Some(block) =>
         block match {
           case RoundStartBlock.Selecting                                        => Phase.Matching
@@ -81,11 +83,11 @@ object RoundPhases {
     val latestJob = round.id.flatMap(jobs.get)
     val hold      = round.id.flatMap(RoundJobHold.of(Seq(round), jobs).get)
     def latestOfKind(kind: String) = round.id.flatMap(id => byKind.get(kind).flatMap(_.get(id)))
+    val distribution = latestOfKind(services.distribution.RoundDistributionHandler.Kind)
     // the round's latest conflicts job, read with the other pausing kinds' (no statement of its own): the Disqualified
     // tab shows it, also behind a newer job of another kind (a failed one keeps its Retry)
-    Reading(of(round, latestJob, hold, RoundFreezes.leftFrozen(Seq(round)).nonEmpty, filesIn),
-      latestJob, latestOfKind(services.distribution.RoundDistributionHandler.Kind), hold,
-      latestOfKind(services.distribution.RoundConflictsHandler.Kind))
+    Reading(of(round, distribution, hold, RoundFreezes.leftFrozen(Seq(round)).nonEmpty, filesIn),
+      latestJob, distribution, hold, latestOfKind(services.distribution.RoundConflictsHandler.Kind))
   }
 
   /** [[of]], its inputs read now. */
