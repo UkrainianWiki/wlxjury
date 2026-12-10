@@ -11,7 +11,8 @@ retired; a malformed ID (J-7, X-01, j-01, J01), in a tag, a Scala name or a cata
 string not attached to a test's or a describe's `tag`; a Scala ID outside a [..] group (string
 data shaped like an ID, "S-10", counts too: build such a value instead); a
 duplicate catalogue row; a guide section link without its #anchor, and a guide or notes link to a
-missing file or heading; and a vacuous run: no tag in the browser tests or the Scala specs, or a
+missing file, heading or <a id="..."> (one on the line above a heading also links that section);
+and a vacuous run: no tag in the browser tests or the Scala specs, or a
 raw count of the quoted tags ('@J-21') and the [J-27 groups that differs from what was parsed.
 Reports, without failing: the stories no test cites, those cited by one layer only, the tests
 inside test.fixme or test.skip (not counted as covering) and the guide sections (## and ###) no
@@ -51,6 +52,10 @@ ROW = re.compile(r"^\|\s*([A-Za-z]-?\d+\w*)\s*\|(.*)\|\s*$")
 # a Markdown link: its target, and its anchor if any
 LINK = re.compile(r"\]\(([^)#\s]*)(?:#([^)\s]*))?\)")
 HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
+# an explicit anchor, and a line of nothing else (one above a heading names that heading), as
+# scripts/docs-links.py reads them
+EXPLICIT_ID = re.compile(r'<a\s+id="([^"]+)"\s*>\s*</a>')
+ID_LINE = re.compile(r'^\s*(?:<a\s+id="[^"]+"\s*>\s*</a>\s*)+$')
 PART = "*Part:*"
 RETIRED = "(retired)"
 
@@ -78,19 +83,32 @@ def slug(heading):
 
 
 def anchors(path):
-    """The heading anchors of a Markdown file (a repeated one gets -1, -2 ... as on GitHub)."""
-    seen, out, fenced = {}, [], False
+    """The anchors of a Markdown file as (level, title, anchor, heading): each heading's slug (a
+    repeated one gets -1, -2 ... as on GitHub) and the explicit <a id="..."> on the lines right
+    above it, both with that heading's number; an explicit id elsewhere (in a paragraph) has
+    level 0, no title and heading None: a link target, not a section."""
+    seen, out, fenced, above, heads = {}, [], False, [], 0
     for line in path.read_text(encoding="utf-8").splitlines():
         if line.lstrip().startswith("```"):
-            fenced = not fenced
+            fenced, above = not fenced, []
             continue
-        m = None if fenced else HEADING.match(line)
-        if not m:
+        if fenced:
             continue
-        base = slug(m.group(2))
-        n = seen.get(base, 0)
-        seen[base] = n + 1
-        out.append((len(m.group(1)), m.group(2), base if n == 0 else f"{base}-{n}"))
+        m = HEADING.match(line)
+        if m:
+            base = slug(m.group(2))
+            n = seen.get(base, 0)
+            seen[base] = n + 1
+            level, title = len(m.group(1)), m.group(2)
+            out.append((level, title, base if n == 0 else f"{base}-{n}", heads))
+            out.extend((level, title, a, heads) for a in above)
+            heads, above = heads + 1, []
+        elif ID_LINE.match(line):
+            above += EXPLICIT_ID.findall(line)
+        else:
+            out.extend((0, "", a, None) for a in above + EXPLICIT_ID.findall(line))
+            above = []
+    out.extend((0, "", a, None) for a in above)
     return out
 
 
@@ -446,8 +464,8 @@ def collect(root):
                     guides[path] = anchors(path) if path.is_file() else None
                 if guides[path] is None:
                     errors.append(f"{where}: {cell}: {target} not found")
-                elif anchor and anchor not in {a for _, _, a in guides[path]}:
-                    errors.append(f"{where}: {cell}: {target}#{anchor} has no such heading")
+                elif anchor and anchor not in {a for _, _, a, _ in guides[path]}:
+                    errors.append(f"{where}: {cell}: {target}#{anchor} has no such heading or <a id>")
 
     def cite(sid, where, add):
         if not STRICT_ID.match(sid):
@@ -511,8 +529,13 @@ def collect(root):
     for f in sorted(user.glob("*.md")) if user.is_dir() else []:
         if f.name not in NOT_TOPICS and not f.name.startswith("whats-new-"):
             pages.setdefault(f.resolve(), anchors(f))
-    unlinked = [(p, title) for p, heads in pages.items() if heads
-                for level, title, a in heads if level in (2, 3) and (p, a) not in linked]
+    # a section is linked by its slug or by an <a id> right above it
+    sections = {}
+    for p, heads in pages.items():
+        for level, title, a, head in heads or []:
+            if head is not None and level in (2, 3):
+                sections.setdefault((p, head), [title, False])[1] |= (p, a) in linked
+    unlinked = [(p, title) for (p, _), (title, hit) in sections.items() if not hit]
     extra = {"counts": (browser_tags, browser_raw, scala_count, scala_raw), "skipped": skipped, "unlinked": [(rel(p) if root.resolve() in p.parents else p.name, t) for p, t in unlinked]}
     return stories, errors, notes, extra
 
@@ -646,6 +669,28 @@ def self_test():
         clean()
         _, errs, _ = run(root, None, False)
         check(errs == [], f"the clean fixture passes, got {errs}")
+
+        # explicit anchors (<a id>): one above a heading links that section, one in a paragraph is
+        # a link target only, one in a code block is no anchor
+        guide = root / "docs/user/juror-guide.md"
+        guide_text = guide.read_text(encoding="utf-8")
+        guide.write_text(guide_text.replace("### Unlinked section\n",
+                                            "<a id=\"j-unlinked\"></a>\n### Unlinked section\n\n"
+                                            "A <a id=\"j-inline\"></a>paragraph.\n", 1)
+                         .replace("### Not a heading", "<a id=\"j-fenced\"></a>\n### Not a heading", 1),
+                         encoding="utf-8")
+        row = "| J-05 | A juror reads | [Unlinked](../user/juror-guide.md#j-unlinked) | [see](../user/juror-guide.md#j-inline) |\n"
+        cat.write_text(orig[cat] + row, encoding="utf-8")
+        _, errs, text = run(root, None, False)
+        check(errs == [], f"links to an <a id> above a heading and in a paragraph pass, got {errs}")
+        check("Unlinked section" not in text, "a section linked by its <a id> is not reported as unlinked")
+        cat.write_text(orig[cat] + row.replace("#j-inline", "#j-fenced"), encoding="utf-8")
+        _, errs, _ = run(root, None, False)
+        check(any("#j-fenced has no such heading" in e for e in errs), f"an <a id> in a code block is no anchor, got {errs}")
+        cat.write_text(orig[cat] + row.replace("#j-unlinked", "#j-inline"), encoding="utf-8")
+        _, errs, text = run(root, None, False)
+        check(errs == [] and "Unlinked section" in text, f"an <a id> in a paragraph links no section, got {errs}")
+        guide.write_text(guide_text, encoding="utf-8")
 
         variant(lambda: (clean(), spec.write_text(orig[spec].replace("@", "@x"), encoding="utf-8")),
                 "no story tag in", "a browser suite without tags")
