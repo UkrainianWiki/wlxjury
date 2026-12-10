@@ -367,10 +367,11 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
       case Phase.Stop =>
         // the juror's users row share-locked and re-checked before anything is written (A-4): an
         // account retired since the add was queued is refused; one being retired waits for this
-        // step, then sees the round_user row below and is refused
+        // step, then sees the round_user row below and is refused; then the juror's membership, share-locked:
+        // one no longer a juror of the contest ("No role") is refused, a role change meanwhile waits for this step
         // in an account join (J-2): refused before the shared lock (the join holds the row) and after it
         if (AccountJoinJdbc.joining(Seq(jurorId)).nonEmpty) return failed(job, st, JobError(JoiningKey, Seq(jurorId.toString)))
-        if (!User.lockLive(Seq(jurorId)).contains(jurorId))
+        if (!User.lockLiveJurors(round.contestId, Seq(jurorId)).contains(jurorId))
           return failed(job, st, JobError(NotJurorKey, Seq(jurorId.toString)))
         if (AccountJoinJdbc.joining(Seq(jurorId)).nonEmpty) return failed(job, st, JobError(JoiningKey, Seq(jurorId.toString)))
         val frozen =
@@ -701,11 +702,11 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
         // removed or no longer a member meanwhile refuses, nothing changed; at each "stop", a Retry's too
         // the juror's account id, not their name, in job.error and the log lines (as FromKey and ReceiverKey)
         aloneRefusal(round, from, from.toString).foreach(e => return fail(e))
-        // the receivers' users rows share-locked and re-checked (A-4), outside an account join (J-2),
-        // as the add checks its juror
+        // the receivers' users rows share-locked and re-checked (A-4), then their memberships (still jurors of the
+        // contest), outside an account join (J-2), as the add checks its juror
         val accounts = (to :+ from).distinct
         AccountJoinJdbc.joining(accounts).headOption.foreach(a => return fail(JobError(JoiningKey, Seq(a.toString))))
-        val live = User.lockLive(to)
+        val live = User.lockLiveJurors(round.contestId, to)
         to.find(r => !live.contains(r)).foreach(r => return fail(JobError(ReceiverKey, Seq(r.toString, round.number.toString))))
         AccountJoinJdbc.joining(accounts).headOption.foreach(a => return fail(JobError(JoiningKey, Seq(a.toString))))
         val frozen =
@@ -1049,7 +1050,16 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
       session: DBSession): StepResult = {
     val roundId = round.getId
     val st = if (st0.cursor == 0L) st0.copy(short = 0L, shortReasons = Map.empty) else st0
-    val eligible = RoundQuorum.eligibleJurors(round)
+    // the jurors given tasks, re-checked before any is given: their users rows, then their memberships, share-locked
+    // (User.lockLiveJurors, after the round's lock, before the files'): one retired, or set to "No role", since the
+    // plain read is left out; a role change meanwhile waits for this step. An account join (J-2) started since the
+    // plain read is read again after the shared locks, which a join's start takes exclusively, as the add does
+    val eligible = {
+      val read = RoundQuorum.eligibleJurors(round)
+      val locked = User.lockLiveJurors(round.contestId, read.map(_.getId))
+      val joining = AccountJoinJdbc.joining(locked.toSeq.sorted)
+      read.filter(u => locked.contains(u.getId) && !joining.contains(u.getId))
+    }
     // at most `chunkRows` rows a step, as a distribution sizes its window: a file gets up to N rows (with N = 0, one
     // per eligible juror); one file at least, so that the cursor moves (review of #261): a window of one file may give
     // more than `chunkRows` rows when that file alone needs them

@@ -289,7 +289,7 @@ class WikiConfirmSpec extends PlaySpecification with PlayTestDb with AccountTest
       }
     }
 
-    "log an account with an email but no password, which joins, as added" in {
+    "log an account with an email but no password, which joins, as added, and count it as joined without a password" in {
       testDbApp { implicit app =>
         createContests(10)
         val admin = person("Admin", "admin@example.com", Some(10), "admin")
@@ -302,6 +302,12 @@ class WikiConfirmSpec extends PlaySpecification with PlayTestDb with AccountTest
           "contestId=10 role=jury matches=1 placeholder=false outcome=added verified=false")
         // no mail ticked: no invitation to set its password is made
         AccountTokenJdbc.findByUser(noPassword.getId) must beEmpty
+        // the page counts it as joined, without a password yet, not as invited
+        val text = flash(r).get("users-added").get
+        text must contain("Existing accounts added to the contest: 1.")
+        text must contain("Of those who joined, without a password yet: 1. The role is theirs already; " +
+          "the invitation only lets them set a password.")
+        text must not(contain("Invited (role given once they accept)"))
       }
     }
 

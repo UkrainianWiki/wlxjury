@@ -95,8 +95,9 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
                 case Some(error) => Refused(error)
                 // in an account join (J-2): refused before the users row's lock, which the join holds
                 case None if joining(jurorId) => Refused(JobError(JoiningKey, Seq(jurorId.toString)))
-                // the juror's users row share-locked and re-checked (A-4): retired meanwhile, refused
-                case None if !liveJuror(jurorId) => Refused(JobError(NotJurorKey, Seq(jurorId.toString)))
+                // the juror's users row share-locked and re-checked (A-4), then their membership: retired, or no
+                // longer a juror of the contest ("No role"), meanwhile, refused
+                case None if !liveJuror(fresh.contestId, jurorId) => Refused(JobError(NotJurorKey, Seq(jurorId.toString)))
                 case None if joining(jurorId) => Refused(JobError(JoiningKey, Seq(jurorId.toString)))
                 case None =>
                   sql"""INSERT INTO round_user (user_id, round_id, role, active) VALUES ($jurorId, ${fresh.getId}, ${User.JURY_ROLE}, TRUE)
@@ -110,8 +111,9 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
                 case Some(error) => Refused(error)
                 case None if signature(jury(fresh).jurors) != shownJury => JuryChanged
                 case None if joining(jurorId) => Refused(JobError(JoiningKey, Seq(jurorId.toString)))
-                // checked again under the same lock by the job's "stop" phase, which inserts the row
-                case None if !liveJuror(jurorId) => Refused(JobError(NotJurorKey, Seq(jurorId.toString)))
+                // the juror retired, or no longer a juror of the contest, since the plain read above: refused
+                // (checked again under the same lock by the job's "stop" phase, which inserts the row)
+                case None if !liveJuror(fresh.contestId, jurorId) => Refused(JobError(NotJurorKey, Seq(jurorId.toString)))
                 case None if joining(jurorId) => Refused(JobError(JoiningKey, Seq(jurorId.toString)))
                 case None =>
                   jobs.enqueue(NewJob(
@@ -217,10 +219,11 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
                 case None if signature(shown.jurors) != shownJury => JuryChanged
                 case None =>
                   // outside an account join (J-2), read before and after the receivers' users rows are
-                  // share-locked (A-4: retired meanwhile, refused); the job's "stop" checks again
+                  // share-locked (A-4: retired meanwhile, refused), and their memberships after them (no longer
+                  // jurors of the contest, "No role", meanwhile: refused); the job's "stop" checks again
                   val accounts = (to :+ from).distinct
                   def joining = AccountJoinJdbc.joining(accounts).toSeq.sorted.headOption
-                  val live = if (joining.isEmpty) User.lockLive(to) else Set.empty[Long]
+                  val live = if (joining.isEmpty) User.lockLiveJurors(fresh.contestId, to) else Set.empty[Long]
                   joining.map(a => Refused(JobError(JoiningKey, Seq(a.toString))))
                     .orElse(to.find(r => !live.contains(r)).map(r => Refused(JobError(ReceiverKey, Seq(r.toString, fresh.number.toString)))))
                     .orElse(joining.map(a => Refused(JobError(JoiningKey, Seq(a.toString)))))
@@ -319,12 +322,13 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
       case Left(other) => Busy(other)
     }
 
-  /** Whether the juror's account is not deleted, read under a shared lock on its users row until
-    * the transaction ends ([[User.lockLive]]): a retirement (A-4) either committed first (refused
-    * here) or waits for this add and is then refused by its `round_user` row.
+  /** Whether the juror's account is not deleted and still a juror of the contest, read under a shared lock on its
+    * users row, then on its membership, until the transaction ends ([[User.lockLiveJurors]]): a retirement (A-4)
+    * either committed first (refused here) or waits for this add and is then refused by its `round_user` row; a role
+    * change ("No role") either committed first (refused here) or waits for this add.
     */
-  private def liveJuror(jurorId: Long)(implicit session: DBSession): Boolean =
-    User.lockLive(Seq(jurorId)).contains(jurorId)
+  private def liveJuror(contestId: Long, jurorId: Long)(implicit session: DBSession): Boolean =
+    User.lockLiveJurors(contestId, Seq(jurorId)).contains(jurorId)
 
   /** Whether the juror's account is in an account join (J-2,
     * [[db.scalikejdbc.AccountJoinJdbc.joining]]): an add round-first would take its users row after

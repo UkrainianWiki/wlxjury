@@ -344,6 +344,26 @@ rows locked by primary key (deadlocks retried): the actor must still be an activ
 than the target, so a removal always leaves a root; a grant needs an active target and L2 (not
 for an account with a password and an unverified email). A role field in a form has an allowlist `verifying`. No role can grant more than
 its holder has (`User.mayAssignRoles`).
+A contest's last admin (no other Admin membership, no other account's live series grant giving
+Admin there) keeps the role: only root changes it, to any role, "No role" included
+(`services.LastAdminGuard`: Edit user's save, a role that would wait for an invitation included,
+and an invitation's acceptance, which drops such a role, unless root as stored now sent it, and logs
+`invitation_role_dropped reason=last_admin`). It is read after the changed account's users row is
+locked: the account's own membership plainly, then, for a change away from Admin only, the
+contest's Admin memberships locked for update (`UserContestJdbc.lockAdmins`; an acceptance locks
+its contests' in contest id order), so of two admins demoting each other at once the second is
+refused. Series grants are read without a lock: a grant revoked or marked for confirmation by root
+(`SeriesAdmins.revoke`, `markToConfirm`) or by a join's clash (`SeriesAdmins.onJoin`) at the same
+moment as the last Admin membership is demoted can leave the contest to root alone (accepted).
+A juror whose role changed from jury is refused or left out by the paths that add jurors or move
+files to them: round creation (left out), the review's Distribute (its jurors, chosen or the
+round's own, refused as changed), add juror and its "stop", reassign and its "stop", and jurors per
+file's fill (given nothing). Each re-checks the jury membership of the round's contest under a
+shared lock on the account's users row, then its membership (`User.lockLiveJurors`), as it does
+for a retired account. A round the person is already a juror of can still give them files (its
+own fill after creation, re-apply or a source edit, a top-up, Resume) until they are paused there:
+"No role" doesn't pause them (the plan's "Not in this plan").
+*Source:* the remove-member plan (docs/plans/2026-12-10-remove-contest-member.md), D2 and PR 1.
 Adding a role needs a migration replacing V76's `CHECK` constraint. (N1: a free-text role
 field split on commas made any contest admin root.)
 
@@ -357,7 +377,8 @@ any write;
 
 **Guards.** `security.RoleValuesSpec` (G1: no split of a role value; role form fields
 allowlisted; the allowlist is exact), `RoleAssignmentSpec`, `UserContestSpec`,
-`UserContestRolesSpec`, `db.UserContestRoleMigrationSpec` (the constraint).
+`UserContestRolesSpec`, `db.UserContestRoleMigrationSpec` (the constraint), `LastAdminGuardSpec`
+(the last admin), `services.JurorRecheckSpec` (a juror set to "No role" while a page is open).
 
 The round form's hidden `"roles"` (always `jury`, `editRound.scala.html`; `round.roles` is
 read only by the navbar) verifies `User.isContestRole` too.
@@ -497,7 +518,12 @@ production with the code that logs.
 - **Mail and notices.** No mail without the admin's choice: invitations, greetings and owner notices
   are unticked boxes, sent from `UserService.systemSender`, never from the admin's address. Every add
   that gives a membership or an invitation is a notice in the tool for the owner
-  (`services.AccountNotices`). The search's add form offers both mail choices for every account, so
+  (`services.AccountNotices`), but one with the role "No role", which gives them nothing to open or
+  do (no notice, no mail, no greeting); a later change by someone else from a role without access
+  to one with access (`AccountNotices.isPromotion`) is a notice too. An account without a usable
+  password that has a linked Google or Wikimedia identity of a provider offered on the add's host
+  (`OAuthSettings.providersFor`; read under its row lock) joins without a set-password invitation:
+  it signs in with the identity. The search's add form offers both mail choices for every account, so
   it tells the admin nothing about the account's other contests.
 - **Retiring an empty account.** `services.AccountRetirement` is the only writer of
   `users.deleted_at`. Root, or an admin of every contest the account is in or worked in, retires an
@@ -505,7 +531,9 @@ production with the code that logs.
   themselves, root, or (for an admin) an account with another role than jury or organizer; not while
   a distribution or rebalance job runs in its contests. One transaction under the accounts' row
   locks; every `round_user` insert and new comment re-checks the account under a shared lock
-  (`User.lockLive`, `CommentJdbc.createLive`). Retired accounts are left out of sign-in, sessions,
+  (`User.lockLive`, `CommentJdbc.createLive`; the paths §10 lists, which add jurors or move files
+  to them, also their jury membership after it, `User.lockLiveJurors`; a round's other paths, a
+  top-up among them, don't). Retired accounts are left out of sign-in, sessions,
   searches, member and juror lists.
   - An admin acts only from a contest the account is a member (any role) or a live invitee of
     (`AccountRetirement.tiedTo`): an account with no ties anywhere is retired by root only.

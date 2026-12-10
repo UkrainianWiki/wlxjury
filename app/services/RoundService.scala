@@ -171,14 +171,17 @@ class RoundService @Inject() (
         // each juror's users row share-locked and re-checked (A-4): an account retired since the
         // form was read is left out; one being retired now waits for this to commit, then sees
         // its round_user row and is refused (AccountRetirement)
+        // and so is one no longer a juror of the contest (set to "No role" since the form was read: its
+        // membership share-locked after the users rows, User.lockLiveJurors; a role change waits for this)
         // and an account a join retires is left out too (the join plan, J-2: round creation drops
         // the retiring account and keeps the kept one), read after the shared lock, which a join's
         // start takes exclusively: it either committed before (read here) or waits for this
-        val locked = User.lockLive(jurors.flatMap(_.id))
+        val locked = User.lockLiveJurors(round.contestId, jurors.flatMap(_.id))
         val live = locked -- AccountJoinJdbc.retiring(locked.toSeq)
         val (kept, retired) = jurors.partition(u => live.contains(u.getId))
         if (retired.nonEmpty)
-          logger.info(s"Round ${created.getId}: retired accounts left out of its jurors: ${retired.map(_.getId).mkString(",")}")
+          logger.info(s"Round ${created.getId}: accounts retired or no longer jurors left out of its jurors: " +
+            retired.map(_.getId).mkString(","))
         created.addUsersIn(kept.map(u => RoundUser(created.getId, u.getId, u.contestRole.getOrElse(User.JURY_ROLE), active = true)))
         // "Create and review images" (D3): a fill that ends in review; else one pass (D4)
         // its source version (a list's lines, looked up by the fill), under the round's lock, before the job
@@ -608,11 +611,15 @@ class RoundService @Inject() (
     // a partial distribution (a failed or cancelled distribute) gave files to the jurors: they stay
     if (changed && RoundImageJdbc.hasVotes(roundId)) throw ReviewRefused(JurorsLockedKey, Seq(number))
     if (!confirmPrevChanged && RoundService.prevChanged(round)) throw ReviewRefused(PrevChangedKey, Seq(number))
+    // every juror the distribute goes to, chosen on the page or the round's own (a page without the jurors, or
+    // the same ones), their users rows share-locked and re-checked (A-4), then their memberships: one retired, or
+    // no longer a juror of the contest ("No role"), since the page was read refuses the review's jury as changed
+    // (shown again without them); a role change meanwhile waits for this transaction
+    val juryIds = jury.flatMap(_.id)
+    if (User.lockLiveJurors(round.contestId, juryIds).size != juryIds.distinct.size)
+      throw ReviewRefused(JurorsChangedKey, Seq(number))
     chosen.filter(_ => changed).foreach { users =>
       val ids = users.flatMap(_.id)
-      // each chosen juror's users row share-locked and re-checked (A-4): one retired since the page
-      // was read refuses the review's jury as changed (shown again without it)
-      if (User.lockLive(ids).size != ids.distinct.size) throw ReviewRefused(JurorsChangedKey, Seq(number))
       // an account in a join (J-2) is added to no round: read after the shared lock, which the
       // join's start takes exclusively
       AccountJoinJdbc.joining(ids).headOption.foreach(id => throw ReviewRefused(JoiningKey, Seq(number, id.toString)))

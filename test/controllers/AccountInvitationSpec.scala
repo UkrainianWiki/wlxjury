@@ -1,7 +1,7 @@
 package controllers
 
 import controllers.CsrfTestApp.{token => csrfToken, withCsrfApp}
-import db.scalikejdbc.{AccountTokenJdbc, PlayTestDb, User, UserContest, UserContestJdbc}
+import db.scalikejdbc.{AccountTokenJdbc, PlayTestDb, User, UserContest, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import org.apache.pekko.stream.Materializer
 import play.api.Application
 import play.api.mvc.Result
@@ -37,6 +37,21 @@ class AccountInvitationSpec extends PlaySpecification with PlayTestDb with Accou
       app: Application
   ): Future[Result] =
     save(mail, admin, contestId, "id" -> "0", "sendInvitation" -> "true", "fullname" -> "Person", "email" -> email, "roles" -> role)
+
+  /** As [[add]], with Google sign-in offered on `hosts` (the request's host is `localhost`). */
+  private def addWithGoogle(mail: RecordingMail, admin: User, contestId: Long, email: String, hosts: Seq[String])(implicit
+      app: Application
+  ): Future[Result] = {
+    implicit val mat: Materializer = app.materializer
+    val config = app.configuration ++ play.api.Configuration("oauth.google.clientId" -> "google-client",
+      "oauth.google.clientSecret" -> "google-secret", "oauth.google.hosts" -> hosts)
+    val controller = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents],
+      userServiceWith(mail, config), app.injector.instanceOf[modules.BlockingExecutionContext])
+    call(controller.saveUser(),
+      as(admin, Some(contestId))(FakeRequest(POST, "/users/save"))
+        .withFormUrlEncodedBody("contest" -> contestId.toString, "id" -> "0", "sendInvitation" -> "true",
+          "fullname" -> "Person", "email" -> email, "roles" -> "jury").withCSRFToken)
+  }
 
   private def importUsers(mail: RecordingMail, admin: User, contestId: Long, lines: String, role: String = "jury")(
       implicit app: Application
@@ -310,7 +325,8 @@ class AccountInvitationSpec extends PlaySpecification with PlayTestDb with Accou
         val mail = new RecordingMail
 
         status(add(mail, admin, 10, "verified@example.com")) === SEE_OTHER
-        status(add(mail, admin, 10, "placeholder@example.com", "organizer")) === SEE_OTHER
+        val passwordless = add(mail, admin, 10, "placeholder@example.com", "organizer")
+        status(passwordless) === SEE_OTHER
 
         roles(verified.getId) === Seq(UserContest(verified.getId, 10, "jury"))
         roles(placeholder.getId) === Seq(UserContest(placeholder.getId, 10, "organizer"))
@@ -318,6 +334,113 @@ class AccountInvitationSpec extends PlaySpecification with PlayTestDb with Accou
         // the passwordless account joins at once, and gets an invitation to set its password
         tokenRows.map(r => (r._2, r._3)) === List((AccountTokenJdbc.Invitation, None))
         mail.sent.filter(_._4.contains("/invitation/")).map(_._2.email).toSeq === Seq("placeholder@example.com")
+        // counted as joined, not invited: the role is given already, the invitation only sets a password
+        val text = flash(passwordless).get("users-added").get
+        text must contain("Existing accounts added to the contest: 1.")
+        text must contain("Of those who joined, without a password yet: 1. The role is theirs already; " +
+          "the invitation only lets them set a password.")
+        text must not(contain("Invited (role given once they accept)"))
+      }
+    }
+
+    "join an account that signs in with Google or Wikimedia without a password invitation, greeted if asked" in {
+      testDbApp { implicit app =>
+        implicit val mat: Materializer = app.materializer
+        createContests(10)
+        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        // no password: it signs in with Google only (the identity linked by its verified address)
+        val google = account("google@example.com", None, "no", password = None, verified = true)
+        UserIdentityJdbc.create(UserIdentity("google", "g-sub", google.getId, Some("google@example.com")))
+        // a password and an identity: greeted with "the password you already use", as before
+        val both = account("both@example.com", None, "no", verified = true)
+        UserIdentityJdbc.create(UserIdentity("wikimedia", "w-sub", both.getId, Some("both@example.com")))
+        // an unlinked identity (a tombstone) signs in no more: an invitation sets a password
+        val unlinked = account("unlinked@example.com", None, "no", password = None, verified = true)
+        UserIdentityJdbc.create(UserIdentity("google", "g-gone", unlinked.getId, Some("unlinked@example.com")))
+        UserIdentityJdbc.deleteByUser(unlinked.getId)
+        val mail = new RecordingMail
+
+        val r = addWithGoogle(mail, admin, 10, "google@example.com", Seq("localhost"))
+        status(r) === SEE_OTHER
+        roles(google.getId) === Seq(UserContest(google.getId, 10, "jury"))
+        AccountTokenJdbc.findByUser(google.getId) must beEmpty
+        // the contest's greeting, not an invitation
+        mail.sent.map(_._2.email).toSeq === Seq("google@example.com")
+        mail.sent.head._4 must not(contain("/invitation/"))
+        mail.sent.head._4 must contain("none needed: sign in with your Google or Wikimedia account, as you do now")
+        val text = flash(r).get("users-added").get
+        text must contain("Existing accounts added to the contest: 1.")
+        text must not(contain("without a password yet"))
+        text must not(contain("Invitations"))
+
+        mail.sent.clear()
+        status(addWithGoogle(mail, admin, 10, "both@example.com", Seq("localhost"))) === SEE_OTHER
+        AccountTokenJdbc.findByUser(both.getId) must beEmpty
+        mail.sent.map(_._2.email).toSeq === Seq("both@example.com")
+        mail.sent.head._4 must contain("the password you already use in WLX Jury")
+
+        mail.sent.clear()
+        val gone = addWithGoogle(mail, admin, 10, "unlinked@example.com", Seq("localhost"))
+        status(gone) === SEE_OTHER
+        roles(unlinked.getId) === Seq(UserContest(unlinked.getId, 10, "jury"))
+        AccountTokenJdbc.findByUser(unlinked.getId).map(t => (t.purpose, t.role)) ===
+          Seq((AccountTokenJdbc.Invitation, None))
+        mail.sent.map(_._2.email).toSeq === Seq("unlinked@example.com")
+        mail.sent.head._4 must contain("/invitation/")
+        flash(gone).get("users-added") must beSome(contain("Of those who joined, without a password yet: 1."))
+      }
+    }
+
+    "send the password invitation where the account's provider isn't offered: not configured, or not on this host" in {
+      testDbApp { implicit app =>
+        implicit val mat: Materializer = app.materializer
+        createContests(10)
+        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        def googleOnly(email: String) = {
+          val a = account(email, None, "no", password = None, verified = true)
+          UserIdentityJdbc.create(UserIdentity("google", "g-" + email, a.getId, Some(email)))
+          a
+        }
+        val off = googleOnly("off@example.com")
+        val elsewhere = googleOnly("elsewhere@example.com")
+        val mail = new RecordingMail
+
+        // Google not configured (the test config): an invitation sets a password
+        val r = add(mail, admin, 10, "off@example.com")
+        status(r) === SEE_OTHER
+        roles(off.getId) === Seq(UserContest(off.getId, 10, "jury"))
+        AccountTokenJdbc.findByUser(off.getId).map(t => (t.purpose, t.role)) === Seq((AccountTokenJdbc.Invitation, None))
+        mail.recipients === Seq("off@example.com")
+        mail.sent.head._4 must contain("/invitation/")
+        flash(r).get("users-added") must beSome(contain("Of those who joined, without a password yet: 1."))
+
+        // Google offered on another host only
+        mail.sent.clear()
+        status(addWithGoogle(mail, admin, 10, "elsewhere@example.com", Seq("jury.other.example"))) === SEE_OTHER
+        AccountTokenJdbc.findByUser(elsewhere.getId).map(t => (t.purpose, t.role)) ===
+          Seq((AccountTokenJdbc.Invitation, None))
+        mail.sent.head._4 must contain("/invitation/")
+      }
+    }
+
+    "mail no greeting for an add with No role, nor for a role without access" in {
+      testDbApp { implicit app =>
+        createContests(10)
+        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val noRole = account("norole@example.com", None, "no", verified = true)
+        val board = account("board@example.com", None, "no", verified = true)
+        val juror = account("juror@example.com", None, "no", verified = true)
+        val mail = new RecordingMail
+
+        status(add(mail, admin, 10, "norole@example.com", User.NO_ROLE)) === SEE_OTHER
+        status(add(mail, admin, 10, "board@example.com", User.BOARD_ROLE)) === SEE_OTHER
+        roles(noRole.getId) === Seq(UserContest(noRole.getId, 10, User.NO_ROLE))
+        roles(board.getId) === Seq(UserContest(board.getId, 10, User.BOARD_ROLE))
+        mail.sent must beEmpty
+        // a Juror still gets it
+        status(add(mail, admin, 10, "juror@example.com")) === SEE_OTHER
+        mail.recipients === Seq("juror@example.com")
+        roles(juror.getId) === Seq(UserContest(juror.getId, 10, "jury"))
       }
     }
 
@@ -381,6 +504,41 @@ class AccountInvitationSpec extends PlaySpecification with PlayTestDb with Accou
         status(save(mail, admin, 10, form("organizer"): _*)) === SEE_OTHER
         status(accept(mail.lastToken, "member-password")) === SEE_OTHER
         roles(member.getId).map(_.role) === Seq("organizer")
+      }
+    }
+  }
+
+  "an admin's role change from one without access to one with access [A-08]" should {
+    "leave its owner a notice in the tool, and none for a change between access roles or to one without" in {
+      testDbApp { implicit app =>
+        createContests(10)
+        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        // added with No role: no notice then
+        val member = account("member@example.com", Some(10), User.NO_ROLE, verified = true)
+        val mail = new RecordingMail
+        def form(role: String) = Seq("id" -> member.getId.toString, "fullname" -> member.fullname,
+          "email" -> member.email, "roles" -> role)
+        def notices = services.AccountNotices.pending(member.getId, 0L).map(n => (n.role, n.changedFrom))
+
+        notices must beEmpty
+        status(save(mail, admin, 10, form("jury"): _*)) === SEE_OTHER
+        roles(member.getId).map(_.role) === Seq("jury")
+        notices === Seq(("jury", Some(User.NO_ROLE)))
+        // between access roles, and to a role without access: nothing new
+        status(save(mail, admin, 10, form("organizer"): _*)) === SEE_OTHER
+        status(save(mail, admin, 10, form(User.BOARD_ROLE): _*)) === SEE_OTHER
+        notices === Seq(("jury", Some(User.NO_ROLE)))
+        // from Board to an access role: one more
+        status(save(mail, admin, 10, form("jury"): _*)) === SEE_OTHER
+        notices === Seq(("jury", Some(User.BOARD_ROLE)), ("jury", Some(User.NO_ROLE)))
+        mail.sent must beEmpty
+
+        // its owner's profile says what changed
+        implicit val mat: Materializer = app.materializer
+        val profile = call(userController(mail).editUser(member.getId),
+          as(member, Some(10))(FakeRequest(GET, s"/users/edit/${member.getId}")).withCSRFToken)
+        contentAsString(profile) must contain("In contest10 2010 in")
+        contentAsString(profile) must contain("changed your role to Juror.")
       }
     }
   }

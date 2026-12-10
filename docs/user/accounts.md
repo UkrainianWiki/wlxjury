@@ -30,6 +30,9 @@ are added on the users page, and changed on their **Edit user** page.
 | **No role** | A member with no role: no access. |
 | **Root** | Not a role of a contest: a property of the account (see [What only root can do](root.md#a-root)). Root works in every contest without being a member. |
 
+Only root can change the role of a contest's only admin, so an admin can't leave the contest
+without one (see [Changing a person's account](editing-people.md#a-last-admin)).
+
 A person with no access role who opens a page gets the **Access denied** page, as [Common problems](troubleshooting.md#j-access-denied)
 describes.
 

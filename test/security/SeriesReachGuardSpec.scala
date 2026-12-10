@@ -150,6 +150,8 @@ class SeriesReachGuardSpec extends Specification {
         "app/db/scalikejdbc/SeriesAdminJdbc.scala", "app/controllers/Secured.scala", "app/controllers/UserController.scala",
         "app/services/AccountSearch.scala", "app/services/ShareLinkService.scala", "app/services/AccountTokenService.scala",
         "app/services/AccountJoin.scala",
+        // whether another account's grant administers a contest whose last Admin membership changes (LastAdminGuard)
+        "app/services/LastAdminGuard.scala",
         // a series admin grants only members of the contests their grant reaches (review of #140, L5)
         "app/services/series/SeriesAdmins.scala")) must beEmpty
     }
