@@ -176,12 +176,11 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
     *    redirect: RoundFilesLinesSpec);
     *  - ("Edit source and filters…" is File rules' Which files since design D's step 5, part 2: its old address a redirect,
     *    RoundRulesPageSpec);
-    *  - a preview: those who administer the round and its organizers 200, the admin who judges it 404 where they see
-    *    only their own votes; a juror and an inactive membership 403, another contest's admin 404.
+    *  - a preview: those who administer the round and its organizers 200, the admin who judges it too (2026-12-10);
+    *    a juror and an inactive membership 403, another contest's admin 404.
     */
   private def today(page: String, phase: Phase, who: String): String = {
     val staff     = Set("admin", "root", "organizer", "admin-juror", "series-admin", "series-organizer")
-    val ownVotes  = Set[Phase](Phase.Open, Phase.HeldOpen, Phase.FrozenForOther, Phase.LeftFrozen)
     val givenOut  = Phase.givenOut ++ Phase.held + Phase.FrozenForOther + Phase.LeftFrozen
     if (who == "signed-out") "sign-in"
     else page match {
@@ -189,8 +188,8 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
       case "rules" | "dq"       => if (staff(who)) "200" else "403"
       // a list's lines, now Matching files' lines tab (design D, step 4, part 3): the page's answers
       case "lines"              => if (staff(who)) "200" else "403"
+      // an admin who judges the round opens it as one who does not (2026-12-10; was 404 while open)
       case "preview" => who match {
-        case "admin-juror"            => if (ownVotes(phase)) "404" else "200"
         case w if staff(w)            => "200"
         case "other-admin"            => "404"
         case _                        => "403"
