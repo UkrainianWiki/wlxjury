@@ -533,7 +533,8 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (stat.select("#round-setup-state").size === 0) and
           (review.select("#round-header-menu").size === 1) and (review.select("#round-header-menu [data-step]").size === 0) and
           (review.select("h1").asScala.map(_.text).toSeq === Seq("Round “Open”")) and
-          (review.select("#round-review-distributed a[data-help-topic=review]").size === 1) and
+          (review.select("#round-review-distributed a[data-help-topic=review]").size === 0) and
+          (review.select("#round-frame a[data-help-topic=review]").asScala.map(_.parent.id).toSeq === Seq("round-tab-help")) and
           (status(saved) === SEE_OTHER) and
           (redirectLocation(saved) must beSome(s"/admin/rounds/$r/rules")) and
           (text(landed.selectFirst("#flash-success")) === "Round “Renamed” is saved.") and
