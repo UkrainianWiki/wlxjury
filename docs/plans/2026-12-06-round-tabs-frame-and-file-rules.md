@@ -823,7 +823,9 @@ For the maintainer to order after step 6:
 - An admin who judges an open round may still add a juror and reassign a juror's files; the other changes of the round
   are refused to them (secure-coding §22). Decided 2026-12-08: they stay offered (a contest's only admin must be
   able to administer it). The check found, for this list: the Rounds page renders a job's status line with Cancel
-  without asking the job's `mayManage` (a jurors-per-file job's line reached an admin whose status poll is refused);
+  without asking the job's `mayManage` (a jurors-per-file job's line reached an admin whose status poll is refused;
+  fixed on `fix/rounds-job-manage`: the page asks `JobController.mayManage` per job and shows others the job's state
+  as text);
   root's contest change log on the series page is not withheld from a root who judges the open round, while the
   round's own log on Statistics is; the own-votes rule is asked under three names in three orders with two kinds of
   answer (a 404, or the page with the reason); `round.own.votes.changes` names two changes only and lacks "while it

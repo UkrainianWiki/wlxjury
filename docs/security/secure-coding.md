@@ -828,7 +828,9 @@ disqualifying or requalifying of its files (`RoundConflictsHandler.refusal`, ask
 creator at its "pause" and on Retry; the round form's tick locked, `RoundEditState.excludeCoi`): refused with
 `round.own.votes.changes` (the rating: `round.rates.locked.own.votes`; a failed conflicts job:
 `job.error.coi.own.votes`). They are refused those jobs' status, Cancel and
-Retry too (`JobHandler.mayManage` of `round_membership`, `round_rebalance` and `round_conflicts`). Negative tests:
+Retry too (`JobHandler.mayManage` of `round_membership`, `round_rebalance` and `round_conflicts`); a page that shows
+such a job (the Rounds page, Matching files' Disqualified tab) asks `JobController.mayManage` and shows them the job's
+state as text (`RoundsJobManageSpec`). Negative tests:
 `RoundFilesDisqualifiedSpec`, `CoiAuthorizationSpec`, `RoundConflictsHandlerSpec`, `RoundActionsParitySpec`. *Why:*
 the counts a job or a preview shows (files voted, votes moved aside) tell what the other jurors did. **Not refused,
 on purpose (the maintainer, 2026-12-08):** adding a juror, resuming one and reassigning a juror's files
