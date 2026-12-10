@@ -40,6 +40,8 @@ object Availability {
   * @param takenByLaterRound a later round of the contest takes its files
   * @param coiLeftOut       its "Leave out conflicts of interest" is on (`round.exclude_coi`): unticking it is refused by no
   *                         job and to no admin who judges it, only ticking is (the conflicts' own Save)
+  * @param takers           a juror of the round can take files now: active in the round and in the contest's jury
+  *                         (`RoundQuorum.eligibleJurors`); with none, every new number of jurors per file is refused
   */
 final case class RoundFacts(
     contestRetired: Boolean = false,
@@ -57,7 +59,8 @@ final case class RoundFacts(
     inReview: Boolean = true,
     votesCast: Boolean = false,
     takenByLaterRound: Boolean = false,
-    coiLeftOut: Boolean = false
+    coiLeftOut: Boolean = false,
+    takers: Boolean = true
 )
 
 /** For every action of a round: offered, refused with its reason, or hidden, from the round's phase, the viewer and
@@ -137,8 +140,9 @@ object RoundActions {
   }
 
   /** RoundQuorum.preview, in its order: a job on the round's key, in the change's own words; a change half
-    * applied; then RoundRebalanceHandler.roundRefusal. RoundQuorum.offered: not for a round being set up or
-    * created.
+    * applied; then RoundRebalanceHandler.roundRefusal; then no juror who can take files (`takers`), where
+    * RoundQuorum.refusal would refuse every number but the round's own (RoundQuorum.NoneActiveKey).
+    * RoundQuorum.offered: not for a round being set up or created.
     */
   private val quorum: Rule = acting { (phase, facts) =>
     val Busy = "round.quorum.refused.busy"
@@ -151,6 +155,7 @@ object RoundActions {
         unlessBusy(Busy, facts) {
           if (facts.contestRetired) Refused("job.error.rebalance.retired")
           else if (facts.legacy) Refused("job.error.rebalance.legacy")
+          else if (!facts.takers) Refused("round.quorum.refused.none.active")
           else Offered
         }
     }

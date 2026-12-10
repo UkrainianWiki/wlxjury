@@ -823,6 +823,59 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
+    "choose the round's own jurors per file until another is previewed; offer the numbers up to the jurors who can take files, saying so under the select where they are fewer than the round's; refuse the change before any number where none can" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val messages = en(app)
+        def setRound(sql: SQL[Nothing, NoExtractor]): Unit = DB.autoCommit(implicit s => sql.update(): Unit)
+        // the round's two jurors only (the admin who judges it, in the contest's jury by no membership, left out), 2 per file
+        val round = roundIn(c, Phase.Open)
+        setRound(sql"DELETE FROM round_user WHERE round_id = ${round.getId} AND user_id = ${c.adminJuror.getId}")
+        setRound(sql"UPDATE round SET distribution = 2 WHERE id = ${round.getId}")
+        def pause(juror: User): Unit =
+          setRound(sql"UPDATE round_user SET active = FALSE WHERE round_id = ${round.getId} AND user_id = ${juror.getId}")
+        def options(d: Document) = d.select("#round-quorum-to option").asScala.map(_.attr("value")).toSeq
+        def selected(d: Document) = d.select("#round-quorum-to option[selected]").asScala.map(_.attr("value")).toSeq
+        def note(d: Document) = Option(d.getElementById("round-quorum-capped")).map(_.text)
+        def describedBy(d: Document) = d.select("#round-quorum-to").attr("aria-describedby")
+
+        val normal = page(app, c.admin, round)
+        val previewed = page(app, c.admin, round, "?perFile=1")
+        // "Change…" with the number unchanged: the preview says the round has it already, and has no confirm
+        val unchanged = page(app, c.admin, round, "?perFile=2")
+        pause(c.jurors.head)
+        val capped = page(app, c.admin, round)
+        val cappedPreview = page(app, c.admin, round, "?perFile=1")
+        pause(c.jurors(1))
+        val none = page(app, c.admin, round)
+        val nonePreview = page(app, c.admin, round, "?perFile=1")
+        // the fixture's round: its admin who judges it is a juror of the round who takes no files, none paused
+        val judged = page(app, c.admin, roundIn(c, Phase.Open))
+
+        (selected(normal) === Seq("2")) and (options(normal) === Seq("0", "1", "2")) and (note(normal) must beNone) and
+          (describedBy(normal) === "") and
+          (normal.select("#round-quorum-choose button[type=submit]").text === "Change…") and
+          (selected(previewed) === Seq("1")) and (previewed.select("#round-quorum-figures").size === 1) and
+          (selected(unchanged) === Seq("2")) and
+          (unchanged.select("#round-quorum-refused").text must endWith("already gives each file to 2 jurors.")) and
+          (unchanged.select("#round-quorum-form, #round-quorum-figures").size === 0) and
+          // one of the two paused: 1 can take files; the round's own 2 stays, chosen
+          (selected(capped) === Seq("2")) and (options(capped) === Seq("0", "1", "2")) and
+          (note(capped) must beSome(messages("round.quorum.capped", 1, 2) + " " + messages("round.quorum.capped.paused"))) and
+          (note(capped) must beSome(startWith("Only 1 of the 2 jurors of the round can take files now"))) and
+          (describedBy(capped) === "round-quorum-capped") and
+          (cappedPreview.select("#round-quorum-figures").size === 1) and (note(cappedPreview) must beSome) and
+          // both paused: no number to choose, the reason in its place, also with a number asked for
+          (Seq(none, nonePreview).map(d => (d.select("#round-quorum-choose, #round-quorum-to, #round-quorum-figures").size,
+            Option(d.getElementById("round-quorum-locked")).map(_.text))) === Seq.fill(2)((0,
+            Some(messages(services.distribution.RoundQuorum.NoneActiveKey, views.RoundLabel.of(round)(messages)))))) and
+          (none.getElementById("round-quorum-locked").text must startWith("None of the jurors of round")) and
+          // 2 of its 3 jurors take files, none paused: adding a juror is what raises the number
+          (selected(judged) === Seq("0")) and (options(judged) === Seq("0", "1", "2")) and
+          (note(judged) must beSome(messages("round.quorum.capped", 2, 3) + " " + messages("round.quorum.capped.add")))
+      }
+    }
+
     "show the section again with its reason on a confirm out of date, a busy round, a change half applied, a refusal or a form error, changing nothing" in {
       testDbApp { app =>
         val c = phaseContest()

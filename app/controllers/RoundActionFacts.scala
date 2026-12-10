@@ -74,7 +74,9 @@ object RoundActionFacts {
       votesCast = RoundService.votesCast(round),
       takenByLaterRound = RoundService.takenByLaterRound(round),
       // the conflicts' own Save refuses only the box's tick (RoundActions.coiSave)
-      coiLeftOut = round.excludeCoi
+      coiLeftOut = round.excludeCoi,
+      // the jurors per file: refused where no juror can take files (RoundQuorum.preview, NoneActiveKey)
+      takers = RoundQuorum.eligibleJurors(round).nonEmpty
     )
   }
 }

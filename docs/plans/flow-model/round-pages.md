@@ -300,7 +300,7 @@ admin, root; takes the filter.
 | Preview the change | this page again |  | open; the reassign's preview: the receivers ticked |
 | Reassign N's files | button: done → "Jurors and voting"; it says "Each juror's share changed. Check the directions and the deadline below." | filter | open; the reassign's preview |
 | Cancel | this page again | filter | given; the reassign's preview, or why it is refused |
-| Change… | this page again |  | given; in the Jurors per file section, a number chosen: its preview opens in place; an admin who judges the open round is told why not |
+| Change… | this page again |  | given; in the Jurors per file section, the round's number chosen first; a number chosen: its preview opens in place; no juror who can take files: why not, in its place |
 | Change to N | button: done → "Jurors and voting"; it says "Each juror's share changed. Check the directions and the deadline below." | filter | given; the jurors per file's preview |
 | Cancel | this page again | filter | given; the jurors per file's preview |
 | Save | button: done → "Jurors and voting"; it says "The rating of round N is saved. Jurors who haven't voted in the round yet will see a notice of the change on its gallery, and a page left open will ask them to reload it when they vote." | filter | given; the Rating section: the vote type and the highest rate, until the first vote is cast |

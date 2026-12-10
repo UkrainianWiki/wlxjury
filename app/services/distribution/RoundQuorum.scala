@@ -86,6 +86,10 @@ object RoundQuorum {
   val SameKey = "round.quorum.refused.same"
   /** More jurors per file than eligible active jurors (or none eligible): add a juror first. */
   val TooManyKey = "round.quorum.refused.too.many"
+  /** No juror of the round can take files ([[eligibleJurors]]): every number but the round's own would be refused
+    * ([[TooManyKey]], [[SameKey]]), so the page offers none and says this instead (flow.RoundActions, `takers`).
+    */
+  val NoneActiveKey = "round.quorum.refused.none.active"
   /** The round's N changed since the page showed it. */
   val ChangedKey = "round.quorum.refused.changed"
   /** The outcome the admin confirmed changed between the POST and the job's "stop" (votes cast meanwhile): nothing
@@ -385,26 +389,32 @@ object RoundQuorum {
     * back (`signature`, and the plan's [[Plan.outcome]]).
     *
     * @param jurors the round's jurors (its `round_user` rows: active and paused), of whom `eligible` can take files
+    * @param paused of `jurors`, those paused in the round: resumed, they can take files again (if in the contest's jury)
     * @param next   the rounds created from this one ([[services.RoundLineage]]): a later Sum round's cut picker scales
     *               by this round's N
     * @param aside  files with rows set aside: untouched
     */
   final case class Preview(round: Round, to: Option[Int], jurors: Int, eligible: Seq[User], plan: Option[Plan],
-      refusal: Option[JobError], signature: String, aside: Long, next: Seq[Round])
+      refusal: Option[JobError], signature: String, aside: Long, next: Seq[Round], paused: Int = 0)
 
-  /** The page's figures for `to` (None: the form only), from plain reads. */
+  /** The page's figures for `to` (None: the form only, refused only for a job, a change half applied or no juror who
+    * can take files), from plain reads.
+    */
   def preview(round: Round, to: Option[Int]): Preview = DB.readOnly { implicit session =>
     val eligible = eligibleJurors(round)
     val run = RoundRebalanceHandler.RoundRun(round.active, round.distributing, round.freezeCount, activeBeforeFreeze = false)
     val busy = JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId))
       .map(_ => JobError(BusyKey, Seq(round.number.toString)))
+    // no number chosen and no juror who can take files: every number would be refused (a number chosen is refused
+    // by `refusal`, in its own words)
     val refused = busy.orElse(RoundJobGate.refusal(round))
       .orElse(to.flatMap(n => refusal(round, run, frozenByUs = false, n, eligible.size)))
+      .orElse(Option.when(eligible.isEmpty)(JobError(NoneActiveKey, Seq(round.number.toString))))
     val plan = to.filter(_ => refused.isEmpty)
       .map(n => RoundQuorum.plan(buckets(round.getId, eligible), round.distribution, n, eligible.size))
     val jury = RoundRebalanceService.juryOf(round).jurors
     Preview(round, to, jury.size, eligible, plan, refused, RoundRebalanceService.signature(jury), asideFiles(round.getId),
-      services.RoundLineage.links(round, Round.findByContest(round.contestId)).next)
+      services.RoundLineage.links(round, Round.findByContest(round.contestId)).next, jury.count(!_.active))
   }
 
   /** Whether the statistics offer "Change…" beside the round's jurors per file: running or stopped, distributed, not

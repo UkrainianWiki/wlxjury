@@ -146,16 +146,28 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
       } must beEmpty
     }
 
-    "say of the jurors per file what the statistics show (RoundQuorum.offered) and its page (RoundQuorum.preview), for the admin who judges it too (2026-12-10)" in {
-      differences("round-quorum-form") { c =>
+    "say of the jurors per file what the statistics show (RoundQuorum.offered) and its page (RoundQuorum.preview), for the admin who judges it too (2026-12-10), also of a round whose jurors are all paused" in {
+      val c = phaseContest()
+      val candidate = User.create(User("candidate@example.com", "candidate@example.com", None, Set("jury"), Some("hash"), c.contest.id))
+      // an open and a stopped round with no juror who can take files: every juror paused in it (takers)
+      val paused = Seq(Phase.Open, Phase.Stopped).map { phase =>
+        val r = roundIn(c, phase)
+        DB.autoCommit(implicit s => sql"UPDATE round_user SET active = FALSE WHERE round_id = ${r.getId}".update())
+        phase -> Round.findById(r.getId).get
+      }
+      val all = casesOf(c, candidate, Phase.all.map(phase => phase -> roundIn(c, phase)) ++ paused)
+      val refusedFor = all.filter(cs => paused.exists(_._2.getId == cs.round.getId) && cs.administers)
+        .map(_.answers("round-quorum-form")).distinct
+      (refusedFor === Seq(Refused(RoundQuorum.NoneActiveKey))) and (differences("round-quorum-form", all) { c =>
         acting(c) {
           val offered = RoundQuorum.offered(c.round)
-          if (offered) Offered
+          // offered where a juror can take files; with none, the form alone is refused (RoundQuorum.NoneActiveKey)
+          if (offered) RoundQuorum.preview(c.round, None).refusal.fold[Availability](Offered)(e => Refused(e.key))
           else if (c.round.distributing) Hidden
           else RoundQuorum.preview(c.round, Some(if (c.round.distribution == 1) 2 else 1)).refusal
             .fold[Availability](Hidden)(e => Refused(e.key))
         }
-      } must beEmpty
+      } must beEmpty)
     }
 
     "say of a change of the files what the round form shows beside the source (sourceEditState), then a job on the key" in {
@@ -463,6 +475,7 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
         RoundRebalanceHandler.ReassignNotRunningKey)
       keys("round-juror-reassign-form", RoundFacts(legacy = true)) must contain(RoundRebalanceHandler.ReassignLegacyKey)
       keys("round-quorum-form") ++ keys("round-quorum-form", all) must_== Set(RoundQuorum.BusyKey, RoundRebalanceHandler.FrozenKey)
+      keys("round-quorum-form", RoundFacts(takers = false)) must contain(RoundQuorum.NoneActiveKey)
       keys("round-source-preview-submit", all) must_== Set(RoundSourcePreviewController.BusyKey)
       keys("round-source-apply-submit") ++ keys("round-source-apply-submit", all) must_==
         Set(RoundMembershipHandler.BusyKey, RoundMembershipHandler.LinkedBusyKey)

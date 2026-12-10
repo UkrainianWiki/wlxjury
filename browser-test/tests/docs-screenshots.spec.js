@@ -876,7 +876,7 @@ test.describe('the guides\' screenshots', () => {
       margin: 8,
       prepare: async (page) => {
         const current = Number(await page.locator('#round-quorum-line').getAttribute('data-distribution'));
-        // the select's numbers: every file to all (0), then 1 up to the jurors who can take files (or the number now)
+        // the select's numbers: every file to all (0), then 1 up to the jurors who can take files (and the number now)
         const most = (await page.locator('#round-quorum-to option').count()) - 1;
         // fewer jurors per file than now (all jurors: 0), so that unrated tasks are removed
         const to = current === 0 || current > 2 ? Math.min(2, most) : current + 1;
