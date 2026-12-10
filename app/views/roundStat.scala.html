@@ -19,8 +19,8 @@
 @* the label templates roundstat-counts.js fills in with the counts (`{0}` kept as it is) *@
 @template(key: String) = @{ Messages(key, "{0}") }
 @pluralTemplates(prefix: String, attr: String) = {@for(form <- views.Plural.Forms) { data-@attr-@form="@template(s"$prefix.$form")"}}
-@* a round's entries (the controller reads them for the organiser view only): by a juror of it
-   (RoundJurorChanges), and its settings saved (RoundChanges) *@
+@* a round's entries (the controller reads them for the organiser view, and for those who administer the round also
+   while they judge it open): by a juror of it (RoundJurorChanges), and its settings saved (RoundChanges) *@
 @jurorChanges = @{ roundChanges.filter(c => db.scalikejdbc.ContestChangeJdbc.RoundJurorKinds.contains(c._1.kind)) }
 @settingChanges = @{ roundChanges.filter(c => db.scalikejdbc.ContestChangeJdbc.RoundSettingKinds.contains(c._1.kind)) }
 @* the counts of the authors and conflicts links, loaded after the page by roundstat-counts.js,
@@ -129,7 +129,8 @@
 
         @* the round stopped, started again or closed by creating the next round, by an account that
            judges it (RoundJurorChanges), newest first, with who and when: only for those who see the
-           organiser view (the controller reads none for a juror of the open round) *@
+           organiser view (the controller reads none for an organizer who judges the open round; an admin or root
+           who judges it administers it and reads them, 2026-12-10) *@
         @if(jurorChanges.nonEmpty) {
             <div id="round-juror-changes">
                 <p class="mb-1">@Messages("round.juror.changes")</p>

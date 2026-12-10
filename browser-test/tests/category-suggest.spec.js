@@ -207,3 +207,35 @@ test('the round form\'s category is selected on a click and edited by typing', {
 
     await editsOnClick(page, wrapper, input, 'Category:Lakes of Ukraine', 'Category:Rivers of Ukraine');
   });
+
+// The contests page's import source is required (a Tom Select over the form's input, select-labels.js tomField: its
+// control carries the input's error). Focused with a value, the value becomes the text typed and is written to the
+// input beside Tom Select: the control's error follows it, so the form is sent, never stopped by a stale "Please
+// fill out this field." The POST is answered here: nothing is imported.
+test('the contests page\'s required import source, filled and focused, lets the form be sent', { tag: '@R-01' },
+  async ({ contextAs, browserName }) => {
+    test.skip(browserName === 'webkit', 'Chromium and Firefox, the engines the fault was seen in');
+    const context = await contextAs('root', { viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    await noSuggestions(page);
+    const sent = await formPosts(page, '**/contests/import');
+    await page.goto('/contests');
+    const form = page.locator('#import-contests');
+    const input = form.locator('input[name="source"]');
+    const control = page.locator('#source-ts-control');
+    await expect(input).toHaveJSProperty('required', true);
+    const source = 'Commons:Wiki Loves Earth 2016';
+    await form.locator('.ts-control').click();
+    await expect(control).toBeFocused();
+    await page.keyboard.type(source);
+    await page.keyboard.press('Tab');
+    await expect(input).toHaveValue(source);
+    // focused again: the value is the text typed, the input keeps it, the control carries no error
+    await control.focus();
+    await expect(control).toBeFocused();
+    await expect(input).toHaveValue(source);
+    await expect(control).toHaveJSProperty('validationMessage', '');
+    await form.evaluate((f) => f.requestSubmit());
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0].get('source')).toBe(source);
+  });

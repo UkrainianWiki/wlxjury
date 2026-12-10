@@ -398,8 +398,9 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
         }
         // no denial logged for the lines any more
         val (opened, denials) = authzLog(answer(get(app, a.adminJuror, tab(r, proposed))))
-        // nothing of the proposed list or its preview on their other pages: no line leads to it
-        val judgingPages = Seq(tab(r), tab(r, current), files(r)).map(p => contentAsString(get(app, a.adminJuror, p)))
+        // the admin who judges the open round: the latest change's line as the admin (the maintainer, 2026-12-10; was
+        // nothing of the proposed list or its preview); an organizer who judges it: RoundFilesLinesSpec's next example
+        val judgingPage = Jsoup.parse(contentAsString(get(app, a.adminJuror, files(r))))
         // the staff who see other jurors' votes get the latest change's line (not vacuous)
         val adminPage = Jsoup.parse(contentAsString(get(app, a.admin, files(r))))
         (seen.flatten must beEmpty) and
@@ -408,15 +409,11 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
           (answer(get(app, a.adminJuror, tab(r, 987654321L))) === "404") and
           (opened === "200") and (denials must beEmpty) and
           (adminPage.select("#round-review-source-change").size === 1) and
-          forall(judgingPages) { html =>
-            val d = Jsoup.parse(html)
-            (d.select("#round-review-source-change").size === 0) and (html must not(contain("/source/preview/"))) and
-              (html must not(contain(s"version=$proposed"))) and (html must not(contain(s"/source/$proposed")))
-          }
+          (judgingPage.select("#round-review-source-change").outerHtml === adminPage.select("#round-review-source-change").outerHtml)
       }
     }
 
-    "show a proposed list's lines to a staff member who judges the open round (an admin, an organizer) without anything of its preview: no Back to the preview, no latest-change line, no link to a preview, no preview's origin on the tab's links, none of the preview's counts; the old address and the CSV too; the preview itself still the 404, its apply refused (the maintainer, 2026-12-08)" in {
+    "show a proposed list's lines to an organizer who judges the open round without anything of its preview: no Back to the preview, no latest-change line, no link to a preview, no preview's origin on the tab's links, none of the preview's counts; the old address and the CSV too; the preview itself still the 404, its apply refused (the maintainer, 2026-12-08); to an admin who judges it as to the admin (2026-12-10)" in {
       testDbApp { app =>
         val c = phaseContest()
         val a = accounts(c)
@@ -427,11 +424,11 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
         // done: the round's latest change, which the head shows to those who see other jurors' votes
         DB.autoCommit(implicit s => sql"UPDATE job SET status = 'done', finished_at = NOW(3) WHERE id = $job".update())
         val proposed = version(c, round, five(c).take(2), preview = Some(job))
-        // an organizer who is a juror of the open round, beside the fixture's admin who is one
+        // an organizer who is a juror of the open round (the fixture's admin who is one is answered as the admin, 2026-12-10)
         val orgJuror = User.create(User("organizer-juror@example.com", "organizer-juror@example.com", None,
           Set(User.ORG_COM_ROLES.head), Some("hash"), c.contest.id))
         round.addUsers(Seq(RoundUser(r, orgJuror.getId, "jury", active = true)))
-        val judging = Seq(a.adminJuror, Who("organizer-juror", Some(orgJuror), Some(c.id)))
+        val judging = Seq(Who("organizer-juror", Some(orgJuror), Some(c.id)))
         val m = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
         val previewWords = Seq("round.source.preview.tab.voted", "round.source.preview.tab.unvoted",
           "round.source.preview.counts.after.kept", "round.source.preview.counts.after.disqualified").map(m(_))
@@ -449,6 +446,7 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
           .withSession(Secured.UserName -> who.user.get.email, Secured.CurrentContestId -> c.id.toString).withCSRFToken).get)
         // the admin who sees other jurors' votes: the Back link, as before (not vacuous)
         val admin = doc(app, a.admin, s"${tab(r, proposed)}&from=rules&$qs")
+        val adminJudging = doc(app, a.adminJuror, s"${tab(r, proposed)}&from=rules&$qs")
         forall(opened) { case (who, res, html) =>
           val d = Jsoup.parse(html)
           (s"${who.name}: ${status(res)}" === s"${who.name}: 200") and (rows(d) === Seq("File:Eligible.jpg", "File:Small.jpg")) and
@@ -465,7 +463,8 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
             (answer(get(app, who, s"/admin/rounds/$r/source/preview/$job")) === "404")
         } and
           forall(applied)(res => status(res) must beOneOf(FORBIDDEN, NOT_FOUND)) and (jobs === before) and
-          (admin.select("#round-source-preview").attr("href") === s"/admin/rounds/$r/source/preview/$job?from=rules&$qs")
+          (admin.select("#round-source-preview").attr("href") === s"/admin/rounds/$r/source/preview/$job?from=rules&$qs") and
+          (adminJudging.select("#round-source-preview").attr("href") === admin.select("#round-source-preview").attr("href"))
       }
     }
 

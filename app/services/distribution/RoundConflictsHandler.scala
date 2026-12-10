@@ -143,11 +143,6 @@ class RoundConflictsHandler @Inject() (config: Configuration)
       reasonOf(job).fold(Json.obj())(r => Json.obj("reason" -> r))
   }
 
-  /** As the source edit's ([[RoundMembershipHandler.mayManage]]): not a juror of the open round, who sees only their
-    * own votes there.
-    */
-  override def mayManage(job: Job, user: User): Boolean = RoundConflictsHandler.ownVotesAllowed(job, user)
-
   // ── hooks for tests ────────────────────────────────────────────────────────
 
   /** Runs in an "apply" step's transaction after the window's writes, before its state is returned. */
@@ -175,7 +170,7 @@ class RoundConflictsHandler @Inject() (config: Configuration)
     held match {
       case None => failed(job, st, JobError(MissingKey, Seq(roundId.toString)))
       case Some((run, round)) =>
-        refusal(round, run, frozenByUs = st.frozen.contains(roundId), self = Some(job.id), by = job.createdBy) match {
+        refusal(round, run, frozenByUs = st.frozen.contains(roundId), self = Some(job.id)) match {
           case Some(error) => failed(job, st, error)
           case None =>
             st.phase match {
@@ -416,7 +411,7 @@ class RoundConflictsHandler @Inject() (config: Configuration)
     val round = Round.findById(roundId)
     (run, round) match {
       case (Some(r), Some(found)) if job.contestId.contains(found.contestId) =>
-        refusal(found, r, frozenByUs = st.frozen.contains(roundId), by = job.createdBy)
+        refusal(found, r, frozenByUs = st.frozen.contains(roundId))
           .foreach(e => throw JobScheduler.RetryRefusal(e.key, e.args))
       case _ => throw JobScheduler.RetryRefusal(MissingKey, Seq(roundId.toString))
     }
@@ -484,9 +479,9 @@ object RoundConflictsHandler {
   val BusyKey: String = "job.error.coi.busy"
   /** Frozen for another round's job (a next round's distribution reading its votes), or left frozen. */
   val FrozenKey: String = "job.error.coi.frozen"
-  /** The account that asked judges the round while it is open (sees only their own votes in it): another admin, or
-    * root, disqualifies or requalifies its files (part 3, question 4 (5); the tab says [[RoundConflictsService.TabKeys]]'s
-    * `round.own.votes.changes`).
+  /** A job that failed, before the maintainer's decision of 2026-12-10, because the account that asked judged the round
+    * while it was open: nothing writes it now (an admin or root who judges the open round disqualifies and requalifies
+    * its files as one who does not); kept for the stored jobs that carry it (their pages and the change log).
     */
   val OwnVotesKey: String = "job.error.coi.own.votes"
   /** A requalify's reason not one of [[RoundConflicts.RequalifyReason.All]]. */
@@ -545,28 +540,24 @@ object RoundConflictsHandler {
   /** Why the job can't hold the round now, if it can't (the plan's question 4), in this order: being set up
     * ([[SetupKey]]); another job on the round's key ([[BusyKey]]); a change of its files or jurors per file half applied
     * (its own key, [[RoundJobGate]]: its Retry would undo the job's files); frozen for another round's job, or left
-    * frozen ([[FrozenKey]]); the account `by` judges the round while it is open ([[OwnVotesKey]]: a juror of it, who sees
-    * only their own votes there, [[services.GalleryService.ownVotesOnlyIn]]; as a source change refuses them). An open
-    * round and a stopped one are both taken (part 3): the job freezes it at "pause" and releases it as it was, or as a
-    * Start or Stop saved meanwhile says (F11). A retired contest is not refused (its rounds can't be started: stopped).
-    * Plain reads under the caller's round lock.
+    * frozen ([[FrozenKey]]). Not who asks: an admin or root who judges the open round disqualifies and requalifies its
+    * files as one who does not (the maintainer's decision of 2026-12-10: the counts tell voting activity, not how anyone
+    * voted). An open round and a stopped one are both taken (part 3): the job freezes it at "pause" and releases it as it
+    * was, or as a Start or Stop saved meanwhile says (F11). A retired contest is not refused (its rounds can't be
+    * started: stopped). Plain reads under the caller's round lock.
     *
     * @param frozenByUs the job holds the round frozen (its own pause): "open" is then what it will be at the release,
     *                   not a refusal (a Start saved meanwhile does not stop the job)
     * @param self       the job checking: its own key is no refusal
-    * @param by         the account that asks (the press's, or the job's creator: the job runs as them); no default, so
-    *                   that no caller leaves the own-votes clause out by omission
     */
-  def refusal(round: Round, run: RoundRebalanceHandler.RoundRun, frozenByUs: Boolean, self: Option[Long] = None,
-      by: Option[Long])(implicit session: DBSession): Option[JobError] = {
+  def refusal(round: Round, run: RoundRebalanceHandler.RoundRun, frozenByUs: Boolean, self: Option[Long] = None)(implicit
+      session: DBSession): Option[JobError] = {
     val n = round.number.toString
     if (run.distributing) Some(JobError(SetupKey, Seq(n)))
     else if (services.jobs.JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).exists(j => !self.contains(j.id)))
       Some(JobError(BusyKey, Seq(n)))
     else RoundJobGate.refusal(round).orElse(
       if (run.frozenByOther(frozenByUs)) Some(JobError(FrozenKey, Seq(n)))
-      else if (!frozenByUs && by.exists(services.GalleryService.ownVotesOnlyIn(_, round.getId, open = run.running)))
-        Some(JobError(OwnVotesKey, Seq(n)))
       else None)
   }
 
@@ -641,10 +632,5 @@ object RoundConflictsHandler {
 
   /** The job's state, the default if it doesn't read ([[readState]]): for the pages and the counts only. */
   def stateOf(job: Job): ConflictsState = readState(job).getOrElse(ConflictsState())
-
-  /** Not a juror of the open round, who sees only their own votes there (the handler's [[RoundConflictsHandler.mayManage]]). */
-  def ownVotesAllowed(job: Job, user: User): Boolean =
-    job.subjectId.flatMap(Round.findById(_)).exists(round =>
-      !services.GalleryService.ownVotesOnlyRounds(user, Seq(round)).contains(round.getId))
 
 }

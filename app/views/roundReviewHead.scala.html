@@ -14,7 +14,8 @@
    ended. A round whose files have been given out (open or stopped, also long ago or never reviewed,
    RoundReview.distributed: the maintainer's decision of 2026-12-01): a notice at the top that they were (its
    statistics are the header's tab), and none of the edits (File rules is the header's tab). The page's help is the frame's
-   help line's, and also follows the line that says where the round is: the notice once given out, else its state.
+   help line's alone: the notice and the state line under it carry no mark of the same topic (part D of
+   docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md: two marks close together).
    Links into the round's own pages carry this page as their way back and the Rounds page's whole filter
    (controllers.RoundOrigin, `r.filter`); the page's own tabs of files are `tab` (design D, step 4). *@
 @* whether the head links a preview: not on the lines tab of its own proposed list, whose "Back to the preview" is the
@@ -27,7 +28,7 @@
     @* given out: the notice first, its sentence without a link (the statistics are the header's tab) *@
     @if(r.nextStep.isEmpty && r.distributed) {
         <div class="alert alert-success d-flex flex-wrap align-items-center gap-2" id="round-review-distributed">
-            <span id="round-review-state">@Messages("round.review.distributed")@snippets.helpLink("review")</span>
+            <span id="round-review-state">@Messages("round.review.distributed")</span>
         </div>
     }
     @* the contest's Import and Authors buttons (contestFiles' `contestLinks`, those the viewer has; none: no line): a line of their own
@@ -39,8 +40,8 @@
     @for(source <- r.source) {
         <p id="round-review-source">
             @snippets.roundSource(source, r.round.getId, filter = r.filter, onTab = view.reviewStatus, shownVersion = r.lines.map(_.sourceId))
-            @* while a change of its files is half applied, what to do; to an admin who judges the open round, why they
-               can't change its source (round/sourceEditNote; RoundSourcePreviewController.sourceEditState) *@
+            @* while a change of its files is half applied, what to do (round/sourceEditNote;
+               RoundSourcePreviewController.sourceEditState) *@
             @views.html.round.sourceEditNote(views.RoundLabel.of(r.round), r.sourceEdit, "round-review")
         </p>
         @* its list's files not eligible by why (V124); not on the lines tab, which shows those of the version it shows
@@ -49,8 +50,8 @@
             <p class="mb-1" id="round-review-source-reasons">@snippets.sourceReasons(r.sourceReasons)</p>
         }
     }
-    @* its latest change of source and filters, linking its preview (read only to its organizers): for those who see
-       its other jurors' votes (RoundSourcePreviewController.latestChange). On the lines tab of that preview's proposed
+    @* its latest change of source and filters, linking its preview (read only to its organizers): for those who may
+       open the preview (RoundSourcePreviewController.latestChange, mayOpenPreview). On the lines tab of that preview's proposed
        list the line says it without its link: the tab's "Back to the preview" is the one link there (task 8, ruling A1) *@
     @for(change <- r.sourceChange) {
         <p id="round-review-source-change" data-preview="@change.previewJobId">
@@ -121,7 +122,7 @@
                 services.distribution.RoundStartBlock.ReapplyCancelled => Messages("round.review.ready", r.count(RoundImageJdbc.Status.In))
             case block => Messages(block.stateKey)
         }
-    }@if(r.nextStep.isEmpty) {@snippets.helpLink("review")}</p>
+    }</p>
     }
     @* the job's status with Retry / Cancel (and its poll) for those who may act on it; organizers
        (D20, read only) get the state above, and a failure as text. A distribute from the review goes on to

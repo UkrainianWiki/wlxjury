@@ -846,7 +846,7 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
       }
     }
 
-    "refuse each section's POST as the save and the preview refused them: another contest's admin, an organizer, a juror, an inactive membership, the signed out; a missing round 404; the conflicts' tick to an admin who judges the open round, its reason in the section, nothing saved" in {
+    "refuse each section's POST as the save and the preview refused them: another contest's admin, an organizer, a juror, an inactive membership, the signed out; a missing round 404; the conflicts' tick taken from an admin who judges the open round (the maintainer, 2026-12-10)" in {
       testDbApp { app =>
         val c  = phaseContest()
         val a  = accounts(c)
@@ -861,17 +861,17 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
             "sourcePreview" -> "true")))
         val refused = for (who <- Seq(a.otherAdmin, a.organizer, a.juror, a.inactive, a.signedOut); section <- Seq("name", "coi", "new-files"))
           yield (who.name, section, save(who, section))
-        val judged = postAs(app, a.adminJuror, "/admin/rounds/save", Seq("id" -> id.toString, "section" -> "coi", "excludeCoi" -> "true"))
-        val judgedDoc = Jsoup.parse(contentAsString(judged))
+        val previews = Seq(a.otherAdmin, a.organizer, a.juror, a.inactive, a.signedOut).map(w => w.name -> preview(w))
+        val unchanged = (changed(before, roundRow(id)), jobsOf(id))
+        val judged = answer(postAs(app, a.adminJuror, "/admin/rounds/save", Seq("id" -> id.toString, "section" -> "coi", "excludeCoi" -> "true")))
         (refused.filterNot { case (n, _, got) => got == (if (n == "signed-out") "sign-in" else "403") } must beEmpty) and
           (Seq("name", "coi", "new-files").map(save(a.admin, _, id + 1000)) === Seq.fill(3)("404")) and
-          (Seq(a.otherAdmin, a.organizer, a.juror, a.inactive, a.adminJuror, a.signedOut).map(w => w.name -> preview(w)) ===
-            Seq("other-admin" -> "404", "organizer" -> "403", "juror" -> "403", "inactive" -> "403", "admin-juror" -> "404",
-              "signed-out" -> "sign-in")) and
+          (previews === Seq("other-admin" -> "404", "organizer" -> "403", "juror" -> "403", "inactive" -> "403",
+            "signed-out" -> "sign-in")) and
           (preview(a.admin, id + 1000) === "404") and
-          (status(judged) === BAD_REQUEST) and
-          (judgedDoc.select("#round-rules-coi .wlx-rules-reason").text must contain(messagesEn(app)("round.own.votes.changes").take(40))) and
-          (changed(before, roundRow(id)) must beEmpty) and (jobsOf(id) === jobs)
+          (unchanged._1 must beEmpty) and (unchanged._2 === jobs) and
+          // the admin who judges it: the tick saved and its job queued, as for the admin (was 400 with round.own.votes.changes)
+          (judged must startWith("303")) and (roundRow(id) must not(be_==(before)))
       }
     }
 
@@ -903,9 +903,11 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         val id = r.getId
         val old = s"/admin/rounds/$id/source/edit?from=review&status=active&type=rated&section=x"
         val to  = s"303 to /admin/rounds/$id/rules?status=active&type=rated#round-rules-files"
-        (Seq(a.admin, a.root).map(w => w.name -> answer(get(app, w, old))) === Seq("admin" -> to, "root" -> to)) and
-          (Seq(a.organizer, a.juror, a.inactive, a.otherAdmin, a.adminJuror).map(w => w.name -> answer(get(app, w, old))) ===
-            Seq("organizer" -> "403", "juror" -> "403", "inactive" -> "403", "other-admin" -> "404", "admin-juror" -> "404")) and
+        // the admin who judges the open round: as the admin (the maintainer, 2026-12-10; was 404)
+        (Seq(a.admin, a.root, a.adminJuror).map(w => w.name -> answer(get(app, w, old))) ===
+          Seq("admin" -> to, "root" -> to, "admin-juror" -> to)) and
+          (Seq(a.organizer, a.juror, a.inactive, a.otherAdmin).map(w => w.name -> answer(get(app, w, old))) ===
+            Seq("organizer" -> "403", "juror" -> "403", "inactive" -> "403", "other-admin" -> "404")) and
           (answer(get(app, a.signedOut, old)) === "sign-in") and
           (answer(get(app, a.admin, s"/admin/rounds/${id + 1000}/source/edit")) === "404")
       }

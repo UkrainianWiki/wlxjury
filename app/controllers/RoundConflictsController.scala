@@ -25,8 +25,8 @@ import javax.inject.Inject
   * session's contest; on a round open to its jurors as on a stopped one (part 3: the job pauses an open round for its
   * jurors and reopens it, said after "queued"); refused while the round is being set up, held by a job of its key or
   * frozen for another round's, while a change of its files or jurors per file is half applied (its Retry would undo
-  * them; decision Q2), and to an admin who judges the open round (as a source change is), in the tab's words
-  * ([[RoundConflictsService.pressed]]). The tab shows them only where `flow.RoundActions` offers them; a POST that
+  * them; decision Q2), in the tab's words ([[RoundConflictsService.pressed]]); an admin or root who judges the open
+  * round is answered as one who does not (the maintainer's decision of 2026-12-10). The tab shows them only where `flow.RoundActions` offers them; a POST that
   * arrives anyway (a stale tab, a crafted request) is refused here with the reason. Every outcome lands on the tab at
   * the pages of its tables and with the Rounds page's filter the form posted.
   */

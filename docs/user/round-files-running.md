@@ -61,10 +61,10 @@ To change the round's files, use **Which files**. The preview page's **Back to â
 The preview starts with the round's [header and menu](rounds.md#a-round-menu), the tab its **Back to
 â€¦** leads to marked; its header has no Start or Stop.
 
-Only the contest's admins and root have the form; organizers read the section. An admin who is a
-juror of the round doesn't have it while the round is open: they see only their own votes there, and
-the section tells them so. Another admin, or root, changes the round's files then. Where the form
-isn't offered (the round is paused by a job, a change is half applied), the section says why.
+Only the contest's admins and root have the form; organizers read the section. An admin or root
+who is a juror of the round has it too, also while the round is open: they see only their own votes
+there, but the preview counts files, not whose votes they are. Where the form isn't offered (the
+round is paused by a job, a change is half applied), the section says why.
 
 1. **Edit.** Change the **File source**, **Filters** and **Upload dates**, as for a new round, and
    press **Preview the change**. If the form has a mistake, **File rules** comes back with the section, what you typed

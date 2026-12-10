@@ -370,18 +370,24 @@ test.describe('the frame under stress [Review Focus 4]', () => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.goto(`/admin/rounds/${fixture.roundBinaryId}/files`);
       await page.waitForLoadState('load');
-      // from the page's end, Shift+Tab back through the content until the page scrolls up
-      await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+      // the content's first two controls (Matching files' Import and Authors buttons): the page scrolled so that the first
+      // is under the bar and the tools row (a spacer after the content gives a short page the room to scroll), the second
+      // focused without scrolling, then Shift+Tab to the first. (From the page's end Shift+Tab back until the page
+      // scrolled found one only while a control sat under the rows at the page's end: the notice's help mark, gone with
+      // part D's one help mark of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md)
       const focusable = '#round-frame > .wlx-round-content :is(a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"]))';
-      await page.locator(focusable).last().focus();
-      const start = await page.evaluate(() => window.scrollY);
-      let moved = false;
-      for (let i = 0; i < 40 && !moved; i++) {
-        await page.keyboard.press('Shift+Tab');
-        moved = await page.evaluate((y) => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(
-          () => done(window.scrollY < y - 20)))), start);
-      }
-      expect(moved, 'Shift+Tab reached an element above the window').toBe(true);
+      const [first, second] = [page.locator(focusable).first(), page.locator(focusable).nth(1)];
+      await page.evaluate(() => {
+        const spacer = document.createElement('div');
+        spacer.style.blockSize = '2000px';
+        document.querySelector('#round-frame > .wlx-round-content').append(spacer);
+      });
+      await first.evaluate((el) => window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top - 60, behavior: 'instant' }));
+      expect(await first.evaluate((el) => el.getBoundingClientRect().top < document.querySelector('#round-tools').getBoundingClientRect().bottom),
+        'the first control under the tools row before it is focused').toBe(true);
+      await second.evaluate((el) => el.focus({ preventScroll: true }));
+      await page.keyboard.press('Shift+Tab');
+      await expect(first, 'Shift+Tab focused the content\'s first control').toBeFocused();
       await expect.poll(() => page.evaluate(() => {
         const tools = document.querySelector('#round-tools').getBoundingClientRect();
         return Math.round(document.activeElement.getBoundingClientRect().top - tools.bottom);

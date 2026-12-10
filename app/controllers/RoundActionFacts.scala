@@ -18,19 +18,6 @@ import services.jobs.JobJdbc
   */
 object RoundActionFacts {
 
-  /** `sessionUser` judges `round` while it is open (`RoundFacts.ownVotesOnly`): may see its organizer info, and does not
-    * see the other jurors' votes (the conflict-of-interest rule, read where the jurors per file read it). Plain reads,
-    * each on its own connection; the Rating section's save reads it again under the round's lock.
-    */
-  def ownVotesOnly(sessionUser: User, round: Round): Boolean =
-    ownVotesOnly(sessionUser, round, RoundQuorumController.mayPreview(sessionUser, round))
-
-  /** [[ownVotesOnly]], with the rule's answer for `sessionUser` in the round's contest (`othersVisible`,
-    * GalleryService.othersVotesVisible) as the caller asked it already: no statement.
-    */
-  private def ownVotesOnly(sessionUser: User, round: Round, othersVisible: Boolean): Boolean =
-    Secured.inContest(sessionUser, round.contestId).canViewOrgInfo(round) && !othersVisible
-
   /** Only what the round's header's three buttons look at in `flow.RoundActions` where the header shows them (a round
     * given out or held, [[RoundHeader.StartStopPhases]]): Start or Stop, its contest retired (`contestRetired`); root's
     * abandon, the round's latest job one that may be abandoned (`abandonable`, read with the phase); root's release, no
@@ -47,16 +34,15 @@ object RoundActionFacts {
 
   /** `facts` (the header's, [[forHeader]]) with what Disqualify and Requalify look at in
     * `flow.RoundActions` beside the phase (`coi-disqualify`, `coi-requalify`: RoundConflictsHandler.refusal's order): a job on the
-    * round's key (`busy`) and a change half applied (`halfApplied`), read as [[read]] reads them, two statements; in an
-    * open round (`phase`) also whether `sessionUser` judges it (`ownVotesOnly`, [[ownVotesOnly]]: two more), whom the
-    * two actions refuse there (part 3 of docs/plans/2026-12-06-disqualify-open-round.md). For Matching files'
-    * Disqualified tab, which reads them where the header reads its facts.
+    * round's key (`busy`) and a change half applied (`halfApplied`), read as [[read]] reads them, two statements. Not
+    * whether the viewer judges the round: an admin or root who judges the open round disqualifies and requalifies its
+    * files as one who does not (the maintainer's decision of 2026-12-10). For Matching files' Disqualified tab, which
+    * reads them where the header reads its facts.
     */
-  def withConflicts(sessionUser: User, round: Round, phase: flow.Phase, facts: RoundFacts)(implicit session: DBSession): RoundFacts =
+  def withConflicts(round: Round, facts: RoundFacts)(implicit session: DBSession): RoundFacts =
     facts.copy(
       busy = JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).isDefined,
-      halfApplied = RoundJobGate.halfApplied(round.getId).map(RoundJobGate.keyOf),
-      ownVotesOnly = phase == flow.Phase.Open && ownVotesOnly(sessionUser, round))
+      halfApplied = RoundJobGate.halfApplied(round.getId).map(RoundJobGate.keyOf))
 
   def read(sessionUser: User, round: Round)(implicit session: DBSession = AutoSession): RoundFacts = {
     val byKind = RoundStartBlock.latestByKind(round.id.toSeq)
@@ -68,26 +54,9 @@ object RoundActionFacts {
     * caller read them already ([[RoundPhases.reading]]): not read again.
     */
   def read(sessionUser: User, round: Round, latestJob: Option[services.jobs.Job], distribution: Option[services.jobs.Job])(
-      implicit session: DBSession): RoundFacts =
-    readFacts(sessionUser, round, latestJob, distribution, None)
-
-  /** [[read]], with the rule's answer (`othersVisible`, GalleryService.othersVotesVisible for `sessionUser` in the
-    * round's contest) as the caller's own value (Jurors and voting's reading, which shows the jurors' table by the same
-    * value): `ownVotesOnly` from it, not asked a second time. By name: it is asked where [[readFacts]] asks the rule,
-    * after the facts that tell of a vote.
-    */
-  private[controllers] def read(sessionUser: User, round: Round, latestJob: Option[services.jobs.Job],
-      distribution: Option[services.jobs.Job], othersVisible: => Boolean)(implicit session: DBSession): RoundFacts =
-    readFacts(sessionUser, round, latestJob, distribution, Some(() => othersVisible))
-
-  /** The facts, the rule asked last: `ownVotesOnly` after every fact that tells of a vote (`hasVotes`, `votesCast`), so
-    * that a round opened and voted on while the facts were being read is its juror's own-votes round, never one whose
-    * facts say "a vote is cast" to an admin who judges it (plain reads: nothing else orders them).
-    */
-  private def readFacts(sessionUser: User, round: Round, latestJob: Option[services.jobs.Job],
-      distribution: Option[services.jobs.Job], othersVisible: Option[() => Boolean])(implicit session: DBSession): RoundFacts = {
-    val id           = round.getId
-    val facts = RoundFacts(
+      implicit session: DBSession): RoundFacts = {
+    val id = round.getId
+    RoundFacts(
       contestRetired = ContestJuryJdbc.findById(round.contestId).exists(_.retired),
       legacy = !RoundRebalanceHandler.hasRoundUsers(id),
       busy = JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(id)).isDefined,
@@ -107,7 +76,5 @@ object RoundActionFacts {
       // the conflicts' own Save refuses only the box's tick (RoundActions.coiSave)
       coiLeftOut = round.excludeCoi
     )
-    facts.copy(ownVotesOnly =
-      othersVisible.fold(ownVotesOnly(sessionUser, round))(visible => ownVotesOnly(sessionUser, round, visible())))
   }
 }

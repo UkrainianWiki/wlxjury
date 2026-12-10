@@ -383,11 +383,16 @@ others' selections or rejections nor the totals by vote, and the round menu open
 own votes. Once the round is closed (stopped or finished) they see its results like any admin. In
 rounds they don't judge, nothing changes.
 
+An admin or root who judges an open round still administers it like one who doesn't: they change its
+files, its jurors per file and its rating, disqualify and requalify its files, see, cancel and retry
+those jobs, and read the round's change log on **Statistics**. Only the votes stay hidden from them.
+An organizer who judges the round gets nothing more.
+
 If an admin who is a juror of a round stops it, starts it again, or closes it by creating the next
 round from it, the round's **Statistics** page lists it under "Changed by a juror of this round",
 with who did it and when (in Coordinated Universal Time, UTC), newest first. Everyone who sees the
-page's full view sees the list; a juror of the round doesn't while it is open. The same done by an
-admin who doesn't judge the round isn't listed.
+page's full view sees the list, and an admin or root who judges the open round too; an organizer who
+judges it doesn't while it is open. The same done by an admin who doesn't judge the round isn't listed.
 
 Jurors see their own votes only, and never the files' authors: the author's name and links, the
 contest files page's author filter and the authors list are for admins, organizers and root

@@ -317,9 +317,12 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
           (review.select("h1").asScala.map(h => h.id -> h.text).toSeq === Seq("round-header-name" -> "Round “Open”")) and
             (review.title === "Matching files: round “Open”") and
             (review.select("#round-header-menu [aria-current=page]").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
-            // the sentence stays, with the page's help, without a link of its own: the statistics are the header's tab
+            // the sentence stays, without a link of its own: the statistics are the header's tab; the page's help is the
+            // frame's help line's alone, not again beside the sentence (part D of
+            // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md: one help mark)
             (text(review.selectFirst("#round-review-distributed.alert-success #round-review-state")) === DistributedText) and
-            (review.select("#round-review-distributed a[data-help-topic=review]").size === 1) and
+            (review.select("#round-review-distributed a[data-help-topic=review]").size === 0) and
+            (review.select("#round-frame a[data-help-topic=review]").asScala.map(_.parent.id).toSeq === Seq("round-tab-help")) and
             (review.select("#round-review-distributed a:not(.help-link)").size === 0) and
             // (and the top bar's Pages menu's Statistics, the round's own on its tabs: RoundMenuParitySpec)
             (review.select(s"a[href^='/roundstat/$r']").asScala.map(_.id).toSeq === Seq("menu-statistics", "round-header-tab-stat")) and

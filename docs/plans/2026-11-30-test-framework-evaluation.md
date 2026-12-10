@@ -280,7 +280,7 @@ leaves off. Server tuning is therefore not a new step.
    combinations move to fast specs. This is ordinary refactoring, done when a service is touched.
 4. **Parallel forks,** each with its own schema in the one container: `testGrouping` into N JVMs,
    each running the migrations into `wlxjury_<n>`. Costs: each fork's heap (768m) and Play app
-   against the run-slot's free-RAM check; the migrations once per fork; the specs that use fixed
+   against the free-RAM check and the 5 GB a run reserves (workflow §4.7, §4.2); the migrations once per fork; the specs that use fixed
    schema names or a container of their own.
 5. **How these relate to the other levers:**
    - §5.4's test-only split already groups the specs as pure, db/DAO, services and controllers.
@@ -296,8 +296,10 @@ leaves off. Server tuning is therefore not a new step.
 ## 6. Stage-2 measurement protocol
 
 **Conditions:**
-- [ ] Hold the sbt lock **and** the heavy-run slot with its free-RAM check (≥ 5 GB for cold
-  compiles), when no other builder holds the slot (the two-builder rule).
+- [ ] Hold the sbt lock alone (`agent-check.py --lock --exclusive`: a measurement is a benchmark,
+  workflow §4.2), after the free-RAM check by hand (≥ 5 GB for cold compiles). The heavy-run slot
+  is gone since 2026-12-10 ([slots plan](2026-12-04-sbt-run-slots.md), decision 4); part H below
+  is the one part that isn't alone.
 - [ ] Record free RAM and whether Defender's real-time scan covers `target/`.
 - [ ] Laptop on AC; Temurin 17.0.9; the direct launcher; Docker up with the image pulled.
 - [ ] Warm dependency caches (`update` and `Test/update` once).
@@ -353,6 +355,19 @@ heap 768m vs 1g.
 `testOnly controllers.ContestFilesPageSpec`, measured with no cache, with the shared sbt 1 remote
 cache, and later with sbt 2's disk cache.
 
+**H. Two test runs side by side** from two worktrees (`agent-check.py --lock --slots 2`), each
+against the same run alone:
+- peak memory per run (sbt, the forked test JVM, the container) and the host's lowest
+  `MemAvailable`;
+- run time of each;
+- the specs that measure time (the [slots plan](2026-12-04-sbt-run-slots.md), §4, lists them):
+  any that fail only beside another run;
+- whether the 1200 s and 1800 s limits (testing §8.1a) still hold.
+
+Affected specs first, then the full suite twice. The slots' defaults were set before this, from
+three runs side by side on 2026-12-10 (slots plan, §5 and §6: no fixed cap, the full suite shares
+the lock); H checks them again on this plan's host.
+
 **Duration.** A alone is about 50 cold compiles at about 3 min, so A–F take **2–3 days of slot
 time** in idle batches, not half a day.
 
@@ -403,7 +418,8 @@ Each question's *Default* below is the decision.
 - **Q1.** Raise CI's sbt heap from 2g? *Default: no, while CI passes; revisit after A3.*
 - **Q2.** Is §7's target (pass at 2g, ≤ 150 s cold) right? *Default: yes.*
 - **Q3.** May stage 2 take the heavy-run slot for 2–3 days of idle batches? *Default: yes, one
-  part (A–G) per idle window.*
+  part (A–G) per idle window.* (Since 2026-12-04 that is the sbt lock held alone; the heavy-run
+  slot is gone: §6's first condition.)
 - **Q4.** May §5.1 items 1–3 go ahead before the framework decision? *Default: yes, one PR after
   baseline A.*
 - **Q5.** If migrating, to what? *Default: ScalaTest `AnyWordSpec` assertions-only, unless MUnit

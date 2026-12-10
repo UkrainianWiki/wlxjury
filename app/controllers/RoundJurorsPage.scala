@@ -21,8 +21,9 @@ import java.nio.charset.StandardCharsets
   * The jury's changes (part 2, task 5) are previewed in place: the page asked with a choice ([[RoundJurorsPage.Choice]]:
   * a juror to add, a juror's files to reassign, a number of jurors per file) shows that section's preview and its
   * confirm, computed by the services' previews (`RoundRebalanceService.preview`, `reassignPreview`,
-  * `RoundQuorum.preview`), only where `RoundActions` offers the change. One who judges the open round gets no preview
-  * of the jurors per file (it counts the others' votes): `RoundActions` refuses it them.
+  * `RoundQuorum.preview`), only where `RoundActions` offers the change. An admin or root who judges the open round gets
+  * them as one who does not, the jurors per file's effect on the scores included (the maintainer's decisions of
+  * 2026-12-10).
   *
   * @param phase    the round's phase ([[RoundPhases.read]]): open, stopped, held by a job, or frozen
   * @param viewer   who the user is to the round ([[RoundViewers.of]]): Admin or Root, as the page lets in only them
@@ -345,7 +346,7 @@ object RoundJurorsPage {
   /** [[load]], with the viewer, the phase and the facts as the page read them already (for its header too,
     * [[RoundHeader.of]]): read no second time. None outside [[Phases]] or for a viewer the page is not for. `others`:
     * whether the user sees the other jurors' votes, the rule's answer ([[RoundReviewController.JurorsReading.others]]),
-    * never derived from `facts`, which may be the header's (no `ownVotesOnly`) or none.
+    * never derived from `facts`, which have no fact of it.
     */
   def loadAs(sessionUser: User, round: Round, roundsService: RoundService, rebalance: RoundRebalanceService,
       criteriaEnabled: Boolean, choice: Option[Choice], notice: Option[Notice], viewer: Viewer, phase: Phase,

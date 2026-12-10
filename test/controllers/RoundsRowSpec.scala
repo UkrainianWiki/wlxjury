@@ -7,6 +7,8 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, PlaySpecification}
 import scalikejdbc.GlobalSettings
 
+import scala.jdk.CollectionConverters._
+
 /** The Rounds page's row as design D's step 6 builds it (docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, task
   * C1): what a GET of the page reads. Each round's phase and its menu of tabs come from what the page read before the
   * menu (the rounds' latest jobs, holds, freezes and setup steps): no statement per round more.
@@ -19,9 +21,10 @@ class RoundsRowSpec extends PlaySpecification with PlayTestDb with RoundPhaseFix
     * ([[Secured.signedInSession]]), as the browser sends it: a session of the user name alone is one from before S3,
     * which [[modules.SessionLifetimeFilter]] upgrades, reading the account once more.
     */
-  private def statements(app: Application, who: User, path: String): Int = {
+  private def statements(app: Application, who: User, path: String, contestId: Option[Long] = None): Int = {
     def get() = status(route(app, FakeRequest(GET, path)
-      .withSession(Secured.signedInSession(who, who.email, keep = false): _*).withCSRFToken).get)
+      .withSession(Secured.signedInSession(who, who.email, keep = false) ++
+        contestId.map(id => Secured.CurrentContestId -> id.toString): _*).withCSRFToken).get)
     get()
     var seen = 0
     val previous = GlobalSettings.queryCompletionListener
@@ -85,5 +88,71 @@ class RoundsRowSpec extends PlaySpecification with PlayTestDb with RoundPhaseFix
           (withJob must be_>(without))
       }
     }
+
+    "read no statement more for the job column's buttons (JobController.mayManage, once per job: no handler of the column's kinds reads anything since 2026-12-10), for the contest's admin and the admin who judges its rounds [fix/rounds-job-manage]" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        Phase.all.foreach(roundIn(c, _))
+        val rounds = Round.findByContest(c.id)
+        // a failed source edit (round_membership) as each round's latest job
+        rounds.foreach(r => scalikejdbc.DB.localTx { implicit s =>
+          scalikejdbc.SQL("""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
+              VALUES (?, ?, ?, ?, 'failed', ?, '{}')""").bind(services.distribution.RoundMembershipHandler.Kind, c.id,
+            services.distribution.RoundDistributionHandler.SubjectType, r.getId, s"""{"roundId": ${r.getId}}""").update.apply()
+        })
+        val counts = Seq(c.admin, c.adminJuror).map(statements(app, _, s"/admin/rounds?contestId=${c.id}"))
+        println(s"RoundsRowSpec statements per GET of Rounds, ${rounds.size} rounds each with a failed source edit " +
+          s"(its admin, the admin who judges): ${counts.mkString(" and ")}")
+        counts must contain(be_<=(SourceEditsBefore)).forall
+      }
+    }
+
+    "read the series admin's reach once for the job column, not once per job (JobController.managed: Secured.realAdminOf by contest), the buttons the same [review of 2026-12-10, point d]" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        Phase.all.foreach(roundIn(c, _))
+        val rounds = Round.findByContest(c.id)
+        // a series admin whose live grant reaches the contest, without a real Admin row (RoundsJobManageSpec's)
+        val series = services.series.ContestSeries.createSeriesTx("Ukraine", Some("wlm"), Some("Ukraine"), None, c.root.getId)
+          .toOption.get
+        require(services.series.ContestSeries.setSeries(c.id, Some(series), c.root.getId, None).isRight, "the contest in the series")
+        val sa = User.create(User("series-admin@example.com", "series-admin@example.com", None, Set(User.ORG_COM_ROLES.head),
+          Some("hash"), c.contest.id))
+        require(services.series.SeriesAdmins.grant(c.root, series, sa.getId, Some(c.contest.year), None).isRight, "the grant")
+        UserContestJdbc.delete(sa.getId, c.id)
+        def failedEdit(r: Round): Unit = scalikejdbc.DB.localTx { implicit s =>
+          scalikejdbc.SQL("""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
+              VALUES (?, ?, ?, ?, 'failed', ?, '{}')""").bind(services.distribution.RoundMembershipHandler.Kind, c.id,
+            services.distribution.RoundDistributionHandler.SubjectType, r.getId, s"""{"roundId": ${r.getId}}""").update.apply()
+        }
+        val path = s"/admin/rounds?contestId=${c.id}"
+        // the job column's Cancel and Retry forms as `who` gets them
+        def buttons(who: User) = org.jsoup.Jsoup.parse(contentAsString(route(app, FakeRequest(GET, path)
+          .withSession(Secured.signedInSession(who, who.email, keep = false) :+ (Secured.CurrentContestId -> c.id.toString): _*)
+          .withCSRFToken).get)).select("form[action*=/admin/jobs/]").asScala.map(_.attr("action")).toSeq.sorted
+        // a failed source edit as the latest job of 2 rounds, then of every round
+        // the statements of the series admin and of the contest's admin (whose real row reads nothing more), with the
+        // buttons each gets
+        def seen() = (statements(app, sa, path, Some(c.id)), statements(app, c.admin, path, Some(c.id)), buttons(sa),
+          buttons(c.admin))
+        rounds.take(2).foreach(failedEdit)
+        val few = seen()
+        rounds.drop(2).foreach(failedEdit)
+        val all = seen()
+        println(s"RoundsRowSpec statements per GET of Rounds, 2 failed source edits, then ${rounds.size} (the series " +
+          s"admin, the admin): ${few._1} and ${few._2}, then ${all._1} and ${all._2}; job forms ${few._3.size}, then ${all._3.size}")
+        // the series admin's buttons are the admin's, more of them with more jobs; their statements more than the admin's
+        // by as many with more jobs (the grant's reads of the session, its reach once). The admin's own may grow by the
+        // page's fixed reads a job's state calls for (#369: a held round's holding job), none per job
+        (few._3 === few._4) and (all._3 === all._4) and (all._3.size must be_>(few._3.size)) and
+          (all._1 - all._2 === few._1 - few._2)
+      }
+    }
   }
+
+  /** The statements of the example above on the page without the job column's `mayManage` (the most of the two
+    * viewers: 28 on master at 34fe92ec; 15 since master's #369 reads the page in a fixed number, counted with the
+    * column's set taken as every job).
+    */
+  private val SourceEditsBefore = 15
 }

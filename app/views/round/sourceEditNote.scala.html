@@ -3,16 +3,12 @@
 @* Beside a distributed round's source, on the review page (RoundSourcePreviewController.sourceEditState), and File
    rules' reason for its Which files: while the round's latest source edit is half applied, what that means and what to
    do (F23): Retry its job on the Rounds page, else ask the tool's administrators (root, who may abandon it there) with
-   the job's number and reference (Q4); to an admin who is a juror of the open round, why they can't change its source
-   (F26). Nothing for one who may change it: File rules' Which files is the way (the round's tab; Matching files' own
-   link to it went with design D's step 6, D2 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md). Inside the
-   source's paragraph: phrasing content only. *@
+   the job's number and reference (Q4). Nothing for one who may change it: File rules' Which files is the way (the
+   round's tab; Matching files' own link to it went with design D's step 6, D2 of
+   docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md). Inside the source's paragraph: phrasing content only. *@
 @state match {
     case Some(h: SourceEditState.HalfApplied) => {
         <span class="d-block alert alert-warning py-2 mt-2 mb-0" id="@idPrefix-source-half-applied" role="status" data-job="@h.job.id">@defining(h.message(round)) { m => @Messages(m._1, m._2: _*) }</span>
-    }
-    case Some(SourceEditState.Juror) => {
-        <span class="d-block form-text" id="@idPrefix-source-juror">@Messages("round.own.votes.changes")</span>
     }
     case _ => {}
 }

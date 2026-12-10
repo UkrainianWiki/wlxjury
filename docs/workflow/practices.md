@@ -112,29 +112,113 @@ work and secrets) are never modified by agents. Never link or copy
 `node_modules` or `data/cache` between worktrees: `sbt test`'s `jsTest` runs `npm ci`, which wiped
 the original checkout's packages through a junction; a copied fixture dump measures another schema.
 
-**4.2 One sbt or test JVM at a time, across all worktrees.** The lock is the directory
-`.sbt-jvm.lock` in the folder that holds the repository and its worktrees, the same for every
-worktree: `LOCK="$(cd "$(git rev-parse --git-common-dir)/../.." && pwd)/.sbt-jvm.lock"`
-(`AGENT_CHECK_LOCK` overrides it for `agent-check.py`), with an `owner` file inside: `owner=` (the agent or person), `pid=`,
-`host=`, `started=` (ISO time with offset), `timeout=` (seconds, 0 for none), `cwd=` and
-`command=`, one per line. Prefer `python scripts/agent-check.py --lock --owner <name> -- <sbt
-command>`: it takes the lock, writes `owner` (its own PID: the process that holds the lock for
-the whole run), and removes both when the run ends, a timeout (exit 124) included; if writing
-`owner` fails it removes the lock again. A held lock is waited for (`--lock-wait`, default
-3600 s). Name yourself with `--owner` or
-`AGENT_CHECK_OWNER`. By hand: take it with its own command, `mkdir
-"$LOCK"`, check that it succeeded, then write `owner` without `pid=` (a Bash tool
-shell's `$$` exits with the command, so the lock would read as abandoned): `printf
-'owner=%s\nstarted=%s\ncommand=%s\n' <name> "$(date -Iseconds)" '<command>' >
-"$LOCK/owner"`; release with `rm "$LOCK/owner"` and `rmdir "$LOCK"`, only if you took it. If the directory exists, another run holds it: wait
-and retry, never delete it. Not waited on, but reported (`agent-check.py` exits 75) with the `owner` file to the orchestrator
-or the user, who releases it only under §4.6 (no script or agent removes it on its own): a lock
-whose `pid=` on this `host=` no longer runs (`agent-check` prints `LOCK OWNER GONE`: a run killed
-hard, e.g. by a tool's time limit), and one older than max(1 h, `timeout=` + 5 min) by `started=`,
-or the directory's time if there is no `owner` (`STALE LOCK`). Release it between runs, not at the
-end of a session, and never chain the lock, the run or the release with `git commit` in one
-command. *Why:* two test JVMs share the Docker VM's memory and the laptop's, and race on ports
-and containers; a lock removed by a chained command that failed halfway is held forever or
+**4.2 sbt and test JVMs run in the slots of one lock, across all worktrees.** A run is admitted
+when a slot is free and memory allows it; a host with one slot runs one sbt or test JVM at a time.
+
+*The slots.* The lock is the directory `.sbt-jvm.lock` in the folder that holds the repository and
+its worktrees, the same for every worktree:
+`LOCK="$(cd "$(git rev-parse --git-common-dir)/../.." && pwd)/.sbt-jvm.lock"` (`AGENT_CHECK_LOCK`
+overrides it for `agent-check.py`). Slot 0 is that directory, slot N the directory `$LOCK.N` beside
+it. A slot is held while its directory exists (`mkdir`, so two runs never take one), with an
+`owner` file inside: `owner=` (the agent or person), `pid=`, `host=`, `started=` (ISO time with
+offset), `timeout=` (seconds, 0 for none), `cwd=` and `command=`, one per line, and, if the run shares
+the lock, `slots=` (the number of slots it counted) and `run_gb=` (the memory it reserves).
+
+*How many.* `agent-check.py` counts the slots on the host it runs on: as many runs of 5 GB as fit
+the total memory less 8 GB, one for every 4 cores, at least 1, with no fixed cap (`default_slots`;
+3 on a 62 GB, 12-core host).
+`--slots N` or `AGENT_CHECK_SLOTS` sets the number instead (`AGENT_CHECK_SLOTS=1`: one run at a
+time on that host); `--run-gb` or `AGENT_CHECK_RUN_GB` and `--reserve-gb` or
+`AGENT_CHECK_RESERVE_GB` change the two memory figures. The memory is read from Linux's
+`/proc/meminfo`. macOS and Windows have none, and there the test database's memory is the Docker
+VM's, not the host's: one slot, unless `AGENT_CHECK_SLOTS` says otherwise, and then the slots
+alone count. The figures were measured with three runs side by side on 2026-12-10, full suites
+included ([the slots plan](../plans/2026-12-04-sbt-run-slots.md) §5).
+
+*Admission.* A run that shares the lock takes the lowest free slot. Before it does, memory must
+allow it (`memory_refusal`), each held slot counted at its own `run_gb=` (5 GB where an older
+script wrote none) and this run at its `--run-gb`: beside a held slot, the held slots and this
+run fit the total less the reserve; and this run's memory is available now (`MemAvailable`),
+plus that of every held slot younger than 10 minutes, whose run hasn't taken its memory yet. A
+held slot whose owner file isn't written yet is waited for, and after its claim the run checks
+memory again with every other slot, giving its slot back if two runs claimed at once and don't
+both fit. A held slot and memory are waited for (`--lock-wait`, default 3600 s; then `LOCK BUSY`,
+exit 75).
+
+*Alone.* With one slot a run is alone, and `--exclusive` asks for that on any host: the run takes
+slot 0 with no `slots=` line and holds it while it waits for the other slots to empty. Nobody else
+is admitted while slot 0 has no `slots=` line, whoever wrote it: such a run, a hand, or a copy of
+`agent-check.py` without slots. These run alone:
+
+- a benchmark, a load test or the stress harness (Gatling, JMH, `WritePathStress`, a `*Benchmark`
+  main): no tests while a benchmark runs ([performance](../performance/practices.md) §2.3);
+- a run that writes a store other worktrees read: scalawiki's `publishLocal` (the jars in
+  `~/.ivy2/local` that every other run loads) and `sbt Docker/publishLocal` (the image tag
+  `wlxjury:local`);
+- the live specs (`-Dintegration=true`, `-Ddocker.tests=true`): two runs double the anonymous
+  requests to Wikimedia from one address, and `LocalImageCacheServiceDockerSpec` writes one
+  directory under `/tmp`;
+- any other lock taken by hand.
+
+The full suite (`sbt test`) shares the lock like any other run. The fixture server
+(`UiShotsServer`) takes an ordinary slot, admitted as a run of 8 GB (`--run-gb 8`: its database
+is larger than a test run's), and holds it from its start to its stop: `browser-test/fixture-server.mjs start` and `scripts/ui-shots.py shoot
+--start-server` run sbt through `agent-check.py --lock --run-gb 8` themselves (the script's own
+lines go to `target/ui-shots/server-lock.log`, or `server-<label>-lock.log`; the owner is
+`AGENT_CHECK_OWNER`, else `fixture-server@<folder>` or `ui-shots-fixture@<folder>`), and a server
+started by hand runs through it too (testing §10.6, performance §1.7). Fixture servers and the
+Playwright runs against them go side by side, with each other and with sbt runs, when the lock
+admits them; only `npx playwright install` runs one at a time on a host (§4.7).
+
+*Stopping a run.* `agent-check.py` gives its slot back when its command ends, on a timeout, on
+SIGTERM, SIGHUP or SIGINT (POSIX), on Ctrl+C or Ctrl+Break (Windows), and when the file named by
+`--stop-file` appears (exit 143; it looks every 2 s, also while it waits for a slot and just
+before the command starts, which then never starts). A hard kill
+runs none of that: SIGKILL, and on Windows any terminate (`TerminateProcess`: Node's
+`child.kill()`, Python's `Popen.terminate()`), which leaves the slot to read as `LOCK OWNER GONE`.
+A script that starts `agent-check.py` and must stop it creates the stop file and kills only if
+that fails: `fixture-server.mjs` (`target/ui-shots/server-lock.stop`, on its start deadline, on
+Ctrl+C or SIGTERM before the server is ready, and in `stop` when the start was cut short: a
+signal only to a process `/proc` shows is this checkout's start, the stop file alone where `/proc`
+can't be read, nothing to any other process) and
+`ui-shots.py` (`server-<label>-lock.stop`).
+
+*Taking it.* Prefer `python scripts/agent-check.py --lock --owner <name> -- <sbt command>`: it
+takes a slot, writes `owner` (its own PID: the process that holds the slot for the whole run),
+prints `lock: <directory> (of N slots)` when it shares the lock, and removes the slot when the run
+ends, a timeout (exit 124) included; if writing `owner` fails it removes the slot again. Name
+yourself with `--owner` or `AGENT_CHECK_OWNER`. By hand the lock is taken alone, never a numbered
+slot: `mkdir "$LOCK"` as its own command, check that it succeeded, then write `owner` without
+`pid=` (a Bash tool shell's `$$` exits with the command, so the lock would read as abandoned) and
+without `slots=`: `printf 'owner=%s\nstarted=%s\ncommand=%s\n' <name> "$(date -Iseconds)"
+'<command>' > "$LOCK/owner"`; then wait until no `"$LOCK".*` directory is left before starting
+(`ls -d "$LOCK".*`); release with `rm "$LOCK/owner"` and `rmdir "$LOCK"`, only if you took it. If
+the directory exists, another run holds it: wait and retry, never delete it. Release a slot
+between runs, not at the end of a session, and never chain the lock, the run or the release with
+`git commit` in one command.
+
+*Abandoned slots.* Not waited on, but reported (`agent-check.py` exits 75) with the `owner` file
+to the orchestrator or the user, who releases it only under §4.6 (no script or agent removes it on
+its own): a slot whose `pid=` on this `host=` no longer runs (`agent-check` prints `LOCK OWNER
+GONE`: a run killed hard, e.g. by a tool's time limit), and one older than max(1 h, `timeout=` +
+5 min) by `started=`, or the directory's time if there is no `owner` (`STALE LOCK`); and a slot
+directory that has had no `owner` for over 60 s (`LOCK WITHOUT OWNER`: a run killed between its
+`mkdir` and its `owner`; a younger one is a claim or a release in progress, looked at again
+within a second). While any
+slot is in that state no run is admitted, also when another slot is free: the killed run's JVM and
+container may still hold its memory.
+
+*A copy of `agent-check.py` without slots* (a branch that hasn't merged the master that has them)
+knows slot 0 only. While its run holds slot 0 nobody else is admitted, and it waits for a held
+slot 0; but it doesn't wait for the numbered slots to empty, and it checks no memory. Merge
+`origin/master` into a worktree before its next run.
+
+*Why:* the one-run rule was memory: two test JVMs didn't fit the laptop and its Docker VM. A host
+with more runs several, but only what memory allows, and not the runs that measure time or write
+what others read; the reasons for each figure, and what two runs share, are in
+[the slots plan](../plans/2026-12-04-sbt-run-slots.md). Three full suites side by side took 19
+minutes each, none failed, and the host kept 43.8 GB available (2026-12-10); a fixture server that
+waited for the whole lock held every builder. A lock removed by a chained command that failed halfway is held forever or
 released for someone else's run; and a lock without an owner, left by an agent that stopped while
 its host slept, had others waiting all night with nobody to ask.
 
@@ -159,11 +243,11 @@ running `agent-check.py`; on Windows PowerShell's `Get-CimInstance Win32_Process
 "Name='java.exe'" | Select ProcessId,ParentProcessId,CreationDate,CommandLine`, since `wmic` is
 gone from current Windows 11), the Docker
 containers it started (`docker ps --format '{{.ID}} {{.CreatedAt}} {{.Names}} {{.Image}}'`:
-Testcontainers' `mariadb` and its Ryuk container), and the sbt lock (§4.2, its `owner` file).
-Stop or release only what is verifiably that agent's: the command line names its worktree or its
-command, and the start time falls within its run; the lock's `owner` names it, or its `pid=` is
-gone and `started=` is within its run. Anything else (another agent's JVM, the user's dev server,
-a lock with another owner) is left alone and reported. Record what was found and done (PIDs,
+Testcontainers' `mariadb` and its Ryuk container), and the sbt lock's slots (§4.2, each one's
+`owner` file). Stop or release only what is verifiably that agent's: the command line names its
+worktree or its command, and the start time falls within its run; the slot's `owner` names it, or
+its `pid=` is gone and `started=` is within its run. Anything else (another agent's JVM, the
+user's dev server, a slot with another owner) is left alone and reported. Record what was found and done (PIDs,
 container ids, the lock's `owner` text) in the batch's results or the session's notes. *Why:*
 after the host slept mid-run, a stopped agent's forked test JVM and its container kept the
 memory and the lock, and the next runs waited on them; cleaning up by name alone (`taskkill /IM
@@ -171,27 +255,27 @@ java.exe`) would have killed a parallel batch's run.
 
 **4.7 Free memory, and two builders.** Before a heavy run (sbt, the fixture server, Playwright),
 check free RAM: about 5 GB when it includes a fresh worktree's first test compile, about 3.5 GB
-otherwise. That compile needs sbt's own heap, the launcher's `-Xmx`, at `-Xmx3g` (CLAUDE.md,
+otherwise, 8 GB for the fixture server. On Linux `agent-check.py --lock` makes the check itself
+for a run that shares the lock (§4.2), the fixture server's included; a run that is alone (one
+slot, `--exclusive`), a run on macOS or Windows and a run without the script are checked by hand. That compile needs sbt's own heap, the launcher's `-Xmx`, at `-Xmx3g` (CLAUDE.md,
 "Running checks as an agent"): a process of about 3.5–4 GB, plus the 768m forked test JVM and
 MariaDB. scalac runs in sbt's JVM, so an `OutOfMemoryError` in its typer needs a larger launcher
 heap, not a larger `Test / javaOptions`. CI's test jobs, the browser tests' fixture server and
 `scripts/ui-shots.py` start sbt at 3g too.
 
-The heavy-run slot is the file `.heavy-run.lock` in the folder that holds the repository and its
-worktrees, next to §4.2's `.sbt-jvm.lock`
-(`SLOT="$(cd "$(git rev-parse --git-common-dir)/../.." && pwd)/.heavy-run.lock"`); it covers sbt,
-fixture-server and Playwright runs. Read it before writing; create it only if absent, atomically
-(`set -o noclobber; printf '%s %s\n' <branch> "$(date -u -Iseconds)" > "$SLOT"`), with the branch
-name and the UTC time; delete it after the run, a failed one too, and only if its text is yours.
-One older than 90 minutes is reported to the orchestrator, not deleted. Two builders
-(implementers, §2.1) work at once and share the slot: one heavy run at a time, while the other
-codes or writes (decided 2026-11-30). A builder opens its draft PR early, once the affected specs
-pass locally, so CI runs the full suite and all three browsers; locally it runs the affected specs
+Two builders (implementers, §2.1) and more work at once: their sbt runs, fixture servers and
+Playwright runs go side by side when §4.2 admits them. One rule beyond the lock: no two `npx
+playwright install` at once on a host (both write the browser cache in the home folder). A
+builder opens its draft PR early, once the affected specs pass locally, so CI runs the full suite and
+all three browsers; locally it runs the affected specs
 plus `security.*`, and Playwright on Chromium only. *Why:* several heavy runs at once made the
 host kill processes (2026-11-16/17), and builders that wrote the lock without reading it
 overwrote each other's (2026-11-26); fresh-worktree compiles ran out of heap at 1536m, and a CI
 fixture server's at 2g (2026-11-30); the documented `-Xmx512m` dated from about 242 test sources
-(now about 455).
+(now about 455). A heavy-run slot (`.heavy-run.lock`) kept the fixture server and Playwright one
+at a time across worktrees until 2026-12-10, when two fixture servers and a Playwright run went
+side by side beside targeted sbt runs (all three slots held) with no failure; the lock's memory check now covers them
+([the slots plan](../plans/2026-12-04-sbt-run-slots.md), decisions 4 and 6).
 
 ## 5. Commits
 
@@ -394,7 +478,8 @@ saves full output under `target/checks/`, prints a bounded summary, and preserve
 To inspect an existing log: `python scripts/agent-check.py --summarize PATH --exit-code 1`.
 Inspect a named failing block only if the summary is insufficient. A successful failure-path test
 may log `[error]`; use test totals and the process exit code, not that prefix alone. `--lock`
-takes the shared sbt lock (§4.2); `--timeout` stops a stalled run (testing §8.1a). Compile
+takes a slot of the shared sbt lock, `--lock --exclusive` the whole lock for a run that must be
+alone (§4.2); `--timeout` stops a stalled run (testing §8.1a). Compile
 changed Scala/tests before a costly run; on Windows use the direct sbt launcher from Git Bash,
 on Linux and macOS `sbt` (§4.4), with `-Xmx3g` and about 5 GB free for a fresh worktree's first
 test compile (§4.7).
@@ -419,7 +504,7 @@ it.
 | Rule | Enforced by | State |
 |---|---|---|
 | 3.4 review threads resolved before merge | the `master` ruleset (conversation resolution required) | enforced |
-| 4.2 one sbt JVM at a time | the lock directory; `agent-check.py --lock` writes `owner`, waits, reports a lock older than an hour (`scripts/test_agent_check.py`) | by convention (taking it by hand stays possible) |
+| 4.2 sbt runs in slots, by memory | the slot directories; `agent-check.py --lock` counts the slots, checks memory, writes `owner`, waits, reports a slot whose owner is gone or that is older than an hour (`scripts/test_agent_check.py`) | by convention (taking it by hand stays possible; `--exclusive` is the caller's to pass) |
 | 4.2, testing 8.1a time limit per run | `agent-check.py --timeout` (default 1200 s, tree killed, exit 124; `scripts/test_agent_check.py`) | enforced for runs through the script |
 | 4.6 cleanup after a failed agent | the orchestrator | manual |
 | 4.3 no credentials in CI | `TestConfigAnonymousSpec` (workflows) | enforced |

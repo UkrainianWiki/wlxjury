@@ -82,11 +82,9 @@ class RoundEditStateSpec extends Specification {
         (saved(open).voteType must_== Elsewhere(RoundEditState.RatesElsewhereKey))
     }
 
-    "lock a given-out round's rating with the rule's reason, and with the own votes' one for an admin who judges it open" in {
+    "lock a given-out round's rating with the rule's reason, for an admin who judges it open too (the maintainer, 2026-12-10)" in {
       val voted = OnDemand.now(Some(JobError(RoundEditState.RatesLockedVotedKey)))
-      (saved(open).copy(ratingRefusal = voted).rates must_== Locked(RoundEditState.RatesLockedVotedKey)) and
-        (saved(open).copy(ratingRefusal = voted, ownVotesOnly = true).rates must_== Locked(RoundEditState.RatesLockedOwnVotesKey)) and
-        (saved(open).copy(ownVotesOnly = true).rates must_== Locked(RoundEditState.RatesLockedOwnVotesKey))
+      saved(open).copy(ratingRefusal = voted).rates must_== Locked(RoundEditState.RatesLockedVotedKey)
     }
 
     "read the rule once, and not for a new round" in {
@@ -108,7 +106,7 @@ class RoundEditStateSpec extends Specification {
 
   "a distributed round's source and filters" should {
     "be locked in the setup's one form whatever the viewer may do: File rules' Which files is their own form (design D, step 5), its note beside the source saying why not" in {
-      Seq(Some(SourceEditState.Offered), Some(SourceEditState.HalfApplied(job())), Some(SourceEditState.Juror), None)
+      Seq(Some(SourceEditState.Offered), Some(SourceEditState.HalfApplied(job())), None)
         .map(e => saved(open).copy(sourceEdit = e).filters) must contain(be_==(Locked(RoundEditState.FiltersLockedKey))).forall
     }
   }
@@ -156,16 +154,9 @@ class RoundEditStateSpec extends Specification {
   }
 
   "the jurors per file of a distributed round" should {
-    "be changed by Change… on their own page for those who see the other jurors' votes" in {
-      val s = saved(open).copy(quorumChange = Some(true))
+    "be changed by Change… on their own page, also for an admin who judges the round (the maintainer, 2026-12-10)" in {
+      val s = saved(open).copy(quorumChange = true)
       s.jurorsPerFile must_== Elsewhere(RoundEditState.QuorumChangeKey)
-    }
-
-    "be locked for an admin who is a juror of the round" in {
-      val juror = saved(open).copy(quorumChange = Some(false), sourceEdit = Some(SourceEditState.Juror))
-      val other = saved(open).copy(quorumChange = Some(false))
-      (juror.jurorsPerFile must_== Locked(RoundEditState.OwnVotesKey)) and
-        (other.jurorsPerFile must_== Locked(RoundEditState.OwnVotesKey))
     }
 
     "be locked with the jurors page's reason when no change is offered (held by a job, being set up)" in {
@@ -190,21 +181,11 @@ class RoundEditStateSpec extends Specification {
       RoundEditState.NewRound.copy(halfApplied = Some(job())).excludeCoi must_== Editable
     }
 
-    "be locked with its reason for one who judges the open round, where the save would refuse the tick: not ticked yet, the round open to its jurors [part 3 of docs/plans/2026-12-06-disqualify-open-round.md]" in {
-      val judging = saved(open).copy(ownVotesOnly = true)
-      (judging.excludeCoi must_== Locked(RoundEditState.OwnVotesKey)) and (judging.coiHeld must beSome(false))
-    }
-
-    "stay on the form for one who judges the round where the save takes it: ticked already (unticking is theirs), the round stopped, held by a job or frozen for another's" in {
-      val ticked = saved(open.copy(excludeCoi = true)).copy(ownVotesOnly = true)
-      // ownVotesOnly is false on a stopped round (load reads it so); given here to show the round's flags decide too
-      val stopped = saved(binary).copy(ownVotesOnly = true)
-      val held = saved(binary.copy(freezeCount = 1)).copy(ownVotesOnly = true)
-      Seq(ticked, stopped, held).map(s => (s.excludeCoi, s.coiHeld)) must_== Seq.fill(3)((Editable, None))
-    }
-
-    "give a change half applied its own reason before the judging one (question 4's order)" in {
-      saved(open).copy(ownVotesOnly = true, halfApplied = Some(job())).excludeCoi must_== Locked(RoundEditState.CoiLockedKey)
+    "be on the form for one who judges the open round as for one who does not (the maintainer, 2026-12-10), a change half applied still holding it" in {
+      val judging = Seq(open, open.copy(excludeCoi = true), binary, binary.copy(freezeCount = 1))
+        .map(r => saved(r)).map(s => (s.excludeCoi, s.coiHeld))
+      (judging must_== Seq.fill(4)((Editable, None))) and
+        (saved(open).copy(halfApplied = Some(job())).excludeCoi must_== Locked(RoundEditState.CoiLockedKey))
     }
   }
 

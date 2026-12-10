@@ -177,7 +177,12 @@ it (docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, part A). The frame
 kept, nothing of the page's tab of files, page or place; its Status, Type, Track and Order menus in the top bar; on
 Statistics as before, now on every tab), the round's header and menu, the tab's help line (`#round-tab-help`: what the
 tab is for, with its guide's topic; the statistics' help is there, not in the top bar), the tab's tools row (§3.6;
-only where the tab has tools), then the tab's content at the frame's width or in the forms' column (§3.4). The top bar
+only where the tab has tools), then the tab's content at the frame's width or in the forms' column (§3.4). The
+frame's rows are one gap apart on every tab, whichever rows it has (`--wlx-round-frame-gap`, main.css; their templates
+carry no margin utility), the content's first row at the frame's start edge, and no mark beside the tab's own sentences
+repeats the help line's (Matching files' notice that the files were given out, its state line); a setting's field keeps
+its own mark (§4.4) even where it shares the help line's topic (Jurors and voting's Jurors while the round is set up).
+The top bar
 is the same on the four tabs, its items in the same boxes: the Pages button names the page but takes the room of the
 widest of the viewer's tabs' names (`RoundFrame.pageNameKeys`, the names laid in one grid cell, the others hidden and
 `aria-hidden`; the shown one at the button's start), and the window's scrollbar's room is kept on every page a
@@ -232,7 +237,9 @@ button opens the menu of the round's tabs (`round/tabsMenu`), a Bootstrap dropdo
 step gave no count of its matching files, which `RoundController.rows` reads as the round's own pages do), so the row and the round's own tabs
 never disagree (`RoundMenuParitySpec`). The row keeps its next step's button ("Next: matching files", "Next: file
 rules", "Next: jurors and voting"), each named as the page it opens; the model accepts its second link to that page
-(design D §9, 1). The table scrolls sideways in its own box on a narrow screen, so the menu is positioned against the
+(design D §9, 1). The table scrolls sideways in its own box on a narrow screen, never the page; its short columns'
+cells (Number, Jurors per file, Rating type, Files; Active's Start or Stop with its Yes or No) stay on one line at every width, their headings wrap
+below 576 px, and the files' counts end their column. The menu is positioned against the
 window (`data-bs-popper-config='{"strategy":"fixed"}'`), never clipped by the box.
 
 A round page's retired address (a page folded into a tab, a page moved) answers a redirect (303) to where its content
@@ -273,6 +280,12 @@ its own control keeps its label's name: Tom Select points the label's `for` at i
 (`aria-labelledby`). Tests find controls by role and
 name (testing §6.1); a single Tom Select's hidden select is then a second combo box of the same
 name, so a test finds its control by `#<id>-ts-control`. *Why:* a screen reader announces an unnamed icon as "button".
+
+A Tom Select is passed to `select-labels.js`'s `tomLabel`, which also has a failed submit reported at its
+control, not at the field it hides, and shows that field's changes there (`tomField`). A script that sets
+such a field's value fires `change` on it; one that writes it beside Tom Select calls `refreshField`
+(`category-suggest.js`). *Why:* the browser focused the hidden field, whose arrow keys changed the posted
+value while the control showed none; a value written without either leaves the control's error stale.
 
 **4.2 One `h1` per page,** its title: visible on admin and error pages, `visually-hidden` where the
 page shows none (a gallery, the large view) (`HeadingsViewSpec`).

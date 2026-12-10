@@ -825,15 +825,30 @@ For the maintainer to order after step 6:
   page keeps the number each entry stored.
 - **Visual consistency:** the four tabs' screenshots side by side in both modes after step 6; the heading levels under
   the frame (each tab's sections `h2`); the spacing between the frame's rows; the Rounds table's columns once the
-  Actions column is gone.
+  Actions column is gone. *Done* (`fix/round-pages-layout`): the four tabs of a round given out and of one being set up
+  compared at 1280 and 390 px in both modes; the frame's rows one gap apart on every tab (`--wlx-round-frame-gap`, 1rem:
+  the bar of rounds to the header was 4 px, the tools row to the content 8 px, the rest 16), Matching files' Import and
+  Authors buttons at the frame's start edge (8 px in), a set-up round's note on File rules at the content's top; the
+  heading outline was already one `h1`, sections `h2`, parts `h3`, no level skipped, in every phase and on a preview
+  (`RoundHeadingsSpec`, axe's `heading-order` in `round-layout.spec.js`); the Rounds table's short columns' cells on one
+  line at every width (on a phone they wrapped a word to a line), their headings wrapping below 576 px, the files' counts
+  at the column's end; the table scrolls in its own box at 768 px and below, as before (the name's 17rem and the Active
+  column's 12rem state leave no room), never the page.
 
 **Added 2026-12-08, from the work since this plan was written** (the conflicts job, #349 to #353):
+
+Resolved on 2026-12-10 (`feature/judging-admin-administers`): an admin or root who judges an open round now
+administers it as one who does not, its change log on Statistics included, so the first two items below no longer
+apply (`round.rates.locked.own.votes` and `round.own.votes.changes` are removed; the rule is asked only where votes
+are shown, secure-coding §22).
 
 - `round.rates.locked.own.votes` says "another admin, or root"; root who judges the round is refused too.
 - An admin who judges an open round may still add a juror and reassign a juror's files; the other changes of the round
   are refused to them (secure-coding §22). Decided 2026-12-08: they stay offered (a contest's only admin must be
   able to administer it). The check found, for this list: the Rounds page renders a job's status line with Cancel
-  without asking the job's `mayManage` (a jurors-per-file job's line reached an admin whose status poll is refused);
+  without asking the job's `mayManage` (a jurors-per-file job's line reached an admin whose status poll is refused;
+  fixed on `fix/rounds-job-manage`: the page asks `JobController.mayManage` per job; its line of the job's state as
+  text for those refused went on 2026-12-10, when every viewer the page admits could manage the job);
   root's contest change log on the series page is not withheld from a root who judges the open round, while the
   round's own log on Statistics is; the own-votes rule is asked under three names in three orders with two kinds of
   answer (a 404, or the page with the reason); `round.own.votes.changes` names two changes only and lacks "while it
@@ -948,13 +963,16 @@ came).
   260 px down (the review pictures of `9a5a1050`). As decided (the bar and its menus on every tab); the tools row adds
   one row where it fits.
 - Matching files, once given out, shows two help marks close together: the help line's and the green notice's (polish).
+  *Done* (`fix/round-pages-layout`): the help line's kept, the same place on every tab; the notice's and the state line's
+  (a round being created) went.
 - The bar drops a track the contest does not have, the header's tabs keep it (above).
 - The Pages menu's **Statistics** item on a round's tab opens the contest's current round's statistics, not this round's
   (as before part A on these pages; polish). Fixed on 2026-12-10: on each tab and the preview it opens this round's
   statistics, with the Rounds page's filter (the bar's; on the preview the header's) (`pageRound`, navbar.scala.html).
 - File rules at 320 px in French and Russian scrolls sideways by 10 and 26 px: "Edit source and filters…" with its help
   icon in one `text-nowrap` beside the source (`round/sourceEditNote`), unchanged since before this branch (the same
-  template and the same column width there); polish.
+  template and the same column width there); polish. *Gone* by the time of `fix/round-pages-layout`: no page scrolls
+  sideways at 320 px in the four languages (the four tabs, the Rounds page; `round-layout.spec.js`).
 - A round name of 600 characters posted to the form's save fails with "Data too long for column 'name'" instead of a
   form error: older than this branch, outside it; recorded. Fixed in the follow-up `fix/round-name-length`: the form refuses a name
   longer than the column at its field.
@@ -1056,7 +1074,8 @@ B3 (the wait box's new tab accepted with the plan's reason). Design D: 0 and 1 a
 - `round.source.preview.busy`'s "preview again", read by someone who previewed nothing (the polish list). Done on
   `fix/round-texts`: "Nothing was previewed: a job of round N is running (…). Preview when it has finished."
 - File rules at 320 px in French and Russian still scrolls sideways by 10 and 26 px ("Edit source and filters…" in one
-  `text-nowrap` beside the source, as before part B1); English at 390 and 320 px does not.
+  `text-nowrap` beside the source, as before part B1); English at 390 and 320 px does not. *Gone* with that link (see
+  part A's open points).
 - The guide's pictures of File rules (`organizer-round-rules`, `admin-round-edit-locked`) wait for the next
   `docs_screenshots` run; `admin-round-info-rating` and `admin-round-filters-source-edit` went with what they showed.
 

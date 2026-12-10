@@ -168,13 +168,13 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
 
   "the round form's \"Leave out conflicts of interest\" of an existing round" should {
 
-    "show the round's own count, and ask before disqualifying them, on an open round too, saying it is paused meanwhile; not the admin who judges it [part 3]" in {
+    "show the round's own count, and ask before disqualifying them, on an open round too, saying it is paused meanwhile; also to the admin who judges it (the maintainer, 2026-12-10) [part 3]" in {
       testDbApp { app =>
         val round = setUp()
         def form(email: String) = org.jsoup.Jsoup.parse(contentAsString(page(app, email,
           s"/admin/rounds/${round.getId}/rules"))).select("input[name=excludeCoi]")
         val open = form("admin@example.com")
-        // its juror, an admin too: the save would refuse them, nothing to confirm
+        // its juror, an admin too: the same box and question
         val judge = member("judge@example.com", "admin")
         round.addUsers(Seq(RoundUser(round.getId, judge.getId, "jury", active = true)))
         val judging = form("judge@example.com")
@@ -185,8 +185,9 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
           contain("2 of this round")) and
           (open.attr("data-coi-round-files") === "2") and
           (open.attr("data-coi-confirm") must endWith("If the round is open, it is paused for its jurors meanwhile.")) and
-          // its admin who judges the open round: the section read, its reason said (task B5), no box to tick
-          (judging.size === 0) and
+          // its admin who judges the open round: the box to tick, as for the admin (was read with a reason, task B5)
+          (judging.attr("data-coi-round-files") === "2") and
+          (judging.attr("data-coi-confirm") === open.attr("data-coi-confirm")) and
           (stopped.attr("data-coi-round-files") === "2") and (judgingStopped.attr("data-coi-round-files") === "2")
       }
     }
@@ -222,7 +223,7 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
       }
     }
 
-    "refuse the tick to the admin who judges the open round, saying why in the section: nothing queued, the flag not set, nothing else of the post saved (a crafted POST: the section is read for them, RoundRulesPage; task B5) [part 3, question 4 (5)]" in {
+    "take the tick from the admin who judges the open round as from any admin: the job queued and done, the flag set, the files disqualified (the maintainer, 2026-12-10; was refused, part 3, question 4 (5))" in {
       testDbApp { app =>
         val round = setUp()
         val r = round.getId
@@ -232,16 +233,15 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
           case ("name", _) => "name" -> "Renamed"
           case other       => other
         })
-        val m = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
         status(result) // the save done before its job is counted
         val jobs = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job WHERE kind = 'round_conflicts' AND subject_id = $r"
           .map(_.int(1)).single().get)
-        (status(result) === BAD_REQUEST) and
-          (org.jsoup.Jsoup.parse(contentAsString(result)).select("#round-rules-coi .wlx-rules-reason").text must
-            contain(m("round.own.votes.changes"))) and
-          (jobs === 0) and (roundDao.findById(r).get.excludeCoi must beFalse) and
+        (status(result) === SEE_OTHER) and (flash(result).get("error") must beNone) and
+          (jobs === 1) and (roundDao.findById(r).get.excludeCoi must beTrue) and
+          // the section's save takes its own field only, as for any admin
           (roundDao.findById(r).get.name must beSome("R")) and
-          (RoundImageJdbc.disqualified(r) must beEmpty) and (VoteJdbc.byRound(r).map(_.pageId).toSet === Set(1L, 2L, 3L))
+          (RoundImageJdbc.disqualified(r).map(_.pageId) === Seq(1L, 2L)) and (VoteJdbc.byRound(r).map(_.pageId).toSet === Set(3L)) and
+          (RoundImageInvariants.violations(r) must beEmpty)
       }
     }
 

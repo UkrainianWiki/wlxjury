@@ -16,7 +16,8 @@ import scala.jdk.CollectionConverters._
   * it (the maintainer's decision of 2026-11-24, with the conflict-of-interest rule): a
   * `contest_change` entry of the round's kind and a WARN line on `security.authz` (ids only); none
   * when an admin who doesn't judge the round does the same. The round's statistics page shows the
-  * entries, with who, to those who see its organiser view, not to a juror of the open round.
+  * entries, with who, to those who see its organiser view and to an admin who judges the open round (the maintainer,
+  * 2026-12-10), not to an organizer who judges it.
   */
 class RoundJurorChangesSpec extends PlaySpecification with PlayTestDb {
 
@@ -128,7 +129,7 @@ class RoundJurorChangesSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "show on the round's statistics with who, to those who see its organiser view only" in {
+    "show on the round's statistics with who, to those who see its organiser view and to an admin who judges the open round (2026-12-10)" in {
       testDbApp { app =>
         val f = fixture()
         status(setRound(app, f.adminJ, f.round, active = false)) === SEE_OTHER
@@ -143,8 +144,8 @@ class RoundJurorChangesSpec extends PlaySpecification with PlayTestDb {
           (closedJ.select("#round-juror-changes li").size === 1) and
           (open.select("#round-juror-changes li.round-juror-change").eachAttr("data-kind").asScala ===
             Seq(ContestChangeJdbc.RoundJurorReopened, ContestChangeJdbc.RoundJurorStopped)) and
-          // a juror of the open round: their own votes' view, without the entries
-          (openJ.select("#round-juror-changes").size === 0)
+          // an admin who judges the open round administers it: the entries as the admin's (was none)
+          (openJ.select("#round-juror-changes li").eachText() === open.select("#round-juror-changes li").eachText())
       }
     }
   }

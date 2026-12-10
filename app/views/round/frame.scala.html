@@ -31,7 +31,7 @@
     }
     @views.html.round.menu(frame.header)
     @for(help <- frame.help) {
-        <p class="form-text mb-3" id="round-tab-help">@Messages(help.key)@topicLink(help.topic)</p>
+        <p class="form-text" id="round-tab-help">@Messages(help.key)@topicLink(help.topic)</p>
     }
     @if(tools.body.trim.nonEmpty) {@tools}
     <div class="wlx-round-content@if(frame.width == RoundFrame.Width.Form) { wlx-round-content-form} pb-4">

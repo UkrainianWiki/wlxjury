@@ -10,7 +10,7 @@
    now; and the confirm form, a POST with the CSRF token, the N shown before and chosen, the jury and the plan's
    outcome as shown (checked again under the round's lock: changed, the page again), sent once (submit-once.js).
    preview-confirm.js disables it while the select differs from the figures shown. Only where flow.RoundActions
-   offers the change: never for one who judges the open round (the figures count the others' votes). Cancel: the
+   offers the change: its admins and root, also one who judges the open round (the maintainer, 2026-12-10). Cancel: the
    page without the preview, at the section. *@
 @import helper._
 @round = @{ page.round }

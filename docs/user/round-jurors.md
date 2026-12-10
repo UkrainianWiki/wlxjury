@@ -195,8 +195,6 @@ The vote type and the highest rate can't change, and the reason under the vote t
   on the rounds list)
 - the round is frozen: a job of another round reads it, or a job left it frozen (root can release it
   on the rounds list or in the round's header)
-- you are also a juror of the round while it is open: you see only your own votes in it, so another
-  admin, or root, changes its vote type and highest rate
 
 In a round with criteria, the vote type alone stays **Rating**, and the highest rate can still
 change, while criteria are [turned off](scoring.md#a-criteria-off), and while the round's criteria
@@ -394,8 +392,9 @@ in the contest's jury), and the round's number now. Nothing changes until you co
 figures of another number, choose it and press **Preview the change**; if you change the number
 after showing the figures, the confirm button is greyed out until you show them again.
 
-An admin who is also a juror of a running round sees only their own votes in it, so they get no
-**Change…**: the section says that an admin or root who is not one of its jurors changes its jurors per file.
+An admin or root who is also a juror of a running round gets **Change…** as any admin does, with
+the same figures, the effect on the scores included: they count the round's files and tasks, and
+how many files' averages rise or fall, not whose votes they are.
 
 The page first says, under **What the change does**:
 

@@ -23,12 +23,13 @@ import scala.jdk.CollectionConverters._
   * [[RoundSourcePreviewController.applyChange]]) through the router, jobs run inline: the round's contest's admin
   * and root apply it (a `round_membership` job, the files without votes out, the voted ones kept or disqualified,
   * the change log entry with the reason), back to the preview page with the result; refused to another contest's
-  * admin, an organizer, a juror, an admin who is a juror of the open round, an inactive membership, a series-derived
+  * admin, an organizer, a juror, an inactive membership, a series-derived
   * admin without account reach, signed out, and without the CSRF token; every refusal (the reason, the voted
   * files' choice, an out-of-date preview, a round no longer distributed, a round or a linked round busy, the jurors,
   * a half-applied change, a preview not done, another round's preview) writes nothing. The preview page: the apply
   * form only for those who may apply a current preview, "Preview again" for an out-of-date one. "Edit source and
   * filters…" on the round form and the review page per role, and the review page's latest change line [A-37] [O-11].
+  * An admin who is a juror of the open round is answered as the admin (the maintainer, 2026-12-10).
   */
 class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
 
@@ -265,8 +266,8 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "be refused to an organizer, a juror, an inactive member (403), another contest's admin and an admin who is a " +
-      "juror of the open round (404); sign-in when signed out; nothing written" in {
+    "be refused to an organizer, a juror, an inactive member (403), another contest's admin (404); sign-in when " +
+      "signed out; nothing written" in {
       testDbApp { app =>
         val (open, _) = setUp()
         val r = open.getId
@@ -275,12 +276,12 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         def as(email: Option[String]) = status(post(app, email, apply(r, pv), "reason" -> "No", "voted" -> "keep"))
         (as(Some("organizer@example.com")) === FORBIDDEN) and (as(Some("juror@example.com")) === FORBIDDEN) and
           (as(Some("inactive@example.com")) === FORBIDDEN) and (as(Some("other-admin@example.com")) === NOT_FOUND) and
-          (as(Some("admin-juror@example.com")) === NOT_FOUND) and (as(None) === SEE_OTHER) and (snapshot(r) === before)
+          (as(None) === SEE_OTHER) and (snapshot(r) === before)
       }
     }
 
     "with a changed upload-date rule, be refused to an organizer, a juror, an inactive member (403), another contest's " +
-      "admin, an admin who judges the open round, a missing round (404); sign-in when signed out; nothing written; " +
+      "admin, a missing round (404); sign-in when signed out; nothing written; " +
       "applied by the admin, the window saved (design D, step 5, part 3) [A-37]" in {
       testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
         val (open, _) = setUp()
@@ -292,10 +293,10 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         val before = (snapshot(r), Round.findById(r).flatMap(_.uploadWindow))
         def as(email: Option[String], round: Long = r) = status(post(app, email, apply(round, pv), "reason" -> "No", "voted" -> "keep"))
         val refusals = Seq(as(Some("organizer@example.com")), as(Some("juror@example.com")), as(Some("inactive@example.com")),
-          as(Some("other-admin@example.com")), as(Some("admin-juror@example.com")), as(Some("admin@example.com"), 999999L), as(None))
+          as(Some("other-admin@example.com")), as(Some("admin@example.com"), 999999L), as(None))
         val after = (snapshot(r), Round.findById(r).flatMap(_.uploadWindow))
         val applied = as(Some("admin@example.com"))
-        (refusals === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN, NOT_FOUND, NOT_FOUND, NOT_FOUND, SEE_OTHER)) and (after === before) and
+        (refusals === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN, NOT_FOUND, NOT_FOUND, SEE_OTHER)) and (after === before) and
           (before._2 must beNone) and (applied === SEE_OTHER) and
           (Round.findById(r).flatMap(_.uploadWindow).map(w => (w.firstDay.toString, w.lastDay.toString)) must
             beSome(("2026-05-01", "2026-05-31")))
@@ -690,7 +691,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
           (contentAsString(ofElsewhere) must not(contain("From another contest"))) and
           (as(Some("organizer@example.com")) === FORBIDDEN) and (as(Some("juror@example.com")) === FORBIDDEN) and
           (as(Some("inactive@example.com")) === FORBIDDEN) and (as(Some("other-admin@example.com")) === NOT_FOUND) and
-          (as(Some("admin-juror@example.com")) === NOT_FOUND) and (as(None) === SEE_OTHER) and
+          (as(None) === SEE_OTHER) and
           // the fixture's own row is the round's latest preview: none started since
           (SourcePreview.latestPreview(r).map(_.id) must beSome(elsewhere)) and (snapshot(r) === before)
       }
@@ -971,7 +972,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
     }
 
     "refuse Preview again of an out-of-date apply to an organizer, a juror, an inactive member (403), another " +
-      "contest's admin and an admin who is a juror of the open round (404); sign-in when signed out; no preview" in {
+      "contest's admin (404); sign-in when signed out; no preview" in {
       testDbApp { app =>
         val (open, _) = setUp()
         val r = open.getId
@@ -982,7 +983,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         def as(email: Option[String]) = status(post(app, email, submit(r), fields: _*))
         (as(Some("organizer@example.com")) === FORBIDDEN) and (as(Some("juror@example.com")) === FORBIDDEN) and
           (as(Some("inactive@example.com")) === FORBIDDEN) and (as(Some("other-admin@example.com")) === NOT_FOUND) and
-          (as(Some("admin-juror@example.com")) === NOT_FOUND) and (as(None) === SEE_OTHER) and
+          (as(None) === SEE_OTHER) and
           (SourcePreview.latestPreview(r).map(_.id) must beSome(pv)) and (snapshot(r) === before)
       }
     }
@@ -1036,32 +1037,32 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "not be offered to an organizer, an admin who is a juror of the open round (told why), nor on a round in review " +
-      "or finalized" in {
+    "not be offered to an organizer, nor on a round in review or finalized; offered to an admin who is a juror of the " +
+      "open round as to the admin (the maintainer, 2026-12-10; was told why not, F26)" in {
       testDbApp { app =>
         val (open, review) = setUp()
         val r = open.getId
         val organizer = get(app, Some("organizer@example.com"), s"/admin/rounds/$r/files")
         val judgingReview = get(app, Some("admin-juror@example.com"), s"/admin/rounds/$r/files")
         val judgingForm = get(app, Some("admin-juror@example.com"), s"/admin/rounds/$r/rules")
+        val adminReview = get(app, Some("admin@example.com"), s"/admin/rounds/$r/files")
+        val adminForm = get(app, Some("admin@example.com"), s"/admin/rounds/$r/rules")
+        def offers(page: Future[Result]) = Seq("/source/edit", "round-filters-source-edit", "round-rules-files-reason")
+          .map(contentAsString(page).contains(_))
         val inReview = get(app, Some("admin@example.com"), s"/admin/rounds/${review.getId}/files")
-        def juror(doc: Future[Result], id: String) =
-          Option(Jsoup.parse(contentAsString(doc)).getElementById(id)).map(_.text).getOrElse("")
+        // the locked reasons and half-applied notes a page shows (a refusal of the source would be one of them)
+        def notes(doc: Future[Result]) =
+          Jsoup.parse(contentAsString(doc)).select(".wlx-locked-reason, [id$=-source-half-applied]").asScala.map(_.text).toSeq
         // read before the round is finalized below (the requests run on their own threads)
-        val judgingNotes = (juror(judgingReview, "round-review-source-juror"), juror(judgingForm, "round-form-source-juror"))
+        val judgingNotes = (notes(judgingReview), notes(judgingForm))
+        val adminNotes = (notes(adminReview), notes(adminForm))
         DB.localTx(implicit s => Round.setStatus(r, Round.Status.Finalized, None))
         val finalized = get(app, Some("admin@example.com"), s"/admin/rounds/$r/files")
         (status(organizer) === OK) and (contentAsString(organizer) must not(contain("/source/edit"))) and
-          (status(judgingReview) === OK) and (contentAsString(judgingReview) must not(contain("/source/edit"))) and
-          (status(judgingForm) === OK) and (contentAsString(judgingForm) must not(contain("/source/edit"))) and
-          (contentAsString(judgingForm) must not(contain("round-filters-source-edit"))) and
-          // the files section read, the reason in the action's words (task B3)
-          (Jsoup.parse(contentAsString(judgingForm)).select("#round-rules-files-reason").text must
-            contain("an admin or root who is not one of its jurors changes its source")) and
-          // the admin who is a juror of the open round is told why (F26); the organizer, who may not edit it, isn't
-          (judgingNotes._1 must contain("You are a juror of this round")) and
-          (judgingNotes._2 must contain("an admin or root who is not one of its jurors changes its source")) and
-          (contentAsString(organizer) must not(contain("round-review-source-juror"))) and
+          // the admin who is a juror of the open round: offered as the admin, no note of why not (was F26's, task B3's)
+          (status(judgingReview) === OK) and (status(judgingForm) === OK) and
+          (offers(judgingReview) === offers(adminReview)) and (offers(judgingForm) === offers(adminForm)) and
+          (judgingNotes === adminNotes) and
           (status(inReview) === OK) and (contentAsString(inReview) must not(contain("/source/edit"))) and
           (status(finalized) === OK) and (contentAsString(finalized) must not(contain("/source/edit")))
       }
@@ -1112,8 +1113,8 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
 
   "the review page's latest change of source and filters" should {
 
-    "link the latest preview, then its apply, for the admin and the organizer (read only); not for a juror of the " +
-      "open round [O-11]" in {
+    "link the latest preview, then its apply, for the admin and the organizer (read only), and for an admin who " +
+      "judges the open round (the maintainer, 2026-12-10) [O-11]" in {
       testDbApp { app =>
         val (open, _) = setUp()
         val r = open.getId
@@ -1129,7 +1130,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
           (appliedLine must not(contain("not applied"))) and (appliedLine must contain(page(r, pv))) and
           (organizerPage must contain("id=\"round-source-apply-done\"")) and
           (organizerPage must not(contain("round-source-apply-form"))) and
-          (judging must not(contain("round-review-source-change"))) and
+          (judging must contain("round-review-source-change")) and (judging must contain(page(r, pv))) and
           (appliedLine must not(contain("round-review-source-newer")))
       }
     }
