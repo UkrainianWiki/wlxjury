@@ -165,7 +165,7 @@ lines go to `target/ui-shots/server-lock.log`, or `server-<label>-lock.log`; the
 `AGENT_CHECK_OWNER`, else `fixture-server@<folder>` or `ui-shots-fixture@<folder>`), and a server
 started by hand runs through it too (testing §10.6, performance §1.7). Fixture servers and the
 Playwright runs against them go side by side, with each other and with sbt runs, when the lock
-admits them; only `npx playwright install` runs once at a time on a host (§4.7).
+admits them; only `npx playwright install` runs one at a time on a host (§4.7).
 
 *Stopping a run.* `agent-check.py` gives its slot back when its command ends, on a timeout, on
 SIGTERM, SIGHUP or SIGINT (POSIX), on Ctrl+C or Ctrl+Break (Windows), and when the file named by
