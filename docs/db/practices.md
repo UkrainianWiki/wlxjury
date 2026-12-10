@@ -574,9 +574,12 @@ Jury memberships re-checked (the remove-member plan's PR 1): a path that gives a
 review's jurors, adding a juror and its "stop", a reassign and its "stop", a jurors per file fill) takes, after its
 `round`, the jurors' `users` rows in share mode (ascending id), then their `user_contest` rows of the round's contest in
 share mode (`User.lockLiveJurors`, every users row before any membership), before `images` and `vote`. A role change
-(Edit user's save, an invitation's acceptance) takes the account's `users` row for update, then the contest's Admin
+takes the account's `users` row for update, then, only away from a stored Admin role, the contest's Admin
 `user_contest` rows for update through `(contest_id, role)` (`UserContestJdbc.lockAdmins`, the last-admin guard), then
-writes the membership: `users` → `user_contest`, as above; it locks no round. A role change and a round path on the same
+writes the membership; it locks no round. Edit user's save: `users` → `user_contest`. An invitation's acceptance:
+`users` → `account_token` (its links marked used) → `user_contest` (the Admin rows of every contest whose Admin
+membership its roles would lower, in contest id order, then the memberships written) → `account_token` (the unused
+links revoked). A role change and a round path on the same
 juror meet on the `users` row: the one that comes second waits for the first's commit.
 
 **7.2 Round first** (W2). A structural write (inserting, deleting or moving votes or aside

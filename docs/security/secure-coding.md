@@ -347,14 +347,22 @@ its holder has (`User.mayAssignRoles`).
 A contest's last admin (no other Admin membership, no other account's live series grant giving
 Admin there) keeps the role: only root changes it, to any role, "No role" included
 (`services.LastAdminGuard`: Edit user's save, a role that would wait for an invitation included,
-and an invitation's acceptance, which drops such a role and logs `invitation_role_dropped
-reason=last_admin`). It is read after the changed account's users row is locked, with the
-contest's Admin memberships locked for update (`UserContestJdbc.lockAdmins`), so of two admins
-demoting each other at once the second is refused. A juror whose role changed from jury is given
-no new tasks: every path that gives files (round creation, the review's jurors, add juror and its
-"stop", reassign and its "stop", jurors per file's fill) re-checks the jury membership of the
-round's contest under a shared lock on the account's users row, then its membership
-(`User.lockLiveJurors`), and leaves the juror out or refuses as it does for a retired account.
+and an invitation's acceptance, which drops such a role, unless root as stored now sent it, and logs
+`invitation_role_dropped reason=last_admin`). It is read after the changed account's users row is
+locked: the account's own membership plainly, then, for a change away from Admin only, the
+contest's Admin memberships locked for update (`UserContestJdbc.lockAdmins`; an acceptance locks
+its contests' in contest id order), so of two admins demoting each other at once the second is
+refused. Series grants are read without a lock: a grant revoked or marked for confirmation by root
+(`SeriesAdmins.revoke`, `markToConfirm`) or by a join's clash (`SeriesAdmins.onJoin`) at the same
+moment as the last Admin membership is demoted can leave the contest to root alone (accepted).
+A juror whose role changed from jury is refused or left out by the paths that add jurors or move
+files to them: round creation (left out), the review's Distribute (its jurors, chosen or the
+round's own, refused as changed), add juror and its "stop", reassign and its "stop", and jurors per
+file's fill (given nothing). Each re-checks the jury membership of the round's contest under a
+shared lock on the account's users row, then its membership (`User.lockLiveJurors`), as it does
+for a retired account. A round the person is already a juror of can still give them files (its
+own fill after creation, re-apply or a source edit, a top-up, Resume) until they are paused there:
+"No role" doesn't pause them (the plan's "Not in this plan").
 *Source:* the remove-member plan (docs/plans/2026-12-10-remove-contest-member.md), D2 and PR 1.
 Adding a role needs a migration replacing V76's `CHECK` constraint. (N1: a free-text role
 field split on commas made any contest admin root.)
