@@ -816,10 +816,13 @@ For the maintainer to order after step 6:
   Done on `fix/round-texts`: the tabs' other names ("review page", "statistics page", "round form", "Round info") are
   the tabs' names in the guide, its two headings, the help topics' labels, the messages and the fragments ("jurors form"
   kept: a form on Jurors and voting); the round pages and their controllers' messages name a round through
-  `views.RoundLabel` (`controllers.RoundLabelPagesSpec`), job errors and services' refusals still by number; the
-  French "Les consignes pour les jurés" was already gone with `round.form.texts.elsewhere` (#363); a creation that
-  failed, was cancelled, did not finish or is being given out has `round.texts.refused.creating` (and the rating's
-  `round.rating.refused.creating`).
+  `views.RoundLabel` (`controllers.RoundLabelPagesSpec`); a service's refusal shown now names its rounds by their labels
+  too (`views.RoundLabel.relabel`: an argument the English text puts after "round", the number of a round the caller
+  has), while a job's error stored in its row keeps the round's number; the French "Les consignes pour les jurés" was
+  already gone with `round.form.texts.elsewhere` (#363); a creation that failed, was cancelled, did not finish or is
+  being given out has `round.texts.refused.creating` (and the rating's `round.rating.refused.creating`). The round's
+  own change log on Statistics names its entries by the round's current label; the contest's change log on the series
+  page keeps the number each entry stored.
 - **Visual consistency:** the four tabs' screenshots side by side in both modes after step 6; the heading levels under
   the frame (each tab's sections `h2`); the spacing between the frame's rows; the Rounds table's columns once the
   Actions column is gone.
@@ -849,6 +852,9 @@ For the maintainer to order after step 6:
 - The preview's own tabs for a proposed list (step 4's question 6).
 - Stories as paths in the model (design D's plan §9, 9).
 - The move to Scala 3 (design D's plan §4.1, §9, 8).
+- The job handlers' titles (`RoundDistributionHandler.title`, `RoundMembershipHandler`'s, `RoundSourcePreviewHandler`'s):
+  English text that names the round by its id, shown in `.job-status-label` on the round pages; message keys naming
+  the round through `views.RoundLabel` are a follow-up PR (review I1 of `fix/round-texts`).
 
 ## As built: part A
 
