@@ -34,6 +34,11 @@ case class User(
       * [[controllers.Theme.find]], which takes nothing else.
       */
     theme: Option[String] = None,
+    /** users.style (V126): the colour set chosen, codex, spring or autumn; None, "As the contest"
+      * (docs/plans/2026-12-10-contest-themes.md); read through [[controllers.Style.find]], which
+      * takes nothing else.
+      */
+    style: Option[String] = None,
     /** users.email_verified_at (V77): when the email was proven (an accepted invitation or
       * password link, a confirmed email change); None: unverified.
       */
@@ -500,6 +505,7 @@ object User extends CRUDMapper[User] {
       password    = rs.stringOpt(c.password),
       lang        = rs.stringOpt(c.lang),
       theme       = rs.stringOpt(c.theme),
+      style       = rs.stringOpt(c.style),
       wikiAccount = rs.stringOpt(c.wikiAccount),
       createdAt   = rs.timestampOpt(c.createdAt).map(_.toZonedDateTime),
       deletedAt   = rs.timestampOpt(c.deletedAt).map(_.toZonedDateTime),
@@ -873,6 +879,7 @@ object User extends CRUDMapper[User] {
           column.isRoot      -> root,
           column.lang        -> user.lang,
           column.theme       -> user.theme.flatMap(controllers.Theme.find).map(_.value),
+          column.style       -> user.style.flatMap(controllers.Style.find).map(_.value),
           column.createdAt   -> user.createdAt,
           column.emailVerifiedAt -> user.emailVerifiedAt,
           column.authVersion -> user.authVersion
@@ -995,6 +1002,16 @@ object User extends CRUDMapper[User] {
   def updateTheme(id: Long, theme: controllers.Theme)(implicit session: DBSession = autoSession): Unit =
     updateById(id)
       .withAttributes("theme" -> theme.value)
+
+  /** The user's colour set ([[controllers.Style]]): one of its three values, or none, "As the
+    * contest" (NULL).
+    */
+  def updateStyle(id: Long, style: Option[controllers.Style])(implicit session: DBSession = autoSession): Unit = {
+    withSQL {
+      update(User).set(column.style -> style.map(_.value)).where.eq(column.id, id)
+    }.update.apply()
+    ()
+  }
 
   /** Root's change of another account's users.is_root (the edit page's Root field), decided and
     * written in one transaction with the actor's and the target's rows locked by primary key, in

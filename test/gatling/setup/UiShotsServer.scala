@@ -62,6 +62,9 @@ object UiShotsServer {
       "public/ assets aren't on the classpath: run with " +
         "'set Test / unmanagedClasspath += Attributed.blank((Assets / packageBin).value)'")
 
+    // the browser tests' colour set filter (FixtureStyleFilter), in this server's app only: set before the fixture
+    // object builds its app, which the next line starts; the load tests never set it
+    sys.props(FixtureStyleFilter.Property) = "on"
     val f = GatlingTestFixture
     implicit val session: DBSession = AutoSession
 

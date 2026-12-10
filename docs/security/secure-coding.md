@@ -190,8 +190,9 @@ A cookie's value is parsed into its enumerated set (`Theme.parse`, `Style.parse`
 else is the default, and the raw value is never written into a page or used for authorization.
 *Why:* a cookie is request text. *Source:* theme-modes plan, "Invariants" ("The theme value").
 
-**Example.** `ThemeCookies` (`controllers/Theme.scala`) and `RoundList.remembered` take
-`secure` from the session's setting; `production.conf` sets `play.http.session.secure`,
+**Example.** `ThemeCookies` (`controllers/Theme.scala`), `StyleCookies` (`controllers/Style.scala`, the
+colour set's `style` cookie, HttpOnly, written by `modules.StyleCookieFilter` on a signed-in page GET only) and
+`RoundList.remembered` take `secure` from the session's setting; `production.conf` sets `play.http.session.secure`,
 `play.http.flash.secure`, `play.i18n.langCookieSecure`. The tests' config has no `CSPFilter`;
 `security.ProductionFilters` builds an app with the release's filters and policy
 (`SecurityHeadersSpec`, `LoginCsrfSpec`).

@@ -106,8 +106,14 @@ Codex, Spring or Autumn, each with a light and a dark version, so either goes wi
 "style" (`controllers.Style`, the `style` cookie, `data-wlx-style`), "theme" stays the mode. `Style.parse` accepts
 exactly `codex`, `spring` and `autumn`; no cookie or anything else is `Style.Default`, Codex. `layout.scala.html`
 renders `data-wlx-style="spring"` or `"autumn"` on `<html>` beside `data-bs-theme`, and nothing for Codex: the server
-always knows the set, so no script sets it and no frame shows another. For now the cookie is the only source, set by
-hand by a tester; the user's choice and the contest's default come in the plan's next steps.
+always knows the set, so no script sets it and no frame shows another. A signed-in page's set is the user's choice
+(`users.style`, V126, POST `/style` with `contest` for "As the contest"), else the default of the contest the page runs
+in (`services.ContestStyles`: the series' type, else the campaign's, else the name's; WLE Spring, WLM Autumn, any other
+Codex), else Codex without a contest: `Secured`'s page builders put it on the request (`Style.Page`) before the action,
+an action's own switch moves it, and the layout reads `Style.forPage`. Such a page GET writes the HttpOnly `style`
+cookie of what it showed when that changed (`modules.StyleCookieFilter`); a signed-out page shows that cookie's set,
+an invitation its contest's. The browser fixture fixes a set on any page with its own cookie (`wlx-fixture-style`,
+`gatling.setup.FixtureStyleFilter`), for the colour checks on shared accounts.
 
 **3.2 Colours are variables.** Bootstrap 5.3's `--bs-*` and the app's own `--wlx-*` in
 `public/stylesheets/theme.css` and `codex-theme.css` (Wikimedia Codex tokens, `docs/vendor/codex.md`:

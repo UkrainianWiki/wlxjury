@@ -187,7 +187,8 @@ abstract class Secured(cc: ControllerComponents) extends AbstractController(cc) 
         RequestTiming.within(request) {
           checked(user, permission).fold(
             denied(user, request, _),
-            permittedUser => Secured.switchingContestAround(user, permittedUser)(f(permittedUser)(request))(request)
+            permittedUser => Secured.styled(permittedUser, request)(styledRequest =>
+              Secured.switchingContestAround(user, permittedUser)(f(permittedUser)(styledRequest))(styledRequest))
           )
         }
       }
@@ -242,7 +243,8 @@ abstract class Secured(cc: ControllerComponents) extends AbstractController(cc) 
           userFromRequest(request).fold(onUnAuthenticated(request)) { user =>
             checked(user, permission).fold(
               onUnAuthorized(user, request, _),
-              permittedUser => Secured.switchingContestAround(user, permittedUser)(f(permittedUser)(request))(request)
+              permittedUser => Secured.styled(permittedUser, request)(styledRequest =>
+                Secured.switchingContestAround(user, permittedUser)(f(permittedUser)(styledRequest))(styledRequest))
             )
           }
         }
@@ -920,8 +922,40 @@ object Secured {
     */
   def switchingContest(sessionUser: User, switchedTo: User)(result: => Result)(implicit
       request: RequestHeader
-  ): Result =
-    switchTo(sessionUser, switchedTo, result, own = true)
+  ): Result = {
+    // the page shows the colours of the contest it runs in (contest themes plan): its resource's when the switch
+    // happens. Moved before `result` renders the page, so only where switchTo switches whatever the status (a page
+    // GET into another contest); an error result switches nothing, so the session's contest's set goes back, for
+    // the shown set and the cookie (an error page the action rendered there keeps the resource's colours: the
+    // action's own check had let the user in)
+    val page = request.attrs.get(Style.Page)
+    val moves = switchedTo.contestId.exists(id => !sessionUser.contestId.contains(id)) && isPageRequest(request)
+    if (!moves) switchTo(sessionUser, switchedTo, result, own = true)
+    else {
+      page.foreach(_.moveTo(switchedTo.contestId))
+      val switched = switchTo(sessionUser, switchedTo, result, own = true)
+      if (switched.header.status >= 400) page.foreach(_.moveTo(sessionUser.contestId))
+      switched
+    }
+  }
+
+  /** `action` on `request` with the page's colour set ([[Style.Page]], docs/plans/2026-12-10-contest-themes.md): the
+    * user's own choice, else the default of the contest the permitted user is in ([[services.ContestStyles]]), which
+    * an action's own switch moves ([[switchingContest]]); a set already on the request (fixed before the builder)
+    * stays. Read before the action unless a script sent the request, so that a template never runs the read. A page
+    * the browser opened ([[isPageRequest]]) marks its result with the set it showed ([[Style.Shown]]), and
+    * [[modules.StyleCookieFilter]] then writes the `style` cookie if it changed: a POST, a poll or a fragment never
+    * writes it. `contestStyle`: the contest's default, read from the database but in a unit spec.
+    */
+  def styled[A](user: User, request: Request[A], contestStyle: Long => Style = services.ContestStyles.byId)(
+      action: Request[A] => Result): Result = {
+    val page = request.attrs.get(Style.Page).getOrElse(PageStyle(user.style, user.contestId, contestStyle))
+    // a script's request (a poll, a fragment) costs no read: should one render a page anyway, the page shows the
+    // cookie's set (Style.forPage), since PageStyle never reads lazily, inside a template
+    if (!isScriptRequest(request)) page.resolve()
+    val result = action(request.addAttr(Style.Page, page))
+    if (isPageRequest(request)) page.read.fold(result)(result.addAttr(Style.Shown, _)) else result
+  }
 
   /** The builders' switch ([[withAuth]], [[withAuthOn]]), around the action: to the contest where the coarse
     * permission let the user in, unless the action switched itself ([[OwnContestSwitch]]): the action's, to its

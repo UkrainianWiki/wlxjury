@@ -1,8 +1,8 @@
 # Contest themes: "Spring" and "Autumn" beside Wikimedia Codex
 
 **Status:** Decided (2026-12-10). The maintainer's decisions are under [Decisions](#decisions). No question is open.
-Built: step 1 (#386), and step 2 (#391), the sets' CSS and `controllers.Style` read from the `style` cookie (see
-[Work order](#work-order)).
+Built: step 1 (#386); step 2 (#391), the sets' CSS and `controllers.Style` read from the `style` cookie; step 3, the
+contest's default and the user's choice (see [Work order](#work-order) and [As built in step 3](#as-built-in-step-3)).
 
 **Goal:** besides today's look, "Wikimedia Codex", two more colour sets, after the two Ukrainian contest sites:
 
@@ -686,6 +686,7 @@ Each step is a PR to `master`, merged after review.
      look (D10);
    - the specs, including the negative authorization cases for `/style`;
    - the register line if the security review asks for one.
+   As built, see [As built in step 3](#as-built-in-step-3).
 4. **The Appearance menu and the profile:**
    - the navbar menu's two groups and the profile fieldset, with Colours stacked;
    - the messages of D2 to D4 in all four files;
@@ -693,6 +694,45 @@ Each step is a PR to `master`, merged after review.
    - the changelog fragment.
 
 The tab icon (`fix/tab-icon`) is independent of all of these. It needs no change (D7).
+
+### As built in step 3
+
+Refinements of the design above, none changing a decision:
+
+- **The resolution:** `PageStyle` (in `controllers/Style.scala`) holds the user's choice and the contest the page runs
+  in; `Secured.styled`, in the page builders (`withAuth`, `withAuthForm`, `withAuthOn`), puts it on the request as
+  `Style.Page` and reads the contest's set (`services.ContestStyles.byId`: the contest and its series by primary key)
+  before the action of any request not sent by script, so that no template runs the read. `Secured.switchingContest`
+  moves it to the resource's contest. A user with a choice costs no read; without one, a signed-in page costs one
+  statement more (the contest by primary key, and its series if it is in one), the same on every page, none per row:
+  `RoundsRowSpec`'s budgets for the Rounds page name it. The JSON builders put nothing on the request.
+- **The cookie is written by a filter,** `modules.StyleCookieFilter` (after `SessionLifetimeFilter` in
+  `play.filters.enabled`): the builders mark a page GET's result with the set it showed (`Style.Shown`), and the filter
+  writes the cookie if the request's differs. A filter, because the cookie's `Secure` follows the session's setting,
+  which the builders can't inject. Never on a response a shared cache may keep, as the session cookie.
+- **POST `/style`** takes `codex`, `spring`, `autumn`, or `contest` for "As the contest" (NULL); it writes no cookie,
+  the page it goes back to does.
+- **V126** adds `users.style VARCHAR(16)` with a check of the three values (`users_style_chk`).
+  The column is metadata only; the check copies `users` (`ALGORITHM = COPY, LOCK = SHARED`, under a second: `users`
+  is small). Pre-deploy checks: the roadmap's "Before any production deploy".
+  Rollback: the script's last comment, and [deployment.md](../deployment.md).
+- **A signed-in page without `Style.Page`** shows the cookie's set, the last one this browser showed signed in: the
+  error handler's pages, and the builders' own refusals (`denied` and `onUnAuthenticated` get the request as it came,
+  before `Secured.styled`). So does a request sent by script that renders a page anyway: the builders don't read its
+  contest's set, and `PageStyle` never reads one lazily, inside a template (`Style.forPage` takes only a set already
+  read).
+- **An action's own switch** (`Secured.switchingContest`) moves the colours only where the switch happens: a page GET
+  into another contest; an error result there switches nothing, and the set shown (so the cookie) goes back to the
+  session contest's. A POST runs in the session's contest and keeps its colours.
+- **Root always gets Wikimedia Codex** unless it chose a set: root has no contest (`users.is_root`, no membership), so
+  "As the contest" has no contest's look to give it, whatever contest's pages it opens. This matches the resolution
+  above (no contest: Codex). Step 4's Appearance menu must not claim a contest's look for root: its "As the contest
+  (…)" item names no set for root, or says Wikimedia Codex.
+- **The browser tests:** the fixture contest is WLM, so its signed-in pages are now Autumn, the page tour's included.
+  The colour checks need every set on pages of shared accounts, which a user's choice can't give in parallel: the
+  fixture's own filter, `gatling.setup.FixtureStyleFilter` (test code, never in the app), fixes the set from a cookie of
+  its own (`wlx-fixture-style`) by putting a `Style.Page` on the request, which the builders keep. One test checks the
+  real resolution with the engine's fresh juror (theme.spec.js, "the contest's set and the user's choice").
 
 ## Open questions
 

@@ -1122,6 +1122,21 @@ class UserController @Inject()(cc: ControllerComponents,
     }
   }
 
+  /** The user's colour set (docs/plans/2026-12-10-contest-themes.md, D1): a POST with the CSRF
+    * token that stores `codex`, `spring` or `autumn` in the signed-in user's own row, or clears it
+    * for `contest` ("As the contest"), then goes back to `returnTo`, a local path
+    * ([[Secured.safeLocalPath]]), else the start page. Any signed-in user, root or without a contest
+    * too; the session's contest stays as it is. Another value changes nothing. It writes no cookie:
+    * the page it goes back to shows the set and writes the `style` cookie if it changed
+    * ([[modules.StyleCookieFilter]]).
+    */
+  def setStyle(): EssentialAction = withAuth(_ => true) { user => implicit request =>
+    // a form that doesn't bind is as no fields: the choice stays, the start page
+    val (choice, returnTo) = UserController.styleForm.bindFromRequest().fold(_ => (None, None), identity)
+    choice.foreach(User.updateStyle(user.getId, _))
+    Redirect(Secured.safeLocalPath(returnTo).getOrElse(routes.LoginController.index.url))
+  }
+
   /** Runs `f` on `contestIdParam`, else the user's current contest; without either (a root
     * user, who needs no contest), shows the contests to pick one from.
     */
@@ -1707,6 +1722,18 @@ object UserController {
       "comment" -> optional(text(maxLength = AccountChangeJdbc.CommentMaxLength)
         .verifying("account.change.comment.reserved", c => !UserService.isReservedComment(c)))
     )(EditExtras.apply)(EditExtras.unapply)
+  )
+
+  /** POST /style's fields ([[UserController.setStyle]]): the choice, `Some(Some(set))` for one of the three sets,
+    * `Some(None)` for "As the contest" (`contest`, which clears it), `None` for any other value or none (nothing
+    * changes); and the page to go back to, checked by the action ([[Secured.safeLocalPath]]).
+    */
+  val styleForm: Form[(Option[Option[Style]], Option[String])] = Form(
+    tuple(
+      "style" -> optional(text).transform[Option[Option[Style]]](
+        _.flatMap(Style.choice), _.map(_.fold(Style.AsContest)(_.value))),
+      "returnTo" -> optional(text)
+    )
   )
 
   /** "Add to this contest" on a search result ([[UserController.addExistingAccount]]): the

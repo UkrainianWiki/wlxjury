@@ -440,11 +440,14 @@ test.describe('Tom Select', { tag: '@J-30' }, () => {
   }
 });
 
-// The colour sets (docs/plans/2026-12-10-contest-themes.md): the style cookie picks Spring or
-// Autumn (step 2: no control yet), and the page's root names it (data-wlx-style), nothing for
+// The colour sets (docs/plans/2026-12-10-contest-themes.md): the fixture's own cookie
+// (FIXTURE_STYLE, gatling.setup.FixtureStyleFilter) fixes the set on any page, whatever the user's
+// choice and the contest's default (the fixture contest is WLM: Autumn), so that each set is checked
+// here while other tests share the accounts; the page's root names it (data-wlx-style), nothing for
 // Wikimedia Codex. Each set's roles take the plan's values (Palettes) in each mode, the vote,
 // danger and grey colours stay, and every pair of the plan's contrast tables holds on the real
 // page: text 4.5:1, borders, the focus ring, the checkbox's fill and the navbar's band 3:1.
+const FIXTURE_STYLE = 'wlx-fixture-style';
 const PALETTES = {
   codex: {
     light: { link: '#3366cc', linkHover: '#3056a9', linkActive: '#233566', fill: '#3366cc', fillHover: '#3056a9', fillActive: '#233566',
@@ -483,7 +486,7 @@ test.describe('the colour sets', { tag: '@J-30' }, () => {
     for (const mode of ['light', 'dark']) {
       test(`${style} in ${mode} mode: its roles' colours, each pair at its contrast`, async ({ context, page, fixture, baseURL }) => {
         const want = modes[mode];
-        await context.addCookies([{ name: 'theme', value: mode, url: baseURL }, { name: 'style', value: style, url: baseURL }]);
+        await context.addCookies([{ name: 'theme', value: mode, url: baseURL }, { name: FIXTURE_STYLE, value: style, url: baseURL }]);
         // the gallery: the page's colour under the navbar, the image grey under the tiles, the pager's range box
         await page.goto(galleryPath(fixture.roundBinaryId, fixture.accounts.juror.id));
         const root = page.locator('html');
@@ -613,4 +616,54 @@ test.describe('the colour sets', { tag: '@J-30' }, () => {
       });
     }
   }
+});
+
+// Which set a page shows (the plan's step 3), the real way, without the fixture's cookie: a signed-in
+// page the contest's (the fixture contest is WLM: Autumn) unless the user chose one (POST /style,
+// stored in the account); each such page writes the HttpOnly style cookie of what it showed, and the
+// signed-out pages show that. The engine's fresh juror, whose choice no other test sets; As the
+// contest again at the end.
+test.describe('the contest\'s set and the user\'s choice', { tag: '@J-30' }, () => {
+  test('a WLM contest is Autumn, a chosen set wins, and the login page shows the last one', async ({ page, context, fixture }) => {
+    const juror = fixture.freshJuror;
+    const gallery = galleryPath(fixture.roundBinaryId, juror.id);
+    const root = page.locator('html');
+    const styleCookie = async () => (await context.cookies()).find((c) => c.name === 'style');
+    const choose = async (style) => {
+      const csrfToken = await page.locator('input[name="csrfToken"]').first().inputValue();
+      const response = await page.request.post('/style', { form: { style, csrfToken, returnTo: gallery } });
+      expect(response.ok(), `POST /style ${style}`).toBe(true);
+    };
+    await signIn(page, juror);
+    try {
+      await page.goto(gallery);
+      await choose('contest'); // As the contest, should an earlier run have stopped half-way
+      await page.goto(gallery);
+      await expect(root).toHaveAttribute('data-wlx-style', 'autumn');
+      const cookie = await styleCookie();
+      expect(cookie?.value).toBe('autumn');
+      expect(cookie?.httpOnly, 'no script reads it').toBe(true);
+      expect(cookie?.sameSite).toBe('Lax');
+
+      await choose('spring');
+      await page.goto(gallery);
+      await expect(root).toHaveAttribute('data-wlx-style', 'spring');
+      expect((await styleCookie())?.value).toBe('spring');
+
+      // signed out: the look this browser last showed signed in
+      await context.clearCookies({ name: 'PLAY_SESSION' });
+      await page.goto('/auth');
+      await expect(root).toHaveAttribute('data-wlx-style', 'spring');
+      // and a first visit is Wikimedia Codex
+      await context.clearCookies({ name: 'style' });
+      await page.goto('/auth');
+      await expect(root).not.toHaveAttribute('data-wlx-style', /.*/);
+    } finally {
+      await signIn(page, juror);
+      await page.goto(gallery);
+      await choose('contest');
+    }
+    await page.goto(gallery);
+    await expect(root).toHaveAttribute('data-wlx-style', 'autumn');
+  });
 });
