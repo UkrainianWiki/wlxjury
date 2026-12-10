@@ -69,8 +69,9 @@ class SeriesReachGuardSpec extends Specification {
   private val AccountReach: Map[String, (Int, String)] = Map(
     "app/controllers/Secured.scala" -> (4, "the permission's definition; realAdminOf's definition (two lines)"),
     // realAdminOf: a real Admin row or account reach, checked on inContestReal (Secured.realAdminOf)
-    "app/controllers/JobController.scala" -> (1, "a job's poll, Cancel and Retry (JobController.mayManage, which the " +
-      "Disqualified tab of Matching files asks too, to show a conflicts job's buttons)"),
+    "app/controllers/JobController.scala" -> (2, "a job's poll, Cancel and Retry (JobController.mayManage, which the " +
+      "Disqualified tab of Matching files asks too, to show a conflicts job's buttons), and JobController.managed, the " +
+      "same rule with realAdminOf asked once per contest: the Rounds page's job column"),
     "app/controllers/RoundController.scala" -> (1, "the cut list posted from File rules' Which files of a distributed round"),
     "app/controllers/RoundSourcePreviewController.scala" -> (1, "mayEditSource: a source preview's POST and apply " +
       "(withAdminRound's 403 or 404), the page's job buttons and apply form, File rules' Which files and the review " +

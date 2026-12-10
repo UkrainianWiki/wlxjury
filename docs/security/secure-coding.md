@@ -827,8 +827,9 @@ round's source and filters (File rules' Which files, the source preview and its 
 rate (`RoundService.saveRating`), and disqualifies or requalifies its files (`RoundConflictsHandler.refusal` asks no
 own-votes question at the press, at the job's "pause" or on Retry; the round form's tick, `RoundEditState.excludeCoi`);
 it sees, cancels and retries those jobs (`JobHandler.mayManage` keeps its default for `round_membership`,
-`round_rebalance`, `round_conflicts` and `round_source_preview`; the Rounds page asks `JobController.mayManage` and
-draws the buttons for every viewer it admits); and it reads the round's change log on Statistics
+`round_rebalance`, `round_conflicts` and `round_source_preview`; the Rounds page asks `JobController.managed`, the
+same rule with `Secured.realAdminOf` read once per contest, and draws the buttons for every viewer it admits); and it
+reads the round's change log on Statistics
 (`RoundController.roundStat` shows it to whoever administers the round, `Secured.administersRound`, as the user in the
 round's contest). Adding a juror, resuming one and reassigning a juror's files were never refused to such an admin
 (the maintainer, 2026-12-08): a contest's only admin, who also judges, must be able to administer it. Abandon stays

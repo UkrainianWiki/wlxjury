@@ -93,9 +93,10 @@ class RoundController @Inject() (
               Option.when(user.isRoot)(JobJdbc.latestByDedupeKey(services.imports.FirstUploadBackfillHandler.Kind)).flatten,
               holds,
               RoundController.rows(user, rounds, jobs, holds, leftFrozen, steps, filter, filesIn),
-              // the jobs whose status line, Cancel and Retry the user may use: the job's endpoints' own rule, asked once a
-              // job (no handler of these kinds reads anything; Secured.realAdminOf reads a series admin's reach)
-              jobs.values.filter(j => JobController.mayManage(user, j, roundsService.jobHandler(j.kind))).map(_.id).toSet
+              // the jobs whose status line, Cancel and Retry the user may use: the job's endpoints' own rule
+              // (JobController.mayManage), Secured.realAdminOf asked once for the contest (a series admin's reach is a
+              // read) and the handler once a job (none of these kinds reads anything)
+              JobController.managed(user, jobs.values, roundsService.jobHandler)
             )
           )
         }
