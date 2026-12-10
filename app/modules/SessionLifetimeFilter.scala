@@ -130,8 +130,15 @@ class SessionLifetimeFilter(
         case None    => result
       }
 
-  /** A Cache-Control without no-store, no-cache or private (Play's CSRF filter's rule). */
-  private def cacheableBySharedCache(result: Result): Boolean =
+  private def cacheableBySharedCache(result: Result): Boolean = SessionLifetimeFilter.cacheableBySharedCache(result)
+}
+
+object SessionLifetimeFilter {
+
+  /** A Cache-Control without no-store, no-cache or private (Play's CSRF filter's rule): a response
+    * that sets no cookie of this app's (the session's, the colour set's, [[StyleCookieFilter]]).
+    */
+  def cacheableBySharedCache(result: Result): Boolean =
     result.header.headers.get(CACHE_CONTROL).exists { value =>
       val directives = value.toLowerCase(Locale.ROOT).split(",").map(_.trim)
       !directives.exists(d => d == "no-store" || d == "no-cache" || d == "private" || d.startsWith("private="))

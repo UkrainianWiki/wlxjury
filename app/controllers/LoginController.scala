@@ -138,11 +138,23 @@ class LoginController @Inject() (
   def invitation(token: String): Action[AnyContent] = Action { implicit request =>
     AccountTokenService.check(token, AccountTokenJdbc.SetsPassword, oauthSettings.wikimediaConfigured) match {
       case Right((link, user)) =>
-        linkPage(Ok(views.html.invitation(setPasswordForm.fill((token, "", "")), user.password.isDefined, link.purpose,
-          wikiLogin(user))))
+        linkPage(inLinkContestStyle(link) { implicit request =>
+          Ok(views.html.invitation(setPasswordForm.fill((token, "", "")), user.password.isDefined, link.purpose,
+            wikiLogin(user)))
+        })
       case Left(_) => linkInvalid
     }
   }
+
+  /** `page` in the colours of the link's contest (an invitation's, a shared link's: D10 of
+    * docs/plans/2026-12-10-contest-themes.md), its default "As the contest", for a link
+    * [[AccountTokenService.check]] accepted: the contest comes from the token only, never from the
+    * request. A link without a contest (a password link) shows the `style` cookie's, as every other
+    * signed-out page, and so does a refused link ([[linkInvalid]]), whatever the reason.
+    */
+  private def inLinkContestStyle(link: db.scalikejdbc.AccountToken)(page: Request[AnyContent] => Result)(implicit
+      request: Request[AnyContent]): Result =
+    page(link.contestId.fold(request)(id => request.addAttr(Style.Page, PageStyle.fixed(services.ContestStyles.byId(id)))))
 
   /** An account without an email signs in by its wiki account (a shared link's): the page says so. */
   private def wikiLogin(user: User): Option[String] =
@@ -168,8 +180,9 @@ class LoginController @Inject() (
       case Right((link, user)) =>
         bound.fold(
           formWithErrors =>
-            linkPage(BadRequest(views.html.invitation(formWithErrors, user.password.isDefined, link.purpose,
-              wikiLogin(user)))),
+            linkPage(inLinkContestStyle(link) { implicit request =>
+              BadRequest(views.html.invitation(formWithErrors, user.password.isDefined, link.purpose, wikiLogin(user)))
+            }),
           { case (_, password, _) =>
             try {
               val hash = PasswordHasher.default.hash(password, deadline)

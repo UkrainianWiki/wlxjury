@@ -1542,6 +1542,49 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
     }
   }
 
+  /** V125's rollback SQL after reopen (the script's last comment): the check and the column dropped. */
+  private val v125Rollback = Seq(
+    "ALTER TABLE users DROP CONSTRAINT IF EXISTS users_style_chk, DROP COLUMN IF EXISTS style",
+    "DELETE FROM flyway_schema_history WHERE version = '125'")
+
+  "V125's colour set of a user" should {
+    "leave every user As the contest, take the three sets and refuse others, rerun as a no-op, and roll back" in {
+      val before = versions.takeWhile(_ != "125").last
+      emptyDb("fw_v125_prev")
+      flyway("fw_v125_prev", production.copy(target = Some(before))).migrate()
+      emptyDb("fw_v125")
+      flyway("fw_v125", production.copy(target = Some(before))).migrate().success must beTrue
+      Using.resource(connect("fw_v125"))(c => run(c, Seq(
+        "INSERT INTO users (id, fullname, email) VALUES (1, 'A', 'a@example.com'), (2, 'B', 'b@example.com')")))
+      flyway("fw_v125", production.copy(target = Some("125"))).migrate().success must beTrue
+      val once = schema("fw_v125")
+      def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+      def styles = Using.resource(connect("fw_v125"))(c =>
+        rows(c, "SELECT id, style FROM users ORDER BY id")(rs => (rs.getLong(1), Option(rs.getString(2)))))
+      val existing = styles
+      def set(value: String) = scala.util.Try(Using.resource(connect("fw_v125"))(c => run(c, Seq(
+        s"UPDATE users SET style = $value WHERE id = 1"))))
+      // the last one NULL, so that the rerun below checks the rows as the migration left them
+      val taken = Seq("'codex'", "'spring'", "'autumn'", "NULL").map(v => set(v).isSuccess)
+      (history("fw_v125").map(_.split(" \\| ")(1)) === upTo("125")) and
+        (existing === List((1L, None), (2L, None))) and
+        (taken === Seq(true, true, true, true)) and
+        (set("'Spring'") must beFailedTry) and (set("'wle'") must beFailedTry) and
+        (set("'contest'") must beFailedTry) and (set("''") must beFailedTry) and
+        (styles === List((1L, None), (2L, None))) and
+        {
+          Using.resource(connect("fw_v125"))(c => run(c, statements("V125__User_style.sql")))
+          tablesOnly(schema("fw_v125")) === tablesOnly(once)
+        } and {
+          Using.resource(connect("fw_v125"))(c => run(c, v125Rollback))
+          (history("fw_v125").map(_.split(" \\| ")(1)) === upTo(before)) and
+            (tablesOnly(schema("fw_v125")) === tablesOnly(schema("fw_v125_prev"))) and
+            (flyway("fw_v125", production.copy(target = Some("125"))).migrate().success must beTrue) and
+            (tablesOnly(schema("fw_v125")) === tablesOnly(once))
+        }
+    }
+  }
+
   /** V96's rollback SQL after reopen (CHANGELOG, the account change log): the live unsent
     * invitations revoked first, since an older release would show one as mailed; the log dropped.
     */

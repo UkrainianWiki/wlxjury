@@ -67,10 +67,10 @@ class SecurityHeadersSpec extends PlaySpecification with PlayTestDb {
   }
 
   "the release's header settings" should {
-    "run the header filters first, then the allowed hosts, the sessions and CSRF" in {
+    "run the header filters first, then the allowed hosts, the sessions, the colour set's cookie and CSRF" in {
       release.getStringList("play.filters.enabled").asScala.toSeq === Seq(
         "modules.AppSecurityHeadersFilter", "play.filters.csp.CSPFilter", "play.filters.hosts.AllowedHostsFilter",
-        "modules.SessionLifetimeFilter", "play.filters.csrf.CSRFFilter")
+        "modules.SessionLifetimeFilter", "modules.StyleCookieFilter", "play.filters.csrf.CSRFFilter")
       release.getStringList("play.filters.disabled").isEmpty must beTrue
     }
 

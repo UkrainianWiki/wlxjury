@@ -18,9 +18,11 @@
    changes. data-theme-pref is the user's choice: the login
    page's switch (theme-switch.js) changes it without a request. Only the three fixed
    values are ever written here, never the cookie's text.
-   The colour set (data-wlx-style, controllers.Style) is the style cookie's: spring or autumn
-   is rendered as such, and theme.css overrides the Codex tokens under it; Wikimedia Codex (no
-   cookie, or any other value) renders no attribute. Only those two fixed values are written. *@
+   The colour set (data-wlx-style, controllers.Style.forPage): a signed-in page's, the user's
+   choice or the page's contest's, resolved before the action (Secured); a signed-out page's, the
+   style cookie's. Spring or autumn is rendered as such, and theme.css overrides the Codex tokens
+   under it; Wikimedia Codex (no cookie, or any other value) renders no attribute. Only those two
+   fixed values are written. *@
 <!DOCTYPE html>
 
 @draftReceipt = @{ request.flash.get(controllers.RoundFormDraft.Saved) }
@@ -29,7 +31,7 @@
     case controllers.Theme.Light => { data-bs-theme="light"}
     case controllers.Theme.Dark => { data-bs-theme="dark"}
     case controllers.Theme.Auto => {}
-} data-theme-pref="@theme.value"@controllers.Style.of(request) match {
+} data-theme-pref="@theme.value"@controllers.Style.forPage(request) match {
     case controllers.Style.Spring => { data-wlx-style="spring"}
     case controllers.Style.Autumn => { data-wlx-style="autumn"}
     case controllers.Style.Codex => {}

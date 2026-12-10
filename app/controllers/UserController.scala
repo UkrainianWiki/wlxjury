@@ -1114,6 +1114,22 @@ class UserController @Inject()(cc: ControllerComponents,
     }
   }
 
+  /** The user's colour set (docs/plans/2026-12-10-contest-themes.md, D1): a POST with the CSRF
+    * token that stores `codex`, `spring` or `autumn` in the signed-in user's own row, or clears it
+    * for `contest` ("As the contest"), then goes back to `returnTo`, a local path
+    * ([[Secured.safeLocalPath]]), else the start page. Any signed-in user, root or without a contest
+    * too; the session's contest stays as it is. Another value changes nothing. It writes no cookie:
+    * the page it goes back to shows the set and writes the `style` cookie if it changed
+    * ([[modules.StyleCookieFilter]]).
+    */
+  def setStyle(): EssentialAction = withAuth(_ => true) { user => request =>
+    val form = request.body.asFormUrlEncoded.getOrElse(Map.empty)
+    def field(name: String) = form.get(name).flatMap(_.headOption)
+    val back = Redirect(Secured.safeLocalPath(field("returnTo")).getOrElse(routes.LoginController.index.url))
+    field("style").flatMap(Style.choice).foreach(User.updateStyle(user.getId, _))
+    back
+  }
+
   /** Runs `f` on `contestIdParam`, else the user's current contest; without either (a root
     * user, who needs no contest), shows the contests to pick one from.
     */

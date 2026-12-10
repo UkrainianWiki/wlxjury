@@ -236,14 +236,18 @@ object GatlingTestFixture {
     }
 
   /** The release's filters in its order (security.ProductionFilters), without the content
-    * security policy's unless -Dui.csp is set, and with the timing log
-    * (modules.RequestTimingFilter) after the sessions' limits if enabled. */
+    * security policy's unless -Dui.csp is set, with the timing log
+    * (modules.RequestTimingFilter) after the sessions' limits if enabled, and the browser tests'
+    * colour set ([[FixtureStyleFilter]], only for a request with its cookie) after them. */
   private def filtersConfig: Map[String, Any] = {
     import scala.jdk.CollectionConverters._
     val release = security.ProductionFilters.release.getStringList("play.filters.enabled").asScala.toSeq
       .filter(f => cspMode.isDefined || f != "play.filters.csp.CSPFilter")
     Map("play.filters.enabled" -> release.flatMap { f =>
-      if (f == "modules.SessionLifetimeFilter" && GatlingConfig.timing) Seq(f, "modules.RequestTimingFilter") else Seq(f)
+      if (f == "modules.SessionLifetimeFilter")
+        Seq(f) ++ (if (GatlingConfig.timing) Seq("modules.RequestTimingFilter") else Nil) ++
+          Seq(classOf[FixtureStyleFilter].getName)
+      else Seq(f)
     })
   }
 

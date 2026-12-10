@@ -151,6 +151,8 @@ GET         /switch-contest/:contestId                                          
 # the navbar's colour mode switch (light, dark, auto): the user's row and the theme cookie
 POST        /users/notices/dismiss                                                  @controllers.UserController.dismissNotices()
 POST        /theme                                                                  @controllers.UserController.setTheme()
+# the user's colour set (codex, spring, autumn, or contest: as the contest): the user's row only
+POST        /style                                                                  @controllers.UserController.setStyle()
 
 GET         /admin/rounds                                                           @controllers.RoundController.rounds(contestId: Option[Long] ?= None)
 # Add round (design D, step 5): the new-round form, with its one-time token (the page's history entry) and a top-N
