@@ -61,8 +61,8 @@ object RoundPhases {
     * @param jobs       each round's latest job of any of those kinds ([[RoundStartBlock.latestOf]])
     * @param holds      the rounds held by a job of their own
     * @param leftFrozen the rounds left frozen, with their excess ([[RoundFreezes.leftFrozen]])
-    * @param filesIn    the matching files of the rounds held in review with no job to wait for, by their latest job or
-    *                   their latest distribution job: the only rounds whose count a phase or a setup step reads
+    * @param filesIn    the matching files of the rounds held in review with no job to wait for, by their latest
+    *                   distribution job: the only rounds whose count a phase or a setup step reads
     * @param byRound    each round's reading, as [[reading]] reads it alone
     */
   final case class Readings(byKind: Map[String, Map[Long, Job]], jobs: Map[Long, Job], holds: Map[Long, RoundJobHold],
@@ -77,9 +77,14 @@ object RoundPhases {
     * them (docs/db/practices.md §3.6). Each round's is the one [[reading]] gives it alone.
     */
   def readings(rounds: Seq[Round])(implicit session: DBSession = AutoSession): Readings = {
-    val byKind = RoundStartBlock.latestByKind(rounds.flatMap(_.id))
-    val counts = filesInOf(rounds, byKind.getOrElse(RoundDistributionHandler.Kind, Map.empty))
-    readAll(rounds, byKind, r => r.id.flatMap(counts.get).getOrElse(0), counts)._1
+    val byKind  = RoundStartBlock.latestByKind(rounds.flatMap(_.id))
+    val jobs    = RoundStartBlock.latestOf(byKind)
+    val holds   = RoundJobHold.of(rounds, jobs)
+    val frozen  = RoundFreezes.leftFrozen(rounds)
+    val counts  = filesInOf(rounds, byKind.getOrElse(RoundDistributionHandler.Kind, Map.empty))
+    val read    = readAll(rounds, byKind, jobs, holds, frozen, r => r.id.flatMap(counts.get).getOrElse(0))
+    val byRound = rounds.zip(read).flatMap { case (r, rd) => r.id.map(_ -> rd) }.toMap
+    Readings(byKind, jobs, holds, frozen, counts, byRound)
   }
 
   /** [[of]], its inputs read now, with them. */
@@ -128,19 +133,20 @@ object RoundPhases {
     * its phase asks for them).
     */
   private def single(round: Round, byKind: Map[String, Map[Long, Job]], filesIn: Round => Int)(implicit
-      session: DBSession): Reading =
-    readAll(Seq(round), byKind, filesIn, Map.empty)._2.head
+      session: DBSession): Reading = {
+    val jobs = RoundStartBlock.latestOf(byKind)
+    readAll(Seq(round), byKind, jobs, RoundJobHold.of(Seq(round), jobs), RoundFreezes.leftFrozen(Seq(round)),
+      filesIn).head
+  }
 
-  /** The readings of `rounds` from their latest jobs of each kind (`byKind`) and their matching files (`filesIn`, read
-    * only for a round whose phase asks for them): the holds and the rounds left frozen read here, once for all.
+  /** The readings of `rounds`, in their order, from what was read of them: their latest jobs of each kind (`byKind`)
+    * and of any of those kinds (`jobs`), their holds, those left frozen and their matching files (`filesIn`, asked only
+    * for a round whose phase reads them). Reads nothing itself.
     */
-  private def readAll(rounds: Seq[Round], byKind: Map[String, Map[Long, Job]], filesIn: Round => Int,
-      counts: Map[Long, Int])(implicit session: DBSession): (Readings, Seq[Reading]) = {
-    val jobs   = RoundStartBlock.latestOf(byKind)
-    val holds  = RoundJobHold.of(rounds, jobs)
-    val frozen = RoundFreezes.leftFrozen(rounds)
+  private def readAll(rounds: Seq[Round], byKind: Map[String, Map[Long, Job]], jobs: Map[Long, Job],
+      holds: Map[Long, RoundJobHold], frozen: Map[Long, Int], filesIn: Round => Int): Seq[Reading] = {
     def latestOfKind(kind: String, id: Option[Long]) = id.flatMap(i => byKind.get(kind).flatMap(_.get(i)))
-    val read = rounds.map { round =>
+    rounds.map { round =>
       val latestJob    = round.id.flatMap(jobs.get)
       val distribution = latestOfKind(RoundDistributionHandler.Kind, round.id)
       val hold         = round.id.flatMap(holds.get)
@@ -150,7 +156,5 @@ object RoundPhases {
       Reading(of(round, distribution, hold, round.id.exists(frozen.contains), filesIn(round)), latestJob, distribution,
         hold, latestOfKind(RoundConflictsHandler.Kind, round.id))
     }
-    val byRound = rounds.zip(read).flatMap { case (r, rd) => r.id.map(_ -> rd) }.toMap
-    (Readings(byKind, jobs, holds, frozen, counts, byRound), read)
   }
 }

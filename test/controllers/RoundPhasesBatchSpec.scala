@@ -40,9 +40,9 @@ class RoundPhasesBatchSpec extends PlaySpecification with PlayTestDb with RoundP
   /** A contest with a round of each phase (15 rounds: a frozen one's next round is one more) and 5 more: ready, open, a
     * re-apply that failed, stopped, and one closed (finalized): 20. With more jobs, as RoundsPageReadsSpec makes them:
     * the extra ready round's latest job a juror's add (not its distribution), the extra open one's a failed fill and a
-    * queued conflicts job.
+    * queued conflicts job, and the extra failed re-apply's a newer juror's add, done (#378's case); that round third.
     */
-  private def twentyRounds(): (PhaseContest, Seq[Round]) = {
+  private def twentyRounds(): (PhaseContest, Seq[Round], Round) = {
     val c = phaseContest()
     Phase.all.foreach(roundIn(c, _))
     val ready = roundIn(c, Phase.Ready)
@@ -51,26 +51,33 @@ class RoundPhasesBatchSpec extends PlaySpecification with PlayTestDb with RoundP
     val open = roundIn(c, Phase.Open)
     job(c, open, RoundDistributionHandler.Kind, Some("failed"), "mode" -> RoundDistributionHandler.Mode.Fill)
     job(c, open, RoundConflictsHandler.Kind, None)
-    roundIn(c, Phase.Unfinished)
+    val reapply = roundIn(c, Phase.Unfinished)
+    job(c, reapply, RoundRebalanceHandler.Kind, Some("done"), "add" -> c.jurors.head.getId)
     roundIn(c, Phase.Stopped)
     val closed = roundIn(c, Phase.Stopped)
     DB.autoCommit { implicit s =>
       sql"UPDATE round SET status = ${Round.Status.Finalized} WHERE id = ${closed.getId}".update()
     }
-    (c, Round.findByContest(c.id))
+    (c, Round.findByContest(c.id), reapply)
   }
 
   "the rounds' readings" should {
 
     "give each round the reading of that round alone, in every phase, with what it was read from" in {
       testDbApp { _ =>
-        val (_, rounds) = twentyRounds()
+        val (_, rounds, reapply) = twentyRounds()
         val read        = RoundPhases.readings(rounds)
+        val failed      = read.byRound(reapply.getId)
         val alone       = rounds.map(r => r.getId -> RoundPhases.reading(r)).toMap
         val count       = (r: Round) => RoundImageJdbc.statusCounts(r.getId).getOrElse(RoundImageJdbc.Status.In, 0)
         val latest      = RoundStartBlock.latestJobs(rounds.flatMap(_.id))
         val phases      = alone.values.map(_.phase).toSet
         (rounds.size === 20) and (read.byRound === alone) and
+          // a failed re-apply behind a newer job of another kind: unfinished, its start block from its distribution
+          (failed.phase === Phase.Unfinished) and (failed.latestJob.map(_.kind) must beSome(RoundRebalanceHandler.Kind)) and
+          (failed.latestDistribution.map(j => j.kind -> j.status) must
+            beSome(RoundDistributionHandler.Kind -> services.jobs.JobStatus.Failed)) and
+          (RoundStartBlock.of(reapply, failed.latestDistribution) === Some(RoundStartBlock.ReapplyFailed)) and
           // the two forms with what the caller read: the same reading
           (rounds.map(r => RoundPhases.readingWith(r, count(r))) === rounds.map(r => alone(r.getId))) and
           (rounds.map(r => RoundPhases.reading(r, alone(r.getId).latestDistribution, count(r))(AutoSession)) ===
@@ -91,27 +98,21 @@ class RoundPhasesBatchSpec extends PlaySpecification with PlayTestDb with RoundP
 
     "be read in a fixed number of statements, the Rounds page of 20 rounds as of 15 in the same phases, none per round" in {
       testDbApp { app =>
-        val (c, rounds) = twentyRounds()
+        val (c, rounds, _) = twentyRounds()
         val few         = phaseContest("WLE", "Nepal")
         // a round of each phase: the page's reads that only some phases ask for (a held round's stop saved during its
         // job, the jobs holding freezes, the jurors of a creation that may find its files again) made for both
         Phase.all.foreach(roundIn(few, _))
         val page    = pageStatements(app, c.admin, s"/admin/rounds?contestId=${c.id}")
         val pageFew = pageStatements(app, few.admin, s"/admin/rounds?contestId=${few.id}")
-        val each    = statements(rounds.foreach(r => RoundPhases.reading(r)))
         val batch   = statements(RoundPhases.readings(rounds))
         val batchFew = statements(RoundPhases.readings(Round.findByContest(few.id)))
-        println(s"RoundPhasesBatchSpec ${rounds.size} rounds: Rounds page GET ${page.size} statements (of 15 rounds " +
-          s"${pageFew.size}); RoundPhases.reading of each round ${each.size}, RoundPhases.readings of all ${batch.size} " +
-          s"(of 15 rounds ${batchFew.size})")
-        // the Rounds page: 14 before (RoundsRowSpec's count; 14 here on master for these 20 rounds), the readings' reads
-        // the ones it made: the latest jobs of each kind, the held rounds, the stops saved during their jobs, the jobs
-        // holding freezes, the matching files
-        (rounds.size === 20) and (page.size must be_<=(14)) and (page.size === pageFew.size) and
+        // the Rounds page: as many statements for 20 rounds as for 15 (its count is RoundsRowSpec's)
+        (rounds.size === 20) and (page.size === pageFew.size) and
           // the readings: at most one statement of each of their six kinds, whatever the rounds (the latest jobs of
           // each kind, the matching files, the held rounds, the jobs holding a held round's key, the stops saved during
           // the jobs of one contest, the jobs holding freezes), some only where a round asks for them
-          (batch.size must be_<=(6)) and (batchFew.size must be_<=(6)) and (batch.size must be_<(each.size))
+          (batch.size must be_<=(6)) and (batchFew.size must be_<=(6))
       }
     }
 
@@ -122,7 +123,6 @@ class RoundPhasesBatchSpec extends PlaySpecification with PlayTestDb with RoundP
         val jobs = pageStatements(app, c.admin, s"/admin/rounds/${r.getId}/rules").filter { case (sql, params) =>
           sql.contains("FROM job") &&
           params.flatMap { case xs: Iterable[_] => xs; case x => Seq(x) }.contains(RoundDistributionHandler.Kind) }
-        println(s"RoundPhasesBatchSpec File rules GET: statements reading the distribution's latest job: ${jobs.size}")
         jobs.size === 1
       }
     }
