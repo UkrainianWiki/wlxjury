@@ -322,8 +322,8 @@ class OwnVotesJurorChangesSpec extends PlaySpecification with PlayTestDb {
         (judgeSaw("shares: add, donors") === "judge 1 unrated ‖ juror1 2 unrated ‖ juror2 2 unrated") and
         (judgeSaw("shares: add") must startWith("candidate gets about 1 file: 1 waiting + 0 from others.")) and
         (judgeSaw("shares: waiting") must startWith("1 file is waiting for a juror")) and
-        (judgeSaw("all: add, confirm") must startWith("303 candidate added to round 1: 8 files given.")) and
-        (judgeSaw("all: add, on the page") must startWith("candidate added to round 1: 8 files given.")) and
+        (judgeSaw("all: add, confirm") must startWith("303 candidate added to round “All”: 8 files given.")) and
+        (judgeSaw("all: add, on the page") must startWith("candidate added to round “All”: 8 files given.")) and
         (judgeSaw("all: add, job") === "200 done 8/8 files: filesGiven=8, given=0, waiting=0") and
         (judgeSaw("rated: resume with a fair share") must startWith("juror2 gets 0 files of the round"))
     }
@@ -339,7 +339,7 @@ class OwnVotesJurorChangesSpec extends PlaySpecification with PlayTestDb {
         (judgeSaw("shares: reassign, receivers") === "judge no active membership 1 unrated ‖ juror2 2 unrated") and
         (judgeSaw("shares: reassign") must startWith("2 unrated files → 1 juror: juror2 +2.")) and
         (judgeSaw("shares: reassign") must contain("1 unrated files set aside go to ticked jurors too (1 of them")) and
-        (judgeSaw("shares: reassign, confirm") must startWith("303 juror1's files in round 2 reassigned: 3 given, 0 waiting for a juror.")) and
+        (judgeSaw("shares: reassign, confirm") must startWith("303 juror1's files in round “Shares” reassigned: 3 given, 0 waiting for a juror.")) and
         (judgeSaw("shares: reassign, job") === "200 done 3/3 files: aside=1, given=2, moved=2, removed=0, waiting=0") and
         (judgeSaw("all: reassign, confirm") must contain("5 unrated files were removed from them.")) and
         (judgeSaw("all: reassign, job") === "200 done 5/5 files: aside=0, given=0, moved=0, removed=5, waiting=0")
@@ -377,7 +377,7 @@ class OwnVotesJurorChangesSpec extends PlaySpecification with PlayTestDb {
         (judges must beTrue) and
           (table(preview) must contain("juror1: 3 | — | 2 | — [lists 0]")) and
           (textOf(preview, ReassignShown) must startWith("2 unrated files → 1 juror: root +2.")) and
-          (confirmed must startWith("303 juror1's files in round 2 reassigned: 3 given")) and
+          (confirmed must startWith("303 juror1's files in round “Shares” reassigned: 3 given")) and
           // the files juror1 had and had not voted on: now root's own
           (before must beEmpty) and (pages(shares, root) === Seq(2L, 3L)) and (pages(shares, root, aside = true) === Seq(10L)) and
           (pages(shares, juror1) === Seq(1L)) and

@@ -211,8 +211,8 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
         val jobs = DB.readOnly(implicit s => sql"""SELECT id FROM job WHERE kind = 'round_conflicts' AND subject_id = $r"""
           .map(_.long(1)).list()).flatMap(services.jobs.JobJdbc.findById(_))
         (status(result) === SEE_OTHER) and (flash(result).get("error") must beNone) and
-          (flash(result).get("success") must beSome(contain("Round 1: 2 files are being disqualified as conflicts of interest"))) and
-          (flash(result).get("success") must beSome(contain("Round 1 is paused for its jurors meanwhile."))) and
+          (flash(result).get("success") must beSome(contain("Round “R”: 2 files are being disqualified as conflicts of interest"))) and
+          (flash(result).get("success") must beSome(contain("Round “R” is paused for its jurors meanwhile."))) and
           (flash(result).get("coiRound") must beNone) and
           (jobs.map(j => ((j.params \ "source").as[String], j.status)) === Seq(("form", services.jobs.JobStatus.Done))) and
           (Round.findById(r).map(x => (x.active, x.freezeCount)) must beSome((true, 0))) and
@@ -251,7 +251,7 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
         Round.setActive(round.getId, active = false)
         val result = save(app, "admin@example.com", saveRound(round, excludeCoi = true))
         status(result) === SEE_OTHER
-        flash(result).get("success") must beSome(contain("Round 1: 2 files are being disqualified as conflicts of interest"))
+        flash(result).get("success") must beSome(contain("Round “R”: 2 files are being disqualified as conflicts of interest"))
         // one round_conflicts job of the round's conflicts, from the form, by the admin (run inline here), then its effect
         val jobs = DB.readOnly(implicit s => sql"""SELECT id FROM job WHERE kind = 'round_conflicts'
           AND subject_id = ${round.getId}""".map(_.long(1)).list()).flatMap(services.jobs.JobJdbc.findById(_))
