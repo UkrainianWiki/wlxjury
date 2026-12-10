@@ -7,9 +7,11 @@ import scala.language.implicitConversions
   * "Matching files: round 3", [[controllers.RoundHeader.pageTitle]]). Without one the browser's title is the name.
   * Never a user's text alone: the name is a key, the browser's title composed from one. `round`: the round of a page
   * with its header (a round's tabs, a preview: [[controllers.RoundHeader.title]]), whose statistics the navbar's Pages
-  * menu opens (navbar.scala.html `pageRound`); in the title because `main` has no parameter to spare (Twirl's 22).
+  * menu opens (navbar.scala.html `pageRound`), and `filter`, the header's Rounds page filter, which that link carries
+  * where the page has no bar of rounds (a preview); in the title because `main` has no parameter to spare (Twirl's 22).
   */
-final case class PageTitle(name: String, browser: Option[String] = None, round: Option[db.scalikejdbc.Round] = None)
+final case class PageTitle(name: String, browser: Option[String] = None, round: Option[db.scalikejdbc.Round] = None,
+    filter: controllers.RoundsFilter = controllers.RoundsFilter.Default)
 
 object PageTitle {
 

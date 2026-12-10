@@ -302,7 +302,7 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
           ((load -- base) must beEmpty) and
           // the title of such a page: its own name and the round (and the round, for the Pages menu's Statistics)
           (infoAdmin.titleOf("round.source.edit.link")(messages) === views.PageTitle("round.source.edit.link",
-            Some(s"Edit source and filters…: round $label"), infoAdmin.round)) and (infoAdmin.round must beSome) and
+            Some(s"Edit source and filters…: round $label"), infoAdmin.round, infoAdmin.filter)) and (infoAdmin.round must beSome) and
           // a preview's tab: the one its Back leads to, the page that opened it; Matching files without one, as its Back
           (Seq(Some(RoundOrigin.Review), Some(RoundOrigin.Rules), None).map(RoundHeader.tabOf) ===
             Seq(MenuTab.Files, MenuTab.Rules, MenuTab.Files))

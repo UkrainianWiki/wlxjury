@@ -488,29 +488,36 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
-    "keep the Rounds page's filter on the Statistics item of each tab, which leads to the round's statistics" in {
+    "keep the Rounds page's filter on the Statistics item of each tab and the preview, which leads to the round's statistics: on the preview the header's Statistics tab's filter" in {
       testDbApp { app =>
         val c = phaseContest()
         val a = accounts(c)
         val r = roundDao.findById(roundIn(c, Phase.Open).getId).get
-        val query  = Map("status" -> "active", "type" -> "binary", "order" -> "newest")
+        // the whole filter: the round's own track (one the contest has: the bar of rounds drops any other), and the grouping
+        val track  = services.RoundLineage.of(Round.findByContest(c.id), c.contest).keys(r.getId)
+        val query  = Map("status" -> "active", "type" -> "binary", "track" -> track, "order" -> "newest", "group" -> "none")
         val filter = RoundsFilter.of(query.get)
         def params(url: String): Map[String, String] =
           url.split('?').drop(1).headOption.toSeq.flatMap(_.split('&')).map { kv =>
             val Array(k, v) = kv.split("=", 2)
             k -> URLDecoder.decode(v, StandardCharsets.UTF_8)
           }.toMap
+        val preview = filter.addTo(s"/admin/rounds/${r.getId}/source/preview/${previewJob(c, r)}")
         val seen = for {
-          who    <- Seq(a.admin, a.organizer)
-          origin <- Seq(RoundOrigin.Rules, RoundOrigin.Review, RoundOrigin.Jurors, RoundOrigin.Stat)
-          result  = get(app, who, RoundOrigin.url(origin, r, filter))
+          who           <- Seq(a.admin, a.organizer)
+          (page, path)  <- Seq(RoundOrigin.Rules, RoundOrigin.Review, RoundOrigin.Jurors, RoundOrigin.Stat)
+                             .map(o => o.toString -> RoundOrigin.url(o, r, filter)) :+ ("preview" -> preview)
+          result         = get(app, who, path)
           if status(result) == OK
         } yield {
-          val href = Option(Jsoup.parse(contentAsString(result)).selectFirst("#pages-menu #menu-statistics")).map(_.attr("href"))
-          (who.name, origin.toString, href.map(_.takeWhile(_ != '?')), href.map(params))
+          val doc  = Jsoup.parse(contentAsString(result))
+          val href = Option(doc.selectFirst("#pages-menu #menu-statistics")).map(_.attr("href"))
+          val tab  = Option(doc.selectFirst("#round-header-tab-stat")).map(_.attr("href"))
+          (who.name, page, href.map(_.takeWhile(_ != '?')), href.map(params), Option.when(page == "preview")(href == tab))
         }
-        (seen.size === 7) and forall(seen) { case (who, origin, path, ps) =>
-          ((who, origin, path, ps) === ((who, origin, Some(s"/roundstat/${r.getId}"), Some(query))))
+        (seen.size === 9) and forall(seen) { case (who, page, path, ps, sameAsTab) =>
+          ((who, page, path, ps, sameAsTab) ===
+            ((who, page, Some(s"/roundstat/${r.getId}"), Some(query), Option.when(page == "preview")(true))))
         }
       }
     }
