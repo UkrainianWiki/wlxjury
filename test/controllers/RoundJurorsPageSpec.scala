@@ -341,7 +341,25 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
         val result = post(app, Some(c.admin), ready, texts("Early", "", ""))
         val back = doc(get(app, Some(c.admin), jurorsPath(ready), flash = flash(result).data.toSeq))
         (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(jurorsPath(ready))) and
-          (text(back, "flash-error") must contain("isn’t given out")) and (stored(ready) === ((None, None, None)))
+          (text(back, "flash-error") must contain("isn’t given out")) and
+          (text(back, "flash-error") must contain("saved with Distribute")) and (stored(ready) === ((None, None, None)))
+      }
+    }
+
+    "refuse the texts' save of a round being created, or whose creation failed, was cancelled or did not finish, " +
+      "with its own reason: no Distribute saves them there" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val said = Seq(Phase.Distributing, Phase.CreationFailed, Phase.CreationCancelled, Phase.CreationIncomplete).map { phase =>
+          val round  = roundIn(c, phase)
+          val result = post(app, Some(c.admin), round, texts("Early", "", ""))
+          val back   = doc(get(app, Some(c.admin), jurorsPath(round), flash = flash(result).data.toSeq))
+          (phase, status(result), text(back, "flash-error"), stored(round))
+        }
+        foreach(said) { case (phase, code, error, kept) =>
+          (code aka phase.id must_== SEE_OTHER) and (error aka phase.id must contain("its creation failed")) and
+            (error aka phase.id must not(contain("Distribute"))) and (kept aka phase.id must_== ((None, None, None)))
+        }
       }
     }
 
@@ -1308,6 +1326,23 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
         (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(jurorsPath(ready))) and
           (text(back, "flash-error") must contain("Its rating is saved with Distribute")) and
           (roundDao.findById(ready.getId).get.rates.id === Round.binaryRound.id)
+      }
+    }
+
+    "refuse the save of a round being created, or whose creation failed, was cancelled or did not finish, with its " +
+      "own reason: no Distribute saves the rating there" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val said = Seq(Phase.Distributing, Phase.CreationFailed, Phase.CreationCancelled, Phase.CreationIncomplete).map { phase =>
+          val round  = roundIn(c, phase)
+          val result = postRating(app, Some(c.admin), round, Seq("voteType" -> "rated", "maxRate" -> "5"))
+          val back   = doc(get(app, Some(c.admin), jurorsPath(round), flash = flash(result).data.toSeq))
+          (phase, status(result), text(back, "flash-error"), roundDao.findById(round.getId).get.rates.id)
+        }
+        foreach(said) { case (phase, code, error, rates) =>
+          (code aka phase.id must_== SEE_OTHER) and (error aka phase.id must contain("its creation failed")) and
+            (error aka phase.id must not(contain("Distribute"))) and (rates aka phase.id must_== Round.binaryRound.id)
+        }
       }
     }
 

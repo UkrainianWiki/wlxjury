@@ -360,7 +360,9 @@ class RoundReviewController @Inject() (
           val user = Secured.inContest(sessionUser, round.contestId)
           val messages = messagesApi.preferred(request)
           val page = RoundOrigin.filterOf(request).addTo(routes.RoundReviewController.jurors(round.getId).url)
-          lazy val refused = Redirect(page).flashing("error" -> messages(TextsRefusedKey, round.number))
+          // the round as it is now: its phase says why (set up, or being created)
+          lazy val refused = Redirect(page).flashing("error" -> messages(
+            notGivenOutKey(TextsRefusedKey, Round.findById(round.getId).getOrElse(round)), views.RoundLabel.of(round)(messages)))
           if (!mayDistribute(user, round)) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
           else {
             // the viewer, the phase and the facts, for the Save's own check; refused at binding, the page shown again
@@ -419,7 +421,8 @@ class RoundReviewController @Inject() (
           val user = Secured.inContest(sessionUser, round.contestId)
           val messages = messagesApi.preferred(request)
           val page = RoundOrigin.filterOf(request).addTo(routes.RoundReviewController.jurors(round.getId).url)
-          lazy val notGivenOut = Redirect(page).flashing("error" -> messages(RatingRefusedKey, round.number))
+          lazy val notGivenOut = Redirect(page).flashing("error" -> messages(
+            notGivenOutKey(RatingRefusedKey, Round.findById(round.getId).getOrElse(round)), views.RoundLabel.of(round)(messages)))
           // the page again, as the round is now, the reason at the section (or the form as posted, its errors at its fields)
           def shown(notice: Option[String], posted: Option[Form[RoundJurorsPage.RatingPosted]]): Option[play.twirl.api.Html] =
             jurorsPage(user, sessionUser, Round.findById(round.getId).getOrElse(round), roundsService, rebalance,
@@ -641,15 +644,26 @@ object RoundReviewController {
   /** "Jurors and voting"'s texts saved (the round's label). */
   val TextsSavedKey = "round.texts.saved"
 
-  /** The texts' save of a round not given out: its texts are saved with its Distribute (the round's number). */
+  /** The texts' save of a round set up, not given out: its texts are saved with its Distribute (the round's label). */
   val TextsRefusedKey = "round.texts.refused"
 
   /** "Jurors and voting"'s rating saved (the round's label); for a new vote type or highest rate, the sentence after
-    * it; and the save of a round not given out (its number).
+    * it; and the save of a round set up, not given out (its label).
     */
   val RatingSavedKey   = "round.rating.saved"
   val RatingReloadKey  = "round.rating.saved.reload"
   val RatingRefusedKey = "round.rating.refused"
+
+  /** The suffix of [[TextsRefusedKey]]'s and [[RatingRefusedKey]]'s refusal for a round being created, or whose
+    * creation failed, was cancelled or did not finish (`flow.Phase.creating`): no Distribute saves them there.
+    */
+  val CreatingSuffix = ".creating"
+
+  /** The refusal `key` ([[TextsRefusedKey]], [[RatingRefusedKey]]) of a save of `round` not given out, as its phase
+    * says why: set up, `key` (saved with its Distribute); being created, or its creation gone wrong, `key.creating`.
+    */
+  def notGivenOutKey(key: String, round: Round): String =
+    if (flow.Phase.creating(RoundPhases.reading(round).phase)) key + CreatingSuffix else key
 
   /** Whether the posted texts for the jurors are the round's own (nothing typed would be lost by a refusal). */
   def sameDetails(posted: RoundService.Details, round: Round): Boolean =
