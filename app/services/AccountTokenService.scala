@@ -289,7 +289,8 @@ object AccountTokenService {
     }
     val revokedApiCount = ApiTokenJdbc.revokeAll(user.getId)
     val unlinked = UserIdentityJdbc.deleteByUser(user.getId)
-    val roles = pending.flatMap { p =>
+    // the invitations used, and the roles their senders may still give
+    val granted = pending.flatMap { p =>
       val grantable = p.contestId.exists(c => emailProven || mayGrant(createdBy, c))
       val used = usedLinkId.contains(p.id) || grantable && AccountTokenJdbc.markUsed(p.id)
       for {
@@ -299,9 +300,24 @@ object AccountTokenService {
         if mayStillGrant(p, contestId) || { logger.warn(
           s"invitation_role_dropped reason=inviter_no_longer_admin tokenId=${p.id} accountId=${user.getId} " +
             s"contestId=$contestId"); false }
-      } yield {
+      } yield (p, contestId, role)
+    }
+    // the contest's last admin keeps the role (the remove-member plan's D2) unless root sent the invitation (root as
+    // stored now, as mayGrant reads the sender): one made while another admin remained doesn't demote them once none
+    // does. Every contest where a role would lower the account's Admin membership, root's invitations included (their
+    // writes take Admin rows too), has its Admin memberships locked first, in contest id order, once every link is
+    // marked (users → account_token → user_contest), so that two acceptances never take them in opposite orders
+    // (LastAdminGuard); the check itself is for the others' invitations only
+    granted.collect { case (_, c, r) if r != User.ADMIN_ROLE && LastAdminGuard.isAdmin(user.getId, c) => c }
+      .distinct.sorted.foreach(UserContestJdbc.lockAdmins(_))
+    val guarded = granted.filterNot { case (p, _, _) => sentByRoot(p.createdBy) }
+    val roles = granted.flatMap { case (p, contestId, role) =>
+      if (guarded.exists(_._1.id == p.id) && LastAdminGuard.leavesNoAdmin(user.getId, contestId, role)) {
+        logger.warn(s"invitation_role_dropped reason=last_admin tokenId=${p.id} accountId=${user.getId} contestId=$contestId")
+        None
+      } else {
         UserContestJdbc.setMembership(user.getId, contestId, role)
-        s"$contestId:$role"
+        Some(s"$contestId:$role")
       }
     }
     val revokedLinks = AccountTokenJdbc.revokeUnused(user.getId, AccountTokenJdbc.AllPurposes)
@@ -385,10 +401,20 @@ object AccountTokenService {
     * issued under a grant is refused once the grant is revoked).
     */
   private def mayGrant(senderId: Option[Long], contestId: Long)(implicit session: DBSession): Boolean =
-    senderId.flatMap(id => User.findById(id)(session)).filter(_.deletedAt.isEmpty).exists { sender =>
-      sender.isRoot || UserContestJdbc.find(sender.getId, contestId).exists(_.role == User.ADMIN_ROLE) ||
+    sentByRoot(senderId) || liveSender(senderId).exists { sender =>
+      UserContestJdbc.find(sender.getId, contestId).exists(_.role == User.ADMIN_ROLE) ||
         db.scalikejdbc.SeriesAdminJdbc.seriesAccountContests(sender.getId).contains(contestId)
     }
+
+  /** The sender's account as stored now, if not deleted. */
+  private def liveSender(senderId: Option[Long])(implicit session: DBSession): Option[User] =
+    senderId.flatMap(id => User.findById(id)(session)).filter(_.deletedAt.isEmpty)
+
+  /** Whether the sender is root as stored now (not deleted): its invitation may change any role, the last admin's
+    * included (the remove-member plan's D2).
+    */
+  private def sentByRoot(senderId: Option[Long])(implicit session: DBSession): Boolean =
+    liveSender(senderId).exists(_.isRoot)
 
   /** Confirms an email change: the account's email becomes the link's address, verified, and
     * `auth_version` goes up. Refused, changing nothing, if another account has that address

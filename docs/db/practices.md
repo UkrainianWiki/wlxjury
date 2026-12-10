@@ -570,6 +570,17 @@ inserts a `round_user` row for an account in an active join (`AccountJoinJdbc.jo
 before and after the users row's shared lock, `User.lockLive`, which the join's start takes
 exclusively): adding a juror, its "stop" phase and a review's jury refuse it, round creation
 (users-first) leaves the retiring account out.
+Jury memberships re-checked (the remove-member plan's PR 1): a path that gives a juror tasks (round creation, a
+review's jurors, adding a juror and its "stop", a reassign and its "stop", a jurors per file fill) takes, after its
+`round`, the jurors' `users` rows in share mode (ascending id), then their `user_contest` rows of the round's contest in
+share mode (`User.lockLiveJurors`, every users row before any membership), before `images` and `vote`. A role change
+takes the account's `users` row for update, then, only away from a stored Admin role, the contest's Admin
+`user_contest` rows for update through `(contest_id, role)` (`UserContestJdbc.lockAdmins`, the last-admin guard), then
+writes the membership; it locks no round. Edit user's save: `users` → `user_contest`. An invitation's acceptance:
+`users` → `account_token` (its links marked used) → `user_contest` (the Admin rows of every contest whose Admin
+membership its roles would lower, in contest id order, then the memberships written) → `account_token` (the unused
+links revoked). A role change and a round path on the same
+juror meet on the `users` row: the one that comes second waits for the first's commit.
 
 **7.2 Round first** (W2). A structural write (inserting, deleting or moving votes or aside
 rows, `round_image` rows, criteria, monument copies) locks its round(s) `FOR UPDATE` first, in

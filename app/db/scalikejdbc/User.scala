@@ -1090,6 +1090,26 @@ object User extends CRUDMapper[User] {
       sql"""SELECT id, deleted_at IS NULL FROM users WHERE id IN (${ids.distinct.sorted}) ORDER BY id LOCK IN SHARE MODE"""
         .map(rs => rs.long(1) -> rs.boolean(2)).list.apply().collect { case (id, true) => id }.toSet
 
+  /** Of the accounts `ids`, those not deleted ([[lockLive]], its shared lock on each one's users row) whose membership
+    * of the contest is exactly the jury role, read under a shared lock on those `user_contest` rows until the
+    * transaction ends: the re-check of every path that gives a juror new tasks (round creation, the review's jurors,
+    * add juror, reassign, jurors per file; the remove-member plan's PR 1). In the lock order of secure-coding §14:
+    * `users`, then `user_contest`, every users row before any membership. A role change (Edit user) takes the
+    * account's row for update first, so it either committed before (a juror set to "No role" is left out here) or
+    * waits for this transaction to commit. The users rows' shared locks decide it: every writer of a membership
+    * (a role change, an add, an invitation's acceptance, a join, a retirement) holds its account's users row for
+    * update, and the pool reads at READ COMMITTED, so a plain read of the memberships would see the same. Their shared
+    * lock is kept as a second line, for a membership writer that might one day skip the users row.
+    */
+  def lockLiveJurors(contestId: Long, ids: Seq[Long])(implicit session: DBSession): Set[Long] = {
+    val live = lockLive(ids)
+    if (live.isEmpty) Set.empty
+    else
+      sql"""SELECT user_id, role FROM user_contest WHERE contest_id = $contestId AND user_id IN (${live.toSeq.sorted})
+            ORDER BY user_id LOCK IN SHARE MODE"""
+        .map(rs => rs.long(1) -> rs.string(2)).list.apply().collect { case (id, JURY_ROLE) => id }.toSet
+  }
+
   /** Every account but the deleted ones (root's all users page). */
   def findAllLive()(implicit session: DBSession = autoSession): Seq[User] =
     findAllBy(isNotDeleted)

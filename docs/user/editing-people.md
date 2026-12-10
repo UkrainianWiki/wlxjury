@@ -10,7 +10,15 @@ The pencil opens the page **Edit user**. As an admin, you can change, for member
 contest:
 
 - the **Role** in this contest (the text under it says which roles make the person's own photos
-  conflicts of interest);
+  conflicts of interest). <a id="a-last-admin"></a>The contest's only admin keeps the role **Admin**,
+  also as their own change: make someone else an admin first, or ask root. Another account counts
+  as an admin by a series grant only if the grant gives Admin in this contest: it is live and
+  starts no later than the contest's year. A person whose role you change from **Juror** isn't made a juror
+  of a round any more: a round created, **Distribute** on a round's review, **Add juror…** and
+  **Reassign files…** leave them out or refuse, also when that page was open before the change. In
+  a round they are already a juror of, they keep their files and can still be given new ones (when
+  files are added to the round, for example) until you [pause them](round-jurors.md#a-pause-juror)
+  there;
 - the **Full name** and the **Wiki account** (a valid wiki name that no other account has; it
   is marked unverified);
 - the **Email**. The change takes effect at once, even for a person who has a password: they keep
