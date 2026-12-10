@@ -51,7 +51,7 @@ class RoundsRowSpec extends PlaySpecification with PlayTestDb with RoundPhaseFix
         // (SeriesAdminJdbc.liveByUser) of Secured.sessionUser; the contest; the rounds; their latest jobs of each kind
         // (RoundStartBlock.latestByKind: JobJdbc.latestBySubjectsOfKinds); the jobs holding freezes
         // (RoundFreezes.holders); the matching files of the rounds in review with nothing to wait for
-        // (RoundController.filesIn: RoundImageJdbc.statusCountsOf); the held rounds (Round.heldByJob) and the stops saved
+        // (RoundPhases.readings: RoundImageJdbc.statusCountsOf); the held rounds (Round.heldByJob) and the stops saved
         // during their jobs (ContestChangeJdbc.latestRoundPathsSinceJobs); the open rounds with no active juror
         // (RoundUser.openWithoutActiveJuror); the jurors of the creations that may find their files again
         // (RoundStartBlock.mayFindFilesAgainOf: User.roundsWithJurors); the rounds' sources

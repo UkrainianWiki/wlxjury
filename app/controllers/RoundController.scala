@@ -12,7 +12,7 @@ import play.api.mvc.{AnyContent, AnyContentAsFormUrlEncoded, ControllerComponent
   Result}
 import play.twirl.api.Html
 import services.RoundService
-import services.distribution.{RoundDistributionHandler, RoundJobGate, RoundFreezes, RoundImageCheckHandler, RoundListCsv,
+import services.distribution.{RoundDistributionHandler, RoundJobGate, RoundImageCheckHandler, RoundListCsv,
   RoundMembershipHandler, RoundRebalanceService, RoundSourceSnapshot}
 import services.imports.{FileTitles, ImportSource, WikiTitle}
 import services.distribution.RoundStartBlock
@@ -53,20 +53,20 @@ class RoundController @Inject() (
           val rounds = Round.findByContest(contestId)
           // the rounds' tracks (round lineage slice A): the Track chips and menu, a missing previous round's line
           val lineage = services.RoundLineage.of(rounds, contest)
-          // the latest of each round's distribution and juror-add jobs (as a refused start reads them), one read
-          val byKind = RoundStartBlock.latestByKind(rounds.flatMap(_.id))
-          val jobs   = RoundStartBlock.latestOf(byKind)
-          // each round's latest distribution job (`jobs` has juror adds too): its state, setup step and phase, as
-          // Distribute's refusal reads it (RoundStartBlock.of)
-          val distributions = byKind.getOrElse(RoundDistributionHandler.Kind, Map.empty[Long, Job])
-          val filter     = RoundsFilter.fromRequest(request).withLineage(lineage)
-          // rounds left frozen with no job holding them: flagged, root may release them
-          val leftFrozen = RoundFreezes.leftFrozen(rounds)
-          // the matching files of the rounds whose setup step or phase needs them, one read
-          val filesIn    = RoundController.filesIn(rounds, distributions)
-          val steps      = RoundController.setupSteps(rounds, distributions, filesIn)
-          // rounds held by a job of their own (F11): their state in place of Start and Stop
-          val holds      = services.distribution.RoundJobHold.of(rounds, jobs)
+          // each round's phase as its own pages read it, with what it was read from, one read of each kind
+          // for all the rounds (RoundPhases.readings): the latest of each round's distribution and juror-add
+          // jobs, the rounds held by a job of their own (F11: their state in place of Start and Stop), those
+          // left frozen with no job holding them (flagged, root may release them) and the matching files of
+          // the rounds whose setup step or phase needs them
+          val read          = RoundPhases.readings(rounds)
+          val jobs          = read.jobs
+          // each round's latest distribution job (`jobs` has juror adds too): its state, setup step and phase,
+          // as Distribute's refusal reads it (RoundStartBlock.of)
+          val distributions = read.distributions
+          val filter        = RoundsFilter.fromRequest(request).withLineage(lineage)
+          val leftFrozen    = read.leftFrozen
+          val steps         = RoundController.setupSteps(rounds, distributions, read.filesIn)
+          val holds         = read.holds
           Ok(
             views.html.rounds(
               user,
@@ -93,7 +93,7 @@ class RoundController @Inject() (
               services.distribution.RoundSourceSnapshot.summariesFor(rounds),
               Option.when(user.isRoot)(JobJdbc.latestByDedupeKey(services.imports.FirstUploadBackfillHandler.Kind)).flatten,
               holds,
-              RoundController.rows(user, rounds, distributions, holds, leftFrozen, steps, filter),
+              RoundController.rows(user, rounds, read.byRound, filter),
               // the jobs whose status line, Cancel and Retry the user may use: the job's endpoints' own rule
               // (JobController.mayManage), Secured.realAdminOf asked once for the contest (a series admin's reach is a
               // read) and the handler once a job (none of these kinds reads anything)
@@ -1934,27 +1934,15 @@ object RoundController {
   }
 
   /** Each round's row on the Rounds page (design D §9, 1; task C1 of
-    * docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): its phase ([[RoundPhases.of]]), the menu of its tabs
-    * and where its name leads ([[RoundHeader.row]]), for `user` as the page's `Secured` builder passes them, from what
-    * the page read already: the rounds' latest distribution jobs (`distributions`, as a round's pages and Distribute's
-    * refusal read them), their holds, those left frozen and their setup steps, whose matching files decide "none
-    * matched" for a round in review. No statement more: the phase and the setup step read the same job, so a round the
-    * phase reads in review with nothing running has its step's count (fix/round-one-reading); only a round `steps`
-    * lacks would read its own (`RoundNextStep.inCount`), and the page passes every one.
+    * docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): its phase, the menu of its tabs and where its name leads
+    * ([[RoundHeader.row]]), for `user` as the page's `Secured` builder passes them, from the rounds' readings the page
+    * read for all of them at once (`readings`, [[RoundPhases.readings]]: each round's as its own pages read it). No
+    * statement more.
     */
-  def rows(user: User, rounds: Seq[Round], distributions: Map[Long, Job],
-      holds: Map[Long, services.distribution.RoundJobHold], leftFrozen: Map[Long, Int], steps: Map[Long, RoundNextStep],
+  def rows(user: User, rounds: Seq[Round], readings: Map[Long, RoundPhases.Reading],
       filter: RoundsFilter): Map[Long, RoundHeader.Row] =
-    rounds.flatMap { r =>
-      val id = r.getId
-      val fromStep = steps.get(id).collect {
-        case s if s.state == RoundNextStep.NoFiles => 0
-        case s if s.state == RoundNextStep.Ready   => 1
-      }
-      val phase = RoundPhases.of(r, distributions.get(id), holds.get(id), leftFrozen.contains(id),
-        fromStep.getOrElse(RoundNextStep.inCount(r)))
-      RoundViewers.of(user, r).flatMap(RoundHeader.row(r, phase, _, filter)).map(id -> _)
-    }.toMap
+    rounds.flatMap(r => r.id.flatMap(id => readings.get(id).flatMap(reading =>
+      RoundViewers.of(user, r).flatMap(RoundHeader.row(r, reading.phase, _, filter))).map(id -> _))).toMap
 
   /** The Rounds page's rounds being set up (UI-path plan §4 step 1, replacing #192's interim "Not
     * started – waiting for distribution"): each with its setup step from its latest distribution job,
@@ -1963,8 +1951,8 @@ object RoundController {
     * cancelled or didn't finish, has none: its block's own state.
     *
     * @param distributions each round's latest distribution job
-    * @param filesIn       the rounds' matching files as [[filesIn]] read them (a round it lacks would read its own; the
-    *                      page passes none)
+    * @param filesIn       the rounds' matching files as [[RoundPhases.readings]] read them (a round it lacks would read
+    *                      its own; the page passes none)
     */
   def setupSteps(rounds: Seq[Round], distributions: Map[Long, Job], filesIn: Map[Long, Int]): Map[Long, RoundNextStep] =
     rounds.flatMap(r => RoundNextStep.of(r, distributions.get(r.getId),
@@ -1979,17 +1967,6 @@ object RoundController {
   def startStates(rounds: Seq[Round], distributions: Map[Long, Job], steps: Map[Long, RoundNextStep]): Map[Long, StartState] =
     rounds.flatMap(r => steps.get(r.getId).map(_.block).orElse(RoundStartBlock.of(r, distributions.get(r.getId)))
       .map(b => r.getId -> StartState(b, steps.get(r.getId)))).toMap
-
-  /** The matching files ([[RoundNextStep.inCount]]) of the rounds held in review with no job to wait for
-    * ([[RoundStartBlock.NotDistributed]]) by their latest distribution job (their setup step, [[setupSteps]], and their
-    * phase, [[rows]]): the only rounds whose count the Rounds page shows, in one read.
-    */
-  def filesIn(rounds: Seq[Round], distributions: Map[Long, Job]): Map[Long, Int] = {
-    val needed = rounds.filter(r =>
-      RoundStartBlock.of(r, distributions.get(r.getId)).contains(RoundStartBlock.NotDistributed)).flatMap(_.id)
-    val counts = RoundImageJdbc.statusCountsOf(needed)
-    needed.map(id => id -> counts.get(id).flatMap(_.get(RoundImageJdbc.Status.In)).getOrElse(0)).toMap
-  }
 
   /** The round form's check of a posted cut ([[RoundController]]'s save, a re-apply, the source preview's
     * POST): a posted cut checked against the files it would take now (§10.4; one control, decided 2026-11-26),
