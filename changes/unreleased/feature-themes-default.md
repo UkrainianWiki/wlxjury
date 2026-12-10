@@ -1,0 +1,7 @@
+section: Features
+
+- Wiki Loves Earth contests show the Spring colours and Wiki Loves Monuments contests the Autumn colours; other contests keep Wikimedia Codex.
+
+section: Operations
+
+- Migrations: V126.

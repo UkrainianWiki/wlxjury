@@ -22,4 +22,4 @@ ALTER TABLE users DROP CONSTRAINT IF EXISTS users_style_chk,
 -- `style` cookie's set, or Wikimedia Codex before step 2. Nothing to finish before rolling back.
 -- Undo, after reopen (the users' choices are lost):
 --   ALTER TABLE users DROP CONSTRAINT IF EXISTS users_style_chk, DROP COLUMN IF EXISTS style;
---   DELETE FROM flyway_schema_history WHERE version = '125';
+--   DELETE FROM flyway_schema_history WHERE version = '126';

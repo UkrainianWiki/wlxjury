@@ -581,7 +581,7 @@ Upgrading to a release with V123: first let the round fills that carry "Also add
 round's latest fill that is done, so one queued, running or failed then leaves it off (the roadmap's "Before any
 production deploy of 26.11.18" has the query).
 
-Rolling back after `reopen` first removes V125 if the release has it (the users' own colour sets: the column `style` on
+Rolling back after `reopen` first removes V126 if the release has it (the users' own colour sets: the column `style` on
 `users` with its check, and its history row; the SQL is the script's last comment; nothing to finish before), then V124
 if the release has it (why a list's file is not eligible: the column
 `reason` on `round_source_file`, dropped instantly, and its history row; the files stay not eligible, and an older

@@ -34,7 +34,7 @@ case class User(
       * [[controllers.Theme.find]], which takes nothing else.
       */
     theme: Option[String] = None,
-    /** users.style (V125): the colour set chosen, codex, spring or autumn; None, "As the contest"
+    /** users.style (V126): the colour set chosen, codex, spring or autumn; None, "As the contest"
       * (docs/plans/2026-12-10-contest-themes.md); read through [[controllers.Style.find]], which
       * takes nothing else.
       */

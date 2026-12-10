@@ -104,9 +104,11 @@ const summarize = (violations) => violations.map((v) => ({
 }));
 
 /** Opens one page of the tour and, in Chromium, scans it with axe. `set`: null for the tour as it
-  * is (Wikimedia Codex, the default mode, every rule of the tags), else { style, mode, rules }: the
-  * style and theme cookies, the root checked to name them, and axe limited to `rules`, with KNOWN's
-  * entries of those rules only. */
+  * is (each page's own set: the fixture contest's, Autumn, signed in, Wikimedia Codex signed out;
+  * the default mode; every rule of the tags), else { style, mode, rules }: the fixture's colour set
+  * cookie (gatling.setup.FixtureStyleFilter, which fixes the set on any page) and the theme cookie,
+  * the root checked to name them, and axe limited to `rules`, with KNOWN's entries of those rules
+  * only. */
 async function tourPage({ contextAs, fixture, browserName, baseURL }, testInfo, [name, role, pathOf, menu, follow, shows], set) {
   const target = pathOf(fixture);
   test.skip(!target, "the fixture has no such page (the guides' screenshot mode)");
@@ -115,13 +117,15 @@ async function tourPage({ contextAs, fixture, browserName, baseURL }, testInfo, 
   // they show ends, and other workers' specs run round jobs in that contest (holdJobPolls)
   await holdJobPolls(context);
   if (set) {
-    await context.addCookies([{ name: 'style', value: set.style, url: baseURL }, { name: 'theme', value: set.mode, url: baseURL }]);
+    await context.addCookies([{ name: 'wlx-fixture-style', value: set.style, url: baseURL },
+      { name: 'theme', value: set.mode, url: baseURL }]);
   }
   const page = await context.newPage();
   const response = await page.goto(target);
   expect(response.status()).toBe(200);
   if (set) {
-    await expect(page.locator('html')).toHaveAttribute('data-wlx-style', set.style);
+    if (set.style === 'codex') await expect(page.locator('html')).not.toHaveAttribute('data-wlx-style', /.*/);
+    else await expect(page.locator('html')).toHaveAttribute('data-wlx-style', set.style);
     await expect(page.locator('html')).toHaveAttribute('data-bs-theme', set.mode);
   }
   await expect(page.locator('h1'), 'one h1 (UI §4.2)').toHaveCount(1);
@@ -164,13 +168,17 @@ test.describe('the page tour', { tag: '@S-04' }, () => {
   });
 });
 
-// The colour sets (docs/plans/2026-12-10-contest-themes.md, step 2): the same tour in Spring and in
-// Autumn (the style cookie, which a tester sets), each in light and dark mode, in Chromium only. A
-// set changes only colours, so axe runs only its colour rules there (SET_RULES); the tour above is
-// Wikimedia Codex in the default mode, dark, with every rule. KNOWN's entries are the page's,
-// whatever the set.
+// The colour sets (docs/plans/2026-12-10-contest-themes.md): the same tour in Wikimedia Codex and
+// Spring, each in light and dark mode, and in Autumn in light mode, in Chromium only (the fixture's
+// cookie fixes the set: the accounts are shared, so a user's choice can't). A set changes only
+// colours, so axe runs only its colour rules there (SET_RULES); the tour above is each page's own
+// set, signed in the fixture contest's (WLM: Autumn), in the default mode, dark, with every rule.
+// KNOWN's entries are the page's, whatever the set.
 const SET_RULES = ['color-contrast', 'link-in-text-block'];
-const SET_VARIANTS = ['spring', 'autumn'].flatMap((style) => ['light', 'dark'].map((mode) => ({ style, mode, rules: SET_RULES })));
+const SET_VARIANTS = [
+  ...['codex', 'spring'].flatMap((style) => ['light', 'dark'].map((mode) => ({ style, mode }))),
+  { style: 'autumn', mode: 'light' },
+].map((set) => ({ ...set, rules: SET_RULES }));
 
 test.describe('the page tour in the colour sets', { tag: '@S-04' }, () => {
   for (const set of SET_VARIANTS) {

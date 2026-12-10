@@ -12,7 +12,7 @@ import javax.inject.Inject
   * (theme.css). Apart from the colour mode, [[Theme]] (light, dark, auto): a set has a light and
   * a dark version, and either goes with any mode.
   *
-  * A signed-in page's set is the user's own choice (`users.style`, V125; POST `/style`), else the
+  * A signed-in page's set is the user's own choice (`users.style`, V126; POST `/style`), else the
   * default of the contest the page runs in ([[Style.ofContestType]]: WLE Spring, WLM Autumn, any
   * other Codex), else, with no contest (root without one), Codex: a [[PageStyle]], which `Secured`'s
   * page builders put on the request. A signed-out page has none: it shows the [[Style.CookieName]]

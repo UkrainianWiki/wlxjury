@@ -14,10 +14,12 @@ import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Paths}
 import scala.jdk.CollectionConverters._
 
-/** The colour set on every shell (layout.scala.html, docs/plans/2026-12-10-contest-themes.md, step
-  * 2): `data-wlx-style="spring"` or `"autumn"` from the style cookie, no attribute for Wikimedia
-  * Codex, which no cookie and any other value give. The cookie's own text never reaches the page,
-  * and the set is apart from the colour mode (the theme cookie).
+/** The colour set on every shell (layout.scala.html, docs/plans/2026-12-10-contest-themes.md):
+  * `data-wlx-style="spring"` or `"autumn"`, no attribute for Wikimedia Codex. A request without a
+  * page's set (a signed-out page) shows the style cookie's, Codex with none and any other value; one
+  * with a set (`Style.Page`, a signed-in page's or an invitation's) shows that, whatever the cookie.
+  * The cookie's own text never reaches the page, and the set is apart from the colour mode (the theme
+  * cookie). Which set a signed-in page gets: [[controllers.PageStyleSpec]], [[controllers.StyleSpec]].
   */
 class StyleViewSpec extends PlaySpecification {
 
@@ -120,6 +122,23 @@ class StyleViewSpec extends PlaySpecification {
         tag must contain("""data-bs-theme="dark"""")
         tag must not(contain("data-wlx-style"))
       }
+    }
+  }
+
+  "a page's set on the request" should {
+    "win over the cookie on every shell" in {
+      forall(Seq(Style.Spring, Style.Autumn)) { set =>
+        implicit val request: RequestHeader = FakeRequest("GET", "/").withCookies(cookiesWith(Some("codex"), None): _*)
+          .withCSRFToken.addAttr(Style.Page, controllers.PageStyle.fixed(set))
+        val pages = Seq(
+          contentAsString(views.html.main("gallery", juror, juror.getId)(Html(""))),
+          contentAsString(views.html.mainAdmin("users")(Html(""))),
+          contentAsString(views.html.errorPage(Some(juror), "error.title", "error.not.found")))
+        forall(pages)(page => htmlTag(page) must contain(s""" data-wlx-style="${set.value}""""))
+      }
+      implicit val codex: RequestHeader = FakeRequest("GET", "/").withCookies(cookiesWith(Some("autumn"), None): _*)
+        .withCSRFToken.addAttr(Style.Page, controllers.PageStyle.fixed(Style.Codex))
+      htmlTag(contentAsString(views.html.mainAdmin("users")(Html("")))) must not(contain("data-wlx-style"))
     }
   }
 
