@@ -158,6 +158,11 @@ Root:
 <a id="w-12-changed"></a>
 ### Changes to be aware of in 26.12
 
+- **An admin who judges an open round administers it**: an admin or root who is a juror of an open
+  round changes its files, its jurors per file and its rating, disqualifies and requalifies its
+  files, sees, cancels and retries those jobs, and reads its change log on **Statistics**, like an
+  admin who doesn't judge it. They still see only their own votes in it. See [What jurors
+  see](rounds.md#a-what-jurors-see).
 - **A page left open during the update to 26.12.3**: the tool doesn't save votes from it until
   you reload it. The gallery says "This round doesn't take that rate. Reload the page and vote
   again."; the large view shows the same file again and says the page was out of date. See
@@ -191,9 +196,8 @@ Root:
   lines its **List lines** tab; old links to the two pages open the tabs. The Disqualified files page's own
   **Stop the round** is gone. Disqualifying and requalifying now work on an open round too, and run as a job, any
   number of files: the tool pauses an open round for its jurors meanwhile and opens it again, and the round form's
-  **Leave out conflicts of interest** disqualifies on an open round as on a stopped one. An admin who is a juror of
-  the open round sees the reason in place of the buttons, and **Leave out conflicts of interest** shown locked with
-  the reason under it; a box already ticked can still be unticked. The tab lists the people whose
+  **Leave out conflicts of interest** disqualifies on an open round as on a stopped one, also for an admin or root
+  who is a juror of the open round. The tab lists the people whose
   files are conflicts of interest, and **Disqualify the files of the ticked people** takes all of their files; its
   lists are 100 files to a page, and **Requalify the N files whose conflict has ended** takes those on every page. The
   tab shows the job's progress, with **Cancel** and **Retry**. See [Disqualifying and requalifying](conflicts.md#a-disqualify).

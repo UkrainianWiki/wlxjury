@@ -819,13 +819,18 @@ For the maintainer to order after step 6:
 
 **Added 2026-12-08, from the work since this plan was written** (the conflicts job, #349 to #353):
 
+Resolved on 2026-12-10 (`feature/judging-admin-administers`): an admin or root who judges an open round now
+administers it as one who does not, its change log on Statistics included, so the first two items below no longer
+apply (`round.rates.locked.own.votes` and `round.own.votes.changes` are removed; the rule is asked only where votes
+are shown, secure-coding §22).
+
 - `round.rates.locked.own.votes` says "another admin, or root"; root who judges the round is refused too.
 - An admin who judges an open round may still add a juror and reassign a juror's files; the other changes of the round
   are refused to them (secure-coding §22). Decided 2026-12-08: they stay offered (a contest's only admin must be
   able to administer it). The check found, for this list: the Rounds page renders a job's status line with Cancel
   without asking the job's `mayManage` (a jurors-per-file job's line reached an admin whose status poll is refused;
-  fixed on `fix/rounds-job-manage`: the page asks `JobController.mayManage` per job and shows others the job's state
-  as text);
+  fixed on `fix/rounds-job-manage`: the page asks `JobController.mayManage` per job; its line of the job's state as
+  text for those refused went on 2026-12-10, when every viewer the page admits could manage the job);
   root's contest change log on the series page is not withheld from a root who judges the open round, while the
   round's own log on Statistics is; the own-votes rule is asked under three names in three orders with two kinds of
   answer (a 404, or the page with the reason); `round.own.votes.changes` names two changes only and lacks "while it

@@ -330,7 +330,8 @@ it too), with that account's name. These are listed apart, so that a juror's own
 round they judge stands out.
 
 Who sees the lists: the contest's organizers and admins, and root, as for the rest of the
-statistics page. An organizer or admin who is also a juror of an open round doesn't see them: they
-see only their own votes there. A juror never sees them. Root also sees the contest's round
+statistics page. An admin or root who is also a juror of an open round sees them too: they
+administer the round (the entries say what changed, not how anyone voted). An organizer who is a
+juror of an open round doesn't see them while it is open. A juror never sees them. Root also sees the contest's round
 changes in the change log of the contest's **Series and status** page.
 
