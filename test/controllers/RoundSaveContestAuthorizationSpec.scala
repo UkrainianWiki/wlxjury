@@ -8,7 +8,6 @@ import org.jsoup.nodes.{Document, FormElement}
 import org.apache.pekko.util.ByteString
 import org.intracer.wmua.Image
 import play.api.Application
-import play.api.i18n.{Lang, MessagesApi}
 import play.api.inject.bind
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
@@ -209,29 +208,27 @@ class RoundSaveContestAuthorizationSpec extends PlaySpecification with PlayTestD
       }
     }
 
-    "answer the admin who judges the open round as from the round's contest: the conflicts' Save refused with its own-votes reason, the name saved" in {
+    "answer the admin who judges the open round as from the round's contest: the conflicts' Save and the name saved (the maintainer, 2026-12-10; the conflicts' Save was refused)" in {
       testDbApp { app =>
         val a    = phaseContest()
         val b    = phaseContest("WLE", "Nepal")
         UserContestJdbc.createMembership(a.adminJuror.getId, b.id, User.ADMIN_ROLE) must beTrue
         val open = roundIn(a, Phase.Open)
         val forms = saveForms(doc(app, Who("admin", Some(a.admin.email), Some(a.id)), rules(open)))
-        val ownVotes = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))("round.own.votes.changes").take(40)
         def run(current: Long) = {
           val results = forms.map { case (section, fields) =>
             section -> save(app, Who("admin juror", Some(a.adminJuror.email), Some(current)),
               if (section.contains(RoundRulesPage.Name)) renamed(fields, s"judged $current") else fields)
           }
-          val coi = results.collectFirst { case (Some(RoundRulesPage.Coi), r) => r }.get
           (results.map { case (sct, r) => sct -> answer(r) },
-            Jsoup.parse(contentAsString(coi)).select("#round-rules-coi .wlx-rules-reason").text,
             results.exists(x => switchedTo(x._2, a.id)), Round.findById(open.getId).flatMap(_.name))
         }
-        val (inA, reasonA, _, nameA)          = run(a.id)
-        val (inB, reasonB, switched, nameB)   = run(b.id)
-        (inB === inA) and (inA must contain(Some(RoundRulesPage.Coi) -> "400")) and
+        val (inA, _, nameA)          = run(a.id)
+        val (inB, switched, nameB)   = run(b.id)
+        (inA must contain(Some(RoundRulesPage.Coi) -> "303 to /admin/rounds/{id}/rules")) and
           (inA must contain(Some(RoundRulesPage.Name) -> "303 to /admin/rounds/{id}/rules")) and
-          (reasonA must contain(ownVotes)) and (reasonB must contain(ownVotes)) and (switched must beFalse) and
+          (inB.filterNot(_._1.contains(RoundRulesPage.Coi)) === inA.filterNot(_._1.contains(RoundRulesPage.Coi))) and
+          (switched must beFalse) and
           (nameA must beSome(s"judged ${a.id}")) and (nameB must beSome(s"judged ${b.id}")) and
           (RoundImageInvariants.all() must beEmpty)
       }

@@ -62,11 +62,10 @@ object SettingLock {
   *                       with a vote, criterion rates included, as the save checks): they can't change
   *                       ([[RoundCriterion.update]]), so the form lists them read only. None for a round not started
   *                       (stopped before its first vote: the selects) and for a yes/no or comments-only round
-  * @param quorumChange   a running or stopped round whose jurors per file can change ([[RoundQuorum.offered]]): whether
-  *                       the viewer sees the other jurors' votes in it ([[RoundQuorumController.mayPreview]]; false: an
-  *                       admin who is a juror of the round); None: not offered
-  * @param sourceEdit     beside a distributed round's source: why it can't be changed now, if so (half applied, a juror
-  *                       of the open round; [[RoundSourcePreviewController.sourceEditState]])
+  * @param quorumChange   a running or stopped round whose jurors per file can change ([[RoundQuorum.offered]]): changed
+  *                       on "Jurors and voting", also by an admin who judges the open round (the maintainer, 2026-12-10)
+  * @param sourceEdit     beside a distributed round's source: why it can't be changed now, if so (half applied;
+  *                       [[RoundSourcePreviewController.sourceEditState]])
   * @param halfApplied    the round's source edit or change of its jurors per file that failed after its commit
   *                       ([[RoundJobGate.halfApplied]])
   * @param criterionIds   a rated round's stored criteria, started or not (on demand: the worst mark's lock)
@@ -88,7 +87,7 @@ final case class RoundEditState(
     reapply: Boolean = false,
     takenFrom: Boolean = false,
     startedCriteria: Option[Seq[Long]] = None,
-    quorumChange: Option[Boolean] = None,
+    quorumChange: Boolean = false,
     sourceEdit: Option[SourceEditState] = None,
     halfApplied: Option[Job] = None,
     criterionIds: RoundEditState.OnDemand[Seq[Long]] = RoundEditState.OnDemand.now(Nil),
@@ -119,17 +118,9 @@ final case class RoundEditState(
   def criteriaHidden: Boolean = criteriaOff && (isNew || criterionIds.value.isEmpty)
 
   /** "Leave out conflicts of interest" held at its stored value while it is locked ([[excludeCoi]]): a change to the
-    * round half applied, or the viewer judges the open round ([[coiJudged]]).
+    * round half applied.
     */
-  def coiHeld: Option[Boolean] = stored.filter(_ => halfApplied.isDefined || coiJudged).map(_.excludeCoi)
-
-  /** The viewer judges the round while it is open to its jurors by the rule the disqualify reads under the round's lock
-    * ([[services.distribution.RoundRebalanceHandler.RoundRun.running]]: active, not frozen, not being set up), and its
-    * box is not ticked: the save would refuse them the tick (`RoundConflictsHandler.refusal`, its own-votes clause). Not
-    * ticked only: unticking stays theirs, as the save takes it (part 3 of docs/plans/2026-12-06-disqualify-open-round.md).
-    */
-  def coiJudged: Boolean =
-    ownVotesOnly && stored.exists(r => !r.excludeCoi && services.distribution.RoundRebalanceHandler.RoundRun.running(r))
+  def coiHeld: Option[Boolean] = stored.filter(_ => halfApplied.isDefined).map(_.excludeCoi)
 
   /** Distributed: running or stopped after its first distribution ([[SourcePreview.editable]]). */
   def distributed: Boolean = stored.exists(SourcePreview.editable)
@@ -211,24 +202,21 @@ final case class RoundEditState(
     if (isNew || stored.exists(s => s.isRated && criterionIds.value.isEmpty)) Editable
     else Locked(WorstMarkKey)
 
-  /** "Leave out conflicts of interest": held while a change to the round is half applied (decision Q2); else, for one
-    * who judges the open round, locked with that reason where the save would refuse them the tick ([[coiJudged]]).
+  /** "Leave out conflicts of interest": held while a change to the round is half applied (decision Q2); its tick is
+    * also an admin's who judges the open round (the maintainer, 2026-12-10).
     */
   def excludeCoi: SettingLock =
     if (halfApplied.isDefined && stored.isDefined) Locked(CoiLockedKey)
-    else if (coiJudged) Locked(OwnVotesKey)
     else Editable
 
   /** The jurors per file: chosen with the jurors on the jurors form before the round is distributed; then "Change…"
-    * on its own page for those who see the other jurors' votes, or why not; never on the round form.
+    * on "Jurors and voting"; never on the round form.
     */
-  def jurorsPerFile: SettingLock = quorumChange match {
-    case Some(true)  => Elsewhere(QuorumChangeKey)
-    case Some(false) => Locked(OwnVotesKey)
+  def jurorsPerFile: SettingLock =
+    if (quorumChange) Elsewhere(QuorumChangeKey)
     // not changeable here: a new round or one being set up, it is chosen on the jurors form with the jurors (its own reason, the
     // maintainer, 2026-12-02); distributed, no "Change…" now (a later round takes its files, a change half applied…)
-    case None        => Locked(if (stored.forall(_.inReview)) QuorumSetupKey else QuorumLockedKey)
-  }
+    else Locked(if (stored.forall(_.inReview)) QuorumSetupKey else QuorumLockedKey)
 }
 
 object RoundEditState {
@@ -281,7 +269,6 @@ object RoundEditState {
   val QuorumLockedKey = "round.distribution.locked"
   val QuorumSetupKey = "round.distribution.locked.setup"
   val QuorumChangeKey = "round.distribution.change"
-  val OwnVotesKey = "round.own.votes.changes"
   /** The file score's reason as a state, not the save's refusal (its arguments: the round's number, the taking
     * round's), as "Leave out conflicts of interest" has [[CoiLockedKey]] beside the save's [[RoundJobGate.CoiKey]].
     */
@@ -302,7 +289,7 @@ object RoundEditState {
 
   /** Every reason's key. */
   val Keys: Seq[String] = Seq(FiltersLockedKey, RatesLockedVotedKey, RatesLockedTakenKey, RatesLockedJobKey, RatesLockedHalfAppliedKey, RatesLockedFrozenKey,
-    RatesLockedSetupKey, RatesLockedOwnVotesKey, RatesElsewhereKey, CriteriaLockedKey, CriteriaOffKey, VoteTypeCriteriaKey, VoteTypeStartedKey, WorstMarkKey, CoiLockedKey, QuorumLockedKey, QuorumSetupKey, QuorumChangeKey, OwnVotesKey,
+    RatesLockedSetupKey, RatesLockedOwnVotesKey, RatesElsewhereKey, CriteriaLockedKey, CriteriaOffKey, VoteTypeCriteriaKey, VoteTypeStartedKey, WorstMarkKey, CoiLockedKey, QuorumLockedKey, QuorumSetupKey, QuorumChangeKey,
     ScoreRuleLockedKey)
 
   /** The state of a saved round for `user`, its facts read here in plain reads, each on its own connection
@@ -325,7 +312,7 @@ object RoundEditState {
       reapply = services.RoundService.reapplyable(stored),
       takenFrom = RoundController.takenFrom(id, rounds),
       startedCriteria = Option.when(stored.isRated && RoundCriterion.started(id, criteriaRates = true))(criterionIds.value),
-      quorumChange = Option.when(RoundQuorum.offered(stored))(RoundQuorumController.mayPreview(user, stored)),
+      quorumChange = RoundQuorum.offered(stored),
       sourceEdit = RoundSourcePreviewController.sourceEditState(user, stored),
       halfApplied = RoundJobGate.halfApplied(id),
       criterionIds = criterionIds,

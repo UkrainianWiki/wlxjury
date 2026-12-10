@@ -747,26 +747,25 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
         (RoundImageInvariants.violations(r) must beEmpty)
     }
 
-    "refuse an admin who judges the open round at pause and on Retry, nothing written, managing its job all the same; take the same admin's job once the round is stopped [part 3, question 4 (5)]" in {
+    "take the job of an admin who judges the open round as any admin's, the round open after, its job theirs to manage; Retry a job an earlier version failed with job.error.coi.own.votes (the maintainer, 2026-12-10; was refused, part 3, question 4 (5))" in {
       val f = new Fixture(conflicts = 4, window = 2)
       val r = f.r
       f.round.addUsers(Seq(RoundUser(r, f.admin.getId, "jury", active = true)))
       require(Round.setActiveGuarded(r, active = true))
-      val failed = f.run(Action.Disqualify, f.conflictIds)
-      val atFailure = (failed.status, failed.failure.map(_.key), roundState(r), withStatus(r, "dq"),
-        changes(r).map(_._1).filter(_.startsWith("coi")))
-      val retryOpen = f.scheduler.retry(failed.id, by = Some(f.admin.getId))
+      val job = f.run(Action.Disqualify, f.conflictIds)
       val admin = User.findInContest(f.admin.getId, f.contest.getId).get
-      val managesOpen = f.handler.mayManage(failed, admin)
-      require(Round.setActiveGuarded(r, active = false))
-      val managesStopped = f.handler.mayManage(failed, admin)
-      val retryStopped = f.scheduler.retry(failed.id, by = Some(f.admin.getId))
-      (atFailure === ((JobStatus.Failed, Some(RoundConflictsHandler.OwnVotesKey), Open, Set.empty[Long], Nil))) and
-        (retryOpen.left.map(_.messageKey) must beLeft(RoundConflictsHandler.OwnVotesKey)) and
-        // its job managed by them while the round is open as once it is stopped (the maintainer, 2026-12-10)
-        (managesOpen must beTrue) and (managesStopped must beTrue) and
-        (retryStopped must beRight) and (JobJdbc.findById(failed.id).get.status === JobStatus.Done) and
-        (withStatus(r, "dq") === f.conflictIds.toSet) and (roundState(r) === Stopped) and
+      val atDone = (job.status, job.failure.map(_.key), roundState(r), withStatus(r, "dq"))
+      // a stored row of an earlier version: refused at its pause, nothing written, the round open; its Retry now done
+      val stored = DB.localTx(implicit s => f.scheduler.enqueue(RoundConflictsHandler.newJob(f.round, Action.Requalify,
+        f.conflictIds, Some(RoundConflicts.RequalifyReason.MistakenMatch), RoundConflictsHandler.Source.Tab,
+        f.admin.getId))).toOption.get
+      DB.autoCommit(implicit s => sql"""UPDATE job SET status = ${JobStatus.Failed},
+        error = ${JobError(RoundConflictsHandler.OwnVotesKey, Seq(r.toString)).encode} WHERE id = ${stored.id}""".update())
+      val retried = f.scheduler.retry(stored.id, by = Some(f.admin.getId))
+      (atDone === ((JobStatus.Done, None, Open, f.conflictIds.toSet))) and
+        (f.handler.mayManage(job, admin) must beTrue) and
+        (retried must beRight) and (JobJdbc.findById(stored.id).get.status === JobStatus.Done) and
+        (withStatus(r, "dq") must beEmpty) and (roundState(r) === Open) and
         (RoundImageInvariants.violations(r) must beEmpty)
     }
 
@@ -1078,16 +1077,17 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
       // an open round: queued (part 3)
       val open = queue(f, Action.Disqualify, RoundConflictsService.Selection.All)
       DB.autoCommit(implicit s => sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind}".update())
-      // its juror, an admin too: refused in the source change's words, on the open round only
+      // its juror, an admin too: queued on the open round as for any admin (the maintainer, 2026-12-10)
       val judging = DB.localTx(implicit s => new RoundConflictsService(f.scheduler).queueIn(f.jurors.head, f.round,
         Action.Disqualify, RoundConflictsService.Selection.All, None, RoundConflictsHandler.Source.Tab))
+      DB.autoCommit(implicit s => sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind}".update())
       require(Round.setActiveGuarded(f.r, active = false))
       val judgingStopped = DB.localTx(implicit s => new RoundConflictsService(f.scheduler).queueIn(f.jurors.head, f.round,
         Action.Disqualify, RoundConflictsService.Selection.All, None, RoundConflictsHandler.Source.Tab))
       (first must beRight) and (second.left.map(_.key) must beLeft("coi.action.busy")) and
         (noReason.left.map(_.key) must beLeft("coi.requalify.reason.missing")) and
         (open must beRight) and
-        (judging.left.map(e => (e.key, e.args)) must beLeft(("round.own.votes.changes", Seq("1")))) and
+        (judging must beRight) and
         (judgingStopped must beRight) and (withStatus(f.r, "dq") must beEmpty)
     }
   }

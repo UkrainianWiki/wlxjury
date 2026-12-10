@@ -486,9 +486,6 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       val r = round.getId
-      // open, asked by its juror (an admin who judges it): refused (part 3)
-      disqualify(r, jurors.head) === Left("round.own.votes.changes")
-      RoundImageEventJdbc.byRound(r) must beEmpty
       stop(r)
       disqualify(r, jurors.head)
       RoundImageEventJdbc.byRound(r).size === conflicts.size
@@ -496,9 +493,6 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
       disqualify(r, jurors.head) === Left("coi.disqualify.stale")
       requalify(r, Seq(8L), jurors.head) === Left("coi.requalify.stale")
       RoundImageEventJdbc.byRound(r).size === conflicts.size
-      // a requalify refused on an open round to its juror records nothing
-      Round.setActiveGuarded(r, active = true) must beTrue
-      requalify(r, conflicts.toSeq, jurors.head) === Left("round.own.votes.changes")
       RoundImageEventJdbc.byRound(r).map(_.action).toSet === Set("disqualify")
     }
 
@@ -717,15 +711,14 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
       roundDao.findById(round.getId).get.excludeCoi must beFalse
     }
 
-    "be refused, writing nothing, to its juror while the round is open (part 3), and while it is being created, frozen or being distributed" in {
+    "be refused, writing nothing, while the round is being created, frozen or being distributed; taken from its juror, an admin, while it is open (the maintainer, 2026-12-10; was refused, part 3)" in {
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       val r = round.getId
       val admin = jurors.head
       def unchanged = (pageIds(r) === (1L to 10L).toSet) and (RoundImageJdbc.disqualified(r) must beEmpty) and
         (roundDao.findById(r).get.excludeCoi must beFalse)
-      // open to its jurors, asked by one of them
-      (disqualify(r, admin) === Left("round.own.votes.changes")) and unchanged and {
+      unchanged and {
         // being created
         sql"UPDATE round SET active = 0, distributing = 1 WHERE id = $r".update()(AutoSession)
         disqualify(r, admin) === Left("coi.action.setup")
@@ -743,23 +736,25 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
         disqualify(r, admin) === Left("coi.action.busy")
       } and unchanged and (disqualify(12345L, admin) === Left("error.round.not.found")) and
         (RoundImageInvariants.violations(r) must beEmpty) and {
-        // the round form's tick on an open round, by its juror: refused, the flag not set either (part 3)
+        // the round form's tick on an open round, by its juror: taken, the flag set, the files disqualified (2026-12-10)
         sql"DELETE FROM job".update()(AutoSession)
         sql"UPDATE round SET active = 1 WHERE id = $r".update()(AutoSession)
-        (disqualify(r, admin, excludeCoi = true) === Left("round.own.votes.changes")) and
-          (roundDao.findById(r).get.excludeCoi must beFalse) and (RoundImageJdbc.disqualified(r) must beEmpty)
+        (disqualify(r, admin, excludeCoi = true) === Right(conflicts.toSeq.sorted)) and
+          (roundDao.findById(r).get.excludeCoi must beTrue) and
+          (RoundImageJdbc.disqualified(r).map(_.pageId).toSet === conflicts) and (RoundImageInvariants.violations(r) must beEmpty)
       }
     }
 
-    "refuse requalifying to its juror while the round is open, keeping the files disqualified (part 3)" in {
+    "requalify for its juror, an admin, while the round is open, the votes back (the maintainer, 2026-12-10; was refused, part 3)" in {
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       stop(round.getId)
       disqualify(round.getId, jurors.head)
       Round.setActiveGuarded(round.getId, active = true) must beTrue
-      (requalify(round.getId, conflicts.toSeq, jurors.head) === Left("round.own.votes.changes")) and
-        (statuses(round.getId).filter(_._2 == "dq").keySet === conflicts) and
-        (asidePages(round.getId) === conflicts) and (RoundImageInvariants.violations(round.getId) must beEmpty)
+      (requalify(round.getId, conflicts.toSeq, jurors.head) === Right(conflicts.toSeq.sorted)) and
+        (statuses(round.getId).filter(_._2 == "dq").keySet must beEmpty) and
+        (asidePages(round.getId) must beEmpty) and (RoundImageInvariants.violations(round.getId) must beEmpty) and
+        (roundDao.findById(round.getId).map(_.active) must beSome(true))
     }
 
     "never let \"Distribute new files\" or a pasted list add a disqualified file, also once its author's role is gone" in {

@@ -90,11 +90,10 @@
 @isOpen(section: String) = @{ rules.forall(_.open(section)) }
 @openSection = @{ controllers.RoundRulesPage.opened(req) }
 @S = @{ controllers.RoundRulesPage }
-@* the files section's reason, where flow.RoundActions refuses its action: a change half applied and one who judges the
-   open round in the words the source's note has (round/sourceEditNote, its ids kept), else the action's key *@
+@* the files section's reason, where flow.RoundActions refuses its action: a change half applied in the words the source's
+   note has (round/sourceEditNote, its ids kept), else the action's key *@
 @filesReason = {@for(p <- rules; key <- p.reason(S.Files)) {@edit.sourceEdit match {
     case Some(h: controllers.SourceEditState.HalfApplied) => {@views.html.round.sourceEditNote(p.round.number, Some(h), "round-form")}
-    case Some(controllers.SourceEditState.Juror) => {@views.html.round.sourceEditNote(p.round.number, Some(controllers.SourceEditState.Juror), "round-form")}
     case _ => {<i class="bi bi-lock-fill" aria-hidden="true"></i> @Messages(key, p.round.number)}
 }}}
 @draftKey = @{ contestId.flatMap(cid => controllers.RoundFormDraft.key(user.getId, cid,
@@ -470,9 +469,8 @@
                 @* Conflicts of interest: for an existing round, saving it ticked disqualifies its conflicts of interest,
                    their votes kept (RoundController.leaveOutConflictsIn: a job, an open round paused for its
                    jurors meanwhile): asked first when it has some and the save would disqualify them
-                   (CoiCounts.toConfirm). While a change to it is half applied (edit.excludeCoi, the save's own test), or for
-                   one who judges the open round where the save would refuse them the tick, read only at its stored value
-                   (edit.coiHeld), whatever a refused save posted (decision Q2), and said why. Then its disqualified files and
+                   (CoiCounts.toConfirm). While a change to it is half applied (edit.excludeCoi, the save's own test), read
+                   only at its stored value (edit.coiHeld), whatever a refused save posted (decision Q2), and said why. Then its disqualified files and
                    its conflicts of interest on Matching files' Disqualified tab *@
                 @round.rules.section(S.Coi, open = true, helpTopic = Some("conflicts")) {
                     @defining(!edit.excludeCoi.editable) { coiHeld =>

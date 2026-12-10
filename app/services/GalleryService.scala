@@ -264,15 +264,4 @@ object GalleryService {
       val open = Round.openIds(rounds.flatMap(_.id))
       if (open.isEmpty) Set.empty else User.roundsJuredIn(id, open.toSeq)
     }
-
-  /** [[ownVotesOnlyRounds]]'s juror half for one round whose openness the caller decides (`open`), on the caller's
-    * connection: the account `userId` is a juror of the round ([[User.roundsJuredIn]]) and `open`. A disqualify or
-    * requalify of the round's files asks it (`RoundConflictsHandler.refusal`), with the round's running state as
-    * locked (`RoundRun.running`: active, not frozen, not being set up), narrower than [[Round.openCond]], which also
-    * counts a round frozen while open: a round frozen by another round's job is refused before ("frozen"), and one
-    * the conflicts job holds itself is not asked again (a Start saved while it holds a stopped round must not fail it,
-    * F11; `RoundConflictsHandlerSpec`, part 3 fix round H3).
-    */
-  def ownVotesOnlyIn(userId: Long, roundId: Long, open: Boolean)(implicit session: scalikejdbc.DBSession): Boolean =
-    open && User.roundsJuredIn(userId, Seq(roundId)).nonEmpty
 }

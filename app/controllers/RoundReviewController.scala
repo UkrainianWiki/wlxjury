@@ -123,7 +123,7 @@ class RoundReviewController @Inject() (
               val reading = viewer.map(_ => RoundPhases.reading(round, job, counts.getOrElse(RoundImageJdbc.Status.In, 0))(scalikejdbc.AutoSession))
               val facts = for (v <- viewer; r <- reading if RoundHeader.factsNeeded(v, r.phase)) yield {
                 val base = RoundActionFacts.forHeader(view.contest, r.latestJob)
-                if (dqTab) RoundActionFacts.withConflicts(sessionUser, round, r.phase, base)(scalikejdbc.AutoSession) else base
+                if (dqTab) RoundActionFacts.withConflicts(round, base)(scalikejdbc.AutoSession) else base
               }
               val header = for (v <- viewer; r <- reading; h <- RoundHeader.of(round, v, r, facts, flow.MenuTab.Files,
                 Some(RoundOrigin.Review), filter, tab = Some(status), version = lines.flatMap(_.named))) yield h
@@ -879,8 +879,8 @@ object RoundReviewController {
     * else the version's own: a proposed, retained or older one) and its not-eligible count by why, a conflict of
     * interest only where [[RoundSourceController.showsCoi]]. `named`: the version the address names, kept by the tab's
     * addresses; `back`: the request's origin and filter, which "Back to the preview" carries. A proposed version links
-    * its preview only for a viewer who may open it ([[RoundSourcePreviewController.othersVotesSeen]]: not a staff member
-    * who judges the open round, the maintainer's decision of 2026-12-08).
+    * its preview only for a viewer who may open it ([[RoundSourcePreviewController.mayOpenPreview]]: not an organizer who
+    * judges the open round, the maintainer's decisions of 2026-12-08 and 2026-12-10).
     */
   def linesTabView(user: User, round: Round, v: Long, previewJob: Option[Long], named: Option[Long], show: String, page: Int,
       source: Option[services.distribution.RoundSourceSnapshot.Summary], filter: RoundsFilter, back: RoundOrigin.Back): LinesTabView = {
@@ -901,7 +901,7 @@ object RoundReviewController {
     val showCoi = RoundSourceController.showsCoi(user, round)
     // its files not eligible by why (V124), counted with the summary's counts (of this version)
     val reasons = RoundSourceSnapshot.breakdown(summary.fold(Map.empty[(String, Option[String]), Int])(_.notEligible), showCoi)
-    val previewOpen = previewJob.isDefined && RoundSourcePreviewController.othersVotesSeen(user, round)
+    val previewOpen = previewJob.isDefined && RoundSourcePreviewController.mayOpenPreview(user, round)
     LinesTabView(round, v, named, shown, pager, lines, summary, previewJob, total.toLong, showCoi, reasons, filter, back,
       previewOpen)
   }

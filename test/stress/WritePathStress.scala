@@ -517,8 +517,7 @@ object WritePathStress {
         (_, rnd) => {
           import services.distribution.{RoundConflictsHandler => H, RoundConflictsService => S}
           val conflicts = new S(f.scheduler)
-          // an expected refusal or nothing left to do: a no-op (not ok, not a failure); a job that fails: visible. The
-          // harness's admin judges no round, so the admin-who-judges refusal (round.own.votes.changes) never comes
+          // an expected refusal or nothing left to do: a no-op (not ok, not a failure); a job that fails: visible
           val expected = Set("coi.action.busy", "coi.disqualify.frozen", "coi.disqualify.stale", "coi.requalify.stale")
           val open = rnd.nextBoolean()
           val roundId = if (open) f.coiOpen else f.coiRound

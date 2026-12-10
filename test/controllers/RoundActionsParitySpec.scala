@@ -23,7 +23,6 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
   override protected def before: Any = SharedTestDb.truncateAll()
 
   private val rebalance = new RoundRebalanceService(TestRoundServices.inlineScheduler())
-  private val OwnVotes  = "round.own.votes.changes"
 
   private final case class Case(phase: Phase, account: String, session: User, round: Round, c: PhaseContest, candidate: User,
       viewer: Option[Viewer], facts: RoundFacts, answers: Map[String, Availability]) {
@@ -147,12 +146,11 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
       } must beEmpty
     }
 
-    "say of the jurors per file what the statistics show (RoundQuorum.offered, mayPreview) and its page (RoundQuorum.preview)" in {
+    "say of the jurors per file what the statistics show (RoundQuorum.offered) and its page (RoundQuorum.preview), for the admin who judges it too (2026-12-10)" in {
       differences("round-quorum-form") { c =>
         acting(c) {
           val offered = RoundQuorum.offered(c.round)
-          if (!RoundQuorumController.mayPreview(c.session, c.round)) { if (offered) Refused(OwnVotes) else Hidden }
-          else if (offered) Offered
+          if (offered) Offered
           else if (c.round.distributing) Hidden
           else RoundQuorum.preview(c.round, Some(if (c.round.distribution == 1) 2 else 1)).refusal
             .fold[Availability](Hidden)(e => Refused(e.key))
@@ -164,7 +162,6 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
       def state(c: Case, busyKey: String, linked: => Option[String]): Availability =
         RoundSourcePreviewController.sourceEditState(c.session, c.round) match {
           case None                                    => Hidden
-          case Some(SourceEditState.Juror)             => Refused(OwnVotes)
           case Some(h: SourceEditState.HalfApplied)    => Refused(RoundJobGate.keyOf(h.job))
           case Some(SourceEditState.Offered)           =>
             if (c.keyActive) Refused(busyKey) else linked.fold[Availability](Offered)(Refused(_))
@@ -262,7 +259,7 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
       def tab(cs: Case, action: Int): Availability = {
         val reading = RoundPhases.reading(cs.round)
         val facts = cs.viewer.filter(RoundHeader.factsNeeded(_, reading.phase)).map(_ =>
-          RoundActionFacts.withConflicts(cs.session, cs.round, reading.phase,
+          RoundActionFacts.withConflicts(cs.round,
             RoundActionFacts.forHeader(cs.round, reading.latestJob)(AutoSession))(AutoSession))
         val (disqualify, requalify) = RoundReviewController.conflictActions(Some(reading.phase), cs.viewer, facts)
         if (action == 0) disqualify else requalify
@@ -278,10 +275,10 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
         (admin.take(2) must_== Seq(Refused("coi.action.busy"), Refused("coi.action.busy"))) and
         (admin(2) must_== Refused(RoundJobGate.keyOf(RoundJobGate.halfApplied(half.getId).get))) and
         (all.exists(cs => cs.phase == Phase.Stopped && gate(cs) == Offered) must beTrue) and
-        // part 3: an open round offered as a stopped one, and refused to the admin who judges it (as a source change)
+        // part 3: an open round offered as a stopped one, also to the admin who judges it (the maintainer, 2026-12-10)
         (all.filter(cs => cs.phase == Phase.Open && cs.round.getId == rounds.find(_._1 == Phase.Open).get._2.getId)
           .map(cs => cs.account -> gate(cs)).toMap.view.filterKeys(Set("admin", "root", "admin who judges it")).toMap must_==
-          Map[String, Availability]("admin" -> Offered, "root" -> Offered, "admin who judges it" -> Refused(OwnVotes)))
+          Map[String, Availability]("admin" -> Offered, "root" -> Offered, "admin who judges it" -> Offered))
     }
 
     "say of the round form's two saves and its image cache what the form decides (RoundService.reapplyable; settingUp)" in {
@@ -331,7 +328,9 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
         // not by seeing nothing: held rounds refuse the tick, offer the untick; the half-applied round refuses both
         (admin.count(_._2 == Refused("coi.remove.distributing")) === 2) and
         (admin.last._2 === Refused(RoundEditState.CoiLockedKey)) and
-        (all.exists(cs => cs.account == "admin who judges it" && cs.answers("round-coi-save") == Refused(OwnVotes)) must beTrue)
+        // the admin who judges the open round is offered the box as the admin is (the maintainer, 2026-12-10)
+        (all.filter(cs => cs.account == "admin who judges it" && cs.phase == Phase.Open).map(_.answers("round-coi-save")) must
+          contain(be_==(Offered: Availability)).forall)
     }
 
     "say of \"Give out the files\" what RoundService.distributeNewFiles itself answers the account, for a round of every phase and one with a change half applied: the job it queues taken out again [D1, 2026-12-09]" in {

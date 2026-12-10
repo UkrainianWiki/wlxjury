@@ -271,9 +271,10 @@ class OwnVotesJurorChangesSpec extends PlaySpecification with PlayTestDb {
   private val AsRoot  = Walker(_.root, _.root)
   private val AsAdmin = Walker(_.admin, _.judge)
 
-  /** `x` takes `fx.judge`'s place in every round (its juror rows, its votes, its name), with a juror's membership. */
+  /** `x` takes `fx.judge`'s place in every round (its juror rows, its votes, its name). No membership: as the judge, an
+    * admin, `x` is no eligible receiver of files (not in the contest's jury), so the changes' figures compare.
+    */
   private def inJudgesPlace(fx: Fx, x: User): Unit = if (x.getId != fx.judge.getId) {
-    UserContestJdbc.createMembership(x.getId, contestId, User.JURY_ROLE)
     DB.autoCommit { implicit s =>
       sql"UPDATE round_user SET user_id = ${x.getId} WHERE user_id = ${fx.judge.getId}".update()
       sql"UPDATE vote SET jury_id = ${x.getId} WHERE jury_id = ${fx.judge.getId}".update()
@@ -348,7 +349,7 @@ class OwnVotesJurorChangesSpec extends PlaySpecification with PlayTestDb {
     val applied = for (p <- previewPage if status(p) == OK; form <- Option(doc(p).getElementById("round-source-apply-form"))) yield {
       val (action, fields) = hidden(doc(p), "round-source-apply-form")
       val voted = if (form.select("input[name=voted]").isEmpty) Nil else Seq("voted" -> "keep")
-      answered(post(app, viewer, action, fields ++ voted))
+      answered(post(app, viewer, action, fields ++ voted :+ ("reason" -> "a change")))
     }
     see("source: apply", applied.getOrElse(Absent))
     see("source: apply job", latestOf(services.distribution.RoundMembershipHandler.Kind, all).fold(Absent)(jobSeen(app, viewer, _)))
@@ -449,17 +450,9 @@ class OwnVotesJurorChangesSpec extends PlaySpecification with PlayTestDb {
 
   "an admin who judges an open round" should {
 
-    "be offered the add, the reassign and Pause/Resume, and refused the jurors per file, the rating and the source and filters" in {
-      (judgeSaw("actions") ===
-        """round-juror-add-form=Offered
-          |round-juror-reassign-form=Offered
-          |round-juror-pause=Offered
-          |round-start-stop=Offered
-          |round-texts-save=Offered
-          |round-quorum-form=Refused(round.own.votes.changes)
-          |round-rating-save=Refused(round.rates.locked.own.votes)
-          |round-source-preview-submit=Refused(round.own.votes.changes)
-          |round-source-apply-submit=Refused(round.own.votes.changes)""".stripMargin) and
+    "be offered every action of the round an admin who does not judge it is: the add, the reassign, Pause/Resume, the jurors per file, the source and filters [2026-12-10]; the rating refused for its own-votes reason" in {
+      (judgeSaw("actions") === adminSaw("actions").replace("round-rating-save=Refused(round.rates.locked.voted)",
+        "round-rating-save=Refused(round.rates.locked.own.votes)")) and
         // the other admin: only the rating refused, as a vote is cast
         (adminSaw("actions").linesIterator.filterNot(_.endsWith("=Offered")).toSeq === Seq("round-rating-save=Refused(round.rates.locked.voted)"))
     }
@@ -544,6 +537,22 @@ class OwnVotesJurorChangesSpec extends PlaySpecification with PlayTestDb {
 
   "an admin or root who judges an open round (the maintainer's decision of 2026-12-10)" should {
 
+    "change its source and filters as an admin who does not judge it: File rules' Which files, the preview's page, tiles and job, the apply and its job [area 1]" in {
+      (differing("source: ") must beEmpty) and
+        (adminDid("source: File rules") === s"1 $Absent") and (adminDid("source: preview page") must startWith("200 ")) and
+        (adminDid("source: apply") must startWith("303")) and (adminDid("source: files after") === "1,2,3,8")
+    }
+
+    "change its jurors per file as an admin who does not judge it: the preview's figures, the confirm, its job [area 2]" in {
+      (differing("quorum: ") must beEmpty) and (adminDid("quorum: confirm") must startWith("303")) and
+        (adminDid("quorum: after") === "2")
+    }
+
+    "disqualify its files as an admin who does not judge it: File rules' box, the Disqualified tab, the press, its job [area 4]" in {
+      (differing("coi: ") must beEmpty) and (adminDid("coi: File rules' box") === s"$Absent [disabled 0]") and
+        (adminDid("coi: disqualify") must startWith("303")) and (adminDid("coi: disqualified") === "4")
+    }
+
     "see, cancel and retry those jobs as an admin who does not judge it: their poll, Cancel and Retry, the Rounds page's and the Disqualified tab's buttons [area 5]" in {
       (differing("jobs: ") must beEmpty) and (adminDid("jobs: Rounds page") must not(beEqualTo("0 0 0"))) and
         (adminDid("jobs: Disqualified tab") must not(beEqualTo("0"))) and
@@ -556,8 +565,10 @@ class OwnVotesJurorChangesSpec extends PlaySpecification with PlayTestDb {
       // refused as today (GalleryService.viewAs: another juror's votes)
       (Seq(judgeDid, rootDid).map(_("votes: galleries")) === Seq("403 403 403", "403 403 403")) and
         (adminDid("votes: galleries") === "200 200 200") and
-        // the same rows, in each account's order
-        (judgeDid("votes: statistics' table").linesIterator.toSeq.sorted === rootDid("votes: statistics' table").linesIterator.toSeq.sorted) and
+        // the same rows of the others, in each account's order (root, in the judge's place without the judge's
+        // membership, has no row of its own)
+        (Seq(judgeDid, rootDid).map(_("votes: statistics' table").linesIterator.filterNot(_.startsWith("judge:")).toSeq.sorted)
+          .distinct.size === 1) and
         (othersListed(judgeDid("votes: statistics' table")) must beFalse) and
         (othersListed(adminDid("votes: statistics' table")) must beTrue)
     }

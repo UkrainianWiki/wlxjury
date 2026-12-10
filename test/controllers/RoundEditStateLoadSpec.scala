@@ -70,9 +70,9 @@ class RoundEditStateLoadSpec extends PlaySpecification with PlayTestDb {
     }
   }
 
-  "\"Leave out conflicts of interest\" for an admin who judges the round (part 3 of docs/plans/2026-12-06-disqualify-open-round.md)" should {
+  "\"Leave out conflicts of interest\" for an admin who judges the round (the maintainer, 2026-12-10)" should {
 
-    "be locked with its reason while the round is open and the box unticked, on File rules as it renders it (its section read); on the form once the round is stopped, and for another admin" in {
+    "be on the form while the round is open, on File rules as it renders it, as for another admin and once the round is stopped" in {
       testDbApp { implicit app =>
         val contest = contestDao.create(None, "Wiki Loves Earth", 2026, "Nepal")
         val c = contest.getId
@@ -85,18 +85,16 @@ class RoundEditStateLoadSpec extends PlaySpecification with PlayTestDb {
           Round.findByContest(c), criteriaEnabled = true)
         def box(u: User) = Jsoup.parse(contentAsString(route(app, FakeRequest(GET, s"/admin/rounds/${round.getId}/rules")
           .withSession(Secured.UserName -> u.email, Secured.CurrentContestId -> c.toString).withCSRFToken).get))
-        val messages = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
         val open = (state(judge).excludeCoi, state(other).excludeCoi)
         val openBox = box(judge)
         val otherBox = box(other)
         Round.setActive(round.getId, active = false)
         val stopped = state(judge).excludeCoi
         val stoppedBox = box(judge)
-        (open === ((Locked(RoundEditState.OwnVotesKey), Editable))) and (stopped === Editable) and
-          // locked: File rules' conflicts section read with the reason under its heading, no box to tick (task B5 of
-          // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md: flow.RoundActions' round-coi-save refuses it)
-          (openBox.select("input[name=excludeCoi][type=checkbox]").size === 0) and
-          (openBox.select("#round-rules-coi[data-mode=read] .wlx-rules-reason").text === messages(RoundEditState.OwnVotesKey)) and
+        (open === ((Editable, Editable))) and (stopped === Editable) and
+          // was locked for the judge with round.own.votes.changes (part 3 of docs/plans/2026-12-06-disqualify-open-round.md)
+          (openBox.select("input[name=excludeCoi][type=checkbox]").size === 1) and
+          (openBox.select("input[name=excludeCoi][type=checkbox]").hasAttr("disabled") must beFalse) and
           (otherBox.select("input[name=excludeCoi][type=checkbox]").size === 1) and
           (otherBox.select("input[name=excludeCoi][type=checkbox]").hasAttr("disabled") must beFalse) and
           (stoppedBox.select("input[name=excludeCoi][type=checkbox]").hasAttr("disabled") must beFalse)

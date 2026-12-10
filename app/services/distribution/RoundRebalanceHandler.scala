@@ -1506,11 +1506,6 @@ object RoundRebalanceHandler {
     /** [[RoundRun.running]]'s rule on flags: active, not frozen, not being created. */
     def running(active: Boolean, distributing: Boolean, freezeCount: Int): Boolean =
       !distributing && active && freezeCount == 0
-
-    /** [[RoundRun.running]] of a round's flags as read, not locked: for a page that shows what the lock will decide
-      * (the round form's lock of "Leave out conflicts of interest", `RoundEditState.coiJudged`).
-      */
-    def running(round: Round): Boolean = running(round.active, round.distributing, round.freezeCount)
   }
 
   /** Locks the round for update (the lock order's first, [[RoundWrites]]) and reads its flags. */

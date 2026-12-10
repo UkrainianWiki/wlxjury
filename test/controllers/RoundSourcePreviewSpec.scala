@@ -448,8 +448,8 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
     }
 
     "show a list preview's proposed version on Matching files' lines tab: the page's 403 to another contest's admin, a " +
-      "juror and an inactive member; to its admins, organizers and root with a link back, to a staff member who judges " +
-      "the open round without it (the maintainer, 2026-12-08); its line report the same" in {
+      "juror and an inactive member; to its admins, organizers and root with a link back, to an organizer who judges " +
+      "the open round without it (the maintainer, 2026-12-08), to an admin who judges it with it (2026-12-10); its line report the same" in {
       testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
         val (open, _, _) = setUp()
         val r = open.getId
@@ -465,7 +465,8 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
         val browse = s"/admin/rounds/$r/files?tab=lines&version=$version"
         val before = jobCount
         val admin = get(app, Some("admin@example.com"), browse + "&show=notfound")
-        val judged = contentAsString(get(app, Some("admin-juror@example.com"), browse + "&show=notfound"))
+        val judged = contentAsString(get(app, Some("organizer-juror@example.com"), browse + "&show=notfound"))
+        val adminJudged = contentAsString(get(app, Some("admin-juror@example.com"), browse + "&show=notfound"))
         // an inactive member (no role in the contest): refused by the action's role gate before the version is looked up (403), as for any list
         val emails = Seq("organizer@example.com", "root@example.com", "organizer-juror@example.com", "admin-juror@example.com",
           "juror@example.com", "inactive@example.com", "other-admin@example.com")
@@ -479,9 +480,10 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
           (contentAsString(admin) must contain(s"/admin/rounds/$r/source/preview/$job")) and
           (contentAsString(admin) must contain("File:Missing.jpg")) and
           (contentAsString(admin) must not(contain("id=\"round-source-review\""))) and
-          // a staff member who judges the open round: the lines, nothing of the preview
+          // an organizer who judges the open round: the lines, nothing of the preview; an admin who judges it: the link too
           (judged must contain("File:Missing.jpg")) and (judged must contain("id=\"round-source-proposed\"")) and
           (judged must not(contain("/source/preview/"))) and
+          (adminJudged must contain(s"/admin/rounds/$r/source/preview/$job")) and
           // the page's refusal (a juror, an inactive member, another contest's admin: 403); the page's staff all open it
           (codes === Seq("organizer@example.com" -> OK, "root@example.com" -> OK, "organizer-juror@example.com" -> OK,
             "admin-juror@example.com" -> OK, "juror@example.com" -> FORBIDDEN, "inactive@example.com" -> FORBIDDEN,
@@ -676,17 +678,14 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "be refused with a changed window to an organizer (403), a juror, an inactive member, another contest's admin, an admin who judges the open round, a missing round (404); sign-in when signed out; nothing queued" in {
+    "be refused with a changed window to an organizer (403), a juror, an inactive member, another contest's admin, a missing round (404); sign-in when signed out; nothing queued (an admin who judges the open round: as the admin, 2026-12-10)" in {
       testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
         val (open, _, _) = setUp()
         val r = open.getId
-        val judging = member("admin-juror@example.com", "admin")
-        DB.autoCommit(implicit s =>
-          sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${judging.getId}, $r, 'jury', TRUE)".update())
         def as(email: Option[String], round: Long = r) = status(post(app, email, submit(round), may: _*))
         (as(Some("organizer@example.com")) === FORBIDDEN) and (as(Some("juror@example.com")) === FORBIDDEN) and
           (as(Some("inactive@example.com")) === FORBIDDEN) and (as(Some("other-admin@example.com")) === NOT_FOUND) and
-          (as(Some("admin-juror@example.com")) === NOT_FOUND) and (as(Some("admin@example.com"), 999999L) === NOT_FOUND) and
+          (as(Some("admin@example.com"), 999999L) === NOT_FOUND) and
           (as(None) === SEE_OTHER) and (previews(r) must beEmpty) and (Round.findById(r).get.uploadWindow must beNone)
       }
     }
@@ -887,7 +886,7 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
 
   "an admin who is a juror of the open round" should {
 
-    "be offered no Which files form on File rules, refused the POST and the page (404); answered the job's poll and its Cancel as an admin who isn't (2026-12-10)" in {
+    "be offered the Which files form on File rules, the POST, the page, the job's poll and its Cancel as an admin who isn't (the maintainer, 2026-12-10; the form, the POST and the page were refused)" in {
       testDbApp { app =>
         val (open, _, _) = setUp()
         val r = open.getId
@@ -896,18 +895,17 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
           sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${judging.getId}, $r, 'jury', TRUE)".update())
         val who = Some("admin-juror@example.com")
         val form = offered(app, "admin-juror@example.com", r)
-        val refusedPost = status(post(app, who, submit(r), narrowed: _*))
+        val sent = status(post(app, who, submit(r), narrowed: _*))
         val queuedByThem = previews(r)
-        status(post(app, Some("admin@example.com"), submit(r), narrowed: _*))
-        val job = previews(r).head._1
+        val job = queuedByThem.head._1
         val shown = status(get(app, who, page(r, job)))
         val poll = status(get(app, who, s"/admin/jobs/$job"))
-        val cancel = status(post(app, who, s"/admin/jobs/$job/cancel"))
         val adminForm = offered(app, "admin@example.com", r)
         val adminPoll = status(get(app, Some("admin@example.com"), s"/admin/jobs/$job"))
         val adminPage = status(get(app, Some("admin@example.com"), page(r, job)))
-        (form must beFalse) and (refusedPost === NOT_FOUND) and (queuedByThem must beEmpty) and
-          (shown === NOT_FOUND) and (poll === OK) and (cancel === SEE_OTHER) and
+        val cancel = status(post(app, who, s"/admin/jobs/$job/cancel"))
+        (form must beTrue) and (sent === SEE_OTHER) and (queuedByThem.size === 1) and
+          (shown === OK) and (poll === OK) and (cancel === SEE_OTHER) and
           (adminForm must beTrue) and (adminPoll === OK) and (adminPage === OK)
       }
     }
@@ -965,7 +963,7 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
   "series admins" should {
 
     "edit in a contest of their series from their start year, and be refused below it (no account reach): " +
-      "the form, the POST and the cut list; with reach, the job's poll and page; once a juror of the open round the poll still (2026-12-10), the page refused" in {
+      "the form, the POST and the cut list; with reach, the job's poll and page, also once a juror of the open round (2026-12-10)" in {
       testDbApp { app =>
         val thisYear = java.time.Year.now().getValue
         val root = User.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
@@ -998,7 +996,7 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
         val cutOld = status(postAs(old, "/admin/rounds/cut-list", "contest" -> old.toString, "id" -> rOld.toString,
           "sourcePreview" -> "true"))
         // by account reach, no real row: the preview queued, its poll and page shown (the poll's user has no derived
-        // role, the rule doesn't need one); once a juror of the open round, the poll still, the page 404
+        // role, the rule doesn't need one); once a juror of the open round, both still (the maintainer, 2026-12-10)
         val form = as(now, edit(rNow))
         val queued = status(postAs(now, submit(rNow), narrowed: _*))
         val job = previews(rNow).head._1
@@ -1011,7 +1009,7 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
         (juror.id must beSome) and (status(form) === OK) and (contentAsString(form) must contain("round-source-preview-submit")) and
           (contentAsString(as(old, edit(rOld))) must not(contain("round-source-preview-submit"))) and (postOld === FORBIDDEN) and (cutOld === FORBIDDEN) and
           (previews(rOld) must beEmpty) and (queued === SEE_OTHER) and (poll === OK) and (shown === OK) and
-          (pollAsJuror === OK) and (shownAsJuror === NOT_FOUND)
+          (pollAsJuror === OK) and (shownAsJuror === OK)
       }
     }
   }

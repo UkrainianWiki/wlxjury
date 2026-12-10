@@ -398,15 +398,14 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
-    "keep Pause/Resume and the texts' Save for an admin who judges the open round, and tell them why there is no Change…" in {
+    "keep Pause/Resume, the texts' Save and Change… for an admin who judges the open round (Change… since the maintainer's decision of 2026-12-10)" in {
       testDbApp { app =>
         val c = phaseContest()
         val round = roundIn(c, Phase.Open)
         val d = page(app, c.adminJuror, round)
         (liveForms(d, "/round/setrounduser").size === 2) and
           (liveForms(d, textsPath(round)).map(_.id) === Seq("round-texts-save")) and
-          (d.getElementById("round-quorum-choose") must beNull) and
-          (text(d, "round-quorum-locked") must contain("You are a juror of this round"))
+          (d.select("#round-quorum-choose").size === 1) and (d.getElementById("round-quorum-locked") must beNull)
       }
     }
 
@@ -789,21 +788,20 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
-    "show an admin who judges the open round no preview of the jurors per file, the reason instead, and keep the POST's 404" in {
+    "show an admin who judges the open round the preview of the jurors per file and take the POST, as for any admin (the maintainer, 2026-12-10; was the reason and a 404)" in {
       testDbApp { app =>
         val c = phaseContest()
         val round = roundIn(c, Phase.Open)
         val d = page(app, c.adminJuror, round, "?perFile=1")
         val reassign = page(app, c.adminJuror, round, s"?reassign=${c.jurors.head.getId}")
-        val body = Seq("from" -> "0", "to" -> "1", "jury" -> jury(round), "outcome" -> "x")
-        val posted = postTo(app, c.adminJuror, s"/admin/rounds/${round.getId}/quorum", body: _*)
-        (d.select("#round-quorum-figures, #round-quorum-form, #round-quorum-choose, #round-quorum-now").size === 0) and
-          (text(d, "round-quorum-locked") must contain("You are a juror of this round")) and
+        val posted = confirm(app, c.adminJuror, d, "round-quorum-form")
+        (d.select("#round-quorum-figures, #round-quorum-form").size === 2) and
+          (d.getElementById("round-quorum-locked") must beNull) and
           // the add and the reassign stay theirs
           (d.select("#round-juror-add-choose").size === 1) and
           (reassign.select("#round-jurors-reassign #round-juror-reassign-form").size === 1) and
           (reassign.select("#round-juror-reassign-locked").size === 0) and
-          (status(posted) === NOT_FOUND) and (roundDao.findById(round.getId).get.distribution === 0) and (rebalanceJobs() === 0L)
+          (status(posted) === SEE_OTHER) and (roundDao.findById(round.getId).get.distribution === 1) and (rebalanceJobs() === 1L)
       }
     }
 
@@ -875,7 +873,7 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
           (rows === 2) and
           (d.select("#round-jurors-jurors td.juror-selected").eachText().asScala.toSeq === Seq.fill(rows)("—")) and
           (d.select(s"#round-jurors-jurors table a[href*=/user/${c.jurors.head.getId}/]").size === 0) and
-          (d.select("#round-quorum-figures, #round-quorum-choose").size === 0) and
+          (d.select("#round-quorum-figures").size === 0) and
           (session(refused).get(Secured.CurrentContestId) must beNone) and (votes(round, cand) === 0L)
       }
     }
@@ -1218,7 +1216,7 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
-    "tell the admin who judges a round held open, frozen for another round or left frozen, after another juror's vote, the own-votes reason in Rating, never that a vote was cast; the jurors per file's line as for them before" in {
+    "tell the admin who judges a round held open, frozen for another round or left frozen, after another juror's vote, the own-votes reason in Rating, never that a vote was cast; the jurors per file's line as the admin's (2026-12-10)" in {
       testDbApp { app =>
         val c = phaseContest()
         val messages = play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"), app.injector.instanceOf[play.api.i18n.MessagesApi])
@@ -1231,10 +1229,11 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
           }
           val d    = page(app, c.adminJuror, r)
           val note = d.select("#round-jurors-rates-note").text
-          // the jurors per file: the number, with neither the change nor a reason (Hidden for them while held or frozen)
-          val perFile = (d.select("#round-quorum-line").text, d.select("#round-quorum-locked").text,
-            d.select("#round-quorum-choose").size)
-          Option.when(note != own || note.contains(voted) || perFile != ("Jurors per file: all", "", 0))(
+          // the jurors per file: as the admin's (the maintainer, 2026-12-10)
+          def perFileOf(p: Document) = (p.select("#round-quorum-line").text, p.select("#round-quorum-locked").text,
+            p.select("#round-quorum-choose").size)
+          val perFile = perFileOf(d)
+          Option.when(note != own || note.contains(voted) || perFile != perFileOf(page(app, c.admin, r)))(
             s"${phase.id}: rating '$note', jurors per file $perFile")
         }
         seen.flatten must beEmpty
@@ -1437,9 +1436,9 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
           round           = roundDao.findById(roundIn(c, phase).getId).get
           (who, account) <- Seq("admin" -> c.admin, "admin-juror" -> c.adminJuror)
           session         = Secured.withDerivedRoles(sessionOf(account, c.id))
-          // facts that did not ask the rule: none, and the header's with the conflicts' (ownVotesOnly only in phase Open)
+          // facts that did not ask the rule: none, and the header's with the conflicts'
           (kind, facts)  <- Seq("none" -> flow.RoundFacts(),
-                              "header" -> RoundActionFacts.withConflicts(session, round, phase,
+                              "header" -> RoundActionFacts.withConflicts(round,
                                 RoundActionFacts.forHeader(round, None)(AutoSession))(AutoSession))
           // the rule's answer as the page's reading asks it
           page           <- RoundJurorsPage.loadAs(session, round, service, rebalance, criteriaEnabled = false, None, None,
