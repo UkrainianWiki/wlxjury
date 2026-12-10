@@ -868,10 +868,12 @@ votes. A change that lets a list take previous rounds, or passes votes to that s
 A cut's figures from its previous rounds (the cut picker's "score ≥ X", a yes/no source's counts by vote, its vote
 filters' counts, a change-log entry's reasons for a candidate cut and a round's stored threshold, `prevMinAvgRate`)
 and the jurors per file preview's effect on the scores ("N files' averages rise / M fall", `Plan.trimmedScored` /
-`filledScored`) are shown to the round's admins and root also while they judge the open round they come from. They
-don't tell a juror which files they concern: the preview's count could point at a file only in a tiny group of files
-with equal vote counts, which is highly theoretical, since rating rounds have hundreds of files until the final and
-the final has no next round; a shared sense of the range may even help jurors. Shown the same way every time, they
+`filledScored`) are shown to the round's admins and root also while they judge the open round they come from. Over
+the usual group of files they don't tell which files they concern. They don't always keep a file anonymous: where a
+figure covers one file the viewer can tell apart (a tie place of one file, a group of one file with equal vote
+counts), it gives that file's aggregate result, and in a yes/no round with two jurors per file a juror who knows their
+own vote can infer the other's. That limit is accepted: it is highly theoretical, since rating rounds have hundreds of
+files until the final and the final has no next round; a shared sense of the range may even help jurors. Shown the same way every time, they
 don't confuse an admin or juror with a page that shows a figure on one occasion and not on another. And an admin who
 wanted the numbers could more easily use a second account than probe rare cases. (The review of #372; the commits
 that hid them were reverted.) Only the rating view behind the cut control's link stays behind the rule
