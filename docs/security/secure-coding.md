@@ -867,6 +867,16 @@ another: a list takes no previous rounds (`RoundService.sourceRefusal`) and its 
 votes. A change that lets a list take previous rounds, or passes votes to that step, makes this a new question
 ([Matching files' plan](../plans/2026-12-05-matching-files.md), "As built: part 3").
 
+**A cut's figures from its previous rounds are aggregates (the maintainer's decision of 2026-12-10).** The cut picker's
+"score ≥ X" (a yes/no source's counts by vote) and its vote filters' counts, a change-log entry's reasons for a
+candidate cut and a round's stored threshold (`prevMinAvgRate`) are shown to the round's admins as before, also while
+they judge the open source round: they don't tell a juror which files they concern, and a shared sense of the range
+may even help jurors; and shown the same way every time, they don't confuse an admin or juror with a page that shows
+a figure on one occasion and not on another (the review of #372; a commit that hid them was reverted). Only the rating view behind the cut
+control's link stays behind the rule (`withCutLinks`). The jurors per file preview is different: its count of files
+with a grade above 0 whose average a change moves would let a judge narrow down which files got a "yes", so it stays
+hidden from one who judges the open round (`round.quorum.scores.assigned.rule`, above).
+
 Jurors don't open the contest files page, its large view or its region and country menus: all
 four take `contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, …)`, the set of
 `User.canViewContestFiles` (the maintainer's decision of 2026-11-14, which reverses D9 of
