@@ -90,7 +90,8 @@ def line_states(text):
     out, comment, fence = [], False, None
     for line in text.splitlines():
         m = FENCE.match(line)
-        if m and fence is None:
+        # a fence inside an HTML comment opens no code block: the comment runs on to -->
+        if m and fence is None and not comment:
             fence = m.group(1)
             out.append((line, True, comment))
             continue
@@ -126,6 +127,9 @@ def anchors(path):
             level, title = len(m.group(1)), m.group(2)
             out.append((level, title, base if n == 0 else f"{base}-{n}", heads))
             out.extend((level, title, a, heads) for a in above)
+            # an id on the heading's own line is a target, not the heading's id (docs-links reads a
+            # heading's ids from the id lines above it only)
+            out.extend((0, "", a, None) for a in EXPLICIT_ID.findall(line))
             heads, above = heads + 1, []
         elif not hidden and ID_LINE.match(line):
             above += EXPLICIT_ID.findall(line)
@@ -718,6 +722,7 @@ def self_test():
         # line names no heading (a target still), one above a fence is a target, a heading and an
         # id in an HTML comment or in a ~~~ fence are none
         guide.write_text(guide_text + "\n<a id=\"j-gap\"></a>\n\n### Gap section\n\n"
+                         "<!-- a fence in a comment\n~~~\n-->\n\n### Own id <a id=\"j-own\"></a>\n\n"
                          "<a id=\"j-code\"></a>\n```\ncode\n```\n\n"
                          "<!-- not yet\n<a id=\"j-comment\"></a>\n## Hidden section\n-->\n\n"
                          "~~~\n<a id=\"j-tilde\"></a>\n```\n<a id=\"j-inner\"></a>\n~~~\n",
@@ -727,11 +732,13 @@ def self_test():
             cat.write_text(orig[cat] + f"| J-05 | A juror reads | [x](../user/juror-guide.md#{anchor}) | |\n",
                            encoding="utf-8")
             return run(root, None, False)
-        for anchor in ("j-gap", "j-code"):
+        for anchor in ("j-gap", "j-code", "j-own"):
             _, errs, text = link(anchor)
             check(errs == [], f"#{anchor} is a link target, got {errs}")
             if anchor == "j-gap":
                 check("Gap section" in text, "an <a id> above a blank line names no section")
+            if anchor == "j-own":
+                check("Own id" in text, "an <a id> on a heading's own line names no section")
         for anchor in ("j-comment", "hidden-section", "j-tilde", "j-inner"):
             _, errs, text = link(anchor)
             check(any(f"#{anchor} has no such heading" in e for e in errs), f"#{anchor} is no anchor, got {errs}")

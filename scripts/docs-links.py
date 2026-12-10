@@ -59,7 +59,8 @@ class Page:
         fence = None  # the opening fence (its character repeated), while in a code block
         for n, line in enumerate(text.splitlines(), 1):
             m = FENCE.match(line)
-            if m and fence is None:
+            # a fence inside an HTML comment opens no code block: the comment runs on to -->
+            if m and fence is None and not comment:
                 fence, code = m.group(1), True
                 self.lines.append((n, line, True, comment))
                 continue
@@ -301,6 +302,8 @@ def self_test():
     variant("docs/user/README.md", "topic.md#t-part", "topic.md#gone", "no such anchor", "a missing anchor in another page")
     variant("docs/user/topic.md", "[ok](#t-part)", "[ok](#hidden)", "no such anchor",
             "a heading in a comment makes no anchor")
+    variant("docs/user/topic.md", "-->\n\n```", "~~~\n-->\n\n[x](nope.md)\n\n```", "no such file",
+            "a fence inside a comment opens no code block")
     variant("docs/user/topic.md", "<a id=\"t-part\"></a>\n## A part", "## A part", "has no <a id>",
             "a topic heading without an id")
     variant("docs/user/topic.md", "## A part\n", "## A part\n\n<a id=\"t-part\"></a>\n", "is also on line",
