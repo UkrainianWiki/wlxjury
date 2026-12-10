@@ -435,6 +435,20 @@ production with the code that logs.
 - **Adding a person by email.** An access role (jury, organizer, admin) reaches an existing account
   only if nobody but the email's owner can sign in to it (`User.mayTakeAccessRole`: root, a verified
   email, or no password); otherwise the add becomes an invitation to that address.
+- **Adding a member of another contest** ("Add people from another of your contests",
+  `services.AddFromContest`; the maintainer's decision of 2026-12-10, email verification being
+  optional in this tool). A member of the source contest with an access role joins with the role
+  chosen whether its email is verified or not: the actor picks the account by its membership of a
+  contest they administer, not by an address, so the email rule's threat (a stranger who registered
+  an address they don't own, matched by it) doesn't apply. `UserService.addAccountToContest`'s
+  `fromSource` is only the source's id: `memberOfSource` decides, under the account's row lock,
+  that the actor administers both contests (root, or an active Admin row or live series grant of
+  each, read again), neither is retired, and the account is a member of the source with an access
+  role. A role without access in the source vouches for nothing (it joins by email unproven), so
+  such a member follows the email rule. A deleted, protected (root, series admin: root's only) or
+  joining account is refused before, as for any add; a role is one the actor may assign. Logged
+  `account_joined_unverified via=add_from_contest` by ids when the email rule alone wouldn't have
+  let it join, and recorded in the account change log with the source.
 - **Adding by wiki account alone.** For an access role, an account whose wiki account is unverified
   gets the role only after the admin picks it and ticks **This is the person I mean**
   (`UserController.confirmWikiAccount`); then the email rule above decides between joining and an

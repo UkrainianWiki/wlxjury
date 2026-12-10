@@ -126,6 +126,11 @@ class UserService @Inject()(val sendMail: SMTPOrWikiMail,
     * `security.account` (`account_added_notice accountId= byAccountId= contestId=
     * outcome=sent|failed|not_sent|no_email inApp=true`).
     *
+    * `fromSource`: the add is "Add people from another of your contests" ([[AddFromContest]]) from
+    * that contest: a member of it with an access role joins directly, email verified or not, if
+    * [[addExisting]] finds the rule's conditions true under the account's row lock
+    * ([[memberOfSource]]); otherwise the email rule above decides.
+    *
     * Throws [[UserService.AccountNotFound]], changing nothing, for an id no account has, a
     * deleted account, or a root account when `creator` isn't root (only root finds root, L1):
     * looked up once before the row lock, checked again under it;
@@ -133,7 +138,7 @@ class UserService @Inject()(val sendMail: SMTPOrWikiMail,
     */
   def addAccountToContest(creator: User, accountId: Long, contest: ContestJury, role: String,
       sendInvitation: Boolean = false, tellOwner: Boolean = false, comment: String = SearchComment,
-      keepLiveInvitation: Boolean = false)(implicit
+      keepLiveInvitation: Boolean = false, fromSource: Option[Long] = None)(implicit
       messages: Messages, linkHost: LinkHost = LinkHost.None): SearchAdded = {
     if (!User.mayAssignRoles(creator, Set(role))) throw new RoleNotAssignable
     val creatorRoot = creator.isRoot || creator.hasRole(User.ROOT_ROLE)
@@ -142,7 +147,8 @@ class UserService @Inject()(val sendMail: SMTPOrWikiMail,
     val account = User.findById(accountId).filterNot(gone).getOrElse(throw new AccountNotFound)
     val cId = contest.getId
     val added = addExisting(creator, account, byEmail = true, Some(contest), contest.id, role, sendInvitation,
-      comment = Some(comment), mailFrom = Some(systemSender), goneIf = Some(gone), keepLiveInvitation = keepLiveInvitation)
+      comment = Some(comment), mailFrom = Some(systemSender), goneIf = Some(gone), keepLiveInvitation = keepLiveInvitation,
+      fromSource = fromSource)
       .getOrElse(throw new AccountNotFound)
     // what the add gave: a membership (direct, or one waiting for a password), or an invitation
     // that waits to give the role; nothing where none may be sent
@@ -234,6 +240,9 @@ class UserService @Inject()(val sendMail: SMTPOrWikiMail,
     * not `creator`; `goneIf`: an account that it holds for gone under its row lock (deleted, say)
     * is refused ([[UserService.AccountNotFound]]), nothing written. None, nothing written: the
     * account was deleted (retired, A-4) before its row lock; the caller treats it as no account.
+    * `fromSource` (only [[addAccountToContest]]'s, picked by id): the source contest of an add from
+    * another contest; an access role then needs no proven email if [[memberOfSource]] holds under
+    * the row lock (the maintainer's decision of 2026-12-10, secure-coding §14).
     */
   private def addExisting(
       creator: User,
@@ -246,7 +255,8 @@ class UserService @Inject()(val sendMail: SMTPOrWikiMail,
       comment: Option[String] = None,
       mailFrom: Option[User] = None,
       goneIf: Option[User => Boolean] = None,
-      keepLiveInvitation: Boolean = false)(implicit messages: Messages, linkHost: LinkHost): Option[Added] = {
+      keepLiveInvitation: Boolean = false,
+      fromSource: Option[Long] = None)(implicit messages: Messages, linkHost: LinkHost): Option[Added] = {
     val access = User.ACCESS_ROLES.contains(role)
     contestId.fold[Option[Added]](Some(AlreadyMember(account))) { cId =>
       // matched by email: whoever can sign in owns the address (or nobody can); matched by
@@ -274,11 +284,18 @@ class UserService @Inject()(val sendMail: SMTPOrWikiMail,
             // series plan §3.3, the role writes): read under the account's row lock
             if (row.nonEmpty && role == User.JURY_ROLE && !creator.hasRole(User.ROOT_ROLE) &&
               User.seriesProtected(account.getId, cId)) throw new RoleNotAssignable
+            // an add from another contest: a member of the source with an access role, picked by the
+            // actor who administers both, joins whatever its email (read here, under the row lock)
+            val vouched = byEmail && access && row.nonEmpty &&
+              fromSource.exists(src => memberOfSource(creator, account.getId, src, cId))
             if (row.isEmpty) None
-            else Some(row.filter(mayJoin).map { locked =>
+            else Some(row.filter(a => vouched || mayJoin(a)).map { locked =>
               val added = UserContestJdbc.createMembership(locked.getId, cId, role)
               if (added) AccountChangeLog.record(creator, locked.getId, Some(cId), AccountChangeJdbc.Role,
                 newValue = Some(role), comment = comment)
+              if (added && vouched && !locked.mayTakeAccessRole)
+                accountLogger.info(s"account_joined_unverified via=add_from_contest accountId=${locked.getId} " +
+                  s"byAccountId=${creator.getId} contestId=$cId sourceContestId=${fromSource.getOrElse(0L)} role=$role")
               added -> locked
             })
           }) catch { case _: InJoinRefused => Left(()) }
@@ -333,6 +350,27 @@ class UserService @Inject()(val sendMail: SMTPOrWikiMail,
   private def retiredMeanwhile(invited: => Mail): Mail =
     try invited
     catch { case _: AccountNotFound => Mail.Retired }
+
+  /** Whether an add from the contest `sourceId` into `contestId` by `creator` lets the account
+    * `accountId` take an access role without a proven email (the maintainer's decision of
+    * 2026-12-10, secure-coding §14): `creator` administers both contests (root, or an active Admin
+    * membership or a live series grant of each, [[AccountSearch.administered]], read again here),
+    * neither retired, and the account is a member of the source with an access role (jury,
+    * organizer, admin: a role given by the email rule, an accepted invitation, or such an add; a
+    * role without access joins by email unproven, so it vouches for nothing). Read in the
+    * caller's transaction, under the account's row lock; the caller has refused a deleted,
+    * protected (root's only) or joining account already.
+    */
+  private def memberOfSource(creator: User, accountId: Long, sourceId: Long, contestId: Long)(implicit
+      session: DBSession): Boolean =
+    sourceId != contestId &&
+      // the actor as stored now (root, retired), with their memberships now
+      User.findById(creator.getId).filter(_.deletedAt.isEmpty).exists { stored =>
+        val actor = stored.copy(userContests = UserContestJdbc.findByUser(creator.getId))
+        AccountSearch.administered(actor).forall(ids => ids.contains(sourceId) && ids.contains(contestId))
+      } &&
+      Seq(sourceId, contestId).forall(id => ContestJuryJdbc.findById(id).exists(!_.retired)) &&
+      UserContestJdbc.find(accountId, sourceId).exists(m => m.active && m.roles.exists(User.ACCESS_ROLES.contains))
 
   /** Creates the account, without a password, with a membership in [[User.contestId]] if
     * set; for an access role and an email, an invitation sets the password: mailed if
