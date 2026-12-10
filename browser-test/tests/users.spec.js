@@ -306,6 +306,8 @@ test.describe('root removing a person added by mistake', () => {
       test.skip(fixture.retireTargets.length === 0, 'the fixture has no retire contest (the guides\' screenshot mode)');
       const contestId = fixture.retireTargets[0].contestId;
       const name = `Removed ${browserName} ${Date.now()}`;
+      // the visually hidden part is out of flow, so the browsers put a space before its colon ("Remove… : {name}")
+      const removeLink = page.getByRole('link', { name: new RegExp(`^Remove…\\s*: ${name}$`) });
       await page.goto(`/admin/users?contestId=${contestId}`);
       await page.getByPlaceholder('Full name', { exact: true }).fill(name);
       await page.getByPlaceholder('Wiki account', { exact: true }).fill(name);
@@ -313,7 +315,7 @@ test.describe('root removing a person added by mistake', () => {
       await expect(page).toHaveURL((url) => url.pathname === '/admin/users');
 
       // the row's link, named with the person for screen readers
-      await page.getByRole('link', { name: `Remove…: ${name}`, exact: true }).click();
+      await removeLink.click();
       await expect(page).toHaveURL((url) => url.pathname.endsWith('/remove'));
       await expect(page.getByRole('heading', { name: new RegExp(`^Remove ${name} from `) })).toBeVisible();
       await expect(page.getByText('Role in this contest: Juror. Rounds: 0, votes: 0, comments: 0.')).toBeVisible();
@@ -327,6 +329,6 @@ test.describe('root removing a person added by mistake', () => {
       await page.getByRole('button', { name: 'Remove from this contest' }).click();
       await expect(page).toHaveURL((url) => url.pathname === '/admin/users');
       await expect(page.getByText(`${name} was removed from this contest.`)).toBeVisible();
-      await expect(page.getByRole('link', { name: `Remove…: ${name}`, exact: true })).toHaveCount(0);
+      await expect(removeLink).toHaveCount(0);
     });
 });
