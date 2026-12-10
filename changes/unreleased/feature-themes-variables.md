@@ -1,3 +1,3 @@
 section: Fixes
 
-- A selected menu item, list choice or page box keeps its text readable when pointed at (#386).
+- A selected menu item, list choice or the pager's page box keeps its text readable when pointed at (#386).

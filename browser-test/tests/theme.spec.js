@@ -351,6 +351,34 @@ test.describe('the pager range box', { tag: '@J-30' }, () => {
   }
 });
 
+// A navbar menu's chosen item (the Votes menu's current filter) pointed at: the selected
+// highlight's hover tones, its text at 4.5:1 (Codex's progressive text on that fill was 4.16:1 in
+// light)
+test.describe('a chosen menu item pointed at', { tag: '@J-30' }, () => {
+  test.use({ role: 'juror' });
+  for (const mode of ['light', 'dark']) {
+    test(`has the selected hover fill and text, at 4.5:1, in ${mode} mode`, async ({ context, page, fixture, baseURL }) => {
+      await context.addCookies([{ name: 'theme', value: mode, url: baseURL }]);
+      await page.goto(galleryPath(fixture.roundBinaryId, fixture.accounts.juror.id));
+      const menu = page.locator('#votes-menu');
+      await menu.getByRole('button').click();
+      const item = menu.locator('.dropdown-menu a[aria-current="page"]');
+      await expect(item).toHaveCount(1);
+      await expect(item).toBeVisible();
+      await expect(item).toHaveClass(/\bactive\b/);
+      const hoverBg = await resolved(page, 'background-color', 'var(--wlx-current-hover-bg)');
+      const hoverFg = await resolved(page, 'color', 'var(--wlx-current-hover-fg)');
+      await item.hover();
+      const read = () => item.evaluate((el) => ({ bg: getComputedStyle(el).backgroundColor, color: getComputedStyle(el).color }));
+      await expect.poll(async () => (await read()).bg, `${mode}: the chosen item pointed at`).toBe(hoverBg);
+      await expect.poll(async () => (await read()).color, `${mode}: its text pointed at`).toBe(hoverFg);
+      const hovered = await read();
+      expect(contrast(hovered.color, hovered.bg), `${mode}: its text on its fill, pointed at`).toBeGreaterThanOrEqual(4.5);
+      await page.keyboard.press('Escape');
+    });
+  }
+});
+
 // Tom Select (the round form's multiple selects): its Bootstrap 5 theme loads after main.css, so
 // codex-theme.css's rules carry :root to win: 32 px, 2 px corners, the list on the page's
 // background, the pointed-at option the hover grey (visible on the list), a chosen one the
@@ -400,10 +428,12 @@ test.describe('Tom Select', { tag: '@J-30' }, () => {
       // the chosen option pointed at: the selected highlight's hover tones, its text at 4.5:1
       // (Codex's progressive text there was 4.16:1 in light)
       const currentHoverBg = await resolved(page, 'background-color', 'var(--wlx-current-hover-bg)');
+      const currentHoverFg = await resolved(page, 'color', 'var(--wlx-current-hover-fg)');
       await options.nth(0).hover();
       await expect(options.nth(0)).toHaveClass(/\bactive\b/);
       const both = await look(options.nth(0));
       expect(both.bg, `${mode}: the chosen option pointed at is the selected hover fill`).toBe(currentHoverBg);
+      expect(both.color, `${mode}: ... in the selected hover text`).toBe(currentHoverFg);
       expect(contrast(both.color, both.bg), `${mode}: the chosen option's text, pointed at`).toBeGreaterThanOrEqual(4.5);
       await page.keyboard.press('Escape');
     });
