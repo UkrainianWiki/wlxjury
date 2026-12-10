@@ -453,8 +453,7 @@ class RoundSourcePreviewController @Inject() (
               }
             } catch {
               case RoundController.TopNRefused(picker, msg) =>
-                refusedForm(user, stored, bound.withError("topImages", msg.key, msg.args: _*),
-                  Some(RoundController.forViewer(user, picker)))
+                refusedForm(user, stored, bound.withError("topImages", msg.key, msg.args: _*), Some(picker))
               case _: RoundDistributionHandler.CategoryFilesUnavailable =>
                 refused(user, stored, bound, RoundController.CommonsUnavailableKey)
               case refusedRounds: RoundDistributionHandler.ExcludeRoundsRefused =>

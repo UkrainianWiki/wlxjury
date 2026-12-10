@@ -867,19 +867,6 @@ another: a list takes no previous rounds (`RoundService.sourceRefusal`) and its 
 votes. A change that lets a list take previous rounds, or passes votes to that step, makes this a new question
 ([Matching files' plan](../plans/2026-12-05-matching-files.md), "As built: part 3").
 
-**A cut's scores are its previous rounds' votes (the review of #372).** The cut picker's scores (a yes/no source's
-counts by vote), its vote filters' counts by vote and a change-log entry's reasons for a candidate cut (scores and
-their drops) are figures of the previous rounds' votes, so they follow those rounds' rule, whatever round's form or
-page shows them: a viewer who sees only their own votes in one of them (`GalleryService.othersVotesVisible`, as the
-user in that round's contest) gets the same cuts by N only, the one held preselected, with why (`top.n.own.votes`;
-`RoundController.forViewer`, at the cut list, a save's refusal of a top N and a source preview's), and the entry
-without its reasons (`top.n.basis.candidate.unshown`; `RoundController.withVisibleScores`, on Statistics and on
-root's contest and series change logs; a round no longer found counts as unseen). Tie places and file counts stay. An
-admin who does not judge those rounds sees all of it as before. This held on master too, for any admin of the round
-judging its open previous round. A round's stored threshold (`prevMinAvgRate`) is its own setting, chosen by whoever
-saved it: it stays shown with the round's settings and in its change log. `CutScoresOwnVotesSpec` compares a judging
-admin and a judging root with an admin who does not judge the previous round.
-
 Jurors don't open the contest files page, its large view or its region and country menus: all
 four take `contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, …)`, the set of
 `User.canViewContestFiles` (the maintainer's decision of 2026-11-14, which reverses D9 of

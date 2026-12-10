@@ -457,8 +457,8 @@ class RoundController @Inject() (
               // an existing round's N chosen before: warned if its previous rounds' votes changed since
               // (the latest entry that has it, however many entries of the jury's changes followed it)
               val basis = shown.id.flatMap(id => ContestChangeJdbc.latestTopImagesBasis(shown.contestId, id))
-              (bound, Some(withCutLinks(user, round, RoundController.forViewer(user,
-                held.copy(changedSince = basis.exists(held.differsFrom))), skipDqOf)))
+              (bound, Some(withCutLinks(user, round, held.copy(changedSince = basis.exists(held.differsFrom)),
+                skipDqOf)))
           }
         } catch {
           // the rounds to leave out refused (V95): their message, in the page's language, as a save shows it
@@ -485,8 +485,8 @@ class RoundController @Inject() (
   /** The picker with each cut's link to the previous round's rating view, where that view shows the same
     * cut between the same files ([[services.RoundService.cutViewable]]) and `user` may see other jurors'
     * votes there: not a juror of that round while it is open (the conflict-of-interest rule,
-    * GalleryService.othersVotesVisible). The picker's own scores are figures of those votes too: shown only
-    * where `user` sees them ([[RoundController.forViewer]]).
+    * GalleryService.othersVotesVisible). The picker's own scores are aggregates, shown to every admin of
+    * the round; the rating view shows each juror's votes.
     */
   private def withCutLinks(user: User, round: Round, picker: services.CutPicker, skipDqOf: Option[Long]): services.CutPicker =
     picker.ranking.prevRounds match {
@@ -909,7 +909,7 @@ class RoundController @Inject() (
               refusedForm(user, r,
                 refilled(r).withError("topImages", refusal.key, refusal.args: _*),
                 Option.when(r.id.isEmpty)(RoundController.formToken(liveToken)).flatten,
-                cutPicker = Some(withCutLinks(user, r, RoundController.forViewer(user, picker), r.id)))
+                cutPicker = Some(withCutLinks(user, r, picker, r.id)))
 
             // the form as bound, for `r`; its saved list still kept on the server if it was (R6a)
             def refilled(r: Round): Form[EditRound] =
@@ -1676,10 +1676,8 @@ class RoundController @Inject() (
               val (roundChanges, changeNames) =
                 if (!changeLog) (Nil, Map.empty[Long, String])
                 else {
-                  // how a cut was chosen without its scores where the viewer judges a round it ranked, open
-                  val changes = RoundController.withVisibleScores(user,
-                    Seq(ContestChangeJdbc.RoundJurorKinds, ContestChangeJdbc.RoundSettingKinds).flatMap(kinds =>
-                      ContestChangeJdbc.findByRound(round.contestId, round.getId, RoundController.JurorChangesShown, kinds)))
+                  val changes = Seq(ContestChangeJdbc.RoundJurorKinds, ContestChangeJdbc.RoundSettingKinds).flatMap(kinds =>
+                    ContestChangeJdbc.findByRound(round.contestId, round.getId, RoundController.JurorChangesShown, kinds))
                   val users = User.findByIds((changes.map(_.actorId) ++ changes.flatMap(views.RoundChangeText.accountIds))
                     .distinct)
                   val names = users.map(u => u.getId -> u.fullname).toMap
@@ -1893,44 +1891,6 @@ object RoundController {
     */
   case object GivenOutMeanwhile extends RuntimeException("the round was given out while its save waited for its lock")
       with scala.util.control.NoStackTrace
-
-  /** `picker` as `user` may see it (the review of #372): its cuts' scores (a yes/no source's counts by vote) and
-    * its vote filters' counts are figures of the previous rounds' votes, so where `user` sees only their own votes
-    * in one of them (GalleryService.othersVotesVisible, as the user in that round's contest: a juror of it while
-    * it is open) the cuts are listed by N only, with why ([[services.CutPicker.ownVotes]]). Judged by the
-    * previous rounds, whatever round the form is of; two queries per contest at most.
-    */
-  def forViewer(user: User, picker: services.CutPicker): services.CutPicker = {
-    val prev = picker.ranking.prevRounds
-    val seen = prev.groupBy(_.contestId).flatMap { case (contestId, rounds) =>
-      services.GalleryService.othersVotesVisibleIn(Secured.inContest(user, contestId), rounds)
-    }.toSet
-    picker.copy(ownVotes = prev.filterNot(_.id.exists(seen)).map(_.number).distinct.sorted)
-  }
-
-  /** `changes` as `user` may read them (the review of #372): an entry of how a cut was chosen (its `topImagesBasis`)
-    * keeps the cut's scores only where `user` sees the other jurors' votes of every round the cut may have ranked: the
-    * previous rounds it logs as changed, and its round's previous rounds now (GalleryService.othersVotesVisible, as
-    * the user in each round's contest); else they go ([[views.RoundChangeText.withoutScores]]), the entry kept. A
-    * round no longer found counts as unseen. No query without such an entry; else two to load the rounds and two per
-    * contest.
-    */
-  def withVisibleScores(user: User, changes: Seq[ContestChange]): Seq[ContestChange] = {
-    val withBasis = changes.filter(c => (c.detail \ RoundChanges.TopImagesBasis).toOption.isDefined)
-    if (withBasis.isEmpty) changes
-    else {
-      def roundOf(c: ContestChange): Option[Long] = (c.detail \ "round").asOpt[Long]
-      val rounds = Round.findByIdsInAnyContest(withBasis.flatMap(roundOf).distinct).flatMap(r => r.id.map(_ -> r)).toMap
-      def sources(c: ContestChange): Seq[Long] = (Seq("from", "to").flatMap(side =>
-        (c.detail \ "changed" \ "previous" \ side).asOpt[Seq[Long]].getOrElse(Nil)) ++
-        roundOf(c).flatMap(rounds.get).toSeq.flatMap(_.previousIds)).distinct
-      val seen = Round.findByIdsInAnyContest(withBasis.flatMap(sources).distinct).groupBy(_.contestId)
-        .flatMap { case (contestId, rs) =>
-          services.GalleryService.othersVotesVisibleIn(Secured.inContest(user, contestId), rs)
-        }.toSet
-      changes.map(c => if (withBasis.contains(c) && !sources(c).forall(seen)) views.RoundChangeText.withoutScores(c) else c)
-    }
-  }
 
   /** A posted top N refused by the files it would take (inside a tie, above them, none): the save is
     * shown again with this picker and the refusal (RoundController.checkCut).

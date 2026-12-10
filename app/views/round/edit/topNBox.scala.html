@@ -33,9 +33,7 @@
     <option value="@n"@if(p.pick.isEmpty && p.chosenValid.contains(n)) { selected}@for(href <- p.links.get(n)) { data-cut-href="@href"}>@p.optionText(n)</option>
 }
 <div data-cut-announce="@announce"@for(p <- picker) { data-cut-count="@p.options.size"}>
-@* the vote filters' counts and the cuts' scores only for a viewer who sees the previous rounds' other jurors'
-   votes (CutPicker.scoresShown); else the cuts by N only, with why (#topImages_own_votes) *@
-@for(p <- picker if p.scoresShown; votes <- p.ranking.voteFilters) {
+@for(p <- picker; votes <- p.ranking.voteFilters) {
     @voteFilterChoices(editRoundForm, votes, p.ranking.order.isDefined)
 }
 @* the round's upload-date rule (V121) left out files with no recorded upload time yet: the fill looks them
@@ -78,13 +76,12 @@
                 @* "No top N" always; a pick needed: a placeholder first, posting the held N (refused
                    again, never dropped) or, for a held threshold, nothing (required) *@
                 <select class="form-select@if(errors.nonEmpty) { is-invalid}" id="topImages" name="topImages"@if(p.pick.exists(_.value.isEmpty)) { required}
-                    aria-describedby="@((Seq("topImages_help") ++ Option.when(!p.scoresShown)("topImages_own_votes") ++ errors.map(_._1)).mkString(" "))"@if(errors.nonEmpty) { aria-invalid="true"}>
+                    aria-describedby="@((Seq("topImages_help") ++ errors.map(_._1)).mkString(" "))"@if(errors.nonEmpty) { aria-invalid="true"}>
                     @for(pick <- p.pick) {<option value="@pick.value" selected>@Messages("top.n.choose.placeholder")</option>}
                     <option value=""@if(p.pick.isEmpty && p.chosenValid.isEmpty) { selected}>@Messages("top.n.none")</option>
                     @for(n <- p.options) {@option(p, n)}
                 </select>
                 <div class="form-text" id="topImages_help">@if(p.m == 0) {@Messages("top.n.no.candidates")} else {@Messages("top.n.list.help", p.m)}</div>
-                @if(!p.scoresShown) {<div class="form-text" id="topImages_own_votes">@Messages(if (p.ownVotes.size == 1) "top.n.own.votes" else "top.n.own.votes.many", p.ownVotes.mkString(", "))</div>}
                 @for((id, error) <- errors) {<div class="invalid-feedback" id="@id">@error</div>}
                 @for(x <- p.heldThreshold) {<input type="hidden" name="@CutPicker.HeldThresholdField" value="@x.bigDecimal.stripTrailingZeros.toPlainString">}
                 @* the previous round's rating view with the chosen cut, where it shows the same cut
