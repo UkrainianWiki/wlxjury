@@ -1,7 +1,7 @@
 # Removing a person from a contest
 
 **Status:** Decided (2026-12-10). The maintainer's decisions are under [Decisions](#decisions). No question is open.
-Nothing is built.
+Step 1 is built (#389, merged); step 2 is built in #392 ([Work order](#work-order), with what it does differently).
 
 **Goal:** an admin who added a person to a contest by mistake (with the users page's add row, Import users, a search
 result's "Add to this contest" or "Add people from another of your contests") can take them out of it again.
@@ -179,7 +179,7 @@ An account in a join reuses `account.join.in.progress`. A target that is gone ge
   (`AccountNotices`). No mail.
 - **The logs** (`security.account`, ids only; the event names go in operations §1.3):
   - `membership_removed accountId= byAccountId= contestId= role= links= retired=true|false`
-  - `membership_remove_refused accountId= byAccountId= contestId= reason=last_admin|work|protected|join|round_job`
+  - `membership_remove_refused accountId= byAccountId= contestId= reason=not_allowed|invitee|last_admin|work|protected|join|round_job`
 
 ## Undo
 
@@ -224,6 +224,26 @@ Each step is a PR to `master`, merged after review.
    - `RemoveMemberSpec` with the negative cases, and `RouteAuthSpec` / `SignedOutSpec`;
    - secure-coding §14 ("Removing a person from a contest"), operations §1.3's event names and the users help topic;
    - the changelog fragment.
+
+   Built in #392, with these differences from the text above:
+   - one's own removal (D3) writes its `membership_removed` row with `AccountChangeJdbc.create`, since
+     `AccountChangeLog.record` skips a change by the account itself; the notice leaves it out;
+   - a placeholder is retired (D4) when it has no live link into *another* contest (this contest's are revoked by the
+     removal) and only where `AccountRetirement.refusal` allows it (not, for example, an admin placeholder removed by
+     a non-root admin); otherwise only its membership goes. A retirement refused inside the transaction after all
+     refuses the removal (`round_job` or `work`);
+   - a series admin can't remove their own Admin row: protected targets are root's, as for the role change; D3 is
+     for ordinary admins;
+   - message keys beyond the UI table: `member.remove.facts`, `member.remove.back`, `account.notices.removed`,
+     `account.change.field.membership_removed`, `help.more.remove-person`; `member.remove.invitee` points to the users
+     page's list of invitations; `account.notices.title` and `.bar` say removals too;
+   - the refusal log's reasons add `not_allowed` and `invitee`; a retirement through a removal is also logged
+     `account_retired … via=membership_removed`;
+   - a form sent twice lands on the users page with the removal's message, not a 404;
+   - an accepted gap: a comment's insert takes no lock on its author's `users` row, so a comment committed between the
+     last read and the commit stays (secure-coding §14). The review found that a co-admin who administers all of
+     another admin's contests can demote or remove that admin and then set their password: register AA1 (open,
+     older than this plan).
 
 ## Not in this plan
 

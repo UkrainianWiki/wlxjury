@@ -46,7 +46,11 @@ server error show a short reference on the page or in the JSON (`{error, referen
 `user_import_line_failed byAccountId=… contestId=… error=<class name>`, WARN; the account actions
 of secure-coding §14, INFO, by ids only: `account_search`, `account_added_notice`,
 `wiki_confirm_page`, `add_confirmed_unverified_wiki`, `wiki_taken_panel`, `password_set_by_admin`,
-`password_set_by_admin_refused`, `account_retired`, `account_retire_refused`, `duplicates_report`,
+`password_set_by_admin_refused`, `account_retired` (with `via=membership_removed` when a removal retired a
+placeholder), `account_retire_refused`,
+`membership_removed accountId= byAccountId= contestId= role= links= retired=true|false`,
+`membership_remove_refused accountId= byAccountId= contestId=
+reason=not_allowed|invitee|protected|join|last_admin|work|round_job`, `duplicates_report`,
 `accounts_kept_apart`, `account_join_queued`, `account_join_refused`, `account_joined`,
 `account_join_abandoned`, `sign_in_refused reason=account_join` (`LoginResults`); WARN:
 `account_added_notice_failed`),

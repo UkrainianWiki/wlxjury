@@ -1542,6 +1542,47 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
     }
   }
 
+  /** V125's rollback SQL after reopen (the script's last comment): the removals' log rows go, the CHECK as V112 left it. */
+  private val v125Rollback = Seq(
+    "DELETE FROM account_change WHERE field = 'membership_removed'",
+    "ALTER TABLE account_change DROP CONSTRAINT IF EXISTS account_change_field_chk, ADD CONSTRAINT account_change_field_chk " +
+      "CHECK (BINARY field IN ('email', 'password', 'role', 'name', 'wiki_account', 'root', 'account_created', 'invitation', " +
+      "'invitation_cancelled', 'password_link', 'share_link', 'sessions_ended', 'account_joined', 'account_retired', " +
+      "'series_admin_granted', 'series_admin_revoked', 'series_admin_from_year', 'series_admin_confirmed'))",
+    "DELETE FROM flyway_schema_history WHERE version = '125'")
+
+  "V125's membership_removed field" should {
+    "run after the migration before it, keep every field, take membership_removed and refuse others, rerun, roll back" in {
+      val before = versions.takeWhile(_ != "125").last
+      emptyDb("fw_v125_prev")
+      flyway("fw_v125_prev", production.copy(target = Some(before))).migrate()
+      emptyDb("fw_v125")
+      flyway("fw_v125", production.copy(target = Some(before))).migrate().success must beTrue
+      Using.resource(connect("fw_v125"))(c => run(c, Seq(
+        "INSERT INTO users (id, fullname, email) VALUES (1, 'A', 'a@example.com'), (2, 'B', 'b@example.com')",
+        "INSERT INTO account_change (user_id, actor_id, field) VALUES (1, 2, 'account_retired')")))
+      flyway("fw_v125", production.copy(target = Some("125"))).migrate().success must beTrue
+      val once = schema("fw_v125")
+      def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+      def refused(field: String): Boolean = Using.resource(connect("fw_v125"))(c => scala.util.Try(run(c, Seq(
+        s"INSERT INTO account_change (user_id, actor_id, contest_id, field, old_value) VALUES (1, 2, NULL, '$field', 'jury')"))).isFailure)
+      val kept = db.scalikejdbc.AccountChangeJdbc.Fields.filterNot(_ == "membership_removed").filter(refused)
+      (history("fw_v125").map(_.split(" \\| ")(1)) === upTo("125")) and
+        (kept must beEmpty) and (refused("membership_removed") must beFalse) and
+        (refused("Membership_removed") must beTrue) and (refused("membership_removed ") must beTrue) and
+        (refused("membership") must beTrue) and {
+          Using.resource(connect("fw_v125"))(c => run(c, statements("V125__Account_change_membership_removed.sql")))
+          tablesOnly(schema("fw_v125")) === tablesOnly(once)
+        } and {
+          Using.resource(connect("fw_v125"))(c => run(c, v125Rollback))
+          (history("fw_v125").map(_.split(" \\| ")(1)) === upTo(before)) and
+            (tablesOnly(schema("fw_v125")) === tablesOnly(schema("fw_v125_prev"))) and
+            (flyway("fw_v125", production.copy(target = Some("125"))).migrate().success must beTrue) and
+            (tablesOnly(schema("fw_v125")) === tablesOnly(once))
+        }
+    }
+  }
+
   /** V126's rollback SQL after reopen (the script's last comment): the check and the column dropped. */
   private val v126Rollback = Seq(
     "ALTER TABLE users DROP CONSTRAINT IF EXISTS users_style_chk, DROP COLUMN IF EXISTS style",

@@ -11,7 +11,8 @@ Open **Users** at the start of the top bar. In a gallery, on the Rounds page and
 or in a window narrower than 1280 pixels, it's in the pages menu.
 
 The page lists the members of the current contest: **Full name**, **Wiki account**, **Email**,
-**Role**, and a pencil to edit. Next to a wiki account there may be two buttons that contact the
+**Role**, a pencil to edit, and **Remove…** (see [Removing a person from the
+contest](#a-remove-person)). Next to a wiki account there may be two buttons that contact the
 person through Commons: one leaves a message on their talk page, the other sends an email.
 
 Badges after a member's wiki account or email:
@@ -181,7 +182,7 @@ couldn't, for an account without an email).
 Once the account is in your contest (or invited to it), you see its full email address on the
 users page and in the search, as for anyone you add by email.
 
-A person you added this way sees **An admin added you to a contest or changed your role** under the
+A person you added this way sees **An admin added you to a contest, removed you from one, or changed your role** under the
 top bar after signing in. **See the details** opens their profile, which lists each time someone
 added them (the contest, who added them, the role and what it lets them do), with **Dismiss**. The
 same notice comes when an admin later changes their role from one without access (**No role**,
@@ -267,3 +268,40 @@ The users page then says:
 - how many were invited, as their email isn't verified yet, with what to do about it;
 - how many were given the Admin role;
 - how many were skipped, and why.
+
+<a id="a-remove-person"></a>
+## Removing a person from the contest
+
+**Remove…**, next to the pencil on each member's row of the users page (and under **Role** on their
+edit page), takes a person you added by mistake out of the contest. It opens a page that says what
+will happen, or why it can't be done, with the person's role and how many rounds, votes and
+comments they have in this contest. Nothing changes until you press **Remove from this contest**.
+
+A removed person can no longer open the contest, unless they are a root user or a series admin of
+the contest's series. Their account and their other contests stay as they are; their unused
+invitations and password links into this contest are cancelled. If their role made their own photos
+[conflicts of interest](conflicts.md#o-conflicts) (any role but **No role**), they no longer are,
+again unless they are a root user or a series admin of the series. An account nobody can sign in to
+(no email, no password, no verified wiki account) that is in no other contest is usually closed too:
+only where the rules for [closing an account](editing-people.md#a-retire-account) allow you to (for
+example, not an admin's account unless you are root); the page says which. When someone else removes
+the person, you return to the users page and the person sees a notice in the tool when they next
+sign in; when you remove yourself, you go to the start page and there is no notice.
+[Account changes](editing-people.md#a-account-changes) keeps the removal with the role they had.
+Adding them again later works as any add, with a new role.
+
+A person is not removed:
+
+- if they have rounds, votes or comments in this contest: these stay in its results. Set their
+  role to **No role** on their edit page instead; they can no longer open the contest. To stop them
+  in an open round, pause them on its [Jurors and voting](round-jurors.md#a-pause-juror) page;
+- if they are the contest's only admin (no other admin, and no series admin of its series): make
+  someone else an admin first. You can remove yourself while another admin remains;
+- if they are a root user or a series admin: only root removes them;
+- while their account is being joined with another one, or while a job is changing a round of the
+  contest (its files or its jurors): try again when that has finished.
+
+Root may also remove the only admin, a root user and a series admin; the other reasons above apply
+to root too. Someone who has only an invitation into the
+contest isn't a member yet: **Cancel** their invitation in the list of invitations instead.
+One person is removed at a time.

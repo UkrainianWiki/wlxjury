@@ -287,6 +287,12 @@ object JobJdbc {
         .map(extract)
         .list()
 
+  /** Whether a job of these kinds is queued or running in the contest (the contest index). */
+  def activeInContest(contestId: Long, kinds: Seq[String])(implicit session: DBSession = AutoSession): Boolean =
+    kinds.nonEmpty &&
+      sql"""SELECT EXISTS(SELECT 1 FROM job WHERE contest_id = $contestId AND kind IN ($kinds)
+              AND status IN (${JobStatus.active.toSeq}))""".map(_.boolean(1)).single().contains(true)
+
   /** The jobs created or finished in the last `hours`, or still queued or running, the newest
     * first, at most `limit` (support diagnostics, `RecentActivity`).
     */

@@ -35,10 +35,12 @@ object LastAdminGuard {
     * membership is Admin now ([[isAdmin]], a plain read under its users row's lock), `newRole` is another role,
     * `targetId` holds the contest's only Admin membership (read under [[UserContestJdbc.lockAdmins]]), and no other
     * account's live series grant gives Admin there. The caller holds `targetId`'s users row for update.
+    * `locking = false`: the same read without locks, for a page that only shows the answer (a GET).
     */
-  def leavesNoAdmin(targetId: Long, contestId: Long, newRole: String)(implicit session: DBSession): Boolean =
+  def leavesNoAdmin(targetId: Long, contestId: Long, newRole: String, locking: Boolean = true)(implicit
+      session: DBSession): Boolean =
     newRole != User.ADMIN_ROLE && isAdmin(targetId, contestId) && {
-      val admins = UserContestJdbc.lockAdmins(contestId)
+      val admins = if (locking) UserContestJdbc.lockAdmins(contestId) else UserContestJdbc.adminIds(contestId)
       admins.forall(_ == targetId) && !seriesAdministered(contestId, targetId)
     }
 

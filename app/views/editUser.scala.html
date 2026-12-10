@@ -12,7 +12,8 @@
         changes: Seq[services.AccountChangeLog.Row] = Nil,
         returnTo: Option[String] = None,
         accountNotices: Seq[services.AccountNotices.Notice] = Nil,
-        wikiTaken: Option[services.WikiTakenPanel.Panel] = None
+        wikiTaken: Option[services.WikiTakenPanel.Panel] = None,
+        removeFrom: Option[Long] = None
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
 @import helper._
@@ -135,17 +136,21 @@
                 </section>
             }
 
-            @* the own adds from other admins' search (AccountNotices), and roles changed to one with
-               access: what each gives, and Dismiss *@
+            @* the own adds from other admins' search (AccountNotices), roles changed to one with access,
+               and removals from a contest: what each gives, and Dismiss *@
             @if(ownProfile && accountNotices.nonEmpty) {
                 <section class="alert alert-info" id="account-notices" aria-labelledby="account-notices-title">
                     <h2 class="h6" id="account-notices-title">@Messages("account.notices.title")</h2>
                     <ul class="mb-2">
                         @for(n <- accountNotices) {
+                            @if(n.removed) {
+                            <li class="account-notice account-notice-removed">@Messages("account.notices.removed", n.contestName, services.AccountNotices.byText(n.byName))</li>
+                            } else {
                             <li class="account-notice">@Messages(if (n.changedFrom.nonEmpty) "account.notices.role.changed" else "account.notices.item",
                                 n.contestName, services.AccountNotices.byText(n.byName), Messages("role." + n.role))
                                 @for(from <- n.fromContest) {@Messages("account.notices.from", from)}
                                 @Messages(services.AccountNotices.outcomeKey(n.role, n.invited))</li>
+                            }
                         }
                     </ul>
                     <form method="post" action="@routes.UserController.dismissNotices()" class="d-inline">
@@ -233,6 +238,11 @@
                             User.FORM_ROLES.map(x => (x, Messages("role." + x))),
                             Symbol("_label") -> Messages("role"), Symbol("_helpTopic") -> "roles",
                             Symbol("_help") -> Messages("coi.role.help"))
+                        @* another member of the page's contest: removing them from it (a page that says what it does
+                           or why it can't, UserController.removeFromContestPage) *@
+                        @for(c <- removeFrom; id <- editedAccount.map(_.getId); if !ownProfile) {
+                            <p class="mb-3"><a href="@routes.UserController.removeFromContestPage(id, c)" class="btn btn-outline-danger btn-sm" id="member-remove-link">@Messages("member.remove")</a></p>
+                        }
                     }
 
                     @bs.select(editUserForm("lang"), Seq("en", "fr", "ru", "uk").map(x => (x, User.LANGS(x))),

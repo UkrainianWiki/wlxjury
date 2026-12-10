@@ -582,8 +582,10 @@ round's latest fill that is done, so one queued, running or failed then leaves i
 production deploy of 26.11.18" has the query).
 
 Rolling back after `reopen` first removes V126 if the release has it (the users' own colour sets: the column `style` on
-`users` with its check, and its history row; the SQL is the script's last comment; nothing to finish before), then V124
-if the release has it (why a list's file is not eligible: the column
+`users` with its check, and its history row; the SQL is the script's last comment; nothing to finish before), then V125
+if the release has it (the account change log's
+`membership_removed` rows deleted and its field check put back as V112 left it, a copy of that small table; the
+memberships stay removed; nothing to finish before), then V124 if the release has it (why a list's file is not eligible: the column
 `reason` on `round_source_file`, dropped instantly, and its history row; the files stay not eligible, and an older
 release shows them as "Not eligible" alone; nothing to finish before), then V123 if the release has it (the rounds' "Also add these files to the
 contest's files" column on `round` and its history row; the files it linked stay in the contests' files, and fills in
