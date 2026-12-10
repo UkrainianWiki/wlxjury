@@ -50,7 +50,7 @@ created from it).
 The tool doesn't rename the track when that round's track comes from a category, a label, a
 special nomination, a media type or regions, or when another track is named Main in one of the
 tool's languages. This changes only the name shown: the track's links and colour stay the same,
-and the round form's "Automatic: …" still gives its own name ("Round 1"), so leave the label empty
+and "Automatic: …" on **File rules** still gives its own name ("Round 1"), so leave the label empty
 rather than typing Main there.
 
 <a id="a-track-example"></a>
@@ -69,7 +69,7 @@ rather than typing Main there.
 <a id="a-track-label"></a>
 ## The track label
 
-The round form has an optional field **Track label** under the round's name, on a new round and
+**File rules** has an optional field **Track label** under the round's name, on a new round and
 on an existing one, at any time; the Rounds page doesn't ask for it. Empty, it shows the track the
 tool picks by itself ("Automatic: Quality"; on a new round only "Automatic", since its track comes
 from its previous rounds once it is saved). Leave it empty to keep the automatic track.
@@ -91,7 +91,7 @@ from its previous rounds once it is saved). Leave it empty to keep the automatic
 - **Main** puts the round on the Main track. It is understood in any capitals and in the tool's
   other languages (Основний, Основной, Principale), and stored as Main.
 - Each label change is recorded and shown under **Changes to this round's settings** on the
-  round's statistics.
+  round's **Statistics**.
 
 <a id="a-track-main-start"></a>
 ## When only the joining round is on Main
@@ -124,7 +124,7 @@ chip would only repeat the round's name. Chips show only when the contest's roun
 tracks or more besides those, and then on all the other rounds; otherwise there are no chips, as
 in a contest whose rounds were each created on their own.
 
-The **Track** menu, next to **Status** and **Type** on the Rounds page and the statistics, and on
+The **Track** menu, next to **Status** and **Type** on the Rounds page and **Statistics**, and on
 the authors list, shows by the same rule: **All tracks**, or one track's rounds, with a count for
 each. It lists Main first, then the tracks that lead into Main in the order they join it, then the
 others. The choice stays in the page's address, as the other menus' do.
@@ -134,11 +134,11 @@ others. The choice stays in the page's address, as the other menus' do.
 <a id="a-track-tabs"></a>
 ## The round tabs
 
-Round statistics and the authors list show the contest's rounds as tabs. When the tabs are
+A round's **Statistics** and the authors list show the contest's rounds as tabs. When the tabs are
 grouped by track, a coloured track chip comes before each group; when they aren't grouped, each
-tab has its track chip. The **Track** menu narrows the tabs to a track. On statistics, **Order**
+tab has its track chip. The **Track** menu narrows the tabs to a track. On **Statistics**, **Order**
 changes their order and **Group by track** turns grouping off and on. These choices stay in the
-address and follow you between statistics and the authors list. On the authors list they affect
+address and follow you between **Statistics** and the authors list. On the authors list they affect
 the round tabs, not the authors table's column sort.
 
 The galleries' round menu (galleries, by rating, the large view) groups the rounds the same way,

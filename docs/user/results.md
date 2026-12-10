@@ -152,7 +152,7 @@ that start with a character a spreadsheet would read as a formula, so they don't
 <a id="o-round-entries"></a>
 ## The round's files as CSV
 
-A round's review page has **Download the round's files (CSV)**, for the contest's admins and
+A round's **Matching files** has **Download the round's files (CSV)**, for the contest's admins and
 organizers. It has a row for each file in the round, also those deleted on Commons and those
 disqualified, and no votes. Its columns are:
 

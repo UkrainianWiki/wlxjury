@@ -1,3 +1,3 @@
 section: Features
 
-- Round pages: the round's header and menu also on Round info, Disqualified files, a list's lines and the source pages (#342).
+- Round pages: the round's header and menu also on File rules read by organizers, the Disqualified and List lines tabs and the source pages (#342).

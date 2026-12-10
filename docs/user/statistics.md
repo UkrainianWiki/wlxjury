@@ -2,8 +2,8 @@
 # Following the voting
 
 A round's **Statistics** page shows how far each juror has got with the voting, what is left to do
-and who changed the round. This page says how to reach a round's statistics and what each part of
-the page shows.
+and who changed the round. This page says how to reach a round's **Statistics** and what each part
+of the page shows.
 
 <a id="o-start"></a>
 ## Where to start
@@ -17,12 +17,12 @@ the other rounds, pages and contests.
 ### The row of rounds
 
 The row of round names above the round's header switches round. It is on each of a round's tabs
-(see [A round's header and menu](rounds.md#o-round-menu)): on the statistics it opens each round's
-statistics, on **Matching files** each round's files, and so on. An icon before each name shows
+(see [A round's header and menu](rounds.md#o-round-menu)): on **Statistics** it opens each round's
+**Statistics**, on **Matching files** each round's files, and so on. An icon before each name shows
 its type: a tick and a cross for **Yes/No**, a star for **Rated**, and none for a comments-only
 round. The icon is in colour for a started round and in grey for a stopped one, whose name is grey
 too. Point at the icon for its type and state. Under the row of rounds are the round's header and
-its menu (see [A round's statistics table](#o-statistics)).
+its menu (see [A round's Statistics](#o-statistics)).
 
 With many rounds, the **Status** (**All**, **Active**, **Not active**), **Type** (**All**,
 **Yes/No**, **Rated**) and **Order** (**Oldest first**, **Newest first**, **Active first**) menus in
@@ -69,12 +69,12 @@ neither. The tool finds each round's track, and only admins can change it; see
 
 The pages menu at the start of the top bar opens the other pages. Its button shows the menu icon
 and the page you are on, **Statistics** here. **Contest files** opens the contest's files. On every
-page of the contest, once it has a round, **Statistics** opens the statistics of the round you're
-looking at, or of the latest open round.
+page of the contest, once it has a round, **Statistics** opens the **Statistics** of the round
+you're looking at, or of the latest open round.
 
 On a page whose bar has no filters, order or pages,
 these pages are links in the top bar instead (in a window at least 1280 pixels wide), with the
-current page highlighted. A round's tabs (the statistics among them), the galleries and the contest
+current page highlighted. A round's tabs (**Statistics** among them), the galleries and the contest
 files have filters, so their pages are in the pages menu. On a round's tabs the menu's button is as
 wide on each tab, whichever tab's name it shows.
 
@@ -88,7 +88,7 @@ hidden from the jurors until all its files are given.
 The contest menu at the top of the page switches contest, if you are in more than one.
 
 <a id="o-statistics"></a>
-## A round's statistics table
+## A round's Statistics
 
 At the top, the round's header names the round and says its state, for example **Active**,
 **Inactive** or **Setting up – step 2 of 3: check the files**. Under it, the round's menu opens the
@@ -115,7 +115,7 @@ cancelled or didn't finish), the line also says how many jurors it has: **Jurors
 Above the table, the round's own information, when it has any:
 
 - **Created from:** the rounds this round took its files from, and **Rounds created from it:** the
-  rounds that took files from it, each a link to its statistics;
+  rounds that took files from it, each a link to its **Statistics**;
 - **Deadline:** and its date, for information only (voting stays open after it);
 - **Directions for jurors**, the text the round's jurors see in their gallery, and the
   **Coordinator note (not shown to jurors)**, which only the contest's admins and organizers, and
@@ -143,7 +143,7 @@ voting in this round: the round is then hidden from that juror, and their votes 
 
 Admins see pause and resume buttons in this column instead (see [Pausing a
 juror](round-jurors.md#a-pause-juror)), except while a job holds the round: then the column is
-**Voting** for them too, and a line above the table says why. The statistics are a page to read:
+**Voting** for them too, and a line above the table says why. **Statistics** is a page to read:
 admins [add a juror](round-jurors.md#a-add-juror), [reassign a juror's unrated
 files](round-jurors.md#a-reassign-juror) and change the jurors per file on **Jurors and voting**.
 
@@ -163,7 +163,7 @@ A round not yet distributed to its jurors (being set up, or waiting in
 the round's menu. Its galleries and file lists aren't linked until then; an old link to one of them
 opens **Matching files**.
 
-The review page shows the round's files as they will go to the jurors, by status (in the round,
+**Matching files** shows the round's files as they will go to the jurors, by status (in the round,
 deleted on Commons, disqualified). It is read only to organizers; an admin distributes the files.
 
 Under the table:
@@ -211,7 +211,7 @@ a moment after the page loads; until then, the links work without them.
 <a id="o-round-changes"></a>
 ## Changes to a round
 
-At the bottom of a round's statistics, two lists say who changed the round and when, newest
+At the bottom of a round's **Statistics**, two lists say who changed the round and when, newest
 first, each with the time in UTC (Coordinated Universal Time). A list shows only when it has
 entries, and each shows the latest 20.
 
@@ -223,7 +223,7 @@ entries in its change log):
 
 - **Round 3 created by** a name: the settings the round was created with, those not left at their
   defaults (the rating type always);
-- **Round 3 changed by** a name: a save of the round form, a start or stop on the rounds list
+- **Round 3 changed by** a name: a save of **File rules**, a start or stop on the rounds list
   (also one pressed while the tool was updating the round's files, applied once that was done),
   a **Save** of the directions, coordinator note and deadline or of the **Rating** section on its
   [Jurors and voting](round-jurors.md#a-jurors-and-voting) page, or a setup cancelled with
@@ -276,7 +276,7 @@ entries in its change log):
   has none) or **… cancelled by** a name follows when it
   ends, with **Files changed**, **Files already as asked** and **Files skipped** (no longer a conflict
   of interest, or no longer in the round), and, only for a job started before this version with new files asked for
-  with it on the round form, **New files asked for with it**: distributed next, or not distributed (and why). A Retry
+  with it on **File rules**, **New files asked for with it**: distributed next, or not distributed (and why). A Retry
   adds no new start;
 - **Round 3: filters re-applied by** a name: **Re-apply filters** on a round held for
   [review](round-review.md#a-review);

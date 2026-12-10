@@ -38,9 +38,9 @@ the comments the file's large view shows: from any round of the contest, by anyo
 ## Comments report
 
 **Recent comments list** in the **Comments** menu (also **Comments on the round's files** in the
-round's statistics) lists the files with comments, 20 to a page. Each file shows its thumbnail and
-name, which open its large view, and its result in the round: the votes of **All jurors**, or the
-chosen juror's vote, a rated round's stars. After the result comes the 💬 with the number of
+round's **Statistics**) lists the files with comments, 20 to a page. Each file shows its thumbnail
+and name, which open its large view, and its result in the round: the votes of **All jurors**, or
+the chosen juror's vote, a rated round's stars. After the result comes the 💬 with the number of
 comments the row shows, a link to the file's large view at its comments. Then come its comments,
 each with its author, its time and, for a comment from another round, that round's name.
 
@@ -51,15 +51,15 @@ Above the list:
 - **This round** or **All rounds of the contest**: which comments the report shows. A file is
   listed when it has at least one comment of that choice; **All rounds of the contest** shows
   every comment its large view shows. The **Comments** menu opens the report with **All rounds of
-  the contest**, the same files as its **Only with comments**; the round's statistics open it with
-  **This round**.
+  the contest**, the same files as its **Only with comments**; the round's **Statistics** opens it
+  with **This round**.
 - **Comments CSV**: a spreadsheet with one row per comment of the report, in its order: the file,
   its page id and Commons link, the author, the time (UTC), the round and the text.
 
 The order menu, in the bar's order place, has **Latest comment first** (the default), by the newest
 comment of the choice above, and the view's own orders: for **All jurors** the yes/no orders or by
 rating, and file order; for one juror that juror's orders. The report opens in **Latest comment
-first** from the **Comments** menu and the round's statistics. The order chosen in the report is
+first** from the **Comments** menu and the round's **Statistics**. The order chosen in the report is
 kept by its pages, the CSV and the large view's previous and next. Leaving the report for another
 view keeps the order you chose, but **Latest comment first** becomes by rating.
 

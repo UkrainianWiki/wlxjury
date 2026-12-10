@@ -121,9 +121,9 @@ out, the section has its own **Save**, which saves this box only. What the tick 
 
 Disqualifying and requalifying work on a round that is open to its jurors and on a stopped one.
 Admins do both on the [Disqualified tab](#o-conflicts-page) of the round's **Matching files**,
-which the button **Matching files: conflicts of interest of this round** at the bottom of the round
-form opens. On an open round, the tool pauses the round for its jurors while it works and opens it
-again when it has finished (see [below](#a-disqualify-job)).
+which the button **Matching files: conflicts of interest of this round** at the bottom of **File
+rules** opens. On an open round, the tool pauses the round for its jurors while it works and opens
+it again when it has finished (see [below](#a-disqualify-job)).
 
 Where they can't be done now, the checkboxes and the buttons don't show: the tool says why, under
 each list, in their place.
@@ -167,8 +167,8 @@ disqualified any more when you requalify, the tool says so and changes nothing.
 ### While the files are disqualified or requalified
 
 Disqualifying and requalifying run as a job, a few hundred files at a time, however many files
-there are: the round form's tick takes every conflict of the round, and a person ticked on the tab
-all of their files. After you press the button (or save the round form ticked), the
+there are: the tick on **File rules** takes every conflict of the round, and a person ticked on the
+tab all of their files. After you press the button (or save **File rules** with the box ticked), the
 tool says that the files are being disqualified or requalified, and the Disqualified tab shows the
 job's progress above the lists. When the job has finished, the tab shows the new lists.
 
@@ -201,11 +201,11 @@ the files** in **New and extra files** gives out new files, a list of files to a
 job holds the round, **New and extra files** is read only and says why ("Round 3: its files are already being
 distributed."). Press **Give out the files** once the job has finished.
 
-A job started before this version, when one save of the round form could ask for both, no longer gives out the new
+A job started before this version, when one save of **File rules** could ask for both, no longer gives out the new
 files asked for with it: once it has started, when it finishes, fails or is cancelled, its end in the round's change
 log says they were not given out and why. Give them out with **Give out the files**.
 
-The round's change log on its statistics page records each job's start and end, with how many
+The round's change log on its **Statistics** records each job's start and end, with how many
 files were asked for and done.
 
 Jurors don't need to do anything. While the job holds an open round, its gallery and large view

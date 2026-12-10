@@ -119,16 +119,16 @@ you, and a round can't be saved without one. Each choice shows its own settings 
     people (members of any role but "no": jurors, organizers, admins, board, auditors, staff). The
     reason doesn't name the person, and the Disqualified tab of the round's **Matching files** doesn't
     list the file either: it covers only the files in the round. To take such files, untick **Leave
-    out conflicts of interest** on the round form. Only those who may open that tab see this reason;
+    out conflicts of interest** on **File rules**. Only those who may open that tab see this reason;
     anyone else
     sees **Not eligible**.
   - **Not eligible: in a round this round leaves out**: the file is in a round chosen under **Leave out
-    files that are in round(s)** on the round form. Change that choice to take it.
+    files that are in round(s)** on **File rules**. Change that choice to take it.
   - **Not eligible: not taken by the round's category rule**, **not in the round's regions**, **not one
     of the round's monument ids**, **not in the round's special nomination**, **not the round's media
     type**, **smaller than the round's minimum file size**, **fewer megapixels than the round's
-    minimum**: the round filter of that name leaves the file out. Change the filter on the round form
-    to take it.
+    minimum**: the round filter of that name leaves the file out. Change the filter on **File
+    rules** to take it.
 
   A line shows only the first reason, as it was when the list was last looked up. Changing a setting
   doesn't change the lines: they keep the reason of that check until the list is looked up again, by:
@@ -165,8 +165,8 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   Each later search for the round's files (such as **Distribute new files**) checks the list's eligible
   files against the round's rules again, without looking its lines up again: their statuses stay as
   the last look-up left them. A file now deleted on Commons, no longer passing a rule, or now in a round
-  this round leaves out isn't taken, nothing replaces it, and the review page lists it. Files already in
-  the round stay.
+  this round leaves out isn't taken, nothing replaces it, and **Matching files** lists it. Files
+  already in the round stay.
 
   <a id="a-file-list-csv"></a>**A CSV file as the list.** Under the box, **Or upload a CSV file** takes a
   file instead of typed lines: up to 100,000 rows that name a file, in a file of at most 10 MB (100,000
@@ -224,9 +224,9 @@ you, and a round can't be saved without one. Each choice shows its own settings 
     need, keeping `filename` and `file_id` (and, in a round's files CSV, `status` and `added_how`, so
     that its files not in that round stay not taken).
 
-  A saved list too long to show stays as it is when the round's form is saved again. You can't type
+  A saved list too long to show stays as it is when **File rules** is saved again. You can't type
   in its box then, since typed lines would replace the whole list: upload a new file to change it,
-  on the round form or in a distributed round's **Which files**.
+  on **File rules** (in a distributed round, in its **Which files**).
 
   The tool checks a row's `file_id`: if Commons gives the row's file name another page id (a file
   deleted and uploaded again under the same name, or a wrong row), the line is listed under **Not
@@ -264,13 +264,13 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   Files added can't be taken out of the contest's files again, so ticking the box asks you to tick
   **Yes, add them** under it before the save. If the contest's files come from a category (not yet
   a list of its own), the tool first gives the contest its own file list, a copy of that category's
-  files. **Yes, add them** says which category and how many files, and afterwards the review page
+  files. **Yes, add them** says which category and how many files, and afterwards **Matching files**
   and the round's change log say "The contest now uses its own file list (N files copied from
   Category:…)".
 
-  The review page says how many files the latest search added, and the change log records the
+  **Matching files** says how many files the latest search added, and the change log records the
   setting and, for each search, the number of files it actually added. A contest whose files come
-  from a category another contest uses too gets none added (the box and the review page say so):
+  from a category another contest uses too gets none added (the box and **Matching files** say so):
   import the contest's files first, which gives it a list of its own.
 
   Under **Add extra files** the same box is a choice for that add only: ticked, the files of that

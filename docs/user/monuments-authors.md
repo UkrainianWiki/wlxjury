@@ -104,8 +104,8 @@ most has, with their share, for example "Round 2: 87 authors, 482 files; most by
 (8.5%)". Files without a stored author are counted below that line.
 
 The buttons above the list choose the whole contest or one of its rounds. The **Track** menu
-filters the round tabs; their order and grouping follow the choices on the statistics page. The
-table's columns have their own sort, not the statistics page's. A round's list counts only the
+filters the round tabs; their order and grouping follow the choices on **Statistics**. The
+table's columns have their own sort, not that of **Statistics**. A round's list counts only the
 files in that round. Once the round has votes, it also counts them per author, over all its
 jurors.
 

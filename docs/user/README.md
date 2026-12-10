@@ -51,7 +51,7 @@ guide](juror-guide.md).
 
 - [Accounts and roles](accounts.md): one account per person, the roles, who can do what, the
   current contest.
-- [Following the voting](statistics.md): where organizers start, a round's statistics, and the
+- [Following the voting](statistics.md): where organizers start, a round's Statistics, and the
   changes to a round.
 - [Results](results.md): the results of all jurors or one, the by-rate gallery, the file list, the
   large view of all jurors, the CSV.
@@ -84,8 +84,8 @@ guide](juror-guide.md).
   the files of another round, the top files (the cut), the rejection filter, adding files by name.
 - [A running round's files](round-files-running.md): distributing new files, and changing the
   files of a running round.
-- [Reviewing a round's files](round-review.md): a round's Matching files, checking a new round's
-  files before the jurors get them.
+- [Matching files: reviewing a round's files](round-review.md): checking a new round's files before
+  the jurors get them.
 - [A round's jurors](round-jurors.md): the Jurors and voting page, choosing the jurors, the vote
   type and the highest rate, pausing a juror, adding a juror, reassigning a juror's unrated files,
   changing the jurors per file.
