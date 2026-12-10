@@ -179,9 +179,10 @@ Statistics as before, now on every tab), the round's header and menu, the tab's 
 tab is for, with its guide's topic; the statistics' help is there, not in the top bar), the tab's tools row (§3.6;
 only where the tab has tools), then the tab's content at the frame's width or in the forms' column (§3.4). The
 frame's rows are one gap apart on every tab, whichever rows it has (`--wlx-round-frame-gap`, main.css; their templates
-carry no margin utility), the content's first row at the frame's start edge, and a tab's help is its help line's mark
-alone: its content repeats no mark of the same topic (Matching files' notice that the files were given out, its state
-line). The top bar
+carry no margin utility), the content's first row at the frame's start edge, and no mark beside the tab's own sentences
+repeats the help line's (Matching files' notice that the files were given out, its state line); a setting's field keeps
+its own mark (§4.4) even where it shares the help line's topic (Jurors and voting's Jurors while the round is set up).
+The top bar
 is the same on the four tabs, its items in the same boxes: the Pages button names the page but takes the room of the
 widest of the viewer's tabs' names (`RoundFrame.pageNameKeys`, the names laid in one grid cell, the others hidden and
 `aria-hidden`; the shown one at the button's start), and the window's scrollbar's room is kept on every page a

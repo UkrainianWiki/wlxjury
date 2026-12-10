@@ -25,10 +25,22 @@ class RoundHeadingsSpec extends PlaySpecification with PlayTestDb with RoundPhas
   private def get(app: Application, user: User, path: String): Future[Result] =
     route(app, FakeRequest(GET, path).withSession(Secured.UserName -> user.email).withCSRFToken).get
 
-  /** The page, where it opens for the viewer (a tab refused to them, or a redirect, is no page of theirs). */
-  private def page(app: Application, user: User, path: String): Option[Document] = {
+  /** The page's status for the viewer, and the page where it opens (200). */
+  private def page(app: Application, user: User, path: String): (Int, Option[Document]) = {
     val result = get(app, user, path)
-    Option.when(status(result) == OK)(Jsoup.parse(contentAsString(result)))
+    val code   = status(result)
+    code -> Option.when(code == OK)(Jsoup.parse(contentAsString(result)))
+  }
+
+  /** What the viewer is answered: every page of the round, but Jurors and voting to an organizer, refused (403). */
+  private def expected(who: User, organizer: User, path: String): Int =
+    if (who.getId == organizer.getId && path.endsWith("/jurors")) FORBIDDEN else OK
+
+  /** A page answered otherwise than expected, else its outline's problems. */
+  private def checked(where: String, answer: (Int, Option[Document]), want: Int): Seq[String] = answer match {
+    case (code, _) if code != want => Seq(s"$where: $code, not $want")
+    case (_, Some(d))              => problems(where, d)
+    case _                         => Nil
   }
 
   /** The page's headings in document order, but the top bar's (its menus' group headers, Bootstrap's `h6.dropdown-header`,
@@ -37,7 +49,11 @@ class RoundHeadingsSpec extends PlaySpecification with PlayTestDb with RoundPhas
   private def outline(d: Document): Seq[(Int, String)] =
     d.select("h1, h2, h3, h4, h5, h6, [role=heading]").asScala.toSeq
       .filterNot(_.parents.asScala.exists(p => p.tagName == "nav" && p.hasClass("navbar") && p.parent == d.body)).map { h =>
-      val level = if (h.hasAttr("aria-level")) h.attr("aria-level").toInt else h.tagName.drop(1).toInt
+      // an h1-h6 its own level, else aria-level, else 2 (ARIA's default for role=heading)
+      val level = h.tagName match {
+        case t if t.matches("h[1-6]") && !h.hasAttr("aria-level") => t.drop(1).toInt
+        case _ => h.attr("aria-level").toIntOption.getOrElse(2)
+      }
       level -> s"${h.tagName}#${h.id} ${h.text.take(40)}"
     }
 
@@ -69,8 +85,8 @@ class RoundHeadingsSpec extends PlaySpecification with PlayTestDb with RoundPhas
           r      = roundIn(c, phase)
           who   <- Seq(c.admin, c.adminJuror, c.organizer)
           path  <- paths(r)
-          d     <- page(app, who, path).toSeq
-        } yield problems(s"${phase.id}, ${who.email.takeWhile(_ != '.')}, $path", d)
+        } yield checked(s"${phase.id}, ${who.email.takeWhile(_ != '.')}, $path", page(app, who, path),
+          expected(who, c.organizer, path))
         seen.flatten must beEmpty
       }
     }
@@ -85,8 +101,7 @@ class RoundHeadingsSpec extends PlaySpecification with PlayTestDb with RoundPhas
         val seen = for {
           who  <- Seq(c.admin, c.organizer)
           path <- Seq(preview, lines)
-          d    <- page(app, who, path).toSeq
-        } yield problems(s"${who.email.takeWhile(_ != '.')}, $path", d)
+        } yield checked(s"${who.email.takeWhile(_ != '.')}, $path", page(app, who, path), OK)
         seen.flatten must beEmpty
       }
     }
