@@ -251,6 +251,14 @@ class RouteAuthSpec extends Specification {
       }
     }
 
+    "route Assets.at, public as an action, only for the tab icon's fixed file at /favicon.ico" in {
+      val at = AppRoutes.all.filter(_.action == "controllers.Assets.at")
+      at.map(r => (r.method, r.pattern)) === Seq(("GET", "/favicon.ico"))
+      at.head.controller must contain("\"/public\"")
+      at.head.controller must contain("\"images/favicon.ico\"")
+      at.head.controller must not(contain("$"))
+    }
+
     "have no stale entry in the lists" in {
       val routed = AppRoutes.all.map(_.action).toSet
       ((Public.keySet ++ ChecksSessionItself.keySet) -- routed) must beEmpty
@@ -264,6 +272,7 @@ object RouteAuthSpec {
   val Public: Map[String, String] = Map(
     "controllers.ReadinessController.ready" -> "answers loopback clients only (the deploy tool), others 404; no data",
     "controllers.Assets.versioned" -> "static files",
+    "controllers.Assets.at" -> "the tab icon at /favicon.ico, one fixed static file (public/images/favicon.ico); the only route to it (G2 example)",
     "controllers.WebJars.at" -> "static files of the listed webjars, others 404",
     "controllers.LoginController.login" -> "the sign-in page",
     "controllers.LoginController.auth" -> "sign-in (bcrypt turns bounded)",

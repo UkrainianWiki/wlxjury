@@ -322,7 +322,7 @@ membership `User.isInContest`.
 `CoiAuthorizationSpec`, `SecuredSpec`, `api.ApiSpec` (the API's own authentication).
 
 **Exceptions** (`RouteAuthSpec.Public` / `ChecksSessionItself`): readiness (loopback only),
-assets and webjars, sign-in/sign-out pages, invitation and email-confirmation links
+assets (with `/favicon.ico`, the tab icon's fixed file) and webjars, sign-in/sign-out pages, invitation and email-confirmation links
 (token-checked), `/setup` (empty database and setup token only), the old GET
 `/switch-contest` link (redirects only); `ImageProxyController.serve`,
 `RoundController.newFilesCount` and `JobController.status` check the session themselves

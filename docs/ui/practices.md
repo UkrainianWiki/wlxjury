@@ -105,7 +105,12 @@ cookie value is never written into HTML as given (secure-coding §6).
 `public/stylesheets/theme.css` and `codex-theme.css` (Wikimedia Codex tokens, `docs/vendor/codex.md`:
 `--wlx-image-bg`, `--wlx-selected`/`--wlx-rejected`, `--wlx-current-bg` (the selected highlight; `--wlx-selected` is the vote green), `--wlx-hover-bg`, …), per mode; `main.css` has no hex colour, templates no inline colour. Text
 on the navbar's vote tabs has at least 4.5:1 contrast in both modes. In light mode photos sit on a
-neutral grey, not white. *Why:* one place per colour and mode; photos are judged without glare.
+neutral grey, not white. The tab icon (`public/images/favicon.svg`, the wordmark's ✓ and ✗) is the
+exception: a file the browser draws outside the page can't read the variables, so it repeats
+`--wlx-selected`/`--wlx-rejected` of both modes as hex, switched by its own `prefers-color-scheme`;
+a change of those colours changes it too, and its PNGs and `favicon.ico` are drawn again from it
+(`cd browser-test && npm ci && node favicon.mjs`). *Why:* one place per colour and mode; photos
+are judged without glare.
 
 **3.3 One set of form helpers.** `app/views/bs/` (`text`, `password`, `textarea`, `select`,
 `checkbox`, `form`, with `Layout`) render Bootstrap 5 markup: the label's `for`, `is-invalid` with
