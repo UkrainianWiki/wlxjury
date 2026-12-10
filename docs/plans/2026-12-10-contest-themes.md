@@ -402,7 +402,7 @@ and "Autumn" (D3, D4).
 | `theme.dark` | Dark | Sombre | Тёмная | Темна |
 | `theme.auto` | System | Système | Как в системе | Як у системі |
 | `style` (Colours) | Colours | Couleurs | Цвета | Кольори |
-| `style.contest` | As the contest ({0}) | Selon le concours ({0}) | Как у конкурса ({0}) | Як у конкурсу ({0}) |
+| `style.contest` | As the contest ({0}) | Selon le concours ({0}) | Как в конкурсе ({0}) | Як у конкурсу ({0}) |
 | `style.codex` | Wikimedia Codex | Wikimedia Codex | Wikimedia Codex | Wikimedia Codex |
 | `style.spring` | Spring | Printemps | Весна | Весна |
 | `style.autumn` | Autumn | Automne | Осень | Осінь |
@@ -417,7 +417,7 @@ and "Autumn" (D3, D4).
   write "Wikimedia" so where it names the sign-in ("Входить через Wikimedia як {0}"), beside the Cyrillic "Вікімедіа" /
   "Викимедиа" in running text. In a list of Cyrillic words it reads as a name, not a description.
 - **`style.contest`:** its `{0}` is the localised name of the set the contest gives: "As the contest (Autumn)",
-  "Selon le concours (Automne)", "Как у конкурса (Осень)", "Як у конкурсу (Осінь)".
+  "Selon le concours (Automne)", "Как в конкурсе (Осень)", "Як у конкурсу (Осінь)".
 - **Collisions:** no message today uses "Brightness", "Colours", "Spring", "Autumn", "Luminosité", "Couleurs", "Яркость",
   "Яскравість", "Цвета", "Кольори", "Весна", "Осень" or "Осінь". The nearest is uk `nav.group.order` "Порядок і вигляд"
   (ru "Порядок и вид"), the sort menu's group, which is close to uk "Зовнішній вигляд".
