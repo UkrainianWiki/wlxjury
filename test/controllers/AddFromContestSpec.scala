@@ -470,7 +470,10 @@ class AddFromContestSpec extends PlaySpecification with PlayTestDb with AccountT
         val board = person("Board", "board@example.org", Some(20))
         val juror = person("Juror", "juror@example.org", Some(20))
         val mail = new RecordingMail
-        val service = userService(mail)
+        // Google offered on the configured host (wlxjury.host's: no request here)
+        val service = userServiceWith(mail, app.configuration ++ play.api.Configuration(
+          "oauth.google.clientId" -> "google-client", "oauth.google.clientSecret" -> "google-secret",
+          "oauth.google.hosts" -> Seq("jury.wle.org.ua")))
         implicit val messages: play.api.i18n.Messages = messagesOf
         val contest = ContestJuryJdbc.findById(10).get
         val source = ContestJuryJdbc.findById(20).get
@@ -519,10 +522,12 @@ class AddFromContestSpec extends PlaySpecification with PlayTestDb with AccountT
         val html = contentAsString(page(admin, 10, "&from=20"))
         html must beMatching(s"""(?s).*id="add-from-role-${noRole.getId}".*?<option value="no" selected>.*""")
         html must contain("""aria-describedby="add-from-all-help"""")
-        html must contain("Leaves out people whose role here is No role")
-        // without anyone with No role there: no such word
+        html must contain("""<div class="form-text" id="add-from-all-help" >Leaves out people whose role here is No role""")
+        // without anyone with No role there: the hint is there for the script, hidden, describing nothing
         UserContestJdbc.updateRole(noRole.getId, 20, "jury")
-        contentAsString(page(admin, 10, "&from=20")) must not(contain("add-from-all-help"))
+        val without = contentAsString(page(admin, 10, "&from=20"))
+        without must contain("""<div class="form-text" id="add-from-all-help" hidden>""")
+        without must not(contain("""aria-describedby="add-from-all-help""""))
       }
     }
 
@@ -560,6 +565,25 @@ class AddFromContestSpec extends PlaySpecification with PlayTestDb with AccountT
     }
 
   "an add racing another add, or failing after it [A-30]" should {
+
+    "count a person retired between joining and their password invitation as retired, not joined" in {
+      testDbApp { implicit app =>
+        createContests(10, 20)
+        val admin = join(person("Admin", "admin@example.com", Some(10), "admin"), 20, "admin")
+        val gone = person("Gone", "gone@example.org", Some(20), password = None)
+        implicit val messages: play.api.i18n.Messages = messagesOf
+        val contest = ContestJuryJdbc.findById(10).get
+        val source = ContestJuryJdbc.findById(20).get
+        // the join committed; the account retired before its invitation (A-4)
+        val retiring = serviceWith(new RecordingMail, after = r => r.copy(added = r.added match {
+          case UserService.JoinedContest(u, _) => UserService.JoinedContest(u, UserService.Mail.Retired)
+          case other                           => other
+        }))
+        val outcome = AddFromContest.add(retiring, admin, source, contest, Seq(gone.getId -> "jury"), sendInvitation = true)
+        (outcome.joined, outcome.noPassword, outcome.skipped) === ((0, 0, Map(AddFromContest.Skip.Retired -> 1)))
+        outcome.message must contain("retired meanwhile: 1")
+      }
+    }
 
     "keep a live invitation made after the check, under the account's row lock: untouched, no mail" in {
       testDbApp { implicit app =>

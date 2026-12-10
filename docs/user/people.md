@@ -151,8 +151,9 @@ if you had typed its email in the add row (see [Adding a person](#a-add-person))
 
 - an account whose owner proved its email joins at once;
 - an account with an email but no password joins at once, and needs an invitation to set its
-  password, unless it signs in with Google or Wikimedia: then it needs none, and nothing is made
-  for it;
+  password, unless it signs in with Google or Wikimedia (a sign-in this site offers): then it needs
+  none, and nothing is made for it. If you may not send it that invitation (only root may), the
+  page says so, and its owner's email tells them to ask for root's link;
 - an account with neither an email nor a password joins at once. No invitation can reach it: the
   person signs in once you [share a link](invitations.md#a-share-link) with them, or with a link
   from root where you may not create one;
@@ -180,9 +181,13 @@ couldn't, for an account without an email).
 Once the account is in your contest (or invited to it), you see its full email address on the
 users page and in the search, as for anyone you add by email.
 
-A person you added this way sees **An admin added you to a contest** under the top bar after
-signing in. **See the details** opens their profile, which lists each time someone added them (the
-contest, who added them, the role and what it lets them do), with **Dismiss**.
+A person you added this way sees **An admin added you to a contest or changed your role** under the
+top bar after signing in. **See the details** opens their profile, which lists each time someone
+added them (the contest, who added them, the role and what it lets them do), with **Dismiss**. The
+same notice comes when an admin later changes their role from one without access (**No role**,
+**Board**, **Audit committee**, **Staff**) to **Juror**, **Organizer** or **Admin** on the
+[edit page](editing-people.md), so a person first added with No role learns when the contest opens
+for them. A change between those three, or to a role without access, makes no notice.
 
 <a id="a-mass-import"></a>
 ## Adding many people
@@ -225,8 +230,9 @@ there; **All** shows everyone.
 
 - Nobody is ticked. Tick the people to add, or **Tick all shown**, and change a role where you
   need another. **Tick all shown** leaves out people whose role here is **No role** (as their role
-  there was), since such an add gives them nothing: choose a role for them first, or tick them
-  yourself.
+  there was), since such an add gives them nothing, and a line under it says so while anyone shown
+  has that role: choose a role for them first, or tick them yourself. Unticking it unticks everyone,
+  those ticked by hand included.
 - A person already in this contest can't be ticked: the row says **Already in this contest**, with
   their role here. Nor can a person already invited into it (**Invited already**): adding them
   again would cancel that invitation and make a new one.

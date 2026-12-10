@@ -388,7 +388,10 @@ class AccountSearchSpec extends PlaySpecification with PlayTestDb with AccountTe
         UserIdentityJdbc.create(UserIdentity("google", "g-sub", google.getId, Some("google@example.org")))
         val mail = new RecordingMail
         implicit val messages: play.api.i18n.Messages = messagesOf
-        val service = userService(mail)
+        // Google offered on the configured host (wlxjury.host's: no request here)
+        val service = userServiceWith(mail, app.configuration ++ play.api.Configuration(
+          "oauth.google.clientId" -> "google-client", "oauth.google.clientSecret" -> "google-secret",
+          "oauth.google.hosts" -> Seq("jury.wle.org.ua")))
         val contest = ContestJuryJdbc.findById(10).get
 
         // joined, the invitation (unsent, not asked for) only sets a password
@@ -417,6 +420,70 @@ class AccountSearchSpec extends PlaySpecification with PlayTestDb with AccountTe
         text must contain("Existing accounts added to the contest: 1.")
         text must contain("Of those who joined, without a password yet: 1.")
         text must not(contain("Invited (role given once they accept)"))
+      }
+    }
+
+    "not count as without a password one this admin may send no invitation, and tell its owner to ask for root's link [M1]" in {
+      testDbApp { implicit app =>
+        createContests(10, 20)
+        val admin = person("Admin", "admin@example.com", Some(10), "admin")
+        // no password, an identity it was unlinked from (it could sign in once), an address an admin
+        // set, and a member of a contest this admin doesn't administer: no link from this admin
+        val refused = person("Refused", "refused@example.org", Some(20), password = None)
+        UserIdentityJdbc.create(UserIdentity("google", "g-refused", refused.getId, Some("refused@example.org")))
+        UserIdentityJdbc.deleteByUser(refused.getId)
+        DB.autoCommit(implicit s =>
+          sql"UPDATE users SET email_set_by_admin_at = NOW(3) WHERE id = ${refused.getId}".update.apply())
+        val mail = new RecordingMail
+        implicit val messages: play.api.i18n.Messages = messagesOf
+        val contest = ContestJuryJdbc.findById(10).get
+
+        val added = userService(mail).addAccountToContest(admin, refused.getId, contest, "jury", sendInvitation = true,
+          tellOwner = true)
+        added.added must beLike { case UserService.JoinedContest(_, UserService.Mail.NotPossible) => ok }
+        UserContestJdbc.find(refused.getId, 10) must beSome(UserContest(refused.getId, 10, "jury"))
+        AccountTokenJdbc.findByUser(refused.getId) must beEmpty
+        mail.recipients === Seq("refused@example.org")
+        mail.sent.head._4 must contain("you need a password link that only the tool's root administrator can create")
+        mail.sent.head._4 must not(contain("set a password with the invitation"))
+
+        // the page: joined, and the line that says to ask root, not "without a password yet"
+        val other = person("Other Refused", "other.refused@example.org", Some(20), password = None)
+        UserIdentityJdbc.create(UserIdentity("google", "g-other", other.getId, Some("other.refused@example.org")))
+        UserIdentityJdbc.deleteByUser(other.getId)
+        DB.autoCommit(implicit s =>
+          sql"UPDATE users SET email_set_by_admin_at = NOW(3) WHERE id = ${other.getId}".update.apply())
+        val text = flash(add(admin, 10, other.getId.toString)).get("users-added").get
+        text must contain("Existing accounts added to the contest: 1.")
+        text must contain("Accounts no invitation can be sent to")
+        text must not(contain("without a password yet"))
+      }
+    }
+
+    "count an account retired between joining and its password invitation as retired, not joined" in {
+      testDbApp { implicit app =>
+        implicit val mat: Materializer = app.materializer
+        createContests(10)
+        val admin = person("Admin", "admin@example.com", Some(10), "admin")
+        val gone = person("Gone", "gone@example.org", None, password = None)
+        // the join committed, then the account was retired before its invitation (A-4)
+        val retiring = new UserService(new RecordingMail, app.configuration) {
+          override def addAccountToContest(creator: User, accountId: Long, contest: org.intracer.wmua.ContestJury,
+              role: String, sendInvitation: Boolean, tellOwner: Boolean, comment: String, keepLiveInvitation: Boolean)(
+              implicit messages: play.api.i18n.Messages, linkHost: services.LinkHost): UserService.SearchAdded =
+            UserService.SearchAdded(UserService.JoinedContest(User.findById(accountId).get, UserService.Mail.Retired),
+              UserService.SearchNotice.NotNeeded)
+        }
+        val controller = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents], retiring,
+          app.injector.instanceOf[modules.BlockingExecutionContext])
+        val r = call(controller.addExistingAccount(Some(10)),
+          FakeRequest(POST, "/admin/users/add-existing?contestId=10").withSession(session(admin, Some(10)): _*)
+            .withFormUrlEncodedBody("accountId" -> gone.getId.toString, "role" -> "jury").withCSRFToken)
+        val text = flash(r).get("users-added").get
+        text must contain("Existing accounts added to the contest: 0.")
+        text must contain("Not invited, the account having been retired meanwhile: 1.")
+        text must not(contain("without a password yet"))
+        UserService.confirmedOutcome(UserService.JoinedContest(gone, UserService.Mail.Retired), member = true) === "retired"
       }
     }
 

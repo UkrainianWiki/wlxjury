@@ -71,15 +71,14 @@
                         <input type="hidden" name="from" value="@sourceId">
 
                         @* shown by add-from-contest.js *@
-                        @* people with "No role" here are left out of it (an add that gives them nothing) *@
+                        @* people with "No role" here are left out of it (an add that gives them nothing):
+                           the hint says so while someone shown has it (add-from-contest.js follows the selects) *@
                         @defining(rows.exists(r => r.blocked.isEmpty && r.sourceRole == db.scalikejdbc.User.NO_ROLE)) { noRole =>
                         <div class="form-check mb-2" id="add-from-all-box" hidden>
                             <input class="form-check-input" type="checkbox" id="add-from-all"
                                 @if(noRole) {aria-describedby="add-from-all-help"}>
                             <label class="form-check-label" for="add-from-all">@Messages("users.add.from.tick.all")</label>
-                            @if(noRole) {
-                                <div class="form-text" id="add-from-all-help">@Messages("users.add.from.tick.all.no.role")</div>
-                            }
+                            <div class="form-text" id="add-from-all-help" @if(!noRole) {hidden}>@Messages("users.add.from.tick.all.no.role")</div>
                         </div>
                         }
 

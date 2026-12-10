@@ -14,7 +14,8 @@ import java.time.Instant
   * [[UserService.fromContestComment]]): the
   * role given (`role`), or an invitation that waits to give one (`invitation` with a role), of
   * the last [[ShownDays]] days; never the role "No role", which gives its owner nothing to open or
-  * do. No table of their own: the owner dismisses them in this browser
+  * do. Also a later change of a role without access to one with access by someone else
+  * ([[isPromotion]], any comment). No table of their own: the owner dismisses them in this browser
   * (a cookie with the newest row's id they saw, [[CookieName]]); at sign-in a session flag
   * ([[SessionKey]]) shows a bar under the navbar that leads to the list on their own profile.
   */
@@ -31,22 +32,36 @@ object AccountNotices {
   val CookieName = "wlx_notices_seen"
 
   /** An add from search: into `contestName` (its id) by `byName` (blank if the actor has none),
-    * with `role`; `invited`: the role waits for an invitation.
+    * with `role`; `invited`: the role waits for an invitation; `changedFrom`: not an add but a
+    * change of the role, from this one without access ([[isPromotion]]).
     */
   final case class Notice(changeId: Long, contestId: Option[Long], contestName: String, role: String, byName: String,
-      invited: Boolean, createdAt: Instant, fromContest: Option[String] = None)
+      invited: Boolean, createdAt: Instant, fromContest: Option[String] = None, changedFrom: Option[String] = None)
+
+  /** Whether a role change makes a notice although no add wrote it: from a role without access
+    * (No role, Board, Audit committee, Staff, [[User.INACTIVE_ROLES]]) to one with access (Juror,
+    * Organizer, Admin), by someone else (the edit form, a join). An add with No role tells its owner
+    * nothing, so they learn of the role that opens the contest's pages when it is given.
+    */
+  def isPromotion(oldRole: Option[String], newRole: Option[String]): Boolean =
+    oldRole.exists(User.INACTIVE_ROLES.contains) && newRole.exists(User.ACCESS_ROLES.contains)
+
+  private val inactiveRoles = User.INACTIVE_ROLES.toSeq.sorted
+  private val accessRoles = User.ACCESS_ROLES.toSeq.sorted
 
   /** The account's notices after `seenUpTo` (a change id), the newest first. */
   def pending(accountId: Long, seenUpTo: Long)(implicit session: DBSession = AutoSession): Seq[Notice] =
     sql"""SELECT ac.id, ac.contest_id, c.name, c.year, c.country, ac.field, ac.new_value, a.fullname,
-                 ${db.scalikejdbc.DbTime.epoch("ac.created_at")}, ac.comment, s.name, s.year, s.country
+                 ${db.scalikejdbc.DbTime.epoch("ac.created_at")}, ac.comment, s.name, s.year, s.country, ac.old_value
           FROM account_change ac
           LEFT JOIN contest_jury c ON c.id = ac.contest_id
           LEFT JOIN users a ON a.id = ac.actor_id
           LEFT JOIN contest_jury s ON ac.comment IS NOT NULL AND BINARY ac.comment = CONCAT('from contest #', s.id)
           WHERE ac.user_id = $accountId AND ac.id > $seenUpTo
             AND (BINARY ac.comment IN (${UserService.NoticeComments})
-                 OR BINARY ac.comment REGEXP ${UserService.FromContestCommentPattern})
+                 OR BINARY ac.comment REGEXP ${UserService.FromContestCommentPattern}
+                 OR (ac.field = ${AccountChangeJdbc.Role} AND ac.old_value IN ($inactiveRoles)
+                     AND ac.new_value IN ($accessRoles) AND (ac.actor_id IS NULL OR ac.actor_id <> ac.user_id)))
             AND ac.field IN (${AccountChangeJdbc.Role}, ${AccountChangeJdbc.Invitation})
             AND ac.new_value IS NOT NULL AND ac.new_value <> ${User.NO_ROLE}
             AND ac.created_at > NOW(3) - INTERVAL $ShownDays DAY
@@ -59,7 +74,8 @@ object AccountNotices {
         }
         Notice(rs.long(1), rs.longOpt(2), name.getOrElse(rs.longOpt(2).fold("")(_.toString)), rs.string(7),
           rs.stringOpt(8).getOrElse(""), invited = rs.string(6) == AccountChangeJdbc.Invitation,
-          db.scalikejdbc.DbTime.instant(rs, "ac.created_at"), from)
+          db.scalikejdbc.DbTime.instant(rs, "ac.created_at"), from,
+          changedFrom = rs.stringOpt(14).filter(old => isPromotion(Some(old), rs.stringOpt(7))))
       }.list.apply()
 
   /** The newest notice id dismissed in this browser by `accountId` (0: none). */
@@ -97,6 +113,9 @@ object AccountNotices {
     * and an invitation (or a shared link) only lets its owner set a password.
     */
   val NeedsPasswordKey = "account.added.notice.password"
+
+  /** As [[NeedsPasswordKey]], where the admin may not send that invitation: root creates its link. */
+  val NeedsPasswordFromRootKey = "account.added.notice.password.root"
 
   /** Who added the account, for a notice: the admin's name, or "an admin of the contest". */
   def byText(byName: String)(implicit messages: play.api.i18n.Messages): String =

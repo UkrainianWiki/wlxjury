@@ -207,9 +207,9 @@ object AddFromContest {
         case _                   => None
       }
       // joined without a usable password (and no Google or Wikimedia sign-in): the invitation only
-      // sets one
+      // sets one (one this admin may not send: `noInvitation`, which says to ask root)
       val noPassword = added match {
-        case JoinedContest(_, m) => m != Mail.NotNeeded && m != Mail.Retired
+        case JoinedContest(_, m) => m == Mail.NotAsked || m == Mail.Sent || m == Mail.Failed
         case _                   => false
       }
       val counts = Done(None, notMailed = mail.contains(Mail.NotAsked), mailFailed = mail.contains(Mail.Failed),

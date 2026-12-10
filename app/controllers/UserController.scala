@@ -1144,9 +1144,15 @@ class UserController @Inject()(cc: ControllerComponents,
       case JoinedContest(_, mail) => Some(mail)
       case _                      => None
     }
-    // joined with the role, but no password yet: an invitation only sets one
+    // joined with the role, but no password yet: an invitation only sets one (one this admin may
+    // not send is counted by users.invitations.not.possible, which says to ask root)
     val noPassword = added.count {
-      case JoinedContest(_, m) => m != Mail.NotNeeded && m != Mail.Retired
+      case JoinedContest(_, m) => m == Mail.NotAsked || m == Mail.Sent || m == Mail.Failed
+      case _                   => false
+    }
+    // retired between joining and its password invitation (A-4): counted as retired, not joined
+    val joined = added.count {
+      case JoinedContest(_, m) => m != Mail.Retired
       case _                   => false
     }
     val notSent = added.count(a => mailOf(a).contains(Mail.Failed))
@@ -1155,7 +1161,7 @@ class UserController @Inject()(cc: ControllerComponents,
     val retired = added.count(a => mailOf(a).contains(Mail.Retired))
     (Seq(messages("users.added",
                   added.count(_.isInstanceOf[NewAccount]),
-                  added.count(_.isInstanceOf[JoinedContest]),
+                  joined,
                   added.count(_.isInstanceOf[AlreadyMember]))) ++
       (if (noPassword > 0) Seq(messages("users.joined.no.password", noPassword)) else Nil) ++
       (if (invited > 0) Seq(messages("users.invited", invited)) else Nil) ++

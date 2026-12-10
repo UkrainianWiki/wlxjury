@@ -135,14 +135,15 @@
                 </section>
             }
 
-            @* the own adds from other admins' search (AccountNotices): what each gives, and Dismiss *@
+            @* the own adds from other admins' search (AccountNotices), and roles changed to one with
+               access: what each gives, and Dismiss *@
             @if(ownProfile && accountNotices.nonEmpty) {
                 <section class="alert alert-info" id="account-notices" aria-labelledby="account-notices-title">
                     <h2 class="h6" id="account-notices-title">@Messages("account.notices.title")</h2>
                     <ul class="mb-2">
                         @for(n <- accountNotices) {
-                            <li class="account-notice">@Messages("account.notices.item", n.contestName,
-                                services.AccountNotices.byText(n.byName), Messages("role." + n.role))
+                            <li class="account-notice">@Messages(if (n.changedFrom.nonEmpty) "account.notices.role.changed" else "account.notices.item",
+                                n.contestName, services.AccountNotices.byText(n.byName), Messages("role." + n.role))
                                 @for(from <- n.fromContest) {@Messages("account.notices.from", from)}
                                 @Messages(services.AccountNotices.outcomeKey(n.role, n.invited))</li>
                         }

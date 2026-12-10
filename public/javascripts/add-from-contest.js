@@ -1,8 +1,11 @@
 // "Add people from another of your contests" (addFromContest.scala.html): "Tick all shown" ticks
-// or unticks every person the list shows that can be ticked (not those disabled: members of the
-// contest already, or invited into it; nor those whose role here is "No role", an add that gives
-// them nothing, until a role is chosen for them), and follows the boxes ticked one by one (ticked
-// when all are, mixed when some are). Without scripts the box stays hidden and each person is
+// every person the list shows that can be ticked (not those disabled: members of the contest
+// already, or invited into it; nor those whose role here is "No role", an add that gives them
+// nothing, until a role is chosen for them), and unticks every box, those ticked by hand with No
+// role too. It follows the boxes: ticked when all it ticks are, mixed when some box is ticked
+// (one with No role included), unticked when none is; disabled while it has nothing to tick.
+// While some person shown has No role here, the hint under it (#add-from-all-help) says why they
+// are left out, and describes the box. Without scripts the box stays hidden and each person is
 // ticked by hand. A row whose role here is Admin is bold, as the page draws it, also when its
 // select changes.
 (function () {
@@ -15,28 +18,42 @@
     return select ? select.value : null;
   }
 
-  /** The people's boxes that "Tick all shown" ticks: not disabled, and with a role here other than
-   * "No role". */
-  function picks(root) {
+  /** The people's boxes that can be ticked at all (not disabled). */
+  function enabled(root) {
     return Array.prototype.slice.call(root.querySelectorAll('input.add-from-pick')).filter(function (b) {
-      return !b.disabled && roleOf(b) !== 'no';
+      return !b.disabled;
     });
   }
 
-  /** "Tick all shown" as the boxes are: ticked if all are, mixed if some are; shown while it has a
-   * box to tick. */
-  function sync(all, root) {
-    var boxes = picks(root);
-    var box = root.ownerDocument.getElementById('add-from-all-box');
-    if (box) box.hidden = boxes.length === 0;
-    var ticked = boxes.filter(function (b) { return b.checked; }).length;
-    all.checked = boxes.length > 0 && ticked === boxes.length;
-    all.indeterminate = ticked > 0 && ticked < boxes.length;
+  /** The boxes that "Tick all shown" ticks: those that can be ticked, with a role here other than
+   * "No role". */
+  function picks(root) {
+    return enabled(root).filter(function (b) { return roleOf(b) !== 'no'; });
   }
 
-  /** Ticks (or unticks) every box that can be ticked. */
+  /** "Tick all shown" as the boxes are; the box shown while anyone can be ticked, disabled while
+   * nobody it ticks is shown; the No role hint shown, and describing it, while someone has it. */
+  function sync(all, root) {
+    var doc = root.ownerDocument;
+    var any = enabled(root);
+    var boxes = picks(root);
+    var box = doc.getElementById('add-from-all-box');
+    if (box) box.hidden = any.length === 0;
+    all.disabled = boxes.length === 0;
+    var help = doc.getElementById('add-from-all-help');
+    if (help) {
+      help.hidden = any.length === boxes.length;
+      if (help.hidden) all.removeAttribute('aria-describedby');
+      else all.setAttribute('aria-describedby', help.id);
+    }
+    var allTicked = boxes.length > 0 && boxes.every(function (b) { return b.checked; });
+    all.checked = allTicked;
+    all.indeterminate = !allTicked && any.some(function (b) { return b.checked; });
+  }
+
+  /** Ticks every box "Tick all shown" ticks, or unticks every box that can be ticked. */
   function tickAll(root, checked) {
-    picks(root).forEach(function (b) { b.checked = checked; });
+    (checked ? picks(root) : enabled(root)).forEach(function (b) { b.checked = checked; });
   }
 
   /** Makes the select's row bold while its role is Admin. */

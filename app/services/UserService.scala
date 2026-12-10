@@ -151,13 +151,14 @@ class UserService @Inject()(val sendMail: SMTPOrWikiMail,
     // what the add gave, as the owner's mail says it: a membership (one that waits for a password
     // to be set, or not), or an invitation that waits to give the role; nothing where none may be sent
     val gave = added match {
-      case JoinedContest(_, Mail.NotNeeded) => Some(AccountNotices.outcomeKey(role, invited = false))
-      case JoinedContest(_, Mail.Retired)   => None
-      case JoinedContest(_, _)              => Some(AccountNotices.NeedsPasswordKey)
-      case Invited(_, Mail.NotPossible)     => None
-      case Invited(_, Mail.Retired)         => None
-      case Invited(_, _)                    => Some(AccountNotices.outcomeKey(role, invited = true))
-      case _                                => None
+      case JoinedContest(_, Mail.NotNeeded)   => Some(AccountNotices.outcomeKey(role, invited = false))
+      case JoinedContest(_, Mail.Retired)     => None
+      case JoinedContest(_, Mail.NotPossible) => Some(AccountNotices.NeedsPasswordFromRootKey)
+      case JoinedContest(_, _)                => Some(AccountNotices.NeedsPasswordKey)
+      case Invited(_, Mail.NotPossible)       => None
+      case Invited(_, Mail.Retired)           => None
+      case Invited(_, _)                      => Some(AccountNotices.outcomeKey(role, invited = true))
+      case _                                  => None
     }
     val notice = gave.fold[SearchNotice](SearchNotice.NotNeeded) { outcomeKey =>
       // "No role": nothing for its owner to open or do, so no notice in the app (AccountNotices
@@ -270,6 +271,9 @@ class UserService @Inject()(val sendMail: SMTPOrWikiMail,
           // contests, either committed (this reads its password and unverified email) or
           // waits for this membership and then refuses its link (ShareLinkService). The lock
           // order is the acceptance's: the account's row, then its memberships and links
+          // the providers its owner may sign in with on the add's host: a linked identity of
+          // another (not configured, or not for this host) signs nobody in
+          val offered = offeredProviders
           val joinedTx = try Right(scalikejdbc.DB.localTx { implicit session =>
             // an account picked by id and deleted meanwhile is none (checked here, not in
             // lockRow's SQL, which other callers share); so is any account deleted (retired,
@@ -289,8 +293,10 @@ class UserService @Inject()(val sendMail: SMTPOrWikiMail,
               if (added) AccountChangeLog.record(creator, locked.getId, Some(cId), AccountChangeJdbc.Role,
                 newValue = Some(role), comment = comment)
               // without a usable password: whether it signs in with Google or Wikimedia (a linked
-              // identity, read under the row lock that an unlinking acceptance takes too)
-              val provider = added && !locked.hasUsablePassword && UserIdentityJdbc.findByUser(locked.getId).nonEmpty
+              // identity of a provider offered on the add's host, read under the row lock that an
+              // unlinking acceptance takes too)
+              val provider = added && !locked.hasUsablePassword &&
+                UserIdentityJdbc.findByUser(locked.getId).exists(i => offered.contains(i.provider))
               (added, locked, provider)
             })
           }) catch { case _: InJoinRefused => Left(()) }
@@ -340,6 +346,17 @@ class UserService @Inject()(val sendMail: SMTPOrWikiMail,
       }
     }
   }
+
+  /** The sign-in providers offered on the add's host (the request's, else `wlxjury.host`'s):
+    * [[services.oauth.OAuthSettings.providersFor]].
+    */
+  private def offeredProviders(implicit linkHost: LinkHost): Set[String] = {
+    val host = linkHost.host.orElse(scala.util.Try(
+      new java.net.URI(configuration.get[String]("wlxjury.host")).getAuthority).toOption.flatMap(Option(_)))
+    host.fold(Set.empty[String])(h => oauthSettings.providersFor(h).toSet)
+  }
+
+  private lazy val oauthSettings = new services.oauth.OAuthSettings(configuration)
 
   /** `invited`, or [[Mail.Retired]] if [[invite]] found the account retired (A-4) under its row
     * lock, after the join's transaction committed: nothing was created, and the page says so
@@ -887,20 +904,23 @@ object UserService {
     * the password, whatever became of that invitation), `invited` (the role waits for an
     * invitation), `already_member`, `in_join` (a join holds the account), `no_email` (no address
     * for the invitation it needs), `not_possible` (no invitation this admin may send), `retired`
-    * (retired before its invitation), `already_invited` (a live invitation kept, nothing written).
+    * (retired before its invitation, or after joining and before the one that sets its password),
+    * `already_invited` (a live invitation kept, nothing written).
     */
   def confirmedOutcome(added: Added, member: Boolean): String = added match {
-    case _: AlreadyMember             => "already_member"
-    case _: InJoin                    => "in_join"
-    case _: AlreadyInvited            => "already_invited"
-    case _ if member                  => "added"
-    case _: JoinedContest             => "added"
-    case Invited(_, Mail.NotPossible) => "not_possible"
-    case Invited(_, Mail.Retired)     => "retired"
-    case _: Invited                   => "invited"
-    case _: NoEmailToInvite           => "no_email"
-    case _: NewAccount                => "new_account"
-    case _: WikiAccountUnverified     => "unverified"
+    case _: AlreadyMember               => "already_member"
+    case _: InJoin                      => "in_join"
+    case _: AlreadyInvited              => "already_invited"
+    // joined, then retired before the invitation that sets its password (A-4)
+    case JoinedContest(_, Mail.Retired) => "retired"
+    case _ if member                    => "added"
+    case _: JoinedContest               => "added"
+    case Invited(_, Mail.NotPossible)   => "not_possible"
+    case Invited(_, Mail.Retired)       => "retired"
+    case _: Invited                     => "invited"
+    case _: NoEmailToInvite             => "no_email"
+    case _: NewAccount                  => "new_account"
+    case _: WikiAccountUnverified       => "unverified"
   }
 
   /** A placeholder (accounts plan A-3): no password, no email, no Wikimedia identity now or before
