@@ -231,14 +231,6 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
         "given" -> st.given, "waiting" -> st.waitingGiven)
   }
 
-  /** A quorum job's poll, Cancel and Retry (the job page): not for a juror of the open round, as its preview and POST
-    * (`GalleryService.othersVotesVisible`): its counts come from the other jurors' votes (review of #261). An add's
-    * and a reassign's stay the job page's own rule.
-    */
-  override def mayManage(job: Job, user: User): Boolean =
-    !isQuorum(job) || job.subjectId.flatMap(Round.findById(_)).exists(round =>
-      !services.GalleryService.ownVotesOnlyRounds(user, Seq(round)).contains(round.getId))
-
   /** Hook for tests: runs in a "give" step's transaction before its rows are inserted. */
   protected def beforeGive(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit = ()
 
@@ -1514,11 +1506,6 @@ object RoundRebalanceHandler {
     /** [[RoundRun.running]]'s rule on flags: active, not frozen, not being created. */
     def running(active: Boolean, distributing: Boolean, freezeCount: Int): Boolean =
       !distributing && active && freezeCount == 0
-
-    /** [[RoundRun.running]] of a round's flags as read, not locked: for a page that shows what the lock will decide
-      * (the round form's lock of "Leave out conflicts of interest", `RoundEditState.coiJudged`).
-      */
-    def running(round: Round): Boolean = running(round.active, round.distributing, round.freezeCount)
   }
 
   /** Locks the round for update (the lock order's first, [[RoundWrites]]) and reads its flags. */

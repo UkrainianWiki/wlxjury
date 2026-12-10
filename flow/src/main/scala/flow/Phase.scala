@@ -50,9 +50,10 @@ object Phase {
   def byId(id: String): Option[Phase] = all.find(_.id == id)
 }
 
-/** Who looks at a round's page, by their role in its contest. That one of them judges the round while it is open,
-  * and so sees only their own votes in it, is a fact of the viewer and the round (`RoundFacts.ownVotesOnly`), as it
-  * holds for an admin, root and an organizer alike.
+/** Who looks at a round's page, by their role in its contest. Whether one of them judges the round while it is open
+  * is no fact of the model: the actions are the same for one who does and one who does not (the maintainer's decision
+  * of 2026-12-10); that such a viewer sees only their own votes there is the pages' rule
+  * (`GalleryService.othersVotesVisible`), not an action's.
   */
 sealed abstract class Viewer(val id: String, val says: String)
 

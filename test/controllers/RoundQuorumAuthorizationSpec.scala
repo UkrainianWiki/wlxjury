@@ -318,7 +318,7 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
 
   "a viewer who is a juror of the open round [A-38]" should {
 
-    "be sent by the old address to the page, get its reason and no preview as an admin, its 403 as an organizer, 404 for the POST (logged), nothing queued, and no link" in {
+    "be sent by the old address to the page, get the preview and the change as an admin who isn't a juror (the maintainer, 2026-12-10; was its reason and a 404), its 403 as an organizer, and no link" in {
       testDbApp { app =>
         val f = setUp()
         val r = f.round.getId
@@ -331,21 +331,21 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val seen = juring.map { e =>
           val sent = get(app, f, Some(e), old(r, Some(1)))
           val shown = get(app, f, Some(e), page(r, Some(1)))
-          // the page's reason, round.own.votes.changes, in the place of "Change…"
+          // the preview and its form, as for the admin (was round.own.votes.changes in the place of "Change…")
           (status(sent), redirectLocation(sent).contains(page(r, Some(1)) + "#round-jurors-per-file"), status(shown),
             Option.when(status(shown) == OK)(Jsoup.parse(contentAsString(shown))).exists(d =>
-              d.select("#round-jurors-per-file #round-quorum-locked").text.contains("You are a juror of this round") &&
-                d.select("#round-quorum-figures, #round-quorum-form, #round-quorum-choose").isEmpty),
+              d.select("#round-jurors-per-file #round-quorum-locked").isEmpty &&
+                d.select("#round-quorum-figures, #round-quorum-form").size == 2),
             status(post(app, f, Some(e), r, b)),
             contentAsString(get(app, f, Some(e), s"/roundstat/$r")).contains("round-quorum-link"))
         }
-        (seen === Seq((SEE_OTHER, true, OK, true, NOT_FOUND, false), (SEE_OTHER, true, FORBIDDEN, false, FORBIDDEN, false))) and
-          (rebalanceJobs() === 0L) and
-          (distribution(r) === 2)
+        (seen === Seq((SEE_OTHER, true, OK, true, SEE_OTHER, false), (SEE_OTHER, true, FORBIDDEN, false, FORBIDDEN, false))) and
+          (rebalanceJobs() === 1L) and
+          (distribution(r) === 1)
       }
     }
 
-    "get 404 for a quorum job's poll, Cancel and Retry as an admin; an admin who isn't a juror gets the poll" in {
+    "be answered a quorum job's poll, Cancel and Retry as an admin who isn't a juror (the maintainer, 2026-12-10)" in {
       testDbApp { app =>
         val f = setUp()
         val r = f.round.getId
@@ -356,8 +356,8 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
         def jobPost(action: String) =
           route(app, FakeRequest(POST, s"/admin/jobs/$job/$action").withSession(Secured.UserName -> "admin-juror@example.com",
             Secured.CurrentContestId -> f.now.toString).withCSRFToken).get
-        (status(get(app, f, Some("admin-juror@example.com"), s"/admin/jobs/$job")) === NOT_FOUND) and
-          (status(jobPost("cancel")) === NOT_FOUND) and (status(jobPost("retry")) === NOT_FOUND) and
+        (status(get(app, f, Some("admin-juror@example.com"), s"/admin/jobs/$job")) === OK) and
+          (status(jobPost("cancel")) === SEE_OTHER) and (status(jobPost("retry")) === SEE_OTHER) and
           (status(get(app, f, Some("admin@example.com"), s"/admin/jobs/$job")) === OK)
       }
     }
@@ -380,7 +380,7 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "give an admin who is a juror of the round the reason on Jurors and voting (F26), and the statistics' number as to anyone" in {
+    "give an admin who is a juror of the round the change on Jurors and voting as to any admin (the maintainer, 2026-12-10; was F26's reason), and the statistics' number as to anyone" in {
       testDbApp { app =>
         val f = setUp()
         val r = f.round.getId
@@ -391,7 +391,7 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val adminJuror = contentAsString(get(app, f, Some("admin-juror@example.com"), s"/roundstat/$r"))
         val organizerJuror = contentAsString(get(app, f, Some("organizer-juror@example.com"), s"/roundstat/$r"))
         val adminJurorPage = contentAsString(get(app, f, Some("admin-juror@example.com"), s"/admin/rounds/$r/jurors"))
-        (adminJurorPage must contain("round-quorum-locked")) and (adminJurorPage must not(contain("round-quorum-choose"))) and
+        (adminJurorPage must not(contain("round-quorum-locked"))) and (adminJurorPage must contain("round-quorum-choose")) and
           Seq(adminJuror, organizerJuror).map(b => (b must contain("round-quorum-line")) and
             (b must not(contain("round-quorum-own-juror"))) and (b must not(contain("round-quorum-link")))).reduce(_ and _)
       }
@@ -402,7 +402,7 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
 
     def form(r: Long, contest: Long) = s"/admin/rounds/$r/rules"
 
-    "be on no File rules, for the round's admin, root or an admin juror; the change on Jurors and voting for the admin, its reason for the admin juror (F33, F26)" in {
+    "be on no File rules, for the round's admin, root or an admin juror; the change on Jurors and voting for the admin and the admin juror (F33; 2026-12-10)" in {
       testDbApp { app =>
         val f = setUp()
         val r = f.round.getId
@@ -418,7 +418,7 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
             (contentAsString(p) must not(contain("id=\"distribution_field\"")))
         } and
           (jurorsAdmin must contain("round-quorum-choose")) and
-          (jurorsAdminJuror must contain("round-quorum-locked")) and (jurorsAdminJuror must not(contain("round-quorum-choose")))
+          (jurorsAdminJuror must not(contain("round-quorum-locked"))) and (jurorsAdminJuror must contain("round-quorum-choose"))
       }
     }
 
@@ -456,7 +456,7 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "read the viewer in the round's own contest: an admin of two contests who is a juror of the round, the session in the other, gets the page's reason, no form, and the POST's 404" in {
+    "read the viewer in the round's own contest: an admin of two contests who is a juror of the round, the session in the other, gets the preview and the change as any admin (the maintainer, 2026-12-10; was the reason and the POST's 404)" in {
       testDbApp { app =>
         val f = setUp()
         val r = f.round.getId
@@ -466,16 +466,18 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val formPage = get(app, f, Some("two-admin@example.com"), form(r, f.now), contest = Some(f.other))
         val stats = get(app, f, Some("two-admin@example.com"), s"/roundstat/$r", contest = Some(f.other))
         val quorum = get(app, f, Some("two-admin@example.com"), old(r, Some(1)), contest = Some(f.other))
+        val jurors = contentAsString(get(app, f, Some("two-admin@example.com"), page(r, Some(1)), contest = Some(f.other)))
         val posted = post(app, f, Some("two-admin@example.com"), r, body(f.round, 1), contest = Some(f.other))
-        val jurors = get(app, f, Some("two-admin@example.com"), page(r, Some(1)), contest = Some(f.other))
         (status(formPage) === OK) and (contentAsString(formPage) must not(contain(FormLink))) and
-          (contentAsString(formPage) must contain("You are a juror of this round")) and
+          (contentAsString(formPage) must not(contain("You are a juror of this round"))) and
           (status(stats) === OK) and (contentAsString(stats) must contain("round-quorum-line")) and
           (contentAsString(stats) must not(contain("round-quorum-own-juror"))) and
           (contentAsString(stats) must not(contain("round-quorum-link"))) and
-          (status(quorum) === SEE_OTHER) and (status(posted) === NOT_FOUND) and
-          (contentAsString(jurors) must contain("round-quorum-locked")) and (contentAsString(jurors) must not(contain("round-quorum-figures"))) and
-          (rebalanceJobs() === 0L)
+          (status(quorum) === SEE_OTHER) and (status(posted) === SEE_OTHER) and
+          (jurors must not(contain("round-quorum-locked"))) and (jurors must contain("round-quorum-figures")) and
+          (rebalanceJobs() === 1L) and
+          // never switching the session's contest to the round's
+          (session(posted).get(Secured.CurrentContestId) must not(beSome(f.now.toString)))
       }
     }
 

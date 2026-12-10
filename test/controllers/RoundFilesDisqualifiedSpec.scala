@@ -230,15 +230,14 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
         (withRows === (Phase.all.toSet -- Set[Phase](Phase.NoFiles, Phase.CreationFailed, Phase.CreationCancelled,
           Phase.CreationIncomplete))) and
         (seen.filter(_._3 != OK).map(s => s"${s._1.id}, ${s._2}: ${s._3}") must beEmpty) and (problems must beEmpty) and
-          // not by seeing nothing: the forms in a stopped round and in an open one (part 3) for its admin, the reason in
-          // the open one for the admin who judges it
+          // not by seeing nothing: the forms in a stopped round and in an open one (part 3) for its admin, and in the
+          // open one for the admin who judges it (the maintainer, 2026-12-10)
           (Jsoup.parse(contentAsString(getAs(app, a.admin, tab(rounds.toMap.apply(Phase.Stopped).getId))))
             .select("form#coi-disqualify, form#coi-requalify").size === 2) and
           (Jsoup.parse(contentAsString(getAs(app, a.admin, tab(rounds.toMap.apply(Phase.Open).getId))))
             .select("form#coi-disqualify, form#coi-requalify").size === 2) and
           (Jsoup.parse(contentAsString(getAs(app, a.adminJuror, tab(rounds.toMap.apply(Phase.Open).getId))))
-            .select("#coi-disqualify-refused, #coi-requalify-refused").asScala.map(_.text).toSeq.distinct ===
-            Seq(m("round.own.votes.changes"))) and
+            .select("form#coi-disqualify, form#coi-requalify").size === 2) and
           (offered(Viewer.Admin) must not(beEmpty)) and
           // a round held by a job of its own: the tab's own words, about its job (review C1)
           (Jsoup.parse(contentAsString(getAs(app, a.admin, tab(rounds.toMap.apply(Phase.HeldOpen).getId))))
@@ -992,41 +991,48 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
       }
     }
 
-    "refuse the admin who judges the open round at each of the tab's POSTs, saying why, nothing queued, the reason in the buttons' place; its job's status, Cancel and Retry too; the same admin offered all on the stopped round [part 3, question 4 (5)]" in {
+    "offer the admin who judges the open round each of the tab's POSTs, as on the stopped round, and its job's status, Cancel and Retry (the maintainer, 2026-12-10; was refused, part 3, question 4 (5))" in {
       testDbApp { app =>
         val (round, _) = setUp()
         val r = round.getId
         val admin = User.findByEmail("admin@example.com").head
         round.addUsers(Seq(RoundUser(r, admin.getId, "jury", active = true)))
-        val m = messages(app)
         // on the stopped round: offered, done
         val stopped = sent(app, Some("admin@example.com"), disqualify(r), boardPerson)
         // file 2's conflict ended since
         DB.autoCommit(implicit s => sql"UPDATE images SET author = 'Former member' WHERE page_id = 2".update())
         Round.setActive(r, active = true)
-        val refused = Seq(
-          post(app, Some("admin@example.com"), disqualify(r), "all" -> "true"),
-          post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", mistaken),
-          post(app, Some("admin@example.com"), requalify(r), "ended" -> "true")).map(res => flash(res).get("error"))
         val d = doc(app, "admin@example.com", tab(r))
-        // its job, failed: neither its status nor Cancel nor Retry while the round is open
+        // one after another, each sent once the one before answered (`sent`): its job runs inline within that answer, so
+        // the next one finds no job of the round running (sent all at once, the requalify met the disqualify's job on CI)
+        val done = Seq(
+          () => sent(app, Some("admin@example.com"), disqualify(r), "all" -> "true"),
+          () => sent(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", mistaken),
+          () => sent(app, Some("admin@example.com"), requalify(r), "ended" -> "true")).map(_()).map(res => (status(res), flash(res).get("error")))
+        // its job, failed: its status, Cancel and Retry while the round is open, as for any admin (2026-12-10); Cancel and
+        // Retry asked of a copy made done, so that they act on nothing
         val id = queuedJob(round, services.distribution.RoundConflictsHandler.Action.Requalify, held = false)
         DB.autoCommit(implicit s => sql"""UPDATE job SET status = 'failed',
           error = ${services.jobs.JobError(services.distribution.RoundConflictsHandler.FrozenKey, Seq("1")).encode} WHERE id = $id""".update())
-        val job = (status(get(app, "admin@example.com", s"/admin/jobs/$id")),
-          status(post(app, Some("admin@example.com"), s"/admin/jobs/$id/cancel", "returnTo" -> tab(r))),
-          status(post(app, Some("admin@example.com"), s"/admin/jobs/$id/retry", "returnTo" -> tab(r))))
         val jobTab = doc(app, "admin@example.com", tab(r))
+        val poll = status(get(app, "admin@example.com", s"/admin/jobs/$id"))
+        def setStatus(st: String) = DB.autoCommit(implicit s => sql"UPDATE job SET status = $st WHERE id = $id".update())
+        setStatus(services.jobs.JobStatus.Done)
+        val acts = (status(post(app, Some("admin@example.com"), s"/admin/jobs/$id/cancel", "returnTo" -> tab(r))),
+          status(post(app, Some("admin@example.com"), s"/admin/jobs/$id/retry", "returnTo" -> tab(r))))
+        setStatus(services.jobs.JobStatus.Failed)
         Round.setActive(r, active = false)
         val jobStopped = status(get(app, "admin@example.com", s"/admin/jobs/$id"))
         (status(stopped) === SEE_OTHER) and (flash(stopped).get("success") must beSome) and
-          (refused === Seq.fill(3)(Some(m("round.own.votes.changes")))) and
-          (conflictJobs(r).size === 2) and (disqualified(round) === Seq(1L, 2L)) and
-          (d.select("#coi-requalify-refused").text === m("round.own.votes.changes")) and
-          (d.select("form#coi-requalify, form#coi-requalify-ended, form#coi-disqualify").size === 0) and
-          (job._1 must not(beEqualTo(OK))) and (job._2 must not(beEqualTo(SEE_OTHER))) and (job._3 must not(beEqualTo(SEE_OTHER))) and
+          // each press answered on its merits, never with the own-votes reason: file 1 requalified; the other two
+          // find nothing left to disqualify, and the requalify's job still on the round's key
+          (done.map(_._1) === Seq.fill(3)(SEE_OTHER)) and (done(1)._2 must beNone) and
+          (done.flatMap(_._2) must not(contain(contain("juror of this round")))) and (conflictJobs(r).size must be_>=(3)) and
+          (d.select("#coi-requalify-refused, #coi-disqualify-refused").size === 0) and
+          (d.select("form#coi-requalify, form#coi-disqualify").size must be_>(0)) and
+          (poll === OK) and (acts === ((SEE_OTHER, SEE_OTHER))) and
           (jobStatusOf(id) === services.jobs.JobStatus.Failed) and
-          (jobTab.select("#coi-job form, #coi-job .job-status").size === 0) and
+          (jobTab.select("#coi-job form, #coi-job .job-status").size must be_>(0)) and
           (jobStopped === OK)
       }
     }

@@ -123,7 +123,7 @@ class RoundReviewController @Inject() (
               val reading = viewer.map(_ => RoundPhases.reading(round, job, counts.getOrElse(RoundImageJdbc.Status.In, 0))(scalikejdbc.AutoSession))
               val facts = for (v <- viewer; r <- reading if RoundHeader.factsNeeded(v, r.phase)) yield {
                 val base = RoundActionFacts.forHeader(view.contest, r.latestJob)
-                if (dqTab) RoundActionFacts.withConflicts(sessionUser, round, r.phase, base)(scalikejdbc.AutoSession) else base
+                if (dqTab) RoundActionFacts.withConflicts(round, base)(scalikejdbc.AutoSession) else base
               }
               val header = for (v <- viewer; r <- reading; h <- RoundHeader.of(round, v, r, facts, flow.MenuTab.Files,
                 Some(RoundOrigin.Review), filter, tab = Some(status), version = lines.flatMap(_.named))) yield h
@@ -191,7 +191,7 @@ class RoundReviewController @Inject() (
                     s.pending == 0).fold(Seq.empty[(String, Int)])(s =>
                   services.distribution.RoundSourceSnapshot.breakdown(s.notEligible,
                     showCoi = user.canViewRoundConflicts(round.contestId))),
-                // beside a distributed round's source, a half-applied change's or a judging admin's note (R4, F26), and
+                // beside a distributed round's source, a half-applied change's note (R4), and
                 // its latest change of source and filters, linked
                 sourceEdit = RoundSourcePreviewController.sourceEditState(sessionUser, round),
                 sourceChange = RoundSourcePreviewController.latestChange(user, round),
@@ -459,9 +459,7 @@ class RoundReviewController @Inject() (
                     // criteria turned off (CriteriaSwitch): any posted ignored, the round's kept
                     criteria = Option.when(criteriaSwitch.enabled && p.criteriaShown)(EditRound.criterionIdsOf(p.criteria)),
                     // the rating the page showed, compared under the round's lock: a stale page reverts nothing
-                    shown = p.ratingSignature),
-                    // read again under the round's lock: started since the page, the round may now be one this viewer judges
-                    ownVotesOnly = RoundActionFacts.ownVotesOnly(sessionUser, _)) match {
+                    shown = p.ratingSignature)) match {
                   case RoundService.RatingSaved.Saved(ratingChanged) =>
                     val saved = messages(RatingSavedKey, views.RoundLabel.of(round)(messages))
                     val text = if (ratingChanged) saved + " " + messages(RatingReloadKey) else saved
@@ -782,7 +780,8 @@ object RoundReviewController {
   /** "Jurors and voting"'s reading of `round` for `sessionUser` (the user as the action's builder passes them): the
     * viewer, the phase with what it was read from, and the facts, read once (the facts on first use) for the page's
     * sections, its header and a POST's own check of what it offers; and whether the user sees the other jurors' votes
-    * (`others`), the rule asked once, for the jurors' table and for the facts' `ownVotesOnly`.
+    * (`others`), the rule asked once, for the jurors' table (no fact of `flow.RoundActions` asks it since the
+    * maintainer's decision of 2026-12-10).
     */
   final class JurorsReading(sessionUser: User, round: Round) {
     val viewer: Option[flow.Viewer]  = RoundViewers.of(sessionUser, round)
@@ -792,10 +791,8 @@ object RoundReviewController {
       */
     lazy val others: Boolean =
       services.GalleryService.othersVotesVisible(Secured.inContest(sessionUser, round.contestId), round)
-    // `others` by name: asked inside the read, after the facts that tell of a vote
     lazy val facts: flow.RoundFacts =
-      RoundActionFacts.read(sessionUser, round, reading.latestJob, reading.latestDistribution, others)(
-        scalikejdbc.AutoSession)
+      RoundActionFacts.read(sessionUser, round, reading.latestJob, reading.latestDistribution)(scalikejdbc.AutoSession)
 
     /** What `flow.RoundActions` says of `action` now, as [[RoundJurorsPage.availability]] does: Hidden for anyone but the
       * round's admins and root, whose facts are then not read.
@@ -879,8 +876,8 @@ object RoundReviewController {
     * else the version's own: a proposed, retained or older one) and its not-eligible count by why, a conflict of
     * interest only where [[RoundSourceController.showsCoi]]. `named`: the version the address names, kept by the tab's
     * addresses; `back`: the request's origin and filter, which "Back to the preview" carries. A proposed version links
-    * its preview only for a viewer who may open it ([[RoundSourcePreviewController.othersVotesSeen]]: not a staff member
-    * who judges the open round, the maintainer's decision of 2026-12-08).
+    * its preview only for a viewer who may open it ([[RoundSourcePreviewController.mayOpenPreview]]: not an organizer who
+    * judges the open round, the maintainer's decisions of 2026-12-08 and 2026-12-10).
     */
   def linesTabView(user: User, round: Round, v: Long, previewJob: Option[Long], named: Option[Long], show: String, page: Int,
       source: Option[services.distribution.RoundSourceSnapshot.Summary], filter: RoundsFilter, back: RoundOrigin.Back): LinesTabView = {
@@ -901,7 +898,7 @@ object RoundReviewController {
     val showCoi = RoundSourceController.showsCoi(user, round)
     // its files not eligible by why (V124), counted with the summary's counts (of this version)
     val reasons = RoundSourceSnapshot.breakdown(summary.fold(Map.empty[(String, Option[String]), Int])(_.notEligible), showCoi)
-    val previewOpen = previewJob.isDefined && RoundSourcePreviewController.othersVotesSeen(user, round)
+    val previewOpen = previewJob.isDefined && RoundSourcePreviewController.mayOpenPreview(user, round)
     LinesTabView(round, v, named, shown, pager, lines, summary, previewJob, total.toLong, showCoi, reasons, filter, back,
       previewOpen)
   }

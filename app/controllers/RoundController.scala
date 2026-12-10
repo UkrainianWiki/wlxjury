@@ -92,7 +92,11 @@ class RoundController @Inject() (
               services.distribution.RoundSourceSnapshot.summariesFor(rounds),
               Option.when(user.isRoot)(JobJdbc.latestByDedupeKey(services.imports.FirstUploadBackfillHandler.Kind)).flatten,
               holds,
-              RoundController.rows(user, rounds, jobs, holds, leftFrozen, steps, filter, filesIn)
+              RoundController.rows(user, rounds, jobs, holds, leftFrozen, steps, filter, filesIn),
+              // the jobs whose status line, Cancel and Retry the user may use: the job's endpoints' own rule
+              // (JobController.mayManage), Secured.realAdminOf asked once for the contest (a series admin's reach is a
+              // read) and the handler once a job (none of these kinds reads anything)
+              JobController.managed(user, jobs.values, roundsService.jobHandler)
             )
           )
         }
@@ -300,7 +304,7 @@ class RoundController @Inject() (
       contestSpecialNominations(contestId),
       submitToken,
       job,
-      Some(coiCounts(contestId, round.id, judges = edit.ownVotesOnly)),
+      Some(coiCounts(contestId, round.id)),
       RoundFormState(
         edit = edit,
         // its files waiting for a juror (round-editing plan §7): "Also give out the N waiting files"; not those only
@@ -527,16 +531,15 @@ class RoundController @Inject() (
   }
 
   /** The round form's conflicts of interest: the contest's files that are, the round's too
-    * for an existing round, and the contest's files without a stored author. `judges`: the viewer judges the open round
-    * (its save refuses them the disqualify: nothing to confirm).
+    * for an existing round, and the contest's files without a stored author.
     */
-  private def coiCounts(contestId: Long, roundId: Option[Long], judges: Boolean): CoiCounts = {
+  private def coiCounts(contestId: Long, roundId: Option[Long]): CoiCounts = {
     val members = CoiMembers.forContest(contestId)
     ContestJuryJdbc.findById(contestId).flatMap(_.categoryId).fold(CoiCounts(0, None, 0L)) { categoryId =>
       val round = roundId.flatMap(Round.findById)
       CoiCounts(CoiMembers.files(categoryId, members).size, roundId.map(CoiMembers.roundFiles(_, members).size),
         CoiMembers.filesWithoutAuthor(categoryId), excluded = round.exists(_.excludeCoi),
-        refused = judges || round.exists(r => r.distributing || r.freezeCount > 0))
+        refused = round.exists(r => r.distributing || r.freezeCount > 0))
     }
   }
 
@@ -545,9 +548,9 @@ class RoundController @Inject() (
     * ([[services.distribution.RoundConflictsService.queueIn]]: on a round open or stopped, not being set up, held or
     * frozen, nothing half applied), which disqualifies them a window at a time, keeping their votes aside, an open round
     * paused for its jurors meanwhile (part 3 of docs/plans/2026-12-06-disqualify-open-round.md), and leaves them out of
-    * its later distributions (the flag). On a round frozen for another round's job only the flag is set, for any admin
-    * (the frozen refusal comes before the own-votes one: also for an admin who judges a round frozen while open); with
-    * a job on its key, being set up, or for an admin who judges the round while it runs, nothing (the flag neither).
+    * its later distributions (the flag). On a round frozen for another round's job only the flag is set, for any admin;
+    * with a job on its key, or being set up, nothing (the flag neither). An admin or root who judges the open round is
+    * answered as one who does not (the maintainer, 2026-12-10).
     * Ticked on a round that already leaves them out: nothing, so a file
     * requalified on the round's Disqualified tab of Matching files stays (review finding 2); later matches are
     * disqualified there. Unticked: stops leaving them out; files disqualified stay so, later distributions may add the
@@ -587,8 +590,6 @@ class RoundController @Inject() (
       // refused before the flag was set: said whether or not the round has conflicts
       case Some(Left(e)) if e.key == "coi.action.busy" || e.key == "coi.action.setup" =>
         Seq("error" -> messages("coi.remove.distributing", stored.number))
-      // an admin who judges the open round: the flag not set, said why
-      case Some(Left(e)) if e.key == RoundConflictsService.OwnVotesKey => Seq("error" -> messages(e.key))
       // the flag is set, and a later save changes nothing: the Disqualified tab of the round's Matching files disqualifies
       // them once the other round's job has finished; the Rounds page follows the message with its link to the tab
       // (`coiRound`), the round's other pages (where a save may land) with nothing: their header has its Matching files tab
@@ -1661,17 +1662,19 @@ class RoundController @Inject() (
               val comments = org.intracer.wmua.CommentJdbc.roundCounts(round.contestId, round.getId)
               // open, but nobody can vote in it: a notice (DG10)
               val noActiveJuror = RoundUser.openWithoutActiveJuror(Seq(round)).nonEmpty
+              // whether the viewer sees the other jurors' votes, read once, after the counts it guards (the table's and the
+              // comments link's, read above): the jurors' table's and the comments link's answer
+              val others = services.GalleryService.othersVotesVisible(user, round)
               // the round stopped, started again or closed by a juror of it (RoundJurorChanges), and
-              // its settings saved (RoundChanges), with who: for those who see the organiser view,
-              // not a juror of the open round. Two lists, each with its own limit: many settings
-              // entries never push a juror's out
+              // its settings saved (RoundChanges), with who: for those who see the organiser view and the other jurors'
+              // votes, and for those who administer the round, also while they judge it open (the maintainer's decision
+              // of 2026-12-10: its entries say what changed, files and counts, not how anyone voted). Two lists, each
+              // with its own limit: many settings entries never push a juror's out
               // the accounts an entry names besides its actor (a jury's change: its juror, donors, receivers) by the
               // same names, for the same viewers: those who may see the round's jurors (its jurors' table)
-              // whether the viewer sees the other jurors' votes, read once, after the counts it guards (the table's and the
-              // comments link's, read above): also the jurors' table's and the comments link's answer
-              val others = services.GalleryService.othersVotesVisible(user, round)
+              val changeLog = others || Secured.administersRound(user, round)
               val (roundChanges, changeNames) =
-                if (!others) (Nil, Map.empty[Long, String])
+                if (!changeLog) (Nil, Map.empty[Long, String])
                 else {
                   val changes = Seq(ContestChangeJdbc.RoundJurorKinds, ContestChangeJdbc.RoundSettingKinds).flatMap(kinds =>
                     ContestChangeJdbc.findByRound(round.contestId, round.getId, RoundController.JurorChangesShown, kinds))
@@ -2442,7 +2445,7 @@ final case class RoundFormState(
 /** The round form's conflicts of interest ([[RoundController]]): the contest's, the round's,
   * those without an author; whether the round leaves them out already (saving it ticked then
   * changes nothing, so nothing is confirmed), and whether a save would not disqualify them (`refused`: being set up or
-  * frozen, where it sets the flag at most, or the viewer judges the open round). An open round is asked as a stopped
+  * frozen, where it sets the flag at most). An open round is asked as a stopped
   * one: the question says it is paused for its jurors meanwhile.
   */
 final case class CoiCounts(conflicts: Int, inRound: Option[Int], withoutAuthor: Long, excluded: Boolean = false,

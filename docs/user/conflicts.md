@@ -106,10 +106,8 @@ out, the section has its own **Save**, which saves this box only. What the tick 
   changing the round's files and to try again once it has finished; the box stays ticked, so a later
   save disqualifies nothing. On the Rounds page a link to the Disqualified tab of the round's
   **Matching files** follows: disqualify them there once that job has finished.
-- If you are a juror of the round yourself, you see only your own votes in it while it is open. The
-  section then shows the setting read only, with that reason, until the round is stopped: an admin or
-  root who is not one of its jurors disqualifies the round's files. You can still untick a box that
-  is ticked.
+- If you are an admin or root and a juror of the round yourself, the box works for you as for any
+  admin, also while the round is open; you still see only your own votes in it.
 - While a job holds the round (a change of its files or jurors, for example), the section shows the
   setting read only with the reason, unless the box is ticked: unticking stays possible. While a
   change of the round is half applied, the setting can't change at all.
@@ -128,9 +126,8 @@ again when it has finished (see [below](#a-disqualify-job)).
 Where they can't be done now, the checkboxes and the buttons don't show: the tool says why, under
 each list, in their place.
 
-If you are a juror of the open round yourself, you see only your own votes in it, and the tab says
-that an admin or root who is not one of its jurors disqualifies or requalifies its files. Once the round is stopped, you
-can do it yourself.
+If you are an admin or root and a juror of the open round yourself, you disqualify and requalify its
+files as any admin does; you still see only your own votes in it.
 
 A round still being set up is not open: its jurors don't see it yet. The tab says so, and that
 its files can't be disqualified or requalified until it has been distributed. The tool also says
@@ -186,14 +183,12 @@ While the job runs:
   requalified); the others are as they were, and the tool says how many were done.
 - If the job fails, the round is released as it was (an open round opens again, and its jurors
   vote on the files not done yet), the tab shows why, and **Retry** pauses it again and goes on from
-  where it stopped. Each file is checked again before it is changed. One exception: if the admin
-  who started the job is a juror of the open round, Retry is refused for everyone. An admin or root
-  who is not one of its jurors cancels that job and presses Disqualify or Requalify again.
+  where it stopped. Each file is checked again before it is changed. A job that an earlier version
+  failed because the admin who started it judged the open round can now be retried too.
 
 Organizers see a line with the job's state on the tab, as of when the page was loaded (it is not
 refreshed), without Cancel and Retry. An admin who may not manage the job sees the same line: one
-whose admin right comes from a contest series' role without its account rules, for example, or a
-juror of the open round.
+whose admin right comes from a contest series' role without its account rules, for example.
 
 On a round given out, leaving its conflicts of interest out and giving out new files are two presses, each in its
 own section of **File rules**: **Save** in **Conflicts of interest** saves the box and starts the job, and **Give out

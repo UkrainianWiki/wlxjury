@@ -68,16 +68,6 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
       "outsideVoted" -> st.diff.count(Category.OutsideVoted))
   }
 
-  /** Besides the job controller's own rule (a real Admin row or account reach, which already sees the round's
-    * organiser info): not a juror of the open round, who sees only their own votes there
-    * ([[services.GalleryService.ownVotesOnlyRounds]], the juror half of `othersVotesVisible`, which the page,
-    * the form and the POST check), since the job's details count the voted files (CLAUDE.md "own votes"). By the
-    * account alone: the poll's user has no derived roles (no opt-in), which `canViewOrgInfo` would need.
-    */
-  override def mayManage(job: Job, user: db.scalikejdbc.User): Boolean =
-    job.subjectId.flatMap(Round.findById(_)).exists(round =>
-      !services.GalleryService.ownVotesOnlyRounds(user, Seq(round)).contains(round.getId))
-
   override def prepare(job: Job): Unit = {
     val st = SourcePreview.stateOf(job)
     // a Commons category's proposed version still to list (R6b): its file counts asked before `build` reads any

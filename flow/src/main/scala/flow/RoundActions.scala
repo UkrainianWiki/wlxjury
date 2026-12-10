@@ -31,7 +31,6 @@ object Availability {
   *                         what the jury's changes and the re-apply read
   * @param reassignable     a juror has unrated files and enough others can take them
   * @param abandonable      its failed change is one root may abandon
-  * @param ownVotesOnly     the viewer judges the round while it is open to its jurors: sees only their own votes in it
   * @param failedListCreation a round of a file list whose creation's fill failed: its list can be applied again
   * @param inReview         while a job matches its files or gives them out: the round is held in review (set up in
   *                         steps), not a creation that opens by itself
@@ -54,7 +53,6 @@ final case class RoundFacts(
     hasVotes: Boolean = false,
     reassignable: Boolean = true,
     abandonable: Boolean = false,
-    ownVotesOnly: Boolean = false,
     failedListCreation: Boolean = false,
     inReview: Boolean = true,
     votesCast: Boolean = false,
@@ -80,8 +78,9 @@ object RoundActions {
 
   private type Rule = (Phase, Viewer, RoundFacts) => Availability
 
-  /** Those who administer the round. Of them, one who judges it while it is open (`RoundFacts.ownVotesOnly`,
-    * GalleryService.othersVotesVisible) changes neither its jurors per file nor its files.
+  /** Those who administer the round, also one who judges it while it is open (the maintainer's decision of 2026-12-10:
+    * its jurors per file, its source and filters, its rating and its disqualified files show voting activity, not how
+    * anyone voted; [[RoundFacts]] has no fact of it).
     */
   private def acts(v: Viewer): Boolean = v == Viewer.Admin || v == Viewer.Root
 
@@ -90,7 +89,6 @@ object RoundActions {
 
   private val Frozen    = "job.error.rebalance.frozen"
   private val SettingUp = "job.error.rebalance.setting.up"
-  private val OwnVotes  = "round.own.votes.changes"
 
   /** What a page of the application checks first for a change of the round's jurors or files: a job on the round's
     * key (`busyKey`: each action's own words), then a change half applied (RoundJobGate.refusal), then the rest.
@@ -140,12 +138,11 @@ object RoundActions {
 
   /** RoundQuorum.preview, in its order: a job on the round's key, in the change's own words; a change half
     * applied; then RoundRebalanceHandler.roundRefusal. RoundQuorum.offered: not for a round being set up or
-    * created. One who judges the open round (RoundQuorumController.mayPreview) is told why there is no
-    * "Change…" where it would be offered (round/statActions), and has nothing elsewhere.
+    * created.
     */
   private val quorum: Rule = acting { (phase, facts) =>
     val Busy = "round.quorum.refused.busy"
-    val seeing = phase match {
+    phase match {
       case Matching | NoFiles | Unfinished | Ready | Distributing | CreationFailed | CreationCancelled | CreationIncomplete =>
         Hidden
       case HeldOpen | HeldStopped      => Refused(Busy)
@@ -157,14 +154,12 @@ object RoundActions {
           else Offered
         }
     }
-    if (!facts.ownVotesOnly) seeing else if (seeing == Offered) Refused(OwnVotes) else Hidden
   }
 
   /** RoundSourcePreviewController.sourceEditState, what the round form and the review page show beside the
-    * source: nothing unless the round is distributed, its contest not retired and the viewer a real admin; to one
-    * who judges the open round, why there is no link; a change half applied in the link's place. Then a job on the
-    * round's key refuses, in the words of the step asked for (`busyKey`); `whileOtherReads`: what a round frozen for
-    * another round's job answers.
+    * source: nothing unless the round is distributed, its contest not retired and the viewer a real admin; a change
+    * half applied in the link's place. Then a job on the round's key refuses, in the words of the step asked for
+    * (`busyKey`); `whileOtherReads`: what a round frozen for another round's job answers.
     */
   private def sourceChange(busyKey: String, whileOtherReads: Availability): Rule = (phase, viewer, facts) =>
     if (!acts(viewer) || !facts.realAdmin || facts.contestRetired) Hidden
@@ -172,13 +167,12 @@ object RoundActions {
       val Busy = Refused(busyKey)
       def unless(otherwise: Availability) =
         facts.halfApplied.fold[Availability](if (facts.busy) Busy else otherwise)(Refused(_))
-      def seeing(a: => Availability) = if (facts.ownVotesOnly) Refused(OwnVotes) else a
       phase match {
         case Matching | NoFiles | Unfinished | Ready | Distributing | CreationFailed | CreationCancelled | CreationIncomplete =>
           Hidden
-        case HeldOpen | HeldStopped      => seeing(facts.halfApplied.fold[Availability](Busy)(Refused(_)))
-        case FrozenForOther              => seeing(unless(whileOtherReads))
-        case Open | Stopped | LeftFrozen => seeing(unless(Offered))
+        case HeldOpen | HeldStopped      => facts.halfApplied.fold[Availability](Busy)(Refused(_))
+        case FrozenForOther              => unless(whileOtherReads)
+        case Open | Stopped | LeftFrozen => unless(Offered)
       }
     }
 
@@ -262,10 +256,9 @@ object RoundActions {
   }
 
   /** RoundConflictsHandler.refusal, read by RoundConflictsService.queueIn under the round's lock, in its order: being
-    * set up (`distributing`) or a job on its key; a change half applied; frozen; one who judges the open round
-    * (`ownVotesOnly`: as a source change, `round.own.votes.changes`). Offered in an open round as in a stopped one: the
-    * job pauses an open round for its jurors and reopens it (docs/plans/2026-12-06-disqualify-open-round.md, part 3).
-    * RoundConflictsService.TabKeys has the words.
+    * set up (`distributing`) or a job on its key; a change half applied; frozen. Offered in an open round as in a stopped
+    * one: the job pauses an open round for its jurors and reopens it (docs/plans/2026-12-06-disqualify-open-round.md,
+    * part 3), also to one who judges it (the maintainer, 2026-12-10). RoundConflictsService.TabKeys has the words.
     */
   private val conflicts: Rule = acting { (phase, facts) =>
     // a job on the round's key, or one that holds it (a distribution, a change of its files, jurors or jurors per
@@ -278,8 +271,7 @@ object RoundActions {
         Refused("coi.action.setup")
       case HeldOpen | HeldStopped => JobActive
       case FrozenForOther | LeftFrozen => halfAppliedOr(Refused("coi.disqualify.frozen"))
-      case Open                   => halfAppliedOr(if (facts.ownVotesOnly) Refused(OwnVotes) else Offered)
-      case Stopped                => halfAppliedOr(Offered)
+      case Open | Stopped              => halfAppliedOr(Offered)
     }
   }
 
@@ -287,8 +279,8 @@ object RoundActions {
     * docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): RoundEditState.excludeCoi's locks, then the save's refusals
     * of the tick (RoundController.leaveOutConflictsIn, RoundConflictsService.leaveOutIn: the flag not set), in the save's
     * order. A change of the round half applied refuses any change of the box (the save's RoundJobGate.CoiKey); a job on the
-    * round's key, and one who judges the open round (`ownVotesOnly`, while it runs: RoundEditState.coiJudged), only its
-    * tick, so that a box ticked already stays theirs to untick (`coiLeftOut`). A round frozen for another round's job, or
+    * round's key only its tick, so that a box ticked already stays theirs to untick (`coiLeftOut`). One who judges the
+    * open round ticks it as one who does not (the maintainer, 2026-12-10). A round frozen for another round's job, or
     * left frozen, takes the tick as the flag (its disqualify said refused after the save). Hidden while the round is set up
     * or created: its one form's button saves the box with the rest.
     */
@@ -300,8 +292,7 @@ object RoundActions {
       case Matching | NoFiles | Unfinished | Ready | Distributing | CreationFailed | CreationCancelled | CreationIncomplete =>
         Hidden
       case HeldOpen | HeldStopped        => ticking(Busy)
-      case Stopped | FrozenForOther | LeftFrozen => ticking(if (facts.busy) Busy else Offered)
-      case Open => ticking(if (facts.busy) Busy else if (facts.ownVotesOnly) Refused(OwnVotes) else Offered)
+      case Open | Stopped | FrozenForOther | LeftFrozen => ticking(if (facts.busy) Busy else Offered)
     }
   }
 
@@ -382,8 +373,8 @@ object RoundActions {
     * 2026-12-03 and 2026-12-04, docs/plans/2026-12-01-rating-lock-new-rounds.md): they change until the first cast
     * vote (`votesCast`: the rows of rate 0 a distribution adds are no votes), also while the round is open; on the
     * jurors form while it is held in review (saved with Distribute), on "Jurors and voting" once it is given out. In
-    * this order: one who judges the open round is told why not, whatever else holds (whether the others voted is not
-    * theirs to see: the plan's "Own votes"); the lasting reasons, a vote cast and a later round taking its files; then
+    * this order (an admin or root who judges the open round as one who does not, the maintainer's decision of
+    * 2026-12-10): the lasting reasons, a vote cast and a later round taking its files; then
     * a job that has the round (on its key, holding it or giving its files out), a change half applied, a round frozen.
     * Hidden before its files are found: while they are matched, and for a creation that failed, was cancelled or did
     * not finish (the pages say the round's state there).
@@ -391,8 +382,7 @@ object RoundActions {
   private val ratingSave: Rule = acting { (phase, facts) =>
     val Job = Refused("round.rates.locked.job")
     def lasting(otherwise: => Availability): Availability =
-      if (facts.ownVotesOnly) Refused("round.rates.locked.own.votes")
-      else if (facts.votesCast) Refused("round.rates.locked.voted")
+      if (facts.votesCast) Refused("round.rates.locked.voted")
       else if (facts.takenByLaterRound) Refused("round.rates.locked.taken")
       else otherwise
     def unlessChanging(otherwise: => Availability): Availability =

@@ -40,8 +40,8 @@
     @for(source <- r.source) {
         <p id="round-review-source">
             @snippets.roundSource(source, r.round.getId, filter = r.filter, onTab = view.reviewStatus, shownVersion = r.lines.map(_.sourceId))
-            @* while a change of its files is half applied, what to do; to an admin who judges the open round, why they
-               can't change its source (round/sourceEditNote; RoundSourcePreviewController.sourceEditState) *@
+            @* while a change of its files is half applied, what to do (round/sourceEditNote;
+               RoundSourcePreviewController.sourceEditState) *@
             @views.html.round.sourceEditNote(r.round.number, r.sourceEdit, "round-review")
         </p>
         @* its list's files not eligible by why (V124); not on the lines tab, which shows those of the version it shows
@@ -50,8 +50,8 @@
             <p class="mb-1" id="round-review-source-reasons">@snippets.sourceReasons(r.sourceReasons)</p>
         }
     }
-    @* its latest change of source and filters, linking its preview (read only to its organizers): for those who see
-       its other jurors' votes (RoundSourcePreviewController.latestChange). On the lines tab of that preview's proposed
+    @* its latest change of source and filters, linking its preview (read only to its organizers): for those who may
+       open the preview (RoundSourcePreviewController.latestChange, mayOpenPreview). On the lines tab of that preview's proposed
        list the line says it without its link: the tab's "Back to the preview" is the one link there (task 8, ruling A1) *@
     @for(change <- r.sourceChange) {
         <p id="round-review-source-change" data-preview="@change.previewJobId">

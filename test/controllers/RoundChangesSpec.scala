@@ -16,7 +16,8 @@ import scala.jdk.CollectionConverters._
   * `round_changed` entry with who and, of the settings it changed, the old and new values as
   * persisted, and none when it changes nothing; a refused edit saves nothing and logs nothing; a new
   * round writes `round_created` with its settings. The round's statistics show the entries to those
-  * who see its organiser view (admin, organizer), not to a juror of the open round; the contest's
+  * who see its organiser view (admin, organizer) and to an admin who judges the open round (2026-12-10), not to an
+  * organizer who judges it; the contest's
   * change log to root only, as before.
   */
 class RoundChangesSpec extends PlaySpecification with PlayTestDb {
@@ -160,9 +161,11 @@ class RoundChangesSpec extends PlaySpecification with PlayTestDb {
 
   "a round's settings entries" should {
 
-    "show on its statistics to an admin and an organizer, not to a juror of the open round" in {
+    "show on its statistics to an admin, an organizer and an admin who judges the open round (the maintainer, 2026-12-10), not to an organizer who judges it" in {
       testDbApp { app =>
         val round = setUp()
+        val orgJ = member("orgj@example.com", "organizer")
+        round.addUsers(Seq(RoundUser(round.getId, orgJ.getId, "jury", active = true)))
         status(save(app, "admin@example.com", form(round, "R2"))) === SEE_OTHER
         def lines(email: String) = Jsoup.parse(contentAsString(page(app, email, s"/roundstat/${round.getId}")))
           .select("#round-setting-changes li.round-setting-change")
@@ -171,15 +174,17 @@ class RoundChangesSpec extends PlaySpecification with PlayTestDb {
           Seq("Round 1 changed by admin@example.com: Name: R → R2")) and
           (admin.eachAttr("data-path").asScala === Seq("edit")) and
           (lines("organizer@example.com").size === 1) and
-          // an admin who judges the open round: their own votes' view, without the entries
-          (lines("adminj@example.com").size === 0)
+          // an admin who judges the open round administers it: the entries (was none); an organizer who judges it: none
+          (lines("adminj@example.com").eachText() === admin.eachText()) and (lines("orgj@example.com").size === 0)
       }
     }
 
-    "show a source edit's and its Abandon's reason as plain text, not another entry's comment; not to a juror of " +
-      "the open round [A-37]" in {
+    "show a source edit's and its Abandon's reason as plain text, not another entry's comment; not to an organizer " +
+      "who judges the open round, to an admin who does (2026-12-10) [A-37]" in {
       testDbApp { app =>
         val round = setUp()
+        val orgJ = member("orgj@example.com", "organizer")
+        round.addUsers(Seq(RoundUser(round.getId, orgJ.getId, "jury", active = true)))
         val admin = User.findByEmail("admin@example.com").head
         def entry(path: String, comment: String) = scalikejdbc.DB.localTx { implicit s =>
           ContestChangeJdbc.create(Some(contestId), None, admin.getId, ContestChangeJdbc.RoundFiltersReapplied,
@@ -193,7 +198,8 @@ class RoundChangesSpec extends PlaySpecification with PlayTestDb {
         val html = contentAsString(page(app, "organizer@example.com", s"/roundstat/${round.getId}"))
         (reasons.toSeq must containTheSameElementsAs(Seq("Reason: Settings changed by hand", "Reason: <b>Only</b> 1 Mpx"))) and
           (html must contain("&lt;b&gt;Only&lt;/b&gt; 1 Mpx")) and (html must not(contain("Not shown"))) and
-          (doc("adminj@example.com").select(".round-change-reason").size === 0)
+          (doc("orgj@example.com").select(".round-change-reason").size === 0) and
+          (doc("adminj@example.com").select(".round-change-reason").size === 2)
       }
     }
 

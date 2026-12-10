@@ -29,10 +29,12 @@ import scala.util.control.NonFatal
   *
   * Authorization (§6): the POST for the round's contest's admins by a real Admin row or
   * account reach and root ([[Secured.realAdminOf]], the rule of the job's poll, Cancel and Retry); an
-  * organizer of the contest gets 403, anyone else the round's 404. The page for the review page's
-  * [[RoundReviewController.ViewRoles]] (organizers read only, without the job's buttons) who see other jurors'
-  * votes ([[services.GalleryService.othersVotesVisible]]: not a juror of the open round; its voted and unvoted
-  * files are others' votes), 404 otherwise, and unless the job is a preview of this round in the round's contest. The POST carries the CSRF token and never
+  * organizer of the contest gets 403, anyone else the round's 404. An admin or root who judges the open round edits
+  * its source as one who does not (the maintainer's decision of 2026-12-10: its voted and unvoted files are voting
+  * activity, not how anyone voted). The page for the review page's [[RoundReviewController.ViewRoles]] (organizers
+  * read only, without the job's buttons) who may open it ([[mayOpenPreview]]: who edits the source, or sees other
+  * jurors' votes in the round, so not an organizer who judges the open round), 404 otherwise, and unless the job is a
+  * preview of this round in the round's contest. The POST carries the CSRF token and never
   * switches the session's contest; the GETs write nothing.
   */
 class RoundSourcePreviewController @Inject() (
@@ -205,9 +207,8 @@ class RoundSourcePreviewController @Inject() (
   // ── authorization and refusals ─────────────────────────────────────────────
 
   /** `f` with the round and its preview job if `sessionUser` may see the preview page: the review page's
-    * [[RoundReviewController.ViewRoles]] in the round's contest and other jurors' votes visible (CLAUDE.md "own
-    * votes": not a juror of the open round; its voted and unvoted files, and the tiles' tasks and votes, are others'
-    * votes), else the same 404 as the galleries; 404 unless the job is a preview of the round in its contest.
+    * [[RoundReviewController.ViewRoles]] in the round's contest and [[mayOpenPreview]], else the same 404 as the
+    * galleries; 404 unless the job is a preview of the round in its contest.
     */
   private def withPreview(sessionUser: User, id: Long, jobId: Long)(f: (User, Round, Job) => Result)(implicit
       request: Request[AnyContent]): Result = {
@@ -220,7 +221,7 @@ class RoundSourcePreviewController @Inject() (
       case None => notFound(sessionUser)
       case Some((round, job)) =>
         val user = Secured.inContest(sessionUser, round.contestId)
-        if (!contestPermission(RoundReviewController.ViewRoles, Some(round.contestId))(user) || !othersVotesSeen(user, round)) {
+        if (!contestPermission(RoundReviewController.ViewRoles, Some(round.contestId))(user) || !mayOpenPreview(sessionUser, round)) {
           Secured.logDenial(sessionUser, request, Secured.Denial.round(round, RoundReviewController.ViewRoles))
           notFound(sessionUser)
         } else f(user, round, job)
@@ -253,10 +254,8 @@ class RoundSourcePreviewController @Inject() (
         previewView(user, sessionUser, round, job, SourcePreview.Category.Tabs.head, 1, form, request))))
   }
 
-  /** `f` with the round if `sessionUser` may edit its source ([[mayEditSource]]: [[Secured.realAdminOf]], and
-    * sees other jurors' votes in it, not a juror of the open round: its preview's voted and unvoted files are
-    * others' votes, as its page and the job's poll refuse them); an organizer of its contest (one who may see its
-    * review page) gets 403, anyone else, such a juror and a missing round 404.
+  /** `f` with the round if `sessionUser` may edit its source ([[mayEditSource]]: [[Secured.realAdminOf]]); an organizer
+    * of its contest (one who may see its review page) gets 403, anyone else and a missing round 404.
     */
   private def withAdminRound(sessionUser: User, id: Long)(f: (User, Round) => Result)(implicit
       request: Request[AnyContent]): Result =
@@ -264,12 +263,8 @@ class RoundSourcePreviewController @Inject() (
       case None => notFound(sessionUser)
       case Some(round) =>
         val user = Secured.inContest(sessionUser, round.contestId)
-        val admin = Secured.realAdminOf(sessionUser, Some(round.contestId))
         if (mayEditSource(sessionUser, round)) f(user, round)
-        else if (admin) {
-          Secured.logDenial(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
-          notFound(sessionUser)
-        } else if (contestPermission(RoundReviewController.ViewRoles, Some(round.contestId))(user))
+        else if (contestPermission(RoundReviewController.ViewRoles, Some(round.contestId))(user))
           onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
         else {
           Secured.logDenial(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
@@ -596,7 +591,8 @@ class RoundSourcePreviewController @Inject() (
       tab = tab,
       pager = pager,
       files = { val found = ImageJdbc.findByPageIds(ids); ids.flatMap(found.get) },
-      // every juror's tasks and votes of a file: the page is only for a viewer who sees other jurors' votes (page)
+      // each file's open tasks and cast votes over every juror: cast or not, never a vote's value, so also to an admin
+      // or root who judges the open round (the maintainer's decision of 2026-12-10)
       tasks = if (removals) VoteJdbc.taskCounts(round.getId, ids) else Map.empty,
       addedHow = if (removals) RoundImageJdbc.addedHowOf(round.getId, ids) else Map.empty,
       toContest = {
@@ -707,29 +703,34 @@ object RoundSourcePreviewController {
 
   /** Whether `sessionUser` may edit the round's source and apply a preview (R2b plan §6, R4): an admin of its contest
     * by a real Admin row or account reach, or root ([[Secured.realAdminOf]]: not a series-derived role without
-    * reach, nor an organizer), who sees other jurors' votes in it ([[services.GalleryService.othersVotesVisible]]:
-    * not a juror of the open round, since a preview's voted and unvoted files are others' votes).
+    * reach, nor an organizer), also one who judges the open round (the maintainer's decision of 2026-12-10: a
+    * preview's voted and unvoted files are voting activity, not how anyone voted).
     */
-  def mayEditSource(sessionUser: User, round: Round): Boolean =
-    realAdmin(sessionUser, round) &&
-      othersVotesSeen(Secured.inContest(sessionUser, round.contestId), round)
+  def mayEditSource(sessionUser: User, round: Round): Boolean = realAdmin(sessionUser, round)
+
+  /** Whether `sessionUser` may open the round's preview pages, its review page's line linking them and the lines tab's
+    * "Back to the preview" (the caller checks the review page's roles): who edits its source ([[mayEditSource]]), or
+    * sees other jurors' votes in it ([[othersVotesSeen]]: an organizer, read only, but not one who judges the open round,
+    * who administers nothing of it and keeps the own-votes rule for which files are voted there).
+    */
+  def mayOpenPreview(sessionUser: User, round: Round): Boolean =
+    mayEditSource(sessionUser, round) || othersVotesSeen(Secured.inContest(sessionUser, round.contestId), round)
 
   /** [[Secured.realAdminOf]] the round's contest: its admins by a real Admin row or account reach, and root. */
   private def realAdmin(sessionUser: User, round: Round): Boolean = Secured.realAdminOf(sessionUser, Some(round.contestId))
 
   /** Whether `user` (in the round's contest) sees other jurors' votes in the round
-    * ([[services.GalleryService.othersVotesVisible]]): a preview's page, its apply and the review page's line
-    * linking it are for them only.
+    * ([[services.GalleryService.othersVotesVisible]]): of those who don't edit its source, who may open a preview's page
+    * and the review page's line linking it ([[mayOpenPreview]]).
     */
   def othersVotesSeen(user: User, round: Round): Boolean = services.GalleryService.othersVotesVisible(user, round)
 
   /** The round's latest change of source and filters, as the review page links it: its latest apply (its preview),
     * with its latest done preview if that is newer than the apply's (F24: a change previewed since, not applied, is
-    * reached from there too); else its latest done preview. None for a viewer who doesn't see other jurors' votes in
-    * it ([[othersVotesSeen]]).
+    * reached from there too); else its latest done preview. None for a viewer who may not open it ([[mayOpenPreview]]).
     */
   def latestChange(user: User, round: Round): Option[SourceChange] =
-    if (!othersVotesSeen(user, round)) None
+    if (!mayOpenPreview(user, round)) None
     else {
       val roundId = round.getId
       // the latest done preview, whatever newer one runs or failed
@@ -745,9 +746,8 @@ object RoundSourcePreviewController {
   /** What the round form and the review page say `sessionUser` beside a distributed round's source (its contest not
     * retired; round/sourceEditNote): for those who may edit it ([[mayEditSource]]) nothing (`Offered`: File rules' Which
     * files is the way), unless the round's latest source edit or change of its jurors per file is half applied (F23,
-    * R5: its form would be refused), when that is said, with the job and its reference (Q4); to an admin of its contest
-    * who is a juror of the open round (who sees only their own votes in it, so may not edit it), why they can't change
-    * its source (F26). None: nothing.
+    * R5: its form would be refused), when that is said, with the job and its reference (Q4), also to an admin who
+    * judges the open round (the maintainer, 2026-12-10). None: nothing.
     */
   def sourceEditState(sessionUser: User, round: Round): Option[SourceEditState] =
     if (!SourcePreview.editable(round) || ContestJuryJdbc.findById(round.contestId).exists(_.retired)) None
@@ -755,7 +755,6 @@ object RoundSourcePreviewController {
       // a half-applied source edit or change of the jurors per file (RoundJobGate): its form would be refused
       Some(RoundJobGate.halfApplied(round.getId).fold[SourceEditState](SourceEditState.Offered)(
         SourceEditState.HalfApplied(_)))
-    else if (realAdmin(sessionUser, round)) Some(SourceEditState.Juror)
     else None
 
   val NotDistributedKey = "round.source.preview.not.distributed"
@@ -775,8 +774,6 @@ sealed trait SourceEditState
 object SourceEditState {
   /** May change its source: nothing beside it (File rules' Which files is the way). */
   case object Offered extends SourceEditState
-  /** An admin of the contest who is a juror of the open round: why they can't change its source (F26). */
-  case object Juror extends SourceEditState
   /** The round's latest source edit, or a change of its jurors per file (R5, [[services.distribution.RoundJobGate]]),
     * failed after saving its change: said, with its job and reference, in place of the link (F23, Q4: if a Retry
     * can't finish it, the tool's administrators, root, can abandon it). Each kind its own text.

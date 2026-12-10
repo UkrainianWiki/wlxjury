@@ -820,36 +820,64 @@ to, names its author. *Why:* votes and authors are the organizers' information.
 
 **Rule: a juror of an open round sees only their own votes there, whatever their role.** An admin, organizer or root
 who is a juror of a round sees only their own votes in it while it is open (`GalleryService.othersVotesVisible`,
-`ownVotesOnlyRounds`; open by `Round.openCond`); once it is closed, its results as any admin. While it runs, such an
-admin is also refused four changes whose counts or outcome tell others' votes: its source and filters
-(`RoundSourcePreviewController.sourceEditState`, `RoundMembershipHandler.mayManage`), its jurors per file
-(`RoundQuorumController.mayPreview`), its vote type and highest rate, and the
-disqualifying or requalifying of its files (`RoundConflictsHandler.refusal`, asked of the press and of the job's
-creator at its "pause" and on Retry; the round form's tick locked, `RoundEditState.excludeCoi`): refused with
-`round.own.votes.changes` (the rating: `round.rates.locked.own.votes`; a failed conflicts job:
-`job.error.coi.own.votes`). They are refused those jobs' status, Cancel and
-Retry too (`JobHandler.mayManage` of `round_membership`, `round_rebalance` and `round_conflicts`). Negative tests:
-`RoundFilesDisqualifiedSpec`, `CoiAuthorizationSpec`, `RoundConflictsHandlerSpec`, `RoundActionsParitySpec`. *Why:*
-the counts a job or a preview shows (files voted, votes moved aside) tell what the other jurors did. **Not refused,
-on purpose (the maintainer, 2026-12-08):** adding a juror, resuming one and reassigning a juror's files
-(`flow.RoundActions.addJuror` and `reassign` ask no such rule): a contest's only admin, who also judges, must be able
-to administer it, the giving out of files included. What these flows show such an admin is each juror's progress
-(files, rated, unrated, and their sums in previews, messages and job statuses), which the jurors' table gives them
-already and which is not "how a juror voted". Two things go beyond the table and are accepted with it: a juror's
-votes set aside, in the reassign's preview; and, for an account that is itself an eligible receiver (root or a
-series' admin with a jury membership), which files a juror has not voted on, when it reassigns them to itself.
-`OwnVotesJurorChangesSpec` pins what each page, message and job answer shows such an admin beside one who does not
-judge the round.
+`ownVotesOnlyRounds`; open by `Round.openCond`); once it is closed, its results as any admin. **An admin or root who
+judges an open round administers it as one who does not (the maintainer's decision of 2026-12-10):** it changes the
+round's source and filters (File rules' Which files, the source preview and its apply,
+`RoundSourcePreviewController.mayEditSource`), its jurors per file (`RoundQuorumController`), its vote type and highest
+rate (`RoundService.saveRating`), and disqualifies or requalifies its files (`RoundConflictsHandler.refusal` asks no
+own-votes question at the press, at the job's "pause" or on Retry; the round form's tick, `RoundEditState.excludeCoi`);
+it sees, cancels and retries those jobs (`JobHandler.mayManage` keeps its default for `round_membership`,
+`round_rebalance`, `round_conflicts` and `round_source_preview`; the Rounds page asks `JobController.managed`, the
+same rule with `Secured.realAdminOf` read once per contest, and draws the buttons for every viewer it admits); and it
+reads the round's change log on Statistics
+(`RoundController.roundStat` shows it to whoever administers the round, `Secured.administersRound`, as the user in the
+round's contest). Adding a juror, resuming one and reassigning a juror's files were never refused to such an admin
+(the maintainer, 2026-12-08): a contest's only admin, who also judges, must be able to administer it. Abandon stays
+root's alone. What these flows show is each juror's progress and the files and counts a change touches (files given,
+rated, unrated, voted, set aside, and their sums in previews, messages, job statuses and change-log entries), not how a
+juror voted. The aggregates it sees as any admin, a cut's figures and the jurors per file's effect on the scores, are
+below; the source preview's tiles and counts count open tasks and cast votes (`VoteJdbc.taskCounts`, `castCount`),
+cast or not. An account that is itself an eligible receiver (root or a series' admin with a jury membership) also
+learns which files a juror has not voted on when it reassigns them to itself. Organizers and jurors gain nothing by
+it. Before 2026-12-10 the four changes were refused with `round.own.votes.changes` (removed) and
+`round.rates.locked.own.votes` (removed); a conflicts job that an earlier version failed at its pause keeps
+`job.error.coi.own.votes`, whose text now says who may retry it while it is failed and what a cancel leaves to do. `OwnVotesJurorChangesSpec` compares, page by page, what a
+judging admin and a judging root are shown and answered with an admin who does not judge the round, area by area;
+negative tests for organizers, jurors, another contest's admin, an inactive membership and the signed out:
+`RoundQuorumAuthorizationSpec`, `RoundSourcePreviewSpec`, `RoundSourceApplySpec`, `RoundFilesDisqualifiedSpec`,
+`CoiAuthorizationSpec`, `RoundRulesPageSpec`, `RoundsJobManageSpec`. *Why:* administering a round is the admin's work;
+the votes are the jurors' and stay hidden from a juror while the round is open.
 
-**What such a viewer still sees.** Not the round's statistics by vote, its galleries of all jurors, nor a source
-preview of it, whose page shows which files are voted (`RoundSourcePreviewController.othersVotesSeen`;
-`security.SeriesReachGuardSpec` lists every place that applies the rule). A preview's proposed file list is not among
-them (the maintainer, 2026-12-08): its lines, its counts and its CSV hold no vote of the round, so they follow Matching
-files' own access (`RoundReviewController.mayOpen`), without the link back to the preview for those it is hidden from.
-A list version's dispositions and reasons are decided without any vote, of this round or of another: a list takes no
-previous rounds (`RoundService.sourceRefusal`) and its step asks the round's filters with no votes. A change that lets
-a list take previous rounds, or passes votes to that step, makes this a new question
+**What such a viewer still sees.** Not the round's galleries of all jurors or of another juror, other jurors' votes in
+the large view, the statistics' table by vote (other jurors' selections, rejections, lists and totals, and the
+comments report's link to all of them), Jurors and voting's columns of others' votes
+(`RoundReviewController.JurorsReading.others`), the cut control's link to the previous open round's rating view, nor,
+for one who does not administer the round (an organizer who judges it), a source preview's page, the review page's
+latest-change line and the lines tab's link back to the preview, whose counts are every juror's votes
+(`RoundSourcePreviewController.mayOpenPreview`, `othersVotesSeen`; `security.SeriesReachGuardSpec` lists every place
+that applies the rule). An admin or root who judges the round opens the preview page as its administrator: its tiles
+count the round's voted and unvoted files and tasks per file, not whose votes they are. A preview's proposed file list
+is not behind the rule (the maintainer, 2026-12-08): its lines, its counts and its CSV hold no vote of the round, so
+they follow Matching files' own access (`RoundReviewController.mayOpen`), without the link back to the preview for those
+it is hidden from. A list version's dispositions and reasons are decided without any vote, of this round or of
+another: a list takes no previous rounds (`RoundService.sourceRefusal`) and its step asks the round's filters with no
+votes. A change that lets a list take previous rounds, or passes votes to that step, makes this a new question
 ([Matching files' plan](../plans/2026-12-05-matching-files.md), "As built: part 3").
+
+**Aggregates of the votes are shown to a judging admin as to any admin (the maintainer's decisions of 2026-12-10).**
+A cut's figures from its previous rounds (the cut picker's "score ≥ X", a yes/no source's counts by vote, its vote
+filters' counts, a change-log entry's reasons for a candidate cut and a round's stored threshold, `prevMinAvgRate`)
+and the jurors per file preview's effect on the scores ("N files' averages rise / M fall", `Plan.trimmedScored` /
+`filledScored`) are shown to the round's admins and root also while they judge the open round they come from. Over
+the usual group of files they don't tell which files they concern. They don't always keep a file anonymous: where a
+figure covers one file the viewer can tell apart (a tie place of one file, a group of one file with equal vote
+counts), it gives that file's aggregate result, and in a yes/no round with two jurors per file a juror who knows their
+own vote can infer the other's. That limit is accepted: it is highly theoretical, since rating rounds have hundreds of
+files until the final and the final has no next round; a shared sense of the range may even help jurors. Shown the same way every time, they
+don't confuse an admin or juror with a page that shows a figure on one occasion and not on another. And an admin who
+wanted the numbers could more easily use a second account than probe rare cases. (The review of #372; the commits
+that hid them were reverted.) Only the rating view behind the cut control's link stays behind the rule
+(`withCutLinks`).
 
 Jurors don't open the contest files page, its large view or its region and country menus: all
 four take `contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, …)`, the set of

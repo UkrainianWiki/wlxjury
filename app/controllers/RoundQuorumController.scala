@@ -20,9 +20,9 @@ import javax.inject.Inject
   * D's step 4.
   *
   * Authorization (§5): the POST for the round's contest's admins and root ([[Secured.administersRound]]), the round
-  * checked in its own contest ([[Secured.inContest]], never switching the session's contest); anyone else gets the 403
-  * page; a viewer who is a juror of the open round (who sees only their own votes there, and the figures count others'
-  * votes) and a missing round get the 404 page (logged). The POST carries the CSRF token.
+  * checked in its own contest ([[Secured.inContest]], never switching the session's contest), also one who judges the
+  * open round (the maintainer's decision of 2026-12-10: the figures count files and tasks, voting activity, not how
+  * anyone voted); anyone else gets the 403 page, a missing round the 404 page. The POST carries the CSRF token.
   */
 class RoundQuorumController @Inject() (
     cc: ControllerComponents,
@@ -83,8 +83,8 @@ class RoundQuorumController @Inject() (
       Some(Notice(Section.PerFile, notice)))(request, messagesApi.preferred(request))
       .fold[Result](notFound(sessionUser))(status(_))
 
-  /** The round, if `sessionUser` administers it in its own contest and sees other jurors' votes in it: `f` with the user
-    * in that contest; the 404 page for no round or a juror of the open round (logged), the 403 page (logged) otherwise.
+  /** The round, if `sessionUser` administers it in its own contest: `f` with the user in that contest; the 404 page for
+    * no round, the 403 page (logged) otherwise.
     */
   private def withRound(sessionUser: User, id: Long)(f: (User, Round) => Result)(implicit request: Request[AnyContent]): Result =
     Round.findById(id) match {
@@ -92,10 +92,7 @@ class RoundQuorumController @Inject() (
       case Some(round) =>
         val user = Secured.inContest(sessionUser, round.contestId)
         if (!Secured.administersRound(sessionUser, round)) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
-        else if (!RoundQuorumController.mayPreview(sessionUser, round)) {
-          Secured.logDenial(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
-          notFound(sessionUser)
-        } else f(user, round)
+        else f(user, round)
     }
 
   private def notFound(user: User)(implicit request: Request[AnyContent]): Result =
@@ -108,16 +105,4 @@ class RoundQuorumController @Inject() (
     "jury" -> nonEmptyText(maxLength = 20000),
     "outcome" -> nonEmptyText(maxLength = 200)
   ))
-}
-
-object RoundQuorumController {
-
-  /** Whether `sessionUser` sees the other jurors' votes of `round` (the conflict-of-interest rule,
-    * [[services.GalleryService.othersVotesVisible]]), read as the user in the round's own contest
-    * ([[Secured.inContest]]), never in the session's: the POST answers 404 otherwise, the round form shows "Change…"
-    * only then, and an admin who is a juror of the round the reason (on "Jurors and voting", `flow.RoundActions` from
-    * `RoundActionFacts.ownVotesOnly`).
-    */
-  def mayPreview(sessionUser: User, round: Round): Boolean =
-    services.GalleryService.othersVotesVisible(Secured.inContest(sessionUser, round.contestId), round)
 }

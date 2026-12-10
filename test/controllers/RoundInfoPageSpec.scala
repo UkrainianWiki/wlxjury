@@ -186,7 +186,7 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "give an admin of a distributed round Edit source and filters in its File rules, an admin juror of it why not as the section's reason, its texts on Jurors and voting; an organizer the values with neither [design D, step 5: Round info's links moved to the form's]" in {
+    "give an admin of a distributed round Edit source and filters in its File rules, an admin juror of it the same form (2026-12-10: no own-votes reason), its texts on Jurors and voting; an organizer the values with neither [design D, step 5: Round info's links moved to the form's]" in {
       testDbApp { app =>
         val f = setUp()
         val admin = page(app, "admin@example.com", info(f.running))
@@ -197,9 +197,12 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           (page(app, "admin@example.com", s"/admin/rounds/${f.running.getId}/jurors").select("#round-jurors-texts").size === 1) and
           (admin.select("a[href*='/add-juror'], a[href*='/quorum']").size === 0) and
           (isForm(adminJuror, f.running) must beTrue) and
-          (adminJuror.select("#round-form-source-edit").size === 0) and
-          (adminJuror.select("#round-rules-files-reason #round-form-source-juror").size === 1) and
-          (organizer.select("#round-form-source-edit, #round-form-source-juror, a[href*='/source/edit']").size === 0) and
+          (adminJuror.select(s"#round-rules-files[data-mode=open] form#round-form[action^=/admin/rounds/${f.running.getId}/source/preview]").size === 1) and
+          // no reason under its Which files (a refusal would say it there), as the admin's
+          (adminJuror.select("#round-rules-files-reason").size === 0) and
+          (admin.select("#round-rules-files-reason").size === 0) and
+          // the organizer: no form posting to the preview, no button
+          (organizer.select("form[action*='/source/preview'], #round-source-preview-submit, a[href*='/source/edit']").size === 0) and
           // a round given out: the upload dates as fields of its Which files' form, posted to the preview (design D,
           // step 5, part 3)
           (admin.select("#round-rules-files #round-upload-saved").size === 0) and

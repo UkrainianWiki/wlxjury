@@ -20,7 +20,8 @@
         sources: Map[Long, services.distribution.RoundSourceSnapshot.Summary] = Map.empty,
         firstUploadJob: Option[services.jobs.Job] = None,
         jobHolds: Map[Long, services.distribution.RoundJobHold] = Map.empty,
-        rows: Map[Long, controllers.RoundHeader.Row] = Map.empty
+        rows: Map[Long, controllers.RoundHeader.Row] = Map.empty,
+        managedJobs: Set[Long] = Set.empty
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
 @* The rounds the Status and Type menus keep, in the Order menu's order (RoundsFilter; the
@@ -169,13 +170,17 @@
                             @* a distribution's job while it matters (a fill that left the round in review: the
                                review line below instead); a juror's add (round_rebalance) or a source edit's apply
                                (round_membership) also done, with what it did, until the round's next job; the apply's
-                               Cancel hidden once it saved the change (it can only finish) *@
+                               Cancel hidden once it saved the change (it can only finish). Its status line, polled, with
+                               Cancel and Retry, only for a viewer the job's own endpoints let manage it (`managedJobs`:
+                               JobController.managed, mayManage's rule asked by the controller): every viewer the page admits (its
+                               contest's admins by a real row or a series grant's reach, root) since an admin who judges
+                               the open round manages its jobs (the maintainer, 2026-12-10); nothing for another *@
                             <td>@for(job <- jobs.get(round.getId) if !job.isDone || (round.distributing && !round.inReview) ||
                                     services.distribution.RoundRebalanceHandler.PausingKinds.contains(job.kind)) {
                                 @* a source edit that ended out of date changed nothing: said so, not "Done" *@
                                 @if(services.distribution.RoundMembershipHandler.outOfDate(job).isDefined) {
                                     <span class="small round-membership-out-of-date" data-job="@job.id">@Messages("round.source.apply.state.out.of.date.short")</span>
-                                } else {
+                                } else if (managedJobs.contains(job.id)) {
                                 @snippets.jobStatus(job, req.uri, label = jobTitles.get(job.id),
                                     cancellable = services.distribution.RoundJobGate.cancellable(job))
                                 }
