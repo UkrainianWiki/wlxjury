@@ -834,11 +834,15 @@ round's contest). Adding a juror, resuming one and reassigning a juror's files w
 (the maintainer, 2026-12-08): a contest's only admin, who also judges, must be able to administer it. Abandon stays
 root's alone. What these flows show is each juror's progress and the files and counts a change touches (files given,
 rated, unrated, voted, set aside, and their sums in previews, messages, job statuses and change-log entries), not how a
-juror voted; an account that is itself an eligible receiver (root or a series' admin with a jury membership) also
+juror voted. No figure of the votes' values reaches such an admin: the jurors per file's preview counts the files with
+a grade above 0 whose Assigned average a change moves only for a viewer who sees the other jurors' votes
+(`RoundQuorum.preview`'s `scores`, from `GalleryService.othersVotesVisible`; without it the query reads no grade), and
+gives one who judges the open round that rule in words; the source preview's tiles and counts count open tasks and
+cast votes (`VoteJdbc.taskCounts`, `castCount`), cast or not. An account that is itself an eligible receiver (root or a series' admin with a jury membership) also
 learns which files a juror has not voted on when it reassigns them to itself. Organizers and jurors gain nothing by
 it. Before 2026-12-10 the four changes were refused with `round.own.votes.changes` (removed) and
 `round.rates.locked.own.votes` (removed); a conflicts job that an earlier version failed at its pause keeps
-`job.error.coi.own.votes`, whose text now says to retry it. `OwnVotesJurorChangesSpec` compares, page by page, what a
+`job.error.coi.own.votes`, whose text now says who may retry it while it is failed and what a cancel leaves to do. `OwnVotesJurorChangesSpec` compares, page by page, what a
 judging admin and a judging root are shown and answered with an admin who does not judge the round, area by area;
 negative tests for organizers, jurors, another contest's admin, an inactive membership and the signed out:
 `RoundQuorumAuthorizationSpec`, `RoundSourcePreviewSpec`, `RoundSourceApplySpec`, `RoundFilesDisqualifiedSpec`,
@@ -848,7 +852,8 @@ the votes are the jurors' and stay hidden from a juror while the round is open.
 **What such a viewer still sees.** Not the round's galleries of all jurors or of another juror, other jurors' votes in
 the large view, the statistics' table by vote (other jurors' selections, rejections, lists and totals, and the
 comments report's link to all of them), Jurors and voting's columns of others' votes
-(`RoundReviewController.JurorsReading.others`), the cut control's link to the previous open round's rating view, nor,
+(`RoundReviewController.JurorsReading.others`), the jurors per file preview's count of files with a grade whose
+average a change moves, the cut control's link to the previous open round's rating view, nor,
 for one who does not administer the round (an organizer who judges it), a source preview's page, the review page's
 latest-change line and the lines tab's link back to the preview, whose counts are every juror's votes
 (`RoundSourcePreviewController.mayOpenPreview`, `othersVotesSeen`; `security.SeriesReachGuardSpec` lists every place

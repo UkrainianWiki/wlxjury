@@ -19,10 +19,11 @@ import scala.jdk.CollectionConverters._
 /** What the add of a juror and the reassign of a juror's files show an admin who judges the open round, who sees only
   * their own votes in it (docs/security/secure-coding.md §22, `GalleryService.othersVotesVisible`), beside an admin who
   * does not judge it. A characterisation: it pins what the pages, the confirmations and the jobs' answers say today.
-  * The jurors per file, the source and filters and the rating are refused to such an admin; these two changes are not
-  * (docs/plans/2026-12-04-jurors-and-voting.md, Review Focus 3), on purpose (the maintainer, 2026-12-08: a contest's
-  * only admin who also judges must be able to administer it, assigning files included; secure-coding §22). A change
-  * of what these flows show such an admin changes this spec with it.
+  * These two changes are offered to such an admin (docs/plans/2026-12-04-jurors-and-voting.md, Review Focus 3), on
+  * purpose (the maintainer, 2026-12-08: a contest's only admin who also judges must be able to administer it, assigning
+  * files included; secure-coding §22); since the maintainer's decision of 2026-12-10, the source and filters, the
+  * jurors per file, the rating, disqualifying, those jobs and the change log too, while no figure of the votes' values
+  * reaches them. A change of what these flows show such an admin changes this spec with it.
   *
   * Through the router, jobs run inline. Three open rounds of one contest, each judged by two jurors and by an admin:
   *  - `all`: yes/no, every file to every juror (8 files); juror1 selected 2 and rejected 1, juror2 selected 1;
@@ -337,10 +338,20 @@ class OwnVotesJurorChangesSpec extends PlaySpecification with PlayTestDb {
     Seq(juror1, juror2, walker.judging(fx)).foreach(u => (1L to 3L).foreach(p => VoteJdbc.create(p, 0, u.getId, fresh.getId)))
     def inRound(r: Round) = RoundImageJdbc.pageIds(r.getId, RoundImageJdbc.Status.In).sorted.mkString(",")
 
+    // the jurors per file's effect on the scores of the yes/no `all` and the rated `rated`, before anything changes
+    // them: how many files with a grade above 0 a trim or a fill moves is a figure of the votes' values (the
+    // coordinator's decision under the maintainer's "votes stay their own", 2026-12-10); the other lines count tasks
+    Seq("yes/no" -> all, "rated" -> rated).foreach { case (name, r) =>
+      val d = doc(get(app, viewer, jurorsPath(r) + "?perFile=2"))
+      see(s"scores: $name, Assigned", textOf(d, "#round-quorum-scores [data-rule=assigned]"))
+      see(s"scores: $name, the others", textOf(d, "#round-quorum-scores li:not([data-rule=assigned])"))
+    }
+
     // 1. the source and filters of `all`: File rules' Which files, the preview (its page, its job), the apply (its job)
     val rules = doc(get(app, viewer, s"/admin/rounds/${all.getId}/rules"))
+    // the button and Which files' reason, if any (a refusal would say it there)
     see("source: File rules", s"${rules.select("#round-source-preview-submit").size} " +
-      textOf(rules, "#round-rules-files-reason, #round-form-source-juror"))
+      textOf(rules, "#round-rules-files-reason"))
     val previewed = post(app, viewer, s"/admin/rounds/${all.getId}/source/preview", Seq("sourceMode" -> "all",
       "sourceControlsShown" -> "true", "minMpx" -> "1", "minSize" -> "No", "mediaType" -> MediaType.All, "sourcePreview" -> "true"))
     val previewStatus = status(previewed)
@@ -361,7 +372,10 @@ class OwnVotesJurorChangesSpec extends PlaySpecification with PlayTestDb {
 
     // 2. the jurors per file of `rated`: the preview on Jurors and voting, its confirm, its job
     val perFile = doc(get(app, viewer, jurorsPath(rated) + "?perFile=2"))
-    see("quorum: preview", textOf(perFile, "#round-jurors-per-file"))
+    // without the Assigned rule's line, whose figures are the votes' ("scores: " above)
+    val perFileShown = perFile.clone()
+    perFileShown.select("#round-quorum-scores [data-rule=assigned]").remove()
+    see("quorum: preview", textOf(perFileShown, "#round-jurors-per-file"))
     val quorum = Option(perFile.getElementById("round-quorum-form")).map { _ =>
       val (action, fields) = hidden(perFile, "round-quorum-form")
       answered(post(app, viewer, action, fields))
@@ -551,6 +565,16 @@ class OwnVotesJurorChangesSpec extends PlaySpecification with PlayTestDb {
     "change its jurors per file as an admin who does not judge it: the preview's figures, the confirm, its job [area 2]" in {
       (differing("quorum: ") must beEmpty) and (adminDid("quorum: confirm") must startWith("303")) and
         (adminDid("quorum: after") === "2")
+    }
+
+    "see the jurors per file's effect on the scores without a figure of the votes' values, which an admin who does not judge it sees, on a yes/no and a rated round [review of 2026-12-10, finding 1]" in {
+      val rounds = Seq("yes/no", "rated")
+      // the admin: files 1, 2 and 8 (yes/no) and 1-3 (rated) have a grade above 0, each loses an unrated task
+      (rounds.map(n => adminDid(s"scores: $n, Assigned")) must contain(contain("3 files' averages rise")).forall) and
+        // the judging admin and root: the rule in words, no number of files
+        (rounds.flatMap(n => Seq(judgeDid(s"scores: $n, Assigned"), rootDid(s"scores: $n, Assigned"))) must
+          contain(startWith("Average over the assigned jurors") and not(beMatching("(?s).*\\d.*"))).forall) and
+        (differing("scores: ").filterNot(_.contains(", Assigned")) must beEmpty)
     }
 
     "change its vote type and highest rate as an admin who does not judge it, while no vote is cast [area 3]" in {

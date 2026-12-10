@@ -259,7 +259,7 @@ class HandlerLocksSpec extends Specification with TestDb with BeforeAll with Bef
       val (round, js, _, admin) = own(1000, perFile = 2, jurors = 2)
       val o = other()
       val s = service(plain)
-      val preview = RoundQuorum.preview(round, Some(1))
+      val preview = RoundQuorum.preview(round, Some(1), scores = true)
       val (waited, job) = whileHeld(sqls"vote WHERE id = ${o.votes.last}")(
         queued(s.quorum(round, 2, 1, admin, preview.signature, preview.plan.fold("-")(_.outcome))))
       (waited must startWith(NotBlocked)) and (job.status === JobStatus.Done) and

@@ -69,7 +69,7 @@ class RoundQuorumPlanSpec extends Specification {
       (p.files === 24L) and (p.before === Map(2 -> 24L)) and (p.after === Map(2 -> 10L, 1 -> 14L)) and
         (p.removed === 14L) and (p.removedDeparted === 3L) and (p.added === 0L) and
         (p.above === Map(2 -> 10L)) and (p.aboveFiles === 10L) and (p.shortFiles === 0L) and
-        (p.trimmedScored === 5L) and (p.filledScored === 0L) and (p.partlyKept === 4L) and
+        (p.trimmedScored === Some(5L)) and (p.filledScored === Some(0L)) and (p.partlyKept === 4L) and
         (p.openDeparted === 3L) and (p.uneven === 10L)
     }
     "count the filled files with a grade and the short ones by reason" in {
@@ -79,8 +79,16 @@ class RoundQuorumPlanSpec extends Specification {
         Bucket(f(0, held = 0), 1)
       )
       val p = RoundQuorum.plan(buckets, from = 1, to = 3, eligible = 3)
-      (p.added === 7L * 2 + 2L * 1 + 3L) and (p.filledScored === 7L) and (p.short === Map(Reason.Author -> 2L)) and
+      (p.added === 7L * 2 + 2L * 1 + 3L) and (p.filledScored === Some(7L)) and (p.short === Map(Reason.Author -> 2L)) and
         (p.after === Map(3 -> 8L, 2 -> 2L)) and (p.uneven === 2L) and (p.outcome === "19:0:0:0:2")
+    }
+
+    "count no file with a grade without the scores, a figure of the votes' values (review of 2026-12-10, finding 1)" in {
+      val buckets = Seq(Bucket(f(2, rated = 1, positive = 1), 5), Bucket(f(1, rated = 1, positive = 1, held = 1), 7))
+      val scored = RoundQuorum.plan(buckets, from = 2, to = 1, eligible = 3)
+      val unscored = RoundQuorum.plan(buckets, from = 2, to = 1, eligible = 3, scores = false)
+      (scored.trimmedScored === Some(5L)) and (unscored.trimmedScored === None) and (unscored.filledScored === None) and
+        (unscored.copy(trimmedScored = scored.trimmedScored, filledScored = scored.filledScored) === scored)
     }
 
     "count uneven coverage to every juror (0) from the files' jurors afterwards: those its author lacks (review of #261)" in {

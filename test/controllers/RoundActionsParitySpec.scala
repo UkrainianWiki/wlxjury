@@ -152,7 +152,7 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
           val offered = RoundQuorum.offered(c.round)
           if (offered) Offered
           else if (c.round.distributing) Hidden
-          else RoundQuorum.preview(c.round, Some(if (c.round.distribution == 1) 2 else 1)).refusal
+          else RoundQuorum.preview(c.round, Some(if (c.round.distribution == 1) 2 else 1), scores = true).refusal
             .fold[Availability](Hidden)(e => Refused(e.key))
         }
       } must beEmpty
