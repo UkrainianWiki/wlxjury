@@ -70,17 +70,21 @@ run is `git show 0a43cc9f:docs/gatling-comparison.txt`. Copy the numbers you cit
 plan; the directories stay on disk.
 
 **1.7 The fixture by hand (UI checks, screenshots).** `Test/runMain gatling.setup.UiShotsServer`
-serves the fixture with its own container. From Git Bash, with Docker running:
+serves the fixture with its own container. From Git Bash, with Docker running, in an ordinary slot
+of the shared sbt lock admitted as a run of 8 GB ([workflow](../workflow/practices.md) §4.2; the
+slot is given back when the server stops, and the limit of 2 h stops one left running):
 
 ```bash
-java -Xmx3g -Dfile.encoding=UTF-8 -jar 'C:/Program Files (x86)/sbt/bin/sbt-launch.jar' \
+python scripts/agent-check.py --lock --run-gb 8 --timeout 7200 -- \
+  java -Xmx3g -Dfile.encoding=UTF-8 -jar 'C:/Program Files (x86)/sbt/bin/sbt-launch.jar' \
   'set Test / javaOptions ++= Seq("-Xmx1g", "-Dfile.encoding=UTF-8")' \
   'set Test / unmanagedClasspath += Attributed.blank((Assets / packageBin).value)' \
   'set Test / javaOptions += "-Dui.csp=production"' \
   'Test/runMain gatling.setup.UiShotsServer'
 ```
 
-The third `set` (the production CSP, as `ui-shots.py --csp`) is optional. When
+On Linux and macOS: `python3 scripts/agent-check.py … -- sbt -J-Xmx3g -J-Dfile.encoding=UTF-8`
+with the same `set` and `runMain` commands. The third `set` (the production CSP, as `ui-shots.py --csp`) is optional. When
 `target/ui-shots/server.json` appears, open its `baseUrl` and sign in as `organizer@gatling.test`
 / `orgpass` (admin of contest 1) or a juror `jurorN@gatling.test` / `passN` (`server.json` names
 one with files in both rounds; round 1 is binary, round 2 rated). Create

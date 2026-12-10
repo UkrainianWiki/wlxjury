@@ -364,8 +364,9 @@ against the same run alone:
   any that fail only beside another run;
 - whether the 1200 s and 1800 s limits (testing §8.1a) still hold.
 
-Affected specs first, then the full suite twice. The result sets the slots' defaults: the cap,
-the 5 GB a run, the 8 GB reserve, and whether the full suite runs alone (slots plan, §5 and §6).
+Affected specs first, then the full suite twice. The slots' defaults were set before this, from
+three runs side by side on 2026-12-10 (slots plan, §5 and §6: no fixed cap, the full suite shares
+the lock); H checks them again on this plan's host.
 
 **Duration.** A alone is about 50 cold compiles at about 3 min, so A–F take **2–3 days of slot
 time** in idle batches, not half a day.

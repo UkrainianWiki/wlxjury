@@ -323,8 +323,8 @@ every PR (§8.3). No local tests for documentation-only changes or for tests tha
 CSS class names.
 
 **8.1a Every local run has a time limit.** `agent-check.py` stops the run's whole process tree
-after `--timeout` seconds (default 1200 for targeted specs; `--timeout 1800` for the full suite,
-about 10.5 min plus 3–8 for a cold compile) and exits 124 with `TIMED OUT after N s`, keeping the
+after `--timeout` seconds (default 1200 for targeted specs; `--timeout 1800` for the full suite:
+about 15 min alone and up to 19 beside two other runs, 2026-12-10, compile included) and exits 124 with `TIMED OUT after N s`, keeping the
 log. `--timeout 0` means none (the CI workflows pass it and rely on each job's
 `timeout-minutes`). A 124 is a stalled run, not a failing test: read the log's tail (the last
 spec started, a Hikari clock-leap warning) before rerunning, and never raise the limit to hide a
@@ -356,9 +356,10 @@ during it: its `Thread.sleep` doesn't count the host's sleep, its elapsed time d
 are not compared or recorded as results; rerun it (`WallTimeCheckSpec`).
 
 **8.2 sbt runs take a slot of the shared lock** across worktrees and agents
-([workflow](../workflow/practices.md) §4.2): two runs at once where the host's memory and cores
-allow, one on a small host, on macOS and on Windows. A benchmark, a load test, the live specs
-(§5.3), the fixture server (§10.6) and the full suite run alone (`agent-check.py --lock
+([workflow](../workflow/practices.md) §4.2): as many runs at once as the host's memory and cores
+allow (one per 4 cores, 5 GB each), one on a small host, on macOS and on Windows. The full suite
+shares the lock; the fixture server (§10.6) takes an ordinary slot admitted as 8 GB (`--run-gb
+8`). A benchmark, a load test and the live specs (§5.3) run alone (`agent-check.py --lock
 --exclusive`, or the lock taken by hand).
 
 **8.3 CI on every PR.** `ci.yml`: the full sbt suite and Jest on MariaDB 10.6.22 (10.11.14 on
@@ -568,9 +569,9 @@ findings go to `target/browser-test/a11y/<page>.json` and the test's attachments
 `KNOWN` list has its rule for that page, pointing to its triage entry (U19–U21,
 [UI](../ui/practices.md) §9): the same rule on another page fails.
 
-**10.6 Run it locally** (Git Bash; Docker running; the shared sbt lock, taken by hand and so alone,
-[workflow](../workflow/practices.md) §4.2, and the heavy-run slot, workflow §4.7, both held while
-the server runs):
+**10.6 Run it locally** (Git Bash; Docker running; the heavy-run slot, workflow §4.7, held while
+the server runs; `start` takes a slot of the shared sbt lock itself, [workflow](../workflow/practices.md)
+§4.2):
 
 ```bash
 cd browser-test
@@ -586,7 +587,11 @@ node fixture-server.mjs stop
 
 `start` compiles, starts `Test/runMain gatling.setup.UiShotsServer` in the background (log:
 `target/ui-shots/server-browser-test.log`), returns when `server.json` answers, and reuses a
-server that already answers. Stop a server started by `ui-shots.py` first: it lacks
+server that already answers. Outside CI it runs sbt through `scripts/agent-check.py --lock
+--run-gb 8`: an ordinary slot of the lock, admitted as a run of 8 GB, held until `stop` (the
+script's lines, such as a wait for a slot, in `target/ui-shots/server-lock.log`; `FIXTURE_TIMEOUT`,
+default 7200 s, stops a server left running). sbt runs of other worktrees go beside it when memory
+allows. On CI each job is alone on its runner and sbt starts without the lock. Stop a server started by `ui-shots.py` first: it lacks
 `-Dui.csrf=on`, `-Dui.images=stub` and `-Dwlxjury.session.touchMinutes=1440`. Flags: `--project=<engine>`, `--headed`, `--debug`,
 `-g <title>`, `--trace on`; `WLX_CHROMIUM_BFCACHE=off` runs the routeless Chromium without its
 back/forward cache (U23). A failed test keeps its trace and screenshot under
