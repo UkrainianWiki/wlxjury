@@ -1050,18 +1050,19 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         def offers(page: Future[Result]) = Seq("/source/edit", "round-filters-source-edit", "round-rules-files-reason")
           .map(contentAsString(page).contains(_))
         val inReview = get(app, Some("admin@example.com"), s"/admin/rounds/${review.getId}/files")
-        def juror(doc: Future[Result], id: String) =
-          Option(Jsoup.parse(contentAsString(doc)).getElementById(id)).map(_.text).getOrElse("")
+        // the locked reasons and half-applied notes a page shows (a refusal of the source would be one of them)
+        def notes(doc: Future[Result]) =
+          Jsoup.parse(contentAsString(doc)).select(".wlx-locked-reason, [id$=-source-half-applied]").asScala.map(_.text).toSeq
         // read before the round is finalized below (the requests run on their own threads)
-        val judgingNotes = (juror(judgingReview, "round-review-source-juror"), juror(judgingForm, "round-form-source-juror"))
+        val judgingNotes = (notes(judgingReview), notes(judgingForm))
+        val adminNotes = (notes(adminReview), notes(adminForm))
         DB.localTx(implicit s => Round.setStatus(r, Round.Status.Finalized, None))
         val finalized = get(app, Some("admin@example.com"), s"/admin/rounds/$r/files")
         (status(organizer) === OK) and (contentAsString(organizer) must not(contain("/source/edit"))) and
           // the admin who is a juror of the open round: offered as the admin, no note of why not (was F26's, task B3's)
           (status(judgingReview) === OK) and (status(judgingForm) === OK) and
           (offers(judgingReview) === offers(adminReview)) and (offers(judgingForm) === offers(adminForm)) and
-          (judgingNotes === (("", ""))) and
-          (contentAsString(organizer) must not(contain("round-review-source-juror"))) and
+          (judgingNotes === adminNotes) and
           (status(inReview) === OK) and (contentAsString(inReview) must not(contain("/source/edit"))) and
           (status(finalized) === OK) and (contentAsString(finalized) must not(contain("/source/edit")))
       }

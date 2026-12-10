@@ -198,8 +198,11 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           (admin.select("a[href*='/add-juror'], a[href*='/quorum']").size === 0) and
           (isForm(adminJuror, f.running) must beTrue) and
           (adminJuror.select(s"#round-rules-files[data-mode=open] form#round-form[action^=/admin/rounds/${f.running.getId}/source/preview]").size === 1) and
-          (adminJuror.select("#round-rules-files-reason, #round-form-source-juror").size === 0) and
-          (organizer.select("#round-form-source-edit, #round-form-source-juror, a[href*='/source/edit']").size === 0) and
+          // no reason under its Which files (a refusal would say it there), as the admin's
+          (adminJuror.select("#round-rules-files-reason").size === 0) and
+          (admin.select("#round-rules-files-reason").size === 0) and
+          // the organizer: no form posting to the preview, no button
+          (organizer.select("form[action*='/source/preview'], #round-source-preview-submit, a[href*='/source/edit']").size === 0) and
           // a round given out: the upload dates as fields of its Which files' form, posted to the preview (design D,
           // step 5, part 3)
           (admin.select("#round-rules-files #round-upload-saved").size === 0) and
