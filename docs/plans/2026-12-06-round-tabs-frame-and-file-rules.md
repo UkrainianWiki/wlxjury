@@ -934,7 +934,8 @@ came).
   icon in one `text-nowrap` beside the source (`round/sourceEditNote`), unchanged since before this branch (the same
   template and the same column width there); polish.
 - A round name of 600 characters posted to the form's save fails with "Data too long for column 'name'" instead of a
-  form error: older than this branch, outside it; recorded.
+  form error: older than this branch, outside it; recorded. Fixed in the follow-up `fix/round-name-length`: the form refuses a name
+  longer than the column at its field.
 - A phone held sideways (844 × 390): the sticky top bar and the tools row take 98 px (49 + 49) of 390, a quarter, in
   English and in Ukrainian (a headless render of the fix round); left as it is.
 

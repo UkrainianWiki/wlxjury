@@ -210,12 +210,6 @@ object EditRound {
 
   val WorstMarkRatedOnly = "error.worst.mark.rated.only"
 
-  /** A track label of at most [[Round.TrackMaxLength]] code points (Round.trackLabel's count). */
-  private val trackLabelLength: Constraint[String] = Constraint[String]("constraint.maxLength", Round.TrackMaxLength) { s =>
-    if (s.trim.codePointCount(0, s.trim.length) <= Round.TrackMaxLength) Valid
-    else Invalid(ValidationError("error.maxLength", Round.TrackMaxLength))
-  }
-
   /** A directions or coordinator note text (V119) of at most [[Round.DetailsMaxLength]] UTF-16 code units
     * as stored ([[Round.detailText]]: its line breaks as one character each, as a textarea's `maxlength`
     * counts them). Named as Play's maxLength, so the field gets that `maxlength` (bs.FieldView).
@@ -352,9 +346,9 @@ object EditRound {
       // the round's track label (V115, round lineage decision 4): empty is the automatic track; with
       // the hidden field saying the form had it, so a client without both keeps an existing round's.
       // Not `track`: that is the Rounds page's Track filter, which the form's action carries
-      // (RoundsFilter.fromForm reads a posted field first). At most TrackMaxLength code points, as
-      // Round.trackLabel cuts it
-      "trackLabel" -> optional(text.verifying(trackLabelLength)),
+      // (RoundsFilter.fromForm reads a posted field first). At most round.track's length (V115) as typed, the
+      // input's maxlength (ColumnLength), which Round.trackLabel's trim only shortens
+      "trackLabel" -> optional(text.verifying(ColumnLength(Round.TrackMaxLength))),
       "trackShown" -> boolean,
       "sourceMode" -> optional(text),
       "sourceFileList" -> optional(text),
@@ -533,7 +527,8 @@ object EditRound {
     mapping(
       "id" -> optional(longNumber),
       "number" -> longNumber,
-      "name" -> optional(text),
+      // at most round.name's length (V3): a longer name is a field error, not the database's
+      "name" -> optional(text.verifying(ColumnLength(Round.NameMaxLength))),
       "contest" -> longNumber,
       // the hidden field is always "jury" (editRound.scala.html); a contest role, never root or a list (G1)
       "roles" -> text.verifying("error.invalid", User.isContestRole(_)),

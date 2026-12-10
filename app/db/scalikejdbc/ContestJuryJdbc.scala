@@ -12,6 +12,21 @@ object ContestJuryJdbc extends CRUDMapper[ContestJury] {
 
   override val tableName = "contest_jury"
 
+  /** The longest texts stored (V4's VARCHAR columns, V36's `campaign`; utf8mb4), in characters (code points). */
+  val NameMaxLength = 255
+  val CountryMaxLength = 255
+  val ImagesMaxLength = 4000
+  val MonumentIdTemplateMaxLength = 128
+  val CampaignMaxLength = 32
+
+  /** Whether each text of `c` fits its column (the API's body, which no form checked): at most its length in
+    * characters (code points), as a utf8mb4 VARCHAR counts them.
+    */
+  def fitsColumns(c: ContestJury): Boolean =
+    (Seq(c.name -> NameMaxLength, c.country -> CountryMaxLength) ++ c.images.map(_ -> ImagesMaxLength) ++
+      c.monumentIdTemplate.map(_ -> MonumentIdTemplateMaxLength) ++ c.campaign.map(_ -> CampaignMaxLength))
+      .forall { case (text, max) => text.codePointCount(0, text.length) <= max }
+
   implicit def session: DBSession = autoSession
 
   override lazy val defaultAlias: Alias[ContestJury] = createAlias("m")
