@@ -151,15 +151,25 @@ exit 75).
 folder `$LOCK-queue` beside the slots (not `$LOCK.<name>`, which the hand check below lists): a
 file named `<wall-clock ns>-<pid>-<host>` with `owner=`, `pid=`, `host=`, `queued=`,
 `exclusive=`, `run_gb=`, `wait=` (its `--lock-wait`) and `command=`, written under a dot-name and
-renamed. It takes the ticket out when it stops waiting (admitted, `LOCK BUSY`, an abandoned slot,
-the stop file, a signal, Ctrl+C) or when it takes slot 0 to wait there alone, and removes the
-folder when no ticket is left in it. The rule is strict FIFO: a run tries for a slot only while
-no live ticket is older than its own, whatever that older waiter waits for, so a shared run behind
-an exclusive waiter waits too, and a small run waits behind one that waits for memory. A run that
-finds a slot it may take and no live ticket takes it at once and writes none, as before. A ticket
-whose `pid=` on this host no longer runs is skipped and removed by any waiter: it is a queue
-entry, not a slot, so the rule that agents never remove a slot doesn't cover it. A ticket older
-than max(1 h, its `wait=` + 5 min) is skipped, from any host (its waiter has given up), but left.
+renamed. The waiter touches the ticket (its file time) on every look, a heartbeat. It takes the
+ticket out when it stops waiting (admitted, `LOCK BUSY`, an abandoned slot, the stop file, a
+signal, Ctrl+C) or when it takes slot 0 to wait there alone, and removes the folder when no
+ticket is left in it. The rule is strict FIFO: a run tries for a slot only while no live ticket
+is older than its own, whatever that older waiter waits for, so a shared run behind an exclusive
+waiter waits too, and a small run waits behind one that waits for memory. A run that finds a slot
+it may take and no live ticket takes it at once and writes none, as before. The head of the queue
+(no live ticket ahead of it) looks every 2.5 s, so a freed slot isn't idle for long; the others
+every 15 s.
+
+A ticket is dead when the pid in its file name no longer runs and the host in its name is this
+one (the fast path), or when it has been untouched for 90 s (twice the 15 s look plus a minute),
+whatever its host or pid: its waiter was killed hard, its pid was reused, or its host sleeps. Any
+waiter skips and removes a dead ticket, and names it in its wait output and in its `LOCK BUSY`
+report: a ticket is a queue entry, not a slot, so the rule that agents never remove a slot doesn't
+cover it. After a suspend every ticket reads as untouched for a moment and may be removed; its
+waiter writes it again under the same name on its next look and keeps its place. The order is
+the wall clock's (the time in the names): a clock stepped back can let a newcomer in ahead of
+earlier waiters, which is unfair but never a deadlock.
 
 *Alone.* With one slot a run is alone, and `--exclusive` asks for that on any host: the run takes
 slot 0 with no `slots=` line and holds it while it waits for the other slots to empty. Nobody else
@@ -215,7 +225,8 @@ between runs, not at the end of a session, and never chain the lock, the run or 
 `git commit` in one command.
 
 *Abandoned slots.* Not waited on, but reported (`agent-check.py` exits 75) with the `owner` file
-to the orchestrator or the user, who releases it only under §4.6 (no script or agent removes it on
+to the orchestrator or the user, who releases it only under §4.6 (removing `owner`, an
+`owner.new` if there is one, which `LOCK WITHOUT OWNER` prints, then the directory; no script or agent removes it on
 its own): a slot whose `pid=` on this `host=` no longer runs (`agent-check` prints `LOCK OWNER
 GONE`: a run killed hard, e.g. by a tool's time limit), and one older than max(1 h, `timeout=` +
 5 min) by `started=`, or the directory's time if there is no `owner` (`STALE LOCK`); and a slot

@@ -1025,13 +1025,18 @@ class SlotTest(unittest.TestCase):
     def queue(self):
         return helper.queue_path(self.lock)
 
-    def ticket(self, owner="earlier", pid=None, host=None, seconds_ago=0.0, wait=3600, prefix="", suffix=""):
-        """A ticket as another waiter wrote it, `seconds_ago` before now."""
+    def ticket(self, owner="earlier", pid=None, host=None, seconds_ago=0.0, wait=3600, prefix="", suffix="",
+               untouched=0.0):
+        """A ticket as another waiter wrote it, `seconds_ago` before now, last touched `untouched`
+        seconds ago."""
         self.queue().mkdir(exist_ok=True)
         nanos = time.time_ns() - int(seconds_ago * 1e9)
         name = "{}{:020d}-{}-{}{}".format(prefix, nanos, pid or os.getpid(), host or helper.ticket_host(), suffix)
         path = self.queue() / name
         path.write_text("owner={}\npid={}\nwait={:g}\n".format(owner, pid or os.getpid(), wait))
+        if untouched:
+            old = time.time() - untouched
+            os.utime(str(path), (old, old))
         return path
 
     def test_the_queue_is_beside_the_slots_and_not_a_slot(self):
@@ -1125,21 +1130,108 @@ class SlotTest(unittest.TestCase):
         self.assertFalse(half.exists())
         self.assertEqual(os.listdir(str(self.queue())), [])
 
-    def test_another_hosts_ticket_is_honoured_until_it_is_stale_and_then_left(self):
-        young = self.ticket(owner="elsewhere", pid=1, host="another-host", seconds_ago=60, wait=600)
+    def test_a_touched_ticket_is_honoured_from_any_host_however_old(self):
+        # queued two hours ago on another host, its waiter still looking: live
+        other = self.ticket(owner="elsewhere", pid=1, host="another-host", seconds_ago=2 * 3600, wait=600)
         self.assertIsNone(self.acquire(2))
         self.assertIn("owner=elsewhere", self.err.getvalue())
-        young.unlink()
-        # older than max(the stale limit, its wait + 5 min): its waiter has given up
-        old = self.ticket(owner="elsewhere", pid=1, host="another-host", seconds_ago=2 * 3600, wait=600)
-        self.assertEqual(self.acquire(2)[0], self.lock)
-        self.assertTrue(old.exists(), "another host's ticket was removed")
-        # a long wait keeps it live past the hour
-        old.unlink()
-        long_wait = self.ticket(owner="patient", pid=1, host="another-host", seconds_ago=2 * 3600, wait=3 * 3600)
-        self.assertIsNone(self.acquire(2, owner="third"))
-        self.assertIn("owner=patient", self.err.getvalue())
-        self.assertTrue(long_wait.exists())
+        self.assertTrue(other.exists())
+        self.assertFalse(self.lock.exists())
+
+    def test_an_untouched_ticket_is_dead_whatever_its_host_or_pid_and_is_removed(self):
+        for host, pid in ((None, os.getpid()), ("another-host", 1)):  # a live (or reused) pid; another host
+            self.out = io.StringIO()
+            silent = self.ticket(owner="silent", pid=pid, host=host, seconds_ago=200,
+                                 untouched=helper.TICKET_DEAD_SECONDS + 10)
+            slot, text = self.acquire(2)
+            self.assertEqual(slot, self.lock)
+            self.assertFalse(silent.exists(), "a ticket without a heartbeat was left")
+            self.assertIn("removed queue ticket {} (owner=silent): untouched for".format(silent.name),
+                          self.out.getvalue())
+            helper.release_lock(slot, text)
+
+    def test_dead_tickets_are_named_in_the_lock_busy_report(self):
+        hold(self.lock, owner_text("running"))
+        gone = self.ticket(owner="killed-waiter", pid=ended_pid(), seconds_ago=30)
+        self.assertIsNone(self.acquire(2))
+        self.assertIn("removed queue ticket {} (owner=killed-waiter): pid".format(gone.name), self.err.getvalue())
+        self.assertIn("no longer runs", self.err.getvalue())
+        self.assertEqual(self.out.getvalue().count("removed queue ticket"), 1)  # once, not on every look
+
+    def test_a_waiter_touches_its_ticket_on_every_look_and_writes_it_again_if_removed(self):
+        hold(self.lock, owner_text("running"))
+        looks = []
+
+        def look(seconds, stop_file=None):
+            [name] = os.listdir(str(self.queue()))
+            path = self.queue() / name
+            looks.append((name, time.time() - path.stat().st_mtime, seconds))
+            if len(looks) == 1:
+                old = time.time() - 600
+                os.utime(str(path), (old, old))  # as if untouched for ten minutes
+            elif len(looks) == 2:
+                path.unlink()  # removed by another waiter (after a suspend, say)
+                self.queue().rmdir()
+            else:
+                raise KeyboardInterrupt
+
+        with mock.patch.object(helper, "pause", side_effect=look):
+            with self.assertRaises(KeyboardInterrupt):
+                self.acquire(2, wait=30)
+        self.assertEqual(len(looks), 3)
+        self.assertEqual(len(set(name for name, _, _ in looks)), 1, "the ticket lost its place")
+        self.assertLess(looks[1][1], 5, "the ticket was not touched")
+        self.assertLess(looks[2][1], 5)
+        self.assertFalse(self.queue().exists())
+
+    def test_the_head_of_the_queue_looks_more_often_than_the_others(self):
+        hold(self.lock, owner_text("running"))
+        for ahead, expected in ((False, helper.HEAD_POLL_SECONDS), (True, helper.LOCK_POLL_SECONDS)):
+            earlier = self.ticket(seconds_ago=1) if ahead else None
+            pauses = []
+
+            def look(seconds, stop_file=None):
+                pauses.append(seconds)
+                raise KeyboardInterrupt
+
+            with mock.patch.object(helper, "pause", side_effect=look):
+                with self.assertRaises(KeyboardInterrupt):
+                    self.acquire(2, wait=600)
+            self.assertEqual(pauses, [expected])
+            if earlier:
+                earlier.unlink()
+        self.assertLess(helper.HEAD_POLL_SECONDS, helper.LOCK_POLL_SECONDS)
+        self.assertGreater(helper.TICKET_DEAD_SECONDS, 2 * helper.LOCK_POLL_SECONDS)
+
+    def test_joining_the_queue_retries_any_os_error_then_is_a_lock_error(self):
+        write = helper.write_ticket
+        failures = [PermissionError("delete pending"), FileNotFoundError("folder removed")]
+
+        def flaky(path, text):
+            if failures:
+                raise failures.pop(0)
+            return write(path, text)
+
+        with mock.patch.object(helper, "write_ticket", side_effect=flaky), \
+                mock.patch.object(helper.time, "sleep"):
+            path = helper.join_queue(self.lock, "owner=x\n")
+        self.assertEqual(path.read_text(), "owner=x\n")
+        with mock.patch.object(helper, "write_ticket", side_effect=PermissionError("delete pending")), \
+                mock.patch.object(helper.time, "sleep"):
+            with self.assertRaises(helper.LockError) as raised:
+                helper.join_queue(self.lock, "owner=x\n")
+        self.assertIn("can't write a ticket into the queue", str(raised.exception))
+        self.assertIn("delete pending", str(raised.exception))
+
+    def test_a_slot_with_only_owner_new_is_reported_with_its_text(self):
+        slot = self.slot(1)
+        slot.mkdir()
+        (slot / "owner.new").write_text(owner_text("killed-renaming", slots=3))  # killed before the rename
+        self.make_old(slot)
+        self.assertIsNone(self.acquire(3, wait=30))
+        self.assertIn("LOCK WITHOUT OWNER: {} has had no owner file for".format(slot), self.err.getvalue())
+        self.assertIn("owner.new (never renamed to owner):\nowner=killed-renaming", self.err.getvalue())
+        self.assertEqual(os.listdir(str(slot)), ["owner.new"])
 
     def test_the_ticket_is_removed_when_the_wait_is_interrupted(self):
         hold(self.lock, owner_text("running"))

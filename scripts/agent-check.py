@@ -53,14 +53,18 @@ state no run is admitted.
 
 Waiters are admitted in arrival order. A run that has to wait writes a ticket into the folder
 <lock>-queue beside the slots (<ns>-<pid>-<host>: owner, pid, host, time, whether it is
-exclusive, run_gb, its --lock-wait, command) and takes it out when it stops waiting (admitted,
-given up, the stop file, a signal, Ctrl+C) or takes slot 0 to wait there alone. Strict FIFO: a
-run tries for a slot only while no live ticket is older than its own, whatever that waiter waits
-for (a shared run behind an exclusive one waits too); a run that finds a slot it may take and no
-ticket takes it at once, writing none. A ticket is a queue entry, not a slot: one whose PID on
-this host no longer runs is skipped and removed by any waiter; one older than max(an hour, its
-wait + 5 min) is skipped, from any host, and left. Copies of this script from before the queue
-ignore it.
+exclusive, run_gb, its --lock-wait, command), touches it on every look (the heartbeat), and
+takes it out when it stops waiting (admitted, given up, the stop file, a signal, Ctrl+C) or takes
+slot 0 to wait there alone. Strict FIFO: a run tries for a slot only while no live ticket is
+older than its own, whatever that waiter waits for (a shared run behind an exclusive one waits
+too); a run that finds a slot it may take and no ticket takes it at once, writing none. The head
+of the queue looks every 2.5 s, the others every 15 s. A ticket is a queue entry, not a slot, so
+any waiter skips and removes a dead one, and says so in its wait output and in LOCK BUSY: one
+whose name's PID on this host (the host in its name) no longer runs, and one untouched for 90 s,
+whatever its host or PID. A waiter whose own ticket was removed (after a suspend every ticket
+reads as untouched) writes it again under the same name and keeps its place. The order is the
+wall clock's: a clock stepped back can let a newcomer in ahead (unfair, never a deadlock).
+Copies of this script from before the queue ignore it.
 """
 import argparse
 import datetime
@@ -116,6 +120,10 @@ DEFAULT_LOCK = default_lock()
 STALE_LOCK_SECONDS = 3600
 POLL_SECONDS = 2.0
 LOCK_POLL_SECONDS = 15.0  # between two looks at a held slot or at memory
+HEAD_POLL_SECONDS = 2.5   # the same for the head of the queue: a freed slot isn't left idle for long
+# a waiter touches its queue ticket on every look; one untouched this long has no waiter (killed
+# hard, its pid reused, its host asleep): skipped and removed, whatever its host or pid
+TICKET_DEAD_SECONDS = 2 * LOCK_POLL_SECONDS + 60
 
 # Slots (docs/workflow/practices.md §4.2): no cap; the figures were measured with three runs side
 # by side (docs/plans/2026-12-04-sbt-run-slots.md §5).
@@ -664,10 +672,16 @@ def abandoned(slot, stale_seconds=STALE_LOCK_SECONDS):
                 why = "an owner file without pid= or started= (empty or unparseable)"
             else:
                 why = "no owner file"
+            shown = read_owner(slot) if why != "no owner file" else ""
+            try:
+                # a run killed between writing owner.new and renaming it: whose it was
+                shown += "owner.new (never renamed to owner):\n" + \
+                    (slot / "owner.new").read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                pass
             print("LOCK WITHOUT OWNER: {} has had {} for {:.0f} s (a run killed between taking "
                   "it and writing its owner). Not removed and not waited for: report it; the user decides.\n{}"
-                  .format(slot, why, age, read_owner(slot) if why != "no owner file" else ""),
-                  file=sys.stderr, end="")
+                  .format(slot, why, age, shown), file=sys.stderr, end="")
             return True
         return False
     fields = owner_fields(slot)
@@ -738,14 +752,15 @@ def owners_text(slots):
 # The queue (docs/workflow/practices.md §4.2): waiters are admitted in arrival order. A run that has
 # to wait writes a ticket, a file named <wall-clock ns, 20 digits>-<pid>-<host>, into the folder
 # <lock>-queue beside the slots (not <lock>.<something>, which a hand checks for with
-# `ls -d "$LOCK".*`), and takes it out when acquire_lock returns or raises (admitted, given up,
-# stopped, a signal) or when it takes slot 0 to wait there alone. Strict FIFO: a run may take a
-# slot only while no live ticket is older than its own (or, before it has one, while there is no
-# live ticket at all); whatever the older waiter waits for, a shared run behind an exclusive one
-# included. A ticket is a queue entry, not a lock slot: one whose pid on this host no longer runs
-# is skipped and removed by any waiter; one older than max(the stale limit, its run's wait + 5
-# min) is skipped (its waiter has given up, on any host) but left. Older copies of this script
-# don't read the queue.
+# `ls -d "$LOCK".*`), touches it (its mtime) on every look, and takes it out when acquire_lock
+# returns or raises (admitted, given up, stopped, a signal) or when it takes slot 0 to wait there
+# alone. Strict FIFO: a run may take a slot only while no live ticket is older than its own (or,
+# before it has one, while there is no live ticket at all); whatever the older waiter waits for, a
+# shared run behind an exclusive one included. A ticket is a queue entry, not a lock slot, so any
+# waiter may remove a dead one: one whose name's pid on this host (the host in its name) no longer
+# runs, and one untouched for TICKET_DEAD_SECONDS, whatever its host or pid. A waiter whose own
+# ticket was removed (after a suspend, every ticket reads as untouched) writes it again under the
+# same name, so it keeps its place. Older copies of this script don't read the queue.
 
 def queue_path(lock):
     return lock.with_name(lock.name + "-queue")
@@ -779,27 +794,54 @@ def ticket_text(owner, command, exclusive, run_gb, wait_seconds):
     return "".join("{}={}\n".format(k, v) for k, v in fields)
 
 
-def join_queue(lock, text):
-    """Writes this run's ticket (a temporary dot-file, then os.replace: a ticket is never seen
-    half-written) and returns its path."""
-    queue = queue_path(lock)
-    for _ in range(10):
-        name = "{:020d}-{}-{}".format(time.time_ns(), os.getpid(), ticket_host())
-        fresh = queue / ("." + name + ".tmp")
+def write_ticket(path, text):
+    """Writes a ticket under its name in one step (a dot-file, then os.replace: never seen
+    half-written), making the queue folder if needed. Raises OSError."""
+    fresh = path.parent / ("." + path.name + ".tmp")
+    try:
+        path.parent.mkdir(exist_ok=True)
+        fresh.write_text(text, encoding="utf-8")
+        os.replace(str(fresh), str(path))
+    finally:
         try:
-            queue.mkdir(exist_ok=True)
-            fresh.write_text(text, encoding="utf-8")
-            os.replace(str(fresh), str(queue / name))
-            return queue / name
-        except FileNotFoundError:
-            # the folder was removed by a waiter leaving it, between the mkdir and the write
-            continue
-        finally:
-            try:
-                fresh.unlink()
-            except OSError:
-                pass
-    raise LockError("can't write a ticket into the queue {}".format(queue))
+            fresh.unlink()
+        except OSError:
+            pass
+
+
+def join_queue(lock, text, tries=10):
+    """Writes this run's ticket and returns its path. Each try has a new name; it is tried again on
+    any OSError (the folder removed by a waiter leaving it between the mkdir and the write; on
+    Windows a folder whose delete is pending refuses new files). LockError after the last try."""
+    queue = queue_path(lock)
+    error = None
+    for attempt in range(tries):
+        if attempt:
+            time.sleep(0.05)
+        path = queue / "{:020d}-{}-{}".format(time.time_ns(), os.getpid(), ticket_host())
+        try:
+            write_ticket(path, text)
+            return path
+        except OSError as failed:
+            error = failed
+    raise LockError("can't write a ticket into the queue {}: {}".format(queue, error))
+
+
+def refresh_ticket(ticket, text):
+    """The heartbeat: touches this run's ticket. If another waiter removed it (it read as
+    untouched, e.g. after a suspend), it is written again under the same name, so it keeps its
+    place. A failure is let be: the next look tries again."""
+    try:
+        os.utime(str(ticket))
+        return
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return
+    try:
+        write_ticket(ticket, text)
+    except OSError:
+        pass
 
 
 def leave_queue(ticket):
@@ -829,38 +871,48 @@ def ticket_fields(path):
     return fields
 
 
-def queue_ahead(lock, ticket, stale_seconds=STALE_LOCK_SECONDS):
-    """The live tickets older than `ticket` (every live one when it is None), oldest first. A
-    ticket (or a dot-file being written) whose pid on this host no longer runs is removed: it is
-    a queue entry, not a lock slot, so any waiter may take it out. A ticket older than
-    max(stale_seconds, its `wait=` + 5 min) is skipped, from any host, and left."""
+def queue_ahead(lock, ticket):
+    """(the live tickets older than `ticket`, every live one when it is None, oldest first;
+    (name, line) for each dead ticket removed or skipped). A ticket, or a dot-file being written, is dead when its name's
+    pid on this host no longer runs, or when it has been untouched for TICKET_DEAD_SECONDS
+    (whatever its host or pid: its waiter was killed hard, its pid reused, or its host sleeps). A
+    dead one is removed: it is a queue entry, not a lock slot, so any waiter may take it out."""
     queue = queue_path(lock)
     try:
         names = sorted(os.listdir(str(queue)))
     except OSError:
-        return []
+        return [], []
     here = ticket_host()
-    ahead = []
+    ahead, dead = [], []
     for name in names:
+        if ticket is not None and name == ticket.name:
+            continue
         writing = name.startswith(".") and name.endswith(".tmp")
         parsed = parse_ticket_name(name[1:-len(".tmp")] if writing else name)
         if parsed is None:
             continue
-        nanos, pid, host = parsed
+        _, pid, host = parsed
         path = queue / name
+        try:
+            untouched = time.time() - path.stat().st_mtime
+        except OSError:
+            continue  # taken out meanwhile
         if host == here and not pid_alive(pid):
-            try:
-                path.unlink()
-            except OSError:
-                pass
+            why = "pid {} on this host no longer runs".format(pid)
+        elif untouched > TICKET_DEAD_SECONDS:
+            why = "untouched for {:.0f} s".format(untouched)
+        else:
+            if not writing and (ticket is None or name < ticket.name):
+                ahead.append(path)
             continue
-        if writing or (ticket is not None and name >= ticket.name):
-            continue
-        age = time.time() - nanos / 1e9
-        if age > stale_after({"timeout": ticket_fields(path).get("wait", "0")}, stale_seconds):
-            continue
-        ahead.append(path)
-    return ahead
+        owner = ticket_fields(path).get("owner", "?")
+        try:
+            path.unlink()
+            dead.append((name, "removed queue ticket {} (owner={}): {}".format(name, owner, why)))
+        except OSError as error:
+            dead.append((name, "skipped queue ticket {} (owner={}): {}; could not remove it: {}".format(
+                name, owner, why, error)))
+    return ahead, dead
 
 
 def queue_text(tickets):
@@ -889,6 +941,8 @@ def acquire_lock(lock, owner, command, wait_seconds, stale_seconds=STALE_LOCK_SE
     texts = []    # the owner texts this run wrote into it, the newest last
     waited = False
     ticket = None  # this run's place in the queue while it waits
+    ticket_body = ticket_text(owner, command, slots == 1, run_gb, wait_seconds)
+    dropped = {}   # the dead queue tickets this run removed or skipped, by name: reported once
     try:
         while True:
             check_stop(stop_file)
@@ -901,7 +955,12 @@ def acquire_lock(lock, owner, command, wait_seconds, stale_seconds=STALE_LOCK_SE
             retry = False
             queued = ""  # the tickets ahead, when they are what this run waits for
             # a run holding slot 0 alone is past the queue: it left it when it took the slot
-            ahead = queue_ahead(lock, ticket, stale_seconds) if claim is None else []
+            ahead, dead = queue_ahead(lock, ticket) if claim is None else ([], [])
+            for name, line in dead:
+                if name not in dropped:
+                    print("agent-check: " + line)  # visible in the wait output, and in LOCK BUSY
+                    sys.stdout.flush()
+                    dropped[name] = line
             if claim is not None:
                 fresh = True
                 if theirs or waited:
@@ -962,12 +1021,17 @@ def acquire_lock(lock, owner, command, wait_seconds, stale_seconds=STALE_LOCK_SE
                         else:
                             what, blocking = "memory ({})".format(late), theirs
             if time.monotonic() >= deadline:
-                print("LOCK BUSY: gave up waiting for {} after {:g} s.\n{}{}".format(
-                    what, wait_seconds, owners_text(blocking), queued), file=sys.stderr, end="")
+                print("LOCK BUSY: gave up waiting for {} after {:g} s.\n{}{}{}".format(
+                    what, wait_seconds, owners_text(blocking), queued,
+                    "".join(line + "\n" for line in dropped.values())),
+                    file=sys.stderr, end="")
                 return None
-            if ticket is None and claim is None:
-                # this run waits: it takes its place in the queue, behind every live ticket
-                ticket = join_queue(lock, ticket_text(owner, command, slots == 1, run_gb, wait_seconds))
+            if claim is None:
+                if ticket is None:
+                    # this run waits: it takes its place in the queue, behind every live ticket
+                    ticket = join_queue(lock, ticket_body)
+                else:
+                    refresh_ticket(ticket, ticket_body)  # the heartbeat, on every look
             if retry or any(ownerless_age(slot) is not None for slot in blocking):
                 # another run took the slot, or slot 0, in between, or a slot is being taken or
                 # released (no owner file for a moment): look again soon
@@ -983,7 +1047,9 @@ def acquire_lock(lock, owner, command, wait_seconds, stale_seconds=STALE_LOCK_SE
                     print("Waiting for {}.\n{}".format(what, queued), end="")
                 sys.stdout.flush()
                 said = key
-            pause(min(LOCK_POLL_SECONDS, max(0.1, deadline - time.monotonic())), stop_file)
+            # the head of the queue looks more often: a slot freed meanwhile is its to take
+            poll = HEAD_POLL_SECONDS if claim is None and not ahead else LOCK_POLL_SECONDS
+            pause(min(poll, max(0.1, deadline - time.monotonic())), stop_file)
     finally:
         # on every way out: admitted, given up, an abandoned slot, the stop file, a signal, Ctrl+C
         leave_queue(ticket)
