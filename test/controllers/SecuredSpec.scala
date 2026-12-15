@@ -1,20 +1,16 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, Round, RoundUser, SharedTestDb, User, UserContest, UserContestJdbc}
+import db.scalikejdbc.{Round, RoundUser, SharedTestDb, User, UserContest, UserContestJdbc}
 import org.specs2.mock.Mockito
-import org.specs2.mutable.Specification
 import org.specs2.specification.{BeforeAll, BeforeEach}
 import play.api.http.HttpEntity
 import play.api.mvc.{ControllerComponents, RequestHeader, Session}
 import play.api.test.{FakeRequest, Helpers}
-import testkit.AppSpec
+import testkit.AppDbSpec
 
 class SecuredWithCc extends Secured(Helpers.stubControllerComponents())
 
-class SecuredSpec extends AppSpec with Mockito with PlayTestDb
-    with BeforeAll with BeforeEach {
-
-  sequential
+class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach {
 
   override def beforeAll(): Unit = SharedTestDb.init()
   override protected def before: Any = SharedTestDb.truncateAll()

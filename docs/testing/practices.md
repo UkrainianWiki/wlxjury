@@ -67,7 +67,7 @@ load does one of these, or builds its own `GuiceApplicationBuilder`. *Why:* pars
 | Base | It is | For |
 |---|---|---|
 | `org.specs2.mutable.Specification` | specs2's own | a unit spec: no database, no Play helpers |
-| `testkit.AppSpec` | `PlaySpecification` | Play's test helpers (`FakeRequest`, `status`, `contentAsString`) without a database |
+| `testkit.AppSpec` | `PlaySpecification` | Play's test helpers (`FakeRequest`, `status`, `contentAsString`) without a database; with `PlayTestDb`, a Play-app spec that isn't sequential |
 | `testkit.AppDbSpec` | `AppSpec` with `PlayTestDb`, `sequential` | a spec through the Play app: `testDbApp { implicit app => }` (§2.1) |
 | `testkit.DbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `BeforeEach` (`SharedTestDb.truncateAll()`), `sequential` | a spec through services or `autoSession` without the app (§2.1) |
 
@@ -75,9 +75,9 @@ Other traits follow the base (`extends AppDbSpec with AccountTestSupport`). A sp
 before each example overrides `before` and calls `super.before`; one that differs (no truncation,
 not sequential, its own `beforeAll`) extends `Specification` or `AppSpec` with what it needs.
 *Why:* a trait's members get forwarders in every class that mixes it in, and `PlaySpecification`
-is a trait of specs2's `SpecificationLike` and nine Play traits; through an abstract class they are
-generated once. Measured: the cold test compile 15 % faster and its live heap 22 % smaller, and it
-passes at 2048m ([plan](../plans/2026-11-30-test-framework-evaluation.md) §11).
+is a trait of specs2's `SpecificationLike` and ten Play traits; through an abstract class they are
+generated once. Measured: the cold test compile 15 % faster, its sampled live heap about a fifth
+smaller, and it passes at 2048m ([plan](../plans/2026-11-30-test-framework-evaluation.md) §11).
 
 ## 2. Isolation and the shared server
 
