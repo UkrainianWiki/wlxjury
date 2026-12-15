@@ -71,8 +71,8 @@ class AssetDigestSpec extends Specification {
     }
 
     "be cached for an hour at /favicon.ico, the route's fixed file" in {
-      // routed to the fixed-file action; its arguments (/public, images/favicon.ico) are held by
-      // security.RouteAuthSpec, from the router's documentation
+      // routed to the fixed-file action; that the route serves images/favicon.ico's bytes through the
+      // app is security.SecurityHeadersSpec's (the tab icon; the test app's assets are not cached)
       views.AppRoutes.actionFor("GET", "/favicon.ico") must beSome("controllers.Assets.at")
       val result = Await.result(assets.at("/public", "images/favicon.ico")(FakeRequest()), 10.seconds)
       result.header.status === 200
