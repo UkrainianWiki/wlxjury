@@ -31,7 +31,8 @@ and the review triage ([`2026-11-03-pr-series.md`](../plans/2026-11-03-pr-series
 waits for, and is updated when a batch starts, lands or gets a decision. *Why:* an agent or a
 person restarting from the roadmap finds every open thread (roadmap header).
 
-**1.2 Decisions are the user's and are recorded.** A plan lists its open questions; the answer
+**1.2 Decisions are the user's and are recorded.** A plan lists its open questions, each with a
+word label ([docs README](../README.md) §4, "Labels are words"); the answer
 goes into the plan with "(user, <date>)", and the roadmap's "Inputs still needed" lists what
 still waits. *Example:* round-images D1–D20, all decided 2026-11-02.
 

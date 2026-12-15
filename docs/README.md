@@ -101,6 +101,13 @@ The rule is in workflow §8: the update is in the same PR, and the reviewer chec
   production); `history/README.md` notes such citations.
 - **State what is, plainly:** "not supported yet" for a planned capability, never "broken";
   "planned" for a guard not built; one name per thing (the code's).
+- **Labels are words.** A plan's open questions and decisions, measurement parts, levers,
+  options and steps are labelled with a short descriptive word or a hyphenated word sequence
+  (`shared-messages-api`, `cold-compile`, `parallel-forks`), never a letter or a number (`Q11`,
+  `A3`, `item 2`). *Why:* a label then reads on its own in a commit, a PR or a review thread,
+  without looking it up in the plan. Section numbers (§5.6) stay, for navigation. Labels already
+  decided and cited elsewhere keep their names, so those citations still resolve; a new or still
+  open one gets a word label.
 - **English only** in the repository, user docs included.
 - **Write files with the Write and Edit tools,** never shell heredocs or `echo` redirection:
   backslashes and quotes get lost (a copied SQL query lost an escape that way). Commit messages
