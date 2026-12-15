@@ -295,7 +295,7 @@ val TestcontainersScalaVersion = "0.41.0"
 // rejects (it no longer serves the old default API version); 1.21.4 speaks 1.44.
 val TestcontainersJavaVersion = "1.21.4"
 val TapirVersion = "1.11.15"
-val MunitVersion = "0.7.29"
+val MunitVersion = "1.3.6"
 val GatlingVersion = "3.8.4"
 
 val ScalawikiPlayJson2 = Seq(
