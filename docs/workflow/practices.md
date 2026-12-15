@@ -124,6 +124,8 @@ it. A slot is held while its directory exists (`mkdir`, so two runs never take o
 `owner` file inside: `owner=` (the agent or person), `pid=`, `host=`, `started=` (ISO time with
 offset), `timeout=` (seconds, 0 for none), `cwd=` and `command=`, one per line, and, if the run shares
 the lock, `slots=` (the number of slots it counted) and `run_gb=` (the memory it reserves).
+`agent-check.py` writes it as `owner.new` inside the slot and renames it to `owner`, so `owner` is
+never seen empty or half-written.
 
 *How many.* `agent-check.py` counts the slots on the host it runs on: as many runs of 5 GB as fit
 the total memory less 8 GB, one for every 4 cores, at least 1, with no fixed cap (`default_slots`;
@@ -145,6 +147,30 @@ held slot whose owner file isn't written yet is waited for, and after its claim 
 memory again with every other slot, giving its slot back if two runs claimed at once and don't
 both fit. A held slot and memory are waited for (`--lock-wait`, default 3600 s; then `LOCK BUSY`,
 exit 75).
+
+*The queue.* Waiters are admitted in arrival order. A run that has to wait writes a ticket into the
+folder `$LOCK-queue` beside the slots (not `$LOCK.<name>`, which the hand check below lists): a
+file named `<wall-clock ns>-<pid>-<host>` with `owner=`, `pid=`, `host=`, `queued=`,
+`exclusive=`, `run_gb=`, `wait=` (its `--lock-wait`) and `command=`, written under a dot-name and
+renamed. The waiter touches the ticket (its file time) on every look, a heartbeat. It takes the
+ticket out when it stops waiting (admitted, `LOCK BUSY`, an abandoned slot, the stop file, a
+signal, Ctrl+C) or when it takes slot 0 to wait there alone, and removes the folder when no
+ticket is left in it. The rule is strict FIFO: a run tries for a slot only while no live ticket
+is older than its own, whatever that older waiter waits for, so a shared run behind an exclusive
+waiter waits too, and a small run waits behind one that waits for memory. A run that finds a slot
+it may take and no live ticket takes it at once and writes none, as before. The head of the queue
+(no live ticket ahead of it) looks every 2.5 s, so a freed slot isn't idle for long; the others
+every 15 s.
+
+A ticket is dead when the pid in its file name no longer runs and the host in its name is this
+one (the fast path), or when it has been untouched for 90 s (twice the 15 s look plus a minute),
+whatever its host or pid: its waiter was killed hard, its pid was reused, or its host sleeps. Any
+waiter skips and removes a dead ticket, and names it in its wait output and in its `LOCK BUSY`
+report: a ticket is a queue entry, not a slot, so the rule that agents never remove a slot doesn't
+cover it. After a suspend every ticket reads as untouched for a moment and may be removed; its
+waiter writes it again under the same name on its next look and keeps its place. The order is
+the wall clock's (the time in the names): a clock stepped back can let a newcomer in ahead of
+earlier waiters, which is unfair but never a deadlock.
 
 *Alone.* With one slot a run is alone, and `--exclusive` asks for that on any host: the run takes
 slot 0 with no `slots=` line and holds it while it waits for the other slots to empty. Nobody else
@@ -193,26 +219,33 @@ slot: `mkdir "$LOCK"` as its own command, check that it succeeded, then write `o
 `pid=` (a Bash tool shell's `$$` exits with the command, so the lock would read as abandoned) and
 without `slots=`: `printf 'owner=%s\nstarted=%s\ncommand=%s\n' <name> "$(date -Iseconds)"
 '<command>' > "$LOCK/owner"`; then wait until no `"$LOCK".*` directory is left before starting
-(`ls -d "$LOCK".*`); release with `rm "$LOCK/owner"` and `rmdir "$LOCK"`, only if you took it. If
+(`ls -d "$LOCK".*`); release with `rm "$LOCK/owner"` and `rmdir "$LOCK"`, only if you took it. A
+lock taken by hand doesn't queue: take it only while `$LOCK-queue` holds no ticket. If
 the directory exists, another run holds it: wait and retry, never delete it. Release a slot
 between runs, not at the end of a session, and never chain the lock, the run or the release with
 `git commit` in one command.
 
 *Abandoned slots.* Not waited on, but reported (`agent-check.py` exits 75) with the `owner` file
-to the orchestrator or the user, who releases it only under §4.6 (no script or agent removes it on
+to the orchestrator or the user, who releases it only under §4.6 (removing `owner`, an
+`owner.new` if there is one, which `LOCK WITHOUT OWNER` prints, then the directory; no script or agent removes it on
 its own): a slot whose `pid=` on this `host=` no longer runs (`agent-check` prints `LOCK OWNER
 GONE`: a run killed hard, e.g. by a tool's time limit), and one older than max(1 h, `timeout=` +
 5 min) by `started=`, or the directory's time if there is no `owner` (`STALE LOCK`); and a slot
 directory that has had no `owner` for over 60 s (`LOCK WITHOUT OWNER`: a run killed between its
 `mkdir` and its `owner`; a younger one is a claim or a release in progress, looked at again
-within a second). While any
+within a second). An `owner` that is empty or has neither `pid=` nor `started=` counts as none:
+there is no process to look at and no start time, so it too is a claim in progress for 60 s, by
+the later of the directory's and the file's time, and then `LOCK WITHOUT OWNER` (an older copy
+of the script, which writes `owner` in place, can still leave one empty). While any
 slot is in that state no run is admitted, also when another slot is free: the killed run's JVM and
 container may still hold its memory.
 
 *A copy of `agent-check.py` without slots* (a branch that hasn't merged the master that has them)
 knows slot 0 only. While its run holds slot 0 nobody else is admitted, and it waits for a held
-slot 0; but it doesn't wait for the numbered slots to empty, and it checks no memory. Merge
-`origin/master` into a worktree before its next run.
+slot 0; but it doesn't wait for the numbered slots to empty, and it checks no memory. A copy from
+before the queue neither writes a ticket nor reads one: it takes a slot it finds free ahead of
+the queued runs, and its waits aren't queued (a transition caveat, gone once every worktree has
+merged the queue). Merge `origin/master` into a worktree before its next run.
 
 *Why:* the one-run rule was memory: two test JVMs didn't fit the laptop and its Docker VM. A host
 with more runs several, but only what memory allows, and not the runs that measure time or write
@@ -221,7 +254,11 @@ what others read; the reasons for each figure, and what two runs share, are in
 minutes each, none failed, and the host kept 43.8 GB available (2026-12-10); a fixture server that
 waited for the whole lock held every builder. A lock removed by a chained command that failed halfway is held forever or
 released for someone else's run; and a lock without an owner, left by an agent that stopped while
-its host slept, had others waiting all night with nobody to ask.
+its host slept, had others waiting all night with nobody to ask. A run killed between its `mkdir`
+and its owner write left an empty `owner`, which had no pid to check and no start time, so
+waiters waited for it until the hour-long stale limit (2026-12-15). Waiters looked every 15 s, so
+a run that ended and at once started another `--exclusive` run retook the lock within seconds,
+and others waited through its back-to-back runs (2026-12-15): hence the queue.
 
 **4.3 The `env -u` prefix.** Every sbt or Docker run by hand on a machine with bot credentials:
 `env -u COMMONS_USER -u COMMONS_PASSWORD -u SCALAWIKI_LOGIN -u SCALAWIKI_PASSWORD <command>`
@@ -505,7 +542,7 @@ it.
 | Rule | Enforced by | State |
 |---|---|---|
 | 3.4 review threads resolved before merge | the `master` ruleset (conversation resolution required) | enforced |
-| 4.2 sbt runs in slots, by memory | the slot directories; `agent-check.py --lock` counts the slots, checks memory, writes `owner`, waits, reports a slot whose owner is gone or that is older than an hour (`scripts/test_agent_check.py`) | by convention (taking it by hand stays possible; `--exclusive` is the caller's to pass) |
+| 4.2 sbt runs in slots, by memory | the slot directories; `agent-check.py --lock` counts the slots, checks memory, writes `owner`, waits in arrival order (the queue), reports a slot whose owner is gone or that is older than an hour (`scripts/test_agent_check.py`) | by convention (taking it by hand stays possible; `--exclusive` is the caller's to pass) |
 | 4.2, testing 8.1a time limit per run | `agent-check.py --timeout` (default 1200 s, tree killed, exit 124; `scripts/test_agent_check.py`) | enforced for runs through the script |
 | 4.6 cleanup after a failed agent | the orchestrator | manual |
 | 4.3 no credentials in CI | `TestConfigAnonymousSpec` (workflows) | enforced |
