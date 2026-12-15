@@ -432,11 +432,16 @@ Test / javaOptions ++= Seq("integration", "docker.tests", "generate.baseline", "
 // specs run in N forked JVMs at once, each with its own MariaDB container (SharedTestDb), balanced by
 // the specs' times in project/test-durations.tsv (`sbt testDurations` writes it after a full run; a spec
 // not in it by name counts by its class name, else at the median).
-// N is -Dwlxjury.test.forks=N, else one per 4 cores, at most 3 (project/TestForks.scala). N=1 is the
-// one JVM of before, in the same order. Read when the build loads: give it to sbt's command line.
+// N is -Dwlxjury.test.forks=N, else one per 4 cores, at most 3, and in a run that agent-check admitted
+// beside others no more than its --run-gb has room for (project/TestForks.scala). N=1 is the one JVM of
+// before, in the same order. Read when the build loads: give it to sbt's command line.
 lazy val testForkCount: Int =
-  wlxjury.build.TestForks.count(sys.props.get(wlxjury.build.TestForks.Property), java.lang.Runtime.getRuntime.availableProcessors)
-    .fold(message => throw new MessageOnlyException(message), identity)
+  wlxjury.build.TestForks.count(
+    sys.props.get(wlxjury.build.TestForks.Property),
+    java.lang.Runtime.getRuntime.availableProcessors,
+    sys.env.get(wlxjury.build.TestForks.AdmittedGbVariable),
+    sys.env.get(wlxjury.build.TestForks.AdmittedAloneVariable)
+  ).fold(message => throw new MessageOnlyException(message), identity)
 
 // Writes project/test-durations.tsv from the JUnit reports of the last run (target/test-reports): run it
 // after a full `sbt test`, so that every spec is there. The file is committed.
@@ -479,10 +484,12 @@ Test / testGrouping := {
       val file = baseDirectory.value / wlxjury.build.TestForks.DurationsFile
       val durations = wlxjury.build.TestForks.parseDurations(if (file.exists) IO.readLines(file) else Nil)
         .fold(message => throw new MessageOnlyException(message), identity)
+      wlxjury.build.TestForks.staleWarning((Test / definedTests).value.map(_.name), durations).foreach(log.warn(_))
       val groups = wlxjury.build.TestForks.balance(others.map(_.name), durations, testForkCount)
       val expected = wlxjury.build.TestForks.groupSeconds(groups, durations).map(s => math.round(s)).mkString(" s, ")
-      log.info(s"${others.size} specs in ${groups.size} forks (-D${wlxjury.build.TestForks.Property}), " +
-        s"expected $expected s by ${wlxjury.build.TestForks.DurationsFile}")
+      log.info(s"Test forks: ${groups.size} groups (-D${wlxjury.build.TestForks.Property}) of all ${others.size} specs, " +
+        s"before testOnly's filter, expected $expected s by ${wlxjury.build.TestForks.DurationsFile}; " +
+        "testOnly starts only the forks whose group holds a spec it selects")
       groups.zipWithIndex.map { case (names, i) =>
         val members = names.toSet
         new Tests.Group(s"fork-${i + 1}", others.filter(t => members(t.name)),

@@ -23,6 +23,43 @@ class TestForksSpec extends Specification {
         (TestForks.count(None, cores = 8) must beRight(2)) and
         (TestForks.count(None, cores = 64) must beRight(TestForks.DefaultMax))
     }
+    "be capped by the memory agent-check admitted a shared run with" in {
+      val oneFork   = TestForks.SbtGb + TestForks.PerForkGb
+      val threeFork = TestForks.SbtGb + 3 * TestForks.PerForkGb
+      (TestForks.count(None, cores = 12, Some(oneFork.toString), Some("no")) must beRight(1)) and
+        (TestForks.count(None, cores = 12, Some((oneFork + TestForks.PerForkGb).toString), Some("no")) must beRight(2)) and
+        (TestForks.count(None, cores = 12, Some(threeFork.toString), Some("no")) must beRight(3)) and
+        // never more than the cores give
+        (TestForks.count(None, cores = 4, Some(threeFork.toString), Some("no")) must beRight(1)) and
+        (TestForks.count(None, cores = 12, Some("64"), Some("no")) must beRight(TestForks.DefaultMax)) and
+        // less than one fork's figure still runs one
+        (TestForks.count(None, cores = 12, Some("2"), Some("no")) must beRight(1))
+    }
+    "not be capped in a run alone on the lock, nor without agent-check, nor when asked for" in {
+      (TestForks.count(None, cores = 12, Some("5"), Some("yes")) must beRight(3)) and
+        (TestForks.count(None, cores = 12, None, None) must beRight(3)) and
+        (TestForks.count(Some("4"), cores = 12, Some("5"), Some("no")) must beRight(4)) and
+        (TestForks.count(None, cores = 12, Some("much"), Some("no")) must beRight(3))
+    }
+    "give the default slot one fork, and the documented 3-fork figure three" in {
+      (TestForks.forksFor(5.0) === 1) and (TestForks.forksFor(8.0) === 2) and (TestForks.forksFor(10.0) === 3)
+    }
+  }
+
+  "the durations file's freshness" should {
+    val recorded = Map("a.OneSpec" -> 1.0, "a.TwoSpec" -> 2.0, "a.GoneSpec" -> 3.0)
+    "name the specs without a time and the entries that no longer exist (a moved spec's old name too)" in {
+      TestForks.stale(Seq("a.OneSpec", "b.TwoSpec", "a.NewSpec"), recorded) ===
+        ((Seq("a.NewSpec"), Seq("a.GoneSpec", "a.TwoSpec")))
+    }
+    "warn past 5 % of specs without a time, or on any entry gone, naming the refresh" in {
+      val many = (1 to 100).map(i => s"x.S$i")
+      val known = many.map(_ -> 1.0).toMap
+      (TestForks.staleWarning(many, known) must beNone) and
+        (TestForks.staleWarning(many ++ (1 to 5).map(i => s"y.New$i"), known) must beNone) and
+        (TestForks.staleWarning(many ++ (1 to 6).map(i => s"y.New$i"), known) must beSome(contain("sbt testDurations"))) and
+        (TestForks.staleWarning(many.tail, known) must beSome(contain("x.S1")))
+    }
   }
 
   "the balance" should {

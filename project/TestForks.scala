@@ -17,16 +17,60 @@ object TestForks {
   /** The committed spec times, relative to the repository's root. */
   val DurationsFile = "project/test-durations.tsv"
 
-  /** The number of forks: the property's when set (a whole number of at least 1), else one per
-    * 4 cores, at most [[DefaultMax]] and at least 1.
+  /** What `scripts/agent-check.py --lock` admitted the run as: the memory it reserved (`--run-gb`)
+    * and whether it holds the whole lock (yes or no).
     */
-  def count(property: Option[String], cores: Int): Either[String, Int] =
+  val AdmittedGbVariable    = "AGENT_CHECK_ADMITTED_GB"
+  val AdmittedAloneVariable = "AGENT_CHECK_ADMITTED_ALONE"
+
+  /** What a run of forks takes: sbt's JVM after a compile, and each fork (its JVM and its MariaDB
+    * container), so `--run-gb 10` for 3 forks (testing practices §8.5, workflow §4.7; a cold
+    * 3-fork full run peaked at 10.0 GB, plan §12).
+    */
+  val SbtGb     = 4.0
+  val PerForkGb = 2.0
+
+  /** The forks a lock slot of `gb` has room for: one per [[PerForkGb]] above [[SbtGb]], at least 1. */
+  def forksFor(gb: Double): Int = math.max(1, math.floor((gb - SbtGb) / PerForkGb + 1e-9).toInt)
+
+  /** The number of forks: the property's when set (a whole number of at least 1); else one per 4
+    * cores, at most [[DefaultMax]] and at least 1, and, in a run that agent-check admitted beside
+    * others, no more than its slot has room for ([[forksFor]]). A run alone on the lock, or one
+    * without agent-check, has the cores' number.
+    */
+  def count(property: Option[String], cores: Int, admittedGb: Option[String] = None,
+            admittedAlone: Option[String] = None): Either[String, Int] =
     property.map(_.trim) match {
       case Some(value) =>
         scala.util.Try(value.toInt).toOption.filter(_ >= 1)
           .toRight(s"-D$Property=$value: a whole number of forks of at least 1")
-      case None => Right(math.max(1, math.min(DefaultMax, cores / 4)))
+      case None =>
+        val byCores = math.max(1, math.min(DefaultMax, cores / 4))
+        val slot = admittedGb.filterNot(_ => admittedAlone.map(_.trim).contains("yes"))
+          .flatMap(gb => scala.util.Try(gb.trim.toDouble).toOption).filter(gb => gb > 0 && !gb.isInfinite)
+        Right(slot.fold(byCores)(gb => math.min(byCores, forksFor(gb))))
     }
+
+  /** The durations file against the specs the build defines: the specs it has no time for, by
+    * name or by class name ([[secondsOf]]), and its entries no defined spec has.
+    */
+  def stale(specs: Seq[String], durations: Map[String, Double]): (Seq[String], Seq[String]) = {
+    val bySimpleName = durations.keys.groupBy(simpleName).collect { case (name, names) if names.size == 1 => name }.toSet
+    val unknown = specs.distinct.filterNot(spec => durations.contains(spec) || bySimpleName(simpleName(spec)))
+    val defined = specs.toSet
+    (unknown, durations.keys.filterNot(defined).toSeq.sorted)
+  }
+
+  /** A warning when the durations file is out of date: more than 5 % of the specs without a time,
+    * or any entry for a spec that no longer exists. None when it is current enough.
+    */
+  def staleWarning(specs: Seq[String], durations: Map[String, Double]): Option[String] = {
+    val (unknown, gone) = stale(specs, durations)
+    if (unknown.size * 20 <= specs.distinct.size && gone.isEmpty) None
+    else Some(s"$DurationsFile is out of date: ${unknown.size} of ${specs.distinct.size} specs have no time there" +
+      (if (gone.isEmpty) "" else s", and ${gone.size} of its entries no longer exist (e.g. ${gone.take(3).mkString(", ")})") +
+      ". Refresh it: clear target/test-reports, run the full suite, then `sbt testDurations` (testing practices §8.5)")
+  }
 
   /** Each spec's seconds from the durations file: `<seconds>\t<spec>` lines, `#` comments and blank
     * lines skipped. A malformed line is refused, naming it.

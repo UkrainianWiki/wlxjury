@@ -368,7 +368,7 @@ are not compared or recorded as results; rerun it (`WallTimeCheckSpec`).
 **8.2 sbt runs take a slot of the shared lock** across worktrees and agents
 ([workflow](../workflow/practices.md) §4.2): as many runs at once as the host's memory and cores
 allow (one per 4 cores, 5 GB each), one on a small host, on macOS and on Windows. The full suite
-shares the lock, admitted at its forks' memory (`--run-gb 8` for the default 3 forks, §8.5); the fixture server (§10.6) takes an ordinary slot admitted as 8 GB (`--run-gb
+shares the lock, admitted at its forks' memory (`--run-gb 10` for the default 3 forks, §8.5); the fixture server (§10.6) takes an ordinary slot admitted as 8 GB (`--run-gb
 8`). A benchmark, a load test and the live specs (§5.3) run alone (`agent-check.py --lock
 --exclusive`, or the lock taken by hand).
 
@@ -388,24 +388,32 @@ the process's exit code decide. Full logs stay under `target/checks/`.
 a forked JVM (768m, as before) with its own MariaDB container (§2.2), and runs the N at once:
 - **N** is `-Dwlxjury.test.forks=N` on sbt's command line, read when the build loads (not by `set`);
   without it, one fork per 4 cores, at most 3 (3 on a 12-core host, 1 on CI's 4 cores, which sets
-  its own: §8.3). `-Dwlxjury.test.forks=1` is the one JVM of before, in the same order.
+  its own: §8.3), and no more than a shared lock slot has room for ("Choosing N"). `-Dwlxjury.test.forks=1` is the one JVM of before, in the same order.
 - **The groups** are balanced by the specs' times in `project/test-durations.tsv` (committed;
   seconds per spec from sbt's JUnit reports, `target/test-reports/TEST-*.xml`): longest first, each
   to the group with the least time so far. A spec not there by its full name takes the time of
   the one spec there with the same class name (a spec moved to another package), else the median.
-  To refresh the file after specs were added, moved or slowed noticeably: clear
-  `target/test-reports` (sbt keeps the reports of specs that no longer exist), run the full suite,
-  then `sbt testDurations`, which writes the file from that run's reports, and commit it. The
-  build names no spec but `QueryPlanSpec`. sbt logs the groups' expected times at the start.
+  It is refreshed at each release and after a move of the test tree (and whenever sbt warns that
+  it is stale: more than 5 % of the specs in neither name, or entries for specs that no longer
+  exist): clear `target/test-reports` (sbt keeps the reports of specs that no longer exist), run
+  the full suite in one fork, then `sbt testDurations`, which writes the file from that run's
+  reports, and commit it. A stale file only unbalances the forks. The build names no spec but
+  `QueryPlanSpec`. sbt logs the groups' expected times at the start, for all the specs, before
+  `testOnly`'s filter.
 - **`testOnly`** filters within the groups: a fork whose group has no selected spec doesn't start,
   so one spec is one JVM, and `testOnly controllers.*` is up to N.
 - **One fork, to rerun what a fork did:** `-Dwlxjury.test.forks=1 "testOnly <specs>"` runs them in
   one JVM. A spec that fails only in the full run, beside others, is an order dependency within its
   fork (§2.5): `sbt "show Test/testGrouping"` lists each fork's specs in their order (`fork-<n>`;
   its JVM has `-Dwlxjury.test.fork=<n>`).
-- **Choosing N:** each fork adds its JVM (about 1.4 GB resident) and its container (about 0.5 GB); the
+- **Choosing N:** a run takes about 4 GB for sbt after a compile and about 2 GB a fork (its JVM,
+  about 1.4–1.5 GB resident, and its container, about 0.5 GB): a full run of 3 forks that compiled
+  first peaked at 10.0 GB, so it takes its lock slot with `--run-gb 10` (workflow §4.7); the
   [plan](../plans/2026-11-30-test-framework-evaluation.md) §12 has the times and the memory of N = 1
-  to 4. A run takes its lock slot with `--run-gb` sized for its forks (workflow §4.7).
+  to 4. Without the property, a run that `agent-check.py --lock` admitted beside other runs gets
+  no more forks than its slot has room for, one per 2 GB above 4 (`AGENT_CHECK_ADMITTED_GB`; the
+  default 5 GB slot: one fork, `--run-gb 8`: two); a run alone on the lock (`--exclusive`, or one
+  slot) and a run without the script get the cores' number. `-Dwlxjury.test.forks` always wins.
 - **A fork-safe spec** keeps to its JVM and its container: its own database's tables, temporary
   files of its own, a free port (`new ServerSocket(0)`). One that is not writes a fixed path another
   spec reads, binds a fixed port, or expects another spec to have run before it in its JVM (§2.5).
@@ -415,7 +423,7 @@ a forked JVM (768m, as before) with its own MariaDB container (§2.2), and runs 
 
 *Why:* the examples' own work, one spec after another in one JVM, was three quarters of a full run
 (plan §10); the forks run it side by side: 3 forks took a full run from 971 s to 401 s locally and
-CI's from 824 s to 454 s, for about 2.7 GB more (plan §12). One container per fork, not one schema per fork in a
+CI's from 824 s to 454 s, for about 2.7 GB more when nothing is compiled, 10.0 GB in all with a compile first (plan §12). One container per fork, not one schema per fork in a
 shared container: the lock specs read the whole server's `INNODB_TRX` (`LockWaits`,
 `HandlerLocksSpec`), the migration specs create and drop databases of fixed names, and a shared
 server would mix the forks' locks and load; a container costs about 4.5 s to start, in parallel with

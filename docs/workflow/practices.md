@@ -133,7 +133,9 @@ the total memory less 8 GB, one for every 4 cores, at least 1, with no fixed cap
 `--slots N` or `AGENT_CHECK_SLOTS` sets the number instead (`AGENT_CHECK_SLOTS=1`: one run at a
 time on that host); `--run-gb` or `AGENT_CHECK_RUN_GB` and `--reserve-gb` or
 `AGENT_CHECK_RESERVE_GB` change the two memory figures. The memory is read from Linux's
-`/proc/meminfo`. macOS and Windows have none, and there the test database's memory is the Docker
+`/proc/meminfo`. The command learns what it was admitted as: `AGENT_CHECK_ADMITTED_GB` (its
+`--run-gb`) and `AGENT_CHECK_ADMITTED_ALONE` (`yes` when it holds the whole lock), which the build
+reads to size the test forks (testing §8.5). macOS and Windows have none, and there the test database's memory is the Docker
 VM's, not the host's: one slot, unless `AGENT_CHECK_SLOTS` says otherwise, and then the slots
 alone count. The figures were measured with three runs side by side on 2026-12-10, full suites
 included ([the slots plan](../plans/2026-12-04-sbt-run-slots.md) §5).
@@ -293,9 +295,10 @@ java.exe`) would have killed a parallel batch's run.
 
 **4.7 Free memory, and two builders.** Before a heavy run (sbt, the fixture server, Playwright),
 check free RAM: about 5 GB when it includes a fresh worktree's first test compile, about 3.5 GB
-otherwise, 8 GB for the fixture server; a test run of several forks adds about 1.5 GB for each
-fork beyond the first (its JVM and its MariaDB container: testing §8.5), so 8 GB for the default 3
-forks, given to the lock as `--run-gb 8`. On Linux `agent-check.py --lock` makes the check itself
+otherwise, 8 GB for the fixture server; a test run of several forks takes about 4 GB for sbt
+after a compile and about 2 GB a fork (its JVM and its MariaDB container: testing §8.5), so 10 GB
+for the default 3 forks, given to the lock as `--run-gb 10`. A run that shares the lock gets only
+the forks its `--run-gb` has room for (the default 5 GB: one). On Linux `agent-check.py --lock` makes the check itself
 for a run that shares the lock (§4.2), the fixture server's included; a run that is alone (one
 slot, `--exclusive`), a run on macOS or Windows and a run without the script are checked by hand. That compile needs sbt's own heap, the launcher's `-Xmx`, at `-Xmx3g` (CLAUDE.md,
 "Running checks as an agent"): a process of about 3.5–4 GB, plus each fork's 768m test JVM
