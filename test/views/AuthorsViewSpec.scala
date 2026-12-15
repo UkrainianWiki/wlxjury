@@ -140,6 +140,17 @@ class AuthorsViewSpec extends PlaySpecification {
         (links must contain(("SergiyBobokPhotos", filesUrl("{{SergiyBobokPhotos}}"), "")))
     }
 
+    "link a round's author to the round's list with them, a round still being distributed to the contest files page" in {
+      def nameLinks(round: Round) = render(page(binaryRows, Some(round))).select(".author-links").asScala.toSeq.map { e =>
+        val name = e.selectFirst("a.author-round-files, a.author-files")
+        (name.text, name.className, name.attr("href"))
+      }
+      val roundList = controllers.RoundList(binary, 0).withAuthor(Some("Ivan")).pageUrl(1)
+      (nameLinks(binary).head === (("Ivan", "author-round-files", roundList))) and
+        (nameLinks(binary.copy(distributing = true)).head === (("Ivan", "author-files", filesUrl("Ivan")))) and
+        (nameLinks(binary.copy(distributing = true)).size === 3)
+    }
+
     "say there are no authors, with no table" in {
       val doc = render(page(Nil, withoutAuthor = 2))
       (doc.select("#authors-none").size === 1) and (doc.select("#authors-table").size === 0) and

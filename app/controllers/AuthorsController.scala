@@ -108,9 +108,10 @@ final case class AuthorsPage(
 
   /** The table's columns, in order: the author and their files; then a yes/no round's outcomes
     * and approval rate ([[binaryVotes]]), or a rated round's rated files, ✗ where it
-    * [[showsWorst]], and average ([[ratedVotes]]).
+    * [[showsWorst]], and average ([[ratedVotes]]). Computed once: the template reads it for
+    * every row, and each of those rules scans the rows.
     */
-  def columns: Seq[Column] =
+  lazy val columns: Seq[Column] =
     Seq(Column.Name, Column.Files) ++
       (if (binaryVotes) Seq(Column.Approved, Column.RejectedByAll, Column.NotVoted, Column.Approval) else Nil) ++
       (if (ratedVotes) Seq(Column.Rated) ++ Option.when(showsWorst)(Column.Worst) :+ Column.Average else Nil)

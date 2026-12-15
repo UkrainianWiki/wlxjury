@@ -71,14 +71,15 @@ class AuthorsSpec extends PlaySpecification with PlayTestDb {
     Fixture(a, binary, otherRound, admin, organizer, juror, otherOrganizer, root)
   }
 
-  private def request(app: Application, viewer: User, path: String, json: Boolean = false): Future[Result] =
+  private def request(app: Application, viewer: User, path: String, json: Boolean = false, lang: String = "en")
+      : Future[Result] =
     route(app, FakeRequest(GET, path)
       .withSession(Secured.UserName -> viewer.email, Secured.CurrentContestId -> viewer.contestId.fold("")(_.toString))
-      .withHeaders("Accept" -> (if (json) "application/json" else "text/html"), "Accept-Language" -> "en")
+      .withHeaders("Accept" -> (if (json) "application/json" else "text/html"), "Accept-Language" -> lang)
       .withCSRFToken).get
 
-  private def get(app: Application, viewer: User, path: String): (Int, String) = {
-    val result = request(app, viewer, path)
+  private def get(app: Application, viewer: User, path: String, lang: String = "en"): (Int, String) = {
+    val result = request(app, viewer, path, lang = lang)
     (status(result), contentAsString(result))
   }
 
@@ -283,7 +284,10 @@ class AuthorsSpec extends PlaySpecification with PlayTestDb {
           (doc.selectFirst("th[aria-sort]").attr("aria-sort") === "descending") and
           (doc.selectFirst("th a[data-sort=approval]").attr("href") ===
             authorsUrl(f, Some(f.binary), Some("approval")) + choices) and
-          (links must not(beEmpty)) and (links.forall(_.attr("href").endsWith(choices)) must beTrue)
+          (links must not(beEmpty)) and (links.forall(_.attr("href").endsWith(choices)) must beTrue) and
+          // the request's language reaches the numbers' form
+          (rows(get(app, f.organizer, authorsUrl(f, Some(f.binary), Some("-approval")), lang = "uk")._2).toMap
+            .apply("Ivan") === Seq("1", "1 (100,0%)", "0 (0,0%)", "0 (0,0%)", "100,0%"))
       }
     }
 
