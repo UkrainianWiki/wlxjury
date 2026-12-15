@@ -22,7 +22,8 @@ import scala.concurrent.duration._
  *  calling `testDbApp { implicit app => ... }`.  A fresh Play app is started
  *  on top of the shared container and stopped after the call.  The shared
  *  ScalikeJDBC pool is restored via [[SharedTestDb.reregisterDefault()]]
- *  afterwards.
+ *  afterwards.  It binds the shared app's `Langs` and `MessagesApi` rather than
+ *  loading the messages again, unless the config changes them ([[SharedMessages]]).
  */
 trait PlayTestDb extends TestDb {
 
@@ -70,7 +71,7 @@ trait PlayTestDb extends TestDb {
         "db.default.password" -> SharedTestDb.password,
         "db.default.url"      -> SharedTestDb.jdbcUrl
       ) ++ additionalConfig)
-      .overrides(overrides: _*)
+      .overrides(SharedMessages.overrides(additionalConfig.keys, overrides): _*)
       .build()
     try {
       body(perTestApp)
