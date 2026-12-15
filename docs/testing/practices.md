@@ -155,6 +155,20 @@ are in `test/security/` (`testOnly security.*`, secure-coding §21), others are 
 or action with a reason; a hit is fixed or allowlisted for that one file, never silenced by
 widening a pattern (secure-coding header).
 
+**4.1a A spec checks behaviour or a rule, never the text of code** (the maintainer, 2026-12-15). A
+spec runs the code (a request through the router, a rendered template, a function's result) or
+scans the sources for a rule that holds over all of them, with its allowlist and self-test (4.1,
+4.2). It never asserts a copy of a piece of code: a line or expression of a `.scala`,
+`.scala.html`, `.js` or `.css` file, or a count of tokens in one. Reading configuration or
+migrations as data (`conf/routes`'s entries, `application.conf` through `ConfigFactory`,
+migration SQL) is not code text. *Why:* a text copy breaks on every rewording or reformatting of
+correct code, and passes on a change that keeps the line but means something else (another route
+beside it, an equal bypass written differently). *Bad:* `must contain("private lazy val
+guardedRoutes: Routes = callerRoutes.map(...)")` on `app/api/ApiRouter.scala`. *Good:*
+`ApiRouterGuardSpec` sends every method of a set of paths through the router and compares each
+answer with the guarded group's or Tapir's; `RawSqlSpec`'s pattern (`createUnsafely(` only in
+listed files).
+
 **4.2 A guard must not pass vacuously** (partly enforced). Each guard needs a self-test that its
 scan finds the thing it guards: a known good match in the real sources, and a bad example it
 flags. Several guards don't have one yet (§12, T8). *Examples:*
@@ -711,6 +725,7 @@ accumulate until `target/browser-test/` is deleted.
 | 2.4 the pool belongs to Play's app; the tests' own pool is HikariCP | `ConnectionPoolConfigSpec` | enforced |
 | 3.1 lock specs fail without the lock | each lock spec's own "without the lock" check (db §7.6) | enforced per spec |
 | 3.2 `round_image` invariants | `RoundImageInvariants` in the write specs | enforced |
+| 4.1a no assertion on the text of code | review (the checklist's line) | review; the specs still asserting it are listed in §12 (css-text, series-grant-text, restore-script-text, vendor-patch-text) |
 | 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`; `StructuralWritesSpec` checks its list for stale entries | partly enforced: not in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec` (§12, T8) |
 | 4.4 production-like chains | `FlywayUpgradeSpec`, `ConvertToInnoDbMigrationSpec` | enforced |
 | 5.1 anonymous Wikimedia, no credentials in workflows | `TestConfigAnonymousSpec`, `AnonymousBotsSpec` | enforced |
@@ -754,3 +769,23 @@ Ids continue the dependencies doc's T1–T4.
   test ("keeps the Rounds page's filter through Matching files") clicks a link there, and retries the page's load and
   the click until it lands. Fix: give the round-creating specs a contest of their own (images of the two monuments,
   jurors, an admin), or point these at one no spec writes to.
+- **css-text (4.1a):** specs that assert a rule of a stylesheet as text, which a spec without a
+  browser can't compute: `RoundFrameSpec`'s current tab without `font-weight` (`.wlx-setup-current`),
+  its current step in forced colours (`border-block-end` under `@media (forced-colors: active)`) and
+  the Pages button's names hidden in print (`codex-theme.css`'s `@media print`); `LargeViewImageBoxSpec`'s
+  `fitted` (`#large_image[width][height] {` in `main.css`). Fix: a computed style in Jest with the
+  stylesheet loaded (as `large-view.test.js` does) where jsdom applies the media, otherwise a browser
+  test with `emulateMedia` (forced colours, print).
+- **series-grant-text (4.1a):** `SeriesReachGuardSpec`'s "read live grants in SeriesAdminJdbc through
+  liveJoin, and held grants through heldGrantCondition" matches `private val liveJoin = sqls…` and
+  each listed method's body for `$liveJoin` or `heldGrantCondition(`. Fix: a DB spec with a grant
+  waiting for confirmation and a revoked one: every live reader returns neither, every held reader
+  the waiting one only (`SeriesAdminsSpec` covers some readers; `liveInSeries`, `liveByUser`,
+  `hasHeldGrant`, `withHeldGrant` and `holdsGrantOnContest` not yet).
+- **restore-script-text (4.1a):** `NoInlineScriptsSpec` recognises the large views' restore script
+  by its exact body (`Restore`). Fix: classify by file only and leave the body to
+  `InlineScriptHashesSpec`, which hashes the rendered scripts.
+- **vendor-patch-text (4.1a):** Jest specs that assert the text of `public/javascripts/unitegallery.js`:
+  `unitegallery-alt.test.js` (the `escapeAttr(…)` lines and their count) and
+  `unitegallery-patches.test.js` (`tile_as_link: false,` and the other defaults). Fix: run the
+  patched gallery in jsdom and read the defaults and the rendered `alt` from it.

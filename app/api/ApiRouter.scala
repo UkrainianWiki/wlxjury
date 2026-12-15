@@ -24,8 +24,10 @@ import scala.util.control.NonFatal
   *    never runs.
   *
   * `api.ApiRouterGuardSpec` is a tripwire, not a proof: it fails if the router takes another kind of
-  * dependency, if [[routes]] is not this composition, if `Api.routes` is not Tapir's interpreter
-  * alone, or if `conf/routes` routes anything else under `/api`. A reviewer still checks a new route.
+  * dependency, if a probe request without a caller is answered otherwise than by a group's 401 or
+  * as Tapir's API answers it, if Tapir's API answers one otherwise than with an endpoint's 401 or
+  * 400 or its JSON 404, or if `conf/routes` routes anything else under `/api`. A route at a path no
+  * probe uses passes: a reviewer still checks a new route.
   */
 class ApiRouter @Inject() (api: Api, graphql: GraphQLController, blocking: BlockingExecutionContext)(implicit
     ec: ExecutionContext,
