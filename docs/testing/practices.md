@@ -62,6 +62,22 @@ load does one of these, or builds its own `GuiceApplicationBuilder`. *Why:* pars
 `services.TestRoundServices` without an app). A spec of the scheduler itself
 (`JobSchedulerSpec`) builds its own.
 
+**1.5 A page's logic is tested once, as a page model.** What a page decides (its order and ties,
+the columns it shows, its counts, the numbers' form, its URLs) sits in a page model the controller
+builds from what it read and the template draws; logic found in a controller or a template moves
+there first. The model gets a pure spec that builds its input in memory, and its template may get
+a view spec that renders it from model values; the SQL that gives the model its rows gets a DAO
+spec whose examples each seed the few rows that show one rule, not one fixture shared by all. The
+page's app-level spec keeps authorization with every negative case (§6.3), the wiring (a
+request's parameters reach the model, the page shows its result) and a smoke render. Example: the
+authors list. `controllers.AuthorsPageSpec` tests `AuthorsPage` (built from rows by
+`AuthorsPage.from`), `views.AuthorsViewSpec` renders `authors.scala.html` from it,
+`db.scalikejdbc.AuthorStatsSpec` tests `AuthorStats`' grouping and counts, and `AuthorsSpec`
+keeps the refusals, one sorted round page and the links to the list. A component a page reuses
+is §1.4's. *Why:* each ordering case behind a Play app and a 54-line fixture cost a truncation
+and requests, and the shared fixture hid which row showed which rule; on the model a case costs
+microseconds.
+
 ## 2. Isolation and the shared server
 
 **2.1 Choose isolation by session.** Pure DAO specs with the session threaded:
