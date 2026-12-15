@@ -1,7 +1,7 @@
 package controllers
 
 import controllers.SettingLock.{Editable, Locked}
-import db.scalikejdbc.{PlayTestDb, Round, TestDb, User}
+import db.scalikejdbc.{Round, TestDb, User}
 import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import org.scalawiki.dto.Page
@@ -9,20 +9,19 @@ import play.api.Application
 import play.api.inject.bind
 import play.api.libs.json.Json
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.RoundService
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler, RoundRebalanceHandler}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobJdbc, NewJob}
+import testkit.AppDbSpec
 
 /** [[RoundEditState.load]] on the database: the facts it reads and the locks they give, and the rating type's rules
   * (RoundEditState.rates: the form's, also under the save's lock since I2, and the jurors form's), so that a change of
   * them is deliberate.
   */
-class RoundEditStateLoadSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundEditStateLoadSpec extends AppDbSpec {
 
   /** A source edit of the round that failed after saving its change: half applied. */
   private def halfAppliedJob(contestId: Long, roundId: Long): Long = DB.localTx { implicit s =>

@@ -1,21 +1,15 @@
 package db.scalikejdbc
 
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
+import testkit.DbSpec
 
 /** The round-first rule's run-time guard ([[RoundWrites]], W2 of
   * docs/plans/2026-11-03-write-path-simplification.md): a structural writer that hasn't
   * locked its rounds (or a file's rounds) first in its transaction fails before it writes, and
   * writes nothing; with the lock it runs.
   */
-class RoundWritesGuardSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundWritesGuardSpec extends DbSpec {
 
   private def setUp(): (Long, Long) = {
     implicit val contest: ContestJury = createContests(10).head

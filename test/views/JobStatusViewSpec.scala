@@ -4,8 +4,9 @@ import org.jsoup.Jsoup
 import play.api.libs.json.Json
 import play.api.mvc.Request
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import services.jobs.{Job, JobError, JobStatus}
+import testkit.AppSpec
 
 import java.nio.file.{Files, Path, Paths}
 import scala.jdk.CollectionConverters._
@@ -16,7 +17,7 @@ import java.time.Instant
   * (an import's title, "Check of files and votes (job 5)") shown once on its own line with no colon after it,
   * and the status text carrying only the progress, in job-status.js's words, never the title again.
   */
-class JobStatusViewSpec extends PlaySpecification {
+class JobStatusViewSpec extends AppSpec {
 
   implicit val request: Request[_] = FakeRequest("GET", "/admin/import").withCSRFToken
   // stub messages: a key renders as itself

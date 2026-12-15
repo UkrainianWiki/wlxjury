@@ -7,7 +7,8 @@ import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import java.time.LocalDate
 import scala.concurrent.Future
@@ -18,8 +19,7 @@ import scala.concurrent.Future
   * refused, unchanged, to another contest's admin, an organizer, a juror, an inactive membership and the
   * signed out, and without the CSRF token. A contest without one has none and Europe/Kyiv.
   */
-class UploadPeriodSpec extends PlaySpecification with PlayTestDb {
-  sequential
+class UploadPeriodSpec extends AppDbSpec {
 
   private case class Fixture(contest: ContestJury, admin: User, organizer: User, juror: User, adminB: User, inactive: User)
 

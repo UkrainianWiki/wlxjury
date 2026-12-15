@@ -6,11 +6,12 @@ import org.specs2.mutable.Specification
 import org.specs2.specification.{BeforeAll, BeforeEach}
 import play.api.http.HttpEntity
 import play.api.mvc.{ControllerComponents, RequestHeader, Session}
-import play.api.test.{FakeRequest, Helpers, PlaySpecification}
+import play.api.test.{FakeRequest, Helpers}
+import testkit.AppSpec
 
 class SecuredWithCc extends Secured(Helpers.stubControllerComponents())
 
-class SecuredSpec extends PlaySpecification with Mockito with PlayTestDb
+class SecuredSpec extends AppSpec with Mockito with PlayTestDb
     with BeforeAll with BeforeEach {
 
   sequential

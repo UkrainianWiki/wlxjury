@@ -7,7 +7,8 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element}
 import play.api.Application
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import scala.jdk.CollectionConverters._
 
@@ -25,9 +26,7 @@ import scala.jdk.CollectionConverters._
   * root's "Abandon the change" (it is a failed job's, `RoundMembershipAbandonSpec`). The round form has no Pause/Resume
   * (its Jurors panel went to "Jurors and voting", checked here).
   */
-class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
-
-  sequential
+class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private val model = AsBuilt.model.resolved
 

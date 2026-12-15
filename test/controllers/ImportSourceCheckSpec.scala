@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, User}
+import db.scalikejdbc.User
 import org.intracer.wmua.{ContestJury, Image}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -9,11 +9,12 @@ import play.api.inject.bind
 import play.api.libs.json.Json
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import services.diagnostics.HealthFixtures
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile, FakeMonumentListSource, ImageImportHandler,
   ImportState, MonumentImportState, MonumentListImportHandler, MonumentListSource, NameProbe}
 import services.jobs.{JobJdbc, JobStatus, Progress}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -24,9 +25,7 @@ import scala.jdk.CollectionConverters._
   * down: said so, and the next send reads the name as a page. A prefixed source and a pasted list
   * are read as before, unchecked. And an import that found no files says so on the page.
   */
-class ImportSourceCheckSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class ImportSourceCheckSpec extends AppDbSpec {
 
   private val names = Map(
     "Only a page" -> NameProbe(page = true, category = false),

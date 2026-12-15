@@ -4,8 +4,9 @@ import db.scalikejdbc._
 import flow.Phase
 import play.api.Application
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc.GlobalSettings
+import testkit.AppDbSpec
 
 import scala.jdk.CollectionConverters._
 
@@ -13,9 +14,7 @@ import scala.jdk.CollectionConverters._
   * C1): what a GET of the page reads. Each round's phase and its menu of tabs come from what the page read before the
   * menu (the rounds' latest jobs, holds, freezes and setup steps): no statement per round more.
   */
-class RoundsRowSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
-
-  sequential
+class RoundsRowSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** The statements of one GET of `path` for `who`, after a first GET that fills the caches. The session is a sign-in's
     * ([[Secured.signedInSession]]), as the browser sends it: a session of the user name alone is one from before S3,

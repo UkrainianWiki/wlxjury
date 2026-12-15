@@ -1,10 +1,11 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, SharedTestDb, User}
+import db.scalikejdbc.{SharedTestDb, User}
 import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.PasswordHasher
+import testkit.AppDbSpec
 
 import java.util.concurrent.{Callable, Executors}
 
@@ -12,9 +13,7 @@ import java.util.concurrent.{Callable, Executors}
   * setup token, never by a public form; once an account exists, or without a token, there is
   * no such page; of two concurrent setups only one creates root.
   */
-class SetupSpec extends PlaySpecification with PlayTestDb with AccountTestSupport {
-
-  sequential
+class SetupSpec extends AppDbSpec with AccountTestSupport {
 
   private val SetupToken = "s" * 40
 

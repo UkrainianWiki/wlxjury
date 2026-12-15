@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{ImageJdbc, LegacyJuryOrgView, PlayTestDb, Round, RoundCriterion, RoundUser, VoteJdbc, User, UserContestJdbc}
+import db.scalikejdbc.{ImageJdbc, LegacyJuryOrgView, Round, RoundCriterion, RoundUser, VoteJdbc, User, UserContestJdbc}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import play.api.Application
@@ -9,12 +9,11 @@ import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.{CommentJdbc, Image}
 import org.specs2.mock.Mockito.mock
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, Helpers, PlaySpecification}
+import play.api.test.{FakeRequest, Helpers}
 import services.{GalleryService, RoundService}
+import testkit.AppDbSpec
 
-class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class MutationAuthorizationSpec extends AppDbSpec {
 
   private val galleryService = new GalleryService
 

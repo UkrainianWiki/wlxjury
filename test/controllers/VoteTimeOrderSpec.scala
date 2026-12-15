@@ -8,8 +8,9 @@ import org.specs2.matcher.ThrownExpectations
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.AppSpec
 
 import java.time.{ZoneId, ZonedDateTime}
 import scala.concurrent.Future
@@ -21,7 +22,7 @@ import scala.jdk.CollectionConverters._
   * large view's places and through the router; the order menu's entries per tab. Thrown
   * expectations: the helpers' status checks count.
   */
-class VoteTimeOrderSpec extends PlaySpecification with ThrownExpectations with PlayTestDb {
+class VoteTimeOrderSpec extends AppSpec with ThrownExpectations with PlayTestDb {
 
   sequential
 

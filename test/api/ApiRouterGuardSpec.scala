@@ -4,7 +4,8 @@ import db.scalikejdbc.{PlayTestDb, User}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import play.api.mvc.{EssentialAction, RequestHeader, Result, Results}
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppSpec
 
 import java.lang.reflect.Modifier
 import java.nio.charset.StandardCharsets.UTF_8
@@ -20,7 +21,7 @@ import scala.concurrent.ExecutionContext
   * router, another composition of its routes, a non-Tapir route in `Api.routes`, another
   * `conf/routes` entry under `/api`. A reviewer still checks a new route.
   */
-class ApiRouterGuardSpec extends PlaySpecification with PlayTestDb {
+class ApiRouterGuardSpec extends AppSpec with PlayTestDb {
 
   /** A group whose handler records the caller it ran with, and answers 200. */
   private class Recording extends CallerRoutes {

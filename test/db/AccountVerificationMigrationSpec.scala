@@ -1,9 +1,8 @@
 package db
 
-import db.scalikejdbc.{SharedTestDb, TestDb, User}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
+import db.scalikejdbc.User
 import _root_.scalikejdbc._
+import testkit.DbSpec
 
 import java.nio.file.{Files, Paths}
 import scala.util.Try
@@ -12,11 +11,7 @@ import scala.util.Try
   * marks root accounts with an email verified and nobody else; the table refuses an unknown
   * purpose or a role that is not a contest role.
   */
-class AccountVerificationMigrationSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class AccountVerificationMigrationSpec extends DbSpec {
 
   private val Script = "conf/db/migration/default/V77__Account_verification_and_tokens.sql"
 

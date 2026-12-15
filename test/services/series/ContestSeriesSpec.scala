@@ -1,24 +1,18 @@
 package services.series
 
-import db.scalikejdbc.{ContestChangeJdbc, ContestJuryJdbc, Round, SeriesJdbc, SharedTestDb, TestDb, User, UserContestJdbc}
+import db.scalikejdbc.{ContestChangeJdbc, ContestJuryJdbc, Round, SeriesJdbc, User, UserContestJdbc}
 import org.intracer.wmua.ContestJury
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.diagnostics.HealthFixtures
 import services.imports.ImportState
+import testkit.DbSpec
 
 /** Root's work on contest series (contest series plan §3.1, §3.5; CY-1): the key of one live
   * contest per series and year, the derived previous year, assigning, moving and unassigning with
   * the identity check, retiring and un-retiring contests and series, the bulk assignment as one
   * batch and its undo, and the change log. Committed rows: the service runs its own transactions.
   */
-class ContestSeriesSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class ContestSeriesSpec extends DbSpec {
 
   private def root: User =
     User.create(User("Root", s"root${System.nanoTime()}@example.org", None, Set(User.ROOT_ROLE), isRoot = true))

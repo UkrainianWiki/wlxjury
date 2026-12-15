@@ -2,14 +2,15 @@ package api
 
 import controllers.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import controllers.Secured
-import db.scalikejdbc.{ApiTokenJdbc, ContestJuryJdbc, PlayTestDb, User, UserContestJdbc}
+import db.scalikejdbc.{ApiTokenJdbc, ContestJuryJdbc, User, UserContestJdbc}
 import org.intracer.wmua.ContestJury
 import play.api.Application
 import play.api.libs.json.{JsValue, Json}
 import play.api.mvc.{Cookie, Result}
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.ApiTokenService
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -20,9 +21,7 @@ import scala.jdk.CollectionConverters._
   * checked for every session write, and skipped only for a Bearer request without the
   * session cookie.
   */
-class ApiSpec extends PlaySpecification with PlayTestDb with JsonFormat {
-
-  sequential
+class ApiSpec extends AppDbSpec with JsonFormat {
 
   private val rootEmail = "root@example.com"
   private val adminEmail = "admin@example.com"

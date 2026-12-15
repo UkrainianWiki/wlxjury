@@ -1,16 +1,17 @@
 package controllers
 
-import db.scalikejdbc.{ContestJuryJdbc, PlayTestDb, Round, RoundImageJdbc, TestDb, User, UserContestJdbc}
+import db.scalikejdbc.{ContestJuryJdbc, Round, RoundImageJdbc, TestDb, User, UserContestJdbc}
 import org.intracer.wmua.{ContestJury, Image, UploadWindow}
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.inject.bind
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.{RoundService, TestRoundServices}
 import services.distribution.{DistributionSource, RoundDistributionHandler}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
+import testkit.AppDbSpec
 
 import java.time.{Instant, LocalDate}
 
@@ -22,8 +23,7 @@ import java.time.{Instant, LocalDate}
   * files", the fill and a re-apply; a list's files get their dispositions; a contest's later change never
   * changes a saved round; a round without a rule is filled as before.
   */
-class RoundUploadDatesSpec extends PlaySpecification with PlayTestDb {
-  sequential
+class RoundUploadDatesSpec extends AppDbSpec {
 
   // May 2026 in Kyiv is UTC+3: the custom range 1–31 May is [30 April 21:00 UTC, 31 May 21:00 UTC)
   private val periodStart = Instant.parse("2026-04-30T21:00:00Z")

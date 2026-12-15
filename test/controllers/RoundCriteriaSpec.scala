@@ -7,8 +7,9 @@ import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -21,9 +22,7 @@ import scala.jdk.CollectionConverters._
   * catalogue: listed and added to by root and the admins of the session's contest. Refusals:
   * a juror, an organizer, another contest's admin (403, nothing written), no CSRF token.
   */
-class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundCriteriaSpec extends AppDbSpec {
 
   private def image(id: Long) = Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
 

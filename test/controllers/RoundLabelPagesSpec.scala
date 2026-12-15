@@ -7,8 +7,9 @@ import org.jsoup.nodes.Document
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -19,9 +20,7 @@ import scala.jdk.CollectionConverters._
   * rules, Matching files, Jurors and voting, Statistics) of a round in every phase, as its contest's admin and as
   * root, who see the most of a page's refusals and notes.
   */
-class RoundLabelPagesSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
-
-  sequential
+class RoundLabelPagesSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private val Name = "Finale"
 

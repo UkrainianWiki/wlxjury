@@ -1,7 +1,7 @@
 package controllers
 
 import controllers.CsrfTestApp.{token => csrfToken, withCsrfApp}
-import db.scalikejdbc.{AccountChangeJdbc, AccountTokenJdbc, ContestJuryJdbc, LockWaits, PlayTestDb, SharedTestDb, User,
+import db.scalikejdbc.{AccountChangeJdbc, AccountTokenJdbc, ContestJuryJdbc, LockWaits, User,
   UserContest, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import org.apache.pekko.stream.Materializer
 import play.api.Application
@@ -11,6 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.UserService
+import testkit.AppDbSpec
 
 import java.util.concurrent.CountDownLatch
 import scala.concurrent.duration._
@@ -22,9 +23,7 @@ import scala.concurrent.{Await, ExecutionContext, Future}
   * contests), with masked addresses outside their contests, and add one by id with the email
   * path's rule. Signed-out users, organizers, jurors and inactive members get nothing.
   */
-class AccountSearchSpec extends PlaySpecification with PlayTestDb with AccountTestSupport {
-
-  sequential
+class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
 
   private def session(user: User, contestId: Option[Long]): Seq[(String, String)] =
     Seq(Secured.UserName -> user.email) ++ contestId.map(Secured.CurrentContestId -> _.toString)

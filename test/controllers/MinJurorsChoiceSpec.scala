@@ -2,14 +2,15 @@ package controllers
 
 import db.scalikejdbc.{Round, User}
 import org.jsoup.Jsoup
-import play.api.test.{Helpers, PlaySpecification}
+import play.api.test.Helpers
+import testkit.AppSpec
 
 import scala.jdk.CollectionConverters._
 
 /** The round form shows "No filter" and preserves its stored threshold while the preview loads
   * the reachable choices (CutPickerFormSpec). The legacy 0 still binds as no filter.
   */
-class MinJurorsChoiceSpec extends PlaySpecification {
+class MinJurorsChoiceSpec extends AppSpec {
   implicit val messages: play.api.i18n.Messages = Helpers.stubMessages()
 
   private val base = Map(

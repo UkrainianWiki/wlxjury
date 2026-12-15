@@ -3,12 +3,11 @@ package db.scalikejdbc
 import db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery
 import org.intracer.wmua.{Image, Vote}
 import org.scalawiki.wlx.dto.Monument
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.distribution.DistributionSource
 import services.distribution.RoundDistributionHandler.PrevVotes
 import services.imports.DeletedFiles
+import testkit.DbSpec
 
 import scala.util.Random
 
@@ -18,12 +17,7 @@ import scala.util.Random
   * open rounds and restored, a file moved between rounds, a file and the unrated votes removed),
   * plus votes without a page id and of a round that doesn't exist, which no read lists.
   */
-class RoundImageReadParitySpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundImageReadParitySpec extends DbSpec {
 
   private def q[A](statement: SQLSyntax)(f: WrappedResultSet => A): List[A] = DB.readOnly(implicit s => sql"$statement".map(f).list())
 

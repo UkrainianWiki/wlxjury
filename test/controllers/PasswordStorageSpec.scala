@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, User}
+import db.scalikejdbc.User
 import org.apache.pekko.stream.Materializer
 import org.specs2.mock.Mockito
 import play.api.Application
@@ -10,6 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.{PasswordHasher, SMTPOrWikiMail, UserService}
+import testkit.AppDbSpec
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.MessageDigest
@@ -18,9 +19,7 @@ import scala.concurrent.Future
 /** Passwords are stored as bcrypt hashes (the tests' cost, 4); a legacy SHA-1 hash signs in
   * once and is replaced. See [[services.PasswordHasher]].
   */
-class PasswordStorageSpec extends PlaySpecification with PlayTestDb with Mockito {
-
-  sequential
+class PasswordStorageSpec extends AppDbSpec with Mockito {
 
   private val Bcrypt4 = """\$2b\$04\$[./A-Za-z0-9]{53}"""
   private val Legacy = "[0-9a-f]{40}"

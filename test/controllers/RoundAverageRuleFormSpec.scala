@@ -5,7 +5,8 @@ import org.intracer.wmua.{AverageRule, Image}
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -15,9 +16,7 @@ import scala.concurrent.Future
   * rating); saved there at any time, open or stopped; kept by a client without the select; refused, unchanged, to
   * others and to an unknown value; shown on the round's statistics page.
   */
-class RoundAverageRuleFormSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundAverageRuleFormSpec extends AppDbSpec {
 
   private val contestId = 10L
 

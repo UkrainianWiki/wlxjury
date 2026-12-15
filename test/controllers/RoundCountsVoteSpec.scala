@@ -6,9 +6,10 @@ import org.intracer.wmua._
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.counts.RoundCountsRecompute
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -17,9 +18,7 @@ import scala.concurrent.Future
   * a criteria round mark their files, and after a recompute the counts equal the votes'
   * (invariant 5, [[RoundImageInvariants]]).
   */
-class RoundCountsVoteSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundCountsVoteSpec extends AppDbSpec {
 
   private val recompute = new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false))
 

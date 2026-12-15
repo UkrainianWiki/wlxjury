@@ -3,12 +3,11 @@ package services.distribution
 import db.scalikejdbc._
 import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.{BinaryOrder, ContestJury, Image, RejectedMode}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import play.api.libs.json.Json
 import scalikejdbc.{DB, DBSession}
 import services.jobs.{Job, JobError, JobJdbc, JobScheduler, JobStatus, NewJob, Progress}
 import services.{RoundService, TestRoundServices}
+import testkit.DbSpec
 
 import java.io.FileReader
 import java.util.{Properties, UUID}
@@ -22,11 +21,7 @@ import scala.jdk.CollectionConverters._
   * without a previous round), "Count new files", "Distribute new files", a resubmit after a failure,
   * and the in-memory reference.
   */
-class ExcludeRoundsSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class ExcludeRoundsSpec extends DbSpec {
 
   /** The round form's regions for a Ukrainian contest, all selected (its "select all"). */
   private val allRegions: Seq[String] = {

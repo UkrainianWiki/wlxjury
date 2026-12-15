@@ -1,9 +1,8 @@
 package db.scalikejdbc
 
-import org.specs2.mutable.Specification
 import org.specs2.specification.core.Fragment
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
+import testkit.DbSpec
 
 /** The guards against contests sharing one list of files (a category): a blank title names no
   * category; setting a contest's source never looks a category up by its title (only an import
@@ -12,13 +11,7 @@ import scalikejdbc._
   * the row of the empty title (category 248, 1428 files of 10 contests), and a source set by
   * title gave a 2026 contest a 2020 list.
   */
-class SharedCategoryGuardsSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-
-  override protected def before: Any = SharedTestDb.truncateAll()
+class SharedCategoryGuardsSpec extends DbSpec {
 
   private def blankCategory(title: String = ""): Long =
     DB.autoCommit(implicit s => sql"INSERT INTO category (title) VALUES ($title)".updateAndReturnGeneratedKey.apply())

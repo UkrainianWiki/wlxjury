@@ -6,8 +6,7 @@ import scalikejdbc.DBSession
 import services.distribution.RoundDistributionHandler
 import services.jobs.JobStatus
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
+import testkit.DbSpec
 
 import java.util.UUID
 import scala.collection.mutable
@@ -19,12 +18,7 @@ import scala.util.Try
   * organizer's resubmit of the same form (same submission token) must not create the
   * round a second time, and must finish the first one.
   */
-class RoundCreationResubmitSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundCreationResubmitSpec extends DbSpec {
 
   /** Fails the first `failures` chunks it inserts, and records whether the watched
     * (previous) rounds were active when a chunk was inserted.

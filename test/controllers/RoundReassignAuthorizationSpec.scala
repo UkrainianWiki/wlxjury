@@ -6,9 +6,10 @@ import org.intracer.wmua.Image
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.{RoundReassign, RoundRebalanceHandler}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -21,9 +22,7 @@ import scala.jdk.CollectionConverters._
   * running refused, the CSRF token; the POST lands on the page; the jurors' table's link on the page (never on the
   * round's statistics, which show the waiting count), the round form's tick.
   */
-class RoundReassignAuthorizationSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundReassignAuthorizationSpec extends AppDbSpec {
 
   private implicit val autoSession: DBSession = AutoSession
 

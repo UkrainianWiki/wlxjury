@@ -5,17 +5,16 @@ import org.intracer.wmua.{ContestJury, Image, Vote}
 import play.api.Application
 import play.api.libs.json.JsObject
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.AppDbSpec
 
 import java.net.URLEncoder
 
 /** A round's gallery's regions (its region menu, read when opened: GalleryController.regions):
   * named by the contest's kind, and each region's link listing the files the region has.
   */
-class GalleryRegionsSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class GalleryRegionsSpec extends AppDbSpec {
 
   private case class Fixture(contest: ContestJury, admin: User, juror: User, round: Round)
 

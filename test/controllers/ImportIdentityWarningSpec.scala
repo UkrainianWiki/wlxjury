@@ -1,16 +1,17 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, User}
+import db.scalikejdbc.User
 import org.intracer.wmua.{ContestJury, Image}
 import play.api.Application
 import play.api.inject.bind
 import play.api.libs.json.{JsNull, JsString}
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile, FakeMonumentListSource, ImageImportHandler,
   MonumentListSource, NameProbe}
 import services.jobs.JobJdbc
+import testkit.AppDbSpec
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets.UTF_8
@@ -21,9 +22,7 @@ import scala.concurrent.Future
   * the admin types (the script's GET), before anything is queued; a warning only, never a refusal.
   * Over a stub Commons ([[FakeCommonsSource]]).
   */
-class ImportIdentityWarningSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class ImportIdentityWarningSpec extends AppDbSpec {
 
   private val nepalCategory = "Category:Images from Wiki Loves Monuments 2026 in Nepal"
   private val nepalName = "Wiki Loves Monuments 2026 in Nepal"

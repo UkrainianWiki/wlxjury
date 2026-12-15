@@ -3,9 +3,8 @@ package org.intracer.wmua.cmd
 import org.intracer.wmua.cmd.InMemoryDistribution._
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
+import testkit.DbSpec
 
 /** A distribution writes images x jurors vote rows. The driver doesn't split one
   * JDBC batch to fit the server's max_allowed_packet, so a single batch of them fails
@@ -13,12 +12,7 @@ import scalikejdbc._
   * max_allowed_packet of 1M, where that happens between 20k and 30k rows (production's
   * 16M: roughly 400k rows, e.g. 40k images x 10 jurors).
   */
-class DistributeImagesBatchSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class DistributeImagesBatchSpec extends DbSpec {
 
   private lazy val distributor = new DistributeImages(ImageJdbc)
 

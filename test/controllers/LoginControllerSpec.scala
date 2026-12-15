@@ -9,8 +9,9 @@ import play.api.mvc._
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.{SMTPOrWikiMail, UserService}
+import testkit.AppSpec
 
-class LoginControllerSpec extends PlaySpecification with Results with PlayTestDb with Mockito {
+class LoginControllerSpec extends AppSpec with Results with PlayTestDb with Mockito {
 
   sequential
 

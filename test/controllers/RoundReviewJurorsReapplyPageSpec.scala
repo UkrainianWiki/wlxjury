@@ -6,9 +6,10 @@ import org.intracer.wmua.{ContestJury, Image}
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -20,9 +21,7 @@ import scala.jdk.CollectionConverters._
   * filters" to its admins, whose POST re-applies them and the review page shows the result; an
   * organizer, a juror and another contest's admin are refused, and the CSRF token is needed.
   */
-class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
 
   private val contestId = 10L
 

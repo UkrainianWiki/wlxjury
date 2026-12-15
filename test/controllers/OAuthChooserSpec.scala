@@ -8,6 +8,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import play.api.{Application, Configuration}
 import services.oauth._
+import testkit.AppSpec
 
 import java.net.URI
 import scala.concurrent.Future
@@ -15,7 +16,7 @@ import scala.concurrent.Future
 /** The account chooser (OAuthChooserController): a Wikimedia sign-in whose username several
   * accounts have. A fake provider; no call leaves the JVM.
   */
-class OAuthChooserSpec extends PlaySpecification with Results with PlayTestDb with AccountTestSupport {
+class OAuthChooserSpec extends AppSpec with Results with PlayTestDb with AccountTestSupport {
 
   sequential
 

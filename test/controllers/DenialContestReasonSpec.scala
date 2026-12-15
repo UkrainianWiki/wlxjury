@@ -1,11 +1,12 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, Round, User, UserContestJdbc}
+import db.scalikejdbc.{Round, User, UserContestJdbc}
 import play.api.Application
 import play.api.libs.json.Json
 import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -14,9 +15,7 @@ import scala.concurrent.Future
   * contests with its role in each, and says whom to ask; it no longer puts "this page is for:
   * Admin" beside "your role in <the account's contest>: Admin" (26.11.5, reference 5b176f4a).
   */
-class DenialContestReasonSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class DenialContestReasonSpec extends AppDbSpec {
 
   private def member(email: String, memberships: (Long, String)*): User = {
     val created = User.create(User(email, email, None, Set.empty, Some("hash")))

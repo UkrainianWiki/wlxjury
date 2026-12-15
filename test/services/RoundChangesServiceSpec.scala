@@ -2,10 +2,9 @@ package services
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import play.api.libs.json.{JsBoolean, JsNull, JsNumber, JsObject, JsString, JsValue, Json}
 import scalikejdbc._
+import testkit.DbSpec
 
 import scala.util.Try
 
@@ -15,12 +14,7 @@ import scala.util.Try
   * transaction of its save, with the old and new values of only what changed, none when nothing
   * changed or no account did it, and none when the save rolls back. Jobs run inline; truncation.
   */
-class RoundChangesServiceSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundChangesServiceSpec extends DbSpec {
 
   /** Files 1-4 small (0.8 Mpx), 5-8 large (6 Mpx), in the contest's category; three jurors, an admin. */
   private def setUp(): (ContestJury, Seq[User], User) = {

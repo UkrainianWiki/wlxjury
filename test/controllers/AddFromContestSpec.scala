@@ -1,7 +1,7 @@
 package controllers
 
 import controllers.CsrfTestApp.{token => csrfToken, withCsrfApp}
-import db.scalikejdbc.{AccountChangeJdbc, AccountTokenJdbc, ContestJuryJdbc, PlayTestDb, User, UserContest, UserContestJdbc,
+import db.scalikejdbc.{AccountChangeJdbc, AccountTokenJdbc, ContestJuryJdbc, User, UserContest, UserContestJdbc,
   UserIdentity, UserIdentityJdbc}
 import org.apache.pekko.stream.Materializer
 import play.api.Application
@@ -9,6 +9,7 @@ import play.api.mvc.Result
 import play.api.test._
 import scalikejdbc._
 import services.{AccountNotices, AddFromContest, UserService}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -19,9 +20,7 @@ import scala.concurrent.Future
   * jurors, other contests' admins and signed-out users get nothing; a source the admin doesn't
   * administer, or an id that is not one of its members, is a 404.
   */
-class AddFromContestSpec extends PlaySpecification with PlayTestDb with AccountTestSupport {
-
-  sequential
+class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
 
   private def session(user: User, contestId: Option[Long]): Seq[(String, String)] =
     Seq(Secured.UserName -> user.email) ++ contestId.map(Secured.CurrentContestId -> _.toString)

@@ -1,12 +1,13 @@
 package controllers
 
 import controllers.CsrfTestApp.{token, withCsrfApp}
-import db.scalikejdbc.{PlayTestDb, SharedTestDb, User, UserContestJdbc}
+import db.scalikejdbc.{SharedTestDb, User, UserContestJdbc}
 import play.api.Application
 import org.specs2.mock.Mockito
 import play.api.mvc.{ControllerComponents, Cookie, Result}
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import services.{SMTPOrWikiMail, UserService}
 
@@ -17,9 +18,7 @@ import scala.concurrent.Future
   * auto in the signed-in user's own row and in the theme cookie, and goes back to a local
   * page. Signing in and saving the own profile set the cookie from the user's row.
   */
-class ThemeSwitchSpec extends PlaySpecification with PlayTestDb with Mockito {
-
-  sequential
+class ThemeSwitchSpec extends AppDbSpec with Mockito {
 
   private val email = "tina@example.com"
   private val otherEmail = "omar@example.com"

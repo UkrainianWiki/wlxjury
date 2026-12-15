@@ -1,18 +1,14 @@
 package services.imports
 
-import db.scalikejdbc.{FirstUploadJdbc, SharedTestDb, TestDb, User}
+import db.scalikejdbc.{FirstUploadJdbc, User}
 import java.time.Instant
 import org.intracer.wmua.Image
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.TestRoundServices
 import services.jobs.{JobJdbc, JobStatus}
+import testkit.DbSpec
 
-class FirstUploadBackfillSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-  sequential
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class FirstUploadBackfillSpec extends DbSpec {
 
   private val first = Instant.parse("2020-05-01T12:00:00Z")
   private def answered(id: Long) =

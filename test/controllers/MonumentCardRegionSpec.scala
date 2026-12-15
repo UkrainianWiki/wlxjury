@@ -6,9 +6,10 @@ import org.scalawiki.wlx.dto.Monument
 import play.api.Application
 import play.api.i18n.{Messages, MessagesApi}
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
+import testkit.AppDbSpec
 
 /** The region a file's monument card names ([[services.regions.RegionScheme.monumentRegion]]):
   * for a special nomination's own monument (production's `92-232-4801`, the Bulgarian heritage
@@ -16,9 +17,7 @@ import services.TestRoundServices
   * round review's file page (the reported page) and in a round's large view; any other monument's
   * region as before.
   */
-class MonumentCardRegionSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class MonumentCardRegionSpec extends AppDbSpec {
 
   private val contestId = 10L
   private val Nominated = "92-232-4801"

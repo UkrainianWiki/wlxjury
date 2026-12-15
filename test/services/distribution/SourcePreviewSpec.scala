@@ -4,23 +4,17 @@ import db.scalikejdbc._
 import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.{ContestJury, Image}
 import org.specs2.matcher.MatchResult
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
 import services.{RoundService, TestRoundServices}
+import testkit.DbSpec
 
 /** The source preview of a round (R2b, docs/plans/2026-11-30-round-source-preview.md §8): parity with a
   * re-apply as the oracle (its three stated differences each asserted), legacy rows judged by today's
   * rules (decision 1), the round untouched by a preview, the fingerprint (matches and the stale
   * signals), the gate and the Retry. Jobs run inline; truncation, not AutoRollback.
   */
-class SourcePreviewSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class SourcePreviewSpec extends DbSpec {
 
   import SourcePreview.Category
 
