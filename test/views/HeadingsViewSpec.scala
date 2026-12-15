@@ -1,7 +1,7 @@
 package views
 
 import controllers.{GalleryView, Pager, RateDistribution, RoundList}
-import db.scalikejdbc.User
+import db.scalikejdbc.{SharedTestDb, User}
 import org.intracer.wmua.{Image, ImageWithRating, Vote}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -14,8 +14,8 @@ import scala.jdk.CollectionConverters._
 
 /** Each page's one h1, its title: shown on an admin or error page (with a smaller heading's
   * look), for screen readers only where the page shows no title (a gallery, the large view);
-  * a gallery's tiles are scroll targets by their own id, not by an empty h1 each. No database
-  * or Play app.
+  * a gallery's tiles are scroll targets by their own id, not by an empty h1 each. No Play app;
+  * the shared test database only for the admin page, whose navbar counts the contest's rounds.
   */
 class HeadingsViewSpec extends PlaySpecification {
 
@@ -42,6 +42,9 @@ class HeadingsViewSpec extends PlaySpecification {
   "a page" should {
 
     "have its title as its one h1: an admin page's, with an h3's look" in {
+      // the admin navbar counts the contest's rounds (Round.countByContest, its Statistics link): the
+      // shared test database, so the example doesn't depend on a database spec having run before it
+      SharedTestDb.initialized must beTrue
       val form = Form(tuple("userstoimport" -> text, "role" -> text, "sendInvitation" -> play.api.data.Forms.boolean))
       h1s(contentAsString(views.html.importUsers(admin, form, 1L))) must_== Seq("h3" -> "import")
     }
