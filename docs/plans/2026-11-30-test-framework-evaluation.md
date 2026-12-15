@@ -393,16 +393,18 @@ override kinds could follow the same way if the measurement says they're worth i
   what we know of.
 - Effort: about 1 agent day for `CommonsSource`, plus moving the 136 call sites (mechanical).
 
-**Questions for the maintainer** (open; the defaults are recommendations):
-- **Q11.** Fewer per-test app starts: share one `MessagesApi` across the test apps, then a
-  swappable `CommonsSource` in the shared app? *Default: yes to the `MessagesApi` (≈ 47 s, a few
-  lines). The swappable `CommonsSource` comes after Q10's parallel forks, measured again then:
-  the per-test apps are ≈ 91 s (9 %) today, just under a 10 % bar, and forks spread them over
-  JVMs.*
-- **Q12.** Compile-time DI? *Default: no, not for test speed: it saves about 1.5 % of a run
-  (§10). Revisit only if compile-checked wiring is wanted for its own sake, or when the Scala 3
-  move rewrites the modules anyway; then manual wiring rather than macwire, with no macro cost on
-  the compile.*
+**Questions for the maintainer** (word labels, [docs README](../README.md) §4):
+- **shared-messages-api.** Should the test apps share one `MessagesApi`, instead of each loading
+  the messages again (≈ 47 s a run, a few lines in the harness)? **Decided: yes (the maintainer,
+  2026-12-15).**
+- **swappable-commons-source.** Should the shared app get a swappable `CommonsSource`, so that most
+  of the 231 per-test apps go? *Open. Recommended: after Q10's parallel forks, measured again
+  then: the per-test apps are ≈ 91 s (9 %) today, just under a 10 % bar, and forks spread them
+  over JVMs.*
+- **compile-time-di.** Compile-time DI instead of Guice? *Open. Recommended: no, not for test
+  speed: it saves about 1.5 % of a run (§10). Revisit only if compile-checked wiring is wanted for
+  its own sake, or when the Scala 3 move rewrites the modules anyway; then manual wiring rather
+  than macwire, with no macro cost on the compile.*
 
 ## 6. Stage-2 measurement protocol
 
