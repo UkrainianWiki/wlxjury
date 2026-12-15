@@ -293,6 +293,96 @@ leaves off. Server tuning is therefore not a new step.
    - None of these changes the framework question (§4): they cut run time, which §2 puts mostly in
      MariaDB and Play.
 
+### 5.6 App start: compile-time DI instead of Guice, or fewer app starts?
+
+**The option** (the maintainer's question, 2026-12-15): the app is wired by Guice at run time. Would
+compile-time DI speed up the app's start, and what else would it bring or cost?
+
+**Where app starts happen in the tests (counted on master `c24f5924`):**
+- `testDbApp` with no extra config, the usual call, reuses `SharedPlayApp`: one app per test JVM.
+- A fresh app, with its own Guice injector, starts for:
+  - each `testDbAppWith(overrides)` call: 174 call sites in 23 files. 136 of the overrides only
+    replace `CommonsSource` with a fake (`bind[CommonsSource]`); `MonumentListSource`,
+    `DistributeImages` and a few services make up the rest;
+  - each `testDbApp` with an implicit config map: 11 files;
+  - the 10 files that call `GuiceApplicationBuilder` themselves (`ProductionFilters`,
+    `AllowedHostsSpec`, `ConnectionPoolConfigSpec`, the migration and schema specs, among others).
+- How long one start takes, and Guice's share of it, is measured in the baseline (§6 C, results
+  "App start: Guice share"). A fresh start also does work that isn't DI and stays with any wiring:
+  `AppModule.configure`'s `KOATUU.load()`, the password-hasher and SQL-logging settings, the
+  migrations check, the HikariCP pool, the eager tasks (`JobScheduler`, `RoundCountsTask` and
+  others), and `SharedTestDb.reregisterDefault()` after the stop.
+
+**What the app's wiring is today:**
+- `modules.AppModule`, a Guice `AbstractModule`: 4 bindings, 5 eager singletons, 3 `@Provides`.
+- Three Play `Module`s: `DatabaseMigrationsModule`, `CsrfModule` and `AllowedHostsModule` (the
+  last two replace Play's own through `play.modules.disabled`).
+- `scalikejdbc.PlayDBApiAdapterModule`, a custom loader (`modules.LogSdtErrLoader`), and play-mailer.
+- 89 files with `@Inject`, 39 of them controllers, routed by `InjectedRoutesGenerator`, and
+  `api.ApiRouter` under `/api`.
+
+**Compile-time DI** means Play's `BuiltInComponentsFromContext` plus a components class that
+constructs the controllers, services, filters and the router, by hand or with macwire.
+
+*For it:*
+- Starting the app reflects nothing. Guice's injector build goes away: its scan of the bindings and
+  of the classes it creates on demand, and its proxies. The size of the gain is the baseline's
+  figure, nothing more.
+- A missing or mistyped dependency fails the compile, instead of the start or the first request
+  that needs it.
+- The object graph is plain code, readable and steppable in a debugger. The order of the eager
+  tasks and of the filters is written out rather than implied by bindings.
+- Test overrides become a subclass that overrides a `lazy val`, checked by the compiler, instead
+  of `bind[...]` against a module.
+- Scala 3 (the planned move): manual wiring needs nothing, and macwire supports Scala 3. Guice
+  also works on Scala 3, so this is neither a reason for the move nor a blocker.
+
+*Against it, or its costs:*
+- Every module is wired by hand:
+  - Play's filters, CSRF and allowed hosts included, through `HttpFiltersComponents` or our own;
+  - the DB API adapter (`PlayDBApiAdapter` is a plain constructor);
+  - play-mailer (`MailerComponents`);
+  - the 39 controllers plus `ApiRouter` passed to the generated `Routes`.
+
+  `play.modules.enabled` and `play.modules.disabled` stop applying, so the toggles they carry become
+  code.
+- The filter order, the eager tasks' start (`JobScheduler` takes over the jobs a previous run left)
+  and the stop hooks have to come out the same. That change touches config, filters and security
+  headers, so it is a security change: secure-coding §6, and `testOnly security.*` with
+  `ProductionFilters` ported.
+- The test harness is rewritten: `SharedPlayApp`, `PlayTestDb`'s per-test app, `ProductionFilters`,
+  the 10 direct builder sites and the 174 override sites. The ~1,500 `testDbApp` calls keep their
+  shape, and play-test's helpers work with any `Application`.
+- Compile cost, which is this plan's own target. macwire's `wire[...]` is a macro, so its
+  expansions add to the compile. Manual `new` wiring adds no macro but is longer. Either way, the
+  components class depends on every controller's constructor, so a constructor change recompiles
+  it: a small file.
+- Production starts the app once per deploy, so DI saves next to nothing there; the gain is in
+  tests.
+- Effort (rough): 3–5 agent days plus review, in one PR for the app's wiring (a coexistence phase,
+  with both loaders switched by config, is possible but doubles the wiring for a while) and one or
+  two for the harness.
+
+**A cheaper lever for the same time, whatever the DI: fewer app starts.** Most fresh starts exist
+only to swap `CommonsSource`. `SharedPlayApp` could bind a test `CommonsSource` that delegates to a
+per-example fake. The harness would set the fake before an example and clear it after, and reset
+whatever the shared app's singletons cached from it: `CommonsFileCheck` keeps the answers it got.
+Those examples would then run on the shared app like the ~1,500 `testDbApp` calls. The other
+override kinds could follow the same way if the measurement says they're worth it.
+- The risk is state that leaks between examples through the shared app's singletons, as with any
+  shared app. The `truncateAll` before each example and a reset hook per swappable source cover
+  what we know of.
+- Effort: about 1 agent day for `CommonsSource`, plus moving the 136 call sites (mechanical).
+
+**Questions for the maintainer** (open; the defaults are recommendations):
+- **Q11.** Fewer app starts first, through a swappable `CommonsSource` in the shared app?
+  *Default: yes, if the baseline shows fresh app starts at ≥ 10 % of the test run (about 50 s of
+  CI's 489 s, §2).*
+- **Q12.** Compile-time DI? *Default: decide after the baseline and Q11. Adopt it, with manual
+  wiring rather than macwire (no macro cost on the compile), only if Guice's share of the starts
+  still left after Q11 is ≥ 10 % of the run, or if compile-checked wiring is wanted for its own
+  sake.*
+
 ## 6. Stage-2 measurement protocol
 
 **Conditions:**
