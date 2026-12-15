@@ -76,8 +76,8 @@ before each example overrides `before` and calls `super.before`; one that differ
 not sequential, its own `beforeAll`) extends `Specification` or `AppSpec` with what it needs.
 *Why:* a trait's members get forwarders in every class that mixes it in, and `PlaySpecification`
 is a trait of specs2's `SpecificationLike` and nine Play traits; through an abstract class they are
-generated once. Measured: TODO-I2
-([plan](../plans/2026-11-30-test-framework-evaluation.md) §11).
+generated once. Measured: the cold test compile 15 % faster and its live heap 22 % smaller, and it
+passes at 2048m ([plan](../plans/2026-11-30-test-framework-evaluation.md) §11).
 
 ## 2. Isolation and the shared server
 
