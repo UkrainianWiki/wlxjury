@@ -1,7 +1,7 @@
 package security
 
 import com.typesafe.config.{Config, ConfigFactory, ConfigResolveOptions}
-import db.scalikejdbc.SharedTestDb
+import db.scalikejdbc.{SharedMessages, SharedTestDb}
 import play.api.inject.guice.{GuiceApplicationBuilder, GuiceableModule}
 import play.api.{Application, Configuration}
 import play.filters.csp.CSPConfig
@@ -123,7 +123,8 @@ object ProductionFilters {
         "db.default.password" -> SharedTestDb.password,
         "db.default.url"      -> SharedTestDb.jdbcUrl
       ))
-      .overrides(overrides: _*)
+      // the shared app's Langs and MessagesApi, unless the config changes them
+      .overrides(SharedMessages.overrides(settings.keys ++ config.keys, overrides): _*)
       .build()
 
   /** Stops `app`; its pool was ScalikeJDBC's default, so the shared database's is put back. */
