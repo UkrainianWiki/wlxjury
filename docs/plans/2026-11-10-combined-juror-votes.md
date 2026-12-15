@@ -97,16 +97,16 @@ organizer-only (`juryOrgView`, which once opened them, is ignored, D6).
 
 ## 3. Decisions for the maintainer
 
-| # | Decision | Options | Recommendation |
+| Label | Decision | Options | Recommendation |
 |---|---|---|---|
-| D1 | Who may see combined votes | A, B, C, D, or both C and D, E above | C and D together |
-| D2 | When | any time / only after the round is stopped | only after it is stopped (`Round.openCond`, §4); while a later round on the same files is open, see D9 (§8, §10) |
-| D3 | What is combined | aggregate (score, rank, counts) / plus each juror's vote | aggregate only |
-| D4 | Does a stopped round stay visible to its jurors (read-only) when the setting is on | yes / no, show the results elsewhere | yes: a read-only gallery and large view of that round, no voting |
-| D5 | The setting's place and who sets it | round form, admins only (like the score rule) | round form, admins only, off by default |
+| `who-sees` | Who may see combined votes | A, B, C, D, or both C and D, E above | C and D together |
+| `when-shown` | When | any time / only after the round is stopped | only after it is stopped (`Round.openCond`, §4); while a later round on the same files is open, see D9 (§8, §10) |
+| `what-is-combined` | What is combined | aggregate (score, rank, counts) / plus each juror's vote | aggregate only |
+| `stopped-round-open` | Does a stopped round stay visible to its jurors (read-only) when the setting is on | yes / no, show the results elsewhere | yes: a read-only gallery and large view of that round, no voting |
+| `setting-place` | The setting's place and who sets it | round form, admins only (like the score rule) | round form, admins only, off by default |
 | D6 | `juryOrgView` | leave / give it a form field / retire it | **Decided (2026-11-10): retired.** The app ignores the flag as of `stack/98-largeview-json-authors` (`c845b857`): jurors always get the juror view. The column `jury_org_view` stays, unread and unwritten (nullable, DEFAULT NULL), until the multi-role contract migration (V98) drops it |
-| D7 | Also for yes/no rounds (approvals, rejections) | yes / rated rounds only | yes; both use the same aggregate queries |
-| D8 | Show the juror's own vote beside the aggregate | yes / no | yes |
+| `yes-no-rounds` | Also for yes/no rounds (approvals, rejections) | yes / rated rounds only | yes; both use the same aggregate queries |
+| `own-vote-beside` | Show the juror's own vote beside the aggregate | yes / no | yes |
 | D9 | Results while a later round on the same files is open | (a) manual: the admin switches the round's option off, no code beyond the toggle / (b) a second per-round checkbox under the option, "hide while a later round built from this one is open" / (c) always hidden while a later round is open, no checkbox | **Decided by the maintainer (2026-11-10): (b), on by default.** *Why:* the protective choice is the default, so an admin who never thinks of the later round still gets it, and it needs no one to remember to switch anything off when the next round opens and on again when it stops, as (a) does; but a contest that wants its jurors to keep the earlier results open (say, a final round meant to build on the first) can untick it, which (c) doesn't allow. The cost over (c) is one column and one form field |
 
 **Why D9 exists (the maintainer, 2026-11-10):** "one thing is to see once (and maybe even copy
@@ -169,7 +169,7 @@ From CLAUDE.md "Own votes" and secure coding §"juror confidentiality":
   tabs when `canViewRoundResults`, pointing to the by-rate view with `asUserId == 0`.
 - **The large view:** an "All jurors" box (`large.scala.html`) limited to the aggregate for a
   juror: the file's score, its divisor and, for a yes/no round, the approvals and rejections.
-- **A stopped round in the juror's round list** (D4), marked as finished.
+- **A stopped round in the juror's round list** (`stopped-round-open`), marked as finished.
 - **The round form** (admin): the option with its help text, next to the score rule.
 
 ## 6. Data and query impact
@@ -199,7 +199,7 @@ with it on, they show again once the later round stops.
 **Negative authorization (each a request, each asserting the status and that the body has none of
 the forbidden content):**
 - a juror, setting off, `asUserId == 0`: 403 `OtherUsersVotes` (as `OwnVotesSpec` [J-27] today);
-- setting on, round still open: 403 (D2);
+- setting on, round still open: 403 (`when-shown`);
 - setting on, a round only frozen by a running distribution (not stopped): 403;
 - setting and D9's checkbox on, stopped, the juror is a juror of an open later round: built
   directly from it (round 2 from round 1); at the end of a chain of three (round 3 from round 2
@@ -244,7 +244,7 @@ the results throughout the later vote.
 view's box (the bulk, medium), the stopped-round read-only access for jurors (medium:
 `viewerRounds`, the gallery and large view must not offer votes), four languages, about 21 tests
 (§7: 6 positive and 15 negative, counting each case of a bullet as one test) plus the browser
-story, and the docs. If D4 is "no" (results shown outside the gallery), the read-only access
+story, and the docs. If `stopped-round-open` is "no" (results shown outside the gallery), the read-only access
 piece drops out, and the work is about one and a half days.
 
 ## 10. Order and risks
