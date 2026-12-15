@@ -106,9 +106,21 @@ final case class AuthorsPage(
   /** Any of the round's files has a vote (not one yet to come). */
   private def voted: Boolean = rows.exists(_.rated > 0)
 
+  /** The table's columns, in order: the author and their files; then a yes/no round's outcomes
+    * and approval rate ([[binaryVotes]]), or a rated round's rated files, ✗ where it
+    * [[showsWorst]], and average ([[ratedVotes]]).
+    */
+  def columns: Seq[Column] =
+    Seq(Column.Name, Column.Files) ++
+      (if (binaryVotes) Seq(Column.Approved, Column.RejectedByAll, Column.NotVoted, Column.Approval) else Nil) ++
+      (if (ratedVotes) Seq(Column.Rated) ++ Option.when(showsWorst)(Column.Worst) :+ Column.Average else Nil)
+
   /** The average in stars of a row: per criterion in a criteria round, in stars of a half-star one. */
   def stars(row: AuthorStats.Row): Option[Double] =
     for (avg <- row.average; r <- round) yield r.copy(criteriaCount = criteriaCount).perCriterion(avg) / r.starUnits
+
+  /** A row's average in stars with two decimals ([[stars]]), [[AuthorsPage.NoValue]] without one. */
+  def average(row: AuthorStats.Row): String = stars(row).fold(NoValue)(s => org.intracer.wmua.Formatter.fmt.format(s))
 
   /** The list with another order: its URL. */
   def sortUrl(column: Column): String =
@@ -139,21 +151,38 @@ final case class AuthorsPage(
 
 object AuthorsPage {
 
+  /** The page of the contest's authors, or the round's, read from the database ([[AuthorStats]],
+    * the round's criteria) and laid out by [[from]].
+    */
   def of(contest: ContestJury, round: Option[Round], rounds: Seq[Round], sort: Sort): AuthorsPage = {
     val all = round.fold(contest.categoryId.fold(Seq.empty[AuthorStats.Row])(AuthorStats.ofCategory(_)))(
       AuthorStats.ofRound(_))
+    val criteria = round.filter(_.hasCriteria).fold(1)(r => RoundCriterion.countOf(r.getId).max(1))
+    from(contest, round, rounds, all, sort, criteria)
+  }
+
+  /** The page of the rows [[AuthorStats]] gives: the authors' rows in the order `sort`, the files
+    * without an author counted apart.
+    */
+  def from(contest: ContestJury, round: Option[Round], rounds: Seq[Round], all: Seq[AuthorStats.Row], sort: Sort,
+      criteriaCount: Int = 1): AuthorsPage = {
     // a value with markup that shows as nothing (`{{Unknown|author}}`) is no author either
     val (named, none) = all.partition(r => StoredAuthors.shown(r.author).nonEmpty)
-    val criteria = round.filter(_.hasCriteria).fold(1)(r => RoundCriterion.countOf(r.getId).max(1))
-    val page = AuthorsPage(contest, round, rounds, Nil, none.map(_.files).sum, sort, criteria)
+    val page = AuthorsPage(contest, round, rounds, Nil, none.map(_.files).sum, sort, criteriaCount)
     page.copy(rows = sort.sorted(named, page))
   }
+
+  /** A cell without a value: an approval rate without votes cast, an average without a rating. */
+  val NoValue = "—"
 
   /** `n` of `of` in percent; 0 of none. */
   def share(n: Int, of: Int): Double = if (of == 0) 0.0 else n * 100.0 / of
 
   /** A percentage with one decimal in the language's number format: `8.5%`, `8,5%`. */
   def percent(value: Double, locale: Locale): String = String.format(locale, "%.1f%%", Double.box(value))
+
+  /** A row's approval rate ([[percent]]), [[NoValue]] without one. */
+  def approval(row: AuthorStats.Row, locale: Locale): String = row.approvalRate.fold(NoValue)(percent(_, locale))
 
   /** A column of the list, by which it can be sorted, and its parameter. */
   sealed abstract class Column(val param: String)
