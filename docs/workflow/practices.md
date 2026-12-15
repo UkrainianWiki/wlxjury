@@ -293,11 +293,13 @@ java.exe`) would have killed a parallel batch's run.
 
 **4.7 Free memory, and two builders.** Before a heavy run (sbt, the fixture server, Playwright),
 check free RAM: about 5 GB when it includes a fresh worktree's first test compile, about 3.5 GB
-otherwise, 8 GB for the fixture server. On Linux `agent-check.py --lock` makes the check itself
+otherwise, 8 GB for the fixture server; a test run of several forks adds about 1.5 GB for each
+fork beyond the first (its JVM and its MariaDB container: testing §8.5), so 8 GB for the default 3
+forks, given to the lock as `--run-gb 8`. On Linux `agent-check.py --lock` makes the check itself
 for a run that shares the lock (§4.2), the fixture server's included; a run that is alone (one
 slot, `--exclusive`), a run on macOS or Windows and a run without the script are checked by hand. That compile needs sbt's own heap, the launcher's `-Xmx`, at `-Xmx3g` (CLAUDE.md,
-"Running checks as an agent"): a process of about 3.5–4 GB, plus the 768m forked test JVM and
-MariaDB. scalac runs in sbt's JVM, so an `OutOfMemoryError` in its typer needs a larger launcher
+"Running checks as an agent"): a process of about 3.5–4 GB, plus each fork's 768m test JVM
+(about 1.4 GB resident) and MariaDB (about 0.5 GB). scalac runs in sbt's JVM, so an `OutOfMemoryError` in its typer needs a larger launcher
 heap, not a larger `Test / javaOptions`. CI's test jobs, the browser tests' fixture server and
 `scripts/ui-shots.py` start sbt at 3g too.
 

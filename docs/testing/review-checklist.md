@@ -13,6 +13,8 @@ For every change with tests, and every change that should have them. Each line p
   app truncates (§2.1).
 - [ ] `running(app)` is followed by `SharedTestDb.reregisterDefault()` in a `finally` (§2.4).
 - [ ] The spec seeds what it reads; a raw `INSERT INTO vote` keeps `round_image` (§2.5).
+- [ ] The spec is fork-safe: no fixed path another spec reads, no fixed port, nothing another spec
+  must have done first in its JVM; one that can't be is pinned to a group of its own (§8.5).
 
 ## Concurrency and guards
 
