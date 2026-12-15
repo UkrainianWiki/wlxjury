@@ -939,6 +939,241 @@ class SlotTest(unittest.TestCase):
         self.assertIn("owner=faster", (self.lock / "owner").read_text())
         self.assertIn("owner=test-agent", (self.slot(1) / "owner").read_text())
 
+    # an empty or unparseable owner file
+
+    def make_old(self, slot):
+        old = time.time() - helper.OWNERLESS_SECONDS - 30
+        for path in (slot / "owner", slot):
+            if path.exists():
+                os.utime(str(path), (old, old))
+
+    def test_an_empty_owner_file_is_a_claim_in_progress_and_waited_for(self):
+        for index in (1, 0):
+            for content in ("", "garbage\n", "owner=half-written\n"):
+                slot = self.slot(index)
+                hold(slot, content)
+                for slots in (3, 1):
+                    sleeps = []
+                    self.err = io.StringIO()
+                    with mock.patch.object(helper.time, "sleep", side_effect=lambda seconds: sleeps.append(seconds)):
+                        self.assertIsNone(self.acquire(slots, wait=0.5))
+                    self.assertNotIn("LOCK WITHOUT OWNER", self.err.getvalue())
+                    self.assertIn("LOCK BUSY", self.err.getvalue())
+                    self.assertTrue(sleeps and max(sleeps) <= 0.4, sleeps)  # short retries, not the 15 s poll
+                    self.assertEqual(os.listdir(str(self.dir)), [slot.name])
+                    self.assertEqual((slot / "owner").read_text(), content)
+                (slot / "owner").unlink()
+                slot.rmdir()
+
+    def test_an_empty_owner_file_counts_as_not_written_for_memory(self):
+        hold(self.slot(1), "")
+        self.assertIsNone(self.acquire(3))
+        self.assertIn("the owner file of {} isn't written yet".format(self.slot(1)), self.err.getvalue())
+
+    def test_an_old_empty_owner_file_is_reported_at_once_and_left(self):
+        for index in (1, 0):
+            for content in ("", "garbage\n"):
+                slot = self.slot(index)
+                hold(slot, content)
+                self.make_old(slot)
+                for mode in (["--slots", "3"] + SMALL, ["--exclusive"]):
+                    started = time.monotonic()
+                    result = self.check(*mode, "--lock-wait", "600", "--", sys.executable, "-c", "print('ran')")
+                    self.assertLess(time.monotonic() - started, 30)
+                    self.assertEqual(result.returncode, 75, result.stdout + result.stderr)
+                    self.assertIn("LOCK WITHOUT OWNER: {} has had an owner file without pid= or started= "
+                                  "(empty or unparseable) for".format(slot), result.stderr)
+                    self.assertFalse((self.dir / "check.log").exists())
+                    self.assertEqual(os.listdir(str(self.dir)), [slot.name])
+                    self.assertEqual((slot / "owner").read_text(), content, "an abandoned slot was touched")
+                (slot / "owner").unlink()
+                slot.rmdir()
+
+    def test_the_owner_file_is_written_in_one_step(self):
+        written = []
+        write_text = helper.Path.write_text
+        replace = helper.os.replace
+
+        def spy_write(path, *args, **kwargs):
+            written.append(path.name)
+            return write_text(path, *args, **kwargs)
+
+        def spy_replace(source, target):
+            # the owner file appears whole: when it is put in place, its text is complete
+            self.assertFalse(os.path.exists(target) and os.path.getsize(target) == 0)
+            self.assertEqual(Path(source).read_text(encoding="utf-8"), text_box[0])
+            return replace(source, target)
+
+        text_box = [helper.lock_owner_text("test-agent", ["sbt"], slots=2)]
+        with mock.patch.object(helper.Path, "write_text", spy_write), \
+                mock.patch.object(helper.os, "replace", side_effect=spy_replace) as replaced:
+            self.assertTrue(helper.take_slot(self.lock, text_box[0]))
+        self.assertNotIn("owner", written)  # never written in place
+        self.assertEqual(written, ["owner.new"])
+        replaced.assert_called_once_with(str(self.lock / "owner.new"), str(self.lock / "owner"))
+        self.assertEqual(os.listdir(str(self.lock)), ["owner"])
+        self.assertEqual((self.lock / "owner").read_text(), text_box[0])
+
+    def test_a_kill_before_the_owner_file_is_in_place_leaves_no_slot(self):
+        with mock.patch.object(helper.os, "replace", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                helper.take_slot(self.lock, helper.lock_owner_text("test-agent", ["sbt"]))
+        self.assertEqual(os.listdir(str(self.dir)), [])
+
+    # the queue: waiters in arrival order
+
+    def queue(self):
+        return helper.queue_path(self.lock)
+
+    def ticket(self, owner="earlier", pid=None, host=None, seconds_ago=0.0, wait=3600, prefix="", suffix=""):
+        """A ticket as another waiter wrote it, `seconds_ago` before now."""
+        self.queue().mkdir(exist_ok=True)
+        nanos = time.time_ns() - int(seconds_ago * 1e9)
+        name = "{}{:020d}-{}-{}{}".format(prefix, nanos, pid or os.getpid(), host or helper.ticket_host(), suffix)
+        path = self.queue() / name
+        path.write_text("owner={}\npid={}\nwait={:g}\n".format(owner, pid or os.getpid(), wait))
+        return path
+
+    def test_the_queue_is_beside_the_slots_and_not_a_slot(self):
+        self.assertEqual(self.queue(), self.dir / "jvm.lock-queue")
+        self.ticket()
+        self.assertEqual(helper.held_slots(self.lock), [])
+
+    def test_a_run_that_finds_a_slot_and_nobody_queued_takes_it_at_once_without_a_ticket(self):
+        with mock.patch.object(helper, "join_queue") as joining:
+            first = self.acquire(2)
+            second = self.acquire(2, owner="second")
+        self.assertEqual((first[0], second[0]), (self.lock, self.slot(1)))
+        joining.assert_not_called()
+        self.assertFalse(self.queue().exists())
+        # one that has to wait takes a place, and gives it up when it stops waiting
+        self.assertIsNone(self.acquire(2, owner="third"))
+        self.assertFalse(self.queue().exists())
+
+    def test_a_newer_waiter_does_not_take_a_free_slot_while_an_older_ticket_is_queued(self):
+        earlier = self.ticket(seconds_ago=1)  # this process: alive
+        for slots in (2, 1):
+            self.err = io.StringIO()
+            self.assertIsNone(self.acquire(slots, owner="newer"))
+            self.assertIn("LOCK BUSY: gave up waiting for its turn (1 run(s) queued ahead in {})".format(self.queue()),
+                          self.err.getvalue())
+            self.assertIn("owner=earlier", self.err.getvalue())
+            self.assertIn("Waiting for its turn", self.out.getvalue())
+            self.assertEqual(os.listdir(str(self.dir)), [self.queue().name], "a slot was taken past the queue")
+            self.assertEqual(os.listdir(str(self.queue())), [earlier.name], "the newer run's ticket was left")
+        earlier.unlink()
+        self.assertEqual(self.acquire(2)[0], self.lock)
+
+    def test_the_oldest_waiter_takes_the_freed_slot_and_its_ticket_goes(self):
+        held = hold(self.lock, owner_text("running"))  # alone: nobody is admitted beside it
+        result = []
+        with mock.patch.object(helper, "LOCK_POLL_SECONDS", 0.1):
+            first = threading.Thread(target=lambda: result.append(self.acquire(2, wait=30, owner="first-waiter")))
+            first.start()
+            try:
+                deadline = time.monotonic() + 20
+                while not (self.queue().exists() and os.listdir(str(self.queue()))):
+                    self.assertLess(time.monotonic(), deadline, "the waiter wrote no ticket")
+                    time.sleep(0.05)
+                [name] = os.listdir(str(self.queue()))
+                self.assertIn("owner=first-waiter\n", (self.queue() / name).read_text())
+                self.assertIn("exclusive=no\n", (self.queue() / name).read_text())
+                # a newcomer queues behind it rather than behind the held slot alone
+                with mock.patch.object(helper, "read_memory", return_value=(64.0, 60.0)), \
+                        contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+                    self.assertIsNone(helper.acquire_lock(self.lock, "newcomer", ["sbt"], 0.3, slots=2))
+                self.assertIn("gave up waiting for its turn (1 run(s) queued ahead", err.getvalue())
+                self.assertIn("owner=first-waiter", err.getvalue())
+            finally:
+                (held / "owner").unlink()
+                held.rmdir()
+                first.join(timeout=30)
+        slot, text = result[0]
+        self.assertEqual(slot, self.lock)
+        self.assertIn("owner=first-waiter", text)
+        self.assertEqual(os.listdir(str(self.dir)), ["jvm.lock"], "the ticket or the queue was left")
+        helper.release_lock(slot, text)
+
+    def test_an_exclusive_waiter_leaves_the_queue_when_it_holds_slot_0_and_the_queue_behind_it_waits(self):
+        hold(self.slot(1), owner_text("shares", slots=2))
+        result = []
+        with mock.patch.object(helper, "LOCK_POLL_SECONDS", 0.1):
+            alone = threading.Thread(target=lambda: result.append(self.acquire(1, wait=30, owner="alone")))
+            alone.start()
+            try:
+                wait_for(self.lock / "owner", "owner=alone")
+                self.assertFalse(self.queue().exists())  # took slot 0 at once: no ticket
+                with mock.patch.object(helper, "read_memory", return_value=(64.0, 60.0)), \
+                        contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+                    self.assertIsNone(helper.acquire_lock(self.lock, "shared", ["sbt"], 0.3, slots=3))
+                self.assertIn("LOCK BUSY: gave up waiting for {} after".format(self.lock), err.getvalue())
+            finally:
+                (self.slot(1) / "owner").unlink()
+                self.slot(1).rmdir()
+                alone.join(timeout=30)
+        slot, text = result[0]
+        helper.release_lock(slot, text)
+        self.assertEqual(os.listdir(str(self.dir)), [])
+
+    def test_a_ticket_whose_process_is_gone_is_skipped_and_removed(self):
+        dead = ended_pid()
+        gone = self.ticket(owner="killed-waiter", pid=dead, seconds_ago=5)
+        half = self.ticket(owner="killed-writing", pid=dead, seconds_ago=4, prefix=".", suffix=".tmp")
+        slot, text = self.acquire(2)
+        self.assertEqual(slot, self.lock)
+        self.assertFalse(gone.exists())
+        self.assertFalse(half.exists())
+        self.assertEqual(os.listdir(str(self.queue())), [])
+
+    def test_another_hosts_ticket_is_honoured_until_it_is_stale_and_then_left(self):
+        young = self.ticket(owner="elsewhere", pid=1, host="another-host", seconds_ago=60, wait=600)
+        self.assertIsNone(self.acquire(2))
+        self.assertIn("owner=elsewhere", self.err.getvalue())
+        young.unlink()
+        # older than max(the stale limit, its wait + 5 min): its waiter has given up
+        old = self.ticket(owner="elsewhere", pid=1, host="another-host", seconds_ago=2 * 3600, wait=600)
+        self.assertEqual(self.acquire(2)[0], self.lock)
+        self.assertTrue(old.exists(), "another host's ticket was removed")
+        # a long wait keeps it live past the hour
+        old.unlink()
+        long_wait = self.ticket(owner="patient", pid=1, host="another-host", seconds_ago=2 * 3600, wait=3 * 3600)
+        self.assertIsNone(self.acquire(2, owner="third"))
+        self.assertIn("owner=patient", self.err.getvalue())
+        self.assertTrue(long_wait.exists())
+
+    def test_the_ticket_is_removed_when_the_wait_is_interrupted(self):
+        hold(self.lock, owner_text("running"))
+        for stop in (helper.Terminated(15), KeyboardInterrupt(), helper.StopRequested("x.stop")):
+            seen = []
+
+            def interrupted(seconds, stop_file=None):
+                seen.append(os.listdir(str(self.queue())))
+                raise stop
+
+            with mock.patch.object(helper, "pause", side_effect=interrupted):
+                with self.assertRaises(type(stop)):
+                    self.acquire(2, wait=30)
+            self.assertEqual(len(seen), 1)
+            self.assertEqual(len(seen[0]), 1, "no ticket while waiting")
+            self.assertEqual(os.listdir(str(self.dir)), ["jvm.lock"], "the ticket was left")
+
+    @unittest.skipIf(os.name == "nt", "POSIX signals")
+    def test_sigterm_while_waiting_removes_the_ticket(self):
+        import signal
+        hold(self.lock, owner_text("running"))
+        run = start_check("--lock", str(self.lock), "--slots", "2", *SMALL, "--lock-wait", "600",
+                          "--log", str(self.dir / "never.log"), "--", sys.executable, "-c", "print('ran')")
+        try:
+            deadline = time.monotonic() + 20
+            while not (self.queue().exists() and os.listdir(str(self.queue()))):
+                self.assertLess(time.monotonic(), deadline, "the waiter wrote no ticket")
+                time.sleep(0.05)
+        finally:
+            run.send_signal(signal.SIGTERM)
+            out, err = run.communicate(timeout=30)
+        self.assertEqual(run.returncode, 128 + signal.SIGTERM, out + err)
+        self.assertEqual(os.listdir(str(self.dir)), ["jvm.lock"])
+
 
 if __name__ == "__main__":
     unittest.main()
