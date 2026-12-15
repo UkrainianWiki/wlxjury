@@ -1409,7 +1409,8 @@ and File rules as before.
   `.wlx-rules-section #round-upload-saved > h3`.
 - Older than this branch: `views.RoundStatTableViewSpec` runs a query through `GalleryService.othersVotesVisible` (the
   template asks whether the viewer sees others' votes), so it fails when run alone ("Connection pool is not yet
-  initialized") and passes only with database specs in the same JVM.
+  initialized") and passes only with database specs in the same JVM. Fixed since by #364: the controller reads the
+  rule once and passes it to the template, so the spec needs no database and passes alone.
 - Older than this branch: `bs.FieldView` renders a constraint's number through the messages, so `maxlength="32"` of an
   upload day's field becomes a region's name (seen on a refused preview); a small fix of its own.
 - The guide's pictures that change, for the next `docs_screenshots` run: `admin-round-edit-locked` (Which files with its
