@@ -281,7 +281,7 @@ leaves off. Server tuning is therefore not a new step.
    over the buckets a query returns, #261), and the CSV parsing (`RoundListCsv`, #258;
    `User.parseList`). The database specs then keep the SQL, locks and transactions; the
    combinations move to fast specs. This is ordinary refactoring, done when a service is touched.
-4. **Parallel forks,** each with its own schema in the one container: `testGrouping` into N JVMs,
+4. **Parallel forks** (built as a container per fork, §12), each with its own schema in the one container: `testGrouping` into N JVMs,
    each running the migrations into `wlxjury_<n>`. Costs: each fork's heap (768m) and Play app
    against the free-RAM check and the 5 GB a run reserves (workflow §4.7, §4.2); the migrations once per fork; the specs that use fixed
    schema names or a container of their own.
@@ -926,7 +926,10 @@ in review, so this was built and measured without it.
 
 Host, JDK and sbt as §10 (OpenJDK 17.0.21.1, sbt 1.9.6, launcher 1.12.11, Docker 29.4.2,
 `mariadb:10.6.22`). "Base" is an unmodified worktree of `8b3042f7`; "forks N" this branch with
-`-Dwlxjury.test.forks=N`. Every run was a full `sbt test` (an incremental `Test/compile` with no
+`-Dwlxjury.test.forks=N`, at branch commit `50d90ce8` (the durations file of this branch's
+first one-fork run) with the throwaway patch below. `299a784c`, after the runs, changed only the
+time a spec missing from the file gets; none was missing, so the groups and figures hold for it.
+Every run was a full `sbt test` (an incremental `Test/compile` with no
 change, then the specs, `flow`'s specs and Jest) through `agent-check.py --lock --exclusive`, alone,
 in the order base, 3, 2, 4, 1, base, 3, 4, 2, 3, base, with a minute between runs (the one-fork
 run that wrote the durations file came first). A throwaway patch, on both worktrees and never
@@ -958,8 +961,15 @@ are medians with min–max.
   1.4 GB at 3 forks (1.25 GB at 4); a fork's MariaDB about 0.5 GB with its Ryuk container. sbt's
   own JVM was 1.2–1.7 GB here, since these runs had nothing to compile: a run that compiles first
   holds sbt at 3.5–4 GB (§0). The peak came while a spec that starts a container of its own ran beside
-  the forks' (three containers at the base's peak). So a run of 3 forks takes
-  about 2.7 GB more than one, the figure behind `--run-gb 8` (workflow §4.7).
+  the forks' (three containers at the base's peak). So a run of 3 forks with nothing to compile
+  takes about 2.7 GB more than one.
+- **With a compile first:** one full run of 3 forks after deleting the compile outputs
+  (`target/scala-2.13`, `project/target`, `flow/target/scala-2.13`), alone, on the branch's
+  review-fix tree (log `20261215-230655-605795`, 545 s in all, 531 s in sbt, the same 5,565
+  tests passing): **peak 10.0 GB**, sbt 4.3 GB + the forks' JVMs 4.4 GB (about 1.45 GB each) +
+  the containers 1.6 GB. Hence the one figure the docs use: about 4 GB for sbt and 2 GB a fork,
+  `--run-gb 10` for 3 forks (workflow §4.7, testing practices §8.5), and the build's cap on a
+  shared run's forks by its `--run-gb` (`TestForks.forksFor`: the default 5 GB slot gets one fork).
 - **The containers' start:** 4.0–4.1 s alone, 4.3–4.4 s with 2 at once, 4.5–4.7 s with 3,
   4.8–5.0 s with 4; the migrations 1.2 s alone, 1.4 s, 1.6–1.7 s and 1.8–2.1 s.
 - **Test counts: the same in every run.** Each run's JUnit reports were compared per suite
@@ -967,6 +977,9 @@ are medians with min–max.
   and 4 had the base's 462 suites with the same counts, plus `deployment.TestForksSpec` (new, 12
   examples then, 13 after the last commit). sbt's totals: 5,545 tests in the base (5,536 passed,
   9 skipped, 1 pending), 5,557 on the branch; no failure in any run.
+- The sampler's files and each run's JUnit reports are in the builder's ignored scratch folder of
+  the worktree (`.superpowers/tmp/runs/`, one `<run>.csv`, `.out` and `.reports` per run), not
+  in the repository.
 - Logs, in run order: forks 1 `20261215-201646-287170`; base `20261215-203314-311332`; forks 3
   `20261215-205031-335494`; forks 2 `20261215-205813-352677`; forks 4 `20261215-210808-371396`;
   forks 1 `20261215-211458-388484`; base `20261215-213242-418237`; forks 3
@@ -991,8 +1004,8 @@ test" step, a cold compile included; "test" is sbt's `test` task.
 | **3** | `49617486641`, `49623160866`, `49637771008` | **454 s (437–521)** | 9:21–11:17 |
 | 4 | `49626039363`, `49637656189` | 684 s, 449 s | 15:04, 9:59 |
 
-Master's last push runs (one fork, both legs) took 839–949 s in `test` and 15–19 minutes in the
-step.
+The one-fork row is a single run; master's last push runs (one fork, both legs) took 839–949 s in
+`test` and 15–19 minutes in the step, which backs it.
 - **CI runs 3 forks:** about 45 % less `test` time than one fork. 4 are no faster on the runner's
   4 cores, which sbt, the forks and their MariaDBs share; one of the two 4-fork runs was the
   slowest of all.
@@ -1015,8 +1028,9 @@ The per-test apps, per fork, in the three 3-fork runs (the throwaway counter):
   44–49 s in all, whatever N: about 0.2 s each since #399's shared `MessagesApi`, where §10
   measured 0.4 s.
 - Each JVM's first build (the shared app) takes 3.3–3.6 s beside the other forks, 2.3 s alone.
-- **So the per-test apps are about 4 % of the forks' summed time, and at most about 5.5 % of the
-  longest fork** (fork 1, 21 s of 373 s). Moving them all to the shared app would save at most
+- **So the per-test apps are about 4 % of the forks' summed time and about 3.7 % of the longest
+  fork** (fork 3, 14–15 s of 381–402 s); fork 1, which builds the most, spends 5.6–5.7 % of its
+  357–373 s on them. Moving them all to the shared app would save at most
   about 20 s of a 3-fork run's 400 s, under the 10 % bar of §5.6's question: by its decision,
   `swappable-commons-source` is not worth it for speed now.
 - Forks 1 and 2 of the 2-fork runs: 82 and 173 builds, 13.8–14.1 s and 30.2–30.4 s; the 4-fork
@@ -1027,14 +1041,18 @@ The per-test apps, per fork, in the three 3-fork runs (the throwaway counter):
 - **Defaults:** locally one fork per 4 cores, at most 3 (3 on this host); CI 3. The cap keeps a
   12-core host's three lock slots at 9 forks in all. 4 forks would save about 50 s more locally,
   for 0.8 GB.
-- **Memory:** a run of 3 forks takes about 2.7 GB more than one. The lock reserves 5 GB a run
-  unless told otherwise, so a full run of 3 forks is given `--run-gb 8` (CLAUDE.md, workflow
+- **Memory:** a run of 3 forks takes about 2.7 GB more than one, 10.0 GB in all with a compile
+  first. The lock reserves 5 GB a run unless told otherwise, and `agent-check.py` tells the run
+  what it reserved (`AGENT_CHECK_ADMITTED_GB`); a run beside others gets only the forks that fit
+  (one in the default slot), and a full run of 3 forks is given `--run-gb 10` (CLAUDE.md, workflow
   §4.7). A `testOnly` of a few specs starts only the forks whose groups hold one of them, but
   even 2 specs can land in 2 forks.
 - **The durations file** goes stale as specs are added, moved or slowed. A moved spec keeps its
   time by its class name (for the planned move of `test/controllers` into sub-packages); a new one
-  counts at the median. It is refreshed by `sbt testDurations` after a full run (testing practices
-  §8.5); nothing checks it is current, and a stale file only unbalances the forks.
+  counts at the median. It is refreshed by `sbt testDurations` after a full run, at each release
+  and after a move of the test tree (testing practices §8.5); sbt warns when more than 5 % of the
+  specs are in neither name or the file names specs that no longer exist. A stale file only
+  unbalances the forks.
 - **With #402:** not measured together (it was still open). #402's base classes change the
   compile, not the run. Whichever merges second merges the other in: both change `build.sbt`,
   `ci.yml`'s test step, CLAUDE.md, testing practices and this plan, in nearby lines.
