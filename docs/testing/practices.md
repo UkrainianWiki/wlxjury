@@ -62,6 +62,16 @@ load does one of these, or builds its own `GuiceApplicationBuilder`. *Why:* pars
 `services.TestRoundServices` without an app). A spec of the scheduler itself
 (`JobSchedulerSpec`) builds its own.
 
+**1.4 A reusable component is tested once, as a component.** Its model gets a pure spec and its
+template a view spec that renders it from model values, edges included; a page that uses it
+checks only that it passes the component the right values (its count, its page, its URLs), not
+the component's rendering again. Example: the pager. `controllers.PagerSpec` tests `Pager`'s
+arithmetic, `views.PagerNavViewSpec` renders `pagerNav`/`pageLinks` (the range, the four links,
+the page box's URL, `max` and width, nothing for one page), and `GalleryOrderSpec` and
+`ContestFilesPageSpec` keep one range per page and the links that show the page's URLs. *Why:* a
+page spec starts an app and seeds a database to check what a template shows for given values,
+and each page that repeats it is one more place to change when the component does.
+
 ## 2. Isolation and the shared server
 
 **2.1 Choose isolation by session.** Pure DAO specs with the session threaded:
