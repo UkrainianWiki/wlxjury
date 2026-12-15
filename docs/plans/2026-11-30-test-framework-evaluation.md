@@ -396,7 +396,17 @@ override kinds could follow the same way if the measurement says they're worth i
 **Questions for the maintainer, all decided** (word labels, [docs README](../README.md) §4):
 - **shared-messages-api.** Should the test apps share one `MessagesApi`, instead of each loading
   the messages again (≈ 47 s a run, a few lines in the harness)? **Decided: yes (the maintainer,
-  2026-12-15).**
+  2026-12-15).** Done in #399 (`8aa23bd7`, `db.scalikejdbc.SharedMessages`):
+  - the per-test apps and `ProductionFilters`' apps bind the shared app's `Langs` and
+    `MessagesApi`, unless their config sets an i18n or session-cookie path, or their overrides
+    bind their own;
+  - measured alone on the lock, paired and interleaved, 40 pairs in two JVMs: an app build took
+    432 ms (385–545) with its own messages and 217 ms (188–264) with the shared ones. The paired
+    saving was **214 ms** (137–337), shared faster in 40 of 40 (log `20261215-151901-64261`);
+  - about 243 builds share, so ≈ 52 s a run, about 5 % of §10's 993 s. The full suite
+    (`20261215-154738-113125`, 5,544 tests, 0 failures) ran 1,010 s in sbt against §10's
+    1,006 s: the saving is inside the run-to-run noise there. The 72 specs that build fresh apps
+    went from 357 s to 325 s.
 - **swappable-commons-source.** Should the shared app get a swappable `CommonsSource`, so that most
   of the 231 per-test apps go? **Decided (the maintainer, 2026-12-15), as recommended: after
   Q10's parallel forks, measured again then.** The per-test apps are ≈ 91 s (9 %) today, just
