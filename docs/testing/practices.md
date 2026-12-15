@@ -159,7 +159,10 @@ widening a pattern (secure-coding header).
 spec runs the code (a request through the router, a rendered template, a function's result) or
 scans the sources for a rule that holds over all of them, with its allowlist and self-test (4.1,
 4.2). It never asserts a copy of a piece of code: a line or expression of a `.scala`,
-`.scala.html`, `.js` or `.css` file, or a count of tokens in one. Reading configuration or
+`.scala.html`, `.js` or `.css` file, or a count of tokens in one. A pattern guard's allowlist
+may give a file the number of matches it is allowed (`CategoryOwnershipGuardSpec`,
+`SeriesReachGuardSpec`'s budgets): that counts a rule's hits, so a new site in a listed file is
+reviewed, and is not a copy of the code. Reading configuration or
 migrations as data (`conf/routes`'s entries, `application.conf` through `ConfigFactory`,
 migration SQL) is not code text. *Why:* a text copy breaks on every rewording or reformatting of
 correct code, and passes on a change that keeps the line but means something else (another route

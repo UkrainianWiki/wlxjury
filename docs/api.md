@@ -285,13 +285,19 @@ query as a permission; root bypasses), `graphql.QueryLimits`. The router (`api.A
 only Tapir's endpoints and `api.CallerRoutes` groups, such as GraphQL's, whose handlers take the
 caller: `ApiRouter.guarded` resolves it (`ApiAuth.caller`) before the handler runs and answers the
 group's 401 without one. `api.ApiRouterGuardSpec` is a tripwire for a route added around it, not a
-proof: it sends every method of a set of probe paths (each of the app's routes, each API endpoint,
-each group's path, made-up ones) through the router without a caller and expects the group's 401
-or the answer Tapir's API gives, and Tapir's API to answer them with an endpoint's 401 or 400 or its JSON
-404; so it catches another kind of dependency of the router (by reflection), another composition of
-its routes, a group mounted without the guard, an inline or non-Tapir route at a probe path and
-another `conf/routes` entry under `/api`. A route at a path no probe uses passes: a new route is
-still reviewed. A resolver loads the resource first, then
+proof. It checks the router's dependencies by reflection, and that it mounts exactly the groups it
+takes. It checks `Api.routes` as a value: Tapir's Play interpreter itself, over `Api.serverEndpoints`,
+each an API endpoint with a security input, the API's 404 or a GET of the docs without one. Each
+API endpoint at its own method and path must answer 401 without a caller. It sends every method of
+a set of probe paths (each of the app's routes, each API endpoint, the groups' paths as the spec
+lists them, the docs, made-up ones) through the router without a caller and expects the group's
+401 or the answer Tapir's API gives: an endpoint's 401, a 400 for a path that doesn't decode, or the
+JSON 404 (the docs are public and left out of that last check). A group's path with forged or
+foreign credentials (a bogus token, a session signed with another secret, `X-Forwarded-User`,
+`?access_token=`) gets the group's 401. What passes: a route written into `ApiRouter` itself at a
+path no probe uses (a partial function's paths can't be listed), and an endpoint handed to Tapir's
+interpreter without going through `Api.serverEndpoints`; a new route is still reviewed. A resolver
+loads the resource first, then
 judges the caller in its contest; a contest the caller may not see is logged on `security.authz`
 (`resource=contest:<id>`) with the reference the `NOT_FOUND` error carries. Tests:
 `graphql.GraphQLApiSpec` (through the router and filters), `graphql.GraphQLRoundsSpec` (the round

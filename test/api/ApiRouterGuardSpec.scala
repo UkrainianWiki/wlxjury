@@ -6,15 +6,18 @@ import org.apache.pekko.stream.Materializer
 import org.apache.pekko.stream.scaladsl.Source
 import org.apache.pekko.util.ByteString
 import play.api.Application
+import play.api.http.{HttpConfiguration, SecretConfiguration}
+import play.api.libs.crypto.DefaultCookieSigner
 import play.api.libs.json.{JsValue, Json}
-import play.api.mvc.{EssentialAction, Handler, RequestHeader, Result, Results}
+import play.api.mvc.{Cookie, DefaultSessionCookieBaker, EssentialAction, Handler, RequestHeader, Result, Results, Session}
 import play.api.routing.Router
 import play.api.test.{FakeRequest, PlaySpecification}
+import sttp.model.Method
+import sttp.tapir.EndpointIO
 
 import java.lang.reflect.Modifier
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Paths}
-import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import scala.concurrent.{ExecutionContext, Future}
 import scala.util.Try
@@ -23,17 +26,30 @@ import scala.util.Try
   * router takes only Tapir's endpoints ([[Api]], each authorized by `Api.secured`,
   * `api.ApiEndpointScopeSpec`) and route groups whose handlers take the caller ([[CallerRoutes]]),
   * mounted through [[ApiRouter.guarded]], which resolves the caller first and never runs the handler
-  * without one. It checks what the router does, never the text of its code (testing practices §4.1):
-  * its dependencies by reflection; its answers, without a caller, to every method of a set of probe
-  * paths (each of the app's routes, each API endpoint, each group's path, the docs, made-up ones): a
-  * group's path gets the group's 401, any other the answer Tapir's API gives; Tapir's API answers
-  * every probe but the docs with an endpoint's 401 or 400 or its JSON 404; a group's handler runs with the
-  * request's own caller. It fails on another kind of dependency of the router, another composition
-  * of its routes, a group mounted without the guard or with another resolver, an inline route or a
-  * non-Tapir route in `Api.routes` at a probe path, and another `conf/routes` entry under `/api`. A
-  * route at a path no probe uses passes: a reviewer still checks a new route.
+  * without one. It checks what the router does and what its parts are as values, never the text of
+  * the code (testing practices §4.1a):
+  *
+  *  - the router's dependencies by reflection, and its groups are exactly those it takes;
+  *  - `Api.routes` is Tapir's Play interpreter itself (no route composed around it), and every
+  *    endpoint it serves is an API endpoint with a security input, its 404, or a GET of the docs
+  *    without one; each API endpoint, at its own method and path, is a 401 without a caller;
+  *  - the router's answers, without a caller, to every method of a set of probe paths (each of the
+  *    app's routes, each API endpoint, the groups' paths as listed here, each group serving one of
+  *    them, the docs, made-up ones): a group's path gets the group's 401, any other the answer
+  *    Tapir's API gives, which is an endpoint's 401, a 400 for a path that doesn't decode, or the
+  *    JSON 404 (the docs aside);
+  *  - a group's handler runs with the request's own caller, and forged or foreign credentials get
+  *    the group's 401.
+  *
+  * What it does not catch: a route written into [[ApiRouter]] itself at a path no probe uses (a
+  * partial function's paths can't be listed, and reading its structure would be reading the code), and
+  * an endpoint passed to Tapir's interpreter without going through `Api.serverEndpoints`. A reviewer
+  * still checks a new route.
   */
 class ApiRouterGuardSpec extends PlaySpecification with PlayTestDb {
+
+  // the examples share the app and truncate its tables
+  sequential
 
   /** A group whose handler records the caller it ran with, and answers 200. */
   private class Recording extends CallerRoutes {
@@ -59,10 +75,15 @@ class ApiRouterGuardSpec extends PlaySpecification with PlayTestDb {
 
   private val methods = Seq(GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS)
 
+  /** The groups' paths, probed with every method; each group must serve one of them. */
+  private val groupPaths = Seq("/graphql", "/graphql/", "/graphql/1", "/GraphQL")
+
   /** An answer, comparable: its status, headers and body (a log reference masked). */
   private case class Answer(status: Int, headers: Map[String, String], body: String) {
     def json: Option[JsValue] = Try(Json.parse(body)).toOption
     def error: Option[String] = json.flatMap(j => (j \ "error").asOpt[String])
+    def unauthenticated: Boolean =
+      status == UNAUTHORIZED && error.contains("unauthenticated") && headers.get(WWW_AUTHENTICATE).contains("Bearer")
   }
 
   private def answer(result: Future[Result])(implicit mat: Materializer): Answer =
@@ -76,19 +97,27 @@ class ApiRouterGuardSpec extends PlaySpecification with PlayTestDb {
     case other                   => throw new IllegalStateException(s"not an action: ${other.getClass.getName}")
   }
 
+  /** An endpoint's path with each path parameter as `1`. */
+  private def pathOf(e: sttp.tapir.AnyEndpoint): String = e.showPathTemplate(showPathParam = (_, _) => "1", showQueryParam = None)
+
+  /** Whether `e` has a security input (`Api.secured`'s request): Tapir's default is empty. */
+  private def hasSecurityInput(e: sttp.tapir.AnyEndpoint): Boolean = e.securityInput match {
+    case _: EndpointIO.Empty[_] => false
+    case _                      => true
+  }
+
   /** The paths probed below `/api`: each of the app's routes (an action someone might mount here
-    * inline), each API endpoint, each group's path, the docs, and made-up ones; dynamic parts as `1`.
+    * inline), each API endpoint, the groups' paths, the docs, and made-up ones; dynamic parts as `1`.
     */
   private def probePaths(app: Application, api: Api): Seq[String] = {
     val appRoutes = app.injector.instanceOf[Router].documentation.map(_._2)
       .map(_.replaceAll("""\$[A-Za-z0-9_]+<[^>]*>""", "1"))
-    val endpoints = api.apiEndpoints.map(_.endpoint.showPathTemplate(showPathParam = (_, _) => "1", showQueryParam = None))
-    val groups = Seq("/graphql", "/graphql/", "/graphql/1", "/GraphQL")
+    val endpoints = api.apiEndpoints.map(e => pathOf(e.endpoint))
     val docs = Seq("/docs", "/docs/", "/docs/index.html", "/docs/docs.yaml", "/docs/swagger-initializer.js")
     val madeUp = Seq("/", "/api", "/admin", "/upload", "/export", "/webhook", "/health", "/metrics", "/token",
       "/tokens", "/graphiql", "/v1/contests", "/contests/1/rounds", "/rounds/1", "/users", "/me",
-      s"/${UUID.randomUUID()}", s"/${UUID.randomUUID()}/${UUID.randomUUID()}")
-    (appRoutes ++ endpoints ++ groups ++ docs ++ madeUp).distinct
+      "/contests/not-a-number", "/no-such-path", "/no-such/path/below")
+    (appRoutes ++ endpoints ++ groupPaths ++ docs ++ madeUp).distinct
   }
 
   private def isDocs(path: String): Boolean = path == "/docs" || path.startsWith("/docs/")
@@ -105,11 +134,12 @@ class ApiRouterGuardSpec extends PlaySpecification with PlayTestDb {
         (Modifier.isFinal(classOf[ApiRouter].getMethod("routes").getModifiers) must beTrue)
     }
 
-    "mount every CallerRoutes group it takes, GraphQL's included" in {
+    "mount exactly the CallerRoutes groups it takes, GraphQL's included" in {
       testDbApp { app =>
         val router = app.injector.instanceOf[ApiRouter]
         (groupTypes must contain(classOf[graphql.GraphQLController])) and
-          forall(groupTypes)(t => router.callerRoutes.exists(t.isInstance) must beTrue)
+          // a group built inside the router, not taken, fails here
+          (router.callerRoutes.map(_.getClass).toSet === groupTypes.toSet)
       }
     }
 
@@ -182,23 +212,58 @@ class ApiRouterGuardSpec extends PlaySpecification with PlayTestDb {
 
   "the API" should {
 
-    "answer, without a caller, every path but the docs as Tapir's endpoints: an endpoint's 401, its 400 for " +
-      "an undecodable path, or its JSON 404" in {
+    "be Tapir's Play interpreter itself, over its own endpoints, the docs and its 404 only" in {
+      testDbApp { app =>
+        val api = app.injector.instanceOf[Api]
+        val own = api.apiEndpoints.toSet
+        val others = api.serverEndpoints.filterNot(e => own(e) || (e eq api.notFound))
+        // a route composed around the interpreter (orElse, Router.from) is another class
+        (api.routes.getClass.getName must startWith("sttp.tapir.server.play.")) and
+          (api.serverEndpoints must contain(api.notFound)) and
+          (api.serverEndpoints must containAllOf(api.apiEndpoints)) and
+          forall(api.apiEndpoints)(e => (e.endpoint.showDetail -> hasSecurityInput(e.endpoint)) === (e.endpoint.showDetail -> true)) and
+          // anything else is a GET of the docs, public by design
+          (others must not(beEmpty)) and
+          forall(others) { e =>
+            (e.endpoint.showDetail -> (e.endpoint.method.contains(Method.GET) && isDocs(pathOf(e.endpoint)) &&
+              !hasSecurityInput(e.endpoint))) === (e.endpoint.showDetail -> true)
+          }
+      }
+    }
+
+    "answer each endpoint, at its own method and path, without a caller with 401" in {
       testDbApp { app =>
         implicit val mat: Materializer = app.materializer
         val api = app.injector.instanceOf[Api]
+        val answers = api.apiEndpoints.map { e =>
+          val request = FakeRequest(e.endpoint.method.fold(GET)(_.method), pathOf(e.endpoint))
+          s"${request.method} ${request.path}" -> run(api.routes(request), request)
+        }
+        (answers must not(beEmpty)) and
+          (answers.collect { case (r, a) if !a.unauthenticated => s"$r: $a" } must beEmpty)
+      }
+    }
+
+    "answer, without a caller, every other probe but the docs with an endpoint's 401, a 400 for a path that " +
+      "doesn't decode, or its JSON 404" in {
+      testDbApp { app =>
+        implicit val mat: Materializer = app.materializer
+        val api = app.injector.instanceOf[Api]
+        val own = api.apiEndpoints.map(e => e.endpoint.method.fold(GET)(_.method) -> pathOf(e.endpoint)).toSet
         // HEAD has no body to read the error from
-        val requests = for (path <- probePaths(app, api).filterNot(isDocs); method <- methods if method != HEAD)
-          yield FakeRequest(method, path)
+        val requests = for {
+          path <- probePaths(app, api).filterNot(isDocs)
+          method <- methods if method != HEAD && !own((method, path))
+        } yield FakeRequest(method, path)
         val answers = requests.map(r => r -> (if (api.routes.isDefinedAt(r)) Some(run(api.routes(r), r)) else None))
         def tapirs(a: Answer) =
-          (a.status == UNAUTHORIZED && a.error.contains("unauthenticated") &&
-            a.headers.get(WWW_AUTHENTICATE).contains("Bearer")) ||
+          a.unauthenticated ||
             // a contest id that is not a number (`/contests/save`): Tapir's decode failure, before the caller
             (a.status == BAD_REQUEST && a.error.contains("bad_request")) ||
             (a.status == NOT_FOUND && a.error.contains("not_found"))
-        (answers.exists(_._2.exists(_.status == UNAUTHORIZED)) must beTrue) and
-          (answers.exists(_._2.exists(_.status == NOT_FOUND)) must beTrue) and
+        // not vacuous: the probes reach the 404 and a path that doesn't decode (`/contests/not-a-number`)
+        (answers.exists(_._2.exists(_.status == NOT_FOUND)) must beTrue) and
+          (answers.exists(_._2.exists(_.status == BAD_REQUEST)) must beTrue) and
           (answers.collect { case (r, a) if !a.exists(tapirs) => s"${r.method} ${r.path}: $a" } must beEmpty)
       }
     }
@@ -211,10 +276,42 @@ class ApiRouterGuardSpec extends PlaySpecification with PlayTestDb {
         implicit val mat: Materializer = app.materializer
         val graphqlController = app.injector.instanceOf[graphql.GraphQLController]
         val noCaller = answer(route(app, FakeRequest(POST, "/api/graphql")).get)
-        val elsewhere = answer(route(app, FakeRequest(GET, s"/api/${UUID.randomUUID()}")).get)
+        val elsewhere = answer(route(app, FakeRequest(GET, "/api/no-such-path")).get)
         val expected = answer(Future.successful(graphqlController.noCaller))
         (noCaller.status === expected.status) and (noCaller.body === expected.body) and
           (elsewhere.status === NOT_FOUND) and (elsewhere.error === Some("not_found"))
+      }
+    }
+
+    "answer a group's path with its 401 to forged or foreign credentials, and run it for a signed session" in {
+      testDbApp { app =>
+        implicit val mat: Materializer = app.materializer
+        val root = User.create(User(rootEmail, rootEmail,
+          password = Some(services.PasswordHasher.default.hash("secret")), isRoot = true))
+        val graphqlController = app.injector.instanceOf[graphql.GraphQLController]
+        val expected = answer(Future.successful(graphqlController.noCaller))
+        val sessionConfig = app.injector.instanceOf[HttpConfiguration].session
+        val wrongSecret = SecretConfiguration(secret = "a-secret-that-is-not-the-application-secret-0123456789")
+        val forgedSession = new DefaultSessionCookieBaker(sessionConfig, wrongSecret, new DefaultCookieSigner(wrongSecret))
+          .encodeAsCookie(Session(Map(controllers.Secured.UserName -> rootEmail)))
+        val query = Json.obj("query" -> "{ me { id } }")
+        def post(path: String, headers: (String, String)*)(cookies: Cookie*) =
+          answer(route(app, FakeRequest(POST, path).withHeaders(headers: _*).withCookies(cookies: _*)
+            .withJsonBody(query)).get)
+        val hostile = Seq(
+          "a bogus Bearer token"     -> post("/api/graphql", AUTHORIZATION -> "Bearer wlxj_not-a-token")(),
+          "a Basic header"           -> post("/api/graphql", AUTHORIZATION -> "Basic cm9vdDpzZWNyZXQ=")(),
+          "a garbage session cookie" -> post("/api/graphql")(Cookie(sessionConfig.cookieName, "garbage")),
+          "a session signed with another secret" -> post("/api/graphql")(forgedSession),
+          "X-Forwarded-User"         -> post("/api/graphql", "X-Forwarded-User" -> rootEmail)(),
+          "X-Authenticated-User"     -> post("/api/graphql", "X-Authenticated-User" -> rootEmail)(),
+          "?access_token="           -> post("/api/graphql?access_token=wlxj_not-a-token")()
+        )
+        val signedIn = answer(route(app, FakeRequest(POST, "/api/graphql")
+          .withSession(controllers.Secured.UserName -> rootEmail).withJsonBody(query)).get)
+        forall(hostile) { case (how, a) => (how -> ((a.status, a.body))) === (how -> ((expected.status, expected.body))) } and
+          // the control: the same request with the app's own session runs the handler as root
+          (signedIn.json.flatMap(j => (j \ "data" \ "me" \ "id").asOpt[String]) === Some(root.getId.toString))
       }
     }
 
