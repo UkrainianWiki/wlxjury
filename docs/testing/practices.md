@@ -41,7 +41,7 @@ milliseconds; a spec through the router starts an app and truncates tables.
 | Production filters | `security.ProductionFilters.withSharedApp`; `withApp` / `withAppWith` / `OwnApp` for app-level state | CSP, allowed hosts, security headers, `SecurityHeadersSpec`, `LoginCsrfSpec` |
 | Jest | `javascript-test/*.test.js` on `public/javascripts/`, jsdom; `sbt test` runs it (`jsTest`, `npm ci`) | page scripts: votes, keys, menus, pager |
 | Python | `scripts/deployment/test_deployment.py` (68 tests, `python:3.8.20-slim`, `--network none`), `test_database_restore`, `test_release_script` (24, in `Dockerfile.test` against the `sbt dist` ZIP); `scripts/test_agent_check.py`, `scripts/test_local_images_maintenance.py` (a temporary cache folder) | the deploy and release tools |
-| Gatling | `test/gatling/`, `sbt gatlingAll` | load and latency: [performance](../performance/practices.md) §1 |
+| Gatling | `test/gatling/simulations/`, compiled by `Gatling/compile`, not `Test/compile` (the fixture and benchmarks of `test/gatling/setup/` are in `Test`); `sbt gatlingAll` | load and latency: [performance](../performance/practices.md) §1 |
 | Browser | `browser-test/` (Playwright: one current build each of Chromium, Firefox and WebKit) on the `UiShotsServer` fixture: §10 | what only a real engine shows: votes and Back, keys, first frames, CSP and console |
 
 **1.2 One Play app per JVM.** `SharedPlayApp` and `ProductionFilters.withSharedApp` reuse one app
@@ -379,7 +379,7 @@ shares the lock; the fixture server (§10.6) takes an ordinary slot admitted as 
 8`). A benchmark, a load test and the live specs (§5.3) run alone (`agent-check.py --lock
 --exclusive`, or the lock taken by hand).
 
-**8.3 CI on every PR.** `ci.yml`: the full sbt suite and Jest on MariaDB 10.6.22 (10.11.14 on
+**8.3 CI on every PR.** `ci.yml`: the full sbt suite, Jest and `Gatling/compile` on MariaDB 10.6.22 (10.11.14 on
 master pushes and weekly), about 5½ minutes; `QueryPlanSpec` only on master pushes, weekly and
 manual runs, `release/*` PRs and PRs labelled `query-plans` (§4.5), never in `coverage.yml`; `deployment.yml`: the Python tests and the release
 tests; `coverage.yml`: the same suite instrumented (§9); `integration.yml`: the live group

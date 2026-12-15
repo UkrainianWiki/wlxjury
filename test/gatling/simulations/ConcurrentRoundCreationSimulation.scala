@@ -1,6 +1,6 @@
 package gatling.simulations
 
-import gatling.setup.{GatlingConfig, GatlingTestFixture, HeapWatcher, ReviewDistribute}
+import gatling.setup.{GatlingConfig, GatlingTestFixture, HeapWatcher}
 import io.gatling.core.Predef._
 import io.gatling.core.structure.ChainBuilder
 import io.gatling.http.Predef._

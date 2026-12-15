@@ -87,7 +87,7 @@ sbt gatlingAll                                                  # All simulation
 sbt "Gatling/testOnly gatling.simulations.VotingSimulation"     # One simulation
 ```
 
-The simulations, the fixture and its cache, stress flags, JVM settings and results: [performance](docs/performance/practices.md) §1. Never benchmark in an sbt session where `coverage` is on (performance §2.3).
+The simulations compile in the `Gatling` configuration (`sbt Gatling/compile`, which both commands run first), not in `Test/compile`. The simulations, the fixture and its cache, stress flags, JVM settings and results: [performance](docs/performance/practices.md) §1. Never benchmark in an sbt session where `coverage` is on (performance §2.3).
 
 ### Building the release
 

@@ -119,12 +119,20 @@ lazy val root =
       libraryDependencies := libraryDependencies.value.map { m =>
         if (m.organization == "org.openjdk.jmh" && m.configurations.isEmpty) m % Test else m
       },
-      // Gatling sources live in test/gatling/ — separate from JMH sources in test/
-//      Gatling / scalaSource     := (Test / sourceDirectory).value / "gatling",
-//      // Exclude Gatling simulation files from Test scope (they need gatling classpath, not Test)
-//      Test / unmanagedSources / excludeFilter :=
-//        HiddenFileFilter || new SimpleFileFilter(f =>
-//          f.getAbsolutePath.contains("/test/gatling/simulations/")),
+      // The simulations (test/gatling/simulations/, the only sources that use Gatling's DSL) compile in the Gatling
+      // configuration, not in Test: `Test/compile` and `sbt test` leave them out, and `Gatling/compile` (which
+      // `Gatling/testOnly` and gatlingAll run first) compiles them against Test's classes, the fixture and the
+      // benchmarks of test/gatling/setup/ included (docs/plans/2026-11-30-test-framework-evaluation.md §5.1, gatling-config).
+      // gatling-sbt's Gatling configuration extends Test but has only test tasks, so its compile was Test's: it gets
+      // a compile of its own here, and Test's sources exclude the simulations.
+      inConfig(Gatling)(Defaults.configSettings),
+      Gatling / scalaSource                  := (Test / sourceDirectory).value / "gatling" / "simulations",
+      Gatling / unmanagedSourceDirectories   := Seq((Gatling / scalaSource).value),
+      Gatling / unmanagedResourceDirectories := Nil,
+      Test / unmanagedSources := {
+        val simulations = (Gatling / scalaSource).value.toPath
+        (Test / unmanagedSources).value.filterNot(_.toPath.startsWith(simulations))
+      },
       Gatling / javaOptions     += "-Dconfig.file=test/resources/application.conf",
       // Forward -Dgatling.* overrides to Gatling JVM
       Gatling / javaOptions     ++= sys.props.toSeq.collect {
