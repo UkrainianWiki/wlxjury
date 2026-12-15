@@ -1,6 +1,6 @@
 # Each spec's seconds in a full `sbt test` (sbt's JUnit reports), for balancing the test forks
 # (build.sbt, Test / testGrouping; testing practices §8.5). Written by `sbt testDurations` after
-# a full run; a spec missing here is counted at the median.
+# a full run; a spec not here by name takes the time of its class name here, else the median.
 0.1	ErrorHandlerSpec
 0.0	SupportErrorLogLinesSpec
 0.0	api.ApiEndpointScopeSpec

@@ -56,15 +56,27 @@ object TestForks {
       sorted(sorted.length / 2)
     }
 
+  /** A spec's recorded seconds: by its full name, else by its class name alone when exactly one
+    * recorded spec has that class name (a spec moved to another package keeps its time until the
+    * file is written again), else the median ([[defaultSeconds]]).
+    */
+  def secondsOf(durations: Map[String, Double]): String => Double = {
+    val default = defaultSeconds(durations)
+    val bySimpleName = durations.toSeq.groupBy { case (spec, _) => simpleName(spec) }
+      .collect { case (name, Seq((_, seconds))) => name -> seconds }
+    spec => durations.getOrElse(spec, bySimpleName.getOrElse(simpleName(spec), default))
+  }
+
+  private def simpleName(spec: String): String = spec.substring(spec.lastIndexOf('.') + 1)
+
   /** The specs in `forks` groups of about equal time: the longest first, each to the group with the
-    * least time so far (the lower index on a tie; longest processing time first). Deterministic: the
-    * same names and times give the same groups. Each group keeps the order of `specs`. Groups that
+    * least time so far (the lower index on a tie; longest processing time first), each spec's time by
+    * [[secondsOf]]. Deterministic: the same names and times give the same groups. Each group keeps the order of `specs`. Groups that
     * get no spec are left out, so there are never more groups than specs.
     */
   def balance(specs: Seq[String], durations: Map[String, Double], forks: Int): Seq[Seq[String]] = {
     require(forks >= 1, s"forks: $forks")
-    val default = defaultSeconds(durations)
-    def seconds(spec: String) = durations.getOrElse(spec, default)
+    val seconds = secondsOf(durations)
     val loads = Array.fill(forks)(0.0)
     val assigned = scala.collection.mutable.Map.empty[String, Int]
     // by hand, not by Ordering[Double], which Scala 2.13 deprecates and 2.12 has no replacement for
@@ -82,8 +94,8 @@ object TestForks {
 
   /** The expected seconds of each group, for the build's log line. */
   def groupSeconds(groups: Seq[Seq[String]], durations: Map[String, Double]): Seq[Double] = {
-    val default = defaultSeconds(durations)
-    groups.map(_.distinct.map(spec => durations.getOrElse(spec, default)).sum)
+    val seconds = secondsOf(durations)
+    groups.map(_.distinct.map(seconds).sum)
   }
 
   private val SuiteName = """<testsuite\b[^>]*\bname="([^"]+)"""".r
@@ -104,7 +116,7 @@ object TestForks {
     (Seq(
       "# Each spec's seconds in a full `sbt test` (sbt's JUnit reports), for balancing the test forks",
       "# (build.sbt, Test / testGrouping; testing practices §8.5). Written by `sbt testDurations` after",
-      "# a full run; a spec missing here is counted at the median."
+      "# a full run; a spec not here by name takes the time of its class name here, else the median."
     ) ++ durations.toSeq.sortBy(_._1).map { case (spec, s) =>
       String.format(java.util.Locale.ROOT, "%.1f\t%s", Double.box(s), spec)
     })

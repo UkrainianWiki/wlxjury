@@ -430,7 +430,8 @@ Test / javaOptions ++= Seq("integration", "docker.tests", "generate.baseline", "
 
 // The test forks (testing practices §8.5; docs/plans/2026-11-30-test-framework-evaluation.md §12): the
 // specs run in N forked JVMs at once, each with its own MariaDB container (SharedTestDb), balanced by
-// the specs' times in project/test-durations.tsv (`sbt testDurations` writes it after a full run).
+// the specs' times in project/test-durations.tsv (`sbt testDurations` writes it after a full run; a spec
+// not in it by name counts by its class name, else at the median).
 // N is -Dwlxjury.test.forks=N, else one per 4 cores, at most 3 (project/TestForks.scala). N=1 is the
 // one JVM of before, in the same order. Read when the build loads: give it to sbt's command line.
 lazy val testForkCount: Int =

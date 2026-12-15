@@ -49,6 +49,14 @@ class TestForksSpec extends Specification {
         (TestForks.groupSeconds(Seq(Seq("a", "new")), durations) === Seq(15.0)) and
         (TestForks.defaultSeconds(Map.empty) === 1.0)
     }
+    "find a moved spec's time by its class name, unless two recorded specs share it" in {
+      val recorded = Map("controllers.RoundEditSpec" -> 30.0, "controllers.ASpec" -> 2.0, "db.ASpec" -> 4.0, "x.B" -> 0.1)
+      val seconds = TestForks.secondsOf(recorded)
+      (seconds("controllers.round.edit.RoundEditSpec") === 30.0) and
+        (seconds("controllers.account.ASpec") === TestForks.defaultSeconds(recorded)) and
+        (seconds("controllers.ASpec") === 2.0) and
+        (seconds("controllers.NewSpec") === TestForks.defaultSeconds(recorded))
+    }
     "be the same for the same input, whatever the order of equal times" in {
       val equal = Map("x" -> 2.0, "y" -> 2.0, "z" -> 2.0)
       TestForks.balance(Seq("z", "y", "x"), equal, 2) === Seq(Seq("z", "x"), Seq("y"))
