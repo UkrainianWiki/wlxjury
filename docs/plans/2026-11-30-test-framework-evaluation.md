@@ -311,9 +311,10 @@ compile-time DI speed up the app's start, and what else would it bring or cost?
   993 s in the test JVM):
   - a full run builds 249 apps, about 100 s, 10 % of the run. 231 of them are per-test apps
     (≈ 91 s), 1 is the shared app, and 17 come from specs' own builders;
-  - a warm build takes 439 ms (median of 24). Guice's own share is at most ~60 ms (≤ 13 %); the
-    rest is the components' own work: `MessagesApi` ~190 ms (it reads the four
-    `conf/messages.*` files on every build), `PlayDBApiAdapter` 100 ms, the `ActorSystem`
+  - a warm build takes 439 ms (median). Guice's own share is at most ~60 ms (≤ 14 %); the
+    rest is the components' own work: `MessagesApi` 182–191 ms (presumably reading the four
+    `conf/messages.*` files on every build; not measured apart), `PlayDBApiAdapter` 100 ms, the
+    `ActorSystem`
     40–50 ms, and the migrations check 31–48 ms;
   - the first build in a JVM takes 2.2 s, about 1.3 s of it Guice's first pass and class
     loading, once per JVM.
