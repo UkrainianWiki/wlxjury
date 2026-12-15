@@ -2,7 +2,7 @@
 
 Status: stage 1 (static reading, counting and research) done; stage 2's baseline (A–C on master
 `c24f5924`, §8 step 2) measured on 2026-12-15, results in §10; §8 step 3 under way: §5.1's first three fixes measured in §11 (the
-base classes pass 2048m; the live heap is still just over 1.5 GB). **Decided
+base classes pass 2048m; the sampled live heap, median 1,567 MB, is still 67 MB over the 1.5 GB target). **Decided
 (the maintainer, 2026-12-03): §9's recommended defaults, Q1–Q10, as written there.** The quick wins of §0 went
 in with #293 (`QueryPlanSpec` only with `-Dwlxjury.query-plans=true`: master pushes, the weekly and manual runs,
 release PRs and PRs labelled `query-plans`). Date: 2026-11-30.
@@ -886,7 +886,16 @@ item was paired with the same run on an unmodified worktree of `c24f5924` (§10'
 alternating base and item. The base's `live-heap` was measured again (3 runs). Each figure is the
 median of 3 (`incremental`: of 6), with min–max.
 
-| Part | base `c24f5924` | `munit-1` | + `base-classes` | + `gatling-config` |
+**`live-heap` and `lowest-heap` were not paired.** The base's `live-heap` runs (14:00, 14:51,
+14:53) were not interleaved with `base-classes`' (16:41–16:46) or `gatling-config`'s (18:29–18:34);
+only `munit-1`'s (14:56–15:00) followed the base's directly. So the heap's change between columns
+carries the host's drift over those hours, which the paired `cold-compile` runs do not. The two
+1,591 MB of `base-classes` are two runs (1 and 3) with the same sampled maximum; run 2 had 1,751.
+
+The columns are the branch's commits: base `c24f5924`, `munit-1` `85bd94d7`, `base-classes`
+`113e91f5`, `gatling-config` `a76f84ab`.
+
+| Part | base `c24f5924` | `munit-1` `85bd94d7` | + `base-classes` `113e91f5` | + `gatling-config` `a76f84ab` |
 |---|---:|---:|---:|---:|
 | test sources | 549 | 549 | 551 | 542 |
 | `cold-compile`: `Test/compile`, item (its paired base) | — | 91 s (88–94) (base 92, 90–95) | **75 s (75–76)** (base 88, 88–88) | **74 s (73–75)** (base 88, 87–89) |
@@ -902,19 +911,26 @@ median of 3 (`incremental`: of 6), with min–max.
 worktree): 2,252 MB; the other two 2,073 and 2,039 MB.
 
 - **`munit-1` changes nothing measurable,** as expected: three suites, 29 tests.
-- **`base-classes` is the lever: −13 s (−15 %) of the cold test compile, −438 MB (−22 %) of the
-  live heap, and 2048m passes,** where it failed on master. H1 is confirmed. The cut is about
-  three quarters of the upper bound A5 put on the trait members' phases (`mixin` + `fields` +
+- **`base-classes` is the lever: −13 s (−15 %) of the cold test compile (paired), −438 MB (−22 %)
+  of the sampled live heap (not paired, see above), and 2048m passes,** where it failed on master.
+  H1 is confirmed. The cut is about
+  three quarters of the upper bound §10's profile (A5) put on the trait members' phases (`mixin` + `fields` +
   `xsbt-api` ≈ 21 %). In the first 2048m run, the one full GC came mid-compile and left
   1,666 MB; in the other two it came after the compile.
 - **`gatling-config` adds about 1 s and 24 MB,** within the spread, as §10 predicted (≈ 2 % of
   the heap). It is kept for tidiness, since it is not invasive:
   - Only the simulations moved. `test/gatling/setup/` stays in `Test`: the browser tests' fixture
-    server, the benchmarks, three specs of `sbt test`, and `HeapWatcher`, which `ImportScaleSpec`
-    uses.
+    server, the benchmarks, two specs of `sbt test` (`CommonsFileUrlSpec`, `DocsPhotosSpec`), and
+    `HeapWatcher`, which `ImportScaleSpec` uses. `GatlingSmokeSpec`, in `test/gatling/`, stays in
+    `Test` too.
   - The Gatling libraries stay in `Test`, so `Test/dependencyClasspath` is unchanged.
   - `Gatling/definedTestNames` finds the 8 simulations, each forked with the test config, and
     `ci.yml` runs `Gatling/compile`.
+  - The results still go to `target/gatling/`, where `scripts/gatling-stats.py` reads them:
+    `Gatling/target` is `target/gatling` and the Gatling framework's `-rf` points there, as
+    before. `Gatling/sourceDirectory` and `Gatling/resourceDirectory` now have `configSettings`'
+    defaults under `src/gatling/`, which nothing reads (the sources are set to
+    `test/gatling/simulations/`, the resources to none).
   - The commented-out attempt in `build.sbt` had failed because the configuration had no
     compile of its own; it now has one (`Defaults.configSettings`).
   - No simulation was run (each needs the 38k-file fixture and the lock alone).
@@ -924,7 +940,9 @@ worktree): 2,252 MB; the other two 2,073 and 2,039 MB.
 
 **Against §7's target (Q2: passing at 2g, live heap after GC ≤ 1.5 GB, cold ≤ 150 s):** two of
 three clauses now hold. 2048m passes 3 of 3, and the cold test compile takes 74 s. The live heap is
-1.57 GB sampled (a lower bound), just over 1.5 GB: **not met, by about 70–170 MB.** So §8 goes on:
+**not met:** the sampled median is 1,567 MB (1,490–1,596; a lower bound), 67 MB over the 1.5 GB
+target, with one of three runs (1,490 MB) under it. Separately, the heap after the one mid-compile
+full GC of a 2048m run (`base-classes`' run 1) was 1,666 MB. So §8 goes on:
 - sbt 1.13.x and F;
 - then G. Its largest module, the controllers with the harness, sampled 1,347 MB on master (§10),
   before the base classes cut about a fifth of the heap.
@@ -943,12 +961,13 @@ The pilot (D) now has the base-class figures to beat (§7: "with base classes").
   - `security.*` 71 passed.
 
 **For the maintainer.** §0 says the documented 3g drops to 2048m once it passes. It now passes 3 of
-3, but with one full GC per run and 1.6–1.7 GB live of 2 GB, so there is little margin. This batch
+3, but with one full GC per run, a sampled live heap of 1,490–1,751 MB and 1,666 MB after the one
+mid-compile full GC, of 2 GB, so there is little margin. This batch
 leaves CLAUDE.md's `-Xmx3g` as it is. A docs change to 2048m (CLAUDE.md, CONTRIBUTING.md, workflow
 §4.7) is the maintainer's call; G, if adopted, widens the margin.
 
 **Lock time:** 191 measurement runs alone under the lock, about 142 minutes, with 45 s between
-runs from item 2's runs on, so that other builders' waiters got in. Plus four full-suite and check
+runs from `base-classes`' runs on, so that other builders' waiters got in. Plus four full-suite and check
 runs that shared the lock.
 
 **Logs** (bare stamps; the CSV, GC logs and driver scripts stay local):
