@@ -4,23 +4,28 @@ import db.scalikejdbc.{PlayTestDb, User}
 import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
-import play.api.Configuration
+import play.api.{Application, Configuration}
+import play.api.inject.bind
 import play.api.libs.json.Json
 import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, PlaySpecification}
 import scalikejdbc.{AutoSession, DB}
 import services.diagnostics.HealthFixtures
-import services.imports.{FakeCommonsSource, ImageImportHandler, ImportParams, ImportState}
+import services.imports.{CommonsSource, FakeCommonsSource, ImageImportHandler, ImportParams, ImportState}
 import services.jobs.{JobJdbc, JobStatus, Progress}
 
-/** The contest files page: its imports start background jobs and show their status. Over
-  * Commons (a category that doesn't exist: nothing to import).
+/** The contest files page: its imports start background jobs and show their status. Over a
+  * fake Commons with no files (nothing to import), never the live one (testing §5.3).
   */
 class ImportFilesPageSpec extends PlaySpecification with PlayTestDb {
 
   sequential
 
   private val source = "Category:Wlxjury test category that does not exist"
+
+  /** An app whose imports read a fake Commons: the shared app's is the live one. */
+  private def withFakeCommons[T](body: Application => T): T =
+    testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil)))(body)
 
   private def fixture(): (ContestJury, User) = {
     val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
@@ -40,7 +45,7 @@ class ImportFilesPageSpec extends PlaySpecification with PlayTestDb {
   "the files page [A-09]" should {
 
     "start an import job and show it" in {
-      testDbApp { implicit app =>
+      withFakeCommons { implicit app =>
         val (contest, admin) = fixture()
         val result = route(app, importFiles(contest.getId, admin)).get
         status(result) must_== SEE_OTHER
@@ -58,7 +63,7 @@ class ImportFilesPageSpec extends PlaySpecification with PlayTestDb {
     }
 
     "say that an import left behind a list the contest shared with others" in {
-      testDbApp { implicit app =>
+      withFakeCommons { implicit app =>
         val (contest, admin) = fixture()
         val other = contestDao.create(None, "WLE", 2024, "Armenia")
         // the two contests' list is one category, as a source set by title once made it

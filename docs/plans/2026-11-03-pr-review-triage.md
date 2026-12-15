@@ -789,6 +789,10 @@ whether the cache's counts and registry tell the truth. File:line at the newest 
 
 ### R201-2: Two specs call Wikimedia without the integration flag
 
+**Done** in `fix/specs-no-live-wikimedia`: `ImportFilesPageSpec`'s two import examples and
+`ContestTemplateSpec`'s import example bind a `FakeCommonsSource`; `MwMonumentListSourceSpec` is a file
+of its own behind `-Dintegration=true`, listed in testing practices §5.3 and run by `integration.yml`.
+
 - **PR:** #201 (18, tip `eb39d040`). `test/controllers/ImportFilesPageSpec.scala:52`,
   `test/services/imports/MonumentListImportSpec.scala:136`.
 - **Severity:** Nit.

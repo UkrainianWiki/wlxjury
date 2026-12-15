@@ -3,9 +3,10 @@ package controllers
 import db.scalikejdbc.{PlayTestDb, User}
 import org.intracer.wmua.ContestJury
 import play.api.Application
+import play.api.inject.bind
 import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, PlaySpecification}
-import services.imports.ImageImportHandler
+import services.imports.{CommonsSource, FakeCommonsSource, ImageImportHandler}
 import services.jobs.JobJdbc
 
 /** A contest's monument id template: the admin's, else its campaign config's, read when it
@@ -83,7 +84,8 @@ class ContestTemplateSpec extends PlaySpecification with PlayTestDb {
     }
 
     "be the campaign config's in an import's params" in {
-      testDbApp { implicit app =>
+      // the import job runs inline: over a fake Commons, never the live one (testing §5.3)
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
         val wlm = contestDao.create(None, "Wiki Loves Monuments", 2025, "Ukraine")
         val result = route(app, FakeRequest(POST, s"/contest/${wlm.getId}/importimages")
           .withSession(Secured.UserName -> admin(wlm).email)

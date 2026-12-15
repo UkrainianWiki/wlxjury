@@ -256,7 +256,8 @@ logins on its account (CI plan, "Anonymous Wikimedia access").
 
 **5.3 Live and high-load tests are behind flags, off by default.** `-Dintegration=true`:
 `AppendImagesSpec` "get international images", `ImagesFromListSpec`,
-`LocalImageCacheServiceIntegrationSpec` (CI weekly, `integration.yml`, anonymous);
+`LocalImageCacheServiceIntegrationSpec`, `MwMonumentListSourceSpec` (uk.wikipedia's monument lists)
+(CI weekly, `integration.yml`, anonymous);
 `-Ddocker.tests=true`: `LocalImageCacheServiceDockerSpec` (50 downloads); `-Dimport.scale=true`:
 `ImportScaleSpec`. `build.sbt` forwards these keys to the forked test JVM, with
 `generate.baseline`, `import.latencyMs`, `import.pageSize` and `wlxjury.test.mariadb-image`; the
@@ -264,7 +265,7 @@ Gatling flags (`gatling.*`, the stress flags of performance §1.3) go through
 `Gatling / javaOptions`. Everything else uses fakes: `FakeCommonsSource`, `FakeWikimedia`,
 `FakeMonumentListSource`, mock servers. *Why:* no network flakiness by default, and no load on
 Wikimedia from every run. The live group by hand:
-`sbt -Dintegration=true "testOnly controllers.AppendImagesSpec controllers.ImagesFromListSpec services.LocalImageCacheServiceIntegrationSpec"`
+`sbt -Dintegration=true "testOnly controllers.AppendImagesSpec controllers.ImagesFromListSpec services.LocalImageCacheServiceIntegrationSpec services.imports.MwMonumentListSourceSpec"`
 (with the direct launcher on Windows the `-D` goes before `-jar`).
 
 **5.4 OAuth providers are faked.** `OAuthControllerSpec` and `OAuthRouterSpec` use fake providers;
