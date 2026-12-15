@@ -294,6 +294,129 @@ leaves off. Server tuning is therefore not a new step.
    - None of these changes the framework question (§4): they cut run time, which §2 puts mostly in
      MariaDB and Play.
 
+### 5.6 App start: compile-time DI instead of Guice, or fewer app starts?
+
+**The option** (the maintainer's question, 2026-12-15): the app is wired by Guice at run time. Would
+compile-time DI speed up the app's start, and what else would it bring or cost?
+
+**Where app starts happen in the tests (counted on master `c24f5924`):**
+- `testDbApp` with no extra config, the usual call, reuses `SharedPlayApp`: one app per test JVM.
+- A fresh app, with its own Guice injector, starts for:
+  - each `testDbAppWith(overrides)` call: 174 call sites in 23 files. 136 of the overrides only
+    replace `CommonsSource` with a fake (`bind[CommonsSource]`); `MonumentListSource`,
+    `DistributeImages` and a few services make up the rest;
+  - each `testDbApp` with an implicit config map: 11 files;
+  - the 10 files that call `GuiceApplicationBuilder` themselves (`ProductionFilters`,
+    `AllowedHostsSpec`, `ConnectionPoolConfigSpec`, the migration and schema specs, among others).
+- **Measured** (the baseline, §10 "App start: Guice share", master `c24f5924`, local full run of
+  993 s in the test JVM):
+  - a full run builds 249 apps, about 100 s, 10 % of the run. 231 of them are per-test apps
+    (≈ 91 s), 1 is the shared app, and 17 come from specs' own builders;
+  - a warm build takes 439 ms (median). Guice's own share is at most ~60 ms (≤ 14 %); the
+    rest is the components' own work: `MessagesApi` 182–191 ms (presumably reading the four
+    `conf/messages.*` files on every build; not measured apart), `PlayDBApiAdapter` 100 ms, the
+    `ActorSystem`
+    40–50 ms, and the migrations check 31–48 ms;
+  - the first build in a JVM takes 2.2 s, about 1.3 s of it Guice's first pass and class
+    loading, once per JVM.
+- A fresh start also does work that isn't DI and stays with any wiring:
+  `AppModule.configure`'s `KOATUU.load()`, the password-hasher and SQL-logging settings, the
+  migrations check, the HikariCP pool, the eager tasks (`JobScheduler`, `RoundCountsTask` and
+  others), and `SharedTestDb.reregisterDefault()` after the stop.
+
+**What the app's wiring is today:**
+- `modules.AppModule`, a Guice `AbstractModule`: 4 bindings, 5 eager singletons, 3 `@Provides`.
+- Three Play `Module`s: `DatabaseMigrationsModule`, `CsrfModule` and `AllowedHostsModule` (the
+  last two replace Play's own through `play.modules.disabled`).
+- `scalikejdbc.PlayDBApiAdapterModule`, a custom loader (`modules.LogSdtErrLoader`), and play-mailer.
+- 89 files with `@Inject`, 39 of them controllers, routed by `InjectedRoutesGenerator`, and
+  `api.ApiRouter` under `/api`.
+
+**Compile-time DI** means Play's `BuiltInComponentsFromContext` plus a components class that
+constructs the controllers, services, filters and the router, by hand or with macwire.
+
+*For it:*
+- Starting the app reflects nothing. Guice's injector build goes away: its scan of the bindings and
+  of the classes it creates on demand, and its proxies. Measured, that is at most ~60 ms per warm
+  build × 248 builds ≈ 15 s, plus part of the first build's 1.3 s: **about 1.5 % of the run.**
+- A missing or mistyped dependency fails the compile, instead of the start or the first request
+  that needs it.
+- The object graph is plain code, readable and steppable in a debugger. The order of the eager
+  tasks and of the filters is written out rather than implied by bindings.
+- Test overrides become a subclass that overrides a `lazy val`, checked by the compiler, instead
+  of `bind[...]` against a module.
+- Scala 3 (the planned move): manual wiring needs nothing, and macwire supports Scala 3. Guice
+  also works on Scala 3, so this is neither a reason for the move nor a blocker.
+
+*Against it, or its costs:*
+- Every module is wired by hand:
+  - Play's filters, CSRF and allowed hosts included, through `HttpFiltersComponents` or our own;
+  - the DB API adapter (`PlayDBApiAdapter` is a plain constructor);
+  - play-mailer (`MailerComponents`);
+  - the 39 controllers plus `ApiRouter` passed to the generated `Routes`.
+
+  `play.modules.enabled` and `play.modules.disabled` stop applying, so the toggles they carry become
+  code.
+- The filter order, the eager tasks' start (`JobScheduler` takes over the jobs a previous run left)
+  and the stop hooks have to come out the same. That change touches config, filters and security
+  headers, so it is a security change: secure-coding §6, and `testOnly security.*` with
+  `ProductionFilters` ported.
+- The test harness is rewritten: `SharedPlayApp`, `PlayTestDb`'s per-test app, `ProductionFilters`,
+  the 10 direct builder sites and the 174 override sites. The ~1,500 `testDbApp` calls keep their
+  shape, and play-test's helpers work with any `Application`.
+- Compile cost, which is this plan's own target. macwire's `wire[...]` is a macro, so its
+  expansions add to the compile. Manual `new` wiring adds no macro but is longer. Either way, the
+  components class depends on every controller's constructor, so a constructor change recompiles
+  it: a small file.
+- Production starts the app once per deploy, so DI saves next to nothing there; the gain is in
+  tests.
+- Effort (rough): 3–5 agent days plus review, in one PR for the app's wiring (a coexistence phase,
+  with both loaders switched by config, is possible but doubles the wiring for a while) and one or
+  two for the harness.
+
+**Two cheaper levers, whatever the DI.**
+
+*Share one `MessagesApi` across the test apps.* The per-test apps (`PlayTestDb.perTestApp`) and
+the specs' own builders could bind the shared app's `MessagesApi` instance instead of loading the
+messages again: ≈ 190 ms × 248 builds ≈ 47 s, about 4.7 % of the run, for a few lines in the
+harness. The messages files don't change during a run. A spec that tests the messages' loading
+itself keeps its own.
+
+*Fewer app starts.* Most fresh starts exist
+only to swap `CommonsSource`. `SharedPlayApp` could bind a test `CommonsSource` that delegates to a
+per-example fake. The harness would set the fake before an example and clear it after, and reset
+whatever the shared app's singletons cached from it: `CommonsFileCheck` keeps the answers it got.
+Those examples would then run on the shared app like the ~1,500 `testDbApp` calls. The other
+override kinds could follow the same way if the measurement says they're worth it.
+- The risk is state that leaks between examples through the shared app's singletons, as with any
+  shared app. The `truncateAll` before each example and a reset hook per swappable source cover
+  what we know of.
+- Effort: about 1 agent day for `CommonsSource`, plus moving the 136 call sites (mechanical).
+
+**Questions for the maintainer, all decided** (word labels, [docs README](../README.md) §4):
+- **shared-messages-api.** Should the test apps share one `MessagesApi`, instead of each loading
+  the messages again (≈ 47 s a run, a few lines in the harness)? **Decided: yes (the maintainer,
+  2026-12-15).** Done in #399 (`8aa23bd7`, `db.scalikejdbc.SharedMessages`):
+  - the per-test apps and `ProductionFilters`' apps bind the shared app's `Langs` and
+    `MessagesApi`, unless their config sets an i18n or session-cookie path, or their overrides
+    bind their own;
+  - measured alone on the lock, paired and interleaved, 40 pairs in two JVMs: an app build took
+    432 ms (385–545) with its own messages and 217 ms (188–264) with the shared ones. The paired
+    saving was **214 ms** (137–337), shared faster in 40 of 40 (log `20261215-151901-64261`);
+  - about 243 builds share, so ≈ 52 s a run, about 5 % of §10's 993 s. The full suite
+    (`20261215-154738-113125`, 5,544 tests, 0 failures) ran 1,010 s in sbt against §10's
+    1,006 s: the saving is inside the run-to-run noise there. The 72 specs that build fresh apps
+    went from 357 s to 325 s.
+- **swappable-commons-source.** Should the shared app get a swappable `CommonsSource`, so that most
+  of the 231 per-test apps go? **Decided (the maintainer, 2026-12-15), as recommended: after
+  Q10's parallel forks, measured again then.** The per-test apps are ≈ 91 s (9 %) today, just
+  under a 10 % bar, and forks spread them over JVMs.
+- **compile-time-di.** Compile-time DI instead of Guice? **Decided: no (the maintainer,
+  2026-12-15), as recommended:** not for test speed, since it saves about 1.5 % of a run (§10).
+  Revisit only if compile-checked wiring is wanted for its own sake, or when the Scala 3 move
+  rewrites the modules anyway; then manual wiring rather than macwire, with no macro cost on the
+  compile.
+
 ## 6. Stage-2 measurement protocol
 
 **Conditions:**
