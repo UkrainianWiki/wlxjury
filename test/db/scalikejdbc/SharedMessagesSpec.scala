@@ -1,7 +1,7 @@
 package db.scalikejdbc
 
 import org.specs2.mutable.Specification
-import play.api.i18n.{DefaultMessagesApi, Langs, MessagesApi}
+import play.api.i18n.{DefaultLangs, DefaultMessagesApi, Lang, Langs, MessagesApi}
 import play.api.inject.bind
 import services.imports.{CommonsSource, FakeCommonsSource}
 
@@ -37,6 +37,16 @@ class SharedMessagesSpec extends Specification with PlayTestDb {
       val own = new DefaultMessagesApi(Map("default" -> Map("only.here" -> "here")))
       testDbAppWith(bind[MessagesApi].toInstance(own)) { app =>
         app.injector.instanceOf[MessagesApi] must beTheSameAs(own)
+      }
+    }
+
+    "build its own MessagesApi from a Langs its own overrides bind" in {
+      val german = new DefaultLangs(Seq(Lang("de")))
+      testDbAppWith(bind[Langs].toInstance(german)) { app =>
+        val api = app.injector.instanceOf[MessagesApi]
+        (app.injector.instanceOf[Langs] must beTheSameAs(german)) and
+          (api must not(beTheSameAs(sharedApi))) and
+          (api.preferred(Seq(Lang("uk"))).lang must_== Lang("de"))
       }
     }
   }

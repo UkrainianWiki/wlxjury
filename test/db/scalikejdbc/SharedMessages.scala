@@ -1,7 +1,8 @@
 package db.scalikejdbc
 
 import com.google.inject.util.{Modules => GuiceModules}
-import com.google.inject.{Module => GuiceModule}
+import com.google.inject.spi.Elements
+import com.google.inject.{Binding, Key, Module => GuiceModule}
 import play.api.i18n.{Langs, MessagesApi}
 import play.api.inject.bind
 import play.api.inject.guice.{BinderOption, GuiceableModule}
@@ -26,9 +27,10 @@ import scala.jdk.CollectionConverters._
   *    messages' path, the language cookie, and the session cookie's path and domain, which that
   *    cookie takes), deprecated names included. A spec that tests the loading of the messages
   *    sets one of them, e.g. `play.i18n.path`, or builds its own app with `GuiceApplicationBuilder`;
-  *  - a spec's own overrides bind `MessagesApi` or `Langs`: they are laid over the shared
-  *    bindings ([[layered]]), so the spec's win. One that binds `Langs` alone binds `MessagesApi`
-  *    too, or the two would disagree.
+  *  - a spec's own overrides bind `Langs`: then it shares neither, and Play's provider builds its
+  *    `MessagesApi` from that `Langs`, so the two agree ([[layered]]);
+  *  - a spec's own overrides bind `MessagesApi`: they are laid over the shared bindings
+  *    ([[layered]]), so the spec's wins.
   */
 object SharedMessages {
 
@@ -60,16 +62,28 @@ object SharedMessages {
     ))
   }
 
-  /** `over` laid over `under` in one module: a key bound in both takes `over`'s binding. */
+  /** `over` laid over `under` in one module: a key bound in both takes `over`'s binding. When
+    * `over` binds `Langs`, `under` is left out: the shared `MessagesApi` keeps the shared app's
+    * languages, so the app's own provider builds one from the overridden `Langs`.
+    */
   private def layered(under: GuiceableModule, over: Seq[GuiceableModule]): GuiceableModule =
     new GuiceableModule {
       def guiced(env: Environment, conf: Configuration, binderOptions: Set[BinderOption]): Seq[GuiceModule] = {
         def toGuice(modules: Seq[GuiceableModule]): Seq[GuiceModule] =
           GuiceableModule.guiced(env, conf, binderOptions)(modules)
-        Seq(GuiceModules.`override`(toGuice(Seq(under)).asJava).`with`(toGuice(over).asJava))
+        val own = toGuice(over)
+        if (binds(own, classOf[Langs])) own
+        else Seq(GuiceModules.`override`(toGuice(Seq(under)).asJava).`with`(own.asJava))
       }
 
       def disable(classes: Seq[Class[_]]): GuiceableModule =
         layered(under.disable(classes), over.map(_.disable(classes)))
+    }
+
+  /** Whether `modules` bind `cls` (its plain key, as Play's own bindings use). */
+  private def binds(modules: Seq[GuiceModule], cls: Class[_]): Boolean =
+    Elements.getElements(modules.asJava).asScala.exists {
+      case binding: Binding[_] => binding.getKey == Key.get(cls)
+      case _ => false
     }
 }

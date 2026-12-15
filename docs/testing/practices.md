@@ -53,7 +53,8 @@ each app start costs seconds and closes the pool (§2.3).
 a config) and `ProductionFilters`' apps bind the shared app's `Langs` and `MessagesApi`
 (`db.scalikejdbc.SharedMessages`) instead of loading the messages again. An app keeps its own when
 its config sets a setting they read (`play.i18n.*`, the session cookie's path or domain:
-`SharedMessages.Paths`) or its overrides bind `MessagesApi`; a spec that tests how the messages
+`SharedMessages.Paths`) or its overrides bind `MessagesApi` or `Langs` (a bound `Langs` gets a
+`MessagesApi` built from it); a spec that tests how the messages
 load does one of these, or builds its own `GuiceApplicationBuilder`. *Why:* parsing the four
 `conf/messages.*` files is the largest part of an app's start, and they don't change during a run.
 
