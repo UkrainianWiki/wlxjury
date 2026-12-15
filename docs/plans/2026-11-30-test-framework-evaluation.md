@@ -350,7 +350,8 @@ heap 768m vs 1g.
 - the cold test compile's peak heap after GC, the lowest passing `-Xmx` and the time, against
   baseline A;
 - B's incremental cases;
-- a check that root `testOnly` and the full `test` find the same examples as today (4,186).
+- a check that root `testOnly` and the full `test` find the same examples as an unmodified `sbt test` on
+  the same revision (5,539 on `c24f5924`, §10; 4,186 when this was written).
 
 **F. Fresh worktree, time to green.** From `git worktree add` to `Test/compile` plus
 `testOnly controllers.ContestFilesPageSpec`, measured with no cache, with the shared sbt 1 remote
@@ -386,7 +387,7 @@ time** in idle batches, not half a day.
   or a non-API main line, by ≥ 30 %, or brings it under 20 s.
 - **MUnit over ScalaTest** only with ≥ 15 % more gain than ScalaTest assertions-only.
 - **Test-only split** (G): adopt it if it reaches the target, or cuts the cold test compile's peak
-  heap by ≥ 30 %, and finds the same 4,186 examples.
+  heap by ≥ 30 %, and finds the same examples as an unmodified run on the same revision (§6 G).
 - **App module split** if A shows the main code, Twirl and routes, or the non-web tests as a large share
   and E misses the target.
 - **Path, if migrating** (both frameworks run side by side; MUnit already does):
@@ -478,7 +479,7 @@ CSVs, GC logs and traces stay local, outside the repository.
 | 2304m, empty (one run) | 56 s | 128 s | 198 s | passed; 3 full GCs, live 2,224 MB |
 | 2048m, empty (one run) | 46 s | — | 219 s | **`OutOfMemoryError`** in `Test/compile` (549 sources), after about 100 full GCs at 92–99 % of the time in GC |
 
-- The cold compile has 1,076 sources: the build definition (1), `flow` (14), the app (496 Scala
+- The cold compile has 1,077 sources: the build definition (1), `flow` (14), the app (496 Scala
   sources with the generated Twirl and routes, and 1 Java), `flow`'s tests (16) and the tests
   (549, Gatling included). Test sources are now about 138k lines (§1 counted ~99k).
 - **Peak live heap of the cold test compile: about 2.2 GB** (2,195–2,228 MB after the full GC
@@ -503,7 +504,7 @@ cold in its own JVM, against the app already compiled. A throwaway
 `set Test / unmanagedSources / excludeFilter := …` picked the files. The time is from runs
 without sampling, live from runs with it. "Main" is a cold `Compile/compile` alone.
 
-| Set | Sources | Test lines | `Test/compile` | Live (sampled) | Over the harness: time, live |
+| Set | Sources (with the harness's 57) | Test lines (the set's own) | `Test/compile` | Live (sampled) | Over the harness: time, live |
 |---|---:|---:|---:|---:|---|
 | harness alone | 57 | ~6k | 14 s | 280 MB | — |
 | + controllers | 253 | 72k | 73 s | 1,347 MB | +59 s, +1,067 MB |
@@ -519,8 +520,9 @@ without sampling, live from runs with it. "Main" is a cold `Compile/compile` alo
   whole: 280 + 1,696 MB against 2,038 MB sampled. Controllers are 63 % of the increments and
   52 % of the test lines. Per thousand lines: views 19 MB, controllers 15, other 12, db and
   services 10, Gatling 5.
-- **Gatling is about 2 %** of the test compile's heap and time (also by A5's trace). Moving it
-  out (§5.1 item 3) is tidy, but no lever for the target.
+- **Gatling is about 2 % of the heap** (+35 of the 1,696 MB of increments) and, by A5's trace,
+  2 % of the time; by A4's runs its +7 s is about 6 % of the 107 s. Moving it out (§5.1 item 3)
+  is tidy, but no lever for the target.
 - **The app's code, Twirl and routes compile in their own task:** 43 s, about 0.6 GB live. In
   the test compile they are a classpath, which the harness-only run puts at about 280 MB with
   the harness. They are not the test compile's peak.
@@ -585,7 +587,8 @@ time and the whole invocation, sbt's start included.
 | an API change in `db.scalikejdbc.Round`: `setActive` gets a parameter with a default | 1 app + 38 test files | 33 s (33–34) | 39 s |
 
 - **The common cases are already under 20 s** (7–10 s of task, 13–16 s with sbt's start), so
-  §7's incremental criterion gives no lever a reason. Only an API change to a widely used DAO
+  §7's second incremental clause (under 20 s) is met on master; a lever still counts there if it
+  cuts the common case by ≥ 30 % (the first clause). Only an API change to a widely used DAO
   costs half a minute.
 - The first API change tried, a parameter on `Round.findByContest`, doesn't compile:
   `RoundRepo` declares it. `setActive` (50 files name it) was used instead.
@@ -609,8 +612,8 @@ without `BeforeAll` or app builds, so it isn't used for times here.
 | `testOnly views.BsFormHelpersSpec` (pure, 35 examples) | 6 s (6–6) | — | spec 2.4 s: **JVM fork, discovery and exit ≈ 3.6 s** |
 | `testOnly no.such.Spec` (one run) | 2 s | none | sbt's test task without a fork |
 | `jsTest` alone | 9 s (8–13) | — | the first run includes the `npm ci` check |
-| `testOnly db.scalikejdbc.*` (786 examples) | 44 s (44–49) | 40.8 s | truncateAll 349 calls, **8.6 s (21 %)**; container and migrations 5.3 s (13 %); the shared app 2.2 s (5 %); the rest ≈ 25 s (61 %) |
-| 10 controller specs¹ (668 examples) | 98 s (98–99) | 95.4 s | truncateAll 330 calls, **8.8 s (9 %)**; app builds 37, **≥ 16 s (17 %)**: 34 per-test apps 13.8 s and the shared one 2.2 s (2 more untimed); container and migrations 5.2 s (5 %); the rest ≈ 65 s (68 %) |
+| `testOnly db.scalikejdbc.*` (405 tests by sbt: 381 specs2 examples and the MUnit suites) | 44 s (44–49) | 40.8 s | truncateAll 349 calls, **8.6 s (21 %)**; container and migrations 5.3 s (13 %); the shared app 2.2 s (5 %); the rest ≈ 25 s (61 %) |
+| 10 controller specs¹ (334 examples) | 98 s (98–99) | 95.4 s | truncateAll 330 calls, **8.8 s (9 %)**; app builds 37, **≥ 16 s (17 %)**: 34 per-test apps 13.8 s and the shared one 2.2 s (2 more untimed); container and migrations 5.2 s (5 %); the rest ≈ 65 s (68 %) |
 | the pure specs² (132 specs, 1,398 examples; one run) | 85 s | — | `LocalImageCacheServiceSpec` 27.5 s and `ProvidersSpec` 26.4 s; the other 130 specs 26 s |
 | full `sbt test` (one run, with the patch) | 1,006 s | 993 s | below |
 
@@ -626,8 +629,8 @@ and errs when run alone (notes below).
   6.95 s (6.83–6.99) as is and 6.80 s (6.74–6.87) with `sequential` added (interleaved runs, a
   temporary edit, reverted). specs2's concurrency within a spec gains nothing there.
 
-**The full run** (log `20261215-130915-184837`): 5,540 tests (9 skipped, 1 pending, one of them
-the throwaway timing spec below), then Jest's 795. The forked JVM ran 993 s, and the specs' own
+**The full run** (log `20261215-130915-184837`): sbt counted 5,540 tests (9 skipped, 1 pending):
+master's 5,539 and the one example of the throwaway timing spec below. Then Jest's 795. The forked JVM ran 993 s, and the specs' own
 `Finished in` add up to 947 s.
 
 | Part | Time | Share of the JVM's 993 s |
@@ -636,17 +639,22 @@ the throwaway timing spec below), then Jest's 795. The forked JVM ran 993 s, and
 | Play app builds: 249 (231 per-test 90.8 s, the shared one 2.2 s, 17 by specs' own builders ≈ 7.5 s) | ≈ 100 s | **≈ 10 %** |
 | the container and the migrations | 5.2 s | 0.5 % |
 | outside the specs: fork, discovery, MUnit, exit | ≈ 46 s | 4.6 % |
-| the examples' own work: queries, requests, rendering, fixtures | ≈ 730 s | **≈ 74 %** |
+| the rest, inside the specs: the examples' own work (queries, requests, rendering, fixtures; not split further) and the timing spec's ≈ 4 s | ≈ 735 s | **≈ 74 %** |
 
-**Q10's answer: the queries and the app starts, not `truncateAll`.**
+**Q10's answer: the examples' own work and the app starts, not `truncateAll`.** The examples'
+work (queries, requests, rendering, fixtures) was not split further, so "the queries" in Q10's
+wording stands for that unsplit remainder.
 - `truncateAll` is about a tenth of the run, close to §5.5's bound of ~100 s. Targeted truncation
   (§5.5 item 2) can save at most that, about 1.8 minutes of 17.
 - The examples' own work, run one spec after another in one JVM, is three quarters of the run.
   App builds are another tenth.
 - So by Q10's rule, **parallel forks (§5.5 item 4) come next**. Targeted truncation is a cheap
   second, bounded at ~11 %.
-- The framework's own overhead stays small: the 130 pure specs without I/O take 26 s, under 3 % of
-  the run (§2 put it under 2 %).
+- The framework's overhead was not measured across the suite. The 130 pure specs without I/O
+  take 26 s in all, framework and their own logic together, under 3 % of the run; that bounds
+  it only in those specs. In the database and app specs the framework's share per example is
+  not separated from the examples' work, so §7's 10 % run-time clause is not shown here (§2's
+  estimate of under 2 % is not contradicted).
 
 Logs: one spec `20261215-125626-158164`, `20261215-125638-158902`, `20261215-125651-159591`;
 none `20261215-125703-160272`; jsTest `20261215-125711-160864`, `20261215-125729-161444`,
@@ -670,20 +678,21 @@ The provision self times are the components' own work. What is left of a step is
 (binding, reflection, and on the first start class loading). Logs `20261215-125532-155223`,
 `20261215-125604-156732`; the third JVM was the full run.
 
-| Step | Warm start (median of 24, min–max) | First start in a JVM (2 runs) |
+| Step | Warm start (median of 25, min–max) | First start in a JVM (2 runs) |
 |---|---:|---:|
 | whole build | 439 ms (363–482) | 2,224 / 2,211 ms |
-| configuration and modules | 33 ms (7–60) | 195 / 194 ms |
+| configuration and modules | 31 ms (7–60) | 195 / 194 ms |
 | `createInjector` | 355 ms (326–388) | 1,955 / 1,936 ms |
 | … of which the components' own work | 330 ms (314–353) | 621 / 621 ms |
-| `instanceOf[Application]` | 49 ms (17–72) | 73 / 81 ms |
+| `instanceOf[Application]` | 50 ms (17–72) | 73 / 81 ms |
 | … of which the components' own work | 49 ms | 70 / 78 ms |
-| stop | 9 ms (5–14) | 29 / 22 ms |
+| stop | 8 ms (5–14) | 29 / 22 ms |
 
 - **Guice's own share of a warm start is about 25 ms in `createInjector`, under 1 ms in
-  `instanceOf`, and part of the 33 ms of module loading: at most ~60 ms of 439 (≤ 13 %).** The
+  `instanceOf`, and part of the 31 ms of module loading: at most ~60 ms of 439 (≤ 14 %).** The
   rest is the components' own work, which compile-time DI would still do. Per warm start:
-  - `MessagesApi` 187–191 ms, 43 % (it loads the four `conf/messages.*` files on every build);
+  - `MessagesApi` 182–191 ms, about 43 % (presumably loading the four `conf/messages.*` files on
+    every build: an inference, not measured);
   - `PlayDBApiAdapter` 100 ms (ScalikeJDBC's pool for Play, a steady 100 ms);
   - the Pekko `ActorSystem` 40–50 ms;
   - `DatabaseMigrations`' check 31–48 ms.
@@ -702,14 +711,19 @@ The provision self times are the components' own work. What is left of a step is
 - **Target (§7, Q2): not met on master.** The cold `Test/compile` takes 90–92 s, under the 150 s
   limit, but it needs about 2.2 GB live: 2048m fails, 2560m is the lowest passing.
 - **Where the heap goes (A4):** the specs2 specs, controllers about 60 % of heap and time. Not
-  Gatling (≈ 2 %); not the app's code, Twirl and routes (their own 43 s, 0.6 GB compile).
-  - §5.2's app split: its criterion (§7) isn't supported by A.
-  - §5.4's test-only split (G): its largest module, controllers, would still be around 1.35 GB
-    sampled (higher at the true peak), at the target's edge. So G's figure has to come with §5.1's
-    base classes, or the controller specs split in two.
+  Gatling (≈ 2 % of heap, 2–6 % of time); not the app's code, Twirl and routes (their own 43 s, 0.6 GB compile).
+  - §5.2's app split: not decidable before E. §7's criterion names the main code, Twirl and
+    routes (not a large share: their own task) *or the non-web tests*: db, services, other and
+    Gatling are about 30 % of the heap increments (515 of 1,696 MB) and 32 % of A5's trace.
+  - §5.4's test-only split (G): its largest module, controllers with the harness, sampled 1,347 MB
+    against 2,038 MB for all tests, about 34 % less. So G plausibly meets §7's second clause
+    (a ≥ 30 % cut of the peak) on its own. To reach the target (the first clause, ≤ 1.5 GB at
+    2g), 1.35 GB sampled (higher at the true peak) is at the edge: that clause needs §5.1's base
+    classes with it, or the controller specs split in two.
 - **H1 and H2 are both visible (A5):** implicit views for assertions are ≈ 12 % of the compile;
   `mixin` + `fields` + `xsbt-api` ≈ 21 %. D, if it runs, has these to beat.
-- **Incremental (B):** under 20 s already; no lever is needed for it.
+- **Incremental (B):** the common cases are under 20 s already, so §7's second clause is met; a
+  lever is kept for B only if it cuts them by ≥ 30 % (the first clause).
 - **Run time (C):** parallel forks next (Q10), then targeted truncation; fewer per-test Play apps is
   worth a look (≈ 91 s); compile-time DI is not (≈ 1.5 %).
 - **Outside this batch:**
@@ -717,7 +731,9 @@ The provision self times are the components' own work. What is left of a step is
     yet initialized" when run without a database spec before it in the JVM: an order dependency.
     A template reads a DAO (CLAUDE.md lists `navbar`), and the spec doesn't start
     `SharedTestDb`. Seen in the pure run (`20261215-130234-174202`); the full run passes.
-  - The suite has grown since §1 and §2: 5,540 tests (4,186 then), 549 test sources (about 455).
+  - The suite has grown since §1 and §2: 5,539 tests (4,186 then), 549 test sources (about 455).
+  - The app-build counter's 258 in the full run is the 249 builds of the suite plus the throwaway
+    timing spec's 9.
   - `RoundRepo` (a trait the app binds) pins `Round.findByContest`'s signature, so B's API case
     should name `setActive` in any repeat.
 
