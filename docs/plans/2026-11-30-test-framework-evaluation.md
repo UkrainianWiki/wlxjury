@@ -964,7 +964,8 @@ The pilot (D) now has the base-class figures to beat (§7: "with base classes").
 3, but with one full GC per run, a sampled live heap of 1,490–1,751 MB and 1,666 MB after the one
 mid-compile full GC, of 2 GB, so there is little margin. This batch
 leaves CLAUDE.md's `-Xmx3g` as it is. A docs change to 2048m (CLAUDE.md, CONTRIBUTING.md, workflow
-§4.7) is the maintainer's call; G, if adopted, widens the margin.
+§4.7) is the maintainer's call; G, if adopted, widens the margin. **Decided (the maintainer,
+2026-12-15): keep `-Xmx3g` for now;** look again when a later step (G) widens the margin.
 
 **Lock time:** 191 measurement runs alone under the lock, about 142 minutes, with 45 s between
 runs from `base-classes`' runs on, so that other builders' waiters got in. Plus four full-suite and check
