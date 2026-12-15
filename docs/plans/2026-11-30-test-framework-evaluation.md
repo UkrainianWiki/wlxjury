@@ -401,10 +401,11 @@ override kinds could follow the same way if the measurement says they're worth i
   of the 231 per-test apps go? *Open. Recommended: after Q10's parallel forks, measured again
   then: the per-test apps are ≈ 91 s (9 %) today, just under a 10 % bar, and forks spread them
   over JVMs.*
-- **compile-time-di.** Compile-time DI instead of Guice? *Open. Recommended: no, not for test
-  speed: it saves about 1.5 % of a run (§10). Revisit only if compile-checked wiring is wanted for
-  its own sake, or when the Scala 3 move rewrites the modules anyway; then manual wiring rather
-  than macwire, with no macro cost on the compile.*
+- **compile-time-di.** Compile-time DI instead of Guice? **Decided: no (the maintainer,
+  2026-12-15), as recommended:** not for test speed, since it saves about 1.5 % of a run (§10).
+  Revisit only if compile-checked wiring is wanted for its own sake, or when the Scala 3 move
+  rewrites the modules anyway; then manual wiring rather than macwire, with no macro cost on the
+  compile.
 
 ## 6. Stage-2 measurement protocol
 
