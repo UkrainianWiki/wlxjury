@@ -74,9 +74,9 @@ authors list. `controllers.AuthorsPageSpec` tests `AuthorsPage` (built from rows
 `AuthorsPage.from`), `views.AuthorsViewSpec` renders `authors.scala.html` from it,
 `db.scalikejdbc.AuthorStatsSpec` tests `AuthorStats`' grouping and counts, and `AuthorsSpec`
 keeps the refusals, one sorted round page and the links to the list. A component a page reuses
-is §1.4's. *Why:* each ordering case behind a Play app and a 54-line fixture cost a truncation
-and requests, and the shared fixture hid which row showed which rule; on the model a case costs
-microseconds.
+is the reusable-component rule's (§1.4). *Why:* each ordering case behind a Play app and a
+54-line fixture cost a truncation and requests, and the shared fixture hid which row showed which
+rule; on the model a case costs microseconds.
 
 ## 2. Isolation and the shared server
 
