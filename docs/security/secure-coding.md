@@ -648,7 +648,7 @@ the same 404 page (N7). The first root of an empty database comes from `/setup` 
 `wlxjury.setup.token` (P20).
 
 **Guards.** `AccountInvitationSpec`, `ShareLinkSpec`, `AdminSetPasswordSpec`, `OwnAccountSpec`,
-`AccountReviewFixesSpec`, `SetupSpec`, `db.scalikejdbc.AccountTokenJdbcSpec`, `MultiContestUserSpec`,
+`AccountReviewFixesSpec`, `SetupSpec`, `db.scalikejdbc.user.AccountTokenJdbcSpec`, `MultiContestUserSpec`,
 `UserControllerSpec`, `AccountSearchSpec`, `WikiTakenPanelSpec`, `RetireAccountSpec`,
 `DuplicateAccountsSpec`, `AccountJoinSpec`, `WikiConfirmSpec`, `PasswordLinksListSpec`, `RemoveMemberSpec`.
 

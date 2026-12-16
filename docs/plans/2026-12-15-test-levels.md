@@ -1,0 +1,120 @@
+# Tests at the right level: what the suite tests through the app that it needn't
+
+Status: analysis done (2026-12-15, read-only, no tests run); decided 2026-12-16 (§5): §4's order,
+`shared-fake-commons` first after the parallel forks (#408), the parity oracles retired, `extract-rules`
+its own PR under this plan.
+Related: [test build cost](2026-11-30-test-framework-evaluation.md) (§5.6's `swappable-commons-source`,
+the parallel forks), [testing practices](../testing/practices.md).
+
+**Goal.** Test each piece of behaviour once, at the lowest level that shows it: a pure spec for a page
+model's or a component's logic, a view spec for a template rendered from values, a DAO spec with
+minimal data for a query; the app-level spec keeps authorization, CSRF, routing and wiring, and one
+smoke render. The suite gets faster, failures point at the piece that broke, and fixtures shrink.
+
+**How it was found.** Three read-only passes over `test/` (round controller specs; the other
+controller specs; views, services, GraphQL, API and the rest), each example classified under the
+labels below. Times are the per-suite times of a full run on master (JUnit XML, one JVM, 959 s of
+suites); "share" is the reader's estimate of the part of a spec's time that would move or go, not a
+measurement. Authorization and negative-permission examples, CSRF, `security.*` and the browser
+tests were out of scope (they belong where they are).
+
+Already under way, not repeated here: the pager's template spec (`GalleryOrderSpec`), the authors
+page model spec (`AuthorsSpec`), exact-source-text specs (#403), historical migration specs, shared
+test helpers and fixtures, the packages of `test/controllers` and `test/db`.
+
+## 1. Labels
+
+- `page-logic-via-app`: a page model's or service's pure logic (sorting, counting, shares, formats,
+  URLs, filter parsing, rules) exercised through a Play app and the database.
+- `component-render-repeated`: a reusable component's rendering asserted in many page specs instead of
+  once in a view spec of the component.
+- `sql-via-page`: a query's correctness checked through a rendered page instead of a DAO spec.
+- `app-per-example`: a fresh Play app built for each example, to bind a fake `CommonsSource` or set
+  one config key.
+- `fixed-waits`: `Thread.sleep` or a loop for a fixed time standing in for a lock wait or a job's
+  progress (testing §3.1 names `LockWaits`).
+- `db-only-in-app`: database-only examples inside an app they never use (`testDbApp { _ => … }`).
+- `repeat-of-pure`: an app-level example repeating what a pure spec already covers.
+- `big-fixture`: a fixture or `setUp` over about 25 lines, or one large fixture run for examples that
+  each need little of it.
+
+Counts (a spec may carry several): `page-logic-via-app` about 38 specs, `component-render-repeated`
+about 18, `sql-via-page` 9, `big-fixture` 13, and about 44 other findings, most of them
+`app-per-example`, `fixed-waits` and `db-only-in-app`.
+
+## 2. A rule broken: live Wikimedia in the default suite
+
+Found on the way; fixed as a bug, not part of this plan's decisions:
+`services.imports.MwMonumentListSourceSpec` lists and parses uk.wikipedia pages without the
+`-Dintegration=true` gate, and two `ImportFilesPageSpec` examples and one `ContestTemplateSpec`
+example import through the shared app's real Commons client. CLAUDE.md allows live Wikimedia only
+behind the gate. Fixed by #406: those three, and four more a sweep under `strace` found, are gated or
+faked (`services.NoLiveWikimedia`, `OfflineWikiAccounts`); the PR proposes a JVM-wide guard, not yet
+decided.
+
+## 3. Workstreams, by expected saving
+
+| Label | What | Where (main specs) | Saving (estimate) | Effort |
+|---|---|---|---|---|
+| `shared-fake-commons` | One fake `CommonsSource` bound in the shared app, its answers set per example, instead of a fresh app per example; one app per spec where a config key differs | 9 round specs (about 149 app starts: `RoundListCsvSpec`, `RoundSourceCheckSpec`, `RoundSourcePreviewSpec`, `RoundSourceApplySpec`, `RoundUploadDatesSpec`, …), `CriteriaOffSpec`, `ImportSourceCheckSpec`, `CommonsCategorySourceSpec`, `GalleryRegionsSpec` and 8 with one such example | 70–85 s of suite time | M |
+| `no-fixed-waits` | Latches, `LockWaits`, "run voters until the job is done", an injected clock for leases | `RoundRebalanceJobSpec`, `RoundReassignJobSpec` (fixed 3 s voter loops), `JobSchedulerSpec` (≈ 3.2 s), `RoundCountsVoteSpec` (waits out a 3 s vote gate twice), `RetireAccountSpec` (4 × 500 ms), `CommentsFilterSpec` (1.1 s), `ProvidersSpec`' 2 s endpoint, `LocalImageCacheServiceSpec` (4 × 200 ms) | 25–30 s | S–M |
+| `provider-server-once` | One fake OAuth provider server per spec, not per example; the ID-token checks as a pure spec once `GoogleProvider`'s validation is a value | `services.oauth.ProvidersSpec` (28 s, 11 of 12 examples start a server) | ≈ 20 s | M |
+| `round-header-view` | A view spec of the round header (`RoundHeader` + `views.html.round.menu`) from values; page specs keep one wiring check each | `RoundActionsPagesSpec` (14 phases × 4–5 accounts in 5 examples), `RoundHeaderSpec`, `RoundMenuParitySpec`, `RoundRulesPageSpec`, `RoundSetupStepsSpec`, `RoundLabelPagesSpec`, `RoundHeadingsSpec` (252 page loads), `RoundInfoPageSpec` | 20–30 s | M |
+| `page-model-specs` | Pure specs of models that have none, and the page specs trimmed | `RoundRulesPage.availability`/`reason` (`RoundRulesPageSpec`, 70+ page loads), `RoundFormErrors`, `views.RoundChangeText`, `ContestsFilter` (393 lines, no spec), `UsersFilter`, `RoundHeader.url`/`RoundFrame.tabUrl` (the Rounds filter carried on links, 12 specs), `FormFileParser.large`/`overCap`, `ImageCursor`, `RecentActivity`, `RoundList`'s URLs in the comments specs | 15–25 s, and clearer failures | M each |
+| `extract-rules` | Logic in a controller or service that needs extracting before it can be tested as a value | `ImageController.checkedSource` (page/category/both/neither, `ImportSourceCheckSpec`), the list-intake rules (found, duplicate, renamed; `RoundSourceCheckSpec`), the rating-change rules written twice in `RoundService` and tested only through POSTs in 9 specs | 10–15 s; removes a duplicated rule | M–L (app code) |
+| `navbar-menus-view` | A view spec of the navbar's Votes, Comments and Pages menus; the `NavMenus` page checks trimmed | 8 specs | small; clarity | L |
+| `db-only-out-of-app` | Database-only examples moved to `DbSpec`s | 29 examples in 5 specs | small | S |
+| `trim-repeats` | Drop app-level repeats of pure specs | `CategoryClauseSpec` (18 truth-table cases through round creation; `CategoryRuleSpec` covers them), `GraphQLApiSpec` (limits, page size), region naming in 4 specs (`RegionSchemeSpec`), `RoundCountsVoteSpec`'s counts (`RoundCountsSpec`) | 5–10 s | S |
+| `round-hold-once` | One spec of the round hold over the pausing job kinds (Start or Stop while a job holds the round, takeover, Abandon versus Retry) with a minimal handler, one integration example per handler | `RoundMembershipHandlerSpec`, `RoundQuorumJobSpec`, `RoundRebalanceJobSpec`, `RoundReassignJobSpec`, partly `RoundConflictsHandlerSpec` | 10–20 s | M |
+| `phase-pages-once` | The 14-phase round fixture and its page loads built once and shared by the specs that read them | `RoundActionsPagesSpec`, `RoundMenuParitySpec`, `RoundHeadingsSpec`, `RoundLabelPagesSpec`, `RoundRulesPageSpec`, `RoundJurorsPageSpec` | overlaps `round-header-view` | M |
+
+Smaller findings, done alongside the specs they touch: HTML read by regex where Jsoup is used
+elsewhere (`LayoutSpec`, `GalleryRegionsSpec`), view specs selecting by CSS class, an app started
+only to read message texts (5 specs; `views.RoundLabelSpec` loads them without one), a forced fresh
+app from `Map("jobs.mode" -> "inline")` though the test config already sets it
+(`RoundReviewJurorsReapplyPageSpec`, 16 examples), and large `setUp`s in the GraphQL and API specs whose
+examples are mostly authorization cases needing one round and one account.
+
+Not at the wrong level: `ListPositionSpec` (20 s) and `GroupedListParitySpec` (15.5 s) are parity specs
+(testing §4.3) whose cost is their many filter × order × region combinations, with the old rank
+queries kept as a permanent oracle (retired by decision, §5 `parity-oracles`: workstream
+`retire-parity-oracles`); `RoundMembershipHandlerSpec` and the other heavy job-handler specs
+test handlers, locking and SQL on the database.
+
+**Together** the estimates come to roughly 3–4 minutes of the 16 minutes of suite time in one JVM,
+before the parallel forks divide what remains; the largest single lever is `shared-fake-commons`,
+which is §5.6's `swappable-commons-source`.
+
+## 4. Suggested order
+
+1. `no-fixed-waits` and `db-only-out-of-app`: small, independent, no design.
+2. `shared-fake-commons`, right after the parallel forks merge, so that §5.6's re-measurement and this
+   step are one piece of work.
+3. `round-header-view` with `phase-pages-once`, then `page-model-specs` spec by spec, each PR one page
+   or component, with the old example → new place table the pager and authors PRs use.
+4. `provider-server-once`, `trim-repeats`, `round-hold-once`, `retire-parity-oracles` (the old rank
+   queries out of `ListPositionSpec` and `GroupedListParitySpec`, a small spec of fixed expectations
+   instead, as with the historical migration specs).
+5. `extract-rules` and `navbar-menus-view` last: they change app code or need a design.
+
+Each PR keeps every behaviour checked somewhere and reports the specs' example counts and times
+before and after.
+
+## 5. Questions for the maintainer
+
+- **order**: take §4's order, or another? **Decided (the maintainer, 2026-12-16): §4's order.**
+- **shared-fake-commons-timing**: do `shared-fake-commons` right after the parallel forks (it is
+  §5.6's `swappable-commons-source`, decided for "after Q10's parallel forks, measured again then"), or
+  now, before them? Recommended: right after, as decided. **Decided (2026-12-16): right after;** #408
+  merged, so it is next with step 1. *Measured since (the test-cost plan §12, "For
+  `swappable-commons-source`"):* the 235 per-test apps take 44–49 s in all, about 0.2 s each since #399,
+  not this table's 70–85 s; at 3 forks moving them all saves at most about 20 s of a 400 s run, and
+  §12 reads that as not worth it for speed. Put back to the maintainer before it is built.
+- **parity-oracles**: keep `ListPositionSpec`'s and `GroupedListParitySpec`'s old queries as permanent
+  oracles (35 s), or retire them now that the rewritten reads have run in production, keeping a
+  small fixed-expectation spec instead? Recommended: retire, as with the historical migration specs.
+  **Decided (2026-12-16): retire** (`retire-parity-oracles`, §4 step 4).
+- **extract-rules-scope**: extracting the rating-change rules from `RoundService` (written twice) is an
+  app change with its own review; do it under this plan, or as its own refactoring plan? Recommended:
+  its own PR under this plan, reviewed with db and security checklists since it guards round edits.
+  **Decided (2026-12-16): its own PR under this plan,** reviewed with the db and security checklists.

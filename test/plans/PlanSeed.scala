@@ -290,5 +290,5 @@ object PlanSeed {
       ", ALGORITHM = INPLACE, LOCK = NONE")
 
   /** V100 itself, which drops them again. */
-  def runV100(c: Connection): Unit = { db.MigrationScript.run(c, "V100__Vote_drop_single_column_indexes.sql"); () }
+  def runV100(c: Connection): Unit = { db.migrations.MigrationScript.run(c, "V100__Vote_drop_single_column_indexes.sql"); () }
 }

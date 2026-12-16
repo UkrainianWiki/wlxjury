@@ -89,6 +89,40 @@ the page box's URL, `max` and width, nothing for one page), and `GalleryOrderSpe
 page spec starts an app and seeds a database to check what a template shows for given values,
 and each page that repeats it is one more place to change when the component does.
 
+**1.6 A page's logic is tested once, as a page model.** What a page decides (its order and ties,
+the columns it shows, its counts, the numbers' form, its URLs) sits in a page model the controller
+builds from what it read and the template draws; logic found in a controller or a template moves
+there first. The model gets a pure spec that builds its input in memory, and its template may get
+a view spec that renders it from model values; the SQL that gives the model its rows gets a DAO
+spec whose examples each seed the few rows that show one rule, not one fixture shared by all. The
+page's app-level spec keeps authorization with every negative case (§6.3), the wiring (a
+request's parameters reach the model, the page shows its result) and a smoke render. Example: the
+authors list. `controllers.contest.AuthorsPageSpec` tests `AuthorsPage` (built from rows by
+`AuthorsPage.from`), `views.AuthorsViewSpec` renders `authors.scala.html` from it,
+`db.scalikejdbc.AuthorStatsSpec` tests `AuthorStats`' grouping and counts, and `AuthorsSpec`
+keeps the refusals, one sorted round page and the links to the list. A component a page reuses
+is §1.5's. *Why:* each ordering case behind a Play app and a
+54-line fixture cost a truncation and requests, and the shared fixture hid which row showed which
+rule; on the model a case costs microseconds.
+
+**1.7 Where a DAO or migration spec goes.** A DAO spec is in the sub-package of
+`db.scalikejdbc` for the tables it tests:
+
+| Package | Its specs |
+|---|---|
+| `db.scalikejdbc.round` | rounds, their jurors, `round_image`, its counts and events |
+| `db.scalikejdbc.vote` | `vote`, `vote_aside`, the selections and a juror's reads of them |
+| `db.scalikejdbc.image` | images, categories, monuments, regions, the contest's file lists |
+| `db.scalikejdbc.user` | users, memberships, contests, tokens, COI members |
+| `db.scalikejdbc.locking` | the lock-order and row-lock specs (db §7.1), which wait on `INNODB_TRX` (§3.1) |
+| `db.scalikejdbc` | a spec across tables (`SchemaBaselineSpec`, `SqlLoggingSpec`, `DbTimeZoneSpec`), and the harness (`SharedTestDb`, `TestDb`, `AutoRollbackDb`, `SharedPlayApp`, …) for now |
+| `db.migrations` | a migration's spec, the migration rules' guards, the Flyway upgrade (db §8.8 says when a migration's spec goes) |
+| `db` | the pool and column-length checks, the source guard `VoteRowLockSpec`, and the migration helpers that controller specs import |
+
+A spec's file opens with chained package clauses (`package db.scalikejdbc`, then `package round`),
+so the DAOs and `TestDb` are in scope without imports and `private[scalikejdbc]` members stay
+visible. `testOnly db.*` still runs them all: sbt's `*` matches dots too.
+
 **1.8 A controller spec goes in its feature's package.** `test/controllers` is grouped by feature:
 `controllers.round` (the round's frame, header and phases, the Rounds page) with `round.edit` (the
 round form and its setup steps), `round.source` (which files a round takes), `round.jurors`
@@ -102,8 +136,8 @@ spec goes beside the specs of the feature it tests; one stays in `controllers` i
 spans features (the audits' `MutationAuthorizationSpec` and `CoiAuthorizationSpec`). The helpers
 specs share (`CsrfTestApp`, `AccountTestSupport` with `RecordingMail` and `OfflineWikiAccounts`,
 `RoundPhaseFixtures`, `RoundFormSource`, `LogCapture`, `NavMenus`, `CsvRows`, `TestBlocking`) are
-in `test/testkit/` beside the bases, imported as `testkit.CsrfTestApp`. *Why:* a sub-package `controllers.testkit`
-would hide the root `testkit` from every spec in `controllers`.
+in `test/testkit/` beside the bases, imported as `testkit.CsrfTestApp`. *Why:* a sub-package
+`controllers.testkit` would hide the root `testkit` from every spec in `controllers`.
 
 ## 2. Isolation and the shared server
 
@@ -280,7 +314,7 @@ in their expected findings. A missed phase in `RoundActions` is a compile error 
 
 In the application, four specs hold the module to the pages (they need the test database): `RoundPhasesSpec` and
 `RoundViewersSpec` for the adapters that give a round its phase and a user their viewer, and the two below.
-`RoundPhaseFixtures` (`test/testkit`) makes a contest with an account of each kind (`phaseContest()`) and a
+`RoundPhaseFixtures` (`test/controllers`) makes a contest with an account of each kind (`phaseContest()`) and a
 round in any phase (`roundIn(contest, phase)`), as the specs of the round's states make them; a spec of a round page
 mixes it in and loops over `flow.Phase.all` rather than building its own rounds (its header says what its rounds
 are not: a job there is a row, never run). `RoundActionsParitySpec` compares `RoundActions`' answer, for the
