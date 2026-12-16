@@ -65,8 +65,6 @@ object ProductionFilters {
   private lazy val shared: Application = {
     SharedTestDb.init()
     val app = build(Map.empty, Nil)
-    // as SharedPlayApp: the hasManyThrough association round.users needs
-    db.scalikejdbc.Round.usersRef
     Runtime.getRuntime.addShutdownHook(new Thread(() => {
       scala.util.Try(Await.result(app.stop(), Duration(30, "seconds")))
     }))

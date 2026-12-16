@@ -44,9 +44,6 @@ object GatlingDbSetup {
     import scalikejdbc.AutoSession
     implicit val session: DBSession = AutoSession
 
-    // Initialise the hasManyThrough association (required before any Round.findAllBy call)
-    Round.usersRef
-
     val contest = ContestJuryJdbc.findAll()
       .find(c => c.name == ContestName && c.year == ContestYear && c.country == ContestCountry)
       .getOrElse(throw new RuntimeException("Gatling contest not found — is the dump stale?"))

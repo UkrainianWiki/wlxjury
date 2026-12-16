@@ -94,8 +94,10 @@ class ImageDistributorSpec extends DbSpec with Mockito {
         selection1.map(_.pageId) === images.map(_.pageId)
         selection1.map(_.juryId).toSet === juryIds.toSet
 
-        val roundWithJurors = roundDao.findById(dbRound.getId).get
-        roundWithJurors.users.map(_.id) === oneJuror.map(_.id)
+        // the round's jurors, read explicitly (the Round mapper joins nothing): its round_user rows, and the
+        // jurors as the pages see them (vote jurors and round_user rows)
+        RoundUser.byRoundId(dbRound.getId).map(_.userId) === juryIds
+        User.findRoundJurorsToView(dbRound.getId).map(_.id) === oneJuror.map(_.id)
       }
     }
 
