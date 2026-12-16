@@ -61,7 +61,7 @@ quotes the lines they checked; each item points to its section of
 
 ## Transactions, isolation, locks
 
-- [ ] One transaction owner (`WriteTx.write`, a job step, or the caller of a `…In` method); no
+- [ ] One transaction owner (the runner's `write` (`WriteTx.write`), a job step, or the caller of a `…In` method); no
   `DB.localTx` or `AutoSession` call inside a transaction (§5.1, §5.2).
 - [ ] No network, mail or file I/O inside; caches, logs and wake-ups after commit (§5.3).
 - [ ] Work that can outlast a request is a job (`JobHandler`), one short transaction per step (§5.5a).

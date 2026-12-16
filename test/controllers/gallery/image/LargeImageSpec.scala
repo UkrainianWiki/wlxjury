@@ -68,9 +68,16 @@ class LargeImageSpec extends AppDbSpec {
       .withFormUrlEncodedBody(LargeViewController.RatesField -> round.rates.id.toString)
       .withCSRFToken
 
+  /** The large view's JSON of file `id` with the vote of [[user]] in [[round]]: its ids read back, as the
+    * cleanup between examples doesn't reset AUTO_INCREMENT (testing practices §2.1a).
+    */
   private def imageJson(id: Int, rate: Int = 0) = {
+    val voteId = DB.readOnly { implicit s =>
+      sql"SELECT id FROM vote WHERE page_id = $id AND round_id = ${round.getId} AND jury_id = ${user.getId}"
+        .map(_.long(1)).single().get
+    }
     s"""{"image":{"pageId":$id,"title":"File:Image$id.jpg","width":640,"height":480,"monumentId":"12-345-$id"},
-       |"selection":[{"pageId":$id,"juryId":1,"roundId":1,"rate":$rate,"id":${id + 1},"monumentId":"12-345-$id"}],
+       |"selection":[{"pageId":$id,"juryId":${user.getId},"roundId":${round.getId},"rate":$rate,"id":$voteId,"monumentId":"12-345-$id"}],
        |"countFromDb":0}""".stripMargin
   }
 

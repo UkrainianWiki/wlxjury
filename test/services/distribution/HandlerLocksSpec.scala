@@ -307,7 +307,8 @@ class HandlerLocksSpec extends DbSpec {
     }
 
     def archived: Option[Int] = sql"SELECT COUNT(*) FROM criteria_rate_orphan".map(_.int(1)).single()
-    def left: Option[Int] = sql"SELECT COUNT(*) FROM criteria_rate WHERE vote_id > 900000".map(_.int(1)).single()
+    // the 25 made-up vote ids only: generated ids are above them (SharedTestDb.FirstId)
+    def left: Option[Int] = sql"SELECT COUNT(*) FROM criteria_rate WHERE vote_id BETWEEN 900001 AND 900025".map(_.int(1)).single()
 
     "not block a juror's vote" in withPool { implicit ec =>
       val (o, _, h, run) = fixture()
