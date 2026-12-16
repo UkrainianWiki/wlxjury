@@ -11,6 +11,7 @@ import services.{GalleryService, RoundService, TestRoundServices}
 import testkit.DbSpec
 
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
+import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.collection.mutable
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future}
@@ -45,7 +46,11 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       if (failAtGive.contains(n)) { failAtGive = None; throw new RuntimeException(s"simulated failure in give $n") }
     }
 
+    /** Awaited before each step, without a lock (10 s at most): the voters' first votes. */
+    @volatile var gate = new CountDownLatch(0)
+
     override def step(job: Job, ctx: StepContext): StepResult = {
+      gate.await(10, TimeUnit.SECONDS)
       val before = gives.get
       val result = super.step(job, ctx)
       if (gives.get > before) afterGive.filter(_._1 == gives.get).foreach { case (_, f) => afterGive = None; ctx.afterCommit(f()) }
@@ -581,6 +586,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val r = round.getId
       val h = new TestRebalance(chunkRows = 4)
       h.sleepMs = 30
+      h.gate = new CountDownLatch(js.size + 1) // each voter's first vote
       val s = new JobScheduler(Seq(h), JobScheduler.Settings(workers = 1, pollInterval = 20.millis,
         heartbeatInterval = 200.millis, lease = 60.seconds))
       schedulers += s
@@ -588,15 +594,17 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val service = new RoundRebalanceService(s)
       val job = queued(service.add(round, y.getId, admin, service.preview(round, 0L).signature))
       val cast = mutable.Map.empty[(Long, Long), Int]
-      // the jurors vote while the job runs, until it is done
+      // the jurors vote from before the job's first step (each has voted once: the gate) until it is done
       val finished = new AtomicBoolean(false)
       val voters = (js :+ y).map { juror =>
         new Thread(() => {
           val rnd = new scala.util.Random(juror.getId)
-          while (!finished.get) {
+          var first = true
+          while (first || !finished.get) {
             val page = 1L + rnd.nextInt(40)
             val rate = rnd.nextInt(3) - 1
             if (VoteJdbc.rate(page, juror.getId, r, rate) == 1) cast.synchronized(cast((page, juror.getId)) = rate)
+            if (first) { first = false; h.gate.countDown() }
           }
         })
       }
@@ -781,6 +789,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val r = round.getId
       val h = new TestRebalance(chunkRows = 3)
       h.sleepMs = 0
+      h.gate = new CountDownLatch(js.size + 1) // each voter's first vote
       val s = new JobScheduler(Seq(h), JobScheduler.Settings(workers = 1, pollInterval = 20.millis,
         heartbeatInterval = 200.millis, lease = 60.seconds))
       schedulers += s
@@ -788,15 +797,17 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val service = new RoundRebalanceService(s)
       val job = queued(service.add(round, y.getId, admin, service.preview(round, 0L).signature, js.map(_.getId)))
       val cast = mutable.Map.empty[(Long, Long), Int]
-      // the jurors vote while the job runs, until it is done
+      // the jurors vote from before the job's first step (each has voted once: the gate) until it is done
       val finished = new AtomicBoolean(false)
       val voters = (js :+ y).map { juror =>
         new Thread(() => {
           val rnd = new scala.util.Random(juror.getId)
-          while (!finished.get) {
+          var first = true
+          while (first || !finished.get) {
             val page = 1L + rnd.nextInt(60)
             val rate = rnd.nextInt(3) - 1
             if (VoteJdbc.rate(page, juror.getId, r, rate) == 1) cast.synchronized(cast((page, juror.getId)) = rate)
+            if (first) { first = false; h.gate.countDown() }
           }
         })
       }

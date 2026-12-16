@@ -40,16 +40,17 @@ object LockWaits {
 
   /** `f` on a root connection to the default pool's server, for a read of `information_schema`'s InnoDB lock views;
     * its end is recorded. `fresh`: it starts once the view's cache can be refreshed, [[IdleMillis]] after the last
-    * read in this JVM, and not before `notBefore` (a [[System.nanoTime]]); else at once, and it may get the rows of
-    * the last read (a failure message's details, read right after a wait). One read at a time.
+    * read in this JVM, and not before `notBefore` (a [[System.nanoTime]]) if given; else at once, and it may get the
+    * rows of the last read (a failure message's details, read right after a wait). One read at a time.
     */
-  def asRoot[T](notBefore: Long = Long.MinValue, fresh: Boolean = true)(f: java.sql.Connection => T): T = synchronized {
+  def asRoot[T](notBefore: Option[Long] = None, fresh: Boolean = true)(f: java.sql.Connection => T): T = synchronized {
     // the pool's URL without its options: they name the pool's user
     val url = DB.readOnly(implicit s => s.connection.getMetaData.getURL).takeWhile(_ != '?')
     val root = java.sql.DriverManager.getConnection(url, "root", SharedTestDb.password)
     try {
-      val from = if (!fresh) notBefore else lastRead.fold(notBefore)(last => math.max(last + IdleMillis * 1000000L, notBefore))
-      val pause = from - System.nanoTime()
+      // instants compared by their difference only (nanoTime may overflow); no instant: no pause
+      val starts = (if (fresh) lastRead.map(_ + IdleMillis * 1000000L) else None).toSeq ++ notBefore
+      val pause = starts.map(_ - System.nanoTime()).maxOption.getOrElse(0L)
       if (pause > 0) Thread.sleep(pause / 1000000L, (pause % 1000000L).toInt)
       try f(root) finally lastRead = Some(System.nanoTime())
     } finally root.close()
@@ -135,7 +136,7 @@ object LockWaits {
     val deadline = 20.seconds.fromNow
     var outcome = Option.empty[String]
     while (outcome.isEmpty) {
-      val now = asRoot(firstRead)(waiting).filter(w => of.forall(_.id.contains(w.connection)))
+      val now = asRoot(Some(firstRead))(waiting).filter(w => of.forall(_.id.contains(w.connection)))
       if (done(now)) outcome = Some("LOCK WAIT")
       else if (waiter.isCompleted) outcome = Some(s"done without waiting: ${waiter.value}")
       else if (deadline.isOverdue()) outcome = Some(s"no $what in 20 s: $now")

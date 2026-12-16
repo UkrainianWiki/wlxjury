@@ -11,6 +11,7 @@ import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
 
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
+import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.collection.mutable
 import scala.concurrent.duration._
 
@@ -37,7 +38,11 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
     @volatile var afterStep: Option[(String, () => Unit)] = None
     @volatile var beforeStep: Option[(String, () => Unit)] = None
     @volatile var sleepMs = 0L
+    /** Awaited before each step, without a lock (10 s at most): the voters' first votes. */
+    @volatile var gate = new CountDownLatch(0)
+
     override def step(job: Job, ctx: StepContext): StepResult = {
+      gate.await(10, TimeUnit.SECONDS)
       val phase = RoundRebalanceHandler.reassignStateOf(job).phase
       // committed on its own connection before the step takes the round's lock
       beforeStep.filter(_._1 == phase).foreach { case (_, f) => beforeStep = None; f() }
@@ -632,6 +637,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       val x = js.head
       val h = new Hooks(chunkRows = 3)
       h.sleepMs = 20
+      h.gate = new CountDownLatch(js.size) // each voter's first vote
       val s = new JobScheduler(Seq(h), JobScheduler.Settings(workers = 1, pollInterval = 20.millis,
         heartbeatInterval = 200.millis, lease = 60.seconds))
       schedulers += s
@@ -639,15 +645,17 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       val service = new RoundRebalanceService(s)
       val job = queued(service.reassign(round, x.getId, admin, service.preview(round, 0L).signature, js.tail.map(_.getId)))
       val cast = mutable.Map.empty[(Long, Long), Int]
-      // the jurors vote while the job runs, until it is done
+      // the jurors vote from before the job's first step (each has voted once: the gate) until it is done
       val finished = new AtomicBoolean(false)
       val voters = js.map { juror =>
         new Thread(() => {
           val rnd = new scala.util.Random(juror.getId)
-          while (!finished.get) {
+          var first = true
+          while (first || !finished.get) {
             val page = 1L + rnd.nextInt(60)
             val rate = rnd.nextInt(3) - 1
             if (VoteJdbc.rate(page, juror.getId, r, rate) == 1) cast.synchronized(cast((page, juror.getId)) = rate)
+            if (first) { first = false; h.gate.countDown() }
           }
         })
       }
