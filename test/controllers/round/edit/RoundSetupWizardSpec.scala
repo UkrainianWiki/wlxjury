@@ -13,7 +13,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
-import testkit.AppDbSpec
+import testkit.{AppDbSpec, AuthzCast}
 
 import java.time.LocalDate
 import scala.concurrent.Future
@@ -47,14 +47,8 @@ class RoundSetupWizardSpec extends AppDbSpec {
     val imgs = (1L to 4L).map(i => Image(i, s"File:Image$i.jpg", None, None, 1000, 800, Some(s"80-361-000$i")))
     imageDao.batchInsert(imgs)
     CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
-    def member(email: String, role: String, c: ContestJury = contest) =
-      User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), c.id))
-    Seq("juror1", "juror2").foreach(j => member(s"$j@example.com", "jury"))
-    member("organizer@example.com", "organizer")
-    member("admin@example.com", "admin")
-    member("other-admin@example.com", "admin", other)
-    val inactive = member("inactive@example.com", "admin", other)
-    UserContestJdbc.createMembership(inactive.getId, contest.getId, User.NO_ROLE)
+    AuthzCast(contest.getId, other.getId, jurors = Seq("juror1", "juror2"),
+      inactive = AuthzCast.Inactive.NoRoleHere(User.ADMIN_ROLE), root = false).create()
     contestDao.findById(contest.getId).get
   }
 

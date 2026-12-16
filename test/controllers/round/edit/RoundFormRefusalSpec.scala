@@ -10,7 +10,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.TestRoundServices
-import testkit.{AppDbSpec, LogCapture, RoundFormSource}
+import testkit.{AppDbSpec, AuthzCast, LogCapture, RoundFormSource}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -46,12 +46,7 @@ class RoundFormRefusalSpec extends AppDbSpec {
       else Image(i, s"File:Image$i.jpg", None, None, 3000, 2000, Some(s"80-361-000$i")))
     imageDao.batchInsert(imgs)
     CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
-    def member(email: String, role: String, c: ContestJury = contest) =
-      User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), c.id))
-    Seq("juror1", "juror2", "juror3").foreach(j => member(s"$j@example.com", "jury"))
-    member("organizer@example.com", "organizer")
-    member("admin@example.com", "admin")
-    member("other-admin@example.com", "admin", other)
+    AuthzCast(contest.getId, other.getId, jurors = Seq("juror1", "juror2", "juror3"), root = false).create()
     contestDao.findById(contest.getId).get
   }
 
