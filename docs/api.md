@@ -284,9 +284,20 @@ that takes a series grant's derived role, as the round pages do, never a contest
 query as a permission; root bypasses), `graphql.QueryLimits`. The router (`api.ApiRouter`) mounts
 only Tapir's endpoints and `api.CallerRoutes` groups, such as GraphQL's, whose handlers take the
 caller: `ApiRouter.guarded` resolves it (`ApiAuth.caller`) before the handler runs and answers the
-group's 401 without one. `api.ApiRouterGuardSpec` is a tripwire for a route added around it (another
-kind of dependency of the router, another composition of its routes, a non-Tapir route in
-`Api.routes`, another `conf/routes` entry under `/api`), not a proof: a new route is still reviewed. A resolver loads the resource first, then
+group's 401 without one. `api.ApiRouterGuardSpec` is a tripwire for a route added around it, not a
+proof. It checks the router's dependencies by reflection, and that it mounts exactly the groups it
+takes. It checks `Api.routes` as a value: Tapir's Play interpreter itself, over `Api.serverEndpoints`,
+each an API endpoint with a security input, the API's 404 or a GET of the docs without one. Each
+API endpoint at its own method and path must answer 401 without a caller. It sends every method of
+a set of probe paths (each of the app's routes, each API endpoint, the groups' paths as the spec
+lists them, the docs, made-up ones) through the router without a caller and expects the group's
+401 or the answer Tapir's API gives: an endpoint's 401, a 400 for a path that doesn't decode, or the
+JSON 404 (the docs are public and left out of that last check). A group's path with forged or
+foreign credentials (a bogus token, a session signed with another secret, `X-Forwarded-User`,
+`?access_token=`) gets the group's 401. What passes: a route written into `ApiRouter` itself at a
+path no probe uses (a partial function's paths can't be listed), and an endpoint handed to Tapir's
+interpreter without going through `Api.serverEndpoints`; a new route is still reviewed. A resolver
+loads the resource first, then
 judges the caller in its contest; a contest the caller may not see is logged on `security.authz`
 (`resource=contest:<id>`) with the reference the `NOT_FOUND` error carries. Tests:
 `graphql.GraphQLApiSpec` (through the router and filters), `graphql.GraphQLRoundsSpec` (the round

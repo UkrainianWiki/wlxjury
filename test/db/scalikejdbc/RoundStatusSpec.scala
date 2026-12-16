@@ -33,6 +33,15 @@ class RoundStatusSpec extends DbSpec {
         (stored(active)._3 must beTrue)
     }
 
+    "be one of the five values, byte for byte, or none (V105's CHECK)" in {
+      implicit val contest: ContestJury = createContests(1).head
+      val r = roundDao.create(Round(None, 1, None, contest.getId)).getId
+      (exec(sqls"UPDATE round SET status = 'open' WHERE id = $r") must throwA[java.sql.SQLException]) and
+        (exec(sqls"UPDATE round SET status = 'Paused' WHERE id = $r") must throwA[java.sql.SQLException]) and
+        (exec(sqls"UPDATE round SET status = NULL WHERE id = $r") must not(throwA[Exception])) and
+        (status(r) must beNone)
+    }
+
     "follow a start and a stop, with who, but not on a round being created or cancelled" in {
       implicit val contest: ContestJury = createContests(1).head
       val r = roundDao.create(Round(None, 1, None, contest.getId)).getId

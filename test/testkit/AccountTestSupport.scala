@@ -33,6 +33,14 @@ object RecordingMail {
   val Link = """https?://[^\s/]+/(invitation|email/confirm)/([A-Za-z0-9_-]{43})""".r
 }
 
+/** A users page whose members' wiki accounts all exist and take email, read from no Commons
+  * ([[UserController.wikiAccountInfo]] asks the live one): for a spec's own [[UserController]].
+  */
+trait OfflineWikiAccounts extends UserController {
+  override def wikiAccountInfo(users: Seq[User]): Seq[User] =
+    users.map(u => if (u.wikiAccount.isEmpty) u else u.copy(hasWikiEmail = true, accountValid = true))
+}
+
 /** Controllers and helpers for the account specs: the app's messages, a recording mailer. */
 trait AccountTestSupport {
 
@@ -48,9 +56,12 @@ trait AccountTestSupport {
       override protected def mailInBackground(send: => Unit): Unit = send
     }
 
-  def userController(mail: RecordingMail)(implicit app: Application) =
+  /** The users page's look-up of the members' wiki accounts reads Commons: here every wiki account
+    * exists and takes email, and nothing is asked (testing practices §5.3).
+    */
+  def userController(mail: RecordingMail)(implicit app: Application): UserController =
     new UserController(app.injector.instanceOf[ControllerComponents], userService(mail),
-      app.injector.instanceOf[modules.BlockingExecutionContext])
+      app.injector.instanceOf[modules.BlockingExecutionContext]) with OfflineWikiAccounts
 
   def loginController(mail: RecordingMail)(implicit app: Application) =
     new LoginController(userService(mail), app.injector.instanceOf[ControllerComponents],

@@ -318,7 +318,8 @@ class RoundSourcePreviewSpec extends AppDbSpec {
     }
 
     "queue a dated top N's preview whose ranked files include one with no recorded upload time, and say so [A-34]" in {
-      testDbApp { app =>
+      // file 5's first upload is looked up, on a Commons that has no files: never the live one (testing §5.3)
+      testDbAppWith(services.NoLiveWikimedia.bindings: _*) { app =>
         val (open, _, _) = setUp()
         val juror = User.findByEmail("juror@example.com").head
         // file 3 approved in the open round: it ranks first, the others tie at 0 below it

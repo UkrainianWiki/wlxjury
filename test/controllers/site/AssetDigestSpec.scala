@@ -71,9 +71,10 @@ class AssetDigestSpec extends Specification {
       cacheControl("images/star.png") must beSome("public, max-age=3600")
     }
 
-    "be cached for an hour at /favicon.ico, the route's fixed file (conf/routes)" in {
-      val routes = new String(Files.readAllBytes(Paths.get("conf", "routes")), UTF_8)
-      routes must contain("""@controllers.Assets.at(path="/public", file="images/favicon.ico")""")
+    "be cached for an hour at /favicon.ico, the route's fixed file" in {
+      // routed to the fixed-file action; that the route serves images/favicon.ico's bytes through the
+      // app is security.SecurityHeadersSpec's (the tab icon; the test app's assets are not cached)
+      views.AppRoutes.actionFor("GET", "/favicon.ico") must beSome("controllers.Assets.at")
       val result = Await.result(assets.at("/public", "images/favicon.ico")(FakeRequest()), 10.seconds)
       result.header.status === 200
       result.header.headers.get("Cache-Control") must beSome("public, max-age=3600")

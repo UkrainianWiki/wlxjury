@@ -39,8 +39,10 @@ quotes the lines they checked; each item points to its section of
 - [ ] Version-dependent DDL is conditional and tested on 10.6 and 10.11 (§8.7).
 - [ ] Pre-deploy read-only queries and rollback SQL (tested forward, back, forward) in the plan,
   and a line in the roadmap's "Before any production deploy" (§8.5).
-- [ ] A migration touching legacy tables has an example in `ConvertToInnoDbMigrationSpec` or
-  `FlywayUpgradeSpec` (§8.4).
+- [ ] A migration touching legacy tables has an example in `FlywayUpgradeSpec` (§8.4).
+- [ ] A guard a migration adds that the app relies on (a `CHECK`, a foreign key, a unique key) is
+  asserted in its table's DAO spec, so the migration's own spec can go once production has run it
+  (§8.8).
 - [ ] A migration that builds rows from a non-unique expression (V24's category per
   `CONCAT(name, year, country)`) records in the plan a pre-deploy
   `SELECT … GROUP BY <expression> HAVING COUNT(*) > 1` result on the production copy: each

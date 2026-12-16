@@ -11,7 +11,7 @@ import play.api.test._
 import scalikejdbc._
 import services.oauth.OAuthSettings
 import services.{AccountTokenService, ApiTokenService}
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
+import testkit.{AccountTestSupport, AppDbSpec, OfflineWikiAccounts, RecordingMail}
 
 import scala.concurrent.Future
 
@@ -448,7 +448,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
           "oauth.wikimedia.clients" -> Seq(Map("host" -> "jury.example", "clientId" -> "wm", "clientSecret" -> "secret")))))
         val mail = new RecordingMail
         val controller = new UserController(app.injector.instanceOf[ControllerComponents], userService(mail),
-          app.injector.instanceOf[modules.BlockingExecutionContext], ThemeCookies.default, settings)
+          app.injector.instanceOf[modules.BlockingExecutionContext], ThemeCookies.default, settings) with OfflineWikiAccounts
 
         val page = contentAsString(call(controller.users(Some(10)),
           as(admin, Some(10))(FakeRequest(GET, "/admin/users?contestId=10")).withCSRFToken))

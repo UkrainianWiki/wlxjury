@@ -761,7 +761,7 @@ cache volume, and a restart that keeps both. CI runs it on every PR (`.github/wo
 
 ```bash
 docker run --rm --network none --mount type=bind,source="$PWD",target=/workspace,readonly --workdir /workspace/scripts/deployment python:3.8-slim python -B -m unittest -v test_deployment
-sbt "testOnly deployment.* controllers.site.ReadinessControllerSpec services.jobs.JobSchedulerSpec db.ConvertToInnoDbMigrationSpec"
+sbt "testOnly deployment.* controllers.site.ReadinessControllerSpec services.jobs.JobSchedulerSpec db.FlywayUpgradeSpec"
 sbt dist
 docker build -f scripts/deployment/Dockerfile.test -t wlxjury-deployment-test:local scripts/deployment
 # as CI runs it
