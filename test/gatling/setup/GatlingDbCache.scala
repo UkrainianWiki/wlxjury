@@ -30,8 +30,10 @@ object GatlingDbCache {
     * v6: round_image (V84) rows, written by VoteJdbc.batchInsert with the votes.
     * v7: round_image's counts (V89) recounted after the load (RoundCountsRecompute), the rounds clean.
     * v8: the binary round is named "Yes/No Round", as the UI calls the kind (was "Binary Round").
-    * v9: the rounds have their status (V105), written by Round.create. */
-  val FixtureVersion = "fixture-v9"
+    * v9: the rounds have their status (V105), written by Round.create.
+    * v10: every round fully counted (v9's dumps had one round partly counted: the app's recount
+    *      timer held it while the load's recompute ran, which skipped it). */
+  val FixtureVersion = "fixture-v10"
 
   // ── Cache key ──────────────────────────────────────────────────────────────
 

@@ -124,7 +124,11 @@ object GatlingDbSetup {
       Option.unless(clean)(UncountedRound(roundId, state, drifted))
     }
 
-  def load(port: Int, cfg: GatlingConfig.type): GatlingFixtureData = {
+  /** Builds the fixture in the app's database. `recompute` is the app's own round-count recompute
+    * (`modules.RoundCountsTask`'s, whose timer runs beside the load), which recounts the rounds
+    * after the inserts.
+    */
+  def load(port: Int, cfg: GatlingConfig.type, recompute: services.counts.RoundCountsRecompute): GatlingFixtureData = {
     val numUsers = cfg.users
     val fraction = cfg.jurorFraction
     val maxRate  = cfg.maxRate
@@ -208,8 +212,14 @@ object GatlingDbSetup {
     }
 
     // round_image's counts (P2a, V89): the inserts marked both rounds dirty; recounted here, so
-    // the dump is clean and a simulation's app starts with nothing to recount
-    val recounted = new services.counts.RoundCountsRecompute().untilClean()
+    // the dump is clean and a simulation's app starts with nothing to recount. With the app's own
+    // recompute, not one of its own: the app's timer ticks meanwhile, and a recompute of its own
+    // found the round a tick held busy (NOWAIT) and skipped it, so every dump had one round partly
+    // counted. The timer's ticks and this pass are one RoundCountsRecompute, whose runOnce is
+    // synchronized: no tick runs during the pass, and a recount a tick began goes on from where it
+    // stopped. No deadlock: either thread takes the monitor outside any transaction, and a window's
+    // locks are taken and given back inside it.
+    val recounted = recompute.untilClean()
     println(s"[GatlingDbSetup] round counts: ${recounted.roundsRecounted} rounds, ${recounted.files} files")
 
     // Refresh optimizer statistics after bulk load so the first query uses correct plans.

@@ -126,10 +126,12 @@ object GatlingTestFixture {
       (GatlingDbSetup.loadFromDb(port), uncounted)
     } else {
       val started = System.nanoTime()
-      val data = GatlingDbSetup.load(port, GatlingConfig)
+      val data = GatlingDbSetup.load(port, GatlingConfig, app.injector.instanceOf[modules.RoundCountsTask].recompute)
       println(f"[GatlingDbSetup] fixture built in ${(System.nanoTime() - started) / 1e9}%.1f s")
       val uncounted = GatlingDbSetup.uncountedRounds()
-      GatlingDbCache.save(container, cacheKey)
+      // a dump with a round partly counted would be restored by every later run: not saved
+      if (uncounted.isEmpty) GatlingDbCache.save(container, cacheKey)
+      else println(s"[GatlingDbCache] not saved, rounds not fully counted: ${uncounted.mkString(", ")}")
       (data, uncounted)
     }
   }
