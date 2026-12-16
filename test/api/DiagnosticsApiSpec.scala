@@ -1,6 +1,8 @@
 package api
 
-import controllers.{LogCapture, Secured}
+import controllers.Secured
+
+import testkit.LogCapture
 import db.scalikejdbc.{ApiTokenScope, User, UserContestJdbc}
 import play.api.Application
 import play.api.libs.json.{JsArray, JsValue}

@@ -52,7 +52,7 @@ jobs:
           python3 scripts/agent-check.py --timeout 0 --
           sbt -J-Xmx3g -J-Dfile.encoding=UTF-8 -Dintegration=true
           'set Test / javaOptions ++= Seq("-Xmx768m", "-Dfile.encoding=UTF-8")'
-          'testOnly controllers.AppendImagesSpec controllers.ImagesFromListSpec services.LocalImageCacheServiceIntegrationSpec'
+          'testOnly controllers.contest.AppendImagesSpec controllers.contest.ImagesFromListSpec services.LocalImageCacheServiceIntegrationSpec'
       - name: End of the log
         if: failure()
         run: tail -n 400 target/checks/*.log

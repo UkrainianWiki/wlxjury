@@ -217,7 +217,7 @@ query only, else no link (`ErrorHandlerSpec`).
 allowed exactly, else `wlxjury.host`; scheme always `wlxjury.host`'s); the large view's keys
 vote by paths, never `Call.absoluteURL` (`LargeViewUrlsSpec`).
 
-**Guards.** `controllers.AllowedHostsSpec`, `ProductionConfigSpec` ("the allowed hosts in
+**Guards.** `controllers.site.AllowedHostsSpec`, `ProductionConfigSpec` ("the allowed hosts in
 production"), `AccountReviewFixesSpec` (link host: forged, suffix, port), `SecuredSpec`
 (`safeLocalPath`). Planned: G10b (no `request.host`/`absoluteURL` in `app/` outside a list, S6).
 
@@ -397,9 +397,9 @@ token); script calls send the `Csrf-Token` header from
 only redirects), the theme switch, votes, API token management.
 
 **Guards.** `SignOutAndSwitchSpec`, `ThemeSwitchSpec`, router tests under
-`controllers.CsrfTestApp.withCsrfApp` (tests otherwise run with the filter off). Planned: G3
+`testkit.CsrfTestApp.withCsrfApp` (tests otherwise run with the filter off). Planned: G3
 `CsrfCoverageSpec` (every POST route refused without a token) and G3b (GET actions with
-mutating names allowlisted). `controllers.LoginCsrfSpec` (N6, S7): a cookieless `POST /auth`,
+mutating names allowlisted). `controllers.account.signin.LoginCsrfSpec` (N6, S7): a cookieless `POST /auth`,
 `/setup`, `/invitation` or `/email/confirm` without the token is refused, the sign-in page sets
 the token; `SecurityHeadersSpec` checks that no route has `nocsrf`.
 

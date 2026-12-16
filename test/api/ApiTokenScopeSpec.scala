@@ -94,11 +94,11 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
         val before = contestNames
         val token = tokenOf(rootEmail, ApiTokenScope.LocalRead)
         forall(writes) { case (method, body) =>
-          val (result, logs) = controllers.LogCapture("security.authz")(send(app, method, "/api/contests", token, body = Some(body)))
+          val (result, logs) = testkit.LogCapture("security.authz")(send(app, method, "/api/contests", token, body = Some(body)))
           refused(result, logs("security.authz"), token, "token_read_only")
         }
         // and from a remote address, the method checked first
-        val (result, logs) = controllers.LogCapture("security.authz")(
+        val (result, logs) = testkit.LogCapture("security.authz")(
           send(app, PUT, "/api/contests", token, from = Some(remote), body = Some(writes(1)._2)))
         refused(result, logs("security.authz"), token, "token_read_only", from = "203.0.113.9")
         contestNames === before
@@ -110,7 +110,7 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
         setUp()
         val token = tokenOf(rootEmail, ApiTokenScope.LocalRead)
         forall(Seq("/api/contests", "/api/contests/10", "/api/contests/10/health", "/api/diagnostics/recent")) { path =>
-          val (result, logs) = controllers.LogCapture("security.authz")(send(app, GET, path, token, from = Some(remote)))
+          val (result, logs) = testkit.LogCapture("security.authz")(send(app, GET, path, token, from = Some(remote)))
           refused(result, logs("security.authz"), token, "token_not_local", from = "203.0.113.9")
           contentAsString(result) must not(contain("Contest 10"))
         }
@@ -134,7 +134,7 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
           "X-Forwarded-Server" -> "jury.example.org"
         )
         forall(forwarded) { header =>
-          val (result, logs) = controllers.LogCapture("security.authz")(send(app, GET, "/api/contests", token, Seq(header)))
+          val (result, logs) = testkit.LogCapture("security.authz")(send(app, GET, "/api/contests", token, Seq(header)))
           refused(result, logs("security.authz"), token, "token_not_local")
         }
       }
@@ -177,7 +177,7 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
             sql"ALTER TABLE api_token DROP CONSTRAINT api_token_scope_chk".execute.apply()
             sql"UPDATE api_token SET scope = 'future' WHERE id = $id".update.apply()
           }
-          val (result, logs) = controllers.LogCapture("services.ApiTokenService")(send(app, GET, "/api/contests", token))
+          val (result, logs) = testkit.LogCapture("services.ApiTokenService")(send(app, GET, "/api/contests", token))
           status(result) === UNAUTHORIZED
           logs("services.ApiTokenService") must contain(s"api_token_refused reason=unknown_scope tokenId=$id")
           ApiTokenJdbc.find(id).map(_.scope) === Some(None)

@@ -1,4 +1,5 @@
-import controllers.{LogCapture, Secured}
+import controllers.Secured
+import testkit.LogCapture
 import db.scalikejdbc.User
 import play.api.test.FakeRequest
 import testkit.AppDbSpec

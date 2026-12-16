@@ -1,6 +1,6 @@
 package controllers
 
-import controllers.CsrfTestApp.{token, withCsrfApp}
+import testkit.CsrfTestApp.{token, withCsrfApp}
 import db.scalikejdbc._
 import org.intracer.wmua.Image
 import org.specs2.mock.Mockito
@@ -9,7 +9,7 @@ import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.{SMTPOrWikiMail, UserService}
-import testkit.AppDbSpec
+import testkit.{AppDbSpec, RoundFormSource}
 
 import scalikejdbc._
 

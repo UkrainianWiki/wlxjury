@@ -79,6 +79,22 @@ is a trait of specs2's `SpecificationLike` and ten Play traits; through an abstr
 generated once. Measured: the cold test compile 15 % faster, its sampled live heap about a fifth
 smaller, and it passes at 2048m ([plan](../plans/2026-11-30-test-framework-evaluation.md) §11).
 
+**1.5 A controller spec goes in its feature's package.** `test/controllers` is grouped by feature:
+`controllers.round` (the round's frame, header and phases, the Rounds page) with `round.edit` (the
+round form and its setup steps), `round.source` (which files a round takes), `round.jurors`
+("Jurors and voting") and `round.files` (Matching files, a round's lists and their filters);
+`controllers.account` with `account.signin` (sign-in, OAuth, sessions); `controllers.contest` (the
+files page, imports, series, CSV); `controllers.gallery` (galleries, the large view, votes,
+comments, monuments); `controllers.jobs`; `controllers.site` (site-wide pages, filters, styles,
+setup). A spec opens with chained clauses, `package controllers` and then `package round.edit`, so
+the members of `controllers` (also `private[controllers]` ones) stay visible without imports. A new
+spec goes beside the specs of the feature it tests; one stays in `controllers` itself only when it
+spans features (the audits' `MutationAuthorizationSpec` and `CoiAuthorizationSpec`). The helpers
+specs share (`CsrfTestApp`, `AccountTestSupport` with `RecordingMail`, `RoundPhaseFixtures`,
+`RoundFormSource`, `LogCapture`, `NavMenus`, `CsvRows`, `TestBlocking`) are in `test/testkit/`
+beside the bases, imported as `testkit.CsrfTestApp`. *Why:* a sub-package `controllers.testkit`
+would hide the root `testkit` from every spec in `controllers`.
+
 ## 2. Isolation and the shared server
 
 **2.1 Choose isolation by session.** Pure DAO specs with the session threaded:
@@ -236,7 +252,7 @@ in their expected findings. A missed phase in `RoundActions` is a compile error 
 
 In the application, four specs hold the module to the pages (they need the test database): `RoundPhasesSpec` and
 `RoundViewersSpec` for the adapters that give a round its phase and a user their viewer, and the two below.
-`RoundPhaseFixtures` (`test/controllers`) makes a contest with an account of each kind (`phaseContest()`) and a
+`RoundPhaseFixtures` (`test/testkit`) makes a contest with an account of each kind (`phaseContest()`) and a
 round in any phase (`roundIn(contest, phase)`), as the specs of the round's states make them; a spec of a round page
 mixes it in and loops over `flow.Phase.all` rather than building its own rounds (its header says what its rounds
 are not: a job there is a row, never run). `RoundActionsParitySpec` compares `RoundActions`' answer, for the
@@ -281,7 +297,7 @@ Gatling flags (`gatling.*`, the stress flags of performance §1.3) go through
 `Gatling / javaOptions`. Everything else uses fakes: `FakeCommonsSource`, `FakeWikimedia`,
 `FakeMonumentListSource`, mock servers. *Why:* no network flakiness by default, and no load on
 Wikimedia from every run. The live group by hand:
-`sbt -Dintegration=true "testOnly controllers.AppendImagesSpec controllers.ImagesFromListSpec services.LocalImageCacheServiceIntegrationSpec"`
+`sbt -Dintegration=true "testOnly controllers.contest.AppendImagesSpec controllers.contest.ImagesFromListSpec services.LocalImageCacheServiceIntegrationSpec"`
 (with the direct launcher on Windows the `-D` goes before `-jar`).
 
 **5.4 OAuth providers are faked.** `OAuthControllerSpec` and `OAuthRouterSpec` use fake providers;
@@ -289,7 +305,7 @@ Wikimedia from every run. The live group by hand:
 server. No spec calls Google or Wikimedia ([integrations](../integrations/practices.md) §3).
 
 **5.5 Mail is mocked.** `play.mailer.mock = yes`; specs read invitation and password links from
-`controllers.RecordingMail`.
+`testkit.RecordingMail`.
 
 ## 6. What a test asserts
 

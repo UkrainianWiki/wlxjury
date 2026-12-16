@@ -7,7 +7,7 @@ import testkit.DbSpec
 
 /** A track label's change in the round's settings log (round lineage slice A §8.1, V115): an entry
   * of its own kind, `round_track_changed`, beside the save's other entry, on a new round and a
-  * re-apply (the round form's edit: controllers.RoundTrackSpec); none when the label is unchanged.
+  * re-apply (the round form's edit: controllers.round.edit.RoundTrackSpec); none when the label is unchanged.
   * Jobs run inline; truncation.
   */
 class RoundTrackChangesSpec extends DbSpec {
