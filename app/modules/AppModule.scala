@@ -3,7 +3,7 @@ package modules
 import com.google.inject.{AbstractModule, Provides, Singleton}
 import controllers.KOATUU
 import db.{ImageRepo, RoundRepo}
-import db.scalikejdbc.{ImageJdbc, Round}
+import db.scalikejdbc.{ImageJdbc, PoolTxRunner, Round, TxRunner}
 import org.scalawiki.MwBot
 import play.api.inject.ApplicationLifecycle
 import play.api.{Configuration, Environment, Logging}
@@ -24,6 +24,8 @@ class AppModule(environment: Environment, configuration: Configuration)
 
     bind(classOf[RoundRepo]).toInstance(Round)
     bind(classOf[ImageRepo]).toInstance(ImageJdbc)
+    // where transactions and sessions start (db practices §5.1); a test may bind another runner
+    bind(classOf[TxRunner]).toInstance(PoolTxRunner)
     bind(classOf[CommonsSource]).to(classOf[MwCommonsSource])
     bind(classOf[MonumentListSource]).to(classOf[MwMonumentListSource])
     // eager: started with the app, it takes over the jobs a previous run left

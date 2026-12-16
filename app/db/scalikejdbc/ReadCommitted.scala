@@ -2,20 +2,12 @@ package db.scalikejdbc
 
 import scalikejdbc._
 
-import java.sql.Connection
-
-/** A transaction at READ COMMITTED, on a connection of the default pool given back at the
-  * pool's level afterwards (the pool doesn't reset it, nor does ScalikeJDBC's own
-  * `isolationLevel`). Each plain read then sees what was committed before it, not a snapshot
-  * from the transaction's first read; locking reads lock the rows they read, without gaps.
+/** A plain transaction on the default pool: the production runner's [[TxRunner.localTx]] ([[PoolTxRunner]]).
+  * It set READ COMMITTED on its connection once; every connection of the pool is at that level
+  * now (W1, db practices §5.1a, §6.1), so it sets none. Kept for its one caller
+  * ([[org.intracer.wmua.CriteriaRate]]) until it takes the injected [[TxRunner]].
   */
 object ReadCommitted {
 
-  def localTx[A](execution: DBSession => A): A =
-    using(ConnectionPool.borrow()) { conn =>
-      val previous = conn.getTransactionIsolation
-      conn.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED)
-      try DB(conn).autoClose(false).localTx(execution)
-      finally conn.setTransactionIsolation(previous)
-    }
+  def localTx[A](execution: DBSession => A): A = PoolTxRunner.localTx(execution)
 }
