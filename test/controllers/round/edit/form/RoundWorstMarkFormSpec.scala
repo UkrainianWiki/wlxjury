@@ -143,9 +143,10 @@ class RoundWorstMarkFormSpec extends AppDbSpec {
             "distributeAfter" -> "true", "distribution" -> "0", "rates" -> "5", "minMpx" -> "", "minSize" -> "", "mediaType" -> "all",
             "jurors[0]" -> juror.getId.toString, "rejectedMode" -> mode, "rejectedBy" -> "1") ++
             previous.zipWithIndex.map { case (r, i) => s"previousRound[$i]" -> r.getId.toString }
+        // counted before the saves are sent: a route's result is a Future
+        val before = Round.findByContest(contestId).size
         val fromCriteria = save(app, "admin@example.com", newRound(Seq(criteriaRound), "only"))
         val fromNone = save(app, "admin@example.com", newRound(Nil, "exclude"))
-        val before = Round.findByContest(contestId).size
         (status(fromCriteria) === BAD_REQUEST) and
           (contentAsString(fromCriteria) must contain("needs a previous round with rejections")) and
           (status(fromNone) === BAD_REQUEST) and (Round.findByContest(contestId).size === before) and

@@ -42,7 +42,7 @@ class TestForksSpec extends Specification {
         (TestForks.count(None, cores = 12, Some("much"), Some("no")) must beRight(3))
     }
     "give the default slot one fork, and the documented 3-fork figure three" in {
-      (TestForks.forksFor(5.0) === 1) and (TestForks.forksFor(7.0) === 2) and (TestForks.forksFor(9.0) === 3)
+      (TestForks.forksFor(5.0) === 1) and (TestForks.forksFor(6.0) === 2) and (TestForks.forksFor(7.0) === 3)
     }
   }
 

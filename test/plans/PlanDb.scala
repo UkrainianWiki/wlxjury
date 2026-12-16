@@ -1,7 +1,7 @@
 package plans
 
 import com.dimafeng.testcontainers.MariaDBContainer
-import db.scalikejdbc.{HikariTestPool, Round, SharedTestDb}
+import db.scalikejdbc.{HikariTestPool, SharedTestDb}
 import org.testcontainers.utility.DockerImageName
 import scalikejdbc.ConnectionPool
 
@@ -90,7 +90,6 @@ object PlanDb {
         name = "query-plans", minimumIdle = 1, maximumPoolSize = 4))
       val t1 = System.nanoTime()
       db.Migrations.migrate(container.jdbcUrl, container.username, container.password)
-      Round.usersRef
       new PlanDb(container, started, (System.nanoTime() - t1) / 1e9)
     } catch { case e: Throwable => scala.util.Try(container.stop()); throw e }
   }

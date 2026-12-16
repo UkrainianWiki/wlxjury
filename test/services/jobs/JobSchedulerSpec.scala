@@ -223,7 +223,7 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
       s.start()
       val big = enqueue(s, newJob("count", 40, sleepMs = 20, contest = 1))
       s.wake()
-      Thread.sleep(200)
+      eventually(500, 20.millis)(h.stepsRun.contains(big.id) must beTrue) // it runs
       val small = enqueue(s, newJob("count", 3, sleepMs = 20, contest = 2))
       s.wake()
       s.await(small.id, 10.seconds).status === JobStatus.Done
@@ -237,12 +237,16 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
       s.start()
       val job = enqueue(s, newJob("count", 1000, sleepMs = 10))
       s.wake()
-      Thread.sleep(300)
+      eventually(500, 20.millis)(h.stepsRun.asScala.count(_ == job.id) must beGreaterThanOrEqualTo(3)) // it runs
       val cancelled = s.cancel(job.id).get
       cancelled.status === JobStatus.Cancelled
       h.cancelled.asScala.toSeq === Seq(job.id)
       val stepsAtCancel = (cancelled.state \ "done").as[Int]
-      Thread.sleep(300)
+      // let go once its next step finds it cancelled; then a poll, which doesn't claim it again
+      eventually(500, 20.millis)(s.heldJobs must not(contain(job.id)))
+      s.poll()
+      // a re-claim would hold it until its step ran: once let go, the count holds every step
+      eventually(500, 20.millis)(s.heldJobs must not(contain(job.id)))
       h.stepsRun.asScala.count(_ == job.id) must beLessThanOrEqualTo(stepsAtCancel + 1)
       (JobJdbc.findById(job.id).get.state \ "done").as[Int] === stepsAtCancel
       s.heldJobs must not(contain(job.id))
@@ -346,7 +350,11 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
       failed.owner must beNone
       h.stepsRun.asScala.count(_ == job.id) === 3 // one run per claim, none after the cap
       h.cleanups.get === 4 // each crash's, and the give-up's (which then fails the job without it)
-      Thread.sleep(1500) // more than a lease later: not claimed again
+      // its lease long expired (as more than a lease later), a poll: not claimed again
+      sql"UPDATE job SET heartbeat_at = NOW(3) - INTERVAL 120 SECOND WHERE id = ${job.id}".update()(AutoSession)
+      s.poll()
+      // a re-claim would hold it until its step ran: once let go, the count holds every step
+      eventually(500, 20.millis)(s.heldJobs must not(contain(job.id)))
       h.stepsRun.asScala.count(_ == job.id) === 3
       status(job.id) === JobStatus.Failed
 
@@ -383,7 +391,7 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
       first.start()
       val job = enqueue(first, newJob("count", 1000, sleepMs = 10))
       first.wake()
-      Thread.sleep(300)
+      eventually(500, 20.millis)((JobJdbc.findById(job.id).get.state \ "done").asOpt[Int] must beSome(be_>(0)))
       first.stop()
       val stopped = JobJdbc.findById(job.id).get
       stopped.status === JobStatus.Queued
@@ -491,8 +499,8 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
       val other = enqueue(background(Seq(new CountingHandler("other"))), newJob("other", 1))
       val s = background(Seq(h))
       s.start()
-      Thread.sleep(300)
-      status(other.id) === JobStatus.Queued
+      s.poll() // a claim, as every pollInterval
+      (status(other.id) === JobStatus.Queued) and (s.heldJobs must beEmpty)
     }
   }
 

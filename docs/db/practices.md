@@ -212,12 +212,13 @@ transaction (`jobs.roundDistribution.chunkRows`). The tests keep 1 MB so an over
 fails there first (`DistributeImagesBatchSpec`); production's default is 16 MB.
 
 **3.6 No N+1.** No query per row of a list: read the page's ids, then one `IN` query per
-related table (chunked, §1.4), or a join. `hasManyThrough` loads lazily per entity: use it
-for one entity, not in a loop (its lazy val on the companion, `Round.usersRef`, must be accessed
-once before `round.users` is populated; testing §2.1). The application never reads `Round.usersRef`, the tests'
-set-up does: once it is read, every `Round` finder joins `round_user` and `users`, and the mapper's `countBy` counts
-a row per juror. So a count of rounds is a statement of its own (`Round.countByContest`, `RoundNumberSpec`), not
-`countBy`. Commons-sized loops (titles, categories) are chunked reads.
+related table (chunked, §1.4), or a join. No mapper registers a default association (`hasMany…(…).byDefault`):
+once registered, it joins every finder of the mapper and the mapper's `countBy`. `Round` had one, its jurors,
+registered only by the tests' set-up: every spec's finder joined `round_user` and `users`, which production's
+didn't, sorted the round's TEXT columns through on-disk temporary tables, and counted a row per juror. A round's
+finders read `round` alone (`RoundSelectSpec`), its jurors are read by `User` (`findRoundJurors`,
+`findRoundJurorsToView`), and a count of rounds is a statement of its own (`Round.countByContest`,
+`RoundNumberSpec`). Commons-sized loops (titles, categories) are chunked reads.
 Writes too: rows that each get their own values are one statement per chunk (`UPDATE … SET c = CASE key WHEN ? THEN ?
 … END WHERE key IN (…)`, `RoundSourceInputJdbc.resolve`), not an `UPDATE` per row; a JDBC batch of `UPDATE`s is
 still a statement per row on the server (the driver pipelines them, `useBulkStmts` is off; only inserts go in bulk).
@@ -741,15 +742,17 @@ lost at commit): `Round.create` without a submit token would create twice.
 
 **7.6 Testing a race: lock specs.** Hold the lock in one transaction, start the other on a
 thread, wait until it blocks (`information_schema.INNODB_TRX`, `trx_state = 'LOCK WAIT'`,
-polled every 200 ms since the view refreshes only after 100 ms unread, 20 s at most, read as
+read every 120 ms since the view refreshes only after 100 ms unread, 20 s at most, read as
 root for PROCESS), assert nothing changed, release, assert the outcome. No sleeps. Check that
 the spec fails without the lock (C1 M3). *Examples:* `CriteriaRateSpec`, `RoundImageLockSpec`,
 `WritePathLockSpec`; `VoteMovesLockSpec` asserts the opposite, that a writer is not blocked (`LockWaits.lockWait`
 answers `done without waiting`), after InnoDB's purge has caught up (`SET GLOBAL innodb_max_purge_lag_wait = 0`: an
-index entry still marked deleted makes an insert of its key lock the next entry, §6.2). Every lock spec waits through `LockWaits`. Its first read waits 200 ms too: a
-read within 100 ms of the last one gets that one's rows, so the lock wait the example before saw,
-seen again, once ended the wait before the waiter had asked for its lock (`RoundRatingChangeSpec`,
-2026-12-05). Where the example knows what its waiter must wait for (always where the order of two
+index entry still marked deleted makes an insert of its key lock the next entry, §6.2). Every lock spec waits through `LockWaits`, and reads the view only through it
+(`LockWaits.asRoot`): a read within 100 ms of the last one gets that one's rows (and counts as a
+read, so faster reads never see anything new), so the lock wait the example before saw, seen
+again, once ended the wait before the waiter had asked for its lock (`RoundRatingChangeSpec`,
+2026-12-05). So every read starts 120 ms after the JVM's last read ended, the first read of a wait
+25 ms after it starts at the earliest (it was 200 ms, every time, before 2026-12-16). Where the example knows what its waiter must wait for (always where the order of two
 waits is the point: a vote queued behind a waiting `FOR UPDATE`), the wait says so.
 `LockWaits.rowLockWaits` counts only waits for that row's primary-key record lock in that mode
 (`INNODB_LOCKS` through `trx_requested_lock_id`): it excludes waits on other rows, tables and
@@ -891,8 +894,8 @@ migration V123) let the specs up to V123 go. What stays:
 ## 9. Tests
 
 **9.1 Isolation of specs.** Pure DAO specs with the session threaded: `AutoRollbackDb` /
-`dbTest`. Anything through a service or `AutoSession`: `BeforeAll` +
-`BeforeEach(SharedTestDb.truncateAll())` (the table in testing §2.1). A spec using `running(app)`
+`dbTest` (`testkit.RollbackDbSpec`). Anything through a service or `AutoSession`: `BeforeAll` +
+`BeforeEach(SharedTestDb.truncateAll())`, `testkit.DbSpec` (the table in testing §2.1, the bases in §1.4). A spec using `running(app)`
 calls `SharedTestDb.reregisterDefault()` after.
 
 **9.2 One shared server.** `SharedTestDb` (tmpfs, 64M buffer pool, 1M `max_allowed_packet`,

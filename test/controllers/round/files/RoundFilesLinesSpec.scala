@@ -670,8 +670,11 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         val second = roundIn(c, Phase.Open)
         version(c, second, five(c))
         val without = press(second, "from" -> "review", "tab" -> "lines")
+        // each Stop answered before the round is started again for the next
+        status(without)
         Round.setActive(second.getId, active = true)
         val crafted = press(second, "from" -> "review", "tab" -> "lines", "version" -> "//evil.example")
+        status(crafted)
         Round.setActive(second.getId, active = true)
         val fromStat = press(second, "from" -> "stat", "tab" -> "lines", "version" -> v.toString)
         (redirectLocation(withVersion) must beSome(s"${tab(first.getId, v)}&status=active&type=rated")) and

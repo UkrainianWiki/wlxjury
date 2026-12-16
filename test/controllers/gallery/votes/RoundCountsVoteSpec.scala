@@ -214,11 +214,12 @@ class RoundCountsVoteSpec extends AppDbSpec {
         })
         try {
           ready.await(30, java.util.concurrent.TimeUnit.SECONDS) must beTrue
+          // both at once: each waits out the gate beside the other
           val t0 = System.nanoTime()
           val tile = gallery(app, f, j1, 1L, 1)
+          val view = large(app, f, j1, 2L, 1)
           val (tileStatus, tileBody) = (status(tile), contentAsString(tile))
           val tileMs = (System.nanoTime() - t0) / 1000000L
-          val view = large(app, f, j1, 2L, 1)
           val (viewStatus, viewTo, viewFlash) = (status(view), redirectLocation(view), flash(view).get(LargeViewController.VoteBusy))
           go.countDown()
           holder.get(30, java.util.concurrent.TimeUnit.SECONDS)

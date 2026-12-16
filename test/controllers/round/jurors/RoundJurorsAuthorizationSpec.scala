@@ -246,6 +246,7 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
           (status(result) === CONFLICT) and (contentAsString(result) must contain("round-juror-add-notice"))
         }.reduce(_ and _)
         val stale = post(app, Some("admin@example.com"), addAt(r), "juror" -> users("newjuror").getId.toString, "jury" -> "1|")
+        status(stale) // refused for its jury before the round is set up below
         sql"UPDATE round SET distributing = 1, active = 0, status = 'draft' WHERE id = $r".update()
         val settingUp = post(app, Some("admin@example.com"), addAt(r), "juror" -> users("newjuror").getId.toString, "jury" -> jury(r))
         refused and (status(stale) === CONFLICT) and (status(settingUp) === CONFLICT) and
@@ -351,6 +352,7 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
         DB.localTx { s => Round.freeze(Seq(r))(s) }
         val list = contentAsString(get(app, Some("root@example.com"), s"/admin/rounds?contestId=$contestId"))
         val byAdmin = post(app, Some("admin@example.com"), s"/admin/rounds/$r/release-freeze")
+        status(byAdmin) // the refusal answered before the round is read
         val stillFrozen = Round.findById(r).map(_.freezeCount)
         val byRoot = post(app, Some("root@example.com"), s"/admin/rounds/$r/release-freeze")
         (list must contain("round-left-frozen")) and (list must contain(s"/admin/rounds/$r/release-freeze")) and

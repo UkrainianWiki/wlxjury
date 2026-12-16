@@ -1,19 +1,14 @@
 package controllers
 package contest.imports
 
-import db.scalikejdbc.{CategoryJdbc, SharedTestDb, TestDb}
+import db.scalikejdbc.CategoryJdbc
 import org.intracer.wmua.JuryTestHelpers
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import services.TestImportServices
 import services.imports.{CommonsLogin, ImportSource, MwCommonsSource}
+import testkit.DbSpec
 
 /** Importing a pasted list of files, over the live Commons: only with -Dintegration=true. */
-class ImagesFromListSpec extends Specification with JuryTestHelpers with TestDb
-    with BeforeAll with BeforeEach {
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class ImagesFromListSpec extends DbSpec with JuryTestHelpers {
 
   private val categoryDao = CategoryJdbc
 

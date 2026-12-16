@@ -2,14 +2,11 @@ package db.scalikejdbc
 package vote
 
 import org.intracer.wmua.Vote
-import org.specs2.mutable.Specification
-import org.specs2.specification.BeforeAll
+import testkit.RollbackDbSpec
 
 import java.time.ZonedDateTime
 
-class SelectionSpec extends Specification with BeforeAll {
-
-  override def beforeAll(): Unit = SharedTestDb.init()
+class SelectionSpec extends RollbackDbSpec {
 
   private val time: ZonedDateTime = TestDb.now
 

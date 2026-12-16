@@ -4,13 +4,10 @@ package image
 import db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery
 import org.intracer.wmua.{Image, Vote}
 import org.scalawiki.wlx.dto.Monument
-import org.specs2.mutable.Specification
-import org.specs2.specification.BeforeAll
 import scalikejdbc._
+import testkit.RollbackDbSpec
 
-class RegionStatSpec extends Specification with BeforeAll with TestDb {
-
-  override def beforeAll(): Unit = SharedTestDb.init()
+class RegionStatSpec extends RollbackDbSpec {
 
   private def image(pageId: Long, monumentId: String): Image =
     Image(pageId, s"File:Image$pageId.jpg", None, None, 640, 480, Some(monumentId))

@@ -35,7 +35,7 @@ milliseconds; a spec through the router starts an app and truncates tables.
 | Layer | Where, how | Use it for |
 |---|---|---|
 | Unit | specs2/munit without a database (`views.*` renders, `CsvSpec`, `CommonsLoginSpec`) | pure logic, a template's output, parsing |
-| DB spec | `SharedTestDb`: `AutoRollbackDb` / `dbTest`, or `testkit.DbSpec`'s truncation (§1.4, §2) | DAOs, SQL, transactions, migrations |
+| DB spec | `SharedTestDb`: `testkit.RollbackDbSpec` with `AutoRollbackDb` (or `dbTest`), or `testkit.DbSpec`'s truncation (§1.4, §2) | DAOs, SQL, transactions, migrations |
 | Play-app spec | `testkit.AppDbSpec` (§1.4): `testDbApp { implicit app => }`; a custom config by an implicit `cfg` map | controllers, services wired by Guice |
 | Router + CSRF | `CsrfTestApp.withCsrfApp` (the CSRF filter on; the test config has it off) | POSTs with and without the token, `Csrf-Token` headers |
 | Production filters | `security.ProductionFilters.withSharedApp`; `withApp` / `withAppWith` / `OwnApp` for app-level state | CSP, allowed hosts, security headers, `SecurityHeadersSpec`, `LoginCsrfSpec` |
@@ -69,11 +69,18 @@ load does one of these, or builds its own `GuiceApplicationBuilder`. *Why:* pars
 | `org.specs2.mutable.Specification` | specs2's own | a unit spec: no database, no Play helpers |
 | `testkit.AppSpec` | `PlaySpecification` | Play's test helpers (`FakeRequest`, `status`, `contentAsString`) without a database; with `PlayTestDb`, a Play-app spec that isn't sequential |
 | `testkit.AppDbSpec` | `AppSpec` with `PlayTestDb`, `sequential` | a spec through the Play app: `testDbApp { implicit app => }` (§2.1) |
-| `testkit.DbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `BeforeEach` (`SharedTestDb.truncateAll()`), `sequential` | a spec through services or `autoSession` without the app (§2.1) |
+| `testkit.DbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `BeforeEach` (`SharedTestDb.truncateAll()`), `sequential` | a spec through services or `autoSession` without the app, or one whose examples commit their data (§2.1) |
+| `testkit.RollbackDbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`); no truncation, not `sequential` | a DAO spec whose examples roll back (`new AutoRollbackDb { }`) or read only the schema (§2.1) |
 
 Other traits follow the base (`extends AppDbSpec with AccountTestSupport`). A spec that needs more
-before each example overrides `before` and calls `super.before`; one that differs (no truncation,
-not sequential, its own `beforeAll`) extends `Specification` or `AppSpec` with what it needs.
+before each example overrides `before` and calls `super.before`; more before the first, `beforeAll`
+and `super.beforeAll()`; a rolling-back spec whose examples must not overlap says `sequential`
+itself. A spec on the database extends one of these, never `Specification` or `PlaySpecification`
+with `TestDb`, `PlayTestDb` or its own truncation (`testkit.SpecBasesSpec`, §11); one that differs
+(not sequential with the Play app) extends `AppSpec` with what it needs. A spec with a database or
+an app of its own (the migration specs, `SchemaBaselineSpec`, `ConnectionPoolConfigSpec`,
+`MigrationOrderSpec`, `ReadinessDatabaseSpec`, the Docker and Gatling smoke specs) mixes none of
+these and stays on `Specification`.
 *Why:* a trait's members get forwarders in every class that mixes it in, and `PlaySpecification`
 is a trait of specs2's `SpecificationLike` and ten Play traits; through an abstract class they are
 generated once. Measured: the cold test compile 15 % faster, its sampled live heap about a fifth
@@ -213,7 +220,8 @@ its accounts from one of the two, not both.
 ## 2. Isolation and the shared server
 
 **2.1 Choose isolation by session.** Pure DAO specs with the session threaded:
-`new AutoRollbackDb { }` (specs2) or `dbTest { session => }` (`AutoRollbackMunitDb`). Anything that
+`new AutoRollbackDb { }` (specs2, in a `testkit.RollbackDbSpec`) or `dbTest { session => }`
+(`AutoRollbackMunitDb`). Anything that
 goes through a service, `autoSession` or a Play app: `BeforeAll` +
 `BeforeEach(SharedTestDb.truncateAll())`, which `testkit.DbSpec` gives (§1.4). *Why:*
 `autoSession` opens its own connection and sees only committed data, so an outer rollback
@@ -221,7 +229,7 @@ transaction is invisible to it (`Secured.userFromRequest`, `GalleryService`, `Ro
 
 | Scenario | Approach |
 |---|---|
-| Pure DAO tests (session explicitly threaded) | `new AutoRollbackDb { }` (specs2) or `dbTest { session => }` (`AutoRollbackMunitDb`) |
+| Pure DAO tests (session explicitly threaded) | extend `testkit.RollbackDbSpec`, `new AutoRollbackDb { }` (specs2); or `dbTest { session => }` (`AutoRollbackMunitDb`) |
 | Service/controller tests (`autoSession` internally) | extend `testkit.DbSpec`: `BeforeAll` + `BeforeEach(SharedTestDb.truncateAll())` |
 | Tests needing a running Play app | extend `testkit.AppDbSpec` (`PlayTestDb`), call `testDbApp { implicit app => }` |
 | Tests needing custom Play config | add `implicit val cfg: Map[String, String] = Map(...)` before `testDbApp` call — starts a fresh per-test app |
@@ -252,9 +260,8 @@ it too; when nothing was committed, it is that one count.
 which the app writes ([plan](../plans/2026-11-30-test-framework-evaluation.md) §12).
 
 The DAOs are available in specs as `contestDao`, `imageDao`, `roundDao`, `selectionDao`
-(`VoteJdbc`) and `userDao` (`TestDb`). A `hasManyThrough` lazy val on a companion object
-(`Round.usersRef`) must be accessed once before `round.users` is populated;
-`SharedTestDb.initialized` does this.
+(`VoteJdbc`) and `userDao` (`TestDb`). The set-up registers no ORM association: a spec's finders run the
+statements production runs (db §3.6).
 
 **2.2 One MariaDB per JVM, on tmpfs** (so one per fork, §8.5). `SharedTestDb.forTests`: MariaDB 10.6 (`SharedTestDb.Image`;
 10.11 by `-Dwlxjury.test.mariadb-image=mariadb:10.11.14`, which moves the Gatling fixture to that
@@ -318,8 +325,10 @@ spec's raw `INSERT INTO vote` adds its `round_image` row too, or calls `RoundIma
 **3.1 Lock specs wait on `INNODB_TRX`, never on sleeps.** Hold the lock in one transaction, start
 the other on a thread, poll `information_schema.INNODB_TRX` until it shows `LOCK WAIT`, assert
 nothing changed, release, assert the outcome; then check that the spec fails without the lock.
-Every lock spec waits through `LockWaits` (`test/db/scalikejdbc/`), never a copy of its own: its
-first read waits 200 ms too (the view's cache keeps a read's rows for 100 ms). Where the example
+Every lock spec waits through `LockWaits` (`test/db/scalikejdbc/`), never a copy of its own, and
+reads the view through it (`LockWaits.asRoot`): each read starts 120 ms after the JVM's last one
+ended (the view's cache keeps a read's rows for 100 ms), the first one 25 ms after the wait starts
+at the earliest. Where the example
 knows what its waiter must wait for, the wait says so: `rowLockWaits` counts only waits for that
 row's primary-key record lock in that mode (not waits on other rows; any transaction's wait on
 that row still counts), `waitsFor` only waits for a lock the given holder's transaction holds on
@@ -528,6 +537,21 @@ sleeping. A spec that must measure real time uses `System.nanoTime`, never the w
 generous bounds. *Why:* a laptop that slept, or a VM clock correction, makes the wall clock leap
 during a run, and an age or TTL check then fails or passes at random.
 
+**7.2a Wait for the event, not for a time.** A spec waits on what it waits for: a latch or promise
+the awaited code completes (`ProvidersSpec`'s slow endpoint, `CommonsFileCheckSpec`'s blocked
+request), `eventually` on the state (a job's committed step, `JobScheduler.heldJobs`), a lock wait
+(`LockWaits`, §3.1), a job awaited to its end (the job specs' voters vote until it is done), a
+direct call of the poll it would wait for (`JobScheduler.poll`), or a timestamp written back by SQL
+for an order by time (`CommentsFilterSpec`). That nothing happened is shown once the work that
+could do it is done: the service's tasks run out (`LocalImageCacheServiceSpec`'s `TrackingEc`),
+the scheduler let the job go. A lease or a lock timeout that runs on the database's clock (the job
+lease's `NOW(3)`, the vote gate's `innodb_lock_wait_timeout`) is backdated by SQL where the example
+doesn't test it, and waited out once where it does; two requests that each wait it out go at once
+(`RoundCountsVoteSpec`). A sleep in a test handler stands for work, never for a wait.
+*Why:* the fixed waits were about 29 s of a run in one fork (plan
+[2026-11-30](../plans/2026-11-30-test-framework-evaluation.md) §12), and a sleep long enough for a
+slow runner proves nothing a condition doesn't.
+
 **7.3 Windows: paths and temp files.** Compare paths with `/` separators (`LocalImageCacheServiceSpec`,
 `a65e165c`); give each spec its own temp directory and don't fail an example on a deletion that
 Windows refuses while a file is still open (another process or an unclosed stream holds it);
@@ -536,6 +560,14 @@ and MariaDB ignores them: pass server options as flags (`GatlingTestFixture`).
 
 **7.4 Docker.** `TestDocker` fails with "start or restart Docker" if the daemon doesn't answer; a
 container left by a killed run is removed by Ryuk.
+
+**7.5 A request is answered before what it touches is read or written.** A route's result (`route(...)`,
+a helper's `Future[Result]`) is a Future, and an action built with `withAuthOn` runs on the blocking
+pool: await it with `status(x)` before the next read or write of what it touches, or read first and
+then send (`RoundJurorsPageSpec`'s stale rating). *Why:* otherwise a "nothing changed" check can run
+before the request does, and a database write meant to come after the request (`Round.setActive`
+between two Stops) races with it; one such count failed on CI. Concurrency specs that overlap
+requests on purpose (§3.1) are the exception.
 
 ## 8. Runtime budget and CI
 
@@ -584,7 +616,7 @@ are not compared or recorded as results; rerun it (`WallTimeCheckSpec`).
 **8.2 sbt runs take a slot of the shared lock** across worktrees and agents
 ([workflow](../workflow/practices.md) §4.2): as many runs at once as the host's memory and cores
 allow (one per 4 cores, 5 GB each), one on a small host, on macOS and on Windows. The full suite
-shares the lock, admitted at its forks' memory (`--run-gb 9` for the default 3 forks, §8.5); the fixture server (§10.6) takes an ordinary slot admitted as 8 GB (`--run-gb
+shares the lock, admitted at its forks' memory (`--run-gb 7` for the default 3 forks, §8.5); the fixture server (§10.6) takes an ordinary slot admitted as 8 GB (`--run-gb
 8`). A benchmark, a load test and the live specs (§5.3) run alone (`agent-check.py --lock
 --exclusive`, or the lock taken by hand).
 
@@ -622,23 +654,26 @@ a forked JVM (768m, as before) with its own MariaDB container (§2.2), and runs 
   one JVM. A spec that fails only in the full run, beside others, is an order dependency within its
   fork (§2.5): `sbt "show Test/testGrouping"` lists each fork's specs in their order (`fork-<n>`;
   its JVM has `-Dwlxjury.test.fork=<n>`).
-- **Choosing N:** a run takes about 4 GB for sbt after a compile and about 1.5 GB a fork (its JVM,
-  about 1.2–1.4 GB resident, and its container, about 0.25–0.4 GB): a full run of 3 forks that
-  compiled first peaked at 8.9 GB, so it takes its lock slot with `--run-gb 9` (workflow §4.7); the
+- **Choosing N:** a run takes about 2.5 GB for sbt and about 1.5 GB a fork (its JVM, about 1.2–1.4
+  GB resident, and its container, about 0.25–0.4 GB). sbt's JVM is about 4 GB while scalac
+  compiles in it, and `Test / trimSbtHeap` (`build.sbt`, `project/SbtHeap.scala`) gives that heap
+  back with one full GC after `Test/compile` and before the forks start (`test`, `testOnly`,
+  `testQuick`): 1.6–1.8 GB from then on, about 0.2 s. The 2.5 GB counts that, and the Gatling
+  smoke fixture's container near the end. A full run of 3 forks that compiled first peaked at
+  6.6–7.0 GB, so it takes its lock slot with `--run-gb 7` (workflow §4.7); the
   [plan](../plans/2026-11-30-test-framework-evaluation.md) §12 has the times and the memory of N = 1
   to 4, and in "Memory of the forks and their containers" what a fork holds and why. The forked
   JVMs run the serial collector with at most two malloc arenas (`build.sbt`), and the containers
   a 64M pool, a 16M redo log and two arenas (§2.2): about 0.5 GB less a fork than G1 and the
   defaults, at the same speed. Without the property, a run that `agent-check.py --lock` admitted
-  beside other runs gets no more forks than its slot has room for, one per 1.5 GB above 4
-  (`AGENT_CHECK_ADMITTED_GB`; `--run-gb 7`: two, `--run-gb 9`: three); a run alone on the lock
-  (`--exclusive`, or one slot) and a run without the script get the cores' number. Below 5.5 GB
-  the build still runs one fork, as an exception to that rule: the default 5 GB slot is sized for
-  a few specs, whose one JVM stays small, while the full suite in one JVM grows to about 1.75 GB
-  and, with a compile first and the Gatling fixture's container at the end, takes about 6.5 GB,
-  so a full run reserves at least `--run-gb 7` even in one fork. An explicit
-  `-Dwlxjury.test.forks=N` always wins and is not capped: the lock still counts the run at its
-  `--run-gb`, so a run that names N reserves 4 + 1.5 × N GB for it, rounded up (`--run-gb 9` for 3).
+  beside other runs gets no more forks than its slot has room for, one per 1.5 GB above 2.5, at
+  least one (`AGENT_CHECK_ADMITTED_GB`; the default 5 GB slot: one, `--run-gb 6`: two, `--run-gb
+  7`: three); a run alone on the lock (`--exclusive`, or one slot) and a run without the script get
+  the cores' number. The full suite in one JVM grows to about 1.75 GB, so in one fork it takes
+  about 4.5 GB after its compile (sbt, the fork, its container and the Gatling fixture's): the
+  default slot. An explicit `-Dwlxjury.test.forks=N` always wins and is not capped: the lock still
+  counts the run at its `--run-gb`, so a run that names N reserves 2.5 + 1.5 × N GB for it, rounded
+  up (`--run-gb 7` for 3).
 - **A fork-safe spec** keeps to its JVM and its container: its own database's tables, temporary
   files of its own, a free port (`new ServerSocket(0)`). One that is not writes a fixed path another
   spec reads, binds a fixed port, or expects another spec to have run before it in its JVM (§2.5).
@@ -653,7 +688,7 @@ a forked JVM (768m, as before) with its own MariaDB container (§2.2), and runs 
 *Why:* the examples' own work, one spec after another in one JVM, was three quarters of a full run
 (plan §10); the forks run it side by side: 3 forks took a full run from 971 s to 401 s locally and
 CI's from 824 s to 454 s, for about 2.7 GB more when nothing is compiled, 10.0 GB in all with a compile first (plan §12;
-8.9 GB since the forks' and containers' memory was cut, "Memory of the forks and their containers"). One container per fork, not one schema per fork in a
+8.9 GB since the forks' and containers' memory was cut, "Memory of the forks and their containers"; 6.6–7.0 GB since sbt gives its compile's heap back, "sbt's heap after the compile"). One container per fork, not one schema per fork in a
 shared container: the lock specs read the whole server's `INNODB_TRX` (`LockWaits`,
 `HandlerLocksSpec`), the migration specs create and drop databases of fixed names, and a shared
 server would mix the forks' locks and load; a container costs about 4.5 s to start, in parallel with
@@ -1012,12 +1047,13 @@ accumulate until `target/browser-test/` is deleted.
 
 | Rule | Enforced by | State |
 |---|---|---|
+| 1.4 a spec on the database extends a `testkit` base | `testkit.SpecBasesSpec` (a scan of `test/`'s class headers, with its self-test and an allowance per file with a reason, empty) | enforced |
 | 1.4a a spec's own members private; none unused | `testkit.SpecMembersSpec` (with its self-test); `-Wunused:privates` as an error in Test (`build.sbt`) | enforced |
 | 2.4 the pool belongs to Play's app; the tests' own pool is HikariCP | `ConnectionPoolConfigSpec` | enforced |
 | 3.1 lock specs fail without the lock | each lock spec's own "without the lock" check (db §7.6) | enforced per spec |
 | 3.2 `round_image` invariants | `RoundImageInvariants` in the write specs | enforced |
 | 4.1a no assertion on the text of code | review (the checklist's line) | review; the specs still asserting it are listed in §12 (css-text, series-grant-text, restore-script-text, vendor-patch-text) |
-| 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`, `SessionDefaultsSpec`; `StructuralWritesSpec` checks its list for stale entries | partly enforced: not in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec` (§12, T8) |
+| 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`, `SessionDefaultsSpec`, `SpecBasesSpec`; `StructuralWritesSpec` checks its list for stale entries | partly enforced: not in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec` (§12, T8) |
 | 4.4 production-like chains | `FlywayUpgradeSpec` | enforced |
 | 5.1 anonymous Wikimedia, no credentials in workflows | `TestConfigAnonymousSpec`, `AnonymousBotsSpec` | enforced |
 | 5.3 live specs off by default | `skipAllUnless` / `skipped` in each live spec | enforced per spec |
@@ -1047,8 +1083,13 @@ Ids continue the dependencies doc's T1–T4.
 - **T6 (6.2):** absence assertions that pass when the page changed:
   `doc.select(".wlx-approvals").size === 0` (`GalleryByRateViewSpec`); `ThemeViewSpec`'s
   `if (…) page must not(contain(value))`.
-- **T7 (7.2):** `Thread.sleep` in `JobSchedulerSpec`, `LocalImageCacheServiceSpec` and
-  `CommonsFileCheckSpec`.
+- **T7 (7.2, 7.2a):** fixed waits on the database's clock: `JobSchedulerSpec`'s examples with a
+  1 s lease wait for it to lapse (those that test the lease, and the crash loop's three claims);
+  `VotePauseLockSpec`, `RoundCountsVoteSpec` and `RoundRatingChangeSpec` wait out the 3 s vote gate
+  (`Round.VoteGateWaitSeconds`, a constant in the statement): only a setting for the gate's wait
+  would shorten them. `SourcePreviewSpec`'s two fill-signal examples sleep 5 ms four times so that
+  a fill's, a Retry's and a preview's `NOW(3)` fall in different milliseconds; fix: their
+  timestamps set back by SQL, as `RoundJobHoldSpec` does for a contest change.
 - **T8 (4.2):** `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec` and `ExportsSpec` have no
   self-test that their scan still matches anything.
 - **T9 (10.4):** tests that work on the fixture contest's Rounds page after its load, which a

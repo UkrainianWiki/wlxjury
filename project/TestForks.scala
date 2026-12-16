@@ -23,11 +23,13 @@ object TestForks {
   val AdmittedGbVariable    = "AGENT_CHECK_ADMITTED_GB"
   val AdmittedAloneVariable = "AGENT_CHECK_ADMITTED_ALONE"
 
-  /** What a run of forks takes: sbt's JVM after a compile, and each fork (its JVM and its MariaDB
-    * container), so `--run-gb 9` for 3 forks (testing practices §8.5, workflow §4.7; a cold
-    * 3-fork full run peaked at 8.9 GB, plan §12, "Memory of the forks and their containers").
+  /** What a run of forks takes: sbt's JVM once the build has given back the compile's heap
+    * (`Test / trimSbtHeap`, about 1.6–1.8 GB) with the Gatling fixture's container near the end, and
+    * each fork (its JVM and its MariaDB container), so `--run-gb 7` for 3 forks (testing practices
+    * §8.5, workflow §4.7; a cold 3-fork full run peaked at 6.6–7.0 GB, plan §12, "sbt's heap after
+    * the compile").
     */
-  val SbtGb     = 4.0
+  val SbtGb     = 2.5
   val PerForkGb = 1.5
 
   /** The forks a lock slot of `gb` has room for: one per [[PerForkGb]] above [[SbtGb]], at least 1. */

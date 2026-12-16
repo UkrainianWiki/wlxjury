@@ -3,12 +3,9 @@ package image
 
 import db.scalikejdbc.rewrite.ImageDbNew.{Limit, SelectionQuery}
 import org.intracer.wmua.{Image, Vote}
-import org.specs2.mutable.Specification
-import org.specs2.specification.BeforeAll
+import testkit.RollbackDbSpec
 
-class ImageDbNewDbSpec extends Specification with BeforeAll with TestDb {
-
-  override def beforeAll(): Unit = SharedTestDb.init()
+class ImageDbNewDbSpec extends RollbackDbSpec {
 
   // Fixed IDs chosen to avoid collision with other specs sharing the same container
   private val userId  = 9001L
