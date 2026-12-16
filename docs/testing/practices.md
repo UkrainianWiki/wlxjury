@@ -502,6 +502,14 @@ and MariaDB ignores them: pass server options as flags (`GatlingTestFixture`).
 **7.4 Docker.** `TestDocker` fails with "start or restart Docker" if the daemon doesn't answer; a
 container left by a killed run is removed by Ryuk.
 
+**7.5 A request is answered before what it touches is read or written.** A route's result (`route(...)`,
+a helper's `Future[Result]`) is a Future, and an action built with `withAuthOn` runs on the blocking
+pool: await it with `status(x)` before the next read or write of what it touches, or read first and
+then send (`RoundJurorsPageSpec`'s stale rating). *Why:* otherwise a "nothing changed" check can run
+before the request does, and a database write meant to come after the request (`Round.setActive`
+between two Stops) races with it; one such count failed on CI. Concurrency specs that overlap
+requests on purpose (§3.1) are the exception.
+
 ## 8. Runtime budget and CI
 
 **8.1 Affected specs first.** Compile, then run the specs of the change (with its negative cases)
