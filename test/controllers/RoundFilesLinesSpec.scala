@@ -9,9 +9,10 @@ import play.api.Application
 import play.api.libs.json.Json
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.series.{ContestSeries, SeriesAdmins}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -27,9 +28,7 @@ import scala.jdk.CollectionConverters._
   * tab in their own specs (`RoundSourceCheckSpec`, `RoundSourceReasonsSpec`, `CommonsCategorySourceSpec`,
   * `RoundListCsvSpec`, `RoundSourcePreviewSpec`, `RoundUploadDatesSpec`).
   */
-class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
-
-  sequential
+class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
 
   // ---------------------------------------------------------------------------------------------------------------
   // The accounts of a phase contest, as RoundFilesPageSpec makes them.

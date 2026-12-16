@@ -1,9 +1,8 @@
 package org.intracer.wmua
 
 import db.scalikejdbc._
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
+import testkit.DbSpec
 
 /** A criteria round's per-criterion results (C3): [[CriteriaRate.averages]] (galleries, file
   * list, CSV, the large view for all the jurors) and [[CriteriaRate.ratesOfFile]] (the large
@@ -14,12 +13,7 @@ import scalikejdbc._
   * [[TestVoteWrites.setRound]], each in a transaction of its own, so the tables are truncated
   * before each example (CLAUDE.md).
   */
-class CriteriaResultsSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class CriteriaResultsSpec extends DbSpec {
 
   private def criteriaRound(contest: ContestJury, number: Int = 1, criteria: Seq[Long] = Seq(1L, 2L)): Round =
     roundDao.create(Round(None, number, contestId = contest.getId, rates = Round.ratesById(10), active = true,

@@ -10,6 +10,7 @@ import play.api.test._
 import scalikejdbc._
 import services.{AccountTokenService, LastAdminGuard}
 import services.series.{ContestSeries, SeriesAdmins}
+import testkit.AppDbSpec
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.concurrent.ExecutionContext.Implicits.global
@@ -23,9 +24,7 @@ import scala.concurrent.{Await, Future}
   * once: the second waits for the first's lock and is refused. Who may not change roles at all (another contest's
   * admin, an organizer, a juror, an inactive membership, signed out) changes nothing.
   */
-class LastAdminGuardSpec extends PlaySpecification with PlayTestDb with AccountTestSupport {
-
-  sequential
+class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
 
   private implicit val autoSession: DBSession = AutoSession
 

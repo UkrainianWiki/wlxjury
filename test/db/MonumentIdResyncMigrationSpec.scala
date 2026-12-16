@@ -1,20 +1,13 @@
 package db
 
-import db.scalikejdbc.{SharedTestDb, TestDb}
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import _root_.scalikejdbc._
+import testkit.DbSpec
 
 import java.nio.file.{Files, Paths}
 
 /** V57 copies images.monument_id into the selection rows (vote since V82) that drifted from it. */
-class MonumentIdResyncMigrationSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class MonumentIdResyncMigrationSpec extends DbSpec {
 
   private val v57 = new String(
     Files.readAllBytes(Paths.get("conf/db/migration/default/V57__Resync_selection_monument_id.sql")),

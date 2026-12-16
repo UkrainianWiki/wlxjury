@@ -4,8 +4,9 @@ import db.scalikejdbc._
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -14,9 +15,7 @@ import scala.concurrent.Future
   * nothing for a round with neither; its admins and organizers see them (Edit round is the admins'), a
   * juror gets no organiser page.
   */
-class RoundLinksSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundLinksSpec extends AppDbSpec {
 
   private implicit val autoSession: DBSession = AutoSession
 

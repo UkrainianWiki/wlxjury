@@ -2,10 +2,9 @@ package modules
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image, Vote}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import play.api.Configuration
 import services.counts.RoundCountsRecompute
+import testkit.DbSpec
 
 import java.util.concurrent.atomic.AtomicInteger
 import scala.concurrent.duration._
@@ -14,12 +13,7 @@ import scala.concurrent.duration._
   * counts in line; a tick that throws, also an error beyond NonFatal, doesn't stop the next
   * one; and `roundCounts.window` must be at least 1.
   */
-class RoundCountsTaskSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundCountsTaskSpec extends DbSpec {
 
   /** Polls `done` every 50 ms, `timeout` at most. */
   private def eventually(timeout: FiniteDuration)(done: => Boolean): Boolean = {

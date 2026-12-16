@@ -1,13 +1,14 @@
 package controllers
 
-import db.scalikejdbc.{ContestJuryJdbc, PlayTestDb, User}
+import db.scalikejdbc.{ContestJuryJdbc, User}
 import org.specs2.specification.AfterAll
 import play.api.Application
 import play.api.libs.json.Json
 import play.api.mvc.Result
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import security.ProductionFilters
 import services.ApiTokenService
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -18,10 +19,7 @@ import scala.concurrent.Future
   * email-confirmation forms. The sign-in page sets the token (in the session cookie and the
   * form), which lets the sign-in in. A tool's Bearer request to the API still needs none.
   */
-class LoginCsrfSpec extends PlaySpecification with PlayTestDb with AccountTestSupport with api.JsonFormat
-    with AfterAll {
-
-  sequential
+class LoginCsrfSpec extends AppDbSpec with AccountTestSupport with api.JsonFormat with AfterAll {
 
   private val email = "juror@example.com"
 

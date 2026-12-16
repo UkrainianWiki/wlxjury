@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{CategoryLinkJdbc, ContestChangeJdbc, PlayTestDb, Round, RoundImageJdbc, TestDb, User, UserContestJdbc}
+import db.scalikejdbc.{CategoryLinkJdbc, ContestChangeJdbc, Round, RoundImageJdbc, TestDb, User, UserContestJdbc}
 import org.apache.pekko.util.ByteString
 import org.intracer.wmua.Image
 import org.jsoup.Jsoup
@@ -8,11 +8,12 @@ import play.api.Application
 import play.api.i18n.{Lang, MessagesApi}
 import play.api.inject.bind
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import security.ProductionFilters
 import services.distribution.{DistributionSource, RoundDistributionHandler, RoundListCsv, RoundSourceSnapshot}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
+import testkit.AppDbSpec
 
 import java.nio.charset.StandardCharsets
 import scala.jdk.CollectionConverters._
@@ -21,8 +22,7 @@ import scala.jdk.CollectionConverters._
   * version's line report and a round's entries as CSV, and "Also add these files to the contest's files" (the
   * maintainer's decision of 2026-11-30).
   */
-class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
-  sequential
+class RoundListCsvSpec extends AppDbSpec {
 
   private val Boundary = "----wlxjuryTestBoundary7MA4YWxk"
 

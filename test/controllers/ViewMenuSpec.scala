@@ -7,7 +7,8 @@ import org.jsoup.nodes.Document
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -18,9 +19,7 @@ import scala.jdk.CollectionConverters._
   * of all the jurors' votes (`/gallery/round/R/user/0/...`) was the by-rate view, so its menu
   * showed By rate and its Gallery item went back to the same page. Through the router.
   */
-class ViewMenuSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class ViewMenuSpec extends AppDbSpec {
 
   private case class Fixture(contest: ContestJury, binary: Round, rated: Round, organizer: User, jurors: Seq[User])
 

@@ -2,13 +2,14 @@ package graphql
 
 import controllers.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import controllers.Secured
-import db.scalikejdbc.{ApiTokenScope, PlayTestDb, Round, RoundUser, User, UserContestJdbc}
+import db.scalikejdbc.{ApiTokenScope, Round, RoundUser, User, UserContestJdbc}
 import play.api.Application
 import play.api.libs.json.{JsArray, JsNull, JsObject, JsValue, Json}
 import play.api.mvc.{Cookie, Result}
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.ApiTokenService
+import testkit.AppDbSpec
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future, Promise, TimeoutException}
@@ -20,9 +21,7 @@ import scala.jdk.CollectionConverters._
   * with the reference the error carries, the limits, batching, the methods, CSRF and the `Host` check
   * (plan §5, the negative tests that apply to slice 1).
   */
-class GraphQLApiSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class GraphQLApiSpec extends AppDbSpec {
 
   private val rootEmail = "root@example.com"
   private val adminEmail = "admin@example.com" // admin of 10, juror of 20

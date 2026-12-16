@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{ContestJuryJdbc, PlayTestDb, SeriesJdbc, User, UserContestJdbc}
+import db.scalikejdbc.{ContestJuryJdbc, SeriesJdbc, User, UserContestJdbc}
 import org.jsoup.Jsoup
 import org.intracer.wmua.ContestJury
 import play.api.Application
@@ -8,6 +8,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.series.ContestSeries
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -19,9 +20,7 @@ import scala.jdk.CollectionConverters._
   * (root's only, the series pages' way in); the contest menu grouped by
   * series (§5.1); a retired contest's member can't switch to it.
   */
-class SeriesControllerSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class SeriesControllerSpec extends AppDbSpec {
 
   private def send(method: String, path: String, by: Option[User], form: (String, String)*)(implicit
       app: Application): Future[Result] = {

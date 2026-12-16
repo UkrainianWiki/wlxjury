@@ -8,7 +8,8 @@ import play.api.Application
 import play.api.libs.json.Json
 import play.api.mvc.{Cookie, Result}
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -22,9 +23,7 @@ import scala.jdk.CollectionConverters._
   * menu's choices counting what each opens (decision 2 = A), with and without the comments
   * filter, in the report and with the monument filter.
   */
-class JurorCommentsReportSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class JurorCommentsReportSpec extends AppDbSpec {
 
   private case class Fixture(
       contest: ContestJury,

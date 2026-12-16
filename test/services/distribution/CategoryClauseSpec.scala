@@ -3,15 +3,11 @@ package services.distribution
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
 import org.intracer.wmua.cmd.DistributeImages
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import services.TestRoundServices
+import testkit.DbSpec
 
 /** Persisted category operations across creation, count, and subsequent distribution. */
-class CategoryClauseSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-  sequential
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class CategoryClauseSpec extends DbSpec {
 
   private val categoryA = Some("Category:A")
   private val categoryB = Some("Category:B")

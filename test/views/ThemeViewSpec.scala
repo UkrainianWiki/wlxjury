@@ -7,15 +7,16 @@ import play.api.data.Forms.{nonEmptyText, tuple}
 import play.api.i18n.{Lang, Messages}
 import play.api.mvc.{Cookie, Flash, RequestHeader}
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, Helpers, PlaySpecification}
+import play.api.test.{FakeRequest, Helpers}
 import play.twirl.api.Html
+import testkit.AppSpec
 
 /** The colour mode on every shell (layout.scala.html): `data-bs-theme` light or dark from
   * the theme cookie, dark with no cookie or any other value; auto: no data-bs-theme, the
   * auto marker and the script that sets it from prefers-color-scheme, first in <head>. The
   * cookie's own text never reaches the page.
   */
-class ThemeViewSpec extends PlaySpecification {
+class ThemeViewSpec extends AppSpec {
 
   implicit val messages: Messages = Helpers.stubMessagesApi().preferred(Seq(Lang("en")))
   implicit val flash: Flash = Flash()

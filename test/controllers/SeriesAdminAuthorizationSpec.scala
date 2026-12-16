@@ -10,6 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.AccountTokenService
 import services.series.{ContestSeries, SeriesAdmins}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -24,9 +25,7 @@ import scala.jdk.CollectionConverters._
   * under a grant is accepted, and refused once the grant is revoked. The menu entry, the landing,
   * the contest switch, the users page's line and the contest's change log. CSRF on the grant.
   */
-class SeriesAdminAuthorizationSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class SeriesAdminAuthorizationSpec extends AppDbSpec {
 
   private val thisYear = java.time.Year.now().getValue
 

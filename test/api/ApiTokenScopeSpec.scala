@@ -1,15 +1,16 @@
 package api
 
 import controllers.Secured
-import db.scalikejdbc.{ApiTokenJdbc, ApiTokenScope, ContestJuryJdbc, PlayTestDb, User, UserContestJdbc}
+import db.scalikejdbc.{ApiTokenJdbc, ApiTokenScope, ContestJuryJdbc, User, UserContestJdbc}
 import org.intracer.wmua.ContestJury
 import play.api.Application
 import play.api.libs.json.{JsValue, Json}
 import play.api.mvc.Result
 import play.api.mvc.request.RemoteConnection
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.ApiTokenService
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -20,9 +21,7 @@ import scala.concurrent.Future
   * never its value, and nothing changes. A full token (every token before V110) is not limited.
   * The FakeRequest's address is 127.0.0.1 unless set.
   */
-class ApiTokenScopeSpec extends PlaySpecification with PlayTestDb with JsonFormat {
-
-  sequential
+class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
 
   private val rootEmail = "root@example.com"
   private val adminEmail = "admin@example.com"

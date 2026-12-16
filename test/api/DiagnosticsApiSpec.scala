@@ -1,16 +1,17 @@
 package api
 
 import controllers.{LogCapture, Secured}
-import db.scalikejdbc.{ApiTokenScope, PlayTestDb, User, UserContestJdbc}
+import db.scalikejdbc.{ApiTokenScope, User, UserContestJdbc}
 import play.api.Application
 import play.api.libs.json.{JsArray, JsValue}
 import play.api.mvc.Result
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.ApiTokenService
 import services.diagnostics.HealthFixtures
 import services.imports.ImportState
 import services.jobs.{JobError, JobStatus}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -23,9 +24,7 @@ import scala.concurrent.Future
   *  - `GET /api/diagnostics/recent`, every contest's jobs and round status changes of the window,
   *    the worst first: root only; a window out of range is a 400.
   */
-class DiagnosticsApiSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class DiagnosticsApiSpec extends AppDbSpec {
 
   private def root(): User = User.create(User("Root", "root@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
 

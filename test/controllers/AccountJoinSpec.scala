@@ -13,6 +13,7 @@ import scalikejdbc._
 import services.distribution.{RoundRebalanceHandler, RoundRebalanceService}
 import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
 import services.{AccountJoin, AccountJoinHandler, AccountJoinMail, TestRoundServices}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -27,9 +28,7 @@ import scala.jdk.CollectionConverters._
   * links revoked), Cancel only before the first round step, Retry, and the races: a vote of the
   * retiring account, adding either account to a round, two joins of one account.
   */
-class AccountJoinSpec extends PlaySpecification with PlayTestDb with AccountTestSupport {
-
-  sequential
+class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
 
   private implicit val autoSession: DBSession = AutoSession
 

@@ -1,4 +1,4 @@
-package gatling.setup
+package gatling.simulations
 
 import io.gatling.core.Predef._
 import io.gatling.core.structure.ChainBuilder

@@ -1,23 +1,17 @@
 package services.imports
 
 import db.scalikejdbc.RegionCountCache.Counts
-import db.scalikejdbc.{ImageJdbc, RegionCountCache, SharedTestDb, TestDb}
+import db.scalikejdbc.{ImageJdbc, RegionCountCache}
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc.DB
 import services.TestImportServices
+import testkit.DbSpec
 
 /** The writes that change a category's region counts invalidate their cache
   * ([[RegionCountCache]]): an import adding files, "Update monuments" changing ids; and those
   * that don't, leave it.
   */
-class RegionCountInvalidationSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RegionCountInvalidationSpec extends DbSpec {
 
   private val template = "MonumentId"
 

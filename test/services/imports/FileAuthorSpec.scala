@@ -1,23 +1,17 @@
 package services.imports
 
-import db.scalikejdbc.{ImageJdbc, SharedTestDb, TestDb}
+import db.scalikejdbc.ImageJdbc
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.TestImportServices
+import testkit.DbSpec
 
 /** The author an import stores (`images.author`), as scalawiki determines it: the user the
   * page's author links to, else its text without markup, else the original uploader (not a
   * bot); nobody for an unknown author. For every contest: its page text is fetched whether
   * or not the contest has a monument id template.
   */
-class FileAuthorSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class FileAuthorSpec extends DbSpec {
 
   private val category = "Category:Images from Wiki Loves Earth 2026"
 

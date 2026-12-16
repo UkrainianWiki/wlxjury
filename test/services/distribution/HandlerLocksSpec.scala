@@ -2,12 +2,11 @@ package services.distribution
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, CriteriaRate, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import play.api.Configuration
 import scalikejdbc._
 import services.jobs._
 import services.{RoundService, TestRoundServices}
+import testkit.DbSpec
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -25,14 +24,9 @@ import scala.concurrent.{Await, ExecutionContext, Future}
   * one waited for), and 1,000 values and more (the list becomes a subquery, and the table is read whole and stays
   * locked).
   */
-class HandlerLocksSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
+class HandlerLocksSpec extends DbSpec {
 
   private implicit val autoSession: DBSession = AutoSession
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
 
   private val NotBlocked = "done without waiting"
 

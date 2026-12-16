@@ -2,14 +2,14 @@ package services.distribution
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{AfterEach, BeforeAll, BeforeEach}
+import org.specs2.specification.AfterEach
 import play.api.Configuration
 import play.api.libs.json.{JsObject, Json}
 import scalikejdbc._
 import services.imports.DeletedFiles
 import services.jobs._
 import services.{RoundService, TestRoundServices}
+import testkit.DbSpec
 
 import java.util.concurrent.atomic.AtomicInteger
 import scala.collection.mutable
@@ -21,15 +21,10 @@ import scala.collection.mutable
   * that stopped being a conflict before its window. The round's invariants after each scenario (testing §3.2). Jobs
   * run inline; truncation.
   */
-class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll with BeforeEach with AfterEach {
+class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
 
   /** The rating a vote's page showed, which every vote names: its round's, a yes/no round here (`Round`'s default). */
   private val PageRates = Round.binaryRound.id
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
 
   private val schedulers = mutable.Buffer.empty[JobScheduler]
   override protected def after: Any = { schedulers.foreach(_.stop()); schedulers.clear() }

@@ -2,15 +2,16 @@ package views
 
 import com.typesafe.config.ConfigFactory
 import play.api.i18n.{Lang, Messages}
-import play.api.test.{FakeRequest, Helpers, PlaySpecification}
+import play.api.test.{FakeRequest, Helpers}
 import play.twirl.api.Html
+import testkit.AppSpec
 
 import java.io.File
 
 /** The shared page shell (layout.scala.html): frameworks served from this host (webjars),
   * main.css after them, and titles localised once, as every shell wraps it.
   */
-class LayoutSpec extends PlaySpecification {
+class LayoutSpec extends AppSpec {
 
   implicit val request: FakeRequest[_] = FakeRequest("GET", "/")
   implicit val messages: Messages =

@@ -1,24 +1,18 @@
 package services.series
 
-import db.scalikejdbc.{SeriesJdbc, SharedTestDb, TestDb}
+import db.scalikejdbc.SeriesJdbc
 import org.intracer.wmua.ContestJury
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import services.diagnostics.HealthFixtures
 import services.diagnostics.HealthFixtures._
 import services.imports.ImportState
 import scalikejdbc._
+import testkit.DbSpec
 
 /** The inline reuse check (contest series plan §3.2; D-1a's H1 logic, and every round's signals:
   * the maintainer's refinement of 2026-11-20) and how it keeps contests out of the assignment
   * proposals (§3.5). Committed rows (the check reads with `autoSession`).
   */
-class ContestReuseSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class ContestReuseSpec extends DbSpec {
 
   private val settings = ContestReuse.Settings()
   private def signs(c: ContestJury, s: ContestReuse.Settings = settings) = ContestReuse.checkAll(Seq(c), s).getOrElse(c.getId, Nil)

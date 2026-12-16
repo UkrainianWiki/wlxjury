@@ -1,18 +1,16 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, User}
+import db.scalikejdbc.User
 import org.intracer.wmua.Image
-import org.specs2.mutable.Specification
 import play.api.test.Helpers._
 import play.api.test.FakeRequest
+import testkit.AppDbSpec
 import java.awt.image.BufferedImage
 import java.io.{ByteArrayOutputStream, File}
 import java.nio.file.Files
 import javax.imageio.ImageIO
 
-class ImageProxyControllerSpec extends Specification with PlayTestDb {
-
-  sequential
+class ImageProxyControllerSpec extends AppDbSpec {
 
   // Writes a minimal valid JPEG to the given file (creates parent dirs).
   private def writeJpeg(file: File, w: Int = 10, h: Int = 10): Unit = {

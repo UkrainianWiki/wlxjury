@@ -5,7 +5,8 @@ import flow.Phase
 import play.api.Application
 import play.api.mvc.{EssentialAction, Result}
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import java.lang.reflect.Modifier
 import java.nio.charset.StandardCharsets.UTF_8
@@ -26,9 +27,7 @@ import scala.jdk.CollectionConverters._
   * lines, `RoundJurorsAuthorizationSpec`, `RoundReassignAuthorizationSpec` and `RoundQuorumAuthorizationSpec` for the
   * jurors page's three, `RoundRulesPageSpec` for the round form's and Round info's.
   */
-class RetiredRoundPagesSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
-
-  sequential
+class RetiredRoundPagesSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private val Header = "# RETIRED ROUND PAGES"
   private val End    = "# END OF RETIRED ROUND PAGES"

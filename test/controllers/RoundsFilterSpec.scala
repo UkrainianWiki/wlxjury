@@ -7,7 +7,8 @@ import org.jsoup.nodes.Document
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -20,9 +21,7 @@ import scala.jdk.CollectionConverters._
   * out; the rounds' look (the Active and type badges, inactive in grey) there and in the galleries'
   * round menu, which has no filter menus; and no round a viewer could not see before.
   */
-class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundsFilterSpec extends AppDbSpec {
 
   private case class Fixture(
       a: ContestJury,

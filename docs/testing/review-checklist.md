@@ -9,6 +9,8 @@ For every change with tests, and every change that should have them. Each line p
 - [ ] Each test sits in the lowest layer that shows the behaviour; CSRF behaviour through
   `CsrfTestApp.withCsrfApp`, headers and CSP through `ProductionFilters` (§1.1).
 - [ ] No spec stops the shared app; an own app is stopped in `afterAll` (§1.2).
+- [ ] A new spec extends a `testkit` base class (`DbSpec`, `AppDbSpec`, `AppSpec`) where it fits, not
+  the traits it holds (§1.4).
 - [ ] AutoRollback only with the session threaded; anything through a service, `autoSession` or an
   app truncates (§2.1).
 - [ ] `running(app)` is followed by `SharedTestDb.reregisterDefault()` in a `finally` (§2.4).

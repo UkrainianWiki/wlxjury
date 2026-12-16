@@ -1,7 +1,7 @@
 package controllers
 
 import controllers.CsrfTestApp.{token => csrfToken, withCsrfApp}
-import db.scalikejdbc.{AccountChangeJdbc, AccountTokenJdbc, PlayTestDb, User, UserContest, UserContestJdbc}
+import db.scalikejdbc.{AccountChangeJdbc, AccountTokenJdbc, User, UserContest, UserContestJdbc}
 import org.apache.pekko.stream.Materializer
 import play.api.Application
 import play.api.mvc.Result
@@ -9,6 +9,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.{AccountNotices, UserService}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -22,9 +23,7 @@ import scala.concurrent.Future
   * joins unconfirmed; an import only counts such rows. Signed-out users, organizers, jurors,
   * inactive members and other contests' admins get nothing; the POST needs the CSRF token.
   */
-class WikiConfirmSpec extends PlaySpecification with PlayTestDb with AccountTestSupport {
-
-  sequential
+class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
 
   private def session(user: User, contestId: Option[Long]): Seq[(String, String)] =
     Seq(Secured.UserName -> user.email) ++ contestId.map(Secured.CurrentContestId -> _.toString)

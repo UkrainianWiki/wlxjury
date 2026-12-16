@@ -2,11 +2,11 @@ package services.distribution
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{AfterEach, BeforeAll, BeforeEach}
+import org.specs2.specification.AfterEach
 import play.api.libs.json.{JsObject, Json}
 import services.jobs._
 import services.{RoundService, TestRoundServices}
+import testkit.DbSpec
 
 import scala.collection.mutable
 import scala.concurrent.duration._
@@ -17,14 +17,9 @@ import scala.concurrent.duration._
   * more when it ends. A refused change writes none. Jobs run inline unless a spec queues them on a scheduler it starts
   * later; truncation.
   */
-class RoundJuryChangesSpec extends Specification with TestDb with BeforeAll with BeforeEach with AfterEach {
-
-  sequential
+class RoundJuryChangesSpec extends DbSpec with AfterEach {
 
   private implicit val autoSession: scalikejdbc.DBSession = scalikejdbc.AutoSession
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
 
   private val schedulers = mutable.Buffer.empty[JobScheduler]
   override protected def after: Any = { schedulers.foreach(_.stop()); schedulers.clear() }

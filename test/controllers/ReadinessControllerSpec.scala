@@ -9,17 +9,18 @@ import org.intracer.wmua.JuryTestHelpers
 import org.scalawiki.MwBot
 import play.api.libs.json.{JsObject, JsString, Json}
 import play.api.mvc.request.RemoteConnection
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import play.api.test.Helpers.stubControllerComponents
 import services.ReadinessCheck
 import services.imports.CommonsLogin
+import testkit.AppSpec
 
 import java.time.Instant
 
 import scala.concurrent.{Await, Future, Promise}
 import scala.concurrent.duration._
 
-class ReadinessControllerSpec extends PlaySpecification with Mockito with JuryTestHelpers with AfterAll {
+class ReadinessControllerSpec extends AppSpec with Mockito with JuryTestHelpers with AfterAll {
   sequential
   private val system = ActorSystem("readiness-test", ConfigFactory.parseString("""
     blocking-dispatcher {

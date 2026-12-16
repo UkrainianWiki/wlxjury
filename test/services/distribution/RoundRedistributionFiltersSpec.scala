@@ -4,16 +4,11 @@ import org.intracer.wmua.cmd.InMemoryDistribution._
 import db.scalikejdbc._
 import org.intracer.wmua.{BinaryOrder, ContestJury, Image}
 import org.intracer.wmua.cmd.DistributeImages
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import services.TestRoundServices
+import testkit.DbSpec
 
 /** Saved filters must choose the same files on creation, count and redistribution. */
-class RoundRedistributionFiltersSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundRedistributionFiltersSpec extends DbSpec {
 
   private def images(ids: Range.Inclusive): Seq[Image] = ids.map { id =>
     Image(id.toLong, s"File:Image$id.jpg", None, None,

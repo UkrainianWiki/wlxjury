@@ -1,25 +1,20 @@
 package controllers
 
-import db.scalikejdbc.{CategoryJdbc, ImageJdbc, Round, SharedTestDb, TestDb}
+import db.scalikejdbc.{CategoryJdbc, ImageJdbc, Round}
 import org.intracer.wmua.{ContestJury, Image, JuryTestHelpers}
-import org.specs2.mutable.Specification
 import org.specs2.specification.core.Fragment
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import services.{ImageService, TestImportServices}
 import scalikejdbc.{DB, scalikejdbcSQLInterpolationImplicitDef}
 import services.imports.{CommonsLogin, DeletedFiles, FakeCommonsSource, FakeFile, ImageImportHandler, ImportState, MwCommonsSource}
 import services.jobs.{Job, JobJdbc, JobStatus}
+import testkit.DbSpec
 
 /** "Import files" and the files' half of "Update monuments", as background jobs run
   * inline, over a fake Commons (and once over the real one, with -Dintegration=true).
   */
-class AppendImagesSpec extends Specification with JuryTestHelpers with TestDb with BeforeAll with BeforeEach {
+class AppendImagesSpec extends DbSpec with JuryTestHelpers {
 
-  sequential
   stopOnFail
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
 
   val category = "Category:Category Name"
   val contestId = 10

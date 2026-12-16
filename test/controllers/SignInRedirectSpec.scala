@@ -1,9 +1,10 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, Round, RoundUser, User}
+import db.scalikejdbc.{Round, RoundUser, User}
 import play.api.Application
 import play.api.mvc.{Result, Session}
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -14,9 +15,7 @@ import scala.concurrent.Future
   * user's sign-in form posted again without a valid token changes nothing and goes (303) to a
   * page naming the signed-in account (Continue, Sign out), logged as any refused token. Through the router with the release's filters (CSRF on).
   */
-class SignInRedirectSpec extends PlaySpecification with PlayTestDb with AccountTestSupport {
-
-  sequential
+class SignInRedirectSpec extends AppDbSpec with AccountTestSupport {
 
   private val email = "juror@example.com"
 

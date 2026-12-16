@@ -8,10 +8,11 @@ import play.api.Application
 import play.api.libs.json.{JsObject, Json}
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -24,9 +25,7 @@ import scala.concurrent.Future
   * distribution's previous round isn't held: its stop is taken as before. The POST stays its contest's admins':
   * refused, unchanged, to another contest's admin, an organizer, a juror, an inactive membership and the signed out.
   */
-class RoundJobHoldSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundJobHoldSpec extends AppDbSpec {
 
   private case class Fixture(contest: ContestJury, admin: User, organizer: User, juror: User, adminB: User,
       inactive: User)
