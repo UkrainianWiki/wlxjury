@@ -3,7 +3,7 @@
 Status: stage 1 (static reading, counting and research) done; stage 2's baseline (A–C on master
 `c24f5924`, §8 step 2) measured on 2026-12-15, results in §10; §8 step 3 under way: §5.1's first three fixes measured in §11 (the
 base classes pass 2048m; the sampled live heap, median 1,567 MB, is still 67 MB over the 1.5 GB target); Q10's run-time lever,
-`parallel-forks`, built and measured in §12 (3 forks: a full run 971 s → 401 s locally, CI's `test` 824 s → 454 s); where a run's time goes, by activity, in §12's last subsection (2026-12-16). **Decided
+`parallel-forks`, built and measured in §12 (3 forks: a full run 971 s → 401 s locally, CI's `test` 824 s → 454 s); where a run's time goes, by activity, and the forks' memory and lambda classes in §12's last subsections (2026-12-16); the lambda-class questions (`memory-criterion`, `recycled-forks`, `fourth-fork`, `by-value-rewrite`, `junit-target`) decided by the maintainer on 2026-12-16, in §12. **Decided
 (the maintainer, 2026-12-03): §9's recommended defaults, Q1–Q10, as written there.** The quick wins of §0 went
 in with #293 (`QueryPlanSpec` only with `-Dwlxjury.query-plans=true`: master pushes, the weekly and manual runs,
 release PRs and PRs labelled `query-plans`). Date: 2026-11-30.
@@ -502,6 +502,9 @@ time** in idle batches, not half a day.
 
 - **Run time** is no reason to migrate unless C shows the framework's overhead above 10 %; §2 bounds
   it under 2 %.
+- **Run memory** (decided 2026-12-16, §12 "Lambda classes in the test JVMs"): a lever counts for
+  the test run's memory if it cuts a 3-fork full run's peak (sbt, the forks and the containers) by
+  ≥ 0.5 GB, or a fork JVM's peak by ≥ 150 MB, at ≤ 5 % more wall time, measured alone on the lock.
 - **Migrate** only if all three hold:
   - the ported package needs ≥ 35 % less peak heap and the 8 specs ≥ 30 % less compile time than
     the specs2 originals *with base classes*;
@@ -682,6 +685,10 @@ One run with `-Vstatistics -Yprofile-enabled -Yprofile-trace:<file>` on `Test / 
   Of the outermost searches, 13.8 s (152,451 searches) are implicit *views*, the conversions
   behind `a === b`, `x must …` and `and`. That is H2, about 12 % of the test compile. Other costs:
   `AsExecution` 2.2 s, `Map` 0.4 s, `DBSession` 0.3 s, `Timeout` 0.3 s.
+  *Corrected 2026-12-16:* the views are not all of H2. A specs2 check costs 0.7–1.0 ms more to
+  compile than the same check in ScalaTest, MUnit or JUnit, in typer and in the later phases: 15–26
+  s of the cold test compile, about twice the views ("Lambda classes in the test JVMs", §12,
+  "specs2's share of the test compile, per check").
 - scalac-profiling 1.2.2 (`-Xplugin:` with the published `_2.13.17` jar, on the command line) ran
   in a second profiled compile: 123 s, close to the 3g ceiling (log `20261215-124011-131847`).
   It counts 180,990 search firings. About 57 % of them are specs2's assertion machinery:
@@ -847,6 +854,8 @@ The provision self times are the components' own work. What is left of a step is
     classes with it, or the controller specs split in two.
 - **H1 and H2 are both visible (A5):** implicit views for assertions are ≈ 12 % of the compile;
   `mixin` + `fields` + `xsbt-api` ≈ 21 %. D, if it runs, has these to beat.
+  *Corrected 2026-12-16:* H2 is larger than the views: specs2's checks cost 15–26 s, 20–35 % of
+  today's 75 s cold test compile (§12, "specs2's share of the test compile, per check").
 - **Incremental (B):** the common cases are under 20 s already, so §7's second clause is met; a
   lever is kept for B only if it cuts them by ≥ 30 % (the first clause).
 - **Run time (C):** parallel forks next (Q10), then targeted truncation; fewer per-test Play apps is
@@ -1511,6 +1520,8 @@ their own.
   that is why a fork of three ends at about 1.4 GB and one fork at 2.2. A
   `-XX:MaxMetaspaceSize` would only fail the run; `-Ydelambdafy:inline` would turn the lambdas
   into as many class files and does not exist in Scala 3 (the planned move).
+  *Corrected 2026-12-16:* a lambda class takes about 2.7 KB, not 4, and the lambdas are not most of
+  a fork's memory: see the note under "Left open" below and "Lambda classes in the test JVMs".
 - **Memory the JVM doesn't account for: 466 MB by the end.** glibc's malloc keeps up to 8 arenas
   per core (96 here) for a JVM's 90–160 threads, and freed memory stays resident in them.
   `MALLOC_ARENA_MAX=2` in the fork's environment (as production's JVM has, performance §4.7):
@@ -1593,9 +1604,24 @@ GB, its container 0.25–0.4 GB, the scratch databases' fork up to 0.6 GB at the
 shared run one fork per 1.5 GB above 4. A full run in one fork stays at `--run-gb 7`: sbt 3.9 GB,
 the fork 1.75 GB, its container and the Gatling fixture's at the end about 1 GB.
 
-**Left open:** the class memory of the specs' lambdas (above) is most of what a fork still holds;
-only fewer or smaller specs per JVM would shrink it. Whether `ibdata1`'s undo growth (74 MB of
+**Left open:** the class memory of the specs' lambdas (above) was read here as most of what a fork
+still holds, which it is not (the correction below). Whether `ibdata1`'s undo growth (74 MB of
 tmpfs) is worth separate undo tablespaces was not measured.
+
+*Corrected 2026-12-16* ("Lambda classes in the test JVMs", below): a lambda class takes about 2.7
+KB of metaspace, not 4 KB. The specs' lambda classes are 76–109 MB of a fork's memory in a 3-fork
+run, and about 270 MB even with all of them in one JVM (98.6k classes). The figures above are left
+as measured that day. A fork of a 3-fork run with this subsection's settings, about 1.35 GB at its
+peak:
+- the heap, `-Xmx768m`: 768 MB, all of it committed by the end;
+- all classes (metaspace and class space): 320–354 MB, of which the specs' lambdas are 76–109 MB;
+- the code cache: 150–170 MB;
+- symbols, threads and the JVM's other internals: about 60–80 MB;
+- malloc's two arenas: about 50 MB;
+- the serial collector: about 2 MB.
+
+The heap is the largest part, and it is being measured separately: a coming subsection, "The test
+forks' heap", from another PR.
 
 ### Targeted truncation: results (2026-12-16)
 
@@ -1707,6 +1733,422 @@ one, 6 GB: two, 7 GB: three). A full run in one fork fits the default slot by th
 1.6–1.8 GB, the fork 1.75, its container and the Gatling fixture's about 1 GB: about 4.5 GB),
 not measured as a run of its own here.
 
+### Lambda classes in the test JVMs (2026-12-16)
+
+Branch `docs/test-lambda-classes`, on master `2adb5a73` (#420) with #425's settings merged in (the
+serial collector, two malloc arenas, the smaller containers). "Memory of the forks and their
+containers" left the class memory of the specs' lambdas open: by the end of a one-fork full run
+147k classes and about 575 MB of metaspace and class space, 98.6k of the 126.4k classes seen by
+78 % of the run being lambda classes. This item checked where they come from, what each framework
+and four options that keep specs2 would change, and what they cost in time. Nothing here is
+migrated: the ports and the build changes were local and are not committed.
+
+**How a lambda becomes a class.** scalac 2.13 compiles every function literal and every by-name
+argument to an `invokedynamic` call site whose bootstrap is `LambdaMetafactory.altMetafactory`
+with `FLAG_SERIALIZABLE` (flags 5, with a bridge, for a by-name `Function0`; read with `javap -v`
+from `RoundListSpec`'s class file). The first time a call site runs, the JVM spins one hidden class
+for it, defined in the caller's loader; the application loader never unloads it. Scala 3 does the
+same: 3.8.3 compiles a by-name argument to the same `altMetafactory` site with flags 5 (checked on a
+two-line class). What one costs, measured on 200 generated classes of 100 serializable capturing
+lambdas each, against the same classes without lambdas (`Spin`, 3 runs on each JDK, `-Xmx768m`
+and the serial collector as the forks):
+
+| JDK | CPU per call site, first run | again | metaspace per lambda class |
+|---|---:|---:|---:|
+| 17.0.21 | 70–71 µs | 0.5–0.7 µs | 2,628 bytes |
+| 21.0.13 | 63–69 µs | 0.4–0.5 µs | 2,675 bytes |
+
+The local forks run on JDK 21 (the `java` on the path); CI's on 17. The counts below are the same
+on both (the ports were run on both).
+
+**The libraries' signatures, checked** (from the source jars, specs2 4.20.9, MUnit 1.3.6, ScalaTest
+3.2.20, JUnit Jupiter 6.1.3, and the bytecode of the ports):
+- **specs2:** `a === b` is two by-name parameters, `typedEqualExpectation[T](t: => T)` and
+  `===[S >: T](other: => S)` (`TypedEqual`); `a must m` is `theValue[T](t: => T)` and
+  `must(m: => Matcher[T])`; `must_==(other: => Any)` the same; `(r1) and (r2)` two more,
+  `combineMatchResult(m: => MatchResult[T])` and `and(other: => MatchResult[S])`. An example is one
+  (`>>`/`in(r: => R)`), a `should` block one (`should(f: => Fragment)`). So a check is two lambda
+  classes, three with an `and`.
+- **MUnit:** `assertEquals(obtained, expected, clue: => Any = "values are not the same")`: the
+  default clue is a thunk built at the call site, one lambda per check, even with no clue written.
+  `assert(cond: => Boolean, clue: => Any = …)` is two. A test is one (`test(name)(body: => Any)`).
+- **ScalaTest:** `assert` is a macro (`AssertionsMacro`); its expansion builds no lambda (none in
+  the port's bytecode). `assertResult(expected)(actual: Any)` and `shouldBe(right: Any)` take
+  values. An example is one (`in(f: => Any)`), a `should` block one. `Assertions` (`assert`,
+  `assertResult`, `assertThrows`, `===`) is in `scalatest-core`, which every style module brings;
+  the port was built against `scalatest-wordspec` alone, without a matchers module (3.2.0's
+  modules, [release notes](https://www.scalatest.org/release_notes/3.2.0)).
+- **ScalaTest `RefSpec` and JUnit Jupiter:** an example is a method, found by reflection: no lambda
+  per example, none per `assert` or `Assertions.assertEquals(Object, Object)`.
+
+**Where the lambdas come from, by static count.** Every `invokedynamic` to `LambdaMetafactory` in
+`target/scala-2.13/test-classes`, each assigned to the call that consumes the lambda (ASM's
+`SourceInterpreter` over each method's frames, a lambda stored in a local followed to its first
+load), then sorted: an **example** (`in`, `should`, `>>`, MUnit's `test`), an **expectation** (the
+calls above, `aka`, `forall` and the other matchers), a **fixture or helper** (`testDbApp`,
+`localTx`, `withCsrfApp`, the spec's own helper methods, any app or testkit method), and **other**
+(collection and `Option` operations, `Future`). 103,242 call sites in all:
+
+| | Specs | Call sites | Examples | Expectations | Fixtures, helpers | Other | Checks | Sites per check |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| specs2 specs | 451 | 100,940 | 6,933 | 77,968 | 5,346 | 10,693 | 26,046 | 3.88 (3.00 expectation sites) |
+| MUnit specs (3) | 3 | 86 | 5 | 40 | 32 | 9 | 29 | 2.97 (1.38) |
+| non-spec classes (testkit, fixtures, Gatling setup) | — | 2,216 | 1 | 0 | 400 | 1,815 | — | — |
+
+The specs2 expectations by call: `===` 29.9k (14.9k checks, two each), `and` 24.3k (12.1k
+combinations, two each), `must`, `must_==` and `mustEqual` 21.9k (11k checks), `aka` 0.5k, `forall`
+0.5k, the rest under 1k. **Three quarters of the suite's lambda call sites are its expectations, and
+a quarter of all of them are the `and` between two expectations.** Examples are 7 %. The specs2
+median spec has 123 call sites, the 90th percentile 518, the largest
+`controllers.round.files.RoundFilesDisqualifiedSpec` 2,381;
+`controllers.round.jurors.RoundJurorsPageSpec` has 1,869 in this revision (1,541 of them
+expectations, for 409 checks; #425 counted 1,971 sites on an earlier revision, of which 1,864 ran).
+
+**One spec in five frameworks.** `controllers.round.files.list.RoundListSpec`, 35 examples in 9
+`should` blocks, 125 checks (`===`, `must beNone`, `beSome`, `beTrue`, `beEmpty`, `startWith`,
+`(…) and (…)` chains, one `forall`), on `RoundList`'s URLs and orders, without a database or an app,
+so that what differs is the framework's and not Play's. The ports keep every example's name and
+check: ScalaTest `AnyWordSpec` (`scalatest-wordspec` only, `assert(a == b)`); ScalaTest `RefSpec`
+(each block an `object` with a backticked name, each example a method); MUnit (`test("x should y")`,
+`assertEquals`, the blocks' values kept in `locally { }`); JUnit Jupiter (`@Test` methods with
+`@DisplayName` as the example's name, `Assertions.assertEquals(expected, actual)`, `assertTrue`,
+`@TestInstance(PER_CLASS)`; this spec has no set-up, so `@BeforeEach`/`@BeforeAll` were not
+needed); and specs2 with the by-value syntax of `by-value-syntax` below. Each ran in a JVM of its
+own with the forks' settings (`-Xmx768m`, `-XX:+UseSerialGC`, `MALLOC_ARENA_MAX=2`), through the
+framework's own runner (`specs2.run`, ScalaTest's `Runner`, JUnit 4's `JUnitCore` for MUnit, the
+JUnit Platform launcher), once with `-Xlog:class+load` and NMT's summary at exit, then five times
+timed, interleaved. Every figure but the bytecode's is the port minus a one-example spec of the
+same framework in the same way, so the framework's own start is left out. JDK 21; JDK 17's counts
+were within 2 %.
+
+| Variant | Lines | Lambda call sites in the class files: examples, checks, other | Lambda classes its own classes spun | Lambda classes in all | Classes loaded | Metaspace and class space | Its framework's one-example spec | CPU | Wall | scalac allocation, the file alone |
+|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| specs2, as is | 345 | 368: 44, 300, 24 | 369 | +945 | +2,620 | +12.9 MB | 14.4 MB | +3.38 s | +0.88 s | 83 MB |
+| specs2, `by-value-syntax` | 348 | 118: 44, 50 (the 24 `and`s), 24 | 129 | +687 | +2,367 | +12.2 MB | 14.4 MB | +3.24 s | +0.78 s | 77 MB |
+| ScalaTest `AnyWordSpec`, `assert` only | 326 | 70: 44, 0, 26 | 70 | +531 | +2,057 | +11.3 MB | 9.7 MB | +1.57 s | +0.84 s | 66 MB |
+| ScalaTest `RefSpec`, `assert` only | 326 | 26: 0, 0, 26 | 26 | +517 | +2,115 | +11.7 MB | 9.4 MB | +1.53 s | +0.69 s | 66 MB |
+| MUnit | 325 | 193: 35, 132, 26 | 193 | +645 | +2,164 | +12.0 MB | 7.7 MB | +1.48 s | +0.64 s | 66 MB |
+| JUnit Jupiter, `Assertions` | 345 | 26: 0, 0, 26 | 26 | +476 | +2,309 | +15.4 MB | 6.6 MB | +1.62 s | +0.71 s | 51 MB |
+
+- **The spec's own lambdas** follow the signatures exactly: specs2 2.4 per check (295 for 125
+  checks, plus 35 examples, 9 blocks and 26 collection lambdas), MUnit 1.1 (one clue per
+  `assertEquals`, two per `assert`), ScalaTest `AnyWordSpec` none per check, `RefSpec` and JUnit
+  none per check and none per example: only the spec's 26 `map`/`filter` lambdas.
+- **But they are a small part of what the spec loads.** The same spec loads 2,000–2,600 classes
+  whatever the framework: `RoundList`, Play's request and cookie code, the collections, and the
+  lambdas those spin (about 500, hosted by Play's and the app's classes). The framework moves
+  about 340 lambda classes of them, 0.9 MB of metaspace, of the spec's 11–13 MB.
+- **JUnit's delta is not comparable on its own:** its one-example spec loads almost none of the Scala
+  library (6.6 MB), so its delta holds the 340-odd Scala collection classes the other baselines
+  already had. The whole JVM that ran the spec, the framework's start included: specs2 27.9 MB of
+  metaspace and class space, 5,305 classes, 1,463 lambda classes, 5.5 s CPU; JUnit 22.5 MB, 4,808,
+  1,021 (465 of them the JUnit Platform's own), 3.2 s; ScalaTest 21.5–21.7 MB, about 3,970, 640–670,
+  2.7–2.8 s; MUnit 20.3 MB, 4,012, 744, 2.5 s.
+- **specs2's own share is per JVM, not per spec:** its one-example spec loads 4.7–7.8 MB more
+  metaspace and 2.4 MB more code cache than the others', once per fork; it is not in the deltas.
+- **Time:** the spec's CPU is about 1.8 s more under specs2 than under the others (3.4 s against
+  1.5–1.7 s over the baseline), its wall 0.1–0.2 s more. Most of that is specs2's own code being
+  compiled by the JIT in a fresh JVM; the by-value copy, 240 lambdas fewer, saves 0.1 s of CPU, so
+  the spins themselves are not it. In a fork that runs 150 specs the JIT's share is paid once.
+- **Compile:** scalac on the one file, warm (six compiles in one JVM, the last four): specs2
+  allocates 83 MB, the by-value copy 77 MB, ScalaTest (either style) and MUnit 66 MB (−20 %),
+  JUnit 51 MB (−39 %); the times, 0.26–0.43 s each, were too close for a run beside other builders
+  to tell apart. This is one small file; the slope below measures the compile per check.
+
+**specs2's share of the test compile, per check** (added 2026-12-16). A5's profile credits specs2
+only with its 13.8 s of implicit views (§10). Two more measurements, about 15 minutes of runs:
+- **A synthetic slope.** One generated spec in four styles at N = 100, 200, 400 and 800 checks,
+  with the suite's mix: 4 checks per example (the suite has 3.8), 8 examples per block, `===` on a
+  case class and on a collection, `must contain`, then `must beSome`, `must beRight` or `===` on a
+  `Map` in turn (2.33 `===` and 1.67 `must` per 4 checks, the suite's 57/42 %), the first three
+  joined by `and` (0.5 per check, the suite's 0.46). The others are the same checks as ScalaTest's
+  `assert(a == b)` (`scalatest-wordspec` only), MUnit's `assertEquals`/`assert`, and JUnit's
+  `assertEquals`/`assertTrue`. Each was compiled alone against the test class path, warm in one JVM
+  (JDK 17, `-Xmx3g`), all 16 files per round, 3 rounds of warm-up and 5 measured (medians; log
+  `20261216-192558-1140115`):
+
+  | Style | N = 100 | 200 | 400 | 800 | Per check (fit, N = 100–400) | Allocation per check |
+  |---|---:|---:|---:|---:|---:|---:|
+  | specs2 | 337 ms, 80 MB | 511 ms, 110 MB | 792 ms, 172 MB | 1,673 ms, 297 MB | **1.50 ms** | 315 KB |
+  | ScalaTest, assertions only | 241 ms, 50 MB | 300 ms, 67 MB | 466 ms, 100 MB | 793 ms, 167 MB | 0.76 ms | 170 KB |
+  | MUnit | 196 ms, 45 MB | 302 ms, 64 MB | 438 ms, 101 MB | 781 ms, 174 MB | 0.79 ms | 191 KB |
+  | JUnit Jupiter | 154 ms, 34 MB | 185 ms, 45 MB | 299 ms, 66 MB | 502 ms, 108 MB | 0.50 ms | 109 KB |
+
+  A specs2 check costs 0.71–1.00 ms more than the same check in the others, and allocates 1.6–2.9
+  times as much. At 800 checks specs2's time grows faster than linearly (1.67 s against 1.58 s
+  from 400's doubling; its allocation stays linear); the suite's largest spec has 531 checks, its
+  median 31, so the fit is over 100–400.
+- **Against the real suite.** Each spec file's time in A5's trace (all phases; the 2026-12-15
+  revision's 453 specs2 spec files, 104 s of the trace's 109 s), fitted against its checks, examples
+  and lines (its lambda sites counted in that revision's test classes, as above):
+
+  | Model (453 files) | Per file | Per check | Per line | R² |
+  |---|---:|---:|---:|---:|
+  | checks | 75 ms | 2.72 ms | — | 0.71 |
+  | lines | 44 ms | — | 0.68 ms | 0.73 |
+  | checks and lines | 51 ms | 1.12 ms | 0.42 ms | 0.74 |
+  | the same, typer only | 0 ms | 0.71 ms | 0.19 ms | 0.68 |
+
+  Checks and lines go together (a check is mostly a line of its own), so the third row is the one
+  to compare: a check with its line costs 1.54 ms in the profiled compile, about 1.25 ms at the
+  unprofiled speed (A5's 110.8 s against A1's 90–92 s), against the synthetic specs2 check's 1.50
+  ms. The two agree within a fifth. Typer is 0.71 of the 1.12 ms; the rest is in the later phases
+  (`uncurry`, `erasure`, `delambdafy`, the backend), where each check's 2–3 closures are lowered.
+  Examples add nothing once checks and lines are in the model (their coefficient comes out
+  negative).
+- **specs2's share.** The per-check difference, 0.71–1.00 ms, scaled by the real suite's 0.83
+  (1.25/1.50) to 0.59–0.83 ms, times the suite's 26,046 checks: **15–26 s, 20–35 % of today's
+  cold test compile of about 75 s** (§11, after the base classes). The 13.8 s of implicit views
+  (about 11 s unprofiled) are inside this, so specs2's assertions cost about twice what §10
+  counted. A fixed cost per spec file comes on top: the synthetic files' per-file intercepts differ
+  by 38–99 ms, but each was a compiler run of its own; in the one-run compile the whole per-file
+  constant, for everything in a file, is 51–75 ms profiled, and the base classes have since taken
+  13 s out of the compile (§11). That part is 0–10 s, not measured.
+- **What each alternative would save**, the per-check part only: ScalaTest assertions-only 16–19 s
+  (21–26 % of 75 s), MUnit 15–18 s (20–25 %), JUnit Jupiter 22–26 s (29–35 %); in allocation per
+  check 46 %, 39 % and 65 % less than specs2. §7's second clause asks for ≥ 25 % of the whole test
+  compile: ScalaTest and MUnit are at the threshold, JUnit above it. The pilot (D) measures it on
+  a real package, with the heap §7's first clause needs, which this slope does not give (allocation
+  is not the live heap).
+
+**JUnit Jupiter through sbt** (local only; `jupiter-interface` 0.20.0 of 2026-11-18, Apache-2.0,
+which needs JUnit 6.1.3 and Java 17, from Maven Central and the plugin's README):
+- **sbt needs the plugin, not only the library.** With `jupiter-interface` alone as a test
+  dependency sbt found no JUnit test (`Passed: Total 0`); with `sbt-jupiter-interface` 0.20.0 in
+  `project/plugins.sbt` it found both JUnit classes and ran the port's 35 tests.
+- **One example:** `testOnly <class> -- --tests=<regex>` matches the regex against the whole
+  `<class>#<method>(<parameters>)` (`jupiter-interface`'s `TestFilter`, from its bytecode), so
+  `--tests=example05` selected nothing and `--tests=.*#example05\(\)` selected the one method; the
+  others are reported as skipped (`Passed 1, Skipped 34`). It selects by method name, not by
+  `@DisplayName`.
+- **The groups:** `Test / testGrouping` placed the JUnit classes in the fork groups as any other
+  class (sbt's annotation fingerprint), so the grouping by class works unchanged.
+- **The names:** sbt's output and the JUnit XML report name each test by its method,
+  `example01()`; `@DisplayName` reaches only sbt's output, and only with `--display-mode=tree`
+  (`+ a list URL's filter should be read from filter=`). The XML report, which CI reads, loses
+  the examples' names unless the methods carry them. specs2 writes `group should::example`,
+  ScalaTest (both styles) and MUnit `group should example`; `RefSpec`'s names are decoded in both
+  (`a juror's order by vote time` / `should be by rate …`), though it runs its examples in
+  alphabetical order, not the source's.
+- **Pitfalls in Scala** (a probe of each): `assertEquals(3: Any, count: Any)` with a `Long` count
+  fails (`expected: java.lang.Integer@…<3> but was: java.lang.Long@…<3>`): the `Object` overload
+  is Java's `equals`, where Scala's `==` is cooperative; `assertEquals(3, count)` passes only
+  because the compiler picks the `long` overload. A failing `List` or case class prints the two
+  `toString`s, no diff. `Seq` against `List`, `Some(3)` against `Some(3L)` and `Map`s passed.
+  The order is `(expected, actual)`, MUnit's `(obtained, expected)`. Every assertion boxes its
+  Scala value types into the `Object` overload unless a primitive one matches.
+
+**What each option would save.** In the base full run below, each of the three forks ended with
+71k–82k classes and 320–354 MB of metaspace and class space (from each JVM's `hsperfdata` counters,
+read without attaching). Its group's specs have 28k–40k lambda call sites in their class files,
+22k–31k of them expectations; the fork's classes less its specs' call sites come to about 42k in
+each, the same in all three, so nearly every call site of a spec runs, and the specs' lambdas are
+76–109 MB of a fork's class memory (2.7 KB each), the expectations' 59–84 MB.
+
+- **`framework-port`** (any of the four other frameworks, the whole suite). Saves the expectations'
+  lambda classes and, with `RefSpec` or JUnit, the examples' too: about 78k–85k classes, **about
+  0.21–0.23 GB in a full run, 60–90 MB per fork** (5–6 % of a fork's 1.1–1.5 GB), plus specs2's
+  own 5–8 MB of metaspace and 2.4 MB of code cache per JVM. Effort: §4's 8–18 agent days and
+  about 10 port PRs. For memory alone that is the most expensive way to the same saving as
+  `by-value-syntax`.
+- **`by-value-syntax`** (specs2 kept). A trait in `testkit` of about 20 lines (`ByValue`: `a is b`
+  for `a === b`, `a mustBe m` for `a must m`, each a by-value parameter handed to specs2's own
+  `createExpectable(…).applyMatcher(new BeEqualTo(…))`; the by-name calls into specs2 are then two
+  call sites in `ByValue` for the whole JVM). Per check: **0 lambda classes against 2** (the port:
+  369 → 129 spun by the spec, 240 fewer for 125 checks, 0.7 MB). What stays is the `and`: specs2's
+  `combineMatchResult` and `and` take by-name arguments, two per `and`, and `ByValue` cannot change
+  that; in a mutable spec a failed check throws at once, so `(a is b) and (c is d)` means the same
+  as two statements, and the rewrite makes them statements. With that, about 76k of the suite's
+  78k expectation call sites go: **about 0.2 GB in a full run, 55–80 MB per fork**. What the
+  rewrite would take:
+  - `===` → `is`: a token replacement on 14.3k lines in 417 files. `is` is alphanumeric, so it
+    binds more loosely than `===`; an unparenthesised `a === b and c` would change its parse, and the
+    compiler catches the result (a type error), so compiling is the check. `!==`, `====` and
+    `must_===` (65 uses) stay or get their own by-value names.
+  - `must m` and `must_==` → `mustBe m` and `is`: about 10.1k uses, except where the value must stay
+    by-name: `must throwA`/`throwAn` (115), `must not(throwA(…))`, `eventually`, `aka` (231); a
+    by-value `mustBe throwA` would throw before the matcher runs, so those are left as they are
+    (a scalafix rule can tell them apart by the matcher's type, a regex cannot).
+  - `(…) and (…)` → statements: 12.1k combinations on 3,058 lines, many over several lines and
+    some the last value of a block; that needs scalafix (a semantic rule on `MatchResult`'s `and`),
+    not a regex. About 2 agent days for the rules, the helper and the run, then one large mechanical
+    PR (or one per package), each checked by compiling and the same test counts per suite.
+  - No spec reads the test sources for `===` (checked by grep), so the rewrite changes no
+    asserted text. Its cost is the review of a 400-file diff and two expectation styles while it is
+    under way. It does not carry over to specs2 5 on Scala 3, which has no `MatchResult` and no
+    `must_==` (below); a by-value `is` there would be written again.
+- **`recycled-forks`** (specs2 kept). Six groups, three at a time (`Test / testGrouping` with 6
+  groups balanced as now, `Tags.ForkedTestGroup` still limited to 3; a local change of 3 lines for
+  the measurement). Each JVM runs half as many specs, so it ends with 48k–62k classes and 233–285
+  MB of class memory instead of 71k–82k and 320–354 MB, and it is not only the classes: the heap,
+  the code cache and malloc's arenas are a JVM's too. Measured, each alone on the lock after the
+  same compile, with the sampler of "Memory of the forks and their containers":
+
+  | Run (agent-check log or sampler run) | sbt's total | Wall, CPU of the run | Peak, sbt, forks and containers | Forks and containers: peak, mean while forks run | Fork JVMs' peaks | Classes at a fork's end |
+  |---|---:|---:|---:|---:|---|---:|
+  | 3 groups (`20261216-165204-768834`, base) | 391 s | 400 s, 872 s user | 7,021 MB | 5,485 MB, 3.73 GB | 1,395 / 1,122 / 1,485 MB (mean 1,334) | 71k–82k |
+  | 6 groups, 3 at a time (same log) | 417 s | 425 s, 1,061 s user | 5,288 MB | 3,966 MB, 3.02 GB | 1,325 / 958 / 968 / 1,029 / 953 / 985 MB (mean 1,036) | 48k–62k |
+  | 6 groups, 3 at a time, repeat (`20261216-173351-891463`) | 419 s | 427 s, 1,084 s user | 5,482 MB | 4,131 MB, 3.03 GB | 1,151 / 1,033 / 1,030 / 1,281 / 934 / 966 MB (mean 1,066) | 48k–62k |
+
+  All three passed the same 5,565 tests (and `flow`'s 217) with the same 453 suites in the JUnit
+  reports. **A fork JVM peaks 270–300 MB lower on average, the run 1.5–1.7 GB lower,** and the forks
+  and containers hold 0.7 GB less through the run.
+
+  The run starts 3 more JVMs and 3 more containers (about 10 s each, overlapping the other forks)
+  and each new JVM compiles the same hot code again: **26–28 s more wall (+7 %), 22–24 % more CPU**
+  (the base run is at the low end of the same settings' 390–449 s in "Memory of the forks and their
+  containers", so against those runs' 390 s and 397 s it is +5–7 %); the repeat confirmed it, both
+  recycled runs within 2 s of each other. Effort: a quarter of a day (`TestForks` gets a group count
+  apart from the fork count, `TestForksSpec` a case, the reservation in testing §8.5 and workflow
+  §4.7 goes down).
+- **`group-class-loader`** (assessed, not built, as asked, since `recycled-forks` reaches the
+  saving). A class loader per group inside one JVM, so that a finished group's classes, its lambda
+  classes included, can be unloaded. sbt's `ForkMain` (test-agent 1.11) loads the frameworks and the
+  specs through its own class loader, the application loader, which never unloads; this needs a
+  fork main or a wrapping test framework of our own that runs each group's specs in a child
+  `URLClassLoader` over the test classes, with the app's classes, Play, ScalikeJDBC, Testcontainers
+  and `SharedTestDb`, `SharedPlayApp`, `ProductionFilters`' app and `HikariTestPool` in the parent.
+  Then nothing in the parent may keep a reference into the child: the specs set ScalikeJDBC's
+  `GlobalSettings` (63 assignments in the specs, each a closure of a spec's class), register pools
+  (8 `ConnectionPool.add`/`singleton`), add shutdown hooks (4), and start Pekko and Play threads
+  whose context class loader is the child; any one of them keeps a whole group's classes alive.
+  `SharedTestDb` and `SharedPlayApp` are in the package `db.scalikejdbc` with the DAO specs, and the
+  testkit and the specs share objects, so the line between the layers would be drawn through the
+  test tree. It saves `recycled-forks`' JVM and container starts, about 10 s per group, and costs
+  several agent days plus a class of leak that fails silently (the memory just does not go down).
+  Not worth it while recycling the JVM does the same.
+- **`appcds-archive`** (specs2 kept). A dynamic AppCDS archive (`-XX:ArchiveClassesAtExit` in a
+  training run, `-XX:SharedArchiveFile` in the forks), whose read-only pages the forks would share.
+  Checked on the 132 specs that need no database or app, run one after another in one JVM by a
+  small driver (`specs2.run` per spec), three such JVMs at once, the forks' settings:
+  - **No Scala lambda is archived.** The JDK archives a lambda proxy class only if it is not
+    serializable and has no extra interfaces or bridge methods: `LambdaProxyClassArchive.register`
+    in JDK 17 (`!isSerializable && altInterfaces.length == 0 && altMethods.length == 0`), and the
+    same on 21 by experiment. scalac's are all serializable (flags 5 or 1, above). Of the 200 × 100
+    generated lambdas, 20,012 came from the archive when plain (`Supplier`) and 12 (the JDK's own)
+    when serializable, on 17 and 21 alike. In the specs' run, 401 of 18,569 lambda classes came from
+    the archive: Java libraries' lambdas, none of ours.
+  - **What is archived** are the ordinary classes: 12,346 of 32,487 loaded came from the dynamic
+    archive (JDK 21). Three JVMs at once: proportional set size at the end 2,054 MB against
+    2,102 MB without, **48 MB less for three JVMs**; each ran 47 s against 49.7 s, 53.4 s against
+    56.2 s in all (−5 %), from the classes not being parsed and verified again.
+  - **It needs jars.** A non-empty directory on the class path refuses the dump outright (`Cannot
+    have non-empty directory in paths`, the JVM does not start, on 17 and 21): sbt's forks have
+    `target/scala-2.13/classes` and `test-classes` on theirs, so the build would need `exportJars`
+    for both. And the archive checks every jar's time and size: after a recompile of the test classes
+    the JVM warns `This file is not the one used while building the shared archive file … timestamp
+    has changed` and drops the whole dynamic archive. Every code change would need a training run
+    (a full run's worth of class loading, in one JVM per group) before the forks could use it.
+  - **JDK 17, the same run:** 12,287 of 31,988 classes from the archive, 370 of 18,047 lambda
+    classes (again none of ours); the three JVMs' peak proportional set size was the same with and
+    without it (2,051 MB against 2,050 MB), 7 MB less at the end; each ran 52 s against 53–54 s
+    (−3 %). A touched jar dropped the whole archive here too.
+  - So it would save 0–16 MB per fork and 2–3 s per JVM, for a training run after every change.
+    Not worth it.
+
+**The time side.** A full run spins about 105k–115k lambda classes in all (98.6k by 78 % of a
+one-fork run): at 65–70 µs each about 7–8 s of CPU, 1 % of a one-fork run's 651 s of fork CPU,
+spread over the forks. The 55 s of class loading in "Where the run's time goes" is something else:
+`ZipFile.getEntry`, looking classes up in the jars, under Play's app builds and Flyway; a hidden
+lambda class is spun from bytes in memory and needs no lookup. The JIT's code cache does not grow
+with them either: a lambda class's one method runs once per call site, far below the
+invocation counts at which C1 compiles (`Tier3InvocationThreshold`, 200), and the by-value copy's
+code cache was the same as specs2's (11.4 MB against 11.3). What the code cache holds is the hot
+code of Play, the app and the framework. So fewer lambda classes save memory, and about 1 % of
+CPU, not wall time.
+
+**Scala 3** (the planned move; sources below, read 2026-12-16):
+- scalac 3 compiles lambdas and by-name arguments as 2.13 does (3.8.3: `altMetafactory`, flags 5,
+  checked above), so everything here carries over: a by-name check is still a class per call site.
+- **specs2 5.x is Scala 3 only** (5.11.0's POM needs `scala3-library` 3.9.0). Its `===` is still
+  by-name (`extension [T: Diffable](t: => T) def ===(other: => T): Result`, `TypedEqual.scala` on
+  `main`), as is `must(m: => Matcher[T])`; `must_==`, `mustEqual`, `MatchResult` and so `and` on a
+  `MatchResult` are gone, `Scope` moved to `org.specs2.execute`. So a move to specs2 5 is itself a
+  rewrite of the expectations, of the same files `by-value-syntax` would touch.
+- **But Play keeps us on specs2 4 on Scala 3:** `play-specs2_3` 3.0.10 depends on `specs2-core_3`
+  4.20.9, 3.1.0-M9 on 4.23.0; specs2 4 is cross-built for Scala 3. `scalikejdbc-test_3` 4.3.5
+  (2025-08-16) has `scalikejdbc.specs2.mutable.AutoRollback`, built against `specs2-core_3` 4.21.0
+  (provided). So the suite can move to Scala 3 on specs2 4 as it is; `===`, `must_==` and `and`
+  stay.
+- The others: `scalatest-core_3`, `scalatest-wordspec_3` and `scalatest-refspec_3` 3.2.20 are
+  published (3.3.0-SNAP4 the latest snapshot); `munit_3` 1.3.6; JUnit Jupiter and
+  `jupiter-interface` are Java, so any Scala version. `RefSpec` finds its examples by reflection on
+  the encoded names (`$u0020` for a space), which Scala 3.8.3 encodes the same way (checked:
+  `` object `a yes/no round` `` compiles to `R$a$u0020yes$divno$u0020round$`); it is JVM only
+  (its scaladoc), which this suite is.
+
+**Against §7, with memory as a criterion.** §7 has criteria for compile memory and time and for run
+time, none for the test run's memory, which "Memory of the forks and their containers" found is
+what bounds the forks per host. Proposed: **a lever counts for run memory if it cuts a 3-fork full
+run's peak (sbt, the forks and the containers) by ≥ 0.5 GB, or a fork JVM's peak by ≥ 150 MB, at ≤
+5 % more wall time, measured alone on the lock** (0.5 GB is a third of a fork's 1.5 GB
+reservation; 5 % is under the full runs' noise of 390–449 s). Weighed by it:
+
+| Option | Memory per fork | Memory, a full run | Wall | Effort | Meets it |
+|---|---:|---:|---:|---|---|
+| `recycled-forks` | 270–300 MB a fork JVM | 1.5–1.7 GB at the peak, 0.7 GB on average | +26–28 s (+5–7 %), CPU +22–24 % | ¼ day, one small PR | memory: yes, three times over; time: just over |
+| `by-value-syntax` | 55–80 MB | about 0.2 GB | none measurable | 2 days and a 400-file rewrite | no (under 0.5 GB and 150 MB) |
+| `framework-port` (any of the four) | 60–90 MB, + 5–8 MB metaspace | about 0.23 GB | none measurable | 8–18 days, about 10 PRs (§4) | no |
+| `group-class-loader` | as `recycled-forks`, if no leak | as `recycled-forks` | about 10 s less than it | several days, fragile | not built |
+| `appcds-archive` | 0–16 MB | at most 0.05 GB | −3 to −5 % per JVM | a training run after every change | no |
+
+**Recommendation.**
+1. **`recycled-forks` as the fallback when memory, not the cores, limits the forks; not the
+   default.** It is the only option that meets the memory criterion, by far, and it costs 5–7 % of
+   the wall time, so a run that has the memory keeps 3 groups. Where the lock has room for fewer
+   forks than the cores allow, `TestForks.forksFor` now gives fewer forks (one per 1.5 GB above 4
+   GB), and a fork fewer costs far more than 7 % (§12: 971 s in one fork, 401 s in three). With
+   twice the groups, the 3 forks and their containers peaked at 4.0–4.1 GB instead of 5.5 GB, so the
+   same 3 forks fit in about 1.4 GB less. A quarter of a day: a group count apart from the fork
+   count in `TestForks`, a case in `TestForksSpec`, and testing §8.5 and workflow §4.7's reservation
+   figures. Running 8–12 groups was not measured; more groups mean more JVM and container starts.
+2. **Do not rewrite the expectations for memory** (`by-value-syntax`): 0.2 GB of a 7 GB run, for a
+   400-file diff that specs2 5 would make again. Neither is memory a reason to migrate
+   (`framework-port`): it saves about the same, and §7's compile criteria still decide that, on §6
+   D's package. What the ports add for D: per check, specs2 costs 0.7–1.0 ms of compile more than
+   the others, 15–26 s of the cold test compile (above), so a port is at or above §7's 25 %; and at
+   run time the specs2 spec takes about 1.8 s more CPU than the others, specs2's own JIT warm-up,
+   paid once per fork.
+3. **Not JUnit Jupiter as the migration target**, though it spins the fewest lambdas and its
+   compile is the cheapest: its `assertEquals(Object, Object)` is Java's `equals`, so a Scala
+   `Int` against a `Long` of the same value fails (`expected: java.lang.Integer@…<3> but was:
+   java.lang.Long@…<3>`), where specs2, ScalaTest and MUnit use Scala's `==`; a failing
+   collection or case class prints both `toString`s with no diff; the arguments are `(expected,
+   actual)`, the reverse of MUnit's; and sbt needs a plugin for it (above). ScalaTest's
+   `RefSpec` gets the same zero lambdas per example and check with Scala's `==` and the
+   framework's diffs, and with `AnyWordSpec` the whole difference is the 44 example and block
+   lambdas per 35 examples. If D is run, ScalaTest assertions-only (`scalatest-wordspec`, no
+   matchers) stays its candidate, as §4 has it; MUnit only with §7's 15 % more.
+   *Decided 2026-12-16 (`junit-target` below):* JUnit Jupiter stays a measured column of D for its
+   compile saving; ScalaTest assertions-only stays the favoured candidate.
+4. **No `appcds-archive` and no `group-class-loader`.** Scala's lambdas are never archived, the
+   archive refuses sbt's class directories and is dropped at every recompile; the class loader
+   needs our own fork main and a leak-free test tree, for what `recycled-forks` does with a setting.
+
+**Questions for the maintainer, all decided** (the maintainer, 2026-12-16; word labels, [docs
+README](../README.md) §4):
+- **memory-criterion.** Add run memory to §7 as above (≥ 0.5 GB of a 3-fork run's peak, or ≥ 150
+  MB of a fork JVM's, at ≤ 5 % more wall time, alone on the lock)? **Decided: yes (the maintainer,
+  2026-12-16), as recommended.** It is §7's run-memory bullet now.
+- **recycled-forks.** Build six groups three at a time as the shared run's fallback when memory
+  allows fewer forks than the cores (above), and keep three groups otherwise? **Decided: yes, as
+  the fallback, not the default (the maintainer, 2026-12-16), as recommended** (+5–7 % wall time).
+  It is built after the Gatling fixture-batches PR (branch `cleanup/gatling-fixture-batches`),
+  which lowers the fork heap and `PerForkGb`, and measured again then, since the forks will be
+  smaller.
+- **fourth-fork.** Spend what `recycled-forks` frees on a fourth fork where the host has the cores
+  (8 groups, 4 at a time)? **Decided: not now (the maintainer, 2026-12-16), as recommended;** a
+  fourth fork is measured on its own first.
+- **by-value-rewrite.** Rewrite the expectations to by-value checks (`is`, statements for `and`)
+  for 0.2 GB? **Decided: no (the maintainer, 2026-12-16), as recommended:** neither as a sweep nor
+  as a second style in new specs.
+- **junit-target.** Keep JUnit Jupiter as a column of §6 D's pilot? **Decided: yes (the
+  maintainer, 2026-12-16), against the draft's "no", after the compile slope:** JUnit Jupiter
+  stays a measured column of D, since it saves the most compile time (22–26 s, against 16–19 s
+  for ScalaTest assertions-only and 15–18 s for MUnit). ScalaTest assertions-only stays the
+  favoured candidate, for JUnit's Scala ergonomics (item 3: the sbt plugin, method names in the
+  reports, Java's `equals`, no diff for collections).
+
 ### The test forks' heap (2026-12-16)
 
 Branch `cleanup/test-fork-heap`, on master `501ec721`. A fork's JVM is about 1.35 GB in a 3-fork
@@ -1814,3 +2256,23 @@ build's fork options, with the commands and CI no longer passing `-Xmx`.
 - MUnit in the Scala Toolkit: https://docs.scala-lang.org/toolkit/testing-intro.html
 - Local, not committed: dep-sources (play-specs2 3.0.7, specs2 4.20.9), CI run 46406256002's JUnit
   XML, and agent-check logs of 2026-11-30.
+
+### For "Lambda classes in the test JVMs" (accessed 2026-12-16)
+
+- ScalaTest 3.2.0 release notes (the modules, `scalatest-core` and the style modules):
+  https://www.scalatest.org/release_notes/3.2.0
+- ScalaTest `RefSpec` scaladoc, 3.2.19 (discovery by encoded names, JVM only):
+  https://www.scalatest.org/scaladoc/3.2.19/org/scalatest/refspec/RefSpec.html
+- sbt-jupiter-interface (the plugin, `--tests`, JUnit 6 for 0.20.0):
+  https://github.com/sbt/sbt-jupiter-interface
+- specs2 on `main` (5.x): `TypedEqual.scala` and `MustExpectations.scala`,
+  https://github.com/etorreborre/specs2; the 5.0.0 release notes,
+  https://github.com/etorreborre/specs2/releases/tag/SPECS2-5.0.0
+- Maven Central POMs and listings: `jupiter-interface` 0.20.0, `scalikejdbc-test_3` 4.3.5,
+  `play-specs2_3` 3.0.10 and 3.1.0-M9, `specs2-core_3` 5.11.0, `scalatest-core_3`,
+  `scalatest-wordspec_3` and `scalatest-refspec_3` 3.2.20, `munit_3` 1.3.6:
+  https://repo1.maven.org/maven2/
+- JDK 17 `java.lang.invoke.LambdaProxyClassArchive` (from the JDK's `src.zip`; which lambda proxies
+  CDS archives): https://github.com/openjdk/jdk17u/blob/master/src/java.base/share/classes/java/lang/invoke/LambdaProxyClassArchive.java
+- Local, not committed: the call-site counter (ASM 9.8), the five ports and their runners, the
+  `Spin` and CDS drivers, the samplers' CSVs and the agent-check logs of 2026-12-16.
