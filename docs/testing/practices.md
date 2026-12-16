@@ -47,7 +47,7 @@ milliseconds; a spec through the router starts an app and truncates tables.
 **1.2 One Play app per JVM.** `SharedPlayApp` and `ProductionFilters.withSharedApp` reuse one app
 and the shared container; a spec never stops them (no `running`, no `TestServer` around the shared
 app). A spec that needs its own app uses `withApp`/`OwnApp` and stops it in `afterAll`. *Why:*
-each app start costs seconds and closes the pool (§2.3).
+each app start costs seconds; one not built by `SharedDbApp` also replaces the default pool (§2.4).
 
 **1.2a The test apps share one `MessagesApi`.** A per-test app (`testDbAppWith`, `testDbApp` with
 a config) and `ProductionFilters`' apps bind the shared app's `Langs` and `MessagesApi`
@@ -243,13 +243,29 @@ the default it read from the pool's first connection, in production as here, so 
 changed during a pool's life is not picked up; only `WritePathStress` changes it, and it builds
 new pools afterwards (and checks each path's level). The Gatling fixture (`gatling.pool=small`),
 its external target and `WritePathStress` use the same class (`WritePathStress` takes only
-`maxSize` from its `ConnectionPoolSettings`). A Play app's start makes its own HikariCP pool ScalikeJDBC's default
-(`PlayDBApiAdapterModule`; `ConnectionPoolConfigSpec`); `running(app)` or `app.stop()` closes it.
-A spec that uses `running(app)` calls `SharedTestDb.reregisterDefault()` in a `finally`.
-Registering again closes a replaced `HikariTestPool`; a replaced Play pool (a plain
-`DataSourceConnectionPool`) is not closed that way, Play closes it when the app stops. *Why:* otherwise every later spec
-in the JVM fails on a closed pool; and a spec on another pool than production's tests a pool that
-never runs.
+`maxSize` from its `ConnectionPoolSettings`). Production's app makes its own HikariCP pool
+ScalikeJDBC's default at its start (`PlayDBApiAdapterModule`; `ConnectionPoolConfigSpec`), and
+`running(app)` or `app.stop()` closes it. The test apps on the shared container (`SharedPlayApp`,
+`PlayTestDb`'s per-test apps, `ProductionFilters`') are built by `db.scalikejdbc.SharedDbApp.builder()`,
+which puts in that module's place one that loads the same `scalikejdbc.global.*` settings and
+registers no pool: `SharedTestDb`'s pool stays the default through their start and stop, and the
+app's own Play pool serves only what injects `DBApi` (the readiness check, the job scheduler's
+lifecycle). A spec that builds its own app on the shared container starts from
+`SharedDbApp.builder()` too. A spec whose app keeps the module (on another database, or testing
+production's module list: `MigrationOrderSpec`, `SchemaBaselineSpec`) or that registers a pool of
+its own calls `SharedTestDb.reregisterDefault()` in a `finally`; it registers the shared pool again
+only when that is no longer the default or was closed, so the call costs nothing after an app of
+`SharedDbApp`. Every spec on the shared container, the shared app's included, so runs on that
+pool of 8 connections. A spec with more database users at once registers a larger pool of its own
+for the example and calls `reregisterDefault()` after it, as `RoundCountsLockSpec` does (22 threads,
+24 connections); threads that only queue for a connection, holding no lock another one waits on
+(`VotePauseLockSpec`'s 12 votes beside a job), need none. Registering closes a replaced `HikariTestPool`; a replaced Play pool (a plain
+`DataSourceConnectionPool`) is not closed that way, Play closes it when the app stops. *Why:*
+otherwise every later spec in the JVM fails on a closed pool; ScalikeJDBC's `ConnectionPool.add`
+sleeps a fixed 100 ms on every registration ("rarely NPE occurs", scalikejdbc-core 4.3.5), and a
+registration at each app's start and again after its stop slept 50.6 s of a one-fork run
+([plan](../plans/2026-11-30-test-framework-evaluation.md) §12); and a spec on another pool than
+production's tests a pool that never runs.
 
 **2.5 Order independence.** A spec seeds what it reads and never relies on ids from 1 or on rows
 another spec left; `AutoRollbackDb` empties the database before each example (`a65e165c`). A
