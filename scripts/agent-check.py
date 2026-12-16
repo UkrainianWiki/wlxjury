@@ -42,7 +42,9 @@ the memory it reserves) into its owner file, and is admitted only if memory allo
 slot counted at its own run_gb (memory_refusal; Linux's /proc/meminfo). A slot 0
 whose owner file has no `slots=` line (a run that must be alone, a lock taken by hand, a script
 that knows the one lock only) admits nobody else, and a run that must be alone holds slot 0
-while it waits for the other slots to empty.
+while it waits for the other slots to empty. The command learns what it was admitted as from
+$AGENT_CHECK_ADMITTED_GB (its --run-gb) and $AGENT_CHECK_ADMITTED_ALONE (yes when it holds the
+whole lock): build.sbt sizes the test forks by them (testing practices §8.5).
 
 A held slot is waited for (--lock-wait), and so is memory. Not waited for, but reported
 (exit 75), and never removed: a slot whose owner file names a PID on this host that no longer
@@ -132,6 +134,9 @@ DEFAULT_RESERVE_GB = 8.0  # kept for everything else on the host
 CORES_PER_RUN = 4         # sbt and scalac, the forked test JVM, MariaDB, Jest's workers
 YOUNG_SECONDS = 600       # a run this young may not have reached its memory yet (a cold compile)
 OWNERLESS_SECONDS = 60    # a slot without its owner file is a claim in progress this long, then abandoned
+# What the command was admitted as, for build.sbt's test forks (project/TestForks.scala)
+ADMITTED_GB_VARIABLE = "AGENT_CHECK_ADMITTED_GB"
+ADMITTED_ALONE_VARIABLE = "AGENT_CHECK_ADMITTED_ALONE"
 MEMINFO = "/proc/meminfo"
 
 
@@ -449,6 +454,12 @@ def _run_with_timeout(command, output, timeout, use_job=True, stop_file=None):
 
 class LockError(Exception):
     """The lock can't be taken at all (e.g. its parent directory is missing)."""
+
+
+def admitted_environment(run_gb, alone):
+    """The variables that tell the command what the lock admitted it as: the memory it reserved
+    (--run-gb) and whether it holds the whole lock (one slot, --exclusive included)."""
+    return {ADMITTED_GB_VARIABLE: "{:g}".format(run_gb), ADMITTED_ALONE_VARIABLE: "yes" if alone else "no"}
 
 
 def lock_owner_text(owner, command, timeout=0, slots=1, run_gb=DEFAULT_RUN_GB):
@@ -1174,6 +1185,8 @@ def main():
                 return LOCK_EXIT
             if slots > 1:
                 print("lock: {} (of {} slots)".format(held[0], slots))
+            # the command and its children (sbt, which sizes its test forks by them) inherit these
+            os.environ.update(admitted_environment(args.run_gb, slots == 1))
         check_stop(args.stop_file)  # a stop asked for before the command starts: it never starts
         started = time.monotonic()
         try:

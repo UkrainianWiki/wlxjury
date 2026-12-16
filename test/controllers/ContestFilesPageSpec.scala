@@ -209,10 +209,12 @@ class ContestFilesPageSpec extends AppDbSpec {
         first must contain("All files<span class=\"wlx-count\"> 18</span>")
         tiles(first) === (1L to 15L).toList
         tiles(second) === List(16L, 17L, 18L)
+        // the page passes the pager its count, its page and its page URLs; how the pager renders
+        // them (the page box and its URL with {page}, the other links) is views.PagerNavViewSpec's
+        first must contain(s"""href="/contest/${f.contest.getId}/files?page=2" rel="next"""")
         second must contain(s"""href="/contest/${f.contest.getId}/files" rel="prev"""") // to page 1
         first must contain("1–15 of 18")
         second must contain("16–18 of 18")
-        first must contain(s"""data-page-url="/contest/${f.contest.getId}/files?page={page}"""")
       }
     }
 
