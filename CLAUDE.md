@@ -65,7 +65,7 @@ python scripts/agent-check.py --lock -- java -Xmx3g -Dfile.encoding=UTF-8 -jar '
 python scripts/agent-check.py --lock --run-gb 10 --timeout 1800 -- java -Xmx3g -Dfile.encoding=UTF-8 -jar 'C:/Program Files (x86)/sbt/bin/sbt-launch.jar' 'set Test / javaOptions ++= Seq("-Xmx768m", "-Dfile.encoding=UTF-8")' 'test'
 ```
 
-`-Xmx3g` is sbt's own heap, where scalac runs; a fresh worktree's first `Test/compile` needs about 3 GB (1536m ran out). The process is then about 4 GB, plus about 2 GB a test fork (its 768m JVM, about 1.4–1.5 GB resident, and its MariaDB, about 0.5 GB): check about 5 GB of free RAM first for a few specs in one fork, 10 GB for the full suite in the default 3, and give a run of several forks that figure as `--run-gb` (workflow §4.7).
+`-Xmx3g` is sbt's own heap, where scalac runs; a fresh worktree's first `Test/compile` needs about 3 GB (1536m ran out). The process is then about 4 GB, plus about 2 GB a test fork (its 768m JVM, about 1.4–1.5 GB resident, and its MariaDB, about 0.5 GB): check about 5 GB of free RAM first for a few specs in one fork, 7 GB for the full suite in one fork, 10 GB in the default 3, and give the full suite that figure as `--run-gb`; a run that names `-Dwlxjury.test.forks=N` reserves 4 + 2 × N GB, since the build caps only the default (workflow §4.7).
 
 ### Changelog entries as an agent
 

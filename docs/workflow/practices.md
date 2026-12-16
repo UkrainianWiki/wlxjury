@@ -297,8 +297,11 @@ java.exe`) would have killed a parallel batch's run.
 check free RAM: about 5 GB when it includes a fresh worktree's first test compile, about 3.5 GB
 otherwise, 8 GB for the fixture server; a test run of several forks takes about 4 GB for sbt
 after a compile and about 2 GB a fork (its JVM and its MariaDB container: testing §8.5), so 10 GB
-for the default 3 forks, given to the lock as `--run-gb 10`. A run that shares the lock gets only
-the forks its `--run-gb` has room for (the default 5 GB: one). On Linux `agent-check.py --lock` makes the check itself
+for the default 3 forks, given to the lock as `--run-gb 10`, and about 7 GB (`--run-gb 7`) for
+the full suite even in one fork. Without `-Dwlxjury.test.forks`, a run that shares the lock gets
+only the forks its `--run-gb` has room for (at least one: the default 5 GB slot, for a few specs,
+runs one). An explicit `-Dwlxjury.test.forks=N` is not capped, and the lock still counts the run
+at its `--run-gb`: a run that names N reserves 4 + 2 × N GB for it (`--run-gb 10` for 3). On Linux `agent-check.py --lock` makes the check itself
 for a run that shares the lock (§4.2), the fixture server's included; a run that is alone (one
 slot, `--exclusive`), a run on macOS or Windows and a run without the script are checked by hand. That compile needs sbt's own heap, the launcher's `-Xmx`, at `-Xmx3g` (CLAUDE.md,
 "Running checks as an agent"): a process of about 3.5–4 GB, plus each fork's 768m test JVM

@@ -428,13 +428,22 @@ a forked JVM (768m, as before) with its own MariaDB container (§2.2), and runs 
   first peaked at 10.0 GB, so it takes its lock slot with `--run-gb 10` (workflow §4.7); the
   [plan](../plans/2026-11-30-test-framework-evaluation.md) §12 has the times and the memory of N = 1
   to 4. Without the property, a run that `agent-check.py --lock` admitted beside other runs gets
-  no more forks than its slot has room for, one per 2 GB above 4 (`AGENT_CHECK_ADMITTED_GB`; the
-  default 5 GB slot: one fork, `--run-gb 8`: two); a run alone on the lock (`--exclusive`, or one
-  slot) and a run without the script get the cores' number. `-Dwlxjury.test.forks` always wins.
+  no more forks than its slot has room for, one per 2 GB above 4 (`AGENT_CHECK_ADMITTED_GB`;
+  `--run-gb 8`: two, `--run-gb 10`: three); a run alone on the lock (`--exclusive`, or one slot)
+  and a run without the script get the cores' number. Below 6 GB the build still runs one fork,
+  as an exception to that rule: the default 5 GB slot is sized for a few specs, whose one JVM stays
+  small, while the full suite in one JVM grows to about 2.2 GB and, with a compile first, takes
+  about 7 GB, so a full run reserves at least `--run-gb 7` even in one fork. An explicit
+  `-Dwlxjury.test.forks=N` always wins and is not capped: the lock still counts the run at its
+  `--run-gb`, so a run that names N reserves 4 + 2 × N GB for it.
 - **A fork-safe spec** keeps to its JVM and its container: its own database's tables, temporary
   files of its own, a free port (`new ServerSocket(0)`). One that is not writes a fixed path another
   spec reads, binds a fixed port, or expects another spec to have run before it in its JVM (§2.5).
-  Such a spec is made safe, or pinned to a group of its own as `QueryPlanSpec` is.
+  Such a spec is made safe: a spec that needs another's state sets it up itself (a group of its
+  own is another JVM, which has none of that state), and a spec that needs a resource no other
+  spec may use at the same time takes a unique one (a free port, a path of its own). A group of
+  its own still runs beside the other forks; only a group weighted N on `ForkedTestGroup`, as
+  `QueryPlanSpec`'s is, runs alone.
 - **`QueryPlanSpec`'s group** (§4.5) counts as N forks, so it runs alone, before or after the
   others.
 

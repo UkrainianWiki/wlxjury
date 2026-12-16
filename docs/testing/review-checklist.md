@@ -16,7 +16,10 @@ For every change with tests, and every change that should have them. Each line p
 - [ ] `running(app)` is followed by `SharedTestDb.reregisterDefault()` in a `finally` (§2.4).
 - [ ] The spec seeds what it reads; a raw `INSERT INTO vote` keeps `round_image` (§2.5).
 - [ ] The spec is fork-safe: no fixed path another spec reads, no fixed port, nothing another spec
-  must have done first in its JVM; one that can't be is pinned to a group of its own (§8.5).
+  must have done first in its JVM. It sets up the state it needs itself (a group of its own is
+  another JVM and doesn't help) and takes unique resources; a spec that must have a shared
+  resource to itself runs alone, weighted N on `ForkedTestGroup` as `QueryPlanSpec`'s group is,
+  not merely in a group of its own (§8.5).
 
 ## Concurrency and guards
 
