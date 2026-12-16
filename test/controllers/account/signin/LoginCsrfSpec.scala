@@ -12,6 +12,7 @@ import services.ApiTokenService
 import testkit.{AccountTestSupport, AppDbSpec, CsrfTestApp}
 
 import scala.concurrent.Future
+import testkit.Fixtures.verifiedRoot
 
 /** N6 (security batch S7): login CSRF. Through the router and the release's filters
   * ([[ProductionFilters]], `play.filters.csrf.header.protectHeaders = null`): a POST from a
@@ -134,7 +135,7 @@ class LoginCsrfSpec extends AppDbSpec with AccountTestSupport with api.JsonForma
     "let a tool's Bearer write in without a CSRF token, and refuse a cookieless write with no credentials" in {
       ProductionFilters.withSharedApp { implicit app =>
         createContests(10)
-        val root = account("root@example.com", None, User.ROOT_ROLE, root = true, verified = true)
+        val root = verifiedRoot()
         val token = ApiTokenService.create(root.getId, "cli", Some(90))
         val contest = Json.toJson(org.intracer.wmua.ContestJury(None, "created by a tool", 2026, "Ukraine", images = None))
 

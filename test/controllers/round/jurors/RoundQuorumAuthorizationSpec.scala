@@ -12,7 +12,8 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.{RoundQuorum, RoundRebalanceHandler, RoundRebalanceService}
-import testkit.AppDbSpec
+import testkit.{AppDbSpec, AuthzCast}
+import testkit.SignIn._
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -39,7 +40,8 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
     * @param old   the series' 2019 contest: a round of one juror
     * @param other another contest with its admin and a round
     */
-  private final case class Fixture(now: Long, old: Long, other: Long, round: Round, oldRound: Round, otherRound: Round)
+  private final case class Fixture(now: Long, old: Long, other: Long, round: Round, oldRound: Round, otherRound: Round,
+      cast: AuthzCast)
 
   private def setUp(): Fixture = {
     val root = User.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
@@ -54,38 +56,33 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
       CategoryLinkJdbc.addToCategory(category, imgs)
       c.getId
     }
-    val jurors = (1 to 3).map(i => member(s"juror$i@example.com", "jury", now))
-    member("organizer@example.com", "organizer", now)
-    member("admin@example.com", "admin", now)
-    member("inactive@example.com", User.NO_ROLE, now)
+    val other = createContests(20).head.getId
+    val cast = AuthzCast(now, other, jurors = (1 to 3).map(i => s"juror$i"), inactive = AuthzCast.Inactive.NoRole(),
+      others = Seq("admin", "jury"), root = false)
+    val members = cast.create()
+    val (jurors, otherJuror) = (members.jurors, members.otherJuror.get)
     val oldJuror = member("old-juror@example.com", "jury", old)
     val sa = member("series@example.com", "organizer", now)
     services.series.SeriesAdmins.grant(root, seriesId, sa.getId, None, None) must beRight
     UserContestJdbc.delete(sa.getId, now)
-    val other = createContests(20).head.getId
-    member("other-admin@example.com", "admin", other)
-    val otherJuror = member("other-juror@example.com", "jury", other)
     val service = TestRoundServices.roundService()
     val round = service.createNewRound(Round(None, 0, Some("Open"), now, distribution = 2, active = true), jurors.map(_.getId))
     val oldRound = service.createNewRound(Round(None, 0, Some("Old"), old, active = true), Seq(oldJuror.getId))
     val otherRound = service.createNewRound(Round(None, 0, Some("Other"), other, active = true), Seq(otherJuror.getId))
-    Fixture(now, old, other, Round.findById(round.getId).get, oldRound, otherRound)
+    Fixture(now, old, other, Round.findById(round.getId).get, oldRound, otherRound, cast)
   }
 
-  private def contestOf(f: Fixture, email: String): Long =
-    if (email.startsWith("other-")) f.other else if (email.startsWith("old-")) f.old else f.now
+  /** The contest given, else the series' old contest for its juror (`old-`); the cast's for everyone else. */
+  private def contestOf(f: Fixture, email: Option[String], contest: Option[Long]): Option[Long] =
+    contest.orElse(Option.when(email.exists(_.startsWith("old-")))(f.old))
 
-  private def get(app: Application, f: Fixture, email: Option[String], path: String, contest: Option[Long] = None): Future[Result] = {
-    val r = FakeRequest(GET, path)
-    route(app, email.fold(r)(e => r.withSession(Secured.UserName -> e,
-      Secured.CurrentContestId -> contest.getOrElse(contestOf(f, e)).toString)).withCSRFToken).get
-  }
+  private def get(app: Application, f: Fixture, email: Option[String], path: String, contest: Option[Long] = None): Future[Result] =
+    route(app, FakeRequest(GET, path).signedInTo(f.cast, email, contestOf(f, email, contest)).withCSRFToken).get
 
   private def post(app: Application, f: Fixture, email: Option[String], r: Long, body: Seq[(String, String)],
       contest: Option[Long] = None, query: String = ""): Future[Result] = {
     val req = FakeRequest(POST, s"/admin/rounds/$r/quorum$query").withFormUrlEncodedBody(body: _*)
-    route(app, email.fold(req)(e => req.withSession(Secured.UserName -> e,
-      Secured.CurrentContestId -> contest.getOrElse(contestOf(f, e)).toString)).withCSRFToken).get
+    route(app, req.signedInTo(f.cast, email, contestOf(f, email, contest)).withCSRFToken).get
   }
 
   /** "Jurors and voting" with the preview of `to`; the old preview's address. */
@@ -495,7 +492,7 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
         val f = setUp()
         val r = f.round.getId
         val refused = Seq("organizer@example.com", "juror1@example.com", "other-admin@example.com", "inactive@example.com")
-          .map(e => e -> get(app, f, Some(e), form(r, f.now), contest = Some(contestOf(f, e))))
+          .map(e => e -> get(app, f, Some(e), form(r, f.now)))
         val signedOut = get(app, f, None, form(r, f.now))
         // an organizer's File rules is Round info's content since design D's step 5: it opens, with no form and no link
         (refused.filter(x => status(x._2) == OK).map(_._1) === Seq("organizer@example.com")) and

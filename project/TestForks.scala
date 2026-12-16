@@ -24,11 +24,11 @@ object TestForks {
   val AdmittedAloneVariable = "AGENT_CHECK_ADMITTED_ALONE"
 
   /** What a run of forks takes: sbt's JVM after a compile, and each fork (its JVM and its MariaDB
-    * container), so `--run-gb 10` for 3 forks (testing practices §8.5, workflow §4.7; a cold
-    * 3-fork full run peaked at 10.0 GB, plan §12).
+    * container), so `--run-gb 9` for 3 forks (testing practices §8.5, workflow §4.7; a cold
+    * 3-fork full run peaked at 8.9 GB, plan §12, "Memory of the forks and their containers").
     */
   val SbtGb     = 4.0
-  val PerForkGb = 2.0
+  val PerForkGb = 1.5
 
   /** The forks a lock slot of `gb` has room for: one per [[PerForkGb]] above [[SbtGb]], at least 1. */
   def forksFor(gb: Double): Int = math.max(1, math.floor((gb - SbtGb) / PerForkGb + 1e-9).toInt)

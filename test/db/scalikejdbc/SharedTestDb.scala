@@ -30,8 +30,7 @@ object SharedTestDb {
     RegionCountCache.clear()
   }
 
-  // Exposed so that SharedPlayApp can reuse this container (one container per JVM)
-  // and so PlayTestDb can re-register the pool after a per-test Play app stops.
+  // Exposed so that the test apps (SharedDbApp) can reuse this container (one container per JVM).
   private var _url: String            = _
   private var _user: String           = _
   private var _password: String       = _
@@ -61,18 +60,26 @@ object SharedTestDb {
     * `truncateAll` on disk, 30-40 ms on tmpfs; 98a8a79e:docs/plans/2026-11-01-open-followups.md,
     * "Database-heavy specs"), capped at 1 GB so a runaway spec fails ("table is full")
     * instead of filling the Docker VM's memory; and caches sized for the suite instead of
-    * Testcontainers' my.cnf (a 16M buffer pool, a 5M redo log, 4 open tables). The pool
-    * (128M) and the redo log (48M) are below the measured 256M / 128M to keep the
-    * container's memory, tmpfs included, around 350 MB. O_DIRECT doesn't work on tmpfs:
-    * fsync. Durability is moot on tmpfs. max_allowed_packet stays at Testcontainers' 1M:
-    * DistributeImagesBatchSpec checks that a distribution's batch fits it.
+    * Testcontainers' my.cnf (a 16M buffer pool, a 5M redo log, 4 open tables). Sized for
+    * memory as well (docs/plans/2026-11-30-test-framework-evaluation.md §12, "Memory of the
+    * forks and their containers"): the pool at 64M, which holds the most data a spec keeps
+    * (16-56 MB of pages in use in two full runs, outside the migration specs' scratch
+    * databases); the redo log at 16M, since it lives on tmpfs at its full size; and glibc's
+    * malloc at two arenas, where the default (8 per core) let the server's resident memory
+    * climb from about 210 to 455 MB through a one-fork run while its own count of what it
+    * uses (Memory_used) stayed at about 300 MB. Together about 260 MB less per container, at
+    * the same speed. O_DIRECT doesn't work on tmpfs: fsync. Durability is moot on tmpfs.
+    * max_allowed_packet stays at Testcontainers' 1M: DistributeImagesBatchSpec checks that a
+    * distribution's batch fits it. Nothing here changes what a spec sees: the isolation level
+    * (the pool's), sql_mode, character set and time zone are as before.
     */
   private[db] def forTests(container: MariaDBContainer): MariaDBContainer = {
     container.container.withTmpFs(java.util.Map.of("/var/lib/mysql", "rw,size=1g"))
+    container.container.withEnv("MALLOC_ARENA_MAX", "2")
     container.container.withCommand(
       "--innodb-flush-method=fsync",
-      "--innodb-buffer-pool-size=128M",
-      "--innodb-log-file-size=48M",
+      "--innodb-buffer-pool-size=64M",
+      "--innodb-log-file-size=16M",
       "--table-open-cache=2000",
       "--table-definition-cache=1000",
       "--sort-buffer-size=2M",
@@ -168,21 +175,32 @@ object SharedTestDb {
     * docs/plans/2026-11-03-write-path-simplification.md; CriteriaRateSpec checks it). 8
     * connections at most, the size the tests ran with on ScalikeJDBC's old commons-dbcp2 pool,
     * where production has 30: one JVM of tests against one container needs no more.
-    * Registering it again (reregisterDefault) makes ScalikeJDBC close a HikariTestPool it
-    * replaces; a replaced Play pool is not closed so (its close throws, in ScalikeJDBC's
-    * background clean-up): Play closes it when the app stops.
+    * Registering it makes ScalikeJDBC close the pool it replaces if that is a HikariTestPool (the
+    * one a spec registered of its own); a replaced Play pool is not closed so (its close throws,
+    * in ScalikeJDBC's background clean-up): Play closes it when the app stops. Each registration
+    * sleeps 100 ms (ScalikeJDBC's `ConnectionPool.add`), so it is registered again only when
+    * something replaced it ([[reregisterDefault]]).
     */
   private def registerPools(): Unit = {
-    ConnectionPool.singleton(
-      HikariTestPool(_url, _user, _password, name = "test-default", minimumIdle = 2, maximumPoolSize = 8))
+    val registered = HikariTestPool(_url, _user, _password, name = "test-default", minimumIdle = 2, maximumPoolSize = 8)
+    ConnectionPool.singleton(registered)
+    pool = registered
   }
 
-  /** Re-registers the default ScalikeJDBC pool using the shared container's
-   *  JDBC URL.  Call this after stopping a Play application: PlayDBApiAdapterModule
-   *  made Play's HikariCP pool the default, and stopping the app closes it. */
+  /** The shared pool last registered. */
+  @volatile private var pool: HikariTestPool = _
+
+  /** Whether ScalikeJDBC's default pool is the shared pool, open. */
+  private[db] def isDefault: Boolean =
+    ConnectionPool.isInitialized() && (ConnectionPool.get() eq pool) && !pool.hikari.isClosed
+
+  /** Makes the shared container's pool ScalikeJDBC's default again, after an app that kept
+   *  `PlayDBApiAdapterModule` (which made its Play pool the default, and closed it at its stop)
+   *  or a spec's own pool replaced it. A no-op while the shared pool is still the default, as
+   *  after an app of [[SharedDbApp]]: a registration sleeps 100 ms. */
   def reregisterDefault(): Unit = {
     require(initialized, "SharedTestDb must be initialized before reregisterDefault()")
-    registerPools()
+    if (!isDefault) registerPools()
   }
 
   /** Call from spec `beforeAll()` to trigger lazy initialisation. */

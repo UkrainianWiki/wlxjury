@@ -10,10 +10,11 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.{RoundReassign, RoundRebalanceHandler}
-import testkit.AppDbSpec
+import testkit.{AppDbSpec, AuthzCast}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
+import testkit.SignIn._
 import testkit.TestData.member
 
 /** Reassigning a juror's unrated files (its preview on "Jurors and voting", `?reassign=`, part 2 of
@@ -30,6 +31,9 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
 
   private val contestId = 10L
 
+  private val cast = AuthzCast(contestId, other = 20, jurors = Seq("juror", "juror2", "newjuror"),
+    inactive = AuthzCast.Inactive.NoRole(), others = Seq("admin", "jury"))
+
   /** Contest 10: an open round of one juror per file: files 1-3 the juror's, 4-6 juror2's; an inactive
     * member in the round with no files; a contest juror outside it; its organizer and admin. Contest 20
     * with its admin, a juror and a round of theirs. Root.
@@ -37,17 +41,7 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
   private def setUp(): (Round, Round, Map[String, User]) = {
     createContests(contestId, 20)
     imageDao.batchInsert((1L to 6L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
-    val users = Map(
-      "juror" -> member("juror@example.com", "jury", contestId),
-      "juror2" -> member("juror2@example.com", "jury", contestId),
-      "newjuror" -> member("newjuror@example.com", "jury", contestId),
-      "inactive" -> member("inactive@example.com", User.NO_ROLE, contestId),
-      "organizer" -> member("organizer@example.com", "organizer", contestId),
-      "admin" -> member("admin@example.com", "admin", contestId),
-      "other-admin" -> member("other-admin@example.com", "admin", contestId = 20),
-      "other-juror" -> member("other-juror@example.com", "jury", contestId = 20),
-      "root" -> User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
-    )
+    val users = cast.create().byName
     val round = roundDao.create(Round(None, 1, Some("R"), contestId, distribution = 1, active = true))
     round.addUsers(Seq("juror", "juror2", "inactive").map(k => RoundUser(round.getId, users(k).getId, "jury", active = true)))
     Seq(1L, 2L, 3L).foreach(p => VoteJdbc.create(p, 0, users("juror").getId, round.getId))
@@ -59,11 +53,8 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
   }
 
   private def request(method: String, email: Option[String], path: String, body: Seq[(String, String)],
-      contest: Option[Long] = None) = {
-    val r = FakeRequest(method, path).withFormUrlEncodedBody(body: _*)
-    val c = contest.getOrElse(if (email.exists(_.startsWith("other-"))) 20L else contestId)
-    email.fold(r)(e => r.withSession(Secured.UserName -> e, Secured.CurrentContestId -> c.toString)).withCSRFToken
-  }
+      contest: Option[Long] = None) =
+    FakeRequest(method, path).withFormUrlEncodedBody(body: _*).signedInTo(cast, email, contest).withCSRFToken
 
   private def post(app: Application, email: Option[String], path: String, body: (String, String)*): Future[Result] =
     route(app, request(POST, email, path, body)).get

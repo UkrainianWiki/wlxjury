@@ -53,9 +53,9 @@ class RoundImageCheckController @Inject() (
     db.scalikejdbc.WriteTx.write(implicit session => jobs.enqueue(job)) match {
       case Right(queued) =>
         jobs.started(queued.id)
-        back.flashing("success" -> messages(views.ImageCheckSummary.key("round.images.check.queued", all), queued.id))
+        back.flashing("success" -> messages(views.ImageCheckSummary.key("round.images.check.queued", all), queued.id.toString))
       case Left(active: Job) =>
-        back.flashing("error" -> messages(views.ImageCheckSummary.key("round.images.check.running", all), active.id))
+        back.flashing("error" -> messages(views.ImageCheckSummary.key("round.images.check.running", all), active.id.toString))
     }
   }
 }

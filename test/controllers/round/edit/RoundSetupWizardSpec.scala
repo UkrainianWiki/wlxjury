@@ -13,7 +13,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
-import testkit.AppDbSpec
+import testkit.{AppDbSpec, RoundPhaseFixtures}
 
 import java.time.LocalDate
 import scala.concurrent.Future
@@ -33,29 +33,20 @@ import scala.jdk.CollectionConverters._
   *  - Round info links the texts and the rating of a round being set up to its jurors form (once it may distribute),
   *    its name and files to the form.
   */
-class RoundSetupWizardSpec extends AppDbSpec {
+class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** A contest with 4 files in its category, two jurors, an organizer, an admin, another contest's admin and an
     * inactive membership of an admin of the other contest.
     */
   private def setUp(): ContestJury = {
     otherContest = None
-    val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
-    val other = contestDao.create(None, "WLM", 2026, "Nepal")
-    otherContest = other.id
-    TestDb.setSource(contest.getId, Some("Category:WLM images"))
-    val imgs = (1L to 4L).map(i => Image(i, s"File:Image$i.jpg", None, None, 1000, 800, Some(s"80-361-000$i")))
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
-    def member(email: String, role: String, c: ContestJury = contest) =
-      User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), c.id))
-    Seq("juror1", "juror2").foreach(j => member(s"$j@example.com", "jury"))
-    member("organizer@example.com", "organizer")
-    member("admin@example.com", "admin")
-    member("other-admin@example.com", "admin", other)
-    val inactive = member("inactive@example.com", "admin", other)
-    UserContestJdbc.createMembership(inactive.getId, contest.getId, User.NO_ROLE)
-    contestDao.findById(contest.getId).get
+    val c = phaseContest(files = 4, smallFiles = 4, plain = true, adminJuror = false, root = false,
+      other = Some("WLM" -> "Nepal"))
+    otherContest = c.other.id
+    val inactive = User.create(User("inactive@example.com", "inactive@example.com", None, Set("admin"),
+      Some(testkit.TestPasswords.secretHash), c.other.id))
+    UserContestJdbc.createMembership(inactive.getId, c.id, User.NO_ROLE)
+    c.contest
   }
 
   /** The other contest of [[setUp]]'s, whose admin posts it. */

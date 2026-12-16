@@ -1,8 +1,8 @@
 package security
 
 import com.typesafe.config.{Config, ConfigFactory, ConfigResolveOptions}
-import db.scalikejdbc.{SharedMessages, SharedTestDb}
-import play.api.inject.guice.{GuiceApplicationBuilder, GuiceableModule}
+import db.scalikejdbc.{SharedDbApp, SharedMessages, SharedTestDb}
+import play.api.inject.guice.GuiceableModule
 import play.api.{Application, Configuration}
 import play.filters.csp.CSPConfig
 
@@ -114,20 +114,16 @@ object ProductionFilters {
     }
   }
 
+  /** On the shared database, whose pool stays ScalikeJDBC's default ([[SharedDbApp]]). */
   private def build(config: Map[String, Any], overrides: Seq[GuiceableModule]): Application =
-    new GuiceApplicationBuilder()
+    SharedDbApp.builder()
       .configure(settings)
-      .configure(config ++ Map(
-        "db.default.driver"   -> SharedTestDb.driverClassName,
-        "db.default.username" -> SharedTestDb.username,
-        "db.default.password" -> SharedTestDb.password,
-        "db.default.url"      -> SharedTestDb.jdbcUrl
-      ))
+      .configure(config ++ SharedDbApp.dbConfig)
       // the shared app's Langs and MessagesApi, unless the config changes them
       .overrides(SharedMessages.overrides(settings.keys ++ config.keys, overrides): _*)
       .build()
 
-  /** Stops `app`; its pool was ScalikeJDBC's default, so the shared database's is put back. */
+  /** Stops `app`; the shared database's pool stays the default (a no-op unless `body` replaced it). */
   private def stop(app: Application): Unit =
     try Await.result(app.stop(), Duration(30, "seconds"))
     finally SharedTestDb.reregisterDefault()
