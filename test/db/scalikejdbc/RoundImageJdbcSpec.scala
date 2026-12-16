@@ -217,4 +217,44 @@ class RoundImageJdbcSpec extends DbSpec {
       (RoundImageInvariants.violations(999L) must beEmpty) and clean(r1)
     }
   }
+
+  /** The table's own guards (V84), behind the writers: raw statements, as a DB browser or a bug
+    * past the DAO would write them.
+    */
+  "the round_image table" should {
+
+    def oneRound(): Long = {
+      implicit val contest: ContestJury = createContests(10).head
+      imageDao.batchInsert(Seq(image(1)))
+      roundDao.create(Round(None, 1, None, contest.getId)).getId
+    }
+
+    def put(r: Long, column: String, value: String): scala.util.Try[Unit] = scala.util.Try(exec(
+      sqls"REPLACE INTO round_image (round_id, page_id, ${SQLSyntax.createUnsafely(column)}) VALUES ($r, 1, $value)"))
+
+    "take the statuses and the ways in the app writes, nothing else, byte for byte" in {
+      val r = oneRound()
+      (forall(Status.All)(st => put(r, "status", st) must beSuccessfulTry)) and
+        (forall(RoundImageJdbc.AddedHow.All)(how => put(r, "added_how", how) must beSuccessfulTry)) and
+        (forall(Seq("IN", "gone"))(st => put(r, "status", st) must beFailedTry)) and
+        (put(r, "added_how", "other") must beFailedTry)
+    }
+
+    "refuse a row of no round or no image, and go with a deleted image or round" in {
+      val r = oneRound()
+      (scala.util.Try(exec(sqls"INSERT INTO round_image (round_id, page_id) VALUES (${r + 100}, 1)")) must beFailedTry) and
+        (scala.util.Try(exec(sqls"INSERT INTO round_image (round_id, page_id) VALUES ($r, 7)")) must beFailedTry) and
+        {
+          exec(sqls"INSERT INTO round_image (round_id, page_id) VALUES ($r, 1)")
+          exec(sqls"DELETE FROM images WHERE page_id = 1")
+          RoundImageJdbc.byRound(r) must beEmpty
+        } and
+        {
+          imageDao.batchInsert(Seq(image(1)))
+          exec(sqls"INSERT INTO round_image (round_id, page_id) VALUES ($r, 1)")
+          exec(sqls"DELETE FROM round WHERE id = $r")
+          DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_image".map(_.int(1)).single()) === Some(0)
+        }
+    }
+  }
 }

@@ -104,6 +104,39 @@ class UserContestSpec extends Specification with BeforeAll with TestDb {
       UserContestJdbc.findByUser(userId) === Nil
     }
   }
+
+  /** V76's CHECK on user_contest.role, the database's own guard behind the DAO's: a row written
+    * past the DAO (a DB browser, a bug) holds exactly one contest role, byte for byte.
+    */
+  "the role constraint" should {
+    "exist" in {
+      db.RoleAllowlistMigration.constraintExists() must beTrue
+    }
+
+    "hold every one of User.ContestRoles" in new AutoRollbackDb {
+      createContests(10L)
+      val users = User.ContestRoles.toSeq.zipWithIndex.map { case (_, i) => insertUser(s"user$i", s"user$i@example.com") }
+      User.ContestRoles.toSeq.zip(users).foreach { case (role, user) =>
+        sql"INSERT INTO user_contest (user_id, contest_id, role) VALUES ($user, 10, $role)".update.apply()
+      }
+      sql"SELECT role FROM user_contest WHERE contest_id = 10".map(_.string(1)).list().toSet === User.ContestRoles
+    }
+
+    "refuse every other value on insert and on update" in new AutoRollbackDb {
+      createContests(11L)
+      val user = insertUser("Ivo", "ivo@example.com")
+      val refused = UserContestSpec.badRoles.filter { role =>
+        scala.util.Try(sql"INSERT INTO user_contest (user_id, contest_id, role) VALUES ($user, 11, $role)".update.apply())
+          .isFailure
+      }
+      sql"INSERT INTO user_contest (user_id, contest_id, role) VALUES ($user, 11, 'jury')".update.apply()
+      val refusedUpdates = UserContestSpec.badRoles.filter { role =>
+        scala.util.Try(sql"UPDATE user_contest SET role = $role WHERE user_id = $user".update.apply()).isFailure
+      }
+      (refused === UserContestSpec.badRoles) and (refusedUpdates === UserContestSpec.badRoles) and
+        (sql"SELECT role FROM user_contest WHERE user_id = $user".map(_.string(1)).list() === List("jury"))
+    }
+  }
 }
 
 /** The membership reader: one allowlisted role, compared exactly; anything else grants nothing. */

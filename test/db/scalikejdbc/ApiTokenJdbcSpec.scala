@@ -23,34 +23,24 @@ class ApiTokenJdbcSpec extends DbSpec {
 
   private def tokenId(token: String): Long = ApiTokenJdbc.findByHash(ApiTokenService.hash(token)).get.id
 
-  "V75 and V79" should {
-    "create api_token with its columns, a unique hash and the user's tokens deleted with the user" in {
-      val columns = DB.readOnly { implicit session =>
-        sql"""SELECT column_name, column_type, is_nullable FROM information_schema.columns
-              WHERE table_schema = DATABASE() AND table_name = 'api_token' ORDER BY ordinal_position"""
-          .map(rs => (rs.string(1), rs.string(2), rs.string(3))).list.apply()
-      }
-      // create_nonce: V79, the hash of the create form's nonce (ApiTokenService.createOnce)
-      // scope: V110, full or local_read (ApiTokenScope)
-      columns.map(_._1) === Seq("id", "user_id", "name", "token_hash", "prefix", "scope", "create_nonce", "created_at",
-        "expires_at", "last_used_at", "revoked_at")
-      columns.find(_._1 == "scope").map(c => (c._2, c._3)) === Some(("varchar(16)", "NO"))
-      columns.find(_._1 == "create_nonce").map(c => (c._2, c._3)) === Some(("char(64)", "YES"))
-      columns.find(_._1 == "token_hash").map(_._2) === Some("char(64)")
-      columns.filter(_._3 == "YES").map(_._1) === Seq("create_nonce", "expires_at", "last_used_at", "revoked_at")
-
+  "a token" should {
+    "be refused a second row with its hash" in {
       val user = newUser("alice@example.com")
       val token = ApiTokenService.create(user.getId, "cli", Some(90))
       DB.autoCommit { implicit session =>
         sql"INSERT INTO api_token (user_id, name, token_hash, prefix) VALUES (${user.getId}, 'copy', ${ApiTokenService.hash(token)}, 'x')"
           .update.apply() must throwA[java.sql.SQLException]
       }
+      ApiTokenJdbc.findByUser(user.getId).map(_.name) === Seq("cli")
+    }
+
+    "go with its user" in {
+      val user = newUser("alice@example.com")
+      ApiTokenService.create(user.getId, "cli", Some(90))
       User.deleteById(user.getId)
       ApiTokenJdbc.findByUser(user.getId) must beEmpty
     }
-  }
 
-  "a token" should {
     "be stored as its SHA-256 only, with its prefix" in {
       val user = newUser("alice@example.com")
       val token = ApiTokenService.create(user.getId, "laptop", Some(90))

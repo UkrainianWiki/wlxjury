@@ -6,7 +6,7 @@ import org.specs2.mutable.Specification
 /** G1 (N1): a stored role is exactly one value of `User.ContestRoles`; nothing splits a role
   * string; root comes only from `users.is_root`. The DAO writers' refusals and the reader are
   * covered by `UserContestSpec`/`UserContestRolesSpec`, the form and controller by
-  * `RoleAssignmentSpec`, the database by V76's constraint (`UserContestRoleMigrationSpec`).
+  * `RoleAssignmentSpec`, the database by V76's constraint (`UserContestSpec`, "the role constraint").
   */
 class RoleValuesSpec extends Specification {
 

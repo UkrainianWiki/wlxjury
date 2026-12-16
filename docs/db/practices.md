@@ -110,9 +110,9 @@ natural pair (`round_image (round_id, page_id)`, `round_criterion (round_id, pos
 *Why:* InnoDB clusters by the primary key; without one it clusters by the first `UNIQUE NOT
 NULL` key, else by a hidden row id nothing can reference. The key that clusters should be
 declared as such, so plans, dumps and FKs agree. Production's `vote` (and `vote_aside`,
-`vote_orphan`) and legacy `criteria` have only `UNIQUE KEY id` (the V53 dump;
-`ConvertToInnoDbMigrationSpec:220` keeps it), `monument` none on fresh databases (V46's edit,
-flyway plan §1): §11, V6. V83 gave `criteria_rate` a primary key.
+`vote_orphan`) and legacy `criteria` have only `UNIQUE KEY id` (production's V53 schema
+dump, `0ef4ef2d:test/resources/db/prod-v53-myisam-schema.sql`), `monument` none on fresh
+databases (V46's edit, flyway plan §1): §11, V6. V83 gave `criteria_rate` a primary key.
 
 **2.3 Business invariants are unique keys**, not code checks: one vote per
 (page, juror, round) (`vote_page_jury_round_uidx`), one rate per (vote, criterion)
@@ -149,8 +149,8 @@ bare `TIMESTAMP NOT NULL` differs between 10.6 and 10.11 (V86 fixed V2, V3, V77)
 
 **2.7 Charset and engine.** `ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE =
 utf8mb4_general_ci` on every new table (V83, V84), stated, not inherited. InnoDB only: MyISAM
-has no transactions, row locks or foreign keys (V55.1 converted production;
-`ConvertToInnoDbMigrationSpec`). Tables are `ROW_FORMAT = DYNAMIC` since V55.1, so an index
+has no transactions, row locks or foreign keys (V55.1 converted production's tables, V113 its
+legacy ones). Tables are `ROW_FORMAT = DYNAMIC` since V55.1, so an index
 key may be 3,072 bytes (768 `utf8mb4` characters); 190 is the email convention (`users.email`,
 `account_token.email`), not a limit. Pre-deploy for a new key on a legacy table:
 `SELECT TABLE_NAME, ROW_FORMAT FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()`
@@ -814,9 +814,7 @@ checked first and `SIGNAL SQLSTATE '45000'` stops the migration with nothing cha
 deploy tool's restore path (V76's role query is run before the deploy for the same reason).
 
 **8.4 Tested on production-like chains.** Production's history is not a fresh replay:
-`ConvertToInnoDbMigrationSpec` runs the chain from production's V53 MyISAM schema
-(`test/resources/db/prod-v53-myisam-schema.sql`); `FlywayUpgradeSpec` starts from 9.16.3's
-V70 and fresh-V82 databases (schemas and histories). A migration that touches legacy tables
+`FlywayUpgradeSpec` starts from 9.16.3's V70 and fresh-V82 databases (schemas and histories). A migration that touches legacy tables
 gets an example there.
 
 **8.5 Pre-deploy queries and rollback SQL.** Each migration's plan section lists read-only
@@ -846,6 +844,23 @@ and specs on both servers (`VoteGalleryIndexSpec`, `-Dwlxjury.test.mariadb-image
 migration that changes such an index repeats the logic for every state (V99 does V85's swap
 too), since an applied script can't change and its re-run would undo the later change.
 
+**8.8 A data migration's spec goes once production has run it.** A spec of what a one-time
+migration does to the rows it finds, or of the schema it leaves, is deleted once a release whose
+last migration is past it runs on production. *Why:* production can never run it again, and a
+fresh database gets the same schema from the migration whatever the spec says, so the spec only
+re-tests history, and every run pays for its scratch databases and table copies. 26.12.2 (last
+migration V123) let the specs up to V123 go. What stays:
+- a guard the migration added that the app relies on (a `CHECK`, a foreign key, a unique key),
+  asserted in its table's DAO spec, not the migration's: `UserContestSpec` "the role constraint"
+  (V76), `RoundImageJdbcSpec` "the round_image table" (V84), `RoundStatusSpec` (V105's `CHECK`),
+  `VoteTableSpec` (V58's key; `vote_aside`'s columns), `AccountTokenJdbcSpec` (V77, V87);
+- a migration that still runs differently on a fresh install by server version (§8.7):
+  `VoteGalleryIndexSpec` (V85, V99, V100), `TimestampDefaultsMigrationSpec` (V86 on 10.10+);
+- the migration tooling and rules: `FlywayUpgradeSpec` (§8.4), `MigrationNamingSpec`,
+  `MigrationSchemaSpec`, `MigrationsSettingsSpec`, `SchemaBaselineSpec`;
+- how the app reads legacy rows still in production's data ("a round from before V72 (no
+  order stored)", "a job from before V93"): those rows don't go with the migration.
+
 ## 9. Tests
 
 **9.1 Isolation of specs.** Pure DAO specs with the session threaded: `AutoRollbackDb` /
@@ -855,7 +870,7 @@ calls `SharedTestDb.reregisterDefault()` after.
 
 **9.2 One shared server.** `SharedTestDb` (tmpfs, 128M buffer pool, 1M `max_allowed_packet`,
 READ COMMITTED URL) for every spec; databases of their own on it for migration specs
-(`FlywayUpgradeSpec`, `ConvertToInnoDbMigrationSpec`), dropped after. 10.11 by
+(`FlywayUpgradeSpec`, `VoteGalleryIndexSpec`, `TimestampDefaultsMigrationSpec`), dropped after. 10.11 by
 `-Dwlxjury.test.mariadb-image`.
 
 **9.3 Parity specs for rewritten reads.** A rewritten query passes the same spec as the old
@@ -884,13 +899,12 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
 | 1.6 no exception text shown (not log redaction) | `security.ErrorTextSpec`, `SqlLoggingSpec` (templates, `?` for values) |
 | 2.1 index/constraint names: table prefix, kind suffix, no unnamed keys (not `<cols>` or singular tables); 2.7 InnoDB, utf8mb4 (from V83) | `db.MigrationSchemaSpec` (new; `(file, name)` allowlist) |
 | 2.6 explicit TIMESTAMP (from V85); 8.1 names, no B files | `db.MigrationNamingSpec` |
-| 2.7 InnoDB conversion, V82 names start with the table | `db.ConvertToInnoDbMigrationSpec` |
 | 3.3 no filesort on the juror gallery (10.8+) | `db.VoteGalleryIndexSpec` |
 | 3.5 batches fit 1M packets | `DistributeImagesBatchSpec` |
 | 6.1 READ COMMITTED | `ReadinessControllerSpec`, `ReadinessDatabaseSpec`, `ProductionConfigSpec`, `CriteriaRateSpec` |
 | 7.2 round first | `RoundWritesGuardSpec`, `RoundImageEventSpec` and `RoundCountsSpec` (run time), `security.StructuralWritesSpec` (raw writes, `round_image_event` too since V88, `round_image_dirty` since V89) |
 | 7.3 vote rows locked by primary key | `db.VoteRowLockSpec` (new): a tripwire for literal SQL of the pre-h4 shape (locking, writing or upserting a vote by `page_id` and `jury_id` without the id), not full enforcement |
-| 8.4 production-like chains | `FlywayUpgradeSpec`, `ConvertToInnoDbMigrationSpec` |
+| 8.4 production-like chains | `FlywayUpgradeSpec` |
 | 9.4 invariants | `RoundImageInvariants` in the write specs; invariant 5 (the counts) once a round's counts are clean (`RoundCounts.isClean`), so after `RoundCountsRecompute.untilClean` |
 | 7.1 the counts' marks and recompute | `RoundCountsLockSpec` (INNODB_TRX waits both ways; 20 jurors on one file while the recompute runs: no lost vote, no failure) |
 | 9.5 anonymous Commons in tests | `TestConfigAnonymousSpec`, `AnonymousBotsSpec` |
