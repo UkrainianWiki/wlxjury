@@ -622,7 +622,11 @@ the process's exit code decide. Full logs stay under `target/checks/`.
 
 **8.5 The suite runs in forks.** `Test / testGrouping` (`build.sbt`; the rules in
 `project/TestForks.scala`, checked by `deployment.TestForksSpec`) splits the specs into N groups, each
-a forked JVM (768m, as before) with its own MariaDB container (§2.2), and runs the N at once:
+a forked JVM with its own MariaDB container (§2.2), and runs the N at once. The forks' heap is set
+by the build (`TestForks.ForkHeapMb`, 384m), so a plain `sbt test` is bounded too; a `-Xmx` in
+`Test / javaOptions` (a benchmark's, a measurement's) comes after it and wins. 384m is 1.6× the largest
+heap in use after a full collection in a full run (241 MB), as fast as 768m, since the Gatling
+fixture is built in batches (plan §12, "The Gatling fixture in batches, the forks' heap in the build"):
 - **N** is `-Dwlxjury.test.forks=N` on sbt's command line, read when the build loads (not by `set`);
   without it, one fork per 4 cores, at most 3 (3 on a 12-core host, 1 on CI's 4 cores, which sets
   its own: §8.3), and no more than a shared lock slot has room for ("Choosing N"). `-Dwlxjury.test.forks=1` is the one JVM of before, in the same order.
@@ -643,25 +647,25 @@ a forked JVM (768m, as before) with its own MariaDB container (§2.2), and runs 
   one JVM. A spec that fails only in the full run, beside others, is an order dependency within its
   fork (§2.5): `sbt "show Test/testGrouping"` lists each fork's specs in their order (`fork-<n>`;
   its JVM has `-Dwlxjury.test.fork=<n>`).
-- **Choosing N:** a run takes about 2.5 GB for sbt and about 1.5 GB a fork (its JVM, about 1.2–1.4
-  GB resident, and its container, about 0.25–0.4 GB). sbt's JVM is about 4 GB while scalac
+- **Choosing N:** a run takes about 2.5 GB for sbt and about 1.35 GB a fork (its JVM, about 1.0–1.15
+  GB resident, and its container, about 0.2–0.6 GB). sbt's JVM is about 4 GB while scalac
   compiles in it, and `Test / trimSbtHeap` (`build.sbt`, `project/SbtHeap.scala`) gives that heap
   back with one full GC after `Test/compile` and before the forks start (`test`, `testOnly`,
   `testQuick`): 1.6–1.8 GB from then on, about 0.2 s. The 2.5 GB counts that, and the Gatling
   smoke fixture's container near the end. A full run of 3 forks that compiled first peaked at
-  6.6–7.0 GB, so it takes its lock slot with `--run-gb 7` (workflow §4.7); the
+  6.6–7.0 GB at 768m (warm runs at 384m: 5.9–6.1 GB), so it takes its lock slot with `--run-gb 7` (workflow §4.7); the
   [plan](../plans/2026-11-30-test-framework-evaluation.md) §12 has the times and the memory of N = 1
   to 4, and in "Memory of the forks and their containers" what a fork holds and why. The forked
   JVMs run the serial collector with at most two malloc arenas (`build.sbt`), and the containers
   a 64M pool, a 16M redo log and two arenas (§2.2): about 0.5 GB less a fork than G1 and the
   defaults, at the same speed. Without the property, a run that `agent-check.py --lock` admitted
-  beside other runs gets no more forks than its slot has room for, one per 1.5 GB above 2.5, at
+  beside other runs gets no more forks than its slot has room for, one per 1.35 GB above 2.5, at
   least one (`AGENT_CHECK_ADMITTED_GB`; the default 5 GB slot: one, `--run-gb 6`: two, `--run-gb
   7`: three); a run alone on the lock (`--exclusive`, or one slot) and a run without the script get
-  the cores' number. The full suite in one JVM grows to about 1.75 GB, so in one fork it takes
+  the cores' number. The full suite in one JVM grew to about 1.75 GB at 768m, so in one fork it takes
   about 4.5 GB after its compile (sbt, the fork, its container and the Gatling fixture's): the
   default slot. An explicit `-Dwlxjury.test.forks=N` always wins and is not capped: the lock still
-  counts the run at its `--run-gb`, so a run that names N reserves 2.5 + 1.5 × N GB for it, rounded
+  counts the run at its `--run-gb`, so a run that names N reserves 2.5 + 1.35 × N GB for it, rounded
   up (`--run-gb 7` for 3).
 - **A fork-safe spec** keeps to its JVM and its container: its own database's tables, temporary
   files of its own, a free port (`new ServerSocket(0)`). One that is not writes a fixed path another

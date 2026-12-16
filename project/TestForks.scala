@@ -25,12 +25,29 @@ object TestForks {
 
   /** What a run of forks takes: sbt's JVM once the build has given back the compile's heap
     * (`Test / trimSbtHeap`, about 1.6–1.8 GB) with the Gatling fixture's container near the end, and
-    * each fork (its JVM and its MariaDB container), so `--run-gb 7` for 3 forks (testing practices
-    * §8.5, workflow §4.7; a cold 3-fork full run peaked at 6.6–7.0 GB, plan §12, "sbt's heap after
-    * the compile").
+    * each fork (its JVM at [[ForkHeapMb]] and its MariaDB container: 1.31–1.32 GB a fork at the peaks
+    * of the 384m full runs), so `--run-gb 7` for 3 forks (testing practices §8.5, workflow §4.7; a cold
+    * 3-fork full run peaked at 6.6–7.0 GB at 768m, plan §12, "sbt's heap after the compile"; warm
+    * ones at 384m at 5.9–6.1 GB, "The Gatling fixture in batches, the forks' heap in the build").
     */
   val SbtGb     = 2.5
-  val PerForkGb = 1.5
+  val PerForkGb = 1.35
+
+  /** Each test fork's heap in MB. The build sets it, so a plain `sbt test` is bounded too: without it
+    * a fork's JVM takes a quarter of the host's memory. 384m: at most 241 MB in use after a full
+    * collection in any fork (1.6x) since the Gatling fixture is built in batches, and the full suite in
+    * 3 forks as fast as at 768m (plan §12, "The Gatling fixture in batches, the forks' heap in the
+    * build").
+    */
+  val ForkHeapMb = 384
+
+  /** The test forks' JVM options (build.sbt, `Test / testGrouping`): the build's heap first, then
+    * `Test / javaOptions` (the config file, a command line's `set`), then the serial collector. The
+    * JVM takes the last `-Xmx` it is given, so one set in `Test / javaOptions` (a benchmark's, a
+    * measurement's) wins over the build's.
+    */
+  def forkJvmOptions(javaOptions: Seq[String]): Vector[String] =
+    (s"-Xmx${ForkHeapMb}m" +: javaOptions.toVector) :+ "-XX:+UseSerialGC"
 
   /** The forks a lock slot of `gb` has room for: one per [[PerForkGb]] above [[SbtGb]], at least 1. */
   def forksFor(gb: Double): Int = math.max(1, math.floor((gb - SbtGb) / PerForkGb + 1e-9).toInt)

@@ -1707,6 +1707,91 @@ one, 6 GB: two, 7 GB: three). A full run in one fork fits the default slot by th
 1.6–1.8 GB, the fork 1.75, its container and the Gatling fixture's about 1 GB: about 4.5 GB),
 not measured as a run of its own here.
 
+### The Gatling fixture in batches, the forks' heap in the build (2026-12-16)
+
+Branch `cleanup/gatling-fixture-batches`, on master `f0399f78` (#433). "The test forks' heap" (#437)
+found the forks' heap set only on the command line (`-Xmx768m`) and set by one spec:
+`GatlingSmokeSpec`'s fixture build held up to 513 MB live, where every other spec stayed under
+241 MB. The maintainer decided (2026-12-16): build the fixture in batches, set the heap in the
+build, then measure and choose it.
+
+**The fixture in batches.** `GatlingDbSetup.load` read both CSVs whole (the monuments' 42 MB into
+maps of 20 columns a row) and drew all 767,340 votes before its inserts. It now streams the CSVs
+(`testkit.CsvRows.eachWithHeaders`, FastCSV's iterator) and draws the votes a batch at a time,
+each inserted before the next: the same batch sizes (monuments and images 1,000, category links
+and votes 5,000) in the same order, in the one transaction as before. The random draws are those
+of the eager for-comprehensions it replaces, in their order: per round, first every file's shuffle
+of the jurors, then each chosen juror's rate. The cache key and `FixtureVersion` are unchanged.
+- **The same data.** Two dumps built before (`base1`, `base2`) and two after (`new1`, `new2`), all
+  of `GatlingSmokeSpec` in one fork, compared table by table, row by row in the dump's order (the
+  primary key's). Same tables and row counts everywhere (767,340 votes, 76,734 `round_image`
+  rows, 38,367 images and category links, 1,619 monuments, 21 users, 2 rounds). `category`,
+  `category_members`, `contest_jury`, `images`, `monument`, `round_user` and `user_contest`
+  are identical. In `vote` only `voted_at` differs (`NOW(3)` at the insert); in `users` the
+  creation time and the bcrypt hash (a random salt); in `criterion`, `round`,
+  `legacy_password_retirement` and `session_upgrade_window` only times, and in `round` and
+  `round_image` the counts, which differ between the two dumps before as much as before and after.
+- **The counts' race (before as after).** The fixture's app is up while `load` runs, and its
+  recount timer recounts a round at the same time as `load`'s `RoundCountsRecompute.untilClean`,
+  which leaves that round to it (`busy`): the dump takes that round part-counted (14,000–36,000 of
+  its 38,367 files, the generation not caught up), a different part each time. Every `round_image`
+  row counted in both of two dumps has the same counts (50,000–74,367 rows a pair, all six
+  pairs), and a round counted in both is equal in all 38,367 rows. A restored dump's app finishes
+  the recount. Not changed here.
+- **The cache.** A dump made before the change (`base2`) restored with the new code: the same
+  key, `GatlingSmokeSpec`'s 7 examples passed.
+- **Heap.** The fixture's fork at 768m: heap in use after a young collection at most 376–391 MB
+  before, 107 MB after. At `-Xmx256m` the build and `GatlingSmokeSpec` passed with no full
+  collection but the class space's.
+- **Time.** `GatlingSmokeSpec` alone, the build timed by `GatlingTestFixture` (a line it logs now):
+  22.7 s and 21.7 s before, 21.0 s, 22.5 s and 20.8 s (at 256m) after. In the full runs below,
+  beside the other forks: 25.4–28.4 s.
+
+**The heap in the build.** `TestForks.forkJvmOptions` puts `-Xmx<ForkHeapMb>m` first in the forks'
+options, then `Test / javaOptions`, then `-XX:+UseSerialGC`. The JVM takes the last `-Xmx`
+(`-Xmx512m -Xmx1g` is a 1 GB heap, by `-XX:+PrintFlagsFinal`), so a command line's or a
+benchmark's `-Xmx` in `Test / javaOptions` still wins; the runs below set theirs so. The commands
+in CLAUDE.md and CONTRIBUTING.md and the three workflows lost their `-Xmx768m`. `QueryPlanSpec`'s
+own JVM gets the same heap: it passed at 384m (6 examples, 131 MB at most before a collection).
+`TestForksSpec` checks the order and that its own fork was started with the build's heap.
+
+**The runs.** As in "The test forks' heap": the full suite (with `flow`'s and Jest) in the default 3
+forks, each alone on the lock (`--lock --exclusive --timeout 2400`) after a warm `Test/compile`,
+`data/cache` deleted before each (the fixture built, as on CI), one GC log per fork, the same
+sampler. In run order:
+
+| Run (log) | `sbt test` | CPU of sbt and the forks | Each fork's GC pauses (full GCs) | Forks' peak RSS | After full GCs: max, p95 | Peak in all |
+|---|---:|---:|---|---|---|---:|
+| 768m (`20261216-201223-1204768`) | 311 s | 997 s | 4.5 s (6), 4.9 s (6), 5.1 s (7) | 1,127, 1,288, 1,440 MB | 151, 133 MB | 6.73 GB |
+| 512m (`20261216-201806-1220480`) | 306 s | 986 s | 5.0 s (6), 5.6 s (6), 5.7 s (8) | 1,098, 1,125, 1,196 MB | 216, 177 MB | 6.19 GB |
+| 448m (`20261216-202343-1235427`) | 300 s | 960 s | 5.2 s (6), 5.9 s (7), 6.2 s (10) | 1,028, 1,124, 1,105 MB | 228, 187 MB | 5.61 GB |
+| 384m (`20261216-202922-1251212`) | 302 s | 968 s | 5.4 s (6), 6.3 s (7), 7.1 s (15) | 1,032, 1,107, 1,076 MB | 240, 222 MB | 5.94 GB |
+| 384m (`20261216-203655-1267651`) | 303 s | 976 s | 5.4 s (6), 6.1 s (7), 7.4 s (15) | 1,052, 1,145, 1,064 MB | 240, 222 MB | 6.13 GB |
+| 768m (`20261216-204229-1282819`) | 300 s | 966 s | 4.3 s (6), 4.7 s (6), 5.0 s (7) | 1,119, 1,181, 1,415 MB | 158, 132 MB | 6.09 GB |
+
+Every run passed: 5,598 tests (5,588 passed, 10 skipped, 1 pending) and `flow`'s 217. The
+containers' CPU was 279–287 s and their peak 1.51–1.54 GB in every run.
+- **384m is as fast as 768m:** 302 and 303 s against 311 and 300 s. The fork with the most garbage
+  (fork 3) makes 15 full collections instead of 7, for about 2 s more of pauses, in a fork of
+  265–270 s.
+- **The heap in use after a full collection** was at most 240 MB (fork 3, about 30 % into its run,
+  as #437's 241 MB); with fewer full collections at 768m it is sampled less. The old generation
+  after young collections, an upper bound on the live set, was at most 254 MB at 384m. So 384m is
+  1.6× the largest heap in use after a full collection (1.5× the upper bound), 448m 1.9×.
+- **Memory:** the forks' JVMs at the run's peak 3.13–3.16 GB at 384m against 3.59–3.76 GB at 768m;
+  with their containers (0.90–0.91 GB: 0.22–0.64 GB each, one fork's always the largest) **1.31–1.32 GB
+  a fork at 384m**, 1.46–1.52 GB at 768m. sbt was 1.1–1.6 GB at the peak and the Gatling fixture's
+  container 0.60–0.62 GB while it lived (about 45 s).
+
+**Decision: 384m in the build** (`TestForks.ForkHeapMb`), the smallest heap measured with no more
+time than 768m, no failure and 1.6× over the largest heap in use after a full collection.
+`TestForks.PerForkGb` 1.5 → 1.35 (the measured 1.31–1.32, rounded up). `SbtGb` stays 2.5, and so do
+the figures the docs give: `--run-gb 7` for 3 forks (2.5 + 3 × 1.35 = 6.55, rounded up; the cold
+3-fork runs of "sbt's heap after the compile" peaked at 6.6–7.0 GB at 768m), the default 5 GB slot
+one fork, `--run-gb 6` two. A run that names N reserves 2.5 + 1.35 × N GB (4 forks: 8 instead of 9).
+The scripts, sampler files and GC logs are in the builder's ignored scratch folder of the worktree,
+not in the repository.
+
 ## Sources (accessed 2026-11-30)
 
 - Artima, "How the Use of Scala's Features Affects Compile Time", 2013-02-12:

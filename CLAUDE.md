@@ -54,18 +54,18 @@ Run checks through `python scripts/agent-check.py -- COMMAND`: it saves full out
 Compile changed Scala/tests before a costly run. Where `python` isn't installed (current Linux distributions), run the scripts with `python3`. On Linux and macOS run sbt itself:
 
 ```bash
-python3 scripts/agent-check.py --lock -- env -u COMMONS_USER -u COMMONS_PASSWORD -u SCALAWIKI_LOGIN -u SCALAWIKI_PASSWORD sbt -J-Xmx3g -J-Dfile.encoding=UTF-8 'set Test / javaOptions ++= Seq("-Xmx768m", "-Dfile.encoding=UTF-8")' 'Test/compile' 'testOnly controllers.contest.ContestFilesPageSpec'
+python3 scripts/agent-check.py --lock -- env -u COMMONS_USER -u COMMONS_PASSWORD -u SCALAWIKI_LOGIN -u SCALAWIKI_PASSWORD sbt -J-Xmx3g -J-Dfile.encoding=UTF-8 'set Test / javaOptions ++= Seq("-Dfile.encoding=UTF-8")' 'Test/compile' 'testOnly controllers.contest.ContestFilesPageSpec'
 ```
 
 On Windows use UTF-8 and the direct sbt launcher, since `sbt.bat` can strip quotes from `set ... Seq(...)` commands. Run it from Git Bash (the Bash tool): Windows PowerShell 5.1 splits `-Dfile.encoding=UTF-8` at the dot and drops the inner double quotes of the `set` argument when passing them to a native program.
 
 ```bash
-python scripts/agent-check.py --lock -- java -Xmx3g -Dfile.encoding=UTF-8 -jar 'C:/Program Files (x86)/sbt/bin/sbt-launch.jar' 'set Test / javaOptions ++= Seq("-Xmx768m", "-Dfile.encoding=UTF-8")' 'Test/compile' 'testOnly controllers.contest.ContestFilesPageSpec'
+python scripts/agent-check.py --lock -- java -Xmx3g -Dfile.encoding=UTF-8 -jar 'C:/Program Files (x86)/sbt/bin/sbt-launch.jar' 'set Test / javaOptions ++= Seq("-Dfile.encoding=UTF-8")' 'Test/compile' 'testOnly controllers.contest.ContestFilesPageSpec'
 # the full suite, with the longer limit
-python scripts/agent-check.py --lock --run-gb 7 --timeout 1800 -- java -Xmx3g -Dfile.encoding=UTF-8 -jar 'C:/Program Files (x86)/sbt/bin/sbt-launch.jar' 'set Test / javaOptions ++= Seq("-Xmx768m", "-Dfile.encoding=UTF-8")' 'test'
+python scripts/agent-check.py --lock --run-gb 7 --timeout 1800 -- java -Xmx3g -Dfile.encoding=UTF-8 -jar 'C:/Program Files (x86)/sbt/bin/sbt-launch.jar' 'set Test / javaOptions ++= Seq("-Dfile.encoding=UTF-8")' 'test'
 ```
 
-`-Xmx3g` is sbt's own heap, where scalac runs; a fresh worktree's first `Test/compile` needs about 3 GB (1536m ran out). The process is then about 4 GB, until the build gives the compile's heap back before the test forks start (`Test / trimSbtHeap`: about 1.6–1.8 GB from then on); plus about 1.5 GB a test fork (its 768m JVM, about 1.2–1.4 GB resident, and its MariaDB, about 0.25–0.4 GB): check about 5 GB of free RAM first for a few specs or the full suite in one fork, 7 GB for the full suite in the default 3, and give the full suite that figure as `--run-gb`; a run that names `-Dwlxjury.test.forks=N` reserves 2.5 + 1.5 × N GB, rounded up, since the build caps only the default (workflow §4.7).
+`-Xmx3g` is sbt's own heap, where scalac runs; a fresh worktree's first `Test/compile` needs about 3 GB (1536m ran out). The process is then about 4 GB, until the build gives the compile's heap back before the test forks start (`Test / trimSbtHeap`: about 1.6–1.8 GB from then on); plus about 1.35 GB a test fork (its JVM, whose 384m heap the build sets (`TestForks.ForkHeapMb`; a `-Xmx` in `Test / javaOptions` overrides it), about 1.0–1.15 GB resident, and its MariaDB, about 0.2–0.6 GB): check about 5 GB of free RAM first for a few specs or the full suite in one fork, 7 GB for the full suite in the default 3, and give the full suite that figure as `--run-gb`; a run that names `-Dwlxjury.test.forks=N` reserves 2.5 + 1.35 × N GB, rounded up, since the build caps only the default (workflow §4.7).
 
 ### Changelog entries as an agent
 

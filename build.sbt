@@ -495,11 +495,13 @@ Test / testGrouping := {
   // whose own native memory is about 2 MB against G1's 87 MB at the same heap (its pauses: about 5 s of
   // a fork's 360 s, the suite as fast); and at most two glibc malloc arenas, where the default (8 per
   // core) kept about 430 MB more resident than the JVM accounts for by the end of a one-fork full run.
-  // Together about 0.5 GB less in one fork. Here, not in Test / javaOptions and envVars, which the
-  // Gatling configuration inherits: the benchmarks keep their own JVM settings (performance §1).
+  // Together about 0.5 GB less in one fork. And the heap (TestForks.ForkHeapMb), before Test /
+  // javaOptions, so a -Xmx set there comes later and wins (plan §12, "The test forks' heap"). Here, not
+  // in Test / javaOptions and envVars, which the Gatling configuration inherits: the benchmarks keep
+  // their own JVM settings (performance §1).
   val options = {
     val test = (Test / forkOptions).value
-    test.withRunJVMOptions(test.runJVMOptions :+ "-XX:+UseSerialGC")
+    test.withRunJVMOptions(wlxjury.build.TestForks.forkJvmOptions(test.runJVMOptions))
       .withEnvVars(test.envVars + ("MALLOC_ARENA_MAX" -> "2"))
   }
   val ownJvm = options.withRunJVMOptions(options.runJVMOptions :+ "-Dwlxjury.query-plans.own-jvm=true")
