@@ -682,6 +682,10 @@ One run with `-Vstatistics -Yprofile-enabled -Yprofile-trace:<file>` on `Test / 
   Of the outermost searches, 13.8 s (152,451 searches) are implicit *views*, the conversions
   behind `a === b`, `x must …` and `and`. That is H2, about 12 % of the test compile. Other costs:
   `AsExecution` 2.2 s, `Map` 0.4 s, `DBSession` 0.3 s, `Timeout` 0.3 s.
+  *Corrected 2026-12-16:* the views are not all of H2. A specs2 check costs 0.7–1.0 ms more to
+  compile than the same check in ScalaTest, MUnit or JUnit, in typer and in the later phases: 15–26
+  s of the cold test compile, about twice the views ("Lambda classes in the test JVMs", §12,
+  "specs2's share of the test compile, per check").
 - scalac-profiling 1.2.2 (`-Xplugin:` with the published `_2.13.17` jar, on the command line) ran
   in a second profiled compile: 123 s, close to the 3g ceiling (log `20261215-124011-131847`).
   It counts 180,990 search firings. About 57 % of them are specs2's assertion machinery:
@@ -847,6 +851,8 @@ The provision self times are the components' own work. What is left of a step is
     classes with it, or the controller specs split in two.
 - **H1 and H2 are both visible (A5):** implicit views for assertions are ≈ 12 % of the compile;
   `mixin` + `fields` + `xsbt-api` ≈ 21 %. D, if it runs, has these to beat.
+  *Corrected 2026-12-16:* H2 is larger than the views: specs2's checks cost 15–26 s, 20–35 % of
+  today's 75 s cold test compile (§12, "specs2's share of the test compile, per check").
 - **Incremental (B):** the common cases are under 20 s already, so §7's second clause is met; a
   lever is kept for B only if it cuts them by ≥ 30 % (the first clause).
 - **Run time (C):** parallel forks next (Q10), then targeted truncation; fewer per-test Play apps is
@@ -1789,7 +1795,63 @@ were within 2 %.
 - **Compile:** scalac on the one file, warm (six compiles in one JVM, the last four): specs2
   allocates 83 MB, the by-value copy 77 MB, ScalaTest (either style) and MUnit 66 MB (−20 %),
   JUnit 51 MB (−39 %); the times, 0.26–0.43 s each, were too close for a run beside other builders
-  to tell apart. This is one small file; §7's compile criteria need the whole package of §6 D.
+  to tell apart. This is one small file; the slope below measures the compile per check.
+
+**specs2's share of the test compile, per check** (added 2026-12-16). A5's profile credits specs2
+only with its 13.8 s of implicit views (§10). Two more measurements, about 15 minutes of runs:
+- **A synthetic slope.** One generated spec in four styles at N = 100, 200, 400 and 800 checks,
+  with the suite's mix: 4 checks per example (the suite has 3.8), 8 examples per block, `===` on a
+  case class and on a collection, `must contain`, then `must beSome`, `must beRight` or `===` on a
+  `Map` in turn (2.33 `===` and 1.67 `must` per 4 checks, the suite's 57/42 %), the first three
+  joined by `and` (0.5 per check, the suite's 0.46). The others are the same checks as ScalaTest's
+  `assert(a == b)` (`scalatest-wordspec` only), MUnit's `assertEquals`/`assert`, and JUnit's
+  `assertEquals`/`assertTrue`. Each was compiled alone against the test class path, warm in one JVM
+  (JDK 17, `-Xmx3g`), all 16 files per round, 3 rounds of warm-up and 5 measured (medians; log
+  `20261216-192558-1140115`):
+
+  | Style | N = 100 | 200 | 400 | 800 | Per check (fit, N = 100–400) | Allocation per check |
+  |---|---:|---:|---:|---:|---:|---:|
+  | specs2 | 337 ms, 80 MB | 511 ms, 110 MB | 792 ms, 172 MB | 1,673 ms, 297 MB | **1.50 ms** | 315 KB |
+  | ScalaTest, assertions only | 241 ms, 50 MB | 300 ms, 67 MB | 466 ms, 100 MB | 793 ms, 167 MB | 0.76 ms | 170 KB |
+  | MUnit | 196 ms, 45 MB | 302 ms, 64 MB | 438 ms, 101 MB | 781 ms, 174 MB | 0.79 ms | 191 KB |
+  | JUnit Jupiter | 154 ms, 34 MB | 185 ms, 45 MB | 299 ms, 66 MB | 502 ms, 108 MB | 0.50 ms | 109 KB |
+
+  A specs2 check costs 0.71–1.00 ms more than the same check in the others, and allocates 1.6–2.9
+  times as much. At 800 checks specs2's time grows faster than linearly (1.67 s against 1.58 s
+  from 400's doubling; its allocation stays linear); the suite's largest spec has 531 checks, its
+  median 31, so the fit is over 100–400.
+- **Against the real suite.** Each spec file's time in A5's trace (all phases; the 2026-12-15
+  revision's 453 specs2 spec files, 104 s of the trace's 109 s), fitted against its checks, examples
+  and lines (its lambda sites counted in that revision's test classes, as above):
+
+  | Model (453 files) | Per file | Per check | Per line | R² |
+  |---|---:|---:|---:|---:|
+  | checks | 75 ms | 2.72 ms | — | 0.71 |
+  | lines | 44 ms | — | 0.68 ms | 0.73 |
+  | checks and lines | 51 ms | 1.12 ms | 0.42 ms | 0.74 |
+  | the same, typer only | 0 ms | 0.71 ms | 0.19 ms | 0.68 |
+
+  Checks and lines go together (a check is mostly a line of its own), so the third row is the one
+  to compare: a check with its line costs 1.54 ms in the profiled compile, about 1.25 ms at the
+  unprofiled speed (A5's 110.8 s against A1's 90–92 s), against the synthetic specs2 check's 1.50
+  ms. The two agree within a fifth. Typer is 0.71 of the 1.12 ms; the rest is in the later phases
+  (`uncurry`, `erasure`, `delambdafy`, the backend), where each check's 2–3 closures are lowered.
+  Examples add nothing once checks and lines are in the model (their coefficient comes out
+  negative).
+- **specs2's share.** The per-check difference, 0.71–1.00 ms, scaled by the real suite's 0.83
+  (1.25/1.50) to 0.59–0.83 ms, times the suite's 26,046 checks: **15–26 s, 20–35 % of today's
+  cold test compile of about 75 s** (§11, after the base classes). The 13.8 s of implicit views
+  (about 11 s unprofiled) are inside this, so specs2's assertions cost about twice what §10
+  counted. A fixed cost per spec file comes on top: the synthetic files' per-file intercepts differ
+  by 38–99 ms, but each was a compiler run of its own; in the one-run compile the whole per-file
+  constant, for everything in a file, is 51–75 ms profiled, and the base classes have since taken
+  13 s out of the compile (§11). That part is 0–10 s, not measured.
+- **What each alternative would save**, the per-check part only: ScalaTest assertions-only 16–19 s
+  (21–26 % of 75 s), MUnit 15–18 s (20–25 %), JUnit Jupiter 22–26 s (29–35 %); in allocation per
+  check 46 %, 39 % and 65 % less than specs2. §7's second clause asks for ≥ 25 % of the whole test
+  compile: ScalaTest and MUnit are at the threshold, JUnit above it. The pilot (D) measures it on
+  a real package, with the heap §7's first clause needs, which this slope does not give (allocation
+  is not the live heap).
 
 **JUnit Jupiter through sbt** (local only; `jupiter-interface` 0.20.0 of 2026-11-18, Apache-2.0,
 which needs JUnit 6.1.3 and Java 17, from Maven Central and the plugin's README):
@@ -1985,9 +2047,10 @@ reservation; 5 % is under the full runs' noise of 390–449 s). Weighed by it:
 2. **Do not rewrite the expectations for memory** (`by-value-syntax`): 0.2 GB of a 7 GB run, for a
    400-file diff that specs2 5 would make again. Neither is memory a reason to migrate
    (`framework-port`): it saves about the same, and §7's compile criteria still decide that, on §6
-   D's package. What the ports add for D: on one file, scalac allocates 20 % less for ScalaTest
-   (either style) and MUnit and 39 % less for JUnit than for specs2, and at run time the specs2
-   spec takes about 1.8 s more CPU than the others, specs2's own JIT warm-up, paid once per fork.
+   D's package. What the ports add for D: per check, specs2 costs 0.7–1.0 ms of compile more than
+   the others, 15–26 s of the cold test compile (above), so a port is at or above §7's 25 %; and at
+   run time the specs2 spec takes about 1.8 s more CPU than the others, specs2's own JIT warm-up,
+   paid once per fork.
 3. **Not JUnit Jupiter as the migration target**, though it spins the fewest lambdas and its
    compile is the cheapest: its `assertEquals(Object, Object)` is Java's `equals`, so a Scala
    `Int` against a `Long` of the same value fails (`expected: java.lang.Integer@…<3> but was:
