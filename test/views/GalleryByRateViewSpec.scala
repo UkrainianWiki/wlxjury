@@ -34,9 +34,9 @@ class GalleryByRateViewSpec extends AppSpec {
   /** The files' ranks, as RoundList.ranks gives them: the last two tie. */
   private val ranks = Seq("4", "3", "1-2", "1-2")
 
-  implicit val request: RequestHeader = FakeRequest("GET", "/byrate/round/1/user/1/page/1").withCSRFToken
-  implicit val flash: Flash = Flash()
-  implicit val messages: play.api.i18n.Messages = LargeViewRenders.messages(request.asInstanceOf[play.api.mvc.Request[_]])
+  private implicit val request: RequestHeader = FakeRequest("GET", "/byrate/round/1/user/1/page/1").withCSRFToken
+  private implicit val flash: Flash = Flash()
+  private implicit val messages: play.api.i18n.Messages = LargeViewRenders.messages(request.asInstanceOf[play.api.mvc.Request[_]])
 
   private val list = RoundList(round, juror.getId, view = GalleryView.ByRate)
 

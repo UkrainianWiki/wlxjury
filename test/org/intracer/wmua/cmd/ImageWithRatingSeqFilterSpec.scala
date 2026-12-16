@@ -6,7 +6,7 @@ import org.specs2.mutable.Specification
 
 class ImageWithRatingSeqFilterSpec extends Specification {
 
-  val round = Some(Round(Some(5), 1, Some("Round"), 3))
+  private val round = Some(Round(Some(5), 1, Some("Round"), 3))
   import ImageWithRatingSeqFilter._
 
   "ImageWithRatingSeqFilter" should {

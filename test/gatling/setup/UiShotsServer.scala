@@ -886,7 +886,7 @@ object UiShotsServer {
     * page: the first [[DocsPhotos.ShownPerList]] of each juror's gallery of both rounds (the
     * large views open a juror's first file, with its neighbours), and of all the jurors' by-rate
     * gallery and file list of both, each in the order its page has without a cookie. */
-  private def shownFiles(binaryId: Long, ratedId: Long, jurorIds: Seq[Long], more: Seq[Long] = Nil): Set[String] = {
+  private def shownFiles(binaryId: Long, ratedId: Long, jurorIds: Seq[Long], more: Seq[Long]): Set[String] = {
     import controllers.{GalleryView, Pager, RoundList}
     implicit val request: play.api.mvc.RequestHeader = play.api.test.FakeRequest()
     val rounds = (Seq(binaryId, ratedId) ++ more).map(id => db.scalikejdbc.Round.findById(id).getOrElse(sys.error(s"no round $id")))

@@ -15,10 +15,10 @@ class ImagesFromListSpec extends Specification with JuryTestHelpers with TestDb
   override def beforeAll(): Unit = SharedTestDb.init()
   override protected def before: Any = SharedTestDb.truncateAll()
 
-  val categoryDao = CategoryJdbc
+  private val categoryDao = CategoryJdbc
 
-  val categoryName = "Category:Category Name"
-  val contestId = 10
+  private val categoryName = "Category:Category Name"
+  private val contestId = 10
 
   "contest" should {
 

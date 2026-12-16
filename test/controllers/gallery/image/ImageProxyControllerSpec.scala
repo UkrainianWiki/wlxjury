@@ -14,7 +14,7 @@ import javax.imageio.ImageIO
 class ImageProxyControllerSpec extends AppDbSpec {
 
   // Writes a minimal valid JPEG to the given file (creates parent dirs).
-  private def writeJpeg(file: File, w: Int = 10, h: Int = 10): Unit = {
+  private def writeJpeg(file: File, w: Int, h: Int): Unit = {
     file.getParentFile.mkdirs()
     val img  = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
     val baos = new ByteArrayOutputStream()

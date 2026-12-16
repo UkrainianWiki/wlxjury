@@ -430,6 +430,12 @@ routesGenerator := InjectedRoutesGenerator
 Test / javaOptions += "-Dconfig.file=test/resources/application.conf"
 Test / javaOptions += "-Djna.nosys=true"
 Test / fork := true
+// A private member of a test source that nothing reads is an error, not a warning: a spec's own helpers are
+// private (testing practices §1.4a, testkit.SpecMembersSpec), so scalac finds the dead ones. Test sources only:
+// the app's compile and the Gatling simulations' (which inherits Test's options) keep theirs.
+val testUnusedPrivates = Seq("-Wunused:privates", "-Wconf:cat=unused-privates:e")
+Test / scalacOptions ++= testUnusedPrivates
+Gatling / scalacOptions ~= (_.filterNot(testUnusedPrivates.contains))
 // Forward -Dintegration, -Ddocker.tests, -Dgenerate.baseline, -Dimport.* (ImportScaleSpec) and
 // -Dwlxjury.test.mariadb-image (SharedTestDb.Image) and -Dwlxjury.test.mariadb-args (db.scalikejdbc.MariaDbProfile)
 // to the forked test JVM

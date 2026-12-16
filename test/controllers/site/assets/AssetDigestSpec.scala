@@ -20,10 +20,10 @@ import scala.jdk.CollectionConverters._
   */
 class AssetDigestSpec extends Specification {
 
-  val md5 = "0123456789abcdef0123456789abcdef"
+  private val md5 = "0123456789abcdef0123456789abcdef"
 
   /** A packaged /public with one digested script and one plain image. */
-  lazy val public: Path = {
+  private lazy val public: Path = {
     val dir = Files.createTempDirectory("assets").resolve("public")
     Files.createDirectories(dir.resolve("javascripts"))
     Files.createDirectories(dir.resolve("images"))
@@ -34,21 +34,21 @@ class AssetDigestSpec extends Specification {
     dir
   }
 
-  def resource(name: String): Option[URL] =
+  private def resource(name: String): Option[URL] =
     name.stripPrefix("/public/") match {
       case rel if rel != name && Files.isRegularFile(public.resolve(rel)) => Some(public.resolve(rel).toUri.toURL)
       case _                                                               => None
     }
 
   // the production settings: AssetsConfiguration.fromConfiguration in Mode.Prod
-  lazy val meta = new DefaultAssetsMetadata(
+  private lazy val meta = new DefaultAssetsMetadata(
     AssetsConfiguration(enableCacheControl = true),
     resource _,
     new DefaultFileMimeTypes(FileMimeTypesConfiguration(Map("js" -> "text/javascript", "png" -> "image/png", "ico" -> "image/x-icon")))
   )
-  lazy val assets = new Assets(new DefaultHttpErrorHandler(), meta, Environment.simple(mode = Mode.Prod))
+  private lazy val assets = new Assets(new DefaultHttpErrorHandler(), meta, Environment.simple(mode = Mode.Prod))
 
-  def cacheControl(file: String): Option[String] = {
+  private def cacheControl(file: String): Option[String] = {
     val result = Await.result(assets.versioned("/public", Assets.Asset(file))(FakeRequest()), 10.seconds)
     result.header.status === 200
     result.header.headers.get("Cache-Control")

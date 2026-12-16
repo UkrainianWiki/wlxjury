@@ -293,7 +293,7 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
     }
   }
 
-  def mockRequest(username: String, contestId: Option[Long] = None): RequestHeader = {
+  private def mockRequest(username: String, contestId: Option[Long] = None): RequestHeader = {
     val request = mock[RequestHeader]
     val session = mock[Session]
     session.get(Secured.UserName) returns Some(username)

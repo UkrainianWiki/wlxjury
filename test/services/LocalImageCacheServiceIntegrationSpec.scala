@@ -17,18 +17,18 @@ class LocalImageCacheServiceIntegrationSpec extends Specification with CommonsIm
   sequential
   skipAllUnless(sys.props.get("integration").contains("true"))
 
-  implicit lazy val system: ActorSystem  = ActorSystem("LocalImageCacheIntegrationSpec")
-  implicit lazy val ec: ExecutionContext = system.dispatcher
+  private implicit lazy val system: ActorSystem  = ActorSystem("LocalImageCacheIntegrationSpec")
+  override implicit lazy val ec: ExecutionContext = system.dispatcher
 
   // ── helpers ────────────────────────────────────────────────────────────────
 
-  lazy val tempDir: File = {
+  private lazy val tempDir: File = {
     val d = Files.createTempDirectory("wlxjury-integration").toFile
     d.deleteOnExit()
     d
   }
 
-  lazy val svc: LocalImageCacheService = {
+  private lazy val svc: LocalImageCacheService = {
     val config = Configuration(
       ConfigFactory.parseString(
         s"""wlxjury.thumbs.local-path = "${tempDir.getAbsolutePath}"

@@ -225,5 +225,5 @@ class SessionDefaultsSpec extends Specification {
 object SessionDefaultsSpec {
 
   /** A file's (or a sample's) auto-session parameters and implicit providers. */
-  final case class Counts(parameters: Int, providers: Int)
+  private final case class Counts(parameters: Int, providers: Int)
 }

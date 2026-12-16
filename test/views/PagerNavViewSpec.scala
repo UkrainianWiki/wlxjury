@@ -18,7 +18,7 @@ import scala.jdk.CollectionConverters._
 class PagerNavViewSpec extends AppSpec {
 
   // the English texts of conf/messages.en: "{0}–{1} of {2}", "First page", ...
-  implicit val messages: play.api.i18n.Messages = LargeViewRenders.realMessages
+  private implicit val messages: play.api.i18n.Messages = LargeViewRenders.realMessages
 
   /** A juror's gallery's page URLs: the order in the query string. */
   private def gallery(p: Int) = s"/gallery/round/7/user/3/page/$p?sort=file"

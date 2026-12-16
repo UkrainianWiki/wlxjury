@@ -13,8 +13,8 @@ import java.io.File
   */
 class LayoutSpec extends AppSpec {
 
-  implicit val request: FakeRequest[_] = FakeRequest("GET", "/")
-  implicit val messages: Messages =
+  private implicit val request: FakeRequest[_] = FakeRequest("GET", "/")
+  private implicit val messages: Messages =
     Helpers.stubMessagesApi(Map("en" -> Map("users" -> "Users", "gallery" -> "Gallery"))).preferred(Seq(Lang("en")))
 
   private def page(html: Html) = contentAsString(html)

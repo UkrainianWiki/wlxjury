@@ -11,6 +11,8 @@ For every change with tests, and every change that should have them. Each line p
 - [ ] No spec stops the shared app; an own app is stopped in `afterAll` (§1.2).
 - [ ] A new spec extends a `testkit` base class (`DbSpec`, `AppDbSpec`, `AppSpec`) where it fits, not
   the traits it holds (§1.4).
+- [ ] A spec's own helpers and fixtures are `private` (`protected` in a base); one another spec
+  reads is on `SpecMembersSpec`'s allowance with its reader as the reason (§1.4a).
 - [ ] A reusable component (model and template) is tested by a pure spec and a view spec; a page
   using it checks only the values it passes, not the component's rendering (§1.5).
 - [ ] A page's logic is in a page model tested by a pure spec; its rows' SQL by a DAO spec with a

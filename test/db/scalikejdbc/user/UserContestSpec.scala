@@ -167,7 +167,7 @@ class UserContestRolesSpec extends Specification {
 
 object UserContestSpec {
   /** Values that are not exactly one contest role: N1's root via a list, a marker, variants. */
-  val badRoles: Seq[String] = Seq(
+  private[user] val badRoles: Seq[String] = Seq(
     "root", "jury,root", "jury, root", "admin,root", " root", "root ", "Root", "ROOT", "USER_ID_1",
     "jury1", "jury-", "Jury", "JURY", "jury ", " jury", "admin ", "prejury", "superuser", ""
   )

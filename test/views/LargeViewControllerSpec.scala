@@ -15,7 +15,6 @@ import scala.jdk.CollectionConverters._
 class LargeViewControllerSpec extends AppSpec {
 
   import play.api.i18n._
-  implicit val lang: Lang = Lang("en-US")
 
   "large view [J-20, J-21]" should {
     "have correct rating link" in {

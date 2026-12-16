@@ -8,8 +8,8 @@ import org.specs2.mutable.Specification
 
 class CsvSpec extends Specification {
 
-  val binaryRound = Round(None, 1, Some("br"), 0, rates = Round.binaryRound)
-  def ratedRound(maxRate: Int) = Round(None, 1, Some("rr"), 0, rates = Round.ratesById(maxRate))
+  private val binaryRound = Round(None, 1, Some("br"), 0, rates = Round.binaryRound)
+  private def ratedRound(maxRate: Int) = Round(None, 1, Some("rr"), 0, rates = Round.ratesById(maxRate))
 
   "export rates" should {
     "export nothing" in {

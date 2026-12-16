@@ -34,7 +34,7 @@ class RegionStatSpec extends Specification with BeforeAll with TestDb {
     selectionDao.batchInsert(selections)
   }
 
-  private def selection(pageId: Long, userId: Long, roundId: Long, monumentId: Option[String] = None): Vote =
+  private def selection(pageId: Long, userId: Long, roundId: Long, monumentId: Option[String]): Vote =
     Vote(pageId = pageId, juryId = userId, roundId = roundId, rate = 1, monumentId = monumentId)
 
   "byRegionStat" should {

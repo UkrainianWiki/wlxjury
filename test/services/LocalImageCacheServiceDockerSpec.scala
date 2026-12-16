@@ -16,34 +16,34 @@ import scala.concurrent.ExecutionContext
 
 class LocalImageCacheServiceDockerSpec extends Specification with CommonsImageFetcher {
 
-  implicit val ec: ExecutionContext = ExecutionContext.global
+  override implicit val ec: ExecutionContext = ExecutionContext.global
 
   sequential
   skipAllUnless(sys.props.get("docker.tests").contains("true"))
 
   // ── shared images (fetched once) ────────────────────────────────────────────
 
-  lazy val images = fetchImagesFromCommons(
+  private lazy val images = fetchImagesFromCommons(
     "Category:Images from Wiki Loves Earth 2025 in Bolivia",
     limit = 50
   )
 
   // ── Docker Compose ──────────────────────────────────────────────────────────
 
-  lazy val compose: DockerComposeContainer = DockerComposeContainer(
+  private lazy val compose: DockerComposeContainer = DockerComposeContainer(
     composeFiles = Seq(new File("docker-compose.test.yml")),
     exposedServices = Seq(ExposedService("mariadb", 3306, Wait.forHealthcheck()))
   )
 
-  lazy val imagesDir = new File("/tmp/wlxjury-jury-images")
+  private lazy val imagesDir = new File("/tmp/wlxjury-jury-images")
 
-  lazy val mariadbHost: String = compose.getServiceHost("mariadb", 3306)
-  lazy val mariadbPort: Int    = compose.getServicePort("mariadb", 3306)
+  private lazy val mariadbHost: String = compose.getServiceHost("mariadb", 3306)
+  private lazy val mariadbPort: Int    = compose.getServicePort("mariadb", 3306)
 
   // ── helpers ─────────────────────────────────────────────────────────────────
 
   /** Build Play app pointing at compose MariaDB. */
-  def buildApp(extraConfig: Map[String, String] = Map.empty) =
+  private def buildApp(extraConfig: Map[String, String] = Map.empty) =
     new GuiceApplicationBuilder()
       .configure(Map(
         "commons.host"                   -> "commons.wikimedia.org",
@@ -62,7 +62,7 @@ class LocalImageCacheServiceDockerSpec extends Specification with CommonsImageFe
       .build()
 
   /** Poll GET /contest/:id/images/cache/status until running == false. */
-  def pollCacheStatus(contestId: Long, app: play.api.Application,
+  private def pollCacheStatus(contestId: Long, app: play.api.Application,
                       adminEmail: String, timeoutMs: Long = 90_000L): CacheProgress = {
     val deadline = System.currentTimeMillis() + timeoutMs
     @tailrec def loop(): CacheProgress = {

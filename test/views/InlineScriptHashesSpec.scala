@@ -31,13 +31,13 @@ class InlineScriptHashesSpec extends AppSpec {
 
   /** The text of each script element in `html` that a browser runs from the page itself: no
     * `src`, and not a JSON data block. */
-  def inlineScripts(html: String): Seq[String] =
+  private def inlineScripts(html: String): Seq[String] =
     Script.findAllMatchIn(html).toSeq
       .filter(m => Src.findFirstIn(m.group(1)).isEmpty && Json.findFirstIn(m.group(1)).isEmpty)
       .map(_.group(2))
 
   /** The CSP source expression for `script`, as a browser computes it. */
-  def hash(script: String): String = {
+  private def hash(script: String): String = {
     val parsed = script.replace("\r\n", "\n").replace('\r', '\n')
     "'sha256-" + Base64.getEncoder.encodeToString(
       MessageDigest.getInstance("SHA-256").digest(parsed.getBytes(UTF_8))) + "'"

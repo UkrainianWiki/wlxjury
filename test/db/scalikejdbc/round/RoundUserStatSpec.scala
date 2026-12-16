@@ -4,7 +4,7 @@ package round
 import org.intracer.wmua.ContestJury
 import org.specs2.mutable.Specification
 import org.specs2.specification.BeforeAll
-import scalikejdbc.{AutoSession, DB, DBSession}
+import scalikejdbc.{DB, DBSession}
 
 /** Tests for Round.roundUserStat and Round.selectedImageCount.
  *
@@ -21,8 +21,6 @@ class RoundUserStatSpec extends Specification with BeforeAll with TestDb {
   override def beforeAll(): Unit = SharedTestDb.init()
 
   // Helpers that commit data immediately so autoSession queries can see it
-
-  private def autoCommitSession: DBSession = AutoSession
 
   private def withCleanDb[A](body: DBSession => A): A = {
     SharedTestDb.truncateAll()

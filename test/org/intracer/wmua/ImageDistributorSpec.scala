@@ -9,10 +9,10 @@ import testkit.DbSpec
 
 class ImageDistributorSpec extends DbSpec with Mockito {
 
-  val (contest1, contest2) = (10, 20)
+  private val (contest1, contest2) = (10, 20)
 
-  lazy val di = new DistributeImages(ImageJdbc)
-  lazy val roundService = services.TestRoundServices.roundService()
+  private lazy val di = new DistributeImages(ImageJdbc)
+  private lazy val roundService = services.TestRoundServices.roundService()
 
   private def image(id: Long) =
     Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))

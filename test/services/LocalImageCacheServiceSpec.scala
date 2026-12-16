@@ -26,8 +26,8 @@ class LocalImageCacheServiceSpec extends Specification {
 
   // ── shared Pekko system ──────────────────────────────────────────────────
 
-  implicit val system: ActorSystem    = ActorSystem("LocalImageCacheServiceSpec")
-  implicit val ec: ExecutionContext   = system.dispatcher
+  private implicit val system: ActorSystem    = ActorSystem("LocalImageCacheServiceSpec")
+  private implicit val ec: ExecutionContext   = system.dispatcher
 
   // ── helpers ──────────────────────────────────────────────────────────────
 
@@ -36,13 +36,13 @@ class LocalImageCacheServiceSpec extends Specification {
     * walk the cache while that temp file is moved (`NoSuchFileException` from `Files.walk`, CI
     * run 41693236416 on #249).
     */
-  def mkService(dir: File, maxAttempts: Int = 3, serverPort: Option[Int] = None): LocalImageCacheService = {
+  private def mkService(dir: File, maxAttempts: Int = 3, serverPort: Option[Int] = None): LocalImageCacheService = {
     val svc = new LocalImageCacheService(mkConfig(dir, maxAttempts, serverPort), system)
     Await.result(svc.unusedSizesCleanedUp, 30.seconds)
     svc
   }
 
-  def mkConfig(dir: File, maxAttempts: Int = 3, serverPort: Option[Int] = None): Configuration = {
+  private def mkConfig(dir: File, maxAttempts: Int = 3, serverPort: Option[Int] = None): Configuration = {
     val wikiBase = serverPort.map(p => s"http://localhost:$p").getOrElse("https://upload.wikimedia.org")
     Configuration(
       ConfigFactory.parseString(
@@ -56,14 +56,14 @@ class LocalImageCacheServiceSpec extends Specification {
     )
   }
 
-  def mkTempDir(): File = {
+  private def mkTempDir(): File = {
     val d = Files.createTempDirectory("wlxjury-test").toFile
     d.deleteOnExit()
     d
   }
 
   /** Polls until all given files exist, or throws after the timeout. */
-  def awaitFiles(files: File*): Unit = {
+  private def awaitFiles(files: File*): Unit = {
     val deadline = System.currentTimeMillis() + 5000L
     while (files.exists(!_.exists()) && System.currentTimeMillis() < deadline)
       Thread.sleep(20)
@@ -73,7 +73,7 @@ class LocalImageCacheServiceSpec extends Specification {
   }
 
   /** Minimal valid JPEG bytes for a synthetic image of given dimensions. */
-  def jpegBytes(w: Int = 800, h: Int = 600): Array[Byte] = {
+  private def jpegBytes(w: Int = 800, h: Int = 600): Array[Byte] = {
     val img  = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
     val baos = new ByteArrayOutputStream()
     ImageIO.write(img, "JPEG", baos)
@@ -81,7 +81,7 @@ class LocalImageCacheServiceSpec extends Specification {
   }
 
   /** Image with a standard wikimedia URL pattern. */
-  def mkImage(
+  private def mkImage(
       id: Long = 1,
       w: Int = 4000,
       h: Int = 3000,
@@ -95,14 +95,14 @@ class LocalImageCacheServiceSpec extends Specification {
   )
 
   /** As Wikimedia: 400 for a thumbnail at a width not among its sizes ([[FakeWikimedia.refused]]). */
-  def asWikimedia(request: HttpRequest)(response: => HttpResponse): HttpResponse =
+  private def asWikimedia(request: HttpRequest)(response: => HttpResponse): HttpResponse =
     if (FakeWikimedia.refused(request.uri.path.toString)) HttpResponse(StatusCodes.BadRequest) else response
 
   /** Starts a local HTTP server whose response depends on the (1-based) request count; as
     * Wikimedia, it refuses a thumbnail at a width not among its sizes ([[asWikimedia]]).
     * Shuts down the server after the body returns.
     */
-  def withServer[T](handler: Int => HttpResponse)(body: Int => T): T = {
+  private def withServer[T](handler: Int => HttpResponse)(body: Int => T): T = {
     val requestCount = new AtomicInteger(0)
     val binding = Await.result(
       Http().newServerAt("127.0.0.1", 0).bindSync { request =>

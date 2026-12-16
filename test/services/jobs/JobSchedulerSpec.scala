@@ -22,7 +22,7 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
   /** Counts to `params.steps`, one per step, sleeping `params.sleepMs` in each; records
     * the steps running at once per kind, the order steps ran in, and its hooks' calls.
     */
-  class CountingHandler(val kind: String) extends JobHandler {
+  private class CountingHandler(val kind: String) extends JobHandler {
     val running = new AtomicInteger()
     val maxRunning = new AtomicInteger()
     val stepsRun: CopyOnWriteArrayList[Long] = new CopyOnWriteArrayList[Long]()
@@ -57,7 +57,7 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
   /** Fetches page `state.page` before each step (waiting for `gate` first, as for a slow
     * API) and writes it; `params.steps` pages. Records its fetches and writes.
     */
-  class PagingHandler(val kind: String) extends FetchingJobHandler[Int] {
+  private class PagingHandler(val kind: String) extends FetchingJobHandler[Int] {
     val fetches = new CopyOnWriteArrayList[Int]()
     val writes = new CopyOnWriteArrayList[Int]()
     @volatile var gate = new CountDownLatch(0)
@@ -87,7 +87,7 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
   /** A step that crashes and a cleanup that fails too, while `crash`: the scheduler can't
     * record the failure, so the job stays running and its lease expires.
     */
-  class CrashingHandler(kind: String) extends CountingHandler(kind) {
+  private class CrashingHandler(kind: String) extends CountingHandler(kind) {
     @volatile var crash = true
     val cleanups = new AtomicInteger()
     override def step(job: Job, ctx: StepContext): StepResult =
