@@ -212,12 +212,13 @@ transaction (`jobs.roundDistribution.chunkRows`). The tests keep 1 MB so an over
 fails there first (`DistributeImagesBatchSpec`); production's default is 16 MB.
 
 **3.6 No N+1.** No query per row of a list: read the page's ids, then one `IN` query per
-related table (chunked, §1.4), or a join. `hasManyThrough` loads lazily per entity: use it
-for one entity, not in a loop (its lazy val on the companion, `Round.usersRef`, must be accessed
-once before `round.users` is populated; testing §2.1). The application never reads `Round.usersRef`, the tests'
-set-up does: once it is read, every `Round` finder joins `round_user` and `users`, and the mapper's `countBy` counts
-a row per juror. So a count of rounds is a statement of its own (`Round.countByContest`, `RoundNumberSpec`), not
-`countBy`. Commons-sized loops (titles, categories) are chunked reads.
+related table (chunked, §1.4), or a join. No mapper registers a default association (`hasMany…(…).byDefault`):
+once registered, it joins every finder of the mapper and the mapper's `countBy`. `Round` had one, its jurors,
+registered only by the tests' set-up: every spec's finder joined `round_user` and `users`, which production's
+didn't, sorted the round's TEXT columns through on-disk temporary tables, and counted a row per juror. A round's
+finders read `round` alone (`RoundSelectSpec`), its jurors are read by `User` (`findRoundJurors`,
+`findRoundJurorsToView`), and a count of rounds is a statement of its own (`Round.countByContest`,
+`RoundNumberSpec`). Commons-sized loops (titles, categories) are chunked reads.
 
 **3.7 `round_image` for "which files are in the round".** Since V84 the round's files, their
 status, region and monument copy are one row per (round, file): use it for membership,

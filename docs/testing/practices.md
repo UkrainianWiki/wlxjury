@@ -199,9 +199,8 @@ transaction is invisible to it (`Secured.userFromRequest`, `GalleryService`, `Ro
 | Tests through the release's filters (CSP, allowed hosts, CSRF on) | `ProductionFilters.withSharedApp { app => }` (or `CsrfTestApp.withCsrfApp`): one JVM-wide app, truncated per call, never stopped by a spec (no `running`, no `TestServer`); an example that moves app-level state (the pre-S3 upgrade window), binds modules or serves the app uses `ProductionFilters.withApp` / `withAppWith`; one config shared by a spec's examples: `ProductionFilters.OwnApp`, stopped in `afterAll` |
 
 The DAOs are available in specs as `contestDao`, `imageDao`, `roundDao`, `selectionDao`
-(`VoteJdbc`) and `userDao` (`TestDb`). A `hasManyThrough` lazy val on a companion object
-(`Round.usersRef`) must be accessed once before `round.users` is populated;
-`SharedTestDb.initialized` does this.
+(`VoteJdbc`) and `userDao` (`TestDb`). The set-up registers no ORM association: a spec's finders run the
+statements production runs (db §3.6).
 
 **2.2 One MariaDB per JVM, on tmpfs** (so one per fork, §8.5). `SharedTestDb.forTests`: MariaDB 10.6 (`SharedTestDb.Image`;
 10.11 by `-Dwlxjury.test.mariadb-image=mariadb:10.11.14`, which moves the Gatling fixture to that

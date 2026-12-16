@@ -37,9 +37,6 @@ object SharedPlayApp {
       ))
       .build()
 
-    // Warm up the hasManyThrough actor ref used by Round.addUsers / usersRef.
-    db.scalikejdbc.Round.usersRef
-
     Runtime.getRuntime.addShutdownHook(new Thread(() => {
       Try(Await.result(_app.stop(), 30.seconds))
     }))

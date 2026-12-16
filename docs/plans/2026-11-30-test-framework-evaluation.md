@@ -1341,7 +1341,9 @@ connections; `Created_tmp_disk_tables` 22,202). The suite runs about 370 stateme
 - **Top statements by total time** (count; total; average; rows examined / sent; notes):
   1. the `Round` ORM select (`r.id AS i_on_r, …`, `Round.findById`/`findByContest` with its joins):
      74,134; **29.5 s**; 398 µs; 873k / 402k. It made 15,973 disk temporary tables, with a sort
-     each, and used no index 32,533 times;
+     each, and used no index 32,533 times. The joins were test-only: the mapper's jurors' association
+     (`Round.usersRef`), which only the tests' set-up registered, so production's finders read `round`
+     alone. The association is removed (`fix/round-select-tmp-tables`, `RoundSelectSpec`);
   2. `SET STATEMENT innodb_lock_wait_timeout … FOR SELECT … FROM round … LOCK IN SHARE MODE`: 1,003;
      13.0 s; 12.9 ms. The lock specs wait on a held lock on purpose;
   3. `UPDATE round_source_input SET outcome … WHERE source_id … AND line_number …`: **151,630**;

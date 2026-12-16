@@ -92,7 +92,6 @@ trait PlayTestDb extends TestDb {
     SharedPlayApp.init()
     SharedPlayApp.truncateAll()
     app = SharedPlayApp.app
-    roundDao.usersRef
   }
 
   def stopPlayApp(): Unit = {
