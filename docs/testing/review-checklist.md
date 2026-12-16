@@ -8,16 +8,22 @@ For every change with tests, and every change that should have them. Each line p
 
 - [ ] Each test sits in the lowest layer that shows the behaviour; CSRF behaviour through
   `CsrfTestApp.withCsrfApp`, headers and CSP through `ProductionFilters` (§1.1).
-- [ ] A page's logic is in a page model tested by a pure spec; its rows' SQL by a DAO spec with a
-  few rows per example; the page's app spec keeps authorization, wiring and a smoke render (the
-  page-model rule, §1.5).
 - [ ] No spec stops the shared app; an own app is stopped in `afterAll` (§1.2).
 - [ ] A new spec extends a `testkit` base class (`DbSpec`, `AppDbSpec`, `AppSpec`) where it fits, not
   the traits it holds (§1.4).
+- [ ] A reusable component (model and template) is tested by a pure spec and a view spec; a page
+  using it checks only the values it passes, not the component's rendering (§1.5).
+- [ ] A page's logic is in a page model tested by a pure spec; its rows' SQL by a DAO spec with a
+  few rows per example; the page's app spec keeps authorization, wiring and a smoke render (§1.6).
 - [ ] AutoRollback only with the session threaded; anything through a service, `autoSession` or an
   app truncates (§2.1).
 - [ ] `running(app)` is followed by `SharedTestDb.reregisterDefault()` in a `finally` (§2.4).
 - [ ] The spec seeds what it reads; a raw `INSERT INTO vote` keeps `round_image` (§2.5).
+- [ ] The spec is fork-safe: no fixed path another spec reads, no fixed port, nothing another spec
+  must have done first in its JVM. It sets up the state it needs itself (a group of its own is
+  another JVM and doesn't help) and takes unique resources; a spec that must have a shared
+  resource to itself runs alone, weighted N on `ForkedTestGroup` as `QueryPlanSpec`'s group is,
+  not merely in a group of its own (§8.5).
 
 ## Concurrency and guards
 
@@ -26,6 +32,8 @@ For every change with tests, and every change that should have them. Each line p
 - [ ] Vote-writing specs assert `RoundImageInvariants` empty (§3.2).
 - [ ] A new guard has a self-test that it finds a real match and flags a bad example; an allowlist
   entry names one file and a reason (§4.1, §4.2).
+- [ ] No spec asserts the text of code (a line, expression or token count of a source file): it
+  runs the code or scans for a rule with an allowlist (§4.1a).
 - [ ] A rewritten read has a parity spec over the listed cases (§4.3).
 - [ ] A migration that transforms data is tested on a production-like chain (§4.4).
 

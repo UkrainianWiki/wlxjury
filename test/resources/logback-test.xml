@@ -1,0 +1,39 @@
+<configuration>
+
+    <!-- The tests' logging (Play reads logback-test.xml first in Mode.Test, and logback's own start
+         does too): conf/logback.xml without its FILE appender, since the test forks run at once and
+         one RollingFileAppender per JVM on logs/application.log would interleave and lose lines at
+         a rollover (testing practices §8.5). The loggers and their levels are conf/logback.xml's:
+         specs capture some of them (coi, round.retired, services.ApiTokenService), and
+         deployment.LogbackTestConfigSpec checks that the two lists agree. The few specs that start
+         an app in Mode.Prod still load conf/logback.xml while it runs (a full 3-fork run wrote
+         8 lines to the file, against thousands before). -->
+
+    <conversionRule conversionWord="coloredLevel" converterClass="play.api.libs.logback.ColoredLevel" />
+
+    <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%coloredLevel %logger{15} - %message%n%xException{10}</pattern>
+        </encoder>
+    </appender>
+
+    <appender name="ASYNCSTDOUT" class="ch.qos.logback.classic.AsyncAppender">
+        <appender-ref ref="STDOUT" />
+    </appender>
+
+    <logger name="org.mariadb.jdbc" level="ERROR"/>
+    <logger name="play" level="DEBUG" />
+    <logger name="application" level="DEBUG" />
+    <logger name="coi" level="INFO" />
+    <logger name="services.ApiTokenService" level="INFO" />
+    <logger name="round.retired" level="INFO" />
+    <logger name="play.filters.hosts.AllowedHostsFilter" level="ERROR" />
+    <logger name="play.filters.CSRF" level="ERROR" />
+
+    <logger name="com.gargoylesoftware.htmlunit.javascript" level="OFF" />
+
+    <root level="WARN">
+        <appender-ref ref="ASYNCSTDOUT" />
+    </root>
+
+</configuration>
