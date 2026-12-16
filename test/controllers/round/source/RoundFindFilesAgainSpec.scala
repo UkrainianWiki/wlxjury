@@ -15,6 +15,7 @@ import services.jobs.{JobJdbc, NewJob}
 import testkit.AppDbSpec
 
 import scala.concurrent.Future
+import testkit.TestData.member
 
 /** "Find the matching files again" (issue #194): a round whose setup was cancelled or didn't finish,
   * meant to be reviewed first and with no jurors, is filled again and held in review; offered on the
@@ -28,17 +29,14 @@ class RoundFindFilesAgainSpec extends AppDbSpec {
 
   private val contestId = 10L
 
-  private def member(email: String, role: String, contest: Long = contestId): User =
-    User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contest)))
-
   /** Contest 10 with 3 files in its category, its admin, organizer and a juror; contest 20's admin. */
   private def setUp(): Map[String, User] = {
     createContests(contestId, 20)
     val imgs = (1L to 3L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i")))
     imageDao.batchInsert(imgs)
     CategoryLinkJdbc.addToCategory(contestDao.findById(contestId).get.categoryId.get, imgs)
-    Map("admin" -> member("admin@example.com", "admin"), "organizer" -> member("organizer@example.com", "organizer"),
-      "juror" -> member("juror@example.com", "jury"), "other-admin" -> member("other-admin@example.com", "admin", contest = 20))
+    Map("admin" -> member("admin@example.com", "admin", contestId), "organizer" -> member("organizer@example.com", "organizer", contestId),
+      "juror" -> member("juror@example.com", "jury", contestId), "other-admin" -> member("other-admin@example.com", "admin", contestId = 20))
   }
 
   /** A round being set up, `status` (draft or cancelled), with its latest fill job ended `jobStatus`
@@ -208,8 +206,8 @@ class RoundFindFilesAgainSpec extends AppDbSpec {
         val (s, Seq(sOld, _, sNow)) = series("Nepal", 2019, thisYear - 1, thisYear)
         val (t, Seq(tNow)) = series("Bhutan", thisYear)
         // series admins of S (from last year, the default) and of T, with no real row
-        val sa = member("series-s@example.com", "organizer", contest = sNow)
-        val saT = member("series-t@example.com", "organizer", contest = tNow)
+        val sa = member("series-s@example.com", "organizer", contestId = sNow)
+        val saT = member("series-t@example.com", "organizer", contestId = tNow)
         services.series.SeriesAdmins.grant(root, s, sa.getId, None, None) must beRight
         services.series.SeriesAdmins.grant(root, t, saT.getId, None, None) must beRight
         UserContestJdbc.delete(sa.getId, sNow)

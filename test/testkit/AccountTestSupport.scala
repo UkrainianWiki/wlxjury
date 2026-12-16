@@ -76,6 +76,17 @@ trait AccountTestSupport {
       wikiAccount = wikiAccount, isRoot = root,
       emailVerifiedAt = if (verified) Some(java.time.ZonedDateTime.now) else None))
 
+  /** A person: an account with the name and email, a member of the contest with the role if a contest is given, a
+    * password, the email verified unless `verified` is false, a wiki account (verified only if `wikiVerified`), or
+    * root.
+    */
+  def person(name: String, email: String, contestId: Option[Long], role: String = "jury", verified: Boolean = true,
+             password: Option[String] = Some("secret"), wiki: Option[String] = None, wikiVerified: Boolean = false,
+             root: Boolean = false): User =
+    User.create(User(name, email, None, if (root) Set(User.ROOT_ROLE) else Set(role), password.map(hash), contestId,
+      wikiAccount = wiki, isRoot = root, emailVerifiedAt = if (verified) Some(java.time.ZonedDateTime.now) else None,
+      wikiAccountVerifiedAt = if (wikiVerified) Some(java.time.ZonedDateTime.now) else None))
+
   /** The lines a `security.account` logger wrote while `f` ran. */
   def accountLog[T](f: => T): (T, Seq[String]) = {
     val (result, entries) = accountLogWithThrowables(f)

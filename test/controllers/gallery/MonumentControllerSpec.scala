@@ -10,6 +10,7 @@ import play.api.test.Helpers._
 import scalikejdbc._
 import services.imports.DeletedFiles
 import testkit.AppDbSpec
+import testkit.TestData._
 
 /** The monument page (decisions D5-D8 of 2026-11-13): the public list data for every signed-in
   * user; the monument's files in a contest and round only where the user may see them, checked
@@ -33,11 +34,9 @@ class MonumentControllerSpec extends AppDbSpec {
     */
   private def fixture(): Fixture = {
     implicit val contest: ContestJury = createContests(10).head
-    def user(role: String, contestId: Option[Long] = contest.id) =
-      userDao.create(User(role, s"$role@example.com", None, Set(role), contestId = contestId))
-    val Seq(admin, organizer, juror) = Seq("admin", "organizer", "jury").map(user(_))
-    val juror2 = userDao.create(User("jury2", "jury2@example.com", None, Set("jury"), contestId = contest.id))
-    val root = user("root", None)
+    val Seq(admin, organizer, juror) = Seq("admin", "organizer", "jury").map(role => createUser(role, role, contest.id))
+    val juror2 = createUser("jury2", "jury", contest.id)
+    val root = createUser("root", "root", None)
     DB.autoCommit { implicit s =>
       MonumentJdbc.batchInsert(Seq(
         Monument(page = "Вікіпедія:Вікі любить пам'ятки/Волинська область", id = Id, name = "[[Замок Любарта]]",
@@ -48,24 +47,20 @@ class MonumentControllerSpec extends AppDbSpec {
     }
     def image(id: Long, monument: String) =
       Image(id, s"File:F$id.jpg", None, None, 800, 600, monumentId = Some(monument), author = Some(Author))
-    imageDao.batchInsert(Seq(image(1, Id), image(2, Id), image(3, "07-101-0002"), image(5, Id)))
+    val images = Seq(image(1, Id), image(2, Id), image(3, "07-101-0002"), image(5, Id))
+    imageDao.batchInsert(images)
     val round = roundDao.create(Round(None, 1, Some("Main"), contest.getId, createdAt = now, active = true))
-    round.addUsers(Seq(juror, juror2).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
+    addJurors(round, juror, juror2)
     Seq(1L -> juror, 3L -> juror, 5L -> juror2).foreach { case (p, j) =>
       selectionDao.create(p, rate = 0, juryId = j.getId, roundId = round.getId)
     }
     val otherRound = roundDao.create(Round(None, 2, Some("Other"), contest.getId, createdAt = now, active = true))
-    otherRound.addUsers(Seq(RoundUser(otherRound.getId, juror2.getId, "jury", active = true)))
+    addJurors(otherRound, juror2)
     selectionDao.create(5L, rate = 0, juryId = juror2.getId, roundId = otherRound.getId)
     val foreign = createContests(20).head
     val foreignRound = roundDao.create(Round(None, 1, None, foreign.getId, createdAt = now, active = true))
-    DB.localTx { implicit s =>
-      val categoryId = sql"INSERT INTO category (title) VALUES ('Category:Test')".updateAndReturnGeneratedKey()
-      sql"UPDATE contest_jury SET category_id = $categoryId WHERE id = ${contest.getId}".update()
-      Seq(1L, 2L, 3L, 5L).foreach(id =>
-        sql"INSERT INTO category_members (category_id, page_id) VALUES ($categoryId, $id)".update())
-      DeletedFiles.markDeleted(Seq(2L))
-    }
+    addToContestCategory(contest.getId, images)
+    DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(2L)))
     Fixture(contest, admin, organizer, juror, juror2, root, round.getId, otherRound.getId, foreignRound.getId)
   }
 

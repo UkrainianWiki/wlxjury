@@ -10,6 +10,7 @@ import play.api.test.FakeRequest
 import testkit.AppDbSpec
 
 import scala.concurrent.Future
+import testkit.TestData.memberOf
 
 /** The denial page of a page of a contest the account has no role in (a link to a round of
   * another contest): it says so first, without naming that contest, lists the account's own
@@ -17,12 +18,6 @@ import scala.concurrent.Future
   * Admin" beside "your role in <the account's contest>: Admin" (26.11.5, reference 5b176f4a).
   */
 class DenialContestReasonSpec extends AppDbSpec {
-
-  private def member(email: String, memberships: (Long, String)*): User = {
-    val created = User.create(User(email, email, None, Set.empty, Some("hash")))
-    memberships.foreach { case (contest, role) => UserContestJdbc.createMembership(created.getId, contest, role) }
-    created
-  }
 
   /** Contests 10 and 20, each with an open round; the round of 20. */
   private def fixture(): Round = {
@@ -59,7 +54,7 @@ class DenialContestReasonSpec extends AppDbSpec {
     "say so, list the account's contests with its roles, and whom to ask, without naming that contest" in {
       testDbApp { implicit app =>
         val round = fixture()
-        val admin = member("ann@example.com", 10L -> "admin")
+        val admin = memberOf("ann@example.com", 10L -> "admin")
 
         val (result, log) = withAuthzLog {
           val result = get(gallery(round), admin, Some(10L))
@@ -97,7 +92,7 @@ class DenialContestReasonSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val round = fixture()
         createContests(30)
-        val user = member("ann@example.com", 10L -> "jury", 30L -> "organizer")
+        val user = memberOf("ann@example.com", 10L -> "jury", 30L -> "organizer")
 
         def page(lang: String) =
           contentAsString(get(gallery(round), user, Some(10L), "Accept-Language" -> lang))
@@ -130,7 +125,7 @@ class DenialContestReasonSpec extends AppDbSpec {
     "tell a former member of that contest it was deactivated" in {
       testDbApp { implicit app =>
         val round = fixture()
-        val user = member("ann@example.com", 10L -> "admin", 20L -> User.NO_ROLE)
+        val user = memberOf("ann@example.com", 10L -> "admin", 20L -> User.NO_ROLE)
         val html = contentAsString(get(gallery(round), user, Some(10L)))
 
         html must contain("The requested page belongs to a contest in which this account has no role.")
@@ -144,7 +139,7 @@ class DenialContestReasonSpec extends AppDbSpec {
     "answer a script with the JSON denial, no contest named, logged with the target contest" in {
       testDbApp { implicit app =>
         fixture()
-        val admin = member("ann@example.com", 10L -> "admin")
+        val admin = memberOf("ann@example.com", 10L -> "admin")
 
         val (result, log) = withAuthzLog {
           val result = get("/contest/20/files/regions", admin, Some(10L), "X-Requested-With" -> "XMLHttpRequest")
@@ -168,7 +163,7 @@ class DenialContestReasonSpec extends AppDbSpec {
     "open in that contest when the account's role there lets it in: no denial" in {
       testDbApp { implicit app =>
         val round = fixture()
-        val user = member("ann@example.com", 10L -> "admin", 20L -> "admin")
+        val user = memberOf("ann@example.com", 10L -> "admin", 20L -> "admin")
         val result = get(gallery(round), user, Some(10L))
 
         status(result) === OK
@@ -181,7 +176,7 @@ class DenialContestReasonSpec extends AppDbSpec {
     "give the account's role in that contest, not in the session's current one" in {
       testDbApp { implicit app =>
         fixture()
-        val user = member("ann@example.com", 10L -> "admin", 20L -> "jury")
+        val user = memberOf("ann@example.com", 10L -> "admin", 20L -> "jury")
         val result = get("/admin/rounds?contestId=20", user, Some(10L))
         val html = contentAsString(result)
 
@@ -225,7 +220,7 @@ class DenialContestReasonSpec extends AppDbSpec {
     "say it has no role in any contest" in {
       testDbApp { implicit app =>
         val round = fixture()
-        val user = Secured.inCurrentContest(member("ann@example.com", 10L -> User.NO_ROLE), None)
+        val user = Secured.inCurrentContest(memberOf("ann@example.com", 10L -> User.NO_ROLE), None)
         val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {}
         val result = controller.onUnAuthorized(user, FakeRequest(GET, gallery(round)),
           Secured.Denial.round(round, Secured.ViewerRoles))
@@ -243,7 +238,7 @@ class DenialContestReasonSpec extends AppDbSpec {
     "fall back to the generic page, logged, if the contests can't be loaded: never a server error" in {
       testDbApp { implicit app =>
         val round = fixture()
-        val user = Secured.inCurrentContest(member("ann@example.com", 10L -> "admin"), None)
+        val user = Secured.inCurrentContest(memberOf("ann@example.com", 10L -> "admin"), None)
         var loads = 0
         val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {
           override protected def deniedContests(ids: Seq[Long]) = {
@@ -271,7 +266,7 @@ class DenialContestReasonSpec extends AppDbSpec {
     "leave out the suggested destination, logged, if it can't be found: never a server error" in {
       testDbApp { implicit app =>
         val round = fixture()
-        val user = Secured.inCurrentContest(member("ann@example.com", 10L -> "admin"), None)
+        val user = Secured.inCurrentContest(memberOf("ann@example.com", 10L -> "admin"), None)
         val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {
           override protected def suggestedAccess(user: User)(implicit request: play.api.mvc.RequestHeader) =
             throw new IllegalStateException("database down")
@@ -297,7 +292,7 @@ class DenialContestReasonSpec extends AppDbSpec {
     "not be loaded for a stopped round's page, which names no roles" in {
       testDbApp { implicit app =>
         val round = fixture()
-        val user = Secured.inCurrentContest(member("ann@example.com", 10L -> "admin"), None)
+        val user = Secured.inCurrentContest(memberOf("ann@example.com", 10L -> "admin"), None)
         var loads = 0
         val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {
           override protected def deniedContests(ids: Seq[Long]) = { loads += 1; Nil }
@@ -316,7 +311,7 @@ class DenialContestReasonSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val round = fixture()
         createContests(30)
-        val user = Secured.inCurrentContest(member("ann@example.com", 10L -> "admin", 30L -> "jury"), Some("10"))
+        val user = Secured.inCurrentContest(memberOf("ann@example.com", 10L -> "admin", 30L -> "jury"), Some("10"))
         var queries = Seq.empty[Seq[Long]]
         val roles = Secured.deniedRoles(user, Secured.Denial.round(round, Secured.ViewerRoles),
           ids => { queries :+= ids; Secured.contestsByIds(ids) })

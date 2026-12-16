@@ -15,6 +15,7 @@ import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
+import testkit.TestData.createRoot
 
 /** Series admins' authorization (contest series plan §3.3, §6; CY-2). The series page, the grant
   * page and the grant: root and the series' admins only (signed out: the login page; a contest's
@@ -38,8 +39,6 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
     route(app, withSession.withFormUrlEncodedBody(form: _*).withCSRFToken).get
   }
 
-  private def rootUser = User.create(User("Root", s"root${System.nanoTime()}@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
-
   private def member(name: String, contest: ContestJury, role: String): User =
     User.create(User(name, s"$name${System.nanoTime()}@example.org", None, Set(role), Some("hash"), contest.id))
 
@@ -51,7 +50,7 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
 
   private def fixture(): Fixture = {
     SharedTestDb.truncateAll()
-    val root = rootUser
+    val root = createRoot()
     def series(name: String, years: Int*) = {
       val id = ContestSeries.createSeriesTx(name, Some("wlm"), Some(name), None, root.getId).toOption.get
       id -> years.map { y =>
@@ -245,7 +244,7 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
         val elsewhere = member("Elsewhere", f.cNow, "jury")
         UserContestJdbc.createMembership(elsewhere.getId, f.tNow.getId, "jury")
         val old = member("Old", f.cOld, "jury")
-        val otherRoot = rootUser
+        val otherRoot = createRoot()
         UserContestJdbc.createMembership(otherRoot.getId, f.cNow.getId, "admin")
         UserContestJdbc.createMembership(f.saT.getId, f.cNow.getId, "jury")
         val c = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents],

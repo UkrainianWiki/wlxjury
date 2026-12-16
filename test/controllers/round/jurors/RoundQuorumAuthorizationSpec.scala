@@ -16,6 +16,7 @@ import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
+import testkit.TestData.member
 
 /** Changing a round's jurors per file ([[RoundQuorumController]], R5, docs/plans/2026-11-30-round-quorum.md §5)
   * through the router (jobs run inline): the preview in place on "Jurors and voting" (`?perFile=`, part 2 of
@@ -33,9 +34,6 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
   private implicit val autoSession: DBSession = AutoSession
 
   private val thisYear = java.time.Year.now().getValue
-
-  private def member(email: String, role: String, contest: Long): User =
-    User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contest)))
 
   /** @param now   the contest of this year, in a series: three jurors, a round of 2 jurors per file
     * @param old   the series' 2019 contest: a round of one juror

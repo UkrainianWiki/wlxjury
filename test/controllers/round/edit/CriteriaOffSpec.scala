@@ -11,6 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
+import testkit.TestData.member
 import testkit.{AppDbSpec, RoundFormSource}
 
 import scala.concurrent.Future
@@ -29,9 +30,6 @@ class CriteriaOffSpec extends AppDbSpec {
 
   private val OffNote = "Criteria are turned off for now: no round's criteria can be chosen or changed. " +
     "This round keeps its criteria."
-
-  private def member(email: String, role: String, contest: Long): User =
-    User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contest)))
 
   private val images = (1L to 4L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
 

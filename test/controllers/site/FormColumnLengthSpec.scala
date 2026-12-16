@@ -8,6 +8,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import testkit.SignIn.sessionFor
 import testkit.{AccountTestSupport, AppDbSpec, LogCapture}
 
 import scala.concurrent.Future
@@ -23,16 +24,13 @@ class FormColumnLengthSpec extends AppDbSpec with AccountTestSupport {
   /** A camera emoji (U+1F4F7): one character of a utf8mb4 column, two UTF-16 units, four bytes. */
   private val Emoji = "\uD83D\uDCF7"
 
-  private def session(user: User, contestId: Option[Long]): Seq[(String, String)] =
-    Seq(Secured.UserName -> user.email) ++ contestId.map(Secured.CurrentContestId -> _.toString)
-
   private def post(app: Application, path: String, user: Option[User], contestId: Option[Long],
       body: (String, String)*): Future[Result] =
-    route(app, FakeRequest(POST, path).withSession(user.toSeq.flatMap(session(_, contestId)): _*)
+    route(app, FakeRequest(POST, path).withSession(user.toSeq.flatMap(sessionFor(_, contestId)): _*)
       .withFormUrlEncodedBody(body: _*).withCSRFToken).get
 
   private def page(app: Application, path: String, user: User, contestId: Option[Long]): Document = {
-    val result = route(app, FakeRequest(GET, path).withSession(session(user, contestId): _*).withCSRFToken).get
+    val result = route(app, FakeRequest(GET, path).withSession(sessionFor(user, contestId): _*).withCSRFToken).get
     status(result) aka path must_== OK
     Jsoup.parse(contentAsString(result))
   }
@@ -145,7 +143,7 @@ class FormColumnLengthSpec extends AppDbSpec with AccountTestSupport {
           r
         }
         val page = contentAsString(route(app, FakeRequest(GET, "/admin/importusers?contestId=10")
-          .withSession(session(admin, Some(10)): _*).withFlash(flash(imported).data.toSeq: _*).withCSRFToken).get)
+          .withSession(sessionFor(admin, Some(10)): _*).withFlash(flash(imported).data.toSeq: _*).withCSRFToken).get)
         val problems = Jsoup.parse(page).select("#import-problems li").eachText.asScala.toSeq
         (status(imported) === SEE_OTHER) and
           (problems === Seq(s"Line 2: named@example.com: the name is longer than ${User.FullnameMaxLength} characters.",

@@ -12,6 +12,7 @@ import scalikejdbc._
 import services.diagnostics.HealthFixtures
 import services.jobs.JobStatus
 import services.series.{ReuseReport, ReuseScanHandler}
+import testkit.TestData.createRoot
 import testkit.{AppDbSpec, LogCapture}
 
 import scala.concurrent.Future
@@ -32,7 +33,6 @@ class ReuseReportControllerSpec extends AppDbSpec {
     route(app, withSession.withFormUrlEncodedBody().withCSRFToken).get
   }
 
-  private def rootUser = User.create(User("Root", s"root${System.nanoTime()}@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
   private def member(role: String, contest: ContestJury) =
     User.create(User(role, s"$role${System.nanoTime()}@example.org", None, Set(role), Some("hash"), contest.id))
 
@@ -71,7 +71,7 @@ class ReuseReportControllerSpec extends AppDbSpec {
           logs("security.authz").count(_.contains("requiredRoles=\"root\"")) === 3
         }
         scans === 0L
-        val root = rootUser
+        val root = createRoot()
         gets.map(p => status(send(GET, p, Some(root)))).distinct === Seq(OK)
       }
     }
@@ -89,7 +89,7 @@ class ReuseReportControllerSpec extends AppDbSpec {
         val eraOnly = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2025, "Poland", None, (5006L to 5010L) ++ (116L to 120L))
         HealthFixtures.round(eraOnly, 1, "This year", files = 5006L to 5010L)
         HealthFixtures.round(eraOnly, 2, "Old files", files = 116L to 120L)
-        val root = rootUser
+        val root = createRoot()
         val before = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_image".map(_.long(1)).single.apply())
 
         val empty = Jsoup.parse(contentAsString(send(GET, "/admin/contests/reuse", Some(root))))
@@ -153,7 +153,7 @@ class ReuseReportControllerSpec extends AppDbSpec {
     "disable Scan every contest, with the reason beside it, while a scan is queued or running, and only then" in {
       testDbApp { implicit app =>
         db.scalikejdbc.SharedTestDb.truncateAll()
-        val root = rootUser
+        val root = createRoot()
         def page() = Jsoup.parse(contentAsString(send(GET, "/admin/contests/reuse", Some(root))))
         def setStatus(job: Long, status: String): Unit = DB.localTx(implicit s => services.jobs.JobJdbc.update(job, status,
           play.api.libs.json.Json.toJsObject(services.series.ReuseScanState()), services.jobs.Progress(), None))
@@ -207,7 +207,7 @@ class ReuseReportControllerSpec extends AppDbSpec {
     "refuse the scan without the CSRF token" in {
       testkit.CsrfTestApp.withCsrfApp { app =>
         implicit val a: Application = app
-        val root = rootUser
+        val root = createRoot()
         val sessionToken = testkit.CsrfTestApp.token(app)
         val refused = route(app, FakeRequest(POST, "/admin/contests/reuse/scan")
           .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
@@ -221,7 +221,7 @@ class ReuseReportControllerSpec extends AppDbSpec {
       testDbApp { implicit app =>
         db.scalikejdbc.SharedTestDb.truncateAll()
         val (contest, _) = reused()
-        val root = rootUser
+        val root = createRoot()
         Jsoup.parse(contentAsString(send(GET, "/admin/series", Some(root)))).select("#series-reuse-link").attr("href") ===
           "/admin/contests/reuse"
         Jsoup.parse(contentAsString(send(GET, s"/admin/contests/${contest.getId}/series", Some(root))))

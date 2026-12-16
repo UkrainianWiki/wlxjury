@@ -13,9 +13,7 @@ import testkit.DbSpec
   */
 class ContestHealthSpec extends DbSpec {
 
-  private val roots = new java.util.concurrent.atomic.AtomicInteger
-  private def root: User =
-    User.create(User("Root", s"root${roots.incrementAndGet()}@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
+  private def root: User = testkit.TestData.createRoot()
 
   private def keys(report: ContestHealth.Report, code: String): Seq[(Outcome, String, Seq[Long])] =
     report.check(code).toSeq.flatMap(_.hints.map(h => (h.outcome, h.key, h.args)))

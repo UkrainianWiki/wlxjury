@@ -12,6 +12,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.SignIn._
 import testkit.{AppDbSpec, RoundPhaseFixtures}
 
 import java.time.LocalDate
@@ -56,8 +57,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
   private def textsPath(r: Round) = s"/admin/rounds/${r.getId}/jurors/texts"
 
   private def signed[A](request: FakeRequest[A], user: Option[User], current: Option[Long]): FakeRequest[A] =
-    user.fold(request)(u => request.withSession((Seq(Secured.UserName -> u.email) ++
-      current.map(Secured.CurrentContestId -> _.toString)): _*))
+    user.fold(request)(request.signedInAs(_, current))
 
   private def get(app: Application, user: Option[User], path: String, current: Option[Long] = None,
       flash: Seq[(String, String)] = Nil): Future[Result] =

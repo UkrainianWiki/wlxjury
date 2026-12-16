@@ -14,6 +14,7 @@ import scalikejdbc._
 import services.distribution.{RoundFreezes, RoundMembershipHandler}
 import services.jobs.{JobJdbc, JobStatus}
 import services.series.{ContestSeries, SeriesAdmins}
+import testkit.SignIn._
 import testkit.{AppDbSpec, RoundPhaseFixtures}
 
 import scala.concurrent.Future
@@ -602,8 +603,7 @@ class RoundHeaderSpec extends AppDbSpec with RoundPhaseFixtures {
   }
 
   private def signed[A](request: FakeRequest[A], user: Option[User], current: Option[Long]): FakeRequest[A] =
-    user.fold(request)(u => request.withSession((Seq(Secured.UserName -> u.email) ++
-      current.map(Secured.CurrentContestId -> _.toString)): _*))
+    user.fold(request)(request.signedInAs(_, current))
 
   private def post(app: Application, user: Option[User], path: String, body: Seq[(String, String)],
       current: Option[Long] = None): Future[Result] =

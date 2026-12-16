@@ -9,6 +9,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
+import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
@@ -23,9 +24,6 @@ class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport {
 
   import UsersPasswordNullableMigration.{productionShape, restore, run => v98}
 
-  private def as[A](user: User, contestId: Long)(request: FakeRequest[A]): FakeRequest[A] =
-    request.withSession(Secured.UserName -> user.email, Secured.CurrentContestId -> contestId.toString)
-
   /** The users page's add row, as the browser posts it ("Send an invitation email" unticked: absent). */
   private def add(mail: RecordingMail, admin: User, contestId: Long, email: String, wikiAccount: String = "",
                   sendInvitation: Boolean = false)(implicit app: Application): Future[Result] = {
@@ -34,7 +32,7 @@ class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport {
       "wikiAccount" -> wikiAccount, "email" -> email, "roles" -> "jury") ++
       (if (sendInvitation) Seq("sendInvitation" -> "true") else Nil)
     call(userController(mail).saveUser(),
-      as(admin, contestId)(FakeRequest(POST, "/users/save")).withFormUrlEncodedBody(fields: _*).withCSRFToken)
+      FakeRequest(POST, "/users/save").signedInAs(admin, Some(contestId)).withFormUrlEncodedBody(fields: _*).withCSRFToken)
   }
 
   private def importUsers(mail: RecordingMail, admin: User, contestId: Long, lines: String,
@@ -43,7 +41,7 @@ class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport {
     val fields = Seq("userstoimport" -> lines, "role" -> "jury") ++
       (if (sendInvitation) Seq("sendInvitation" -> "true") else Nil)
     call(userController(mail).importUsers(Some(contestId)),
-      as(admin, contestId)(FakeRequest(POST, s"/admin/importusers?contestId=$contestId"))
+      FakeRequest(POST, s"/admin/importusers?contestId=$contestId").signedInAs(admin, Some(contestId))
         .withFormUrlEncodedBody(fields: _*).withCSRFToken)
   }
 
@@ -60,7 +58,7 @@ class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport {
   ): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     call(userController(mail).showImportUsers(Some(contestId)),
-      as(admin, contestId)(FakeRequest(GET, s"/admin/importusers?contestId=$contestId"))
+      FakeRequest(GET, s"/admin/importusers?contestId=$contestId").signedInAs(admin, Some(contestId))
         .withFlash(flash(after).data.toSeq: _*).withCSRFToken)
   }
 
@@ -174,7 +172,7 @@ class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport {
         val controller = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents], failingFlag,
           app.injector.instanceOf[modules.BlockingExecutionContext])
         val (result, entries) = accountLogWithThrowables {
-          val r = call(controller.saveUser(), as(admin, 10)(FakeRequest(POST, "/users/save"))
+          val r = call(controller.saveUser(), FakeRequest(POST, "/users/save").signedInAs(admin, Some(10))
             .withFormUrlEncodedBody("id" -> "0", "contest" -> "10", "fullname" -> "Flagged", "email" -> "flagged@example.com",
               "roles" -> "jury", "sendInvitation" -> "true").withCSRFToken)
           status(r)
@@ -183,7 +181,7 @@ class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport {
         val flagged = User.findByEmail("flagged@example.com").headOption
         // the account's edit page lists the entry with its mail "not known"
         val editPage = contentAsString(call(controller.editUser(flagged.get.getId, Some(10L)),
-          as(admin, 10)(FakeRequest(GET, s"/users/edit/${flagged.get.getId}?contestId=10")).withCSRFToken))
+          FakeRequest(GET, s"/users/edit/${flagged.get.getId}?contestId=10").signedInAs(admin, Some(10)).withCSRFToken))
         val notRecorded = entries.filter(_._1.startsWith("account_change_mail_flag_not_recorded"))
         val logged = entries.flatMap { case (line, trace) => line +: trace.toSeq }.mkString("\n")
         (status(result) === SEE_OTHER) and

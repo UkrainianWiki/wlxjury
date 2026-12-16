@@ -10,6 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.{AccountTokenService, ApiTokenService, PasswordHasher}
+import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
@@ -20,16 +21,13 @@ import scala.concurrent.Future
   */
 class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
 
-  private def as[A](user: User, contestId: Option[Long] = None)(request: FakeRequest[A]): FakeRequest[A] =
-    request.withSession(Seq(Secured.UserName -> user.email) ++ contestId.map(Secured.CurrentContestId -> _.toString): _*)
-
   /** The users page's add row (or an edit form, with `id`), posted by `admin` in the contest. */
   private def save(mail: RecordingMail, admin: User, contestId: Long, fields: (String, String)*)(implicit
       app: Application
   ): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     call(userController(mail).saveUser(),
-      as(admin, Some(contestId))(FakeRequest(POST, "/users/save"))
+      FakeRequest(POST, "/users/save").signedInAs(admin, Some(contestId))
         .withFormUrlEncodedBody((Seq("contest" -> contestId.toString) ++ fields): _*).withCSRFToken)
   }
 
@@ -48,7 +46,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
     val controller = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents],
       userServiceWith(mail, config), app.injector.instanceOf[modules.BlockingExecutionContext])
     call(controller.saveUser(),
-      as(admin, Some(contestId))(FakeRequest(POST, "/users/save"))
+      FakeRequest(POST, "/users/save").signedInAs(admin, Some(contestId))
         .withFormUrlEncodedBody("contest" -> contestId.toString, "id" -> "0", "sendInvitation" -> "true",
           "fullname" -> "Person", "email" -> email, "roles" -> "jury").withCSRFToken)
   }
@@ -58,7 +56,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
   ): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     call(userController(mail).importUsers(Some(contestId)),
-      as(admin, Some(contestId))(FakeRequest(POST, s"/admin/importusers?contestId=$contestId"))
+      FakeRequest(POST, s"/admin/importusers?contestId=$contestId").signedInAs(admin, Some(contestId))
         .withFormUrlEncodedBody("sendInvitation" -> "true", "userstoimport" -> lines, "role" -> role).withCSRFToken)
   }
 
@@ -248,7 +246,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
 
         // the users page lists the pending invitation
         val page = call(userController(mail).users(Some(10)),
-          as(admin, Some(10))(FakeRequest(GET, "/admin/users?contestId=10")).withCSRFToken)
+          FakeRequest(GET, "/admin/users?contestId=10").signedInAs(admin, Some(10)).withCSRFToken)
         contentAsString(page) must contain("pending-invitations")
         contentAsString(page) must contain("invitation-active")
         contentAsString(page) must contain("victim@example.com")
@@ -277,7 +275,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
 
         // a hand-made request: the users page always sends `contest`
         val added = call(userController(mail).saveUser(),
-          as(root, Some(10))(FakeRequest(POST, "/users/save"))
+          FakeRequest(POST, "/users/save").signedInAs(root, Some(10))
             .withFormUrlEncodedBody("id" -> "0", "sendInvitation" -> "true", "fullname" -> "Person", "email" -> "victim@example.com",
               "roles" -> "jury").withCSRFToken)
         status(added) === SEE_OTHER
@@ -302,7 +300,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         val mail = new RecordingMail
 
         def addTo(contest: String, email: String) = call(userController(mail).saveUser(),
-          as(root, Some(10))(FakeRequest(POST, "/users/save"))
+          FakeRequest(POST, "/users/save").signedInAs(root, Some(10))
             .withFormUrlEncodedBody("contest" -> contest, "id" -> "0", "sendInvitation" -> "true", "fullname" -> "Person",
               "email" -> email, "roles" -> "jury").withCSRFToken)
         val refused = addTo("999", "victim@example.com")
@@ -536,7 +534,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         // its owner's profile says what changed
         implicit val mat: Materializer = app.materializer
         val profile = call(userController(mail).editUser(member.getId),
-          as(member, Some(10))(FakeRequest(GET, s"/users/edit/${member.getId}")).withCSRFToken)
+          FakeRequest(GET, s"/users/edit/${member.getId}").signedInAs(member, Some(10)).withCSRFToken)
         contentAsString(profile) must contain("In contest10 2010 in")
         contentAsString(profile) must contain("changed your role to Juror.")
       }
@@ -558,7 +556,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         val mail = new RecordingMail
         def reinvite(as: User, id: Long, contestId: Long) =
           call(userController(mail).reinvite(id, contestId),
-            this.as(as, Some(as.contestId.getOrElse(contestId)))(FakeRequest(POST, s"/users/$id/invite?contestId=$contestId"))
+            FakeRequest(POST, s"/users/$id/invite?contestId=$contestId").signedInAs(as, Some(as.contestId.getOrElse(contestId)))
               .withCSRFToken)
 
         status(reinvite(admin20, member.getId, 10)) === FORBIDDEN
@@ -599,7 +597,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         val mail = new RecordingMail
         def reinvite(id: Long) =
           call(userController(mail).reinvite(id, 10),
-            as(admin10, Some(10L))(FakeRequest(POST, s"/users/$id/invite?contestId=10")).withCSRFToken)
+            FakeRequest(POST, s"/users/$id/invite?contestId=10").signedInAs(admin10, Some(10L)).withCSRFToken)
 
         // a verified member with a usable password still needs none
         status(reinvite(withPassword.getId)) === BAD_REQUEST
@@ -652,7 +650,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
 
         val (reset, lines) = accountLog {
           val r = call(userController(mail).resetPassword(juror.getId),
-            as(root)(FakeRequest(POST, s"/users/resetpasswd/${juror.getId}")).withCSRFToken)
+            FakeRequest(POST, s"/users/resetpasswd/${juror.getId}").signedInAs(root).withCSRFToken)
           status(r)
           r
         }
@@ -682,7 +680,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         val mail = new RecordingMail
 
         val refused = call(userController(mail).resetPassword(juror.getId),
-          as(admin, Some(10))(FakeRequest(POST, s"/users/resetpasswd/${juror.getId}")).withCSRFToken)
+          FakeRequest(POST, s"/users/resetpasswd/${juror.getId}").signedInAs(admin, Some(10)).withCSRFToken)
         status(refused) === FORBIDDEN
         mail.sent must beEmpty
 
@@ -749,7 +747,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
           app.injector.instanceOf[modules.BlockingExecutionContext])
         val (result, entries) = accountLogWithThrowables {
           val r = call(controller.importUsers(Some(10L)),
-            as(admin, Some(10L))(FakeRequest(POST, "/admin/importusers?contestId=10"))
+            FakeRequest(POST, "/admin/importusers?contestId=10").signedInAs(admin, Some(10L))
               .withFormUrlEncodedBody("sendInvitation" -> "true", "userstoimport" -> "first@example.com\nbroken@example.com\nlast@example.com",
                 "role" -> "jury").withCSRFToken)
           status(r)
@@ -765,7 +763,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         // the import page it goes to: the admin's own input back to them, with the log line's
         // reference; no exception text
         val page = contentAsString(call(controller.showImportUsers(Some(10L)),
-          as(admin, Some(10L))(FakeRequest(GET, "/admin/importusers?contestId=10"))
+          FakeRequest(GET, "/admin/importusers?contestId=10").signedInAs(admin, Some(10L))
             .withFlash(flash(result).data.toSeq: _*).withCSRFToken))
         page must contain(s"Line 2: broken@example.com: an error on our side (reference ${reference.head}).")
         page must not(contain("Duplicate entry"))

@@ -9,6 +9,7 @@ import play.api.libs.json.{JsNull, JsObject, JsString, JsValue}
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import testkit.TestData.member
 import testkit.{AppDbSpec, RoundFormSource}
 
 import scala.concurrent.Future
@@ -26,17 +27,14 @@ class RoundChangesSpec extends AppDbSpec {
 
   private val contestId = 10L
 
-  private def member(email: String, role: String, contest: Long = contestId): User =
-    User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contest)))
-
   /** A rated round R, open, voted by its juror and by an admin who judges it (`adminj`). */
   private def setUp(): Round = {
     createContests(contestId, 20)
     imageDao.batchInsert(Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
-    val juror = member("juror@example.com", "jury")
-    val adminJ = member("adminj@example.com", "admin")
-    member("organizer@example.com", "organizer")
-    member("admin@example.com", "admin")
+    val juror = member("juror@example.com", "jury", contestId)
+    val adminJ = member("adminj@example.com", "admin", contestId)
+    member("organizer@example.com", "organizer", contestId)
+    member("admin@example.com", "admin", contestId)
     val round = roundDao.create(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(5), active = true))
     round.addUsers(Seq(juror, adminJ).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     VoteJdbc.create(1, 0, juror.getId, round.getId)
@@ -164,7 +162,7 @@ class RoundChangesSpec extends AppDbSpec {
     "show on its statistics to an admin, an organizer and an admin who judges the open round (the maintainer, 2026-12-10), not to an organizer who judges it" in {
       testDbApp { app =>
         val round = setUp()
-        val orgJ = member("orgj@example.com", "organizer")
+        val orgJ = member("orgj@example.com", "organizer", contestId)
         round.addUsers(Seq(RoundUser(round.getId, orgJ.getId, "jury", active = true)))
         status(save(app, "admin@example.com", form(round, "R2"))) === SEE_OTHER
         def lines(email: String) = Jsoup.parse(contentAsString(page(app, email, s"/roundstat/${round.getId}")))
@@ -183,7 +181,7 @@ class RoundChangesSpec extends AppDbSpec {
       "who judges the open round, to an admin who does (2026-12-10) [A-37]" in {
       testDbApp { app =>
         val round = setUp()
-        val orgJ = member("orgj@example.com", "organizer")
+        val orgJ = member("orgj@example.com", "organizer", contestId)
         round.addUsers(Seq(RoundUser(round.getId, orgJ.getId, "jury", active = true)))
         val admin = User.findByEmail("admin@example.com").head
         def entry(path: String, comment: String) = scalikejdbc.DB.localTx { implicit s =>

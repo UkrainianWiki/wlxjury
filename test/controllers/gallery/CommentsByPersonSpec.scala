@@ -9,6 +9,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import testkit.TestData._
 import testkit.{AppDbSpec, CsvRows, NavMenus}
 
 import java.io.StringReader
@@ -54,43 +55,31 @@ class CommentsByPersonSpec extends AppDbSpec {
     * 5 (1), 7 (10); by their latest first 7, 1, 5.
     */
   private def fixture(): Fixture = {
-    val a = contestDao.create(None, "WLM", 2026, "Ukraine")
-    val b = contestDao.create(None, "WLE", 2026, "Ukraine")
-    val earlier = roundDao.create(Round(None, 1, Some("Pre-screening"), contestId = a.getId, rates = Round.binaryRound,
-      active = false))
-    val round = roundDao.create(Round(None, 2, Some("Round 2"), contestId = a.getId, rates = Round.binaryRound,
-      active = true))
-    val roundB = roundDao.create(Round(None, 1, Some("B"), contestId = b.getId, rates = Round.binaryRound, active = true))
-    def user(name: String, role: String) =
-      userDao.create(User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = a.id))
-    val juror1 = user("Juror 1", "jury")
-    val juror2 = user("Juror 2", "jury")
-    val prescreener = user("Pre", "jury")
-    val organizer = user("Org", "organizer")
-    val images = (1L to 8L).map { id =>
-      val region = if (id == 4 || id == 7) "80" else "12"
-      Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"$region-345-$id"))
-    }
-    imageDao.batchInsert(images)
-    round.addUsers(Seq(juror1, juror2).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
-    earlier.addUsers(Seq(RoundUser(earlier.getId, prescreener.getId, "jury", active = true)))
-    selectionDao.batchInsert(
-      images.take(6).zip(Seq(1, 1, 0, 0, -1, -1)).map { case (i, r) => Vote(i, juror1, round, r) } ++
-        images.drop(4).zip(Seq(1, 0, 1, 0)).map { case (i, r) => Vote(i, juror2, round, r) } ++
-        images.map(i => Vote(i, prescreener, earlier, 1)) :+ Vote(images(1), juror1, roundB, 0))
-    def comment(by: User, r: Round, pageId: Long, text: String, name: Option[String] = None) =
-      CommentJdbc.create(by.getId, name.getOrElse(by.fullname), r.getId, Some(r.contestId), pageId, text)
-    comment(juror1, round, 5, "j1 on five")
-    comment(prescreener, earlier, 3, "pre on three")
-    comment(juror1, round, 1, "j1 on one")
-    comment(juror2, round, 7, "j2 on seven")
-    comment(organizer, round, 1, "org on one")
-    comment(juror1, roundB, 2, "another contest")
-    comment(prescreener, earlier, 5, "pre on five")
-    comment(juror2, round, 4, "j2 on four", Some(EvilName))
-    CommentJdbc.create(0, "Legacy", round.getId, Some(a.getId), 6, "legacy on six")
-    comment(juror1, round, 7, "j1 on seven")
-    comment(organizer, round, 5, "org on five")
+    val a = createContest()
+    val b = createContest("WLE")
+    val earlier = createRound(a, 1, "Pre-screening", active = false)
+    val round = createRound(a, 2, "Round 2")
+    val roundB = createRound(b, 1, "B")
+    val juror1 = createUser("Juror 1", "jury", a.id)
+    val juror2 = createUser("Juror 2", "jury", a.id)
+    val prescreener = createUser("Pre", "jury", a.id)
+    val organizer = createUser("Org", "organizer", a.id)
+    val images = createFiles(1L to 8L)(id => s"${if (id == 4 || id == 7) "80" else "12"}-345-$id")
+    addJurors(round, juror1, juror2)
+    addJurors(earlier, prescreener)
+    saveVotes(votes(round, juror1, images.take(6), 1, 1, 0, 0, -1, -1), votes(round, juror2, images.drop(4), 1, 0, 1, 0),
+      votes(earlier, prescreener, images, Seq.fill(8)(1): _*), Seq(Vote(images(1), juror1, roundB, 0)))
+    addComment(juror1, round, 5, "j1 on five")
+    addComment(prescreener, earlier, 3, "pre on three")
+    addComment(juror1, round, 1, "j1 on one")
+    addComment(juror2, round, 7, "j2 on seven")
+    addComment(organizer, round, 1, "org on one")
+    addComment(juror1, roundB, 2, "another contest")
+    addComment(prescreener, earlier, 5, "pre on five")
+    addComment(juror2, round, 4, "j2 on four", name = Some(EvilName))
+    CommentJdbc.create(0, "Legacy", round.getId, Some(a.getId), 6, "legacy on six") // by no account
+    addComment(juror1, round, 7, "j1 on seven")
+    addComment(organizer, round, 5, "org on five")
     Fixture(a, earlier, round, roundB, juror1, juror2, prescreener, organizer)
   }
 

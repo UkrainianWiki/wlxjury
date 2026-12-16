@@ -17,6 +17,7 @@ import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
+import testkit.SignIn._
 
 /** What the add of a juror and the reassign of a juror's files show an admin who judges the open round, who sees only
   * their own votes in it (docs/security/secure-coding.md §22, `GalleryService.othersVotesVisible`), beside an admin who
@@ -86,7 +87,7 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
   }
 
   private def signed[A](request: FakeRequest[A], user: User): FakeRequest[A] =
-    request.withSession(Secured.UserName -> user.email, Secured.CurrentContestId -> contestId.toString)
+    request.signedInAs(user, Some(contestId))
 
   private def get(app: Application, user: User, path: String, flash: Seq[(String, String)] = Nil): Future[Result] =
     route(app, signed(FakeRequest(GET, path), user).withFlash(flash: _*).withCSRFToken).get

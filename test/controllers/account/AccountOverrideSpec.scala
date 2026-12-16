@@ -11,6 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.AccountTokenService
+import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
@@ -27,13 +28,10 @@ import scala.concurrent.Future
   */
 class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
 
-  private def as[A](user: User, contestId: Option[Long])(request: FakeRequest[A]): FakeRequest[A] =
-    request.withSession(Seq(Secured.UserName -> user.email) ++ contestId.map(Secured.CurrentContestId -> _.toString): _*)
-
   private def save(mail: RecordingMail, by: User, contestId: Option[Long], fields: (String, String)*)(implicit
       app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
-    call(userController(mail).saveUser(), as(by, contestId)(FakeRequest(POST, "/users/save"))
+    call(userController(mail).saveUser(), FakeRequest(POST, "/users/save").signedInAs(by, contestId)
       .withFormUrlEncodedBody(fields: _*).withCSRFToken)
   }
 
@@ -41,7 +39,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
       app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     call(userController(mail).importUsers(Some(contestId)),
-      as(by, Some(contestId))(FakeRequest(POST, s"/admin/importusers?contestId=$contestId"))
+      FakeRequest(POST, s"/admin/importusers?contestId=$contestId").signedInAs(by, Some(contestId))
         .withFormUrlEncodedBody(fields: _*).withCSRFToken)
   }
 
@@ -54,19 +52,19 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
   private def editPage(by: User, id: Long, contestId: Option[Long])(implicit app: Application): String = {
     implicit val mat: Materializer = app.materializer
     contentAsString(call(userController(new RecordingMail).editUser(id, contestId),
-      as(by, contestId)(FakeRequest(GET, s"/users/edit/$id")).withCSRFToken))
+      FakeRequest(GET, s"/users/edit/$id").signedInAs(by, contestId).withCSRFToken))
   }
 
   private def changesPage(by: User, contestId: Long, session: Option[Long])(implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     call(new AccountChangeController(app.injector.instanceOf[ControllerComponents]).changes(contestId),
-      as(by, session)(FakeRequest(GET, s"/admin/account-changes?contestId=$contestId")).withCSRFToken)
+      FakeRequest(GET, s"/admin/account-changes?contestId=$contestId").signedInAs(by, session).withCSRFToken)
   }
 
   private def usersPage(by: User, contestId: Long)(implicit app: Application): String = {
     implicit val mat: Materializer = app.materializer
     contentAsString(call(userController(new RecordingMail).users(Some(contestId)),
-      as(by, Some(contestId))(FakeRequest(GET, s"/admin/users?contestId=$contestId")).withCSRFToken))
+      FakeRequest(GET, s"/admin/users?contestId=$contestId").signedInAs(by, Some(contestId)).withCSRFToken))
   }
 
   private def reloaded(user: User): User = User.findById(user.getId).get
@@ -294,7 +292,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
 
         implicit val mat: Materializer = app.materializer
         status(call(userController(mail).reinvite(known.getId, 10),
-          as(admin, Some(10))(FakeRequest(POST, s"/users/${known.getId}/invite")).withCSRFToken)) === SEE_OTHER
+          FakeRequest(POST, s"/users/${known.getId}/invite").signedInAs(admin, Some(10)).withCSRFToken)) === SEE_OTHER
         mail.recipients === Seq("known@example.com")
         AccountTokenJdbc.findByUser(known.getId).filter(_.live).map(t => (t.role, t.unsent)) === Seq((Some("jury"), false))
       }
@@ -389,10 +387,10 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
         mail.recipients === Seq("b@example.com") // the notice to B's former address only
 
         val resent = call(userController(mail).reinvite(adminB.getId, 10),
-          as(adminA, Some(10))(FakeRequest(POST, s"/users/${adminB.getId}/invite")).withCSRFToken)
+          FakeRequest(POST, s"/users/${adminB.getId}/invite").signedInAs(adminA, Some(10)).withCSRFToken)
         status(resent) === BAD_REQUEST
         status(call(userController(mail).shareInvitation(adminB.getId, 10),
-          as(adminA, Some(10))(FakeRequest(POST, s"/users/${adminB.getId}/invitation/share")).withCSRFToken)) === FORBIDDEN
+          FakeRequest(POST, s"/users/${adminB.getId}/invitation/share").signedInAs(adminA, Some(10)).withCSRFToken)) === FORBIDDEN
         // nor through an add of the new address to A's other contest (O2)
         val added = save(mail, adminA, Some(20), "id" -> "0", "fullname" -> "B", "email" -> "a.alias@example.com",
           "roles" -> "jury", "contest" -> "20", "sendInvitation" -> "true")
@@ -405,7 +403,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
         // root may: the address is the one root wants
         val root = account("root@example.com", None, "no", root = true, verified = true)
         status(call(userController(mail).reinvite(adminB.getId, 10),
-          as(root, Some(10))(FakeRequest(POST, s"/users/${adminB.getId}/invite")).withCSRFToken)) === SEE_OTHER
+          FakeRequest(POST, s"/users/${adminB.getId}/invite").signedInAs(root, Some(10)).withCSRFToken)) === SEE_OTHER
         mail.recipients.last === "a.alias@example.com"
       }
     }
@@ -517,7 +515,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
         // its identity is unlinked (a tombstone): it still counts as an account that signed in
         UserIdentityJdbc.findByUser(adminB.getId) must beEmpty
         status(call(userController(mail).reinvite(adminB.getId, 10),
-          as(adminA, Some(10))(FakeRequest(POST, s"/users/${adminB.getId}/invite")).withCSRFToken)) === BAD_REQUEST
+          FakeRequest(POST, s"/users/${adminB.getId}/invite").signedInAs(adminA, Some(10)).withCSRFToken)) === BAD_REQUEST
         mail.recipients === Seq("b@example.com")
         AccountTokenJdbc.findByUser(adminB.getId).filter(_.live) must beEmpty
       }

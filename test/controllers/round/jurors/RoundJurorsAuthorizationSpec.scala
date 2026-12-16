@@ -16,6 +16,7 @@ import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
+import testkit.TestData.member
 
 /** Adding a juror to a running or a stopped round ([[RoundJurorsController]]) and the pause its job holds,
   * through the router (jobs run inline): the add's preview on "Jurors and voting" (`?add=`, part 2 of
@@ -30,9 +31,6 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
 
   private val contestId = 10L
 
-  private def member(email: String, role: String, contest: Long = contestId): User =
-    User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contest)))
-
   /** Contest 10: 3 files in an open round of every file to every juror (two jurors), a contest
     * juror outside it (newjuror), an inactive member, its organizer and admin; contest 20 with
     * its admin, a juror and a round; root.
@@ -41,14 +39,14 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
     createContests(contestId, 20)
     imageDao.batchInsert(Seq(1L, 2L, 3L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
     val users = Map(
-      "juror" -> member("juror@example.com", "jury"),
-      "juror2" -> member("juror2@example.com", "jury"),
-      "newjuror" -> member("newjuror@example.com", "jury"),
-      "inactive" -> member("inactive@example.com", User.NO_ROLE),
-      "organizer" -> member("organizer@example.com", "organizer"),
-      "admin" -> member("admin@example.com", "admin"),
-      "other-admin" -> member("other-admin@example.com", "admin", contest = 20),
-      "other-juror" -> member("other-juror@example.com", "jury", contest = 20),
+      "juror" -> member("juror@example.com", "jury", contestId),
+      "juror2" -> member("juror2@example.com", "jury", contestId),
+      "newjuror" -> member("newjuror@example.com", "jury", contestId),
+      "inactive" -> member("inactive@example.com", User.NO_ROLE, contestId),
+      "organizer" -> member("organizer@example.com", "organizer", contestId),
+      "admin" -> member("admin@example.com", "admin", contestId),
+      "other-admin" -> member("other-admin@example.com", "admin", contestId = 20),
+      "other-juror" -> member("other-juror@example.com", "jury", contestId = 20),
       "root" -> User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
     )
     val round = roundDao.create(Round(None, 1, Some("R"), contestId, distribution = 0, active = true))

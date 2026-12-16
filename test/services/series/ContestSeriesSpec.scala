@@ -14,8 +14,7 @@ import testkit.DbSpec
   */
 class ContestSeriesSpec extends DbSpec {
 
-  private def root: User =
-    User.create(User("Root", s"root${System.nanoTime()}@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
+  private def root: User = testkit.TestData.createRoot()
 
   private def contest(name: String, year: Int, country: String): ContestJury =
     ContestJuryJdbc.create(None, name, year, country)

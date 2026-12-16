@@ -12,6 +12,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.SignIn._
 import testkit.{AppDbSpec, RoundFormSource}
 
 import java.time.LocalDate
@@ -65,7 +66,7 @@ class RoundDetailsSpec extends AppDbSpec {
   }
 
   private def signedIn[A](request: FakeRequest[A], viewer: User, contestId: Long): FakeRequest[A] =
-    request.withSession(Secured.UserName -> viewer.email, Secured.CurrentContestId -> contestId.toString)
+    request.signedInAs(viewer, Some(contestId))
 
   private def get(app: Application, viewer: User, path: String, contestId: Long): Future[Result] =
     route(app, signedIn(FakeRequest(GET, path), viewer, contestId).withCSRFToken).get

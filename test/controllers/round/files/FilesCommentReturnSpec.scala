@@ -10,6 +10,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import testkit.SignIn._
 import testkit.{AppDbSpec, RoundPhaseFixtures}
 
 import scala.concurrent.Future
@@ -29,7 +30,7 @@ class FilesCommentReturnSpec extends AppDbSpec with RoundPhaseFixtures {
   private def files(r: Long) = s"/admin/rounds/$r/files"
 
   private def signed[A](user: User, contestId: Long, base: FakeRequest[A]) =
-    base.withSession(Secured.UserName -> user.email, Secured.CurrentContestId -> contestId.toString).withCSRFToken
+    base.signedInAs(user, Some(contestId)).withCSRFToken
 
   private def view(app: Application, user: User, contestId: Long, path: String): Future[Result] =
     route(app, signed(user, contestId, FakeRequest(GET, path))).get

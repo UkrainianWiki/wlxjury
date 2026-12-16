@@ -16,8 +16,7 @@ class SeriesAdminsSpec extends DbSpec {
 
   private val thisYear = java.time.Year.now().getValue
 
-  private def root: User =
-    User.create(User("Root", s"root${System.nanoTime()}@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
+  private def root: User = testkit.TestData.createRoot()
 
   private def member(name: String, contest: ContestJury, role: String = "organizer", wiki: Option[String] = None): User =
     User.create(User(name, s"$name${System.nanoTime()}@example.org", None, Set(role), Some("hash"), contest.id,

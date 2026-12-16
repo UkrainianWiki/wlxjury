@@ -7,6 +7,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.TestData.member
 import testkit.{AppDbSpec, RoundFormSource}
 
 import scala.concurrent.Future
@@ -22,16 +23,13 @@ class RoundLinksSpec extends AppDbSpec {
 
   private val contestId = 10L
 
-  private def member(email: String, role: String, contest: Long = contestId): User =
-    User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contest)))
-
   /** Rounds 1 "First" → 2 "Second" → 3 "Third" (and 4, cancelled, from 2), 5 with no edge; its admin,
     * organizer and a juror of round 2.
     */
   private def setUp(): (Seq[Round], Map[String, User]) = {
     createContests(contestId)
-    val users = Map("admin" -> member("admin@example.com", "admin"),
-      "organizer" -> member("organizer@example.com", "organizer"), "juror" -> member("juror@example.com", "jury"))
+    val users = Map("admin" -> member("admin@example.com", "admin", contestId),
+      "organizer" -> member("organizer@example.com", "organizer", contestId), "juror" -> member("juror@example.com", "jury", contestId))
     val first = roundDao.create(Round(None, 1, Some("First"), contestId, distribution = 0))
     val second = roundDao.create(Round(None, 2, Some("Second"), contestId, distribution = 0, previous = Some(first.getId.toString)))
     val third = roundDao.create(Round(None, 3, Some("Third"), contestId, distribution = 0, previous = Some(second.getId.toString)))
@@ -124,8 +122,8 @@ class RoundLinksSpec extends AppDbSpec {
       testDbApp { app =>
         val (Seq(_, second, _, _, _), _) = setUp()
         createContests(20)
-        member("other-org@example.com", "organizer", contest = 20)
-        member("other-admin@example.com", "admin", contest = 20)
+        member("other-org@example.com", "organizer", contestId = 20)
+        member("other-admin@example.com", "admin", contestId = 20)
         val refused = Seq(
           ("other-org@example.com", stat(second)), ("other-org@example.com", review(second)),
           ("other-admin@example.com", stat(second)), ("other-admin@example.com", review(second)),

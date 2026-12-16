@@ -14,6 +14,7 @@ import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
+import testkit.TestData.member
 
 /** Reassigning a juror's unrated files (its preview on "Jurors and voting", `?reassign=`, part 2 of
   * docs/plans/2026-12-04-jurors-and-voting.md; [[RetiredRoundPages.reassignJuror]], the old page's address, and
@@ -29,9 +30,6 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
 
   private val contestId = 10L
 
-  private def member(email: String, role: String, contest: Long = contestId): User =
-    User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contest)))
-
   /** Contest 10: an open round of one juror per file: files 1-3 the juror's, 4-6 juror2's; an inactive
     * member in the round with no files; a contest juror outside it; its organizer and admin. Contest 20
     * with its admin, a juror and a round of theirs. Root.
@@ -40,14 +38,14 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
     createContests(contestId, 20)
     imageDao.batchInsert((1L to 6L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
     val users = Map(
-      "juror" -> member("juror@example.com", "jury"),
-      "juror2" -> member("juror2@example.com", "jury"),
-      "newjuror" -> member("newjuror@example.com", "jury"),
-      "inactive" -> member("inactive@example.com", User.NO_ROLE),
-      "organizer" -> member("organizer@example.com", "organizer"),
-      "admin" -> member("admin@example.com", "admin"),
-      "other-admin" -> member("other-admin@example.com", "admin", contest = 20),
-      "other-juror" -> member("other-juror@example.com", "jury", contest = 20),
+      "juror" -> member("juror@example.com", "jury", contestId),
+      "juror2" -> member("juror2@example.com", "jury", contestId),
+      "newjuror" -> member("newjuror@example.com", "jury", contestId),
+      "inactive" -> member("inactive@example.com", User.NO_ROLE, contestId),
+      "organizer" -> member("organizer@example.com", "organizer", contestId),
+      "admin" -> member("admin@example.com", "admin", contestId),
+      "other-admin" -> member("other-admin@example.com", "admin", contestId = 20),
+      "other-juror" -> member("other-juror@example.com", "jury", contestId = 20),
       "root" -> User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
     )
     val round = roundDao.create(Round(None, 1, Some("R"), contestId, distribution = 1, active = true))
@@ -137,7 +135,7 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
         val (round, other, users) = setUp()
         val r = round.getId
         // a member of the contest with no role: in the round, a juror's row; refused the page
-        val noRole = member("norole@example.com", User.NO_ROLE)
+        val noRole = member("norole@example.com", User.NO_ROLE, contestId)
         Seq((r: Long, u: User) => page(r, u), (r: Long, u: User) => s"${path(r)}?juror=${u.getId}").map { at =>
           val signedOut = route(app, FakeRequest(GET, at(r, users("juror")))
             .withHeaders("X-Requested-With" -> "XMLHttpRequest")).get

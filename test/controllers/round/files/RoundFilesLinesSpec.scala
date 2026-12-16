@@ -13,6 +13,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.series.{ContestSeries, SeriesAdmins}
+import testkit.SignIn._
 import testkit.{AppDbSpec, RoundPhaseFixtures}
 
 import scala.concurrent.Future
@@ -65,8 +66,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
   }
 
   private def signed(who: Who, base: FakeRequest[play.api.mvc.AnyContentAsEmpty.type]) =
-    who.user.fold(base)(u => base.withSession((Seq(Secured.UserName -> u.email) ++
-      who.current.map(Secured.CurrentContestId -> _.toString)): _*)).withCSRFToken
+    who.user.fold(base)(base.signedInAs(_, who.current)).withCSRFToken
 
   private def get(app: Application, who: Who, path: String): Future[Result] = route(app, signed(who, FakeRequest(GET, path))).get
 

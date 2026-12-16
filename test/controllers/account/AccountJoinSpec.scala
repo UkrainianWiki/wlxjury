@@ -14,6 +14,7 @@ import scalikejdbc._
 import services.distribution.{RoundRebalanceHandler, RoundRebalanceService}
 import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
 import services.{AccountJoin, AccountJoinHandler, AccountJoinMail, TestRoundServices}
+import testkit.SignIn.sessionFor
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
@@ -32,14 +33,6 @@ import scala.jdk.CollectionConverters._
 class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
 
   private implicit val autoSession: DBSession = AutoSession
-
-  private def session(user: User, contestId: Option[Long]): Seq[(String, String)] =
-    Seq(Secured.UserName -> user.email) ++ contestId.map(Secured.CurrentContestId -> _.toString)
-
-  private def person(name: String, email: String, contestId: Option[Long], role: String = "jury",
-      verified: Boolean = true, wiki: Option[String] = None, root: Boolean = false): User =
-    User.create(User(name, email, None, if (root) Set(User.ROOT_ROLE) else Set(role), Some(hash("secret")), contestId,
-      wikiAccount = wiki, isRoot = root, emailVerifiedAt = if (verified) Some(java.time.ZonedDateTime.now) else None))
 
   private def stored(u: User): User = User.findById(u.getId).get
 
@@ -85,7 +78,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
       app: Application): Future[Result] = {
     val query = (contestId.map(c => s"contestId=$c") ++ accounts.map(a => s"account=${a.getId}") ++
       kept.map(k => s"kept=${k.getId}")).mkString("&")
-    route(app, FakeRequest(GET, s"/admin/accounts/join?$query").withSession(session(by, contestId): _*)).get
+    route(app, FakeRequest(GET, s"/admin/accounts/join?$query").withSession(sessionFor(by, contestId): _*)).get
   }
 
   private def signatureOf(html: String, joined: User): String =
@@ -95,7 +88,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
   private def start(by: User, contestId: Option[Long], kept: User, joined: User, signature: String,
       notify: Boolean = false)(implicit app: Application): Future[Result] =
     route(app, FakeRequest(POST, s"/admin/accounts/join${contestId.fold("")(c => s"?contestId=$c")}")
-      .withSession(session(by, contestId): _*)
+      .withSession(sessionFor(by, contestId): _*)
       .withFormUrlEncodedBody(Seq("kept" -> kept.getId.toString, "joined" -> joined.getId.toString,
         "signature" -> signature) ++ Option.when(notify)("notify" -> "true"): _*)).get
 
@@ -182,7 +175,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         val gone = person("Gone", "gone@example.org", Some(10))
         DB.autoCommit(implicit autoSession => sql"UPDATE users SET deleted_at = NOW(3) WHERE id = ${gone.getId}".update())
         def raw(query: String, by: User = admin) =
-          route(app, FakeRequest(GET, s"/admin/accounts/join?contestId=10&$query").withSession(session(by, Some(10)): _*)).get
+          route(app, FakeRequest(GET, s"/admin/accounts/join?contestId=10&$query").withSession(sessionFor(by, Some(10)): _*)).get
         status(raw(s"account=${a.getId}&account=999999")) === NOT_FOUND
         status(raw(s"account=${a.getId}&account=${gone.getId}")) === NOT_FOUND
         status(raw(s"account=${a.getId}&account=${root.getId}")) === FORBIDDEN
@@ -233,11 +226,11 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         val c = person("Bo C", "bo.c@example.org", Some(10), wiki = Some("Bo"))
         val d = person("Bo D", "bo.d@example.org", Some(20), wiki = Some("Bo"))
         val report = Jsoup.parse(contentAsString(route(app, FakeRequest(GET, "/admin/duplicates?contestId=10")
-          .withSession(session(admin, Some(10)): _*)).get))
+          .withSession(sessionFor(admin, Some(10)): _*)).get))
         report.select("a.duplicates-join").asScala.map(_.attr("href")) ===
           Seq(AccountJoinController.previewUrl(Some(10), Seq(a.getId, b.getId)))
         // the panel: the edited account typed the other's wiki account
-        val edit = route(app, FakeRequest(POST, "/users/save").withSession(session(admin, Some(10)): _*)
+        val edit = route(app, FakeRequest(POST, "/users/save").withSession(sessionFor(admin, Some(10)): _*)
           .withFormUrlEncodedBody("id" -> c.getId.toString, "fullname" -> c.fullname, "email" -> c.email,
             "emailWas" -> c.email, "wikiAccount" -> "Anna", "roles" -> "jury", "contest" -> "10", "lang" -> "en")).get
         status(edit) === BAD_REQUEST
@@ -533,7 +526,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         val started = start(admin, Some(10), k, j, sig)
         status(started) === SEE_OTHER
         val jobPage = redirectLocation(started).get
-        val page = route(app, FakeRequest(GET, jobPage).withSession(session(admin, Some(10)): _*)).get
+        val page = route(app, FakeRequest(GET, jobPage).withSession(sessionFor(admin, Some(10)): _*)).get
         status(page) === OK
         contentAsString(page) must contain("was joined into")
         stored(j).deletedAt must beSome
@@ -541,7 +534,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         // another contest's admin: nothing of it
         createContests(30)
         val admin30 = person("Admin30", "admin30@example.com", Some(30), "admin")
-        status(route(app, FakeRequest(GET, jobPage).withSession(session(admin30, Some(30)): _*)).get) === NOT_FOUND
+        status(route(app, FakeRequest(GET, jobPage).withSession(sessionFor(admin30, Some(30)): _*)).get) === NOT_FOUND
       }
     }
 
@@ -725,10 +718,10 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         // after a round step: no Cancel; an admin can't abandon, root can
         val admin = person("Admin", "admin@example.com", Some(10), "admin")
         status(route(app, FakeRequest(POST, s"/admin/accounts/join/${failed.id}/abandon")
-          .withSession(session(admin, Some(10)): _*)).get) === FORBIDDEN
+          .withSession(sessionFor(admin, Some(10)): _*)).get) === FORBIDDEN
         val (abandoned, log) = accountLog {
           val r = route(app, FakeRequest(POST, s"/admin/accounts/join/${failed.id}/abandon")
-            .withSession(session(root, None): _*)).get
+            .withSession(sessionFor(root, None): _*)).get
           status(r)
           r
         }
@@ -773,7 +766,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
           .forall(_.isInstanceOf[services.UserService.InJoin]) must beTrue
         UserContestJdbc.find(k.getId, 20) must beNone
         // a role change on Edit user
-        val edit = route(app, FakeRequest(POST, "/users/save").withSession(session(admin, Some(10)): _*)
+        val edit = route(app, FakeRequest(POST, "/users/save").withSession(sessionFor(admin, Some(10)): _*)
           .withFormUrlEncodedBody("id" -> k.getId.toString, "fullname" -> k.fullname, "email" -> k.email,
             "emailWas" -> k.email, "wikiAccount" -> "", "roles" -> "organizer", "contest" -> "10", "lang" -> "en")).get
         contentAsString(edit) must contain("is being joined with another account")
@@ -861,7 +854,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         // Admin B retries through the job's page: finished for B
         val (retried, log) = accountLog {
           val r = route(app, FakeRequest(POST, s"/admin/jobs/${held.id}/retry")
-            .withSession(session(adminB, Some(10)): _*)).get
+            .withSession(sessionFor(adminB, Some(10)): _*)).get
           status(r)
           r
         }
@@ -886,7 +879,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         UserContestJdbc.createMembership(j.getId, 20, "jury")
         val (held, _, _) = heldJoin(adminBoth, k, j, 10)
         def as(u: User, method: String, path: String) =
-          route(app, FakeRequest(method, path).withSession(session(u, Some(10)): _*)).get
+          route(app, FakeRequest(method, path).withSession(sessionFor(u, Some(10)): _*)).get
         status(as(admin10, GET, s"/admin/jobs/${held.id}")) === NOT_FOUND
         status(as(admin10, POST, s"/admin/jobs/${held.id}/cancel")) === NOT_FOUND
         status(as(admin10, POST, s"/admin/jobs/${held.id}/retry")) === NOT_FOUND

@@ -13,6 +13,7 @@ import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler}
 import services.jobs.{JobJdbc, JobStatus}
+import testkit.TestData.member
 import testkit.{AppDbSpec, RulesSection}
 
 import scala.concurrent.Future
@@ -31,9 +32,6 @@ import scala.jdk.CollectionConverters._
 class RoundMembershipAbandonSpec extends AppDbSpec {
 
   private val thisYear = java.time.Year.now().getValue
-
-  private def member(email: String, role: String, contest: Long): User =
-    User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contest)))
 
   private final case class Fixture(contest: Long, other: Long, round: Round, root: User, seriesAdmin: User)
 

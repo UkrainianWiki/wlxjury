@@ -15,6 +15,7 @@ import scalikejdbc._
 import services.RoundService
 import services.imports.DeletedFiles
 import testkit.AppDbSpec
+import testkit.TestData._
 
 import java.util.concurrent.ConcurrentLinkedQueue
 import scala.concurrent.Future
@@ -44,31 +45,28 @@ class RoundStatCountsSpec extends AppDbSpec {
     * people (its organizer has no wiki account).
     */
   private def fixture(): Fixture = {
-    val a = contestDao.create(None, "WLM", 2026, "Ukraine")
-    val b = contestDao.create(None, "WLE", 2026, "Ukraine")
-    def user(name: String, role: String, contest: Option[ContestJury], account: Option[String] = None) =
-      userDao.create(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = contest.flatMap(_.id),
-        wikiAccount = account))
-    val admin = user("Admin", "admin", Some(a))
-    val organizer = user("Org", "organizer", Some(a), Some(OrgAccount))
-    val juror = user("Juror", "jury", Some(a))
-    val organizerB = user("OrgB", "organizer", Some(b))
-    val adminB = user("AdminB", "admin", Some(b))
-    val root = user("Root", "root", None)
+    val a = createContest()
+    val b = createContest("WLE")
+    val admin = createUser("Admin", "admin", a.id)
+    val organizer = createUser("Org", "organizer", a.id, Some(OrgAccount))
+    val juror = createUser("Juror", "jury", a.id)
+    val organizerB = createUser("OrgB", "organizer", b.id)
+    val adminB = createUser("AdminB", "admin", b.id)
+    val root = createUser("Root", "root", None)
     val authors = Seq(1L -> Some("Ivan"), 2L -> Some("ivan"), 3L -> Some("[[User:Ivan|Ivan]]"),
       4L -> Some("{{Unknown|author}}"), 5L -> Some("  "), 6L -> None, 7L -> Some(OrgAccount), 8L -> Some(OrgAccount),
       9L -> Some(OrgAccount), 20L -> Some("Someone"), 30L -> Some(OrgAccount))
     val images = authors.map { case (id, author) => Image(id, s"File:F$id.jpg", None, None, 640, 480, author = author) }
     imageDao.batchInsert(images)
     def img(id: Long) = images.find(_.pageId == id).get
-    val pre = roundDao.create(Round(None, 1, Some("Pre-screening"), contestId = a.getId, active = false))
-    val round = roundDao.create(Round(None, 2, Some("R"), contestId = a.getId, active = true))
-    val history = roundDao.create(Round(None, 3, Some("H"), contestId = a.getId, active = true))
-    val empty = roundDao.create(Round(None, 4, Some("E"), contestId = a.getId, active = true))
-    val roundB = roundDao.create(Round(None, 1, Some("B"), contestId = b.getId, active = true))
-    selectionDao.batchInsert((1L to 9L).map(id => Vote(img(id), juror, round, 0)))
-    selectionDao.batchInsert(Seq(1L, 2L).map(id => Vote(img(id), juror, history, 0)))
-    selectionDao.batchInsert(Seq(Vote(img(30L), juror, roundB, 0)))
+    val pre = createRound(a, 1, "Pre-screening", active = false)
+    val round = createRound(a, 2, "R")
+    val history = createRound(a, 3, "H")
+    val empty = createRound(a, 4, "E")
+    val roundB = createRound(b, 1, "B")
+    saveVotes((1L to 9L).map(id => Vote(img(id), juror, round, 0)))
+    saveVotes(Seq(1L, 2L).map(id => Vote(img(id), juror, history, 0)))
+    saveVotes(Seq(Vote(img(30L), juror, roundB, 0)))
     DB.localTx { implicit s =>
       DeletedFiles.markDeleted(Seq(8L))
       sql"UPDATE round_image SET status = 'dq', dq_code = 'coi' WHERE round_id = ${round.getId} AND page_id = 9".update()

@@ -13,6 +13,7 @@ import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
+import testkit.TestData.createRoot
 
 /** Root's contest series pages (contest series plan §5.3, §6; CY-1): root only (signed out: the
   * login page or nothing written; a juror, an organizer and a contest admin: 403, nothing written);
@@ -31,7 +32,6 @@ class SeriesControllerSpec extends AppDbSpec {
     route(app, withSession.withFormUrlEncodedBody(form: _*).withCSRFToken).get
   }
 
-  private def rootUser = User.create(User("Root", s"root${System.nanoTime()}@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
   private def member(role: String, contest: ContestJury) =
     User.create(User(role, s"$role${System.nanoTime()}@example.org", None, Set(role), Some("hash"), contest.id))
 
@@ -41,7 +41,7 @@ class SeriesControllerSpec extends AppDbSpec {
       testDbApp { implicit app =>
         db.scalikejdbc.SharedTestDb.truncateAll()
         val contest = ContestJuryJdbc.create(None, "Wiki Loves Monuments", 2025, "Nepal")
-        val root = rootUser
+        val root = createRoot()
         val seriesId = ContestSeries.createSeriesTx("Wiki Loves Monuments in Nepal", Some("wlm"), Some("Nepal"), None, root.getId).toOption.get
         val gets = Seq("/admin/series", "/admin/series/assign", s"/admin/series/$seriesId", s"/admin/contests/${contest.getId}/series")
         val posts = Seq(
@@ -78,7 +78,7 @@ class SeriesControllerSpec extends AppDbSpec {
       testDbApp { implicit app =>
         db.scalikejdbc.SharedTestDb.truncateAll()
         val contest = ContestJuryJdbc.create(None, "Wiki Loves Monuments", 2025, "Nepal")
-        val root = rootUser
+        val root = createRoot()
         val page = Jsoup.parse(contentAsString(send(GET, "/contests", Some(root))))
         val link = page.select("#contests-manage-series a")
         // the maintainer's decision of 2026-11-20: next to the Series menu, not in root's pages
@@ -100,7 +100,7 @@ class SeriesControllerSpec extends AppDbSpec {
     "let root create a series, confirm proposals as a batch, undo it, and retire a contest" in {
       testDbApp { implicit app =>
         db.scalikejdbc.SharedTestDb.truncateAll()
-        val root = rootUser
+        val root = createRoot()
         val y24 = ContestJuryJdbc.create(None, "Wiki Loves Monuments", 2024, "Ukraine")
         val y25 = ContestJuryJdbc.create(None, "Wiki Loves Monuments", 2025, "Ukraine")
         val created = send(POST, "/admin/series", Some(root), "name" -> "Wiki Loves Earth in Ukraine", "contestType" -> "wle",
@@ -166,7 +166,7 @@ class SeriesControllerSpec extends AppDbSpec {
     "confirm a proposal beside a same-year contest flagged by its round files only" in {
       testDbApp { implicit app =>
         db.scalikejdbc.SharedTestDb.truncateAll()
-        val root = rootUser
+        val root = createRoot()
         val ticked = ContestJuryJdbc.create(None, "Wiki Loves Monuments", 2025, "Ukraine")
         // the same type, country and year, flagged only by its round's files (Armenia's)
         val host = services.diagnostics.HealthFixtures.contestWithFiles("Wiki Loves Monuments", 2025, "Ukraine",
@@ -189,7 +189,7 @@ class SeriesControllerSpec extends AppDbSpec {
     "group the contest menu by series, and keep a retired contest out of it and of switching" in {
       testDbApp { implicit app =>
         db.scalikejdbc.SharedTestDb.truncateAll()
-        val root = rootUser
+        val root = createRoot()
         val year = java.time.Year.now().getValue
         val now = ContestJuryJdbc.create(None, "Wiki Loves Monuments", year, "Nepal")
         val last = ContestJuryJdbc.create(None, "Wiki Loves Monuments", year - 1, "Nepal")

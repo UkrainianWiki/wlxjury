@@ -9,6 +9,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import testkit.TestData._
 import testkit.{AppDbSpec, NavMenus}
 
 import scala.concurrent.Future
@@ -43,35 +44,26 @@ class NavbarMenusSpec extends AppDbSpec {
     * sub-regions (Via Regia) with the juror on the same files and votes.
     */
   private def fixture(): Fixture = {
-    val a = contestDao.create(None, "WLM", 2026, "Ukraine")
-    def round(n: Int, rates: Rates, nomination: Option[String] = None) =
-      roundDao.create(Round(None, n, Some(s"Round $n"), contestId = a.getId, rates = rates, active = true,
-        specialNomination = nomination))
-    val r = round(1, Round.binaryRound)
-    val commentsOnly = round(2, Round.commentsOnlyRound)
-    val viaRegia = round(3, Round.binaryRound, Some("Віа Регіа"))
-    def user(name: String, role: String) =
-      userDao.create(User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = a.id))
+    val a = createContest()
+    val r = createRound(a, 1, "Round 1")
+    val commentsOnly = createRound(a, 2, "Round 2", Round.commentsOnlyRound)
+    val viaRegia = createRound(a, 3, "Round 3", specialNomination = Some("Віа Регіа"))
+    def user(name: String, role: String) = createUser(name, role, a.id)
     val juror = user("Juror", "jury")
     val quiet = user("Quiet Juror", "jury")
     val organizer = user("Org", "organizer")
     val orgJuror = user("Org Juror", "organizer")
-    val images = (1L to 8L).map(id =>
-      Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"${if (id <= 4) 12 else 14}-345-$id")))
-    imageDao.batchInsert(images)
+    val images = createFiles(1L to 8L)(id => s"${if (id <= 4) 12 else 14}-345-$id")
     val rates = Seq(1, 0, -1, 0, 1, 1, 0, 0)
     for (rnd <- Seq(r, commentsOnly, viaRegia)) {
-      rnd.addUsers(Seq(RoundUser(rnd.getId, juror.getId, "jury", active = true)))
-      selectionDao.batchInsert(images.zip(rates).map { case (i, rate) =>
-        Vote(i, juror, rnd, if (rnd == commentsOnly) 0 else rate) })
+      addJurors(rnd, juror)
+      saveVotes(votes(rnd, juror, images, (if (rnd == commentsOnly) Seq.fill(8)(0) else rates): _*))
     }
-    r.addUsers(Seq(RoundUser(r.getId, quiet.getId, "jury", active = true)))
-    selectionDao.batchInsert(Seq(Vote(images(1), quiet, r, 0), Vote(images(2), quiet, r, 1),
+    addJurors(r, quiet)
+    saveVotes(Seq(Vote(images(1), quiet, r, 0), Vote(images(2), quiet, r, 1),
       Vote(images(0), orgJuror, r, 0), Vote(images(1), orgJuror, r, 0)))
-    def comment(by: User, pageId: Long) =
-      CommentJdbc.create(by.getId, by.fullname, r.getId, Some(a.getId), pageId, "a comment", "2026-11-12T14:05:00+02:00")
-    comment(juror, 1)
-    comment(organizer, 6)
+    addComment(juror, r, 1, "a comment", "2026-11-12T14:05:00+02:00")
+    addComment(organizer, r, 6, "a comment", "2026-11-12T14:05:00+02:00")
     val admin = user("Admin", "admin")
     val root = userDao.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE)))
     Fixture(a, r, commentsOnly, viaRegia, juror, quiet, organizer, orgJuror, admin, root)

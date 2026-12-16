@@ -11,6 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.AccountTokenService
+import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
@@ -23,9 +24,6 @@ import scala.jdk.CollectionConverters._
   */
 class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
 
-  private def as[A](user: User, contestId: Option[Long] = None)(request: FakeRequest[A]): FakeRequest[A] =
-    request.withSession(Seq(Secured.UserName -> user.email) ++ contestId.map(Secured.CurrentContestId -> _.toString): _*)
-
   private val LinkInPage = """/invitation/([A-Za-z0-9_-]{43})""".r
 
   private def linkIn(page: Future[Result])(implicit app: Application): String = {
@@ -37,19 +35,19 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
   private def shareReset(by: User, id: Long, contestId: Option[Long])(implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     call(userController(new RecordingMail).sharePasswordLink(id, contestId),
-      as(by, contestId.orElse(by.contestId))(FakeRequest(POST, s"/users/$id/password/share")).withCSRFToken)
+      FakeRequest(POST, s"/users/$id/password/share").signedInAs(by, contestId.orElse(by.contestId)).withCSRFToken)
   }
 
   private def shareInvitation(by: User, id: Long, contestId: Long)(implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     call(userController(new RecordingMail).shareInvitation(id, contestId),
-      as(by, Some(contestId))(FakeRequest(POST, s"/users/$id/invitation/share?contestId=$contestId")).withCSRFToken)
+      FakeRequest(POST, s"/users/$id/invitation/share?contestId=$contestId").signedInAs(by, Some(contestId)).withCSRFToken)
   }
 
   private def resetByMail(mail: RecordingMail, root: User, id: Long)(implicit app: Application): String = {
     implicit val mat: Materializer = app.materializer
     status(call(userController(mail).resetPassword(id),
-      as(root)(FakeRequest(POST, s"/users/resetpasswd/$id")).withCSRFToken)) === SEE_OTHER
+      FakeRequest(POST, s"/users/resetpasswd/$id").signedInAs(root).withCSRFToken)) === SEE_OTHER
     mail.lastToken
   }
 
@@ -57,7 +55,7 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
       app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     call(userController(mail).saveUser(),
-      as(admin, Some(contestId))(FakeRequest(POST, "/users/save")).withFormUrlEncodedBody(
+      FakeRequest(POST, "/users/save").signedInAs(admin, Some(contestId)).withFormUrlEncodedBody(
         "contest" -> contestId.toString, "id" -> "0", "sendInvitation" -> "true", "fullname" -> "Person",
         "email" -> email, "roles" -> "jury").withCSRFToken)
   }
@@ -73,7 +71,7 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
   private def usersResult(by: User, contestId: Long)(implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     call(userController(new RecordingMail).users(Some(contestId)),
-      as(by, Some(contestId))(FakeRequest(GET, s"/admin/users?contestId=$contestId")).withCSRFToken)
+      FakeRequest(GET, s"/admin/users?contestId=$contestId").signedInAs(by, Some(contestId)).withCSRFToken)
   }
 
   private def usersPage(by: User, contestId: Long)(implicit app: Application): Document = {
@@ -86,13 +84,13 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
   private def editPage(by: User, id: Long, contestId: Option[Long])(implicit app: Application): Document = {
     implicit val mat: Materializer = app.materializer
     Jsoup.parse(contentAsString(call(userController(new RecordingMail).editUser(id, contestId),
-      as(by, contestId)(FakeRequest(GET, s"/users/edit/$id")).withCSRFToken)))
+      FakeRequest(GET, s"/users/edit/$id").signedInAs(by, contestId).withCSRFToken)))
   }
 
   private def changesPage(by: User, contestId: Long, session: Option[Long])(implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     call(new AccountChangeController(app.injector.instanceOf[ControllerComponents]).changes(contestId),
-      as(by, session)(FakeRequest(GET, s"/admin/account-changes?contestId=$contestId")).withCSRFToken)
+      FakeRequest(GET, s"/admin/account-changes?contestId=$contestId").signedInAs(by, session).withCSRFToken)
   }
 
   /** The links table's rows: each row's class and text. */
@@ -302,7 +300,7 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
           contentAsString(r) must not(contain("pending-invitations")).and(not(contain("New password")))
         }
         val other = call(userController(new RecordingMail).users(Some(10)),
-          as(otherAdmin, Some(20))(FakeRequest(GET, "/admin/users?contestId=10")).withCSRFToken)
+          FakeRequest(GET, "/admin/users?contestId=10").signedInAs(otherAdmin, Some(20)).withCSRFToken)
         status(other) === FORBIDDEN
         contentAsString(other) must not(contain("pending-invitations"))
         val signedOut = route(app, FakeRequest(GET, "/admin/users?contestId=10")).get
@@ -381,7 +379,7 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
         passwordSet(juror.getId).size === 1
 
         // the admin sets the password on the edit page: their entry, without a kind
-        status(call(userController(new RecordingMail).saveUser(), as(admin, Some(10))(FakeRequest(POST, "/users/save"))
+        status(call(userController(new RecordingMail).saveUser(), FakeRequest(POST, "/users/save").signedInAs(admin, Some(10))
           .withFormUrlEncodedBody("id" -> juror.getId.toString, "fullname" -> juror.fullname, "email" -> juror.email,
             "wikiAccount" -> "", "roles" -> "jury", "contest" -> "10", "password" -> "admin-set-pw").withCSRFToken)) ===
           SEE_OTHER

@@ -8,6 +8,7 @@ import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
+import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.jdk.CollectionConverters._
@@ -17,9 +18,6 @@ import scala.jdk.CollectionConverters._
   * for accounts that still have a sort value.
   */
 class UserOrderSpec extends AppDbSpec with AccountTestSupport {
-
-  private def as[A](user: User, contestId: Option[Long])(request: FakeRequest[A]): FakeRequest[A] =
-    request.withSession(Seq(Secured.UserName -> user.email) ++ contestId.map(Secured.CurrentContestId -> _.toString): _*)
 
   private def setSort(userId: Long, sort: Int): Unit =
     DB.autoCommit(implicit s => sql"UPDATE users SET sort = $sort WHERE id = $userId".update())
@@ -48,7 +46,7 @@ class UserOrderSpec extends AppDbSpec with AccountTestSupport {
         implicit val mat: Materializer = app.materializer
         val (admin, jurors) = fixture()
         val html = contentAsString(call(userController(new RecordingMail).users(Some(10)),
-          as(admin, Some(10))(FakeRequest(GET, "/admin/users?contestId=10")).withCSRFToken))
+          FakeRequest(GET, "/admin/users?contestId=10").signedInAs(admin, Some(10)).withCSRFToken))
         val positions = jurors.map(j => html.indexOf(j.email))
         (positions must not(contain(-1))) and (positions === positions.sorted)
       }
@@ -60,8 +58,7 @@ class UserOrderSpec extends AppDbSpec with AccountTestSupport {
         // a round held in review: the new-round form has no jurors (2026-11-16), its jurors form has
         val round = services.TestRoundServices.roundService()
           .submit(db.scalikejdbc.Round(None, 0, Some("R"), 10, active = true), Nil, None, review = true).round
-        val html = contentAsString(route(app, as(admin, Some(10))(
-          FakeRequest(GET, s"/admin/rounds/${round.getId}/jurors")).withCSRFToken).get)
+        val html = contentAsString(route(app, FakeRequest(GET, s"/admin/rounds/${round.getId}/jurors").signedInAs(admin, Some(10)).withCSRFToken).get)
         val options = Jsoup.parse(html).select("select[name^=jurors] option").asScala.map(_.attr("value"))
           .filter(_.nonEmpty).toSeq
         options === jurors.map(_.getId.toString)
@@ -77,7 +74,7 @@ class UserOrderSpec extends AppDbSpec with AccountTestSupport {
         val (_, jurors) = fixture()
         val root = account("root@example.com", None, "jury", root = true)
         val html = contentAsString(call(userController(new RecordingMail).editUser(jurors.head.getId, Some(10)),
-          as(root, Some(10))(FakeRequest(GET, s"/users/edit/${jurors.head.getId}")).withCSRFToken))
+          FakeRequest(GET, s"/users/edit/${jurors.head.getId}").signedInAs(root, Some(10)).withCSRFToken))
         val doc = Jsoup.parse(html)
         (doc.select("input[name=fullname]").size === 1) and (doc.select("[name=sort]").size === 0)
       }
@@ -88,7 +85,7 @@ class UserOrderSpec extends AppDbSpec with AccountTestSupport {
         implicit val mat: Materializer = app.materializer
         val (admin, jurors) = fixture()
         val juror = jurors.head
-        val result = call(userController(new RecordingMail).saveUser(), as(admin, Some(10))(FakeRequest(POST, "/users/save"))
+        val result = call(userController(new RecordingMail).saveUser(), FakeRequest(POST, "/users/save").signedInAs(admin, Some(10))
           .withFormUrlEncodedBody("id" -> juror.getId.toString, "fullname" -> "Renamed Juror", "email" -> juror.email,
             "wikiAccount" -> "", "roles" -> "jury", "contest" -> "10", "sort" -> "99").withCSRFToken)
         (status(result) === SEE_OTHER) and
