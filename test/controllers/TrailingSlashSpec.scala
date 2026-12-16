@@ -1,17 +1,15 @@
 package controllers
 
-import db.scalikejdbc.PlayTestDb
 import play.api.Application
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 /** A path with a trailing slash that no route takes (`/auth/`) is redirected, through the
   * router, to the path without it ([[TrailingSlashController]]): GET and HEAD only, the query
   * kept, never off the site.
   */
-class TrailingSlashSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class TrailingSlashSpec extends AppDbSpec {
 
   private def send(app: Application, method: String, path: String) = {
     val request = FakeRequest(method, path).withHeaders(ACCEPT -> "text/html")

@@ -5,7 +5,8 @@ import org.intracer.wmua.{Image, ImageWithRating, Vote}
 import org.jsoup.Jsoup
 import play.api.mvc.{Flash, RequestHeader}
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppSpec
 
 import scala.jdk.CollectionConverters._
 
@@ -15,7 +16,7 @@ import scala.jdk.CollectionConverters._
   * (fetchpriority) and never lazily. The tiles of the juror gallery and the contest files are
   * made by Unite Gallery's script, so they have none of these in the markup. No database.
   */
-class ImageLoadingAttributesSpec extends PlaySpecification {
+class ImageLoadingAttributesSpec extends AppSpec {
 
   import LargeViewRenders._
 

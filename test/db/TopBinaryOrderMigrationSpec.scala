@@ -1,20 +1,16 @@
 package db
 
-import db.scalikejdbc.{Round, SharedTestDb, TestDb}
+import db.scalikejdbc.Round
 import org.intracer.wmua.{BinaryOrder, ContestJury}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import _root_.scalikejdbc._
 import java.nio.file.{Files, Paths}
+import testkit.DbSpec
 
 /** V72: the order of a round's top-N from a yes/no previous round, a nullable column added to
   * the rounds, NULL (a round from before it) the legacy rule; additive, so rerunning it changes
   * nothing.
   */
-class TopBinaryOrderMigrationSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-  sequential
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class TopBinaryOrderMigrationSpec extends DbSpec {
 
   private def migrate(): Unit = {
     val sql = new String(Files.readAllBytes(Paths.get(

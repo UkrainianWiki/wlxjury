@@ -1,13 +1,14 @@
 package controllers
 
 import controllers.CsrfTestApp.{token, withCsrfApp}
-import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, PlayTestDb, SeriesJdbc, SharedTestDb, User, UserContestJdbc}
+import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, SeriesJdbc, SharedTestDb, User, UserContestJdbc}
 import play.api.Application
 import play.api.mvc.{Cookie, Result}
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.AccountTokenService
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -20,9 +21,7 @@ import scala.concurrent.Future
   * value). The signed-out pages show the cookie's set, Codex with none; an invitation its contest's.
   * The rules without the router: [[PageStyleSpec]].
   */
-class StyleSpec extends PlaySpecification with PlayTestDb with org.specs2.mock.Mockito {
-
-  sequential
+class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
 
   private val email = "tina@example.com"
   private val otherEmail = "omar@example.com"

@@ -1,7 +1,7 @@
 package controllers
 
 import db.RoleAllowlistMigration
-import db.scalikejdbc.{PlayTestDb, User, UserContestJdbc}
+import db.scalikejdbc.{User, UserContestJdbc}
 import org.apache.pekko.stream.Materializer
 import org.jsoup.Jsoup
 import org.specs2.mock.Mockito
@@ -12,6 +12,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.{SMTPOrWikiMail, UserService}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -21,9 +22,7 @@ import scala.jdk.CollectionConverters._
   * 400 that writes nothing, for their own account, another member and a new or existing
   * account; a stored bad role grants nothing.
   */
-class RoleAssignmentSpec extends PlaySpecification with PlayTestDb with Mockito {
-
-  sequential
+class RoleAssignmentSpec extends AppDbSpec with Mockito {
 
   private def mailer = mock[SMTPOrWikiMail]
 

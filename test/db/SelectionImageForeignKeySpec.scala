@@ -1,22 +1,15 @@
 package db
 
 import _root_.scalikejdbc._
-import db.scalikejdbc.{SharedTestDb, TestDb}
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
+import testkit.DbSpec
 
 import java.nio.file.{Files, Paths}
 
 /** V58 archives and deletes the selection rows whose image is gone, and adds the foreign
   * key FK_selection_page_id (ON DELETE CASCADE) to images.
   */
-class SelectionImageForeignKeySpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class SelectionImageForeignKeySpec extends DbSpec {
 
   /** V58's statements, run against copies of the tables (t_selection, t_images): the
     * shared ones already have the key, and other specs use them meanwhile.

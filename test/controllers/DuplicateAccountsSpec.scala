@@ -1,13 +1,14 @@
 package controllers
 
 import controllers.CsrfTestApp.{token => csrfToken, withCsrfApp}
-import db.scalikejdbc.{AccountJoinRequestJdbc, PlayTestDb, Round, User, UserIdentity, UserIdentityJdbc}
+import db.scalikejdbc.{AccountJoinRequestJdbc, Round, User, UserIdentity, UserIdentityJdbc}
 import org.apache.pekko.stream.Materializer
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test._
 import scalikejdbc._
 import services.DuplicateAccounts
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -18,9 +19,7 @@ import scala.concurrent.Future
   * good. Signed-out users, organizers, jurors, inactive members and other contests' admins get
   * nothing; the POST needs the CSRF token. Nothing is mailed (the controller has no mailer).
   */
-class DuplicateAccountsSpec extends PlaySpecification with PlayTestDb with AccountTestSupport {
-
-  sequential
+class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
 
   private def session(user: User, contestId: Option[Long]): Seq[(String, String)] =
     Seq(Secured.UserName -> user.email) ++ contestId.map(Secured.CurrentContestId -> _.toString)

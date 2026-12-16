@@ -7,10 +7,11 @@ import play.api.Application
 import play.api.libs.json.Json
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -22,9 +23,7 @@ import scala.jdk.CollectionConverters._
   * page; the paused round's page and vote error for its jurors; Start/Stop refused while a job holds
   * the round; root's Release of a round left frozen.
   */
-class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundJurorsAuthorizationSpec extends AppDbSpec {
 
   private implicit val autoSession: DBSession = AutoSession
 

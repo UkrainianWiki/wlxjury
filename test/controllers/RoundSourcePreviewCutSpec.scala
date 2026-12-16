@@ -7,12 +7,13 @@ import play.api.Application
 import play.api.inject.bind
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.SourcePreview
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobJdbc, JobStatus}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -22,8 +23,7 @@ import scala.concurrent.Future
   * failing with the form's message (no candidates, above all, inside a tie) shown on the preview's page and in the job's
   * status, with a way back to File rules; a threshold stays a threshold.
   */
-class RoundSourcePreviewCutSpec extends PlaySpecification with PlayTestDb {
-  sequential
+class RoundSourcePreviewCutSpec extends AppDbSpec {
 
   private val kyiv = java.time.ZoneId.of("Europe/Kyiv")
   private val may = UploadWindow.of(UploadWindow.Custom, java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 5, 31), kyiv)

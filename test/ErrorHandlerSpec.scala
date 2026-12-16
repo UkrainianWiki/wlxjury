@@ -1,10 +1,8 @@
-import db.scalikejdbc.PlayTestDb
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 /** Error pages show a message from conf/messages, never the error's own text. */
-class ErrorHandlerSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class ErrorHandlerSpec extends AppDbSpec {
 
   "the round form's link back (ErrorHandler.formBack, review of #269)" should {
     "be a same-host File rules or Add round Referer's path and query only, else none (the round form's pages since design D, step 5)" in {

@@ -1,6 +1,6 @@
 package api
 
-import db.scalikejdbc.{PlayTestDb, User}
+import db.scalikejdbc.User
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import org.apache.pekko.stream.scaladsl.Source
@@ -11,9 +11,10 @@ import play.api.libs.crypto.DefaultCookieSigner
 import play.api.libs.json.{JsValue, Json}
 import play.api.mvc.{Cookie, DefaultSessionCookieBaker, EssentialAction, Handler, RequestHeader, Result, Results, Session}
 import play.api.routing.Router
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import sttp.model.Method
 import sttp.tapir.EndpointIO
+import testkit.AppDbSpec
 
 import java.lang.reflect.Modifier
 import java.nio.charset.StandardCharsets.UTF_8
@@ -46,10 +47,7 @@ import scala.util.Try
   * an endpoint passed to Tapir's interpreter without going through `Api.serverEndpoints`. A reviewer
   * still checks a new route.
   */
-class ApiRouterGuardSpec extends PlaySpecification with PlayTestDb {
-
-  // the examples share the app and truncate its tables
-  sequential
+class ApiRouterGuardSpec extends AppDbSpec {
 
   /** A group whose handler records the caller it ran with, and answers 200. */
   private class Recording extends CallerRoutes {

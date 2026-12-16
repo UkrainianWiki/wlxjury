@@ -1,11 +1,12 @@
 package controllers
 
 import controllers.CsrfTestApp.{token, withCsrfApp}
-import db.scalikejdbc.{ApiTokenJdbc, ApiTokenScope, PlayTestDb, User, UserContestJdbc}
+import db.scalikejdbc.{ApiTokenJdbc, ApiTokenScope, User, UserContestJdbc}
 import play.api.Application
 import play.api.mvc.Result
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import services.ApiTokenService
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -13,9 +14,7 @@ import scala.concurrent.Future
   * apiTokens.scala.html): a signed-in session creates one with the CSRF token and sees it in
   * that response only; a user revokes only their own; a token signs nothing in here.
   */
-class ApiTokenPageSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class ApiTokenPageSpec extends AppDbSpec {
 
   private val email = "tina@example.com"
   private val otherEmail = "omar@example.com"

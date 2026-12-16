@@ -8,11 +8,12 @@ import play.api.Application
 import play.api.i18n.{Lang, Messages, MessagesApi}
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.{RoundFreezes, RoundMembershipHandler}
 import services.jobs.{JobJdbc, JobStatus}
 import services.series.{ContestSeries, SeriesAdmins}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -28,9 +29,7 @@ import scala.jdk.CollectionConverters._
   *    land on the page named by the request's origin (`from`), done or refused, with the message they give today;
   *    without one, as before; refused as before to those who may not press them; the session's contest unchanged.
   */
-class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
-
-  sequential
+class RoundHeaderSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private val filter = RoundsFilter.Default.withStatus(RoundsFilter.Status.Active).withKind(RoundsFilter.Kind.Rated)
 

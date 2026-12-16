@@ -7,8 +7,9 @@ import org.jsoup.nodes.{Document, Element}
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -22,9 +23,7 @@ import scala.jdk.CollectionConverters._
   * contest on one hash token moved apart), the same on every page and in the Track menu's swatches; the Rounds page's hint for a merge alone on Main
   * and its warning for a missing previous round. Organizers see the chips and the menu read only.
   */
-class RoundTrackSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundTrackSpec extends AppDbSpec {
 
   private val Prefix = "Category:WLM 2026 in Ukraine - "
 

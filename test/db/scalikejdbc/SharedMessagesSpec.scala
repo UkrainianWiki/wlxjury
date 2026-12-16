@@ -1,16 +1,14 @@
 package db.scalikejdbc
 
-import org.specs2.mutable.Specification
 import play.api.i18n.{DefaultLangs, DefaultMessagesApi, Lang, Langs, MessagesApi}
 import play.api.inject.bind
 import services.imports.{CommonsSource, FakeCommonsSource}
+import testkit.AppDbSpec
 
 /** The per-test apps bind the shared app's `Langs` and `MessagesApi` ([[SharedMessages]]),
   * unless their config changes them or their own overrides bind them.
   */
-class SharedMessagesSpec extends Specification with PlayTestDb {
-
-  sequential
+class SharedMessagesSpec extends AppDbSpec {
 
   private def sharedApi: MessagesApi = { SharedPlayApp.init(); SharedPlayApp.app.injector.instanceOf[MessagesApi] }
   private def sharedLangs: Langs = { SharedPlayApp.init(); SharedPlayApp.app.injector.instanceOf[Langs] }

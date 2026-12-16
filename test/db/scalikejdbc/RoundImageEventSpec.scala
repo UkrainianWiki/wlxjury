@@ -3,9 +3,8 @@ package db.scalikejdbc
 import db.scalikejdbc.RoundImageEventJdbc.{Action, Change}
 import db.scalikejdbc.RoundImageJdbc.DqCode
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
+import testkit.DbSpec
 
 import java.sql.SQLException
 
@@ -14,12 +13,7 @@ import java.sql.SQLException
   * transaction, after the `round_image` rows, with the round locked first: a failure rolls the
   * rows, the moved votes and the event back together.
   */
-class RoundImageEventSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundImageEventSpec extends DbSpec {
 
   /** A round with a juror's votes on files 1 and 2: the round and the juror. */
   private def setUp(): (Long, Long) = {

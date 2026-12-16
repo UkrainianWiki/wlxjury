@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{ImageJdbc, PlayTestDb, Round, RoundImageJdbc, TestDb, User, UserContestJdbc}
+import db.scalikejdbc.{ImageJdbc, Round, RoundImageJdbc, TestDb, User, UserContestJdbc}
 import org.intracer.wmua.Image
 import org.intracer.wmua.cmd.DistributeImages
 import org.jsoup.Jsoup
@@ -8,10 +8,11 @@ import play.api.Application
 import play.api.i18n.{Lang, MessagesApi}
 import play.api.inject.bind
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.{DistributionSource, RoundDistributionHandler, RoundSourceSnapshot}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
+import testkit.AppDbSpec
 
 import scala.jdk.CollectionConverters._
 
@@ -20,8 +21,7 @@ import scala.jdk.CollectionConverters._
   * form's one button, its files listed and looked up by the fill; its lines browsable as a list's. Saved only by the
   * contest's admins (the round form's permission), with the CSRF token.
   */
-class CommonsCategorySourceSpec extends PlaySpecification with PlayTestDb {
-  sequential
+class CommonsCategorySourceSpec extends AppDbSpec {
 
   private val Intake = "Category:Intake"
 

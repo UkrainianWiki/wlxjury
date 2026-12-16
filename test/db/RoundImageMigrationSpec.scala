@@ -1,9 +1,8 @@
 package db
 
 import _root_.scalikejdbc._
-import db.scalikejdbc.{RoundImageJdbc, SharedTestDb, TestDb}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
+import db.scalikejdbc.RoundImageJdbc
+import testkit.DbSpec
 
 import java.nio.file.{Files, Paths}
 
@@ -11,12 +10,7 @@ import java.nio.file.{Files, Paths}
   * run on copies of the tables (t_...) as V84 finds them, as other specs use the shared ones
   * meanwhile. The backfill must equal the GROUP BY over the votes, and a rerun change nothing.
   */
-class RoundImageMigrationSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundImageMigrationSpec extends DbSpec {
 
   private val tables = "round_image|round|images|vote_aside|vote"
 

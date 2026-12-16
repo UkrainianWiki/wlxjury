@@ -2,9 +2,8 @@ package db.scalikejdbc
 
 import org.intracer.wmua.{ContestJury, CriteriaRate, Image, Vote}
 import org.specs2.matcher.ThrownExpectations
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
+import testkit.DbSpec
 
 import java.time.{Instant, ZoneId, ZonedDateTime}
 
@@ -17,12 +16,7 @@ import java.time.{Instant, ZoneId, ZonedDateTime}
   * Service-level: the writes open their own transactions, so the tables are truncated before
   * each example (CLAUDE.md). Thrown expectations: a check in the middle of an example counts.
   */
-class VoteVotedAtSpec extends Specification with ThrownExpectations with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
 
   private case class Fixture(contest: ContestJury, juror: User, round: Round)
 

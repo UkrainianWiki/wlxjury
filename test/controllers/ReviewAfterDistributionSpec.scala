@@ -8,10 +8,11 @@ import play.api.Application
 import play.api.libs.json.Json
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -27,9 +28,7 @@ import scala.jdk.CollectionConverters._
   *    source and filters…";
   *  - a round in review, or being distributed, keeps its page as before.
   */
-class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class ReviewAfterDistributionSpec extends AppDbSpec {
 
   /** A contest with 8 files in its category, two jurors, an organizer and an admin; another contest's admin. */
   private def setUp(): ContestJury = {

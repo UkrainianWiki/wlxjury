@@ -3,12 +3,12 @@ package controllers
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
 import org.scalawiki.wlx.dto.Monument
-import org.specs2.mutable.Specification
 import play.api.Application
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import scalikejdbc._
 import services.imports.DeletedFiles
+import testkit.AppDbSpec
 
 /** The monument page (decisions D5-D8 of 2026-11-13): the public list data for every signed-in
   * user; the monument's files in a contest and round only where the user may see them, checked
@@ -16,9 +16,7 @@ import services.imports.DeletedFiles
   * their own gallery with the monument (the maintainer's decision of 2026-11-14). And the
   * monuments' entry.
   */
-class MonumentControllerSpec extends Specification with PlayTestDb {
-
-  sequential
+class MonumentControllerSpec extends AppDbSpec {
 
   private val Id = "07-101-0001"
   private val Author = "SecretAuthor"

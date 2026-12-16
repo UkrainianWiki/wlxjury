@@ -1,9 +1,8 @@
 package db.scalikejdbc
 
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
+import testkit.DbSpec
 
 /** [[VoteJdbc.castIn]]: a cast vote is a rate other than 0, or a criterion's mark (a criteria rate above 0) on a vote
   * whose own rate is 0, in `vote` or aside in `vote_aside`; the rows of rate 0 a distribution adds, and a mark cleared
@@ -12,12 +11,7 @@ import scalikejdbc._
   *
   * Service-level: the vote writes open their own transactions, so the tables are truncated before each example.
   */
-class VoteCastSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class VoteCastSpec extends DbSpec {
 
   private case class Fixture(contest: ContestJury, juror: User, criteria: Seq[Long])
 

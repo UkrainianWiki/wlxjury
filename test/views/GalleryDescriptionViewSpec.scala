@@ -3,12 +3,13 @@ package views
 import controllers.{Pager, RateDistribution, RoundList}
 import play.api.mvc.{Flash, RequestHeader}
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppSpec
 
 /** unitegallery shows a tile's `data-description` with jQuery's `.html()`, so the attribute
   * holds HTML: the file's title in it is escaped once more, and `.html()` shows it as text.
   */
-class GalleryDescriptionViewSpec extends PlaySpecification {
+class GalleryDescriptionViewSpec extends AppSpec {
 
   private val juror = LargeViewRenders.juror
 

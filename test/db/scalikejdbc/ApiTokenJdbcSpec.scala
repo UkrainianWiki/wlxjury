@@ -1,9 +1,8 @@
 package db.scalikejdbc
 
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.ApiTokenService
+import testkit.DbSpec
 
 import java.time.temporal.ChronoUnit
 
@@ -12,13 +11,7 @@ import java.time.temporal.ChronoUnit
   * expired, and its user is not deleted. The service writes with autoSession, so the
   * tables are truncated before each example.
   */
-class ApiTokenJdbcSpec extends Specification with BeforeAll with BeforeEach with TestDb {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-
-  override protected def before: Any = SharedTestDb.truncateAll()
+class ApiTokenJdbcSpec extends DbSpec {
 
   private def newUser(email: String): User =
     User.create(User(email, email, password = Some(services.PasswordHasher.default.hash("secret"))))

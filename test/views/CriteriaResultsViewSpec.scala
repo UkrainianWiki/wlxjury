@@ -7,7 +7,7 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.i18n.Messages
 import play.api.mvc.{AnyContentAsEmpty, Flash, Request}
-import play.api.test.PlaySpecification
+import testkit.AppSpec
 
 import scala.jdk.CollectionConverters._
 
@@ -17,7 +17,7 @@ import scala.jdk.CollectionConverters._
   * the criteria in the large view's list of votes; the rate labelled as a sum (U7); names by
   * their message or fallback text, escaped (fallback texts are entered by admins).
   */
-class CriteriaResultsViewSpec extends PlaySpecification {
+class CriteriaResultsViewSpec extends AppSpec {
 
   private val juror = LargeViewRenders.juror
   /** 2 criteria of 10 stars. */

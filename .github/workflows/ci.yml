@@ -150,13 +150,14 @@ jobs:
         # CLAUDE.md's options, but sbt gets 2g: a cold Test/compile (no incremental state on a
         # runner) runs out of heap at 512m. The check script keeps the full output in target/checks/
         # and prints a bounded summary; the full log is uploaded below. build.sbt forwards
-        # -Dwlxjury.test.mariadb-image to the forked test JVM (SharedTestDb.Image).
+        # -Dwlxjury.test.mariadb-image to the forked test JVM (SharedTestDb.Image). Gatling/compile
+        # compiles the simulations, which Test/compile leaves out (build.sbt), so that they stay checked.
         run: >-
           python3 scripts/agent-check.py --timeout 0 --
           sbt -J-Xmx3g -J-Dfile.encoding=UTF-8 "-Dwlxjury.test.mariadb-image=$MARIADB_IMAGE"
           "-Dwlxjury.query-plans=$QUERY_PLANS"
           'set Test / javaOptions ++= Seq("-Xmx768m", "-Dfile.encoding=UTF-8")'
-          Test/compile test
+          Test/compile Gatling/compile test
         env:
           MARIADB_IMAGE: ${{ matrix.mariadb }}
 

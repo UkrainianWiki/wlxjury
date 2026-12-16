@@ -11,10 +11,11 @@ import play.api.Application
 import play.api.inject.bind
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.{DistributionSource, RoundSourceSnapshot}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -29,9 +30,7 @@ import scala.jdk.CollectionConverters._
   * contest, nothing saved; the signed out the sign-in page; a POST without the CSRF token the 403; root as before. A
   * posted `contest` never decides: a section saves the round as stored, the one form naming another contest is refused.
   */
-class RoundSaveContestAuthorizationSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
-
-  sequential
+class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private implicit val autoSession: DBSession = AutoSession
 

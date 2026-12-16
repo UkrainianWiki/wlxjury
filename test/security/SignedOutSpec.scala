@@ -1,17 +1,15 @@
 package security
 
-import db.scalikejdbc.PlayTestDb
 import play.api.Application
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 import views.AppRoutes
 
 /** G2b: every route that is not public (`RouteAuthSpec.Public`), sent without a session
   * through the router with placeholder ids, is refused: a page request gets the login
   * redirect or a 401, a script request (`X-Requested-With`) a 401. No action runs signed out.
   */
-class SignedOutSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class SignedOutSpec extends AppDbSpec {
 
   private val PathParam = """\$\w+<[^>]+>""".r
 

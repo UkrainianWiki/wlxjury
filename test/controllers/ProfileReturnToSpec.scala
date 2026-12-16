@@ -1,12 +1,13 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, User}
+import db.scalikejdbc.User
 import org.apache.pekko.stream.Materializer
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -15,9 +16,7 @@ import scala.concurrent.Future
   * Only a local path that is not the profile's or another account action's, nor sign-out or a
   * contest switch ([[UserController.profileReturnTo]]); otherwise the save goes where it did.
   */
-class ProfileReturnToSpec extends PlaySpecification with PlayTestDb with AccountTestSupport {
-
-  sequential
+class ProfileReturnToSpec extends AppDbSpec with AccountTestSupport {
 
   private def session[A](user: User)(request: FakeRequest[A]): FakeRequest[A] =
     request.withSession(Secured.UserName -> user.email, Secured.CurrentContestId -> "10")

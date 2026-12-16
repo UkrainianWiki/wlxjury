@@ -1,19 +1,18 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, Rates, Round, VoteJdbc, User}
+import db.scalikejdbc.{Rates, Round, VoteJdbc, User}
 import org.intracer.wmua.{ContestJury, Image}
 import play.api.inject.bind
 import play.api.libs.json.Json
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
+import testkit.AppDbSpec
 
 /** The round edit page and the new files' count it loads on demand. Its jurors are on "Jurors and voting"
   * (docs/plans/2026-12-04-jurors-and-voting.md, part 1, task 3): no Jurors panel, and no fragment of the jurors' table.
   */
-class RoundEditPageSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
-
-  sequential
+class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private def image(id: Long) = Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
 

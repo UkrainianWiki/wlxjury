@@ -1,12 +1,13 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, User}
+import db.scalikejdbc.User
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test._
 import services.diagnostics.HealthFixtures
 import services.imports.ImportState
 import services.jobs.{JobError, JobStatus}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -16,9 +17,7 @@ import scala.concurrent.Future
   * and facts on the page, no other contest's data, and masked addresses. A page GET switches the
   * session's contest, as every admin page does.
   */
-class ContestHealthPageSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class ContestHealthPageSpec extends AppDbSpec {
 
   private def page(by: Option[User], contestId: Long, current: Option[Long] = None)(implicit
       app: Application): Future[Result] = {

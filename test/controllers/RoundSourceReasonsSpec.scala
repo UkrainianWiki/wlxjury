@@ -1,17 +1,18 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, Round, TestDb, User, UserContestJdbc}
+import db.scalikejdbc.{Round, TestDb, User, UserContestJdbc}
 import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.i18n.{Lang, MessagesApi}
 import play.api.inject.bind
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.DistributionSource
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.series.{ContestSeries, SeriesAdmins}
+import testkit.AppDbSpec
 
 import scala.jdk.CollectionConverters._
 
@@ -20,8 +21,7 @@ import scala.jdk.CollectionConverters._
   * those who may see the round's conflicts (`User.canViewRoundConflicts`); the summaries count the files not eligible
   * by reason; a line decided before V124 (no reason) says "Not eligible" alone. Who reaches the pages is unchanged.
   */
-class RoundSourceReasonsSpec extends PlaySpecification with PlayTestDb {
-  sequential
+class RoundSourceReasonsSpec extends AppDbSpec {
 
   /** 101 eligible; 102 under 1 Mpx; 103 by the contest's board member (a conflict of interest); 104 under 1 Mpx,
     * its reason cleared below as a version written before V124 has none.

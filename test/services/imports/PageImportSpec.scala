@@ -1,24 +1,18 @@
 package services.imports
 
 import db.scalikejdbc.ImageJdbc.FileList
-import db.scalikejdbc.{ImageJdbc, SharedTestDb, TestDb}
+import db.scalikejdbc.ImageJdbc
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.TestImportServices
 import services.jobs.{JobJdbc, JobStatus}
+import testkit.DbSpec
 
 /** Importing the files of a WLx contest's winners page ([[ImportSource.PageFiles]]) or a
   * list: each with its country, of the contest's country category it is in
   * ([[ContestCountries]]); of a page, only those in one, not the icons and logo it shows.
   */
-class PageImportSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class PageImportSpec extends DbSpec {
 
   private val winners = "Commons:Wiki Loves Earth 2026/Winners"
   private val root = "Category:Images from Wiki Loves Earth 2026"
