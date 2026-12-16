@@ -13,6 +13,7 @@ import services.imports.AuthorNormalizeHandler
 import testkit.AppDbSpec
 
 import scala.concurrent.Future
+import testkit.TestData.member
 
 /** Starting the `author_normalize` job ("Normalize stored authors"): root only, with the
   * CSRF token; refused to a contest's admin, organizer and juror and to the signed out, as a
@@ -23,15 +24,12 @@ class AuthorNormalizeAuthorizationSpec extends AppDbSpec {
 
   private val contestId = 10L
 
-  private def member(email: String, role: String): User =
-    User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contestId)))
-
   private def setUp(): Unit = {
     createContests(contestId)
     imageDao.batchInsert(Seq(Image(1L, "File:Image1.jpg", None, None, 640, 480, author = Some("[[User:Петро_Грушко|Петро]]"))))
-    member("juror@example.com", "jury")
-    member("organizer@example.com", "organizer")
-    member("admin@example.com", "admin")
+    member("juror@example.com", "jury", contestId)
+    member("organizer@example.com", "organizer", contestId)
+    member("admin@example.com", "admin", contestId)
     User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
   }
 

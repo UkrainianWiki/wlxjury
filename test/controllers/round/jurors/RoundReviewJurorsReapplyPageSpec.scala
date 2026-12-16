@@ -10,6 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
+import testkit.TestData.member
 import testkit.{AppDbSpec, RoundFormSource}
 
 import scala.concurrent.Future
@@ -26,9 +27,6 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
 
   private val contestId = 10L
 
-  private def member(email: String, role: String, contest: Long = contestId): User =
-    User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contest)))
-
   /** Contest 10: files 1-4 small (0.8 Mpx), 5-8 large (6 Mpx) in its category, two jurors, an
     * organizer and an admin, and a round in review with no juror; contest 20 with its own admin.
     */
@@ -40,10 +38,10 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
       else Image(i, s"File:Image$i.jpg", None, None, 3000, 2000, Some(s"12-345-$i")))
     imageDao.batchInsert(imgs)
     CategoryLinkJdbc.addToCategory(contest.categoryId.get, imgs)
-    val jurors = Seq(member("juror1@example.com", "jury"), member("juror2@example.com", "jury"))
-    member("organizer@example.com", "organizer")
-    member("admin@example.com", "admin")
-    member("other-admin@example.com", "admin", contest = 20)
+    val jurors = Seq(member("juror1@example.com", "jury", contestId), member("juror2@example.com", "jury", contestId))
+    member("organizer@example.com", "organizer", contestId)
+    member("admin@example.com", "admin", contestId)
+    member("other-admin@example.com", "admin", contestId = 20)
     val round = TestRoundServices.roundService()
       .submit(Round(None, 0, Some("R"), contestId, active = true), Nil, None, review = true).round
     (roundDao.findById(round.getId).get, jurors)
@@ -388,7 +386,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
       testDbApp { app =>
         val (round, jurors) = setUp()
         // an admin whose membership of the contest is deactivated (the edit form's "no role")
-        val former = member("former-admin@example.com", "admin")
+        val former = member("former-admin@example.com", "admin", contestId)
         UserContestJdbc.updateRole(former.getId, contestId, User.NO_ROLE)
         val body = Seq("jurorsShown" -> "true", "jurors[0]" -> jurors.head.getId.toString, "voteType" -> "rated",
           "maxRate" -> "21")

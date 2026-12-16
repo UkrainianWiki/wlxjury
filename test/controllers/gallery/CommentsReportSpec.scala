@@ -11,6 +11,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.TestData._
 import testkit.{AppDbSpec, CsvRows, NavMenus}
 
 import java.io.StringReader
@@ -53,28 +54,19 @@ class CommentsReportSpec extends AppDbSpec {
     * id) region 12's files come before region 80's: 1, 2, 3, 5, 6, 8, 4, 7.
     */
   private def fixture(): Fixture = {
-    val a = contestDao.create(None, "WLM", 2026, "Ukraine")
-    val b = contestDao.create(None, "WLE", 2026, "Ukraine")
-    val earlier = roundDao.create(Round(None, 1, Some("Pre-screening"), contestId = a.getId, rates = Round.binaryRound,
-      active = false))
-    val round = roundDao.create(Round(None, 2, Some("Round 2"), contestId = a.getId, rates = Round.binaryRound,
-      active = true))
-    val roundB = roundDao.create(Round(None, 1, Some("B"), contestId = b.getId, rates = Round.binaryRound, active = true))
-    def user(name: String, role: String) =
-      userDao.create(User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = a.id))
-    val juror1 = user("Juror 1", "jury")
-    val juror2 = user("Juror 2", "jury")
-    val organizer = user("Org", "organizer")
-    val admin = user("Adm", "admin")
-    val images = (1L to 8L).map { id =>
-      val region = if (id == 4 || id == 7) "80" else "12"
-      Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"$region-345-$id"))
-    }
-    imageDao.batchInsert(images)
-    round.addUsers(Seq(juror1, juror2).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
-    selectionDao.batchInsert(
-      images.take(6).zip(Seq(1, 1, 0, 0, -1, -1)).map { case (i, r) => Vote(i, juror1, round, r) } ++
-        images.drop(4).zip(Seq(1, 0, 1, 0)).map { case (i, r) => Vote(i, juror2, round, r) })
+    val a = createContest()
+    val b = createContest("WLE")
+    val earlier = createRound(a, 1, "Pre-screening", active = false)
+    val round = createRound(a, 2, "Round 2")
+    val roundB = createRound(b, 1, "B")
+    val juror1 = createUser("Juror 1", "jury", a.id)
+    val juror2 = createUser("Juror 2", "jury", a.id)
+    val organizer = createUser("Org", "organizer", a.id)
+    val admin = createUser("Adm", "admin", a.id)
+    val images = createFiles(1L to 8L)(id => s"${if (id == 4 || id == 7) "80" else "12"}-345-$id")
+    addJurors(round, juror1, juror2)
+    saveVotes(votes(round, juror1, images.take(6), 1, 1, 0, 0, -1, -1), votes(round, juror2, images.drop(4), 1, 0, 1, 0))
+    // comments under a shown name only, by account 1, as an older client wrote them
     def comment(by: String, r: Round, pageId: Long, text: String, at: String = "2026-11-12T14:05:00+02:00") =
       CommentJdbc.create(1, by, r.getId, Some(r.contestId), pageId, text, at)
     comment("Juror 1", round, 5, "five, this round")

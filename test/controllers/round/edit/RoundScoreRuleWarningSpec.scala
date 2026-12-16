@@ -9,6 +9,7 @@ import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
+import testkit.TestData.member
 
 /** The warning beside the score rule ([[RoundController.ScoreRuleWarning]]), in the Rating section of "Jurors and
   * voting" for a round given out (part 3 of docs/plans/2026-12-04-jurors-and-voting.md; before it the round form's): in
@@ -22,15 +23,12 @@ class RoundScoreRuleWarningSpec extends AppDbSpec {
 
   private val contestId = 10L
 
-  private def member(email: String, role: String): User =
-    User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contestId)))
-
   /** A round of the contest with one juror and one vote of `rate` on its file. */
   private def setUp(rate: Int, rates: Int = 5, rule: AverageRule = AverageRule.Rated): Round = {
     createContests(contestId)
     imageDao.batchInsert(Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
-    val juror = member("juror@example.com", "jury")
-    member("admin@example.com", "admin")
+    val juror = member("juror@example.com", "jury", contestId)
+    member("admin@example.com", "admin", contestId)
     val round = roundDao.create(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(rates), active = true,
       averageRule = rule))
     round.addUsers(Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))

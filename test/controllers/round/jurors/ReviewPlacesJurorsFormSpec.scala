@@ -13,6 +13,7 @@ import scalikejdbc._
 import services.TestRoundServices
 import services.imports.ContestCountries
 import services.places.PlaceScheme
+import testkit.TestData.member
 import testkit.{AppDbSpec, RoundFormSource}
 
 import scala.concurrent.Future
@@ -33,9 +34,6 @@ class ReviewPlacesJurorsFormSpec extends AppDbSpec {
 
   private val contestId = 10L
   private val nationalId = 30L
-
-  private def member(email: String, role: String, contest: Long = contestId): User =
-    User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contest)))
 
   private final case class Fixture(round: Round, jurors: Seq[User], contest: ContestJury)
 
@@ -58,10 +56,10 @@ class ReviewPlacesJurorsFormSpec extends AppDbSpec {
       CategoryLinkJdbc.addCountries(Seq(1L, 2L, 3L).map(_ -> (prefix + "Armenia")) ++
         Seq(4L, 5L).map(_ -> (prefix + "Bénin")))
     }
-    val jurors = Seq(member("juror1@example.com", "jury"), member("juror2@example.com", "jury"))
-    member("organizer@example.com", "organizer")
-    member("admin@example.com", "admin")
-    member("other-admin@example.com", "admin", contest = 20)
+    val jurors = Seq(member("juror1@example.com", "jury", contestId), member("juror2@example.com", "jury", contestId))
+    member("organizer@example.com", "organizer", contestId)
+    member("admin@example.com", "admin", contestId)
+    member("other-admin@example.com", "admin", contestId = 20)
     val round = TestRoundServices.roundService()
       .submit(Round(None, 0, Some("R"), contestId, active = true), Nil, None, review = true).round
     Fixture(roundDao.findById(round.getId).get, jurors, contest)

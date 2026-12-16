@@ -11,6 +11,7 @@ import scalikejdbc._
 import testkit.AppDbSpec
 
 import scala.concurrent.Future
+import testkit.TestData.member
 
 /** The warnings of a round nobody can vote in (DG10: warned, never refused), through the router:
   * a juror's voting resumed in a stopped round, and an open round with no juror who can vote (its
@@ -30,9 +31,6 @@ class RoundJurorWarningsSpec extends AppDbSpec {
   private val Act = "add a juror"
   private val Admin = "admin@example.com"
 
-  private def member(email: String, role: String): User =
-    User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contestId)))
-
   /** Contest 10: round 1, open, with two active jurors; round 2, stopped, with one juror paused;
     * a third juror in no round; its organizer and admin; root.
     */
@@ -40,11 +38,11 @@ class RoundJurorWarningsSpec extends AppDbSpec {
     createContests(contestId)
     imageDao.batchInsert(Seq(1L, 2L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
     val users = Map(
-      "juror" -> member("juror@example.com", "jury"),
-      "juror2" -> member("juror2@example.com", "jury"),
-      "juror3" -> member("juror3@example.com", "jury"),
-      "organizer" -> member("organizer@example.com", "organizer"),
-      "admin" -> member(Admin, "admin"),
+      "juror" -> member("juror@example.com", "jury", contestId),
+      "juror2" -> member("juror2@example.com", "jury", contestId),
+      "juror3" -> member("juror3@example.com", "jury", contestId),
+      "organizer" -> member("organizer@example.com", "organizer", contestId),
+      "admin" -> member(Admin, "admin", contestId),
       "root" -> User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE),
         Some(services.PasswordHasher.default.hash("secret"))))
     )

@@ -20,6 +20,7 @@ import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
+import testkit.TestData.member
 
 /** The apply of a source preview (R4 A2, docs/plans/2026-11-30-round-membership-apply.md §2;
   * [[RoundSourcePreviewController.applyChange]]) through the router, jobs run inline: the round's contest's admin
@@ -37,9 +38,6 @@ class RoundSourceApplySpec extends AppDbSpec {
 
   private val contestId = 10L
 
-  private def member(email: String, role: String, contest: Long = contestId): User =
-    User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contest)))
-
   /** Contest 10: files 1-2 small, 3-6 large; a distributed round of its juror and a round in review; its organizer,
     * admin, a member with no role, an admin who is a juror of the open round; contest 20's admin; root.
     */
@@ -49,17 +47,17 @@ class RoundSourceApplySpec extends AppDbSpec {
       if (i <= 2) 800 else 2000, Some(s"14-101-$i")))
     imageDao.batchInsert(imgs)
     CategoryLinkJdbc.addToCategory(contestDao.findById(contestId).get.categoryId.get, imgs)
-    val juror = member("juror@example.com", "jury")
-    member("organizer@example.com", "organizer")
-    member("admin@example.com", "admin")
-    member("inactive@example.com", User.NO_ROLE)
-    member("other-admin@example.com", "admin", contest = 20)
+    val juror = member("juror@example.com", "jury", contestId)
+    member("organizer@example.com", "organizer", contestId)
+    member("admin@example.com", "admin", contestId)
+    member("inactive@example.com", User.NO_ROLE, contestId)
+    member("other-admin@example.com", "admin", contestId = 20)
     User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash"), isRoot = true))
     val service = TestRoundServices.roundService()
     val open = service.createNewRound(Round(None, 0, Some("Open"), contestId, active = true), Seq(juror.getId))
     val review = service.submit(Round(None, 0, Some("Review"), contestId, active = true), Seq(juror.getId), None,
       review = true).round
-    val judging = member("admin-juror@example.com", "admin")
+    val judging = member("admin-juror@example.com", "admin", contestId)
     DB.autoCommit(implicit s =>
       sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${judging.getId}, ${open.getId}, 'jury', TRUE)".update())
     (open, review)
@@ -1083,10 +1081,10 @@ class RoundSourceApplySpec extends AppDbSpec {
           CategoryLinkJdbc.addToCategory(category, imgs)
           c.getId
         }
-        val sa = member("series@example.com", "organizer", contest = now)
+        val sa = member("series@example.com", "organizer", contestId = now)
         services.series.SeriesAdmins.grant(root, seriesId, sa.getId, None, None) must beRight
         UserContestJdbc.delete(sa.getId, now)
-        val juror = member("j@example.com", "jury", contest = old)
+        val juror = member("j@example.com", "jury", contestId = old)
         val rOld = TestRoundServices.roundService().createNewRound(Round(None, 0, Some("Open"), old, active = true),
           Seq(juror.getId)).getId
         def as(path: String) = route(app, FakeRequest(GET, path).withSession(Secured.UserName -> sa.email,

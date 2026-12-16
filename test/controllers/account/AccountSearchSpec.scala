@@ -12,6 +12,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.UserService
+import testkit.SignIn.sessionFor
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import java.util.concurrent.CountDownLatch
@@ -26,19 +27,10 @@ import scala.concurrent.{Await, ExecutionContext, Future}
   */
 class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
 
-  private def session(user: User, contestId: Option[Long]): Seq[(String, String)] =
-    Seq(Secured.UserName -> user.email) ++ contestId.map(Secured.CurrentContestId -> _.toString)
-
-  /** An account with the name, email and wiki account, a member of the contest if given. */
-  private def person(name: String, email: String, contestId: Option[Long], role: String = "jury",
-      verified: Boolean = true, password: Option[String] = Some("secret"), wiki: Option[String] = None): User =
-    User.create(User(name, email, None, Set(role), password.map(hash), contestId, wikiAccount = wiki,
-      emailVerifiedAt = if (verified) Some(java.time.ZonedDateTime.now) else None))
-
   private def searchRequest(by: Option[User], contestId: Long, text: String, current: Option[Long] = None) =
     FakeRequest(POST, s"/admin/users/search?contestId=$contestId")
       .withHeaders("X-Requested-With" -> "XMLHttpRequest")
-      .withSession(by.toSeq.flatMap(u => session(u, current.orElse(Some(contestId)))): _*)
+      .withSession(by.toSeq.flatMap(u => sessionFor(u, current.orElse(Some(contestId)))): _*)
       .withFormUrlEncodedBody("q" -> text)
 
   private def search(by: User, contestId: Long, text: String, current: Option[Long] = None)(implicit
@@ -59,7 +51,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
   private def add(by: User, contestId: Long, accountId: String, role: String = "jury", send: Boolean = false,
       tell: Boolean = false)(implicit app: Application): Future[Result] =
     route(app, FakeRequest(POST, s"/admin/users/add-existing?contestId=$contestId")
-      .withSession(session(by, Some(contestId)): _*)
+      .withSession(sessionFor(by, Some(contestId)): _*)
       .withFormUrlEncodedBody(Seq("accountId" -> accountId, "role" -> role) ++
         (if (send) Seq("sendInvitation" -> "true") else Nil) ++ (if (tell) Seq("tellOwner" -> "true") else Nil): _*)).get
 
@@ -319,7 +311,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         implicit val mat: Materializer = app.materializer
         createContests(10)
         val admin = person("Admin", "admin@example.com", Some(10), "admin")
-        val page = route(app, FakeRequest(GET, "/admin/users?contestId=10").withSession(session(admin, Some(10)): _*)).get
+        val page = route(app, FakeRequest(GET, "/admin/users?contestId=10").withSession(sessionFor(admin, Some(10)): _*)).get
         status(page) === OK
         val html = contentAsString(page)
         html must contain("id=\"account-search\"")
@@ -478,7 +470,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         val controller = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents], retiring,
           app.injector.instanceOf[modules.BlockingExecutionContext])
         val r = call(controller.addExistingAccount(Some(10)),
-          FakeRequest(POST, "/admin/users/add-existing?contestId=10").withSession(session(admin, Some(10)): _*)
+          FakeRequest(POST, "/admin/users/add-existing?contestId=10").withSession(sessionFor(admin, Some(10)): _*)
             .withFormUrlEncodedBody("accountId" -> gone.getId.toString, "role" -> "jury").withCSRFToken)
         val text = flash(r).get("users-added").get
         text must contain("Existing accounts added to the contest: 0.")
@@ -615,12 +607,12 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         session(again).get(services.AccountNotices.SessionKey) must beNone
 
         // nobody else sees them, and a page without the flag shows no bar
-        contentAsString(route(app, FakeRequest(GET, s"/users/edit/${admin.getId}").withSession(session(admin, Some(10)): _*)).get) must
+        contentAsString(route(app, FakeRequest(GET, s"/users/edit/${admin.getId}").withSession(sessionFor(admin, Some(10)): _*)).get) must
           not(contain("account-notices"))
         // not root either, on the owner's edit page (the list is the own profile's)
         val root = account("root@example.com", None, "no", root = true, verified = true)
         contentAsString(route(app, FakeRequest(GET, s"/users/edit/${owner.getId}?contestId=10")
-          .withSession(session(root, None): _*)).get) must not(contain("account-notices"))
+          .withSession(sessionFor(root, None): _*)).get) must not(contain("account-notices"))
       }
     }
 
@@ -632,7 +624,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         val owner = person("Owner", "owner@example.org", Some(20))
         implicit val messages: play.api.i18n.Messages = messagesOf
         userService(new RecordingMail).addAccountToContest(admin, owner.getId, ContestJuryJdbc.findById(10).get, "jury")
-        val flagged = session(owner, None) :+ (services.AccountNotices.SessionKey -> "1")
+        val flagged = sessionFor(owner, None) :+ (services.AccountNotices.SessionKey -> "1")
         def dismissWith(secure: Boolean) = call(
           new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents], userService(new RecordingMail),
             app.injector.instanceOf[modules.BlockingExecutionContext],
@@ -742,7 +734,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         val otherAdmin = person("Other Admin", "admin20@example.com", Some(20), "admin")
         for (current <- Seq(20L, 10L)) {
           val r = route(app, FakeRequest(POST, "/admin/users/add-existing?contestId=10")
-            .withSession(session(otherAdmin, Some(current)): _*)
+            .withSession(sessionFor(otherAdmin, Some(current)): _*)
             .withFormUrlEncodedBody("accountId" -> target.getId.toString, "role" -> "jury")).get
           status(r) === FORBIDDEN
         }

@@ -10,6 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.{AccountTokenService, ApiTokenService, LinkHost, UserService}
+import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
@@ -19,15 +20,12 @@ import scala.concurrent.Future
   */
 class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
 
-  private def as[A](user: User, contestId: Option[Long] = None)(request: FakeRequest[A]): FakeRequest[A] =
-    request.withSession(Seq(Secured.UserName -> user.email) ++ contestId.map(Secured.CurrentContestId -> _.toString): _*)
-
   private def save(mail: RecordingMail, admin: User, contestId: Long, fields: (String, String)*)(implicit
       app: Application
   ): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     call(userController(mail).saveUser(),
-      as(admin, Some(contestId))(FakeRequest(POST, "/users/save"))
+      FakeRequest(POST, "/users/save").signedInAs(admin, Some(contestId))
         .withFormUrlEncodedBody((Seq("contest" -> contestId.toString) ++ fields): _*).withCSRFToken)
   }
 
@@ -41,7 +39,7 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
   ): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     call(userController(mail).importUsers(Some(contestId)),
-      as(admin, Some(contestId))(FakeRequest(POST, s"/admin/importusers?contestId=$contestId"))
+      FakeRequest(POST, s"/admin/importusers?contestId=$contestId").signedInAs(admin, Some(contestId))
         .withFormUrlEncodedBody("sendInvitation" -> "true", "userstoimport" -> lines, "role" -> role).withCSRFToken)
   }
 
@@ -321,7 +319,7 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
         implicit val mat: Materializer = app.materializer
         def addVia(host: String, email: String) =
           status(call(userController(mail).saveUser(),
-            as(admin, Some(10))(FakeRequest(POST, "/users/save").withHeaders(HOST -> host))
+            FakeRequest(POST, "/users/save").withHeaders(HOST -> host).signedInAs(admin, Some(10))
               .withFormUrlEncodedBody("contest" -> "10", "id" -> "0", "sendInvitation" -> "true", "fullname" -> "P", "email" -> email, "roles" -> "jury")
               .withCSRFToken))
         addVia("jury.wlm.org.ua", "wlm@example.com") === SEE_OTHER
@@ -363,7 +361,7 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
         val member = account("member@example.com", Some(10), "jury", password = None, verified = true)
         val mail = new RecordingMail
         status(call(userController(mail).reinvite(member.getId, 10),
-          as(admin, Some(10))(FakeRequest(POST, s"/users/${member.getId}/invite?contestId=10")).withCSRFToken)) === SEE_OTHER
+          FakeRequest(POST, s"/users/${member.getId}/invite?contestId=10").signedInAs(admin, Some(10)).withCSRFToken)) === SEE_OTHER
         mail.recipients === Seq("member@example.com")
       }
     }

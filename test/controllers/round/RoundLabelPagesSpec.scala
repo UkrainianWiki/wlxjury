@@ -10,6 +10,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.SignIn._
 import testkit.{AppDbSpec, RoundPhaseFixtures}
 
 import scala.concurrent.Future
@@ -26,7 +27,7 @@ class RoundLabelPagesSpec extends AppDbSpec with RoundPhaseFixtures {
   private val Name = "Finale"
 
   private def signed[A](request: FakeRequest[A], user: User): FakeRequest[A] =
-    request.withSession(Secured.UserName -> user.email)
+    request.signedInAs(user)
 
   private def get(app: Application, user: User, path: String): Future[Result] =
     route(app, signed(FakeRequest(GET, path), user).withCSRFToken).get

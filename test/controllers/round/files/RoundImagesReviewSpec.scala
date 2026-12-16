@@ -10,6 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
+import testkit.TestData.member
 import testkit.{AppDbSpec, RoundFormSource}
 
 import scala.concurrent.Future
@@ -25,9 +26,6 @@ class RoundImagesReviewSpec extends AppDbSpec {
 
   private val contestId = 10L
 
-  private def member(email: String, role: String, contest: Long = contestId): User =
-    User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contest)))
-
   /** Contest 10: files 1-4 in its category, its juror, organizer and admin, a round in review
     * (its juror has one vote row, as a partly distributed review leaves it); contest 20 with its
     * own admin and an active round; root.
@@ -38,10 +36,10 @@ class RoundImagesReviewSpec extends AppDbSpec {
     val imgs = (1L to 4L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i")))
     imageDao.batchInsert(imgs)
     CategoryLinkJdbc.addToCategory(contest.categoryId.get, imgs)
-    val juror = member("juror@example.com", "jury")
-    member("organizer@example.com", "organizer")
-    member("admin@example.com", "admin")
-    member("other-admin@example.com", "admin", contest = 20)
+    val juror = member("juror@example.com", "jury", contestId)
+    member("organizer@example.com", "organizer", contestId)
+    member("admin@example.com", "admin", contestId)
+    member("other-admin@example.com", "admin", contestId = 20)
     User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
     val service = TestRoundServices.roundService()
     val round = service.submit(Round(None, 0, Some("R"), contestId, distribution = 1, active = true), Seq(juror.getId),

@@ -12,6 +12,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.UserService
+import testkit.SignIn.sessionFor
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
@@ -27,14 +28,6 @@ import scala.jdk.CollectionConverters._
   */
 class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
 
-  private def session(user: User, contestId: Option[Long]): Seq[(String, String)] =
-    Seq(Secured.UserName -> user.email) ++ contestId.map(Secured.CurrentContestId -> _.toString)
-
-  private def person(name: String, email: String, contestId: Option[Long], role: String = "jury",
-      wiki: Option[String] = None, verified: Boolean = true, root: Boolean = false): User =
-    User.create(User(name, email, None, if (root) Set(User.ROOT_ROLE) else Set(role), Some(hash("secret")), contestId,
-      wikiAccount = wiki, isRoot = root, emailVerifiedAt = if (verified) Some(java.time.ZonedDateTime.now) else None))
-
   /** The edit form of `user` in the contest as the page fills it, with `changes`. */
   private def form(user: User, contestId: Long, role: String, changes: (String, String)*): Seq[(String, String)] =
     (Map("id" -> user.getId.toString, "fullname" -> user.fullname, "email" -> user.email,
@@ -44,7 +37,7 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
   private def save(mail: RecordingMail, by: User, contestId: Long, fields: Seq[(String, String)])(implicit
       app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
-    call(userController(mail).saveUser(), FakeRequest(POST, "/users/save").withSession(session(by, Some(contestId)): _*)
+    call(userController(mail).saveUser(), FakeRequest(POST, "/users/save").withSession(sessionFor(by, Some(contestId)): _*)
       .withFormUrlEncodedBody(fields: _*).withCSRFToken)
   }
 
@@ -220,7 +213,7 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
         fields.map(_._1).toSet === Set("csrfToken", "accountId", "role")
 
         val added = call(userController(mail).addExistingAccount(Some(10)), FakeRequest(POST, "/admin/users/add-existing")
-          .withSession(session(admin, Some(10)): _*).withFormUrlEncodedBody(fields: _*).withCSRFToken)
+          .withSession(sessionFor(admin, Some(10)): _*).withFormUrlEncodedBody(fields: _*).withCSRFToken)
         status(added) === SEE_OTHER
         redirectLocation(added) must beSome(routes.UserController.users(Some(10)).url)
         flash(added).get("users-added") must beSome(contain("Its owner will see a notice in the tool when they sign in."))
@@ -286,14 +279,14 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
         }
         noPanel(route(app, FakeRequest(POST, "/users/save").withFormUrlEncodedBody(fields: _*)).get)
         for (user <- Seq(juror, organizer, inactive)) noPanel(route(app, FakeRequest(POST, "/users/save")
-          .withSession(session(user, Some(10)): _*).withFormUrlEncodedBody(fields: _*)).get)
+          .withSession(sessionFor(user, Some(10)): _*).withFormUrlEncodedBody(fields: _*)).get)
         // an admin of another contest, from its session's contest or this one's
         for (current <- Seq(20L, 10L)) noPanel(route(app, FakeRequest(POST, "/users/save")
-          .withSession(session(otherAdmin, Some(current)): _*).withFormUrlEncodedBody(fields: _*)).get)
+          .withSession(sessionFor(otherAdmin, Some(current)): _*).withFormUrlEncodedBody(fields: _*)).get)
         // nor its add, through the router
         for (user <- Seq(juror, organizer, inactive, otherAdmin)) {
           val r = route(app, FakeRequest(POST, "/admin/users/add-existing?contestId=10")
-            .withSession(session(user, Some(10)): _*)
+            .withSession(sessionFor(user, Some(10)): _*)
             .withFormUrlEncodedBody("accountId" -> elsewhere.getId.toString, "role" -> "jury")).get
           status(r) === FORBIDDEN
         }

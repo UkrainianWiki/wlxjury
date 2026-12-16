@@ -9,6 +9,7 @@ import play.api.mvc.Result
 import play.api.test._
 import scalikejdbc._
 import services.DuplicateAccounts
+import testkit.SignIn.sessionFor
 import testkit.{AccountTestSupport, AppDbSpec}
 
 import scala.concurrent.Future
@@ -22,22 +23,13 @@ import scala.concurrent.Future
   */
 class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
 
-  private def session(user: User, contestId: Option[Long]): Seq[(String, String)] =
-    Seq(Secured.UserName -> user.email) ++ contestId.map(Secured.CurrentContestId -> _.toString)
-
-  /** An account with the name, email and wiki account, a member of the contest if given. */
-  private def person(name: String, email: String, contestId: Option[Long], role: String = "jury",
-      verified: Boolean = true, wiki: Option[String] = None, root: Boolean = false): User =
-    User.create(User(name, email, None, if (root) Set(User.ROOT_ROLE) else Set(role), Some(hash("secret")), contestId,
-      wikiAccount = wiki, isRoot = root, emailVerifiedAt = if (verified) Some(java.time.ZonedDateTime.now) else None))
-
   private def page(by: User, contestId: Long)(implicit app: Application): Future[Result] =
-    route(app, FakeRequest(GET, s"/admin/duplicates?contestId=$contestId").withSession(session(by, Some(contestId)): _*)).get
+    route(app, FakeRequest(GET, s"/admin/duplicates?contestId=$contestId").withSession(sessionFor(by, Some(contestId)): _*)).get
 
   private def keep(by: User, contestId: Option[Long], accounts: Seq[User], apartFrom: Option[User] = None)(implicit
       app: Application): Future[Result] =
     route(app, FakeRequest(POST, s"/admin/duplicates/keep-separate${contestId.fold("")(c => s"?contestId=$c")}")
-      .withSession(session(by, contestId): _*)
+      .withSession(sessionFor(by, contestId): _*)
       .withFormUrlEncodedBody(accounts.map(a => "account" -> a.getId.toString) ++
         apartFrom.map(a => "apartFrom" -> a.getId.toString): _*)).get
 
@@ -110,7 +102,7 @@ class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
         groups(root, None) === Seq(idsOf(member, other, loose, rootAccount),
           idsOf(User.findByEmail("bohdan@example.org").head, User.findByEmail("bohdan2@example.org").head))
         groups(root, Some(10)) === Seq(idsOf(member, other, loose, rootAccount))
-        val all = route(app, FakeRequest(GET, "/admin/duplicates/all").withSession(session(root, None): _*)).get
+        val all = route(app, FakeRequest(GET, "/admin/duplicates/all").withSession(sessionFor(root, None): _*)).get
         status(all) === OK
         contentAsString(all) must contain("anna.other@example.org").and(contain("Root Anna")).and(contain("Bohdan"))
         // the verified-email clause of the explanation: root's only (an admin's report has no such groups)
@@ -236,7 +228,7 @@ class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
         flash(keep(admin, Some(10), Seq(c, d))).get("duplicates") must beSome("duplicates.changed")
         flash(keep(admin, Some(10), Seq(a, c))).get("duplicates") must beSome("duplicates.changed")
         status(route(app, FakeRequest(POST, "/admin/duplicates/keep-separate?contestId=10")
-          .withSession(session(admin, Some(10)): _*).withFormUrlEncodedBody("account" -> "x")).get) === BAD_REQUEST
+          .withSession(sessionFor(admin, Some(10)): _*).withFormUrlEncodedBody("account" -> "x")).get) === BAD_REQUEST
         keptRows() must beEmpty
       }
     }
@@ -281,24 +273,24 @@ class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
           status(r) === FORBIDDEN
           contentAsString(r) must not(contain("Anna"))
           status(keep(user, Some(10), Seq(a, b))) === FORBIDDEN
-          status(route(app, FakeRequest(GET, "/admin/duplicates/all").withSession(session(user, Some(10)): _*)).get) ===
+          status(route(app, FakeRequest(GET, "/admin/duplicates/all").withSession(sessionFor(user, Some(10)): _*)).get) ===
             FORBIDDEN
         }
         // an admin of another contest, from its session's contest or this one's
         val otherAdmin = person("Other Admin", "admin20@example.com", Some(20), "admin")
         for (current <- Seq(20L, 10L)) {
           val r = route(app, FakeRequest(GET, "/admin/duplicates?contestId=10")
-            .withSession(session(otherAdmin, Some(current)): _*)).get
+            .withSession(sessionFor(otherAdmin, Some(current)): _*)).get
           status(r) === FORBIDDEN
           contentAsString(r) must not(contain("Anna"))
           val k = route(app, FakeRequest(POST, "/admin/duplicates/keep-separate?contestId=10")
-            .withSession(session(otherAdmin, Some(current)): _*)
+            .withSession(sessionFor(otherAdmin, Some(current)): _*)
             .withFormUrlEncodedBody("account" -> a.getId.toString, "account" -> b.getId.toString)).get
           status(k) === FORBIDDEN
         }
         // an admin of contest 10 has no full report, nor its Keep separate (root's)
         val admin = person("Admin Ten", "admin@example.com", Some(10), "admin")
-        status(route(app, FakeRequest(GET, "/admin/duplicates/all").withSession(session(admin, Some(10)): _*)).get) ===
+        status(route(app, FakeRequest(GET, "/admin/duplicates/all").withSession(sessionFor(admin, Some(10)): _*)).get) ===
           FORBIDDEN
         status(keep(admin, None, Seq(a, b))) === FORBIDDEN
         keptRows() must beEmpty

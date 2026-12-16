@@ -10,6 +10,7 @@ import play.api.libs.json.Json
 import play.api.mvc.{Cookie, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import testkit.TestData._
 import testkit.{AppDbSpec, NavMenus}
 
 import scala.concurrent.Future
@@ -53,33 +54,23 @@ class JurorCommentsReportSpec extends AppDbSpec {
     * Juror 1's files with comments in A: 1, 3, 5; by the latest comment 1, 5, 3.
     */
   private def fixture(specialNomination: Option[String] = None): Fixture = {
-    val a = contestDao.create(None, "WLM", 2026, "Ukraine")
-    val b = contestDao.create(None, "WLE", 2026, "Ukraine")
-    val earlier = roundDao.create(Round(None, 1, Some("Pre-screening"), contestId = a.getId, rates = Round.binaryRound,
-      active = false))
-    val round = roundDao.create(Round(None, 2, Some("Round 2"), contestId = a.getId, rates = Round.binaryRound,
-      active = true, specialNomination = specialNomination))
-    val roundB = roundDao.create(Round(None, 1, Some("B"), contestId = b.getId, rates = Round.binaryRound, active = true))
-    def user(name: String, role: String, contest: ContestJury = a) =
-      userDao.create(User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = contest.id))
-    val juror1 = user("Juror 1", "jury")
-    val juror2 = user("Juror 2", "jury")
-    val organizer = user("Org", "organizer")
-    val jurorB = user("Juror B", "jury", b)
-    val former = user("Former", "jury", b)
+    val a = createContest()
+    val b = createContest("WLE")
+    val earlier = createRound(a, 1, "Pre-screening", active = false)
+    val round = createRound(a, 2, "Round 2", specialNomination = specialNomination)
+    val roundB = createRound(b, 1, "B")
+    val juror1 = createUser("Juror 1", "jury", a.id)
+    val juror2 = createUser("Juror 2", "jury", a.id)
+    val organizer = createUser("Org", "organizer", a.id)
+    val jurorB = createUser("Juror B", "jury", b.id)
+    val former = createUser("Former", "jury", b.id)
     UserContestJdbc.createMembership(former.getId, a.getId, User.NO_ROLE)
-    val images = (1L to 8L).map { id =>
-      Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(if (id <= 3) Monument else s"12-345-$id"))
-    }
-    imageDao.batchInsert(images)
-    round.addUsers(Seq(juror1, juror2, former).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
-    roundB.addUsers(Seq(RoundUser(roundB.getId, jurorB.getId, "jury", active = true)))
-    selectionDao.batchInsert(
-      images.take(6).zip(Seq(1, 1, 0, 0, -1, -1)).map { case (i, r) => Vote(i, juror1, round, r) } ++
-        images.drop(4).zip(Seq(1, 0, 1, 0)).map { case (i, r) => Vote(i, juror2, round, r) } ++
-        Seq(Vote(images(7), former, round, 0), Vote(images(1), jurorB, roundB, 0)))
-    def comment(by: User, r: Round, pageId: Long, text: String) =
-      CommentJdbc.create(by.getId, by.fullname, r.getId, Some(r.contestId), pageId, text, "2026-11-12T14:05:00+02:00")
+    val images = createFiles(1L to 8L)(id => if (id <= 3) Monument else s"12-345-$id")
+    addJurors(round, juror1, juror2, former)
+    addJurors(roundB, jurorB)
+    saveVotes(votes(round, juror1, images.take(6), 1, 1, 0, 0, -1, -1), votes(round, juror2, images.drop(4), 1, 0, 1, 0),
+      Seq(Vote(images(7), former, round, 0), Vote(images(1), jurorB, roundB, 0)))
+    def comment(by: User, r: Round, pageId: Long, text: String) = addComment(by, r, pageId, text, "2026-11-12T14:05:00+02:00")
     comment(juror1, round, 1, "one by juror 1")
     comment(organizer, earlier, 3, "three, earlier")
     comment(juror2, round, 7, "seven, juror 2's file")

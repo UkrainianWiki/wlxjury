@@ -10,6 +10,7 @@ import play.api.test.FakeRequest
 import testkit.AppDbSpec
 
 import scala.concurrent.Future
+import testkit.TestData.member
 
 /** The score option (V90, [[AverageRule]]): offered to the contest's admins with its three rules and their help, in
   * every language, on the jurors form of a round being set up and in the Rating section of "Jurors and voting" once it
@@ -21,16 +22,13 @@ class RoundAverageRuleFormSpec extends AppDbSpec {
 
   private val contestId = 10L
 
-  private def member(email: String, role: String, contest: Long = contestId): User =
-    User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contest)))
-
   private def setUp(): Round = {
     createContests(contestId, 20)
     imageDao.batchInsert(Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
-    val juror = member("juror@example.com", "jury")
-    member("organizer@example.com", "organizer")
-    member("admin@example.com", "admin")
-    member("other-admin@example.com", "admin", contest = 20)
+    val juror = member("juror@example.com", "jury", contestId)
+    member("organizer@example.com", "organizer", contestId)
+    member("admin@example.com", "admin", contestId)
+    member("other-admin@example.com", "admin", contestId = 20)
     val round = roundDao.create(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(5), active = true))
     round.addUsers(Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     VoteJdbc.create(1, 0, juror.getId, round.getId)

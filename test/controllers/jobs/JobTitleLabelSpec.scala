@@ -14,6 +14,7 @@ import scalikejdbc._
 import services.distribution.{RoundConflictsHandler, RoundDistributionHandler, RoundImageCheckHandler, RoundMembershipHandler,
   RoundRebalanceHandler, SourcePreview}
 import services.jobs.{JobJdbc, JobScheduler, JobStatus, JobTitle}
+import testkit.SignIn._
 import testkit.{AppDbSpec, RoundPhaseFixtures}
 
 import scala.concurrent.Future
@@ -66,7 +67,7 @@ class JobTitleLabelSpec extends AppDbSpec with RoundPhaseFixtures {
   }
 
   private def signed[A](c: PhaseContest, r: FakeRequest[A]) =
-    r.withSession(Secured.UserName -> c.admin.email, Secured.CurrentContestId -> c.id.toString).withCSRFToken
+    r.signedInAs(c.admin, Some(c.id)).withCSRFToken
 
   private def get(app: Application, c: PhaseContest, path: String): Future[Result] =
     route(app, signed(c, FakeRequest(GET, path))).get

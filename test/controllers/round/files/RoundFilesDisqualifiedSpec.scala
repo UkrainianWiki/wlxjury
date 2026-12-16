@@ -14,6 +14,8 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.series.{ContestSeries, SeriesAdmins}
+import testkit.SignIn._
+import testkit.TestData.member
 import testkit.{AppDbSpec, RoundPhaseFixtures}
 
 import scala.concurrent.Future
@@ -35,19 +37,15 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private val contestId = 10L
 
-  private def member(email: String, role: String, contest: Long = contestId, account: Option[String] = None): User =
-    User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contest),
-      wikiAccount = account))
-
   private def setUp(): (Round, Round) = {
     createContests(contestId, 20)
     imageDao.batchInsert(Seq(1L, 2L, 3L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"),
       author = Option.when(i < 3)("Board member"))))
-    val juror = member("juror@example.com", "jury")
-    member("organizer@example.com", "organizer")
-    member("admin@example.com", "admin")
-    member("board@example.com", User.BOARD_ROLE, account = Some("Board member"))
-    member("other-admin@example.com", "admin", contest = 20)
+    val juror = member("juror@example.com", "jury", contestId)
+    member("organizer@example.com", "organizer", contestId)
+    member("admin@example.com", "admin", contestId)
+    member("board@example.com", User.BOARD_ROLE, contestId, wikiAccount = Some("Board member"))
+    member("other-admin@example.com", "admin", contestId = 20)
     User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
     val round = roundDao.create(Round(None, 1, Some("R"), contestId, active = false))
     val other = roundDao.create(Round(None, 1, Some("O"), 20, active = false))
@@ -125,8 +123,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
   }
 
   private def signed(who: Who, base: FakeRequest[play.api.mvc.AnyContentAsEmpty.type]) =
-    who.user.fold(base)(u => base.withSession((Seq(Secured.UserName -> u.email) ++
-      who.current.map(Secured.CurrentContestId -> _.toString)): _*)).withCSRFToken
+    who.user.fold(base)(base.signedInAs(_, who.current)).withCSRFToken
 
   private def getAs(app: Application, who: Who, path: String): Future[Result] = route(app, signed(who, FakeRequest(GET, path))).get
 
@@ -695,7 +692,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
     "name each person's role in the user's language, never by its code" in {
       testDbApp { app =>
         val (round, _) = setUp()
-        val juror = member("juror2@example.com", "jury", account = Some("Juror one"))
+        val juror = member("juror2@example.com", "jury", contestId, wikiAccount = Some("Juror one"))
         imageDao.batchInsert(Seq(Image(4L, "File:Image4.jpg", None, None, 640, 480, Some("12-345-4"), author = Some("Juror one"))))
         VoteJdbc.create(4L, 0, juror.getId, round.getId)
         def text(lang: String): String = contentAsString(route(app, FakeRequest(GET, tab(round.getId))
@@ -877,7 +874,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val (round, other) = setUp()
         val r = round.getId
-        val former = member("former@example.com", "admin")
+        val former = member("former@example.com", "admin", contestId)
         UserContestJdbc.updateRole(former.getId, contestId, User.NO_ROLE)
         val refused = for {
           email <- Seq("juror@example.com", "organizer@example.com", "board@example.com", "other-admin@example.com", "former@example.com")
@@ -1041,7 +1038,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val (round, other) = setUp()
         val r = round.getId
-        val former = member("former@example.com", "admin")
+        val former = member("former@example.com", "admin", contestId)
         UserContestJdbc.updateRole(former.getId, contestId, User.NO_ROLE)
         Round.setActive(r, active = true)
         val refused = for {
@@ -1508,7 +1505,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val (round, _) = setUp()
         val r = round.getId
-        val former = member("former@example.com", "admin")
+        val former = member("former@example.com", "admin", contestId)
         UserContestJdbc.updateRole(former.getId, contestId, User.NO_ROLE)
         val id = queuedJob(round, services.distribution.RoundConflictsHandler.Action.Disqualify)
         val refused = for {
@@ -1598,8 +1595,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
     * Rows without votes are consistent rows (no vote to keep aside or bring back).
     */
   private def crowd(round: Round, byBoard: Int, byJuror: Int, byOrganizer: Int, ended: Int = 0, still: Int = 0): Crowd = {
-    if (User.findByEmail("juror-one@example.com").isEmpty) member("juror-one@example.com", "jury", account = Some("Juror one"))
-    if (User.findByEmail("org-one@example.com").isEmpty) member("org-one@example.com", "organizer", account = Some("Org one"))
+    if (User.findByEmail("juror-one@example.com").isEmpty) member("juror-one@example.com", "jury", contestId, wikiAccount = Some("Juror one"))
+    if (User.findByEmail("org-one@example.com").isEmpty) member("org-one@example.com", "organizer", contestId, wikiAccount = Some("Org one"))
     val r = round.getId
     var next = 10000L
     def files(n: Int, author: String, status: String): Seq[Long] = if (n == 0) Nil else {
@@ -1681,7 +1678,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         // member of this contest with a wiki account and no file in the round: neither adds a file
         val otherAdmin = idOf("other-admin@example.com")
         User.setWikiAccount(otherAdmin, Some("Other admin"))
-        member("no-files@example.com", "jury", account = Some("No files"))
+        member("no-files@example.com", "jury", contestId, wikiAccount = Some("No files"))
         DB.autoCommit { implicit s =>
           sql"INSERT INTO images (page_id, title, width, height, author) VALUES (9001, 'File:Other admin.jpg', 640, 480, 'Other admin')".update()
           sql"INSERT INTO round_image (round_id, page_id, status, added_how) VALUES ($r, 9001, 'in', 'legacy')".update()

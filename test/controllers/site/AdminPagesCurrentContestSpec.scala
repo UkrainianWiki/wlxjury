@@ -9,6 +9,7 @@ import play.api.test.FakeRequest
 import testkit.AppDbSpec
 
 import scala.concurrent.Future
+import testkit.TestData.memberOf
 
 /** The admin pages whose `contestId` is optional (rounds, users, import, greeting): without
   * it, the session's current contest, checked as if the page named it.
@@ -17,18 +18,12 @@ class AdminPagesCurrentContestSpec extends AppDbSpec {
 
   private val pages = Seq("/admin/rounds", "/admin/users", "/admin/importusers", "/admin/greeting")
 
-  private def member(email: String, memberships: (Long, String)*): User = {
-    val created = User.create(User(email, email, None, Set.empty, Some("hash")))
-    memberships.foreach { case (contest, role) => UserContestJdbc.createMembership(created.getId, contest, role) }
-    created
-  }
-
   /** Contests 10 and 20, each with a named round and its admin. */
   private def fixture(): (User, User) = {
     createContests(10, 20, 30)
     Round.create(Round(None, 1, Some("Round of ten"), 10, active = true))
     Round.create(Round(None, 1, Some("Round of twenty"), 20, active = true))
-    (member("ann@example.com", 10L -> "admin"), member("bob@example.com", 20L -> "admin"))
+    (memberOf("ann@example.com", 10L -> "admin"), memberOf("bob@example.com", 20L -> "admin"))
   }
 
   private def get(path: String, user: User, currentContest: Option[Long], headers: (String, String)*)(implicit
@@ -130,8 +125,8 @@ class AdminPagesCurrentContestSpec extends AppDbSpec {
     "deny a juror and an organizer of the contest" in {
       testDbApp { implicit app =>
         fixture()
-        deniedInCurrentContest(member("jury@example.com", 10L -> "jury"), 10, "missing_role")
-        deniedInCurrentContest(member("org@example.com", 10L -> "organizer"), 10, "missing_role")
+        deniedInCurrentContest(memberOf("jury@example.com", 10L -> "jury"), 10, "missing_role")
+        deniedInCurrentContest(memberOf("org@example.com", 10L -> "organizer"), 10, "missing_role")
         ok
       }
     }
@@ -139,7 +134,7 @@ class AdminPagesCurrentContestSpec extends AppDbSpec {
     "deny a juror of the current contest who admins another, without switching to it" in {
       testDbApp { implicit app =>
         fixture()
-        deniedInCurrentContest(member("carl@example.com", 10L -> "jury", 20L -> "admin"), 10, "missing_role")
+        deniedInCurrentContest(memberOf("carl@example.com", 10L -> "jury", 20L -> "admin"), 10, "missing_role")
         ok
       }
     }
@@ -147,7 +142,7 @@ class AdminPagesCurrentContestSpec extends AppDbSpec {
     "not save the greeting for a juror [A-17]" in {
       testDbApp { implicit app =>
         fixture()
-        val juror = member("jury@example.com", 10L -> "jury")
+        val juror = memberOf("jury@example.com", 10L -> "jury")
         val result = route(app,
           FakeRequest(POST, "/admin/greeting")
             .withSession(Secured.UserName -> juror.email, Secured.CurrentContestId -> "10")
@@ -162,7 +157,7 @@ class AdminPagesCurrentContestSpec extends AppDbSpec {
     "deny a user in no contest, logging no target contest" in {
       testDbApp { implicit app =>
         fixture()
-        val nobody = member("nobody@example.com")
+        val nobody = memberOf("nobody@example.com")
         pages.foreach { path =>
           val (result, log) = withAuthzLog {
             val result = get(path, nobody, None)

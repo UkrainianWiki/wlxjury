@@ -8,6 +8,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
+import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
@@ -20,7 +21,7 @@ import scala.concurrent.Future
 class ProfileReturnToSpec extends AppDbSpec with AccountTestSupport {
 
   private def session[A](user: User)(request: FakeRequest[A]): FakeRequest[A] =
-    request.withSession(Secured.UserName -> user.email, Secured.CurrentContestId -> "10")
+    request.signedInAs(user, Some(10L))
 
   private def save(user: User, fields: (String, String)*)(implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer

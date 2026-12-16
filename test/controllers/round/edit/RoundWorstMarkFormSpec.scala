@@ -7,6 +7,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import testkit.TestData.member
 import testkit.{AppDbSpec, RoundFormSource}
 
 import scala.concurrent.Future
@@ -21,16 +22,13 @@ class RoundWorstMarkFormSpec extends AppDbSpec {
 
   private val contestId = 10L
 
-  private def member(email: String, role: String, contest: Long = contestId): User =
-    User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contest)))
-
   private def setUp(rates: Rates = Round.ratesById(5)): Round = {
     createContests(contestId, 20)
     imageDao.batchInsert(Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
-    val juror = member("juror@example.com", "jury")
-    member("organizer@example.com", "organizer")
-    member("admin@example.com", "admin")
-    member("other-admin@example.com", "admin", contest = 20)
+    val juror = member("juror@example.com", "jury", contestId)
+    member("organizer@example.com", "organizer", contestId)
+    member("admin@example.com", "admin", contestId)
+    member("other-admin@example.com", "admin", contestId = 20)
     val round = roundDao.create(Round(None, 1, Some("R"), contestId, rates = rates, active = true))
     round.addUsers(Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     VoteJdbc.create(1, 0, juror.getId, round.getId)
@@ -121,8 +119,8 @@ class RoundWorstMarkFormSpec extends AppDbSpec {
     "be refused for a criteria round, posted with its criteria or by a client without the selects, unchanged" in {
       testDbApp { app =>
         createContests(contestId, 20)
-        member("admin@example.com", "admin")
-        val juror = member("juror@example.com", "jury")
+        member("admin@example.com", "admin", contestId)
+        val juror = member("juror@example.com", "jury", contestId)
         val criteria = CriterionJdbc.all().take(2).map(_.id)
         val round = roundDao.create(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(10), active = true,
           criterionIds = criteria))

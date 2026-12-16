@@ -12,6 +12,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.RoundService
 import services.RoundService.{RatingChange, RatingSaved}
+import testkit.SignIn._
 import testkit.{AppDbSpec, RoundPhaseFixtures}
 
 import java.time.{LocalDate, ZoneOffset}
@@ -56,7 +57,7 @@ class VoteRatingGuardSpec extends AppDbSpec with RoundPhaseFixtures {
   private def criteria(n: Int): Seq[Long] = CriterionJdbc.all().take(n).map(_.id)
 
   private def signed[A](request: FakeRequest[A], user: User, c: PhaseContest): FakeRequest[A] =
-    request.withSession(Secured.UserName -> user.email, Secured.CurrentContestId -> c.id.toString)
+    request.signedInAs(user, Some(c.id))
 
   /** The gallery's tile vote (tile-votes.js): `rates` in the query, the token in the header. */
   private def tileVote(app: Application, c: PhaseContest, juror: User, r: Round, pageId: Long, rate: Int,

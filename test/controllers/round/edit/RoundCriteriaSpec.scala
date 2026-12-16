@@ -10,6 +10,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.TestData.member
 import testkit.{AppDbSpec, RoundFormSource}
 
 import scala.concurrent.Future
@@ -26,9 +27,6 @@ import scala.jdk.CollectionConverters._
 class RoundCriteriaSpec extends AppDbSpec {
 
   private def image(id: Long) = Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
-
-  private def member(email: String, role: String, contest: Long): User =
-    User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contest)))
 
   /** Contest A with an admin, an organizer, two jurors and four files in its category, a
     * juror who is also contest B's admin; contest B with its own admin; a root.

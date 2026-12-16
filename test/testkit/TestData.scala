@@ -1,0 +1,89 @@
+package testkit
+
+import db.scalikejdbc.{CategoryJdbc, CategoryLinkJdbc, ContestJuryJdbc, ImageJdbc, Rates, Round, RoundUser, User,
+  UserContestJdbc, VoteJdbc}
+import org.intracer.wmua.{Comment, CommentJdbc, ContestJury, Image, Vote}
+import services.{ImageService, PasswordHasher}
+
+/** One-line builders of a spec's data, written through the DAOs, so that a fixture reads as its scenario (who, which
+  * files, which votes and comments) rather than as the rows it writes:
+  *
+  * {{{
+  * import testkit.TestData._
+  * val a = createContest()
+  * val round = createRound(a, 2, "Round 2")
+  * val juror = createUser("Juror 1", "jury", a.id)
+  * val images = createFiles(1L to 8L)(id => s"12-345-$id")
+  * addJurors(round, juror)
+  * saveVotes(votes(round, juror, images.take(3), 1, 0, -1))
+  * addComment(juror, round, 1, "one by juror 1")
+  * }}}
+  *
+  * A spec's own setup stays where it is the spec's subject (a raw row a migration must read, a state no DAO
+  * writes). The spec bases and `RoundPhaseFixtures` (a round in each phase) are beside it.
+  */
+object TestData {
+
+  /** A contest, by default "WLM" of 2026 in Ukraine (a national contest with regions). */
+  def createContest(name: String = "WLM", year: Int = 2026, country: String = "Ukraine"): ContestJury =
+    ContestJuryJdbc.create(None, name, year, country)
+
+  /** An account named `name`, without a password, with the role in the contest (if any); its email is the name in
+    * lower case without spaces at example.com ("Juror 1": `juror1@example.com`).
+    */
+  def createUser(name: String, role: String, contestId: Option[Long], wikiAccount: Option[String] = None): User =
+    User.create(User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role),
+      contestId = contestId, wikiAccount = wikiAccount))
+
+  /** An account named by its email, with the password "secret", a member of the contest with the role. */
+  def member(email: String, role: String, contestId: Long, wikiAccount: Option[String] = None): User =
+    User.create(User(email, email, None, Set(role), Some(PasswordHasher.default.hash("secret")), Some(contestId),
+      wikiAccount = wikiAccount))
+
+  /** An account named by its email, with no usable password, a member of each contest with its role. */
+  def memberOf(email: String, memberships: (Long, String)*): User = {
+    val created = User.create(User(email, email, None, Set.empty, Some("hash")))
+    memberships.foreach { case (contest, role) => UserContestJdbc.createMembership(created.getId, contest, role) }
+    created
+  }
+
+  /** A root account of its own (a new email each time). */
+  def createRoot(): User =
+    User.create(User("Root", s"root${System.nanoTime()}@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
+
+  /** A round of the contest, open unless `active` is false, binary unless `rates` says otherwise. */
+  def createRound(contest: ContestJury, number: Long, name: String, rates: Rates = Round.binaryRound,
+            active: Boolean = true, specialNomination: Option[String] = None): Round =
+    Round.create(Round(None, number, Some(name), contest.getId, rates = rates, active = active,
+      specialNomination = specialNomination))
+
+  /** The users as the round's active jurors. */
+  def addJurors(round: Round, users: User*): Unit =
+    round.addUsers(users.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
+
+  /** Files `File:Image<id>.jpg` of 640×480, each with its monument id, inserted. */
+  def createFiles(ids: Seq[Long])(monumentId: Long => String): Seq[Image] = {
+    val images = ids.map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(monumentId(id))))
+    ImageJdbc.batchInsert(images)
+    images
+  }
+
+  /** The files put into the contest's own category (as its import does), the category made its files' one. */
+  def addToContestCategory(contestId: Long, images: Seq[Image]): Unit = {
+    val categoryId = CategoryJdbc.findOrInsert(ImageService.ownCategory(contestId))
+    ContestJuryJdbc.setCategory(contestId, categoryId)
+    CategoryLinkJdbc.addToCategory(categoryId, images)
+  }
+
+  /** The juror's votes in the round: the n-th file's rate is the n-th rate (not written: [[saveVotes]]). */
+  def votes(round: Round, juror: User, images: Seq[Image], rates: Int*): Seq[Vote] =
+    images.zip(rates).map { case (image, rate) => Vote(image, juror, round, rate) }
+
+  /** The votes written in one batch, in their order. */
+  def saveVotes(votes: Seq[Vote]*): Unit = VoteJdbc.batchInsert(votes.flatten)
+
+  /** A comment of `by` (shown as `name`, by default theirs) on a file of the round, at `at`. */
+  def addComment(by: User, round: Round, pageId: Long, text: String, at: String = CommentJdbc.now(),
+              name: Option[String] = None): Comment =
+    CommentJdbc.create(by.getId, name.getOrElse(by.fullname), round.getId, Some(round.contestId), pageId, text, at)
+}

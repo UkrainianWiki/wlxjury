@@ -15,6 +15,7 @@ import scalikejdbc._
 import services.AccountRetirement._
 import services.distribution.{RoundRebalanceHandler, RoundRebalanceService}
 import services.{AccountRetirement, TestRoundServices, UserService}
+import testkit.SignIn.sessionFor
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import java.util.concurrent.CountDownLatch
@@ -35,14 +36,6 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
 
   private implicit val autoSession: DBSession = AutoSession
 
-  private def session(user: User, contestId: Option[Long]): Seq[(String, String)] =
-    Seq(Secured.UserName -> user.email) ++ contestId.map(Secured.CurrentContestId -> _.toString)
-
-  private def person(name: String, email: String, contestId: Option[Long], role: String = "jury",
-      wiki: Option[String] = None, root: Boolean = false): User =
-    User.create(User(name, email, None, if (root) Set(User.ROOT_ROLE) else Set(role), Some(hash("secret")), contestId,
-      wikiAccount = wiki, isRoot = root, emailVerifiedAt = Some(java.time.ZonedDateTime.now)))
-
   private def form(user: User, contestId: Long, role: String, changes: (String, String)*): Seq[(String, String)] =
     (Map("id" -> user.getId.toString, "fullname" -> user.fullname, "email" -> user.email,
       "emailWas" -> user.email, "wikiAccount" -> user.wikiAccount.getOrElse(""), "roles" -> role,
@@ -51,7 +44,7 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
   private def save(mail: RecordingMail, by: User, contestId: Long, fields: Seq[(String, String)])(implicit
       app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
-    call(userController(mail).saveUser(), FakeRequest(POST, "/users/save").withSession(session(by, Some(contestId)): _*)
+    call(userController(mail).saveUser(), FakeRequest(POST, "/users/save").withSession(sessionFor(by, Some(contestId)): _*)
       .withFormUrlEncodedBody(fields: _*).withCSRFToken)
   }
 
@@ -68,7 +61,7 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
       implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     call(userController(mail).addExistingAccount(Some(contestId)), FakeRequest(POST, "/admin/users/add-existing")
-      .withSession(session(by, Some(contestId)): _*).withFormUrlEncodedBody(fields: _*).withCSRFToken)
+      .withSession(sessionFor(by, Some(contestId)): _*).withFormUrlEncodedBody(fields: _*).withCSRFToken)
   }
 
   private def stored(u: User): User = User.findById(u.getId).get

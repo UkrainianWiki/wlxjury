@@ -11,6 +11,7 @@ import play.api.test._
 import scalikejdbc._
 import services.oauth.OAuthSettings
 import services.{AccountTokenService, ApiTokenService}
+import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
@@ -24,16 +25,13 @@ import scala.concurrent.Future
   */
 class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
 
-  private def as[A](user: User, contestId: Option[Long])(request: FakeRequest[A]): FakeRequest[A] =
-    request.withSession(Seq(Secured.UserName -> user.email) ++ contestId.map(Secured.CurrentContestId -> _.toString): _*)
-
   private def save(by: User, contestId: Option[Long], fields: (String, String)*)(implicit
       app: Application): Future[Result] = saveWith(userController(new RecordingMail), by, contestId, fields: _*)
 
   private def saveWith(controller: UserController, by: User, contestId: Option[Long], fields: (String, String)*)(implicit
       app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
-    call(controller.saveUser(), as(by, contestId)(FakeRequest(POST, "/users/save")).withFormUrlEncodedBody(fields: _*)
+    call(controller.saveUser(), FakeRequest(POST, "/users/save").signedInAs(by, contestId).withFormUrlEncodedBody(fields: _*)
       .withCSRFToken)
   }
 
@@ -46,7 +44,7 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
   private def editPage(by: User, id: Long, contestId: Option[Long])(implicit app: Application): String = {
     implicit val mat: Materializer = app.materializer
     contentAsString(call(userController(new RecordingMail).editUser(id, contestId),
-      as(by, contestId)(FakeRequest(GET, s"/users/edit/$id")).withCSRFToken))
+      FakeRequest(GET, s"/users/edit/$id").signedInAs(by, contestId).withCSRFToken))
   }
 
   private def reloaded(user: User): User = User.findById(user.getId).get
@@ -155,7 +153,7 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
         val pending = account("pending@example.com", None, "no", password = Some("pw-pending"))
         val mail = new RecordingMail
         implicit val mat: Materializer = app.materializer
-        status(call(userController(mail).saveUser(), as(admin10, Some(10))(FakeRequest(POST, "/users/save"))
+        status(call(userController(mail).saveUser(), FakeRequest(POST, "/users/save").signedInAs(admin10, Some(10))
           .withFormUrlEncodedBody("contest" -> "10", "id" -> "0", "fullname" -> "Pending", "email" -> pending.email,
             "roles" -> "jury").withCSRFToken)) === SEE_OTHER // invited, the role pending (O2)
         roles(pending.getId) must beEmpty

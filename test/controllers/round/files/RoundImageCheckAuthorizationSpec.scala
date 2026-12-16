@@ -13,6 +13,7 @@ import services.distribution.RoundImageCheckHandler
 import testkit.AppDbSpec
 
 import scala.concurrent.Future
+import testkit.TestData.member
 
 /** Queuing round_image_check jobs, the repair of a round's file list: a round's and every round's by root only (the
   * maintainer's decision of 2026-12-02); refused to the round's contest's own admin, another contest's admin, an
@@ -25,20 +26,17 @@ class RoundImageCheckAuthorizationSpec extends AppDbSpec {
 
   private val contestId = 10L
 
-  private def member(email: String, role: String, contest: Long = contestId): User =
-    User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contest)))
-
   /** Contest 10 with a round of two files, its juror, organizer, admin and an inactive member (role "no"); contest 20
     * with its own admin and round; root.
     */
   private def setUp(): (Round, Round) = {
     createContests(contestId, 20)
     imageDao.batchInsert(Seq(1L, 2L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
-    val juror = member("juror@example.com", "jury")
-    member("organizer@example.com", "organizer")
-    member("admin@example.com", "admin")
-    member("inactive@example.com", "no")
-    member("other-admin@example.com", "admin", contest = 20)
+    val juror = member("juror@example.com", "jury", contestId)
+    member("organizer@example.com", "organizer", contestId)
+    member("admin@example.com", "admin", contestId)
+    member("inactive@example.com", "no", contestId)
+    member("other-admin@example.com", "admin", contestId = 20)
     User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
     val round = roundDao.create(Round(None, 1, Some("R"), contestId, active = true))
     val other = roundDao.create(Round(None, 1, Some("O"), 20, active = true))

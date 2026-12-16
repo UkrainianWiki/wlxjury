@@ -8,6 +8,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
+import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
@@ -28,15 +29,12 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
 
   private def sessionName(result: Future[Result]): Option[String] = session(result).get(Secured.UserName)
 
-  private def as[A](user: User, contestId: Option[Long])(request: FakeRequest[A]): FakeRequest[A] =
-    request.withSession(Seq(Secured.UserName -> user.email) ++ contestId.map(Secured.CurrentContestId -> _.toString): _*)
-
   private def save(mail: RecordingMail, as: User, contestId: Long, fields: (String, String)*)(implicit
       app: Application
   ): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     call(userController(mail).saveUser(),
-      this.as(as, Some(contestId))(FakeRequest(POST, "/users/save")).withFormUrlEncodedBody(fields: _*).withCSRFToken)
+      FakeRequest(POST, "/users/save").signedInAs(as, Some(contestId)).withFormUrlEncodedBody(fields: _*).withCSRFToken)
   }
 
   private def importUsers(mail: RecordingMail, admin: User, contestId: Long, lines: String)(implicit
@@ -44,7 +42,7 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
   ): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     call(userController(mail).importUsers(Some(contestId)),
-      as(admin, Some(contestId))(FakeRequest(POST, s"/admin/importusers?contestId=$contestId"))
+      FakeRequest(POST, s"/admin/importusers?contestId=$contestId").signedInAs(admin, Some(contestId))
         .withFormUrlEncodedBody("sendInvitation" -> "true", "userstoimport" -> lines, "role" -> "jury").withCSRFToken)
   }
 

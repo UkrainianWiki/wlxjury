@@ -18,6 +18,7 @@ import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
+import testkit.TestData.member
 
 /** A distributed round's source preview through the router (R2b plan §6, [[RoundSourcePreviewController]]):
   * the form and the POST for the round's contest's admins and root, the page for them and its organizers
@@ -33,9 +34,6 @@ class RoundSourcePreviewSpec extends AppDbSpec {
 
   private val contestId = 10L
 
-  private def member(email: String, role: String, contest: Long = contestId): User =
-    User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contest)))
-
   /** Contest 10: files 1-2 small, 3-6 large; a distributed round and a round in review; its juror,
     * organizer, admin and a member with no role; contest 20's admin and round; contest 30, retired, with its
     * admin (a membership that opens nothing, [[UserContest.opens]]) and a distributed round; root.
@@ -46,19 +44,19 @@ class RoundSourcePreviewSpec extends AppDbSpec {
       if (i <= 2) 800 else 2000, Some(s"14-101-$i")))
     imageDao.batchInsert(imgs)
     CategoryLinkJdbc.addToCategory(contestDao.findById(contestId).get.categoryId.get, imgs)
-    val juror = member("juror@example.com", "jury")
-    member("organizer@example.com", "organizer")
-    member("admin@example.com", "admin")
-    member("inactive@example.com", User.NO_ROLE)
-    member("other-admin@example.com", "admin", contest = 20)
+    val juror = member("juror@example.com", "jury", contestId)
+    member("organizer@example.com", "organizer", contestId)
+    member("admin@example.com", "admin", contestId)
+    member("inactive@example.com", User.NO_ROLE, contestId)
+    member("other-admin@example.com", "admin", contestId = 20)
     User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash"), isRoot = true))
     val service = TestRoundServices.roundService()
     val open = service.createNewRound(Round(None, 0, Some("Open"), contestId, active = true), Seq(juror.getId))
     val review = service.submit(Round(None, 0, Some("Review"), contestId, active = true), Seq(juror.getId), None,
       review = true).round
     val other = roundDao.create(Round(None, 1, Some("O"), contests(1).getId, active = false))
-    val retiredJuror = member("retired-juror@example.com", "jury", contest = 30)
-    member("retired-admin@example.com", "admin", contest = 30)
+    val retiredJuror = member("retired-juror@example.com", "jury", contestId = 30)
+    member("retired-admin@example.com", "admin", contestId = 30)
     service.createNewRound(Round(None, 0, Some("Retired"), 30L, active = true), Seq(retiredJuror.getId))
     DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = 30".update())
     (open, review, other)
@@ -366,7 +364,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
       "one's round: past the coarse gate, refused by realAdminOf (inContestReal: a retired contest's row opens nothing)" in {
       testDbApp { app =>
         setUp()
-        val dual = member("dual-admin@example.com", "admin")
+        val dual = member("dual-admin@example.com", "admin", contestId)
         UserContestJdbc.createMembership(dual.getId, 30L, "admin")
         val retired = retiredRound.getId
         val form = offered(app, "dual-admin@example.com", retired)
@@ -453,8 +451,8 @@ class RoundSourcePreviewSpec extends AppDbSpec {
       testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
         val (open, _, _) = setUp()
         val r = open.getId
-        val judging = member("organizer-juror@example.com", "organizer")
-        val adminJudging = member("admin-juror@example.com", "admin")
+        val judging = member("organizer-juror@example.com", "organizer", contestId)
+        val adminJudging = member("admin-juror@example.com", "admin", contestId)
         status(post(app, Some("admin@example.com"), submit(r), listed("File:Image3.jpg\nFile:Missing.jpg"): _*))
         val job = previews(r).head._1
         val version = RoundSourceSnapshot.proposedOf(job).get
@@ -868,7 +866,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
       testDbApp { app =>
         val (open, _, _) = setUp()
         val r = open.getId
-        val judging = member("organizer-juror@example.com", "organizer")
+        val judging = member("organizer-juror@example.com", "organizer", contestId)
         DB.autoCommit(implicit s =>
           sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${judging.getId}, $r, 'jury', TRUE)".update())
         status(post(app, Some("admin@example.com"), submit(r), narrowed: _*))
@@ -890,7 +888,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
       testDbApp { app =>
         val (open, _, _) = setUp()
         val r = open.getId
-        val judging = member("admin-juror@example.com", "admin")
+        val judging = member("admin-juror@example.com", "admin", contestId)
         DB.autoCommit(implicit s =>
           sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${judging.getId}, $r, 'jury', TRUE)".update())
         val who = Some("admin-juror@example.com")
@@ -978,11 +976,11 @@ class RoundSourcePreviewSpec extends AppDbSpec {
           CategoryLinkJdbc.addToCategory(category, imgs)
           c.getId
         }
-        val sa = member("series@example.com", "organizer", contest = now)
+        val sa = member("series@example.com", "organizer", contestId = now)
         services.series.SeriesAdmins.grant(root, seriesId, sa.getId, None, None) must beRight
         UserContestJdbc.delete(sa.getId, now)
-        val juror = member("j@example.com", "jury", contest = now)
-        member("j@example.com-old", "jury", contest = old)
+        val juror = member("j@example.com", "jury", contestId = now)
+        member("j@example.com-old", "jury", contestId = old)
         val service = TestRoundServices.roundService()
         def openRound(c: Long) = service.createNewRound(Round(None, 0, Some("Open"), c, active = true),
           User.findByContest(c).filter(_.hasRole("jury")).flatMap(_.id)).getId

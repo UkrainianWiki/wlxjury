@@ -11,6 +11,7 @@ import play.api.test._
 import scalikejdbc._
 import services.oauth.OAuthSettings
 import services.{AccountTokenService, ApiTokenService}
+import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
@@ -21,9 +22,6 @@ import scala.concurrent.Future
   * replaces. Root for any account; a contest admin only for an account that is theirs alone.
   */
 class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
-
-  private def as[A](user: User, contestId: Option[Long] = None)(request: FakeRequest[A]): FakeRequest[A] =
-    request.withSession(Seq(Secured.UserName -> user.email) ++ contestId.map(Secured.CurrentContestId -> _.toString): _*)
 
   private val LinkInPage = """/invitation/([A-Za-z0-9_-]{43})""".r
 
@@ -37,7 +35,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
       implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     call(userController(mail).shareInvitation(id, contestId),
-      as(by, current.orElse(Some(contestId)))(FakeRequest(POST, s"/users/$id/invitation/share?contestId=$contestId"))
+      FakeRequest(POST, s"/users/$id/invitation/share?contestId=$contestId").signedInAs(by, current.orElse(Some(contestId)))
         .withCSRFToken)
   }
 
@@ -45,26 +43,26 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
       app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     call(userController(mail).sharePasswordLink(id, contestId),
-      as(by, contestId.orElse(by.contestId))(FakeRequest(POST, s"/users/$id/password/share")).withCSRFToken)
+      FakeRequest(POST, s"/users/$id/password/share").signedInAs(by, contestId.orElse(by.contestId)).withCSRFToken)
   }
 
   private def usersPage(mail: RecordingMail, admin: User, contestId: Long)(implicit app: Application): String = {
     implicit val mat: Materializer = app.materializer
     contentAsString(call(userController(mail).users(Some(contestId)),
-      as(admin, Some(contestId))(FakeRequest(GET, s"/admin/users?contestId=$contestId")).withCSRFToken))
+      FakeRequest(GET, s"/admin/users?contestId=$contestId").signedInAs(admin, Some(contestId)).withCSRFToken))
   }
 
   private def editPage(mail: RecordingMail, by: User, id: Long, contestId: Option[Long])(implicit app: Application): String = {
     implicit val mat: Materializer = app.materializer
     contentAsString(call(userController(mail).editUser(id, contestId),
-      as(by, contestId)(FakeRequest(GET, s"/users/edit/$id")).withCSRFToken))
+      FakeRequest(GET, s"/users/edit/$id").signedInAs(by, contestId).withCSRFToken))
   }
 
   private def add(mail: RecordingMail, admin: User, contestId: Long, email: String, role: String = "jury")(implicit
       app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     call(userController(mail).saveUser(),
-      as(admin, Some(contestId))(FakeRequest(POST, "/users/save")).withFormUrlEncodedBody(
+      FakeRequest(POST, "/users/save").signedInAs(admin, Some(contestId)).withFormUrlEncodedBody(
         "contest" -> contestId.toString, "id" -> "0", "sendInvitation" -> "true", "fullname" -> "Person", "email" -> email, "roles" -> role)
         .withCSRFToken)
   }
@@ -157,7 +155,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         // "Send by email" stays, and replaces the shared link
         implicit val mat: Materializer = app.materializer
         status(call(userController(mail).reinvite(pending.getId, 10),
-          as(admin, Some(10))(FakeRequest(POST, s"/users/${pending.getId}/invite?contestId=10")).withCSRFToken)) === SEE_OTHER
+          FakeRequest(POST, s"/users/${pending.getId}/invite?contestId=10").signedInAs(admin, Some(10)).withCSRFToken)) === SEE_OTHER
         status(accept(first, "new-password")) === NOT_FOUND
 
         val Seq(second) = linksIn(shareInvitation(mail, admin, pending.getId, 10))
@@ -351,7 +349,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
       app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     call(userController(mail).importUsers(Some(contestId)),
-      as(admin, Some(contestId))(FakeRequest(POST, s"/admin/importusers?contestId=$contestId"))
+      FakeRequest(POST, s"/admin/importusers?contestId=$contestId").signedInAs(admin, Some(contestId))
         .withFormUrlEncodedBody("sendInvitation" -> "true", "userstoimport" -> lines, "role" -> "jury").withCSRFToken)
   }
 
@@ -451,11 +449,11 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
           app.injector.instanceOf[modules.BlockingExecutionContext], ThemeCookies.default, settings)
 
         val page = contentAsString(call(controller.users(Some(10)),
-          as(admin, Some(10))(FakeRequest(GET, "/admin/users?contestId=10")).withCSRFToken))
+          FakeRequest(GET, "/admin/users?contestId=10").signedInAs(admin, Some(10)).withCSRFToken))
         page must contain("Signs in with Wikimedia, as Wiki juror")
         page must not(contain(routes.UserController.shareInvitation(wiki.getId, 10).url))
         val refused = call(controller.shareInvitation(wiki.getId, 10),
-          as(admin, Some(10))(FakeRequest(POST, s"/users/${wiki.getId}/invitation/share?contestId=10")).withCSRFToken)
+          FakeRequest(POST, s"/users/${wiki.getId}/invitation/share?contestId=10").signedInAs(admin, Some(10)).withCSRFToken)
         status(refused) === BAD_REQUEST
         contentAsString(refused) must contain("signs in with Wikimedia")
         AccountTokenJdbc.findByUser(wiki.getId) must beEmpty
