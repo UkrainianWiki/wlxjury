@@ -47,6 +47,9 @@ fixture parameters, `FixtureVersion`); bump `GatlingDbCache.FixtureVersion` when
 `GatlingDbSetup.load` changes what it writes. `load` reads the CSVs and draws the votes a batch at a
 time, inserting each before the next, so the build holds about 0.1 GB of heap, not the whole
 fixture (0.4–0.5 GB): keep it so, since the test forks' 384m heap counts on it (testing §8.5).
+The dump holds every round's `round_image` counts complete: `load` recounts them with the app's own
+recompute (`RoundCountsTask`'s, so its timer waits), a dump with a round not fully counted is not
+saved, and `GatlingSmokeSpec` checks the rounds as dumped or restored (`GatlingDbSetup.uncountedRounds`).
 Its container has a 512 MiB buffer pool (`GatlingTestFixture`, §4.6). *Why:* a stale dump
 measures yesterday's schema. Never copy `data/cache` between worktrees.
 
