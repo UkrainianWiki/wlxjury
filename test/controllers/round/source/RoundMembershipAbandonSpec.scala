@@ -14,7 +14,8 @@ import services.TestRoundServices
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler}
 import services.jobs.{JobJdbc, JobStatus}
 import testkit.TestData.member
-import testkit.{AppDbSpec, RulesSection}
+import testkit.SignIn._
+import testkit.{AppDbSpec, AuthzCast, RulesSection}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -33,7 +34,7 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
 
   private val thisYear = java.time.Year.now().getValue
 
-  private final case class Fixture(contest: Long, other: Long, round: Round, root: User, seriesAdmin: User)
+  private final case class Fixture(contest: Long, other: Long, round: Round, root: User, seriesAdmin: User, cast: AuthzCast)
 
   /** A contest of a series with six files and a distributed round; its admin, organizer, juror and a member with
     * no role; another contest's admin; root; a series admin whose grant reaches the contest (no real row).
@@ -49,18 +50,15 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
     val imgs = (1L to 6L).map(i => Image(c * 100 + i, s"File:C$c-$i.jpg", None, None, 3000, 2000, Some(s"12-345-$i")))
     imageDao.batchInsert(imgs)
     CategoryLinkJdbc.addToCategory(category, imgs)
-    val juror = member("juror@example.com", "jury", c)
-    member("organizer@example.com", "organizer", c)
-    member("admin@example.com", "admin", c)
-    member("inactive@example.com", User.NO_ROLE, c)
     val other = createContests(20).head.getId
-    member("other-admin@example.com", "admin", other)
+    val cast = AuthzCast(c, other, inactive = AuthzCast.Inactive.NoRole(), root = false)
+    val juror = cast.create().juror
     val sa = member("series@example.com", "organizer", c)
     services.series.SeriesAdmins.grant(root, seriesId, sa.getId, None, None) must beRight
     UserContestJdbc.delete(sa.getId, c)
     val round = TestRoundServices.roundService().createNewRound(Round(None, 0, Some("Open"), c, active = true),
       Seq(juror.getId))
-    Fixture(c, other, round, root, sa)
+    Fixture(c, other, round, root, sa, cast)
   }
 
   /** A `kind` job of the round (or of `round`) as stored: a source edit's state saved (`committed`) or not. */
@@ -77,12 +75,9 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
 
   private def changeCount: Long = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM contest_change".map(_.long(1)).single().get)
 
-  private def contestOf(f: Fixture, email: String): Long = if (email.startsWith("other-")) f.other else f.contest
-
   private def abandon(app: Application, f: Fixture, email: Option[String], id: Long, reason: String = "Stuck"): Future[Result] = {
     val r = FakeRequest(POST, s"/admin/jobs/$id/abandon").withFormUrlEncodedBody("reason" -> reason, "returnTo" -> "/admin/rounds")
-    route(app, email.fold(r)(e => r.withSession(Secured.UserName -> e,
-      Secured.CurrentContestId -> contestOf(f, e).toString)).withCSRFToken).get
+    route(app, r.signedInTo(f.cast, email).withCSRFToken).get
   }
 
   "POST /admin/jobs/:id/abandon" should {

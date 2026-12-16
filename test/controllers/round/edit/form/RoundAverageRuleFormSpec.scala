@@ -7,10 +7,9 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import testkit.AppDbSpec
+import testkit.{AppDbSpec, AuthzCast}
 
 import scala.concurrent.Future
-import testkit.TestData.member
 
 /** The score option (V90, [[AverageRule]]): offered to the contest's admins with its three rules and their help, in
   * every language, on the jurors form of a round being set up and in the Rating section of "Jurors and voting" once it
@@ -25,10 +24,7 @@ class RoundAverageRuleFormSpec extends AppDbSpec {
   private def setUp(): Round = {
     createContests(contestId, 20)
     imageDao.batchInsert(Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
-    val juror = member("juror@example.com", "jury", contestId)
-    member("organizer@example.com", "organizer", contestId)
-    member("admin@example.com", "admin", contestId)
-    member("other-admin@example.com", "admin", contestId = 20)
+    val juror = AuthzCast(contestId, other = 20, root = false).create().juror
     val round = roundDao.create(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(5), active = true))
     round.addUsers(Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     VoteJdbc.create(1, 0, juror.getId, round.getId)
