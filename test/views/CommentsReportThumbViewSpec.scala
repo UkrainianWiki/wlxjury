@@ -17,9 +17,9 @@ class CommentsReportThumbViewSpec extends AppSpec {
   private val juror = LargeViewRenders.juror
   private val round = LargeViewRenders.binaryRound
 
-  implicit val request: RequestHeader = FakeRequest("GET", "/comments/round/1/user/1/page/1").withCSRFToken
-  implicit val flash: Flash = Flash()
-  implicit val messages: play.api.i18n.Messages = LargeViewRenders.messages(request.asInstanceOf[play.api.mvc.Request[_]])
+  private implicit val request: RequestHeader = FakeRequest("GET", "/comments/round/1/user/1/page/1").withCSRFToken
+  private implicit val flash: Flash = Flash()
+  private implicit val messages: play.api.i18n.Messages = LargeViewRenders.messages(request.asInstanceOf[play.api.mvc.Request[_]])
 
   private def file(pageId: Long, title: String, url: String) =
     ImageWithRating(Image(pageId = pageId, title = title, url = Some(url), width = 1920, height = 1080),

@@ -302,7 +302,7 @@ object RouteAuthSpec {
   /** Actions that check the session themselves (no builder), each refusing a signed-out
     * request with 401 (G2b checks it).
     */
-  val ChecksSessionItself: Map[String, String] = Map(
+  private val ChecksSessionItself: Map[String, String] = Map(
     "controllers.ImageProxyController.serve" ->
       "thumbnails: 401 without a session; the session's account must resolve (mayView, cached per account and version)",
     "controllers.RoundController.newFilesCount" ->

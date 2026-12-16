@@ -21,9 +21,9 @@ class HeadingsViewSpec extends AppSpec {
 
   import LargeViewRenders._
 
-  implicit val req: Request[_] = LargeViewRenders.request("/")
-  implicit val flash: Flash = Flash()
-  implicit val msgs: play.api.i18n.Messages = LargeViewRenders.messages(req)
+  private implicit val req: Request[_] = LargeViewRenders.request("/")
+  private implicit val flash: Flash = Flash()
+  private implicit val msgs: play.api.i18n.Messages = LargeViewRenders.messages(req)
 
   private def h1s(html: String): Seq[(String, String)] =
     Jsoup.parse(html).select("h1").asScala.toSeq.map { h =>

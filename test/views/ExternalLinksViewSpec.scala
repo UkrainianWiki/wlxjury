@@ -26,9 +26,9 @@ class ExternalLinksViewSpec extends Specification {
 
   import LargeViewRenders._
 
-  implicit val request: Request[AnyContentAsEmpty.type] = LargeViewRenders.request("/large/round/1/user/0/pageid/107")
-  implicit val flash: Flash = Flash()
-  implicit val messages: Messages = LargeViewRenders.realMessages
+  private implicit val request: Request[AnyContentAsEmpty.type] = LargeViewRenders.request("/large/round/1/user/0/pageid/107")
+  private implicit val flash: Flash = Flash()
+  private implicit val messages: Messages = LargeViewRenders.realMessages
 
   private val organizer = juror.copy(roles = Set("organizer"))
 

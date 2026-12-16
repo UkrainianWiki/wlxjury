@@ -14,7 +14,7 @@ import testkit.AppSpec
   * clients posting an operation (`categoryClause`) or neither are bound as before.
   */
 class CategoryFormSpec extends AppSpec {
-  implicit val messages: play.api.i18n.Messages = Helpers.stubMessages()
+  private implicit val messages: play.api.i18n.Messages = Helpers.stubMessages()
   private val base = Map(
     "number" -> "0", "name" -> "Categories", "contest" -> "1", "roles" -> "jury",
     "distribution" -> "0", "rates" -> "1", "minMpx" -> "", "minSize" -> "", "mediaType" -> "all",

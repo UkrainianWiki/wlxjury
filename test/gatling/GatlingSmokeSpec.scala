@@ -50,7 +50,7 @@ class GatlingSmokeSpec extends Specification with AfterAll {
   private def formBody(params: (String, String)*): String =
     params.map { case (k, v) => s"${enc(k)}=${enc(v)}" }.mkString("&")
 
-  case class Resp(status: Int, ms: Long)
+  private case class Resp(status: Int, ms: Long)
 
   private def doGet(cl: HttpClient, path: String): Resp = {
     val t0 = System.currentTimeMillis()

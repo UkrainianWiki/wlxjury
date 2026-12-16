@@ -111,7 +111,6 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
   /** A page of a list's lines: the lines' own read (not the summaries' counts). */
   private def readsLines(s: Seq[String]): Boolean = s.exists(_.contains("round_source_input i LEFT JOIN"))
 
-  private val Filter = Seq("status" -> "active", "type" -> "binary", "order" -> "newest")
   private val qs = "status=active&type=binary&order=newest"
 
   /** `f`'s result and the lines logged on `security.authz` meanwhile. */

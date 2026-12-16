@@ -21,11 +21,11 @@ import java.time.ZonedDateTime
   */
 class ChipFixturesSpec extends Specification {
 
-  val file: Path = Paths.get("javascript-test", "fixtures", "chips.html")
+  private val file: Path = Paths.get("javascript-test", "fixtures", "chips.html")
 
-  val votedAt: ZonedDateTime = ZonedDateTime.parse("2026-11-12T14:05:00Z")
+  private val votedAt: ZonedDateTime = ZonedDateTime.parse("2026-11-12T14:05:00Z")
 
-  def render(): String = {
+  private def render(): String = {
     implicit val req: Request[AnyContentAsEmpty.type] = LargeViewRenders.request("/gallery/round/2/user/7/page/1")
     implicit val msgs: Messages = LargeViewRenders.realMessages
     def sample(id: String, html: play.twirl.api.Html) = s"""<div id="server-$id">${html.body.trim}</div>"""
@@ -44,10 +44,10 @@ class ChipFixturesSpec extends Specification {
   }
 
   /** As [[LargeViewFixturesSpec.normalize]]: lines without their indentation, no blank ones. */
-  def normalize(html: String): String =
+  private def normalize(html: String): String =
     html.split("\r?\n").map(_.trim).filter(_.nonEmpty).mkString("", "\n", "\n")
 
-  val update: Boolean =
+  private val update: Boolean =
     sys.props.get("fixtures.update").contains("true") || sys.env.get("FIXTURES_UPDATE").contains("true")
 
   "the chips' fixture for Jest" should {

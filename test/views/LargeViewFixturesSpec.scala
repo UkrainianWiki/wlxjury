@@ -19,10 +19,10 @@ class LargeViewFixturesSpec extends Specification {
 
   import LargeViewRenders._
 
-  val dir: Path = Paths.get("javascript-test", "fixtures", "large")
+  private val dir: Path = Paths.get("javascript-test", "fixtures", "large")
 
   /** Each fixture, by file name. */
-  def renders: Seq[(String, () => String)] = Seq(
+  private def renders: Seq[(String, () => String)] = Seq(
     // the juror's own view of a binary round, at an unrated file in the middle
     "binary-own.html" -> (() => large(binaryRound, middle)),
     // the same at a file the juror selected: both buttons, the ✓ pressed, undoing the vote
@@ -43,7 +43,7 @@ class LargeViewFixturesSpec extends Specification {
     * indentation, with no blank ones. Twirl lays out a template checked out with CRLF line
     * ends (core.autocrlf on Windows) with other blank lines and indentation than one with LF.
     */
-  def normalize(html: String): String =
+  private def normalize(html: String): String =
     html
       .replaceAll("""(name="csrfToken" value=")[^"]*(")""", "$1fixture-csrf-token$2")
       .split("\r?\n")
@@ -51,7 +51,7 @@ class LargeViewFixturesSpec extends Specification {
       .filter(_.nonEmpty)
       .mkString("", "\n", "\n")
 
-  val update: Boolean =
+  private val update: Boolean =
     sys.props.get("fixtures.update").contains("true") || sys.env.get("FIXTURES_UPDATE").contains("true")
 
   "the large-view fixtures for Jest" should {

@@ -23,7 +23,7 @@ class RoundReviewJurorsReapplySpec extends DbSpec {
                  else Image(i, s"File:Image$i.jpg", None, None, 3000, 2000, Some(s"14-101-$i")))
 
   /** Images 1..n in the contest's category, three jurors. */
-  private def setUp(n: Int = 8): (ContestJury, Seq[User]) = {
+  private def setUp(n: Int): (ContestJury, Seq[User]) = {
     implicit val contest: ContestJury = createContests(10).head
     val imgs = images((1 to n).map(_.toLong))
     imageDao.batchInsert(imgs)

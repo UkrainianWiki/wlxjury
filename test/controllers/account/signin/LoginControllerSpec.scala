@@ -14,15 +14,15 @@ import testkit.AppDbSpec
 
 class LoginControllerSpec extends AppDbSpec with Results with Mockito {
 
-  def userService(implicit app: Application) =
+  private def userService(implicit app: Application) =
     new UserService(mock[SMTPOrWikiMail], app.configuration)
   private def signIn(implicit app: Application) = app.injector.instanceOf[modules.SignInExecutionContext]
 
-  def login(implicit app: Application) =
+  private def login(implicit app: Application) =
     new LoginController(userService, Helpers.stubControllerComponents(), signIn)
 
   /** With the app's messages, for the pages' text. */
-  def appLogin(implicit app: Application) =
+  private def appLogin(implicit app: Application) =
     new LoginController(userService, app.injector.instanceOf[ControllerComponents], signIn)
 
   /** The start page in the session a sign-in made: a sign-in always redirects (303) to it, or to

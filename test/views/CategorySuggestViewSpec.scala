@@ -19,9 +19,9 @@ import testkit.AppSpec
   */
 class CategorySuggestViewSpec extends AppSpec {
 
-  implicit val messages: Messages = Helpers.stubMessagesApi().preferred(Seq(Lang("en")))
-  implicit val flash: Flash = Flash()
-  implicit val request: RequestHeader = FakeRequest("GET", "/").withCSRFToken
+  private implicit val messages: Messages = Helpers.stubMessagesApi().preferred(Seq(Lang("en")))
+  private implicit val flash: Flash = Flash()
+  private implicit val request: RequestHeader = FakeRequest("GET", "/").withCSRFToken
 
   private val script = "javascripts/category-suggest.js"
   // category-suggest.js makes each field a Tom Select control: without Tom Select it does nothing

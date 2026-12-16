@@ -11,7 +11,7 @@ import scala.jdk.CollectionConverters._
 
 /** The round form's rejection choice and compatibility with the two older fields. */
 class RejectedByChoiceSpec extends AppSpec {
-  implicit val messages: play.api.i18n.Messages = Helpers.stubMessages()
+  private implicit val messages: play.api.i18n.Messages = Helpers.stubMessages()
 
   private val base = Map(
     "number" -> "0", "name" -> "Final", "contest" -> "1", "roles" -> "jury",

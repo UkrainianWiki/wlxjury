@@ -48,8 +48,6 @@ class RoundJobChangesSpec extends DbSpec {
 
   private def ended(c: ContestChange): JsObject = (c.detail \ "ended").as[JsObject]
 
-  private def outcome(c: ContestChange): String = (ended(c) \ "outcome").as[String]
-
   private val Distribution = Set(RoundChanges.Path.Jurors, RoundChanges.Path.NewFiles, RoundChanges.Path.DistributionEnd)
 
   /** A distribution handler whose distribute steps crash while `crash` is set. */

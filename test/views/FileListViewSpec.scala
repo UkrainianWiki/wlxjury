@@ -18,9 +18,9 @@ class FileListViewSpec extends AppSpec {
 
   import LargeViewRenders._
 
-  implicit val req: Request[_] = LargeViewRenders.request("/filelist/round/1/user/0/page/1")
-  implicit val flash: Flash = Flash()
-  implicit val msgs: play.api.i18n.Messages = LargeViewRenders.messages(req)
+  private implicit val req: Request[_] = LargeViewRenders.request("/filelist/round/1/user/0/page/1")
+  private implicit val flash: Flash = Flash()
+  private implicit val msgs: play.api.i18n.Messages = LargeViewRenders.messages(req)
 
   private val round = binaryRound.copy(name = Some("Round <one>"))
   /** The round as the heading names it ([[RoundLabel]]: its name in quotes, through the stub's messages here). */

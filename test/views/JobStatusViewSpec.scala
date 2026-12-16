@@ -19,9 +19,9 @@ import java.time.Instant
   */
 class JobStatusViewSpec extends AppSpec {
 
-  implicit val request: Request[_] = FakeRequest("GET", "/admin/import").withCSRFToken
+  private implicit val request: Request[_] = FakeRequest("GET", "/admin/import").withCSRFToken
   // stub messages: a key renders as itself
-  implicit val messages: play.api.i18n.Messages = LargeViewRenders.messages(request)
+  private implicit val messages: play.api.i18n.Messages = LargeViewRenders.messages(request)
 
   private val title = "Updating the monument ids of the files from Category:Images from WLM 2025"
 

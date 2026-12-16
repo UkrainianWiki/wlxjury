@@ -44,7 +44,7 @@ class ThemeSwitchSpec extends AppDbSpec with Mockito {
     * session's CSRF token and, if given, contest 10.
     */
   private def post(app: Application, path: String, sessionToken: String, as: String = email,
-                   contest: Option[String] = Some("10"), body: Seq[(String, String)] = Nil): Future[Result] =
+                   contest: Option[String] = Some("10"), body: Seq[(String, String)]): Future[Result] =
     route(app, FakeRequest(POST, path)
       .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
       .withSession(Seq(Secured.UserName -> as, "csrfToken" -> sessionToken) ++

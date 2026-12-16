@@ -50,7 +50,7 @@ class JobControlsReturnSpec extends AppDbSpec {
     route(app, request(POST, path, body)).get
 
   /** A failed job of `kind` on the subject: its Retry and Cancel shown. */
-  private def failedJob(kind: String, subjectType: String, subjectId: Long, params: String = "{}"): Long =
+  private def failedJob(kind: String, subjectType: String, subjectId: Long, params: String): Long =
     DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
       VALUES ($kind, $contestId, $subjectType, $subjectId, 'failed', $params, '{}')""".updateAndReturnGeneratedKey())
 

@@ -22,9 +22,9 @@ class RoundStatTableViewSpec extends AppSpec {
 
   import LargeViewRenders._
 
-  implicit val req: Request[_] = LargeViewRenders.request("/roundstat/1")
-  implicit val flash: Flash = Flash()
-  implicit val msgs: play.api.i18n.Messages = LargeViewRenders.messages(req)
+  private implicit val req: Request[_] = LargeViewRenders.request("/roundstat/1")
+  private implicit val flash: Flash = Flash()
+  private implicit val msgs: play.api.i18n.Messages = LargeViewRenders.messages(req)
 
   private val admin = User("Admin", "admin@example.org", id = Some(9), roles = Set("admin"), contestId = Some(1))
   private val idle = User("Idle", "idle@example.org", id = Some(2), roles = Set("jury"), contestId = Some(1))

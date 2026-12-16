@@ -47,7 +47,7 @@ class NoInlineScriptsSpec extends Specification {
 
   /** The kind of each script element without a src in `text`: "theme", "restore", "json" or
     * "code". */
-  def scriptKinds(file: String, text: String): Seq[String] =
+  private def scriptKinds(file: String, text: String): Seq[String] =
     for {
       m <- Script.findAllMatchIn(text).toSeq
       attrs = m.group(1)
@@ -61,7 +61,7 @@ class NoInlineScriptsSpec extends Specification {
     }
 
   /** The inline handlers and javascript: URLs in `text`'s markup, its scripts' bodies left out. */
-  def inlineCode(text: String): Seq[String] = {
+  private def inlineCode(text: String): Seq[String] = {
     val markup = Script.replaceAllIn(text, m => scala.util.matching.Regex.quoteReplacement(s"<script${m.group(1)}></script>"))
     (Handler.findAllIn(markup) ++ JsUrl.findAllIn(markup)).toSeq
   }

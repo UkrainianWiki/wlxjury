@@ -15,9 +15,9 @@ import java.nio.file.{Files, Paths}
   */
 class StartStopViewSpec extends AppSpec {
 
-  implicit val request: Request[_] = FakeRequest("GET", "/admin/rounds").withCSRFToken
+  private implicit val request: Request[_] = FakeRequest("GET", "/admin/rounds").withCSRFToken
   // stub messages: a key renders as itself
-  implicit val messages: play.api.i18n.Messages = LargeViewRenders.messages(request)
+  private implicit val messages: play.api.i18n.Messages = LargeViewRenders.messages(request)
 
   private val submit = () => Call("POST", "/admin/setround")
 
