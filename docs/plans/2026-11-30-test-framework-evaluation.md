@@ -3,7 +3,7 @@
 Status: stage 1 (static reading, counting and research) done; stage 2's baseline (A–C on master
 `c24f5924`, §8 step 2) measured on 2026-12-15, results in §10; §8 step 3 under way: §5.1's first three fixes measured in §11 (the
 base classes pass 2048m; the sampled live heap, median 1,567 MB, is still 67 MB over the 1.5 GB target); Q10's run-time lever,
-`parallel-forks`, built and measured in §12 (3 forks: a full run 971 s → 401 s locally, CI's `test` 824 s → 454 s); where a run's time goes, by activity, and the forks' memory and lambda classes in §12's last subsections (2026-12-16). **Decided
+`parallel-forks`, built and measured in §12 (3 forks: a full run 971 s → 401 s locally, CI's `test` 824 s → 454 s); where a run's time goes, by activity, and the forks' memory and lambda classes in §12's last subsections (2026-12-16); the lambda-class questions (`memory-criterion`, `recycled-forks`, `fourth-fork`, `by-value-rewrite`, `junit-target`) decided by the maintainer on 2026-12-16, in §12. **Decided
 (the maintainer, 2026-12-03): §9's recommended defaults, Q1–Q10, as written there.** The quick wins of §0 went
 in with #293 (`QueryPlanSpec` only with `-Dwlxjury.query-plans=true`: master pushes, the weekly and manual runs,
 release PRs and PRs labelled `query-plans`). Date: 2026-11-30.
@@ -502,6 +502,9 @@ time** in idle batches, not half a day.
 
 - **Run time** is no reason to migrate unless C shows the framework's overhead above 10 %; §2 bounds
   it under 2 %.
+- **Run memory** (decided 2026-12-16, §12 "Lambda classes in the test JVMs"): a lever counts for
+  the test run's memory if it cuts a 3-fork full run's peak (sbt, the forks and the containers) by
+  ≥ 0.5 GB, or a fork JVM's peak by ≥ 150 MB, at ≤ 5 % more wall time, measured alone on the lock.
 - **Migrate** only if all three hold:
   - the ported package needs ≥ 35 % less peak heap and the 8 specs ≥ 30 % less compile time than
     the specs2 originals *with base classes*;
@@ -2116,24 +2119,35 @@ reservation; 5 % is under the full runs' noise of 390–449 s). Weighed by it:
    framework's diffs, and with `AnyWordSpec` the whole difference is the 44 example and block
    lambdas per 35 examples. If D is run, ScalaTest assertions-only (`scalatest-wordspec`, no
    matchers) stays its candidate, as §4 has it; MUnit only with §7's 15 % more.
+   *Decided 2026-12-16 (`junit-target` below):* JUnit Jupiter stays a measured column of D for its
+   compile saving; ScalaTest assertions-only stays the favoured candidate.
 4. **No `appcds-archive` and no `group-class-loader`.** Scala's lambdas are never archived, the
    archive refuses sbt's class directories and is dropped at every recompile; the class loader
    needs our own fork main and a leak-free test tree, for what `recycled-forks` does with a setting.
 
-**Questions for the maintainer** (defaults in bold):
-- **memory-criterion:** add run memory to §7 as above (≥ 0.5 GB of a 3-fork run's peak, or ≥ 150 MB
-  of a fork JVM's, at ≤ 5 % more wall time, alone on the lock)? **Yes.**
-- **recycled-forks:** build six groups three at a time as the shared run's fallback when memory
-  allows fewer forks than the cores (above), and keep three groups otherwise? **Yes, as the
-  fallback, not the default** (+5–7 % wall time).
-- **fourth-fork:** spend what `recycled-forks` frees on a fourth fork where the host has the cores
-  (8 groups, 4 at a time)? **Not now;** the cap of 3 is §12's, and a fourth fork is measured on its
-  own there first.
-- **by-value-rewrite:** rewrite the expectations to by-value checks (`is`, statements for `and`)
-  for 0.2 GB? **No**; not as a sweep, and not as a second style in new specs either.
-- **junit-target:** keep JUnit Jupiter as a column of §6 D's pilot? **No**, for the reasons in
-  item 3; ScalaTest assertions-only stays D's candidate, MUnit the alternative.
-
+**Questions for the maintainer, all decided** (the maintainer, 2026-12-16; word labels, [docs
+README](../README.md) §4):
+- **memory-criterion.** Add run memory to §7 as above (≥ 0.5 GB of a 3-fork run's peak, or ≥ 150
+  MB of a fork JVM's, at ≤ 5 % more wall time, alone on the lock)? **Decided: yes (the maintainer,
+  2026-12-16), as recommended.** It is §7's run-memory bullet now.
+- **recycled-forks.** Build six groups three at a time as the shared run's fallback when memory
+  allows fewer forks than the cores (above), and keep three groups otherwise? **Decided: yes, as
+  the fallback, not the default (the maintainer, 2026-12-16), as recommended** (+5–7 % wall time).
+  It is built after the Gatling fixture-batches PR (branch `cleanup/gatling-fixture-batches`),
+  which lowers the fork heap and `PerForkGb`, and measured again then, since the forks will be
+  smaller.
+- **fourth-fork.** Spend what `recycled-forks` frees on a fourth fork where the host has the cores
+  (8 groups, 4 at a time)? **Decided: not now (the maintainer, 2026-12-16), as recommended;** a
+  fourth fork is measured on its own first.
+- **by-value-rewrite.** Rewrite the expectations to by-value checks (`is`, statements for `and`)
+  for 0.2 GB? **Decided: no (the maintainer, 2026-12-16), as recommended:** neither as a sweep nor
+  as a second style in new specs.
+- **junit-target.** Keep JUnit Jupiter as a column of §6 D's pilot? **Decided: yes (the
+  maintainer, 2026-12-16), against the draft's "no", after the compile slope:** JUnit Jupiter
+  stays a measured column of D, since it saves the most compile time (22–26 s, against 16–19 s
+  for ScalaTest assertions-only and 15–18 s for MUnit). ScalaTest assertions-only stays the
+  favoured candidate, for JUnit's Scala ergonomics (item 3: the sbt plugin, method names in the
+  reports, Java's `equals`, no diff for collections).
 
 ## Sources (accessed 2026-11-30)
 
