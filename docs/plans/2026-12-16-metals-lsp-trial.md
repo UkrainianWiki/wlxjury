@@ -18,7 +18,7 @@ the compile-and-fix rounds, and with them some sbt runs.
 |---|---|---|
 | **Claude Code's LSP tool with Metals** (a code intelligence plugin) | read-only navigation: definition, references, hover, symbols in a file or the workspace, implementations, call hierarchy; the server's errors and warnings after every edit, without an sbt run | no rename or code actions (the tool is read-only); no official Scala plugin (feature request anthropics/claude-code#45132, open); configured only through a plugin's `.lsp.json` (`command`, `extensionToLanguage`, `requestTimeout`, …); worktree behaviour, start-up time and memory for Metals are not documented |
 | **Metals MCP** (`metals-mcp --workspace <dir> --transport stdio`, Metals 1.6.6+) | `compile-file`, `compile-module`, `test`, `get-usages`, `inspect`, `typed-glob-search`, Scalafix rules, `format-file` | no rename or definition tools; one user measured 6.7–7.5 s per call through Claude Code's MCP client (unverified) |
-| **IntelliJ's MCP server** (already connected to the main checkout) | `rename_refactoring` through the IDE's resolution, symbol search, call analysis, file problems | only the project the IDE has open (not the builders' worktrees); one IDE for several agents |
+| **IntelliJ's MCP server** (already connected to one IDE project) | `rename_refactoring` through the IDE's resolution, symbol search, call analysis, file problems | only the project open in the IDE, not other copies of the repository; one IDE for several agents |
 | **Scalafix** (`sbt-scalafix`, SemanticDB) | compiler-checked rewrites by symbol, repeatable in sbt and CI | rules to write; for rewrites done more than once |
 
 Metals runs its own build server JVM per workspace, outside the sbt lock: with several builders'
