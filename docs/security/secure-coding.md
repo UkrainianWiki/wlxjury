@@ -377,9 +377,9 @@ any write;
 `UserContest.roles` ignores any other stored value (the membership is inactive).
 
 **Guards.** `security.RoleValuesSpec` (G1: no split of a role value; role form fields
-allowlisted; the allowlist is exact), `RoleAssignmentSpec`, `UserContestSpec`,
-`UserContestRolesSpec`, `UserContestSpec`'s "the role constraint" (V76's `CHECK`), `LastAdminGuardSpec`
-(the last admin), `services.JurorRecheckSpec` (a juror set to "No role" while a page is open).
+allowlisted; the allowlist is exact), `RoleAssignmentSpec`, `UserContestSpec` (the DAO's writers;
+"the role constraint", V76's `CHECK`), `UserContestRolesSpec`, `LastAdminGuardSpec` (the last admin),
+`services.JurorRecheckSpec` (a juror set to "No role" while a page is open).
 
 The round form's hidden `"roles"` (always `jury`, `editRound.scala.html`; `round.roles` is
 read only by the navbar) verifies `User.isContestRole` too.

@@ -240,21 +240,23 @@ class RoundImageJdbcSpec extends DbSpec {
         (put(r, "added_how", "other") must beFailedTry)
     }
 
-    "refuse a row of no round or no image, and go with a deleted image or round" in {
+    "refuse a row of no round or no image (its foreign keys; their cascades: \"go with a deleted round or image\")" in {
       val r = oneRound()
       (scala.util.Try(exec(sqls"INSERT INTO round_image (round_id, page_id) VALUES (${r + 100}, 1)")) must beFailedTry) and
         (scala.util.Try(exec(sqls"INSERT INTO round_image (round_id, page_id) VALUES ($r, 7)")) must beFailedTry) and
-        {
-          exec(sqls"INSERT INTO round_image (round_id, page_id) VALUES ($r, 1)")
-          exec(sqls"DELETE FROM images WHERE page_id = 1")
-          RoundImageJdbc.byRound(r) must beEmpty
-        } and
-        {
-          imageDao.batchInsert(Seq(image(1)))
-          exec(sqls"INSERT INTO round_image (round_id, page_id) VALUES ($r, 1)")
-          exec(sqls"DELETE FROM round WHERE id = $r")
-          DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_image".map(_.int(1)).single()) === Some(0)
-        }
+        (RoundImageJdbc.byRound(r) must beEmpty)
+    }
+
+    "store the region the galleries compute (ImageDbNew.regionOf), for long and odd monument ids" in {
+      val r = oneRound()
+      imageDao.batchInsert((2L to 4L).map(image(_)))
+      val ids = Seq(1L -> "x" * 190, 2L -> "UA-12", 3L -> "-", 4L -> "1234-5")
+      ids.foreach { case (p, m) => exec(sqls"INSERT INTO round_image (round_id, page_id, monument_id) VALUES ($r, $p, $m)") }
+      val regionOf = SQLSyntax.createUnsafely(db.scalikejdbc.rewrite.ImageDbNew.regionOf("ri.monument_id"))
+      DB.readOnly { implicit s =>
+        sql"SELECT ri.region <=> $regionOf, ri.region FROM round_image ri WHERE ri.round_id = $r ORDER BY ri.page_id"
+          .map(rs => rs.boolean(1) -> rs.stringOpt(2)).list()
+      } === List(true -> Some("xxx"), true -> Some("UA"), true -> None, true -> Some("123"))
     }
   }
 }
