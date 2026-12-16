@@ -44,7 +44,7 @@ class RoundJurorWarningsSpec extends AppDbSpec {
       "organizer" -> member("organizer@example.com", "organizer", contestId),
       "admin" -> member(Admin, "admin", contestId),
       "root" -> User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE),
-        Some(services.PasswordHasher.default.hash("secret"))))
+        Some(testkit.TestPasswords.secretHash)))
     )
     val open = roundDao.create(Round(None, 1, Some("Open"), contestId, distribution = 0, active = true))
     open.addUsers(Seq("juror", "juror2").map(k => RoundUser(open.getId, users(k).getId, "jury", active = true)))

@@ -41,7 +41,7 @@ class RoundSourcePreviewCutSpec extends AppDbSpec {
     imageDao.batchInsert(imgs)
     CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
     def member(email: String, role: String) =
-      User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), contest.id))
+      User.create(User(email, email, None, Set(role), Some(testkit.TestPasswords.secretHash), contest.id))
     val jurors = Seq("juror1", "juror2", "juror3").map(j => member(s"$j@example.com", "jury"))
     member("admin@example.com", "admin")
     val prev = roundDao.create(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))

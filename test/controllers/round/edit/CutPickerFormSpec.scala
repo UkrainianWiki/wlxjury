@@ -42,7 +42,7 @@ class CutPickerFormSpec extends AppDbSpec {
     imageDao.batchInsert(imgs)
     CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
     def member(email: String, role: String, c: ContestJury = contest) =
-      User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), c.id))
+      User.create(User(email, email, None, Set(role), Some(testkit.TestPasswords.secretHash), c.id))
     val jurors = Seq("juror1", "juror2", "juror3").map(j => member(s"$j@example.com", "jury"))
     member("organizer@example.com", "organizer")
     member("admin@example.com", "admin")

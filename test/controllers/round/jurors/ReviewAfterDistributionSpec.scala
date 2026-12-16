@@ -39,7 +39,7 @@ class ReviewAfterDistributionSpec extends AppDbSpec {
     imageDao.batchInsert(imgs)
     CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
     def member(email: String, role: String, contestId: Option[Long]) =
-      User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), contestId))
+      User.create(User(email, email, None, Set(role), Some(testkit.TestPasswords.secretHash), contestId))
     Seq("juror1", "juror2").foreach(j => member(s"$j@example.com", "jury", contest.id))
     member("organizer@example.com", "organizer", contest.id)
     member("admin@example.com", "admin", contest.id)

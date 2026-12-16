@@ -31,11 +31,11 @@ class ThemeSwitchSpec extends AppDbSpec with Mockito {
     */
   private def setUp(): Unit = {
     createContests(10, 20)
-    val tina = User.create(User(email, email, None, Set("jury"), Some(services.PasswordHasher.default.hash("secret")), Some(10L)))
+    val tina = User.create(User(email, email, None, Set("jury"), Some(testkit.TestPasswords.secretHash), Some(10L)))
     UserContestJdbc.createMembership(tina.getId, 20, "organizer")
-    User.create(User(otherEmail, otherEmail, None, Set("jury"), Some(services.PasswordHasher.default.hash("secret")), Some(10L)))
-    User.create(User(rootEmail, rootEmail, password = Some(services.PasswordHasher.default.hash("secret")), isRoot = true))
-    User.create(User(loneEmail, loneEmail, password = Some(services.PasswordHasher.default.hash("secret"))))
+    User.create(User(otherEmail, otherEmail, None, Set("jury"), Some(testkit.TestPasswords.secretHash), Some(10L)))
+    User.create(User(rootEmail, rootEmail, password = Some(testkit.TestPasswords.secretHash), isRoot = true))
+    User.create(User(loneEmail, loneEmail, password = Some(testkit.TestPasswords.secretHash)))
   }
 
   private def themeOf(userEmail: String): Option[String] = User.findByEmail(userEmail).head.theme

@@ -149,8 +149,14 @@ second spec needs moves there rather than being copied; one that differs in subs
 spec's own. A spec that sends an older or partial session on purpose (`SessionsSpec`) builds it
 itself. A fixture reads as its scenario (who, which files and authors, which votes and comments),
 built from the builders; one over about 25 lines is split or uses them, and keeps in its own words
-only the state that is its subject (a raw row no DAO writes, a file set aside). *Why:* a copied
-helper drifts from its copies, and a long fixture hides what its examples rely on.
+only the state that is its subject (a raw row no DAO writes, a file set aside). A fixture account's
+password hash comes from `testkit.TestPasswords` (`secretHash`, `hash(password)`: the app's hasher at the
+tests' cost, once per password and JVM), which `member`, `person` and the phase fixtures use; only a
+spec of hashing itself (a salt, a cost, a legacy hash's upgrade, a changed password) calls
+`PasswordHasher`. *Why:* a copied
+helper drifts from its copies, and a long fixture hides what its examples rely on; a fresh bcrypt
+hash per fixture account was about 30 s of CPU a run in one fork (14,922 accounts; plan
+[§12](../plans/2026-11-30-test-framework-evaluation.md)).
 
 ## 2. Isolation and the shared server
 

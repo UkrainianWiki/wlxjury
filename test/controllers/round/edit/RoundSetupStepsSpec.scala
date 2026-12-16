@@ -50,7 +50,7 @@ class RoundSetupStepsSpec extends AppDbSpec {
     imageDao.batchInsert(imgs)
     CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
     def member(email: String, role: String) =
-      User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), contest.id))
+      User.create(User(email, email, None, Set(role), Some(testkit.TestPasswords.secretHash), contest.id))
     Seq("juror1", "juror2").foreach(j => member(s"$j@example.com", "jury"))
     member("organizer@example.com", "organizer")
     member("admin@example.com", "admin")

@@ -5,7 +5,7 @@ import db.scalikejdbc.User
 import play.api.Application
 import play.api.i18n.{Lang, MessagesApi, MessagesImpl}
 import play.api.mvc.ControllerComponents
-import services.{PasswordHasher, SMTPOrWikiMail, UserService}
+import services.{SMTPOrWikiMail, UserService}
 
 import scala.collection.mutable.ArrayBuffer
 import scala.jdk.CollectionConverters._
@@ -67,7 +67,8 @@ trait AccountTestSupport {
     new LoginController(userService(mail), app.injector.instanceOf[ControllerComponents],
       app.injector.instanceOf[modules.SignInExecutionContext])
 
-  def hash(password: String): String = PasswordHasher.default.hash(password)
+  /** A valid hash of `password`, made once per JVM ([[TestPasswords]]): not for a spec of hashing itself. */
+  def hash(password: String): String = TestPasswords.hash(password)
 
   /** A member of the contest with the role, a password, and the email verified or not. */
   def account(email: String, contestId: Option[Long], role: String, password: Option[String] = Some("secret"),
