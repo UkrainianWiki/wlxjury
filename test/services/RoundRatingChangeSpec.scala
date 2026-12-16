@@ -1,6 +1,8 @@
 package services
 
-import controllers.{RoundController, RoundPhaseFixtures}
+import controllers.RoundController
+
+import testkit.RoundPhaseFixtures
 import db.scalikejdbc._
 import flow.Phase
 import org.intracer.wmua.AverageRule

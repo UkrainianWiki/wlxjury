@@ -20,7 +20,7 @@ import scala.jdk.CollectionConverters._
   * page's set (a signed-out page) shows the style cookie's, Codex with none and any other value; one
   * with a set (`Style.Page`, a signed-in page's or an invitation's) shows that, whatever the cookie.
   * The cookie's own text never reaches the page, and the set is apart from the colour mode (the theme
-  * cookie). Which set a signed-in page gets: [[controllers.PageStyleSpec]], [[controllers.StyleSpec]].
+  * cookie). Which set a signed-in page gets: [[controllers.site.assets.PageStyleSpec]], [[controllers.site.assets.StyleSpec]].
   */
 class StyleViewSpec extends AppSpec {
 

@@ -431,8 +431,9 @@ Test / javaOptions += "-Dconfig.file=test/resources/application.conf"
 Test / javaOptions += "-Djna.nosys=true"
 Test / fork := true
 // Forward -Dintegration, -Ddocker.tests, -Dgenerate.baseline, -Dimport.* (ImportScaleSpec) and
-// -Dwlxjury.test.mariadb-image (SharedTestDb.Image) to the forked test JVM
-Test / javaOptions ++= Seq("integration", "docker.tests", "generate.baseline", "import.scale", "import.latencyMs", "import.pageSize", "wlxjury.test.mariadb-image").flatMap { key =>
+// -Dwlxjury.test.mariadb-image (SharedTestDb.Image) and -Dwlxjury.test.mariadb-args (db.scalikejdbc.MariaDbProfile)
+// to the forked test JVM
+Test / javaOptions ++= Seq("integration", "docker.tests", "generate.baseline", "import.scale", "import.latencyMs", "import.pageSize", "wlxjury.test.mariadb-image", "wlxjury.test.mariadb-args").flatMap { key =>
   sys.props.get(key).map(v => s"-D$key=$v")
 }
 

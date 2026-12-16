@@ -1,6 +1,8 @@
 package views
 
-import controllers.{AccountTestSupport, Secured}
+import controllers.Secured
+
+import testkit.AccountTestSupport
 import db.scalikejdbc.User
 import org.jsoup.Jsoup
 import play.api.Application

@@ -1,6 +1,6 @@
 package controllers
 
-import controllers.CsrfTestApp.{token, withCsrfApp}
+import testkit.CsrfTestApp.{token, withCsrfApp}
 import db.scalikejdbc._
 import org.intracer.wmua.Image
 import org.specs2.mock.Mockito
@@ -9,7 +9,8 @@ import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.{SMTPOrWikiMail, UserService}
-import testkit.AppDbSpec
+import testkit.TestData.member
+import testkit.{AppDbSpec, RoundFormSource}
 
 import scalikejdbc._
 
@@ -26,9 +27,6 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
   private def image(id: Long, author: Option[String] = None) =
     Image(id, s"File:Image$id.jpg", Some(s"url$id"), None, 640, 480, Some(s"12-345-$id"), author = author)
 
-  private def member(email: String, role: String, contest: Long = contestId, account: Option[String] = None): User =
-    User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contest), wikiAccount = account))
-
   /** Contest 10 with a category of 3 files (2 by its board member), a round of them with the
     * legacy `jury_org_view` flag set (ignored), a juror, an organizer and an admin;
     * contest 20 with its own admin.
@@ -38,12 +36,12 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
     val images = Seq(image(1, Some("Board member")), image(2, Some("Board member")), image(3))
     imageDao.batchInsert(images)
     CategoryLinkJdbc.addToCategory(contestDao.findById(contestId).get.categoryId.get, images)
-    val juror = member("juror@example.com", "jury")
-    member("organizer@example.com", "organizer")
-    member("admin@example.com", "admin")
-    member("other-admin@example.com", "admin", contest = 20)
+    val juror = member("juror@example.com", "jury", contestId)
+    member("organizer@example.com", "organizer", contestId)
+    member("admin@example.com", "admin", contestId)
+    member("other-admin@example.com", "admin", contestId = 20)
     User.NON_ACCESS_ROLES.foreach(r =>
-      member(s"$r@example.com", r, account = Some(if (r == User.BOARD_ROLE) "Board member" else s"$r account")))
+      member(s"$r@example.com", r, contestId, wikiAccount = Some(if (r == User.BOARD_ROLE) "Board member" else s"$r account")))
     val round = roundDao.create(Round(None, 1, Some("R"), contestId, active = true))
     LegacyJuryOrgView.set(round.getId)
     images.foreach(i => VoteJdbc.create(i.pageId, 0, juror.getId, round.getId))
@@ -174,7 +172,7 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
           s"/admin/rounds/${round.getId}/rules"))).select("input[name=excludeCoi]")
         val open = form("admin@example.com")
         // its juror, an admin too: the same box and question
-        val judge = member("judge@example.com", "admin")
+        val judge = member("judge@example.com", "admin", contestId)
         round.addUsers(Seq(RoundUser(round.getId, judge.getId, "jury", active = true)))
         val judging = form("judge@example.com")
         Round.setActive(round.getId, active = false)
@@ -226,7 +224,7 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
       testDbApp { app =>
         val round = setUp()
         val r = round.getId
-        val judge = member("judge@example.com", "admin")
+        val judge = member("judge@example.com", "admin", contestId)
         round.addUsers(Seq(RoundUser(r, judge.getId, "jury", active = true)))
         val result = save(app, "judge@example.com", saveRound(round, excludeCoi = true).map {
           case ("name", _) => "name" -> "Renamed"
@@ -355,7 +353,7 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         implicit val mat: org.apache.pekko.stream.Materializer = app.materializer
         createContests(contestId)
         ContestJuryJdbc.updateGreeting(contestId, Greeting(Some("Hello {{RecipientName}}"), use = true))
-        val admin = member("admin@example.com", "admin")
+        val admin = member("admin@example.com", "admin", contestId)
         val mail = mock[SMTPOrWikiMail]
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
           new UserService(mail, app.configuration), app.injector.instanceOf[modules.BlockingExecutionContext])
@@ -379,7 +377,7 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
       testDbApp { implicit app =>
         implicit val mat: org.apache.pekko.stream.Materializer = app.materializer
         createContests(contestId)
-        val admin = member("admin@example.com", "admin")
+        val admin = member("admin@example.com", "admin", contestId)
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
           new UserService(mock[SMTPOrWikiMail], app.configuration), app.injector.instanceOf[modules.BlockingExecutionContext])
         val result = call(controller.importUsers(Some(contestId)),

@@ -92,6 +92,8 @@ object SharedTestDb {
       "--innodb-lock-wait-timeout=10",
       "--lock-wait-timeout=60"
     )
+    // an opt-in profile's server options, after the suite's (MariaDbProfile)
+    MariaDbProfile.extraServerArgs.foreach(args => container.container.withCommand(container.container.getCommandParts ++ args: _*))
     container
   }
 
@@ -149,13 +151,16 @@ object SharedTestDb {
     Class.forName(container.driverClassName)
     registerPools()
 
+    MariaDbProfile.status("start", container.jdbcUrl, container.password)
     db.Migrations.migrate(container.jdbcUrl, container.username, container.password)
+    MariaDbProfile.status("migrated", container.jdbcUrl, container.password)
 
     // Initialise the hasManyThrough association so that round.users is populated
     // when Round.findById / findAll is called without a Play application.
     Round.usersRef
 
     Runtime.getRuntime.addShutdownHook(new Thread(() => {
+      MariaDbProfile.finish(container.jdbcUrl, container.password)
       // a Play DataSourceConnectionPool left as the default throws on close (ScalikeJDBC's
       // DefaultDataSourceCloser; a HikariTestPool closes): stop the container anyway
       scala.util.Try(ConnectionPool.closeAll())

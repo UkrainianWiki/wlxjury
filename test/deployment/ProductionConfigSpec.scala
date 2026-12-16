@@ -81,7 +81,7 @@ class ProductionConfigSpec extends Specification {
       config.getStringList("db.default.migration.ignoreMigrationPatterns").asScala must beEmpty
     }
 
-    "be read by db.Migrations as the settings db.FlywayUpgradeSpec upgrades with" in {
+    "be read by db.Migrations as the settings db.migrations.FlywayUpgradeSpec upgrades with" in {
       db.Migrations.Settings.fromConfig(Configuration(releaseConfig())) mustEqual db.Migrations.Settings(auto = true)
     }
   }
@@ -110,7 +110,7 @@ class ProductionConfigSpec extends Specification {
       hostStatus(config, "jury.example.org") must_== 200
       hostStatus(config, "JURY.example.net:443") must_== 200
       // Apache's default vhost passes these through: only the readiness route (+ anyhost,
-      // controllers.AllowedHostsSpec) answers them
+      // controllers.site.http.AllowedHostsSpec) answers them
       hostStatus(config, "127.0.0.1:9000") must_== 400
       hostStatus(config, "localhost") must_== 400
       hostStatus(config, "other.example") must_== 400

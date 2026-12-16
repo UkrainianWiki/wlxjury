@@ -1,6 +1,6 @@
 package graphql
 
-import controllers.CsrfTestApp.{token => csrfToken, withCsrfApp}
+import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import controllers.Secured
 import db.scalikejdbc.{ApiTokenScope, Round, RoundUser, User, UserContestJdbc}
 import play.api.Application

@@ -271,7 +271,7 @@ class CommonsCategoryIntakeSpec extends DbSpec {
     "fail with its key, no exception text, while Commons fails to count or list it, and list it again on Retry" in {
       val (contest, jurors) = setUp()
       commons.failCounts = 1
-      val (round, logged) = controllers.LogCapture(classOf[RoundDistributionHandler].getName)(
+      val (round, logged) = testkit.LogCapture(classOf[RoundDistributionHandler].getName)(
         submit(categoryRound(contest), jurors))
       val counting = fills(round.getId).head
       val reference = counting.failure.flatMap(_.reference)

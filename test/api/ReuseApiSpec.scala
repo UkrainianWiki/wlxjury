@@ -1,6 +1,8 @@
 package api
 
-import controllers.{LogCapture, Secured}
+import controllers.Secured
+
+import testkit.LogCapture
 import db.scalikejdbc.{ApiTokenScope, Round, User}
 import play.api.Application
 import play.api.libs.json.{JsArray, JsValue}
@@ -15,6 +17,7 @@ import services.series.ReuseScanHandler
 import testkit.AppDbSpec
 
 import scala.concurrent.Future
+import testkit.TestData.createRoot
 
 /** The reuse dry-run report's endpoints (contest series plan §4.3, CY-0) for `wlxjury-diag reuse`:
   * `GET /api/diagnostics/reuse` (the latest scan's totals and contests) and
@@ -23,8 +26,6 @@ import scala.concurrent.Future
   * admin (403), and to that token from elsewhere or through a proxy (403); no juror's name in them.
   */
 class ReuseApiSpec extends AppDbSpec {
-
-  private def root(): User = User.create(User("Root", s"root${System.nanoTime()}@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
 
   private def get(app: Application, path: String, as: Option[User] = None, token: Option[String] = None,
       headers: Seq[(String, String)] = Nil, from: Option[RemoteConnection] = None): Future[Result] = {
@@ -50,7 +51,7 @@ class ReuseApiSpec extends AppDbSpec {
         HealthFixtures.round(c, 1, "2020", status = Round.Status.Paused, files = 1L to 10L)
         val r2021 = HealthFixtures.round(c, 2, "2021", category = Some("Category:Images from Wiki Loves Earth 2021 in Nepal"),
           files = 101L to 110L, jurors = Seq(juror))
-        val rootUser = root()
+        val rootUser = createRoot()
 
         val none = json(get(app, "/api/diagnostics/reuse", as = Some(rootUser)))
         (none \ "scan").toOption must beNone
@@ -108,7 +109,7 @@ class ReuseApiSpec extends AppDbSpec {
         val adminToken = ApiTokenService.create(admin.getId, "diag", Some(90), scope = ApiTokenScope.LocalRead)
         paths.map(p => status(get(app, p, token = Some(adminToken)))).distinct === Seq(FORBIDDEN)
 
-        val token = ApiTokenService.create(root().getId, "diag", Some(90), scope = ApiTokenScope.LocalRead)
+        val token = ApiTokenService.create(createRoot().getId, "diag", Some(90), scope = ApiTokenScope.LocalRead)
         val remote = RemoteConnection("203.0.113.9", secure = false, clientCertificateChain = None)
         val (refused, lines) = LogCapture("security.authz") {
           paths.flatMap(p => Seq(

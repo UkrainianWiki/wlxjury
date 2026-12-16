@@ -1,6 +1,6 @@
 package api
 
-import controllers.CsrfTestApp.{token => csrfToken, withCsrfApp}
+import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import controllers.Secured
 import db.scalikejdbc.{ApiTokenJdbc, ContestJuryJdbc, User, UserContestJdbc}
 import org.intracer.wmua.ContestJury

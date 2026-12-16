@@ -31,7 +31,7 @@ class ImportScaleSpec extends Specification with TestDb with BeforeAll {
   private val pageSize = sys.props.get("import.pageSize").map(_.toInt).getOrElse(50)
 
   private def fixture(): Seq[Image] = {
-    val rows = controllers.CsvRows.withHeaders(new File("data/wlm-UA-images-2025.csv"))
+    val rows = testkit.CsvRows.withHeaders(new File("data/wlm-UA-images-2025.csv"))
     rows.flatMap { row =>
       row.get("page_id").flatMap(_.toLongOption).map { pageId =>
         Image(
