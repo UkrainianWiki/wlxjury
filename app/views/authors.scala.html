@@ -1,6 +1,6 @@
 @import controllers.AuthorsPage
 @import controllers.AuthorsPage.Column
-@import db.scalikejdbc.User
+@import db.scalikejdbc.{AuthorStats, User}
 @(user: User, page: AuthorsPage)(implicit flash: Flash, messages: Messages, request: RequestHeader)
 
 @* The contest's authors, or a round's, with their numbers of files and, in a round with votes,
@@ -9,9 +9,22 @@
    with only their files, the contest files page an icon beside it), beside their Commons user
    page; each column head sorts by it (again: the other way). *@
 
-@sortHead(column: Column, key: String) = {
+@* a column's head text *@
+@label(column: Column) = @{column match {
+    case Column.Name          => Messages("author")
+    case Column.Files         => Messages("files")
+    case Column.Approved      => Messages("authors.approved")
+    case Column.RejectedByAll => Messages("authors.rejected.all")
+    case Column.NotVoted      => Messages("authors.not.voted")
+    case Column.Approval      => Messages("authors.approval.rate")
+    case Column.Rated         => Messages("rated")
+    case Column.Worst         => Messages("authors.worst")
+    case Column.Average       => Messages("authors.average")
+}}
+
+@sortHead(column: Column) = {
     <th scope="col"@if(page.sort.column == column) { aria-sort="@if(page.sort.descending){descending}else{ascending}"}>
-        <a class="link-body-emphasis text-decoration-none" data-sort="@column.param" href="@page.sortUrl(column)">@Messages(key)@if(page.sort.column == column) {<i class="bi bi-caret-@if(page.sort.descending){down}else{up}-fill ms-1" aria-hidden="true"></i>}</a>
+        <a class="link-body-emphasis text-decoration-none" data-sort="@column.param" href="@page.sortUrl(column)">@label(column)@if(page.sort.column == column) {<i class="bi bi-caret-@if(page.sort.descending){down}else{up}-fill ms-1" aria-hidden="true"></i>}</a>
     </th>
 }
 
@@ -20,6 +33,26 @@
 
 @* a count of the author's files, with its share of them: 12 (86%) *@
 @ofFiles(n: Int, files: Int) = {@n <span class="text-body-secondary small">(@AuthorsPage.percent(AuthorsPage.share(n, files), messages.lang.locale))</span>}
+
+@* a row's cell of `column` *@
+@cell(row: AuthorStats.Row, column: Column) = {@column match {
+    case Column.Name => {
+        @* a round's authors: the name opens the round's list of all the jurors' votes with
+           only the author's files (default order), an icon the contest files page with
+           them; the contest's, and a round's not yet distributed (no votes: its list would be
+           empty, 2026-12-02): the contest files page *@
+        <td>@for(author <- row.author) {@snippets.authorLinks(author, page.contest.getId,
+            page.round.filterNot(_.distributing).map(r => RoundList(r, 0).withAuthor(Some(author)).pageUrl(1)), listTitleKey = "author.files.round.gallery.title")}</td>
+    }
+    case Column.Files         => {<td class="author-files-count">@row.files</td>}
+    case Column.Approved      => {<td class="author-approved">@ofFiles(row.approved, row.files)</td>}
+    case Column.RejectedByAll => {<td class="author-rejected-all">@ofFiles(row.rejectedByAll, row.files)</td>}
+    case Column.NotVoted      => {<td class="author-not-voted">@ofFiles(row.notVoted, row.files)</td>}
+    case Column.Approval      => {<td class="author-approval">@AuthorsPage.approval(row, messages.lang.locale)</td>}
+    case Column.Rated         => {<td class="author-rated">@ofFiles(row.rated, row.files)</td>}
+    case Column.Worst         => {<td class="author-worst">@ofFiles(row.worst, row.files)</td>}
+    case Column.Average       => {<td class="author-average">@page.average(row)</td>}
+}}
 
 @main("authors.list", user, user.getId, rounds = page.visibleRounds, contestId = page.contest.id,
     roundFilter = Some(controllers.RoundsFilterBar(page.filter, page.filterUrl, page.visibleRounds, page.lineage, trackOnly = true))) {
@@ -40,7 +73,7 @@
         @if(page.withoutAuthor > 0) {
             <p id="authors-without" class="text-body-secondary">@Messages("authors.without", page.withoutAuthor)</p>
         }
-        @if(page.round.exists(_.isBinary) && page.binaryVotes) {
+        @if(page.binaryVotes) {
             <p class="text-body-secondary small" id="authors-votes-note">@Messages("authors.binary.note")</p>
         }
         @if(page.ratedVotes) {
@@ -55,47 +88,14 @@
             <thead>
                 <tr>
                     <th scope="col">@Messages("row.number")</th>
-                    @sortHead(Column.Name, "author")
-                    @sortHead(Column.Files, "files")
-                    @if(page.binaryVotes) {
-                        @sortHead(Column.Approved, "authors.approved")
-                        @sortHead(Column.RejectedByAll, "authors.rejected.all")
-                        @sortHead(Column.NotVoted, "authors.not.voted")
-                        @sortHead(Column.Approval, "authors.approval.rate")
-                    }
-                    @if(page.ratedVotes) {
-                        @sortHead(Column.Rated, "rated")
-                        @if(page.showsWorst) {
-                            @sortHead(Column.Worst, "authors.worst")
-                        }
-                        @sortHead(Column.Average, "authors.average")
-                    }
+                    @for(column <- page.columns) {@sortHead(column)}
                 </tr>
             </thead>
             <tbody>
             @for((row, index) <- page.rows.zipWithIndex) {
                 <tr class="author-row">
                     <td>@{index + 1}</td>
-                    @* a round's authors: the name opens the round's list of all the jurors' votes with
-                       only the author's files (default order), an icon the contest files page with
-                       them; the contest's, and a round's not yet distributed (no votes: its list would be
-                       empty, 2026-12-02): the contest files page *@
-                    <td>@for(author <- row.author) {@snippets.authorLinks(author, page.contest.getId,
-                        page.round.filterNot(_.distributing).map(r => RoundList(r, 0).withAuthor(Some(author)).pageUrl(1)), listTitleKey = "author.files.round.gallery.title")}</td>
-                    <td class="author-files-count">@row.files</td>
-                    @if(page.binaryVotes) {
-                        <td class="author-approved">@ofFiles(row.approved, row.files)</td>
-                        <td class="author-rejected-all">@ofFiles(row.rejectedByAll, row.files)</td>
-                        <td class="author-not-voted">@ofFiles(row.notVoted, row.files)</td>
-                        <td class="author-approval">@row.approvalRate.fold("—")(AuthorsPage.percent(_, messages.lang.locale))</td>
-                    }
-                    @if(page.ratedVotes) {
-                        <td class="author-rated">@ofFiles(row.rated, row.files)</td>
-                        @if(page.showsWorst) {
-                            <td class="author-worst">@ofFiles(row.worst, row.files)</td>
-                        }
-                        <td class="author-average">@page.stars(row).fold("—")(s => org.intracer.wmua.Formatter.fmt.format(s))</td>
-                    }
+                    @for(column <- page.columns) {@cell(row, column)}
                 </tr>
             }
             </tbody>

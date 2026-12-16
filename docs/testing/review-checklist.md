@@ -13,6 +13,8 @@ For every change with tests, and every change that should have them. Each line p
   the traits it holds (§1.4).
 - [ ] A reusable component (model and template) is tested by a pure spec and a view spec; a page
   using it checks only the values it passes, not the component's rendering (§1.5).
+- [ ] A page's logic is in a page model tested by a pure spec; its rows' SQL by a DAO spec with a
+  few rows per example; the page's app spec keeps authorization, wiring and a smoke render (§1.6).
 - [ ] AutoRollback only with the session threaded; anything through a service, `autoSession` or an
   app truncates (§2.1).
 - [ ] `running(app)` is followed by `SharedTestDb.reregisterDefault()` in a `finally` (§2.4).
