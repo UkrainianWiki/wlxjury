@@ -2160,7 +2160,8 @@ against what the specs keep live. This item measured the live set and three heap
 (`ci.yml`, `coverage.yml`, `integration.yml`). The build sets none: `Test / javaOptions` has the
 config file and `jna.nosys`, and `Test / testGrouping`'s fork options add `-XX:+UseSerialGC` and
 `MALLOC_ARENA_MAX=2` (#425). A run without the `set`, such as CLAUDE.md's plain `sbt test`, gives
-each fork the JVM's default heap: a quarter of the host's memory (15.7 GB on the 62 GB host here,
+each fork the JVM's default heap: a quarter of the memory available to the JVM (Java 17 counts a
+container's limit and caps the base at 128 GB; 15.7 GB on the 62 GB host here,
 4 GB on CI's 16 GB runner) and an initial heap of 1/64 of it. With `-Xmx768m` on this host the
 initial heap (1/64 of the memory, about 1 GB) is capped at 768 MB, so the whole heap is committed
 from the start. The serial collector splits it 1:2 (`NewRatio` 2): 256 MB young, 512 MB old at
@@ -2181,8 +2182,9 @@ failures in the old generation.
   p95 143 MB, max 241 MB. Per fork it grows from 17 MB at the start to 41–52 MB at 10 % of the run,
   75–91 MB at 20 % and 122–156 MB from 60 % on. Most of the growth is in the first fifth of the
   run; after that it grows slowly. After the last full collection (55–85 % of the
-  run), the old generation after young collections stays at 150–220 MB to the end, an upper bound
-  on the live set there. The two points of 224 and 241 MB are fork 3 at about 30 % of the run,
+  run), the old generation after young collections stays at 150–220 MB to the end. That is not a
+  bound on the whole live set, which can also hold survivors in the young generation, so 241 MB is
+  the largest *sampled* live set, not a measured ceiling. The two points of 224 and 241 MB are fork 3 at about 30 % of the run,
   during `LocalImageCacheServiceSpec`, in the 512m run and a 640m run, where a full collection
   happened to fall in that spec.
 - **`GatlingSmokeSpec`'s fixture build**: up to 444–513 MB live (the largest per run) for about
@@ -2232,10 +2234,10 @@ points here.
 
 **Left open:**
 - **The heap in the build.** It is still only on the command line, and a fork started without it
-  gets a quarter of the host's memory. Putting `-Xmx768m` into `Test / testGrouping`'s fork
+  gets a quarter of the memory available to the JVM. Putting `-Xmx768m` into `Test / testGrouping`'s fork
   options would keep a plain `sbt test` within the 1.5 GB a fork that `--run-gb` counts. That
   would be a change in behaviour for such runs, so it is not made here.
-- **The fixture's build is what sets the heap.** Without it the max live set is 241 MB, so
+- **The fixture's build is what sets the heap.** Without it the largest sampled live set is 241 MB, so
   384–448m would leave 1.5× and 512m about 2×. If `GatlingDbSetup.load` inserted its rows in
   batches as it generated them, the forks could take 512m: 3.47 GB of forks' peak RSS in the
   failed 512m run against 4.01, about 0.5 GB a run. That needs a 512m run to measure the time.
