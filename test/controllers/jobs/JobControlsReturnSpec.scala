@@ -34,7 +34,7 @@ class JobControlsReturnSpec extends AppDbSpec {
     imageDao.batchInsert(imgs)
     CategoryLinkJdbc.addToCategory(contestDao.findById(contestId).get.categoryId.get, imgs)
     def member(email: String, role: String) =
-      User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contestId)))
+      User.create(User(email, email, None, Set(role), Some(testkit.TestPasswords.secretHash), Some(contestId)))
     val juror = member("juror@example.com", "jury")
     member("admin@example.com", "admin")
     TestRoundServices.roundService().createNewRound(Round(None, 0, Some("Open"), contestId, active = true), Seq(juror.getId))

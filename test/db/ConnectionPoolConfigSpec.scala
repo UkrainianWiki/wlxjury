@@ -2,11 +2,11 @@ package db
 
 import com.typesafe.config.{ConfigFactory, ConfigResolveOptions}
 import com.zaxxer.hikari.HikariDataSource
-import db.scalikejdbc.SharedTestDb
+import db.scalikejdbc.{HikariTestPool, SharedDbApp, SharedTestDb}
 import org.specs2.mutable.Specification
 import play.api.db.DBApi
 import play.api.inject.guice.GuiceApplicationBuilder
-import _root_.scalikejdbc.ConnectionPool
+import _root_.scalikejdbc.{ConnectionPool, GlobalSettings, LoggingSQLAndTimeSettings}
 
 import java.io.File
 import scala.concurrent.Await
@@ -21,7 +21,7 @@ import scala.jdk.CollectionConverters._
   * tests' own pool (SharedTestDb, without a Play app) is HikariCP too, db.scalikejdbc.HikariTestPool.
   */
 class ConnectionPoolConfigSpec extends Specification {
-  // the second example changes ScalikeJDBC's global default pool
+  // the examples change ScalikeJDBC's global default pool
   sequential
 
   private val prod = ConfigFactory
@@ -69,21 +69,48 @@ class ConnectionPoolConfigSpec extends Specification {
 
   "the tests' own pool (SharedTestDb)" should {
 
-    "be HikariCP, as production's, and be closed when registered again" in {
+    "be HikariCP, as production's, kept while it is the default, and closed when registered again" in {
       SharedTestDb.init()
       SharedTestDb.reregisterDefault()
-      val first = ConnectionPool.get().dataSource
+      val first = ConnectionPool.get()
+      // still the default: not registered again (each registration sleeps 100 ms)
+      SharedTestDb.reregisterDefault()
+      val kept = ConnectionPool.get() eq first
+      // a spec's own pool replaces it, as RoundCountsSpec's does: registered again after it
+      ConnectionPool.singleton(HikariTestPool(SharedTestDb.jdbcUrl, SharedTestDb.username, SharedTestDb.password,
+        name = "replacing", minimumIdle = 0, maximumPoolSize = 1))
+      val replacing = ConnectionPool.get().dataSource
       SharedTestDb.reregisterDefault()
       val second = ConnectionPool.get().dataSource
-      // ScalikeJDBC closes the replaced pool asynchronously once it has no active connections
-      def closed = first match { case h: HikariDataSource => h.isClosed; case _ => false }
+      // ScalikeJDBC closes a replaced pool asynchronously once it has no active connections
+      def isClosed(ds: javax.sql.DataSource) = ds match { case h: HikariDataSource => h.isClosed; case _ => false }
+      def closed = isClosed(first.dataSource) && isClosed(replacing)
       val deadline = System.currentTimeMillis() + 10000
       while (!closed && System.currentTimeMillis() < deadline) Thread.sleep(50)
-      (first must beAnInstanceOf[HikariDataSource]) and (second must beLike {
+      (kept must beTrue) and (first.dataSource must beAnInstanceOf[HikariDataSource]) and (second must beLike {
         case h: HikariDataSource =>
           (h.isClosed must beFalse) and (h.getMaximumPoolSize must_== 8) and
             (h.getTransactionIsolation must_== "TRANSACTION_READ_COMMITTED") and (h.isAutoCommit must beTrue)
-      }) and (closed must beTrue)
+      }) and (closed must beTrue) and (SharedTestDb.isDefault must beTrue)
+    }
+
+    "stay the default through the start and stop of an app on the shared database (SharedDbApp)" in {
+      SharedTestDb.init()
+      SharedTestDb.reregisterDefault()
+      val before = ConnectionPool.get()
+      // the scalikejdbc.global settings are still the app's, as PlayDBApiAdapterModule loads them
+      GlobalSettings.loggingSQLAndTime = LoggingSQLAndTimeSettings()
+      val app = SharedDbApp.builder().build()
+      val (during, logLevel, playPool) =
+        try (ConnectionPool.get(), GlobalSettings.loggingSQLAndTime.logLevel,
+          app.injector.instanceOf[DBApi].database("default").dataSource)
+        finally Await.result(app.stop(), 30.seconds)
+      (during must beTheSameAs(before)) and (ConnectionPool.get() must beTheSameAs(before)) and
+        (SharedTestDb.isDefault must beTrue) and (logLevel === "info") and
+        // the app's own Play pool, for what injects DBApi, is another one, closed with the app
+        (playPool must not(beTheSameAs(before.dataSource))) and (playPool must beLike {
+          case h: HikariDataSource => h.isClosed must beTrue
+        })
     }
   }
 }

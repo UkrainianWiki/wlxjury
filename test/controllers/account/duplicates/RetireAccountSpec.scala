@@ -23,6 +23,7 @@ import scala.concurrent.{Await, Future}
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.duration._
 import scala.jdk.CollectionConverters._
+import testkit.Fixtures.{adminContest, verifiedRoot}
 
 /** Retiring an empty duplicate account (docs/plans/2026-11-16-existing-accounts.md, "Retiring an
   * account", PR A-4; decision A3): the Edit user panel's unticked "Retire the account being
@@ -94,7 +95,7 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
     "allow root and an admin of every contest the account is in, and refuse everyone and everything else" in {
       testDbApp { implicit app =>
         createContests(10, 20)
-        val root = person("Root", "root@example.com", None, root = true)
+        val root = verifiedRoot(named = true)
         val otherRoot = person("Other Root", "root2@example.com", None, root = true)
         val admin10 = person("Admin Ten", "admin10@example.com", Some(10), "admin")
         val adminBoth = person("Admin Both", "adminboth@example.com", Some(10), "admin")
@@ -164,8 +165,7 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
 
     "be refused for each of its votes, set-aside votes, orphans, rounds, comments, identities and API tokens" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = person("Admin Ten", "admin10@example.com", Some(10), "admin")
+        val admin = adminContest(adminEmail = "admin10@example.com", adminName = Some("Admin Ten")).admin
         def juror(n: Int) = person(s"Juror $n", s"juror$n@example.org", Some(10))
         val round = roundOf(10)
         val (voted, aside, orphan, assigned, commented, linked, tokened) =
@@ -202,7 +202,7 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
     "be refused while a round job is queued or running in its contests, not for a round held in review (M4)" in {
       testDbApp { implicit app =>
         createContests(10, 20)
-        val root = person("Root", "root@example.com", None, root = true)
+        val root = verifiedRoot(named = true)
         val account = person("Empty", "empty@example.org", Some(10))
         def job(kind: String, contestId: Long, status: String) =
           sql"""INSERT INTO job (kind, contest_id, status, params, state) VALUES ($kind, $contestId, $status, '{}', '{}')"""
@@ -247,8 +247,7 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
     "retire the edited account with the add: memberships, links and sessions gone, the address freed, logged, no mail" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10, 20)
-        val admin = person("Admin Ten", "admin@example.com", Some(10), "admin")
+        val admin = adminContest(contests = Seq(10, 20), adminName = Some("Admin Ten")).admin
         val edited = person("Edited Person", "edited@example.org", Some(10), wiki = Some("Old Name"))
         val elsewhere = person("Shared Elsewhere", "else.where@example.org", Some(20), wiki = Some("Shared Wiki"))
         invitation(edited, 10, "organizer")
@@ -330,9 +329,8 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
     "say why it can't be retired, and offer nothing to whom may not retire it at all" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10, 20)
-        val root = person("Root", "root@example.com", None, root = true)
-        val admin = person("Admin Ten", "admin@example.com", Some(10), "admin")
+        val ac = adminContest(contests = Seq(10, 20), adminName = Some("Admin Ten"), named = true, root = true)
+        val (root, admin) = (ac.root, ac.admin)
         val elsewhere = person("Shared Elsewhere", "else.where@example.org", Some(20), wiki = Some("Shared Wiki"))
         val voter = person("Voter", "voter@example.org", Some(10))
         selectionDao.batchInsert(Seq(Vote(image().pageId, voter.getId, roundOf(10).getId, 1)))
@@ -377,9 +375,8 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
     "retire nothing when the add gives nothing, and refuse a save of an account retired meanwhile" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10, 20)
-        val root = person("Root", "root@example.com", None, root = true)
-        val admin = person("Admin Ten", "admin@example.com", Some(10), "admin")
+        val ac = adminContest(contests = Seq(10, 20), adminName = Some("Admin Ten"), named = true, root = true)
+        val (root, admin) = (ac.root, ac.admin)
         val edited = person("Edited Person", "edited@example.org", Some(10))
         // an account with a password and no address: an add by id gives it nothing (no invitation can reach it)
         val noEmail = User.create(User("No Email", "", None, Set("jury"), Some(hash("secret")), Some(20),
@@ -403,7 +400,7 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
       withCsrfApp { app =>
         implicit val a: Application = app
         createContests(30)
-        val root = person("Root", "root@example.com", None, root = true)
+        val root = verifiedRoot(named = true)
         val edited = person("Edited Person", "edited@example.org", Some(30))
         val elsewhere = person("Shared Elsewhere", "else.where@example.org", None, wiki = Some("Shared Wiki"))
         val sessionToken = csrfToken(app)
@@ -439,7 +436,7 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
       CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
       val js = createUsers("jury", 1 to 2).sortBy(_.getId)
       val extra = createUsers("jury", 100).head
-      val root = person("Root", "root@example.com", None, root = true)
+      val root = verifiedRoot(named = true)
       val round = TestRoundServices.roundService().createNewRound(
         Round(None, 0, Some("R"), contest.getId, distribution = 0, rates = Round.binaryRound, active = true),
         js.map(_.getId))
@@ -516,8 +513,7 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
 
     "lock both accounts: of two crossed retirements, only one retires" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = person("Admin Ten", "admin10@example.com", Some(10), "admin")
+        val admin = adminContest(adminEmail = "admin10@example.com", adminName = Some("Admin Ten")).admin
         val (x, y) = (person("X", "x@example.org", Some(10)), person("Y", "y@example.org", Some(10)))
         AccountRetirement.retire(admin, x.getId, Some(10), Some(y.getId)).isRight must beTrue
         AccountRetirement.retire(admin, y.getId, Some(10), Some(x.getId)) === Left(KeptGone)

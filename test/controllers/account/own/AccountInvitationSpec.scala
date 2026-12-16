@@ -14,6 +14,7 @@ import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
+import testkit.Fixtures.{adminContest, verifiedRoot}
 
 /** Security batch S2: no sign-up; accounts come from an organizer's invitation, whose link sets
   * the password and proves the email; an access role never goes to an account whose holder has
@@ -104,8 +105,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
   "an organizer's add of a new person [A-07]" should {
     "create the account without a password and mail an invitation whose token is stored hashed" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val mail = new RecordingMail
 
         status(add(mail, admin, 10, "new@example.com")) === SEE_OTHER
@@ -125,8 +125,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
 
     "send no invitation for a role without access, nor without an email" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val mail = new RecordingMail
 
         status(add(mail, admin, 10, "board@example.com", "board")) === SEE_OTHER
@@ -141,8 +140,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
   "accepting an invitation [J-01]" should {
     "show the form, set the password once, verify the email, sign in, and refuse the link again" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val mail = new RecordingMail
         status(add(mail, admin, 10, "new@example.com")) === SEE_OTHER
         status(add(mail, admin, 10, "new@example.com")) === SEE_OTHER // already a member: no new mail
@@ -180,8 +178,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
 
     "refuse an expired, revoked, unknown or malformed link, or one sent to an address the account no longer has, with the same page" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val mail = new RecordingMail
         Seq("a@example.com", "b@example.com", "c@example.com").foreach(e => status(add(mail, admin, 10, e)))
         val Seq(expired, revoked, moved) = mail.sent.toSeq.map(m => RecordingMail.Link.findFirstMatchIn(m._4).get.group(2))
@@ -228,8 +225,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
     "invite its owner instead of handing the role to the password's holder, who loses the account on acceptance" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         // registered (before S2's sign-up was closed) by someone who does not own the address
         val claimed = account("victim@example.com", None, "no", password = Some("claimer-password"))
         val claimersToken = ApiTokenService.create(claimed.getId, "tool", Some(30))
@@ -267,7 +263,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
         createContests(10)
-        val root = account("root@example.com", None, "no", root = true, verified = true)
+        val root = verifiedRoot()
         // root's current contest is one root is a member of (Secured.inCurrentContest)
         UserContestJdbc.createMembership(root.getId, 10, "organizer")
         val claimed = account("victim@example.com", None, "no", password = Some("claimer-password"))
@@ -294,7 +290,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
         createContests(10)
-        val root = account("root@example.com", None, "no", root = true, verified = true)
+        val root = verifiedRoot()
         UserContestJdbc.createMembership(root.getId, 10, "organizer")
         val claimed = account("victim@example.com", None, "no", password = Some("claimer-password"))
         val mail = new RecordingMail
@@ -316,8 +312,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
 
     "join a verified account, or one without a password, directly, as before" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val verified = account("verified@example.com", None, "no", verified = true)
         val placeholder = account("placeholder@example.com", None, "no", password = None)
         val mail = new RecordingMail
@@ -344,8 +339,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
     "join an account that signs in with Google or Wikimedia without a password invitation, greeted if asked" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         // no password: it signs in with Google only (the identity linked by its verified address)
         val google = account("google@example.com", None, "no", password = None, verified = true)
         UserIdentityJdbc.create(UserIdentity("google", "g-sub", google.getId, Some("google@example.com")))
@@ -392,8 +386,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
     "send the password invitation where the account's provider isn't offered: not configured, or not on this host" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         def googleOnly(email: String) = {
           val a = account(email, None, "no", password = None, verified = true)
           UserIdentityJdbc.create(UserIdentity("google", "g-" + email, a.getId, Some(email)))
@@ -423,8 +416,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
 
     "mail no greeting for an add with No role, nor for a role without access" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val noRole = account("norole@example.com", None, "no", verified = true)
         val board = account("board@example.com", None, "no", verified = true)
         val juror = account("juror@example.com", None, "no", verified = true)
@@ -444,8 +436,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
 
     "let a role without access join directly" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val unverified = account("board@example.com", None, "no")
         val mail = new RecordingMail
 
@@ -457,8 +448,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
 
     "not join an account by an unverified wiki account: not added, to confirm in the add row" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         // set its own wiki account to someone else's before S2 made it read-only
         val claimer = account("claimer@example.com", None, "no", wikiAccount = Some("Victim wiki"))
         val mail = new RecordingMail
@@ -480,8 +470,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
   "an admin's role change for an unverified member with a password [A-08]" should {
     "become an invitation, the role given once accepted; a direct change revokes it" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val member = account("member@example.com", Some(10), "no")
         val mail = new RecordingMail
         // "Send an invitation email" ticked (2026-11-12: the role's invitation is mailed only then)
@@ -509,8 +498,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
   "an admin's role change from one without access to one with access [A-08]" should {
     "leave its owner a notice in the tool, and none for a change between access roles or to one without" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         // added with No role: no notice then
         val member = account("member@example.com", Some(10), User.NO_ROLE, verified = true)
         val mail = new RecordingMail
@@ -545,8 +533,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
     "be for an admin of the contest, for an unverified member or pending invitee of it, never a root account" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10, 20)
-        val admin10 = account("admin10@example.com", Some(10), "admin", verified = true)
+        val admin10 = adminContest(contests = Seq(10, 20), adminEmail = "admin10@example.com").admin
         val admin20 = account("admin20@example.com", Some(20), "admin", verified = true)
         val juror = account("juror@example.com", Some(10), "jury", verified = true)
         val member = account("member@example.com", Some(10), "jury")
@@ -585,8 +572,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
     "reach a verified member whose legacy password was retired (P8), and an add of such an account invite it" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10, 20)
-        val admin10 = account("admin10@example.com", Some(10), "admin", verified = true)
+        val admin10 = adminContest(contests = Seq(10, 20), adminEmail = "admin10@example.com").admin
         val retired = account("retired@example.com", Some(10), "jury", verified = true)
         val elsewhere = account("elsewhere@example.com", Some(20), "jury", verified = true)
         val withPassword = account("current@example.com", Some(10), "jury", verified = true)
@@ -620,8 +606,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
 
     "count the invitations that could not be mailed, and log account ids only" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val mail = new RecordingMail
         mail.failing = true
 
@@ -644,7 +629,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
         createContests(10)
-        val root = account("root@example.com", None, "no", root = true, verified = true)
+        val root = verifiedRoot()
         val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
         val mail = new RecordingMail
 
@@ -674,8 +659,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
     "be refused to anyone but root, and an expired link refused" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
         val mail = new RecordingMail
 
@@ -696,7 +680,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
     "need the CSRF token, through the router" in {
       withCsrfApp { app =>
         implicit val a: Application = app
-        val root = account("root@example.com", None, "no", root = true, verified = true)
+        val root = verifiedRoot()
         val juror = account("juror@example.com", None, "no", password = Some("old-password"), verified = true)
         val sessionToken = csrfToken(app)
         val refused = route(app, FakeRequest(POST, s"/users/resetpasswd/${juror.getId}")
@@ -732,8 +716,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
     "list it with a reference, add the other lines, and log the failure's class and reference only" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val failing = new services.UserService(new RecordingMail, app.configuration) {
           override protected def mailInBackground(send: => Unit): Unit = send
           override def addToContest(creator: User, formUser: User, contestOpt: Option[org.intracer.wmua.ContestJury],

@@ -12,6 +12,7 @@ import testkit.{AccountTestSupport, AppDbSpec}
 
 import scala.concurrent.{Await, Future}
 import scala.concurrent.duration._
+import testkit.Fixtures.verifiedRoot
 
 /** Security batch S3 (O3, N2): sessions end on the server. Through the router and the filters,
   * the CSRF filter on, as in production: an account's session version ends every session of it
@@ -152,7 +153,7 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
       withCsrfApp { implicit app =>
         createContests(10)
         val juror = contestMember("juror@example.com")
-        val root = account("root@example.com", None, "no", verified = true, root = true)
+        val root = verifiedRoot()
         val csrf = token(app)
         val jurorSession = signedIn(juror)
         val rootSession = withToken(signedIn(root), csrf)
@@ -176,7 +177,7 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
         createContests(10)
         val juror = contestMember("juror@example.com")
         val admin = contestMember("admin@example.com", role = "admin")
-        val root = account("root@example.com", None, "no", verified = true, root = true)
+        val root = verifiedRoot()
         val csrf = token(app)
 
         status(send(app, POST, s"/users/${juror.getId}/sessions/end", withToken(signedIn(admin), csrf), Some(csrf))) ===

@@ -9,6 +9,8 @@ import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob}
+import services.series.{ContestSeries, SeriesAdmins}
+import testkit.RoundPhaseFixtures.Who
 
 /** A contest with an account of each kind and a round in each phase (`flow.Phase`), made as the specs of the
   * round's states make them: for specs that hold what a round page offers to `flow.RoundActions`. For a spec with
@@ -22,34 +24,110 @@ import services.jobs.{JobJdbc, NewJob}
   */
 trait RoundPhaseFixtures { self: TestDb =>
 
-  /** The contest with its accounts: an admin; an admin who is a juror of every round given out; an organizer; two
-    * jurors; root.
+  /** The contest with its accounts: an admin; an admin who is a juror of every round given out; an organizer; the
+    * jurors; root; and another contest with its admin, if asked for. An account [[phaseContest]] was asked not to make
+    * is an error to read.
     */
-  final case class PhaseContest(contest: ContestJury, admin: User, adminJuror: User, organizer: User, jurors: Seq[User],
-      root: User) {
+  final case class PhaseContest(contest: ContestJury, admin: User, adminJurorAccount: Option[User],
+      organizerAccount: Option[User], jurors: Seq[User], rootAccount: Option[User], otherContest: Option[ContestJury],
+      otherAdminAccount: Option[User]) {
     def id: Long = contest.getId
+    def adminJuror: User = adminJurorAccount.getOrElse(sys.error("phaseContest(adminJuror = false)"))
+    def organizer: User = organizerAccount.getOrElse(sys.error("phaseContest(organizer = false)"))
+    def root: User = rootAccount.getOrElse(sys.error("phaseContest(root = false)"))
+    def other: ContestJury = otherContest.getOrElse(sys.error("phaseContest() has another contest only with other"))
+    def otherAdmin: User = otherAdminAccount.getOrElse(sys.error("phaseContest() has another contest only with other"))
   }
 
-  /** A contest with 8 files in its category (1-4 small, 5-8 large) and its accounts. */
-  def phaseContest(name: String = "WLM", country: String = "Ukraine"): PhaseContest = {
+  /** A contest with files in its category and its accounts, by default 8 files (1-4 small, 5-8 large), two jurors,
+    * root, then its admin, the admin who judges and its organizer.
+    *
+    *  - `files`, `smallFiles`: how many files, the first `smallFiles` of them 1000×800, the rest 3000×2000;
+    *  - `plain`: as the round form's specs make theirs: the files numbered from 1 (`File:Image1.jpg`), the emails
+    *    without the contest's tag (`admin@example.com`), the organizer made before the admin;
+    *  - `jurors`: how many (`juror1`, `juror2`, …); `organizer`, `adminJuror`, `root`: whether to make them;
+    *  - `other`: another contest (name, country), made right after this one, and its admin (`other-admin`), made last.
+    */
+  def phaseContest(name: String = "WLM", country: String = "Ukraine", files: Int = 8, smallFiles: Int = 4,
+                   plain: Boolean = false, jurors: Int = 2, organizer: Boolean = true, adminJuror: Boolean = true,
+                   root: Boolean = true, other: Option[(String, String)] = None): PhaseContest = {
     val contest = contestDao.create(None, name, 2026, country)
+    val otherContest = other.map { case (otherName, otherCountry) => contestDao.create(None, otherName, 2026, otherCountry) }
     val tag = s"${name.toLowerCase}-${country.toLowerCase}"
     TestDb.setSource(contest.getId, Some(s"Category:$name images"))
-    val first = 1000L * contest.getId
-    val imgs = (1L to 8L).map(i =>
-      if (i <= 4) Image(first + i, s"File:$tag $i.jpg", None, None, 1000, 800, Some(s"80-361-000$i"))
-      else Image(first + i, s"File:$tag $i.jpg", None, None, 3000, 2000, Some(s"80-361-000$i")))
+    val first = if (plain) 0L else 1000L * contest.getId
+    val imgs = (1L to files.toLong).map { i =>
+      val file = if (plain) s"File:Image$i.jpg" else s"File:$tag $i.jpg"
+      if (i <= smallFiles) Image(first + i, file, None, None, 1000, 800, Some(s"80-361-000$i"))
+      else Image(first + i, file, None, None, 3000, 2000, Some(s"80-361-000$i"))
+    }
     imageDao.batchInsert(imgs)
     CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
-    def member(account: String, role: String) = {
-      val email = s"$account.$tag@example.com"
-      User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), contest.id))
+    def member(account: String, role: String, in: ContestJury = contest) = {
+      val email = if (plain) s"$account@example.com" else s"$account.$tag@example.com"
+      User.create(User(email, email, None, Set(role), Some(testkit.TestPasswords.secretHash), in.id))
     }
-    val jurors = Seq("juror1", "juror2").map(member(_, "jury"))
-    val root = User.findByEmail("root@example.com").headOption.getOrElse(
-      User.create(User("root@example.com", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash"))))
-    PhaseContest(contestDao.findById(contest.getId).get, member("admin", "admin"), member("adminjuror", "admin"),
-      member("organizer", "organizer"), jurors, root)
+    val jurorAccounts = (1 to jurors).map(i => member(s"juror$i", "jury"))
+    val rootAccount = Option.when(root)(User.findByEmail("root@example.com").headOption.getOrElse(
+      User.create(User("root@example.com", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))))
+    val (admin, adminJurorAccount, organizerAccount) =
+      if (plain) {
+        val organizerAccount = Option.when(organizer)(member("organizer", "organizer"))
+        val admin            = member("admin", "admin")
+        (admin, Option.when(adminJuror)(member("adminjuror", "admin")), organizerAccount)
+      } else {
+        val admin             = member("admin", "admin")
+        val adminJurorAccount = Option.when(adminJuror)(member("adminjuror", "admin"))
+        (admin, adminJurorAccount, Option.when(organizer)(member("organizer", "organizer")))
+      }
+    val otherAdmin = otherContest.map(member("other-admin", "admin", _))
+    PhaseContest(contestDao.findById(contest.getId).get, admin, adminJurorAccount, organizerAccount, jurorAccounts,
+      rootAccount, otherContest, otherAdmin)
+  }
+
+  /** The viewers of a phase contest's rounds ([[viewers]]), each as a request has them. */
+  final case class Viewers(admin: Who, root: Who, organizer: Who, juror: Who, adminJuror: Who,
+      private val series: Option[(Who, Who)], otherAdmin: Who, inactive: Who, signedOut: Who, other: PhaseContest) {
+    def seriesAdmin: Who = series.fold(sys.error("viewers(c, series = false)"))(_._1)
+    def seriesOrganizer: Who = series.fold(sys.error("viewers(c, series = false)"))(_._2)
+    def all: Seq[Who] = Seq(admin, root, organizer, juror, adminJuror) ++ series.toSeq.flatMap(s => Seq(s._1, s._2)) ++
+      Seq(otherAdmin, inactive, signedOut)
+    def staff: Set[Who] = Set(admin, root, organizer, adminJuror) ++ series.toSeq.flatMap(s => Seq(s._1, s._2))
+  }
+
+  /** The viewers of `c`'s rounds, made in this order: another contest ("WLE", Nepal) whose admin is one; with
+    * `series`, a series of `c` and two members of it without a row of `c` ([[seriesAccounts]]); a former admin of `c`
+    * whose membership is inactive (the edit form's "no role"). With `c`'s admin, root, organizer, first juror and the
+    * admin who judges, and the signed out. Each session in `c`, the other contest's admin's in theirs.
+    */
+  def viewers(c: PhaseContest, series: Boolean = true): Viewers = {
+    val other  = phaseContest("WLE", "Nepal")
+    val grantees = Option.when(series)(seriesAccounts(c))
+    val former = User.create(User("former-admin@example.com", "former-admin@example.com", None, Set(User.ADMIN_ROLE),
+      Some("hash"), c.contest.id))
+    UserContestJdbc.updateRole(former.getId, c.id, User.NO_ROLE)
+    def in(name: String, u: User) = Who(name, Some(u), Some(c.id))
+    Viewers(in("admin", c.admin), in("root", c.root), in("organizer", c.organizer), in("juror", c.jurors.head),
+      in("admin-juror", c.adminJuror),
+      grantees.map { case (admin, organizer) => (in("series-admin", admin), in("series-organizer", organizer)) },
+      Who("other-admin", Some(other.admin), Some(other.id)), in("inactive", former), Who("signed-out", None, None), other)
+  }
+
+  /** Two members of `c`'s series (made for it) without a row of `c`: one whose grant reaches `c` as its admin (from
+    * `c`'s year on), one whose grant starts the year after, reaching it as its organizer.
+    */
+  def seriesAccounts(c: PhaseContest): (User, User) = {
+    val series = ContestSeries.createSeriesTx("Ukraine", Some("wlm"), Some("Ukraine"), None, c.root.getId).toOption.get
+    require(ContestSeries.setSeries(c.id, Some(series), c.root.getId, None).isRight, "the contest in the series")
+    // a member of a contest of the series when granted (the grant's rule), then no longer
+    def granted(account: String, fromYear: Int) = {
+      val u = User.create(User(s"$account@example.com", s"$account@example.com", None, Set(User.ORG_COM_ROLES.head),
+        Some("hash"), c.contest.id))
+      require(SeriesAdmins.grant(c.root, series, u.getId, Some(fromYear), None).isRight, s"the grant from $fromYear")
+      UserContestJdbc.delete(u.getId, c.id)
+      u
+    }
+    (granted("series-admin", c.contest.year), granted("series-organizer", c.contest.year + 1))
   }
 
   private var rounds = 0
@@ -173,4 +251,10 @@ trait RoundPhaseFixtures { self: TestDb =>
   /** The user as a session in `contestId` has them ([[Secured.sessionUser]]): with their memberships and series reach. */
   def sessionOf(user: User, contestId: Long): User =
     Secured.withSeries(User.findById(user.getId).get, Some(contestId.toString))
+}
+
+object RoundPhaseFixtures {
+
+  /** An account as a request has it: signed in as `user` (None: signed out), the session's contest `current`. */
+  final case class Who(name: String, user: Option[User], current: Option[Long])
 }
