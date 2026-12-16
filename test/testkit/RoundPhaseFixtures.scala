@@ -65,7 +65,7 @@ trait RoundPhaseFixtures { self: TestDb =>
     CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
     def member(account: String, role: String, in: ContestJury = contest) = {
       val email = if (plain) s"$account@example.com" else s"$account.$tag@example.com"
-      User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), in.id))
+      User.create(User(email, email, None, Set(role), Some(testkit.TestPasswords.secretHash), in.id))
     }
     val jurorAccounts = (1 to jurors).map(i => member(s"juror$i", "jury"))
     val rootAccount = Option.when(root)(User.findByEmail("root@example.com").headOption.getOrElse(

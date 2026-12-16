@@ -72,7 +72,7 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
   private def switchedTo(result: Future[Result], to: Long): Boolean =
     session(result).get(Secured.CurrentContestId).contains(to.toString)
 
-  private val hash = services.PasswordHasher.default.hash("secret")
+  private val hash = testkit.TestPasswords.secretHash
 
   private def account(email: String, role: String, contest: Long): User =
     User.create(User(email, email, None, Set(role), Some(hash), Some(contest)))

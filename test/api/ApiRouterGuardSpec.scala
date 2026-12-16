@@ -191,7 +191,7 @@ class ApiRouterGuardSpec extends AppDbSpec {
       testDbApp { app =>
         implicit val mat: Materializer = app.materializer
         val root = User.create(User(rootEmail, rootEmail,
-          password = Some(services.PasswordHasher.default.hash("secret")), isRoot = true))
+          password = Some(testkit.TestPasswords.secretHash), isRoot = true))
         val router = app.injector.instanceOf[ApiRouter]
         val graphqlController = app.injector.instanceOf[graphql.GraphQLController]
         val query = ByteString(Json.obj("query" -> "{ me { id } }").toString)
@@ -285,7 +285,7 @@ class ApiRouterGuardSpec extends AppDbSpec {
       testDbApp { app =>
         implicit val mat: Materializer = app.materializer
         val root = User.create(User(rootEmail, rootEmail,
-          password = Some(services.PasswordHasher.default.hash("secret")), isRoot = true))
+          password = Some(testkit.TestPasswords.secretHash), isRoot = true))
         val graphqlController = app.injector.instanceOf[graphql.GraphQLController]
         val expected = answer(Future.successful(graphqlController.noCaller))
         val sessionConfig = app.injector.instanceOf[HttpConfiguration].session
