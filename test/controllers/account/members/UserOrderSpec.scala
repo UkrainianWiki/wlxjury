@@ -12,6 +12,7 @@ import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.jdk.CollectionConverters._
+import testkit.Fixtures.adminContest
 
 /** The maintainer's decision of 2026-11-12: the edit page has no Sort field any more and
   * users.sort (V34) is neither read nor written; lists of users are in account id order, also
@@ -27,8 +28,7 @@ class UserOrderSpec extends AppDbSpec with AccountTestSupport {
 
   /** Three jurors whose stored sort values are the reverse of their ids, and an admin. */
   private def fixture(): (User, Seq[User]) = {
-    createContests(10)
-    val admin = account("admin@example.com", Some(10), "admin")
+    val admin = adminContest(verified = false).admin
     val jurors = (1 to 3).map(i => account(s"juror$i@example.com", Some(10), "jury"))
     jurors.zipWithIndex.foreach { case (j, i) => setSort(j.getId, 3 - i) }
     (admin, jurors)

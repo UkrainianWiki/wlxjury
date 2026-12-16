@@ -15,6 +15,7 @@ import scalikejdbc._
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.SignIn._
 import testkit.{AppDbSpec, RoundPhaseFixtures}
+import testkit.RoundPhaseFixtures.Who
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -33,37 +34,7 @@ import scala.jdk.CollectionConverters._
 class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
 
   // ---------------------------------------------------------------------------------------------------------------
-  // The accounts of a phase contest, as RoundFilesPageSpec makes them.
-
-  private final case class Who(name: String, user: Option[User], current: Option[Long])
-
-  private final case class Accounts(admin: Who, root: Who, organizer: Who, juror: Who, adminJuror: Who, seriesAdmin: Who,
-      seriesOrganizer: Who, otherAdmin: Who, inactive: Who, signedOut: Who, other: PhaseContest) {
-    def all: Seq[Who]   = Seq(admin, root, organizer, juror, adminJuror, seriesAdmin, seriesOrganizer, otherAdmin, inactive, signedOut)
-    def staff: Set[Who] = Set(admin, root, organizer, adminJuror, seriesAdmin, seriesOrganizer)
-  }
-
-  private def accounts(c: PhaseContest): Accounts = {
-    val other  = phaseContest("WLE", "Nepal")
-    val series = ContestSeries.createSeriesTx("Ukraine", Some("wlm"), Some("Ukraine"), None, c.root.getId).toOption.get
-    require(ContestSeries.setSeries(c.id, Some(series), c.root.getId, None).isRight, "the contest in the series")
-    def grantee(account: String) =
-      User.create(User(s"$account@example.com", s"$account@example.com", None, Set(User.ORG_COM_ROLES.head), Some("hash"), c.contest.id))
-    def granted(account: String, fromYear: Int) = {
-      val u = grantee(account)
-      require(SeriesAdmins.grant(c.root, series, u.getId, Some(fromYear), None).isRight, s"the grant from $fromYear")
-      UserContestJdbc.delete(u.getId, c.id)
-      u
-    }
-    val seriesAdmin     = granted("series-admin", c.contest.year)
-    val seriesOrganizer = granted("series-organizer", c.contest.year + 1)
-    val former          = User.create(User("former-admin@example.com", "former-admin@example.com", None, Set(User.ADMIN_ROLE), Some("hash"), c.contest.id))
-    UserContestJdbc.updateRole(former.getId, c.id, User.NO_ROLE)
-    def in(name: String, u: User) = Who(name, Some(u), Some(c.id))
-    Accounts(in("admin", c.admin), in("root", c.root), in("organizer", c.organizer), in("juror", c.jurors.head),
-      in("admin-juror", c.adminJuror), in("series-admin", seriesAdmin), in("series-organizer", seriesOrganizer),
-      Who("other-admin", Some(other.admin), Some(other.id)), in("inactive", former), Who("signed-out", None, None), other)
-  }
+  // Requests as the viewers of a phase contest ([[viewers]]).
 
   private def signed(who: Who, base: FakeRequest[play.api.mvc.AnyContentAsEmpty.type]) =
     who.user.fold(base)(base.signedInAs(_, who.current)).withCSRFToken
@@ -160,7 +131,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
     "show the round's current list inside the page: the list's name as its h2, the four sub-tabs with their counts, the reasons, each line with its status and reason, the CSV link; the page's header, head and tabs, the lines tab marked; not stored [S7, V124, R6a]" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val round = roundIn(c, Phase.Open)
         val r = round.getId
         val v = version(c, round, five(c))
@@ -203,7 +174,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
     "name a Commons category's files as such, and show the version a round shows while a newer reading is not done [R6b]" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val round = roundIn(c, Phase.Ready)
         val r = round.getId
         version(c, round, five(c).take(2), mode = services.distribution.RoundSourceSnapshot.CommonsCategory)
@@ -217,7 +188,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
     "open an older version and a preview's proposed one by `version`, each with its own lines; the proposed one says so and links back to its preview with the origin it was opened with [question 6]" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val round = roundIn(c, Phase.Stopped)
         val r = round.getId
         val older = version(c, round, five(c).take(2))
@@ -246,7 +217,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
     "on a preview's proposed list, link the preview once: its Back to the preview; the head's latest-change line about the same preview says it without its link, and keeps it on the other tabs [task 8, ruling A1]" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val round = roundIn(c, Phase.Stopped)
         val r = round.getId
         version(c, round, five(c))
@@ -271,7 +242,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
     "keep the preview's origin on the tab's own links while a proposed list is shown, so that Back to the preview keeps it after a sub-tab or a page; not on another version's [review V2]" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val round = roundIn(c, Phase.Stopped)
         val r = round.getId
         val older = version(c, round, (1 to 20).map(i => L(s"File:Missing $i.jpg", "missing")))
@@ -298,7 +269,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
     "on another version's tab, link the current version's lines by the source line, text on the current version's; show the head's reasons of the current version on the other tabs only [review V3]" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val round = roundIn(c, Phase.Stopped)
         val r = round.getId
         val older = version(c, round, five(c).take(2))
@@ -337,7 +308,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
     "make the source line text on an older or a proposed list of a round whose current source has no lines, as for a source without lines on the other tabs (CodeRabbit Q3)" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val round = roundIn(c, Phase.Stopped)
         val r = round.getId
         val older = version(c, round, five(c))
@@ -353,7 +324,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
     "open a proposed and an older list of a round whose current source has no lines, and be the 404 page there without `version`; the tab listed only while one is shown [question 6, addition of 2026-12-05]" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val round = roundIn(c, Phase.Stopped)
         val r = round.getId
         val older = version(c, round, five(c))
@@ -375,7 +346,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
     "answer the page's refusal first, then the version's 404: every kind of account, the current, an older and a proposed version, a proposed one for all the page's staff, a juror of the open round too, with no denial logged (the maintainer, 2026-12-08) [who may see it]" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val round = roundIn(c, Phase.Open)
         val r = round.getId
         val older = version(c, round, five(c).take(2))
@@ -418,7 +389,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
     "show a proposed list's lines to an organizer who judges the open round without anything of its preview: no Back to the preview, no latest-change line, no link to a preview, no preview's origin on the tab's links, none of the preview's counts; the old address and the CSV too; the preview itself still the 404, its apply refused (the maintainer, 2026-12-08); to an admin who judges it as to the admin (2026-12-10)" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val round = roundIn(c, Phase.Open)
         val r = round.getId
         version(c, round, five(c))
@@ -473,7 +444,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
     "be the 404 page for a version of another round of the contest, of another contest, a number that is no version, a version that has no lines (another source), for root too [who may see it]" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val round = roundIn(c, Phase.Stopped)
         val r = round.getId
         version(c, round, five(c))
@@ -494,7 +465,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
     "show a list still being looked up as being looked up, and leave the In-the-round tab as it was: open, its gallery, no line of the list read [Review Focus 5]" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val round = roundIn(c, Phase.Ready)
         val r = round.getId
         version(c, round, five(c).take(1) ++ Seq(L("File:Later.jpg", "pending"), L("File:Later 2.jpg", "pending")))
@@ -516,7 +487,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
     "page the lines as the old page did, its page clamped to the list's, each pager link with the tab, the version, the sub-tab and the filter [Review Focus 6]" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val round = roundIn(c, Phase.Stopped)
         val r = round.getId
         val v = version(c, round, (1 to 40).map(i => L(s"File:Missing $i.jpg", "missing")))
@@ -536,7 +507,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
     "carry the Rounds page's filter, the tab, the version named and the sub-tab on every address of the tab; never the old address [the filter through the page]" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val round = roundIn(c, Phase.Open)
         val r = round.getId
         val older = version(c, round, five(c))
@@ -564,7 +535,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
     "read the lines only for its own tab, and no gallery for it; the statements per GET printed for the report [each tab reads its own data]" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val round = roundIn(c, Phase.Open)
         val r = round.getId
         val v = version(c, round, five(c))
@@ -589,7 +560,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
     "answer a redirect to the tab with the version, the sub-tab, the page and the Rounds page's filter, nothing else, for a current, an older and a proposed version [Review Focus 1]" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val round = roundIn(c, Phase.Stopped)
         val r = round.getId
         val older = version(c, round, five(c))
@@ -617,7 +588,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
     "refuse exactly where the old page refused: a 404 for a juror and another contest's admin, a 403 for an inactive membership, the sign-in page signed out; a proposed list for all the page's staff, a juror of the open round too (the maintainer, 2026-12-08) [Review Focus 1]" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val round = roundIn(c, Phase.Open)
         val r = round.getId
         val older = version(c, round, five(c).take(2))
@@ -646,7 +617,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
     "post the tab and the version named there too, so that Start and Stop land back on the proposed list with the filter: an admin's Stop, and the Start of an admin who judges the round, who still sees the list after it (the maintainer, 2026-12-08; final fix W2's first tab gone)" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val stopped = roundIn(c, Phase.Stopped)
         val r = stopped.getId
         val current = version(c, stopped, five(c))

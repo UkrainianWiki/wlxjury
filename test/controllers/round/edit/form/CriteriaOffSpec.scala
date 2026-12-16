@@ -11,8 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
-import testkit.TestData.member
-import testkit.{AppDbSpec, RoundFormSource}
+import testkit.{AppDbSpec, AuthzCast, RoundFormSource}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -38,12 +37,8 @@ class CriteriaOffSpec extends AppDbSpec {
     val a = contestDao.create(None, "WLE", 2024, "Ukraine")
     val b = contestDao.create(None, "WLM", 2024, "Poland")
     TestDb.setSource(a.getId, Some("Category:WLE images"))
-    member("admin@example.com", "admin", a.getId)
-    member("organizer@example.com", "organizer", a.getId)
-    member("inactive@example.com", "no", a.getId)
-    val jurors = (1 to 2).map(i => member(s"juror$i@example.com", "jury", a.getId))
-    member("other-admin@example.com", "admin", b.getId)
-    User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
+    val jurors = AuthzCast(a.getId, b.getId, jurors = Seq("juror1", "juror2"), inactive = AuthzCast.Inactive.NoRole())
+      .create().jurors
     imageDao.batchInsert(images)
     CategoryLinkJdbc.addToCategory(contestDao.findById(a.getId).get.categoryId.get, images)
     (a, jurors)

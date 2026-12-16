@@ -12,11 +12,11 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob}
-import testkit.AppDbSpec
+import testkit.{AppDbSpec, AuthzCast}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
-import testkit.TestData.member
+import testkit.SignIn._
 
 /** Adding a juror to a running or a stopped round ([[RoundJurorsController]]) and the pause its job holds,
   * through the router (jobs run inline): the add's preview on "Jurors and voting" (`?add=`, part 2 of
@@ -31,6 +31,9 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
 
   private val contestId = 10L
 
+  private val cast = AuthzCast(contestId, other = 20, jurors = Seq("juror", "juror2", "newjuror"),
+    inactive = AuthzCast.Inactive.NoRole(), others = Seq("admin", "jury"))
+
   /** Contest 10: 3 files in an open round of every file to every juror (two jurors), a contest
     * juror outside it (newjuror), an inactive member, its organizer and admin; contest 20 with
     * its admin, a juror and a round; root.
@@ -38,17 +41,7 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
   private def setUp(): (Round, Round, Map[String, User]) = {
     createContests(contestId, 20)
     imageDao.batchInsert(Seq(1L, 2L, 3L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
-    val users = Map(
-      "juror" -> member("juror@example.com", "jury", contestId),
-      "juror2" -> member("juror2@example.com", "jury", contestId),
-      "newjuror" -> member("newjuror@example.com", "jury", contestId),
-      "inactive" -> member("inactive@example.com", User.NO_ROLE, contestId),
-      "organizer" -> member("organizer@example.com", "organizer", contestId),
-      "admin" -> member("admin@example.com", "admin", contestId),
-      "other-admin" -> member("other-admin@example.com", "admin", contestId = 20),
-      "other-juror" -> member("other-juror@example.com", "jury", contestId = 20),
-      "root" -> User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
-    )
+    val users = cast.create().byName
     val round = roundDao.create(Round(None, 1, Some("R"), contestId, distribution = 0, active = true))
     round.addUsers(Seq("juror", "juror2").map(k => RoundUser(round.getId, users(k).getId, "jury", active = true)))
     for (p <- Seq(1L, 2L, 3L); k <- Seq("juror", "juror2")) VoteJdbc.create(p, 0, users(k).getId, round.getId)
@@ -57,11 +50,8 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
     (round, other, users)
   }
 
-  private def request(method: String, email: Option[String], path: String, body: Seq[(String, String)]) = {
-    val r = FakeRequest(method, path).withFormUrlEncodedBody(body: _*)
-    val contest = if (email.exists(_.startsWith("other-"))) 20L else contestId
-    email.fold(r)(e => r.withSession(Secured.UserName -> e, Secured.CurrentContestId -> contest.toString)).withCSRFToken
-  }
+  private def request(method: String, email: Option[String], path: String, body: Seq[(String, String)]) =
+    FakeRequest(method, path).withFormUrlEncodedBody(body: _*).signedInTo(cast, email).withCSRFToken
 
   private def post(app: Application, email: Option[String], path: String, body: (String, String)*): Future[Result] =
     route(app, request(POST, email, path, body)).get

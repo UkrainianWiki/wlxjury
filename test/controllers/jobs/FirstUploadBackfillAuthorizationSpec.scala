@@ -12,7 +12,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile, FirstUploadBackfillHandler}
 import services.jobs.{JobJdbc, JobStatus}
-import testkit.AppDbSpec
+import testkit.{AppDbSpec, AuthzCast}
 
 import scala.concurrent.Future
 
@@ -25,19 +25,15 @@ class FirstUploadBackfillAuthorizationSpec extends AppDbSpec {
 
   private val contestId = 10L
 
-  private def member(email: String, role: String, contest: Long = contestId): User =
-    User.create(User(email, email, None, Set(role), Some("hash"), Some(contest)))
+  /** Contest 10's admin, organizer and juror; contest 11's admin and a juror of 11 with a "no" membership of 10;
+    * root.
+    */
+  private val cast = AuthzCast(contestId, other = 11L, inactive = AuthzCast.Inactive.NoRoleHere(User.JURY_ROLE))
 
   private def setUp(): Unit = {
     createContests(contestId, 11L)
     imageDao.batchInsert(Seq(Image(1L, "File:One.jpg", None, None, 640, 480)))
-    member("admin@example.com", "admin")
-    member("organizer@example.com", "organizer")
-    member("juror@example.com", "jury")
-    member("other-admin@example.com", "admin", contest = 11L)
-    val inactive = member("inactive@example.com", "jury", contest = 11L)
-    UserContestJdbc.createMembership(inactive.getId, contestId, User.NO_ROLE)
-    User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
+    cast.create()
   }
 
   /** Commons answers file 1; with `failFirst`, not in its first batch (the job's first run fails). */
