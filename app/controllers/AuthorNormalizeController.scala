@@ -28,9 +28,9 @@ class AuthorNormalizeController @Inject() (
       db.scalikejdbc.WriteTx.write(implicit session => jobs.enqueue(AuthorNormalizeHandler.newJob(user))) match {
         case Right(queued) =>
           jobs.started(queued.id)
-          back.flashing("success" -> messages("authors.normalize.queued", queued.id.toString))
+          back.flashing("success" -> messages("authors.normalize.queued", queued.id))
         case Left(active: Job) =>
-          back.flashing("error" -> messages("authors.normalize.running", active.id.toString))
+          back.flashing("error" -> messages("authors.normalize.running", active.id))
       }
     }
 }
