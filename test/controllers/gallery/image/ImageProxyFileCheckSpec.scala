@@ -74,9 +74,10 @@ class ImageProxyFileCheckSpec
           lookups.incrementAndGet(); asked.await(10, java.util.concurrent.TimeUnit.SECONDS); true
         })
 
-      // the lookup still under way when all 20 have asked
-      val results = (1 to 20).map(n => proxy.serve(s"x/xx/Missing$n.jpg/250px-Missing$n.jpg")(signedIn))
-      asked.countDown()
+      // the lookup still under way when all 20 have asked; let go whatever fails
+      val results =
+        try (1 to 20).map(n => proxy.serve(s"x/xx/Missing$n.jpg/250px-Missing$n.jpg")(signedIn))
+        finally asked.countDown()
       results.map(status(_)).distinct === Seq(SEE_OTHER)
       lookups.get === 1
     }

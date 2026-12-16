@@ -155,7 +155,7 @@ class CommentsFilterSpec extends AppDbSpec {
         DB.autoCommit { implicit s =>
           sql"""UPDATE vote SET voted_at = voted_at - INTERVAL 1 MINUTE
                 WHERE page_id = 5 AND jury_id = ${f.juror1.getId} AND round_id = ${f.round.getId}""".update()
-        }
+        } === 1
         // the latest vote first, the unrated (3) last; 2, 4, 6 never
         pageIds(list(f, f.juror1.getId, order = ListOrder.LatestVote)) === Seq(1L, 5L, 3L)
         pageIds(list(f, f.juror1.getId, order = ListOrder.OldestVote)) === Seq(5L, 1L, 3L)

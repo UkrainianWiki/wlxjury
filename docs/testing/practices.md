@@ -1008,9 +1008,11 @@ Ids continue the dependencies doc's T1–T4.
   `if (…) page must not(contain(value))`.
 - **T7 (7.2, 7.2a):** fixed waits on the database's clock: `JobSchedulerSpec`'s examples with a
   1 s lease wait for it to lapse (those that test the lease, and the crash loop's three claims);
-  `VotePauseLockSpec` and `RoundCountsVoteSpec` wait out the 3 s vote gate
+  `VotePauseLockSpec`, `RoundCountsVoteSpec` and `RoundRatingChangeSpec` wait out the 3 s vote gate
   (`Round.VoteGateWaitSeconds`, a constant in the statement): only a setting for the gate's wait
-  would shorten them.
+  would shorten them. `SourcePreviewSpec`'s two fill-signal examples sleep 5 ms four times so that
+  a fill's, a Retry's and a preview's `NOW(3)` fall in different milliseconds; fix: their
+  timestamps set back by SQL, as `RoundJobHoldSpec` does for a contest change.
 - **T8 (4.2):** `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec` and `ExportsSpec` have no
   self-test that their scan still matches anything.
 - **T9 (10.4):** tests that work on the fixture contest's Rounds page after its load, which a
