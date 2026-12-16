@@ -61,6 +61,8 @@ For every change with tests, and every change that should have them. Each line p
 ## Runs and coverage
 
 - [ ] No sleep-based waits or wall-clock timing; clocks injected (§7.2).
+- [ ] Each request is awaited (`status(x)`) before what it touches is read or written, unless the
+  spec overlaps requests on purpose (§7.5).
 - [ ] The affected specs ran (and their results are in the PR); a local full suite only at a release
   boundary, CI's on every PR (§8.1).
 - [ ] The coverage report was read for the touched files; uncovered branches there are either
