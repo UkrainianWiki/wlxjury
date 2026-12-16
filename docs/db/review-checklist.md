@@ -86,7 +86,7 @@ quotes the lines they checked; each item points to its section of
 - [ ] A rewritten read has a parity spec over its cases (juror and organizer, binary and rated,
   with and without region and filters); write specs assert `RoundImageInvariants` (§9.3, §9.4).
 - [ ] Run with the Commons variables unset; no credentials in tests (§9.5).
-- [ ] Source-scan guards pass (no Docker): `testOnly db.MigrationNamingSpec
-  db.MigrationSchemaSpec db.VoteRowLockSpec security.RawSqlSpec security.StructuralWritesSpec
-  security.CategoryOwnershipGuardSpec`;
+- [ ] Source-scan guards pass (no Docker): `testOnly db.migrations.MigrationNamingSpec
+  db.migrations.MigrationSchemaSpec db.VoteRowLockSpec security.RawSqlSpec
+  security.StructuralWritesSpec security.CategoryOwnershipGuardSpec`;
   a hit is fixed or that one file allowlisted with a reason (§10).

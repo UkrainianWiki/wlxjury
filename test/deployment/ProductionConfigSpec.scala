@@ -81,7 +81,7 @@ class ProductionConfigSpec extends Specification {
       config.getStringList("db.default.migration.ignoreMigrationPatterns").asScala must beEmpty
     }
 
-    "be read by db.Migrations as the settings db.FlywayUpgradeSpec upgrades with" in {
+    "be read by db.Migrations as the settings db.migrations.FlywayUpgradeSpec upgrades with" in {
       db.Migrations.Settings.fromConfig(Configuration(releaseConfig())) mustEqual db.Migrations.Settings(auto = true)
     }
   }
