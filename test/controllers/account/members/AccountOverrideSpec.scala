@@ -15,6 +15,7 @@ import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
+import testkit.Fixtures.{adminContest, verifiedRoot}
 
 /** The maintainer's decisions of 2026-11-12 on account management after 26.11:
   *  1. an admin who may edit an account ([[UserController.canEditAccount]]), or root, changes its
@@ -77,8 +78,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
   "the users page's links to Commons" should {
     "open in a new tab, the user page's with Commons' mark, the talk and email buttons unmarked" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         account("wiki@example.com", Some(10), "jury", wikiAccount = Some("Jane Doe"))
         val doc = Jsoup.parse(usersPage(admin, 10))
         // the user page and the talk page
@@ -139,8 +139,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
 
     "send no notice when the former address was unverified, and an invitation only if ticked" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val first = account("first@example.com", Some(10), "jury", password = Some("pw-1"))
         val second = account("second@example.com", Some(10), "jury", password = Some("pw-2"))
         val mail = new RecordingMail
@@ -168,7 +167,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
     "be made directly by root, for an account in a contest root is not in" in {
       testDbApp { implicit app =>
         createContests(10)
-        val root = account("root@example.com", None, "no", root = true, verified = true)
+        val root = verifiedRoot()
         val juror = account("juror@example.com", Some(10), "jury", password = Some("pw-juror"), verified = true)
         val mail = new RecordingMail
 
@@ -184,8 +183,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
     "be refused, writing and logging nothing, for a taken address, for an account the admin may not edit, " +
       "with a password set, or with a comment over 500 characters" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest(contests = Seq(10, 20)).admin
         val juror = account("juror@example.com", Some(10), "jury", password = Some("pw-juror"), verified = true)
         account("taken@example.com", Some(10), "jury")
         // also in another contest: only its role here may change
@@ -239,8 +237,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
   "the invitation mail" should {
     "not be sent on an add or an import unless asked for, and say so" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val mail = new RecordingMail
 
         val added = save(mail, admin, Some(10), "id" -> "0", "fullname" -> "New", "email" -> "new@example.com",
@@ -271,8 +268,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
 
     "keep an invitation an existing account needs unsent, shown as not sent, until the admin sends it" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest(contests = Seq(10, 20)).admin
         // an unverified account with a password elsewhere: an access role waits for an invitation (O2)
         val known = account("known@example.com", Some(20), "jury", password = Some("pw"))
         val mail = new RecordingMail
@@ -302,8 +298,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
   "the account change log" should {
     "record a role change, a name and a password set, with the comment" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val juror = account("juror@example.com", Some(10), "jury", verified = true)
         val mail = new RecordingMail
         status(save(mail, admin, Some(10), form(juror, Some(10), "organizer", "fullname" -> "Juror Renamed",
@@ -319,14 +314,13 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
 
     "be shown to the contest's admins and root only" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest(contests = Seq(10, 20)).admin
         val organizer = account("organizer@example.com", Some(10), "organizer", verified = true)
         val juror = account("juror@example.com", Some(10), "jury", password = Some("pw"), verified = true)
         val otherAdmin = account("other.admin@example.com", Some(20), "admin", verified = true)
         // another juror: the changed one's sessions ended with its email
         val juror2 = account("juror2@example.com", Some(10), "jury", password = Some("pw"), verified = true)
-        val root = account("root@example.com", None, "no", root = true, verified = true)
+        val root = verifiedRoot()
         status(save(new RecordingMail, admin, Some(10), form(juror, Some(10), "jury", "email" -> "j.new@example.com",
           "comment" -> "typo fixed"): _*)) === SEE_OTHER
         // root's change outside a contest: not in the contest's log
@@ -401,7 +395,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
         User.login("a.alias@example.com", "pw-b") must beSome
 
         // root may: the address is the one root wants
-        val root = account("root@example.com", None, "no", root = true, verified = true)
+        val root = verifiedRoot()
         status(call(userController(mail).reinvite(adminB.getId, 10),
           FakeRequest(POST, s"/users/${adminB.getId}/invite").signedInAs(root, Some(10)).withCSRFToken)) === SEE_OTHER
         mail.recipients.last === "a.alias@example.com"
@@ -410,8 +404,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
 
     "refuse an admin's change of a root account's email, and of one that worked in another contest" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest(contests = Seq(10, 20)).admin
         val rootAccount = account("chief@example.com", None, "no", root = true, verified = true)
         UserContestJdbc.createMembership(rootAccount.getId, 10, "jury")
         val past = account("past@example.com", Some(10), "jury", password = Some("pw"), verified = true)
@@ -435,8 +428,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
 
     "decide inside the transaction: a taken address, an address changed meanwhile, the unique key" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val juror = account("juror@example.com", Some(10), "jury", password = Some("pw"), verified = true)
         val other = account("other@example.com", Some(10), "jury")
         val service = userService(new RecordingMail)
@@ -460,7 +452,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
     "log root's change in the account's contest only, never root's session contest" in {
       testDbApp { implicit app =>
         createContests(10, 20)
-        val root = account("root@example.com", None, "no", root = true, verified = true)
+        val root = verifiedRoot()
         val admin20 = account("admin20@example.com", Some(20), "admin", verified = true)
         val loose = account("loose@example.com", None, "no", password = Some("pw"), verified = true)
         val mail = new RecordingMail
@@ -477,8 +469,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
 
     "not revert an address changed meanwhile from a stale page, and refuse an edit of it" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val juror = account("juror@example.com", Some(10), "jury", password = Some("pw"), verified = true)
         val mail = new RecordingMail
         // the page showed juror@example.com; someone else changed it since
@@ -523,9 +514,8 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
 
     "mark an address only when a non-root admin sets it, and clear it once its owner proves it" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
-        val root = account("root@example.com", None, "no", root = true, verified = true)
+        val admin = adminContest().admin
+        val root = verifiedRoot()
         val juror = account("juror@example.com", Some(10), "jury", password = Some("pw"), verified = true)
         val other = account("other@example.com", Some(10), "jury", password = Some("pw"), verified = true)
         val mail = new RecordingMail

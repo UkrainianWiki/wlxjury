@@ -12,6 +12,7 @@ import scalikejdbc._
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.SignIn._
 import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures}
+import testkit.RoundPhaseFixtures.Who
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -31,42 +32,6 @@ import scala.jdk.CollectionConverters._
   */
 class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
 
-  /** An account as a request has it: signed in as `user` (None: signed out), the session's contest `current`. */
-  private final case class Who(name: String, user: Option[User], current: Option[Long])
-
-  private final case class Accounts(admin: Who, root: Who, organizer: Who, juror: Who, adminJuror: Who, seriesAdmin: Who,
-      seriesOrganizer: Who, otherAdmin: Who, inactive: Who, signedOut: Who) {
-    def all: Seq[Who]     = Seq(admin, root, organizer, juror, adminJuror, seriesAdmin, seriesOrganizer, otherAdmin, inactive, signedOut)
-    def staff: Set[Who]   = Set(admin, root, organizer, adminJuror, seriesAdmin, seriesOrganizer)
-  }
-
-  /** The accounts of `c`'s rounds, as `RoundMenuParitySpec` makes them: its admin, root, its organizer, a juror of its
-    * rounds given out, the admin who judges them; a series admin whose grant reaches `c` as its admin, and one reaching
-    * it as its organizer (neither with a row of `c`'s members); another contest's admin; a former admin of `c` whose
-    * membership is inactive; and the signed out.
-    */
-  private def accounts(c: PhaseContest): Accounts = {
-    val other  = phaseContest("WLE", "Nepal")
-    val series = ContestSeries.createSeriesTx("Ukraine", Some("wlm"), Some("Ukraine"), None, c.root.getId).toOption.get
-    require(ContestSeries.setSeries(c.id, Some(series), c.root.getId, None).isRight, "the contest in the series")
-    def member(account: String, role: String) =
-      User.create(User(s"$account@example.com", s"$account@example.com", None, Set(role), Some("hash"), c.contest.id))
-    def granted(account: String, fromYear: Int) = {
-      val u = member(account, User.ORG_COM_ROLES.head)
-      require(SeriesAdmins.grant(c.root, series, u.getId, Some(fromYear), None).isRight, s"the grant from $fromYear")
-      UserContestJdbc.delete(u.getId, c.id)
-      u
-    }
-    val seriesAdmin     = granted("series-admin", c.contest.year)
-    val seriesOrganizer = granted("series-organizer", c.contest.year + 1)
-    val former          = member("former-admin", User.ADMIN_ROLE)
-    UserContestJdbc.updateRole(former.getId, c.id, User.NO_ROLE)
-    def in(name: String, u: User) = Who(name, Some(u), Some(c.id))
-    Accounts(in("admin", c.admin), in("root", c.root), in("organizer", c.organizer), in("juror", c.jurors.head),
-      in("admin-juror", c.adminJuror), in("series-admin", seriesAdmin), in("series-organizer", seriesOrganizer),
-      Who("other-admin", Some(other.admin), Some(other.id)), in("inactive", former), Who("signed-out", None, None))
-  }
-
   private def signed(who: Who, base: FakeRequest[play.api.mvc.AnyContentAsEmpty.type]) =
     who.user.fold(base)(base.signedInAs(_, who.current)).withCSRFToken
 
@@ -84,7 +49,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
   }
 
   /** What the page refuses each account that may not open it: as the review page did. */
-  private def refusal(who: Who, a: Accounts, json: Boolean = false): String =
+  private def refusal(who: Who, a: Viewers, json: Boolean = false): String =
     if (who == a.signedOut) (if (json) "401" else "sign-in") else "403"
 
   private def files(r: Long) = s"/admin/rounds/$r/files"
@@ -94,7 +59,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "open for each tab, its place menu's JSON and its large view, to those who opened the review page, and be refused to the others as before [Review Focus 1]" in {
       testDbApp { app =>
         val c    = phaseContest()
-        val a    = accounts(c)
+        val a    = viewers(c)
         val r    = roundIn(c, Phase.Open).getId
         val file = c.id * 1000 + 1
         val seen = for (who <- a.all) yield {
@@ -117,7 +82,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "be 404 for a missing round and for a tab it does not have" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val r = roundIn(c, Phase.Ready).getId
         (answer(get(app, a.admin, files(99999))) === "404") and
           (answer(get(app, a.admin, s"${files(99999)}/file/1")) === "404") and
@@ -135,7 +100,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "read `status` as the Rounds page's filter, never as a tab: …/files?status=dq is the first tab, the filter at its default [Review Focus 2]" in {
       testDbApp { app =>
         val c   = phaseContest()
-        val a   = accounts(c)
+        val a   = viewers(c)
         val r   = roundIn(c, Phase.Ready).getId
         val res = get(app, a.admin, s"${files(r)}?status=dq")
         val doc = Jsoup.parse(contentAsString(res))
@@ -156,7 +121,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "link its tabs, its tiles' large views and its place menu at the new address, and nothing at the old one" in {
       testDbApp { app =>
         val c    = phaseContest()
-        val a    = accounts(c)
+        val a    = viewers(c)
         val r    = roundIn(c, Phase.Ready).getId
         // a contest of monuments: the place menu is its regions'
         DB.autoCommit(implicit s => sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${c.id}".update())
@@ -179,7 +144,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "answer a redirect to their place on the page: `status` a tab if it is one, else the Rounds page's; page, region, country and the filter kept, nothing else [Review Focus 1]" in {
       testDbApp { app =>
         val c    = phaseContest()
-        val a    = accounts(c)
+        val a    = viewers(c)
         val r    = roundIn(c, Phase.Ready).getId
         val file = c.id * 1000 + 1
         val old  = s"/admin/rounds/$r/review"
@@ -207,7 +172,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "refuse as the page does, before any redirect, each account that may not open it; 404 for a missing round" in {
       testDbApp { app =>
         val c    = phaseContest()
-        val a    = accounts(c)
+        val a    = viewers(c)
         val r    = roundIn(c, Phase.Open).getId
         val file = c.id * 1000 + 1
         val seen = for (who <- a.all; path <- Seq(s"/admin/rounds/$r/review?status=deleted", s"/admin/rounds/$r/review/file/$file")) yield {
@@ -287,7 +252,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "carry the Rounds page's whole filter: its tabs, the pager, the place menu and its JSON's links, the tiles' large views, the lineage, the CSV, the next step, the header [task 3]" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         // twenty files: two pages of the pager (15 a page); a contest of monuments: the region menu
         val more = (9L to 20L).map(i => org.intracer.wmua.Image(c.id * 1000 + i, s"File:more $i.jpg", None, None, 3000, 2000, Some(s"80-361-00$i")))
         imageDao.batchInsert(more)
@@ -380,7 +345,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "carry it on a round given out too: the header's File rules tab and buttons, the comment form's address" in {
       testDbApp { app =>
         val c     = phaseContest()
-        val a     = accounts(c)
+        val a     = viewers(c)
         val r     = roundIn(c, Phase.Open).getId
         val q     = query(FilterQuery)
         val page  = contentAsString(get(app, a.admin, s"${files(r)}?$q"))
@@ -404,7 +369,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "send a comment on a file of a round in review back to its large view with the filter" in {
       testDbApp { app =>
         val c     = phaseContest()
-        val a     = accounts(c)
+        val a     = viewers(c)
         val r     = roundIn(c, Phase.Ready).getId
         val q     = query(FilterQuery)
         val large = Jsoup.parse(contentAsString(get(app, a.admin, s"${files(r)}?tab=in&$q"))).select("[data-largeUrl]").first.attr("data-largeUrl")
@@ -420,7 +385,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "lead from the Rounds page into the page with the filter, and from the page by the header to Statistics, whose bar of rounds shows the same filter" in {
       testDbApp { app =>
         val c      = phaseContest()
-        val a      = accounts(c)
+        val a      = viewers(c)
         val r      = roundIn(c, Phase.Ready).getId
         // a round held in review is not active (it opens when given out): the filter that lists it
         val plain  = Seq("status" -> "inactive", "type" -> "binary", "order" -> "newest")
@@ -465,7 +430,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "leave the contest's own files page as it was: no filter in its addresses, whatever its request carries" in {
       testDbApp { app =>
         val c    = phaseContest()
-        val a    = accounts(c)
+        val a    = viewers(c)
         val page = contentAsString(get(app, a.admin, s"/contest/${c.id}/files?${query(FilterQuery)}"))
         val urls = addresses(page).filter(_.startsWith(s"/contest/${c.id}/files"))
         (urls must not(beEmpty)) and forall(urls)(u => paramsOf(u).map(_._1) must not(containAnyOf(Seq("status", "type", "track", "order", "group"))))
@@ -497,7 +462,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "link Matching files for every kind of source, its lines tab where the source has lines, with the filter: on the Rounds page, Round info and the round form; on Matching files the lines tab from its other tabs, text where it would lead to the tab it is on" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         // a round given out of each kind (the round form shows the source of a round given out)
         def given(mode: Option[String], lines: Int = 0) = {
           val r = roundIn(c, Phase.Open)
@@ -550,7 +515,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "be a section of Matching files' first tab for root only, in every phase, posting from=review and the filter; on no other tab, for no other account, not on Round info" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val q = query(FilterQuery)
         val seen = for (phase <- Phase.all) yield {
           val r = roundIn(c, phase)
@@ -581,7 +546,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "show the latest repair's state there, read for root on the first tab only; land the POST there with the filter and its flash, queued and already queued" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val r = roundIn(c, Phase.Stopped)
         val id = r.getId
         def statements(who: Who, path: String): Seq[String] = {

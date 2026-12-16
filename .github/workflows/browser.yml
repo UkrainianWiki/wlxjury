@@ -116,6 +116,18 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ matrix.engine }}-${{ hashFiles('browser-test/package-lock.json') }}
 
+      # apt-get update (inside playwright's --with-deps / install-deps) fetches every source on the
+      # runner, and packages.microsoft.com answered 403, which failed the job. Nothing here needs
+      # Microsoft's repository, so the runner image's source file (packages-microsoft-prod.deb puts
+      # microsoft-prod.list in place) is removed first, and any other file naming that host with it;
+      # the removal is logged, and a failed install still fails the job.
+      - name: Drop Microsoft's apt source
+        run: |
+          ls -l /etc/apt/sources.list.d/
+          sudo rm -fv /etc/apt/sources.list.d/microsoft-prod.*
+          # a source under another name is removed too, so that the file name is not a bet
+          { sudo grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2>/dev/null || true; } | xargs -r sudo rm -fv
+
       - name: Install the browser
         working-directory: browser-test
         env:
@@ -372,6 +384,18 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ hashFiles('browser-test/package-lock.json') }}
+
+      # apt-get update (inside playwright's --with-deps / install-deps) fetches every source on the
+      # runner, and packages.microsoft.com answered 403, which failed the job. Nothing here needs
+      # Microsoft's repository, so the runner image's source file (packages-microsoft-prod.deb puts
+      # microsoft-prod.list in place) is removed first, and any other file naming that host with it;
+      # the removal is logged, and a failed install still fails the job.
+      - name: Drop Microsoft's apt source
+        run: |
+          ls -l /etc/apt/sources.list.d/
+          sudo rm -fv /etc/apt/sources.list.d/microsoft-prod.*
+          # a source under another name is removed too, so that the file name is not a bet
+          { sudo grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2>/dev/null || true; } | xargs -r sudo rm -fv
 
       - name: Install the browser
         working-directory: browser-test

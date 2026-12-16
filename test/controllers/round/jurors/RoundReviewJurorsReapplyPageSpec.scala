@@ -10,8 +10,9 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
+import testkit.SignIn._
 import testkit.TestData.member
-import testkit.{AppDbSpec, RoundFormSource}
+import testkit.{AppDbSpec, AuthzCast, RoundFormSource}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -27,6 +28,8 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
 
   private val contestId = 10L
 
+  private val cast = AuthzCast(contestId, other = 20, jurors = Seq("juror1", "juror2"), root = false)
+
   /** Contest 10: files 1-4 small (0.8 Mpx), 5-8 large (6 Mpx) in its category, two jurors, an
     * organizer and an admin, and a round in review with no juror; contest 20 with its own admin.
     */
@@ -38,20 +41,15 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
       else Image(i, s"File:Image$i.jpg", None, None, 3000, 2000, Some(s"12-345-$i")))
     imageDao.batchInsert(imgs)
     CategoryLinkJdbc.addToCategory(contest.categoryId.get, imgs)
-    val jurors = Seq(member("juror1@example.com", "jury", contestId), member("juror2@example.com", "jury", contestId))
-    member("organizer@example.com", "organizer", contestId)
-    member("admin@example.com", "admin", contestId)
-    member("other-admin@example.com", "admin", contestId = 20)
+    val jurors = cast.create().jurors
     val round = TestRoundServices.roundService()
       .submit(Round(None, 0, Some("R"), contestId, active = true), Nil, None, review = true).round
     (roundDao.findById(round.getId).get, jurors)
   }
 
-  private def request(method: String, email: String, path: String, body: Seq[(String, String)] = Nil) = {
-    val contest = if (email.startsWith("other-")) 20L else contestId
+  private def request(method: String, email: String, path: String, body: Seq[(String, String)] = Nil) =
     FakeRequest(method, path).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
-      .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.toString).withCSRFToken
-  }
+      .signedInTo(cast, Some(email)).withCSRFToken
 
   private def get(app: Application, email: String, path: String): Future[Result] = route(app, request(GET, email, path)).get
   private def post(app: Application, email: String, path: String, body: (String, String)*): Future[Result] =

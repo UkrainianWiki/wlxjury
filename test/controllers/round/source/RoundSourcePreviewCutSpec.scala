@@ -14,7 +14,7 @@ import services.TestRoundServices
 import services.distribution.SourcePreview
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobJdbc, JobStatus}
-import testkit.AppDbSpec
+import testkit.{AppDbSpec, RoundPhaseFixtures}
 
 import scala.concurrent.Future
 
@@ -24,7 +24,7 @@ import scala.concurrent.Future
   * failing with the form's message (no candidates, above all, inside a tie) shown on the preview's page and in the job's
   * status, with a way back to File rules; a threshold stays a threshold.
   */
-class RoundSourcePreviewCutSpec extends AppDbSpec {
+class RoundSourcePreviewCutSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private val kyiv = java.time.ZoneId.of("Europe/Kyiv")
   private val may = UploadWindow.of(UploadWindow.Custom, java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 5, 31), kyiv)
@@ -35,15 +35,8 @@ class RoundSourcePreviewCutSpec extends AppDbSpec {
 
   /** A contest with files 1-8, an admin, and a stopped rated 1-10 round whose averages are 9, 8, 8, 8, 7, 6, 6, 5. */
   private def setUp(): (ContestJury, Round, Seq[User]) = {
-    val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
-    TestDb.setSource(contest.getId, Some("Category:WLM images"))
-    val imgs = (1L to 8L).map(image)
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
-    def member(email: String, role: String) =
-      User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), contest.id))
-    val jurors = Seq("juror1", "juror2", "juror3").map(j => member(s"$j@example.com", "jury"))
-    member("admin@example.com", "admin")
+    val c = phaseContest(smallFiles = 0, plain = true, jurors = 3, organizer = false, adminJuror = false, root = false)
+    val (contest, jurors) = (c.contest, c.jurors)
     val prev = roundDao.create(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
     prev.addUsers(jurors.map(u => RoundUser(prev.getId, u.getId, "jury", active = true)))
     for ((page, rate) <- Seq(1L -> 9, 2L -> 8, 3L -> 8, 4L -> 8, 5L -> 7, 6L -> 6, 7L -> 6, 8L -> 5); j <- jurors)

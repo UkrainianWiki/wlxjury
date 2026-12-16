@@ -44,9 +44,9 @@ class ReuseReportController @Inject() (cc: ControllerComponents, blocking: Block
     db.scalikejdbc.WriteTx.write(implicit session => jobs.enqueue(ReuseScanHandler.newJob(user))) match {
       case Right(queued) =>
         jobs.started(queued.id)
-        back.flashing("success" -> messagesApi.preferred(request)("reuse.scan.queued", queued.id))
+        back.flashing("success" -> messagesApi.preferred(request)("reuse.scan.queued", queued.id.toString))
       case Left(active: Job) =>
-        back.flashing("error" -> messagesApi.preferred(request)("reuse.scan.running", active.id))
+        back.flashing("error" -> messagesApi.preferred(request)("reuse.scan.running", active.id.toString))
     }
   }
 
