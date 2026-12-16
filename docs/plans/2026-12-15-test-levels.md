@@ -67,6 +67,8 @@ decided.
 | `trim-repeats` | Drop app-level repeats of pure specs | `CategoryClauseSpec` (18 truth-table cases through round creation; `CategoryRuleSpec` covers them), `GraphQLApiSpec` (limits, page size), region naming in 4 specs (`RegionSchemeSpec`), `RoundCountsVoteSpec`'s counts (`RoundCountsSpec`) | 5–10 s | S |
 | `round-hold-once` | One spec of the round hold over the pausing job kinds (Start or Stop while a job holds the round, takeover, Abandon versus Retry) with a minimal handler, one integration example per handler | `RoundMembershipHandlerSpec`, `RoundQuorumJobSpec`, `RoundRebalanceJobSpec`, `RoundReassignJobSpec`, partly `RoundConflictsHandlerSpec` | 10–20 s | M |
 | `phase-pages-once` | The 14-phase round fixture and its page loads built once and shared by the specs that read them | `RoundActionsPagesSpec`, `RoundMenuParitySpec`, `RoundHeadingsSpec`, `RoundLabelPagesSpec`, `RoundRulesPageSpec`, `RoundJurorsPageSpec` | overlaps `round-header-view` | M |
+| `shared-fixtures` | Named fixtures in `testkit` for the scenarios specs rebuild inline (found 2026-12-16 by a second read-only pass): an authorization cast (contests 10 and 20; juror, organizer, admin, inactive, the other contest's admin and juror, root; the `other-*` request helper), a contest with its admin (`adminContest`), the viewers of a phase contest; and the existing `LogCapture`, `TestData.createFiles`/`addToContestCategory` adopted where specs copy them. Deliberate differences (four kinds of "inactive", which contest is "the other", verified or not) are parameters, never hidden; a scenario that is the example's point stays inline | the cast: 24 specs (14 copy the request helper); `adminContest`: about 150 examples in 20 account specs (`AccountJoinSpec` 23, `RoleAssignmentSpec` 21, `AccountSearchSpec` 19); the viewers: 4 round specs and parts of 2; log capture 24 specs; files in a category 57 specs | clarity: about 950 lines of setup; little time | M (one PR per fixture) |
+| `fixture-once-per-spec` | A spec whose examples only read builds its fixture once (one truncate before it, none per example), with a write check after each example so any write fails the spec: MariaDB's write counters (`Handler_write`, `Handler_update`, `Handler_delete`; one container per fork, so they are the spec's own) compared before and after, or the app on a SELECT-only account (the GET audit's `GetReadOnlySpec` design); a row count would miss an update such as `ApiTokenJdbc.touch`; a spec that mixes reads and writes splits in two. Page GETs write nothing to the database (the contest switch and `last_seen` are the cookie); Bearer requests and OAuth sign-in touch their rows | about 40 specs, about 335 truncations: `CommentsReportSpec`, `RoundsFilterSpec`, `CommentsFilterSpec`, `NavbarMenusSpec`, `RoundFrameSpec`, `OwnVotesSpec`, `RoundInfoPageSpec`, … | about 9 s of truncation plus the skipped per-example builds (57–186 ms an example in these specs); sized by the time profile (test-cost plan §12) before it is built | M |
 
 Smaller findings, done alongside the specs they touch: HTML read by regex where Jsoup is used
 elsewhere (`LayoutSpec`, `GalleryRegionsSpec`), view specs selecting by CSS class, an app started
@@ -96,6 +98,12 @@ which is §5.6's `swappable-commons-source`.
    queries out of `ListPositionSpec` and `GroupedListParitySpec`, a small spec of fixed expectations
    instead, as with the historical migration specs).
 5. `extract-rules` and `navbar-menus-view` last: they change app code or need a design.
+
+Added 2026-12-16 (the maintainer): `shared-fixtures` after the controllers' second-level packages
+merge, one PR per fixture (the authorization cast, `adminContest`, the phase contest's viewers, then
+the adoption of `LogCapture` and the file builders); `fixture-once-per-spec` after the time profile
+(test-cost plan §12) has measured what truncation and fixture building cost, its top ten specs
+first.
 
 Each PR keeps every behaviour checked somewhere and reports the specs' example counts and times
 before and after.

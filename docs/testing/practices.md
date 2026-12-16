@@ -578,6 +578,32 @@ shared container: the lock specs read the whole server's `INNODB_TRX` (`LockWait
 server would mix the forks' locks and load; a container costs about 4.5 s to start, in parallel with
 the others, and 0.5 GB (plan §12).
 
+**8.6 Profiling a run.** To see where a run's time goes by activity rather than by spec, profile
+one full run. Run it alone on the lock (`--exclusive`) and in one fork (`-Dwlxjury.test.forks=1`), so
+the timeline is one JVM's. Take three things, none of them part of the default suite:
+- **The test MariaDB's statements:** put `-Dwlxjury.test.mariadb-args="--performance-schema=ON
+  --performance-schema-digests-size=100000"` on sbt's command line. `build.sbt` forwards it to the
+  forks, and every test container gets those server options after the suite's own
+  (`db.scalikejdbc.MariaDbProfile`). The shared container of each fork writes these files to
+  `target/test-profile/fork-<n>-<start>/`:
+  - `SHOW GLOBAL STATUS` at its start, after the migrations and at the end;
+  - with the Performance Schema on, `setup_consumers` and `events_statements_summary_by_digest`,
+    read as root before the container stops.
+
+  A full run has about 25,000 digests, because the migration specs' scratch schemas count apart, so
+  the default table of 20,000 would overflow into its `NULL` row. The Performance Schema adds about
+  0.3 GB to the container.
+- **The test JVM:** JFR, only for that run, with `set Test / javaOptions ++=
+  Seq("-XX:StartFlightRecording=filename=<file>,settings=<jfc>,dumponexit=true,maxsize=0")`. Without
+  `maxsize=0` the recording keeps only its last 250 MB. Set `jdk.SocketRead` and `jdk.ThreadSleep` to
+  a 0 ms threshold in the `.jfc` to see every round trip to MariaDB and every fixed sleep (about
+  2 million and 0.4 million events, 0.8 GB).
+- **The processes' CPU:** sample `utime`/`stime` every few seconds for the fork (by thread,
+  `/proc/<pid>/task/*/stat`), for sbt, and for the containers (their cgroups' `cpu.stat`).
+
+These tools add about 8 % to the run. The plan's §12, "Where the run's time goes", has the method
+and what one run found.
+
 ## 9. Coverage
 
 **9.1 What it measures.** scoverage (statements, branches) for Scala, V8 for Jest (`coverage.yml`,
