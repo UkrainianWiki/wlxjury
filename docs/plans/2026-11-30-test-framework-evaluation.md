@@ -3,7 +3,7 @@
 Status: stage 1 (static reading, counting and research) done; stage 2's baseline (A–C on master
 `c24f5924`, §8 step 2) measured on 2026-12-15, results in §10; §8 step 3 under way: §5.1's first three fixes measured in §11 (the
 base classes pass 2048m; the sampled live heap, median 1,567 MB, is still 67 MB over the 1.5 GB target); Q10's run-time lever,
-`parallel-forks`, built and measured in §12 (3 forks: a full run 971 s → 401 s locally, CI's `test` 824 s → 454 s). **Decided
+`parallel-forks`, built and measured in §12 (3 forks: a full run 971 s → 401 s locally, CI's `test` 824 s → 454 s); where a run's time goes, by activity, in §12's last subsection (2026-12-16). **Decided
 (the maintainer, 2026-12-03): §9's recommended defaults, Q1–Q10, as written there.** The quick wins of §0 went
 in with #293 (`QueryPlanSpec` only with `-Dwlxjury.query-plans=true`: master pushes, the weekly and manual runs,
 release PRs and PRs labelled `query-plans`). Date: 2026-11-30.
@@ -1213,6 +1213,262 @@ The per-test apps, per fork, in the three 3-fork runs (the throwaway counter):
   not the tests a run finds.
 - **Open:** none for the maintainer. `schema-per-fork` stays possible if memory per fork ever
   matters (about 0.5 GB each); the spec changes it needs are listed above.
+
+### Where the run's time goes (2026-12-16)
+
+§10 split one full run in one JVM by harness step: `truncateAll` 10.7 %, Play app builds about 10 %
+(about half that since #399), the container and the migrations 0.5 %, outside the specs 4.6 %, and
+"the examples' own work" about 74 %, never split further. This run splits the same wall time by
+activity: the JVM computing, waiting on MariaDB (and what MariaDB did meanwhile), fixed sleeps, Docker
+and GC.
+
+**The runs.** Master `3080cfa0` (#410) with this section's opt-in hook (`db.scalikejdbc.MariaDbProfile`,
+testing practices §8.6), in a worktree whose tests were compiled before. Each run was one full `sbt test`
+in one fork (`-Dwlxjury.test.forks=1`), alone on the lock (`agent-check.py --lock --exclusive
+--run-gb 7`). Host, JDK and sbt as §10 (OpenJDK 17.0.21.1, sbt 1.9.6, `mariadb:10.6.22`). Every run
+passed 5,565 tests (10 skipped, 1 pending), 453 suites.
+
+| Run | Log | What it took | `sbt test` | The fork's wall | Suites' time (JUnit) |
+|---|---|---|---:|---:|---:|
+| profiled | `20261216-131458-161467` | JFR, Performance Schema, samplers | 1,032 s | 1,018 s | 945 s |
+| plain | `20261216-134539-235112` | samplers only | 959 s | 944 s | 874 s |
+
+A first profiled run (`20261216-124233-92339`) is not used for the split: its JFR file kept only
+the last 250 MB, about 290 s, and its digest table overflowed (below). Its host and process
+figures agree with the second run's.
+
+**How each number was obtained.**
+- **JFR on the test fork** (`settings=profile` with these changes: `jdk.SocketRead` and
+  `jdk.ThreadSleep` at a 0 ms threshold, `jdk.ThreadPark` and `jdk.JavaMonitorWait` at 1 ms, the
+  per-object GC events off; `stackdepth=128`, `maxsize=0`). A small program over
+  `jdk.jfr.consumer.RecordingFile` wrote each event's time, thread and frames. The fork's wall was
+  then split by **exact unions of intervals, in priority order**: GC pauses (`jdk.GCPhasePause`);
+  `jdk.SocketRead`s in the MariaDB driver on a foreground thread (not Hikari's connection adders,
+  schedulers or JFR); other socket reads and parks in `TestDocker`/Testcontainers; `jdk.ThreadSleep`
+  on a foreground thread with a test or app frame. What no interval covers is "the JVM computing".
+  97 % of the foreground execution samples fall there, so the label holds.
+- **CPU by thread:** `utime + stime` of every thread of the fork from `/proc/<pid>/task/*/stat`, of
+  sbt, and of each container's cgroup (`cpu.stat`), every 2 s. Threads that lived less than 2 s are
+  missed by thread, but kept in the process's total.
+- **What the Java CPU did:** `jdk.ExecutionSample` every 10 ms, put into buckets by the topmost frame
+  of a known library or of the app (the app's and the tests' classes are read from `target/`). JFR
+  samples only threads running Java code: its 9,697 foreground samples are about 97 s, against about
+  400 s of the foreground threads' CPU. Class loading, the interpreter's calls into the VM and native
+  code are under-sampled, so the buckets are shares of the sampled Java time. Their seconds below
+  are those shares of the 400 s.
+- **MariaDB:** `--performance-schema=ON --performance-schema-digests-size=100000` through the hook.
+  The run had 24,650 digests: the scratch schemas of the migration specs count apart. The default
+  20,000 overflowed in the first run: 342k statements, 13 % of the time, went into the `NULL` row.
+  The consumers were `global_instrumentation`, `thread_instrumentation` and `statements_digest` (10.6's
+  defaults; every `events_*` consumer off). `events_statements_summary_by_digest` and `SHOW GLOBAL
+  STATUS` were read in the fork's shutdown hook, before the container stopped.
+- **The host,** every second: `/proc/pressure/*`, `vmstat`, `mpstat -P ALL`, `iostat -x`, `pidstat`,
+  `scaling_cur_freq` and the thermal-throttle counters.
+- The scripts and the raw files (2 GB, the JFR file 0.8 GB) stay in the builder's ignored scratch
+  folder of the worktree, not in the repository.
+
+**The tool's own cost.** The profiled run took 74 s more of fork wall than the plain one (+7.8 %).
+Its suites took 70 s more (+8 %), most in the specs with the most statements (`FlywayUpgradeSpec`
++8.5 s), so most of it is per statement: a JFR event for each of 2.17 million socket reads, and P_S
+on each statement. Its fork used 77 s more CPU (JFR's own threads 21 s), MariaDB 31 s more (+9 %).
+P_S added about 0.28 GB to the container (peak 1,061 MB, against 781 MB). JFR added about 0.43 GB to
+the fork (2,649 MB, against 2,214 MB). The plain run had more other load on the host (below), so
+74 s is if anything a low figure for the overhead. The split below is the profiled run's. Without
+the tools, the MariaDB row would be about 60 s smaller.
+
+**The joined table** (the profiled run, the fork's 1,018 s of wall):
+
+| Activity | Wall | Share | How measured | What it is |
+|---|---:|---:|---|---|
+| **Waiting on MariaDB** | **494 s** | **48.5 %** | union of the driver's socket reads on foreground threads; 2.14 million reads | summed per thread (525 s; two threads waiting at once count twice there): the test threads 347 s, Play's action threads 108 s, the rest 70 s. Server side, below. |
+| … MariaDB executing statements | 353 s | (35 %) | P_S `SUM_TIMER_WAIT`, all threads, 2.06 million statements | SELECT 149 s, TRUNCATE 97 s, SELECT … FOR UPDATE 25 s, UPDATE 23 s, INSERT 16 s, the lock specs' timed waits 13 s, SET 9 s, … LOCK IN SHARE MODE 9 s, DDL 6 s |
+| … the round trip outside the statement | ≈ 140 s | (14 %) | the difference | about 65 µs a statement: driver, loopback TCP and Docker's userland proxy (`docker-proxy`, 103 CPU s in the run) |
+| **The JVM computing** | **411 s** | **40.4 %** | the time no wait covers; 97 % of the foreground samples are in it | about 400 s of foreground threads' CPU; buckets below |
+| **Fixed sleeps** | **78 s** | **7.7 %** | `jdk.ThreadSleep` with a test or app frame, foreground | ScalikeJDBC's pool registration 50.6 s, `LockWaits.poll` 16.6 s, `TestDocker`'s start 9.7 s, the job specs' sleeps about 24 s |
+| **Docker and other I/O** | **30 s** | **3.0 %** | parks in `TestDocker`/Testcontainers, other socket reads | `GatlingDbCache.restore` 17.3 s, the containers' starts 11.6 s |
+| **GC pauses** | **4.5 s** | **0.4 %** | `jdk.GCPhasePause` | 896 collections, the longest 43 ms |
+
+The rows add up to the wall by construction, in priority order. A MariaDB read that overlaps a
+sleep counts as MariaDB. Two threads waiting on MariaDB at once count once (the summed reads are
+525 s against the union's 494 s). The server's 353 s include statements of background threads and
+of threads running beside the test thread, so "the round trip" is an estimate. The MariaDB
+container used 391 s of CPU in the profiled run and 360 s in the plain one. That is more than its
+statements' time: connection set-up (5,096 connections), InnoDB's background threads and P_S.
+
+**The JVM's CPU.** The fork used 728 s of CPU over 1,018 s of wall (651 s over 944 s in the plain
+run), by thread:
+- the test threads (`specs2-*`): 261 s;
+- the C1/C2 compiler threads: **160 s** (168 s in the plain run);
+- Play's `application-blocking-dispatcher`: 83 s;
+- G1's concurrent and parallel threads: 76 s;
+- `specs2.user-*`: 18 s;
+- `LocalImageCache*`: 12 s;
+- JFR: 21 s;
+- threads that lived less than 2 s: 57 s.
+
+So about 400 s are foreground threads, on the wall's path. The compiler and GC threads, about
+235 s, ran on other cores, beside it. The sampled Java time, by bucket:
+
+| Bucket | Share of samples | ≈ CPU |
+|---|---:|---:|
+| class loading: jar entry lookups (`ZipFile.getEntry`), two thirds under Play's app builds, a quarter under Flyway | 13.6 % | 55 s |
+| ScalikeJDBC (binding, mapping) | 9.7 % | 39 s |
+| the MariaDB driver | 9.5 % | 38 s |
+| Play, Pekko, Netty | 9.0 % | 36 s |
+| specs2 | 8.9 % | 36 s |
+| the specs' and fixtures' own code | 8.3 % | 33 s |
+| **bcrypt** (`at.favre`): 14,922 users inserted, each hashed by the fixtures (`RoundPhaseFixtures.member`, `AccountTestSupport.hash`) | 7.5 % | 30 s |
+| Twirl templates | 5.1 % | 20 s |
+| Jsoup (the specs' HTML parsing) | 4.7 % | 19 s |
+| JSON (play-json, Jackson) | 4.4 % | 18 s |
+| the app's own code (services 4.3 %, controllers, db, other) | 7.6 % | 30 s |
+| Flyway | 3.3 % | 13 s |
+| Typesafe config 1.8 %, Guice 1.7 % | 3.5 % | 14 s |
+| other libraries, JDK only, logging | ≈ 3 % | 12 s |
+
+The statements cost the JVM too. The driver and ScalikeJDBC are 19 % of the Java time, about 37 µs
+of client CPU per statement. A statement thus costs the wall about 0.24 ms of waiting plus 0.04 ms
+of CPU: **2.06 million statements are about 575 s, 56 % of the run.**
+
+**MariaDB's statements** (2,060,841, 353 s; Questions 2,075,288, 2,000 a second; 5,096
+connections; `Created_tmp_disk_tables` 22,202). The suite runs about 370 statements a test.
+- **`truncateAll`:** 4,089 calls × 33 tables = 134,937 `TRUNCATE`s, **96.9 s on the server**, 0.72 ms
+  each (1.45 ms for `vote_aside`, 1.17 ms for `vote`, the tables with the most indexes). The two
+  `truncateAll`s' reads were **112 s** of the test thread's wait (`SharedTestDb` 58.2 s,
+  `SharedPlayApp` 54.1 s): **11 % of the wall**, §10's 10.7 % again.
+- **The migration specs' scratch schemas:** 198,578 statements, 21 s on the server; `FlywayUpgradeSpec`
+  is 200k reads and 32 s of waiting.
+- **Top statements by total time** (count; total; average; rows examined / sent; notes):
+  1. the `Round` ORM select (`r.id AS i_on_r, …`, `Round.findById`/`findByContest` with its joins):
+     74,134; **29.5 s**; 398 µs; 873k / 402k. It made 15,973 disk temporary tables, with a sort
+     each, and used no index 32,533 times;
+  2. `SET STATEMENT innodb_lock_wait_timeout … FOR SELECT … FROM round … LOCK IN SHARE MODE`: 1,003;
+     13.0 s; 12.9 ms. The lock specs wait on a held lock on purpose;
+  3. `UPDATE round_source_input SET outcome … WHERE source_id … AND line_number …`: **151,630**;
+     10.7 s; 71 µs. One statement per list line in `RoundDistributionHandler.applyResolved`, 16.4 s
+     of the action threads' wait; from the list-intake specs (`RoundListCsvSpec`,
+     `RoundSourceApplySpec`, `RoundSourceCheckSpec`, `RoundSourcePreviewSpec`). An N+1 in the app
+     code, so in production too;
+  4. `SELECT id FROM round WHERE id IN (?) ORDER BY id FOR UPDATE`: 29,120; 9.2 s; 314 µs;
+  5. `SELECT … FROM job` (the scheduler's claim and polls): 70,369; 7.3 s; with two more `job`
+     selects (27,942 and 27,229), `UPDATE job` (26,763) and the subjects' lookup (21,392): about 21 s
+     for the jobs' polling and state;
+  6. the 33 `TRUNCATE`s: 6 to 25 in this list, 3.0–5.9 s each;
+  7. `SET autocommit = ?`: 195,003; 4.4 s; 22 µs. One per transaction's start and end; with the
+     round trip, about 14 s of wall;
+  8. `SELECT … FROM monument`: 40,270, 4.1 s; the `users` select: 30,332, 3.5 s; `series_admin`'s
+     live admins: 18,311, 3.6 s; `SELECT … FROM vote … FOR UPDATE`: 29,947, 3.7 s.
+- **Top by count:** `SET autocommit` 195,003; the `round_source_input` update 151,630; `COMMIT`
+  96,310; the `Round` select 74,134; the `job` select 70,369; `SELECT id FROM vote WHERE page_id …`
+  50,072; `monument` 40,270; `users` 30,332; `vote … FOR UPDATE` 29,947; `round_user … LOCK IN SHARE
+  MODE` 29,920; `round_criterion … LOCK IN SHARE MODE` 29,629.
+- **`SHOW GLOBAL STATUS` after the migrations to the end:** `Com_select` 1,157,770; `Com_set_option`
+  263,852; `Com_update` 251,187; `Com_truncate` 134,937; `Com_insert` 114,136; `Com_commit` 102,762;
+  `Handler_read_key` 5.0 M; `Handler_read_next` 8.4 M; `Handler_read_rnd_next` 2.8 M;
+  `Handler_tmp_write` 2.0 M; `Created_tmp_tables` 400,052 (22,202 on disk); `Select_full_join`
+  22,769; `Select_scan` 263,766. The migrations themselves: 3,537 statements.
+- **The data is tiny:** at most a few thousand rows a table. These figures show counts, round trips,
+  chatty fixtures, N+1 patterns and truncation's cost, not plans on production-size data:
+  `QueryPlanSpec` (§4.5 of the testing practices) covers plans.
+
+**Where the waits on MariaDB are,** by the first test or app frame of the test thread's reads (top
+spots, seconds of waiting):
+- the two `truncateAll`s: 112 s;
+- `RoundPhaseFixtures`: `inReview` 16.7, `open` 15.0, `sessionOf` 2.7, 34 s in all. These are the
+  14-phase fixtures of `RoundMenuParitySpec`, `RoundActionsParitySpec`, `RoundActionsPagesSpec`,
+  `RoundJurorsPageSpec` and others;
+- `RoundDistributionHandler.applyResolved` (the per-line update above): 16.4 s;
+- `ListPositionSpec`: 17.5 s; `GroupedListParitySpec`: 8.4 s;
+- `RoundRebalanceJobSpec` and `RoundReassignJobSpec`: 25.3 s and 13.0 s, 359k reads. Their 3-second
+  voter loops query in a loop, several threads at once;
+- `FlywayUpgradeSpec`: 32 s;
+- `GatlingTestFixture.init`: 8.5 s.
+
+By suite, the 43 suites over 5 s are 614 s of the suites' 945 s. Their reads summed 273 s, about 45 %.
+The most database-bound: `FlywayUpgradeSpec` (67 %), `ListPositionSpec` (76 %), the job specs above
+(over 100 %: concurrent threads), `RoundMenuParitySpec` and `RoundActionsParitySpec` (57–58 %).
+
+**Fixed sleeps** (seconds on test and app threads):
+- **ScalikeJDBC's `ConnectionPool.add` sleeps 100 ms on every registration** ("wait a little because
+  rarely NPE occurs", scalikejdbc-core 4.3.5): `SharedTestDb.registerPools` 266 times (26.6 s, each
+  `reregisterDefault` after a per-test app) and Play's ScalikeJDBC module 240 times (24.0 s, one per
+  per-test app): **50.6 s, 5 % of the wall.** This is §10's "`PlayDBApiAdapter` 100 ms (a steady
+  100 ms)": that is this sleep;
+- `LockWaits.poll`: 16.6 s;
+- `TestDocker`'s start of the containers: 9.7 s;
+- `JobSchedulerSpec`: about 16 s over its examples and handlers;
+- `RoundDistributionJobSpec`: 7.8 s;
+- the oauth fake provider's endpoint: 2.0 s;
+- `RetireAccountSpec`: 4 × 0.5 s;
+- `CommentsFilterSpec`: 1.1 s.
+
+**The host during the run.** 12 cores, `intel_pstate`, governor `powersave`, EPP
+`balance_performance`.
+- **Run queue** (`vmstat`): mean 1.8, median 1, p95 5. The cores' busy time added up to 1.74 cores
+  on average (median 1.34; `mpstat`), spread evenly over all 12 (13–15 % each). In 921 of 1,037
+  seconds no core was over 50 % busy: no core was pegged. The test thread moves between cores, and
+  the JIT, GC and MariaDB run beside it.
+- **Pressure stall:** CPU `some` 9.8 s over 1,017 s, `full` 0; memory 0; I/O `some` 2.5 s (sbt's
+  writes; the data is on tmpfs). Swap: none in or out.
+- **Frequency:** 0.8–4.66 GHz, median 4.3 GHz. The throttle counters stayed at 0.
+- **Other load:** IntelliJ used 275 CPU s during the profiled run (685 s during the plain one, with
+  46 seconds of all 12 cores busy) and Chrome 7 s (82 s). The run itself used `java` 736 s,
+  `mariadbd` 403 s and `docker-proxy` 103 s. The plain run's PSI CPU `some` was 20.8 s.
+
+**So a run in one fork is serial-bound, not CPU-bound.** The test thread alternates between the JVM
+(40 %) and MariaDB (49 %), with sleeps (8 %), on an otherwise idle host: about 1.7 of 12 cores busy,
+almost no stall. Neither side is saturated. Each statement is a synchronous round trip, about
+0.28 ms of wall with the client's CPU. A faster CPU or a tuned server helps little. Fewer statements
+and fewer round trips help, and so do fewer sleeps. The JIT's 160 s and G1's 76 s of CPU are off the
+wall's path at one fork. Under 3 forks on CI's 4 cores they compete with the forks and their MariaDBs.
+
+**The workstreams, ranked by measured potential** (seconds of a one-fork run; a run in 3 forks
+saves about a third of each):
+1. **Targeted truncation (§5.5 item 2): up to about 110 s (11 %).** `truncateAll` is 112 s of
+   waiting plus its client CPU; empty tables cost as much as full ones (0.7–1.5 ms per `TRUNCATE` on
+   tmpfs). The saving depends on how few of the 33 tables a spec writes. It is the largest single
+   item, and its change touches only the two `truncateAll`s.
+2. **ScalikeJDBC's 100 ms sleep: 50.6 s (5 %), not on the list before.** Register the default pool
+   once instead of replacing it after each per-test app (`reregisterDefault`), and keep Play's
+   ScalikeJDBC module from re-registering it per app (for example a named pool, or the shared
+   pool bound into the per-test app). It is small and has no effect on what the specs check.
+3. **Fewer queries in the chatty spots: about 50–80 s realistic, of about 150 s measured in them.**
+   - the phase fixtures (34 s of waiting; `phase-pages-once`, with `round-header-view`);
+   - the rebalance and reassign voter loops (38 s summed over threads; with `no-fixed-waits`'
+     "run voters until the job is done");
+   - `FlywayUpgradeSpec` (32 s; it migrates scratch schemas by design, so little to gain);
+   - the parity oracles of `ListPositionSpec` and `GroupedListParitySpec` (26 s;
+     `retire-parity-oracles`);
+   - the list intake's per-line `UPDATE` (16 s; an app change, a batch or one `UPDATE … JOIN`,
+     which helps production too);
+   - the `Round` select's disk temporary tables (29.5 s on the server);
+   - the jobs' polling (about 21 s on the server).
+4. **bcrypt in the fixtures: about 30 s of CPU (3 %).** Users are created with a fresh cost-4 hash
+   each (14,922 inserts). A precomputed hash constant for fixture users removes it. Two helpers
+   (`RoundPhaseFixtures.member`, `AccountTestSupport.hash`) carry most of it.
+5. **`no-fixed-waits` (the test-levels plan): about 25–30 s, as estimated there.** The sleeps of
+   its specs come to about 29 s (`JobSchedulerSpec` 16 s, `RoundDistributionJobSpec` 7.8 s, the rest 5 s); `LockWaits.poll`'s 16.6 s is partly needed (it polls for a lock wait to
+   start).
+6. **`round-header-view`, `phase-pages-once`, `page-model-specs`:** the specs they trim are
+   database-bound (55–60 % waiting, mostly in the phase fixtures). The test-levels plan's 20–30 s and
+   15–25 s hold, and building the fixture once is what saves most of it.
+7. **Twirl or Play overhead: no lever on its own.** Twirl is 5 % of the Java time (about 20 s), Play
+   9 % (36 s), JSON 4 % (18 s), Guice 1.7 %. They shrink only with fewer page loads (6) and fewer
+   per-test apps (`shared-fake-commons`, which also takes most of the 55 s of jar lookups under
+   Play's app builds).
+
+Not ranked, since not measured: the round trip's ≈ 65 µs outside the statement, about 140 s over the
+run. Part of it is Docker's userland proxy on the mapped port (`docker-proxy`, 103 CPU s). Connecting
+to the container's own address on Linux (or Docker's `userland-proxy: false`) would skip it.
+Worth one trial run before any work.
+
+**Left open.**
+- The JFR sampler covers about a quarter of the foreground CPU. Class loading and VM time are
+  under-counted, so the buckets' seconds are approximate.
+- The round-trip share (≈ 140 s) is a difference of two measurements from different clocks.
+- `perf` was not used (`perf_event_paranoid` = 4), and the digests left no question that only a
+  native profile of `mariadbd` would answer.
+- The plain run had more IDE load than the profiled one, so the 74 s overhead is approximate.
 
 ## Sources (accessed 2026-11-30)
 

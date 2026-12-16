@@ -14,7 +14,8 @@ import services.TestRoundServices
 import services.distribution.{DistributionSource, RoundDistributionHandler, RoundSourceSnapshot, SourcePreview}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobJdbc, JobStatus}
-import testkit.AppDbSpec
+import testkit.{AppDbSpec, AuthzCast}
+import testkit.SignIn._
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -34,6 +35,8 @@ class RoundSourcePreviewSpec extends AppDbSpec {
 
   private val contestId = 10L
 
+  private val cast = AuthzCast(contestId, other = 20, inactive = AuthzCast.Inactive.NoRole())
+
   /** Contest 10: files 1-2 small, 3-6 large; a distributed round and a round in review; its juror,
     * organizer, admin and a member with no role; contest 20's admin and round; contest 30, retired, with its
     * admin (a membership that opens nothing, [[UserContest.opens]]) and a distributed round; root.
@@ -44,12 +47,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
       if (i <= 2) 800 else 2000, Some(s"14-101-$i")))
     imageDao.batchInsert(imgs)
     CategoryLinkJdbc.addToCategory(contestDao.findById(contestId).get.categoryId.get, imgs)
-    val juror = member("juror@example.com", "jury", contestId)
-    member("organizer@example.com", "organizer", contestId)
-    member("admin@example.com", "admin", contestId)
-    member("inactive@example.com", User.NO_ROLE, contestId)
-    member("other-admin@example.com", "admin", contestId = 20)
-    User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash"), isRoot = true))
+    val juror = cast.create().juror
     val service = TestRoundServices.roundService()
     val open = service.createNewRound(Round(None, 0, Some("Open"), contestId, active = true), Seq(juror.getId))
     val review = service.submit(Round(None, 0, Some("Review"), contestId, active = true), Seq(juror.getId), None,
@@ -72,9 +70,9 @@ class RoundSourcePreviewSpec extends AppDbSpec {
       Seq("contest" -> contest.toString, "id" -> r.toString) ++ (if (flag) Seq("sourcePreview" -> "true") else Nil): _*)
 
   private def request(method: String, email: Option[String], path: String, body: Seq[(String, String)]) = {
-    val r = FakeRequest(method, path).withFormUrlEncodedBody(body: _*)
-    val contest = if (email.exists(_.startsWith("other-"))) 20L else if (email.exists(_.startsWith("retired-"))) 30L else contestId
-    email.fold(r)(e => r.withSession(Secured.UserName -> e, Secured.CurrentContestId -> contest.toString)).withCSRFToken
+    // the retired contest's members sign in to theirs
+    val retired = Option.when(email.exists(_.startsWith("retired-")))(30L)
+    FakeRequest(method, path).withFormUrlEncodedBody(body: _*).signedInTo(cast, email, retired).withCSRFToken
   }
 
   private def get(app: Application, email: Option[String], path: String): Future[Result] =

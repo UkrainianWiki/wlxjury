@@ -17,7 +17,7 @@ import java.time.ZonedDateTime
   * val root = verifiedRoot()                                   // root alone
   * }}}
   *
-  * A scenario that is the example's point (who may do what, accounts that collide) stays in the example's own words.
+  * An authorization spec's cast is `AuthzCast`; accounts that are the example's point (a performer matrix, accounts that collide) stay in the example.
   */
 object Fixtures {
 

@@ -13,7 +13,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
-import testkit.AppDbSpec
+import testkit.{AppDbSpec, AuthzCast}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -38,13 +38,8 @@ class ReviewAfterDistributionSpec extends AppDbSpec {
     val imgs = (1L to 8L).map(i => Image(i, s"File:Image$i.jpg", None, None, 3000, 2000, Some(s"80-361-000$i")))
     imageDao.batchInsert(imgs)
     CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
-    def member(email: String, role: String, contestId: Option[Long]) =
-      User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), contestId))
-    Seq("juror1", "juror2").foreach(j => member(s"$j@example.com", "jury", contest.id))
-    member("organizer@example.com", "organizer", contest.id)
-    member("admin@example.com", "admin", contest.id)
     val other = contestDao.create(None, "WLE", 2026, "Ukraine")
-    member("other-admin@example.com", "admin", other.id)
+    AuthzCast(contest.getId, other.getId, jurors = Seq("juror1", "juror2"), root = false).create()
     contestDao.findById(contest.getId).get
   }
 

@@ -12,7 +12,8 @@ import scalikejdbc._
 import play.api.libs.json.Json
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob}
-import testkit.AppDbSpec
+import testkit.{AppDbSpec, AuthzCast}
+import testkit.SignIn._
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -34,6 +35,9 @@ class RoundInfoPageSpec extends AppDbSpec {
   private def member(email: String, role: String, contest: Long = contestId): User =
     User.create(User(email, email, None, Set(role), Some("hash"), Some(contest)))
 
+  private val cast = AuthzCast(contestId, otherId, inactive = AuthzCast.Inactive.NoRole("norole"),
+    others = Seq("admin", "organizer"))
+
   private case class Fixture(running: Round, setUp: Round, legacy: Round, other: Round, juror: User, adminJuror: User)
 
   /** Contest 10: a running rated round with its juror and an admin who is a juror of it too, a yes/no round held in
@@ -43,15 +47,9 @@ class RoundInfoPageSpec extends AppDbSpec {
     */
   private def setUp(): Fixture = {
     createContests(contestId, otherId)
-    member("admin@example.com", "admin")
-    member("organizer@example.com", "organizer")
-    val juror = member("juror@example.com", "jury")
+    val juror = cast.create().juror
     val adminJuror = member("admin-juror@example.com", "admin")
     member("auditor@example.com", User.AUDITOR_ROLE)
-    member("norole@example.com", "no")
-    member("other-admin@example.com", "admin", otherId)
-    member("other-organizer@example.com", "organizer", otherId)
-    User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash"), isRoot = true))
     val running = roundDao.create(Round(None, 1, Some("Stars"), contestId, active = true,
       status = Some(Round.Status.Active), rates = Round.ratesById(5), distribution = 2, excludeCoi = true,
       directions = Some("Look at the light"), coordinatorNote = Some("Ask the board first"), track = Some("Quality")))
@@ -65,12 +63,8 @@ class RoundInfoPageSpec extends AppDbSpec {
     Fixture(running, setUp, legacy, other, juror, adminJuror)
   }
 
-  private def get(app: Application, email: Option[String], path: String): Future[Result] = {
-    val contest = if (email.exists(_.startsWith("other-"))) otherId else contestId
-    val r = FakeRequest(GET, path).withHeaders(ACCEPT_LANGUAGE -> "en")
-    route(app, email.fold(r)(e => r.withSession(Secured.UserName -> e, Secured.CurrentContestId -> contest.toString))
-      .withCSRFToken).get
-  }
+  private def get(app: Application, email: Option[String], path: String): Future[Result] =
+    route(app, FakeRequest(GET, path).withHeaders(ACCEPT_LANGUAGE -> "en").signedInTo(cast, email).withCSRFToken).get
 
   private def page(app: Application, email: String, path: String): Document = {
     val result = get(app, Some(email), path)

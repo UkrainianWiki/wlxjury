@@ -159,27 +159,31 @@ A spec opens with chained clauses, `package controllers` and then `package round
 the members of `controllers` (also `private[controllers]` ones) stay visible without imports. A new
 spec goes beside the specs of the feature it tests, in the row of the table that names it; one goes
 in `controllers` itself only when it spans features. The helpers specs share (`CsrfTestApp`, `AccountTestSupport` with `RecordingMail` and `OfflineWikiAccounts`,
-`Fixtures`, `RoundPhaseFixtures`, `RoundFormSource`, `LogCapture`, `NavMenus`, `CsvRows`, `TestBlocking`) are
+`Fixtures`, `RoundPhaseFixtures`, `AuthzCast`, `RoundFormSource`, `LogCapture`, `NavMenus`, `CsvRows`, `TestBlocking`) are
 in `test/testkit/` beside the bases, imported as `testkit.CsrfTestApp`. *Why:* a sub-package
 `controllers.testkit` would hide the root `testkit` from every spec in `controllers`; a package of
 about 12 specs is read at a glance, one of 25 is not.
 
 **1.9 A spec reuses the shared helpers; it doesn't copy them.** Before writing a private helper,
 look in `test/testkit/`: `SignIn` (a session as a sign-in issues it, `sessionFor(user, contestId)`,
-and `request.signedInAs(user, contestId)`), `AccountTestSupport.person` (an account with a role,
-a password, a verified email or not, a wiki account), and `TestData`'s builders of a spec's data:
+`request.signedInAs(user, contestId)`, and `request.signedInTo(cast, email)`, in the contest an
+`AuthzCast` signs its member in to), `AccountTestSupport.person` (an account with a role,
+a password, a verified email or not, a wiki account), `TestData`'s builders of a spec's data:
 `createContest`, `createUser`, `member`, `memberOf`, `createRoot`, `createRound`, `addJurors`,
-`createFiles`, `addToContestCategory`, `votes` with `saveVotes`, `addComment`; and `Fixtures`'
-named scenarios: `adminContest` (contests and their admin, with root and jurors if asked; what
-differs between specs, such as names, verification, password and the admin's other contests, is a
-parameter) and `verifiedRoot` (root alone). A helper that a second spec needs moves there rather
-than being copied; one that differs in substance stays the spec's own. A scenario that is the
-example's point (who may do what, accounts that collide) stays in the example's words. A spec
-that sends an older or partial session on purpose (`SessionsSpec`) builds it itself. A fixture
-reads as its scenario (who, which files and authors, which votes and comments), built from the
-builders; one over about 25 lines is split or uses them, and keeps in its own words only the state
-that is its subject (a raw row no DAO writes, a file set aside). *Why:* a copied
-helper drifts from its copies, and a long fixture hides what its examples rely on.
+`createFiles`, `addToContestCategory`, `votes` with `saveVotes`, `addComment`; `AuthzCast`, an
+authorization spec's cast (a contest's jurors, organizer and admin, an inactive member, another
+contest's admin, root), whose differences (which kind of inactive membership, which contest is the
+other, its juror or organizer, root or not) are parameters; and `Fixtures`' named scenarios:
+`adminContest` (contests and their admin, with root and jurors if asked; what differs between
+specs, such as names, verification, password and the admin's other contests, is a parameter) and
+`verifiedRoot` (root alone). A helper that a second spec needs moves there rather than being
+copied; one that differs in substance stays the spec's own. The authorization cast is
+`AuthzCast`; accounts that are the example's point (a performer matrix, accounts that collide)
+stay in the example. A spec that sends an older or partial session on purpose (`SessionsSpec`)
+builds it itself. A fixture reads as its scenario (who, which files and authors, which votes and
+comments), built from the builders; one over about 25 lines is split or uses them, and keeps in
+its own words only the state that is its subject (a raw row no DAO writes, a file set aside).
+*Why:* a copied helper drifts from its copies, and a long fixture hides what its examples rely on.
 
 ## 2. Isolation and the shared server
 
@@ -581,6 +585,32 @@ shared container: the lock specs read the whole server's `INNODB_TRX` (`LockWait
 `HandlerLocksSpec`), the migration specs create and drop databases of fixed names, and a shared
 server would mix the forks' locks and load; a container costs about 4.5 s to start, in parallel with
 the others, and 0.5 GB (plan §12).
+
+**8.6 Profiling a run.** To see where a run's time goes by activity rather than by spec, profile
+one full run. Run it alone on the lock (`--exclusive`) and in one fork (`-Dwlxjury.test.forks=1`), so
+the timeline is one JVM's. Take three things, none of them part of the default suite:
+- **The test MariaDB's statements:** put `-Dwlxjury.test.mariadb-args="--performance-schema=ON
+  --performance-schema-digests-size=100000"` on sbt's command line. `build.sbt` forwards it to the
+  forks, and every test container gets those server options after the suite's own
+  (`db.scalikejdbc.MariaDbProfile`). The shared container of each fork writes these files to
+  `target/test-profile/fork-<n>-<start>/`:
+  - `SHOW GLOBAL STATUS` at its start, after the migrations and at the end;
+  - with the Performance Schema on, `setup_consumers` and `events_statements_summary_by_digest`,
+    read as root before the container stops.
+
+  A full run has about 25,000 digests, because the migration specs' scratch schemas count apart, so
+  the default table of 20,000 would overflow into its `NULL` row. The Performance Schema adds about
+  0.3 GB to the container.
+- **The test JVM:** JFR, only for that run, with `set Test / javaOptions ++=
+  Seq("-XX:StartFlightRecording=filename=<file>,settings=<jfc>,dumponexit=true,maxsize=0")`. Without
+  `maxsize=0` the recording keeps only its last 250 MB. Set `jdk.SocketRead` and `jdk.ThreadSleep` to
+  a 0 ms threshold in the `.jfc` to see every round trip to MariaDB and every fixed sleep (about
+  2 million and 0.4 million events, 0.8 GB).
+- **The processes' CPU:** sample `utime`/`stime` every few seconds for the fork (by thread,
+  `/proc/<pid>/task/*/stat`), for sbt, and for the containers (their cgroups' `cpu.stat`).
+
+These tools add about 8 % to the run. The plan's §12, "Where the run's time goes", has the method
+and what one run found.
 
 ## 9. Coverage
 
