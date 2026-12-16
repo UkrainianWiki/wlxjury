@@ -11,6 +11,8 @@ For every change with tests, and every change that should have them. Each line p
 - [ ] No spec stops the shared app; an own app is stopped in `afterAll` (§1.2).
 - [ ] A new spec extends a `testkit` base class (`DbSpec`, `AppDbSpec`, `AppSpec`) where it fits, not
   the traits it holds (§1.4).
+- [ ] A reusable component (model and template) is tested by a pure spec and a view spec; a page
+  using it checks only the values it passes, not the component's rendering (§1.5).
 - [ ] AutoRollback only with the session threaded; anything through a service, `autoSession` or an
   app truncates (§2.1).
 - [ ] `running(app)` is followed by `SharedTestDb.reregisterDefault()` in a `finally` (§2.4).
