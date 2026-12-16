@@ -1344,7 +1344,7 @@ connections; `Created_tmp_disk_tables` 22,202). The suite runs about 370 stateme
      74,134; **29.5 s**; 398 µs; 873k / 402k. It made 15,973 disk temporary tables, with a sort
      each, and used no index 32,533 times. The joins were test-only: the mapper's jurors' association
      (`Round.usersRef`), which only the tests' set-up registered, so production's finders read `round`
-     alone. The association is removed (`fix/round-select-tmp-tables`, `RoundSelectSpec`);
+     alone. The association is removed (#431, `RoundSelectSpec`);
   2. `SET STATEMENT innodb_lock_wait_timeout … FOR SELECT … FROM round … LOCK IN SHARE MODE`: 1,003;
      13.0 s; 12.9 ms. The lock specs wait on a held lock on purpose;
   3. `UPDATE round_source_input SET outcome … WHERE source_id … AND line_number …`: **151,630**;
@@ -1444,7 +1444,8 @@ saves about a third of each):
      `retire-parity-oracles`);
    - the list intake's per-line `UPDATE` (16 s; an app change, a batch or one `UPDATE … JOIN`,
      which helps production too);
-   - the `Round` select's disk temporary tables (29.5 s on the server);
+   - ~~the `Round` select's disk temporary tables (29.5 s on the server)~~: done in #431 (the joins were
+     test-only, the jurors' association is removed; the round specs' run went from 29.4 s to 10.8 s on the server);
    - the jobs' polling (about 21 s on the server).
 4. **bcrypt in the fixtures: about 30 s of CPU (3 %).** Users are created with a fresh cost-4 hash
    each (14,922 inserts). A precomputed hash constant for fixture users removes it. Two helpers

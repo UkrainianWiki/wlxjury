@@ -12,6 +12,10 @@ import testkit.DbSpec
   * suite's stale statistics MariaDB read `round_user` by a scan with a join buffer and sorted the joined rows,
   * the round's TEXT columns with them, through an on-disk temporary table (15,973 of 74,134 calls in one profiled
   * run). Without a join a finder's `ORDER BY` is a filesort of `round` alone, never a temporary table.
+  *
+  * The first two examples catch a returning join (an association registered, a finder's statement with a
+  * join). The third only shows that the single-table finders make no on-disk temporary table: on this spec's
+  * few rows MariaDB plans even the joined `ORDER BY` without one, so it would not catch the join.
   */
 class RoundSelectSpec extends DbSpec {
 
@@ -72,7 +76,7 @@ class RoundSelectSpec extends DbSpec {
         (ids.map(User.findRoundJurorsToView(_).map(_.getId)) === ids.map(_ => jurors.map(_.getId)))
     }
 
-    "sort without an on-disk temporary table" in {
+    "make no on-disk temporary table, reading round alone (not a check for a join: the first two are)" in {
       val (created, _) = rounds()
       DB.autoCommit { implicit session =>
         val before = diskTables
