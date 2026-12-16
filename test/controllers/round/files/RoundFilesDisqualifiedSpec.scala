@@ -567,8 +567,11 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val saved = press(held, "from" -> "review", "tab" -> "deleted")
         val other = roundIn(c, Phase.Open)
         val crafted = Seq("nope", "//evil.example", "https://evil.example/").map(t => press(other, "from" -> "review", "tab" -> t))
+        // each Stop answered before the round is started again for the next
+        crafted.foreach(status(_))
         Round.setActive(other.getId, active = true)
         val fromStat = press(other, "from" -> "stat", "tab" -> "dq")
+        status(fromStat)
         Round.setActive(other.getId, active = true)
         val fromJurors = press(other, "from" -> "jurors", "tab" -> "dq")
         (tabField(onDq) === Set("dq")) and (tabField(onDeleted) === Set("deleted")) and (tabField(onStat) must beEmpty) and
@@ -1035,6 +1038,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         setState(Round.Status.Paused)
         val (html, d) = pageOf()
         val result = post(app, Some("admin@example.com"), disqualify(r), boardPerson)
+        status(result) // refused while paused, before the round is set back to a draft
         setState(Round.Status.Draft)
         val (draftHtml, draft) = pageOf()
         (d.select("#coi-disqualify-refused").text === setup) and
