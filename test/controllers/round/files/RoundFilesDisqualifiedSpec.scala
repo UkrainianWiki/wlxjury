@@ -17,6 +17,7 @@ import services.series.{ContestSeries, SeriesAdmins}
 import testkit.SignIn._
 import testkit.TestData.member
 import testkit.{AppDbSpec, RoundPhaseFixtures}
+import testkit.RoundPhaseFixtures.Who
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -90,37 +91,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
   }
 
   // ---------------------------------------------------------------------------------------------------------------
-  // The accounts of a phase contest, as RoundFilesPageSpec makes them.
-
-  private final case class Who(name: String, user: Option[User], current: Option[Long])
-
-  private final case class Accounts(admin: Who, root: Who, organizer: Who, juror: Who, adminJuror: Who, seriesAdmin: Who,
-      seriesOrganizer: Who, otherAdmin: Who, inactive: Who, signedOut: Who) {
-    def all: Seq[Who]   = Seq(admin, root, organizer, juror, adminJuror, seriesAdmin, seriesOrganizer, otherAdmin, inactive, signedOut)
-    def staff: Set[Who] = Set(admin, root, organizer, adminJuror, seriesAdmin, seriesOrganizer)
-  }
-
-  private def accounts(c: PhaseContest): Accounts = {
-    val other  = phaseContest("WLE", "Nepal")
-    val series = ContestSeries.createSeriesTx("Ukraine", Some("wlm"), Some("Ukraine"), None, c.root.getId).toOption.get
-    require(ContestSeries.setSeries(c.id, Some(series), c.root.getId, None).isRight, "the contest in the series")
-    def grantee(account: String) =
-      User.create(User(s"$account@example.com", s"$account@example.com", None, Set(User.ORG_COM_ROLES.head), Some("hash"), c.contest.id))
-    def granted(account: String, fromYear: Int) = {
-      val u = grantee(account)
-      require(SeriesAdmins.grant(c.root, series, u.getId, Some(fromYear), None).isRight, s"the grant from $fromYear")
-      UserContestJdbc.delete(u.getId, c.id)
-      u
-    }
-    val seriesAdmin     = granted("series-admin", c.contest.year)
-    val seriesOrganizer = granted("series-organizer", c.contest.year + 1)
-    val former          = User.create(User("former-admin@example.com", "former-admin@example.com", None, Set(User.ADMIN_ROLE), Some("hash"), c.contest.id))
-    UserContestJdbc.updateRole(former.getId, c.id, User.NO_ROLE)
-    def in(name: String, u: User) = Who(name, Some(u), Some(c.id))
-    Accounts(in("admin", c.admin), in("root", c.root), in("organizer", c.organizer), in("juror", c.jurors.head),
-      in("admin-juror", c.adminJuror), in("series-admin", seriesAdmin), in("series-organizer", seriesOrganizer),
-      Who("other-admin", Some(other.admin), Some(other.id)), in("inactive", former), Who("signed-out", None, None))
-  }
+  // Requests as the viewers of a phase contest ([[viewers]]).
 
   private def signed(who: Who, base: FakeRequest[play.api.mvc.AnyContentAsEmpty.type]) =
     who.user.fold(base)(base.signedInAs(_, who.current)).withCSRFToken
@@ -153,7 +124,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
     "open for exactly those who open the page: the old page's check and the page's answer the same for every kind of account, a series' derived roles too [the tab's viewers]" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val r = roundIn(c, Phase.Stopped)
         val checks = for (who <- a.all; user <- who.user) yield {
           // the user as the action's builder passes them, with a series grant's derived role (`derived = true` on both)
@@ -175,12 +146,12 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
     "show Disqualify and Requalify exactly where flow.RoundActions offers them, the reason in their place where it refuses, nothing to an organizer; no note of its own about stopping; no Stop of its own; for a round of every phase [Review Focus: offered means allowed]" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val rounds = Phase.all.map(phase => phase -> roundIn(c, phase))
         conflictsIn(c, rounds.map(_._2))
         val m = messages(app)
-        val viewers = Seq(a.admin, a.root, a.organizer, a.adminJuror, a.seriesAdmin, a.seriesOrganizer)
-        val seen = for ((phase, round) <- rounds; who <- viewers) yield {
+        val staffViewers = Seq(a.admin, a.root, a.organizer, a.adminJuror, a.seriesAdmin, a.seriesOrganizer)
+        val seen = for ((phase, round) <- rounds; who <- staffViewers) yield {
           val session  = Secured.withDerivedRoles(sessionOf(who.user.get, c.id))
           val viewer   = RoundViewers.of(session, round)
           val stored   = Round.findById(round.getId).get
@@ -311,7 +282,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
     "send a comment posted from a file's large view reached from the tab back to that large view, the way back to the tab kept, with the filter, for a round in review; a crafted back as today [file links, back=dq]" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val round = roundIn(c, Phase.Ready)
         conflictsIn(c, Seq(round))
         val r = round.getId
@@ -351,7 +322,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
     "read the tables only for its own tab, and no gallery for it; the statements per GET printed for the report [each tab reads its own data]" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val round = roundIn(c, Phase.Open)
         conflictsIn(c, Seq(round))
         val r = round.getId
@@ -387,7 +358,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
     "be shown exactly where its POST takes the comment: a round given out, a file in it, while open; not for a disqualified or a deleted file, nor a stopped round; a round in review as before" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val open = roundIn(c, Phase.Open)
         val o = open.getId
         val (inFile, dqFile, deletedFile) = (c.id * 1000 + 1, c.id * 1000 + 3, c.id * 1000 + 4)
@@ -431,7 +402,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
     "be rendered, and the comment taken, exactly where expected: a file in an open round, any file of a round in review; for every staff account, a round of every given-out phase and one in review, a file in the round, a deleted one and a disqualified one; each large view answering 200 [re-review R2; CodeRabbit K2–K4]" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val phases = Seq(Phase.Open, Phase.Stopped, Phase.HeldOpen, Phase.HeldStopped, Phase.FrozenForOther, Phase.LeftFrozen,
           Phase.Ready)
         val rounds = phases.map(phase => phase -> roundIn(c, phase))
@@ -480,7 +451,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
     "answer a redirect to the tab with the Rounds page's filter, dropping from and anything else, after the old page's own check [Review Focus 1]" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val r = roundIn(c, Phase.Stopped).getId
         def to(who: Who, path: String) = answer(getAs(app, who, path))
         val seen = a.all.map { who =>
@@ -583,7 +554,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
     "post the tab they were pressed on, and land back on it with the filter and the flash; a crafted tab on the first tab; from another page, the tab ignored" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val q = Seq("status" -> "active", "type" -> "rated")
         val qs = "status=active&type=rated"
         def press(round: Round, fields: (String, String)*) =

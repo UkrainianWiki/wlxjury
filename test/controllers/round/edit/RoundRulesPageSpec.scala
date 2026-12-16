@@ -10,6 +10,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.{AppDbSpec, CsrfTestApp, RoundPhaseFixtures}
+import testkit.RoundPhaseFixtures.Who
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -23,9 +24,6 @@ import scala.jdk.CollectionConverters._
   * Cancel, to the Rounds page (question B7).
   */
 class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
-
-  /** An account as a request has it: signed in as `user` (None: signed out), the session's contest `current`. */
-  private final case class Who(name: String, user: Option[User], current: Option[Long])
 
   private def get(app: Application, who: Who, path: String): Future[Result] = {
     val base   = FakeRequest(GET, path).withHeaders(ACCEPT_LANGUAGE -> "en")
@@ -73,23 +71,6 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
       .withFormUrlEncodedBody(posted(form).filterNot(_._1 == "csrfToken"): _*)
       .withSession(Secured.UserName -> who.user.get.email).withHeaders(ACCEPT_LANGUAGE -> "en").withCSRFToken).get
 
-  /** The accounts: the contest's admin, root, an admin who judges its rounds, its organizer, a juror, another contest's
-    * admin, a former admin whose membership is inactive (the edit form's "no role"), and the signed out.
-    */
-  private final case class Accounts(admin: Who, root: Who, adminJuror: Who, organizer: Who, juror: Who, otherAdmin: Who,
-      inactive: Who, signedOut: Who, other: PhaseContest)
-
-  private def accounts(c: PhaseContest): Accounts = {
-    val other  = phaseContest("WLE", "Nepal")
-    val former = User.create(User("former-admin@example.com", "former-admin@example.com", None, Set(User.ADMIN_ROLE),
-      Some("hash"), c.contest.id))
-    UserContestJdbc.updateRole(former.getId, c.id, User.NO_ROLE)
-    def in(name: String, u: User) = Who(name, Some(u), Some(c.id))
-    Accounts(in("admin", c.admin), in("root", c.root), in("admin-juror", c.adminJuror), in("organizer", c.organizer),
-      in("juror", c.jurors.head), Who("other-admin", Some(other.admin), Some(other.id)), in("inactive", former),
-      Who("signed-out", None, None), other)
-  }
-
   private def rules(r: Round) = s"/admin/rounds/${r.getId}/rules"
 
   /** The round form of `r` (not the new-round form, not Round info): its one form, or (given out, task B5) its sections'
@@ -108,7 +89,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "open the round form for those who administer the round (an admin, root, an admin who judges it) and File rules read for an organizer, in a phase of the setup and once given out; File rules marked as the page's own tab" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c, series = false)
         val seen = for {
           phase <- Seq(Phase.Ready, Phase.Open, Phase.Stopped)
           r      = roundIn(c, phase)
@@ -127,7 +108,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "refuse a juror, an inactive membership and another contest's admin as Round info did (403), send the signed out to the sign-in page, answer 404 for a missing round" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c, series = false)
         val r = roundIn(c, Phase.Open)
         (Seq(a.juror, a.inactive, a.otherAdmin).map(w => w.name -> answer(get(app, w, rules(r)))) ===
           Seq("juror" -> "403", "inactive" -> "403", "other-admin" -> "403")) and
@@ -140,7 +121,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "switch the session to the round's contest on the page's GET" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c, series = false)
         val r = roundIn(c, Phase.Open)
         UserContestJdbc.createMembership(a.other.admin.getId, c.id, User.ADMIN_ROLE)
         val result = get(app, a.otherAdmin, rules(r))
@@ -151,7 +132,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "take no origin and have no Cancel; its Save land back on it with its message and the Rounds page's filter, whatever `from` it posts; a re-apply on Matching files" in {
       testDbApp { app =>
         val c       = phaseContest()
-        val a       = accounts(c)
+        val a       = viewers(c, series = false)
         val stopped = roundIn(c, Phase.Stopped)
         val ready   = roundIn(c, Phase.Ready)
         val page    = doc(app, a.admin, rules(stopped) + "?status=active&from=stat")
@@ -173,7 +154,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "name the round in a re-apply's confirmation by the name it saves, not the one it had (review of #373)" in {
       testDbApp { app =>
         val c     = phaseContest()
-        val a     = accounts(c)
+        val a     = viewers(c, series = false)
         val ready = roundIn(c, Phase.Ready)
         val form  = doc(app, a.admin, rules(ready)).selectFirst("form#round-form").asInstanceOf[FormElement]
         form.selectFirst("input[name=name]").`val`("Renamed on re-apply")
@@ -188,7 +169,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "land the header's Start pressed on it back on it, with the Rounds page's filter" in {
       testDbApp { app =>
         val c       = phaseContest()
-        val a       = accounts(c)
+        val a       = viewers(c, series = false)
         val stopped = roundIn(c, Phase.Stopped)
         val page    = doc(app, a.admin, rules(stopped) + "?status=active")
         val start   = page.selectFirst("#round-header-start-stop form").asInstanceOf[FormElement]
@@ -201,7 +182,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "be the File rules tab of every tab, with the Rounds page's filter and no origin, for an admin and an organizer" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c, series = false)
         val r = roundIn(c, Phase.Open)
         val id = r.getId
         val tabs = for {
@@ -220,7 +201,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "open the new-round form for the contest's admins and root, its Cancel to the Rounds page with the filter; refuse its organizer, a juror, an inactive membership and another contest's admin (403), the signed out" in {
       testDbApp { app =>
         val c   = phaseContest()
-        val a   = accounts(c)
+        val a   = viewers(c, series = false)
         val add = s"/admin/rounds/new?contestId=${c.id}"
         val d   = doc(app, a.admin, add + "&status=active&from=stat")
         (d.select("h1").text === "Add round") and (d.getElementById("id").attr("value") === "") and
@@ -235,7 +216,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "send a token a saved round holds to that round's File rules, as the old address did" in {
       testDbApp { app =>
         val c     = phaseContest()
-        val a     = accounts(c)
+        val a     = viewers(c, series = false)
         val token = java.util.UUID.randomUUID().toString
         val saved = roundDao.create(Round(None, 9, Some("Saved"), c.id, submitToken = Some(token)))
         answer(get(app, a.admin, s"/admin/rounds/new?contestId=${c.id}&submitToken=$token&status=active")) ===
@@ -249,7 +230,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "redirect, with the id of a round of its contest, to that round's File rules with the Rounds page's filter and a section of the form's list; `from`, an unknown section and anything else dropped" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c, series = false)
         val r = roundIn(c, Phase.Ready)
         val id = r.getId
         def edit(query: String) = answer(get(app, a.admin, s"/admin/rounds/edit?id=$id&contestId=${c.id}$query"))
@@ -265,7 +246,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "redirect without an id, or with a round of another contest or none, to the new-round form of the contest it names, with topImages and a token of its own format; a token a saved round holds to that round's File rules" in {
       testDbApp { app =>
         val c     = phaseContest()
-        val a     = accounts(c)
+        val a     = viewers(c, series = false)
         val r     = roundIn(c, Phase.Open)
         val fresh = java.util.UUID.randomUUID().toString
         val token = java.util.UUID.randomUUID().toString
@@ -289,7 +270,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "refuse whom the round form refused, with its refusal: an organizer, a juror, an inactive membership, another contest's admin (403), a contestId the admin is not an admin of (403), the signed out" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c, series = false)
         val r = roundIn(c, Phase.Open)
         val withId = s"/admin/rounds/edit?id=${r.getId}&contestId=${c.id}"
         val noId   = s"/admin/rounds/edit?contestId=${c.id}"
@@ -306,7 +287,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "redirect to File rules with the Rounds page's filter, nothing else, for whom Round info opened; refuse the others as it did; 404 for a missing round" in {
       testDbApp { app =>
         val c  = phaseContest()
-        val a  = accounts(c)
+        val a  = viewers(c, series = false)
         val r  = roundIn(c, Phase.Open)
         val id = r.getId
         val info = s"/admin/rounds/$id/info?status=active&type=rated&from=stat&section=files"
@@ -712,7 +693,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "give those who administer it four forms, each its own submit inside it and named by its section's heading: Name and track and the conflicts of interest's Save and New and extra files' \"Give out the files\" to the save with their section, Which files to the preview with the old source edit page's fields; a round still set up keeps its one form" in {
       testDbApp { app =>
         val c     = phaseContest()
-        val a     = accounts(c)
+        val a     = viewers(c, series = false)
         val open  = roundIn(c, Phase.Open)
         val ready = roundIn(c, Phase.Ready)
         val seen = for (who <- Seq(a.admin, a.root)) yield {
@@ -867,7 +848,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "refuse each section's POST as the save and the preview refused them: another contest's admin, an organizer, a juror, an inactive membership, the signed out; a missing round 404; the conflicts' tick taken from an admin who judges the open round (the maintainer, 2026-12-10)" in {
       testDbApp { app =>
         val c  = phaseContest()
-        val a  = accounts(c)
+        val a  = viewers(c, series = false)
         val r  = roundIn(c, Phase.Open)
         val id = r.getId
         val before = roundRow(id)
@@ -916,7 +897,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "redirect, for whom the old page opened, to File rules' Which files with the Rounds page's filter, nothing else; refuse the others as it did; 404 for a missing round" in {
       testDbApp { app =>
         val c  = phaseContest()
-        val a  = accounts(c)
+        val a  = viewers(c, series = false)
         val r  = roundIn(c, Phase.Open)
         val id = r.getId
         val old = s"/admin/rounds/$id/source/edit?from=review&status=active&type=rated&section=x"
@@ -1044,7 +1025,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "answer a crafted section as a stale page, nothing saved: repeated (the first a section, the second another), upper case, empty, padded, files, cache, absent; a multipart section saved as a url-encoded one; another contest's round with this contest in the session refused (403), root as before [F9]" in {
       testDbApp { app =>
         val c     = phaseContest()
-        val a     = accounts(c)
+        val a     = viewers(c, series = false)
         val r     = roundIn(c, Phase.Stopped)
         val id    = r.getId
         storedOtherwise(id, coi = false)
@@ -1354,7 +1335,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "name only ids the page has, and hold no Option or Seq by its toString, in every phase (the filters locked in the setup's one form while the round is distributed and for a creation that failed, was cancelled or did not finish), for an admin, root, the admin who judges it and an organizer; and on the new-round form" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c, series = false)
         val seen = for {
           phase <- Phase.all
           r      = roundIn(c, phase)
