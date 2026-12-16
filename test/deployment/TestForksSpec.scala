@@ -11,41 +11,93 @@ import scala.util.Using
 /** The test forks' rules (project/TestForks.scala, which build.sbt applies; testing practices §8.5). */
 class TestForksSpec extends Specification {
 
+  // the forks without recycling, which a memory-limited run would otherwise get ("the groups")
+  private def forks(property: Option[String], cores: Int, admittedGb: Option[String] = None,
+                    admittedAlone: Option[String] = None): Either[String, Int] =
+    TestForks.plan(property, Some("off"), cores, admittedGb, admittedAlone).map(_.forks)
+
   "the number of forks" should {
     "be the property's, a whole number of at least 1" in {
-      (TestForks.count(Some("4"), cores = 2) must beRight(4)) and
-        (TestForks.count(Some(" 1 "), cores = 12) must beRight(1)) and
-        (TestForks.count(Some("0"), cores = 12) must beLeft) and
-        (TestForks.count(Some("two"), cores = 12) must beLeft)
+      (forks(Some("4"), cores = 2) must beRight(4)) and
+        (forks(Some(" 1 "), cores = 12) must beRight(1)) and
+        (forks(Some("0"), cores = 12) must beLeft) and
+        (forks(Some("two"), cores = 12) must beLeft)
     }
     "default to one per 4 cores, at least 1 and at most the default's limit" in {
-      (TestForks.count(None, cores = 2) must beRight(1)) and
-        (TestForks.count(None, cores = 4) must beRight(1)) and
-        (TestForks.count(None, cores = 8) must beRight(2)) and
-        (TestForks.count(None, cores = 64) must beRight(TestForks.DefaultMax))
+      (forks(None, cores = 2) must beRight(1)) and
+        (forks(None, cores = 4) must beRight(1)) and
+        (forks(None, cores = 8) must beRight(2)) and
+        (forks(None, cores = 64) must beRight(TestForks.DefaultMax))
     }
     "be capped by the memory agent-check admitted a shared run with" in {
       val oneFork   = TestForks.SbtGb + TestForks.PerForkGb
       val threeFork = TestForks.SbtGb + 3 * TestForks.PerForkGb
-      (TestForks.count(None, cores = 12, Some(oneFork.toString), Some("no")) must beRight(1)) and
-        (TestForks.count(None, cores = 12, Some((oneFork + TestForks.PerForkGb).toString), Some("no")) must beRight(2)) and
-        (TestForks.count(None, cores = 12, Some(threeFork.toString), Some("no")) must beRight(3)) and
+      (forks(None, cores = 12, Some(oneFork.toString), Some("no")) must beRight(1)) and
+        (forks(None, cores = 12, Some((oneFork + TestForks.PerForkGb).toString), Some("no")) must beRight(2)) and
+        (forks(None, cores = 12, Some(threeFork.toString), Some("no")) must beRight(3)) and
         // never more than the cores give
-        (TestForks.count(None, cores = 4, Some(threeFork.toString), Some("no")) must beRight(1)) and
-        (TestForks.count(None, cores = 12, Some("64"), Some("no")) must beRight(TestForks.DefaultMax)) and
+        (forks(None, cores = 4, Some(threeFork.toString), Some("no")) must beRight(1)) and
+        (forks(None, cores = 12, Some("64"), Some("no")) must beRight(TestForks.DefaultMax)) and
         // less than one fork's figure still runs one
-        (TestForks.count(None, cores = 12, Some("2"), Some("no")) must beRight(1))
+        (forks(None, cores = 12, Some("2"), Some("no")) must beRight(1))
     }
     "not be capped in a run alone on the lock, nor without agent-check, nor when asked for" in {
-      (TestForks.count(None, cores = 12, Some("5"), Some("yes")) must beRight(3)) and
-        (TestForks.count(None, cores = 12, None, None) must beRight(3)) and
-        (TestForks.count(Some("4"), cores = 12, Some("5"), Some("no")) must beRight(4)) and
-        (TestForks.count(None, cores = 12, Some("much"), Some("no")) must beRight(3))
+      (forks(None, cores = 12, Some("5"), Some("yes")) must beRight(3)) and
+        (forks(None, cores = 12, None, None) must beRight(3)) and
+        (forks(Some("4"), cores = 12, Some("5"), Some("no")) must beRight(4)) and
+        (forks(None, cores = 12, Some("much"), Some("no")) must beRight(3))
     }
     "give the default slot one fork, and the documented 3-fork figure three" in {
       (TestForks.forksFor(5.0) === 1) and (TestForks.forksFor(6.0) === 2) and (TestForks.forksFor(7.0) === 3) and
         // what a run that names N reserves, rounded up: the docs' `--run-gb 7` for 3
         (math.ceil(TestForks.SbtGb + 3 * TestForks.PerForkGb) === 7.0)
+    }
+  }
+
+  "the groups" should {
+    import TestForks.Plan
+    def plan(recycle: Option[String], property: Option[String] = None, cores: Int = 12,
+             admittedGb: Option[String] = None, admittedAlone: Option[String] = None) =
+      TestForks.plan(property, recycle, cores, admittedGb, admittedAlone)
+
+    "be twice the forks in a memory-limited run (shared, room for fewer forks than the cores give), as many as fit recycled" in {
+      (plan(None, admittedGb = Some("6"), admittedAlone = Some("no")) must beRight(Plan(3, 6))) and
+        (plan(None, admittedGb = Some("5"), admittedAlone = Some("no")) must beRight(Plan(2, 4))) and
+        (plan(Some("auto"), admittedGb = Some("6"), admittedAlone = Some("no")) must beRight(Plan(3, 6))) and
+        // within the cores' number: 8 cores give 2, which 6 GB has room for plain, 5 GB only recycled
+        (plan(None, cores = 8, admittedGb = Some("6"), admittedAlone = Some("no")) must beRight(Plan(2, 2))) and
+        (plan(None, cores = 8, admittedGb = Some("5"), admittedAlone = Some("no")) must beRight(Plan(2, 4))) and
+        // never fewer forks than without recycling
+        (plan(None, admittedGb = Some("3"), admittedAlone = Some("no")) must beRight(Plan(1, 2))) and
+        (Plan(2, 4).recycled must beTrue)
+    }
+    "give the default slot 2 recycled forks and --run-gb 6 three" in {
+      (TestForks.recycledForksFor(5.0) === 2) and (TestForks.recycledForksFor(6.0) === 3) and
+        (TestForks.recycledForksFor(2.0) === 1) and
+        // what a run that names 3 recycled forks reserves, rounded up
+        (math.ceil(TestForks.SbtGb + 3 * TestForks.PerRecycledForkGb) === 6.0)
+    }
+    "be one per fork in a run with the memory, alone, without agent-check or with explicit forks" in {
+      (plan(None, admittedGb = Some("7"), admittedAlone = Some("no")) must beRight(Plan(3, 3))) and
+        // 4 cores give one fork, which the default slot has room for
+        (plan(None, cores = 4, admittedGb = Some("5"), admittedAlone = Some("no")) must beRight(Plan(1, 1))) and
+        (plan(None, admittedGb = Some("5"), admittedAlone = Some("yes")) must beRight(Plan(3, 3))) and
+        (plan(None) must beRight(Plan(3, 3))) and
+        (plan(None, property = Some("2"), admittedGb = Some("5"), admittedAlone = Some("no")) must beRight(Plan(2, 2))) and
+        (Plan(3, 3).recycled must beFalse)
+    }
+    "be what -Dwlxjury.test.recycle forces, with the forks of that mode" in {
+      (plan(Some("on")) must beRight(Plan(3, 6))) and
+        (plan(Some(" ON "), property = Some("2")) must beRight(Plan(2, 4))) and
+        (plan(Some("on"), admittedGb = Some("6"), admittedAlone = Some("no")) must beRight(Plan(3, 6))) and
+        (plan(Some("on"), admittedGb = Some("7"), admittedAlone = Some("no")) must beRight(Plan(3, 6))) and
+        (plan(Some("off"), admittedGb = Some("6"), admittedAlone = Some("no")) must beRight(Plan(2, 2))) and
+        (plan(Some("off")) must beRight(Plan(3, 3))) and
+        (plan(Some(""), admittedGb = Some("6"), admittedAlone = Some("no")) must beRight(Plan(3, 6)))
+    }
+    "refuse any other value of -Dwlxjury.test.recycle, naming it" in {
+      (plan(Some("yes")) must beLeft(contain(TestForks.RecycleProperty))) and
+        (plan(Some("2")) must beLeft(contain("on, off or auto")))
     }
   }
 

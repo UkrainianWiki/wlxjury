@@ -449,14 +449,20 @@ Test / javaOptions ++= Seq("integration", "docker.tests", "generate.baseline", "
 // not in it by name counts by its class name, else at the median).
 // N is -Dwlxjury.test.forks=N, else one per 4 cores, at most 3, and in a run that agent-check admitted
 // beside others no more than its --run-gb has room for (project/TestForks.scala). N=1 is the one JVM of
-// before, in the same order. Read when the build loads: give it to sbt's command line.
-lazy val testForkCount: Int =
-  wlxjury.build.TestForks.count(
+// before, in the same order. The groups are N, or in a memory-limited run (admitted beside others with
+// room for fewer forks than the cores give) 2N, each JVM running half as many specs and peaking lower, N
+// then being the forks its slot has room for so (recycled forks: the default 5 GB slot 2, --run-gb 6 3);
+// -Dwlxjury.test.recycle=on|off decides instead. Read when the build loads: give them to sbt's command
+// line.
+lazy val testForks: wlxjury.build.TestForks.Plan =
+  wlxjury.build.TestForks.plan(
     sys.props.get(wlxjury.build.TestForks.Property),
+    sys.props.get(wlxjury.build.TestForks.RecycleProperty),
     java.lang.Runtime.getRuntime.availableProcessors,
     sys.env.get(wlxjury.build.TestForks.AdmittedGbVariable),
     sys.env.get(wlxjury.build.TestForks.AdmittedAloneVariable)
   ).fold(message => throw new MessageOnlyException(message), identity)
+lazy val testForkCount: Int = testForks.forks
 
 // Writes project/test-durations.tsv from the JUnit reports of the last run (target/test-reports): run it
 // after a full `sbt test`, so that every spec is there. The file is committed.
@@ -516,15 +522,18 @@ Test / testGrouping := {
   if (!withPlans)
     log.info("QueryPlanSpec left out: -Dwlxjury.query-plans=true runs it (testing practices §4.5)")
   val forks =
-    if (testForkCount == 1) Seq(new Tests.Group("<default>", others, Tests.SubProcess(options)))
+    if (testForks.groups == 1) Seq(new Tests.Group("<default>", others, Tests.SubProcess(options)))
     else {
       val file = baseDirectory.value / wlxjury.build.TestForks.DurationsFile
       val durations = wlxjury.build.TestForks.parseDurations(if (file.exists) IO.readLines(file) else Nil)
         .fold(message => throw new MessageOnlyException(message), identity)
       wlxjury.build.TestForks.staleWarning((Test / definedTests).value.map(_.name), durations).foreach(log.warn(_))
-      val groups = wlxjury.build.TestForks.balance(others.map(_.name), durations, testForkCount)
+      val groups = wlxjury.build.TestForks.balance(others.map(_.name), durations, testForks.groups)
       val expected = wlxjury.build.TestForks.groupSeconds(groups, durations).map(s => math.round(s)).mkString(" s, ")
-      log.info(s"Test forks: ${groups.size} groups (-D${wlxjury.build.TestForks.Property}) of all ${others.size} specs, " +
+      val recycled =
+        if (testForks.recycled) s", recycled: ${testForks.forks} at a time (-D${wlxjury.build.TestForks.RecycleProperty})"
+        else ""
+      log.info(s"Test forks: ${groups.size} groups (-D${wlxjury.build.TestForks.Property})$recycled of all ${others.size} specs, " +
         s"before testOnly's filter, expected $expected s by ${wlxjury.build.TestForks.DurationsFile}; " +
         "testOnly starts only the forks whose group holds a spec it selects")
       groups.zipWithIndex.map { case (names, i) =>
@@ -538,8 +547,9 @@ Test / testGrouping := {
   }
 }
 // With one fork, the groups run one at a time in testGrouping's order (QueryPlanSpec last). With N,
-// in parallel and in no set order, up to N at once by sbt's limit on forked test groups below. Each
-// forked JVM runs its specs one after another either way (Test / testForkedParallel is off).
+// in parallel and in no set order, up to N at once by sbt's limit on forked test groups below, also
+// when there are more groups than forks (recycled forks). Each forked JVM runs its specs one after
+// another either way (Test / testForkedParallel is off).
 Test / parallelExecution := testForkCount > 1
 // sbt's own default rules (Defaults.defaultRestrictions), with N forked test groups at once instead of 1
 Global / concurrentRestrictions := {

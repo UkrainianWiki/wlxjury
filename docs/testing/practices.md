@@ -642,7 +642,7 @@ batches; before, its build held about 0.5 GB and set the heap at 768m (plan §12
 heap" and "The Gatling fixture in batches, the forks' heap in the build"):
 - **N** is `-Dwlxjury.test.forks=N` on sbt's command line, read when the build loads (not by `set`);
   without it, one fork per 4 cores, at most 3 (3 on a 12-core host, 1 on CI's 4 cores, which sets
-  its own: §8.3), and no more than a shared lock slot has room for ("Choosing N"). `-Dwlxjury.test.forks=1` is the one JVM of before, in the same order.
+  its own: §8.3), and no more than a shared lock slot has room for ("Choosing N", "Recycled forks"). `-Dwlxjury.test.forks=1` is the one JVM of before, in the same order.
 - **The groups** are balanced by the specs' times in `project/test-durations.tsv` (committed;
   seconds per spec from sbt's JUnit reports, `target/test-reports/TEST-*.xml`): longest first, each
   to the group with the least time so far. A spec not there by its full name takes the time of
@@ -674,12 +674,29 @@ heap" and "The Gatling fixture in batches, the forks' heap in the build"):
   defaults, at the same speed. Without the property, a run that `agent-check.py --lock` admitted
   beside other runs gets no more forks than its slot has room for, one per 1.35 GB above 2.5, at
   least one (`AGENT_CHECK_ADMITTED_GB`; the default 5 GB slot: one, `--run-gb 6`: two, `--run-gb
-  7`: three); a run alone on the lock (`--exclusive`, or one slot) and a run without the script get
-  the cores' number. The full suite in one JVM grew to about 1.75 GB at 768m, so in one fork it takes
+  7`: three); if that is fewer than the cores give, the run is recycled instead ("Recycled forks":
+  the default slot two, `--run-gb 6` three). A run alone on the lock (`--exclusive`, or one slot)
+  and a run without the script get the cores' number. The full suite in one JVM grew to about 1.75 GB at 768m, so in one fork it takes
   about 4.5 GB after its compile (sbt, the fork, its container and the Gatling fixture's): the
   default slot. An explicit `-Dwlxjury.test.forks=N` always wins and is not capped: the lock still
   counts the run at its `--run-gb`, so a run that names N reserves 2.5 + 1.35 × N GB for it, rounded
   up (`--run-gb 7` for 3).
+- **Recycled forks:** a run that is memory-limited, admitted by `agent-check.py --lock` beside other
+  runs with a `--run-gb` that has room for fewer forks than the cores give, and without
+  `-Dwlxjury.test.forks`, splits the specs into twice as many groups as forks, balanced as above,
+  and runs them N at a time (`TestForks.plan`). Each group is a JVM and a container of its own, so
+  each JVM runs half as many specs and peaks 125–165 MB lower, and a run is counted at about 1.15 GB
+  a fork instead of 1.35 (3 recycled forks peaked at 4.9–5.3 GB in all). N is then one fork per 1.15 GB above 2.5, within the cores'
+  number: the default 5 GB slot runs 2 (4 groups), `--run-gb 6` 3 (6 groups). In the same forks
+  recycling costs 16–17 % more wall time (3 forks: 352 s against 301–306 s), so a run with the
+  memory, a run alone and a run that names N keep one group per fork; for a memory-limited run the
+  fork it gains pays for it (`--run-gb 6`: 3 recycled forks 352 s against 2 plain 414 s; the default
+  slot's full suite 437 s in 2 recycled forks instead of one fork). On a 4-core host (CI) the cores
+  give one fork, so no run there is recycled. `-Dwlxjury.test.recycle=on` or `off` on sbt's command
+  line decides instead, for any run (`on` also with `-Dwlxjury.test.forks=N`: 2N groups, N at a
+  time); `auto`, or unset, is the rule above. sbt's log line says `recycled: N at a time`. A run
+  that names N forks with `on` reserves 2.5 + 1.15 × N GB, rounded up (plan §12, "Recycled forks at
+  384m").
 - **A fork-safe spec** keeps to its JVM and its container: its own database's tables, temporary
   files of its own, a free port (`new ServerSocket(0)`). One that is not writes a fixed path another
   spec reads, binds a fixed port, or expects another spec to have run before it in its JVM (§2.5).
