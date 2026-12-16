@@ -1508,6 +1508,8 @@ their own.
   that is why a fork of three ends at about 1.4 GB and one fork at 2.2. A
   `-XX:MaxMetaspaceSize` would only fail the run; `-Ydelambdafy:inline` would turn the lambdas
   into as many class files and does not exist in Scala 3 (the planned move).
+  *Corrected 2026-12-16:* a lambda class takes about 2.7 KB, not 4, and the lambdas are not most of
+  a fork's memory: see the note under "Left open" below and "Lambda classes in the test JVMs".
 - **Memory the JVM doesn't account for: 466 MB by the end.** glibc's malloc keeps up to 8 arenas
   per core (96 here) for a JVM's 90–160 threads, and freed memory stays resident in them.
   `MALLOC_ARENA_MAX=2` in the fork's environment (as production's JVM has, performance §4.7):
@@ -1590,9 +1592,24 @@ GB, its container 0.25–0.4 GB, the scratch databases' fork up to 0.6 GB at the
 shared run one fork per 1.5 GB above 4. A full run in one fork stays at `--run-gb 7`: sbt 3.9 GB,
 the fork 1.75 GB, its container and the Gatling fixture's at the end about 1 GB.
 
-**Left open:** the class memory of the specs' lambdas (above) is most of what a fork still holds;
-only fewer or smaller specs per JVM would shrink it. Whether `ibdata1`'s undo growth (74 MB of
+**Left open:** the class memory of the specs' lambdas (above) was read here as most of what a fork
+still holds, which it is not (the correction below). Whether `ibdata1`'s undo growth (74 MB of
 tmpfs) is worth separate undo tablespaces was not measured.
+
+*Corrected 2026-12-16* ("Lambda classes in the test JVMs", below): a lambda class takes about 2.7
+KB of metaspace, not 4 KB. The specs' lambda classes are 76–109 MB of a fork's memory in a 3-fork
+run, and about 270 MB even with all of them in one JVM (98.6k classes). The figures above are left
+as measured that day. A fork of a 3-fork run with this subsection's settings, about 1.35 GB at its
+peak:
+- the heap, `-Xmx768m`: 768 MB, all of it committed by the end;
+- all classes (metaspace and class space): 320–354 MB, of which the specs' lambdas are 76–109 MB;
+- the code cache: 150–170 MB;
+- symbols, threads and the JVM's other internals: about 60–80 MB;
+- malloc's two arenas: about 50 MB;
+- the serial collector: about 2 MB.
+
+The heap is the largest part, and it is being measured separately: a coming subsection, "The test
+forks' heap", from another PR.
 
 ### Lambda classes in the test JVMs (2026-12-16)
 
