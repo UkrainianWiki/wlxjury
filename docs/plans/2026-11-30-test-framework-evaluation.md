@@ -1105,8 +1105,9 @@ are medians with min–max.
   (`target/scala-2.13`, `project/target`, `flow/target/scala-2.13`), alone, on the branch's
   review-fix tree (log `20261215-230655-605795`, 545 s in all, 531 s in sbt, the same 5,565
   tests passing): **peak 10.0 GB**, sbt 4.3 GB + the forks' JVMs 4.4 GB (about 1.45 GB each) +
-  the containers 1.6 GB. Hence the one figure the docs use: about 4 GB for sbt and 2 GB a fork,
-  `--run-gb 10` for 3 forks (workflow §4.7, testing practices §8.5), and the build's cap on a
+  the containers 1.6 GB. Hence the one figure the docs used: about 4 GB for sbt and 2 GB a fork,
+  `--run-gb 10` for 3 forks (since 1.5 GB a fork and `--run-gb 9`: "Memory of the forks and their
+  containers", below) (workflow §4.7, testing practices §8.5), and the build's cap on a
   shared run's forks by its `--run-gb` (`TestForks.forksFor`: the default 5 GB slot gets one fork).
 - **The containers' start:** 4.0–4.1 s alone, 4.3–4.4 s with 2 at once, 4.5–4.7 s with 3,
   4.8–5.0 s with 4; the migrations 1.2 s alone, 1.4 s, 1.6–1.7 s and 1.8–2.1 s.
@@ -1469,6 +1470,129 @@ Worth one trial run before any work.
 - `perf` was not used (`perf_event_paranoid` = 4), and the digests left no question that only a
   native profile of `mariadbd` would answer.
 - The plain run had more IDE load than the profiled one, so the 74 s overhead is approximate.
+
+### Memory of the forks and their containers (2026-12-16)
+
+Branch `cleanup/test-run-memory`, on master `78cd1bf9` (#407). The #408 builder's sampler had a
+one-fork full run at 7.4 GB with a cold compile (sbt 3.9, the fork 2.2, the containers 1.3), the
+fork growing steadily under its `-Xmx768m` (1.26 GB at 10 % of the run, 2.23 GB at the end). This
+item found what grows, cut what could be cut without a cost in time, and resized the reservation.
+Sharing one MariaDB between the forks was not tried (the maintainer's decision: one container per
+fork, for the reasons under "What was built").
+
+**How it was measured.** The sampler of §12 (sbt's and the forks' `VmRSS`, the containers'
+cgroup `memory.current`, every second), and beside it a throwaway probe: each fork's RSS and
+threads every 5 s; `jcmd VM.native_memory summary` (with `-XX:NativeMemoryTracking=summary` for
+that run only) and the thread names every 60 s; `VM.classloader_stats` and a class histogram
+every 180 s in the first run; each container's cgroup `memory.stat` (anon, and shmem: its tmpfs)
+every 15 s and the server's status (`Memory_used`, the buffer pool's pages, the Aria page cache,
+open tables) every 2 minutes; and in one run `-Xlog:class+load` for the fork. Containers are
+told apart by the ports each fork is connected to, so runs beside other builders' count only
+their own.
+
+**What grows in the forked JVM** (one fork, master's settings, NMT, MB committed; RSS from
+`/proc`):
+
+| At | RSS | Heap | Metaspace + class space | Code cache | GC | Symbols | RSS − NMT's total | Classes |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 10 % | 1,148 | 427 | 222 | 90 | 72 | 41 | 248 | 43,079 |
+| 50 % | 1,855 | 688 | 424 | 150 | 83 | 59 | 367 | 101,230 |
+| end | 2,247 | 768 | 574 | 173 | 87 | 72 | 466 | 146,554 |
+
+- **Classes, about 575 MB by the end, and nothing leaks.** All but about 9,000 of them are in the
+  application class loader, which never unloads. 98,575 of the 126,400 classes loaded by 78 % of
+  the run (the class-load log) were lambda classes: the JVM spins one hidden class per
+  `invokedynamic` call site the first time it runs, and specs2's by-name blocks make every
+  example and expectation one. `controllers.RoundJurorsPageSpec` alone has 1,971 such sites in its
+  bytecode; 1,864 ran. So a JVM's class memory grows with the specs it runs, about 4 KB a class:
+  that is why a fork of three ends at about 1.4 GB and one fork at 2.2. A
+  `-XX:MaxMetaspaceSize` would only fail the run; `-Ydelambdafy:inline` would turn the lambdas
+  into as many class files and does not exist in Scala 3 (the planned move).
+- **Memory the JVM doesn't account for: 466 MB by the end.** glibc's malloc keeps up to 8 arenas
+  per core (96 here) for a JVM's 90–160 threads, and freed memory stays resident in them.
+  `MALLOC_ARENA_MAX=2` in the fork's environment (as production's JVM has, performance §4.7):
+  48 MB.
+- **The collector's own memory: 87 MB with G1.** The serial collector at the same heap: 2 MB. Its
+  pauses in a 3-fork run: 4.6–5.3 s per fork of 347–378 s (-Xlog:gc), at most 99 ms each.
+- **The code cache: 173 MB.** C1 alone (`-XX:TieredStopAtLevel=1`) holds it at 52 MB, but the
+  five slowest specs took 119 s against 98 s (+20 %), so it is not taken.
+- **The heap** is fully used by the end either way (768 MB committed).
+- **No harness leak.** The forks hold 90–160 threads throughout and no group grows: two Play apps
+  live (`SharedPlayApp` and `ProductionFilters`' shared app: 24 Pekko dispatcher threads, two
+  `application-scheduler`, two `HikariPool-default housekeeper`) while 235 per-test apps start
+  and stop. Nothing in `PlayTestDb`, `SharedPlayApp`, `ProductionFilters` or `HikariTestPool`
+  needed a fix. Direct buffers ("Other") stay at 1–32 MB.
+
+**What grows in a container** (one fork, master's settings): its anonymous memory rises from 56
+to 455 MB over the run while the server's own count of what it has allocated (`Memory_used`)
+stays at about 300 MB: glibc's arenas again, for the server's threads (30–35 connections). Its
+tmpfs holds 168–206 MB (the 48 MB redo log at its full size, `ibdata1` grown to 74 MB with undo,
+the system tables, the data). The buffer pool fills to 113 MB at the start (the migration specs'
+scratch databases) and holds 16–56 MB of pages afterwards. The Aria page cache (128 MB by
+default) is allocated lazily and used 91 blocks (under 1 MB), and `performance_schema` is off in
+10.6: neither needs a setting. No spec reads the pool's or the log's size (the only `SET GLOBAL`
+is `VoteMovesLockSpec`'s `innodb_max_purge_lag_wait`; the `@@` reads are the session's
+`sql_mode`, `tx_isolation`, `time_zone`, `tx_read_only` and `max_allowed_packet`).
+
+**What changed:**
+- `SharedTestDb.forTests`: a 64M buffer pool (was 128M), a 16M redo log (was 48M) and
+  `MALLOC_ARENA_MAX=2` in the container's environment. The isolation level, `sql_mode`, the
+  character set and the time zone are as before. The same settings serve `SchemaBaselineSpec`'s
+  container; `QueryPlanSpec`'s and the Gatling fixture's are unchanged.
+- `build.sbt`: `-XX:+UseSerialGC` and `MALLOC_ARENA_MAX=2` in the test forks' options
+  (`Test / testGrouping`, `QueryPlanSpec`'s JVM included), not in `Test / javaOptions` and
+  `Test / envVars`, which the Gatling configuration inherits: the benchmarks keep their JVM
+  settings. `-Xmx768m` stays on the command line, as before.
+- `TestForks.PerForkGb` 2.0 → 1.5, so `forksFor`: 5 GB one fork, 7 GB two, 9 GB three; the docs'
+  figures with it (below).
+
+**The effect, one fork** (a full run each, beside other builders' runs, NMT on in both):
+
+| | The fork's peak RSS | Its container at the end | Suite (sbt's task) |
+|---|---:|---:|---:|
+| master's settings (`20261216-111413-190896`) | 2,255 MB | 655 MB (peak 659) | 947 s |
+| this branch (`20261216-123946-84531`) | 1,755 MB | 393 MB (peak 562, the scratch databases at the start) | 948 s |
+
+**The effect, three forks** (each a full run alone, `--lock --exclusive`, after an incremental
+compile; peak = the largest sum of sbt, the forks and the containers):
+
+| Run (log) | `sbt test` | Forks' peak RSS | Containers' peak | Peak in all |
+|---|---:|---|---|---:|
+| master's settings (`20261216-125635-117011`) | 395 s | 4.58 GB: 1,425–1,625 MB each | 1.71 GB: 452–723 MB each | 8.05 GB |
+| master's settings (`20261216-141544-316628`) | 412 s | 4.76 GB: 1,511–1,691 MB each | 1.71 GB: 455–740 MB each | 8.66 GB |
+| this branch (`20261216-132139-175344`) | 449 s | 3.86 GB: 1,177–1,397 MB each | 1.03 GB: 252–582 MB each | 6.65 GB |
+| this branch (`20261216-135236-255161`) | 397 s | 3.89 GB: 1,183–1,424 MB each | 1.04 GB: 255–605 MB each | 6.41 GB |
+| this branch (`20261216-142847-351891`) | 390 s | 3.85 GB: 1,170–1,369 MB each | 1.04 GB: 255–570 MB each | 6.76 GB |
+| this branch, cold compile (`20261216-144401-394498`) | 503 s | 3.88 GB: 1,185–1,388 MB each | 1.05 GB: 252–522 MB each | **8.9 GB** (sbt 4.0) |
+
+- **About 0.25 GB less per fork's JVM and 0.2–0.25 GB less per container**, so about 1.4–1.9 GB
+  less in a 3-fork run; with a compile first, 8.9 GB against §12's 10.0 GB. The largest container
+  is the fork's that runs `FlywayUpgradeSpec` (its scratch databases fill the tmpfs early, then
+  are dropped); a fourth, short-lived container near the end is `GatlingSmokeSpec`'s fixture
+  (production-like, 0.5–0.6 GB for about 15 s), unchanged.
+- **Time: no change.** Master's settings 395 s and 412 s; this branch 449 s, 397 s and 390 s. The
+  449 s run was slower across the board (its specs' times summed to 1,151 s against 1,015 s, no
+  one spec standing out) and its two repeats, the same code, came back at 397 s and 390 s, so it
+  is counted as the host's noise. The smaller pool reads 2,000–3,000 pages from tmpfs per
+  container over a run against master's 250–950: a few megabytes copied in memory. Each option
+  alone, the five specs that had slowed most in a run beside other builders, in one sbt session
+  alone on the lock, each configuration twice in mirrored order (`20261216-121250-56922`): master's
+  settings 105 s and 99 s; the container's settings 96 s and 102 s; the serial collector 96 s and
+  98 s; the fork's two arenas 97 s and 98 s; C1 alone 119 s and 119 s; serial and C1 together
+  123 s and 122 s.
+- **The same tests:** every run passed 5,565 tests (5,555, 10 skipped, 1 pending; `flow`'s 217 and
+  Jest's), and the JUnit reports of master's and this branch's runs have the same 453 suites with
+  the same tests, failures, errors and skips per suite.
+
+**The reservation.** About 4 GB for sbt after a compile and about 1.5 GB a fork (its JVM 1.2–1.4
+GB, its container 0.25–0.4 GB, the scratch databases' fork up to 0.6 GB at the start), so
+`--run-gb 9` for the default 3 forks (the cold run's 8.9 GB), and `TestForks.forksFor` gives a
+shared run one fork per 1.5 GB above 4. A full run in one fork stays at `--run-gb 7`: sbt 3.9 GB,
+the fork 1.75 GB, its container and the Gatling fixture's at the end about 1 GB.
+
+**Left open:** the class memory of the specs' lambdas (above) is most of what a fork still holds;
+only fewer or smaller specs per JVM would shrink it. Whether `ibdata1`'s undo growth (74 MB of
+tmpfs) is worth separate undo tablespaces was not measured.
 
 ## Sources (accessed 2026-11-30)
 
