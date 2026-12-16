@@ -42,7 +42,8 @@ import scala.util.control.NonFatal
   *
   * Variants (`stress.variants`, comma separated, each on a freshly seeded database in one JVM):
   * `baseline` (the code as it is, at READ COMMITTED as the app's pools), `rr` (the server's old
-  * default REPEATABLE READ), `retry` (every harness operation retried 3 times on a deadlock);
+  * default REPEATABLE READ, for every path: the criteria vote too, which no longer sets READ
+  * COMMITTED itself since it runs in `WriteTx.write` at the pool's level), `retry` (every harness operation retried 3 times on a deadlock);
   * `+` combines them, `#n` names a repeat (`baseline,baseline#2` runs baseline twice, each with
   * its own logs; `rr#2` runs as `rr`).
   *
@@ -487,7 +488,7 @@ object WritePathStress {
           } }),
       Path("vote_rated", voteThreads, voteThinkMs, "request: VoteJdbc.rate on a rated round",
         (_, rnd) => caches(f.rated).pick(rnd).exists { case (_, p, j) => VoteJdbc.rate(p, j, f.rated, rnd.nextInt(6)) > 0 }),
-      Path("vote_criteria", voteThreads, voteThinkMs, "request: CriteriaRate.updateRate (READ COMMITTED, retried once)",
+      Path("vote_criteria", voteThreads, voteThinkMs, "request: CriteriaRate.updateRate (the pool's isolation, 3 attempts on a deadlock: WriteTx)",
         (_, rnd) => caches(f.criteria).pick(rnd).exists { case (id, _, _) =>
           val cs = criteriaOfRound
           CriteriaRate.updateRate(id, cs(rnd.nextInt(cs.size)), 1 + rnd.nextInt(5)) }),

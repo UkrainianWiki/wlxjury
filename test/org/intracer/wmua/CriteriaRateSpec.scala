@@ -296,7 +296,7 @@ class CriteriaRateSpec extends DbSpec {
       def isolation(implicit s: DBSession): String = sql"SELECT @@tx_isolation".map(_.string(1)).single().get
       def count(implicit s: DBSession): Int =
         sql"SELECT COUNT(*) FROM criteria_rate WHERE vote_id = $id".map(_.int(1)).single().get
-      val seen: (String, Int, Int) = db.scalikejdbc.ReadCommitted.localTx { s =>
+      val seen: (String, Int, Int) = WriteTx.write { s =>
         val before = count(s)
         // committed by another transaction after this one's first read
         DB.autoCommit(other => sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES ($id, 1, 2)".update.apply()(other))

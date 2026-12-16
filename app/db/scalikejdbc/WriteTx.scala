@@ -13,25 +13,17 @@ import scalikejdbc._
   * made before it), and it has no effect outside the database before commit (cache
   * invalidations, log lines and job wake-ups come after the call returns). Never call it
   * inside a caller's transaction: there the caller owns the retry.
+  *
+  * Now the production runner's [[TxRunner.write]] ([[PoolTxRunner]]), kept for its callers until they take
+  * the injected [[TxRunner]] (the explicit-sessions plan's `writers-no-default` step).
   */
 object WriteTx {
 
-  val Attempts = 3
+  val Attempts: Int = TxRunner.Attempts
 
-  /** `DB.localTx(f)`, retried on a deadlock ([[retry]]). */
-  def write[A](f: DBSession => A): A = retry(DB.localTx(f))
+  /** `DB.localTx(f)`, retried on a deadlock: the production runner's [[TxRunner.write]]. */
+  def write[A](f: DBSession => A): A = PoolTxRunner.write(f)
 
-  /** `tx` again, up to [[Attempts]] times in all, while it fails as a deadlock's victim. */
-  def retry[A](tx: => A): A = {
-    var attempt = 1
-    var result: Option[A] = None
-    while (result.isEmpty)
-      try result = Some(tx)
-      catch {
-        case e: Throwable if attempt < Attempts && DbErrors.isDeadlock(e) =>
-          attempt += 1
-          Thread.sleep(5L * attempt + scala.util.Random.nextInt(10))
-      }
-    result.get
-  }
+  /** `tx` again, up to [[Attempts]] times in all, while it fails as a deadlock's victim ([[TxRunner.retry]]). */
+  def retry[A](tx: => A): A = TxRunner.retry(tx)
 }

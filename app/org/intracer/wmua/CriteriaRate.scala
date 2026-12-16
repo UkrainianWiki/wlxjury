@@ -32,10 +32,11 @@ object CriteriaRate extends SQLSyntaxSupport[CriteriaRate] {
     * replaces only after locking the round's votes, [[db.scalikejdbc.RoundCriterion.update]]),
     * criteria_rate: the rates of a vote are written only while it is locked, also when votes
     * are deleted ([[db.scalikejdbc.VoteJdbc.deleteVotes]]); last, if the vote's rate changed,
-    * its file's dirty entry ([[db.scalikejdbc.RoundCounts.markFile]], P2a). Retried once if the
-    * database picked it as a deadlock's victim.
+    * its file's dirty entry ([[db.scalikejdbc.RoundCounts.markFile]], P2a). One
+    * [[db.scalikejdbc.WriteTx.write]] transaction: run again, up to 3 attempts in all, while the
+    * database picks it as a deadlock's victim.
     *
-    * At READ COMMITTED ([[db.scalikejdbc.ReadCommitted]]): the vote's rates are summed by a
+    * At READ COMMITTED, the pool's level (W1; db practices §5.1a, §6.1): the vote's rates are summed by a
     * plain read, which then sees the latest committed rates whatever the transaction read
     * before (a later read added here can't make it a stale snapshot); a locking read would lock
     * past the vote's last rate into the next vote's and deadlock with its upsert.
@@ -51,9 +52,9 @@ object CriteriaRate extends SQLSyntaxSupport[CriteriaRate] {
     * next file), with no query more. None: nothing changed.
     */
   def rateCriterion(voteId: Long, criterionId: Long, rate: Int): Option[Int] =
-    db.scalikejdbc.DbErrors.retryOnDeadlock(db.scalikejdbc.ReadCommitted.localTx { implicit session =>
+    db.scalikejdbc.WriteTx.write { implicit session =>
       rateCriterionIn(voteId, criterionId, rate)
-    })
+    }
 
   /** A juror's criterion rate from the gallery or the large view: [[rateCriterion]] in one transaction that first
     * reads the vote's round share-locked ([[db.scalikejdbc.Round.voteGate]], the airtight pause): written only while
