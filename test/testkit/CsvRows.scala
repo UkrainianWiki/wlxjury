@@ -22,6 +22,14 @@ object CsvRows {
     Using.resource(reader.ofCsvRecord(text.stripPrefix(Bom)))(_.stream().toList.asScala.toList.map(_.getFields.asScala.toList))
 
   /** The records of the file, each by its header's names. */
-  def withHeaders(file: File): List[Map[String, String]] =
-    Using.resource(reader.detectBomHeader(true).ofNamedCsvRecord(file.toPath))(_.stream().toList.asScala.toList.map(_.getFieldsAsMap.asScala.toMap))
+  def withHeaders(file: File): List[Map[String, String]] = eachWithHeaders(file)(_.toList)
+
+  /** The records of the file as [[withHeaders]] reads them, one at a time as `f` takes them, so a large file
+    * (the Gatling fixture's monuments) is never all in memory. The file is open only while `f` runs: `f`
+    * doesn't keep the iterator.
+    */
+  def eachWithHeaders[A](file: File)(f: Iterator[Map[String, String]] => A): A =
+    Using.resource(reader.detectBomHeader(true).ofNamedCsvRecord(file.toPath)) { records =>
+      f(records.iterator().asScala.map(_.getFieldsAsMap.asScala.toMap))
+    }
 }
