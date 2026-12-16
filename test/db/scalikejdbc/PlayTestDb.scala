@@ -1,7 +1,7 @@
 package db.scalikejdbc
 
 import play.api.Application
-import play.api.inject.guice.{GuiceApplicationBuilder, GuiceableModule}
+import play.api.inject.guice.GuiceableModule
 
 import scala.concurrent.Await
 import scala.concurrent.duration._
@@ -20,9 +20,9 @@ import scala.concurrent.duration._
  *  == Per-test with custom config (e.g. ImageProxyControllerSpec) ==
  *  Place `implicit val cfg: Map[String, String] = Map(...)` in scope before
  *  calling `testDbApp { implicit app => ... }`.  A fresh Play app is started
- *  on top of the shared container and stopped after the call.  The shared
- *  ScalikeJDBC pool is restored via [[SharedTestDb.reregisterDefault()]]
- *  afterwards.  It binds the shared app's `Langs` and `MessagesApi` rather than
+ *  on top of the shared container and stopped after the call; built by
+ *  [[SharedDbApp]], it leaves the shared ScalikeJDBC pool the default.  It
+ *  binds the shared app's `Langs` and `MessagesApi` rather than
  *  loading the messages again, unless the config changes them ([[SharedMessages]]).
  */
 trait PlayTestDb extends TestDb {
@@ -63,23 +63,15 @@ trait PlayTestDb extends TestDb {
   private def perTestApp[T](additionalConfig: Map[String, String], overrides: Seq[GuiceableModule])(
       body: Application => T
   ): T = {
-    SharedTestDb.init()
-    val perTestApp = new GuiceApplicationBuilder()
-      .configure(Map(
-        "db.default.driver"   -> SharedTestDb.driverClassName,
-        "db.default.username" -> SharedTestDb.username,
-        "db.default.password" -> SharedTestDb.password,
-        "db.default.url"      -> SharedTestDb.jdbcUrl
-      ) ++ additionalConfig)
+    val perTestApp = SharedDbApp.builder()
+      .configure(additionalConfig)
       .overrides(SharedMessages.overrides(additionalConfig.keys, overrides): _*)
       .build()
     try {
       body(perTestApp)
     } finally {
       Await.result(perTestApp.stop(), 30.seconds)
-      // Stopping the app closes Play's HikariCP pool, which PlayDBApiAdapterModule made
-      // ScalikeJDBC's default pool. Restore the shared container's pool so other tests can
-      // still connect.
+      // the app left the shared pool the default: a no-op unless `body` registered a pool
       SharedTestDb.reregisterDefault()
     }
   }

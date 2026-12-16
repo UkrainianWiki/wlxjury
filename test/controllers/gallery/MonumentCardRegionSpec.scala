@@ -42,7 +42,7 @@ class MonumentCardRegionSpec extends AppDbSpec {
         name = "Церква", city = Some("[[Приморськ]]"))
     ))
     def member(email: String, role: String) =
-      User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), contest.id))
+      User.create(User(email, email, None, Set(role), Some(testkit.TestPasswords.secretHash), contest.id))
     val juror = member("juror@example.com", "jury")
     member("admin@example.com", "admin")
     val review = TestRoundServices.roundService()
