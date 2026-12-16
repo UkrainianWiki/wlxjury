@@ -79,6 +79,24 @@ is a trait of specs2's `SpecificationLike` and ten Play traits; through an abstr
 generated once. Measured: the cold test compile 15 % faster, its sampled live heap about a fifth
 smaller, and it passes at 2048m ([plan](../plans/2026-11-30-test-framework-evaluation.md) §11).
 
+**1.5 Where a DAO or migration spec goes.** A DAO spec is in the sub-package of
+`db.scalikejdbc` for the tables it tests:
+
+| Package | Its specs |
+|---|---|
+| `db.scalikejdbc.round` | rounds, their jurors, `round_image`, its counts and events |
+| `db.scalikejdbc.vote` | `vote`, `vote_aside`, the selections and a juror's reads of them |
+| `db.scalikejdbc.image` | images, categories, monuments, regions, the contest's file lists |
+| `db.scalikejdbc.user` | users, memberships, contests, tokens, COI members |
+| `db.scalikejdbc.locking` | the lock-order and row-lock specs (db §7.1), which wait on `INNODB_TRX` (§3.1) |
+| `db.scalikejdbc` | a spec across tables (`SchemaBaselineSpec`, `SqlLoggingSpec`, `DbTimeZoneSpec`), and the harness (`SharedTestDb`, `TestDb`, `AutoRollbackDb`, `SharedPlayApp`, …) for now |
+| `db.migrations` | a migration's spec, the migration rules' guards, the Flyway upgrade (db §8.8 says when a migration's spec goes) |
+| `db` | the pool and column-length checks, the source guard `VoteRowLockSpec`, and the migration helpers that controller specs import |
+
+A spec's file opens with chained package clauses (`package db.scalikejdbc`, then `package round`),
+so the DAOs and `TestDb` are in scope without imports and `private[scalikejdbc]` members stay
+visible. `testOnly db.*` still runs them all: sbt's `*` matches dots too.
+
 ## 2. Isolation and the shared server
 
 **2.1 Choose isolation by session.** Pure DAO specs with the session threaded:

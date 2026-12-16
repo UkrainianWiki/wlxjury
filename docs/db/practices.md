@@ -102,7 +102,7 @@ columns `<table>_id`. Index and constraint names start with the table name:
 `round_criterion_round_id_fk`; V84's `round_image_status_chk`. Old plural tables (`images`,
 `users`, `category_members`, …) keep their names; V82 renamed `rounds` to `round` and
 `selection` and its copies to `vote`, `vote_aside`, `vote_orphan` (`criteria_rate.selection` to
-`vote_id`). Scala names (`Round`, …) and URLs/routes are not affected. Guard: `db.MigrationSchemaSpec` (from V83; it checks the table prefix, the suffix and
+`vote_id`). Scala names (`Round`, …) and URLs/routes are not affected. Guard: `db.migrations.MigrationSchemaSpec` (from V83; it checks the table prefix, the suffix and
 that keys are named, not the `<cols>` part or singular names).
 
 **2.2 Every table has a primary key**, a surrogate `BIGINT UNSIGNED AUTO_INCREMENT` or the
@@ -897,9 +897,9 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
 |---|---|
 | 1.1, 1.2 no unbound SQL text outside listed files | `security.RawSqlSpec` |
 | 1.6 no exception text shown (not log redaction) | `security.ErrorTextSpec`, `SqlLoggingSpec` (templates, `?` for values) |
-| 2.1 index/constraint names: table prefix, kind suffix, no unnamed keys (not `<cols>` or singular tables); 2.7 InnoDB, utf8mb4 (from V83) | `db.MigrationSchemaSpec` (new; `(file, name)` allowlist) |
-| 2.6 explicit TIMESTAMP (from V85); 8.1 names, no B files | `db.MigrationNamingSpec` |
-| 3.3 no filesort on the juror gallery (10.8+) | `db.VoteGalleryIndexSpec` |
+| 2.1 index/constraint names: table prefix, kind suffix, no unnamed keys (not `<cols>` or singular tables); 2.7 InnoDB, utf8mb4 (from V83) | `db.migrations.MigrationSchemaSpec` (new; `(file, name)` allowlist) |
+| 2.6 explicit TIMESTAMP (from V85); 8.1 names, no B files | `db.migrations.MigrationNamingSpec` |
+| 3.3 no filesort on the juror gallery (10.8+) | `db.migrations.VoteGalleryIndexSpec` |
 | 3.5 batches fit 1M packets | `DistributeImagesBatchSpec` |
 | 6.1 READ COMMITTED | `ReadinessControllerSpec`, `ReadinessDatabaseSpec`, `ProductionConfigSpec`, `CriteriaRateSpec` |
 | 7.2 round first | `RoundWritesGuardSpec`, `RoundImageEventSpec` and `RoundCountsSpec` (run time), `security.StructuralWritesSpec` (raw writes, `round_image_event` too since V88, `round_image_dirty` since V89) |
