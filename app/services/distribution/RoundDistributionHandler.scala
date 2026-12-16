@@ -1462,10 +1462,10 @@ class RoundDistributionHandler @Inject() (
             VALUES ($sourceId, ${image.pageId}, ${image.title}, $info, $local, ${disposition(image.pageId)},
               ${reason(image)}, $uploadMs, ${upload.flatMap(_.uploader)}, ${upload.isDefined})""".update()
     }
-    outcomes.foreach { case (number, outcome, file) =>
-      sql"""UPDATE round_source_input SET outcome = $outcome, page_id = ${file.map(_.pageId)}
-            WHERE source_id = $sourceId AND line_number = $number AND outcome = 'pending'""".update()
-    }
+    // the lines' outcomes: a statement per chunk of lines, not one a line
+    RoundSourceInputJdbc.resolve(sourceId, outcomes.map { case (number, outcome, file) =>
+      RoundSourceInputJdbc.Outcome(number, outcome, file.map(_.pageId))
+    })
     UploadTally.of(named.distinctBy(_.pageId).flatMap { i =>
       Option.when(UploadWindow.Dispositions.contains(disposition(i.pageId)))((i.pageId, i.title, dated(i.pageId)))
     })
