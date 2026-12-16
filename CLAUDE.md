@@ -37,7 +37,7 @@ Requires environment variables: `WLXJURY_DB_HOST`, `WLXJURY_DB`, `WLXJURY_DB_USE
 ```bash
 sbt test:compile                                      # Compile all tests
 sbt test                                              # Run all tests
-sbt "testOnly db.scalikejdbc.RoundSpec"               # Run a single test class
+sbt "testOnly db.scalikejdbc.round.RoundSpec"         # Run a single test class
 sbt "testOnly db.scalikejdbc.*"                       # Run all DB tests
 ```
 
