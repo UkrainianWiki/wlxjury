@@ -3,7 +3,7 @@ package views
 import controllers.Pager
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
-import org.specs2.mutable.Specification
+import testkit.AppSpec
 
 import scala.jdk.CollectionConverters._
 
@@ -15,7 +15,7 @@ import scala.jdk.CollectionConverters._
   * only that it passes its own count, page and URLs (GalleryOrderSpec, ContestFilesPageSpec).
   * No database or Play app.
   */
-class PagerNavViewSpec extends Specification {
+class PagerNavViewSpec extends AppSpec {
 
   // the English texts of conf/messages.en: "{0}–{1} of {2}", "First page", ...
   implicit val messages: play.api.i18n.Messages = LargeViewRenders.realMessages
