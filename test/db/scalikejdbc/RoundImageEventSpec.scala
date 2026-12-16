@@ -8,8 +8,8 @@ import testkit.DbSpec
 
 import java.sql.SQLException
 
-/** `round_image_event` (V88, docs/plans/2026-11-02-round-images-two-step.md §15): its schema on
-  * the test server (MariaDB 10.6 by default), and its rows written only in the action's own
+/** `round_image_event` (V88, docs/plans/2026-11-02-round-images-two-step.md §15): the table's
+  * refusals and its rows going with their round, and its rows written only in the action's own
   * transaction, after the `round_image` rows, with the round locked first: a failure rolls the
   * rows, the moved votes and the event back together.
   */
@@ -30,24 +30,6 @@ class RoundImageEventSpec extends DbSpec {
   private def status(round: Long, pageId: Long): Option[String] = RoundImageJdbc.find(round, pageId).map(_.status)
 
   "the round_image_event table (V88)" should {
-
-    "be created as the migration says, on the test server" in {
-      val create = DB.readOnly(implicit s => sql"SHOW CREATE TABLE round_image_event".map(_.string(2)).single()).get
-      val version = DB.readOnly(implicit s => sql"SELECT VERSION()".map(_.string(1)).single()).get
-      (create must contain("`id` bigint(20) unsigned NOT NULL AUTO_INCREMENT")) and
-        (create must contain("`round_id` bigint(20) unsigned NOT NULL")) and
-        (create must contain("`page_id` bigint(20) NOT NULL")) and
-        (create must contain("`new_status` varchar(16) DEFAULT NULL")) and
-        (create must contain("`created_at` timestamp(3) NOT NULL DEFAULT current_timestamp(3)")) and
-        (create must contain("PRIMARY KEY (`id`)")) and
-        (create must contain("KEY `round_image_event_round_page_idx` (`round_id`,`page_id`,`id`)")) and
-        (create must contain("CONSTRAINT `round_image_event_round_id_fk` FOREIGN KEY (`round_id`) REFERENCES `round` (`id`) ON DELETE CASCADE")) and
-        (create must contain("CONSTRAINT `round_image_event_action_chk`")) and
-        (create must contain("CONSTRAINT `round_image_event_prior_status_chk`")) and
-        (create must contain("CONSTRAINT `round_image_event_new_status_chk`")) and
-        (create must contain("ENGINE=InnoDB")) and (create must contain("utf8mb4_general_ci")) and
-        (version must not(beEmpty))
-    }
 
     "refuse an unknown action, status or code" in {
       val (round, _) = setUp()

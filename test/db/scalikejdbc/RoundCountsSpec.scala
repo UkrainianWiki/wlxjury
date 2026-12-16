@@ -52,24 +52,8 @@ class RoundCountsSpec extends DbSpec {
     (r, jurors)
   }
 
-  "V89's schema" should {
-    "add the counts to round_image, the generations to round, and round_image_dirty, on the test server" in {
-      def create(t: String) = DB.readOnly(implicit s => sql"SHOW CREATE TABLE ${SQLSyntax.createUnsafely(t)}"
-        .map(_.string(2)).single()).get
-      // the server the run is on (10.6 by default, 10.11 with -Dwlxjury.test.mariadb-image)
-      println(s"[RoundCountsSpec] server ${DB.readOnly(implicit s => sql"SELECT VERSION()".map(_.string(1)).single()).get}")
-      val ri = create("round_image")
-      val r = create("round")
-      val dirty = create("round_image_dirty")
-      forall(Seq("assigned", "voted", "approvals", "rejections", "rate_sum")) { c =>
-        ri must contain(s"`$c` int(11) NOT NULL DEFAULT 0")
-      } and (r must contain("`counts_gen` bigint(20) unsigned NOT NULL DEFAULT 1")) and
-        (r must contain("`counts_gen_done` bigint(20) unsigned NOT NULL DEFAULT 0")) and
-        (dirty must contain("PRIMARY KEY (`round_id`,`page_id`)")) and (dirty must not(contain("FOREIGN KEY"))) and
-        (dirty must contain("ENGINE=InnoDB")) and (dirty must contain("utf8mb4_general_ci"))
-    }
-
-    "make every round dirty until its first recount, new ones too" in {
+  "a new round" should {
+    "be dirty until its first recount (V89's defaults)" in {
       implicit val contest: ContestJury = createContests(10).head
       val r = roundDao.create(Round(None, 1, None, contest.getId)).getId
       (gen(r) === (1L -> 0L)) and (RoundCounts.roundsToRecount() === Seq(r)) and (RoundCounts.isClean(r) must beFalse)

@@ -115,7 +115,7 @@ The DAOs are available in specs as `contestDao`, `imageDao`, `roundDao`, `select
 10.11 by `-Dwlxjury.test.mariadb-image=mariadb:10.11.14`, which moves the Gatling fixture to that
 version too), data directory on tmpfs (`size=1g`, so a runaway spec fails with "table is full"),
 128M buffer pool, 48M redo log, flushing off, 1M `max_allowed_packet`, 2000 open tables. The
-same setup serves `ConvertToInnoDbMigrationSpec`'s databases (on this server) and
+same setup serves the migration specs' scratch databases (on this server) and
 `SchemaBaselineSpec`'s container; not the Gatling fixture's, which stays production-like. The
 data lives in the Docker VM's memory (about 350 MB). *Why:* `TRUNCATE` re-creates table files:
 0.5–1 s per `truncateAll` on disk, 30–40 ms on tmpfs; the suite went from 21:25 to 6:57
@@ -214,9 +214,10 @@ without a region and a filter (db §9.3). *Examples:* `GroupedListParitySpec`,
 
 **4.4 Migration specs run on production-like chains.** A migration is tested on a database built
 the way production's was, not only on a fresh one: `FlywayUpgradeSpec` (a 9.16.3-built V70
-database upgraded by Flyway 13 equals a fresh one), `ConvertToInnoDbMigrationSpec` (production's
-V53 MyISAM schema), `UserContestRoleMigrationSpec`. Each uses its own database on the shared
-server, dropped after (db §8.4, §9.2). *Why:* B44 passed on fresh databases and could not have
+database upgraded by Flyway 13 equals a fresh one). It uses its own databases on the shared
+server, dropped after (db §8.4, §9.2). A one-time data migration's spec is deleted once
+production has run it; a guard the migration added that the app relies on stays, in its table's
+DAO spec (db §8.8). *Why:* B44 passed on fresh databases and could not have
 migrated production's history (`docs/plans/2026-11-03-flyway.md` §1).
 
 **4.5 Query plan checks.** `QueryPlanSpec` (`test/plans/`,
@@ -821,7 +822,7 @@ accumulate until `target/browser-test/` is deleted.
 | 3.2 `round_image` invariants | `RoundImageInvariants` in the write specs | enforced |
 | 4.1a no assertion on the text of code | review (the checklist's line) | review; the specs still asserting it are listed in §12 (css-text, series-grant-text, restore-script-text, vendor-patch-text) |
 | 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`; `StructuralWritesSpec` checks its list for stale entries | partly enforced: not in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec` (§12, T8) |
-| 4.4 production-like chains | `FlywayUpgradeSpec`, `ConvertToInnoDbMigrationSpec` | enforced |
+| 4.4 production-like chains | `FlywayUpgradeSpec` | enforced |
 | 5.1 anonymous Wikimedia, no credentials in workflows | `TestConfigAnonymousSpec`, `AnonymousBotsSpec` | enforced |
 | 5.3 live specs off by default | `skipAllUnless` / `skipped` in each live spec | enforced per spec |
 | 6.1 no CSS-class assertions | review | planned: a scan of `test/` and `javascript-test/` for class selectors, with an allowlist of classes that are the behaviour (`is-invalid`, `active`; Jest's `show`, `collapsed`, `tomselected`, `loading`) |
@@ -850,8 +851,8 @@ Ids continue the dependencies doc's T1–T4.
 - **T6 (6.2):** absence assertions that pass when the page changed:
   `doc.select(".wlx-approvals").size === 0` (`GalleryByRateViewSpec`); `ThemeViewSpec`'s
   `if (…) page must not(contain(value))`.
-- **T7 (7.2):** `Thread.sleep` in `JobSchedulerSpec`, `LocalImageCacheServiceSpec`,
-  `ConvertToInnoDbMigrationSpec` and `CommonsFileCheckSpec`.
+- **T7 (7.2):** `Thread.sleep` in `JobSchedulerSpec`, `LocalImageCacheServiceSpec` and
+  `CommonsFileCheckSpec`.
 - **T8 (4.2):** `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec` and `ExportsSpec` have no
   self-test that their scan still matches anything.
 - **T9 (10.4):** tests that work on the fixture contest's Rounds page after its load, which a
