@@ -140,6 +140,7 @@ class CommonsCategorySourceSpec extends AppDbSpec {
           status(postAs(app, Some(u.email), fields(contest.getId), Secured.CurrentContestId -> current.toString))
         }
         val signedOut = postAs(app, None, fields(contest.getId))
+        status(signedOut) // refused before the versions are counted
         val versions = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_source".map(_.int(1)).single().get)
         (denied === Seq.fill(4)(FORBIDDEN)) and (status(signedOut) === SEE_OTHER) and
           (redirectLocation(signedOut) must beSome(startWith("/auth"))) and

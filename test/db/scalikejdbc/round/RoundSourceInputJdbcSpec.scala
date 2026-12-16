@@ -2,17 +2,14 @@ package db.scalikejdbc
 package round
 
 import db.scalikejdbc.RoundSourceInputJdbc.{Outcome, UpdateChunk}
-import org.specs2.mutable.Specification
-import org.specs2.specification.BeforeAll
 import scalikejdbc._
+import testkit.RollbackDbSpec
 
 /** A list version's lookup outcomes written a chunk of lines a statement ([[RoundSourceInputJdbc.resolve]]): the
   * same rows as the statement a line it replaces ([[perLine]]), on two versions with the same lines.
   */
-class RoundSourceInputJdbcSpec extends Specification with BeforeAll with TestDb {
+class RoundSourceInputJdbcSpec extends RollbackDbSpec {
   sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
 
   /** Two versions of one round, each with the lines `lines` (number, outcome on saving), returned in that order. */
   private def twoVersions(lines: Seq[(Int, String)])(implicit session: DBSession): (Long, Long) = {

@@ -1257,15 +1257,17 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val result = confirm(app, c.admin, stale, "round-rating-save", "voteType" -> "rated", "maxRate" -> "5",
           "averageRule" -> other.param)
         val refused = doc(result)
+        // read before the second save is sent: a route's result is a Future, and that save logs an entry of its own
         val after = roundDao.findById(round.getId).get
+        val logged = ratingEntries(c, round)
         val again = confirm(app, c.admin, refused, "round-rating-save", "voteType" -> "rated", "maxRate" -> "10",
           "averageRule" -> other.param)
         (status(result) === CONFLICT) and
           (refused.select("#round-jurors-rating #round-rating-notice[autofocus][tabindex=-1]").text === ratingChangedText) and
           (refused.getElementById("maxRate").attr("value") === "10") and
-          (after.rates.id === 10) and (after.averageRule === round.averageRule) and (ratingEntries(c, round).size === 1) and
+          (after.rates.id === 10) and (after.averageRule === round.averageRule) and (logged.size === 1) and
           (status(again) === SEE_OTHER) and (roundDao.findById(round.getId).get.averageRule === other) and
-          (roundDao.findById(round.getId).get.rates.id === 10)
+          (roundDao.findById(round.getId).get.rates.id === 10) and (ratingEntries(c, round).size === logged.size + 1)
       }
     }
 
@@ -1280,6 +1282,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         // the older tab changes the highest rate, posting the rule it showed
         val result = confirm(app, c.admin, stale, "round-rating-save", "voteType" -> "rated", "maxRate" -> "7",
           "averageRule" -> round.averageRule.param)
+        status(result) // the refusal answered before the round is read
         val after = roundDao.findById(round.getId).get
         (status(result) === CONFLICT) and (doc(result).select("#round-rating-notice").text === ratingChangedText) and
           (after.averageRule === other) and (after.rates.id === 5) and (ratingEntries(c, round).size === 1)

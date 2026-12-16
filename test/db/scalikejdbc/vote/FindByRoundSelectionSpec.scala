@@ -2,21 +2,15 @@ package db.scalikejdbc
 package vote
 
 import org.intracer.wmua.ContestJury
-import org.specs2.mutable.Specification
-import org.specs2.specification.BeforeAll
 import scalikejdbc.{DB, DBSession}
+import testkit.DbSpec
 
-/** User.findByRoundSelection reads with autoSession, so each test commits its data
-  * (after emptying the database) instead of running in a rolled-back transaction.
+/** User.findByRoundSelection reads with autoSession, so each test commits its data (the
+  * database emptied before it, [[DbSpec]]) instead of running in a rolled-back transaction.
   */
-class FindByRoundSelectionSpec extends Specification with BeforeAll with TestDb {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
+class FindByRoundSelectionSpec extends DbSpec {
 
   private def withCleanDb[A](body: DBSession => A): A = {
-    SharedTestDb.truncateAll()
     DB.autoCommit { implicit session =>
       insertImagesFor(1L to 99L: _*) // the images of the tests' vote rows (page ids < 100)
       body(session)

@@ -2,9 +2,8 @@ package services
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
+import testkit.DbSpec
 
 /** A new round's number is the number of its contest's rounds plus one (`RoundService.insert`,
   * `Round.countByContest`), whoever their jurors are.
@@ -13,12 +12,7 @@ import scalikejdbc._
   * (`round_user` and `users`, once registered by the tests' set-up) counted a row per juror of each round, and
   * the round after one of five jurors was numbered 6. The count is a statement of its own on `round`.
   */
-class RoundNumberSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundNumberSpec extends DbSpec {
 
   private lazy val service = TestRoundServices.roundService()
 

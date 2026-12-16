@@ -1,13 +1,12 @@
 package services.imports
 
-import db.scalikejdbc.{ImageJdbc, SharedTestDb, TestDb}
+import db.scalikejdbc.ImageJdbc
 import gatling.setup.HeapWatcher
 import org.intracer.wmua.Image
-import org.specs2.mutable.Specification
-import org.specs2.specification.BeforeAll
 import play.api.Configuration
 import services.ImageService
 import services.jobs.{JobScheduler, JobStatus}
+import testkit.DbSpec
 
 import java.io.File
 import java.lang.management.ManagementFactory
@@ -19,13 +18,9 @@ import scala.jdk.CollectionConverters._
   * `-Dimport.latencyMs` per API call, and reports the time and the heap after GC
   * (target/gatling/import-memory.txt). Off by default: `-Dimport.scale=true`.
   */
-class ImportScaleSpec extends Specification with TestDb with BeforeAll {
+class ImportScaleSpec extends DbSpec {
 
   skipAllUnless(sys.props.get("import.scale").contains("true"))
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
 
   private val latencyMs = sys.props.get("import.latencyMs").map(_.toLong).getOrElse(0L)
   private val pageSize = sys.props.get("import.pageSize").map(_.toInt).getOrElse(50)
@@ -75,7 +70,6 @@ class ImportScaleSpec extends Specification with TestDb with BeforeAll {
 
   "importing the WLM UA 2025 fixture" should {
     "hold about one page of files" in {
-      SharedTestDb.truncateAll()
       val images = fixture()
       // as an account with apihighlimits for a page size over 50: one details request per step,
       // up to the API's 500

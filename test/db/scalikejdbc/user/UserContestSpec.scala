@@ -3,15 +3,10 @@ package user
 
 import org.intracer.wmua.ContestJury
 import org.specs2.mutable.Specification
-import org.specs2.specification.BeforeAll
 import scalikejdbc._
+import testkit.RollbackDbSpec
 
-class UserContestSpec extends Specification with BeforeAll with TestDb {
-
-  override def beforeAll(): Unit = {
-    SharedTestDb.init()
-    SharedTestDb.truncateAll()
-  }
+class UserContestSpec extends RollbackDbSpec {
 
   private def insertUser(fullname: String, email: String)
                         (implicit session: DBSession): Long =
