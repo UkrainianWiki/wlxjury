@@ -1,10 +1,9 @@
 package db.scalikejdbc
 
 import org.intracer.wmua.{AverageRule, CriteriaRate, Image, Vote}
-import org.specs2.mutable.Specification
-import org.specs2.specification.BeforeAll
 import scalikejdbc._
 import services.imports.DeletedFiles
+import testkit.RollbackDbSpec
 
 /** What only the SQL of the authors list does ([[AuthorStats]]): the authors grouped byte for
   * byte, as stored; a contest's files deleted on Commons counted, a round's left out once moved
@@ -13,11 +12,9 @@ import services.imports.DeletedFiles
   * criterion. Each example with the few files it needs; the order, the columns and the numbers'
   * form are the page model's ([[controllers.contest.AuthorsPageSpec]]).
   */
-class AuthorStatsSpec extends Specification with BeforeAll with TestDb {
+class AuthorStatsSpec extends RollbackDbSpec {
 
   sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
 
   private val J1 = 101L
   private val J2 = 102L

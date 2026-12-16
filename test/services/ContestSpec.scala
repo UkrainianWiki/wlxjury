@@ -1,20 +1,14 @@
 package services
 
-import db.scalikejdbc.{SharedTestDb, TestDb}
 import org.intracer.wmua.JuryTestHelpers
 import org.scalawiki.dto.{Namespace, Page}
 import org.scalawiki.query.SinglePageQuery
 import org.specs2.mock.Mockito
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
+import testkit.DbSpec
 
 import scala.concurrent.Future
 
-class ContestSpec extends Specification with Mockito with JuryTestHelpers with TestDb
-    with BeforeAll with BeforeEach {
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class ContestSpec extends DbSpec with Mockito with JuryTestHelpers {
 
   "import contests" should {
     "import Ukraine" in {

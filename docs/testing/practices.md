@@ -35,7 +35,7 @@ milliseconds; a spec through the router starts an app and truncates tables.
 | Layer | Where, how | Use it for |
 |---|---|---|
 | Unit | specs2/munit without a database (`views.*` renders, `CsvSpec`, `CommonsLoginSpec`) | pure logic, a template's output, parsing |
-| DB spec | `SharedTestDb`: `AutoRollbackDb` / `dbTest`, or `testkit.DbSpec`'s truncation (§1.4, §2) | DAOs, SQL, transactions, migrations |
+| DB spec | `SharedTestDb`: `testkit.RollbackDbSpec` with `AutoRollbackDb` (or `dbTest`), or `testkit.DbSpec`'s truncation (§1.4, §2) | DAOs, SQL, transactions, migrations |
 | Play-app spec | `testkit.AppDbSpec` (§1.4): `testDbApp { implicit app => }`; a custom config by an implicit `cfg` map | controllers, services wired by Guice |
 | Router + CSRF | `CsrfTestApp.withCsrfApp` (the CSRF filter on; the test config has it off) | POSTs with and without the token, `Csrf-Token` headers |
 | Production filters | `security.ProductionFilters.withSharedApp`; `withApp` / `withAppWith` / `OwnApp` for app-level state | CSP, allowed hosts, security headers, `SecurityHeadersSpec`, `LoginCsrfSpec` |
@@ -69,11 +69,18 @@ load does one of these, or builds its own `GuiceApplicationBuilder`. *Why:* pars
 | `org.specs2.mutable.Specification` | specs2's own | a unit spec: no database, no Play helpers |
 | `testkit.AppSpec` | `PlaySpecification` | Play's test helpers (`FakeRequest`, `status`, `contentAsString`) without a database; with `PlayTestDb`, a Play-app spec that isn't sequential |
 | `testkit.AppDbSpec` | `AppSpec` with `PlayTestDb`, `sequential` | a spec through the Play app: `testDbApp { implicit app => }` (§2.1) |
-| `testkit.DbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `BeforeEach` (`SharedTestDb.truncateAll()`), `sequential` | a spec through services or `autoSession` without the app (§2.1) |
+| `testkit.DbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `BeforeEach` (`SharedTestDb.truncateAll()`), `sequential` | a spec through services or `autoSession` without the app, or one whose examples commit their data (§2.1) |
+| `testkit.RollbackDbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`); no truncation, not `sequential` | a DAO spec whose examples roll back (`new AutoRollbackDb { }`) or read only the schema (§2.1) |
 
 Other traits follow the base (`extends AppDbSpec with AccountTestSupport`). A spec that needs more
-before each example overrides `before` and calls `super.before`; one that differs (no truncation,
-not sequential, its own `beforeAll`) extends `Specification` or `AppSpec` with what it needs.
+before each example overrides `before` and calls `super.before`; more before the first, `beforeAll`
+and `super.beforeAll()`; a rolling-back spec whose examples must not overlap says `sequential`
+itself. A spec on the database extends one of these, never `Specification` or `PlaySpecification`
+with `TestDb`, `PlayTestDb` or its own truncation (`testkit.SpecBasesSpec`, §11); one that differs
+(not sequential with the Play app) extends `AppSpec` with what it needs. A spec with a database or
+an app of its own (the migration specs, `SchemaBaselineSpec`, `ConnectionPoolConfigSpec`,
+`MigrationOrderSpec`, `ReadinessDatabaseSpec`, the Docker and Gatling smoke specs) mixes none of
+these and stays on `Specification`.
 *Why:* a trait's members get forwarders in every class that mixes it in, and `PlaySpecification`
 is a trait of specs2's `SpecificationLike` and ten Play traits; through an abstract class they are
 generated once. Measured: the cold test compile 15 % faster, its sampled live heap about a fifth
@@ -202,7 +209,8 @@ its accounts from one of the two, not both.
 ## 2. Isolation and the shared server
 
 **2.1 Choose isolation by session.** Pure DAO specs with the session threaded:
-`new AutoRollbackDb { }` (specs2) or `dbTest { session => }` (`AutoRollbackMunitDb`). Anything that
+`new AutoRollbackDb { }` (specs2, in a `testkit.RollbackDbSpec`) or `dbTest { session => }`
+(`AutoRollbackMunitDb`). Anything that
 goes through a service, `autoSession` or a Play app: `BeforeAll` +
 `BeforeEach(SharedTestDb.truncateAll())`, which `testkit.DbSpec` gives (§1.4). *Why:*
 `autoSession` opens its own connection and sees only committed data, so an outer rollback
@@ -210,7 +218,7 @@ transaction is invisible to it (`Secured.userFromRequest`, `GalleryService`, `Ro
 
 | Scenario | Approach |
 |---|---|
-| Pure DAO tests (session explicitly threaded) | `new AutoRollbackDb { }` (specs2) or `dbTest { session => }` (`AutoRollbackMunitDb`) |
+| Pure DAO tests (session explicitly threaded) | extend `testkit.RollbackDbSpec`, `new AutoRollbackDb { }` (specs2); or `dbTest { session => }` (`AutoRollbackMunitDb`) |
 | Service/controller tests (`autoSession` internally) | extend `testkit.DbSpec`: `BeforeAll` + `BeforeEach(SharedTestDb.truncateAll())` |
 | Tests needing a running Play app | extend `testkit.AppDbSpec` (`PlayTestDb`), call `testDbApp { implicit app => }` |
 | Tests needing custom Play config | add `implicit val cfg: Map[String, String] = Map(...)` before `testDbApp` call — starts a fresh per-test app |
@@ -977,11 +985,12 @@ accumulate until `target/browser-test/` is deleted.
 
 | Rule | Enforced by | State |
 |---|---|---|
+| 1.4 a spec on the database extends a `testkit` base | `testkit.SpecBasesSpec` (a scan of `test/`'s class headers, with its self-test and an allowance per file with a reason, empty) | enforced |
 | 2.4 the pool belongs to Play's app; the tests' own pool is HikariCP | `ConnectionPoolConfigSpec` | enforced |
 | 3.1 lock specs fail without the lock | each lock spec's own "without the lock" check (db §7.6) | enforced per spec |
 | 3.2 `round_image` invariants | `RoundImageInvariants` in the write specs | enforced |
 | 4.1a no assertion on the text of code | review (the checklist's line) | review; the specs still asserting it are listed in §12 (css-text, series-grant-text, restore-script-text, vendor-patch-text) |
-| 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`, `SessionDefaultsSpec`; `StructuralWritesSpec` checks its list for stale entries | partly enforced: not in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec` (§12, T8) |
+| 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`, `SessionDefaultsSpec`, `SpecBasesSpec`; `StructuralWritesSpec` checks its list for stale entries | partly enforced: not in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec` (§12, T8) |
 | 4.4 production-like chains | `FlywayUpgradeSpec` | enforced |
 | 5.1 anonymous Wikimedia, no credentials in workflows | `TestConfigAnonymousSpec`, `AnonymousBotsSpec` | enforced |
 | 5.3 live specs off by default | `skipAllUnless` / `skipped` in each live spec | enforced per spec |
