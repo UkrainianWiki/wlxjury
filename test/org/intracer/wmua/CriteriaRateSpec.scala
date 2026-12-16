@@ -559,4 +559,17 @@ class CriteriaRateSpec extends DbSpec {
       } finally pool.shutdownNow(): Unit
     }
   }
+
+  "the criteria_rate table" should {
+
+    "refuse a rate of a criterion not in the catalogue (V83's criteria_rate_criterion_id_fk), and a vote's second rate of one" in {
+      val (_, round, Seq(juror, _)) = setUp()
+      val id = vote(1, juror, round, rates = Nil)
+      def insert(criterion: Long) = DB.autoCommit { implicit s =>
+        sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES ($id, $criterion, 4)".update()
+      }
+      (insert(999L) must throwA[SQLException]) and (insert(1L) === 1) and (insert(1L) must throwA[SQLException]) and
+        (ratesOf(id) === Map(1L -> 4))
+    }
+  }
 }

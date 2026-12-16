@@ -9,8 +9,8 @@ import testkit.DbSpec
 
 import java.sql.SQLException
 
-/** `round_image_event` (V88, docs/plans/2026-11-02-round-images-two-step.md §15): its schema on
-  * the test server (MariaDB 10.6 by default), and its rows written only in the action's own
+/** `round_image_event` (V88, docs/plans/2026-11-02-round-images-two-step.md §15): the table's
+  * refusals and its rows going with their round, and its rows written only in the action's own
   * transaction, after the `round_image` rows, with the round locked first: a failure rolls the
   * rows, the moved votes and the event back together.
   */

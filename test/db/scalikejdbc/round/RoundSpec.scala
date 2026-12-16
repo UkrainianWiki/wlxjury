@@ -88,6 +88,31 @@ class RoundSpec extends Specification with BeforeAll {
         Seq(created.copy(createdAt = createdAt))
     }
   }
+
+  /** The round table's CHECKs on the stored rules, behind the forms and the DAO: raw updates, as a
+    * DB browser or a bug past them would write, take the app's values only, byte for byte.
+    */
+  "the round table" should {
+
+    def accepted(id: Long, column: String, values: Seq[String])(implicit session: scalikejdbc.DBSession): Seq[String] =
+      values.filter { v =>
+        scala.util.Try(scalikejdbc.SQL(s"UPDATE round SET $column = ? WHERE id = ?").bind(v, id).update.apply()).isSuccess
+      }
+
+    "take only the average rules the app knows (V90's round_average_rule_chk)" in new AutoRollbackDb {
+      val id = roundDao.create(round).getId
+      val known = org.intracer.wmua.AverageRule.all.map(_.param)
+      (accepted(id, "average_rule", known) === known) and
+        (accepted(id, "average_rule", Seq("average", "SUM", "Rated", "rated ", "")) must beEmpty)
+    }
+
+    "take only the rejected-by modes the app knows (V93's round_prev_rejected_mode_chk)" in new AutoRollbackDb {
+      val id = roundDao.create(round).getId
+      val known = org.intracer.wmua.RejectedMode.all.map(_.param)
+      (accepted(id, "prev_rejected_mode", known) === known) and
+        (accepted(id, "prev_rejected_mode", Seq("ONLY", "all", "Exclude", "only ", "")) must beEmpty)
+    }
+  }
 }
 
 object RoundSpec {

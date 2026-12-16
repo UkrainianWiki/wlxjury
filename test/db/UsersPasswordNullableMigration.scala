@@ -24,12 +24,4 @@ object UsersPasswordNullableMigration {
   /** The column as V2 created it (and V98 leaves it): the test database's own shape. */
   def restore(): Unit =
     DB.autoCommit(implicit s => sql"ALTER TABLE users MODIFY password VARCHAR(255) NULL DEFAULT NULL".execute.apply())
-
-  final case class Column(nullable: Boolean, default: Option[String])
-
-  def passwordColumn(): Column = DB.readOnly { implicit s =>
-    sql"""SELECT IS_NULLABLE, COLUMN_DEFAULT FROM information_schema.COLUMNS
-          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'password'"""
-      .map(rs => Column(rs.string(1) == "YES", rs.stringOpt(2).filterNot(_ == "NULL"))).single()
-  }.get
 }
