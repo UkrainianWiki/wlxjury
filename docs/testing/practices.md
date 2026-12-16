@@ -263,8 +263,14 @@ logins on its account (CI plan, "Anonymous Wikimedia access").
 `generate.baseline`, `import.latencyMs`, `import.pageSize` and `wlxjury.test.mariadb-image`; the
 Gatling flags (`gatling.*`, the stress flags of performance §1.3) go through
 `Gatling / javaOptions`. Everything else uses fakes: `FakeCommonsSource`, `FakeWikimedia`,
-`FakeMonumentListSource`, mock servers. *Why:* no network flakiness by default, and no load on
-Wikimedia from every run. The live group by hand:
+`FakeMonumentListSource`, mock servers. The shared app (`testDbApp`) has the live bindings: a spec
+whose request runs an import or a distribution job (jobs run inline) or asks Commons on the
+request's thread takes `testDbAppWith(services.NoLiveWikimedia.bindings: _*)` (an empty Commons, no
+monument lists, empty categories); the users page's wiki-account look-up (`Global.commons`) is
+answered by the account specs' `OfflineWikiAccounts`. A sweep: the suite under
+`strace -f -e trace=connect`; a test JVM's `connect()` to a non-loopback address is a leak (`jsTest`'s
+`npm ci` reaches the npm registry, which is not a spec). *Why:* no network
+flakiness by default, and no load on Wikimedia from every run. The live group by hand:
 `sbt -Dintegration=true "testOnly controllers.AppendImagesSpec controllers.ImagesFromListSpec services.LocalImageCacheServiceIntegrationSpec services.imports.MwMonumentListSourceSpec"`
 (with the direct launcher on Windows the `-D` goes before `-jar`).
 

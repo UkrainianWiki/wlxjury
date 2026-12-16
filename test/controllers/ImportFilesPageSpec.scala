@@ -5,13 +5,13 @@ import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.{Application, Configuration}
-import play.api.inject.bind
 import play.api.libs.json.Json
 import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, PlaySpecification}
 import scalikejdbc.{AutoSession, DB}
 import services.diagnostics.HealthFixtures
-import services.imports.{CommonsSource, FakeCommonsSource, ImageImportHandler, ImportParams, ImportState}
+import services.NoLiveWikimedia
+import services.imports.{FakeCommonsSource, ImageImportHandler, ImportParams, ImportState}
 import services.jobs.{JobJdbc, JobStatus, Progress}
 
 /** The contest files page: its imports start background jobs and show their status. Over a
@@ -25,7 +25,7 @@ class ImportFilesPageSpec extends PlaySpecification with PlayTestDb {
 
   /** An app whose imports read a fake Commons: the shared app's is the live one. */
   private def withFakeCommons[T](body: Application => T): T =
-    testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil)))(body)
+    testDbAppWith(NoLiveWikimedia.bindings: _*)(body)
 
   private def fixture(): (ContestJury, User) = {
     val contest = contestDao.create(None, "WLE", 2024, "Ukraine")

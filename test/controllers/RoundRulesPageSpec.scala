@@ -980,7 +980,9 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
   "File rules of a round given out, the fix round [F1, F3, F4, F5, F7, F9]" should {
 
     "change on each section's POST only that section's columns, in each of the six phases given out, the box off and on, on a round of non-default values everywhere else: the whole row, its jurors, its criteria and its jobs [F9]" in {
-      testDbApp { app =>
+      // the new files' jobs run inline and read the round's categories and upload dates: never on the live Commons
+      // (testing §5.3)
+      testDbAppWith(services.NoLiveWikimedia.bindings: _*) { app =>
         val c         = phaseContest()
         val admin     = Who("admin", Some(c.admin), Some(c.id))
         val criterion = CriterionJdbc.add("Composition", None).toOption.get.id
