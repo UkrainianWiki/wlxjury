@@ -1,12 +1,13 @@
 package gatling.setup
 
 import db.scalikejdbc._
-import org.intracer.wmua.{Image, Vote}
+import org.intracer.wmua.{CategoryLink, Image, Vote}
 import org.scalawiki.wlx.dto.Monument
 import scalikejdbc._
 import services.PasswordHasher
 
 import java.io.File
+import scala.collection.mutable.ArrayBuffer
 import scala.util.Random
 
 case class GatlingFixtureData(
@@ -111,44 +112,6 @@ object GatlingDbSetup {
     val maxRate  = cfg.maxRate
     val rng      = new Random(42)
 
-    // ── Parse CSVs (outside transaction — pure CPU) ──────────────────────────
-    val monumentRows = parseCsv("data/wlm-ua-monuments.csv")
-    val monuments = monumentRows.map { row =>
-      new Monument(
-        id   = row("id"),
-        name = row("name"),
-        lat  = row.get("lat"),
-        lon  = row.get("lon"),
-        typ  = row.get("type"),
-        year = row.get("year_of_construction"),
-        city = row.get("municipality"),
-        page = row("id")
-      )
-    }
-
-    val imageRows = parseCsv("data/wlm-UA-images-2025.csv")
-    val images = imageRows.flatMap { row =>
-      row.get("page_id").filter(_.nonEmpty).flatMap { pid =>
-        scala.util.Try(pid.toLong).toOption.map { pageId =>
-          Image(
-            pageId     = pageId,
-            title      = row.getOrElse("title", ""),
-            url        = row.get("url").filter(_.nonEmpty),
-            pageUrl    = row.get("page_url").filter(_.nonEmpty),
-            width      = row.get("width").flatMap(s => scala.util.Try(s.toInt).toOption).getOrElse(0),
-            height     = row.get("height").flatMap(s => scala.util.Try(s.toInt).toOption).getOrElse(0),
-            monumentId = row.get("monument_id").filter(_.nonEmpty),
-            author     = row.get("author").filter(_.nonEmpty),
-            size       = row.get("size_bytes").flatMap(s => scala.util.Try(s.toInt).toOption),
-            mime       = row.get("mime").filter(_.nonEmpty),
-            mediaType  = row.get("media_type").filter(_.nonEmpty)
-          )
-        }
-      }
-    }
-    val imagePageIds = images.map(_.pageId)
-    val imageMonumentMap: Map[Long, Option[String]] = images.map(img => img.pageId -> img.monumentId).toMap
-
     // ── Entity creation (auto-commits individually; small row counts) ─────────
     // The contest's images come from its category, as in production: a first round
     // (no previous rounds) and the edit page's "new files" count load them from there.
@@ -188,37 +151,42 @@ object GatlingDbSetup {
     ratingRound.addUsers(jurorUsers)
 
     // ── Bulk inserts — wrapped in a single transaction with constraint checks disabled ──
-    // Only batchInsert calls participate; entity creation above uses autoSession.
-    val jurorIds  = jurors.map(_._1)
-    val numJurors = jurorIds.length
+    // Only batchInsert calls participate; entity creation above uses autoSession. The rows are
+    // read from the CSVs and drawn a batch at a time, each batch inserted before the next is made,
+    // so the fixture is never all in memory (it was about 0.5 GB of heap; plan
+    // 2026-11-30-test-framework-evaluation.md §12). The same rows, ids and values as when it was:
+    // the same batches in the same order, and the same random draws (insertVotes).
+    val jurorIds = jurors.map(_._1).toVector
+    val perFile  = math.round(jurorIds.length * fraction).toInt
+    val rates: Seq[(Long, () => Int)] = Seq(
+      binaryRound.id.get -> (() => if (rng.nextBoolean()) 1 else -1),
+      ratingRound.id.get -> (() => rng.nextInt(maxRate) + 1)
+    )
 
-    val binarySelections = for {
-      pageId <- imagePageIds
-      chosen  = rng.shuffle(jurorIds.toVector).take(math.round(numJurors * fraction).toInt)
-      juryId <- chosen
-    } yield Vote(pageId = pageId, juryId = juryId, roundId = binaryRound.id.get,
-                      rate = if (rng.nextBoolean()) 1 else -1,
-                      monumentId = imageMonumentMap.getOrElse(pageId, None))
-
-    val ratingSelections = for {
-      pageId <- imagePageIds
-      chosen  = rng.shuffle(jurorIds.toVector).take(math.round(numJurors * fraction).toInt)
-      juryId <- chosen
-    } yield Vote(pageId = pageId, juryId = juryId, roundId = ratingRound.id.get,
-                      rate = rng.nextInt(maxRate) + 1,
-                      monumentId = imageMonumentMap.getOrElse(pageId, None))
-
-    DB.localTx { implicit session =>
+    val (imagePageIds, votingPairs) = DB.localTx { implicit session =>
       SQL("SET foreign_key_checks = 0").execute.apply()
       SQL("SET unique_checks = 0").execute.apply()
 
-      monuments.grouped(1000).foreach(batch => MonumentJdbc.batchInsertFresh(batch.toSeq))
-      images.grouped(1000).foreach(batch => ImageJdbc.batchInsert(batch.toSeq))
-      images.grouped(5000).foreach(batch => CategoryLinkJdbc.addToCategory(categoryId, batch.toSeq))
-      (binarySelections ++ ratingSelections).grouped(5000).foreach(batch => VoteJdbc.batchInsert(batch.toSeq))
+      testkit.CsvRows.eachWithHeaders(new File(MonumentsCsv)) { rows =>
+        rows.map(monument).grouped(1000).foreach(batch => MonumentJdbc.batchInsertFresh(batch))
+      }
+      // each file's page id and monument id, in the CSV's order
+      val files = testkit.CsvRows.eachWithHeaders(new File(ImagesCsv)) { rows =>
+        val ids = Vector.newBuilder[(Long, Option[String])]
+        rows.flatMap(image).grouped(1000).foreach { batch =>
+          ImageJdbc.batchInsert(batch)
+          ids ++= batch.map(img => img.pageId -> img.monumentId)
+        }
+        ids.result()
+      }
+      val pageIds = files.map(_._1)
+      // CategoryLinkJdbc.addToCategory's rows, from the page ids alone
+      pageIds.grouped(5000).foreach(batch => CategoryLinkJdbc.batchInsert(batch.map(CategoryLink(categoryId, _))))
+      val pairs = insertVotes(pageIds, files.toMap, jurorIds, perFile, rng, rates)
 
       SQL("SET foreign_key_checks = 1").execute.apply()
       SQL("SET unique_checks = 1").execute.apply()
+      (pageIds, pairs)
     }
 
     // round_image's counts (P2a, V89): the inserts marked both rounds dirty; recounted here, so
@@ -230,9 +198,6 @@ object GatlingDbSetup {
     DB autoCommit { implicit session =>
       SQL("ANALYZE TABLE images, vote, round_image, monument, users, round, round_user").execute.apply()
     }
-
-    val interleavedSelections = binarySelections.zip(ratingSelections).flatMap { case (b, r) => Seq(b, r) }
-    val votingPairs = interleavedSelections.map(s => (s.juryId, s.pageId, s.roundId, s.rate)).take(50000)
 
     // ── Regions query — runs after transaction commits ───────────────────────
     val regions = DB readOnly { implicit session =>
@@ -246,7 +211,83 @@ object GatlingDbSetup {
       imagePageIds = imagePageIds, regions = regions, votingPairs = votingPairs)
   }
 
-  private def parseCsv(path: String): List[Map[String, String]] = {
-    testkit.CsvRows.withHeaders(new File(path))
+  private val MonumentsCsv = "data/wlm-ua-monuments.csv"
+  private val ImagesCsv    = "data/wlm-UA-images-2025.csv"
+
+  /** Votes per JDBC batch (db practices §3.5). */
+  private val VoteBatch = 5000
+
+  /** The simulations' voting pairs: this many of each round's first votes, interleaved. */
+  private val PairsPerRound = 25000
+
+  /** Inserts the votes of each round of `rates` (its id and the draw of a vote's rate), [[VoteBatch]]
+    * at a time across the rounds, as they are drawn. The draws are those of the eager
+    * for-comprehensions over all the votes that this replaced, in their order, so the seed gives the
+    * same votes: per round, first a shuffle of the jurors for every file, then each chosen juror's
+    * rate, file by file and juror by juror. Returns the voting pairs: the first [[PairsPerRound]] votes
+    * of the two rounds, interleaved (binary, rating, binary, …).
+    */
+  private def insertVotes(pageIds: Vector[Long], monumentOf: Map[Long, Option[String]], jurorIds: Vector[Long],
+                          perFile: Int, rng: Random, rates: Seq[(Long, () => Int)])(implicit
+      session: DBSession): Seq[(Long, Long, Long, Int)] = {
+    val batch = ArrayBuffer.empty[Vote]
+    def flush(): Unit = if (batch.nonEmpty) {
+      VoteJdbc.batchInsert(batch.toList)
+      batch.clear()
+    }
+    val firstVotes = rates.map { case (roundId, rate) =>
+      val chosen = pageIds.map(_ => rng.shuffle(jurorIds).take(perFile))
+      val first  = Vector.newBuilder[Vote]
+      var kept   = 0
+      pageIds.iterator.zip(chosen.iterator).foreach { case (pageId, juryIds) =>
+        juryIds.foreach { juryId =>
+          val vote = Vote(pageId = pageId, juryId = juryId, roundId = roundId, rate = rate(),
+                          monumentId = monumentOf.getOrElse(pageId, None))
+          if (kept < PairsPerRound) {
+            first += vote
+            kept += 1
+          }
+          batch += vote
+          if (batch.size == VoteBatch) flush()
+        }
+      }
+      first.result()
+    }
+    flush()
+    val binary = firstVotes.headOption.getOrElse(Vector.empty)
+    val rating = firstVotes.drop(1).headOption.getOrElse(Vector.empty)
+    binary.zip(rating).flatMap { case (b, r) => Seq(b, r) }.map(v => (v.juryId, v.pageId, v.roundId, v.rate))
   }
+
+  private def monument(row: Map[String, String]): Monument =
+    new Monument(
+      id   = row("id"),
+      name = row("name"),
+      lat  = row.get("lat"),
+      lon  = row.get("lon"),
+      typ  = row.get("type"),
+      year = row.get("year_of_construction"),
+      city = row.get("municipality"),
+      page = row("id")
+    )
+
+  /** The row's image, or none without a numeric page id. */
+  private def image(row: Map[String, String]): Option[Image] =
+    row.get("page_id").filter(_.nonEmpty).flatMap { pid =>
+      scala.util.Try(pid.toLong).toOption.map { pageId =>
+        Image(
+          pageId     = pageId,
+          title      = row.getOrElse("title", ""),
+          url        = row.get("url").filter(_.nonEmpty),
+          pageUrl    = row.get("page_url").filter(_.nonEmpty),
+          width      = row.get("width").flatMap(s => scala.util.Try(s.toInt).toOption).getOrElse(0),
+          height     = row.get("height").flatMap(s => scala.util.Try(s.toInt).toOption).getOrElse(0),
+          monumentId = row.get("monument_id").filter(_.nonEmpty),
+          author     = row.get("author").filter(_.nonEmpty),
+          size       = row.get("size_bytes").flatMap(s => scala.util.Try(s.toInt).toOption),
+          mime       = row.get("mime").filter(_.nonEmpty),
+          mediaType  = row.get("media_type").filter(_.nonEmpty)
+        )
+      }
+    }
 }

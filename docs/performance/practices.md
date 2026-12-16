@@ -44,7 +44,9 @@ simulations.
 (~38k images, all in the contest's category), 20 jurors, a binary and a rated round. It is
 cached as a dump in `data/cache/`, keyed by `GatlingDbCache.cacheKey` (migrations, CSV sizes,
 fixture parameters, `FixtureVersion`); bump `GatlingDbCache.FixtureVersion` whenever
-`GatlingDbSetup.load` changes what it writes.
+`GatlingDbSetup.load` changes what it writes. `load` reads the CSVs and draws the votes a batch at a
+time, inserting each before the next, so the build holds about 0.1 GB of heap, not the whole
+fixture (0.4–0.5 GB): keep it so, since the test forks' 384m heap counts on it (testing §8.5).
 Its container has a 512 MiB buffer pool (`GatlingTestFixture`, §4.6). *Why:* a stale dump
 measures yesterday's schema. Never copy `data/cache` between worktrees.
 

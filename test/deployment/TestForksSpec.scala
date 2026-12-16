@@ -5,6 +5,7 @@ import wlxjury.build.TestForks
 
 import java.io.File
 import scala.io.Source
+import scala.jdk.CollectionConverters._
 import scala.util.Using
 
 /** The test forks' rules (project/TestForks.scala, which build.sbt applies; testing practices §8.5). */
@@ -42,7 +43,21 @@ class TestForksSpec extends Specification {
         (TestForks.count(None, cores = 12, Some("much"), Some("no")) must beRight(3))
     }
     "give the default slot one fork, and the documented 3-fork figure three" in {
-      (TestForks.forksFor(5.0) === 1) and (TestForks.forksFor(6.0) === 2) and (TestForks.forksFor(7.0) === 3)
+      (TestForks.forksFor(5.0) === 1) and (TestForks.forksFor(6.0) === 2) and (TestForks.forksFor(7.0) === 3) and
+        // what a run that names N reserves, rounded up: the docs' `--run-gb 7` for 3
+        (math.ceil(TestForks.SbtGb + 3 * TestForks.PerForkGb) === 7.0)
+    }
+  }
+
+  "the forks' JVM options" should {
+    "put the build's heap first, so a -Xmx in Test / javaOptions comes later and is the one taken" in {
+      val heap = s"-Xmx${TestForks.ForkHeapMb}m"
+      (TestForks.forkJvmOptions(Seq("-Dconfig.file=c")) === Vector(heap, "-Dconfig.file=c", "-XX:+UseSerialGC")) and
+        (TestForks.forkJvmOptions(Seq("-Xmx1g")).filter(_.startsWith("-Xmx")).last === "-Xmx1g")
+    }
+    "be this fork's: its JVM was started with the build's heap" in {
+      java.lang.management.ManagementFactory.getRuntimeMXBean.getInputArguments.asScala.toSeq must
+        contain(s"-Xmx${TestForks.ForkHeapMb}m")
     }
   }
 

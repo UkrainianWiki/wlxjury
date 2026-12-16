@@ -115,7 +115,9 @@ object GatlingTestFixture {
       GatlingDbCache.restore(container, cacheKey)
       GatlingDbSetup.loadFromDb(port)
     } else {
+      val started = System.nanoTime()
       val data = GatlingDbSetup.load(port, GatlingConfig)
+      println(f"[GatlingDbSetup] fixture built in ${(System.nanoTime() - started) / 1e9}%.1f s")
       GatlingDbCache.save(container, cacheKey)
       data
     }

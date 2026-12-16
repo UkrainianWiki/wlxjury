@@ -297,17 +297,17 @@ java.exe`) would have killed a parallel batch's run.
 check free RAM: about 5 GB when it includes a fresh worktree's first test compile, about 3.5 GB
 otherwise, 8 GB for the fixture server; a test run of several forks takes about 2.5 GB for sbt
 (about 4 GB while it compiles, 1.6–1.8 GB once the build has given the compile's heap back before
-the forks start, with the Gatling fixture's container near the end) and about 1.5 GB a fork (its
+the forks start, with the Gatling fixture's container near the end) and about 1.35 GB a fork (its
 JVM and its MariaDB container: testing §8.5), so 7 GB for the default 3 forks, given to the lock as
 `--run-gb 7`, and about 5 GB (the default slot) for the full suite in one fork. Without `-Dwlxjury.test.forks`, a run that shares the lock gets
 only the forks its `--run-gb` has room for (at least one: the default 5 GB slot, for a few specs,
 runs one). An explicit `-Dwlxjury.test.forks=N` is not capped, and the lock still counts the run
-at its `--run-gb`: a run that names N reserves 2.5 + 1.5 × N GB for it, rounded up (`--run-gb 7` for 3). On Linux `agent-check.py --lock` makes the check itself
+at its `--run-gb`: a run that names N reserves 2.5 + 1.35 × N GB for it, rounded up (`--run-gb 7` for 3). On Linux `agent-check.py --lock` makes the check itself
 for a run that shares the lock (§4.2), the fixture server's included; a run that is alone (one
 slot, `--exclusive`), a run on macOS or Windows and a run without the script are checked by hand. That compile needs sbt's own heap, the launcher's `-Xmx`, at `-Xmx3g` (CLAUDE.md,
 "Running checks as an agent"): a process of about 3.5–4 GB while it compiles (`Test / trimSbtHeap` gives
-the compile's heap back before the forks start), plus each fork's 768m test JVM
-(about 1.2–1.4 GB resident) and MariaDB (about 0.25–0.4 GB). scalac runs in sbt's JVM, so an `OutOfMemoryError` in its typer needs a larger launcher
+the compile's heap back before the forks start), plus each fork's test JVM
+(its 384m heap set by the build; about 1.0–1.15 GB resident) and MariaDB (about 0.2–0.6 GB). scalac runs in sbt's JVM, so an `OutOfMemoryError` in its typer needs a larger launcher
 heap, not a larger `Test / javaOptions`. CI's test jobs, the browser tests' fixture server and
 `scripts/ui-shots.py` start sbt at 3g too.
 
