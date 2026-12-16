@@ -96,6 +96,13 @@ class GatlingSmokeSpec extends Specification with AfterAll {
     cl
   }
 
+  // ── The fixture ───────────────────────────────────────────────────────────
+
+  "the fixture's rounds fully counted, as dumped or restored" in {
+    // before any vote below: every round's round_image counts those of a full recount
+    f.uncountedRounds must beEmpty
+  }
+
   // ── Scenario smoke checks ─────────────────────────────────────────────────
 
   "JurorGallery smoke" in {

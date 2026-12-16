@@ -42,12 +42,21 @@ object GatlingTestFixture {
     localApplication.get
   }
 
-  private val data: GatlingFixtureData =
-    if (GatlingConfig.external) GatlingExternalTarget.load() else init()
+  private val loaded: (GatlingFixtureData, Seq[GatlingDbSetup.UncountedRound]) =
+    if (GatlingConfig.external) (GatlingExternalTarget.load(), Nil) else init()
+
+  private val data: GatlingFixtureData = loaded._1
+
+  /** The rounds whose counts were incomplete in the fixture's database as it was dumped (a fresh
+    * build: checked before the dump) or restored (checked right after the restore), before the
+    * app's recount timer could catch up ([[GatlingDbSetup.uncountedRounds]]); none for an
+    * external target. GatlingSmokeSpec requires none.
+    */
+  def uncountedRounds: Seq[GatlingDbSetup.UncountedRound] = loaded._2
 
   /** The fixture mode: a MariaDB testcontainer with the generated fixture, and the app in
-    * this JVM (TestServer). */
-  private def init(): GatlingFixtureData = {
+    * this JVM (TestServer); with the rounds [[uncountedRounds]] found. */
+  private def init(): (GatlingFixtureData, Seq[GatlingDbSetup.UncountedRound]) = {
     val container = MariaDBContainer(
       dockerImageName = DockerImageName.parse(db.scalikejdbc.SharedTestDb.Image),
       dbName          = "wlxjury",
@@ -113,13 +122,17 @@ object GatlingTestFixture {
 
     if (GatlingDbCache.exists(cacheKey)) {
       GatlingDbCache.restore(container, cacheKey)
-      GatlingDbSetup.loadFromDb(port)
+      val uncounted = GatlingDbSetup.uncountedRounds()
+      (GatlingDbSetup.loadFromDb(port), uncounted)
     } else {
       val started = System.nanoTime()
-      val data = GatlingDbSetup.load(port, GatlingConfig)
+      val data = GatlingDbSetup.load(port, GatlingConfig, app.injector.instanceOf[modules.RoundCountsTask].recompute)
       println(f"[GatlingDbSetup] fixture built in ${(System.nanoTime() - started) / 1e9}%.1f s")
-      GatlingDbCache.save(container, cacheKey)
-      data
+      val uncounted = GatlingDbSetup.uncountedRounds()
+      // a dump with a round partly counted would be restored by every later run: not saved
+      if (uncounted.isEmpty) GatlingDbCache.save(container, cacheKey)
+      else println(s"[GatlingDbCache] not saved, rounds not fully counted: ${uncounted.mkString(", ")}")
+      (data, uncounted)
     }
   }
 
