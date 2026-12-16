@@ -1,6 +1,8 @@
 # Tests at the right level: what the suite tests through the app that it needn't
 
-Status: analysis done (2026-12-15, read-only, no tests run); open questions below, for the maintainer.
+Status: analysis done (2026-12-15, read-only, no tests run); decided 2026-12-16 (§5): §4's order,
+`shared-fake-commons` first after the parallel forks (#408), the parity oracles retired, `extract-rules`
+its own PR under this plan.
 Related: [test build cost](2026-11-30-test-framework-evaluation.md) (§5.6's `swappable-commons-source`,
 the parallel forks), [testing practices](../testing/practices.md).
 
@@ -46,7 +48,9 @@ Found on the way; fixed as a bug, not part of this plan's decisions:
 `services.imports.MwMonumentListSourceSpec` lists and parses uk.wikipedia pages without the
 `-Dintegration=true` gate, and two `ImportFilesPageSpec` examples and one `ContestTemplateSpec`
 example import through the shared app's real Commons client. CLAUDE.md allows live Wikimedia only
-behind the gate. A fix PR (`fix/specs-no-live-wikimedia`) gates or fakes them and sweeps for others.
+behind the gate. Fixed by #406: those three, and four more a sweep under `strace` found, are gated or
+faked (`services.NoLiveWikimedia`, `OfflineWikiAccounts`); the PR proposes a JVM-wide guard, not yet
+decided.
 
 ## 3. Workstreams, by expected saving
 
@@ -73,7 +77,8 @@ examples are mostly authorization cases needing one round and one account.
 
 Not at the wrong level: `ListPositionSpec` (20 s) and `GroupedListParitySpec` (15.5 s) are parity specs
 (testing §4.3) whose cost is their many filter × order × region combinations, with the old rank
-queries kept as a permanent oracle; `RoundMembershipHandlerSpec` and the other heavy job-handler specs
+queries kept as a permanent oracle (retired by decision, §5 `parity-oracles`: workstream
+`retire-parity-oracles`); `RoundMembershipHandlerSpec` and the other heavy job-handler specs
 test handlers, locking and SQL on the database.
 
 **Together** the estimates come to roughly 3–4 minutes of the 16 minutes of suite time in one JVM,
@@ -87,7 +92,9 @@ which is §5.6's `swappable-commons-source`.
    step are one piece of work.
 3. `round-header-view` with `phase-pages-once`, then `page-model-specs` spec by spec, each PR one page
    or component, with the old example → new place table the pager and authors PRs use.
-4. `provider-server-once`, `trim-repeats`, `round-hold-once`.
+4. `provider-server-once`, `trim-repeats`, `round-hold-once`, `retire-parity-oracles` (the old rank
+   queries out of `ListPositionSpec` and `GroupedListParitySpec`, a small spec of fixed expectations
+   instead, as with the historical migration specs).
 5. `extract-rules` and `navbar-menus-view` last: they change app code or need a design.
 
 Each PR keeps every behaviour checked somewhere and reports the specs' example counts and times
@@ -95,13 +102,16 @@ before and after.
 
 ## 5. Questions for the maintainer
 
-- **order**: take §4's order, or another?
+- **order**: take §4's order, or another? **Decided (the maintainer, 2026-12-16): §4's order.**
 - **shared-fake-commons-timing**: do `shared-fake-commons` right after the parallel forks (it is
   §5.6's `swappable-commons-source`, decided for "after Q10's parallel forks, measured again then"), or
-  now, before them? Recommended: right after, as decided.
+  now, before them? Recommended: right after, as decided. **Decided (2026-12-16): right after;** #408
+  merged, so it is next with step 1.
 - **parity-oracles**: keep `ListPositionSpec`'s and `GroupedListParitySpec`'s old queries as permanent
   oracles (35 s), or retire them now that the rewritten reads have run in production, keeping a
   small fixed-expectation spec instead? Recommended: retire, as with the historical migration specs.
+  **Decided (2026-12-16): retire** (`retire-parity-oracles`, §4 step 4).
 - **extract-rules-scope**: extracting the rating-change rules from `RoundService` (written twice) is an
   app change with its own review; do it under this plan, or as its own refactoring plan? Recommended:
   its own PR under this plan, reviewed with db and security checklists since it guards round edits.
+  **Decided (2026-12-16): its own PR under this plan,** reviewed with the db and security checklists.
