@@ -8,9 +8,10 @@ import play.api.Application
 import play.api.libs.json.Json
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -34,9 +35,7 @@ import scala.jdk.CollectionConverters._
   *  - a round whose job opens it by itself when done, and a creation that failed, was cancelled or
   *    didn't finish, are not "being set up": no step, as the Rounds page shows them.
   */
-class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundSetupStepsSpec extends AppDbSpec {
 
   /** A contest with 8 files in its category (1-4 small, 5-8 large), two jurors, an organizer and
     * an admin.

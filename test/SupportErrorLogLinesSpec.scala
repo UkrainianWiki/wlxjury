@@ -1,13 +1,12 @@
 import controllers.{LogCapture, Secured}
-import db.scalikejdbc.{PlayTestDb, User}
-import play.api.test.{FakeRequest, PlaySpecification}
+import db.scalikejdbc.User
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 /** `server_error` and `csrf_failure` (support diagnostics plan, D-0b): with the session's account
   * and contest ids, never the email. ErrorHandler and CsrfErrorHandler are in the root package.
   */
-class SupportErrorLogLinesSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class SupportErrorLogLinesSpec extends AppDbSpec {
 
   "server_error and csrf_failure" should {
     "carry the session's account and contest ids, never the email" in {

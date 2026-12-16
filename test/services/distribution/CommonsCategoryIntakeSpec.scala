@@ -3,12 +3,11 @@ package services.distribution
 import db.scalikejdbc._
 import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.{ContestJury, Image, UploadWindow}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile, FileTitlePage, ImportSource}
 import services.jobs.{Job, JobJdbc, JobStatus}
 import services.{RoundService, TestRoundServices}
+import testkit.DbSpec
 
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
@@ -20,12 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger
   * these files to the contest's files" is ticked; "Distribute new files" reads the category again; at most
   * [[RoundSourceSnapshot.MaxLines]] files. Jobs run inline; truncation, not AutoRollback.
   */
-class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class CommonsCategoryIntakeSpec extends DbSpec {
 
   private val Intake = "Category:Intake"
   private val InMay = java.time.Instant.parse("2026-05-10T12:00:00Z")

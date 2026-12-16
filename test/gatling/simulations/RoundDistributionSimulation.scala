@@ -1,6 +1,6 @@
 package gatling.simulations
 
-import gatling.setup.{GatlingConfig, GatlingTestFixture, HeapWatcher, ReviewDistribute, TopNValid}
+import gatling.setup.{GatlingConfig, GatlingTestFixture, HeapWatcher, TopNValid}
 import io.gatling.core.Predef._
 import io.gatling.http.Predef._
 import scalikejdbc._

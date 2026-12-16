@@ -9,8 +9,9 @@ import play.api.Application
 import play.api.libs.json.JsObject
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.AppDbSpec
 
 import java.time.LocalDate
 import scala.concurrent.Future
@@ -42,9 +43,7 @@ import scala.jdk.CollectionConverters._
   *    own rule; a save lands at the section with its message; a vote cast since the page refuses a new rating; refused,
   *    unchanged, to the accounts the texts' save refuses, without the CSRF token, and never switching the contest.
   */
-class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
-
-  sequential
+class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private val Sections = Seq("round-jurors-jurors", "round-jurors-per-file", "round-jurors-share", "round-jurors-rating",
     "round-jurors-texts", "round-jurors-deadline")

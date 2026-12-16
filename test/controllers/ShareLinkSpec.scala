@@ -1,7 +1,7 @@
 package controllers
 
 import controllers.CsrfTestApp.{token => csrfToken, withCsrfApp}
-import db.scalikejdbc.{AccountTokenJdbc, PlayTestDb, User, UserContest, UserContestJdbc, UserIdentity, UserIdentityJdbc}
+import db.scalikejdbc.{AccountTokenJdbc, User, UserContest, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import org.apache.pekko.stream.Materializer
 import play.api.{Application, Configuration}
 import play.api.mvc.{ControllerComponents, Result}
@@ -10,6 +10,7 @@ import play.api.test._
 import scalikejdbc._
 import services.oauth.OAuthSettings
 import services.{AccountTokenService, ApiTokenService}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -18,9 +19,7 @@ import scala.concurrent.Future
   * once, for the admin to pass on personally; the same kind of link as a mailed one, which it
   * replaces. Root for any account; a contest admin only for an account that is theirs alone.
   */
-class ShareLinkSpec extends PlaySpecification with PlayTestDb with AccountTestSupport {
-
-  sequential
+class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
 
   private def as[A](user: User, contestId: Option[Long] = None)(request: FakeRequest[A]): FakeRequest[A] =
     request.withSession(Seq(Secured.UserName -> user.email) ++ contestId.map(Secured.CurrentContestId -> _.toString): _*)

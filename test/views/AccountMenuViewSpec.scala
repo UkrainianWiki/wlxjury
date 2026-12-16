@@ -1,19 +1,18 @@
 package views
 
 import controllers.{AccountTestSupport, Secured}
-import db.scalikejdbc.{PlayTestDb, User}
+import db.scalikejdbc.User
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 /** The navbar's user menu says who is signed in (logged.scala.html): the account's own name,
   * wiki login, sign-in email and role in the current contest (root: root), as text before the
   * menu's items, never another account's.
   */
-class AccountMenuViewSpec extends PlaySpecification with PlayTestDb with AccountTestSupport {
-
-  sequential
+class AccountMenuViewSpec extends AppDbSpec with AccountTestSupport {
 
   /** The signed-in account's own profile page, as a page through the router. */
   private def menu(user: User, contestId: Option[Long])(implicit app: Application) = {

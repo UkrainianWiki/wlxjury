@@ -7,9 +7,10 @@ import org.jsoup.nodes.Document
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -20,9 +21,7 @@ import scala.jdk.CollectionConverters._
   * the catalogue answers 404 to its admins (the others refused as before). A round that has criteria keeps them: its
   * forms and its Round info page list them read only, its saves keep them, and its jurors still vote per criterion.
   */
-class CriteriaOffSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class CriteriaOffSpec extends AppDbSpec {
 
   /** Production's default: criteria off (the tests' config turns them on). */
   private val off: Map[String, String] = Map(services.CriteriaSwitch.Key -> "false")

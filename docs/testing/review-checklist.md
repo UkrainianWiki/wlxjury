@@ -12,6 +12,8 @@ For every change with tests, and every change that should have them. Each line p
   few rows per example; the page's app spec keeps authorization, wiring and a smoke render (the
   page-model rule, §1.5).
 - [ ] No spec stops the shared app; an own app is stopped in `afterAll` (§1.2).
+- [ ] A new spec extends a `testkit` base class (`DbSpec`, `AppDbSpec`, `AppSpec`) where it fits, not
+  the traits it holds (§1.4).
 - [ ] AutoRollback only with the session threaded; anything through a service, `autoSession` or an
   app truncates (§2.1).
 - [ ] `running(app)` is followed by `SharedTestDb.reregisterDefault()` in a `finally` (§2.4).

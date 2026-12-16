@@ -6,7 +6,8 @@ import play.api.Application
 import play.api.libs.json.JsValue
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -15,9 +16,7 @@ import scala.concurrent.Future
   * large view, its JSON and the file list's author column, to those who see authors only
   * (`canViewOrgInfo`); a juror still sees none.
   */
-class StoredAuthorDisplaySpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class StoredAuthorDisplaySpec extends AppDbSpec {
 
   private case class Fixture(round: Round, organizer: User, juror: User)
 

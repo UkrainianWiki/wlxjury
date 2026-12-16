@@ -2,9 +2,8 @@ package db.scalikejdbc
 
 import db.scalikejdbc.RoundImageJdbc.{AddedHow, Origin}
 import org.intracer.wmua.{ContestJury, Image, Vote}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
+import testkit.DbSpec
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -15,12 +14,7 @@ import scala.concurrent.{Await, ExecutionContext, Future}
   * each pair ends with both committed, one having waited for the other, no deadlock. With the
   * order broken (the round or the image locked after the votes) each pair deadlocked.
   */
-class RoundImageLockSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundImageLockSpec extends DbSpec {
 
   private def withPool[A](body: ExecutionContext => A): A = {
     val pool = Executors.newFixedThreadPool(2)

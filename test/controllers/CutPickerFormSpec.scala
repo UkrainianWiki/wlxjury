@@ -8,8 +8,9 @@ import org.jsoup.nodes.Document
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import services.TestRoundServices
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -26,9 +27,7 @@ import scala.jdk.CollectionConverters._
   * view's divider, its page, and its authorization unchanged. Only the contest's admins reach the
   * cut list (an organizer, a juror and another contest's admin are refused, as JSON: a script's endpoint).
   */
-class CutPickerFormSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class CutPickerFormSpec extends AppDbSpec {
 
   /** A contest with files 1–8, a stopped rated 1–10 round of three jurors whose averages are 9, 8,
     * 8, 8, 7, 6, 6, 5 (ties at places 2–4 and 6–7), an organizer, an admin, and another contest's

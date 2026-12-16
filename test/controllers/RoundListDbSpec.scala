@@ -2,16 +2,10 @@ package controllers
 
 import db.scalikejdbc._
 import org.intracer.wmua._
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
+import testkit.DbSpec
 
 /** [[RoundList]]'s files, as a round's galleries list them. */
-class RoundListDbSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundListDbSpec extends DbSpec {
 
   private def contestImage(id: Long) =
     Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))

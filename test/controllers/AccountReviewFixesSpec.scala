@@ -1,7 +1,7 @@
 package controllers
 
 import controllers.CsrfTestApp.{token => csrfToken, withCsrfApp}
-import db.scalikejdbc.{AccountTokenJdbc, ApiTokenJdbc, ContestJuryJdbc, PlayTestDb, User, UserContest, UserContestJdbc}
+import db.scalikejdbc.{AccountTokenJdbc, ApiTokenJdbc, ContestJuryJdbc, User, UserContest, UserContestJdbc}
 import org.apache.pekko.stream.Materializer
 import play.api.{Application, Configuration}
 import play.api.mvc.Result
@@ -9,15 +9,14 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.{AccountTokenService, ApiTokenService, LinkHost, UserService}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
 /** The fixes of S2's independent review (H1, H2, M1, M2, L1-L5, nits) and the user's later
   * decisions (old address notified; links on the request's host when it is a configured one).
   */
-class AccountReviewFixesSpec extends PlaySpecification with PlayTestDb with AccountTestSupport {
-
-  sequential
+class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
 
   private def as[A](user: User, contestId: Option[Long] = None)(request: FakeRequest[A]): FakeRequest[A] =
     request.withSession(Seq(Secured.UserName -> user.email) ++ contestId.map(Secured.CurrentContestId -> _.toString): _*)

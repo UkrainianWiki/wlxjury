@@ -5,7 +5,8 @@ import org.intracer.wmua._
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import scala.jdk.CollectionConverters._
 import scala.concurrent.Future
@@ -16,9 +17,7 @@ import scala.concurrent.Future
   * organizers, never a juror), and of a juror of the round only
   * ([[services.GalleryService.viewAs]]).
   */
-class OwnVotesSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class OwnVotesSpec extends AppDbSpec {
 
   private case class Fixture(
       roundA: Round,

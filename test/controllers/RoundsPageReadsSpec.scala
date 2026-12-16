@@ -3,20 +3,18 @@ package controllers
 import db.scalikejdbc._
 import flow.Phase
 import play.api.libs.json.Json
-import play.api.test.PlaySpecification
 import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundJobHold, RoundMembershipHandler, RoundRebalanceHandler,
   RoundStartBlock}
 import services.jobs.{Job, JobJdbc}
+import testkit.AppDbSpec
 
 /** What the Rounds page reads once for all its rounds (docs/db/practices.md §3.6) gives each round what the read of
   * that round alone gives: the latest jobs of each kind, the rounds' matching files, which rounds have jurors, and the
   * start or stop saved while a job holds a round. Over a contest with a round of each phase ([[RoundPhaseFixtures]])
   * and more jobs of several kinds on some of them, created in the same second.
   */
-class RoundsPageReadsSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
-
-  sequential
+class RoundsPageReadsSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private val kinds = RoundDistributionHandler.Kind +: RoundRebalanceHandler.PausingKinds
   private val subject = RoundDistributionHandler.SubjectType

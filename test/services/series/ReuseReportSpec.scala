@@ -1,13 +1,12 @@
 package services.series
 
-import db.scalikejdbc.{Round, SharedTestDb, TestDb, User}
+import db.scalikejdbc.{Round, User}
 import org.intracer.wmua.ContestJury
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.diagnostics.HealthFixtures._
 import services.imports.ImportState
 import services.series.ReuseReport.{Action, Eras, Kind, Verdict, YearCentre}
+import testkit.DbSpec
 
 /** The reuse dry-run report of one contest (contest series plan §4.1–§4.3, CY-0): its clusters
   * under `previous`, each cluster's identity from its own signals (S5r, S2; never the host's, R4),
@@ -15,12 +14,7 @@ import services.series.ReuseReport.{Action, Eras, Kind, Verdict, YearCentre}
   * choice, stays), and the people a move would concern. A contest shaped like 466 (WLE 2020 Nepal,
   * §4.7) covers every kind at once. Committed rows (the report reads like the scan does).
   */
-class ReuseReportSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class ReuseReportSpec extends DbSpec {
 
   private val settings = ReuseReport.Settings()
   private def wle(year: Int) = s"Category:Images from Wiki Loves Earth $year in "

@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, User, UserContestJdbc, UserIdentityJdbc}
+import db.scalikejdbc.{User, UserContestJdbc, UserIdentityJdbc}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import play.api.mvc._
@@ -8,6 +8,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import play.api.{Application, Configuration}
 import services.oauth._
+import testkit.AppDbSpec
 
 import java.net.URI
 import scala.concurrent.Future
@@ -15,9 +16,7 @@ import scala.concurrent.Future
 /** The account chooser (OAuthChooserController): a Wikimedia sign-in whose username several
   * accounts have. A fake provider; no call leaves the JVM.
   */
-class OAuthChooserSpec extends PlaySpecification with Results with PlayTestDb with AccountTestSupport {
-
-  sequential
+class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
 
   implicit def materializer(implicit app: Application): Materializer = app.materializer
 

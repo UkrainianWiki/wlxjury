@@ -7,10 +7,11 @@ import play.api.Application
 import play.api.inject.bind
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile, FirstUploadBackfillHandler}
 import services.jobs.{JobJdbc, JobStatus}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -19,8 +20,7 @@ import scala.concurrent.Future
   * and the signed out. Its job (no contest) is root's: its status, Retry and Cancel are refused to the
   * others as a missing job, and its card and button are on root's rounds page only.
   */
-class FirstUploadBackfillAuthorizationSpec extends PlaySpecification with PlayTestDb {
-  sequential
+class FirstUploadBackfillAuthorizationSpec extends AppDbSpec {
 
   private val contestId = 10L
 

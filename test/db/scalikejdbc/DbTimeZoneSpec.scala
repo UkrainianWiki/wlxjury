@@ -1,10 +1,9 @@
 package db.scalikejdbc
 
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.jobs.JobJdbc
+import testkit.DbSpec
 
 import java.time.{Instant, LocalDateTime, ZoneId, ZoneOffset}
 
@@ -16,12 +15,7 @@ import java.time.{Instant, LocalDateTime, ZoneId, ZoneOffset}
   * pooled connection whose zone is set back afterwards. Service-level (finders on their own
   * sessions elsewhere): the tables are truncated before each example (CLAUDE.md).
   */
-class DbTimeZoneSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class DbTimeZoneSpec extends DbSpec {
 
   /** Two session zones, both unlike the JVM's offset now, and unlike each other. */
   private val (writeZone, readZone) = {

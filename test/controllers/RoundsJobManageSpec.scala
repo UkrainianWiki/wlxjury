@@ -8,11 +8,12 @@ import play.api.Application
 import play.api.libs.json.{JsObject, Json}
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.{RoundConflictsHandler, RoundDistributionHandler, RoundMembershipHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, JobStatus}
 import services.series.{ContestSeries, SeriesAdmins}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -23,9 +24,7 @@ import scala.concurrent.Future
   * who judges an open round manages its jobs, so every viewer of the page is offered every line; a line the endpoints
   * refused would be drawn not at all. The jobs are rows, failed (so that Cancel and Retry are both drawn), never run.
   */
-class RoundsJobManageSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
-
-  sequential
+class RoundsJobManageSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private final case class Who(name: String, user: User, current: Long)
 

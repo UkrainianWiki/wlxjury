@@ -2,13 +2,13 @@ package services.distribution
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, CriteriaRate, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{AfterEach, BeforeAll, BeforeEach}
+import org.specs2.specification.AfterEach
 import play.api.Configuration
 import play.api.libs.json.Json
 import scalikejdbc._
 import services.jobs._
 import services.{GalleryService, RoundService, TestRoundServices}
+import testkit.DbSpec
 
 import java.util.concurrent.atomic.AtomicInteger
 import scala.collection.mutable
@@ -19,14 +19,9 @@ import scala.concurrent.duration._
   * release in every path, the refusals in both directions, Retry after a failed step, Cancel,
   * and votes cast while it runs.
   */
-class RoundRebalanceJobSpec extends Specification with TestDb with BeforeAll with BeforeEach with AfterEach {
-
-  sequential
+class RoundRebalanceJobSpec extends DbSpec with AfterEach {
 
   private implicit val autoSession: DBSession = AutoSession
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
 
   private val schedulers = mutable.Buffer.empty[JobScheduler]
   override protected def after: Any = { schedulers.foreach(_.stop()); schedulers.clear() }

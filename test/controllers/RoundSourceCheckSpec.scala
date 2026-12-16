@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, Round, RoundImageJdbc, TestDb, User, UserContestJdbc}
+import db.scalikejdbc.{Round, RoundImageJdbc, TestDb, User, UserContestJdbc}
 import org.apache.pekko.util.ByteString
 import org.intracer.wmua.Image
 import org.jsoup.Jsoup
@@ -9,13 +9,14 @@ import play.api.Application
 import play.api.i18n.{Lang, MessagesApi}
 import play.api.inject.bind
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import security.ProductionFilters
 import services.RoundService
 import services.distribution.{DistributionSource, RoundDistributionHandler, RoundSourceSnapshot}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobScheduler, JobStatus}
+import testkit.AppDbSpec
 
 import scala.jdk.CollectionConverters._
 
@@ -23,8 +24,7 @@ import scala.jdk.CollectionConverters._
   * with the round form's one button, its lines looked up on Commons by the round's fill job, its files
   * the eligible ones a line names, never the contest's; its lines browsable, read only, in step 2.
   */
-class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
-  sequential
+class RoundSourceCheckSpec extends AppDbSpec {
 
   "a list round" should {
 

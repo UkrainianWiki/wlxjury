@@ -5,8 +5,9 @@ import org.intracer.wmua.Image
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -17,9 +18,7 @@ import scala.concurrent.Future
   * table's icon for such a round, frozen while open too, never for one being created; none where
   * a juror can vote, nor for a juror or an organizer.
   */
-class RoundJurorWarningsSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundJurorWarningsSpec extends AppDbSpec {
 
   private implicit val autoSession: DBSession = AutoSession
 

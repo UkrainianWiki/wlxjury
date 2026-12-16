@@ -5,13 +5,14 @@ import org.intracer.wmua.{Image, ImageWithRating, Vote}
 import org.jsoup.Jsoup
 import play.api.mvc.{Flash, RequestHeader}
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppSpec
 
 /** The comments report's thumbnails: a video's is its still thumbnail with the ▶ mark, as in
   * the other lists, inside the row's thumbnail link (hidden from screen readers: the title's
   * link names the file), never a `<video>`. No database or Play app.
   */
-class CommentsReportThumbViewSpec extends PlaySpecification {
+class CommentsReportThumbViewSpec extends AppSpec {
 
   private val juror = LargeViewRenders.juror
   private val round = LargeViewRenders.binaryRound

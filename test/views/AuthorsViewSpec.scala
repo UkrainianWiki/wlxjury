@@ -10,7 +10,7 @@ import org.jsoup.nodes.Document
 import play.api.i18n.Messages.{parse, UrlMessageSource}
 import play.api.i18n.{DefaultMessagesApi, Lang, Messages, MessagesImpl}
 import play.api.mvc.{Flash, Request}
-import play.api.test.PlaySpecification
+import testkit.AppSpec
 
 import java.nio.file.Paths
 import scala.jdk.CollectionConverters._
@@ -21,7 +21,7 @@ import scala.jdk.CollectionConverters._
   * authors' links for values stored as wiki markup. No database or Play app: the page model's
   * rules are [[controllers.AuthorsPageSpec]]'s.
   */
-class AuthorsViewSpec extends PlaySpecification {
+class AuthorsViewSpec extends AppSpec {
 
   private lazy val api = new DefaultMessagesApi(Seq("en", "uk").map { l =>
     l -> (parse(UrlMessageSource(Paths.get(s"conf/messages.$l").toUri.toURL), s"messages.$l") match {

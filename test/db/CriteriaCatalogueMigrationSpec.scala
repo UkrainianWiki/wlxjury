@@ -1,10 +1,8 @@
 package db
 
 import _root_.scalikejdbc._
-import db.scalikejdbc.{SharedTestDb, TestDb}
 import org.intracer.wmua.Criterion
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
+import testkit.DbSpec
 
 import java.nio.file.{Files, Paths}
 
@@ -13,12 +11,7 @@ import java.nio.file.{Files, Paths}
   * archived, and criteria_rate's keys; run on copies of the tables (t_...) as they were before
   * it, as other specs use the shared ones meanwhile.
   */
-class CriteriaCatalogueMigrationSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class CriteriaCatalogueMigrationSpec extends DbSpec {
 
   private val tables = "criteria_rate_orphan|criteria_rate|round_criterion|criterion|round|vote_aside|vote"
 

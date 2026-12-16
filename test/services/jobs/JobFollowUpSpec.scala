@@ -1,10 +1,8 @@
 package services.jobs
 
-import db.scalikejdbc.SharedTestDb
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import play.api.libs.json.Json
 import scalikejdbc._
+import testkit.DbSpec
 
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -12,12 +10,7 @@ import java.util.concurrent.atomic.AtomicInteger
   * in the step's transaction once the job is done, its onFollowUpQueued run with it; when another
   * job holds its key, not queued and onFollowUpQueued not run, the job still done.
   */
-class JobFollowUpSpec extends Specification with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class JobFollowUpSpec extends DbSpec {
 
   private val queuedCallbacks = new AtomicInteger()
   private val followUpsRun = new AtomicInteger()

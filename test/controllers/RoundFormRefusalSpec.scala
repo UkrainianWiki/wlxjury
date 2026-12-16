@@ -7,8 +7,9 @@ import org.jsoup.nodes.Document
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import services.TestRoundServices
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -27,9 +28,7 @@ import scala.jdk.CollectionConverters._
   *  - the rating type editable while the round is being set up (on its jurors form), locked once distributed;
   *  - an organizer, a juror and another contest's admin refused (403), nothing logged as a form.
   */
-class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundFormRefusalSpec extends AppDbSpec {
 
   private val Secret = "zq7-secret-value"
 

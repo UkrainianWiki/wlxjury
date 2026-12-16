@@ -1,12 +1,13 @@
 package controllers
 
-import db.scalikejdbc.{ContestJuryJdbc, PlayTestDb, SharedTestDb, User}
+import db.scalikejdbc.{ContestJuryJdbc, SharedTestDb, User}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -16,9 +17,7 @@ import scala.jdk.CollectionConverters._
   * exactly the column's length, in characters (an emoji is one), saved; the input's `maxlength` the column's length.
   * The add-contest form, the account form and the setup form; the round form's name is RoundFormRefusalSpec's.
   */
-class FormColumnLengthSpec extends PlaySpecification with PlayTestDb with AccountTestSupport {
-
-  sequential
+class FormColumnLengthSpec extends AppDbSpec with AccountTestSupport {
 
   /** A camera emoji (U+1F4F7): one character of a utf8mb4 column, two UTF-16 units, four bytes. */
   private val Emoji = "\uD83D\uDCF7"

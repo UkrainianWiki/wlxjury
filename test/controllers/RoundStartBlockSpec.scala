@@ -1,15 +1,16 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, Round, RoundImageJdbc, RoundUser, User, WriteTx}
+import db.scalikejdbc.{Round, RoundImageJdbc, RoundUser, User, WriteTx}
 import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.libs.json.Json
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import services.distribution.RoundDistributionHandler
 import services.jobs.{JobJdbc, NewJob}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -23,9 +24,7 @@ import scala.concurrent.Future
   * stopped round keeps its Start/Stop. The Rounds page and the start are for the contest's admins
   * only: an organizer is refused both.
   */
-class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundStartBlockSpec extends AppDbSpec {
 
   private case class Fixture(contestId: Long, admin: User, organizer: User)
 

@@ -6,8 +6,9 @@ import org.scalawiki.wlx.dto.Monument
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -15,9 +16,7 @@ import scala.concurrent.Future
   * PR-2): the chip, the tabs within it, no region menu, the large view's chip and its monument
   * card's line, votes that stay within it, and the refusals, which are the gallery's as without it.
   */
-class RoundMonumentFilterSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundMonumentFilterSpec extends AppDbSpec {
 
   private val M = "07-101-0001"
 

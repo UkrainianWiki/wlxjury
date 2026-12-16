@@ -1,9 +1,8 @@
 package db.scalikejdbc
 
 import org.intracer.wmua.{ContestJury, Image, Vote}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
+import testkit.DbSpec
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -31,15 +30,10 @@ import scala.concurrent.{Await, ExecutionContext, Future}
   * rolled back and retried, no vote lost). The lock is the engine's, taken by any statement that inserts the row,
   * and master has it (db practices §6.2). The last two examples hold two typical cases of it, not every one.
   */
-class VoteMovesLockSpec extends Specification with TestDb with BeforeAll with BeforeEach {
+class VoteMovesLockSpec extends DbSpec {
 
   /** The rating a vote's page showed, which every vote names: its round's, a yes/no round here (`Round`'s default). */
   private val PageRates = Round.binaryRound.id
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
 
   private def withPool[A](body: ExecutionContext => A): A = {
     val pool = Executors.newFixedThreadPool(2)

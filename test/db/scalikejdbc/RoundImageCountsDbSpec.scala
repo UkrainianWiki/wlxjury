@@ -3,20 +3,14 @@ package db.scalikejdbc
 import org.intracer.wmua.cmd.InMemoryDistribution._
 import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import services.RoundService
+import testkit.DbSpec
 
 /** The cached per-round image counts follow every write that changes a round's
   * images, without the cache being cleared by hand. The writes and the counts use
   * autoSession, so the tests commit their data (emptying the database before each).
   */
-class RoundImageCountsDbSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundImageCountsDbSpec extends DbSpec {
 
   private lazy val distributor = new DistributeImages(ImageJdbc)
   private lazy val roundService = services.TestRoundServices.roundService()

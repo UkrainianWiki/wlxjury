@@ -7,9 +7,10 @@ import play.api.Application
 import play.api.libs.json.JsValue
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.imports.DeletedFiles
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -24,9 +25,7 @@ import scala.jdk.CollectionConverters._
   * model ([[AuthorsPageSpec]]) and its table ([[views.AuthorsViewSpec]]); what its rows count
   * on the database ([[db.scalikejdbc.AuthorStatsSpec]]).
   */
-class AuthorsSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class AuthorsSpec extends AppDbSpec {
 
   private case class Fixture(contest: ContestJury, binary: Round, otherRound: Round, admin: User, organizer: User,
       juror: User, otherOrganizer: User, root: User)

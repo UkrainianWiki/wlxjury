@@ -1,10 +1,9 @@
 package db.scalikejdbc
 
 import org.intracer.wmua.{ContestJury, CriteriaRate, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
+import testkit.DbSpec
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -17,15 +16,10 @@ import scala.concurrent.{Await, ExecutionContext, Future}
   * paused. No vote lands in a frozen round, and votes beside a job's steps finish without a deadlock. Two
   * connections and `INNODB_TRX` `LOCK WAIT`, as [[WritePathLockSpec]].
   */
-class VotePauseLockSpec extends Specification with TestDb with BeforeAll with BeforeEach {
+class VotePauseLockSpec extends DbSpec {
 
   /** The rating a vote's page showed, which every vote names: its round's, a yes/no round here (`Round`'s default). */
   private val PageRates = Round.binaryRound.id
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
 
   private def lockWait(waiter: Future[_]): String = LockWaits.lockWait(waiter)
 

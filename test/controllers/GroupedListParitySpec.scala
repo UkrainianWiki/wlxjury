@@ -6,9 +6,8 @@ import db.scalikejdbc.rewrite.RoundImageQuery
 import org.intracer.wmua._
 import org.intracer.wmua.ImageWithRating.Ranks
 import org.scalawiki.wlx.dto.Monument
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import services.counts.RoundCountsRecompute
+import testkit.DbSpec
 
 import scala.collection.mutable.ListBuffer
 
@@ -24,12 +23,7 @@ import scala.collection.mutable.ListBuffer
   * files marked dirty by later votes (read from their votes in the same query) and with a
   * recount pending (read from the votes).
   */
-class GroupedListParitySpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class GroupedListParitySpec extends DbSpec {
 
   import GroupedListModel._
 

@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{AccountTokenJdbc, PlayTestDb, User}
+import db.scalikejdbc.{AccountTokenJdbc, User}
 import org.apache.pekko.stream.Materializer
 import play.api.Application
 import play.api.mvc.{Flash, Result}
@@ -8,6 +8,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.AccountTokenService
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -20,9 +21,7 @@ import scala.concurrent.Future
   * older auth version are refused; deleted accounts and ambiguous wiki names sign in no one
   * (P14, P18, N4).
   */
-class OwnAccountSpec extends PlaySpecification with PlayTestDb with AccountTestSupport {
-
-  sequential
+class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
 
   private def save(mail: RecordingMail, as: User, contestId: Option[Long], fields: (String, String)*)(implicit
       app: Application

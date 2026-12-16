@@ -5,7 +5,8 @@ import org.intracer.wmua._
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -13,9 +14,7 @@ import scala.concurrent.Future
   * the round and the file in it, checked in the round's contest, without switching the
   * session's contest.
   */
-class CommentAuthorizationSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class CommentAuthorizationSpec extends AppDbSpec {
 
   private case class Fixture(
       a: ContestJury,

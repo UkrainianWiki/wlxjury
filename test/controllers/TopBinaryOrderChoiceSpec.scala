@@ -3,7 +3,8 @@ package controllers
 import db.scalikejdbc.{Rates, Round, User}
 import org.intracer.wmua.BinaryOrder
 import org.jsoup.Jsoup
-import play.api.test.{Helpers, PlaySpecification}
+import play.api.test.Helpers
+import testkit.AppSpec
 
 import scala.jdk.CollectionConverters._
 
@@ -11,7 +12,7 @@ import scala.jdk.CollectionConverters._
   * a top-N, the stored order selected (the legacy rule, only for a round from before V72, without
   * one), and stored only with a top-N.
   */
-class TopBinaryOrderChoiceSpec extends PlaySpecification {
+class TopBinaryOrderChoiceSpec extends AppSpec {
   implicit val messages: play.api.i18n.Messages = Helpers.stubMessages()
 
   private val base = Map(

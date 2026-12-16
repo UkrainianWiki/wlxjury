@@ -1,10 +1,9 @@
 package org.intracer.wmua
 
 import db.scalikejdbc._
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.imports.DeletedFiles
+import testkit.DbSpec
 
 import java.sql.SQLException
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
@@ -18,12 +17,7 @@ import scala.concurrent.{Await, ExecutionContext, Future}
   * Service-level: [[CriteriaRate.updateRate]] and the vote deletes open their own
   * transactions, so the tables are truncated before each example (CLAUDE.md).
   */
-class CriteriaRateSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class CriteriaRateSpec extends DbSpec {
 
   // votes aside keep the ids they had in selection: theirs here are apart from vote's
   private var nextAsideId = 1000L

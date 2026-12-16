@@ -2,19 +2,13 @@ package controllers
 
 import db.scalikejdbc._
 import flow.Phase
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import services.distribution.{RoundDistributionHandler, RoundJobHold, RoundStartBlock}
+import testkit.DbSpec
 
 /** A round's phase (`flow.Phase`) from what the Rounds page reads of it: the round of each phase is in it, a round
   * in a state nobody listed has a phase too, and the four phases of a round being set up are `RoundNextStep`'s.
   */
-class RoundPhasesSpec extends Specification with TestDb with RoundPhaseFixtures with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundPhasesSpec extends DbSpec with RoundPhaseFixtures {
 
   "a round's phase" should {
     "be the one its fixture was made in, for every phase" in {

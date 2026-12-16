@@ -2,23 +2,17 @@ package services.distribution
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import play.api.libs.json.Json
 import scalikejdbc._
 import services.TestRoundServices
 import services.jobs.{Job, JobJdbc, JobStatus, NewJob}
+import testkit.DbSpec
 
 /** The round_image_check job (RoundImageCheckHandler): drift injected by raw SQL, as an older
   * release or a hand edit would leave it, repaired window by window; what it can't repair
   * reported; criteria rates of no vote archived; a round being distributed left out.
   */
-class RoundImageCheckSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundImageCheckSpec extends DbSpec {
 
   // windows of 3 rows: several per round
   private val handler = new RoundImageCheckHandler(windowRows = 3, orphanWindow = 2)

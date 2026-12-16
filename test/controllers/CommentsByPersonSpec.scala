@@ -7,7 +7,8 @@ import org.jsoup.nodes.{Document, Element}
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import java.io.StringReader
 import scala.concurrent.Future
@@ -22,9 +23,7 @@ import scala.jdk.CollectionConverters._
   * filled and current, removing the filter); each comment's icon link to its author's one-juror gallery of the comment's round (a juror of it
   * the viewer may see); the organisers' only, as the report.
   */
-class CommentsByPersonSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class CommentsByPersonSpec extends AppDbSpec {
 
   private case class Fixture(
       contest: ContestJury,

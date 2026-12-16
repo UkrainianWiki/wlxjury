@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, Round, RoundUser, User, UserContest, UserContestJdbc}
+import db.scalikejdbc.{Round, RoundUser, User, UserContest, UserContestJdbc}
 import org.apache.pekko.stream.Materializer
 import org.intracer.wmua.ContestJury
 import org.specs2.mock.Mockito
@@ -10,13 +10,12 @@ import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.{SMTPOrWikiMail, UserService}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
 /** One account per email, in several contests with a role in each. */
-class MultiContestUserSpec extends PlaySpecification with PlayTestDb with Mockito {
-
-  sequential
+class MultiContestUserSpec extends AppDbSpec with Mockito {
 
   private def mailer = mock[SMTPOrWikiMail]
 

@@ -1,10 +1,9 @@
 package db
 
-import db.scalikejdbc.{Round, SharedTestDb, TestDb}
+import db.scalikejdbc.Round
 import org.intracer.wmua.ContestJury
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import _root_.scalikejdbc._
+import testkit.DbSpec
 
 import java.nio.file.{Files, Paths}
 
@@ -14,11 +13,7 @@ import java.nio.file.{Files, Paths}
   * round alone. The shared database has V105 already; the script is rerun on rounds whose status
   * is cleared, as a database before V105 has them.
   */
-class RoundStatusMigrationSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundStatusMigrationSpec extends DbSpec {
 
   private val Script = "conf/db/migration/default/V105__Round_status.sql"
 

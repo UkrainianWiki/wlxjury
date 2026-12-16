@@ -1,19 +1,15 @@
 package db
 
-import db.scalikejdbc.{Round, SharedTestDb, TestDb}
+import db.scalikejdbc.Round
 import org.intracer.wmua.ContestJury
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import _root_.scalikejdbc._
 import java.nio.file.{Files, Paths}
+import testkit.DbSpec
 
 /** V74: "exclude files rejected by at least N jurors", a nullable column added to the rounds,
   * NULL no filter; additive, so rerunning it changes nothing.
   */
-class PrevRejectedByMigrationSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-  sequential
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class PrevRejectedByMigrationSpec extends DbSpec {
 
   private def migrate(): Unit = {
     val sql = new String(Files.readAllBytes(Paths.get(
