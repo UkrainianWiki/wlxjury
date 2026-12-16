@@ -76,7 +76,7 @@ object MigrationNamingSpec {
     * with NULL or NOT NULL and a DEFAULT, or as `NULL` alone (NULL DEFAULT NULL on every
     * server). `CAST(… AS TIMESTAMP)` isn't a column.
     */
-  def implicitTimestamps(sql: String): Seq[String] =
+  private def implicitTimestamps(sql: String): Seq[String] =
     sql.linesIterator.map(_.trim).filterNot(_.startsWith("--")).filter {
       case timestampColumn(name, rest) if !name.equalsIgnoreCase("as") =>
         val r = rest.toLowerCase

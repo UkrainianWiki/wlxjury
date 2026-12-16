@@ -13,9 +13,9 @@ class GalleryDescriptionViewSpec extends AppSpec {
 
   private val juror = LargeViewRenders.juror
 
-  implicit val request: RequestHeader = FakeRequest("GET", "/gallery/round/1/user/1/page/1").withCSRFToken
-  implicit val flash: Flash = Flash()
-  implicit val messages: play.api.i18n.Messages =
+  private implicit val request: RequestHeader = FakeRequest("GET", "/gallery/round/1/user/1/page/1").withCSRFToken
+  private implicit val flash: Flash = Flash()
+  private implicit val messages: play.api.i18n.Messages =
     LargeViewRenders.messages(request.asInstanceOf[play.api.mvc.Request[_]])
 
   "a gallery tile's description" should {

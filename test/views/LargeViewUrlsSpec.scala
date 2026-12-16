@@ -21,7 +21,7 @@ class LargeViewUrlsSpec extends Specification {
   private val VoteAction = "controllers.LargeViewController.rateByPageId"
 
   /** What a rendered large view votes and moves to. */
-  final case class Urls(
+  private final case class Urls(
       keyVotes: Seq[String],
       ratyVotePrefixes: Seq[String],
       dataVoteUrls: Seq[String],
@@ -39,7 +39,7 @@ class LargeViewUrlsSpec extends Specification {
   private def attributes(el: Element, prefix: String): Seq[String] =
     Option(el).toSeq.flatMap(_.attributes.asScala.toSeq).filter(_.getKey.startsWith(prefix)).map(_.getValue)
 
-  def urls(html: String): Urls = {
+  private def urls(html: String): Urls = {
     val doc = Jsoup.parse(html)
     // large-keys.js's keys and large-stars.js's stars read their paths from these attributes
     val keys = doc.getElementById("large-keys")

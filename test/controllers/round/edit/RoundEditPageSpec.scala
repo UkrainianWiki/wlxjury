@@ -61,7 +61,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
   /** The fields a browser sends from the round form: inputs (a checkbox only if checked), selects'
     * chosen options, textareas.
     */
-  private def sent(doc: org.jsoup.nodes.Document, id: String = "round-form"): Seq[(String, String)] = {
+  private def sent(doc: org.jsoup.nodes.Document, id: String): Seq[(String, String)] = {
     import scala.jdk.CollectionConverters._
     val form = doc.getElementById(id)
     val inputs = form.select("input[name]").asScala.toSeq

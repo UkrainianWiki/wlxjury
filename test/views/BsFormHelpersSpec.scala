@@ -21,7 +21,7 @@ import scala.jdk.CollectionConverters._
   */
 class BsFormHelpersSpec extends Specification {
 
-  implicit val messages: Messages = MessagesImpl(
+  private implicit val messages: Messages = MessagesImpl(
     Lang("en"),
     Helpers.stubMessagesApi(
       Map("en" -> Map("error.required" -> "This field is required", "name.label" -> "Your name", "field.locked.none" -> "None"))

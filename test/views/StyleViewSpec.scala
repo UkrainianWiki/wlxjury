@@ -24,8 +24,8 @@ import scala.jdk.CollectionConverters._
   */
 class StyleViewSpec extends AppSpec {
 
-  implicit val messages: Messages = Helpers.stubMessagesApi().preferred(Seq(Lang("en")))
-  implicit val flash: Flash = Flash()
+  private implicit val messages: Messages = Helpers.stubMessagesApi().preferred(Seq(Lang("en")))
+  private implicit val flash: Flash = Flash()
 
   private val juror = User("Juror", "juror@example.org", id = Some(1), roles = Set("jury"), contestId = Some(1))
 

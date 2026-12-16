@@ -2,7 +2,7 @@ package db.scalikejdbc
 package round
 
 import org.intracer.wmua.ContestJury
-import scalikejdbc.{AutoSession, DB, DBSession}
+import scalikejdbc.{DB, DBSession}
 import testkit.DbSpec
 
 /** Tests for Round.roundUserStat and Round.selectedImageCount.
@@ -16,8 +16,6 @@ import testkit.DbSpec
 class RoundUserStatSpec extends DbSpec {
 
   // Helpers that commit data immediately so autoSession queries can see it
-
-  private def autoCommitSession: DBSession = AutoSession
 
   private def withCleanDb[A](body: DBSession => A): A = {
     DB.autoCommit { implicit session =>

@@ -441,7 +441,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
   /** A version of `r`'s source (`mode`) with `lines` lines, each naming the round's file 1 (eligible), as a fill leaves
     * a list; written after the round's others: its current source.
     */
-  private def sourceVersion(c: PhaseContest, r: Round, mode: String, lines: Int = 0): Long = DB.autoCommit { implicit s =>
+  private def sourceVersion(c: PhaseContest, r: Round, mode: String, lines: Int): Long = DB.autoCommit { implicit s =>
     val v = sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode)
       VALUES (${r.getId}, ${c.id}, ${c.admin.getId}, $mode)""".updateAndReturnGeneratedKey()
     (1 to lines).foreach { i =>

@@ -10,10 +10,10 @@ import testkit.DbSpec
 /** Importing a pasted list of files, over the live Commons: only with -Dintegration=true. */
 class ImagesFromListSpec extends DbSpec with JuryTestHelpers {
 
-  val categoryDao = CategoryJdbc
+  private val categoryDao = CategoryJdbc
 
-  val categoryName = "Category:Category Name"
-  val contestId = 10
+  private val categoryName = "Category:Category Name"
+  private val contestId = 10
 
   "contest" should {
 

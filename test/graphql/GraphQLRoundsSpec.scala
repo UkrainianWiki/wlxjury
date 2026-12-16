@@ -405,8 +405,8 @@ class GraphQLRoundsSpec extends AppDbSpec {
   }
 
   /** All pages of a list, `first` at a time, following the cursors: each page's page ids. */
-  private def allPages(app: Application, as: String, round: Long, first: Int, filter: Option[String] = None,
-                       order: Option[String] = None): Seq[Seq[Long]] = {
+  private def allPages(app: Application, as: String, round: Long, first: Int, filter: Option[String],
+                       order: Option[String]): Seq[Seq[Long]] = {
     val pages = Seq.newBuilder[Seq[Long]]
     var after = Option.empty[String]
     var more = true

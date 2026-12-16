@@ -84,7 +84,7 @@ class MonumentControllerSpec extends AppDbSpec {
   private def roundLink(body: String): Option[String] =
     """<a id="monument-round-files" href="([^"]*)"""".r.findFirstMatchIn(body).map(_.group(1).replace("&amp;", "&"))
 
-  private def contestQuery(f: Fixture, round: Option[Long] = None) =
+  private def contestQuery(f: Fixture, round: Option[Long]) =
     s"?contest=${f.contest.getId}" + round.fold("")(r => s"&round=$r")
 
   "the monument lists [A-13]" should {

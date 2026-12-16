@@ -23,7 +23,7 @@ import scala.jdk.CollectionConverters._
   * ([[RoundList.cutAt]]).
   */
 class CutPickerViewSpec extends Specification {
-  implicit val messages: play.api.i18n.Messages = Helpers.stubMessages()
+  private implicit val messages: play.api.i18n.Messages = Helpers.stubMessages()
 
   private val prev = Round(Some(1), 1, Some("Rated"), 1, rates = Round.ratesById(10))
 

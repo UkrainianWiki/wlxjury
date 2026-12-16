@@ -18,20 +18,20 @@ import scala.concurrent.duration._
 class WebJarsSpec extends Specification {
 
   // conf/application.conf's assets settings, as in production
-  lazy val config = Configuration(
+  private lazy val config = Configuration(
     ConfigFactory.parseFile(new File("conf/application.conf")).withOnlyPath("play.assets")
       .withFallback(ConfigFactory.defaultReference()).resolve()
   )
-  lazy val env = Environment.simple(mode = Mode.Prod)
-  lazy val meta = new DefaultAssetsMetadata(
+  private lazy val env = Environment.simple(mode = Mode.Prod)
+  private lazy val meta = new DefaultAssetsMetadata(
     AssetsConfiguration.fromConfiguration(config, Mode.Prod),
     env.resource _,
     new DefaultFileMimeTypes(FileMimeTypesConfiguration(Map("js" -> "text/javascript", "css" -> "text/css")))
   )
-  lazy val controller = new WebJars(new Assets(new DefaultHttpErrorHandler(), meta, env),
+  private lazy val controller = new WebJars(new Assets(new DefaultHttpErrorHandler(), meta, env),
     new DefaultHttpErrorHandler(), Helpers.stubControllerComponents())
 
-  def get(file: String) = Await.result(controller.at(file)(FakeRequest("GET", "/webjars/" + file)), 10.seconds)
+  private def get(file: String) = Await.result(controller.at(file)(FakeRequest("GET", "/webjars/" + file)), 10.seconds)
 
   "the pages' webjars" should {
     "be served and cached for a year" in {

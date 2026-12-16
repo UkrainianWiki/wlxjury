@@ -20,7 +20,7 @@ import scala.jdk.CollectionConverters._
   */
 class CollapsibleIndicatorViewSpec extends Specification {
 
-  implicit val messages: Messages = Helpers.stubMessages()
+  private implicit val messages: Messages = Helpers.stubMessages()
 
   private def card(open: Boolean): Document = Jsoup.parseBodyFragment(
     views.html.snippets.collapsible("round.filters", "headingX", "collapseX", open, helpTopic = Some("choose-files"))(play.twirl.api.Html("<p>body</p>")).body)

@@ -12,7 +12,7 @@ import scala.jdk.CollectionConverters._
   * the reachable choices (CutPickerFormSpec). The legacy 0 still binds as no filter.
   */
 class MinJurorsChoiceSpec extends AppSpec {
-  implicit val messages: play.api.i18n.Messages = Helpers.stubMessages()
+  private implicit val messages: play.api.i18n.Messages = Helpers.stubMessages()
 
   private val base = Map(
     "number" -> "0", "name" -> "Final", "contest" -> "1", "roles" -> "jury",

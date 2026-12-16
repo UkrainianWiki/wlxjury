@@ -17,11 +17,11 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
 
   stopOnFail
 
-  val category = "Category:Category Name"
-  val contestId = 10
-  val idTemplate = "MonumentId"
+  private val category = "Category:Category Name"
+  private val contestId = 10
+  private val idTemplate = "MonumentId"
 
-  def createContest(
+  private def createContest(
       monumentIdTemplate: Option[String] = None,
       id: Option[Long] = Some(contestId),
       images: Option[String] = Some(category)
@@ -37,25 +37,25 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
     )
 
   /** The contest's files, as stored. */
-  def stored(contest: ContestJury): Seq[Image] =
+  private def stored(contest: ContestJury): Seq[Image] =
     imageDao.findByContest(contestDao.findById(contest.getId).get).sortBy(_.pageId)
 
   /** Imports `images` as Commons has them (the file page's text has their description):
     * the job afterwards.
     */
-  def importFiles(images: Seq[Image], contest: ContestJury, source: String = category, titles: String = "",
+  private def importFiles(images: Seq[Image], contest: ContestJury, source: String = category, titles: String = "",
       pageSize: Option[Int] = Some(50)): Job =
     importFrom(new FakeCommonsSource(images.map(file)), contest, source, titles, pageSize)
 
-  def importFrom(commons: FakeCommonsSource, contest: ContestJury, source: String = category, titles: String = "",
-      pageSize: Option[Int] = Some(50)): Job = {
+  private def importFrom(commons: FakeCommonsSource, contest: ContestJury, source: String = category, titles: String = "",
+      pageSize: Option[Int]): Job = {
     val services = new TestImportServices(commons, pageSize)
     val job = services.imageService.importFiles(contest, source, titles).toOption.get
     JobJdbc.findById(job.id).get
   }
 
   /** Imports `images` from a pasted list: what became of the contest's previous list. */
-  def importListed(images: Seq[Image], contest: ContestJury): ImageService.ListCopy =
+  private def importListed(images: Seq[Image], contest: ContestJury): ImageService.ListCopy =
     new TestImportServices(new FakeCommonsSource(images.map(file)), Some(50)).imageService
       .importFilesWithList(contest, category, images.map(_.title).mkString(System.lineSeparator))._2
 

@@ -167,12 +167,12 @@ class MigrationSchemaSpec extends Specification {
 object MigrationSchemaSpec {
 
   /** The first migration written to the naming rule (P0's V82 renamed the old names). */
-  val From = 83
+  private val From = 83
 
-  final case class Named(table: String, name: String, kind: String)
+  private final case class Named(table: String, name: String, kind: String)
 
   /** What's wrong: `subject` is the name, `unnamed`, or the missing table option. */
-  final case class Problem(table: String, subject: String, what: String) {
+  private final case class Problem(table: String, subject: String, what: String) {
     override def toString = s"$table: $subject ($what)"
   }
 
@@ -218,7 +218,7 @@ object MigrationSchemaSpec {
   /** The SQL with `--` (followed by a blank), `#` and `/* */` comments outside string
     * literals blanked (offsets kept).
     */
-  def stripComments(sql: String): String = {
+  private def stripComments(sql: String): String = {
     val out = new StringBuilder(sql)
     def blank(from: Int, to: Int): Unit = (from until to).foreach(k => if (out(k) != '\n') out(k) = ' ')
     var i = 0
@@ -243,7 +243,7 @@ object MigrationSchemaSpec {
     * default holds text, which the lint must not read as DDL (`COMMENT='UNIQUE'`,
     * `COMMENT='ENGINE=InnoDB'`). Other literals stay: V85's dynamic DDL is in strings.
     */
-  def blankValues(sql: String): String = {
+  private def blankValues(sql: String): String = {
     val out = new StringBuilder(sql)
     ValueLiteral.findAllMatchIn(sql).foreach { m =>
       (m.end until literalEnd(sql, m.end)).foreach(k => if (out(k) != '\n') out(k) = ' ')
@@ -282,7 +282,7 @@ object MigrationSchemaSpec {
   /** The indexes and constraints the SQL names, each with the table of the `CREATE TABLE` or
     * `ALTER TABLE` it is in (dynamic SQL in string literals included: V85's `EXECUTE IMMEDIATE`).
     */
-  def names(sql: String): Seq[Named] = named(blankValues(stripComments(sql))).map(_._2)
+  private def names(sql: String): Seq[Named] = named(blankValues(stripComments(sql))).map(_._2)
 
   private def named(s: String): Seq[(Int, Named)] = {
     val ts = tables(s)
@@ -335,7 +335,7 @@ object MigrationSchemaSpec {
     }
 
   /** Every problem, in the order they appear (a table's options at the end of its statement). */
-  def problems(sql: String): Seq[Problem] = {
+  private def problems(sql: String): Seq[Problem] = {
     val s = blankValues(stripComments(sql))
     val badNames = named(s).filterNot { case (_, n) =>
       val name = n.name.toLowerCase

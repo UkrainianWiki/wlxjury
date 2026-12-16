@@ -28,9 +28,9 @@ class CriteriaResultsViewSpec extends AppSpec {
   private val hostile = Criterion(2, "criterion.custom.2", xss)
   private val criteria = Seq(quality, hostile)
 
-  implicit val request: Request[AnyContentAsEmpty.type] = LargeViewRenders.request("/byrate/round/1/user/0/page/1")
-  implicit val flash: Flash = Flash()
-  implicit val messages: Messages = LargeViewRenders.realMessages
+  private implicit val request: Request[AnyContentAsEmpty.type] = LargeViewRenders.request("/byrate/round/1/user/0/page/1")
+  private implicit val flash: Flash = Flash()
+  private implicit val messages: Messages = LargeViewRenders.realMessages
 
   /** File 301 rated by two jurors in both criteria: 8 + 6 and 6 + 9, so 29 over 2 jurors, 14.5
     * per juror, 7.25 per criterion; quality 7, the other 7.5. File 302 has no fully rated vote.

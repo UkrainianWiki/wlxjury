@@ -7,9 +7,9 @@ import testkit.AppSpec
 
 class PrevRoundHiddenInputSpec extends AppSpec {
 
-  implicit val messages: play.api.i18n.Messages = Helpers.stubMessages()
+  private implicit val messages: play.api.i18n.Messages = Helpers.stubMessages()
 
-  def round(id: Long) =
+  private def round(id: Long) =
     new Round(id = Some(id), number = id, name = Some(s"R$id"), contestId = 619,
       rates = Round.binaryRound)
 

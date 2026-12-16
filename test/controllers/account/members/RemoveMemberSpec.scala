@@ -42,7 +42,7 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
   private def role(u: User, contestId: Long = 10): Option[String] = UserContestJdbc.find(u.getId, contestId).map(_.role)
 
   private def request(method: String, by: User, sessionContest: Long, id: Long, contestId: Long,
-      signedIn: Boolean = true) = {
+      signedIn: Boolean) = {
     val r = FakeRequest(method, s"/users/$id/remove?contestId=$contestId")
     if (signedIn) r.withSession(Secured.UserName -> by.email, Secured.CurrentContestId -> sessionContest.toString) else r
   }

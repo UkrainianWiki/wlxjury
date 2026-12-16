@@ -86,6 +86,17 @@ is a trait of specs2's `SpecificationLike` and ten Play traits; through an abstr
 generated once. Measured: the cold test compile 15 % faster, its sampled live heap about a fifth
 smaller, and it passes at 2048m ([plan](../plans/2026-11-30-test-framework-evaluation.md) §11).
 
+**1.4a A spec's own members are `private`.** A top-level member of a spec class or of its
+companion object (a helper `def`, a fixture `val`, an `implicit val`, a case class) is `private`;
+`protected` in a base that subclasses use; an `override` (also of an abstract member) keeps its
+parent's visibility. One that another spec of the same file reads is `private[package]`
+(`UserContestSpec.badRoles`); one that a spec in another file reads stays public, and its file is
+on `testkit.SpecMembersSpec`'s allowance with the reader as its reason (`RouteAuthSpec.Public`,
+read by `SignedOutSpec`). Test sources compile with `-Wunused:privates` as an error
+(`build.sbt`; not the Gatling simulations), so a private member or default argument nothing reads
+fails the compile and is deleted. *Why:* a public helper looks shared and is never reported as dead; most
+specs' helpers are read by their own examples only.
+
 **1.5 A reusable component is tested once, as a component.** Its model gets a pure spec and its
 template a view spec that renders it from model values, edges included; a page that uses it
 checks only that it passes the component the right values (its count, its page, its URLs), not
@@ -623,10 +634,12 @@ the process's exit code decide. Full logs stay under `target/checks/`.
 **8.5 The suite runs in forks.** `Test / testGrouping` (`build.sbt`; the rules in
 `project/TestForks.scala`, checked by `deployment.TestForksSpec`) splits the specs into N groups, each
 a forked JVM with its own MariaDB container (§2.2), and runs the N at once. The forks' heap is set
-by the build (`TestForks.ForkHeapMb`, 384m), so a plain `sbt test` is bounded too; a `-Xmx` in
-`Test / javaOptions` (a benchmark's, a measurement's) comes after it and wins. 384m is 1.6× the largest
-heap in use after a full collection in a full run (241 MB), as fast as 768m, since the Gatling
-fixture is built in batches (plan §12, "The Gatling fixture in batches, the forks' heap in the build"):
+by the build (`TestForks.ForkHeapMb`, 384m), so a plain `sbt test` is bounded too (without it a fork
+gets the JVM's default, a quarter of the memory available to it); a `-Xmx` in `Test / javaOptions`
+(a benchmark's, a measurement's) comes after it and wins. 384m is 1.6× the largest heap in use after
+a full collection in a full run (241 MB), as fast as 768m, since the Gatling fixture is built in
+batches; before, its build held about 0.5 GB and set the heap at 768m (plan §12, "The test forks'
+heap" and "The Gatling fixture in batches, the forks' heap in the build"):
 - **N** is `-Dwlxjury.test.forks=N` on sbt's command line, read when the build loads (not by `set`);
   without it, one fork per 4 cores, at most 3 (3 on a 12-core host, 1 on CI's 4 cores, which sets
   its own: §8.3), and no more than a shared lock slot has room for ("Choosing N"). `-Dwlxjury.test.forks=1` is the one JVM of before, in the same order.
@@ -1041,6 +1054,7 @@ accumulate until `target/browser-test/` is deleted.
 | Rule | Enforced by | State |
 |---|---|---|
 | 1.4 a spec on the database extends a `testkit` base | `testkit.SpecBasesSpec` (a scan of `test/`'s class headers, with its self-test and an allowance per file with a reason, empty) | enforced |
+| 1.4a a spec's own members private; none unused | `testkit.SpecMembersSpec` (with its self-test); `-Wunused:privates` as an error in Test (`build.sbt`) | enforced |
 | 2.4 the pool belongs to Play's app; the tests' own pool is HikariCP | `ConnectionPoolConfigSpec` | enforced |
 | 3.1 lock specs fail without the lock | each lock spec's own "without the lock" check (db §7.6) | enforced per spec |
 | 3.2 `round_image` invariants | `RoundImageInvariants` in the write specs | enforced |

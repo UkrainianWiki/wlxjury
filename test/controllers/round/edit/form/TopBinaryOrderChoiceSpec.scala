@@ -14,7 +14,7 @@ import scala.jdk.CollectionConverters._
   * one), and stored only with a top-N.
   */
 class TopBinaryOrderChoiceSpec extends AppSpec {
-  implicit val messages: play.api.i18n.Messages = Helpers.stubMessages()
+  private implicit val messages: play.api.i18n.Messages = Helpers.stubMessages()
 
   private val base = Map(
     "number" -> "0", "name" -> "Final", "contest" -> "1", "roles" -> "jury",

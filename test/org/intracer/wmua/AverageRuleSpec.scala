@@ -15,7 +15,7 @@ import play.api.i18n.Messages
   */
 class AverageRuleSpec extends Specification {
 
-  implicit val messages: Messages = views.LargeViewRenders.realMessages
+  private implicit val messages: Messages = views.LargeViewRenders.realMessages
 
   private val image = Image(1, "File:Image1.jpg", None, None, 640, 480, Some("07-101-0001"))
 

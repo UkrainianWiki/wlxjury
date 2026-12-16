@@ -35,7 +35,7 @@ class RoundWorstMarkFormSpec extends AppDbSpec {
   /** The form as the page posts it: `worst` the checkbox (None: unchecked), `shown` the hidden
     * field the page has with the checkbox.
     */
-  private def form(round: Round, worst: Boolean, shown: Boolean = true, extra: Seq[(String, String)] = Nil) =
+  private def form(round: Round, worst: Boolean, shown: Boolean = true, extra: Seq[(String, String)]) =
     Seq("id" -> round.getId.toString, "number" -> round.number.toString, "name" -> "R",
       "contest" -> round.contestId.toString, "roles" -> "jury", "distributeAfter" -> "true", "distribution" -> "0",
       "rates" -> round.rates.id.toString, "minMpx" -> "", "minSize" -> "", "mediaType" -> "all") ++

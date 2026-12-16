@@ -2,7 +2,7 @@ package db.scalikejdbc
 package image
 
 import org.intracer.wmua.Image
-import scalikejdbc.{AutoSession, DBSession}
+import scalikejdbc.DBSession
 import testkit.RollbackDbSpec
 
 class ImageSpec extends RollbackDbSpec {
@@ -11,7 +11,7 @@ class ImageSpec extends RollbackDbSpec {
     Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
 
   private def addToContest(contestId: Long, images: Seq[Image])
-      (implicit session: DBSession = AutoSession): Unit =
+      (implicit session: DBSession): Unit =
     CategoryLinkJdbc.addToCategory(
       ContestJuryJdbc.findById(contestId).flatMap(_.categoryId).get,
       images

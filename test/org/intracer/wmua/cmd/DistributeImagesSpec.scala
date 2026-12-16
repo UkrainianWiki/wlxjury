@@ -57,9 +57,9 @@ object DistributeImagesSpec {
   private val files = List(image, video)
   private val juror = User("Juror", "juror@example.com", id = Some(10L), roles = Set("jury"))
 
-  def di(images: List[Image]) = new DistributeImages(mockRepo(images))
+  private def di(images: List[Image]) = new DistributeImages(mockRepo(images))
 
-  def mockRepo(images: List[Image]): ImageRepo = {
+  private def mockRepo(images: List[Image]): ImageRepo = {
     val repo = mock[ImageRepo]
     repo.byRoundMerged(roundId, tally = round.isBinary).returns(Nil)
     repo.findByContestId(contestId).returns(images)

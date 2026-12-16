@@ -17,7 +17,7 @@ import scala.jdk.CollectionConverters._
   */
 class RoundIconViewSpec extends Specification {
 
-  implicit val messages: Messages = LargeViewRenders.realMessages
+  private implicit val messages: Messages = LargeViewRenders.realMessages
 
   private def round(rates: db.scalikejdbc.Rates, active: Boolean) =
     Round(Some(1), 1, Some("Final"), 1, rates = rates, active = active)

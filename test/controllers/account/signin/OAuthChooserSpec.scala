@@ -19,11 +19,11 @@ import scala.concurrent.Future
   */
 class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
 
-  implicit def materializer(implicit app: Application): Materializer = app.materializer
+  private implicit def materializer(implicit app: Application): Materializer = app.materializer
 
-  val Host = "jury.example.org"
+  private val Host = "jury.example.org"
 
-  object FakeWikimedia extends OAuthProvider {
+  private object FakeWikimedia extends OAuthProvider {
     @volatile var profile: ExternalProfile = ExternalProfile(OAuthProviders.Wikimedia, "nobody")
     val id: String = OAuthProviders.Wikimedia
     def authorizationUri(client: OAuthClient, redirectUri: URI, flow: OAuthFlow): URI =
@@ -31,46 +31,46 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
     def exchange(client: OAuthClient, redirectUri: URI, code: String, flow: OAuthFlow): ExternalProfile = profile
   }
 
-  val settings = new OAuthSettings(Configuration.from(Map(
+  private val settings = new OAuthSettings(Configuration.from(Map(
     "oauth.wikimedia.clients" -> Seq(Map("host" -> Host, "clientId" -> "wm-client", "clientSecret" -> "wm-secret"))
   )))
 
-  def oauth(implicit app: Application) =
+  private def oauth(implicit app: Application) =
     new OAuthController(settings, new OAuthProviders(Seq(FakeWikimedia)), app.injector.instanceOf[BlockingExecutionContext],
       app.injector.instanceOf[ControllerComponents], ThemeCookies.default)
 
-  def chooser(mail: RecordingMail)(implicit app: Application) =
+  private def chooser(mail: RecordingMail)(implicit app: Application) =
     new OAuthChooserController(app.injector.instanceOf[BlockingExecutionContext],
       app.injector.instanceOf[ControllerComponents], ThemeCookies.default, userService(mail))
 
-  def get(path: String, session: Session = Session()) =
+  private def get(path: String, session: Session = Session()) =
     FakeRequest(GET, path).withHeaders(HOST -> Host).withSession(session.data.toSeq: _*)
 
-  def post(path: String, session: Session, form: (String, String)*) =
+  private def post(path: String, session: Session, form: (String, String)*) =
     FakeRequest(POST, path).withHeaders(HOST -> Host).withSession(session.data.toSeq: _*).withFormUrlEncodedBody(form: _*)
 
   /** Signs in with Wikimedia as `username`: the callback's result. */
-  def signIn(username: String, subject: String = "wm-1")(implicit app: Application): Future[Result] = {
+  private def signIn(username: String, subject: String = "wm-1")(implicit app: Application): Future[Result] = {
     FakeWikimedia.profile = ExternalProfile(OAuthProviders.Wikimedia, subject, username = Some(username))
     val started = oauth.login("wikimedia")(get("/oauth/wikimedia/login"))
     val s = session(started)
     oauth.callback("wikimedia")(get(s"/oauth/wikimedia/callback?code=c&state=${s.get(OAuthController.StateKey).get}", s))
   }
 
-  def flowOf(result: Future[Result]): String = session(result).get(OAuthChooserController.Flow).get
+  private def flowOf(result: Future[Result]): String = session(result).get(OAuthChooserController.Flow).get
 
   /** The session's option token of the account. */
-  def optionOf(s: Session, user: User): String =
+  private def optionOf(s: Session, user: User): String =
     s.get(OAuthChooserController.Options).get.split(",").map(_.split(":")).collectFirst {
       case Array(o, id) if id == user.getId.toString => o
     }.get
 
-  def actsAs(s: Session): Option[Long] = Secured.sessionUserOf(FakeRequest().withSession(s.data.toSeq: _*)).flatMap(_.id)
+  private def actsAs(s: Session): Option[Long] = Secured.sessionUserOf(FakeRequest().withSession(s.data.toSeq: _*)).flatMap(_.id)
 
   /** Two accounts with the wiki account "Twin Name", as S2 stores both: a placeholder (no
     * password, no email) and a juror who signs in with a password and has a verified email.
     */
-  def twins(): (User, User) = {
+  private def twins(): (User, User) = {
     createContests(10L)
     val placeholder = User.create(User("Placeholder", "", password = None, wikiAccount = Some("Twin Name")))
     UserContestJdbc.createMembership(placeholder.getId, 10L, "board")
@@ -226,7 +226,7 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
   }
 
   /** The lines a logger wrote while `f` ran. */
-  def accountLogOf[T](name: String)(f: => T): (T, Seq[String]) = {
+  private def accountLogOf[T](name: String)(f: => T): (T, Seq[String]) = {
     val logger = org.slf4j.LoggerFactory.getLogger(name).asInstanceOf[ch.qos.logback.classic.Logger]
     val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
     appender.start()

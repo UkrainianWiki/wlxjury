@@ -23,13 +23,13 @@ import testkit.Fixtures.verifiedRoot
   */
 class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport {
 
-  implicit def materializer(implicit app: Application): Materializer = app.materializer
+  private implicit def materializer(implicit app: Application): Materializer = app.materializer
 
-  val Host  = "jury.example.org"
-  val Other = "jury.other.example"
+  private val Host  = "jury.example.org"
+  private val Other = "jury.other.example"
 
   /** Signs in whoever `profile` says, for the code "good-code". */
-  class FakeProvider(val id: String) extends OAuthProvider {
+  private class FakeProvider(val id: String) extends OAuthProvider {
     @volatile var profile: ExternalProfile = ExternalProfile(id, "nobody")
     @volatile var exchanges = 0
 
@@ -44,10 +44,10 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
     }
   }
 
-  val google    = new FakeProvider(OAuthProviders.Google)
-  val wikimedia = new FakeProvider(OAuthProviders.Wikimedia)
+  private val google    = new FakeProvider(OAuthProviders.Google)
+  private val wikimedia = new FakeProvider(OAuthProviders.Wikimedia)
 
-  val settings = new OAuthSettings(
+  private val settings = new OAuthSettings(
     Configuration.from(
       Map(
         "oauth.google.clientId"     -> "google-client",
@@ -58,9 +58,9 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
     )
   )
 
-  def controller(implicit app: Application): OAuthController = controllerWith(new OAuthProviders(Seq(google, wikimedia)))
+  private def controller(implicit app: Application): OAuthController = controllerWith(new OAuthProviders(Seq(google, wikimedia)))
 
-  def controllerWith(providers: OAuthProviders)(implicit app: Application): OAuthController =
+  private def controllerWith(providers: OAuthProviders)(implicit app: Application): OAuthController =
     new OAuthController(
       settings,
       providers,
@@ -69,19 +69,19 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       ThemeCookies.default
     )
 
-  def loginPageController(implicit app: Application) =
+  private def loginPageController(implicit app: Application) =
     new LoginController(userService(new RecordingMail), app.injector.instanceOf[ControllerComponents],
       app.injector.instanceOf[modules.SignInExecutionContext], ThemeCookies.default, settings)
 
-  def profileController(implicit app: Application) =
+  private def profileController(implicit app: Application) =
     new UserController(app.injector.instanceOf[ControllerComponents], userService(new RecordingMail),
       app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default, settings)
 
-  def get(path: String, host: String = Host, session: Session = Session()) =
+  private def get(path: String, host: String = Host, session: Session = Session()) =
     FakeRequest(GET, path).withHeaders(HOST -> host).withSession(session.data.toSeq: _*)
 
   /** Leaves for the provider and comes back with `query`; the callback's result. */
-  def signIn(provider: String, query: Map[String, String] => String, session: Session = Session(),
+  private def signIn(provider: String, query: Map[String, String] => String, session: Session = Session(),
              returnTo: Option[String] = None)(implicit app: Application): Future[Result] = {
     val started = controller.login(provider, returnTo)(get(s"/oauth/$provider/login", session = session))
     status(started) === SEE_OTHER
@@ -90,36 +90,36 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
     controller.callback(provider)(get(callback, session = flowSession))
   }
 
-  def sessionOf(result: Future[Result]): Session = session(result)
+  private def sessionOf(result: Future[Result]): Session = session(result)
 
-  def good(flow: Map[String, String]): String = s"code=good-code&state=${flow(OAuthController.StateKey)}"
+  private def good(flow: Map[String, String]): String = s"code=good-code&state=${flow(OAuthController.StateKey)}"
 
   /** A signed-in session of `user`, as a password sign-in makes it. */
-  def signedInAs(user: User): Session = Session(Secured.signedInSession(user, user.emailLo, keep = false).toMap)
+  private def signedInAs(user: User): Session = Session(Secured.signedInSession(user, user.emailLo, keep = false).toMap)
 
   /** Leaves for the provider to link, from `user`'s own profile (its link nonce, M3). */
-  def linkStart(provider: String, user: User, from: Session = Session())(implicit app: Application): Future[Result] =
+  private def linkStart(provider: String, user: User, from: Session = Session())(implicit app: Application): Future[Result] =
     call(controller.link(provider, Some("profile-nonce")),
       get(s"/oauth/$provider/link", session = Session((if (from.isEmpty) signedInAs(user) else from).data +
         (OAuthController.LinkNonceKey -> "profile-nonce"))))
 
   /** Links `profile` to `user`'s account from their profile; the callback's result. */
-  def linkWith(provider: String, user: User, from: Session = Session())(implicit app: Application): Future[Result] = {
+  private def linkWith(provider: String, user: User, from: Session = Session())(implicit app: Application): Future[Result] = {
     val s = sessionOf(linkStart(provider, user, from))
     controller.callback(provider)(get(s"/oauth/$provider/callback?${good(s.data)}", session = s))
   }
 
   /** The account the session acts as, if any (Secured.sessionUserOf: id, version, S3's limits). */
-  def actsAs(s: Session): Option[Long] = Secured.sessionUserOf(FakeRequest().withSession(s.data.toSeq: _*)).flatMap(_.id)
+  private def actsAs(s: Session): Option[Long] = Secured.sessionUserOf(FakeRequest().withSession(s.data.toSeq: _*)).flatMap(_.id)
 
   /** An account whose holder proved its email, a member of contest 10 with `role` if given. */
-  def verified(email: String, role: Option[String] = Some("organizer"), wikiAccount: Option[String] = None): User = {
+  private def verified(email: String, role: Option[String] = Some("organizer"), wikiAccount: Option[String] = None): User = {
     val u = account(email, None, "jury", verified = true, wikiAccount = wikiAccount)
     role.foreach(UserContestJdbc.createMembership(u.getId, 10L, _))
     u
   }
 
-  def verifyWiki(u: User): User = {
+  private def verifyWiki(u: User): User = {
     DB.autoCommit { implicit s => sql"UPDATE users SET wiki_account_verified_at = NOW(3) WHERE id = ${u.getId}".update.apply() }
     User.findById(u.getId).get
   }
@@ -127,7 +127,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
   /** A Google profile with a verified email Google is authoritative for (M4): a Gmail address, or
     * here a Workspace account's (an `hd` claim).
     */
-  def googleProfile(sub: String, email: String) =
+  private def googleProfile(sub: String, email: String) =
     ExternalProfile("google", sub, Some(email), emailVerified = true,
       hostedDomain = Option.when(!email.endsWith("@gmail.com"))(email.substring(email.indexOf('@') + 1)))
 

@@ -9,7 +9,7 @@ import services.{SMTPOrWikiMail, UserService}
 
 class UserControllerSpec extends AppSpec with PlayTestDb with Mockito {
 
-  val sender = User("Admin User", "email@server.com", None, contestId = None)
+  private val sender = User("Admin User", "email@server.com", None, contestId = None)
 
   "fill template" should {
 

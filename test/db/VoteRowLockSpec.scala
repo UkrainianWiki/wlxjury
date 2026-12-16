@@ -109,7 +109,7 @@ object VoteRowLockSpec {
     Literal.findAllMatchIn(code).map(m => Option(m.group(1)).getOrElse(m.group(2))).toSeq
 
   /** The SQL literals in `code` that lock or write `vote` or `vote_aside` rows. */
-  def lockingOrWriting(code: String): Seq[String] =
+  private def lockingOrWriting(code: String): Seq[String] =
     literals(code).filter(sql => VoteTable.findFirstIn(sql).isDefined && LocksOrWrites.findFirstIn(sql).isDefined)
 
   private def upsertByKey(sql: String): Boolean =
@@ -119,7 +119,7 @@ object VoteRowLockSpec {
   /** The SQL literals in `code` that lock, write or upsert a vote row by (page_id, jury_id)
     * without its id.
     */
-  def byUniqueKey(code: String): Seq[String] =
+  private def byUniqueKey(code: String): Seq[String] =
     literals(code).filter { sql =>
       upsertByKey(sql) || (
         VoteTable.findFirstIn(sql).isDefined && LocksOrWrites.findFirstIn(sql).isDefined &&
