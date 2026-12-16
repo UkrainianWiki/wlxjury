@@ -47,6 +47,11 @@ structural write outside a transaction, at run time.
    victim, error 1213), `localTx(f)` (a plain transaction, no retry) and `read(f)` (a read-only
    session). Services and controllers get their sessions only from it. The job scheduler's
    step transaction stays where it is (it is the step's owner, §5.1) and passes its session on.
+   **Name decided (`tx-runner`, #423): `db.scalikejdbc.TxRunner`,** a trait, with the pool's
+   `PoolTxRunner` bound in `AppModule`. Not `Tx`: `import scalikejdbc._`, in nearly every DAO
+   and service, brings in ScalikeJDBC's own `scalikejdbc.Tx`, which takes the place of a
+   `db.scalikejdbc.Tx` defined in another file of the package (the first compile failed on it).
+   `ReadCommitted.localTx` went with it: its one caller is a `WriteTx.write` (db practices §5.1a).
 2. **DAO methods take `(implicit session: DBSession)` with no default,** readers too. A caller
    without a transaction takes `tx.read { implicit s => … }` around the reads of one request,
    which is also one connection per request instead of one per read.
@@ -69,7 +74,7 @@ the accounts' writers), and none mixes with a feature.
 | Step | What | Size | When |
 |---|---|---|---|
 | `session-guard` | The guard with today's allowance per file, and §5.2's text | S | First, any time: it changes no behaviour |
-| `tx-runner` | The runner, bound by Guice; `WriteTx.write` and `ReadCommitted.localTx` become its methods (callers unchanged in this step) | S–M | Right after |
+| `tx-runner` | The runner, bound by Guice; `WriteTx.write` becomes its method (callers unchanged in this step; `ReadCommitted.localTx` removed instead, §3.1) | S–M | Right after |
 | `writers-no-default` | The 36 writers and the inherited `CRUDMapper` writers lose their defaults; callers pass the runner's session; §11 V8's plain transactions move to `tx.localTx` | M–L, by DAO | Next; the accounts' DAOs first (the most writers, the accounts plan's work is merged) |
 | `readers-no-default` | The readers, one package or page area per PR, a request's reads in one `tx.read` | L in all, M each | Area by area, when no feature PR is open on that area (round pages' Part D polish, accounts' join); a feature that touches a DAO does this step for that DAO first, in a PR before its own |
 | `tests-tx-runner` | The tests' runner (§5) and the specs moved off truncation where it fits | M | After `writers-no-default`, measured against what targeted truncation left |
