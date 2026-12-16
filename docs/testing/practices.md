@@ -216,6 +216,30 @@ transaction is invisible to it (`Secured.userFromRequest`, `GalleryService`, `Ro
 | Tests needing custom Play config | add `implicit val cfg: Map[String, String] = Map(...)` before `testDbApp` call — starts a fresh per-test app |
 | Tests through the release's filters (CSP, allowed hosts, CSRF on) | `ProductionFilters.withSharedApp { app => }` (or `CsrfTestApp.withCsrfApp`): one JVM-wide app, truncated per call, never stopped by a spec (no `running`, no `TestServer`); an example that moves app-level state (the pre-S3 upgrade window), binds modules or serves the app uses `ProductionFilters.withApp` / `withAppWith`; one config shared by a spec's examples: `ProductionFilters.OwnApp`, stopped in `afterAll` |
 
+**2.1a The cleanup and its guard.** `SharedTestDb.truncateAll()` (and `SharedPlayApp.truncateAll()`,
+the same) empties only the tables that have rows. The tables come from the schema
+(`information_schema`, read once after the migrations), not a hand list, so a new migration's table
+is cleaned without a change here. One statement counts every table's rows, up to 1,001. A table
+with rows gets a `DELETE` under `SET STATEMENT foreign_key_checks = 0` (a `TRUNCATE` above 1,000
+rows); an empty one gets nothing. The caches keyed by ids (`RoundImageCounts`, `RegionCountCache`)
+are cleared. `SharedTestDb.keptTables` names the tables left as the migrations made them, each with
+its reason: Flyway's history, the shipped criteria (`criterion` loses only the rows a test added),
+and the one-row tables of V80 and V81. The rolled-back examples (`AutoRollbackDb`, `dbTest`) call
+it too; when nothing was committed, it is that one count.
+- **The guard:** after a delete, the count runs again; every cleaned table must be empty and every
+  kept table at its row count after the migrations, or the example fails with the tables and their
+  counts. A committed write from anywhere (an `autoSession` call inside a rolled-back example, a
+  job's thread) is rows in the next count, so it is cleaned and checked.
+- **Ids:** after the migrations every table's `AUTO_INCREMENT` is set to 1,000,000
+  (`SharedTestDb.FirstId`). A `DELETE` keeps it, so generated ids grow from there over a JVM's
+  examples (a `TRUNCATE` sets it back to 1,000,000). They never meet the small ids specs choose
+  (contest 10, a missing round 999999), whatever ran before in the fork, and a spec that assumes
+  ids from 1 fails every time, not in one order only (§2.5).
+
+*Why:* a `TRUNCATE` re-creates the table's file, 0.7–1.5 ms even on an empty table; the 33
+`TRUNCATE`s of every call were 11 % of a one-fork run, and the hand list had missed `vote_orphan`,
+which the app writes ([plan](../plans/2026-11-30-test-framework-evaluation.md) §12).
+
 The DAOs are available in specs as `contestDao`, `imageDao`, `roundDao`, `selectionDao`
 (`VoteJdbc`) and `userDao` (`TestDb`). The set-up registers no ORM association: a spec's finders run the
 statements production runs (db §3.6).
@@ -230,7 +254,7 @@ same setup serves the migration specs' scratch databases (on this server) and
 data lives in the Docker VM's memory: about 0.25–0.4 GB a container, its tmpfs included
 ([plan](../plans/2026-11-30-test-framework-evaluation.md) §12, "Memory of the forks and their
 containers"). *Why:* `TRUNCATE` re-creates table files:
-0.5–1 s per `truncateAll` on disk, 30–40 ms on tmpfs; the suite went from 21:25 to 6:57
+0.5–1 s per `truncateAll` on disk, 30–40 ms on tmpfs (before §2.1a's cleanup); the suite went from 21:25 to 6:57
 (`2d5d0ef4`). It is fast, not durable: never a benchmark (performance §4.6).
 
 **2.3 Lock timeouts fail fast.** The test server runs `--innodb-lock-wait-timeout=10` (row
@@ -272,8 +296,8 @@ registration at each app's start and again after its stop slept 50.6 s of a one-
 ([plan](../plans/2026-11-30-test-framework-evaluation.md) §12); and a spec on another pool than
 production's tests a pool that never runs.
 
-**2.5 Order independence.** A spec seeds what it reads and never relies on ids from 1 or on rows
-another spec left; `AutoRollbackDb` empties the database before each example (`a65e165c`). A
+**2.5 Order independence.** A spec seeds what it reads and never relies on ids from 1 (generated
+ids start at 1,000,000, §2.1a) or on rows another spec left; `AutoRollbackDb` empties the database before each example (`a65e165c`). A
 spec's raw `INSERT INTO vote` adds its `round_image` row too, or calls `RoundImageJdbc.sync`
 ([db](../db/practices.md) §3.7).
 

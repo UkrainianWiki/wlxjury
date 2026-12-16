@@ -554,7 +554,9 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
           afterFail must_=== (true -> 0)
           scheduler.retry(job.id)
         }
-        val holders = sql"SELECT page_id, jury_id FROM vote WHERE round_id = $r ORDER BY page_id".map(rs => rs.long(1) -> rs.long(2)).list()
+        // each file's holder by the juror's place in js: the two runs' accounts have different ids
+        val holders = sql"SELECT page_id, jury_id FROM vote WHERE round_id = $r ORDER BY page_id"
+          .map(rs => rs.long(1) -> js.indexWhere(_.getId == rs.long(2)).toLong).list()
         (perPage(r), holders, JobJdbc.findById(job.id).get.status match { case JobStatus.Done => 1L; case _ => 0L })
       }
       val plain = run(None)

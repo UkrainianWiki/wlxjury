@@ -1,7 +1,6 @@
 package db.scalikejdbc
 
 import play.api.Application
-import scalikejdbc.{DB, SQL}
 
 import scala.concurrent.Await
 import scala.concurrent.duration._
@@ -39,20 +38,9 @@ object SharedPlayApp {
     _app
   }
 
-  /** Truncate all data tables so each spec/test starts with an empty database. */
+  /** Cleans the tables so each test starts with an empty database: [[SharedTestDb.truncateAll]]. */
   def truncateAll(): Unit = {
     require(initialized, "SharedPlayApp must be initialized before truncateAll()")
-    // never under a lock spec's operation that may still write (HeldRoundLock)
-    HeldRoundLock.requireNoStuckOperation()
-    DB.autoCommit { implicit session =>
-      SQL("SET FOREIGN_KEY_CHECKS=0").execute.apply()
-      SharedTestDb.dataTables.foreach(t => SQL(s"TRUNCATE TABLE `$t`").execute.apply())
-      // the catalogue keeps the criteria V83 ships, which no test adds
-      SQL(s"DELETE FROM criterion WHERE id > ${org.intracer.wmua.Criterion.Shipped.size}").execute.apply()
-      SQL("SET FOREIGN_KEY_CHECKS=1").execute.apply()
-    }
-    // TRUNCATE resets AUTO_INCREMENT, so round ids are reused
-    RoundImageCounts.clear()
-    RegionCountCache.clear()
+    SharedTestDb.cleanTables()
   }
 }
