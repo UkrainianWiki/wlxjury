@@ -15,6 +15,7 @@ import services.distribution.{RoundRebalanceHandler, RoundRebalanceService}
 import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
 import services.{AccountJoin, AccountJoinHandler, AccountJoinMail, TestRoundServices}
 import testkit.SignIn.sessionFor
+import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
@@ -167,9 +168,8 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
 
     "refuse forged ids: a missing or retired account, a root account, the kept one not among them, one account twice" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = person("Admin", "admin@example.com", Some(10), "admin")
-        val root = person("Root", "root@example.com", None, root = true)
+        val admin = adminContest(named = true).admin
+        val root = verifiedRoot(named = true)
         val a = person("A", "a@example.org", Some(10))
         val b = person("B", "b@example.org", Some(10))
         val gone = person("Gone", "gone@example.org", Some(10))
@@ -194,11 +194,9 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
     "need the CSRF token on the start" in {
       withCsrfApp { app =>
         implicit val a: Application = app
-        createContests(40)
-        val root = person("Root", "root40@example.com", None, root = true)
-        val k = person("K40", "k40@example.org", Some(40))
-        val j = person("J40", "j40@example.org", Some(40))
-        val refused = route(app, FakeRequest(POST, "/admin/accounts/join?contestId=40")
+        val ac = adminContest(admin = false, named = true, root = true, jurors = Seq("K", "J"))
+        val (root, k, j) = (ac.root, ac.juror("K"), ac.juror("J"))
+        val refused = route(app, FakeRequest(POST, "/admin/accounts/join?contestId=10")
           .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
           .withSession(Secured.UserName -> root.email, "csrfToken" -> csrfToken(app))
           .withFormUrlEncodedBody("kept" -> k.getId.toString, "joined" -> j.getId.toString, "signature" -> "x")).get
@@ -215,8 +213,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
 
     "be the duplicates report's Join on a group the admin may decide, and the wiki-taken panel's link" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val admin = person("Admin", "admin@example.com", Some(10), "admin")
+        val admin = adminContest(contests = Seq(10, 20), named = true).admin
         val a = person("Anna A", "anna.a@example.org", Some(10), wiki = Some("Anna"))
         val b = person("Anna B", "anna.b@example.org", Some(10), wiki = Some("anna"))
         // a group with an account in no contest: no Join for an admin (Keep separate stays)
@@ -248,7 +245,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
     "list both accounts' memberships, rounds, votes, collisions, the CoI change and the identities unlinked" in {
       testDbApp { implicit app =>
         createContests(10, 20)
-        val root = person("Root", "root@example.com", None, root = true)
+        val root = verifiedRoot(named = true)
         val kept = person("Kept Person", "kept@example.org", Some(10), "jury", wiki = Some("Kept Wiki"))
         val joined = person("Joined Person", "joined@example.org", Some(10), "organizer", wiki = Some("Old Wiki"))
         UserContestJdbc.createMembership(joined.getId, 20, "jury")
@@ -288,8 +285,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
 
     "offer only the account with an owner-proven email as the kept one, where one has it" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = person("Admin", "admin@example.com", Some(10), "admin")
+        val admin = adminContest(named = true).admin
         val proven = person("Proven", "proven@example.org", Some(10))
         val unproven = person("Unproven", "unproven@example.org", Some(10), verified = false)
         val doc = Jsoup.parse(contentAsString(preview(admin, Some(10), Seq(proven, unproven))))
@@ -310,10 +306,8 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
 
     "be refused on any collision (vote, vote set aside, across the two), nothing written" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val root = person("Root", "root@example.com", None, root = true)
-        val k = person("K", "k@example.org", Some(10))
-        val j = person("J", "j@example.org", Some(10))
+        val ac = adminContest(admin = false, named = true, root = true, jurors = Seq("K", "J"))
+        val (root, k, j) = (ac.root, ac.juror("K"), ac.juror("J"))
         val r = roundOf(10)
         assign(r, k, j)
         val (p1, p2) = (image().pageId, image().pageId)
@@ -337,11 +331,8 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
 
     "run only the preview the performer saw, and refuse two joins of one account" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val root = person("Root", "root@example.com", None, root = true)
-        val k = person("K", "k@example.org", Some(10))
-        val j = person("J", "j@example.org", Some(10))
-        val x = person("X", "x@example.org", Some(10))
+        val ac = adminContest(admin = false, named = true, root = true, jurors = Seq("K", "J", "X"))
+        val (root, k, j, x) = (ac.root, ac.juror("K"), ac.juror("J"), ac.juror("X"))
         val r = roundOf(10)
         assign(r, j)
         val h = new TestJoin(new RecordingMail)
@@ -372,12 +363,9 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
 
     "while it holds the accounts: round creation drops the retiring one, keeps the kept one; adding either is refused" in {
       testDbApp { implicit app =>
-        val contest = createContests(10).head
-        val root = person("Root", "root@example.com", None, root = true)
-        val admin = person("Admin", "admin@example.com", Some(10), "admin")
-        val k = person("K", "k@example.org", Some(10))
-        val j = person("J", "j@example.org", Some(10))
-        val y = person("Y", "y@example.org", Some(10))
+        val ac = adminContest(named = true, root = true, jurors = Seq("K", "J", "Y"))
+        val (contest, root, admin) = (ac.contest, ac.root, ac.admin)
+        val (k, j, y) = (ac.juror("K"), ac.juror("J"), ac.juror("Y"))
         val r = roundOf(10)
         assign(r, j)
         DB.autoCommit(implicit autoSession => sql"UPDATE round SET freeze_count = 1 WHERE id = ${r.getId}".update())
@@ -415,9 +403,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
 
     "move votes, votes set aside, criteria rates, assignments, comments and memberships over several rounds, then retire the other" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val admin = person("Admin", "admin@example.com", Some(10), "admin")
-        UserContestJdbc.createMembership(admin.getId, 20, "admin")
+        val admin = adminContest(contests = Seq(10, 20), alsoAdminOf = Seq(20), named = true).admin
         val k = person("Kept", "kept@example.org", Some(10), "jury", wiki = Some("Shared Wiki"))
         val j = person("Joined", "joined@example.org", Some(10), "organizer", wiki = Some("shared_wiki"))
         UserContestJdbc.createMembership(j.getId, 20, "jury")
@@ -501,10 +487,8 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
 
     "mail both addresses only when the performer ticked it" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val root = person("Root", "root@example.com", None, root = true)
-        val k = person("Kept", "kept@example.org", Some(10))
-        val j = person("Joined", "joined@example.org", Some(10))
+        val ac = adminContest(admin = false, named = true, root = true, jurors = Seq("Kept", "Joined"))
+        val (root, k, j) = (ac.root, ac.juror("Kept"), ac.juror("Joined"))
         val mail = new RecordingMail
         startedJob(serviceStart(new TestJoin(mail), root, Some(10), k, j, notify = true)._1).status === JobStatus.Done
         mail.recipients.sorted === Seq("joined@example.org", "kept@example.org")
@@ -515,10 +499,8 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
 
     "run from the page: the preview, the start, the join's page" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = person("Admin", "admin@example.com", Some(10), "admin")
-        val k = person("Kept", "kept@example.org", Some(10))
-        val j = person("Joined", "joined@example.org", Some(10))
+        val ac = adminContest(named = true, jurors = Seq("Kept", "Joined"))
+        val (admin, k, j) = (ac.admin, ac.juror("Kept"), ac.juror("Joined"))
         val r = roundOf(10)
         assign(r, j)
         vote(r, j, image().pageId, 1)
@@ -540,10 +522,8 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
 
     "be cancelled only before its first round step, and retried after a failed step" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val root = person("Root", "root@example.com", None, root = true)
-        val k = person("K", "k@example.org", Some(10))
-        val j = person("J", "j@example.org", Some(10))
+        val ac = adminContest(admin = false, named = true, root = true, jurors = Seq("K", "J"))
+        val (root, k, j) = (ac.root, ac.juror("K"), ac.juror("J"))
         val (r1, r2) = (roundOf(10, "One"), roundOf(10, "Two"))
         assign(r1, j); assign(r2, j)
         vote(r1, j, image().pageId, 1)
@@ -579,10 +559,8 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
 
     "move a vote of the retiring account cast during the join, and sweep one that lands after its round's step" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val root = person("Root", "root@example.com", None, root = true)
-        val k = person("K", "k@example.org", Some(10))
-        val j = person("J", "j@example.org", Some(10))
+        val ac = adminContest(admin = false, named = true, root = true, jurors = Seq("K", "J"))
+        val (root, k, j) = (ac.root, ac.juror("K"), ac.juror("J"))
         val (r1, r2) = (roundOf(10, "One"), roundOf(10, "Two"))
         assign(r1, j); assign(r2, j)
         val p1 = image().pageId
@@ -610,10 +588,8 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
 
     "leave the joined account's API tokens unusable once the join is done" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val root = person("Root", "root@example.com", None, root = true)
-        val k = person("K", "k@example.org", Some(10))
-        val j = person("J", "j@example.org", Some(10))
+        val ac = adminContest(admin = false, named = true, root = true, jurors = Seq("K", "J"))
+        val (root, k, j) = (ac.root, ac.juror("K"), ac.juror("J"))
         val joinedToken = services.ApiTokenService.create(j.getId, "j", None)
         services.ApiTokenService.authenticate(joinedToken).map(_._2.getId) must beSome(j.getId)
         startedJob(serviceStart(new TestJoin(new RecordingMail), root, Some(10), k, j)._1).status === JobStatus.Done
@@ -625,12 +601,9 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
 
     "refuse adding either account to a round while its step runs" in {
       testDbApp { implicit app =>
-        val contest = createContests(10).head
-        val root = person("Root", "root@example.com", None, root = true)
-        val admin = person("Admin", "admin@example.com", Some(10), "admin")
-        val k = person("K", "k@example.org", Some(10))
-        val j = person("J", "j@example.org", Some(10))
-        val y = person("Y", "y@example.org", Some(10))
+        val ac = adminContest(named = true, root = true, jurors = Seq("K", "J", "Y"))
+        val (contest, root, admin) = (ac.contest, ac.root, ac.admin)
+        val (k, j, y) = (ac.juror("K"), ac.juror("J"), ac.juror("Y"))
         val imgs = (1 to 2).map(_ => image())
         CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
         val open = TestRoundServices.roundService().createNewRound(
@@ -675,10 +648,8 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
 
     "merge a rated vote with an unrated assignment either way, keeping the vote; collide only on two votes" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val root = person("Root", "root@example.com", None, root = true)
-        val k = person("K", "k@example.org", Some(10))
-        val j = person("J", "j@example.org", Some(10))
+        val ac = adminContest(admin = false, named = true, root = true, jurors = Seq("K", "J"))
+        val (root, k, j) = (ac.root, ac.juror("K"), ac.juror("J"))
         val r = roundOf(10)
         assign(r, k, j)
         val Seq(a, b, c) = (1 to 3).map(_ => image().pageId)
@@ -695,10 +666,8 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
 
     "fail a round whose merge pair the kept account rated mid-join, writing nothing there; root abandons it" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val root = person("Root", "root@example.com", None, root = true)
-        val k = person("K", "k@example.org", Some(10))
-        val j = person("J", "j@example.org", Some(10))
+        val ac = adminContest(contests = Seq(10, 20), admin = false, named = true, root = true, jurors = Seq("K", "J"))
+        val (root, k, j) = (ac.root, ac.juror("K"), ac.juror("J"))
         // round 1, moved before the failure, is in contest 20, where only J is a member (a juror)
         UserContestJdbc.createMembership(j.getId, 20, "jury")
         val (r1, r2) = (roundOf(20, "One"), roundOf(10, "Two"))
@@ -748,12 +717,9 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
 
     "refuse memberships, role and password changes, link acceptances and API tokens for either; sign the retiring one out" in {
       testDbApp { implicit app =>
-        val contest20 = createContests(10, 20).last
-        val root = person("Root", "root@example.com", None, root = true)
-        val admin = person("Admin", "admin@example.com", Some(10), "admin")
-        UserContestJdbc.createMembership(admin.getId, 20, "admin")
-        val k = person("K", "k@example.org", Some(10))
-        val j = person("J", "j@example.org", Some(10))
+        val ac = adminContest(contests = Seq(10, 20), alsoAdminOf = Seq(20), named = true, root = true, jurors = Seq("K", "J"))
+        val (contest20, root, admin) = (ac.contests.last, ac.root, ac.admin)
+        val (k, j) = (ac.juror("K"), ac.juror("J"))
         val (_, token) = services.AccountTokenService.create(j.getId, AccountTokenJdbc.Invitation, j.email, Some(20L),
           Some("jury"), admin.id)
         val sessionBefore = stored(j)
@@ -809,17 +775,15 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
     "need the CSRF token" in {
       withCsrfApp { app =>
         implicit val a: Application = app
-        createContests(41)
-        val root = person("Root", "root41@example.com", None, root = true)
-        val k = person("K41", "k41@example.org", Some(41))
-        val j = person("J41", "j41@example.org", Some(41))
-        val (r1, r2) = (roundOf(41, "One"), roundOf(41, "Two"))
+        val ac = adminContest(admin = false, named = true, root = true, jurors = Seq("K", "J"))
+        val (root, k, j) = (ac.root, ac.juror("K"), ac.juror("J"))
+        val (r1, r2) = (roundOf(10, "One"), roundOf(10, "Two"))
         assign(r1, j); assign(r2, j)
         vote(r1, j, image().pageId, 1)
         vote(r2, j, image().pageId, 1)
         // round 2 frozen: round 1 moves, then the job fails (no Cancel any more)
         DB.autoCommit(implicit autoSession => sql"UPDATE round SET freeze_count = 1 WHERE id = ${r2.getId}".update())
-        val failed = startedJob(serviceStart(new TestJoin(new RecordingMail), root, Some(41), k, j)._1)
+        val failed = startedJob(serviceStart(new TestJoin(new RecordingMail), root, Some(10), k, j)._1)
         failed.status === JobStatus.Failed
         val refused = route(app, FakeRequest(POST, s"/admin/accounts/join/${failed.id}/abandon")
           .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
@@ -835,8 +799,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
 
     "be finished by an admin who retries it when the performer lost the right; refused for one who doesn't qualify" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val adminA = person("Admin A", "admin.a@example.com", Some(10), "admin")
+        val adminA = adminContest(adminEmail = "admin.a@example.com", adminName = Some("Admin A")).admin
         val adminB = person("Admin B", "admin.b@example.com", Some(10), "admin")
         val k = person("K", "k@example.org", Some(10))
         val j = person("J", "j@example.org", Some(10))
@@ -870,9 +833,8 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
 
     "not show, cancel or retry a join for an admin of its contest who fails the performer rule" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val adminBoth = person("Admin Both", "admin.both@example.com", Some(10), "admin")
-        UserContestJdbc.createMembership(adminBoth.getId, 20, "admin")
+        val adminBoth = adminContest(contests = Seq(10, 20), alsoAdminOf = Seq(20), adminEmail = "admin.both@example.com",
+          adminName = Some("Admin Both")).admin
         val admin10 = person("Admin Ten", "admin10@example.com", Some(10), "admin")
         val k = person("K", "k@example.org", Some(10))
         val j = person("J", "j@example.org", Some(10))
