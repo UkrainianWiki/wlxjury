@@ -350,8 +350,11 @@ class RoundJobHoldSpec extends AppDbSpec {
             detail = Json.obj("round" -> stopped.getId, "number" -> 1, "path" -> path))
         }
         // before the job: not read
-        entry(RoundChanges.Path.StopDuringJob)
-        Thread.sleep(20) // the job created after it, in another millisecond
+        val early = entry(RoundChanges.Path.StopDuringJob)
+        // the job created after it: its time a second back, rather than waiting for another millisecond
+        DB.autoCommit { implicit s =>
+          sql"UPDATE contest_change SET created_at = created_at - INTERVAL 1 SECOND WHERE id = $early".update()
+        } === 1
         val job = sourceJob(f, stopped)
         def latest = ContestChangeJdbc.latestRoundPathsSinceJobs(f.contest.getId, Seq(stopped.getId -> job), paths).get(stopped.getId)
         val none = latest

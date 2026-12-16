@@ -315,8 +315,10 @@ spec's raw `INSERT INTO vote` adds its `round_image` row too, or calls `RoundIma
 **3.1 Lock specs wait on `INNODB_TRX`, never on sleeps.** Hold the lock in one transaction, start
 the other on a thread, poll `information_schema.INNODB_TRX` until it shows `LOCK WAIT`, assert
 nothing changed, release, assert the outcome; then check that the spec fails without the lock.
-Every lock spec waits through `LockWaits` (`test/db/scalikejdbc/`), never a copy of its own: its
-first read waits 200 ms too (the view's cache keeps a read's rows for 100 ms). Where the example
+Every lock spec waits through `LockWaits` (`test/db/scalikejdbc/`), never a copy of its own, and
+reads the view through it (`LockWaits.asRoot`): each read starts 120 ms after the JVM's last one
+ended (the view's cache keeps a read's rows for 100 ms), the first one 25 ms after the wait starts
+at the earliest. Where the example
 knows what its waiter must wait for, the wait says so: `rowLockWaits` counts only waits for that
 row's primary-key record lock in that mode (not waits on other rows; any transaction's wait on
 that row still counts), `waitsFor` only waits for a lock the given holder's transaction holds on
@@ -524,6 +526,21 @@ roadmap or plan entry; never add a retry around an assertion or raise a timeout 
 sleeping. A spec that must measure real time uses `System.nanoTime`, never the wall clock, and
 generous bounds. *Why:* a laptop that slept, or a VM clock correction, makes the wall clock leap
 during a run, and an age or TTL check then fails or passes at random.
+
+**7.2a Wait for the event, not for a time.** A spec waits on what it waits for: a latch or promise
+the awaited code completes (`ProvidersSpec`'s slow endpoint, `CommonsFileCheckSpec`'s blocked
+request), `eventually` on the state (a job's committed step, `JobScheduler.heldJobs`), a lock wait
+(`LockWaits`, §3.1), a job awaited to its end (the job specs' voters vote until it is done), a
+direct call of the poll it would wait for (`JobScheduler.poll`), or a timestamp written back by SQL
+for an order by time (`CommentsFilterSpec`). That nothing happened is shown once the work that
+could do it is done: the service's tasks run out (`LocalImageCacheServiceSpec`'s `TrackingEc`),
+the scheduler let the job go. A lease or a lock timeout that runs on the database's clock (the job
+lease's `NOW(3)`, the vote gate's `innodb_lock_wait_timeout`) is backdated by SQL where the example
+doesn't test it, and waited out once where it does; two requests that each wait it out go at once
+(`RoundCountsVoteSpec`). A sleep in a test handler stands for work, never for a wait.
+*Why:* the fixed waits were about 29 s of a run in one fork (plan
+[2026-11-30](../plans/2026-11-30-test-framework-evaluation.md) §12), and a sleep long enough for a
+slow runner proves nothing a condition doesn't.
 
 **7.3 Windows: paths and temp files.** Compare paths with `/` separators (`LocalImageCacheServiceSpec`,
 `a65e165c`); give each spec its own temp directory and don't fail an example on a deletion that
@@ -1052,8 +1069,13 @@ Ids continue the dependencies doc's T1–T4.
 - **T6 (6.2):** absence assertions that pass when the page changed:
   `doc.select(".wlx-approvals").size === 0` (`GalleryByRateViewSpec`); `ThemeViewSpec`'s
   `if (…) page must not(contain(value))`.
-- **T7 (7.2):** `Thread.sleep` in `JobSchedulerSpec`, `LocalImageCacheServiceSpec` and
-  `CommonsFileCheckSpec`.
+- **T7 (7.2, 7.2a):** fixed waits on the database's clock: `JobSchedulerSpec`'s examples with a
+  1 s lease wait for it to lapse (those that test the lease, and the crash loop's three claims);
+  `VotePauseLockSpec`, `RoundCountsVoteSpec` and `RoundRatingChangeSpec` wait out the 3 s vote gate
+  (`Round.VoteGateWaitSeconds`, a constant in the statement): only a setting for the gate's wait
+  would shorten them. `SourcePreviewSpec`'s two fill-signal examples sleep 5 ms four times so that
+  a fill's, a Retry's and a preview's `NOW(3)` fall in different milliseconds; fix: their
+  timestamps set back by SQL, as `RoundJobHoldSpec` does for a contest change.
 - **T8 (4.2):** `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec` and `ExportsSpec` have no
   self-test that their scan still matches anything.
 - **T9 (10.4):** tests that work on the fixture contest's Rounds page after its load, which a

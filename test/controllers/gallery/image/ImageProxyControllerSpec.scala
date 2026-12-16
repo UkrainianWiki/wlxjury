@@ -10,6 +10,7 @@ import java.awt.image.BufferedImage
 import java.io.{ByteArrayOutputStream, File}
 import java.nio.file.Files
 import javax.imageio.ImageIO
+import scala.concurrent.duration._
 
 class ImageProxyControllerSpec extends AppDbSpec {
 
@@ -117,9 +118,9 @@ class ImageProxyControllerSpec extends AppDbSpec {
           implicit val materializer: org.apache.pekko.stream.Materializer = app.materializer
           imageDao.batchInsert(Seq(image))
 
-          // Registry startup scan is a background Future over a single-file dir;
-          // it completes in <10 ms in practice, 500 ms is a very conservative wait.
-          Thread.sleep(500)
+          // the registry's startup scan, a background Future over a single-file dir, has found the file
+          val cache = app.injector.instanceOf[services.LocalImageCacheService]
+          eventually(250, 20.millis)(cache.fileIfCached(image, 333) must beSome)
 
           // Request uses underscore (standard Wikimedia URL encoding)
           val result = route(app,
