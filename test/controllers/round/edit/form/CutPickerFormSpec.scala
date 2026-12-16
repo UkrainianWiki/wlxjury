@@ -526,6 +526,7 @@ class CutPickerFormSpec extends AppDbSpec with RoundPhaseFixtures {
         val form = doc(route(app, request(GET, "admin@example.com",
           s"/admin/rounds/${held.getId}/rules", Nil)).get)
         val refused = save(app, "admin@example.com", (edit :+ ("topImages" -> "3")): _*)
+        status(refused) // refused before the next save changes the round and re-applies its filters
         val reapplied = save(app, "admin@example.com", (edit :+ ("topImages" -> "4")): _*)
         (form.select("#topImages_field input[type=hidden][name=topImages]").attr("value") === "3") and
           // loaded as the form opens (no control with the page), the held N read only until then

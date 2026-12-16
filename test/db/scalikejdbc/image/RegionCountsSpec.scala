@@ -3,18 +3,15 @@ package image
 
 import db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery
 import org.intracer.wmua.{Image, Vote}
-import org.specs2.mutable.Specification
-import org.specs2.specification.BeforeAll
 import scalikejdbc._
+import testkit.RollbackDbSpec
 
 /** A round gallery's region counts ([[SelectionQuery.regionCounts]]): a juror's, and the
   * whole round's, for each rate filter.
   */
-class RegionCountsSpec extends Specification with BeforeAll with TestDb {
+class RegionCountsSpec extends RollbackDbSpec {
 
   sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
 
   private val round = 10L
   private val (juror1, juror2) = (1L, 2L)

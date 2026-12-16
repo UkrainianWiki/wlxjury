@@ -3,12 +3,9 @@ package round
 
 import db.scalikejdbc.round.RoundSpec.round
 import org.intracer.wmua.ContestJury
-import org.specs2.mutable.Specification
-import org.specs2.specification.BeforeAll
+import testkit.RollbackDbSpec
 
-class RoundSpec extends Specification with BeforeAll {
-
-  override def beforeAll(): Unit = SharedTestDb.init()
+class RoundSpec extends RollbackDbSpec {
 
   "rounds" should {
     "be empty" in new AutoRollbackDb {

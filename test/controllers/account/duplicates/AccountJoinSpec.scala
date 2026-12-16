@@ -432,8 +432,6 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         val rated = vote(r2, j, e, 7)
         DB.autoCommit(implicit autoSession => sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES ($rated, 1, 3), ($rated, 2, 4)".update())
         CommentJdbc.create(j.getId, j.fullname, r2.getId, Some(20), e, "a comment")
-        // vote_orphan is not among the tables the shared app truncates: removed again at the end
-        sql"DELETE FROM vote_orphan WHERE page_id = 987655".update()
         sql"INSERT INTO vote_orphan (page_id, jury_id, round_id, rate) VALUES (987655, ${j.getId}, 999999, 1)".update()
 
         val mail = new RecordingMail
@@ -480,7 +478,6 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         mail.sent must beEmpty
         // the duplicates report no longer pairs them
         services.DuplicateAccounts.report(User.withMemberships(Seq(admin)).head, Some(10)).groups must beEmpty
-        sql"DELETE FROM vote_orphan WHERE page_id = 987655".update()
         ok
       }
     }

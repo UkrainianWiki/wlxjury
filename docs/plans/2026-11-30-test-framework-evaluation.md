@@ -1594,6 +1594,64 @@ the fork 1.75 GB, its container and the Gatling fixture's at the end about 1 GB.
 only fewer or smaller specs per JVM would shrink it. Whether `ibdata1`'s undo growth (74 MB of
 tmpfs) is worth separate undo tablespaces was not measured.
 
+### Targeted truncation: results (2026-12-16)
+
+Item 1 above (§5.5 item 2), built in #424. `truncateAll` no longer truncates a hand list. One
+statement counts the rows of every table of the schema (from `information_schema`, read once after
+the migrations, up to 1,001 rows each). Only the tables with rows get a `DELETE` (a `TRUNCATE` above
+1,000 rows). After a delete, the count runs again as the guard. Generated ids start at 1,000,000
+(testing practices §2.1a).
+
+**The choices, measured first** on the test server (tmpfs, one connection, in-JVM wall per
+statement):
+- An empty table's `TRUNCATE`: 1.3 ms (`users`), 2.0 ms (`vote`).
+- An empty table's `DELETE`: 0.2 ms; a `DELETE` of 5 rows: 0.3 ms, against 1.2 ms for a `TRUNCATE`
+  of the same 5 rows.
+- `ALTER TABLE … AUTO_INCREMENT = 1`: 0.55–0.65 ms. So a reset after each delete costs about
+  2× a `DELETE`. Instead the ids start once at 1,000,000 and grow.
+- Finding the tables with rows: an `EXISTS` union over the 40 tables takes 1.1 ms, a capped `COUNT`
+  union 1.2 ms. `information_schema.TABLES` takes 0.7–1.2 ms. Its `AUTO_INCREMENT` is exact in
+  MariaDB 10.6, but it is no help for the tables without one, nor after a `DELETE`. `TABLE_ROWS` is
+  an estimate. `Handler_*` counters are server-wide, not per table, and the Performance Schema's
+  table I/O is off by default and costs on every statement (the profiled run's +9 % above). The
+  capped count was taken because it also chooses `DELETE` or `TRUNCATE`.
+- A plain `SELECT 1` round trip: 0.18 ms.
+
+**What an example leaves.** Of a one-fork run's 4,089 calls, 404 found nothing to clean. The
+others cleaned 8 tables on average (most often 12), 32,561 deletes in
+all. The most frequent: `contest_jury` 3,532, `users` 3,502, `user_contest` 3,341, `category`
+2,806, `round` 2,762, `images` 2,699, `round_image` 2,480, `vote` 2,199. No call reached the
+`TRUNCATE` path's 1,000 rows. The guard never fired. Of the 40 tables, 7 were not in the hand
+list. Of those, `vote_orphan` is written by the app: two specs deleted their own row there. The
+other six are kept (`flyway_schema_history`; `criterion`, whose rows above the shipped ones are
+deleted; the one-row tables of V80 and V81) or are empty migration leftovers
+(`category_members_orphans`, `v62_rounds_turned_off`), which the cleanup now covers.
+
+**Per call:** 36 statements before (2 `SET`s, 33 `TRUNCATE`s, the criteria `DELETE`), now on
+average 9.9 (the count, 8.0 `DELETE`s, and the guard's count in 90 % of the calls).
+
+| Run (master `77c53db3` + #424) | Log | Cleanup calls | Cleanup's time (in the JVM) | Per call | `sbt test` |
+|---|---|---:|---:|---:|---:|
+| 1 fork, alone on the lock | `20261216-160006-611435` | 4,089 | 16.6 s | 4.1 ms | 809 s (suites 730 s) |
+| 3 forks, beside other runs | `20261216-153703-547070` | 1,464 / 1,327 / 1,298 | 9.9 / 8.3 / 8.7 s | 6.3–6.7 ms | 471 s |
+
+Before, the two `truncateAll`s were 112 s of the test thread's waiting in the profiled run (27 ms a
+call, client CPU not counted). **At one fork the cleanup saves about 95 s** (112 s to 16.6 s). The
+whole `sbt test` went from 959 s (the plain run above, on `3080cfa0`) to 809 s, but the base moved
+(#411, #412, #415) and so did the host's load, so the 150 s is not all this change. **At 3 forks,
+about 25–30 s of each fork's wall** (about 1,300–1,460 calls, each about 20 ms shorter), so about
+that much off the run. CI's `sbt test` (3 forks on 4 cores) took 386 s on the PR, against 452 s,
+469 s and 531 s on master's last three pushes.
+
+**Specs that relied on ids from 1** (a first trial deleted without any id base): eight; six fixed
+in #424, two by #429. They are `LargeImageSpec` (ids 1 in the expected JSON), `RoundReassignJobSpec` and
+`RoundQuorumJobSpec` (two runs compared by account ids), `RoundMembershipHandlerSpec` (a round
+read after the cleanup that only matched because its id came again), `CoiRoundSpec` and
+`HandlerLocksSpec` (made-up ids counted as "above 100000"/"above 900000"), and
+`RoundImageCheckAuthorizationSpec` and `RoundFilesPageSpec`. The last two found an app bug: three
+controllers' flash messages formatted a job id above 999 with grouping ("job 1,000,402"), fixed apart
+in #429 with its own spec and changelog line. The per-suite test counts are the same as master's CI.
+
 ### sbt's heap after the compile (2026-12-16)
 
 Branch `cleanup/sbt-heap-after-compile`, on #425's branch. In #425's cold 3-fork run sbt's JVM

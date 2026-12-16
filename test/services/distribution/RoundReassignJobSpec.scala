@@ -10,7 +10,8 @@ import services.jobs._
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
 
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
+import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.collection.mutable
 import scala.concurrent.duration._
 
@@ -37,7 +38,11 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
     @volatile var afterStep: Option[(String, () => Unit)] = None
     @volatile var beforeStep: Option[(String, () => Unit)] = None
     @volatile var sleepMs = 0L
+    /** Awaited before each step, without a lock (10 s at most): the voters' first votes. */
+    @volatile var gate = new CountDownLatch(0)
+
     override def step(job: Job, ctx: StepContext): StepResult = {
+      gate.await(10, TimeUnit.SECONDS)
       val phase = RoundRebalanceHandler.reassignStateOf(job).phase
       // committed on its own connection before the step takes the round's lock
       beforeStep.filter(_._1 == phase).foreach { case (_, f) => beforeStep = None; f() }
@@ -554,7 +559,9 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
           afterFail must_=== (true -> 0)
           scheduler.retry(job.id)
         }
-        val holders = sql"SELECT page_id, jury_id FROM vote WHERE round_id = $r ORDER BY page_id".map(rs => rs.long(1) -> rs.long(2)).list()
+        // each file's holder by the juror's place in js: the two runs' accounts have different ids
+        val holders = sql"SELECT page_id, jury_id FROM vote WHERE round_id = $r ORDER BY page_id"
+          .map(rs => rs.long(1) -> js.indexWhere(_.getId == rs.long(2)).toLong).list()
         (perPage(r), holders, JobJdbc.findById(job.id).get.status match { case JobStatus.Done => 1L; case _ => 0L })
       }
       val plain = run(None)
@@ -632,6 +639,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       val x = js.head
       val h = new Hooks(chunkRows = 3)
       h.sleepMs = 20
+      h.gate = new CountDownLatch(js.size) // each voter's first vote
       val s = new JobScheduler(Seq(h), JobScheduler.Settings(workers = 1, pollInterval = 20.millis,
         heartbeatInterval = 200.millis, lease = 60.seconds))
       schedulers += s
@@ -639,23 +647,26 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       val service = new RoundRebalanceService(s)
       val job = queued(service.reassign(round, x.getId, admin, service.preview(round, 0L).signature, js.tail.map(_.getId)))
       val cast = mutable.Map.empty[(Long, Long), Int]
+      // the jurors vote from before the job's first step (each has voted once: the gate) until it is done
+      val finished = new AtomicBoolean(false)
       val voters = js.map { juror =>
         new Thread(() => {
           val rnd = new scala.util.Random(juror.getId)
-          val deadline = System.currentTimeMillis() + 3000
-          while (System.currentTimeMillis() < deadline) {
+          var first = true
+          while (first || !finished.get) {
             val page = 1L + rnd.nextInt(60)
             val rate = rnd.nextInt(3) - 1
             if (VoteJdbc.rate(page, juror.getId, r, rate) == 1) cast.synchronized(cast((page, juror.getId)) = rate)
+            if (first) { first = false; h.gate.countDown() }
           }
         })
       }
       voters.foreach(_.start())
+      val done = try s.await(job.id, 60.seconds) finally finished.set(true)
       voters.foreach(_.join())
-      val done = s.await(job.id, 60.seconds)
       val stored = sql"SELECT page_id, jury_id, rate FROM vote WHERE round_id = $r".map(rs => (rs.long(1), rs.long(2)) -> rs.int(3))
         .list().toMap
-      (done.status === JobStatus.Done) and pairsUnique(r) and (perPage(r).values.forall(_ == 2) must beTrue) and
+      (done.status === JobStatus.Done) and (cast must not(beEmpty)) and pairsUnique(r) and (perPage(r).values.forall(_ == 2) must beTrue) and
         // every vote that returned success with a rate is kept with its juror (x's rated ones too)
         (cast.toSeq.filter(_._2 != 0).forall { case (k, rate) => stored.get(k).contains(rate) } must beTrue) and
         (stored.toSeq.forall { case ((_, j), rate) => j != x.getId || rate != 0 } must beTrue) and

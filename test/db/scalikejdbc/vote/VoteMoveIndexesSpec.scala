@@ -1,16 +1,13 @@
 package db.scalikejdbc
 package vote
 
-import org.specs2.mutable.Specification
-import org.specs2.specification.BeforeAll
 import scalikejdbc._
+import testkit.RollbackDbSpec
 
 /** [[VoteMoveIndexes.files]]: the files of a vote move's statement as a table to join from. (The check of the indexes'
   * names and columns is `deployment.ReadinessDatabaseSpec`'s, on the application's pool.)
   */
-class VoteMoveIndexesSpec extends Specification with TestDb with BeforeAll {
-
-  override def beforeAll(): Unit = SharedTestDb.init()
+class VoteMoveIndexesSpec extends RollbackDbSpec {
 
   "the files of a vote move's statement" should {
 

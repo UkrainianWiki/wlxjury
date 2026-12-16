@@ -2,13 +2,10 @@ package db.scalikejdbc
 package image
 
 import org.intracer.wmua.Image
-import org.specs2.mutable.Specification
-import org.specs2.specification.BeforeAll
 import scalikejdbc.{AutoSession, DBSession}
+import testkit.RollbackDbSpec
 
-class ImageSpec extends Specification with BeforeAll {
-
-  override def beforeAll(): Unit = SharedTestDb.init()
+class ImageSpec extends RollbackDbSpec {
 
   private def image(id: Long) =
     Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))

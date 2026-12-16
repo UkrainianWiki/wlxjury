@@ -17,6 +17,7 @@ import java.net.{URI, URLDecoder}
 import java.nio.charset.StandardCharsets.UTF_8
 import java.util.Date
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.{CountDownLatch, TimeUnit}
 
 /** The real Google and Wikimedia providers against a local fake provider: discovery, token,
   * JWKS and profile endpoints, ID tokens signed with a test key.
@@ -70,7 +71,9 @@ class ProvidersSpec extends Specification {
   private def form(request: Request[AnyContent]): Map[String, Seq[String]] =
     request.body.asFormUrlEncoded.getOrElse(Map.empty)
 
-  private def withProvider[T](block: (String, OAuthSettings) => T): T =
+  private def withProvider[T](block: (String, OAuthSettings) => T): T = {
+    // the slow endpoint answers once the example is done (its client gave up), not after a fixed time
+    val done = new CountDownLatch(1)
     Server.withRouterFromComponents() { components =>
       import Results._
       import components.{defaultActionBuilder => Action}
@@ -128,7 +131,7 @@ class ProvidersSpec extends Specification {
           }
         case POST(p"/slow/w/rest.php/oauth2/access_token") =>
           Action {
-            Thread.sleep(2000)
+            done.await(10, TimeUnit.SECONDS)
             Ok
           }
       }
@@ -143,8 +146,10 @@ class ProvidersSpec extends Specification {
           )
         )
       )
-      block(base, settings)
+      try block(base, settings)
+      finally done.countDown()
     }
+  }
 
   private def query(uri: URI): Map[String, String] =
     uri.getRawQuery

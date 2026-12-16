@@ -3,29 +3,20 @@ package gallery.image
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{AfterAll, BeforeAll, BeforeEach}
+import org.specs2.specification.AfterAll
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import services.{FakeWikimedia, LocalImageCacheService}
+import testkit.DbSpec
 
 /** The image proxy serves a stored file only at the widths the pages ask for
   * ([[LocalImageCacheService.servedWidths]]); another width is redirected to the nearest of them,
   * not scaled again on every request (P5). Wikimedia is a local server ([[FakeWikimedia]]).
   */
-class ImageProxyWidthSpec
-    extends Specification
-    with TestDb
-    with FakeWikimedia
-    with BeforeAll
-    with BeforeEach
-    with AfterAll {
+class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
 
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
   override protected def before: Any = {
-    SharedTestDb.truncateAll()
+    super.before
     wikimediaRequests.clear()
   }
   override def afterAll(): Unit = stopWikimedia()

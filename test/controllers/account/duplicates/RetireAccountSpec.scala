@@ -18,7 +18,7 @@ import services.{AccountRetirement, TestRoundServices, UserService}
 import testkit.SignIn.sessionFor
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
-import java.util.concurrent.CountDownLatch
+import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.concurrent.{Await, Future}
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.duration._
@@ -173,8 +173,6 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
         selectionDao.batchInsert(Seq(Vote(image().pageId, voted.getId, round.getId, 0)))
         sql"INSERT INTO vote_aside (page_id, jury_id, round_id, rate) VALUES (${image().pageId}, ${aside.getId}, ${round.getId}, 1)"
           .update()
-        // vote_orphan is not among the tables the shared app truncates: removed again at the end
-        sql"DELETE FROM vote_orphan WHERE page_id = 987654".update()
         sql"INSERT INTO vote_orphan (page_id, jury_id, round_id, rate) VALUES (987654, ${orphan.getId}, ${round.getId}, 1)"
           .update()
         round.addUsers(Seq(RoundUser(round.getId, assigned.getId, "jury", active = true)))
@@ -193,7 +191,6 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
         // an identity unlinked and a revoked API token no longer count
         sql"UPDATE user_identity SET unlinked_at = NOW(3) WHERE user_id = ${linked.getId}".update()
         ApiTokenJdbc.revokeAll(tokened.getId)
-        sql"DELETE FROM vote_orphan WHERE page_id = 987654".update()
         AccountRetirement.retire(admin, linked.getId, Some(10), None).isRight must beTrue
         AccountRetirement.retire(admin, tokened.getId, Some(10), None).isRight must beTrue
       }
@@ -452,7 +449,7 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
         DB.localTx { s =>
           val r = AccountRetirement.retireIn(root, account.getId, Some(10), None)(s)
           done.countDown()
-          release.await()
+          release.await(60, TimeUnit.SECONDS)
           r
         }
       }
@@ -468,17 +465,20 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
             sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES (${round.getId}, ${extra.getId}, 'jury', TRUE)"
               .update.apply()(s)
             held.countDown()
-            release.await()
+            release.await(60, TimeUnit.SECONDS)
           }
         }
-        held.await()
-        val retiring = Future(AccountRetirement.retire(root, extra.getId, Some(10), None))
-        Thread.sleep(500)
-        retiring.isCompleted must beFalse
-        release.countDown()
-        Await.result(inserting, 30.seconds)
-        Await.result(retiring, 30.seconds) === Left(HasRounds)
-        retired(extra) must beFalse
+        // the holder is let go whatever fails here: it holds its lock until then
+        try {
+          held.await(30, TimeUnit.SECONDS) must beTrue
+          val retiring = Future(AccountRetirement.retire(root, extra.getId, Some(10), None))
+          // it waits for the account's row, which the holder share-locked
+          LockWaits.rowLockWaits("users", extra.getId, Seq("X"), retiring) === "LOCK WAIT"
+          release.countDown()
+          Await.result(inserting, 30.seconds)
+          Await.result(retiring, 30.seconds) === Left(HasRounds)
+          retired(extra) must beFalse
+        } finally release.countDown()
       }
     }
 
@@ -492,22 +492,25 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
             User.lockLive(Seq(extra.getId))(s) must contain(extra.getId)
             CommentJdbc.create(extra.getId, extra.fullname, round.getId, Some(10), pageId, "a comment")(s)
             held.countDown()
-            release.await()
+            release.await(60, TimeUnit.SECONDS)
           }
         }
-        held.await()
-        val retiring = Future(AccountRetirement.retire(root, extra.getId, Some(10), None))
-        Thread.sleep(500)
-        retiring.isCompleted must beFalse
-        release.countDown()
-        Await.result(commenting, 30.seconds)
-        Await.result(retiring, 30.seconds) === Left(HasComments)
+        // the holder is let go whatever fails here: it holds its lock until then
+        try {
+          held.await(30, TimeUnit.SECONDS) must beTrue
+          val retiring = Future(AccountRetirement.retire(root, extra.getId, Some(10), None))
+          // it waits for the account's row, which the holder share-locked
+          LockWaits.rowLockWaits("users", extra.getId, Seq("X"), retiring) === "LOCK WAIT"
+          release.countDown()
+          Await.result(commenting, 30.seconds)
+          Await.result(retiring, 30.seconds) === Left(HasComments)
 
-        // once retired: CommentJdbc.createLive writes nothing
-        val other = createUsers("jury", 101)(contestDao.findById(10).get, autoSession).head
-        AccountRetirement.retire(root, other.getId, Some(10), None).isRight must beTrue
-        CommentJdbc.createLive(other.getId, other.fullname, round.getId, Some(10), pageId, "late") must beNone
-        sql"SELECT COUNT(*) FROM comment WHERE user_id = ${other.getId}".map(_.long(1)).single() === Some(0L)
+          // once retired: CommentJdbc.createLive writes nothing
+          val other = createUsers("jury", 101)(contestDao.findById(10).get, autoSession).head
+          AccountRetirement.retire(root, other.getId, Some(10), None).isRight must beTrue
+          CommentJdbc.createLive(other.getId, other.fullname, round.getId, Some(10), pageId, "late") must beNone
+          sql"SELECT COUNT(*) FROM comment WHERE user_id = ${other.getId}".map(_.long(1)).single() === Some(0L)
+        } finally release.countDown()
       }
     }
 
@@ -551,17 +554,19 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
         val shown = rebalance.preview(round, 0L).signature
         val (release, held) = (new CountDownLatch(1), new CountDownLatch(1))
         val retiring = retireHeld(root, extra, release, held)
-        held.await()
-        // the membership is still there as committed: only the users row's lock stops the add
-        val adding = Future(rebalance.add(round, extra.getId, root, shown))
-        Thread.sleep(500)
-        adding.isCompleted must beFalse
-        release.countDown()
-        Await.result(retiring, 30.seconds).accountId === extra.getId
-        Await.result(adding, 30.seconds) === RoundRebalanceService.Refused(
-          services.jobs.JobError(RoundRebalanceHandler.NotJurorKey, Seq(extra.getId.toString)))
-        roundUsers(round.getId) must not(contain(extra.getId))
-        retired(extra) must beTrue
+        // the holder is let go whatever fails here: it holds its lock until then
+        try {
+          held.await(30, TimeUnit.SECONDS) must beTrue
+          // the membership is still there as committed: only the users row's lock stops the add
+          val adding = Future(rebalance.add(round, extra.getId, root, shown))
+          LockWaits.lockWait(adding) === "LOCK WAIT"
+          release.countDown()
+          Await.result(retiring, 30.seconds).accountId === extra.getId
+          Await.result(adding, 30.seconds) === RoundRebalanceService.Refused(
+            services.jobs.JobError(RoundRebalanceHandler.NotJurorKey, Seq(extra.getId.toString)))
+          roundUsers(round.getId) must not(contain(extra.getId))
+          retired(extra) must beTrue
+        } finally release.countDown()
       }
     }
 
@@ -570,18 +575,20 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
         val (contest, _, js, extra, root) = setUp()
         val (release, held) = (new CountDownLatch(1), new CountDownLatch(1))
         val retiring = retireHeld(root, extra, release, held)
-        held.await()
-        val creating = Future(TestRoundServices.roundService().createNewRound(
-          Round(None, 0, Some("R2"), contest.getId, distribution = 0, rates = Round.binaryRound, active = true),
-          (js :+ extra).map(_.getId)))
-        Thread.sleep(500)
-        creating.isCompleted must beFalse
-        release.countDown()
-        Await.result(retiring, 30.seconds)
-        val created = Await.result(creating, 60.seconds)
-        roundUsers(created.getId) === js.map(_.getId)
-        sql"SELECT COUNT(*) FROM vote WHERE round_id = ${created.getId} AND jury_id = ${extra.getId}".map(_.long(1))
-          .single() === Some(0L)
+        // the holder is let go whatever fails here: it holds its lock until then
+        try {
+          held.await(30, TimeUnit.SECONDS) must beTrue
+          val creating = Future(TestRoundServices.roundService().createNewRound(
+            Round(None, 0, Some("R2"), contest.getId, distribution = 0, rates = Round.binaryRound, active = true),
+            (js :+ extra).map(_.getId)))
+          LockWaits.lockWait(creating) === "LOCK WAIT"
+          release.countDown()
+          Await.result(retiring, 30.seconds)
+          val created = Await.result(creating, 60.seconds)
+          roundUsers(created.getId) === js.map(_.getId)
+          sql"SELECT COUNT(*) FROM vote WHERE round_id = ${created.getId} AND jury_id = ${extra.getId}".map(_.long(1))
+            .single() === Some(0L)
+        } finally release.countDown()
       }
     }
   }
