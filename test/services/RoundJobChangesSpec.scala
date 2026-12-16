@@ -3,11 +3,10 @@ package services
 import db.scalikejdbc._
 import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import play.api.libs.json.{JsObject, Json}
 import services.distribution.RoundDistributionHandler
 import services.jobs._
+import testkit.DbSpec
 
 /** The end of a distribution to the round's jurors in the round's settings log (RoundChanges): a distribution whose
   * start the log has (the jurors form's Distribute, "Distribute new files") gets exactly one line when its job ends
@@ -16,12 +15,7 @@ import services.jobs._
   * same distribution (no new "started"). Jobs run inline unless a spec queues them on a scheduler that doesn't run
   * them; truncation.
   */
-class RoundJobChangesSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundJobChangesSpec extends DbSpec {
 
   private def image(i: Long) = Image(i, s"File:Image$i.jpg", None, None, 1000, 800, Some(s"14-101-$i"))
 

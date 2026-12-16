@@ -2,22 +2,16 @@ package db.scalikejdbc
 
 import db.scalikejdbc.RoundImageJdbc.{Origin, Status, SyncResult}
 import org.intracer.wmua.{ContestJury, Image, Vote}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.imports.DeletedFiles
+import testkit.DbSpec
 
 /** round_image (V84) kept in step with the votes by every writer of vote and vote_aside
   * (docs/plans/2026-11-02-round-images-two-step.md, §5, P1), and [[RoundImageInvariants]]
   * finding each kind of drift. Service-level writers use auto-commit sessions: truncation,
   * not AutoRollback.
   */
-class RoundImageJdbcSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundImageJdbcSpec extends DbSpec {
 
   private def image(id: Long, monumentId: Option[String] = None) =
     Image(id, s"File:Image$id.jpg", None, None, 640, 480, monumentId.orElse(Some(s"07-101-000$id")))

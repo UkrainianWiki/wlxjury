@@ -7,8 +7,9 @@ import play.api.data.Forms.{nonEmptyText, tuple}
 import play.api.i18n.{Lang, Messages}
 import play.api.mvc.{Cookie, Flash, RequestHeader}
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, Helpers, PlaySpecification}
+import play.api.test.{FakeRequest, Helpers}
 import play.twirl.api.Html
+import testkit.AppSpec
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Paths}
@@ -21,7 +22,7 @@ import scala.jdk.CollectionConverters._
   * The cookie's own text never reaches the page, and the set is apart from the colour mode (the theme
   * cookie). Which set a signed-in page gets: [[controllers.PageStyleSpec]], [[controllers.StyleSpec]].
   */
-class StyleViewSpec extends PlaySpecification {
+class StyleViewSpec extends AppSpec {
 
   implicit val messages: Messages = Helpers.stubMessagesApi().preferred(Seq(Lang("en")))
   implicit val flash: Flash = Flash()

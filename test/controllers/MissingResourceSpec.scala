@@ -1,10 +1,11 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, User}
+import db.scalikejdbc.User
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -12,9 +13,7 @@ import scala.concurrent.Future
   * (404), never a server error: root passes every contest's permission check, so only
   * the lookup stands between a mistyped id and the page.
   */
-class MissingResourceSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class MissingResourceSpec extends AppDbSpec {
 
   private def request(app: Application, method: String, path: String, root: User): Future[Result] =
     route(app, FakeRequest(method, path).withSession(Secured.UserName -> root.email).withCSRFToken).get

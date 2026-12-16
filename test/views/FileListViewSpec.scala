@@ -6,7 +6,7 @@ import org.intracer.wmua.{Image, ImageWithRating, Vote}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Comment, Document}
 import play.api.mvc.{Flash, Request}
-import play.api.test.PlaySpecification
+import testkit.AppSpec
 
 import scala.jdk.CollectionConverters._
 
@@ -14,7 +14,7 @@ import scala.jdk.CollectionConverters._
   * lists, inside the block so that it is copied with the list; as a table (all the jurors' votes) or the files alone. In a column, so it has the
   * page's gutter. No database or Play app.
   */
-class FileListViewSpec extends PlaySpecification {
+class FileListViewSpec extends AppSpec {
 
   import LargeViewRenders._
 

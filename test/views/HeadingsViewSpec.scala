@@ -8,7 +8,7 @@ import org.jsoup.nodes.Document
 import play.api.data.Form
 import play.api.data.Forms.{text, tuple}
 import play.api.mvc.{Flash, Request}
-import play.api.test.PlaySpecification
+import testkit.AppSpec
 
 import scala.jdk.CollectionConverters._
 
@@ -17,7 +17,7 @@ import scala.jdk.CollectionConverters._
   * a gallery's tiles are scroll targets by their own id, not by an empty h1 each. No Play app;
   * the shared test database only for the admin page, whose navbar counts the contest's rounds.
   */
-class HeadingsViewSpec extends PlaySpecification {
+class HeadingsViewSpec extends AppSpec {
 
   import LargeViewRenders._
 

@@ -1,12 +1,11 @@
 package services.imports
 
-import db.scalikejdbc.{SharedTestDb, TestDb, User}
+import db.scalikejdbc.User
 import org.intracer.wmua.Image
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.TestRoundServices
 import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
+import testkit.DbSpec
 
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -14,12 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger
   * as wikitext become the accounts an import stores today, by page id, window by window; a
   * second run changes nothing. Commons is faked: no test calls it.
   */
-class AuthorNormalizeSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class AuthorNormalizeSpec extends DbSpec {
 
   private def root: User = User("root", "root@example.com", id = Some(1L))
 

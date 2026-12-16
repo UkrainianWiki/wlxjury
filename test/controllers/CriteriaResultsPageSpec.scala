@@ -7,8 +7,9 @@ import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -20,9 +21,7 @@ import scala.jdk.CollectionConverters._
   * a juror only their own; the round form says a criteria round's "min average rate" is a sum
   * (U7).
   */
-class CriteriaResultsPageSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class CriteriaResultsPageSpec extends AppDbSpec {
 
   /** An admin's fallback name that is both markup and a spreadsheet formula. */
   private val hostileName = "=HYPERLINK(\"http://x\")<script>alert(1)</script>"

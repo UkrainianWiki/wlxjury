@@ -2,11 +2,10 @@ package db.scalikejdbc
 
 import db.scalikejdbc.RoundCounts.{Counts, RecountStep}
 import org.intracer.wmua.{ContestJury, CriteriaRate, Image, Vote}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.counts.RoundCountsRecompute
 import services.distribution.RoundDistributionHandler
+import testkit.DbSpec
 
 import java.time.ZonedDateTime
 
@@ -14,12 +13,7 @@ import java.time.ZonedDateTime
   * marks a juror's vote and a bulk writer leave, and the background recompute that brings the
   * counts in line with the votes (invariant 5), its windows and its generation logic.
   */
-class RoundCountsSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundCountsSpec extends DbSpec {
 
   /** Two files per window: a round of a few files takes several. */
   private def recompute = new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false, window = 2))

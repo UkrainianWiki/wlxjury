@@ -2,13 +2,13 @@ package services.distribution
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, CriteriaRate, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{AfterEach, BeforeAll, BeforeEach}
+import org.specs2.specification.AfterEach
 import play.api.Configuration
 import scalikejdbc._
 import services.imports.DeletedFiles
 import services.jobs._
 import services.{RoundService, TestRoundServices}
+import testkit.DbSpec
 
 import java.util.concurrent.atomic.AtomicInteger
 import scala.collection.mutable
@@ -19,14 +19,9 @@ import scala.concurrent.duration._
   * unrated files only, the files left waiting and their opt-in top-up, the rows set aside, a restore
   * caught by "verify", the refusals, Cancel and Retry, and votes cast while it moves.
   */
-class RoundReassignJobSpec extends Specification with TestDb with BeforeAll with BeforeEach with AfterEach {
-
-  sequential
+class RoundReassignJobSpec extends DbSpec with AfterEach {
 
   private implicit val autoSession: DBSession = AutoSession
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
 
   private val schedulers = mutable.Buffer.empty[JobScheduler]
   override protected def after: Any = { schedulers.foreach(_.stop()); schedulers.clear() }

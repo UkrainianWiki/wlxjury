@@ -2,11 +2,10 @@ package services
 
 import db.scalikejdbc._
 import org.intracer.wmua.{AverageRule, BinaryOrder, ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.distribution.RoundDistributionHandler
 import services.jobs.{JobError, JobJdbc, JobStatus}
+import testkit.DbSpec
 
 /** The cut picker's ranking (regional winners plan §10.4, §10.9 "the preview's count equals the
   * fill's"): the files ranked by the distribution's own rank key, rows and per-image filters, so that a
@@ -14,12 +13,7 @@ import services.jobs.{JobError, JobJdbc, JobStatus}
   * the score range of a rated round, yes/no levels by the round's order, filters (size, region, the
   * rounds left out, a re-apply's disqualified files) applied before ranking; the job's backstop.
   */
-class CutPickerRankingSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class CutPickerRankingSpec extends DbSpec {
 
   /** `n` images in the contest's category (ids 1..n; those in `small` 0.8 Mpx, the others 6 Mpx). */
   private def setUp(n: Int, jurors: Int, small: Set[Long] = Set.empty): (ContestJury, Seq[User]) = {

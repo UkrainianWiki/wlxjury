@@ -4,12 +4,13 @@ import db.scalikejdbc.{Round, RoundLimits}
 import modules.BlockingExecutionContext
 import org.intracer.wmua.cmd.DistributeImages
 import org.specs2.mock.Mockito.mock
-import play.api.test.{Helpers, PlaySpecification}
+import play.api.test.Helpers
 import services.RoundService
+import testkit.AppSpec
 
 import java.time.ZonedDateTime
 
-class RoundControllerSpec extends PlaySpecification {
+class RoundControllerSpec extends AppSpec {
 
   "RoundForm" should {
     "copy round to form" in {

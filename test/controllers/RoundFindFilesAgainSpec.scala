@@ -7,10 +7,11 @@ import play.api.Application
 import play.api.libs.json.Json
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.RoundDistributionHandler
 import services.jobs.{JobJdbc, NewJob}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -20,9 +21,7 @@ import scala.concurrent.Future
   * with jurors keeps the round form's box, one meant to be distributed after its fill gets neither.
   * The contest's admins and root only.
   */
-class RoundFindFilesAgainSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundFindFilesAgainSpec extends AppDbSpec {
 
   private implicit val autoSession: DBSession = AutoSession
 

@@ -3,24 +3,18 @@ package controllers
 import db.scalikejdbc._
 import flow.Availability.{Hidden, Offered, Refused}
 import flow.{Availability, Phase, RoundActions, RoundFacts, Viewer}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.distribution._
 import services.jobs.JobJdbc
 import services.{RoundLineage, RoundService, TestRoundServices}
+import testkit.DbSpec
 
 /** `flow.RoundActions` against the functions of the application that decide each action today
   * (docs/plans/2026-12-04-round-actions-core.md, task 7): for a round of every phase and an account of every kind,
   * the module's answer (from the round's phase, the account's viewer and the facts, as the adapters read them) is
   * the application's. A difference names the phase, the account and both answers.
   */
-class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFixtures with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
 
   private val rebalance = new RoundRebalanceService(TestRoundServices.inlineScheduler())
 

@@ -1,12 +1,13 @@
 package controllers
 
-import db.scalikejdbc.{AccountTokenJdbc, PlayTestDb, User, UserContestJdbc}
+import db.scalikejdbc.{AccountTokenJdbc, User, UserContestJdbc}
 import org.apache.pekko.stream.Materializer
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -14,9 +15,7 @@ import scala.concurrent.Future
   * tab or a non-breaking space around them ([[org.intracer.wmua.LoginText]]): they sign in and
   * are stored without it. Passwords keep their ASCII trim.
   */
-class LoginSpacesSpec extends PlaySpecification with PlayTestDb with AccountTestSupport {
-
-  sequential
+class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
 
   private val Nbsp = "\u00a0"
 

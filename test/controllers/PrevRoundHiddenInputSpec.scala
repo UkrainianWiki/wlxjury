@@ -1,9 +1,10 @@
 package controllers
 
 import db.scalikejdbc.{Round, User}
-import play.api.test.{Helpers, PlaySpecification}
+import play.api.test.Helpers
+import testkit.AppSpec
 
-class PrevRoundHiddenInputSpec extends PlaySpecification {
+class PrevRoundHiddenInputSpec extends AppSpec {
 
   implicit val messages: play.api.i18n.Messages = Helpers.stubMessages()
 

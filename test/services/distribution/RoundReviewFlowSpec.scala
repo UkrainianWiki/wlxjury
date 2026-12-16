@@ -2,13 +2,12 @@ package services.distribution
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import play.api.libs.json.Json
 import scalikejdbc._
 import services.imports.DeletedFiles
 import services.jobs.{JobJdbc, JobStatus, NewJob, Progress}
 import services.{RoundService, TestRoundServices}
+import testkit.DbSpec
 
 /** The two-step round (P3 of docs/plans/2026-11-02-round-images-two-step.md, §6; P3-3 of
   * docs/plans/2026-11-16-round-editing.md): a fill that ends in review (the round `paused`,
@@ -19,12 +18,7 @@ import services.{RoundService, TestRoundServices}
   * on Commons during the review is never distributed. Jobs run inline; truncation, not
   * AutoRollback (the service's own transactions).
   */
-class RoundReviewFlowSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundReviewFlowSpec extends DbSpec {
 
   private def images(ids: Seq[Long]): Seq[Image] =
     ids.map(i => Image(i, s"File:Image$i.jpg", None, None, 1000, 800, Some(s"14-101-$i")))

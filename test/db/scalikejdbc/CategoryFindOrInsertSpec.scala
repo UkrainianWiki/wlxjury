@@ -1,16 +1,9 @@
 package db.scalikejdbc
 
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
+import testkit.DbSpec
 
 /** A category saved with underscores is found by its normalised title (#111): no second row. */
-class CategoryFindOrInsertSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-
-  override protected def before: Any = SharedTestDb.truncateAll()
+class CategoryFindOrInsertSpec extends DbSpec {
 
   "CategoryJdbc.findOrInsert" should {
 

@@ -4,14 +4,15 @@ import db.scalikejdbc.{Round, User}
 import org.jsoup.Jsoup
 import org.intracer.wmua.{CategoryBoxes, CategoryCombine, CategoryOperation, CategoryRule}
 import play.api.data.Form
-import play.api.test.{Helpers, PlaySpecification}
+import play.api.test.Helpers
+import testkit.AppSpec
 
 /** The round form's category filter: two boxes, "Only files in category" (`source`) and the second
   * box (`excludeCategory`), whose meaning the choice under "More category options"
   * (`categoryCombine`) gives. Every stored rule renders in them and is saved back as it was; older
   * clients posting an operation (`categoryClause`) or neither are bound as before.
   */
-class CategoryFormSpec extends PlaySpecification {
+class CategoryFormSpec extends AppSpec {
   implicit val messages: play.api.i18n.Messages = Helpers.stubMessages()
   private val base = Map(
     "number" -> "0", "name" -> "Categories", "contest" -> "1", "roles" -> "jury",

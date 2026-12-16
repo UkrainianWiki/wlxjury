@@ -4,10 +4,9 @@ import controllers.EditRound
 import db.scalikejdbc._
 import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.{AverageRule, BinaryOrder, ContestJury, Image, RejectedMode}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.TestRoundServices
+import testkit.DbSpec
 
 /** A round from several previous rounds (triage R196-1), on both paths: the in-memory one
   * (DistributeImages) and the streamed job (RoundDistributionHandler, its candidate and ranking
@@ -21,12 +20,7 @@ import services.TestRoundServices
   *     it should also qualify from two"); a top-N ranks it by its best round. Parallel juries
   *     (disjoint files, different juror counts and rules) are then each scored in their own round.
   */
-class PreviousRoundsMergeSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class PreviousRoundsMergeSpec extends DbSpec {
 
   private val di = new DistributeImages(ImageJdbc)
 

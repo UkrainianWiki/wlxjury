@@ -13,6 +13,7 @@ import scalikejdbc._
 import services.MembershipRemoval._
 import services.series.{ContestSeries, SeriesAdmins}
 import services.{AccountNotices, MembershipRemoval, TestRoundServices}
+import testkit.AppDbSpec
 
 import java.util.concurrent.CountDownLatch
 import scala.concurrent.ExecutionContext.Implicits.global
@@ -26,9 +27,7 @@ import scala.concurrent.{Await, Future}
   * invitee), what a removal does (the membership, the contest's links, the change log, the owner's notice, the log
   * line, a lone placeholder retired), the CSRF token, a GET that changes nothing, and the races with a round creation.
   */
-class RemoveMemberSpec extends PlaySpecification with PlayTestDb with AccountTestSupport {
-
-  sequential
+class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
 
   private implicit val autoSession: DBSession = AutoSession
 

@@ -1,12 +1,12 @@
 package services.imports
 
-import db.scalikejdbc.{LockWaits, MonumentJdbc, SharedTestDb, TestDb}
+import db.scalikejdbc.{LockWaits, MonumentJdbc}
 import org.intracer.wmua.ContestJury
 import org.scalawiki.wlx.dto.Monument
 import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import services.TestImportServices
 import services.jobs.{JobJdbc, JobStatus}
+import testkit.DbSpec
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -14,12 +14,7 @@ import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.jdk.CollectionConverters._
 
 /** The lists' half of "Update monuments", as a background job run inline over fake lists. */
-class MonumentListImportSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class MonumentListImportSpec extends DbSpec {
 
   private def contest(name: String, year: Int = 2025, country: String = "Ukraine",
       template: Option[String] = Some("Monument Ukraine")): ContestJury =

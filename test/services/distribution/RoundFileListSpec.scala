@@ -2,23 +2,17 @@ package services.distribution
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import play.api.libs.json.Json
 import scalikejdbc._
 import services.imports.{DeletedFiles, FakeCommonsSource, FakeFile, ImportSource}
 import services.jobs.{JobJdbc, JobStatus}
 import services.{RoundService, TestRoundServices}
+import testkit.DbSpec
 
 /** "Add files": a pasted list of files added to a round by its distribution job, whatever
   * the round's filters: the stored files by title, the others from Commons.
   */
-class RoundFileListSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundFileListSpec extends DbSpec {
 
   private def image(id: Long) =
     Image(id, s"File:Image $id.jpg", Some(s"url$id"), Some(s"pageUrl$id"), 640, 480, Some(s"12-345-$id"))

@@ -6,9 +6,10 @@ import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.series.{ContestSeries, SeriesAdmins}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -26,9 +27,7 @@ import scala.jdk.CollectionConverters._
   * applied: its jobs here run inline and leave no change to show) and the job status's way on (`data-done-url`: shown
   * only while a job runs). Both are built with the page's filter (`RoundOrigin.link`, `statsAfter` with `addTo`).
   */
-class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
-
-  sequential
+class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** An account as a request has it: signed in as `user` (None: signed out), the session's contest `current`. */
   private final case class Who(name: String, user: Option[User], current: Option[Long])

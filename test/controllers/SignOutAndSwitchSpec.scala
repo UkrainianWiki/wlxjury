@@ -1,10 +1,11 @@
 package controllers
 
 import controllers.CsrfTestApp.{token, withCsrfApp}
-import db.scalikejdbc.{PlayTestDb, User, UserContestJdbc}
+import db.scalikejdbc.{User, UserContestJdbc}
 import play.api.Application
 import play.api.mvc.Result
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -12,9 +13,7 @@ import scala.concurrent.Future
   * with the CSRF token, through the router and the filters as in production: a link or a
   * GET another site opens does neither.
   */
-class SignOutAndSwitchSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class SignOutAndSwitchSpec extends AppDbSpec {
 
   private val email = "gina@example.com"
 

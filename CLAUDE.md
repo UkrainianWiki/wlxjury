@@ -42,7 +42,7 @@ sbt "testOnly db.scalikejdbc.*"                       # Run all DB tests
 ```
 
 - Tests start MariaDB 10.6 with Testcontainers (Docker); no manual DB setup. Test configuration: `test/resources/application.conf` (jobs run inline, the CSRF filter is off; `controllers.CsrfTestApp.withCsrfApp` re-enables it).
-- **Isolation:** pure DAO specs roll back (`AutoRollbackDb`, `dbTest`); anything through a service, `autoSession` or a Play app has the tables truncated before each example (`BeforeEach(SharedTestDb.truncateAll())`), since `autoSession` reads only committed data. A spec that uses `running(app)` calls `SharedTestDb.reregisterDefault()` in a `finally` ([testing](docs/testing/practices.md) §2).
+- **Isolation:** pure DAO specs roll back (`AutoRollbackDb`, `dbTest`); anything through a service, `autoSession` or a Play app has the tables truncated before each example (`BeforeEach(SharedTestDb.truncateAll())`), since `autoSession` reads only committed data. A spec extends the shared bases of `test/testkit/` (`DbSpec`, `AppDbSpec`, `AppSpec`) where they fit ([testing](docs/testing/practices.md) §1.4). A spec that uses `running(app)` calls `SharedTestDb.reregisterDefault()` in a `finally` ([testing](docs/testing/practices.md) §2).
 - **Tests are anonymous to Wikimedia:** the test config sets `commons.user` and `commons.password` to `""`, and no spec or workflow passes `COMMONS_*` / `SCALAWIKI_*` credentials. On a machine that has bot credentials, prefix sbt and Docker runs with `env -u COMMONS_USER -u COMMONS_PASSWORD -u SCALAWIKI_LOGIN -u SCALAWIKI_PASSWORD`. Specs that read live Wikimedia run only with `-Dintegration=true` or `-Ddocker.tests=true` (testing §5). `QueryPlanSpec` (its own MariaDB on disk) runs only with `-Dwlxjury.query-plans=true` (testing §4.5).
 - **What to run:** start with the affected specs, including negative authorization cases for permission changes; the full suite once at the release boundary when required; no tests for documentation-only changes (testing §8.1).
 
@@ -87,7 +87,7 @@ sbt gatlingAll                                                  # All simulation
 sbt "Gatling/testOnly gatling.simulations.VotingSimulation"     # One simulation
 ```
 
-The simulations, the fixture and its cache, stress flags, JVM settings and results: [performance](docs/performance/practices.md) §1. Never benchmark in an sbt session where `coverage` is on (performance §2.3).
+The simulations compile in the `Gatling` configuration (`sbt Gatling/compile`, which both commands run first), not in `Test/compile`. The simulations, the fixture and its cache, stress flags, JVM settings and results: [performance](docs/performance/practices.md) §1. Never benchmark in an sbt session where `coverage` is on (performance §2.3).
 
 ### Building the release
 

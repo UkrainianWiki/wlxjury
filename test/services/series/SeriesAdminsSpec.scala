@@ -1,11 +1,10 @@
 package services.series
 
-import db.scalikejdbc.{AccountChangeJdbc, CoiMembers, ContestJuryJdbc, SeriesAdminJdbc, SharedTestDb, TestDb, User,
+import db.scalikejdbc.{AccountChangeJdbc, CoiMembers, ContestJuryJdbc, SeriesAdminJdbc, User,
   UserContestJdbc}
 import org.intracer.wmua.ContestJury
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
+import testkit.DbSpec
 
 /** Series admins (contest series plan §3.3, §6; CY-2): who may be granted and by whom (CA19, CA22),
   * root-only re-grant and revoke, the chained revoke along `granted_by` on a three-level chain,
@@ -13,12 +12,7 @@ import scalikejdbc._
   * grant reaches for the account rules (CA17), protection, COI, and what a join or a retirement
   * does to grants. Committed rows: the service runs its own transactions.
   */
-class SeriesAdminsSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class SeriesAdminsSpec extends DbSpec {
 
   private val thisYear = java.time.Year.now().getValue
 

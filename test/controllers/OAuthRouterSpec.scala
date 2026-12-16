@@ -1,12 +1,13 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, User, UserContestJdbc, UserIdentity, UserIdentityJdbc}
+import db.scalikejdbc.{User, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import play.api.Application
 import play.api.inject.bind
 import play.api.mvc.{Result, Session, SessionCookieBaker}
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import security.ProductionFilters
 import services.oauth._
+import testkit.AppDbSpec
 
 import java.net.URI
 import scala.concurrent.Future
@@ -16,9 +17,7 @@ import scala.concurrent.Future
   * the start leaves under the unchanged policy, the callback's session is S3's persistent one and
   * an auth version bump ends it; unlinking needs the CSRF token.
   */
-class OAuthRouterSpec extends PlaySpecification with PlayTestDb with AccountTestSupport {
-
-  sequential
+class OAuthRouterSpec extends AppDbSpec with AccountTestSupport {
 
   private val Host = "jury.example.org"
 

@@ -2,22 +2,16 @@ package controllers
 
 import db.scalikejdbc._
 import flow.{Phase, RoundFacts, Viewer}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.distribution.{RoundMembershipHandler, RoundRebalanceHandler, RoundReassign}
 import services.series.{ContestSeries, SeriesAdmins}
+import testkit.DbSpec
 
 /** Who a session's user is to a round (`flow.Viewer`), decided in the round's own contest whatever contest the
   * session is in, and the facts `flow.RoundActions` asks for beside the round's phase. Neither adds a permission:
   * each is read from the function the pages use today.
   */
-class RoundViewersSpec extends Specification with TestDb with RoundPhaseFixtures with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundViewersSpec extends DbSpec with RoundPhaseFixtures {
 
   private def viewer(c: PhaseContest, user: User, round: Round) = RoundViewers.of(sessionOf(user, c.id), round)
   private def facts(c: PhaseContest, user: User, round: Round)  = RoundActionFacts.read(sessionOf(user, c.id), round)

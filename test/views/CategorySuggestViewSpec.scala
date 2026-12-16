@@ -8,15 +8,16 @@ import play.api.data.Forms.{ignored, nonEmptyText, single, text, tuple}
 import play.api.i18n.{Lang, Messages}
 import play.api.mvc.{Flash, RequestHeader}
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, Helpers, PlaySpecification}
+import play.api.test.{FakeRequest, Helpers}
 import play.twirl.api.Html
+import testkit.AppSpec
 
 /** The category fields' Commons suggestions (category-suggest.js): the script and its hook,
   * `data-category-suggest`, on the pages with a category field: "category" on the round form's
   * two categories, "mixed" on the import sources, which may also be a page. The admin shell
   * doesn't load the script for every page, as it did the old typeahead.
   */
-class CategorySuggestViewSpec extends PlaySpecification {
+class CategorySuggestViewSpec extends AppSpec {
 
   implicit val messages: Messages = Helpers.stubMessagesApi().preferred(Seq(Lang("en")))
   implicit val flash: Flash = Flash()

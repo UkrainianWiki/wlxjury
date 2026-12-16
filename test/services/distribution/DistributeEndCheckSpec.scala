@@ -3,11 +3,10 @@ package services.distribution
 import db.scalikejdbc._
 import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.jobs.{Job, JobError, JobJdbc, JobScheduler, JobStatus, StepContext, StepResult}
 import services.{RoundService, TestRoundServices}
+import testkit.DbSpec
 
 /** The distribute's end check (phase "complete": no file of the round is left without votes) and a writer that
   * leaves a file of the round without votes between two of the job's steps. Each step is a transaction of its own
@@ -22,12 +21,7 @@ import services.{RoundService, TestRoundServices}
   * (`db.stress.WritePathStress`: its `distribute_new` and `distribute_list` failures on the round of `set_round`
   * and `remove_unrated`).
   */
-class DistributeEndCheckSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class DistributeEndCheckSpec extends DbSpec {
 
   /** A handler whose end checks can be preceded by another writer's transaction. */
   private class Between extends RoundDistributionHandler(new DistributeImages(ImageJdbc), TestRoundServices.config(4),

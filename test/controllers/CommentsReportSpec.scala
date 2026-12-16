@@ -8,8 +8,9 @@ import play.api.Application
 import play.api.libs.json.Json
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.AppDbSpec
 
 import java.io.StringReader
 import scala.concurrent.Future
@@ -21,9 +22,7 @@ import scala.jdk.CollectionConverters._
   * contest's), each with those comments; the list's juror, filter, region and pager kept; ordered
   * by the list's own order or by the latest comment in the scope.
   */
-class CommentsReportSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class CommentsReportSpec extends AppDbSpec {
 
   private case class Fixture(
       contest: ContestJury,

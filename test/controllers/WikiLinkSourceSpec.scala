@@ -1,24 +1,23 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, User}
+import db.scalikejdbc.User
 import org.intracer.wmua.{ContestJury, Image}
 import play.api.Application
 import play.api.inject.bind
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile, FakeMonumentListSource, ImageImportHandler,
   MonumentListSource}
 import services.jobs.JobJdbc
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
 /** A source pasted with a wiki link's brackets (#111): the plain title is saved and imported; one that
   * is no title at all is a form error (400), never a 500.
   */
-class WikiLinkSourceSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class WikiLinkSourceSpec extends AppDbSpec {
 
   private val file = FakeFile(Image(9001L, "File:Brazil 1.jpg", None, None, 640, 480, None))
 

@@ -6,11 +6,12 @@ import org.jsoup.nodes.Document
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import play.api.libs.json.Json
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -24,9 +25,7 @@ import scala.jdk.CollectionConverters._
   * organizer: the 403 page; signed out: the sign-in page; a missing round: 404. Its old address `…/info` redirects
   * (`RoundRulesPageSpec`). The report's inventory has a row of it per element of the old page.
   */
-class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundInfoPageSpec extends AppDbSpec {
 
   private val contestId = 10L
   private val otherId = 20L

@@ -1,11 +1,12 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, Round, RoundUser, User, VoteJdbc}
+import db.scalikejdbc.{Round, RoundUser, User, VoteJdbc}
 import org.intracer.wmua.Image
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -14,9 +15,7 @@ import scala.concurrent.Future
   * line on `round.access` per refusal, no `security.authz` line. Anyone else is refused as before.
   * The vote's 409 `round_closed` is unchanged.
   */
-class RoundStatePageSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundStatePageSpec extends AppDbSpec {
 
   private val pageId = 4242L
 
