@@ -37,7 +37,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
   private case class Fixture(binary: Long, rated: Long, distributing: Long, other20: Long)
 
   private def account(email: String, root: Boolean = false): User =
-    User.create(User(email, email, password = Some(services.PasswordHasher.default.hash("secret")), isRoot = root))
+    User.create(User(email, email, password = Some(testkit.TestPasswords.secretHash), isRoot = root))
 
   private def userId(email: String): Long = User.findByEmail(email).head.getId
 

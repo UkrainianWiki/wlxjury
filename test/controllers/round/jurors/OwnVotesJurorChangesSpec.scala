@@ -43,7 +43,7 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
       all: Round, shares: Round, rated: Round)
 
   private def member(name: String, role: String): User =
-    User.create(User(name, s"$name@example.com", None, Set(role), Some(services.PasswordHasher.default.hash("secret")),
+    User.create(User(name, s"$name@example.com", None, Set(role), Some(testkit.TestPasswords.secretHash),
       Some(contestId)))
 
   private def setUp(): Fx = {

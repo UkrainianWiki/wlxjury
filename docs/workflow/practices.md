@@ -316,7 +316,9 @@ Playwright runs go side by side when §4.2 admits them. One rule beyond the lock
 playwright install` at once on a host (both write the browser cache in the home folder). A
 builder opens its draft PR early, once the affected specs pass locally, so CI runs the full suite and
 all three browsers; locally it runs the affected specs
-plus `security.*`, and Playwright on Chromium only. *Why:* several heavy runs at once made the
+plus `security.*`, and Playwright on Chromium only. In CI, the browser jobs delete the runner's Microsoft apt source
+(`microsoft-prod.*`) before `playwright install --with-deps`: its `apt-get update` fetches every source, and a 403
+from `packages.microsoft.com` (2026-12-16) failed the job before any test ran; nothing here needs that source. *Why:* several heavy runs at once made the
 host kill processes (2026-11-16/17), and builders that wrote the lock without reading it
 overwrote each other's (2026-11-26); fresh-worktree compiles ran out of heap at 1536m, and a CI
 fixture server's at 2g (2026-11-30); the documented `-Xmx512m` dated from about 242 test sources

@@ -41,8 +41,17 @@ final case class AuthzCast(contest: Long, other: Long, jurors: Seq[String] = Seq
 
   /** The contest a session of `email` is in: [[other]] for the other contest's members, [[contest]] for everyone
     * else (root, the inactive member, and accounts the spec adds).
+    *
+    * An `other-…@` email that is not one of [[otherEmails]] fails: it names another contest's member the cast does
+    * not have (a role missing from [[others]]), which would otherwise be signed in to [[contest]].
     */
-  def contestOf(email: String): Long = if (otherEmails.contains(email)) other else contest
+  def contestOf(email: String): Long =
+    if (otherEmails.contains(email)) other
+    else {
+      require(!email.startsWith("other-"),
+        s"$email is not in the cast's other contest ${otherEmails.mkString("(", ", ", ")")}: add its role to others")
+      contest
+    }
 
   /** The accounts, written in this order: the jurors, the organizer, the admin, the inactive member, the other
     * contest's members, root.

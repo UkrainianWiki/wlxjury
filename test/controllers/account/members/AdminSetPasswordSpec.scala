@@ -15,6 +15,7 @@ import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
+import testkit.Fixtures.{adminContest, verifiedRoot}
 
 /** "Set password" on another account's edit page (the maintainer, 2026-11-10: "while we test and
   * learn new ways of login and reset password, let's keep good old user password edited by an
@@ -68,8 +69,7 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
   "an admin or root setting another account's password [S-09]" should {
     "set it for an admin's juror: they sign in with it, their sessions end, the email is unverified, logged by id" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true,
           wikiAccount = Some("Juror wiki"))
         DB.autoCommit(implicit s =>
@@ -117,8 +117,8 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
     "let root set anyone's: an admin's, another root's" in {
       testDbApp { implicit app =>
         createContests(10)
-        val root = account("root@example.com", None, "no", root = true, verified = true)
-        val otherRoot = account("root2@example.com", None, "no", root = true, verified = true)
+        val root = verifiedRoot()
+        val otherRoot = verifiedRoot("root2@example.com")
         val admin = account("admin@example.com", Some(10), "admin", password = Some("old-admin"), verified = true)
         editPage(root, otherRoot.getId, None) must contain("id=\"set-password\"")
 
@@ -140,8 +140,7 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
 
     "refuse an admin for root, another admin, a member of another contest, someone outside their contest, a pending invitee or themselves" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val admin10 = account("admin10@example.com", Some(10), "admin", verified = true)
+        val admin10 = adminContest(contests = Seq(10, 20), adminEmail = "admin10@example.com").admin
         val coAdmin = account("coadmin@example.com", Some(10), "admin", password = Some("pw-coadmin"), verified = true)
         val admin20 = account("admin20@example.com", Some(20), "admin", verified = true)
         val root = account("root@example.com", None, "no", password = Some("pw-root"), root = true, verified = true)
@@ -204,8 +203,7 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
 
     "change nothing for a blank password, and refuse one over 72 bytes or with an email change" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
         val version = reloaded(juror).authVersion
 
@@ -234,9 +232,8 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
 
     "refuse root too for an account without an email where Wikimedia sign-in is offered, and say why" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val root = account("root@example.com", None, "no", root = true, verified = true)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val ac = adminContest(root = true)
+        val (root, admin) = (ac.root, ac.admin)
         val wiki = User.create(User("Wiki juror", "", None, Set("jury"), None, Some(10), wikiAccount = Some("Wiki juror")))
         // Wikimedia sign-in offered: an account without an email signs in with it, no password
         val settings = new OAuthSettings(Configuration.from(Map(
@@ -257,7 +254,7 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
     "still refuse with password.others.not.allowed a deleted account, root's post included" in {
       testDbApp { implicit app =>
         createContests(10)
-        val root = account("root@example.com", None, "no", root = true, verified = true)
+        val root = verifiedRoot()
         val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
         DB.autoCommit(implicit s => sql"UPDATE users SET deleted_at = NOW(3) WHERE id = ${juror.getId}".update.apply())
         val before = reloaded(juror)
@@ -273,9 +270,8 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
 
     "refuse a role change in the same save, so that nobody becomes an admin or organizer with a password the setter chose" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val root = account("root@example.com", None, "no", root = true, verified = true)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val ac = adminContest(root = true)
+        val (root, admin) = (ac.root, ac.admin)
         val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
         val version = reloaded(juror).authVersion
 
@@ -298,7 +294,7 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
 
     "let root set the password of an account in no contest, the role list's first option posted with it" in {
       testDbApp { implicit app =>
-        val root = account("root@example.com", None, "no", root = true, verified = true)
+        val root = verifiedRoot()
         val loner = account("loner@example.com", None, "no", password = Some("old-password"), verified = true)
         UserContestJdbc.findByUser(loner.getId) must beEmpty
 
@@ -312,8 +308,7 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
 
     "refuse under the account's lock once the account joined a contest the admin doesn't run" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest(contests = Seq(10, 20)).admin
         val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
         val actor = User.findInContest(admin.getId, 10).get
         // the controller's check passed on the page; the account joins contest 20 before the save
@@ -332,8 +327,7 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
 
     "log the 403 on security.authz, and refuse an inactive member" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val coAdmin = account("coadmin@example.com", Some(10), "admin", password = Some("pw-coadmin"), verified = true)
         val inactive = account("inactive@example.com", Some(10), "no", password = Some("pw-inactive"), verified = true)
 
@@ -355,7 +349,7 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
     "need the CSRF token, through the router" in {
       withCsrfApp { app =>
         implicit val a: Application = app
-        val root = account("root@example.com", None, "no", root = true, verified = true)
+        val root = verifiedRoot()
         val juror = account("juror@example.com", None, "no", password = Some("old-password"), verified = true)
         val sessionToken = csrfToken(app)
         val refused = route(app, FakeRequest(POST, "/users/save")

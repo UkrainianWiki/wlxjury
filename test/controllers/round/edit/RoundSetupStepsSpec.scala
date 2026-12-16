@@ -12,7 +12,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
-import testkit.{AppDbSpec, RoundFormSource}
+import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -36,26 +36,12 @@ import scala.jdk.CollectionConverters._
   *  - a round whose job opens it by itself when done, and a creation that failed, was cancelled or
   *    didn't finish, are not "being set up": no step, as the Rounds page shows them.
   */
-class RoundSetupStepsSpec extends AppDbSpec {
+class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** A contest with 8 files in its category (1-4 small, 5-8 large), two jurors, an organizer and
     * an admin.
     */
-  private def setUp(): ContestJury = {
-    val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
-    TestDb.setSource(contest.getId, Some("Category:WLM images"))
-    val imgs = (1L to 8L).map(i =>
-      if (i <= 4) Image(i, s"File:Image$i.jpg", None, None, 1000, 800, Some(s"80-361-000$i"))
-      else Image(i, s"File:Image$i.jpg", None, None, 3000, 2000, Some(s"80-361-000$i")))
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
-    def member(email: String, role: String) =
-      User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), contest.id))
-    Seq("juror1", "juror2").foreach(j => member(s"$j@example.com", "jury"))
-    member("organizer@example.com", "organizer")
-    member("admin@example.com", "admin")
-    contestDao.findById(contest.getId).get
-  }
+  private def setUp(): ContestJury = phaseContest(plain = true, adminJuror = false, root = false).contest
 
   private def admin = User.findByEmail("admin@example.com").head
   private def jurorIds = Seq("juror1", "juror2").flatMap(j => User.findByEmail(s"$j@example.com").flatMap(_.id))

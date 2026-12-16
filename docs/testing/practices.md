@@ -47,7 +47,7 @@ milliseconds; a spec through the router starts an app and truncates tables.
 **1.2 One Play app per JVM.** `SharedPlayApp` and `ProductionFilters.withSharedApp` reuse one app
 and the shared container; a spec never stops them (no `running`, no `TestServer` around the shared
 app). A spec that needs its own app uses `withApp`/`OwnApp` and stops it in `afterAll`. *Why:*
-each app start costs seconds and closes the pool (§2.3).
+each app start costs seconds; one not built by `SharedDbApp` also replaces the default pool (§2.4).
 
 **1.2a The test apps share one `MessagesApi`.** A per-test app (`testDbAppWith`, `testDbApp` with
 a config) and `ProductionFilters`' apps bind the shared app's `Langs` and `MessagesApi`
@@ -159,7 +159,7 @@ A spec opens with chained clauses, `package controllers` and then `package round
 the members of `controllers` (also `private[controllers]` ones) stay visible without imports. A new
 spec goes beside the specs of the feature it tests, in the row of the table that names it; one goes
 in `controllers` itself only when it spans features. The helpers specs share (`CsrfTestApp`, `AccountTestSupport` with `RecordingMail` and `OfflineWikiAccounts`,
-`RoundPhaseFixtures`, `AuthzCast`, `RoundFormSource`, `LogCapture`, `NavMenus`, `CsvRows`, `TestBlocking`) are
+`Fixtures`, `RoundPhaseFixtures`, `AuthzCast`, `RoundFormSource`, `LogCapture`, `NavMenus`, `CsvRows`, `TestBlocking`) are
 in `test/testkit/` beside the bases, imported as `testkit.CsrfTestApp`. *Why:* a sub-package
 `controllers.testkit` would hide the root `testkit` from every spec in `controllers`; a package of
 about 12 specs is read at a glance, one of 25 is not.
@@ -170,16 +170,34 @@ look in `test/testkit/`: `SignIn` (a session as a sign-in issues it, `sessionFor
 `AuthzCast` signs its member in to), `AccountTestSupport.person` (an account with a role,
 a password, a verified email or not, a wiki account), `TestData`'s builders of a spec's data:
 `createContest`, `createUser`, `member`, `memberOf`, `createRoot`, `createRound`, `addJurors`,
-`createFiles`, `addToContestCategory`, `votes` with `saveVotes`, `addComment`, and `AuthzCast`, an
+`createFiles`, `addToContestCategory`, `votes` with `saveVotes`, `addComment`; `AuthzCast`, an
 authorization spec's cast (a contest's jurors, organizer and admin, an inactive member, another
 contest's admin, root), whose differences (which kind of inactive membership, which contest is the
-other, its juror or organizer, root or not) are parameters. A helper that a
-second spec needs moves there rather than being copied; one that differs in substance stays the
-spec's own. A spec that sends an older or partial session on purpose (`SessionsSpec`) builds it
-itself. A fixture reads as its scenario (who, which files and authors, which votes and comments),
-built from the builders; one over about 25 lines is split or uses them, and keeps in its own words
-only the state that is its subject (a raw row no DAO writes, a file set aside). *Why:* a copied
-helper drifts from its copies, and a long fixture hides what its examples rely on.
+other, its juror or organizer, root or not) are parameters; and `Fixtures`' named scenarios:
+`adminContest` (contests and their admin, with root and jurors if asked; what differs between
+specs, such as names, verification, password and the admin's other contests, is a parameter) and
+`verifiedRoot` (root alone). A helper that a second spec needs moves there rather than being
+copied; one that differs in substance stays the spec's own. The authorization cast is
+`AuthzCast`; accounts that are the example's point (a performer matrix, accounts that collide)
+stay in the example. A spec that sends an older or partial session on purpose (`SessionsSpec`)
+builds it itself. A fixture reads as its scenario (who, which files and authors, which votes and
+comments), built from the builders; one over about 25 lines is split or uses them, and keeps in
+its own words only the state that is its subject (a raw row no DAO writes, a file set aside). A
+fixture account's password hash comes from `testkit.TestPasswords` (`secretHash`, `hash(password)`:
+the app's hasher at the tests' cost, once per password and JVM), which `member`, `person`,
+`adminContest`, `AuthzCast` and `phaseContest` use; only a spec of hashing itself (a salt, a cost,
+a legacy hash's upgrade, a changed password) calls `PasswordHasher`.
+*Why:* a copied helper drifts from its copies, and a long fixture hides what its examples rely on;
+a fresh bcrypt hash per fixture account was about 30 s of CPU a run in one fork (14,922 accounts;
+plan [§12](../plans/2026-11-30-test-framework-evaluation.md)).
+
+The round specs' contest and its accounts are `RoundPhaseFixtures.phaseContest`, and the viewers of
+its rounds `viewers(c)` (each a `RoundPhaseFixtures.Who`, as a request has them). A round form spec
+whose contest, files and accounts are all the plainer contest takes them from `phaseContest`'s plain
+options (files from 1, fewer accounts, another contest's admin), as `RoundFormRefusalSpec` and
+`CutPickerFormSpec` do; one that builds its own contest and files, and whose accounts are the
+authorization matrix, takes that cast from `AuthzCast`, as `CriteriaOffSpec` does. A set-up takes
+its accounts from one of the two, not both.
 
 ## 2. Isolation and the shared server
 
@@ -231,13 +249,29 @@ the default it read from the pool's first connection, in production as here, so 
 changed during a pool's life is not picked up; only `WritePathStress` changes it, and it builds
 new pools afterwards (and checks each path's level). The Gatling fixture (`gatling.pool=small`),
 its external target and `WritePathStress` use the same class (`WritePathStress` takes only
-`maxSize` from its `ConnectionPoolSettings`). A Play app's start makes its own HikariCP pool ScalikeJDBC's default
-(`PlayDBApiAdapterModule`; `ConnectionPoolConfigSpec`); `running(app)` or `app.stop()` closes it.
-A spec that uses `running(app)` calls `SharedTestDb.reregisterDefault()` in a `finally`.
-Registering again closes a replaced `HikariTestPool`; a replaced Play pool (a plain
-`DataSourceConnectionPool`) is not closed that way, Play closes it when the app stops. *Why:* otherwise every later spec
-in the JVM fails on a closed pool; and a spec on another pool than production's tests a pool that
-never runs.
+`maxSize` from its `ConnectionPoolSettings`). Production's app makes its own HikariCP pool
+ScalikeJDBC's default at its start (`PlayDBApiAdapterModule`; `ConnectionPoolConfigSpec`), and
+`running(app)` or `app.stop()` closes it. The test apps on the shared container (`SharedPlayApp`,
+`PlayTestDb`'s per-test apps, `ProductionFilters`') are built by `db.scalikejdbc.SharedDbApp.builder()`,
+which puts in that module's place one that loads the same `scalikejdbc.global.*` settings and
+registers no pool: `SharedTestDb`'s pool stays the default through their start and stop, and the
+app's own Play pool serves only what injects `DBApi` (the readiness check, the job scheduler's
+lifecycle). A spec that builds its own app on the shared container starts from
+`SharedDbApp.builder()` too. A spec whose app keeps the module (on another database, or testing
+production's module list: `MigrationOrderSpec`, `SchemaBaselineSpec`) or that registers a pool of
+its own calls `SharedTestDb.reregisterDefault()` in a `finally`; it registers the shared pool again
+only when that is no longer the default or was closed, so the call costs nothing after an app of
+`SharedDbApp`. Every spec on the shared container, the shared app's included, so runs on that
+pool of 8 connections. A spec with more database users at once registers a larger pool of its own
+for the example and calls `reregisterDefault()` after it, as `RoundCountsLockSpec` does (22 threads,
+24 connections); threads that only queue for a connection, holding no lock another one waits on
+(`VotePauseLockSpec`'s 12 votes beside a job), need none. Registering closes a replaced `HikariTestPool`; a replaced Play pool (a plain
+`DataSourceConnectionPool`) is not closed that way, Play closes it when the app stops. *Why:*
+otherwise every later spec in the JVM fails on a closed pool; ScalikeJDBC's `ConnectionPool.add`
+sleeps a fixed 100 ms on every registration ("rarely NPE occurs", scalikejdbc-core 4.3.5), and a
+registration at each app's start and again after its stop slept 50.6 s of a one-fork run
+([plan](../plans/2026-11-30-test-framework-evaluation.md) §12); and a spec on another pool than
+production's tests a pool that never runs.
 
 **2.5 Order independence.** A spec seeds what it reads and never relies on ids from 1 or on rows
 another spec left; `AutoRollbackDb` empties the database before each example (`a65e165c`). A
@@ -950,7 +984,7 @@ accumulate until `target/browser-test/` is deleted.
 | 3.1 lock specs fail without the lock | each lock spec's own "without the lock" check (db §7.6) | enforced per spec |
 | 3.2 `round_image` invariants | `RoundImageInvariants` in the write specs | enforced |
 | 4.1a no assertion on the text of code | review (the checklist's line) | review; the specs still asserting it are listed in §12 (css-text, series-grant-text, restore-script-text, vendor-patch-text) |
-| 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`; `StructuralWritesSpec` checks its list for stale entries | partly enforced: not in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec` (§12, T8) |
+| 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`, `SessionDefaultsSpec`; `StructuralWritesSpec` checks its list for stale entries | partly enforced: not in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec` (§12, T8) |
 | 4.4 production-like chains | `FlywayUpgradeSpec` | enforced |
 | 5.1 anonymous Wikimedia, no credentials in workflows | `TestConfigAnonymousSpec`, `AnonymousBotsSpec` | enforced |
 | 5.3 live specs off by default | `skipAllUnless` / `skipped` in each live spec | enforced per spec |
