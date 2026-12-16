@@ -16,7 +16,7 @@ import scalikejdbc._
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.SignIn._
 import testkit.TestData.member
-import testkit.{AppDbSpec, RoundPhaseFixtures}
+import testkit.{AppDbSpec, AuthzCast, RoundPhaseFixtures}
 import testkit.RoundPhaseFixtures.Who
 
 import scala.concurrent.Future
@@ -38,16 +38,14 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private val contestId = 10L
 
+  private val cast = AuthzCast(contestId, other = 20)
+
   private def setUp(): (Round, Round) = {
     createContests(contestId, 20)
     imageDao.batchInsert(Seq(1L, 2L, 3L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"),
       author = Option.when(i < 3)("Board member"))))
-    val juror = member("juror@example.com", "jury", contestId)
-    member("organizer@example.com", "organizer", contestId)
-    member("admin@example.com", "admin", contestId)
+    val juror = cast.create().juror
     member("board@example.com", User.BOARD_ROLE, contestId, wikiAccount = Some("Board member"))
-    member("other-admin@example.com", "admin", contestId = 20)
-    User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
     val round = roundDao.create(Round(None, 1, Some("R"), contestId, active = false))
     val other = roundDao.create(Round(None, 1, Some("O"), 20, active = false))
     Seq(1L, 2L, 3L).foreach(p => VoteJdbc.create(p, p.toInt, juror.getId, round.getId))
@@ -58,12 +56,9 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private def voted(round: Round): Set[Long] = VoteJdbc.byRound(round.getId).map(_.pageId).toSet
 
-  private def request(method: String, email: Option[String], path: String, body: Seq[(String, String)]) = {
-    val r = FakeRequest(method, path).withFormUrlEncodedBody(body: _*)
-    // another contest's admin signs in to theirs
-    val contest = if (email.exists(_.startsWith("other-"))) 20L else contestId
-    email.fold(r)(e => r.withSession(Secured.UserName -> e, Secured.CurrentContestId -> contest.toString)).withCSRFToken
-  }
+  // another contest's admin signs in to theirs
+  private def request(method: String, email: Option[String], path: String, body: Seq[(String, String)]) =
+    FakeRequest(method, path).withFormUrlEncodedBody(body: _*).signedInTo(cast, email).withCSRFToken
 
   private def post(app: Application, email: Option[String], path: String, body: (String, String)*): Future[Result] =
     route(app, request(POST, email, path, body)).get
