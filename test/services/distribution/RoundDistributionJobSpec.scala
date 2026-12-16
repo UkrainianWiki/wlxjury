@@ -846,7 +846,8 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
 
       val cancelled = scheduler.cancel(submitted.job.get.id, by = Some(77L)).get
       cancelled.status === JobStatus.Cancelled
-      Thread.sleep(400)
+      // its step in flight committed before the cancel; once the scheduler lets the job go, no step can follow
+      eventually(100, 20.millis)(scheduler.heldJobs must not(contain(submitted.job.get.id)))
       val added = RoundDistributionHandler.imagesAdded(cancelled)
       added must beLessThan(30L)
       pageIds(roundId).size.toLong === added // kept, no more after (a fill: no votes)

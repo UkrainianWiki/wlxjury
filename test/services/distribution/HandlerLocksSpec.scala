@@ -76,25 +76,21 @@ class HandlerLocksSpec extends DbSpec {
   }
 
   /** What `LockWaits.lockWait` answered, and for a wait, what waits for which lock, read while it still waits
-    * (`information_schema.INNODB_LOCK_WAITS`, as root): a failing example says which statement waited for which
-    * record.
+    * (`information_schema.INNODB_LOCK_WAITS`, as root; the rows of the wait's last read, if it was under 100 ms ago):
+    * a failing example says which statement waited for which record.
     */
   private def withRecord(waited: String): String =
     if (waited != "LOCK WAIT") waited
-    else {
-      val url = DB.readOnly(implicit autoSession => autoSession.connection.getMetaData.getURL).takeWhile(_ != '?')
-      val root = java.sql.DriverManager.getConnection(url, "root", SharedTestDb.password)
-      try {
-        val rows = root.createStatement().executeQuery(
-          """SELECT CONCAT(rl.lock_mode, ' on ', rl.lock_table, ' ', rl.lock_index, ' (', rl.lock_data, '), held as ', bl.lock_mode,
-            |         ', by: ', LEFT(REPLACE(COALESCE(r.trx_query, '?'), '\n', ' '), 160))
-            |FROM information_schema.INNODB_LOCK_WAITS w
-            |JOIN information_schema.INNODB_TRX r ON r.trx_id = w.requesting_trx_id
-            |JOIN information_schema.INNODB_LOCKS rl ON rl.lock_id = w.requested_lock_id
-            |JOIN information_schema.INNODB_LOCKS bl ON bl.lock_id = w.blocking_lock_id""".stripMargin)
-        val records = Iterator.continually(rows).takeWhile(_.next()).map(_.getString(1)).toList
-        (waited +: records).mkString(": ", "; ", "").drop(2)
-      } finally root.close()
+    else LockWaits.asRoot(fresh = false) { root =>
+      val rows = root.createStatement().executeQuery(
+        """SELECT CONCAT(rl.lock_mode, ' on ', rl.lock_table, ' ', rl.lock_index, ' (', rl.lock_data, '), held as ', bl.lock_mode,
+          |         ', by: ', LEFT(REPLACE(COALESCE(r.trx_query, '?'), '\n', ' '), 160))
+          |FROM information_schema.INNODB_LOCK_WAITS w
+          |JOIN information_schema.INNODB_TRX r ON r.trx_id = w.requesting_trx_id
+          |JOIN information_schema.INNODB_LOCKS rl ON rl.lock_id = w.requested_lock_id
+          |JOIN information_schema.INNODB_LOCKS bl ON bl.lock_id = w.blocking_lock_id""".stripMargin)
+      val records = Iterator.continually(rows).takeWhile(_.next()).map(_.getString(1)).toList
+      (waited +: records).mkString(": ", "; ", "").drop(2)
     }
 
   /** `job` (a job run inline: queued and run to its end by the call) while another writer holds the rows `lock`

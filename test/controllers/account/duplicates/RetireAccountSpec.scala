@@ -476,8 +476,8 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
         }
         held.await()
         val retiring = Future(AccountRetirement.retire(root, extra.getId, Some(10), None))
-        Thread.sleep(500)
-        retiring.isCompleted must beFalse
+        // it waits for the account's row, which the holder share-locked
+        LockWaits.rowLockWaits("users", extra.getId, Seq("X"), retiring) === "LOCK WAIT"
         release.countDown()
         Await.result(inserting, 30.seconds)
         Await.result(retiring, 30.seconds) === Left(HasRounds)
@@ -500,8 +500,8 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
         }
         held.await()
         val retiring = Future(AccountRetirement.retire(root, extra.getId, Some(10), None))
-        Thread.sleep(500)
-        retiring.isCompleted must beFalse
+        // it waits for the account's row, which the holder share-locked
+        LockWaits.rowLockWaits("users", extra.getId, Seq("X"), retiring) === "LOCK WAIT"
         release.countDown()
         Await.result(commenting, 30.seconds)
         Await.result(retiring, 30.seconds) === Left(HasComments)
@@ -558,8 +558,7 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
         held.await()
         // the membership is still there as committed: only the users row's lock stops the add
         val adding = Future(rebalance.add(round, extra.getId, root, shown))
-        Thread.sleep(500)
-        adding.isCompleted must beFalse
+        LockWaits.lockWait(adding) === "LOCK WAIT"
         release.countDown()
         Await.result(retiring, 30.seconds).accountId === extra.getId
         Await.result(adding, 30.seconds) === RoundRebalanceService.Refused(
@@ -578,8 +577,7 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
         val creating = Future(TestRoundServices.roundService().createNewRound(
           Round(None, 0, Some("R2"), contest.getId, distribution = 0, rates = Round.binaryRound, active = true),
           (js :+ extra).map(_.getId)))
-        Thread.sleep(500)
-        creating.isCompleted must beFalse
+        LockWaits.lockWait(creating) === "LOCK WAIT"
         release.countDown()
         Await.result(retiring, 30.seconds)
         val created = Await.result(creating, 60.seconds)

@@ -68,10 +68,15 @@ class ImageProxyFileCheckSpec
 
     "look the user up once for the thumbnails a gallery asks for at once" in {
       val lookups = new java.util.concurrent.atomic.AtomicInteger()
+      val asked = new java.util.concurrent.CountDownLatch(1)
       val proxy = new ImageProxyController(stubControllerComponents(), new LocalImageCacheService(thumbsConfig(), system),
-        () => System.currentTimeMillis(), { _ => lookups.incrementAndGet(); Thread.sleep(200); true })
+        () => System.currentTimeMillis(), { _ =>
+          lookups.incrementAndGet(); asked.await(10, java.util.concurrent.TimeUnit.SECONDS); true
+        })
 
+      // the lookup still under way when all 20 have asked
       val results = (1 to 20).map(n => proxy.serve(s"x/xx/Missing$n.jpg/250px-Missing$n.jpg")(signedIn))
+      asked.countDown()
       results.map(status(_)).distinct === Seq(SEE_OTHER)
       lookups.get === 1
     }

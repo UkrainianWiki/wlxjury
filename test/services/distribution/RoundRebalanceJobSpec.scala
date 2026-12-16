@@ -10,9 +10,10 @@ import services.jobs._
 import services.{GalleryService, RoundService, TestRoundServices}
 import testkit.DbSpec
 
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
 import scala.collection.mutable
 import scala.concurrent.duration._
+import scala.concurrent.{Await, ExecutionContext, Future}
 
 /** Adding a juror to a running or a stopped round (`round_rebalance`, docs/plans/2026-11-16-round-editing.md
   * §5, PR 1a): a round where every file goes to every juror. The job's steps, the pause and its
@@ -587,11 +588,12 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val service = new RoundRebalanceService(s)
       val job = queued(service.add(round, y.getId, admin, service.preview(round, 0L).signature))
       val cast = mutable.Map.empty[(Long, Long), Int]
+      // the jurors vote while the job runs, until it is done
+      val finished = new AtomicBoolean(false)
       val voters = (js :+ y).map { juror =>
         new Thread(() => {
           val rnd = new scala.util.Random(juror.getId)
-          val deadline = System.currentTimeMillis() + 3000
-          while (System.currentTimeMillis() < deadline) {
+          while (!finished.get) {
             val page = 1L + rnd.nextInt(40)
             val rate = rnd.nextInt(3) - 1
             if (VoteJdbc.rate(page, juror.getId, r, rate) == 1) cast.synchronized(cast((page, juror.getId)) = rate)
@@ -599,10 +601,10 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
         })
       }
       voters.foreach(_.start())
+      val done = try s.await(job.id, 60.seconds) finally finished.set(true)
       voters.foreach(_.join())
-      val done = s.await(job.id, 60.seconds)
       val stored = allVotes(r).map { case (p, j, rate) => (p, j) -> rate }
-      (done.status === JobStatus.Done) and
+      (done.status === JobStatus.Done) and (cast must not(beEmpty)) and
         (stored.map(_._1).distinct.size === stored.size) and
         (stored.count(_._1._2 == y.getId) === 40) and
         (cast.toSeq.forall { case (k, rate) => stored.toMap.get(k).contains(rate) } must beTrue) and
@@ -786,11 +788,12 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val service = new RoundRebalanceService(s)
       val job = queued(service.add(round, y.getId, admin, service.preview(round, 0L).signature, js.map(_.getId)))
       val cast = mutable.Map.empty[(Long, Long), Int]
+      // the jurors vote while the job runs, until it is done
+      val finished = new AtomicBoolean(false)
       val voters = (js :+ y).map { juror =>
         new Thread(() => {
           val rnd = new scala.util.Random(juror.getId)
-          val deadline = System.currentTimeMillis() + 3000
-          while (System.currentTimeMillis() < deadline) {
+          while (!finished.get) {
             val page = 1L + rnd.nextInt(60)
             val rate = rnd.nextInt(3) - 1
             if (VoteJdbc.rate(page, juror.getId, r, rate) == 1) cast.synchronized(cast((page, juror.getId)) = rate)
@@ -798,10 +801,10 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
         })
       }
       voters.foreach(_.start())
+      val done = try s.await(job.id, 60.seconds) finally finished.set(true)
       voters.foreach(_.join())
-      val done = s.await(job.id, 60.seconds)
       val stored = allVotes(r).map { case (p, j, rate) => (p, j) -> rate }.toMap
-      (done.status === JobStatus.Done) and pairsUnique(r) and (perPage(r).values.forall(_ == 2) must beTrue) and
+      (done.status === JobStatus.Done) and (cast must not(beEmpty)) and pairsUnique(r) and (perPage(r).values.forall(_ == 2) must beTrue) and
         (cast.toSeq.filter(_._2 != 0).forall { case (k, rate) => stored.get(k).contains(rate) } must beTrue) and
         (flags(r) === (true -> 0)) and (RoundImageInvariants.violations(r) must beEmpty)
     }
@@ -958,20 +961,20 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
         ratedId = id
       })
       // with the rows locked: b votes on one of them from another thread, waiting for the lock
-      var waiting: Option[(Long, java.util.concurrent.Future[Int])] = None
+      var waiting: Option[(Long, Future[Int])] = None
+      var waited = ""
       h.locked = Some(ids => {
         val id = ids.reverse.find(i => voteRow(i).exists(_._2 == b.getId)).get
         val (page, _, _) = voteRow(id).get
-        val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
-        waiting = Some(page -> pool.submit(() => VoteJdbc.rate(page, b.getId, r, 1)))
-        pool.shutdown()
-        Thread.sleep(300) // it is blocked on the row's lock
+        val vote = Future(VoteJdbc.rate(page, b.getId, r, 1))(ExecutionContext.global)
+        waiting = Some(page -> vote)
+        waited = LockWaits.lockWait(vote) // it is blocked on the row's lock
       })
       implicit val (service, _) = inline(h)
       queued(service.add(round, y.getId, admin, signature(round), js.map(_.getId)))
       val (page, vote) = waiting.get
       val (ratedPage, ratedJuror, _) = voteRow(ratedId).get
-      (vote.get(30, java.util.concurrent.TimeUnit.SECONDS) === 0) and
+      (waited === "LOCK WAIT") and (Await.result(vote, 30.seconds) === 0) and
         (VoteJdbc.findBy(page, y.getId, r).map(_.rate) must beSome(0)) and (VoteJdbc.findBy(page, b.getId, r) must beNone) and
         (voteRow(ratedId).map(_._3) must beSome(1)) and (ratedJuror === a.getId) and
         (VoteJdbc.findBy(ratedPage, y.getId, r) must beNone) and (RoundImageInvariants.violations(r) must beEmpty)

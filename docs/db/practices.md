@@ -720,15 +720,17 @@ lost at commit): `Round.create` without a submit token would create twice.
 
 **7.6 Testing a race: lock specs.** Hold the lock in one transaction, start the other on a
 thread, wait until it blocks (`information_schema.INNODB_TRX`, `trx_state = 'LOCK WAIT'`,
-polled every 200 ms since the view refreshes only after 100 ms unread, 20 s at most, read as
+read every 120 ms since the view refreshes only after 100 ms unread, 20 s at most, read as
 root for PROCESS), assert nothing changed, release, assert the outcome. No sleeps. Check that
 the spec fails without the lock (C1 M3). *Examples:* `CriteriaRateSpec`, `RoundImageLockSpec`,
 `WritePathLockSpec`; `VoteMovesLockSpec` asserts the opposite, that a writer is not blocked (`LockWaits.lockWait`
 answers `done without waiting`), after InnoDB's purge has caught up (`SET GLOBAL innodb_max_purge_lag_wait = 0`: an
-index entry still marked deleted makes an insert of its key lock the next entry, §6.2). Every lock spec waits through `LockWaits`. Its first read waits 200 ms too: a
-read within 100 ms of the last one gets that one's rows, so the lock wait the example before saw,
-seen again, once ended the wait before the waiter had asked for its lock (`RoundRatingChangeSpec`,
-2026-12-05). Where the example knows what its waiter must wait for (always where the order of two
+index entry still marked deleted makes an insert of its key lock the next entry, §6.2). Every lock spec waits through `LockWaits`, and reads the view only through it
+(`LockWaits.asRoot`): a read within 100 ms of the last one gets that one's rows (and counts as a
+read, so faster reads never see anything new), so the lock wait the example before saw, seen
+again, once ended the wait before the waiter had asked for its lock (`RoundRatingChangeSpec`,
+2026-12-05). So every read starts 120 ms after the JVM's last read ended, the first read of a wait
+25 ms after it starts at the earliest (it was 200 ms, every time, before 2026-12-16). Where the example knows what its waiter must wait for (always where the order of two
 waits is the point: a vote queued behind a waiting `FOR UPDATE`), the wait says so.
 `LockWaits.rowLockWaits` counts only waits for that row's primary-key record lock in that mode
 (`INNODB_LOCKS` through `trx_requested_lock_id`): it excludes waits on other rows, tables and

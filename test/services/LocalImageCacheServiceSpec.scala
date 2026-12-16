@@ -36,10 +36,33 @@ class LocalImageCacheServiceSpec extends Specification {
     * walk the cache while that temp file is moved (`NoSuchFileException` from `Files.walk`, CI
     * run 41693236416 on #249).
     */
-  def mkService(dir: File, maxAttempts: Int = 3, serverPort: Option[Int] = None): LocalImageCacheService = {
-    val svc = new LocalImageCacheService(mkConfig(dir, maxAttempts, serverPort), system)
+  def mkService(dir: File, maxAttempts: Int = 3, serverPort: Option[Int] = None,
+      on: ExecutionContext = ec): LocalImageCacheService = {
+    val svc = new LocalImageCacheService(mkConfig(dir, maxAttempts, serverPort), system)(on)
     Await.result(svc.unusedSizesCleanedUp, 30.seconds)
     svc
+  }
+
+  /** The service's execution context, counting its tasks not yet run to their end: [[idle]] waits until none is
+    * left, for an example that checks that background work did nothing (a write, a progress update) without
+    * sleeping. A task's own continuations are submitted before it ends, so a chain is never seen idle midway.
+    */
+  final class TrackingEc extends ExecutionContext {
+    private val pending = new AtomicInteger
+    def execute(task: Runnable): Unit = {
+      pending.incrementAndGet()
+      ec.execute { () =>
+        try task.run()
+        finally pending.synchronized { if (pending.decrementAndGet() == 0) pending.notifyAll() }
+      }
+    }
+    def reportFailure(cause: Throwable): Unit = ec.reportFailure(cause)
+    /** Whether no task is left, waiting 10 s at most. */
+    def idle(): Boolean = pending.synchronized {
+      val deadline = 10.seconds.fromNow
+      while (pending.get > 0 && deadline.hasTimeLeft()) pending.wait(math.max(1L, deadline.timeLeft.toMillis))
+      pending.get == 0
+    }
   }
 
   def mkConfig(dir: File, maxAttempts: Int = 3, serverPort: Option[Int] = None): Configuration = {
@@ -319,16 +342,18 @@ class LocalImageCacheServiceSpec extends Specification {
 
     "not overwrite an existing file on a second call" in {
       val dir = mkTempDir()
-      val svc = mkService(dir)
+      val tasks = new TrackingEc
+      val svc = mkService(dir, on = tasks)
       val img = largeImg
       svc.saveResized(img, sourceImg, sourcePx = 2200)
       val file = svc.localFile(img, 333)
       awaitFiles(file)
+      tasks.idle() must beTrue
 
       val modifiedAt = file.lastModified()
       svc.saveResized(img, sourceImg, sourcePx = 2200)
-      // Registry prevents re-write; wait briefly then confirm mtime unchanged.
-      Thread.sleep(200)
+      // Registry prevents re-write: once the service's background work is done, mtime unchanged.
+      tasks.idle() must beTrue
 
       file.lastModified() === modifiedAt
     }
@@ -660,7 +685,8 @@ class LocalImageCacheServiceSpec extends Specification {
     "stay stopped when a download in flight finishes after the stream failed" in {
       val tmpDir = Files.createTempDirectory("contest-cache-late").toFile
       val slow = scala.concurrent.Promise[Unit]()
-      val svc = new LocalImageCacheService(mkConfig(tmpDir), system) {
+      val tasks = new TrackingEc
+      val svc = new LocalImageCacheService(mkConfig(tmpDir), system)(tasks) {
         override private[services] def downloadAndResize(image: Image) =
           if (image.pageId == 1L) slow.future else throw new IllegalStateException("fails the stream")
       }
@@ -670,7 +696,7 @@ class LocalImageCacheServiceSpec extends Specification {
         30.seconds)
       svc.progress(7L).running must beFalse
       slow.success(())
-      Thread.sleep(200)
+      tasks.idle() must beTrue // its late progress update has run
 
       svc.progress(7L).running must beFalse
       svc.progress(7L).failed must beTrue
@@ -1149,12 +1175,13 @@ class LocalImageCacheServiceSpec extends Specification {
         5.seconds
       )
       try {
-        val svc   = mkService(tmpDir, serverPort = Some(binding.localAddress.getPort))
+        val tasks = new TrackingEc
+        val svc   = mkService(tmpDir, serverPort = Some(binding.localAddress.getPort), on = tasks)
         val bytes = Await.result(svc.fetchAndCacheAll(img, px), 30.seconds)
 
         ImageIO.read(new ByteArrayInputStream(bytes)).getWidth === px
         requested.asScala.toSeq === Seq("/wikipedia/commons/thumb/a/ab/Test_photo.jpg/1920px-Test_photo.jpg")
-        Thread.sleep(200)
+        tasks.idle() must beTrue // no write left to come
         svc.registrySize === 0
         Files.walk(tmpDir.toPath).iterator().asScala
           .count(p => Files.isRegularFile(p) && p.getFileName.toString != svc.SizesMarker) === 0
@@ -1396,15 +1423,19 @@ class LocalImageCacheServiceSpec extends Specification {
         val px      = neededWidths.head
         val barrier = new java.util.concurrent.CyclicBarrier(10)
 
+        val called  = new java.util.concurrent.CountDownLatch(10)
+
         val futs = (1 to 10).map { _ =>
           Future {
             barrier.await()
-            Await.result(svc.fetchAndCacheAll(img, px), 30.seconds)
+            val fetched = svc.fetchAndCacheAll(img, px) // past computeIfAbsent once it returns
+            called.countDown()
+            Await.result(fetched, 30.seconds)
           }
         }
 
-        // Give all 10 threads time to reach computeIfAbsent before responding
-        Thread.sleep(200)
+        // all 10 past computeIfAbsent before the response
+        called.await(30, java.util.concurrent.TimeUnit.SECONDS) must beTrue
         latch.countDown()
 
         Await.result(Future.sequence(futs), 60.seconds)

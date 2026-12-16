@@ -95,15 +95,17 @@ class CommonsFileCheckSpec extends DbSpec {
     "answer Unknown to the checks still waiting when it stops" in {
       val same = stored(1L, "Same")
       setUp(same)
+      val started = new java.util.concurrent.CountDownLatch(1)
       val blocked = new FakeCommonsSource(Seq(FakeFile(same))) {
         override def files(pageIds: Seq[Long], info: Boolean, text: Boolean): Seq[Page] = {
+          started.countDown()
           Thread.sleep(60000) // interrupted by stop
           super.files(pageIds, info, text)
         }
       }
       val check = mkCheck(blocked)
       val waiting = check.check(same, within = 1.minute)
-      Thread.sleep(200) // the request has started
+      started.await(10, java.util.concurrent.TimeUnit.SECONDS) must beTrue // the request has started
 
       check.stop()
       await(waiting) === FileCheck.Unknown
