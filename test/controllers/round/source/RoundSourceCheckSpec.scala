@@ -257,6 +257,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
           Seq("jurorsShown" -> "true", "distribution" -> "1", "jurors[0]" -> juror.getId.toString, "rates" -> "1",
             "jury" -> RoundService.jurySignature(round.getId),
             "ratingSignature" -> RoundService.ratingSignature(round, Nil)))
+        status(distributed) // refused before the round is read
         val noFiles = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))("round.next.no.files")
         (Round.findById(round.getId).get.inReview must beTrue) and (inRound(round.getId) must beEmpty) and
           (flash(distributed).get("error") must beSome(noFiles))

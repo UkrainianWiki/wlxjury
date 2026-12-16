@@ -321,6 +321,9 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
         val none = send()
         val stale = post(app, Some("admin@example.com"), path(r), "juror" -> users("juror").getId.toString, "jury" -> "1|",
           "receiver[]" -> users("juror2").getId.toString)
+        // both refused for their own reasons before the round is stopped below
+        status(none)
+        status(stale)
         Round.setActive(r, active = false)
         val stopped = send(users("juror2").getId.toString)
         // signed out, a script's POST (the CSRF filter is off in this app): JSON 401
