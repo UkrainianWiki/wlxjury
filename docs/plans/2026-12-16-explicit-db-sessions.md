@@ -1,0 +1,104 @@
+# Database sessions passed, not defaulted (2026-12-16)
+
+**State:** plan, recorded at the maintainer's request (2026-12-16); §6's questions decided as
+recommended (2026-12-16): readers and writers, an injected runner, `CRUDMapper` per DAO, and
+`session-guard` and `tx-runner` started now. It came out of the test-run profile (the test-cost plan's §12) but is an application
+change for the application's own sake: the tests' gain is a side effect (§5).
+
+## 1. The problem
+
+A DAO method that defaults its session to `AutoSession` borrows a connection of its own for each
+call, in autocommit mode. Called from inside a transaction, that is a second connection:
+
+- **It doesn't see the caller's writes,** and a write through it commits at once, outside the
+  caller's transaction: a rollback or a retry (`WriteTx`) leaves it behind (db practices §5.1, §5.3).
+- **It can wait on the caller's own locks** until the lock timeout (§5.1's "until 1205").
+- **It doubles a thread's share of the pool.** The dispatchers hold up to 20 connections at once
+  (db practices §5.6: blocking 8, votes 4, sign-in 4, job and fetch workers 2 + 2) against
+  Hikari's 30. A thread inside a transaction that calls a defaulted read holds two, so the worst
+  case is 40: threads then wait on each other for connections, up to the 30 s connection timeout.
+- **It can't be composed.** Code that reads through defaulted methods can't be handed a
+  transaction's session. Recent PRs met this: #283's `RoundEditState.load` "takes no session"
+  because what it calls reads with `AutoSession` inside, and #379 had to change
+  `RoundStartBlock.latestByKind` and `latestJobs`, which used `AutoSession` inside the caller's
+  session.
+
+Today's rules state the problem but leave it to review: db practices §5.2 says defaults are for
+reads and writers take a session without a default; `RoundWrites.requireRounds` refuses a
+structural write outside a transaction, at run time.
+
+## 2. Where the code is (master `5deab4fc`, counted by grep, approximate)
+
+- 415 method parameters in `app/` default a `DBSession` to `AutoSession`;
+- 36 of them are on methods named as writers (`create`, `update`, `delete`, `set…`, `add…`, `revoke…`,
+  …), against §5.2: most in `User`, `AccountTokenJdbc`, `UserIdentityJdbc`, `Round`,
+  `ContestJuryJdbc`, `ApiTokenJdbc`; and the 12 `CRUDMapper` DAOs inherit `create`, `save` and
+  `destroy`, which default to `AutoSession` as well;
+- 38 service, controller and API files open transactions themselves (`DB.localTx`, `readOnly`,
+  `autoCommit`, `ReadCommitted.localTx`, `WriteTx`); db practices §11 V8 lists the plain
+  `DB.localTx` writers outside the vote tables;
+- `ReadinessCheck` reads through Play's `DBApi`, `Migrations` through `DriverManager`: both stay as
+  they are.
+
+## 3. The design
+
+1. **A transaction runner,** one small class bound by Guice (`db.Tx` or similar), with
+   `write(f)` (today's `WriteTx.write`: a transaction retried when it is a deadlock's
+   victim, error 1213), `localTx(f)` (a plain transaction, no retry) and `read(f)` (a read-only
+   session). Services and controllers get their sessions only from it. The job scheduler's
+   step transaction stays where it is (it is the step's owner, §5.1) and passes its session on.
+2. **DAO methods take `(implicit session: DBSession)` with no default,** readers too. A caller
+   without a transaction takes `tx.read { implicit s => … }` around the reads of one request,
+   which is also one connection per request instead of one per read.
+3. **The `CRUDMapper` DAOs** get their inherited `create` / `save` / `destroy` wrapped or
+   replaced by methods without defaults (§6 `crudmapper`).
+4. **A guard spec** (beside `security.RawSqlSpec`): no `DBSession = AutoSession` (or
+   `autoSession`, `ReadOnlyAutoSession`) default in `app/`, except a listed allowance per file
+   that only shrinks. Added first, so new code stops adding defaults while the rest moves.
+5. **The docs:** db practices §5.1–§5.2 rewritten for the runner, §11 V8 closed as its entries
+   move, testing practices §2.1 for the tests' runner (§5).
+
+In Scala 3 the same shape is a `using DBSession` parameter; an implicit parameter without a
+default, written now, compiles under both and converts mechanically.
+
+## 4. Steps and where they fit
+
+Each step is its own PR, reviewed with the db and security checklists (it touches SQL paths and
+the accounts' writers), and none mixes with a feature.
+
+| Step | What | Size | When |
+|---|---|---|---|
+| `session-guard` | The guard with today's allowance per file, and §5.2's text | S | First, any time: it changes no behaviour |
+| `tx-runner` | The runner, bound by Guice; `WriteTx.write` and `ReadCommitted.localTx` become its methods (callers unchanged in this step) | S–M | Right after |
+| `writers-no-default` | The 36 writers and the inherited `CRUDMapper` writers lose their defaults; callers pass the runner's session; §11 V8's plain transactions move to `tx.localTx` | M–L, by DAO | Next; the accounts' DAOs first (the most writers, the accounts plan's work is merged) |
+| `readers-no-default` | The readers, one package or page area per PR, a request's reads in one `tx.read` | L in all, M each | Area by area, when no feature PR is open on that area (round pages' Part D polish, accounts' join); a feature that touches a DAO does this step for that DAO first, in a PR before its own |
+| `tests-tx-runner` | The tests' runner (§5) and the specs moved off truncation where it fits | M | After `writers-no-default`, measured against what targeted truncation left |
+
+**Where this sits in the current work.** The test-cost work in flight (targeted truncation, the pool
+registration, the fixture hash, `no-fixed-waits`, the shared fixtures) changes only tests and goes
+first; `session-guard` and `tx-runner` don't touch the same files and can start beside it. The DAO
+steps touch the files the feature work touches most (`Round`, `User`, the round services), so
+they go area by area in the gaps between features rather than as one sweep, as the
+`test/controllers` package moves did. Before the move to Scala 3, so that the move converts
+finished `implicit` sessions rather than defaults.
+
+## 5. What it gives the tests
+
+With every session coming from the runner, a test binds a runner that hands out the example's
+own transaction (inner transactions as savepoints) and rolls it back at the end. The specs through
+services and the app then need no truncation, and no proxy connection that fakes commits (the
+alternative recorded in the [test database plan](2026-12-16-test-db-isolation-and-parallelism.md),
+`shared-test-connection`). The lock, stress and concurrency specs, and those that check a commit
+is visible to another connection, bind the production runner.
+
+## 6. Questions for the maintainer
+
+- **session-scope:** writers only (§5.2 as written, about 40 methods plus `CRUDMapper`), or readers too
+  (all 415)? Recommended: both, writers first: the composition and pool problems of §1 come
+  from readers called inside transactions. **Decided (the maintainer, 2026-12-16): as recommended.**
+- **runner-shape:** an injected class (`Tx`), or ScalikeJDBC's `DB` calls kept with a guard only?
+  Recommended: the injected class: one place for the isolation, the retry and the tests' runner. **Decided (the maintainer, 2026-12-16): as recommended.**
+- **crudmapper:** wrap the inherited methods, or stop extending `CRUDMapper` where the DAO uses
+  little of it? Recommended: decide per DAO in `writers-no-default`; wrap by default. **Decided (the maintainer, 2026-12-16): as recommended.**
+- **timing:** start `session-guard` and `tx-runner` now, beside the test-cost work, and the DAO
+  steps between features? Recommended: yes. **Decided (the maintainer, 2026-12-16): as recommended.**

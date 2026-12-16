@@ -13,8 +13,8 @@ import scalikejdbc._
 import services.TestRoundServices
 import services.imports.ContestCountries
 import services.places.PlaceScheme
-import testkit.TestData.member
-import testkit.{AppDbSpec, RoundFormSource}
+import testkit.SignIn._
+import testkit.{AppDbSpec, AuthzCast, RoundFormSource}
 
 import scala.concurrent.Future
 
@@ -34,6 +34,8 @@ class ReviewPlacesJurorsFormSpec extends AppDbSpec {
 
   private val contestId = 10L
   private val nationalId = 30L
+
+  private val cast = AuthzCast(contestId, other = 20, jurors = Seq("juror1", "juror2"), root = false)
 
   private final case class Fixture(round: Round, jurors: Seq[User], contest: ContestJury)
 
@@ -56,28 +58,22 @@ class ReviewPlacesJurorsFormSpec extends AppDbSpec {
       CategoryLinkJdbc.addCountries(Seq(1L, 2L, 3L).map(_ -> (prefix + "Armenia")) ++
         Seq(4L, 5L).map(_ -> (prefix + "Bénin")))
     }
-    val jurors = Seq(member("juror1@example.com", "jury", contestId), member("juror2@example.com", "jury", contestId))
-    member("organizer@example.com", "organizer", contestId)
-    member("admin@example.com", "admin", contestId)
-    member("other-admin@example.com", "admin", contestId = 20)
+    val jurors = cast.create().jurors
     val round = TestRoundServices.roundService()
       .submit(Round(None, 0, Some("R"), contestId, active = true), Nil, None, review = true).round
     Fixture(roundDao.findById(round.getId).get, jurors, contest)
   }
 
-  private def request(method: String, email: String, path: String, body: Seq[(String, String)] = Nil) = {
-    val contest = if (email.startsWith("other-")) 20L else contestId
+  private def request(method: String, email: String, path: String, body: Seq[(String, String)] = Nil) =
     FakeRequest(method, path).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
-      .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.toString).withCSRFToken
-  }
+      .signedInTo(cast, Some(email)).withCSRFToken
 
   private def get(app: Application, email: String, path: String): Future[Result] = route(app, request(GET, email, path)).get
   private def post(app: Application, email: String, path: String, body: (String, String)*): Future[Result] =
     route(app, request(POST, email, path, body)).get
   private def script(app: Application, email: String, path: String): Future[Result] =
     route(app, FakeRequest(GET, path).withHeaders("X-Requested-With" -> "XMLHttpRequest", ACCEPT -> "application/json")
-      .withSession(Secured.UserName -> email,
-        Secured.CurrentContestId -> (if (email.startsWith("other-")) "20" else contestId.toString))).get
+      .signedInTo(cast, Some(email))).get
 
   /** A place menu's JSON as (name, count) pairs. */
   private def places(json: JsValue): Seq[(String, Option[Int])] =

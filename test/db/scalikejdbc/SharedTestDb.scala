@@ -60,18 +60,26 @@ object SharedTestDb {
     * `truncateAll` on disk, 30-40 ms on tmpfs; 98a8a79e:docs/plans/2026-11-01-open-followups.md,
     * "Database-heavy specs"), capped at 1 GB so a runaway spec fails ("table is full")
     * instead of filling the Docker VM's memory; and caches sized for the suite instead of
-    * Testcontainers' my.cnf (a 16M buffer pool, a 5M redo log, 4 open tables). The pool
-    * (128M) and the redo log (48M) are below the measured 256M / 128M to keep the
-    * container's memory, tmpfs included, around 350 MB. O_DIRECT doesn't work on tmpfs:
-    * fsync. Durability is moot on tmpfs. max_allowed_packet stays at Testcontainers' 1M:
-    * DistributeImagesBatchSpec checks that a distribution's batch fits it.
+    * Testcontainers' my.cnf (a 16M buffer pool, a 5M redo log, 4 open tables). Sized for
+    * memory as well (docs/plans/2026-11-30-test-framework-evaluation.md §12, "Memory of the
+    * forks and their containers"): the pool at 64M, which holds the most data a spec keeps
+    * (16-56 MB of pages in use in two full runs, outside the migration specs' scratch
+    * databases); the redo log at 16M, since it lives on tmpfs at its full size; and glibc's
+    * malloc at two arenas, where the default (8 per core) let the server's resident memory
+    * climb from about 210 to 455 MB through a one-fork run while its own count of what it
+    * uses (Memory_used) stayed at about 300 MB. Together about 260 MB less per container, at
+    * the same speed. O_DIRECT doesn't work on tmpfs: fsync. Durability is moot on tmpfs.
+    * max_allowed_packet stays at Testcontainers' 1M: DistributeImagesBatchSpec checks that a
+    * distribution's batch fits it. Nothing here changes what a spec sees: the isolation level
+    * (the pool's), sql_mode, character set and time zone are as before.
     */
   private[db] def forTests(container: MariaDBContainer): MariaDBContainer = {
     container.container.withTmpFs(java.util.Map.of("/var/lib/mysql", "rw,size=1g"))
+    container.container.withEnv("MALLOC_ARENA_MAX", "2")
     container.container.withCommand(
       "--innodb-flush-method=fsync",
-      "--innodb-buffer-pool-size=128M",
-      "--innodb-log-file-size=48M",
+      "--innodb-buffer-pool-size=64M",
+      "--innodb-log-file-size=16M",
       "--table-open-cache=2000",
       "--table-definition-cache=1000",
       "--sort-buffer-size=2M",
@@ -83,6 +91,8 @@ object SharedTestDb {
       "--innodb-lock-wait-timeout=10",
       "--lock-wait-timeout=60"
     )
+    // an opt-in profile's server options, after the suite's (MariaDbProfile)
+    MariaDbProfile.extraServerArgs.foreach(args => container.container.withCommand(container.container.getCommandParts ++ args: _*))
     container
   }
 
@@ -140,13 +150,16 @@ object SharedTestDb {
     Class.forName(container.driverClassName)
     registerPools()
 
+    MariaDbProfile.status("start", container.jdbcUrl, container.password)
     db.Migrations.migrate(container.jdbcUrl, container.username, container.password)
+    MariaDbProfile.status("migrated", container.jdbcUrl, container.password)
 
     // Initialise the hasManyThrough association so that round.users is populated
     // when Round.findById / findAll is called without a Play application.
     Round.usersRef
 
     Runtime.getRuntime.addShutdownHook(new Thread(() => {
+      MariaDbProfile.finish(container.jdbcUrl, container.password)
       // a Play DataSourceConnectionPool left as the default throws on close (ScalikeJDBC's
       // DefaultDataSourceCloser; a HikariTestPool closes): stop the container anyway
       scala.util.Try(ConnectionPool.closeAll())

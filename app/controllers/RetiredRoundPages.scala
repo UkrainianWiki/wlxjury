@@ -29,7 +29,7 @@ import javax.inject.Inject
   * Removing the set, once the log shows the addresses unused, deletes together (the one list; `conf/routes` and
   * docs/ui/practices.md §3.7 point here):
   *  - this class (with its helpers `choiceUrl` and `movedTo`) and the block "RETIRED ROUND PAGES" of `conf/routes`;
-  *  - `controllers.round.RetiredRoundPagesSpec`, which holds the block and the class to each other;
+  *  - `controllers.round.header.RetiredRoundPagesSpec`, which holds the block and the class to each other;
   *  - the retired-address examples of `controllers.round.edit.RoundRulesPageSpec` ("the retired address …/edit", "… …/info",
   *    "… …/source/edit");
   *  - the `round.retired` logger lines of `conf/logback.xml` and `conf/logback-production.xml`, and its sentence in

@@ -218,6 +218,9 @@ once before `round.users` is populated; testing §2.1). The application never re
 set-up does: once it is read, every `Round` finder joins `round_user` and `users`, and the mapper's `countBy` counts
 a row per juror. So a count of rounds is a statement of its own (`Round.countByContest`, `RoundNumberSpec`), not
 `countBy`. Commons-sized loops (titles, categories) are chunked reads.
+Writes too: rows that each get their own values are one statement per chunk (`UPDATE … SET c = CASE key WHEN ? THEN ?
+… END WHERE key IN (…)`, `RoundSourceInputJdbc.resolve`), not an `UPDATE` per row; a JDBC batch of `UPDATE`s is
+still a statement per row on the server (the driver pipelines them, `useBulkStmts` is off; only inserts go in bulk).
 
 **3.7 `round_image` for "which files are in the round".** Since V84 the round's files, their
 status, region and monument copy are one row per (round, file): use it for membership,
@@ -874,7 +877,7 @@ migration V123) let the specs up to V123 go. What stays:
 `BeforeEach(SharedTestDb.truncateAll())` (the table in testing §2.1). A spec using `running(app)`
 calls `SharedTestDb.reregisterDefault()` after.
 
-**9.2 One shared server.** `SharedTestDb` (tmpfs, 128M buffer pool, 1M `max_allowed_packet`,
+**9.2 One shared server.** `SharedTestDb` (tmpfs, 64M buffer pool, 1M `max_allowed_packet`,
 READ COMMITTED URL) for every spec; databases of their own on it for migration specs
 (`FlywayUpgradeSpec`, `VoteGalleryIndexSpec`, `TimestampDefaultsMigrationSpec`), dropped after. 10.11 by
 `-Dwlxjury.test.mariadb-image`.

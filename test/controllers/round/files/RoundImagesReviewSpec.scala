@@ -10,8 +10,8 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
-import testkit.TestData.member
-import testkit.{AppDbSpec, RoundFormSource}
+import testkit.SignIn._
+import testkit.{AppDbSpec, AuthzCast, RoundFormSource}
 
 import scala.concurrent.Future
 
@@ -26,6 +26,8 @@ class RoundImagesReviewSpec extends AppDbSpec {
 
   private val contestId = 10L
 
+  private val cast = AuthzCast(contestId, other = 20)
+
   /** Contest 10: files 1-4 in its category, its juror, organizer and admin, a round in review
     * (its juror has one vote row, as a partly distributed review leaves it); contest 20 with its
     * own admin and an active round; root.
@@ -36,11 +38,7 @@ class RoundImagesReviewSpec extends AppDbSpec {
     val imgs = (1L to 4L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i")))
     imageDao.batchInsert(imgs)
     CategoryLinkJdbc.addToCategory(contest.categoryId.get, imgs)
-    val juror = member("juror@example.com", "jury", contestId)
-    member("organizer@example.com", "organizer", contestId)
-    member("admin@example.com", "admin", contestId)
-    member("other-admin@example.com", "admin", contestId = 20)
-    User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
+    val juror = cast.create().juror
     val service = TestRoundServices.roundService()
     val round = service.submit(Round(None, 0, Some("R"), contestId, distribution = 1, active = true), Seq(juror.getId),
       None, review = true).round
@@ -49,11 +47,9 @@ class RoundImagesReviewSpec extends AppDbSpec {
     (roundDao.findById(round.getId).get, other, juror)
   }
 
-  private def request(method: String, email: Option[String], path: String, body: Seq[(String, String)] = Nil) = {
-    val r = FakeRequest(method, path).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
-    val contest = if (email.exists(_.startsWith("other-"))) 20L else contestId
-    email.fold(r)(e => r.withSession(Secured.UserName -> e, Secured.CurrentContestId -> contest.toString)).withCSRFToken
-  }
+  private def request(method: String, email: Option[String], path: String, body: Seq[(String, String)] = Nil) =
+    FakeRequest(method, path).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*).signedInTo(cast, email)
+      .withCSRFToken
 
   private def get(app: Application, email: String, path: String): Future[Result] = route(app, request(GET, Some(email), path)).get
   private def post(app: Application, email: Option[String], path: String): Future[Result] = route(app, request(POST, email, path)).get
@@ -129,9 +125,7 @@ class RoundImagesReviewSpec extends AppDbSpec {
         val (round, _, _) = setUp()
         val r = round.getId
         def script(email: String, path: String) =
-          route(app, FakeRequest(GET, path).withHeaders("X-Requested-With" -> "XMLHttpRequest")
-            .withSession(Secured.UserName -> email,
-              Secured.CurrentContestId -> (if (email.startsWith("other-")) "20" else contestId.toString))).get
+          route(app, FakeRequest(GET, path).withHeaders("X-Requested-With" -> "XMLHttpRequest").signedInTo(cast, Some(email))).get
         (status(script("juror@example.com", s"/admin/rounds/$r/files/regions")) === FORBIDDEN) and
           (status(script("other-admin@example.com", s"/admin/rounds/$r/files/regions")) === FORBIDDEN) and
           (status(script("admin@example.com", "/admin/rounds/99999/files/regions")) === NOT_FOUND) and
