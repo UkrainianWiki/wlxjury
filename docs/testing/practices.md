@@ -255,7 +255,11 @@ lifecycle). A spec that builds its own app on the shared container starts from
 production's module list: `MigrationOrderSpec`, `SchemaBaselineSpec`) or that registers a pool of
 its own calls `SharedTestDb.reregisterDefault()` in a `finally`; it registers the shared pool again
 only when that is no longer the default or was closed, so the call costs nothing after an app of
-`SharedDbApp`. Registering closes a replaced `HikariTestPool`; a replaced Play pool (a plain
+`SharedDbApp`. Every spec on the shared container, the shared app's included, so runs on that
+pool of 8 connections. A spec with more database users at once registers a larger pool of its own
+for the example and calls `reregisterDefault()` after it, as `RoundCountsLockSpec` does (22 threads,
+24 connections); threads that only queue for a connection, holding no lock another one waits on
+(`VotePauseLockSpec`'s 12 votes beside a job), need none. Registering closes a replaced `HikariTestPool`; a replaced Play pool (a plain
 `DataSourceConnectionPool`) is not closed that way, Play closes it when the app stops. *Why:*
 otherwise every later spec in the JVM fails on a closed pool; ScalikeJDBC's `ConnectionPool.add`
 sleeps a fixed 100 ms on every registration ("rarely NPE occurs", scalikejdbc-core 4.3.5), and a
