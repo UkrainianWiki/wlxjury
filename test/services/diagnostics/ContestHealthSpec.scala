@@ -1,23 +1,17 @@
 package services.diagnostics
 
-import db.scalikejdbc.{Round, RoundUser, SharedTestDb, TestDb, User}
+import db.scalikejdbc.{Round, RoundUser, User}
 import scalikejdbc._
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import services.diagnostics.ContestHealth.Outcome
 import services.diagnostics.HealthFixtures._
 import services.imports.ImportState
 import services.jobs.{JobError, JobStatus}
+import testkit.DbSpec
 
 /** The contest health report (support diagnostics plan, D-1a): each check of the Nepal case, its
   * results and hints, against committed rows (the report reads with `autoSession`).
   */
-class ContestHealthSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class ContestHealthSpec extends DbSpec {
 
   private val roots = new java.util.concurrent.atomic.AtomicInteger
   private def root: User =

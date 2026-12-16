@@ -7,11 +7,12 @@ import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler}
 import services.jobs.{JobJdbc, JobStatus}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -26,9 +27,7 @@ import scala.jdk.CollectionConverters._
   * out conflicts of interest, a re-apply) refused with the key, nothing saved; its name saved, its "Distribute new
   * files" refused with the key after the save.
   */
-class RoundMembershipAbandonSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundMembershipAbandonSpec extends AppDbSpec {
 
   private val thisYear = java.time.Year.now().getValue
 

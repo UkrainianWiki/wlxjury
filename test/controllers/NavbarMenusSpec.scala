@@ -7,7 +7,8 @@ import org.jsoup.nodes.Document
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -19,9 +20,7 @@ import scala.jdk.CollectionConverters._
   * maintainer's decision of 2026-11-14), the groups' order, the menus' buttons and current
   * items, and what a juror's menus never link.
   */
-class NavbarMenusSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class NavbarMenusSpec extends AppDbSpec {
 
   private case class Fixture(
       contest: ContestJury,

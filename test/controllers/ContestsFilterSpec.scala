@@ -1,14 +1,15 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, User}
+import db.scalikejdbc.User
 import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc.GlobalSettings
+import testkit.AppDbSpec
 
 import java.time.Year
 import scala.collection.mutable
@@ -21,9 +22,7 @@ import scala.jdk.CollectionConverters._
   * International; the old type-and-year links; the counts; each menu's links keeping the others;
   * the page's statements not growing with the contests; and the page still root's only.
   */
-class ContestsFilterSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class ContestsFilterSpec extends AppDbSpec {
 
   private val WLM = "Wiki Loves Monuments"
   private val WLE = "Wiki Loves Earth"

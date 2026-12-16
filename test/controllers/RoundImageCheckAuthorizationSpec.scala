@@ -6,9 +6,10 @@ import org.intracer.wmua.Image
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.RoundImageCheckHandler
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -19,9 +20,7 @@ import scala.concurrent.Future
   * is on Matching files' first tab for root only (design D, step 4, task 7; on Round info before), never on the round
   * form nor on Round info.
   */
-class RoundImageCheckAuthorizationSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundImageCheckAuthorizationSpec extends AppDbSpec {
 
   private val contestId = 10L
 

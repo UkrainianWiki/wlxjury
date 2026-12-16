@@ -1,15 +1,15 @@
 package api
 
 import db.scalikejdbc.PlayTestDb
-import play.api.test.PlaySpecification
 import sttp.model.Method
+import testkit.AppSpec
 
 /** Every API endpoint is named and classified for read-only, server-only tokens
   * ([[ApiAuth.Endpoints]]): a new endpoint fails here until it is listed, and only a GET endpoint
   * may be open to such tokens (support diagnostics plan §7; D-1b review L5). Being on the list
   * also means it only reads: a reviewer's check when one is added.
   */
-class ApiEndpointScopeSpec extends PlaySpecification with PlayTestDb {
+class ApiEndpointScopeSpec extends AppSpec with PlayTestDb {
 
   "the API's endpoints" should {
     "each be named, once, and classified for read-only tokens; those open to them GET only" in {

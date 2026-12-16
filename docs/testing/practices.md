@@ -35,13 +35,13 @@ milliseconds; a spec through the router starts an app and truncates tables.
 | Layer | Where, how | Use it for |
 |---|---|---|
 | Unit | specs2/munit without a database (`views.*` renders, `CsvSpec`, `CommonsLoginSpec`) | pure logic, a template's output, parsing |
-| DB spec | `SharedTestDb`: `AutoRollbackDb` / `dbTest`, or truncation (§2) | DAOs, SQL, transactions, migrations |
-| Play-app spec | `PlayTestDb.testDbApp { implicit app => }`; a custom config by an implicit `cfg` map | controllers, services wired by Guice |
+| DB spec | `SharedTestDb`: `AutoRollbackDb` / `dbTest`, or `testkit.DbSpec`'s truncation (§1.4, §2) | DAOs, SQL, transactions, migrations |
+| Play-app spec | `testkit.AppDbSpec` (§1.4): `testDbApp { implicit app => }`; a custom config by an implicit `cfg` map | controllers, services wired by Guice |
 | Router + CSRF | `CsrfTestApp.withCsrfApp` (the CSRF filter on; the test config has it off) | POSTs with and without the token, `Csrf-Token` headers |
 | Production filters | `security.ProductionFilters.withSharedApp`; `withApp` / `withAppWith` / `OwnApp` for app-level state | CSP, allowed hosts, security headers, `SecurityHeadersSpec`, `LoginCsrfSpec` |
 | Jest | `javascript-test/*.test.js` on `public/javascripts/`, jsdom; `sbt test` runs it (`jsTest`, `npm ci`) | page scripts: votes, keys, menus, pager |
 | Python | `scripts/deployment/test_deployment.py` (68 tests, `python:3.8.20-slim`, `--network none`), `test_database_restore`, `test_release_script` (24, in `Dockerfile.test` against the `sbt dist` ZIP); `scripts/test_agent_check.py`, `scripts/test_local_images_maintenance.py` (a temporary cache folder) | the deploy and release tools |
-| Gatling | `test/gatling/`, `sbt gatlingAll` | load and latency: [performance](../performance/practices.md) §1 |
+| Gatling | `test/gatling/simulations/`, compiled by `Gatling/compile`, not `Test/compile` (the fixture and benchmarks of `test/gatling/setup/` are in `Test`); `sbt gatlingAll` | load and latency: [performance](../performance/practices.md) §1 |
 | Browser | `browser-test/` (Playwright: one current build each of Chromium, Firefox and WebKit) on the `UiShotsServer` fixture: §10 | what only a real engine shows: votes and Back, keys, first frames, CSP and console |
 
 **1.2 One Play app per JVM.** `SharedPlayApp` and `ProductionFilters.withSharedApp` reuse one app
@@ -62,20 +62,37 @@ load does one of these, or builds its own `GuiceApplicationBuilder`. *Why:* pars
 `services.TestRoundServices` without an app). A spec of the scheduler itself
 (`JobSchedulerSpec`) builds its own.
 
+**1.4 A spec extends a base class, not the traits.** The bases are in `test/testkit/`:
+
+| Base | It is | For |
+|---|---|---|
+| `org.specs2.mutable.Specification` | specs2's own | a unit spec: no database, no Play helpers |
+| `testkit.AppSpec` | `PlaySpecification` | Play's test helpers (`FakeRequest`, `status`, `contentAsString`) without a database; with `PlayTestDb`, a Play-app spec that isn't sequential |
+| `testkit.AppDbSpec` | `AppSpec` with `PlayTestDb`, `sequential` | a spec through the Play app: `testDbApp { implicit app => }` (§2.1) |
+| `testkit.DbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `BeforeEach` (`SharedTestDb.truncateAll()`), `sequential` | a spec through services or `autoSession` without the app (§2.1) |
+
+Other traits follow the base (`extends AppDbSpec with AccountTestSupport`). A spec that needs more
+before each example overrides `before` and calls `super.before`; one that differs (no truncation,
+not sequential, its own `beforeAll`) extends `Specification` or `AppSpec` with what it needs.
+*Why:* a trait's members get forwarders in every class that mixes it in, and `PlaySpecification`
+is a trait of specs2's `SpecificationLike` and ten Play traits; through an abstract class they are
+generated once. Measured: the cold test compile 15 % faster, its sampled live heap about a fifth
+smaller, and it passes at 2048m ([plan](../plans/2026-11-30-test-framework-evaluation.md) §11).
+
 ## 2. Isolation and the shared server
 
 **2.1 Choose isolation by session.** Pure DAO specs with the session threaded:
 `new AutoRollbackDb { }` (specs2) or `dbTest { session => }` (`AutoRollbackMunitDb`). Anything that
 goes through a service, `autoSession` or a Play app: `BeforeAll` +
-`BeforeEach(SharedTestDb.truncateAll())`. *Why:*
+`BeforeEach(SharedTestDb.truncateAll())`, which `testkit.DbSpec` gives (§1.4). *Why:*
 `autoSession` opens its own connection and sees only committed data, so an outer rollback
 transaction is invisible to it (`Secured.userFromRequest`, `GalleryService`, `Round.addUsers`).
 
 | Scenario | Approach |
 |---|---|
 | Pure DAO tests (session explicitly threaded) | `new AutoRollbackDb { }` (specs2) or `dbTest { session => }` (`AutoRollbackMunitDb`) |
-| Service/controller tests (`autoSession` internally) | `BeforeAll` + `BeforeEach(SharedTestDb.truncateAll())` |
-| Tests needing a running Play app | extend `PlayTestDb`, call `testDbApp { implicit app => }` |
+| Service/controller tests (`autoSession` internally) | extend `testkit.DbSpec`: `BeforeAll` + `BeforeEach(SharedTestDb.truncateAll())` |
+| Tests needing a running Play app | extend `testkit.AppDbSpec` (`PlayTestDb`), call `testDbApp { implicit app => }` |
 | Tests needing custom Play config | add `implicit val cfg: Map[String, String] = Map(...)` before `testDbApp` call — starts a fresh per-test app |
 | Tests through the release's filters (CSP, allowed hosts, CSRF on) | `ProductionFilters.withSharedApp { app => }` (or `CsrfTestApp.withCsrfApp`): one JVM-wide app, truncated per call, never stopped by a spec (no `running`, no `TestServer`); an example that moves app-level state (the pre-S3 upgrade window), binds modules or serves the app uses `ProductionFilters.withApp` / `withAppWith`; one config shared by a spec's examples: `ProductionFilters.OwnApp`, stopped in `afterAll` |
 
@@ -373,7 +390,7 @@ shares the lock, admitted at its forks' memory (`--run-gb 10` for the default 3 
 --exclusive`, or the lock taken by hand).
 
 **8.3 CI on every PR.** `ci.yml`: the full sbt suite (in 3 forks, §8.5; a manual run's
-`test_forks` input chooses another number) and Jest on MariaDB 10.6.22 (10.11.14 on
+`test_forks` input chooses another number), Jest and `Gatling/compile` on MariaDB 10.6.22 (10.11.14 on
 master pushes and weekly), about 10 minutes with the cold compile (16 in one fork); `QueryPlanSpec` only on master pushes, weekly and
 manual runs, `release/*` PRs and PRs labelled `query-plans` (§4.5), never in `coverage.yml`; `deployment.yml`: the Python tests and the release
 tests; `coverage.yml`: the same suite instrumented (§9); `integration.yml`: the live group

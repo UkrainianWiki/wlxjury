@@ -4,13 +4,13 @@ import org.intracer.wmua.cmd.InMemoryDistribution._
 import db.scalikejdbc._
 import org.intracer.wmua.cmd.{DistributeImages, SelectTopByRating}
 import org.intracer.wmua.{AverageRule, ContestJury, CriteriaRate, Image, ImageWithRating, RejectedMode, Vote}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{AfterEach, BeforeAll, BeforeEach}
+import org.specs2.specification.AfterEach
 import scalikejdbc._
 import services.imports.DeletedFiles
 import play.api.libs.json.{JsObject, Json}
 import services.jobs.{Job, JobError, JobJdbc, JobScheduler, JobStatus, StepContext}
 import services.{GalleryService, RoundService, TestRoundServices}
+import testkit.DbSpec
 
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
 import scala.collection.mutable
@@ -22,12 +22,7 @@ import scala.util.Random
   * resume, cancel and restart, the round's visibility, the previous rounds' freezing,
   * criteria rates, and equivalence with the in-memory path (DistributeImages).
   */
-class RoundDistributionJobSpec extends Specification with TestDb with BeforeAll with BeforeEach with AfterEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundDistributionJobSpec extends DbSpec with AfterEach {
 
   private val schedulers = mutable.Buffer.empty[JobScheduler]
   override protected def after: Any = { schedulers.foreach(_.stop()); schedulers.clear() }

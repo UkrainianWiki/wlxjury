@@ -1,14 +1,15 @@
 package graphql
 
 import controllers.{Global, ListOrder, RoundList, Secured, VoteFilter}
-import db.scalikejdbc.{PlayTestDb, Round, RoundUser, User, UserContestJdbc}
+import db.scalikejdbc.{Round, RoundUser, User, UserContestJdbc}
 import org.intracer.wmua.{Image, Vote}
 import play.api.Application
 import play.api.libs.json.{JsArray, JsNull, JsObject, JsString, JsValue, Json}
 import play.api.mvc.Result
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.ApiTokenService
+import testkit.AppDbSpec
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
@@ -20,9 +21,7 @@ import scala.jdk.CollectionConverters._
   * inactive membership, a juror, the conflict-of-interest rule, a stopped juror, a token with a series
   * grant, root.
   */
-class GraphQLRoundsSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class GraphQLRoundsSpec extends AppDbSpec {
 
   private val rootEmail = "root@example.com"
   private val adminEmail = "admin@example.com" // admin of 10

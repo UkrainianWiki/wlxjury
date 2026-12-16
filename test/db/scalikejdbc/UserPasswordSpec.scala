@@ -5,9 +5,9 @@ import ch.qos.logback.classic.{Logger => LogbackLogger}
 import ch.qos.logback.core.read.ListAppender
 import org.slf4j.LoggerFactory
 import play.api.inject.guice.GuiceApplicationBuilder
-import play.api.test.PlaySpecification
 import scalikejdbc._
 import services.PasswordHasher
+import testkit.AppDbSpec
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.MessageDigest
@@ -17,9 +17,7 @@ import scala.util.Try
 /** How [[User]] stores password hashes: only in place of the hash it read, never logged, and
   * a failed rehash never fails a sign-in.
   */
-class UserPasswordSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class UserPasswordSpec extends AppDbSpec {
 
   private def legacy(password: String): String =
     MessageDigest.getInstance("SHA-1").digest(password.getBytes(UTF_8)).map(b => f"${b & 0xff}%02x").mkString

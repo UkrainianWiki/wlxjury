@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{AccountChange, AccountChangeJdbc, AccountTokenJdbc, PlayTestDb, User, UserContestJdbc, UserIdentity,
+import db.scalikejdbc.{AccountChange, AccountChangeJdbc, AccountTokenJdbc, User, UserContestJdbc, UserIdentity,
   UserIdentityJdbc}
 import org.apache.pekko.stream.Materializer
 import org.jsoup.Jsoup
@@ -10,6 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.AccountTokenService
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -23,9 +24,7 @@ import scala.concurrent.Future
   *     never for a refused one, and read only by the contest's admins and root.
   * One's own email change still goes through the link ([[OwnAccountSpec]]).
   */
-class AccountOverrideSpec extends PlaySpecification with PlayTestDb with AccountTestSupport {
-
-  sequential
+class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
 
   private def as[A](user: User, contestId: Option[Long])(request: FakeRequest[A]): FakeRequest[A] =
     request.withSession(Seq(Secured.UserName -> user.email) ++ contestId.map(Secured.CurrentContestId -> _.toString): _*)

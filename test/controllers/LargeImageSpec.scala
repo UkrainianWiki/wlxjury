@@ -6,13 +6,12 @@ import org.intracer.wmua._
 import play.api.libs.json.{JsArray, JsObject, JsValue, Json}
 import play.api.mvc.RequestHeader
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, Helpers, PlaySpecification}
+import play.api.test.{FakeRequest, Helpers}
 import scalikejdbc.{DB, scalikejdbcSQLInterpolationImplicitDef}
 import services.GalleryService
+import testkit.AppDbSpec
 
-class LargeImageSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class LargeImageSpec extends AppDbSpec {
 
   private var contest: ContestJury = _
   private var round: Round = _

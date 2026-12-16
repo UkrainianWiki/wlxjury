@@ -8,11 +8,12 @@ import play.api.i18n.{Lang, MessagesApi, MessagesImpl}
 import play.api.libs.json.{JsObject, Json}
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.{RoundConflictsHandler, RoundDistributionHandler, RoundImageCheckHandler, RoundMembershipHandler,
   RoundRebalanceHandler, SourcePreview}
 import services.jobs.{JobJdbc, JobScheduler, JobStatus, JobTitle}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -22,9 +23,7 @@ import scala.concurrent.Future
   * source preview, a file list repair). Its status JSON has no title for a round's job (its page labels it). The round's
   * number is set far from its id, so that the one is never read for the other.
   */
-class JobTitleLabelSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
-
-  sequential
+class JobTitleLabelSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** A kind of job a round's line shows: its name, its `kind`, its params, and its title with the round's label. */
   private final case class Kind(name: String, kind: String, params: (PhaseContest, Round) => JsObject,

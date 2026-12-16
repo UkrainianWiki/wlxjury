@@ -1,9 +1,9 @@
 package db
 
 import _root_.scalikejdbc._
-import db.scalikejdbc.{SharedTestDb, TestDb}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{AfterAll, BeforeAll, BeforeEach}
+import db.scalikejdbc.SharedTestDb
+import org.specs2.specification.AfterAll
+import testkit.DbSpec
 
 import java.sql.{Connection, DriverManager}
 import scala.util.Using
@@ -23,12 +23,7 @@ import scala.util.Using
   * checks the no-op, 10.11 the swap. The re-run examples also check the start's backstop,
   * [[Migrations.galleryIndexState]].
   */
-class VoteGalleryIndexSpec extends Specification with TestDb with BeforeAll with BeforeEach with AfterAll {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class VoteGalleryIndexSpec extends DbSpec with AfterAll {
 
   private val ascending  = "vote_jury_round_rate_mon_page_idx"
   private val descending = "vote_jury_round_ratedesc_mon_page_idx"

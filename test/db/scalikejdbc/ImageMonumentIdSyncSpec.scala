@@ -2,19 +2,13 @@ package db.scalikejdbc
 
 import db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
+import testkit.DbSpec
 
 /** vote.monument_id is a copy of images.monument_id that the galleries sort and
   * filter regions on: changing an image's monument id must change it too. The updates
   * run in their own transaction, so the tests commit their data.
   */
-class ImageMonumentIdSyncSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class ImageMonumentIdSyncSpec extends DbSpec {
 
   private def image(id: Long, monumentId: String) =
     Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(monumentId))

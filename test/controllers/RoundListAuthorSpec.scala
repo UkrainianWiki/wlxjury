@@ -2,21 +2,15 @@ package controllers
 
 import db.scalikejdbc._
 import org.intracer.wmua._
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import play.api.test.FakeRequest
+import testkit.DbSpec
 
 /** A round list's author filter ([[RoundList.author]], `author=`; the round filters proposal v4,
   * PR-4): only the files whose stored author is one value exactly, in the viewer's list, carried by
   * every link of the list, for those who may see authors only; and its statements, whose values are
   * all bound: the author here has a quote and a double quote.
   */
-class RoundListAuthorSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundListAuthorSpec extends DbSpec {
 
   /** An author that would break SQL built as text. */
   private val A = "O'Brien \"X\""

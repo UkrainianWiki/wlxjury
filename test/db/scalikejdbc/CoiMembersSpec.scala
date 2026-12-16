@@ -1,19 +1,13 @@
 package db.scalikejdbc
 
 import org.intracer.wmua.Image
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
+import testkit.DbSpec
 
 /** The people whose files are conflicts of interest in a contest ([[CoiMembers]]): its
   * members in [[User.COI_ROLES]] and the root users, by their normalized wiki accounts.
   */
-class CoiMembersSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class CoiMembersSpec extends DbSpec {
 
   private def user(name: String, account: Option[String], contestRole: Option[(Long, String)] = None,
       root: Boolean = false): User = {

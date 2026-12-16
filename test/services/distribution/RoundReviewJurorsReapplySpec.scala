@@ -2,11 +2,10 @@ package services.distribution
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.jobs.{JobJdbc, JobStatus}
 import services.{RoundService, TestRoundServices}
+import testkit.DbSpec
 
 /** A round held in review (P3; P3-5 of docs/plans/2026-11-16-round-editing.md): jurors optional until
   * Distribute, which picks them (refused with none, more per file than jurors, a change after a
@@ -16,12 +15,7 @@ import services.{RoundService, TestRoundServices}
   * the disqualified skipped (D17), the round still in review, and a distribute after it giving the
   * same votes as one pass with the final filters. Jobs run inline; truncation, not AutoRollback.
   */
-class RoundReviewJurorsReapplySpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundReviewJurorsReapplySpec extends DbSpec {
 
   /** Files 1-4 small (0.8 Mpx), 5-8 large (6 Mpx). */
   private def images(ids: Seq[Long]): Seq[Image] =

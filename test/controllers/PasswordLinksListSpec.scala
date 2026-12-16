@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{AccountChange, AccountChangeJdbc, AccountTokenJdbc, PlayTestDb, User, UserContestJdbc}
+import db.scalikejdbc.{AccountChange, AccountChangeJdbc, AccountTokenJdbc, User, UserContestJdbc}
 import org.apache.pekko.stream.Materializer
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -10,6 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.AccountTokenService
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -19,9 +20,7 @@ import scala.jdk.CollectionConverters._
   * the person's edit page and never one of another contest; and the account change log's entry for
   * a link's use ("Password set", by the account itself, with the link's kind).
   */
-class PasswordLinksListSpec extends PlaySpecification with PlayTestDb with AccountTestSupport {
-
-  sequential
+class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
 
   private def as[A](user: User, contestId: Option[Long] = None)(request: FakeRequest[A]): FakeRequest[A] =
     request.withSession(Seq(Secured.UserName -> user.email) ++ contestId.map(Secured.CurrentContestId -> _.toString): _*)

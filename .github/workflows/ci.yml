@@ -158,13 +158,14 @@ jobs:
         # -Dwlxjury.test.mariadb-image to the forked test JVMs (SharedTestDb.Image). The specs run in
         # TEST_FORKS forked JVMs at once, each with its own MariaDB container (testing practices §8.5;
         # the default would be 1 on the runner's 4 cores; the choice and its times: the test build
-        # cost plan's §12).
+        # cost plan's §12). Gatling/compile compiles the simulations, which Test/compile leaves out
+        # (build.sbt), so that they stay checked.
         run: >-
           python3 scripts/agent-check.py --timeout 0 --
           sbt -J-Xmx3g -J-Dfile.encoding=UTF-8 "-Dwlxjury.test.mariadb-image=$MARIADB_IMAGE"
           "-Dwlxjury.query-plans=$QUERY_PLANS" "-Dwlxjury.test.forks=$TEST_FORKS"
           'set Test / javaOptions ++= Seq("-Xmx768m", "-Dfile.encoding=UTF-8")'
-          Test/compile test
+          Test/compile Gatling/compile test
         env:
           MARIADB_IMAGE: ${{ matrix.mariadb }}
           # 3 forks on the runner's 4 cores (a manual run may choose)

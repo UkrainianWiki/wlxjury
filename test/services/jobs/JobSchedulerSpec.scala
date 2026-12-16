@@ -1,10 +1,9 @@
 package services.jobs
 
-import db.scalikejdbc.SharedTestDb
-import org.specs2.mutable.Specification
-import org.specs2.specification.{AfterEach, BeforeAll, BeforeEach}
+import org.specs2.specification.AfterEach
 import play.api.libs.json.{JsObject, JsValue, Json}
 import scalikejdbc._
+import testkit.DbSpec
 
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.{ConcurrentHashMap, CopyOnWriteArrayList, CountDownLatch, TimeUnit}
@@ -15,12 +14,7 @@ import scala.jdk.CollectionConverters._
 /** The generic job machinery, with a test handler: dedupe, lease and restart recovery,
   * per-kind limits, turns between contests, cancel, failure and retry.
   */
-class JobSchedulerSpec extends Specification with BeforeAll with BeforeEach with AfterEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class JobSchedulerSpec extends DbSpec with AfterEach {
 
   private val schedulers = mutable.Buffer.empty[JobScheduler]
   override protected def after: Any = { schedulers.foreach(_.stop()); schedulers.clear() }

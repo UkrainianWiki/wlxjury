@@ -1,17 +1,13 @@
 package db
 
-import db.scalikejdbc.{Round, VoteJdbc, SharedTestDb, TestDb}
+import db.scalikejdbc.{Round, VoteJdbc}
 import org.intracer.wmua.ContestJury
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import _root_.scalikejdbc._
 import java.nio.file.{Files, Paths}
 import java.time.ZonedDateTime
+import testkit.DbSpec
 
-class CategoryClauseMigrationSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-  sequential
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class CategoryClauseMigrationSpec extends DbSpec {
 
   private def migrate(): Unit = {
     val sql = new String(Files.readAllBytes(Paths.get(

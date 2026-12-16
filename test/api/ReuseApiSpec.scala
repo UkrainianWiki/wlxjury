@@ -1,17 +1,18 @@
 package api
 
 import controllers.{LogCapture, Secured}
-import db.scalikejdbc.{ApiTokenScope, PlayTestDb, Round, User}
+import db.scalikejdbc.{ApiTokenScope, Round, User}
 import play.api.Application
 import play.api.libs.json.{JsArray, JsValue}
 import play.api.mvc.Result
 import play.api.mvc.request.RemoteConnection
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.ApiTokenService
 import services.diagnostics.HealthFixtures
 import services.jobs.JobScheduler
 import services.series.ReuseScanHandler
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -21,9 +22,7 @@ import scala.concurrent.Future
   * read-only, server-only token from the server itself: refused signed out (401), to a contest's
   * admin (403), and to that token from elsewhere or through a proxy (403); no juror's name in them.
   */
-class ReuseApiSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class ReuseApiSpec extends AppDbSpec {
 
   private def root(): User = User.create(User("Root", s"root${System.nanoTime()}@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
 

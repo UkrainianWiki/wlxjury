@@ -5,7 +5,8 @@ import org.intracer.wmua.Image
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -15,9 +16,7 @@ import scala.concurrent.Future
   * without the checkbox; refused with its reason for a yes/no round and for a criteria round, unchanged; refused,
   * unchanged, to a juror, an organizer and another contest's admin. The round form's rejected-by checks, beside it.
   */
-class RoundWorstMarkFormSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundWorstMarkFormSpec extends AppDbSpec {
 
   private val contestId = 10L
 

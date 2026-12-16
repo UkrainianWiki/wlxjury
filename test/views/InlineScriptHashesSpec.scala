@@ -1,8 +1,9 @@
 package views
 
 import play.api.i18n.{Lang, Messages}
-import play.api.test.{FakeRequest, Helpers, PlaySpecification}
+import play.api.test.{FakeRequest, Helpers}
 import play.twirl.api.Html
+import testkit.AppSpec
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.MessageDigest
@@ -20,7 +21,7 @@ import java.util.Base64
   * templates are checked out with LF everywhere (.gitattributes), so Windows and Linux builds
   * render the same bytes anyway.
   */
-class InlineScriptHashesSpec extends PlaySpecification {
+class InlineScriptHashesSpec extends AppSpec {
 
   private val scriptSrc: Seq[String] = security.ProductionFilters.cspDirectives.getOrElse("script-src", Nil)
 

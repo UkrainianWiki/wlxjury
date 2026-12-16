@@ -1,9 +1,9 @@
 # Test build cost: specs2 vs ScalaTest vs MUnit, a module split, and sbt caching
 
 Status: stage 1 (static reading, counting and research) done; stage 2's baseline (A–C on master
-`c24f5924`, §8 step 2) measured on 2026-12-15, results in §10; Q10's run-time lever, `parallel-forks`,
-built and measured in §12 (3 forks: a full run 971 s → 401 s locally, CI's `test` 824 s → 454 s);
-the next step is §8 step 3. **Decided
+`c24f5924`, §8 step 2) measured on 2026-12-15, results in §10; §8 step 3 under way: §5.1's first three fixes measured in §11 (the
+base classes pass 2048m; the sampled live heap, median 1,567 MB, is still 67 MB over the 1.5 GB target); Q10's run-time lever,
+`parallel-forks`, built and measured in §12 (3 forks: a full run 971 s → 401 s locally, CI's `test` 824 s → 454 s). **Decided
 (the maintainer, 2026-12-03): §9's recommended defaults, Q1–Q10, as written there.** The quick wins of §0 went
 in with #293 (`QueryPlanSpec` only with `-Dwlxjury.query-plans=true`: master pushes, the weekly and manual runs,
 release PRs and PRs labelled `query-plans`). Date: 2026-11-30.
@@ -861,6 +861,143 @@ The provision self times are the components' own work. What is left of a step is
     timing spec's 9.
   - `RoundRepo` (a trait the app binds) pins `Round.findByContest`'s signature, so B's API case
     should name `setActive` in any repeat.
+
+## 11. §5.1 results: munit-1, base-classes, gatling-config (2026-12-15)
+
+**What was measured.** §5.1's first three fixes (Q4), one commit each, measured cumulatively:
+- `munit-1`: MUnit 0.7.29 → 1.3.6. The unused test libraries the item also named went with #293.
+- `base-classes`: `testkit.AppSpec` (`PlaySpecification`), `AppDbSpec` (`AppSpec` with
+  `PlayTestDb`, `sequential`) and `DbSpec` (`Specification` with `TestDb`, `BeforeAll` →
+  `SharedTestDb.init()`, `BeforeEach` → `SharedTestDb.truncateAll()`, `sequential`); 294 specs
+  moved onto them by script (testing practices §1.4). The 197 that mixed in `PlaySpecification`
+  now inherit it once.
+- `gatling-config`: the 8 simulations and `ReviewDistribute` (9 sources) compile in the `Gatling`
+  configuration instead of `Test`.
+
+The parts are §10's: `cold-compile` (A1: cold `Compile/compile` and `Test/compile` at 3g, the
+default global base), `live-heap` (A2: a test-only cold `Test/compile`, empty global base, a
+`jcmd GC.run` every 3 s, so a lower bound, as §10's A4), `lowest-heap` (A3: does 2048m pass, 3 of
+3; stopped at the first failure) and `incremental` (B's four cases, 3 edit and 3 revert compiles
+each). Host, JDK, sbt, flags, commands and cold deletions as §10; every run alone under
+`agent-check.py --lock --exclusive`.
+
+**Paired with the base.** At the start another project's sbt ran on the host, and an unpaired cold
+compile took 53 | 102 s against §10's 44 | 90 s. So every `cold-compile` and `incremental` run of an
+item was paired with the same run on an unmodified worktree of `c24f5924` (§10's revision),
+alternating base and item. The base's `live-heap` was measured again (3 runs). Each figure is the
+median of 3 (`incremental`: of 6), with min–max.
+
+**`live-heap` and `lowest-heap` were not paired.** The base's `live-heap` runs (14:00, 14:51,
+14:53) were not interleaved with `base-classes`' (16:41–16:46) or `gatling-config`'s (18:29–18:34);
+only `munit-1`'s (14:56–15:00) followed the base's directly. So the heap's change between columns
+carries the host's drift over those hours, which the paired `cold-compile` runs do not. The two
+1,591 MB of `base-classes` are two runs (1 and 3) with the same sampled maximum; run 2 had 1,751.
+
+The columns are the branch's commits: base `c24f5924`, `munit-1` `85bd94d7`, `base-classes`
+`113e91f5`, `gatling-config` `a76f84ab`.
+
+| Part | base `c24f5924` | `munit-1` `85bd94d7` | + `base-classes` `113e91f5` | + `gatling-config` `a76f84ab` |
+|---|---:|---:|---:|---:|
+| test sources | 549 | 549 | 551 | 542 |
+| `cold-compile`: `Test/compile`, item (its paired base) | — | 91 s (88–94) (base 92, 90–95) | **75 s (75–76)** (base 88, 88–88) | **74 s (73–75)** (base 88, 87–89) |
+| `cold-compile`: `Compile/compile` | 43–45 s | 45 s (42–45) | 43 s (42–44) | 42 s (42–43) |
+| `live-heap` (sampled) | 2,029 MB (2,004–2,093) | 2,073 MB (2,039–2,252)¹ | **1,591 MB (1,591–1,751)** | **1,567 MB (1,490–1,596)** |
+| `lowest-heap`: 2048m | out of memory (§10) | out of memory | **passes 3 of 3**, `Test/compile` 75–76 s, one full GC each | **passes 3 of 3**, 73–74 s, one full GC each |
+| `incremental`: one example of `HelpLinksSpec` | 7 s | 7.5 s (base 7) | 7 s (base 7) | 7 s (base 7) |
+| `incremental`: one example of `MutationAuthorizationSpec` | 10–11 s | 12.5 s (base 11) | 10 s (base 10) | 10 s (base 10) |
+| `incremental`: a non-API line in `Secured` | 7–9.5 s | 8 s (base 9.5) | 7 s (base 7) | 7 s (base 7) |
+| `incremental`: an API change in `Round` (39 files) | 32–34 s | 34.5 s (base 34) | 30.5 s (base 32) | 30 s (base 33) |
+
+¹ The first of the three also compiled `flow`'s 16 test sources in the same JVM (a fresh
+worktree): 2,252 MB; the other two 2,073 and 2,039 MB.
+
+- **`munit-1` changes nothing measurable,** as expected: three suites, 29 tests.
+- **`base-classes` is the lever: −13 s (−15 %) of the cold test compile (paired), −438 MB (−22 %)
+  of the sampled live heap (not paired, see above), and 2048m passes,** where it failed on master.
+  H1 is confirmed. The cut is about
+  three quarters of the upper bound §10's profile (A5) put on the trait members' phases (`mixin` + `fields` +
+  `xsbt-api` ≈ 21 %). In the first 2048m run, the one full GC came mid-compile and left
+  1,666 MB; in the other two it came after the compile.
+- **`gatling-config` adds about 1 s and 24 MB,** within the spread, as §10 predicted (≈ 2 % of
+  the heap). It is kept for tidiness, since it is not invasive:
+  - Only the simulations moved. `test/gatling/setup/` stays in `Test`: the browser tests' fixture
+    server, the benchmarks, two specs of `sbt test` (`CommonsFileUrlSpec`, `DocsPhotosSpec`), and
+    `HeapWatcher`, which `ImportScaleSpec` uses. `GatlingSmokeSpec`, in `test/gatling/`, stays in
+    `Test` too.
+  - The Gatling libraries stay in `Test`, so `Test/dependencyClasspath` is unchanged.
+  - `Gatling/definedTestNames` finds the 8 simulations, each forked with the test config, and
+    `ci.yml` runs `Gatling/compile`.
+  - The results still go to `target/gatling/`, where `scripts/gatling-stats.py` reads them:
+    `Gatling/target` is `target/gatling` and the Gatling framework's `-rf` points there, as
+    before. `Gatling/sourceDirectory` and `Gatling/resourceDirectory` now have `configSettings`'
+    defaults under `src/gatling/`, which nothing reads (the sources are set to
+    `test/gatling/simulations/`, the resources to none).
+  - The commented-out attempt in `build.sbt` had failed because the configuration had no
+    compile of its own; it now has one (`Defaults.configSettings`).
+  - No simulation was run (each needs the 38k-file fixture and the lock alone).
+- **`incremental`:** no lever cuts the common cases by ≥ 30 % (§7's first clause); they were and
+  stay under 20 s (the second). The API change in `Round` is 2–3 s (≈ 8 %) faster with the base
+  classes.
+
+**Against §7's target (Q2: passing at 2g, live heap after GC ≤ 1.5 GB, cold ≤ 150 s):** two of
+three clauses now hold. 2048m passes 3 of 3, and the cold test compile takes 74 s. The live heap is
+**not met:** the sampled median is 1,567 MB (1,490–1,596; a lower bound), 67 MB over the 1.5 GB
+target, with one of three runs (1,490 MB) under it. Separately, the heap after the one mid-compile
+full GC of a 2048m run (`base-classes`' run 1) was 1,666 MB. So §8 goes on:
+- sbt 1.13.x and F;
+- then G. Its largest module, the controllers with the harness, sampled 1,347 MB on master (§10),
+  before the base classes cut about a fifth of the heap.
+
+The pilot (D) now has the base-class figures to beat (§7: "with base classes").
+
+**Correctness.**
+- Full suite on `a76f84ab` (the three commits): 5,539 tests, 0 failed, 9 skipped, 1 pending. The
+  same tests and skips per suite as §10's full run on `c24f5924` (`junitdiff.py` over the JUnit
+  XML; only §10's throwaway timing spec differs). Log `20261215-175229-192053`.
+- The same check after `base-classes` alone: log `20261215-150640-40610`.
+- `testOnly security.*`: 71 passed (`20261215-181143-204331`).
+- After merging master (#395–#401), log `20261215-194013-243656`:
+  - 5,545 tests, 0 failed, 9 skipped, 1 pending: §10's 5,539 plus #399's `SharedMessagesSpec` (6);
+    every other suite as in §10;
+  - `security.*` 71 passed.
+
+**For the maintainer.** §0 says the documented 3g drops to 2048m once it passes. It now passes 3 of
+3, but with one full GC per run, a sampled live heap of 1,490–1,751 MB and 1,666 MB after the one
+mid-compile full GC, of 2 GB, so there is little margin. This batch
+leaves CLAUDE.md's `-Xmx3g` as it is. A docs change to 2048m (CLAUDE.md, CONTRIBUTING.md, workflow
+§4.7) is the maintainer's call; G, if adopted, widens the margin. **Decided (the maintainer,
+2026-12-15): keep `-Xmx3g` for now;** look again when a later step (G) widens the margin.
+
+**Lock time:** 191 measurement runs alone under the lock, about 142 minutes, with 45 s between
+runs from `base-classes`' runs on, so that other builders' waiters got in. Plus four full-suite and check
+runs that shared the lock.
+
+**Logs** (bare stamps; the CSV, GC logs and driver scripts stay local):
+- `cold-compile`:
+  - base with `munit-1`: `20261215-134546-217142`, `20261215-135055-223940`,
+    `20261215-135555-226957`; `munit-1`: `20261215-134822-219222`, `20261215-135325-225464`,
+    `20261215-135821-228437`;
+  - base with `base-classes`: `20261215-162309-147400`, `20261215-162914-148761`,
+    `20261215-163521-150140`; `base-classes`: `20261215-162618-148086`,
+    `20261215-163224-149423`, `20261215-163830-150807`;
+  - base with `gatling-config`: `20261215-175500-194059`, `20261215-181732-206793`,
+    `20261215-182338-208377`; `gatling-config`: `20261215-181439-206085`,
+    `20261215-182044-207709`, `20261215-182647-209014`.
+- `live-heap`:
+  - base: `20261215-140045-229860`, `20261215-145121-25014`, `20261215-145359-28417`;
+  - `munit-1`: `20261215-145637-32989`, `20261215-145851-34854`, `20261215-150052-36677`;
+  - `base-classes`: `20261215-164124-151448`, `20261215-164401-152762`, `20261215-164631-153976`;
+  - `gatling-config`: `20261215-182943-209659`, `20261215-183221-210943`,
+    `20261215-183448-212226`.
+- `lowest-heap`:
+  - `munit-1`: `20261215-150255-38646`;
+  - `base-classes`: `20261215-164902-155243`, `20261215-165157-155870`, `20261215-165453-156522`;
+  - `gatling-config`: `20261215-183715-213449`, `20261215-184010-214068`,
+    `20261215-184305-214699`.
+- `incremental` (base and item alternating), from–to:
+  - `munit-1`: `20261215-150831-41409` … `20261215-162126-146779`;
+  - `base-classes`: `20261215-165945-158270` … `20261215-175028-190996`;
+  - `gatling-config`: `20261215-184754-216415` … `20261215-193812-242979`.
 
 ## 12. Parallel forks: results (2026-12-15)
 

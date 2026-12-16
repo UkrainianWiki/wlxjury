@@ -6,9 +6,10 @@ import org.intracer.wmua.{ContestJury, Image}
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -19,9 +20,7 @@ import scala.concurrent.Future
   * JSON 401. Jurors never see a round in review: its gallery, large view and votes are refused, and
   * the round is in no menu of theirs. The new-round form makes one (always held in review).
   */
-class RoundImagesReviewSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundImagesReviewSpec extends AppDbSpec {
 
   private val contestId = 10L
 

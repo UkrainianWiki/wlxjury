@@ -2,11 +2,10 @@ package db.scalikejdbc
 
 import db.scalikejdbc.RoundCounts.{Counts, RecountStep}
 import org.intracer.wmua.{ContestJury, CriteriaRate, Image, Vote}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.counts.RoundCountsRecompute
 import services.distribution.RoundDistributionHandler
+import testkit.DbSpec
 
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
 import java.util.concurrent.{ConcurrentLinkedQueue, CountDownLatch, Executors, TimeUnit}
@@ -21,15 +20,10 @@ import scala.util.Random
   * on one file while the recompute runs lose no vote (invariant 5 afterwards), with no failure
   * beyond the deadlocks the vote's retry absorbs. Waits observed in INNODB_TRX (no sleeps).
   */
-class RoundCountsLockSpec extends Specification with TestDb with BeforeAll with BeforeEach {
+class RoundCountsLockSpec extends DbSpec {
 
   /** The rating a vote's page showed, which every vote names: its round's, a yes/no round here (`Round`'s default). */
   private val PageRates = Round.binaryRound.id
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
 
   private val recompute = new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false, window = 2))
 

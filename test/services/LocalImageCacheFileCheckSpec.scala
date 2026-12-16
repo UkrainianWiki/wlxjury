@@ -1,10 +1,10 @@
 package services
 
 import db.scalikejdbc._
-import org.specs2.mutable.Specification
-import org.specs2.specification.{AfterAll, BeforeAll, BeforeEach}
+import org.specs2.specification.AfterAll
 import scalikejdbc._
 import services.imports.{CommonsFileCheck, DeletedFiles, FakeCommonsSource, FakeFile}
+import testkit.DbSpec
 
 import scala.concurrent.Await
 import scala.concurrent.duration._
@@ -14,17 +14,8 @@ import scala.concurrent.duration._
   * Commons is a fake.
   */
 class LocalImageCacheFileCheckSpec
-    extends Specification
-    with TestDb
-    with FakeWikimedia
-    with BeforeAll
-    with BeforeEach
-    with AfterAll {
+    extends DbSpec with FakeWikimedia with AfterAll {
 
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
   override def afterAll(): Unit = stopWikimedia()
 
   "the thumbnail download job" should {

@@ -1,19 +1,15 @@
 package db
 
-import db.scalikejdbc.{Round, SharedTestDb, TestDb}
+import db.scalikejdbc.Round
 import org.intracer.wmua.ContestJury
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import _root_.scalikejdbc._
 import java.nio.file.{Files, Paths}
+import testkit.DbSpec
 
 /** V73: "selected by at least 0", the old form's way of saying no filter, becomes NULL, with
   * or without a previous round; every other value stays. Rerunning it changes nothing.
   */
-class PrevSelectedByZeroMigrationSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-  sequential
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class PrevSelectedByZeroMigrationSpec extends DbSpec {
 
   private def migrate(): Unit = {
     val sql = new String(Files.readAllBytes(Paths.get(

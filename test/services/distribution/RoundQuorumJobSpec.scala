@@ -2,13 +2,13 @@ package services.distribution
 
 import db.scalikejdbc._
 import org.intracer.wmua.{AverageRule, ContestJury, CriteriaRate, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{AfterEach, BeforeAll, BeforeEach}
+import org.specs2.specification.AfterEach
 import play.api.Configuration
 import scalikejdbc._
 import services.imports.DeletedFiles
 import services.jobs._
 import services.{RoundService, TestRoundServices}
+import testkit.DbSpec
 
 import java.util.concurrent.atomic.AtomicInteger
 import scala.collection.mutable
@@ -20,17 +20,12 @@ import scala.concurrent.duration._
   * scores, the pause, Cancel, Retry, the half-applied refusals, root's Abandon, and the author rule in the
   * distribution's top-up tick.
   */
-class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with BeforeEach with AfterEach {
+class RoundQuorumJobSpec extends DbSpec with AfterEach {
 
   /** The rating a vote's page showed, which every vote names: its round's, a yes/no round here (`Round`'s default). */
   private val PageRates = Round.binaryRound.id
 
-  sequential
-
   private implicit val autoSession: DBSession = AutoSession
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
 
   private val schedulers = mutable.Buffer.empty[JobScheduler]
   override protected def after: Any = { schedulers.foreach(_.stop()); schedulers.clear() }

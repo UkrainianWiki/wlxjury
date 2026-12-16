@@ -3,9 +3,8 @@ package services.imports
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
 import org.scalawiki.dto.Page
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
+import testkit.DbSpec
 
 import java.util.concurrent.atomic.AtomicLong
 import scala.concurrent.duration._
@@ -14,12 +13,7 @@ import scala.concurrent.{Await, Future}
 /** [[CommonsFileCheck]] against the test database and a fake Commons. It writes in its own
   * transactions, so the tests commit their data and truncate it before each test.
   */
-class CommonsFileCheckSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class CommonsFileCheckSpec extends DbSpec {
 
   private def stored(id: Long, name: String) =
     Image(id, s"File:$name.jpg", Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/$name.jpg"), None,

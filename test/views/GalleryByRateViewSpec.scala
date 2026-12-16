@@ -5,7 +5,8 @@ import org.intracer.wmua.{Image, ImageWithRating, Vote}
 import org.jsoup.Jsoup
 import play.api.mvc.{Flash, RequestHeader}
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppSpec
 
 import scala.jdk.CollectionConverters._
 
@@ -15,7 +16,7 @@ import scala.jdk.CollectionConverters._
   * approvals or a juror's votes, never stars. The juror's own list of an active rated round
   * without criteria gets stars to click (tile-votes.js) where any other has static ones.
   */
-class GalleryByRateViewSpec extends PlaySpecification {
+class GalleryByRateViewSpec extends AppSpec {
 
   private val juror = LargeViewRenders.juror
   private val round = LargeViewRenders.ratedRound

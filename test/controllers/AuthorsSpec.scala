@@ -7,9 +7,10 @@ import play.api.Application
 import play.api.libs.json.JsValue
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.imports.DeletedFiles
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -22,9 +23,7 @@ import scala.jdk.CollectionConverters._
   * only for the contest's admins, organizers and root: never for jurors, nor for another
   * contest's organizers.
   */
-class AuthorsSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class AuthorsSpec extends AppDbSpec {
 
   private case class Fixture(contest: ContestJury, binary: Round, rated: Round, criteria: Round, otherRound: Round,
       admin: User, organizer: User, juror: User, juror2: User, otherOrganizer: User, root: User)

@@ -1,7 +1,7 @@
 package controllers
 
 import controllers.CsrfTestApp.{token => csrfToken, withCsrfApp}
-import db.scalikejdbc.{AccountTokenJdbc, PlayTestDb, User, UserContest, UserContestJdbc, UserIdentity, UserIdentityJdbc}
+import db.scalikejdbc.{AccountTokenJdbc, User, UserContest, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import org.apache.pekko.stream.Materializer
 import play.api.Application
 import play.api.mvc.Result
@@ -9,6 +9,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.{AccountTokenService, ApiTokenService, PasswordHasher}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -16,9 +17,7 @@ import scala.concurrent.Future
   * the password and proves the email; an access role never goes to an account whose holder has
   * not proven its email (O2); root's "reset password" mails such a link (P7).
   */
-class AccountInvitationSpec extends PlaySpecification with PlayTestDb with AccountTestSupport {
-
-  sequential
+class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
 
   private def as[A](user: User, contestId: Option[Long] = None)(request: FakeRequest[A]): FakeRequest[A] =
     request.withSession(Seq(Secured.UserName -> user.email) ++ contestId.map(Secured.CurrentContestId -> _.toString): _*)

@@ -2,13 +2,13 @@ package controllers
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{AfterAll, BeforeAll, BeforeEach}
+import org.specs2.specification.AfterAll
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import scalikejdbc._
 import services.imports.{CommonsFileCheck, FakeCommonsSource, FakeFile}
 import services.{FakeWikimedia, LocalImageCacheService}
+import testkit.DbSpec
 
 import scala.concurrent.duration._
 
@@ -17,17 +17,8 @@ import scala.concurrent.duration._
   * server ([[FakeWikimedia]]); Commons is a fake.
   */
 class ImageProxyFileCheckSpec
-    extends Specification
-    with TestDb
-    with FakeWikimedia
-    with BeforeAll
-    with BeforeEach
-    with AfterAll {
+    extends DbSpec with FakeWikimedia with AfterAll {
 
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
   override def afterAll(): Unit = stopWikimedia()
 
   private def thumb(name: String) = s"a/ab/$name.jpg/333px-$name.jpg"

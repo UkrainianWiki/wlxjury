@@ -2,11 +2,11 @@ package services.distribution
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, CriteriaRate, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{AfterEach, BeforeAll, BeforeEach}
+import org.specs2.specification.AfterEach
 import scalikejdbc._
 import services.jobs._
 import services.{GalleryService, RoundService, TestRoundServices}
+import testkit.DbSpec
 
 import java.util.concurrent.atomic.AtomicInteger
 import scala.collection.mutable
@@ -17,17 +17,12 @@ import scala.concurrent.duration._
   * an already-disqualified extra, a later round taking the round's files, an interrupted job (Retry, a lease
   * takeover), Cancel before and after "commit", the pause and the upload dates. Jobs run inline; truncation.
   */
-class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAll with BeforeEach with AfterEach {
+class RoundMembershipHandlerSpec extends DbSpec with AfterEach {
 
   /** The rating a vote's page showed, which every vote names: its round's, a yes/no round here (`Round`'s default). */
   private val PageRates = Round.binaryRound.id
 
-  sequential
-
   private implicit val autoSession: DBSession = AutoSession
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
 
   private val schedulers = mutable.Buffer.empty[JobScheduler]
   override protected def after: Any = { schedulers.foreach(_.stop()); schedulers.clear() }

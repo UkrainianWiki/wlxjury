@@ -7,7 +7,8 @@ import play.api.Application
 import play.api.libs.json.{JsNull, JsObject, JsString, JsValue}
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -20,9 +21,7 @@ import scala.jdk.CollectionConverters._
   * organizer who judges it; the contest's
   * change log to root only, as before.
   */
-class RoundChangesSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundChangesSpec extends AppDbSpec {
 
   private val contestId = 10L
 

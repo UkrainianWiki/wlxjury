@@ -1,10 +1,9 @@
 package db.scalikejdbc
 
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.TestRoundServices
+import testkit.DbSpec
 
 /** `round.status` (V105) written in step with `active` and `distributing` (round lineage §2.6, the
   * round-editing plan's P3-2): Round.create from its flags; a start or a stop (who too) only where
@@ -12,12 +11,7 @@ import services.TestRoundServices
   * closing a previous round; never a freeze or a plain release; a creation's job `draft`, then
   * `active`. A round without a status (a rollback's) reads its flags.
   */
-class RoundStatusSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundStatusSpec extends DbSpec {
 
   private def exec(statement: SQLSyntax): Unit = DB.autoCommit(implicit s => sql"$statement".update(): Unit)
 

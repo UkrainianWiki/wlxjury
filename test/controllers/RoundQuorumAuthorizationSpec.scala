@@ -7,10 +7,11 @@ import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.{RoundQuorum, RoundRebalanceHandler, RoundRebalanceService}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -26,9 +27,7 @@ import scala.jdk.CollectionConverters._
   * round form's "Change…" (F33 of the round-editing workflow review), and in its place for an admin who is a juror of
   * the round the reason (F26); such an admin's old address sends to the page's reason, their POST is 404.
   */
-class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundQuorumAuthorizationSpec extends AppDbSpec {
 
   private implicit val autoSession: DBSession = AutoSession
 
