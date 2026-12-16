@@ -14,6 +14,7 @@ import play.api.test._
 import scalikejdbc._
 import services.{SMTPOrWikiMail, UserService}
 import testkit.AppDbSpec
+import testkit.Fixtures.adminContest
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -106,16 +107,14 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
   "an admin's /users/save [A-08]" should {
     "refuse a role that is not a contest role for their own account" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = member("admin@example.com", 10L -> "admin")
+        val admin = adminContest(unusablePassword = true).admin
         refused(admin, 10, form(admin.getId, admin.email, 10, _))
       }
     }
 
     "refuse it for another member of the contest" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = member("admin@example.com", 10L -> "admin")
+        val admin = adminContest(unusablePassword = true).admin
         val bob = member("bob@example.com", 10L -> "jury")
         refused(admin, 10, form(bob.getId, bob.email, 10, _))
       }
@@ -123,8 +122,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
 
     "refuse it for a new account (id = 0), creating nothing" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = member("admin@example.com", 10L -> "admin")
+        val admin = adminContest(unusablePassword = true).admin
         refused(admin, 10, form(0, "new@example.com", 10, _)) and
           (User.findByEmail("new@example.com") === Nil)
       }
@@ -132,8 +130,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
 
     "refuse it for an existing account's email (id = 0), adding no membership" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val admin = member("admin@example.com", 10L -> "admin")
+        val admin = adminContest(contests = Seq(10, 20), unusablePassword = true).admin
         val carol = member("carol@example.com", 20L -> "jury")
         refused(admin, 10, form(0, carol.email, 10, _))
       }
@@ -141,8 +138,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
 
     "refuse root for a root user's form" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = member("admin@example.com", 10L -> "admin")
+        val admin = adminContest(unusablePassword = true).admin
         val boss = root("boss@example.com")
         UserContestJdbc.createMembership(boss.getId, 10, "jury")
         val before = state()
@@ -153,8 +149,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
 
     "change nothing for an empty role (none given)" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = member("admin@example.com", 10L -> "admin")
+        val admin = adminContest(unusablePassword = true).admin
         val bob = member("bob@example.com", 10L -> "jury")
         val before = state()
         status(save(admin, 10, form(bob.getId, bob.email, 10, ""): _*))
@@ -165,8 +160,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
 
     "save each contest role for another member" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = member("admin@example.com", 10L -> "admin")
+        val admin = adminContest(unusablePassword = true).admin
         val bob = member("bob@example.com", 10L -> "jury")
         User.FORM_ROLES.map { role =>
           (status(save(admin, 10, form(bob.getId, bob.email, 10, role): _*)) === SEE_OTHER) and
@@ -177,8 +171,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
 
     "not change a role in another contest" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val admin = member("admin@example.com", 10L -> "admin")
+        val admin = adminContest(contests = Seq(10, 20), unusablePassword = true).admin
         val dave = member("dave@example.com", 20L -> "jury")
         status(save(admin, 10, form(dave.getId, dave.email, 20, "admin"): _*))
         UserContestJdbc.findByUser(dave.getId).map(m => (m.contestId, m.role)) === Seq((20L, "jury"))
@@ -362,8 +355,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
     "change no account's root: a denial (403) that writes nothing, a 400 for a new account" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10)
-        val admin = member("admin@example.com", 10L -> "admin")
+        val admin = adminContest(unusablePassword = true).admin
         val bob = member("bob@example.com", 10L -> "jury")
         val boss = root("boss@example.com")
         UserContestJdbc.createMembership(boss.getId, 10, "jury")
@@ -444,8 +436,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
   "the edit and users pages" should {
     "show root's Root checkbox with the account, not as a role, and not to an admin" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = member("admin@example.com", 10L -> "admin")
+        val admin = adminContest(unusablePassword = true).admin
         val boss = root("boss@example.com")
         val chief = root("chief@example.com")
         UserContestJdbc.createMembership(chief.getId, 10, "jury")
@@ -475,8 +466,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
 
     "describe the role select with the conflicts of interest help" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = member("admin@example.com", 10L -> "admin")
+        val admin = adminContest(unusablePassword = true).admin
         val bob = member("bob@example.com", 10L -> "jury")
         val edit = Jsoup.parse(editPage(admin, bob.getId, 10))
         val users = Jsoup.parse(contentAsString(page(admin, controller.users(Some(10L)), "/admin/users?contestId=10")))
@@ -515,8 +505,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
   "saveUser for a new user [A-07]" should {
     "not report another IllegalArgumentException as a refused role" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = member("admin@example.com", 10L -> "admin")
+        val admin = adminContest(unusablePassword = true).admin
         val failing = new UserService(mailer, app.configuration) {
           override def createNewUser(user: User, formUser: User, sendInvitation: Boolean)(implicit messages: play.api.i18n.Messages,
                                                                 linkHost: services.LinkHost) =

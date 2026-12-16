@@ -159,7 +159,7 @@ A spec opens with chained clauses, `package controllers` and then `package round
 the members of `controllers` (also `private[controllers]` ones) stay visible without imports. A new
 spec goes beside the specs of the feature it tests, in the row of the table that names it; one goes
 in `controllers` itself only when it spans features. The helpers specs share (`CsrfTestApp`, `AccountTestSupport` with `RecordingMail` and `OfflineWikiAccounts`,
-`RoundPhaseFixtures`, `AuthzCast`, `RoundFormSource`, `LogCapture`, `NavMenus`, `CsvRows`, `TestBlocking`) are
+`Fixtures`, `RoundPhaseFixtures`, `AuthzCast`, `RoundFormSource`, `LogCapture`, `NavMenus`, `CsvRows`, `TestBlocking`) are
 in `test/testkit/` beside the bases, imported as `testkit.CsrfTestApp`. *Why:* a sub-package
 `controllers.testkit` would hide the root `testkit` from every spec in `controllers`; a package of
 about 12 specs is read at a glance, one of 25 is not.
@@ -170,16 +170,20 @@ look in `test/testkit/`: `SignIn` (a session as a sign-in issues it, `sessionFor
 `AuthzCast` signs its member in to), `AccountTestSupport.person` (an account with a role,
 a password, a verified email or not, a wiki account), `TestData`'s builders of a spec's data:
 `createContest`, `createUser`, `member`, `memberOf`, `createRoot`, `createRound`, `addJurors`,
-`createFiles`, `addToContestCategory`, `votes` with `saveVotes`, `addComment`, and `AuthzCast`, an
+`createFiles`, `addToContestCategory`, `votes` with `saveVotes`, `addComment`; `AuthzCast`, an
 authorization spec's cast (a contest's jurors, organizer and admin, an inactive member, another
 contest's admin, root), whose differences (which kind of inactive membership, which contest is the
-other, its juror or organizer, root or not) are parameters. A helper that a
-second spec needs moves there rather than being copied; one that differs in substance stays the
-spec's own. A spec that sends an older or partial session on purpose (`SessionsSpec`) builds it
-itself. A fixture reads as its scenario (who, which files and authors, which votes and comments),
-built from the builders; one over about 25 lines is split or uses them, and keeps in its own words
-only the state that is its subject (a raw row no DAO writes, a file set aside). *Why:* a copied
-helper drifts from its copies, and a long fixture hides what its examples rely on.
+other, its juror or organizer, root or not) are parameters; and `Fixtures`' named scenarios:
+`adminContest` (contests and their admin, with root and jurors if asked; what differs between
+specs, such as names, verification, password and the admin's other contests, is a parameter) and
+`verifiedRoot` (root alone). A helper that a second spec needs moves there rather than being
+copied; one that differs in substance stays the spec's own. The authorization cast is
+`AuthzCast`; accounts that are the example's point (a performer matrix, accounts that collide)
+stay in the example. A spec that sends an older or partial session on purpose (`SessionsSpec`)
+builds it itself. A fixture reads as its scenario (who, which files and authors, which votes and
+comments), built from the builders; one over about 25 lines is split or uses them, and keeps in
+its own words only the state that is its subject (a raw row no DAO writes, a file set aside).
+*Why:* a copied helper drifts from its copies, and a long fixture hides what its examples rely on.
 
 ## 2. Isolation and the shared server
 

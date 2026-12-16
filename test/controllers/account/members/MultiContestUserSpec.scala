@@ -12,6 +12,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.{SMTPOrWikiMail, UserService}
 import testkit.AppDbSpec
+import testkit.Fixtures.adminContest
 
 import scala.concurrent.Future
 
@@ -114,8 +115,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
 
     "let a contest admin change the role, only in their contest, of a user shared with another" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val admin = member("admin@example.com", 10L -> "admin")
+        val admin = adminContest(contests = Seq(10, 20), unusablePassword = true).admin
         val dave = member("dave@example.com", 10L -> "jury", 20L -> "admin")
 
         status(save(admin, 10, form(dave, 10, "organizer"): _*)) === SEE_OTHER
@@ -127,8 +127,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
 
     "refuse with a 403 a contest admin setting the password of a user shared with another contest [S-09]" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val admin = member("admin@example.com", 10L -> "admin")
+        val admin = adminContest(contests = Seq(10, 20), unusablePassword = true).admin
         val dave = member("dave@example.com", 10L -> "jury", 20L -> "admin")
 
         // the shared link's rule: a tie outside the admin's contests (and an admin there)
@@ -142,8 +141,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
 
     "let a contest admin set the password of a user whose every contest is one they run [S-09]" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val admin = member("admin@example.com", 10L -> "admin", 20L -> "admin")
+        val admin = adminContest(contests = Seq(10, 20), alsoAdminOf = Seq(20), unusablePassword = true).admin
         val erin = member("erin@example.com", 10L -> "jury", 20L -> "organizer")
 
         status(save(admin, 10, form(erin, 10, "jury", Some("new-password")): _*)) === SEE_OTHER
@@ -156,8 +154,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
 
     "not let a contest admin edit a user of another contest by naming their own contest in the form" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val admin = member("admin@example.com", 10L -> "admin")
+        val admin = adminContest(contests = Seq(10, 20), unusablePassword = true).admin
         val frank = member("frank@example.com", 20L -> "admin")
 
         status(save(admin, 10, form(frank, 10, "jury", Some("taken-over")): _*)) === SEE_OTHER
@@ -268,8 +265,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
   "adding users [A-07]" should {
     "not let a contest admin create a root user" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = member("admin@example.com", 10L -> "admin")
+        val admin = adminContest(unusablePassword = true).admin
 
         // refused before anything is written (N1: root only from root, RoleAssignmentSpec)
         (status(save(admin, 10, "id" -> "0", "fullname" -> "Mallory", "email" -> "mallory@example.com",
@@ -282,8 +278,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
     "tell the admin who got a new account, who joined with theirs and who was in already" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10, 20)
-        val admin = member("admin@example.com", 10L -> "admin")
+        val admin = adminContest(contests = Seq(10, 20), unusablePassword = true).admin
         member("old@example.com", 20L -> "jury")
         member("in@example.com", 10L -> "jury")
 
@@ -347,8 +342,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
 
     "not let a contest admin change a root user's role in the contest" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = member("admin@example.com", 10L -> "admin")
+        val admin = adminContest(unusablePassword = true).admin
         val root = User.create(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
         UserContestJdbc.createMembership(root.getId, 10, "jury")
 
@@ -362,8 +356,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
 
     "refuse with a 403 a contest admin setting the password of an account with a past in another contest [S-09]" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val admin = member("admin@example.com", 10L -> "admin")
+        val admin = adminContest(contests = Seq(10, 20), unusablePassword = true).admin
         // assigned to a round of contest 20, but no longer a member of it
         val mia = member("mia@example.com", 20L -> "jury")
         val round = Round.create(Round(None, 1, contestId = 20))
@@ -381,8 +374,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
 
     "let a contest admin change the role of a member added by wiki account only, and set it to no" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = member("admin@example.com", 10L -> "admin")
+        val admin = adminContest(unusablePassword = true).admin
         val board = User.create(User("Board", "", None, Set("board"), Some("hash"), Some(10L),
                                      wikiAccount = Some("BoardMember")))
         val fields = form(board, 10, "staff") :+ ("wikiAccount" -> "BoardMember")
@@ -398,8 +390,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
 
     "still refuse an invalid email, and a user with neither an email nor a wiki account" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = member("admin@example.com", 10L -> "admin")
+        val admin = adminContest(unusablePassword = true).admin
         val erin = member("erin@example.com", 10L -> "jury")
 
         status(save(admin, 10, form(erin.copy(email = "not-an-email"), 10, "jury"): _*)) === BAD_REQUEST

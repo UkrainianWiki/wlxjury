@@ -12,6 +12,7 @@ import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
+import testkit.Fixtures.adminContest
 
 /** The own profile goes back to the page it was opened from: the navbar's link carries the
   * page as returnTo, the form keeps it (also when a save is refused), and a save goes back there.
@@ -39,8 +40,7 @@ class ProfileReturnToSpec extends AppDbSpec with AccountTestSupport {
 
     "carry the page shown as returnTo" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin")
+        val admin = adminContest(verified = false).admin
         val html = contentAsString(route(app, session(admin)(FakeRequest(GET, "/admin/rounds?contestId=10")).withCSRFToken).get)
         val href = Jsoup.parse(html).select(s"a.dropdown-item[href^=/users/edit/${admin.getId}]").attr("href")
         href === s"/users/edit/${admin.getId}?returnTo=%2Fadmin%2Frounds%3FcontestId%3D10"
