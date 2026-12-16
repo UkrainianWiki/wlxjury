@@ -106,6 +106,24 @@ object GatlingDbSetup {
       (user.id.get, email, pass)
     }
 
+  /** A round whose `round_image` counts are not complete: a full recount pending
+    * (`counts_gen_done` behind `counts_gen`), files marked dirty, or rows whose stored counts
+    * differ from their votes ([[RoundCounts.drift]]: `drifted` of them).
+    */
+  final case class UncountedRound(roundId: Long, state: Option[RoundCounts.State], drifted: Int)
+
+  /** The rounds whose counts are not those of a full recount of their votes: what a dump of the
+    * fixture must not hold, since a simulation's app would then recount a round while it is
+    * measured. A plain read; meaningful while nothing votes (right after the load or a restore).
+    */
+  def uncountedRounds()(implicit session: DBSession = AutoSession): Seq[UncountedRound] =
+    sql"SELECT id FROM round ORDER BY id".map(_.long(1)).list().flatMap { roundId =>
+      val state   = RoundCounts.state(roundId)
+      val drifted = RoundCounts.drift(roundId).size
+      val clean   = state.forall(s => s.genDone >= s.gen && s.dirtyFiles == 0) && drifted == 0
+      Option.unless(clean)(UncountedRound(roundId, state, drifted))
+    }
+
   def load(port: Int, cfg: GatlingConfig.type): GatlingFixtureData = {
     val numUsers = cfg.users
     val fraction = cfg.jurorFraction
