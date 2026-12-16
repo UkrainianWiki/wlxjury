@@ -598,7 +598,11 @@ the process's exit code decide. Full logs stay under `target/checks/`.
 
 **8.5 The suite runs in forks.** `Test / testGrouping` (`build.sbt`; the rules in
 `project/TestForks.scala`, checked by `deployment.TestForksSpec`) splits the specs into N groups, each
-a forked JVM (768m, as before) with its own MariaDB container (§2.2), and runs the N at once:
+a forked JVM with its own MariaDB container (§2.2), and runs the N at once. The forks' heap is
+the command line's `-Xmx768m` (the build sets none, so a fork started without it gets the JVM's
+default, a quarter of the host's memory). 768m is 1.5× the largest live set, `GatlingSmokeSpec`'s
+fixture build at about 0.5 GB; 640m costs about 2.4 % more time for about 60 MB less a fork, and
+512m runs out of heap there (plan §12, "The test forks' heap"):
 - **N** is `-Dwlxjury.test.forks=N` on sbt's command line, read when the build loads (not by `set`);
   without it, one fork per 4 cores, at most 3 (3 on a 12-core host, 1 on CI's 4 cores, which sets
   its own: §8.3), and no more than a shared lock slot has room for ("Choosing N"). `-Dwlxjury.test.forks=1` is the one JVM of before, in the same order.

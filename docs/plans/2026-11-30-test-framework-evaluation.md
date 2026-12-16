@@ -1652,6 +1652,97 @@ read after the cleanup that only matched because its id came again), `CoiRoundSp
 controllers' flash messages formatted a job id above 999 with grouping ("job 1,000,402"), fixed apart
 in #429 with its own spec and changelog line. The per-suite test counts are the same as master's CI.
 
+### The test forks' heap (2026-12-16)
+
+Branch `cleanup/test-fork-heap`, on master `501ec721`. A fork's JVM is about 1.35 GB in a 3-fork
+full run, and its heap, `-Xmx768m`, is the largest part. The figure was chosen, never measured
+against what the specs keep live. This item measured the live set and three heap sizes.
+
+**Where the heap is set.** Only on the command line: `set Test / javaOptions ++= Seq("-Xmx768m",
+…)` in CLAUDE.md's commands, CONTRIBUTING.md and the three workflows that run sbt's tests
+(`ci.yml`, `coverage.yml`, `integration.yml`). The build sets none: `Test / javaOptions` has the
+config file and `jna.nosys`, and `Test / testGrouping`'s fork options add `-XX:+UseSerialGC` and
+`MALLOC_ARENA_MAX=2` (#425). A run without the `set`, such as CLAUDE.md's plain `sbt test`, gives
+each fork the JVM's default heap: a quarter of the host's memory (15.7 GB on the 62 GB host here,
+4 GB on CI's 16 GB runner) and an initial heap of 1/64 of it. With `-Xmx768m` on this host the
+initial heap (1/64 of the memory, about 1 GB) is capped at 768 MB, so the whole heap is committed
+from the start. The serial collector splits it 1:2 (`NewRatio` 2): 256 MB young, 512 MB old at
+768m, 213 and 427 MB at 640m.
+
+**How it was measured.** Six full runs of the default 3 forks, each alone on the lock
+(`--lock --exclusive --timeout 2400`), one after another in one session, after a warm
+`Test/compile` (OpenJDK 17, the commands as CLAUDE.md's with the `-Xmx` changed). Each fork wrote
+`-Xlog:gc*` to a file of its own (`gc-%p.log`). A sampler read sbt's and each fork's `VmRSS` and
+CPU from `/proc` every second, and each test container's cgroup `memory.current` and `cpu.stat`.
+`/usr/bin/time` gave the CPU of sbt and its forks. The live set is the heap in use after each full
+collection: the serial collector's full GC is a whole-heap mark and compaction.
+
+**The live set.** The full collections come from two causes. Each fork has 6–7 for "Metadata GC
+Threshold" as its class space grows (in the first 60 % of the run), and the rest are allocation
+failures in the old generation.
+- **Without the Gatling fixture's build** (119 full collections in the six runs): median 41 MB,
+  p95 143 MB, max 241 MB. Per fork it grows from 17 MB at the start to 41–52 MB at 10 % of the run,
+  75–91 MB at 20 % and 122–156 MB from 60 % on. Most of the growth is in the first fifth of the
+  run; after that it grows slowly. After the last full collection (55–85 % of the
+  run), the old generation after young collections stays at 150–220 MB to the end, an upper bound
+  on the live set there. The two points of 224 and 241 MB are fork 3 at about 30 % of the run,
+  during `LocalImageCacheServiceSpec`, in the 512m run and a 640m run, where a full collection
+  happened to fall in that spec.
+- **`GatlingSmokeSpec`'s fixture build**: up to 444–513 MB live (the largest per run) for about
+  35–45 s; median 447 MB over the 110 full collections in it in the five runs that built it.
+  `GatlingDbSetup.load` builds all the fixture's monuments, images and votes in memory before its
+  batch inserts. The build runs when `data/cache` has no dump of the fixture, which is always the
+  case on CI and in a fresh worktree's first run. A later run restores the dump (`GatlingDbCache`)
+  and never holds that set. Every run below built the fixture, except the one marked "from the
+  cache", which ran before the dump was deleted between runs.
+
+**The runs** (the fixture's fork first in each list):
+
+| Run (log) | `sbt test` | CPU of sbt and the forks | Each fork's GC pauses (full GCs) | Forks' peak RSS | Peak in all | Result |
+|---|---:|---:|---|---|---:|---|
+| 768m (`20261216-190430-1085552`) | 332 s | 1,017 s | 13.9 s (17), 4.7 s (6), 5.1 s (7) | 1,435, 1,153, 1,419 MB: 4,007 | 6.72 GB | passed |
+| 768m (`20261216-193104-1152096`) | 324 s | 1,003 s | 7.5 s (8), 4.8 s (6), 4.7 s (6) | 1,441, 1,167, 1,405 MB: 4,013 | 6.78 GB | passed |
+| 640m (`20261216-192457-1135855`) | 336 s | 1,012 s | 17.5 s (23), 5.3 s (7), 4.9 s (6) | 1,354, 1,290, 1,153 MB: 3,797 | 6.56 GB | passed |
+| 640m (`20261216-193829-1169611`) | 336 s | 1,025 s | 16.7 s (22), 5.4 s (7), 5.1 s (6) | 1,350, 1,353, 1,151 MB: 3,854 | 6.55 GB | passed |
+| 512m (`20261216-191757-1119912`) | 366 s | 1,036 s | 48.0 s (74), 5.8 s (9), 5.2 s (6) | 1,171, 1,220, 1,081 MB: 3,472 | 6.05 GB | **1 error**: `GatlingSmokeSpec`, `OutOfMemoryError: Java heap space` in the fixture's build |
+| 640m, fixture from the cache (`20261216-191032-1101570`) | 315 s | 993 s | 5.2 s (7), 4.6 s (6), 5.0 s (6) | 1,292, 1,085, 1,127 MB: 3,504 | 6.21 GB | passed |
+
+Every run that passed had the same totals: 5,593 tests (5,583 passed, 10 skipped, 1 pending) and
+`flow`'s 217. The 512m run counted 5,587 (5,576 passed, 1 error, 10 skipped, 1 pending), since
+`GatlingSmokeSpec`'s examples never ran. The containers' CPU was 311–318 s in every run,
+and their peak 1.51–1.54 GB.
+
+- **512m fails.** The fixture's fork spent 43 s of its run in 67 full collections over the
+  fixture's 245–494 MB, and then ran out of heap. The other forks passed at 512m with 5–6 s of
+  GC each, as at 768m.
+- **640m passes, at about 2.4 % more wall time** (336 s twice against 324 s and 332 s). The
+  fixture's 452–513 MB doesn't fit the 427 MB old generation, so its fork makes 15–16 full
+  collections in 40 s (12–13 s of pauses, against 2.7–9.1 s at 768m). The other forks' GC is the
+  same. The saving is small: the forks' peak RSS is 3,797–3,854 MB against 4,007–4,013 MB, about
+  60 MB a fork, and the run's peak is 6.55 GB against 6.72–6.78 GB. A fork's RSS counts only the
+  heap pages it has touched. Fork 1 peaks at 1,151–1,167 MB at either size, since its old
+  generation never holds more than about 220 MB. The forks whose old generation fills (the
+  fixture's, and fork 3 with garbage from about 30 % of the run on) are 60–130 MB smaller at
+  640m. The headroom over the fixture's live set is 1.25× (640/513).
+- **768m:** 1.5× the max live set (513 MB), and the fixture's fork already spends 3–9 s in full
+  collections there. A larger fixture would need more.
+
+**Decision: the heap stays 768m.** No smaller heap meets "at most about 3 % wall time, no
+failures, 1.5× over the max live set": 640m costs 2.4 % and leaves 1.25×, for about 0.2 GB of a
+run's 6.7 GB, which changes no `--run-gb` figure. 512m fails. Nothing in the build, the commands,
+`TestForks.PerForkGb` or `--run-gb` changes; testing §8.5 now says where the heap is set and
+points here.
+
+**Left open:**
+- **The heap in the build.** It is still only on the command line, and a fork started without it
+  gets a quarter of the host's memory. Putting `-Xmx768m` into `Test / testGrouping`'s fork
+  options would keep a plain `sbt test` within the 1.5 GB a fork that `--run-gb` counts. That
+  would be a change in behaviour for such runs, so it is not made here.
+- **The fixture's build is what sets the heap.** Without it the max live set is 241 MB, so
+  384–448m would leave 1.5× and 512m about 2×. If `GatlingDbSetup.load` inserted its rows in
+  batches as it generated them, the forks could take 512m: 3.47 GB of forks' peak RSS in the
+  failed 512m run against 4.01, about 0.5 GB a run. That needs a 512m run to measure the time.
+
 ## Sources (accessed 2026-11-30)
 
 - Artima, "How the Use of Scala's Features Affects Compile Time", 2013-02-12:
