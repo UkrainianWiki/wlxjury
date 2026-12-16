@@ -6,9 +6,10 @@ import org.intracer.wmua.Image
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.imports.AuthorNormalizeHandler
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -17,9 +18,7 @@ import scala.concurrent.Future
   * page, and its job's status to them as JSON. Nothing is queued when refused. The files
   * hold only links (no credit template): the job asks Commons nothing.
   */
-class AuthorNormalizeAuthorizationSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class AuthorNormalizeAuthorizationSpec extends AppDbSpec {
 
   private val contestId = 10L
 

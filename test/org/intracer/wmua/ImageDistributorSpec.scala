@@ -4,17 +4,10 @@ import org.intracer.wmua.cmd.InMemoryDistribution._
 import db.scalikejdbc._
 import org.intracer.wmua.cmd.DistributeImages
 import org.specs2.mock.Mockito
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import services.RoundService
+import testkit.DbSpec
 
-class ImageDistributorSpec extends Specification with TestDb with Mockito
-    with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class ImageDistributorSpec extends DbSpec with Mockito {
 
   val (contest1, contest2) = (10, 20)
 

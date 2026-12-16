@@ -1,21 +1,14 @@
 package db
 
 import _root_.scalikejdbc._
-import db.scalikejdbc.{SharedTestDb, TestDb}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
+import testkit.DbSpec
 
 import java.nio.file.{Files, Paths}
 
 /** V78 archives (criteria_rate_orphan) and deletes the criteria rates whose vote is in
   * neither selection nor selection_deleted (vote and vote_aside since V82).
   */
-class CriteriaRateOrphansMigrationSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class CriteriaRateOrphansMigrationSpec extends DbSpec {
 
   /** V78's statements, run against copies of the tables (t_...): other specs use the shared
     * ones meanwhile.

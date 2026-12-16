@@ -9,10 +9,11 @@ import play.api.Application
 import play.api.libs.json.{JsNumber, JsObject}
 import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.RoundService
 import services.imports.DeletedFiles
+import testkit.AppDbSpec
 
 import java.util.concurrent.ConcurrentLinkedQueue
 import scala.concurrent.Future
@@ -23,9 +24,7 @@ import scala.jdk.CollectionConverters._
   * from `GET /roundstat/:round/counts`, each equal to what its page shows; the endpoint only
   * for those who may see all three links, in the round's own contest, on the blocking pool.
   */
-class RoundStatCountsSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundStatCountsSpec extends AppDbSpec {
 
   private case class Fixture(a: ContestJury, b: ContestJury, round: Round, history: Round, empty: Round, roundB: Round,
       admin: User, organizer: User, juror: User, organizerB: User, adminB: User, root: User)

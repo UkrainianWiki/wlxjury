@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{ImageJdbc, PlayTestDb, Round, RoundImageJdbc, TestDb, User}
+import db.scalikejdbc.{ImageJdbc, Round, RoundImageJdbc, TestDb, User}
 import org.intracer.wmua.Image
 import org.intracer.wmua.cmd.DistributeImages
 import org.jsoup.Jsoup
@@ -9,11 +9,12 @@ import play.api.Application
 import play.api.i18n.{Lang, Messages, MessagesApi}
 import play.api.inject.bind
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.RoundService
 import services.distribution.{DistributionSource, RoundSourceSnapshot}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
+import testkit.AppDbSpec
 
 /** "Re-apply filters" of a round in review posted without the source choice (no `sourceControlsShown`, no
   * `sourceMode`: an older page or a hand-made request; the round form always posts the choice when the filters are
@@ -27,8 +28,7 @@ import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
   * [[RoundSourceCheckSpec]] ("not be saved by an organizer, another contest's admin or an inactive member, nor on
   * another contest's round", "need the CSRF token to be saved").
   */
-class RoundReapplySourceSpec extends PlaySpecification with PlayTestDb {
-  sequential
+class RoundReapplySourceSpec extends AppDbSpec {
 
   private val Intake = "Category:Intake"
 

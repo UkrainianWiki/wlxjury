@@ -8,13 +8,14 @@ import play.api.Application
 import play.api.inject.bind
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.{DistributionSource, RoundDistributionHandler, RoundMembershipHandler, RoundSourceSnapshot,
   SourcePreview}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobJdbc, JobStatus}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -31,9 +32,7 @@ import scala.jdk.CollectionConverters._
   * filters…" on the round form and the review page per role, and the review page's latest change line [A-37] [O-11].
   * An admin who is a juror of the open round is answered as the admin (the maintainer, 2026-12-10).
   */
-class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundSourceApplySpec extends AppDbSpec {
 
   private val contestId = 10L
 

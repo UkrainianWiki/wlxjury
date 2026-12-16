@@ -4,12 +4,11 @@ import controllers.{GalleryView, RoundList}
 import db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery
 import db.scalikejdbc.rewrite.RoundImageQuery
 import org.intracer.wmua.{ContestJury, Image, Vote}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.counts.RoundCountsRecompute
 import services.distribution.DistributionSource
 import services.distribution.RoundDistributionHandler.PrevVotes
+import testkit.DbSpec
 
 /** The readers of `round_image` as a round's file list, with a file `in` the round and no votes
   * (P3-1, invariant 8 ended: a file filled and not distributed yet), each as the round-editing
@@ -18,12 +17,7 @@ import services.distribution.RoundDistributionHandler.PrevVotes
   * round takes it unfiltered only; a re-fill never adds it again; the recompute gives it zero
   * counts. Service-level reads: truncation, not AutoRollback.
   */
-class RoundImageVotelessReadersSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundImageVotelessReadersSpec extends DbSpec {
 
   private def exec(statement: SQLSyntax): Unit = DB.autoCommit(implicit s => sql"$statement".update(): Unit)
 

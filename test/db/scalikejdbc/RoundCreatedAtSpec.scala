@@ -1,8 +1,7 @@
 package db.scalikejdbc
 
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
+import testkit.DbSpec
 
 /** A round's `created_at` is its creation time: production's column has ON UPDATE CURRENT_TIMESTAMP (V86), so every
   * writer of the round row sets it to itself. The test schema has the same definition (V86 gives a 10.10+ database
@@ -12,14 +11,9 @@ import scalikejdbc._
   * (Round.setExcludeCoi, and the Disqualified tab's disqualify on a stopped and an open round), the criteria's flag set
   * and cleared. Truncation (autocommit reads).
   */
-class RoundCreatedAtSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
+class RoundCreatedAtSpec extends DbSpec {
 
   private implicit val autoSession: DBSession = AutoSession
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
 
   private val Past = "2020-01-02 03:04:05"
 

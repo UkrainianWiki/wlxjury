@@ -7,12 +7,13 @@ import play.api.Application
 import play.api.inject.bind
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.{DistributionSource, RoundDistributionHandler, RoundSourceSnapshot, SourcePreview}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobJdbc, JobStatus}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -27,9 +28,7 @@ import scala.jdk.CollectionConverters._
   * visibility; the GETs write nothing; the review page and the round form link it (decision 2: once R4 applies the
   * change).
   */
-class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundSourcePreviewSpec extends AppDbSpec {
 
   private val contestId = 10L
 

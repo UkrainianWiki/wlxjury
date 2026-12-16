@@ -7,7 +7,8 @@ import org.jsoup.nodes.{Document, FormElement}
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -20,9 +21,7 @@ import scala.jdk.CollectionConverters._
   * the header's buttons land back on it with the Rounds page's filter, a re-apply on Matching files; Add round keeps
   * Cancel, to the Rounds page (question B7).
   */
-class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
-
-  sequential
+class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** An account as a request has it: signed in as `user` (None: signed out), the session's contest `current`. */
   private final case class Who(name: String, user: Option[User], current: Option[Long])

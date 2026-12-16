@@ -1,9 +1,8 @@
 package db
 
-import db.scalikejdbc.{SharedTestDb, TestDb, User}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
+import db.scalikejdbc.User
 import _root_.scalikejdbc._
+import testkit.DbSpec
 
 import java.nio.file.{Files, Paths}
 import scala.util.Try
@@ -12,11 +11,7 @@ import scala.util.Try
   * 2015 Play evolution), unchanged where it already is (a fresh one). Run twice; existing
   * passwords are kept.
   */
-class UsersPasswordNullableMigrationSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class UsersPasswordNullableMigrationSpec extends DbSpec {
 
   import UsersPasswordNullableMigration._
 

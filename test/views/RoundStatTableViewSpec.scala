@@ -6,7 +6,7 @@ import db.scalikejdbc.{Round, User}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.mvc.{Flash, Request}
-import play.api.test.PlaySpecification
+import testkit.AppSpec
 
 import scala.jdk.CollectionConverters._
 
@@ -18,7 +18,7 @@ import scala.jdk.CollectionConverters._
   * no jurors per file and no reassign offered, so the template's two reads left (the waiting files, the jurors whose
   * files can be reassigned) are not run.
   */
-class RoundStatTableViewSpec extends PlaySpecification {
+class RoundStatTableViewSpec extends AppSpec {
 
   import LargeViewRenders._
 

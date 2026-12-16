@@ -7,7 +7,8 @@ import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.libs.json.Json
 import play.api.mvc.request.RemoteConnection
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppSpec
 
 import scala.concurrent.Await
 import scala.concurrent.duration._
@@ -18,7 +19,7 @@ import scala.concurrent.duration._
   * route's `+ anyhost` counts. deployment.ProductionConfigSpec checks the production lists
   * themselves.
   */
-class AllowedHostsSpec extends PlaySpecification with AfterAll {
+class AllowedHostsSpec extends AppSpec with AfterAll {
   sequential
 
   private lazy val app: Application = {

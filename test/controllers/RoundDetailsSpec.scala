@@ -9,8 +9,9 @@ import play.api.Application
 import play.api.libs.json.JsObject
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.AppDbSpec
 
 import java.time.LocalDate
 import scala.concurrent.Future
@@ -33,9 +34,7 @@ import scala.jdk.CollectionConverters._
   * 2026-12-01; javascript-test/round-directions.test.js has its unread dot), with no box above the
   * files or section of the large view's column; the statistics and review pages show them in place.
   */
-class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundDetailsSpec extends AppDbSpec {
 
   private case class Fixture(contest: ContestJury, binary: Round, rated: Round, admin: User, organizer: User,
       juror: User, adminB: User, inactive: User)

@@ -6,7 +6,8 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 /** The warning beside the score rule ([[RoundController.ScoreRuleWarning]]), in the Rating section of "Jurors and
   * voting" for a round given out (part 3 of docs/plans/2026-12-04-jurors-and-voting.md; before it the round form's): in
@@ -16,9 +17,7 @@ import play.api.test.{FakeRequest, PlaySpecification}
   * (every file scores 0 under every rule), nor on a yes/no round. The texts are checked by short
   * fragments and the ids, so a rewording of the messages doesn't break them.
   */
-class RoundScoreRuleWarningSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundScoreRuleWarningSpec extends AppDbSpec {
 
   private val contestId = 10L
 

@@ -2,12 +2,11 @@ package services.distribution
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.imports.{DeletedFiles, FakeCommonsSource, FakeFile}
 import services.jobs.{JobJdbc, JobStatus}
 import services.{RoundService, TestRoundServices}
+import testkit.DbSpec
 
 /** A round that leaves out conflicts of interest ([[Round.excludeCoi]]): its distribution
   * leaves out the files of the contest's members in [[User.COI_ROLES]] and of root users,
@@ -15,12 +14,7 @@ import services.{RoundService, TestRoundServices}
   * [[services.TestConflicts]]) takes them out of a round that has them, keeping their votes aside, until they are
   * requalified.
   */
-class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class CoiRoundSpec extends DbSpec {
 
   /** Files 1-10: 2 by the board member, 4 by a juror, 6 by a root user, 8 by someone else,
     * the rest without an author.

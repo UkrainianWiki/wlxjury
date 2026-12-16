@@ -5,7 +5,8 @@ import org.intracer.wmua.{ContestJury, Image, Vote}
 import play.api.Application
 import play.api.mvc.{Cookie, Result}
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -14,9 +15,7 @@ import scala.jdk.CollectionConverters._
   * rate, remembered in a cookie) and its tabs by vote. Through the router, as the browser opens
   * it.
   */
-class GalleryOrderSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class GalleryOrderSpec extends AppDbSpec {
 
   private case class Fixture(contest: ContestJury, juror: User, round: Round, pageIds: Seq[Long])
 

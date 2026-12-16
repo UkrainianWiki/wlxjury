@@ -1,19 +1,18 @@
 package controllers
 
-import db.scalikejdbc.{ContestJuryJdbc, PlayTestDb, Round, User, UserContestJdbc}
+import db.scalikejdbc.{ContestJuryJdbc, Round, User, UserContestJdbc}
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
 /** The admin pages whose `contestId` is optional (rounds, users, import, greeting): without
   * it, the session's current contest, checked as if the page named it.
   */
-class AdminPagesCurrentContestSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class AdminPagesCurrentContestSpec extends AppDbSpec {
 
   private val pages = Seq("/admin/rounds", "/admin/users", "/admin/importusers", "/admin/greeting")
 

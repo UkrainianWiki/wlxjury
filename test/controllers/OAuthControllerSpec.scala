@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, User, UserContestJdbc, UserIdentity, UserIdentityJdbc}
+import db.scalikejdbc.{User, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import play.api.mvc._
@@ -9,6 +9,7 @@ import play.api.test._
 import play.api.{Application, Configuration}
 import scalikejdbc._
 import services.oauth._
+import testkit.AppDbSpec
 
 import java.net.URI
 import scala.concurrent.Future
@@ -18,9 +19,7 @@ import scala.concurrent.Future
   * redirect, a deleted or deactivated account, an auth version bump. The providers are fakes:
   * no call leaves the JVM (the real ones are tested against a local fake, ProvidersSpec).
   */
-class OAuthControllerSpec extends PlaySpecification with Results with PlayTestDb with AccountTestSupport {
-
-  sequential
+class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport {
 
   implicit def materializer(implicit app: Application): Materializer = app.materializer
 

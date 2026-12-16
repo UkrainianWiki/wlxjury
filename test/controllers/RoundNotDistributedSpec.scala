@@ -7,8 +7,9 @@ import org.jsoup.nodes.{Document, Element}
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import services.TestRoundServices
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -20,9 +21,7 @@ import scala.jdk.CollectionConverters._
   *    comments report has no view menu), and a request of one goes to Matching files for those who may open it;
   *  - who may see what is unchanged: its jurors are refused as before; a distributed round's pages are as before.
   */
-class RoundNotDistributedSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundNotDistributedSpec extends AppDbSpec {
 
   /** A contest with 4 files in its category, two jurors, an organizer and an admin. */
   private def setUp(): ContestJury = {

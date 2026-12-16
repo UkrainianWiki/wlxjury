@@ -4,12 +4,11 @@ import controllers.{RoundController, RoundPhaseFixtures}
 import db.scalikejdbc._
 import flow.Phase
 import org.intracer.wmua.AverageRule
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import play.api.libs.json.JsObject
 import scalikejdbc._
 import services.RoundService.{RatingChange, RatingSaved}
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler}
+import testkit.DbSpec
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -21,12 +20,7 @@ import scala.concurrent.{Await, ExecutionContext, Future}
   * mark the round form's rule gives; refused in each other state with its key and nothing changed; and a vote racing
   * the change (db practices §7.6: two connections and `INNODB_TRX`'s `LOCK WAIT`).
   */
-class RoundRatingChangeSpec extends Specification with TestDb with RoundPhaseFixtures with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundRatingChangeSpec extends DbSpec with RoundPhaseFixtures {
 
   private val Rated5  = Round.ratesById(5)
   private val Rated10 = Round.ratesById(10)

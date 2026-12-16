@@ -6,8 +6,9 @@ import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import services.TestRoundServices
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -19,9 +20,7 @@ import scala.jdk.CollectionConverters._
   * entries, with who, to those who see its organiser view and to an admin who judges the open round (the maintainer,
   * 2026-12-10), not to an organizer who judges it.
   */
-class RoundJurorChangesSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundJurorChangesSpec extends AppDbSpec {
 
   private case class Fixture(contest: ContestJury, round: Round, adminJ: User, admin: User, juror: User)
 

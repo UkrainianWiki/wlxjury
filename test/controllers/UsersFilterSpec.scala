@@ -1,14 +1,15 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, User, UserContestJdbc}
+import db.scalikejdbc.{User, UserContestJdbc}
 import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.AppDbSpec
 
 import scala.collection.mutable
 import scala.concurrent.Future
@@ -21,9 +22,7 @@ import scala.jdk.CollectionConverters._
   * doesn't know; each menu's links keeping the others; no menus on a contest's users page; the
   * page's statements not growing with the accounts and contests; and the page still root's only.
   */
-class UsersFilterSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class UsersFilterSpec extends AppDbSpec {
 
   private val WLM = "Wiki Loves Monuments"
   private val WLE = "Wiki Loves Earth"

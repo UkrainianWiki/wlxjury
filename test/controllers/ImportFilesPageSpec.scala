@@ -1,25 +1,24 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, User}
+import db.scalikejdbc.User
 import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.{Application, Configuration}
 import play.api.libs.json.Json
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc.{AutoSession, DB}
 import services.diagnostics.HealthFixtures
 import services.NoLiveWikimedia
 import services.imports.{FakeCommonsSource, ImageImportHandler, ImportParams, ImportState}
 import services.jobs.{JobJdbc, JobStatus, Progress}
+import testkit.AppDbSpec
 
 /** The contest files page: its imports start background jobs and show their status. Over a
   * fake Commons with no files (nothing to import), never the live one (testing §5.3).
   */
-class ImportFilesPageSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class ImportFilesPageSpec extends AppDbSpec {
 
   private val source = "Category:Wlxjury test category that does not exist"
 

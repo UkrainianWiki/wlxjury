@@ -1,12 +1,11 @@
 package db.scalikejdbc
 
 import org.intracer.wmua.ContestJury
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import play.api.libs.json.Json
 import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob}
+import testkit.DbSpec
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -17,12 +16,7 @@ import scala.concurrent.{Await, ExecutionContext, Future}
   * and, once the job's first step has committed, finds the round held and saves the change for the job's end
   * (`active_before_freeze`), at READ COMMITTED (the pools' level). Its wait is [[LockWaits]]' (db practices §7.6).
   */
-class RoundHoldLockSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundHoldLockSpec extends DbSpec {
 
   private def withPool[A](body: ExecutionContext => A): A = {
     val pool = Executors.newFixedThreadPool(2)

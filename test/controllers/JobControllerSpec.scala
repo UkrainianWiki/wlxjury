@@ -2,24 +2,23 @@ package controllers
 
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
-import db.scalikejdbc.{PlayTestDb, User}
+import db.scalikejdbc.User
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import play.api.Application
 import play.api.i18n.MessagesApi
 import play.api.mvc.ControllerComponents
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import services.jobs._
+import testkit.AppDbSpec
 
 import scala.jdk.CollectionConverters._
 
 /** A failed job's status (N9): its JSON and the status line show a message key's text and a
   * logged reference, never the exception's text, which goes only to the log.
   */
-class JobControllerSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class JobControllerSpec extends AppDbSpec {
 
   private val Secret = "Duplicate entry 'juror@example.com' for key 'users_email' at db-internal.example:3306"
 

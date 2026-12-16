@@ -1,10 +1,9 @@
 package db.scalikejdbc
 
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.TestRoundServices
+import testkit.DbSpec
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -16,15 +15,10 @@ import scala.concurrent.{Await, ExecutionContext, Future}
   * READ COMMITTED (the pools' level). Each pair ends with both committed, one having waited for
   * the other (`INNODB_TRX` `LOCK WAIT`), and the data right.
   */
-class WritePathLockSpec extends Specification with TestDb with BeforeAll with BeforeEach {
+class WritePathLockSpec extends DbSpec {
 
   /** The rating a vote's page showed, which every vote names: its round's, a yes/no round here (`Round`'s default). */
   private val PageRates = Round.binaryRound.id
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
 
   private def withPool[A](body: ExecutionContext => A): A = {
     val pool = Executors.newFixedThreadPool(2)
