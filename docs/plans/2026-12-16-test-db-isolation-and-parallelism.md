@@ -42,7 +42,12 @@ forks"), 971 s to 401 s at 3.
 ## 3. Where they fit
 
 1. **`rollback-skip-clean`: now,** inside the targeted-truncation PR in flight (asked of its builder
-   2026-12-16), or right after it if it doesn't fit there.
+   2026-12-16), or right after it if it doesn't fit there. **Done there without a change of its
+   own** (2026-12-16): the rolled-back examples call the same cleanup, which counts the rows of
+   every table and deletes only from those with rows, so after an example that committed nothing
+   it is one statement. It finds dirty tables by their committed rows, not by marks, so a committed
+   write from the example's setup (a DAO's default `autoSession`) is cleaned and checked by the
+   guard (testing §2.1a).
 2. **`run-levers`: after the test-harness PRs in flight merge** (targeted truncation, the pool
    registration, the fixture hash, `no-fixed-waits`, the shared fixtures) and after the memory
    investigation reports, so that it measures the base those leave and knows a fork's memory.

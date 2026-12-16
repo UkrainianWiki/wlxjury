@@ -2,13 +2,10 @@ package db.scalikejdbc
 package image
 
 import org.scalawiki.wlx.dto.Monument
-import org.specs2.mutable.Specification
-import org.specs2.specification.BeforeAll
 import scalikejdbc.DBSession
+import testkit.RollbackDbSpec
 
-class MonumentSpec extends Specification with BeforeAll with TestDb {
-
-  override def beforeAll(): Unit = SharedTestDb.init()
+class MonumentSpec extends RollbackDbSpec {
 
   private def monument(
       id:      String,

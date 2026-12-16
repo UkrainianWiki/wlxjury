@@ -558,7 +558,9 @@ class CoiRoundSpec extends DbSpec {
         only = Some(only)))
       val reads = statements.filter(_._1.contains("STRAIGHT_JOIN images"))
       (found.map(_._1) === Seq(2L, 6L)) and (reads.size === 2) and
-        (reads.map(_._2.count(_.toString.toLongOption.exists(_ >= 100000L))) === Seq(RoundImageJdbc.Chunk - 2, 3))
+        // the made-up page ids bound in each read (a generated id, as the round's, is above them)
+        (reads.map(_._2.count(_.toString.toLongOption.exists(p => p >= 100000L && p <= 100000L + RoundImageJdbc.Chunk))) ===
+          Seq(RoundImageJdbc.Chunk - 2, 3))
     }
 
     "log the re-apply's disqualify by counts and ids, and who each file matched by ids and role codes (a job logs its own)" in {

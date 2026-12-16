@@ -2,12 +2,9 @@ package db.scalikejdbc
 package image
 
 import org.intracer.wmua.Image
-import org.specs2.mutable.Specification
-import org.specs2.specification.BeforeAll
+import testkit.RollbackDbSpec
 
-class ImageJdbcSpec extends Specification with BeforeAll {
-
-  override def beforeAll(): Unit = SharedTestDb.init()
+class ImageJdbcSpec extends RollbackDbSpec {
 
   "findByFilename" should {
     "return the image whose title matches File:filename" in new AutoRollbackDb {

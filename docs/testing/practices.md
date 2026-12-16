@@ -35,7 +35,7 @@ milliseconds; a spec through the router starts an app and truncates tables.
 | Layer | Where, how | Use it for |
 |---|---|---|
 | Unit | specs2/munit without a database (`views.*` renders, `CsvSpec`, `CommonsLoginSpec`) | pure logic, a template's output, parsing |
-| DB spec | `SharedTestDb`: `AutoRollbackDb` / `dbTest`, or `testkit.DbSpec`'s truncation (§1.4, §2) | DAOs, SQL, transactions, migrations |
+| DB spec | `SharedTestDb`: `testkit.RollbackDbSpec` with `AutoRollbackDb` (or `dbTest`), or `testkit.DbSpec`'s truncation (§1.4, §2) | DAOs, SQL, transactions, migrations |
 | Play-app spec | `testkit.AppDbSpec` (§1.4): `testDbApp { implicit app => }`; a custom config by an implicit `cfg` map | controllers, services wired by Guice |
 | Router + CSRF | `CsrfTestApp.withCsrfApp` (the CSRF filter on; the test config has it off) | POSTs with and without the token, `Csrf-Token` headers |
 | Production filters | `security.ProductionFilters.withSharedApp`; `withApp` / `withAppWith` / `OwnApp` for app-level state | CSP, allowed hosts, security headers, `SecurityHeadersSpec`, `LoginCsrfSpec` |
@@ -69,11 +69,18 @@ load does one of these, or builds its own `GuiceApplicationBuilder`. *Why:* pars
 | `org.specs2.mutable.Specification` | specs2's own | a unit spec: no database, no Play helpers |
 | `testkit.AppSpec` | `PlaySpecification` | Play's test helpers (`FakeRequest`, `status`, `contentAsString`) without a database; with `PlayTestDb`, a Play-app spec that isn't sequential |
 | `testkit.AppDbSpec` | `AppSpec` with `PlayTestDb`, `sequential` | a spec through the Play app: `testDbApp { implicit app => }` (§2.1) |
-| `testkit.DbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `BeforeEach` (`SharedTestDb.truncateAll()`), `sequential` | a spec through services or `autoSession` without the app (§2.1) |
+| `testkit.DbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `BeforeEach` (`SharedTestDb.truncateAll()`), `sequential` | a spec through services or `autoSession` without the app, or one whose examples commit their data (§2.1) |
+| `testkit.RollbackDbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`); no truncation, not `sequential` | a DAO spec whose examples roll back (`new AutoRollbackDb { }`) or read only the schema (§2.1) |
 
 Other traits follow the base (`extends AppDbSpec with AccountTestSupport`). A spec that needs more
-before each example overrides `before` and calls `super.before`; one that differs (no truncation,
-not sequential, its own `beforeAll`) extends `Specification` or `AppSpec` with what it needs.
+before each example overrides `before` and calls `super.before`; more before the first, `beforeAll`
+and `super.beforeAll()`; a rolling-back spec whose examples must not overlap says `sequential`
+itself. A spec on the database extends one of these, never `Specification` or `PlaySpecification`
+with `TestDb`, `PlayTestDb` or its own truncation (`testkit.SpecBasesSpec`, §11); one that differs
+(not sequential with the Play app) extends `AppSpec` with what it needs. A spec with a database or
+an app of its own (the migration specs, `SchemaBaselineSpec`, `ConnectionPoolConfigSpec`,
+`MigrationOrderSpec`, `ReadinessDatabaseSpec`, the Docker and Gatling smoke specs) mixes none of
+these and stays on `Specification`.
 *Why:* a trait's members get forwarders in every class that mixes it in, and `PlaySpecification`
 is a trait of specs2's `SpecificationLike` and ten Play traits; through an abstract class they are
 generated once. Measured: the cold test compile 15 % faster, its sampled live heap about a fifth
@@ -202,7 +209,8 @@ its accounts from one of the two, not both.
 ## 2. Isolation and the shared server
 
 **2.1 Choose isolation by session.** Pure DAO specs with the session threaded:
-`new AutoRollbackDb { }` (specs2) or `dbTest { session => }` (`AutoRollbackMunitDb`). Anything that
+`new AutoRollbackDb { }` (specs2, in a `testkit.RollbackDbSpec`) or `dbTest { session => }`
+(`AutoRollbackMunitDb`). Anything that
 goes through a service, `autoSession` or a Play app: `BeforeAll` +
 `BeforeEach(SharedTestDb.truncateAll())`, which `testkit.DbSpec` gives (§1.4). *Why:*
 `autoSession` opens its own connection and sees only committed data, so an outer rollback
@@ -210,11 +218,35 @@ transaction is invisible to it (`Secured.userFromRequest`, `GalleryService`, `Ro
 
 | Scenario | Approach |
 |---|---|
-| Pure DAO tests (session explicitly threaded) | `new AutoRollbackDb { }` (specs2) or `dbTest { session => }` (`AutoRollbackMunitDb`) |
+| Pure DAO tests (session explicitly threaded) | extend `testkit.RollbackDbSpec`, `new AutoRollbackDb { }` (specs2); or `dbTest { session => }` (`AutoRollbackMunitDb`) |
 | Service/controller tests (`autoSession` internally) | extend `testkit.DbSpec`: `BeforeAll` + `BeforeEach(SharedTestDb.truncateAll())` |
 | Tests needing a running Play app | extend `testkit.AppDbSpec` (`PlayTestDb`), call `testDbApp { implicit app => }` |
 | Tests needing custom Play config | add `implicit val cfg: Map[String, String] = Map(...)` before `testDbApp` call — starts a fresh per-test app |
 | Tests through the release's filters (CSP, allowed hosts, CSRF on) | `ProductionFilters.withSharedApp { app => }` (or `CsrfTestApp.withCsrfApp`): one JVM-wide app, truncated per call, never stopped by a spec (no `running`, no `TestServer`); an example that moves app-level state (the pre-S3 upgrade window), binds modules or serves the app uses `ProductionFilters.withApp` / `withAppWith`; one config shared by a spec's examples: `ProductionFilters.OwnApp`, stopped in `afterAll` |
+
+**2.1a The cleanup and its guard.** `SharedTestDb.truncateAll()` (and `SharedPlayApp.truncateAll()`,
+the same) empties only the tables that have rows. The tables come from the schema
+(`information_schema`, read once after the migrations), not a hand list, so a new migration's table
+is cleaned without a change here. One statement counts every table's rows, up to 1,001. A table
+with rows gets a `DELETE` under `SET STATEMENT foreign_key_checks = 0` (a `TRUNCATE` above 1,000
+rows); an empty one gets nothing. The caches keyed by ids (`RoundImageCounts`, `RegionCountCache`)
+are cleared. `SharedTestDb.keptTables` names the tables left as the migrations made them, each with
+its reason: Flyway's history, the shipped criteria (`criterion` loses only the rows a test added),
+and the one-row tables of V80 and V81. The rolled-back examples (`AutoRollbackDb`, `dbTest`) call
+it too; when nothing was committed, it is that one count.
+- **The guard:** after a delete, the count runs again; every cleaned table must be empty and every
+  kept table at its row count after the migrations, or the example fails with the tables and their
+  counts. A committed write from anywhere (an `autoSession` call inside a rolled-back example, a
+  job's thread) is rows in the next count, so it is cleaned and checked.
+- **Ids:** after the migrations every table's `AUTO_INCREMENT` is set to 1,000,000
+  (`SharedTestDb.FirstId`). A `DELETE` keeps it, so generated ids grow from there over a JVM's
+  examples (a `TRUNCATE` sets it back to 1,000,000). They never meet the small ids specs choose
+  (contest 10, a missing round 999999), whatever ran before in the fork, and a spec that assumes
+  ids from 1 fails every time, not in one order only (§2.5).
+
+*Why:* a `TRUNCATE` re-creates the table's file, 0.7–1.5 ms even on an empty table; the 33
+`TRUNCATE`s of every call were 11 % of a one-fork run, and the hand list had missed `vote_orphan`,
+which the app writes ([plan](../plans/2026-11-30-test-framework-evaluation.md) §12).
 
 The DAOs are available in specs as `contestDao`, `imageDao`, `roundDao`, `selectionDao`
 (`VoteJdbc`) and `userDao` (`TestDb`). A `hasManyThrough` lazy val on a companion object
@@ -231,7 +263,7 @@ same setup serves the migration specs' scratch databases (on this server) and
 data lives in the Docker VM's memory: about 0.25–0.4 GB a container, its tmpfs included
 ([plan](../plans/2026-11-30-test-framework-evaluation.md) §12, "Memory of the forks and their
 containers"). *Why:* `TRUNCATE` re-creates table files:
-0.5–1 s per `truncateAll` on disk, 30–40 ms on tmpfs; the suite went from 21:25 to 6:57
+0.5–1 s per `truncateAll` on disk, 30–40 ms on tmpfs (before §2.1a's cleanup); the suite went from 21:25 to 6:57
 (`2d5d0ef4`). It is fast, not durable: never a benchmark (performance §4.6).
 
 **2.3 Lock timeouts fail fast.** The test server runs `--innodb-lock-wait-timeout=10` (row
@@ -273,8 +305,8 @@ registration at each app's start and again after its stop slept 50.6 s of a one-
 ([plan](../plans/2026-11-30-test-framework-evaluation.md) §12); and a spec on another pool than
 production's tests a pool that never runs.
 
-**2.5 Order independence.** A spec seeds what it reads and never relies on ids from 1 or on rows
-another spec left; `AutoRollbackDb` empties the database before each example (`a65e165c`). A
+**2.5 Order independence.** A spec seeds what it reads and never relies on ids from 1 (generated
+ids start at 1,000,000, §2.1a) or on rows another spec left; `AutoRollbackDb` empties the database before each example (`a65e165c`). A
 spec's raw `INSERT INTO vote` adds its `round_image` row too, or calls `RoundImageJdbc.sync`
 ([db](../db/practices.md) §3.7).
 
@@ -977,11 +1009,12 @@ accumulate until `target/browser-test/` is deleted.
 
 | Rule | Enforced by | State |
 |---|---|---|
+| 1.4 a spec on the database extends a `testkit` base | `testkit.SpecBasesSpec` (a scan of `test/`'s class headers, with its self-test and an allowance per file with a reason, empty) | enforced |
 | 2.4 the pool belongs to Play's app; the tests' own pool is HikariCP | `ConnectionPoolConfigSpec` | enforced |
 | 3.1 lock specs fail without the lock | each lock spec's own "without the lock" check (db §7.6) | enforced per spec |
 | 3.2 `round_image` invariants | `RoundImageInvariants` in the write specs | enforced |
 | 4.1a no assertion on the text of code | review (the checklist's line) | review; the specs still asserting it are listed in §12 (css-text, series-grant-text, restore-script-text, vendor-patch-text) |
-| 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`, `SessionDefaultsSpec`; `StructuralWritesSpec` checks its list for stale entries | partly enforced: not in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec` (§12, T8) |
+| 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`, `SessionDefaultsSpec`, `SpecBasesSpec`; `StructuralWritesSpec` checks its list for stale entries | partly enforced: not in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec` (§12, T8) |
 | 4.4 production-like chains | `FlywayUpgradeSpec` | enforced |
 | 5.1 anonymous Wikimedia, no credentials in workflows | `TestConfigAnonymousSpec`, `AnonymousBotsSpec` | enforced |
 | 5.3 live specs off by default | `skipAllUnless` / `skipped` in each live spec | enforced per spec |

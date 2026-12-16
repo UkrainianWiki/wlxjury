@@ -2,30 +2,24 @@ package db.scalikejdbc
 package round
 
 import org.intracer.wmua.ContestJury
-import org.specs2.mutable.Specification
-import org.specs2.specification.BeforeAll
 import scalikejdbc.{AutoSession, DB, DBSession}
+import testkit.DbSpec
 
 /** Tests for Round.roundUserStat and Round.selectedImageCount.
  *
  *  Both methods use autoSession (no implicit DBSession parameter), so they
  *  can only see *committed* data.  Each test therefore:
- *    1. Calls SharedTestDb.truncateAll() to start with an empty DB.
+ *    1. Starts with an empty DB ([[DbSpec]] truncates before each example, one at a time).
  *    2. Inserts fixture data via DB.autoCommit (committed immediately).
  *    3. Calls the method under test.
- *    4. Relies on truncateAll() at the start of the *next* test for cleanup
- *       (the final truncateAll() is called in afterAll).
  */
-class RoundUserStatSpec extends Specification with BeforeAll with TestDb {
-
-  override def beforeAll(): Unit = SharedTestDb.init()
+class RoundUserStatSpec extends DbSpec {
 
   // Helpers that commit data immediately so autoSession queries can see it
 
   private def autoCommitSession: DBSession = AutoSession
 
   private def withCleanDb[A](body: DBSession => A): A = {
-    SharedTestDb.truncateAll()
     DB.autoCommit { implicit session =>
       insertImagesFor(1L to 99L: _*) // the images of the tests' vote rows (page ids < 100)
       body(session)

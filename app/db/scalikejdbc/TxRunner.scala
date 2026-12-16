@@ -1,0 +1,65 @@
+package db.scalikejdbc
+
+import scalikejdbc._
+
+/** Where a transaction or a session starts (db practices §5.1; the explicit-sessions plan,
+  * `docs/plans/2026-12-16-explicit-db-sessions.md` §3.1): services and controllers take their
+  * sessions from it and pass them on to the DAOs. Bound by Guice ([[modules.AppModule]], to
+  * [[PoolTxRunner]]), so that a test can bind another runner (the plan's §5: one that hands out the
+  * example's own transaction and rolls it back).
+  *
+  * The isolation is the pool's (READ COMMITTED, db practices §5.1a, §6.1): a runner sets none.
+  * Never start one inside a caller's transaction: that is a second connection (§5.1).
+  * Not named `Tx`: `import scalikejdbc._` would bring in ScalikeJDBC's own `Tx` in its place.
+  */
+trait TxRunner {
+
+  /** A write transaction, run again while it is a deadlock's victim (error 1213, up to
+    * [[TxRunner.Attempts]] times in all): the body decides from what it reads inside it and has no
+    * effect outside the database before commit (db practices §5.3, §5.4, §7.5).
+    */
+  def write[A](f: DBSession => A): A
+
+  /** A plain transaction, not retried: committed when `f` returns, rolled back when it throws. */
+  def localTx[A](f: DBSession => A): A
+
+  /** A read-only session: a write through it is refused. */
+  def read[A](f: DBSession => A): A
+}
+
+object TxRunner {
+
+  /** Attempts in all of [[TxRunner.write]] while it fails as a deadlock's victim. */
+  val Attempts = 3
+
+  /** `tx` again, up to [[Attempts]] times in all, while it fails as a deadlock's victim
+    * ([[DbErrors.isDeadlock]]); a lock wait timeout (1205) is not retried here.
+    */
+  def retry[A](tx: => A): A = {
+    var attempt = 1
+    var result: Option[A] = None
+    while (result.isEmpty)
+      try result = Some(tx)
+      catch {
+        case e: Throwable if attempt < Attempts && DbErrors.isDeadlock(e) =>
+          attempt += 1
+          Thread.sleep(5L * attempt + scala.util.Random.nextInt(10))
+      }
+    result.get
+  }
+}
+
+/** The production runner: connections of the default pool. */
+class PoolTxRunner extends TxRunner {
+
+  override def write[A](f: DBSession => A): A = TxRunner.retry(DB.localTx(f))
+
+  override def localTx[A](f: DBSession => A): A = DB.localTx(f)
+
+  override def read[A](f: DBSession => A): A = DB.readOnly(f)
+}
+
+/** The one production runner, for the code that isn't injected yet ([[WriteTx]]) and for
+  * Guice's binding.
+  */
+object PoolTxRunner extends PoolTxRunner

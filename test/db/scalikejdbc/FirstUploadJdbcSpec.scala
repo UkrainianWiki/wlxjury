@@ -2,12 +2,10 @@ package db.scalikejdbc
 
 import java.time.Instant
 import org.intracer.wmua.Image
-import org.specs2.mutable.Specification
-import org.specs2.specification.BeforeAll
+import testkit.RollbackDbSpec
 
-class FirstUploadJdbcSpec extends Specification with BeforeAll with TestDb {
+class FirstUploadJdbcSpec extends RollbackDbSpec {
   sequential
-  override def beforeAll(): Unit = SharedTestDb.init()
 
   "first upload metadata" should {
     "distinguish unchecked and checked-unknown, preserve the first recorded value and leave author alone" in new AutoRollbackDb {

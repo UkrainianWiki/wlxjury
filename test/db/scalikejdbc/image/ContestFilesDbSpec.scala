@@ -3,19 +3,16 @@ package image
 
 import db.scalikejdbc.ImageJdbc.FileList
 import org.intracer.wmua.Image
-import org.specs2.mutable.Specification
-import org.specs2.specification.BeforeAll
 import scalikejdbc._
+import testkit.RollbackDbSpec
 
 /** The contest files page's lists ([[ImageJdbc.FileList]]): a category's files, all or
   * deleted on Commons, and a round's deleted ones; in a region, and their regions' counts;
   * and a file's place in a list, which its large view pages from.
   */
-class ContestFilesDbSpec extends Specification with BeforeAll with TestDb {
+class ContestFilesDbSpec extends RollbackDbSpec {
 
   sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
 
   private def image(id: Long, monumentId: Option[String]) =
     Image(id, s"File:Image$id.jpg", Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/Image$id.jpg"), None,

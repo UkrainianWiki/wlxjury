@@ -1,15 +1,13 @@
 package db
 
-import db.scalikejdbc.{ContestJuryJdbc, Round, SharedTestDb, User}
-import org.specs2.mutable.Specification
-import org.specs2.specification.BeforeAll
+import db.scalikejdbc.{ContestJuryJdbc, Round, User}
 import _root_.scalikejdbc._
+import testkit.RollbackDbSpec
 
 /** The limits the forms check a text against (controllers.ColumnLength) are the columns' lengths as migrated, in
   * characters of a utf8mb4 column: a migration that changes a column, or a constant written wrong, fails here.
   */
-class ColumnLengthSpec extends Specification with BeforeAll {
-  override def beforeAll(): Unit = SharedTestDb.init()
+class ColumnLengthSpec extends RollbackDbSpec {
 
   /** (table, column) -> the constant the forms read. */
   private val limits: Seq[((String, String), Int)] = Seq(

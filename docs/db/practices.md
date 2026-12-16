@@ -270,20 +270,29 @@ Gatling fixture and `FixtureVersion` are §1.2 there.
 
 ## 5. Transactions
 
-**5.1 One owner per transaction.** A write transaction on the tables of the §7.1 lock order
-(W3's scope) starts in one place: `WriteTx.write` (request paths, `WriteTx.scala:22`), a job
-step (`JobScheduler`: one transaction per step, the `job` row locked first), or the caller of a
-DAO's `…In(…)(implicit session)` method. Other tables' transactions (accounts, tokens, round
-members) may use a plain `DB.localTx`, without retry (§11, V8).
+**5.1 One owner per transaction.** Transactions and sessions start in the transaction runner,
+`db.scalikejdbc.TxRunner`, bound by Guice (`AppModule`, to the pool's `PoolTxRunner`; a test may bind
+another): `write` (a transaction run again when it is a deadlock's victim, §7.5), `localTx` (a
+plain transaction, no retry) and `read` (a read-only session). Services and controllers take
+it injected and pass its session on (the explicit-sessions plan,
+`docs/plans/2026-12-16-explicit-db-sessions.md` §3; `TxRunnerSpec`). The old names are what it
+wraps for now, for the callers not moved yet: `WriteTx.write` is `PoolTxRunner.write`,
+`WriteTx.retry` is `TxRunner.retry`. A write
+transaction on the tables of the §7.1 lock order (W3's scope) starts in one place: the runner's
+`write` (request paths; `WriteTx.write` until they take the runner), a job step
+(`JobScheduler`: one transaction per step, the `job` row locked first, its session passed on),
+or the caller of a DAO's `…In(…)(implicit session)` method. Other tables' transactions
+(accounts, tokens, round members) may use a plain transaction, without retry: the runner's
+`localTx`, or `DB.localTx` where not moved yet (§11, V8).
 `…In` methods never open their own; a DAO method without a session wraps its `…In` in
 `WriteTx.write` (`VoteJdbc.rate`, `VoteJdbc.scala:177-184`). *Why:* a `DB.localTx` nested in
 a caller's transaction is a second connection: it doesn't see the caller's writes and can wait
 on the caller's own locks until 1205.
 
 **5.1a Isolation is the pool's.** Don't set it per transaction: every connection is READ
-COMMITTED (§6.1), so `ReadCommitted.localTx` is redundant (its one caller,
-`CriteriaRate.scala:46`, is a leftover of C2) and a per-transaction level would hide a pool
-misconfiguration from `/ready`.
+COMMITTED (§6.1), so the runner sets no level (C2's `ReadCommitted.localTx`, which set it for
+`CriteriaRate.rateCriterion`, is gone: that is a `WriteTx.write` now); a per-transaction level
+would hide a pool misconfiguration from `/ready`.
 
 **5.2 `AutoSession` defaults are for reads.** A DAO method defaulting to `AutoSession` runs
 each call on its own autocommit connection. Inside a transaction pass the session; writers
@@ -379,11 +388,13 @@ as `Future(blocking(…))` on the default execution context (§11, V9).
 
 **6.1 READ COMMITTED on every connection** (W1). Production's pool:
 `db.default.hikaricp.transactionIsolation = "TRANSACTION_READ_COMMITTED"`
-(`conf/application.conf:70`; `production.conf` must not override it: `ProductionConfigSpec`);
-the tests' DBCP pool through the driver URL (`SharedTestDb.readCommittedUrl`). `/ready`
+(`conf/application.conf:101`; `production.conf` must not override it: `ProductionConfigSpec`);
+the tests' pools the same (`test/resources/application.conf`, and `HikariTestPool`, at READ
+COMMITTED unless asked otherwise). `/ready`
 answers 503 unless a pooled connection reports `READ-COMMITTED` (`ReadinessCheck.isolation`;
-`ReadinessControllerSpec`, `ReadinessDatabaseSpec`). Write-path §4 (b): −60 % deadlocks. The
-counts' recompute depends on it (a plain read of the votes after its locks) and checks it in
+`ReadinessControllerSpec`, `ReadinessDatabaseSpec`). Write-path §4 (b): −60 % deadlocks. A criteria
+vote depends on it (`CriteriaRate.rateCriterion` sums the vote's rates by a plain read after its
+locks, so it sees the latest committed rates; `CriteriaRateSpec`). The counts' recompute depends on it (a plain read of the votes after its locks) and checks it in
 each window's transaction (`@@tx_isolation`; MariaDB 10.6 has no `@@transaction_isolation`): at
 another level it writes nothing and logs `round_counts_skipped reason=isolation` (round-images
 §16).
@@ -721,7 +732,7 @@ readers proceed (the round row, `round_criterion` and `round_user` in a vote; th
 building vote rows, h6; the deleted files after the round, h5). A share lock later upgraded to
 X deadlocks with a second upgrader: take `FOR UPDATE` at once if the row may be written.
 
-**7.5 Retry 1213 only, idempotent bodies only.** `WriteTx` reruns a deadlock victim (1213) up
+**7.5 Retry 1213 only, idempotent bodies only.** The runner's `write` (`TxRunner.write`, `WriteTx`) reruns a deadlock victim (1213) up
 to 3 attempts: the whole transaction was rolled back. A lock wait timeout (1205) rolls back
 only the statement, after 50 s: request paths don't retry it. Job steps retry both
 (`JobScheduler.isTransient`): each attempt is a fresh transaction with a fresh after-commit
@@ -880,8 +891,8 @@ migration V123) let the specs up to V123 go. What stays:
 ## 9. Tests
 
 **9.1 Isolation of specs.** Pure DAO specs with the session threaded: `AutoRollbackDb` /
-`dbTest`. Anything through a service or `AutoSession`: `BeforeAll` +
-`BeforeEach(SharedTestDb.truncateAll())` (the table in testing §2.1). A spec using `running(app)`
+`dbTest` (`testkit.RollbackDbSpec`). Anything through a service or `AutoSession`: `BeforeAll` +
+`BeforeEach(SharedTestDb.truncateAll())`, `testkit.DbSpec` (the table in testing §2.1, the bases in §1.4). A spec using `running(app)`
 calls `SharedTestDb.reregisterDefault()` after.
 
 **9.2 One shared server.** `SharedTestDb` (tmpfs, 64M buffer pool, 1M `max_allowed_packet`,

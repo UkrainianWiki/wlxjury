@@ -4,13 +4,10 @@ package vote
 import db.scalikejdbc.rewrite.ImageDbNew
 import db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery
 import org.intracer.wmua.{Vote, _}
-import org.specs2.mutable.Specification
-import org.specs2.specification.BeforeAll
 import scalikejdbc.DBSession
+import testkit.RollbackDbSpec
 
-class JurorImagesSpec extends Specification with BeforeAll with TestDb {
-
-  override def beforeAll(): Unit = SharedTestDb.init()
+class JurorImagesSpec extends RollbackDbSpec {
 
   private def contestImage(id: Long, contestId: Long) =
     Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
