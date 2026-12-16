@@ -861,6 +861,7 @@ deploy (register). `useSSL=false` for a local DB (S8).
 | G13 §12 no exception text in responses or user-visible persisted fields | `security.ErrorTextSpec` | built (S5) |
 | G14 §20 B5's keys in the deployed config template | `deployment.ProductionConfigParitySpec` | planned (S8, infra plan) |
 | §7.2 of db practices: raw structural writes listed with their lock | `security.StructuralWritesSpec` | built |
+| §5.2 of db practices: `DBSession` parameters defaulting to an auto session, and implicit providers of one, within each file's allowances (which only shrink) | `security.SessionDefaultsSpec` | built |
 | §22 juror confidentiality, file authors, conflicts of interest | `OwnVotesSpec`, `LargeImageSpec`, `CoiAuthorizationSpec` | built |
 | §22 dumps anonymised, never committed | review | planned: none (a scan for dump-shaped files in tracked paths is possible) |
 
