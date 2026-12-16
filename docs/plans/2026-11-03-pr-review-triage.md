@@ -789,6 +789,14 @@ whether the cache's counts and registry tell the truth. File:line at the newest 
 
 ### R201-2: Two specs call Wikimedia without the integration flag
 
+**Done** in `fix/specs-no-live-wikimedia`: `ImportFilesPageSpec`'s two import examples and
+`ContestTemplateSpec`'s import example run on `services.NoLiveWikimedia`'s bindings;
+`MwMonumentListSourceSpec` is a file of its own behind `-Dintegration=true`, listed in testing
+practices §5.3 and run by `integration.yml`. A sweep of the suite under `strace` found four more,
+fixed there too: `RoundRulesPageSpec` (F9) and `RoundSourcePreviewSpec` (A-34) through inline
+distribution jobs, `ShareLinkSpec` and `AccountOverrideSpec` through the users page's wiki-account
+look-up.
+
 - **PR:** #201 (18, tip `eb39d040`). `test/controllers/ImportFilesPageSpec.scala:52`,
   `test/services/imports/MonumentListImportSpec.scala:136`.
 - **Severity:** Nit.
