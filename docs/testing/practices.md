@@ -185,6 +185,14 @@ comments), built from the builders; one over about 25 lines is split or uses the
 its own words only the state that is its subject (a raw row no DAO writes, a file set aside).
 *Why:* a copied helper drifts from its copies, and a long fixture hides what its examples rely on.
 
+The round specs' contest and its accounts are `RoundPhaseFixtures.phaseContest`, and the viewers of
+its rounds `viewers(c)` (each a `RoundPhaseFixtures.Who`, as a request has them). A round form spec
+whose contest, files and accounts are all the plainer contest takes them from `phaseContest`'s plain
+options (files from 1, fewer accounts, another contest's admin), as `RoundFormRefusalSpec` and
+`CutPickerFormSpec` do; one that builds its own contest and files, and whose accounts are the
+authorization matrix, takes that cast from `AuthzCast`, as `CriteriaOffSpec` does. A set-up takes
+its accounts from one of the two, not both.
+
 ## 2. Isolation and the shared server
 
 **2.1 Choose isolation by session.** Pure DAO specs with the session threaded:
