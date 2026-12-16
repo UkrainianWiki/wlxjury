@@ -59,7 +59,7 @@ class PoolTxRunner extends TxRunner {
   override def read[A](f: DBSession => A): A = DB.readOnly(f)
 }
 
-/** The one production runner, for the code that isn't injected yet ([[WriteTx]],
-  * [[ReadCommitted]]) and for Guice's binding.
+/** The one production runner, for the code that isn't injected yet ([[WriteTx]]) and for
+  * Guice's binding.
   */
 object PoolTxRunner extends PoolTxRunner

@@ -274,7 +274,7 @@ plain transaction, no retry) and `read` (a read-only session). Services and cont
 it injected and pass its session on (the explicit-sessions plan,
 `docs/plans/2026-12-16-explicit-db-sessions.md` §3; `TxRunnerSpec`). The old names are what it
 wraps for now, for the callers not moved yet: `WriteTx.write` is `PoolTxRunner.write`,
-`WriteTx.retry` is `TxRunner.retry`, `ReadCommitted.localTx` is `PoolTxRunner.localTx`. A write
+`WriteTx.retry` is `TxRunner.retry`. A write
 transaction on the tables of the §7.1 lock order (W3's scope) starts in one place: the runner's
 `write` (request paths; `WriteTx.write` until they take the runner), a job step
 (`JobScheduler`: one transaction per step, the `job` row locked first, its session passed on),
@@ -287,9 +287,9 @@ a caller's transaction is a second connection: it doesn't see the caller's write
 on the caller's own locks until 1205.
 
 **5.1a Isolation is the pool's.** Don't set it per transaction: every connection is READ
-COMMITTED (§6.1), so the runner sets no level, and `ReadCommitted.localTx` (its one caller,
-`CriteriaRate.scala:54`, a leftover of C2) is now the runner's plain `localTx`; a
-per-transaction level would hide a pool misconfiguration from `/ready`.
+COMMITTED (§6.1), so the runner sets no level (C2's `ReadCommitted.localTx`, which set it for
+`CriteriaRate.rateCriterion`, is gone: that is a `WriteTx.write` now); a per-transaction level
+would hide a pool misconfiguration from `/ready`.
 
 **5.2 `AutoSession` defaults are for reads.** A DAO method defaulting to `AutoSession` runs
 each call on its own autocommit connection. Inside a transaction pass the session; writers
@@ -378,11 +378,13 @@ as `Future(blocking(…))` on the default execution context (§11, V9).
 
 **6.1 READ COMMITTED on every connection** (W1). Production's pool:
 `db.default.hikaricp.transactionIsolation = "TRANSACTION_READ_COMMITTED"`
-(`conf/application.conf:70`; `production.conf` must not override it: `ProductionConfigSpec`);
-the tests' DBCP pool through the driver URL (`SharedTestDb.readCommittedUrl`). `/ready`
+(`conf/application.conf:101`; `production.conf` must not override it: `ProductionConfigSpec`);
+the tests' pools the same (`test/resources/application.conf`, and `HikariTestPool`, at READ
+COMMITTED unless asked otherwise). `/ready`
 answers 503 unless a pooled connection reports `READ-COMMITTED` (`ReadinessCheck.isolation`;
-`ReadinessControllerSpec`, `ReadinessDatabaseSpec`). Write-path §4 (b): −60 % deadlocks. The
-counts' recompute depends on it (a plain read of the votes after its locks) and checks it in
+`ReadinessControllerSpec`, `ReadinessDatabaseSpec`). Write-path §4 (b): −60 % deadlocks. A criteria
+vote depends on it (`CriteriaRate.rateCriterion` sums the vote's rates by a plain read after its
+locks, so it sees the latest committed rates; `CriteriaRateSpec`). The counts' recompute depends on it (a plain read of the votes after its locks) and checks it in
 each window's transaction (`@@tx_isolation`; MariaDB 10.6 has no `@@transaction_isolation`): at
 another level it writes nothing and logs `round_counts_skipped reason=isolation` (round-images
 §16).

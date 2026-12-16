@@ -77,14 +77,6 @@ class TxRunnerSpec extends DbSpec {
       tx.localTx[Int] { implicit s => add("kept"); throw new IllegalStateException("refused") } must throwAn[IllegalStateException]
       (calls === 1) and (titles() must beEmpty)
     }
-
-    "be what ReadCommitted.localTx runs, at the pool's READ COMMITTED" in {
-      val level = ReadCommitted.localTx { implicit s =>
-        add("read committed")
-        sql"SELECT @@tx_isolation".map(_.string(1)).single.apply()
-      }
-      (level must beSome("READ-COMMITTED")) and (titles() === Set("read committed"))
-    }
   }
 
   "read" should {
