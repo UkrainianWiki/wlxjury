@@ -91,11 +91,14 @@ jobs:
       - name: Instrument, test and report
         # `coverage` instruments the main sources for this sbt session only; `test` runs the
         # specs and, through build.sbt's jsTest, Jest with --coverage. One MariaDB, production's
-        # 10.6: coverage does not depend on the server version.
+        # 10.6: coverage does not depend on the server version. The specs run in 3 forked JVMs, as in
+        # ci.yml (testing practices §8.5); each writes its own measurement files, which coverageReport
+        # reads together.
         run: >-
           env -u COMMONS_USER -u COMMONS_PASSWORD -u SCALAWIKI_LOGIN -u SCALAWIKI_PASSWORD
           python3 scripts/agent-check.py --timeout 0 --
           sbt -J-Xmx3g -J-Dfile.encoding=UTF-8 -Dwlxjury.test.mariadb-image=mariadb:10.6.22
+          -Dwlxjury.test.forks=3
           'set Test / javaOptions ++= Seq("-Xmx768m", "-Dfile.encoding=UTF-8")'
           coverage Test/compile test coverageReport
 

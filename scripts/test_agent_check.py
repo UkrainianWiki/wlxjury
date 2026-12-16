@@ -297,6 +297,33 @@ class LockTest(unittest.TestCase):
             self.assertIn("command=" + sys.executable + " -c", owner)
             self.assertFalse(lock.exists())
 
+    def test_the_command_learns_what_it_was_admitted_as(self):
+        show = ("import os; print('gb=' + os.environ.get('AGENT_CHECK_ADMITTED_GB', '-') + ' alone=' + "
+                "os.environ.get('AGENT_CHECK_ADMITTED_ALONE', '-'))")
+        with tempfile.TemporaryDirectory() as directory:
+            lock = Path(directory) / "jvm.lock"
+            for i, (args, env, expected) in enumerate([
+                    ([], {}, "gb=5 alone=yes"),
+                    (["--run-gb", "8"], {}, "gb=8 alone=yes"),
+                    ([], {"AGENT_CHECK_RUN_GB": "6.5"}, "gb=6.5 alone=yes"),
+                    (["--run-gb", "2"], {"AGENT_CHECK_SLOTS": "3"}, "gb=2 alone=no"),
+                    (["--run-gb", "2", "--exclusive"], {"AGENT_CHECK_SLOTS": "3"}, "gb=2 alone=yes")]):
+                log = Path(directory) / "check{}.log".format(i)
+                result = run_check("--lock", str(lock), "--log", str(log), *args, "--",
+                                   sys.executable, "-c", show, AGENT_CHECK_RESERVE_GB="0", **env)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(expected, log.read_text(), args)
+            # without the lock nothing was admitted, so nothing is said
+            log = Path(directory) / "unlocked.log"
+            result = run_check("--log", str(log), "--", sys.executable, "-c", show)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("gb=- alone=-", log.read_text())
+
+    def test_admitted_environment_names_the_figure_and_whether_the_run_is_alone(self):
+        self.assertEqual(helper.admitted_environment(8.0, False),
+                         {"AGENT_CHECK_ADMITTED_GB": "8", "AGENT_CHECK_ADMITTED_ALONE": "no"})
+        self.assertEqual(helper.admitted_environment(5.5, True)["AGENT_CHECK_ADMITTED_ALONE"], "yes")
+
     def test_a_lock_whose_owner_process_is_gone_is_reported_not_removed(self):
         with tempfile.TemporaryDirectory() as directory:
             lock = Path(directory) / "jvm.lock"
