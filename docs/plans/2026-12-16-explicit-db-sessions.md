@@ -1,7 +1,8 @@
 # Database sessions passed, not defaulted (2026-12-16)
 
-**State:** plan, recorded at the maintainer's request (2026-12-16); questions in §6 open, nothing
-scheduled. It came out of the test-run profile (the test-cost plan's §12) but is an application
+**State:** plan, recorded at the maintainer's request (2026-12-16); §6's questions decided as
+recommended (2026-12-16): readers and writers, an injected runner, `CRUDMapper` per DAO, and
+`session-guard` and `tx-runner` started now. It came out of the test-run profile (the test-cost plan's §12) but is an application
 change for the application's own sake: the tests' gain is a side effect (§5).
 
 ## 1. The problem
@@ -94,10 +95,10 @@ is visible to another connection, bind the production runner.
 
 - **session-scope:** writers only (§5.2 as written, about 40 methods plus `CRUDMapper`), or readers too
   (all 415)? Recommended: both, writers first: the composition and pool problems of §1 come
-  from readers called inside transactions.
+  from readers called inside transactions. **Decided (the maintainer, 2026-12-16): as recommended.**
 - **runner-shape:** an injected class (`Tx`), or ScalikeJDBC's `DB` calls kept with a guard only?
-  Recommended: the injected class: one place for the isolation, the retry and the tests' runner.
+  Recommended: the injected class: one place for the isolation, the retry and the tests' runner. **Decided (the maintainer, 2026-12-16): as recommended.**
 - **crudmapper:** wrap the inherited methods, or stop extending `CRUDMapper` where the DAO uses
-  little of it? Recommended: decide per DAO in `writers-no-default`; wrap by default.
+  little of it? Recommended: decide per DAO in `writers-no-default`; wrap by default. **Decided (the maintainer, 2026-12-16): as recommended.**
 - **timing:** start `session-guard` and `tx-runner` now, beside the test-cost work, and the DAO
-  steps between features? Recommended: yes.
+  steps between features? Recommended: yes. **Decided (the maintainer, 2026-12-16): as recommended.**

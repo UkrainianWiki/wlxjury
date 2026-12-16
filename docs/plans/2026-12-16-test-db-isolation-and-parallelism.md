@@ -1,7 +1,8 @@
 # The test database: isolation and parallelism (2026-12-16)
 
-**State:** recorded at the maintainer's request (2026-12-16); nothing scheduled beyond §3's first
-row. Each item names where it fits in the current work (§3). Sources: the test-cost plan's §12
+**State:** recorded at the maintainer's request (2026-12-16); §4's questions decided as recommended
+(2026-12-16): `run-levers` at §3's point, and the rolled-back tests through the application's runner
+(`tests-tx-runner`), since the explicit sessions plan starts now; `shared-test-connection` is not built. Each item names where it fits in the current work (§3). Sources: the test-cost plan's §12
 ([2026-11-30-test-framework-evaluation.md](2026-11-30-test-framework-evaluation.md), "Parallel forks"
 and "Where the run's time goes"), testing practices §2.
 
@@ -60,7 +61,7 @@ forks"), 971 s to 401 s at 3.
 ## 4. Questions for the maintainer
 
 - **run-levers-now:** run `run-levers` at §3's point, or earlier on today's base? Recommended: at
-  §3's point; on today's base half the levers would be measured against costs about to go.
+  §3's point; on today's base half the levers would be measured against costs about to go. **Decided (the maintainer, 2026-12-16): as recommended**.
 - **rollback-route:** `tests-tx-runner` (with the explicit sessions plan) or `shared-test-connection`
   (tests only)? Recommended: decide with the explicit sessions plan's `timing`; the runner if its
-  writer steps start within the test-cost work.
+  writer steps start within the test-cost work. **Decided (the maintainer, 2026-12-16): as recommended**: the runner.
