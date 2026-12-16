@@ -66,6 +66,16 @@ class RoundSourceInputJdbcSpec extends Specification with BeforeAll with TestDb 
       (RoundSourceInputJdbc.resolve(batch, Nil) === 0) and (rows(batch) === Seq((1, "pending", None)))
     }
 
+    "write a chunk of lines that name no file (every page id NULL) as the statement a line does" in
+      new AutoRollbackDb {
+        val (batch, reference) = twoVersions((1 to 4).map(_ -> "pending"))
+        val outcomes = (1 to 3).map(Outcome(_, "missing", None))
+        val written = RoundSourceInputJdbc.resolve(batch, outcomes)
+        val expected = perLine(reference, outcomes)
+        (written === 3) and (written === expected) and (rows(batch) === rows(reference)) and
+          (rows(batch) === Seq((1, "missing", None), (2, "missing", None), (3, "missing", None), (4, "pending", None)))
+      }
+
     "write a list longer than a statement's chunk, given in any order, as the statement a line does" in
       new AutoRollbackDb {
         val n = UpdateChunk * 2 + 3
