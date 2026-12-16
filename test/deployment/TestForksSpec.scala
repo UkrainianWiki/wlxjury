@@ -123,8 +123,8 @@ class TestForksSpec extends Specification {
   "a JUnit report's head" should {
     "give the spec's name and time" in {
       val head = """<?xml version='1.0' encoding='UTF-8'?>
-                   |<testsuite hostname="h" name="controllers.RoundListCsvSpec" tests="29" errors="0" failures="0" skipped="0" time="29.955" timestamp="2026-12-15T16:00:57">""".stripMargin
-      (TestForks.reportDuration(head) must beSome(("controllers.RoundListCsvSpec", 29.955))) and
+                   |<testsuite hostname="h" name="controllers.round.source.RoundListCsvSpec" tests="29" errors="0" failures="0" skipped="0" time="29.955" timestamp="2026-12-15T16:00:57">""".stripMargin
+      (TestForks.reportDuration(head) must beSome(("controllers.round.source.RoundListCsvSpec", 29.955))) and
         (TestForks.reportDuration("<testsuites/>") must beNone)
     }
   }

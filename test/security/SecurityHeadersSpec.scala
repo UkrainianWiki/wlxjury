@@ -126,7 +126,7 @@ class SecurityHeadersSpec extends AppDbSpec {
           secured(result)
         }
         // routed to the fixed file itself, not some other asset (its cache header is Prod mode's:
-        // controllers.AssetDigestSpec)
+        // controllers.site.AssetDigestSpec)
         val bytes = contentAsBytes(file(app, "/favicon.ico"))(defaultAwaitTimeout, app.materializer).toArray.toSeq
         bytes.take(4) === Seq[Byte](0, 0, 1, 0)
         bytes === Files.readAllBytes(new File("public/images/favicon.ico").toPath).toSeq

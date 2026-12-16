@@ -11,7 +11,7 @@ import scala.jdk.CollectionConverters._
   * rendered from [[Pager]] values: the items shown ("16–30 of 40"), the first, previous, next
   * and last page links (disabled where there is no page to go to), the page box (its URL with
   * `{page}`, its `max` and its width by the last page's digits), and nothing for a list of one
-  * page. The model's arithmetic is [[controllers.PagerSpec]]'s; a page that uses the pager checks
+  * page. The model's arithmetic is [[controllers.gallery.PagerSpec]]'s; a page that uses the pager checks
   * only that it passes its own count, page and URLs (GalleryOrderSpec, ContestFilesPageSpec).
   * No database or Play app.
   */

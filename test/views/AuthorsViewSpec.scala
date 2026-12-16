@@ -19,7 +19,7 @@ import scala.jdk.CollectionConverters._
   * the page's columns, each sorting by it; its cells' counts with their shares, the approval
   * rate and the average in the language's number format, a dash for none; the summary; the
   * authors' links for values stored as wiki markup. No database or Play app: the page model's
-  * rules are [[controllers.AuthorsPageSpec]]'s.
+  * rules are [[controllers.contest.AuthorsPageSpec]]'s.
   */
 class AuthorsViewSpec extends AppSpec {
 

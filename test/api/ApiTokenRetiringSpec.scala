@@ -1,6 +1,6 @@
 package api
 
-import controllers.LogCapture
+import testkit.LogCapture
 import db.scalikejdbc.{ApiTokenJdbc, ApiTokenScope, User}
 import play.api.libs.json.Json
 import play.api.test.FakeRequest
