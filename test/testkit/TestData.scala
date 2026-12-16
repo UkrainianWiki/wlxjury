@@ -4,7 +4,7 @@ import db.scalikejdbc.{CategoryJdbc, CategoryLinkJdbc, ContestJuryJdbc, ImageJdb
   UserContestJdbc, VoteJdbc}
 import org.intracer.wmua.{Comment, CommentJdbc, ContestJury, Image, Vote}
 import scalikejdbc.{AutoSession, DBSession}
-import services.{ImageService, PasswordHasher}
+import services.ImageService
 
 /** One-line builders of a spec's data, written through the DAOs, so that a fixture reads as its scenario (who, which
   * files, which votes and comments) rather than as the rows it writes:
@@ -43,7 +43,7 @@ object TestData {
   /** An account named by its email, with the password "secret", a member of the contest with the role. */
   def member(email: String, role: String, contestId: Long, wikiAccount: Option[String] = None)
       (implicit session: DBSession = AutoSession): User =
-    User.create(User(email, email, None, Set(role), Some(PasswordHasher.default.hash("secret")), Some(contestId),
+    User.create(User(email, email, None, Set(role), Some(TestPasswords.secretHash), Some(contestId),
       wikiAccount = wikiAccount))
 
   /** An account named by its email, with no usable password, a member of each contest with its role. */
