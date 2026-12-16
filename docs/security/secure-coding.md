@@ -217,7 +217,7 @@ query only, else no link (`ErrorHandlerSpec`).
 allowed exactly, else `wlxjury.host`; scheme always `wlxjury.host`'s); the large view's keys
 vote by paths, never `Call.absoluteURL` (`LargeViewUrlsSpec`).
 
-**Guards.** `controllers.site.AllowedHostsSpec`, `ProductionConfigSpec` ("the allowed hosts in
+**Guards.** `controllers.site.http.AllowedHostsSpec`, `ProductionConfigSpec` ("the allowed hosts in
 production"), `AccountReviewFixesSpec` (link host: forged, suffix, port), `SecuredSpec`
 (`safeLocalPath`). Planned: G10b (no `request.host`/`absoluteURL` in `app/` outside a list, S6).
 
