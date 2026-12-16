@@ -1519,8 +1519,8 @@ about 25–30 s of each fork's wall** (about 1,300–1,460 calls, each about 20 
 that much off the run. CI's `sbt test` (3 forks on 4 cores) took 386 s on the PR, against 452 s,
 469 s and 531 s on master's last three pushes.
 
-**Specs that relied on ids from 1** (a first trial deleted without any id base): seven; six fixed
-in #424. They are `LargeImageSpec` (ids 1 in the expected JSON), `RoundReassignJobSpec` and
+**Specs that relied on ids from 1** (a first trial deleted without any id base): eight; six fixed
+in #424, two by #429. They are `LargeImageSpec` (ids 1 in the expected JSON), `RoundReassignJobSpec` and
 `RoundQuorumJobSpec` (two runs compared by account ids), `RoundMembershipHandlerSpec` (a round
 read after the cleanup that only matched because its id came again), `CoiRoundSpec` and
 `HandlerLocksSpec` (made-up ids counted as "above 100000"/"above 900000"), and
