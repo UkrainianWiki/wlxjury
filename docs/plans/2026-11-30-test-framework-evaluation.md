@@ -1003,7 +1003,8 @@ runs that shared the lock.
 
 §5.5's `parallel-forks` (item 4), next by Q10's rule after §10 (the maintainer, 2026-12-03). Branch
 `cleanup/test-parallel-forks`, on master `8b3042f7` (#399). #402 (§11's base classes) was still
-in review, so this was built and measured without it.
+in review, so this was built and measured without it; after #402 merged, the branch merged master
+and was checked again ("After merging #402", below).
 
 ### What was built
 
@@ -1112,7 +1113,7 @@ are medians with min–max.
 - **Test counts: the same in every run.** Each run's JUnit reports were compared per suite
   (tests, failures, errors, skipped) with the first base run's: every branch run at N = 1, 2, 3
   and 4 had the base's 462 suites with the same counts, plus `deployment.TestForksSpec` (new, 12
-  examples then, 13 after the last commit). sbt's totals: 5,545 tests in the base (5,536 passed,
+  examples then, 18 after the review fixes). sbt's totals: 5,545 tests in the base (5,536 passed,
   9 skipped, 1 pending), 5,557 on the branch; no failure in any run.
 - The sampler's files and each run's JUnit reports are in the builder's ignored scratch folder of
   the worktree (`.superpowers/tmp/runs/`, one `<run>.csv`, `.out` and `.reports` per run), not
@@ -1125,6 +1126,24 @@ are medians with min–max.
   them (`20261215-200902-267657`, beside another worktree's compile) passed too. About 150
   minutes under the lock (20:16–22:50, the minute's gaps included), alone; the last 3-fork run waited about 3 minutes for another
   builder's run first.
+
+### After merging #402 (2026-12-16)
+
+The branch merged master `0ef4ef2d` (#402) in `fef17055`; the runs are at `ee8c3f8e` (that merge
+plus the review fixes: the docs and `LogbackTestConfigSpec`'s XML parsing), alone under
+`agent-check.py --lock --exclusive`, with the sampler as above.
+- **One fork** (`-Dwlxjury.test.forks=1`, `--run-gb 7`, `target/test-reports` cleared, the test
+  compile of the merged tree included): 1,048 s in sbt, 5,566 tests passed (9 skipped, 1
+  pending), the suites' times 873 s in all. Peak **7.1 GB**: sbt 3.9 + the one fork 2.2 + the
+  containers 1.3, which is the "about 7 GB, `--run-gb 7`" of a full suite in one fork (testing
+  practices §8.5). Log `20261216-090635-10410`. `sbt testDurations` wrote
+  `project/test-durations.tsv` from it (464 specs; `5087c01f`).
+- **Three forks** on that file (`--run-gb 10`, nothing to compile): 411 s in sbt, groups expected
+  at 291 s each, peak 7.0 GB. **The same 464 suites with the same tests, failures, errors and
+  skips per suite as the one-fork run** (JUnit reports compared), 5,566 passed. Log
+  `20261216-094436-68812`.
+- Against the runs before the merge: the same suites and counts but for this branch's own specs
+  (`LogbackTestConfigSpec` new, `TestForksSpec` 18 examples).
 
 ### CI (GitHub's 4-core runners)
 
@@ -1190,9 +1209,8 @@ The per-test apps, per fork, in the three 3-fork runs (the throwaway counter):
   and after a move of the test tree (testing practices §8.5); sbt warns when more than 5 % of the
   specs are in neither name or the file names specs that no longer exist. A stale file only
   unbalances the forks.
-- **With #402:** not measured together (it was still open). #402's base classes change the
-  compile, not the run. Whichever merges second merges the other in: both change `build.sbt`,
-  `ci.yml`'s test step, CLAUDE.md, testing practices and this plan, in nearby lines.
+- **With #402:** merged in (`fef17055`) and checked below; its base classes changed the compile,
+  not the tests a run finds.
 - **Open:** none for the maintainer. `schema-per-fork` stays possible if memory per fork ever
   matters (about 0.5 GB each); the spec changes it needs are listed above.
 
