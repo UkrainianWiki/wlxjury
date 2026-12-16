@@ -16,6 +16,7 @@ import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
+import testkit.Fixtures.{adminContest, verifiedRoot}
 
 /** The users page's table of set-password links (the maintainer, 2026-12-05): invitations and New
   * password links of the contest's people, each with its kind, as the viewer would see that link on
@@ -115,9 +116,8 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
   "the users page's table of invitations and password links" should {
     "list an account with only a New password link, its kind, how it was sent and its status, for the admin and root" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val root = account("root@example.com", None, "no", root = true, verified = true)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val ac = adminContest(root = true)
+        val (root, admin) = (ac.root, ac.admin)
         val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
         val mail = new RecordingMail
         status(add(mail, admin, 10, "invitee@example.com")) === SEE_OTHER
@@ -172,7 +172,7 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
         val thisYear = java.time.Year.now().getValue
-        val root = account("root@example.com", None, "no", root = true, verified = true)
+        val root = verifiedRoot()
         val seriesId = services.series.ContestSeries.createSeriesTx("Series", Some("wlm"), Some("Nepal"), None, root.getId)
           .toOption.get
         val Seq(last, now) = Seq(thisYear - 1, thisYear).map { y =>
@@ -211,8 +211,7 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
 
     "show expired and revoked links of both kinds" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val people = Seq("a", "b", "c", "d").map(n => account(s"$n@example.com", Some(10), "jury"))
         val Seq(invExpired, invRevoked, pwExpired, pwRevoked) = people.zip(Seq(AccountTokenJdbc.Invitation,
           AccountTokenJdbc.Invitation, AccountTokenJdbc.PasswordReset, AccountTokenJdbc.PasswordReset)).map {
@@ -232,9 +231,8 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
 
     "list a password link only where the viewer sees it on the edit page, and never one of another contest" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val root = account("root@example.com", None, "no", root = true, verified = true)
-        val admin10 = account("admin10@example.com", Some(10), "admin", verified = true)
+        val ac = adminContest(contests = Seq(10, 20), adminEmail = "admin10@example.com", root = true)
+        val (root, admin10) = (ac.root, ac.admin)
         val admin20 = account("admin20@example.com", Some(20), "admin", verified = true)
         // a member of both contests, whose password link was created in 20
         val both = account("both@example.com", Some(10), "jury", verified = true)
@@ -285,8 +283,7 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
     "show no table to an organizer, a juror, another contest's admin, an inactive member or a signed-out request" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10, 20)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest(contests = Seq(10, 20)).admin
         val organizer = account("organizer@example.com", Some(10), "organizer", verified = true)
         val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
         val inactive = account("inactive@example.com", Some(10), "no", verified = true)
@@ -313,9 +310,8 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
   "a set-password link's use" should {
     "write one Password set entry, by the account itself, with the link's kind, mailed or shared" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val root = account("root@example.com", None, "no", root = true, verified = true)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val ac = adminContest(root = true)
+        val (root, admin) = (ac.root, ac.admin)
         val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
         val mail = new RecordingMail
 
@@ -359,8 +355,7 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
     "write none for a refused or expired link, and keep the admin-set password's own entry" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
 
         val expired = linkIn(shareReset(admin, juror.getId, Some(10)))
@@ -391,9 +386,8 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
     "be shown to who sees the account's other entries, and to nobody else" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10, 20)
-        val root = account("root@example.com", None, "no", root = true, verified = true)
-        val admin10 = account("admin10@example.com", Some(10), "admin", verified = true)
+        val ac = adminContest(contests = Seq(10, 20), adminEmail = "admin10@example.com", root = true)
+        val (root, admin10) = (ac.root, ac.admin)
         val admin20 = account("admin20@example.com", Some(20), "admin", verified = true)
         val organizer = account("organizer@example.com", Some(10), "organizer", verified = true)
         // in both contests: root's shared link in 10

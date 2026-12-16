@@ -287,8 +287,15 @@ misconfiguration from `/ready`.
 
 **5.2 `AutoSession` defaults are for reads.** A DAO method defaulting to `AutoSession` runs
 each call on its own autocommit connection. Inside a transaction pass the session; writers
-take `(implicit session: DBSession)` without a default. The round-first guard
-(`RoundWrites.requireRounds`) refuses a structural write outside a transaction.
+take `(implicit session: DBSession)` without a default. An implicit provider of an auto session
+(`implicit def session: DBSession = autoSession`, or an `implicit val`) is worse: it supplies one
+to every call in its scope. New code adds neither: the guard `security.SessionDefaultsSpec`
+counts, per file in `app/`, the `DBSession` parameters defaulting to an auto session
+(`AutoSession`, `autoSession`, `ReadOnlyAutoSession`, the named ones) and the implicit providers
+of one, each against its own allowance, and fails when a file has more than its allowance, or
+fewer (its entry is then lowered in the same change: the allowances only shrink, as the
+explicit-sessions plan moves the rest). The round-first
+guard (`RoundWrites.requireRounds`) refuses a structural write outside a transaction.
 
 **5.3 Nothing outside the database before commit.** No HTTP (Commons, monument lists), mail
 or file I/O inside a transaction: import jobs fetch before the step (`prepare`, on
@@ -910,6 +917,7 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
 | 2.6 explicit TIMESTAMP (from V85); 8.1 names, no B files | `db.migrations.MigrationNamingSpec` |
 | 3.3 no filesort on the juror gallery (10.8+) | `db.migrations.VoteGalleryIndexSpec` |
 | 3.5 batches fit 1M packets | `DistributeImagesBatchSpec` |
+| 5.2 no new `AutoSession` defaults or implicit auto sessions; each file's allowances only shrink | `security.SessionDefaultsSpec` |
 | 6.1 READ COMMITTED | `ReadinessControllerSpec`, `ReadinessDatabaseSpec`, `ProductionConfigSpec`, `CriteriaRateSpec` |
 | 7.2 round first | `RoundWritesGuardSpec`, `RoundImageEventSpec` and `RoundCountsSpec` (run time), `security.StructuralWritesSpec` (raw writes, `round_image_event` too since V88, `round_image_dirty` since V89) |
 | 7.3 vote rows locked by primary key | `db.VoteRowLockSpec` (new): a tripwire for literal SQL of the pre-h4 shape (locking, writing or upserting a vote by `page_id` and `jury_id` without the id), not full enforcement |

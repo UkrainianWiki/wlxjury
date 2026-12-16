@@ -47,22 +47,6 @@ class RoundHeaderSpec extends AppDbSpec with RoundPhaseFixtures {
     */
   private def builderUser(u: User, contestId: Long): User = Secured.withDerivedRoles(sessionOf(u, contestId))
 
-  /** Two members of `c`'s series without a row of `c`: one whose grant reaches `c` as its admin (from `c`'s year on),
-    * one whose grant starts the year after, reaching it as its organizer (as `RoundMenuParitySpec` makes them).
-    */
-  private def seriesAccounts(c: PhaseContest): (User, User) = {
-    val series = ContestSeries.createSeriesTx("Ukraine", Some("wlm"), Some("Ukraine"), None, c.root.getId).toOption.get
-    require(ContestSeries.setSeries(c.id, Some(series), c.root.getId, None).isRight, "the contest in the series")
-    def granted(account: String, fromYear: Int) = {
-      val u = User.create(User(s"$account@example.com", s"$account@example.com", None, Set(User.ORG_COM_ROLES.head),
-        Some("hash"), c.contest.id))
-      require(SeriesAdmins.grant(c.root, series, u.getId, Some(fromYear), None).isRight, s"the grant from $fromYear")
-      UserContestJdbc.delete(u.getId, c.id)
-      u
-    }
-    (granted("series-admin", c.contest.year), granted("series-organizer", c.contest.year + 1))
-  }
-
   /** Where the header has Start and Stop: the phases the design's menu has the button in (flow.models.DesignD). */
   private val StartStopPhases: Set[Phase] = Phase.givenOut ++ Phase.held
 
