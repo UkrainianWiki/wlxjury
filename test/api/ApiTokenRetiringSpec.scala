@@ -1,20 +1,19 @@
 package api
 
 import controllers.LogCapture
-import db.scalikejdbc.{ApiTokenJdbc, ApiTokenScope, PlayTestDb, User}
+import db.scalikejdbc.{ApiTokenJdbc, ApiTokenScope, User}
 import play.api.libs.json.Json
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.ApiTokenService
+import testkit.AppDbSpec
 
 /** An account an account join retires (J-2) is refused on the API as it is on the session path:
   * its tokens, of either scope, get 401 on a REST endpoint and on `/api/graphql`, the refusal is
   * logged by token id (never the value), nothing is recorded as a use, and a normal account is
   * not affected.
   */
-class ApiTokenRetiringSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class ApiTokenRetiringSpec extends AppDbSpec {
 
   private val rootEmail = "root@example.com"
   private val retiringEmail = "retiring@example.com"

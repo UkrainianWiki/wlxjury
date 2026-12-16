@@ -2,21 +2,15 @@ package services
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import play.api.libs.json.{JsNull, JsObject, JsString, JsValue}
+import testkit.DbSpec
 
 /** A track label's change in the round's settings log (round lineage slice A §8.1, V115): an entry
   * of its own kind, `round_track_changed`, beside the save's other entry, on a new round and a
   * re-apply (the round form's edit: controllers.RoundTrackSpec); none when the label is unchanged.
   * Jobs run inline; truncation.
   */
-class RoundTrackChangesSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundTrackChangesSpec extends DbSpec {
 
   private def setUp(): (ContestJury, Seq[User], User) = {
     implicit val contest: ContestJury = createContests(10).head

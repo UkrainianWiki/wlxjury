@@ -11,6 +11,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.UserService
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -23,9 +24,7 @@ import scala.jdk.CollectionConverters._
   * separate". Signed-out users, jurors, organizers, inactive members and other contests' admins
   * get no panel.
   */
-class WikiTakenPanelSpec extends PlaySpecification with PlayTestDb with AccountTestSupport {
-
-  sequential
+class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
 
   private def session(user: User, contestId: Option[Long]): Seq[(String, String)] =
     Seq(Secured.UserName -> user.email) ++ contestId.map(Secured.CurrentContestId -> _.toString)

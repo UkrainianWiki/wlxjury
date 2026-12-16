@@ -7,12 +7,13 @@ import play.api.Application
 import play.api.inject.bind
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.{DistributionSource, RoundDistributionHandler, RoundSourceSnapshot, SourcePreview}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobJdbc, JobStatus}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -27,9 +28,7 @@ import scala.jdk.CollectionConverters._
   * visibility; the GETs write nothing; the review page and the round form link it (decision 2: once R4 applies the
   * change).
   */
-class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundSourcePreviewSpec extends AppDbSpec {
 
   private val contestId = 10L
 
@@ -318,7 +317,8 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
     }
 
     "queue a dated top N's preview whose ranked files include one with no recorded upload time, and say so [A-34]" in {
-      testDbApp { app =>
+      // file 5's first upload is looked up, on a Commons that has no files: never the live one (testing §5.3)
+      testDbAppWith(services.NoLiveWikimedia.bindings: _*) { app =>
         val (open, _, _) = setUp()
         val juror = User.findByEmail("juror@example.com").head
         // file 3 approved in the open round: it ranks first, the others tie at 0 below it

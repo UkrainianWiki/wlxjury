@@ -2,9 +2,8 @@ package controllers
 
 import db.scalikejdbc._
 import org.intracer.wmua._
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
+import testkit.DbSpec
 
 /** A juror's large view reads a file's place from its row and a count of the rows ordered
   * before it, and its neighbours from that place ([[RoundList.position]], [[RoundList.around]],
@@ -12,12 +11,7 @@ import scalikejdbc._
   * at an offset from it gave, for every file, filter, order and region, in a binary and a rated
   * round, with files without a monument id and with equal monument ids.
   */
-class ListPositionSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class ListPositionSpec extends DbSpec {
 
   private val filters: Seq[VoteFilter] =
     Seq(VoteFilter.All, VoteFilter.Unrated, VoteFilter.Rated) ++ (-1 to 5).filter(_ != 0).map(VoteFilter.Rate)

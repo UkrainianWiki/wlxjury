@@ -7,12 +7,13 @@ import org.jsoup.nodes.Document
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
 import services.imports.ImageImportHandler
 import services.jobs.{JobJdbc, JobStatus}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -21,9 +22,7 @@ import scala.concurrent.Future
   * ([[views.ReturnTo]]); on the GET itself, to the page as it was opened. When the job ends there, job-status.js
   * opens that GET URL (`data-reload-url`) instead of reloading, which would post the form again.
   */
-class JobControlsReturnSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class JobControlsReturnSpec extends AppDbSpec {
 
   private val contestId = 10L
 

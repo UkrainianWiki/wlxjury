@@ -1,13 +1,14 @@
 package controllers
 
 import db.UsersPasswordNullableMigration
-import db.scalikejdbc.{PlayTestDb, User, UserContest, UserContestJdbc}
+import db.scalikejdbc.{User, UserContest, UserContestJdbc}
 import org.apache.pekko.stream.Materializer
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -17,9 +18,7 @@ import scala.concurrent.Future
   * them. On that shape, after V98, the add form (mail off and on, a wiki account only) and an
   * import create the accounts without a password (NULL, the code's "none").
   */
-class NewAccountProductionSchemaSpec extends PlaySpecification with PlayTestDb with AccountTestSupport {
-
-  sequential
+class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport {
 
   import UsersPasswordNullableMigration.{productionShape, restore, run => v98}
 

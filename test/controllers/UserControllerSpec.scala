@@ -3,10 +3,10 @@ package controllers
 import db.scalikejdbc.{PlayTestDb, User}
 import org.intracer.wmua.ContestJury
 import org.specs2.mock.Mockito
-import org.specs2.mutable.Specification
+import testkit.AppSpec
 import services.{SMTPOrWikiMail, UserService}
 
-class UserControllerSpec extends Specification with PlayTestDb with Mockito {
+class UserControllerSpec extends AppSpec with PlayTestDb with Mockito {
 
   val sender = User("Admin User", "email@server.com", None, contestId = None)
 

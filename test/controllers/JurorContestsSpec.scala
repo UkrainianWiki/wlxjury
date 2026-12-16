@@ -1,11 +1,12 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, Round, RoundUser, User, UserContestJdbc}
+import db.scalikejdbc.{Round, RoundUser, User, UserContestJdbc}
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -16,9 +17,7 @@ import scala.jdk.CollectionConverters._
   * no link back to the start page (which showed it again), but Sign out and the user's other
   * contests.
   */
-class JurorContestsSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class JurorContestsSpec extends AppDbSpec {
 
   private def member(email: String, memberships: (Long, String)*): User = {
     val (firstContest, firstRole) = memberships.head

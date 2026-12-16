@@ -1,10 +1,9 @@
 package org.intracer.wmua
 
 import db.scalikejdbc._
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.imports.DeletedFiles
+import testkit.DbSpec
 
 import java.sql.SQLException
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
@@ -18,12 +17,7 @@ import scala.concurrent.{Await, ExecutionContext, Future}
   * Service-level: [[CriteriaRate.updateRate]] and the vote deletes open their own
   * transactions, so the tables are truncated before each example (CLAUDE.md).
   */
-class CriteriaRateSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class CriteriaRateSpec extends DbSpec {
 
   // votes aside keep the ids they had in selection: theirs here are apart from vote's
   private var nextAsideId = 1000L
@@ -563,6 +557,19 @@ class CriteriaRateSpec extends Specification with TestDb with BeforeAll with Bef
         ratesOf(aside) must beEmpty
         orphans === 0
       } finally pool.shutdownNow(): Unit
+    }
+  }
+
+  "the criteria_rate table" should {
+
+    "refuse a rate of a criterion not in the catalogue (V83's criteria_rate_criterion_id_fk), and a vote's second rate of one" in {
+      val (_, round, Seq(juror, _)) = setUp()
+      val id = vote(1, juror, round, rates = Nil)
+      def insert(criterion: Long) = DB.autoCommit { implicit s =>
+        sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES ($id, $criterion, 4)".update()
+      }
+      (insert(999L) must throwA[SQLException]) and (insert(1L) === 1) and (insert(1L) must throwA[SQLException]) and
+        (ratesOf(id) === Map(1L -> 4))
     }
   }
 }

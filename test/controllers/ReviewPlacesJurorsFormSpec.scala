@@ -7,11 +7,12 @@ import play.api.Application
 import play.api.libs.json.{JsValue, Json}
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
 import services.imports.ContestCountries
 import services.places.PlaceScheme
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -27,9 +28,7 @@ import scala.concurrent.Future
   *  3. Staff comments on a round in review: ordinary round comments, which jurors see once it is
   *     distributed, not before.
   */
-class ReviewPlacesJurorsFormSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class ReviewPlacesJurorsFormSpec extends AppDbSpec {
 
   private val contestId = 10L
   private val nationalId = 30L

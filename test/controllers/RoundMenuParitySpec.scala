@@ -8,8 +8,9 @@ import play.api.Application
 import play.api.i18n.{Lang, Messages, MessagesApi}
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import services.series.{ContestSeries, SeriesAdmins}
+import testkit.AppDbSpec
 
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
@@ -36,9 +37,7 @@ import scala.jdk.CollectionConverters._
   * (`Secured.withDerivedRoles`: each tab's page opts in to it). Read for the session's user without it, a series admin
   * gets no menu on pages that open for them.
   */
-class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
-
-  sequential
+class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
 
   private def en(app: Application): Messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
 

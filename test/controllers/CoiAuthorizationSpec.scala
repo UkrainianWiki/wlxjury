@@ -7,8 +7,9 @@ import org.specs2.mock.Mockito
 import play.api.Application
 import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import services.{SMTPOrWikiMail, UserService}
+import testkit.AppDbSpec
 
 import scalikejdbc._
 
@@ -18,9 +19,7 @@ import scala.concurrent.Future
   * get nothing, on any page; the files page's conflicts are for the contest's organizers
   * and admins, and taking them out of a round, by its form, for its contest's admins.
   */
-class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockito {
-
-  sequential
+class CoiAuthorizationSpec extends AppDbSpec with Mockito {
 
   private val contestId = 10L
 

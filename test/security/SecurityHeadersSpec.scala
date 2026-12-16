@@ -1,10 +1,10 @@
 package security
 
 import com.typesafe.config.ConfigFactory
-import db.scalikejdbc.PlayTestDb
 import play.api.Application
 import play.api.mvc.Result
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import java.io.File
 import java.nio.charset.StandardCharsets.UTF_8
@@ -23,9 +23,7 @@ import scala.jdk.CollectionConverters._
   * A server error and a request Play can't parse, which Play's server answers outside the filters
   * (through the error handler), have them too: checked through a running server.
   */
-class SecurityHeadersSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class SecurityHeadersSpec extends AppDbSpec {
 
   private val release = ProductionFilters.release
 
@@ -127,7 +125,11 @@ class SecurityHeadersSpec extends PlaySpecification with PlayTestDb {
           contentType(result) aka path must beSome(mime)
           secured(result)
         }
-        contentAsBytes(file(app, "/favicon.ico"))(defaultAwaitTimeout, app.materializer).toArray.take(4).toSeq === Seq[Byte](0, 0, 1, 0)
+        // routed to the fixed file itself, not some other asset (its cache header is Prod mode's:
+        // controllers.AssetDigestSpec)
+        val bytes = contentAsBytes(file(app, "/favicon.ico"))(defaultAwaitTimeout, app.materializer).toArray.toSeq
+        bytes.take(4) === Seq[Byte](0, 0, 1, 0)
+        bytes === Files.readAllBytes(new File("public/images/favicon.ico").toPath).toSeq
       }
     }
 

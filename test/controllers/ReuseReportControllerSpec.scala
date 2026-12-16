@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, Round, User}
+import db.scalikejdbc.{Round, User}
 import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import play.api.Application
@@ -11,6 +11,7 @@ import scalikejdbc._
 import services.diagnostics.HealthFixtures
 import services.jobs.JobStatus
 import services.series.{ReuseReport, ReuseScanHandler}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -21,9 +22,7 @@ import scala.jdk.CollectionConverters._
   * contests it reports; a contest's page shows its clusters; the series proposals leave out the
   * contests it reports; the scan writes nothing but its job.
   */
-class ReuseReportControllerSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class ReuseReportControllerSpec extends AppDbSpec {
 
   private def send(method: String, path: String, by: Option[User])(implicit app: Application): Future[Result] = {
     val base = FakeRequest(method, path).withHeaders(ACCEPT -> "text/html")

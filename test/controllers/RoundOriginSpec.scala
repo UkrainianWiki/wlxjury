@@ -8,7 +8,8 @@ import org.specs2.mutable.Specification
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -77,9 +78,7 @@ class RoundOriginUnitSpec extends Specification {
   * statistics' links into the form, and its one link to the review page (D2); "Jurors and voting"'s table, its links and
   * its pause and resume, which come back to it (docs/plans/2026-12-04-jurors-and-voting.md, part 1).
   */
-class RoundOriginSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundOriginSpec extends AppDbSpec {
 
   private case class Fixture(a: ContestJury, stars: Round, admin: User, juror: User)
 

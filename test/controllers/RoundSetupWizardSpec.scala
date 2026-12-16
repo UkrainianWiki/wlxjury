@@ -8,10 +8,11 @@ import play.api.Application
 import play.api.libs.json.{JsObject, Json}
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
+import testkit.AppDbSpec
 
 import java.time.LocalDate
 import scala.concurrent.Future
@@ -31,9 +32,7 @@ import scala.jdk.CollectionConverters._
   *  - Round info links the texts and the rating of a round being set up to its jurors form (once it may distribute),
   *    its name and files to the form.
   */
-class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundSetupWizardSpec extends AppDbSpec {
 
   /** A contest with 4 files in its category, two jurors, an organizer, an admin, another contest's admin and an
     * inactive membership of an admin of the other contest.

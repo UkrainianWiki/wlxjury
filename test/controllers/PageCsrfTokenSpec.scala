@@ -1,11 +1,12 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, User}
+import db.scalikejdbc.User
 import org.specs2.specification.AfterAll
 import play.api.Application
 import play.api.mvc.Result
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import security.{ProductionFilters, SourceScan}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 
@@ -15,9 +16,7 @@ import scala.concurrent.Future
   * that accepts HTML, and the sign-in form needs one). Through the router and the release's
   * filters ([[ProductionFilters]], CSRF on), as in production.
   */
-class PageCsrfTokenSpec extends PlaySpecification with PlayTestDb with AccountTestSupport with AfterAll {
-
-  sequential
+class PageCsrfTokenSpec extends AppDbSpec with AccountTestSupport with AfterAll {
 
   private val SetupToken = "s" * 40
 

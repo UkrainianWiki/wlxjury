@@ -8,10 +8,11 @@ import play.api.Application
 import play.api.libs.json.{JsNumber, JsObject, Json}
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob, Progress}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -32,9 +33,7 @@ import scala.jdk.CollectionConverters._
   *    two files deleted on Commons with juror1's votes set aside (one cast, one not); file 11 waits for a juror;
   *  - `rated`: rated 1-5, every file to every juror (3 files); juror1 rated 2.
   */
-class OwnVotesJurorChangesSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class OwnVotesJurorChangesSpec extends AppDbSpec {
 
   private val contestId = 10L
 

@@ -1,12 +1,12 @@
 package services.imports
 
-import db.scalikejdbc.{LockWaits, MonumentJdbc, SharedTestDb, TestDb}
+import db.scalikejdbc.{LockWaits, MonumentJdbc}
 import org.intracer.wmua.ContestJury
 import org.scalawiki.wlx.dto.Monument
 import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import services.TestImportServices
 import services.jobs.{JobJdbc, JobStatus}
+import testkit.DbSpec
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -14,12 +14,7 @@ import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.jdk.CollectionConverters._
 
 /** The lists' half of "Update monuments", as a background job run inline over fake lists. */
-class MonumentListImportSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class MonumentListImportSpec extends DbSpec {
 
   private def contest(name: String, year: Int = 2025, country: String = "Ukraine",
       template: Option[String] = Some("Monument Ukraine")): ContestJury =
@@ -282,25 +277,6 @@ class MonumentListImportSpec extends Specification with TestDb with BeforeAll wi
       MonumentListImportHandler.listsOf(contest("Wiki Loves Monuments", template = None)) must beSome("wlm_ua")
       MonumentListImportHandler.listsOf(contest("Wiki Loves Earth", template = None)) must beSome("wle_ua")
       handler.newJob(contest("Wiki Loves Monuments", template = None), None) must beSome
-    }
-  }
-}
-
-/** [[MwMonumentListSource]] against the lists on Wikipedia. */
-class MwMonumentListSourceSpec extends Specification {
-
-  "the monument lists on Wikipedia" should {
-    "be listed a page at a time and parsed" in {
-      val source = new MwMonumentListSource
-      val wle = MonumentListImportHandler.listContest("wle_ua", 2025)
-      val template = MonumentListImportHandler.templateTitle(wle.listTemplate.get)
-      val (titles, next) = source.listPages(wle, template, play.api.libs.json.Json.obj(), 3)
-      titles.size === 3
-      next must beSome
-      val (more, _) = source.listPages(wle, template, next.get, 3)
-      more.toSet.intersect(titles.toSet) must beEmpty
-      val monuments = source.monuments(wle, titles.take(1), None)
-      monuments.count(_.id.matches(MonumentListImportHandler.ValidId)) must beGreaterThan(0)
     }
   }
 }

@@ -4,18 +4,17 @@ import db.scalikejdbc._
 import flow.Phase
 import play.api.Application
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.{RoundConflictsHandler, RoundDistributionHandler, RoundFreezes, RoundJobHold,
   RoundMembershipHandler, RoundRebalanceHandler, RoundStartBlock}
+import testkit.AppDbSpec
 
 /** The phases of many rounds read together ([[RoundPhases.readings]]): each round's reading is the one of that round
   * alone ([[RoundPhases.reading]] and its two forms with what the caller read), in a fixed number of statements however
   * many rounds; the Rounds page reads them so.
   */
-class RoundPhasesBatchSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
-
-  sequential
+class RoundPhasesBatchSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** The statements `run` sends, each with its parameters. */
   private def statements(run: => Any): Seq[(String, Seq[Any])] = {

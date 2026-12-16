@@ -7,8 +7,9 @@ import org.jsoup.nodes.Document
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import services.TestRoundServices
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -23,9 +24,7 @@ import scala.jdk.CollectionConverters._
   * A and in their other contest; the signed out a JSON 401; a post without the Csrf-Token header the JSON 403. An admin
   * who judges the open previous round gets the cuts without the link to the rating view, whatever the session's contest.
   */
-class RoundCutListContestAuthorizationSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
-
-  sequential
+class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private val CutList = "/admin/rounds/cut-list"
   private val Valid   = Seq("1", "4", "5", "7", "8")

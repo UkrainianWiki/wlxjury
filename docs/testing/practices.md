@@ -35,13 +35,13 @@ milliseconds; a spec through the router starts an app and truncates tables.
 | Layer | Where, how | Use it for |
 |---|---|---|
 | Unit | specs2/munit without a database (`views.*` renders, `CsvSpec`, `CommonsLoginSpec`) | pure logic, a template's output, parsing |
-| DB spec | `SharedTestDb`: `AutoRollbackDb` / `dbTest`, or truncation (§2) | DAOs, SQL, transactions, migrations |
-| Play-app spec | `PlayTestDb.testDbApp { implicit app => }`; a custom config by an implicit `cfg` map | controllers, services wired by Guice |
+| DB spec | `SharedTestDb`: `AutoRollbackDb` / `dbTest`, or `testkit.DbSpec`'s truncation (§1.4, §2) | DAOs, SQL, transactions, migrations |
+| Play-app spec | `testkit.AppDbSpec` (§1.4): `testDbApp { implicit app => }`; a custom config by an implicit `cfg` map | controllers, services wired by Guice |
 | Router + CSRF | `CsrfTestApp.withCsrfApp` (the CSRF filter on; the test config has it off) | POSTs with and without the token, `Csrf-Token` headers |
 | Production filters | `security.ProductionFilters.withSharedApp`; `withApp` / `withAppWith` / `OwnApp` for app-level state | CSP, allowed hosts, security headers, `SecurityHeadersSpec`, `LoginCsrfSpec` |
 | Jest | `javascript-test/*.test.js` on `public/javascripts/`, jsdom; `sbt test` runs it (`jsTest`, `npm ci`) | page scripts: votes, keys, menus, pager |
 | Python | `scripts/deployment/test_deployment.py` (68 tests, `python:3.8.20-slim`, `--network none`), `test_database_restore`, `test_release_script` (24, in `Dockerfile.test` against the `sbt dist` ZIP); `scripts/test_agent_check.py`, `scripts/test_local_images_maintenance.py` (a temporary cache folder) | the deploy and release tools |
-| Gatling | `test/gatling/`, `sbt gatlingAll` | load and latency: [performance](../performance/practices.md) §1 |
+| Gatling | `test/gatling/simulations/`, compiled by `Gatling/compile`, not `Test/compile` (the fixture and benchmarks of `test/gatling/setup/` are in `Test`); `sbt gatlingAll` | load and latency: [performance](../performance/practices.md) §1 |
 | Browser | `browser-test/` (Playwright: one current build each of Chromium, Firefox and WebKit) on the `UiShotsServer` fixture: §10 | what only a real engine shows: votes and Back, keys, first frames, CSP and console |
 
 **1.2 One Play app per JVM.** `SharedPlayApp` and `ProductionFilters.withSharedApp` reuse one app
@@ -62,20 +62,47 @@ load does one of these, or builds its own `GuiceApplicationBuilder`. *Why:* pars
 `services.TestRoundServices` without an app). A spec of the scheduler itself
 (`JobSchedulerSpec`) builds its own.
 
+**1.4 A spec extends a base class, not the traits.** The bases are in `test/testkit/`:
+
+| Base | It is | For |
+|---|---|---|
+| `org.specs2.mutable.Specification` | specs2's own | a unit spec: no database, no Play helpers |
+| `testkit.AppSpec` | `PlaySpecification` | Play's test helpers (`FakeRequest`, `status`, `contentAsString`) without a database; with `PlayTestDb`, a Play-app spec that isn't sequential |
+| `testkit.AppDbSpec` | `AppSpec` with `PlayTestDb`, `sequential` | a spec through the Play app: `testDbApp { implicit app => }` (§2.1) |
+| `testkit.DbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `BeforeEach` (`SharedTestDb.truncateAll()`), `sequential` | a spec through services or `autoSession` without the app (§2.1) |
+
+Other traits follow the base (`extends AppDbSpec with AccountTestSupport`). A spec that needs more
+before each example overrides `before` and calls `super.before`; one that differs (no truncation,
+not sequential, its own `beforeAll`) extends `Specification` or `AppSpec` with what it needs.
+*Why:* a trait's members get forwarders in every class that mixes it in, and `PlaySpecification`
+is a trait of specs2's `SpecificationLike` and ten Play traits; through an abstract class they are
+generated once. Measured: the cold test compile 15 % faster, its sampled live heap about a fifth
+smaller, and it passes at 2048m ([plan](../plans/2026-11-30-test-framework-evaluation.md) §11).
+
+**1.5 A reusable component is tested once, as a component.** Its model gets a pure spec and its
+template a view spec that renders it from model values, edges included; a page that uses it
+checks only that it passes the component the right values (its count, its page, its URLs), not
+the component's rendering again. Example: the pager. `controllers.PagerSpec` tests `Pager`'s
+arithmetic, `views.PagerNavViewSpec` renders `pagerNav`/`pageLinks` (the range, the four links,
+the page box's URL, `max` and width, nothing for one page), and `GalleryOrderSpec` and
+`ContestFilesPageSpec` keep one range per page and the links that show the page's URLs. *Why:* a
+page spec starts an app and seeds a database to check what a template shows for given values,
+and each page that repeats it is one more place to change when the component does.
+
 ## 2. Isolation and the shared server
 
 **2.1 Choose isolation by session.** Pure DAO specs with the session threaded:
 `new AutoRollbackDb { }` (specs2) or `dbTest { session => }` (`AutoRollbackMunitDb`). Anything that
 goes through a service, `autoSession` or a Play app: `BeforeAll` +
-`BeforeEach(SharedTestDb.truncateAll())`. *Why:*
+`BeforeEach(SharedTestDb.truncateAll())`, which `testkit.DbSpec` gives (§1.4). *Why:*
 `autoSession` opens its own connection and sees only committed data, so an outer rollback
 transaction is invisible to it (`Secured.userFromRequest`, `GalleryService`, `Round.addUsers`).
 
 | Scenario | Approach |
 |---|---|
 | Pure DAO tests (session explicitly threaded) | `new AutoRollbackDb { }` (specs2) or `dbTest { session => }` (`AutoRollbackMunitDb`) |
-| Service/controller tests (`autoSession` internally) | `BeforeAll` + `BeforeEach(SharedTestDb.truncateAll())` |
-| Tests needing a running Play app | extend `PlayTestDb`, call `testDbApp { implicit app => }` |
+| Service/controller tests (`autoSession` internally) | extend `testkit.DbSpec`: `BeforeAll` + `BeforeEach(SharedTestDb.truncateAll())` |
+| Tests needing a running Play app | extend `testkit.AppDbSpec` (`PlayTestDb`), call `testDbApp { implicit app => }` |
 | Tests needing custom Play config | add `implicit val cfg: Map[String, String] = Map(...)` before `testDbApp` call — starts a fresh per-test app |
 | Tests through the release's filters (CSP, allowed hosts, CSRF on) | `ProductionFilters.withSharedApp { app => }` (or `CsrfTestApp.withCsrfApp`): one JVM-wide app, truncated per call, never stopped by a spec (no `running`, no `TestServer`); an example that moves app-level state (the pre-S3 upgrade window), binds modules or serves the app uses `ProductionFilters.withApp` / `withAppWith`; one config shared by a spec's examples: `ProductionFilters.OwnApp`, stopped in `afterAll` |
 
@@ -84,11 +111,11 @@ The DAOs are available in specs as `contestDao`, `imageDao`, `roundDao`, `select
 (`Round.usersRef`) must be accessed once before `round.users` is populated;
 `SharedTestDb.initialized` does this.
 
-**2.2 One MariaDB per JVM, on tmpfs.** `SharedTestDb.forTests`: MariaDB 10.6 (`SharedTestDb.Image`;
+**2.2 One MariaDB per JVM, on tmpfs** (so one per fork, §8.5). `SharedTestDb.forTests`: MariaDB 10.6 (`SharedTestDb.Image`;
 10.11 by `-Dwlxjury.test.mariadb-image=mariadb:10.11.14`, which moves the Gatling fixture to that
 version too), data directory on tmpfs (`size=1g`, so a runaway spec fails with "table is full"),
 128M buffer pool, 48M redo log, flushing off, 1M `max_allowed_packet`, 2000 open tables. The
-same setup serves `ConvertToInnoDbMigrationSpec`'s databases (on this server) and
+same setup serves the migration specs' scratch databases (on this server) and
 `SchemaBaselineSpec`'s container; not the Gatling fixture's, which stays production-like. The
 data lives in the Docker VM's memory (about 350 MB). *Why:* `TRUNCATE` re-creates table files:
 0.5–1 s per `truncateAll` on disk, 30–40 ms on tmpfs; the suite went from 21:25 to 6:57
@@ -155,6 +182,23 @@ are in `test/security/` (`testOnly security.*`, secure-coding §21), others are 
 or action with a reason; a hit is fixed or allowlisted for that one file, never silenced by
 widening a pattern (secure-coding header).
 
+**4.1a A spec checks behaviour or a rule, never the text of code** (the maintainer, 2026-12-15). A
+spec runs the code (a request through the router, a rendered template, a function's result) or
+scans the sources for a rule that holds over all of them, with its allowlist and self-test (4.1,
+4.2). It never asserts a copy of a piece of code: a line or expression of a `.scala`,
+`.scala.html`, `.js` or `.css` file, or a count of tokens in one. A pattern guard's allowlist
+may give a file the number of matches it is allowed (`CategoryOwnershipGuardSpec`,
+`SeriesReachGuardSpec`'s budgets): that counts a rule's hits, so a new site in a listed file is
+reviewed, and is not a copy of the code. Reading configuration or
+migrations as data (`conf/routes`'s entries, `application.conf` through `ConfigFactory`,
+migration SQL) is not code text. *Why:* a text copy breaks on every rewording or reformatting of
+correct code, and passes on a change that keeps the line but means something else (another route
+beside it, an equal bypass written differently). *Bad:* `must contain("private lazy val
+guardedRoutes: Routes = callerRoutes.map(...)")` on `app/api/ApiRouter.scala`. *Good:*
+`ApiRouterGuardSpec` sends every method of a set of paths through the router and compares each
+answer with the guarded group's or Tapir's; `RawSqlSpec`'s pattern (`createUnsafely(` only in
+listed files).
+
 **4.2 A guard must not pass vacuously** (partly enforced). Each guard needs a self-test that its
 scan finds the thing it guards: a known good match in the real sources, and a bad example it
 flags. Several guards don't have one yet (§12, T8). *Examples:*
@@ -170,16 +214,17 @@ without a region and a filter (db §9.3). *Examples:* `GroupedListParitySpec`,
 
 **4.4 Migration specs run on production-like chains.** A migration is tested on a database built
 the way production's was, not only on a fresh one: `FlywayUpgradeSpec` (a 9.16.3-built V70
-database upgraded by Flyway 13 equals a fresh one), `ConvertToInnoDbMigrationSpec` (production's
-V53 MyISAM schema), `UserContestRoleMigrationSpec`. Each uses its own database on the shared
-server, dropped after (db §8.4, §9.2). *Why:* B44 passed on fresh databases and could not have
+database upgraded by Flyway 13 equals a fresh one). It uses its own databases on the shared
+server, dropped after (db §8.4, §9.2). A one-time data migration's spec is deleted once
+production has run it; a guard the migration added that the app relies on stays, in its table's
+DAO spec (db §8.8). *Why:* B44 passed on fresh databases and could not have
 migrated production's history (`docs/plans/2026-11-03-flyway.md` §1).
 
 **4.5 Query plan checks.** `QueryPlanSpec` (`test/plans/`,
 [`2026-11-13-query-plan-checks.md`](../plans/2026-11-13-query-plan-checks.md)) checks the juror
 statements' query plans on a seeded corner with production-scaled statistics:
 `sbt -Dwlxjury.query-plans=true "testOnly plans.QueryPlanSpec"`, about 1 min, in a forked JVM and
-MariaDB container (datadir on disk) of its own (`Test / testGrouping`). It also checks the vote moves
+MariaDB container (datadir on disk) of its own (`Test / testGrouping`), with no other fork beside it (§8.5). It also checks the vote moves
 (`ImageJdbc.moveVotesAside`, `moveVotesBack`, db §7.3a) on a fixture of their own: files in four rounds with three
 jurors each and a small `vote_aside`, then an archive and a restore of 1,100 files; every statement EXPLAINed with
 the values it ran with in each scenario that ran it (the first of a scenario's runs of it: an archive's first 500
@@ -256,15 +301,22 @@ logins on its account (CI plan, "Anonymous Wikimedia access").
 
 **5.3 Live and high-load tests are behind flags, off by default.** `-Dintegration=true`:
 `AppendImagesSpec` "get international images", `ImagesFromListSpec`,
-`LocalImageCacheServiceIntegrationSpec` (CI weekly, `integration.yml`, anonymous);
+`LocalImageCacheServiceIntegrationSpec`, `MwMonumentListSourceSpec` (uk.wikipedia's monument lists)
+(CI weekly, `integration.yml`, anonymous);
 `-Ddocker.tests=true`: `LocalImageCacheServiceDockerSpec` (50 downloads); `-Dimport.scale=true`:
 `ImportScaleSpec`. `build.sbt` forwards these keys to the forked test JVM, with
 `generate.baseline`, `import.latencyMs`, `import.pageSize` and `wlxjury.test.mariadb-image`; the
 Gatling flags (`gatling.*`, the stress flags of performance §1.3) go through
 `Gatling / javaOptions`. Everything else uses fakes: `FakeCommonsSource`, `FakeWikimedia`,
-`FakeMonumentListSource`, mock servers. *Why:* no network flakiness by default, and no load on
-Wikimedia from every run. The live group by hand:
-`sbt -Dintegration=true "testOnly controllers.AppendImagesSpec controllers.ImagesFromListSpec services.LocalImageCacheServiceIntegrationSpec"`
+`FakeMonumentListSource`, mock servers. The shared app (`testDbApp`) has the live bindings: a spec
+whose request runs an import or a distribution job (jobs run inline) or asks Commons on the
+request's thread takes `testDbAppWith(services.NoLiveWikimedia.bindings: _*)` (an empty Commons, no
+monument lists, empty categories); the users page's wiki-account look-up (`Global.commons`) is
+answered by the account specs' `OfflineWikiAccounts`. A sweep: the suite under
+`strace -f -e trace=connect`; a test JVM's `connect()` to a non-loopback address is a leak (`jsTest`'s
+`npm ci` reaches the npm registry, which is not a spec). *Why:* no network
+flakiness by default, and no load on Wikimedia from every run. The live group by hand:
+`sbt -Dintegration=true "testOnly controllers.AppendImagesSpec controllers.ImagesFromListSpec services.LocalImageCacheServiceIntegrationSpec services.imports.MwMonumentListSourceSpec"`
 (with the direct launcher on Windows the `-D` goes before `-jar`).
 
 **5.4 OAuth providers are faked.** `OAuthControllerSpec` and `OAuthRouterSpec` use fake providers;
@@ -333,7 +385,8 @@ CSS class names.
 
 **8.1a Every local run has a time limit.** `agent-check.py` stops the run's whole process tree
 after `--timeout` seconds (default 1200 for targeted specs; `--timeout 1800` for the full suite:
-about 15 min alone and up to 19 beside two other runs, 2026-12-10, compile included) and exits 124 with `TIMED OUT after N s`, keeping the
+about 15 min alone in one fork and up to 19 beside two other runs, 2026-12-10, compile included;
+in the default 3 forks the specs take about 7 min, §8.5) and exits 124 with `TIMED OUT after N s`, keeping the
 log. `--timeout 0` means none (the CI workflows pass it and rely on each job's
 `timeout-minutes`). A 124 is a stalled run, not a failing test: read the log's tail (the last
 spec started, a Hikari clock-leap warning) before rerunning, and never raise the limit to hide a
@@ -367,12 +420,13 @@ are not compared or recorded as results; rerun it (`WallTimeCheckSpec`).
 **8.2 sbt runs take a slot of the shared lock** across worktrees and agents
 ([workflow](../workflow/practices.md) §4.2): as many runs at once as the host's memory and cores
 allow (one per 4 cores, 5 GB each), one on a small host, on macOS and on Windows. The full suite
-shares the lock; the fixture server (§10.6) takes an ordinary slot admitted as 8 GB (`--run-gb
+shares the lock, admitted at its forks' memory (`--run-gb 10` for the default 3 forks, §8.5); the fixture server (§10.6) takes an ordinary slot admitted as 8 GB (`--run-gb
 8`). A benchmark, a load test and the live specs (§5.3) run alone (`agent-check.py --lock
 --exclusive`, or the lock taken by hand).
 
-**8.3 CI on every PR.** `ci.yml`: the full sbt suite and Jest on MariaDB 10.6.22 (10.11.14 on
-master pushes and weekly), about 5½ minutes; `QueryPlanSpec` only on master pushes, weekly and
+**8.3 CI on every PR.** `ci.yml`: the full sbt suite (in 3 forks, §8.5; a manual run's
+`test_forks` input chooses another number), Jest and `Gatling/compile` on MariaDB 10.6.22 (10.11.14 on
+master pushes and weekly), about 10 minutes with the cold compile (16 in one fork); `QueryPlanSpec` only on master pushes, weekly and
 manual runs, `release/*` PRs and PRs labelled `query-plans` (§4.5), never in `coverage.yml`; `deployment.yml`: the Python tests and the release
 tests; `coverage.yml`: the same suite instrumented (§9); `integration.yml`: the live group
 weekly. The check to require on `master` is `CI / sbt test (mariadb:10.6.22)` (CI plan, U8);
@@ -380,6 +434,61 @@ coverage is never required.
 
 **8.4 Read results by totals and exit code.** A failure-path test may log `[error]`; the totals and
 the process's exit code decide. Full logs stay under `target/checks/`.
+
+**8.5 The suite runs in forks.** `Test / testGrouping` (`build.sbt`; the rules in
+`project/TestForks.scala`, checked by `deployment.TestForksSpec`) splits the specs into N groups, each
+a forked JVM (768m, as before) with its own MariaDB container (§2.2), and runs the N at once:
+- **N** is `-Dwlxjury.test.forks=N` on sbt's command line, read when the build loads (not by `set`);
+  without it, one fork per 4 cores, at most 3 (3 on a 12-core host, 1 on CI's 4 cores, which sets
+  its own: §8.3), and no more than a shared lock slot has room for ("Choosing N"). `-Dwlxjury.test.forks=1` is the one JVM of before, in the same order.
+- **The groups** are balanced by the specs' times in `project/test-durations.tsv` (committed;
+  seconds per spec from sbt's JUnit reports, `target/test-reports/TEST-*.xml`): longest first, each
+  to the group with the least time so far. A spec not there by its full name takes the time of
+  the one spec there with the same class name (a spec moved to another package), else the median.
+  It is refreshed at each release and after a move of the test tree (and whenever sbt warns that
+  it is stale: more than 5 % of the specs in neither name, or entries for specs that no longer
+  exist): clear `target/test-reports` (sbt keeps the reports of specs that no longer exist), run
+  the full suite in one fork, then `sbt testDurations`, which writes the file from that run's
+  reports, and commit it. A stale file only unbalances the forks. The build names no spec but
+  `QueryPlanSpec`. sbt logs the groups' expected times at the start, for all the specs, before
+  `testOnly`'s filter.
+- **`testOnly`** filters within the groups: a fork whose group has no selected spec doesn't start,
+  so one spec is one JVM, and `testOnly controllers.*` is up to N.
+- **One fork, to rerun what a fork did:** `-Dwlxjury.test.forks=1 "testOnly <specs>"` runs them in
+  one JVM. A spec that fails only in the full run, beside others, is an order dependency within its
+  fork (§2.5): `sbt "show Test/testGrouping"` lists each fork's specs in their order (`fork-<n>`;
+  its JVM has `-Dwlxjury.test.fork=<n>`).
+- **Choosing N:** a run takes about 4 GB for sbt after a compile and about 2 GB a fork (its JVM,
+  about 1.4–1.5 GB resident, and its container, about 0.5 GB): a full run of 3 forks that compiled
+  first peaked at 10.0 GB, so it takes its lock slot with `--run-gb 10` (workflow §4.7); the
+  [plan](../plans/2026-11-30-test-framework-evaluation.md) §12 has the times and the memory of N = 1
+  to 4. Without the property, a run that `agent-check.py --lock` admitted beside other runs gets
+  no more forks than its slot has room for, one per 2 GB above 4 (`AGENT_CHECK_ADMITTED_GB`;
+  `--run-gb 8`: two, `--run-gb 10`: three); a run alone on the lock (`--exclusive`, or one slot)
+  and a run without the script get the cores' number. Below 6 GB the build still runs one fork,
+  as an exception to that rule: the default 5 GB slot is sized for a few specs, whose one JVM stays
+  small, while the full suite in one JVM grows to about 2.2 GB and, with a compile first, takes
+  about 7 GB, so a full run reserves at least `--run-gb 7` even in one fork. An explicit
+  `-Dwlxjury.test.forks=N` always wins and is not capped: the lock still counts the run at its
+  `--run-gb`, so a run that names N reserves 4 + 2 × N GB for it.
+- **A fork-safe spec** keeps to its JVM and its container: its own database's tables, temporary
+  files of its own, a free port (`new ServerSocket(0)`). One that is not writes a fixed path another
+  spec reads, binds a fixed port, or expects another spec to have run before it in its JVM (§2.5).
+  Such a spec is made safe: a spec that needs another's state sets it up itself (a group of its
+  own is another JVM, which has none of that state), and a spec that needs a resource no other
+  spec may use at the same time takes a unique one (a free port, a path of its own). A group of
+  its own still runs beside the other forks; only a group weighted N on `ForkedTestGroup`, as
+  `QueryPlanSpec`'s is, runs alone.
+- **`QueryPlanSpec`'s group** (§4.5) counts as N forks, so it runs alone, before or after the
+  others.
+
+*Why:* the examples' own work, one spec after another in one JVM, was three quarters of a full run
+(plan §10); the forks run it side by side: 3 forks took a full run from 971 s to 401 s locally and
+CI's from 824 s to 454 s, for about 2.7 GB more when nothing is compiled, 10.0 GB in all with a compile first (plan §12). One container per fork, not one schema per fork in a
+shared container: the lock specs read the whole server's `INNODB_TRX` (`LockWaits`,
+`HandlerLocksSpec`), the migration specs create and drop databases of fixed names, and a shared
+server would mix the forks' locks and load; a container costs about 4.5 s to start, in parallel with
+the others, and 0.5 GB (plan §12).
 
 ## 9. Coverage
 
@@ -711,8 +820,9 @@ accumulate until `target/browser-test/` is deleted.
 | 2.4 the pool belongs to Play's app; the tests' own pool is HikariCP | `ConnectionPoolConfigSpec` | enforced |
 | 3.1 lock specs fail without the lock | each lock spec's own "without the lock" check (db §7.6) | enforced per spec |
 | 3.2 `round_image` invariants | `RoundImageInvariants` in the write specs | enforced |
+| 4.1a no assertion on the text of code | review (the checklist's line) | review; the specs still asserting it are listed in §12 (css-text, series-grant-text, restore-script-text, vendor-patch-text) |
 | 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`; `StructuralWritesSpec` checks its list for stale entries | partly enforced: not in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec` (§12, T8) |
-| 4.4 production-like chains | `FlywayUpgradeSpec`, `ConvertToInnoDbMigrationSpec` | enforced |
+| 4.4 production-like chains | `FlywayUpgradeSpec` | enforced |
 | 5.1 anonymous Wikimedia, no credentials in workflows | `TestConfigAnonymousSpec`, `AnonymousBotsSpec` | enforced |
 | 5.3 live specs off by default | `skipAllUnless` / `skipped` in each live spec | enforced per spec |
 | 6.1 no CSS-class assertions | review | planned: a scan of `test/` and `javascript-test/` for class selectors, with an allowlist of classes that are the behaviour (`is-invalid`, `active`; Jest's `show`, `collapsed`, `tomselected`, `loading`) |
@@ -741,8 +851,8 @@ Ids continue the dependencies doc's T1–T4.
 - **T6 (6.2):** absence assertions that pass when the page changed:
   `doc.select(".wlx-approvals").size === 0` (`GalleryByRateViewSpec`); `ThemeViewSpec`'s
   `if (…) page must not(contain(value))`.
-- **T7 (7.2):** `Thread.sleep` in `JobSchedulerSpec`, `LocalImageCacheServiceSpec`,
-  `ConvertToInnoDbMigrationSpec` and `CommonsFileCheckSpec`.
+- **T7 (7.2):** `Thread.sleep` in `JobSchedulerSpec`, `LocalImageCacheServiceSpec` and
+  `CommonsFileCheckSpec`.
 - **T8 (4.2):** `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec` and `ExportsSpec` have no
   self-test that their scan still matches anything.
 - **T9 (10.4):** tests that work on the fixture contest's Rounds page after its load, which a
@@ -754,3 +864,23 @@ Ids continue the dependencies doc's T1–T4.
   test ("keeps the Rounds page's filter through Matching files") clicks a link there, and retries the page's load and
   the click until it lands. Fix: give the round-creating specs a contest of their own (images of the two monuments,
   jurors, an admin), or point these at one no spec writes to.
+- **css-text (4.1a):** specs that assert a rule of a stylesheet as text, which a spec without a
+  browser can't compute: `RoundFrameSpec`'s current tab without `font-weight` (`.wlx-setup-current`),
+  its current step in forced colours (`border-block-end` under `@media (forced-colors: active)`) and
+  the Pages button's names hidden in print (`codex-theme.css`'s `@media print`); `LargeViewImageBoxSpec`'s
+  `fitted` (`#large_image[width][height] {` in `main.css`). Fix: a computed style in Jest with the
+  stylesheet loaded (as `large-view.test.js` does) where jsdom applies the media, otherwise a browser
+  test with `emulateMedia` (forced colours, print).
+- **series-grant-text (4.1a):** `SeriesReachGuardSpec`'s "read live grants in SeriesAdminJdbc through
+  liveJoin, and held grants through heldGrantCondition" matches `private val liveJoin = sqls…` and
+  each listed method's body for `$liveJoin` or `heldGrantCondition(`. Fix: a DB spec with a grant
+  waiting for confirmation and a revoked one: every live reader returns neither, every held reader
+  the waiting one only (`SeriesAdminsSpec` covers some readers; `liveInSeries`, `liveByUser`,
+  `hasHeldGrant`, `withHeldGrant` and `holdsGrantOnContest` not yet).
+- **restore-script-text (4.1a):** `NoInlineScriptsSpec` recognises the large views' restore script
+  by its exact body (`Restore`). Fix: classify by file only and leave the body to
+  `InlineScriptHashesSpec`, which hashes the rendered scripts.
+- **vendor-patch-text (4.1a):** Jest specs that assert the text of `public/javascripts/unitegallery.js`:
+  `unitegallery-alt.test.js` (the `escapeAttr(…)` lines and their count) and
+  `unitegallery-patches.test.js` (`tile_as_link: false,` and the other defaults). Fix: run the
+  patched gallery in jsdom and read the defaults and the rendered `alt` from it.

@@ -2,24 +2,18 @@ package services.distribution
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.imports.{FakeCommonsSource, FakeFile}
 import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
 import services.{RoundService, TestRoundServices}
+import testkit.DbSpec
 
 /** Why a listed file is not eligible (fix/file-list-reasons, V124): the list step records, beside the disposition
   * `ineligible`, the first rule the file fails in `FilterReason.Order` (a conflict of interest, a round left out, then
   * the round's filters), in a fill's version and in a source preview's proposed one; the files the fill takes are the
   * eligible ones, as before. Jobs run inline; truncation, not AutoRollback.
   */
-class ListReasonsSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class ListReasonsSpec extends DbSpec {
 
   private val Large = (3000, 2000)  // 6 Mpx
   private val Small = (1000, 800)   // 0.8 Mpx

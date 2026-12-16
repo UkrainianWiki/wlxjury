@@ -106,7 +106,10 @@ before and after.
 - **shared-fake-commons-timing**: do `shared-fake-commons` right after the parallel forks (it is
   §5.6's `swappable-commons-source`, decided for "after Q10's parallel forks, measured again then"), or
   now, before them? Recommended: right after, as decided. **Decided (2026-12-16): right after;** #408
-  merged, so it is next with step 1.
+  merged, so it is next with step 1. *Measured since (the test-cost plan §12, "For
+  `swappable-commons-source`"):* the 235 per-test apps take 44–49 s in all, about 0.2 s each since #399,
+  not this table's 70–85 s; at 3 forks moving them all saves at most about 20 s of a 400 s run, and
+  §12 reads that as not worth it for speed. Put back to the maintainer before it is built.
 - **parity-oracles**: keep `ListPositionSpec`'s and `GroupedListParitySpec`'s old queries as permanent
   oracles (35 s), or retire them now that the rewritten reads have run in production, keeping a
   small fixed-expectation spec instead? Recommended: retire, as with the historical migration specs.

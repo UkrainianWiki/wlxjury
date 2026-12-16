@@ -3,19 +3,18 @@ package controllers
 import db.scalikejdbc._
 import play.api.libs.json.Json
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.{ImageCheckState, RoundImageCheckHandler}
 import services.jobs.{JobJdbc, JobStatus, NewJob, Progress}
+import testkit.AppDbSpec
 
 /** The file list repair job's progress and outcome on the page that started it, root's only: every round's on the
   * rounds page, a round's on its Matching files' first tab (design D, step 4, task 7; Round info before; not the round
   * form, not its contest's admins), as a summary line
   * when done and as the polled job status otherwise.
   */
-class RoundImageCheckResultPageSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundImageCheckResultPageSpec extends AppDbSpec {
 
   private val contestId = 10L
 

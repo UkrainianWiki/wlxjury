@@ -1,12 +1,13 @@
 package controllers
 
 import controllers.CsrfTestApp.{token, withCsrfApp}
-import db.scalikejdbc.{ApiTokenJdbc, PlayTestDb, User}
+import db.scalikejdbc.{ApiTokenJdbc, User}
 import play.api.Application
 import play.api.http.HeaderNames
 import play.api.mvc.{CookieHeaderEncoding, FlashCookieBaker, Result, SessionCookieBaker}
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import services.ApiTokenService
+import testkit.AppDbSpec
 
 import scala.concurrent.{Await, Future}
 import scala.concurrent.duration._
@@ -18,9 +19,7 @@ import scala.concurrent.duration._
   * makes the cookie persistent; API tokens survive a password change and are revoked together on
   * the profile.
   */
-class SessionsSpec extends PlaySpecification with PlayTestDb with AccountTestSupport {
-
-  sequential
+class SessionsSpec extends AppDbSpec with AccountTestSupport {
 
   private val day = 24 * 3600L
 

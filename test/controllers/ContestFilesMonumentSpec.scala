@@ -4,17 +4,16 @@ import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
 import play.api.Application
 import play.api.libs.json.JsObject
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.imports.DeletedFiles
+import testkit.AppDbSpec
 
 /** The contest files page's monument filter (`monument=`, decision D8 of 2026-11-13), and the
   * page refused to the contest's jurors (the maintainer's decision of 2026-11-14, reversing D9):
   * they browse within their round, whose lists take the monument filter.
   */
-class ContestFilesMonumentSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class ContestFilesMonumentSpec extends AppDbSpec {
 
   private val Author = "SecretAuthor"
 

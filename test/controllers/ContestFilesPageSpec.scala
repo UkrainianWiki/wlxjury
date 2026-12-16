@@ -5,16 +5,15 @@ import org.intracer.wmua.{ContestJury, Image}
 import play.api.Application
 import play.api.libs.json.JsObject
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.imports.{ContestCountries, DeletedFiles}
+import testkit.AppDbSpec
 
 /** The contest's files, those deleted on Commons too, and a round's deleted ones; and the
   * round statistics' count of them.
   */
-class ContestFilesPageSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class ContestFilesPageSpec extends AppDbSpec {
 
   private def image(id: Long, name: String) =
     Image(id, s"File:$name.jpg", Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/$name.jpg"), None, 800, 600)
@@ -210,10 +209,12 @@ class ContestFilesPageSpec extends PlaySpecification with PlayTestDb {
         first must contain("All files<span class=\"wlx-count\"> 18</span>")
         tiles(first) === (1L to 15L).toList
         tiles(second) === List(16L, 17L, 18L)
+        // the page passes the pager its count, its page and its page URLs; how the pager renders
+        // them (the page box and its URL with {page}, the other links) is views.PagerNavViewSpec's
+        first must contain(s"""href="/contest/${f.contest.getId}/files?page=2" rel="next"""")
         second must contain(s"""href="/contest/${f.contest.getId}/files" rel="prev"""") // to page 1
         first must contain("1–15 of 18")
         second must contain("16–18 of 18")
-        first must contain(s"""data-page-url="/contest/${f.contest.getId}/files?page={page}"""")
       }
     }
 

@@ -14,6 +14,11 @@ on:
   schedule:
     - cron: '41 3 * * 1'   # Mondays 03:41 UTC
   workflow_dispatch:
+    inputs:
+      test_forks:
+        description: The number of forked test JVMs (testing practices §8.5)
+        required: false
+        default: '3'
 
 # Read-only token. Fork PRs get a read-only one anyway; this keeps same-repo PRs the same.
 permissions:
@@ -150,15 +155,21 @@ jobs:
         # CLAUDE.md's options, but sbt gets 2g: a cold Test/compile (no incremental state on a
         # runner) runs out of heap at 512m. The check script keeps the full output in target/checks/
         # and prints a bounded summary; the full log is uploaded below. build.sbt forwards
-        # -Dwlxjury.test.mariadb-image to the forked test JVM (SharedTestDb.Image).
+        # -Dwlxjury.test.mariadb-image to the forked test JVMs (SharedTestDb.Image). The specs run in
+        # TEST_FORKS forked JVMs at once, each with its own MariaDB container (testing practices §8.5;
+        # the default would be 1 on the runner's 4 cores; the choice and its times: the test build
+        # cost plan's §12). Gatling/compile compiles the simulations, which Test/compile leaves out
+        # (build.sbt), so that they stay checked.
         run: >-
           python3 scripts/agent-check.py --timeout 0 --
           sbt -J-Xmx3g -J-Dfile.encoding=UTF-8 "-Dwlxjury.test.mariadb-image=$MARIADB_IMAGE"
-          "-Dwlxjury.query-plans=$QUERY_PLANS"
+          "-Dwlxjury.query-plans=$QUERY_PLANS" "-Dwlxjury.test.forks=$TEST_FORKS"
           'set Test / javaOptions ++= Seq("-Xmx768m", "-Dfile.encoding=UTF-8")'
-          Test/compile test
+          Test/compile Gatling/compile test
         env:
           MARIADB_IMAGE: ${{ matrix.mariadb }}
+          # 3 forks on the runner's 4 cores (a manual run may choose)
+          TEST_FORKS: ${{ inputs.test_forks || '3' }}
 
       # QueryPlanSpec's report (docs/plans/2026-11-13-query-plan-checks.md): R1, R3, the canary,
       # the seed's times, in the job's summary, whether it passed or failed; on the 10.11 leg it

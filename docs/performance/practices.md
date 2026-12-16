@@ -25,7 +25,9 @@ fixture's.
 
 **1.1 Pick the simulation for the path.** `test/gatling/simulations/`, settings in
 `test/resources/gatling-perf.conf` (any key by `-Dgatling.<key>=…`); `sbt gatlingAll` runs all,
-`RoundDistributionSimulation` first.
+`RoundDistributionSimulation` first. They compile in the `Gatling` configuration (`sbt Gatling/compile`, which
+`Gatling/testOnly` and `gatlingAll` run first), not in `Test/compile`; the fixture, its server and the
+benchmarks (`test/gatling/setup/`) stay in `Test` (`Test/runMain gatling.setup.…`).
 
 | Simulation | Run it for |
 |---|---|

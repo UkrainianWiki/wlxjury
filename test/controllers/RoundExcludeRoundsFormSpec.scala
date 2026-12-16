@@ -1,10 +1,11 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, Round, RoundImageJdbc, User, VoteJdbc}
+import db.scalikejdbc.{Round, RoundImageJdbc, User, VoteJdbc}
 import org.intracer.wmua.{ContestJury, Image}
 import org.jsoup.Jsoup
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import scala.jdk.CollectionConverters._
 
@@ -13,9 +14,7 @@ import scala.jdk.CollectionConverters._
   * disabled, on the round's form; refused with the form's error for another contest's round, a value
   * that is no round and the round itself.
   */
-class RoundExcludeRoundsFormSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundExcludeRoundsFormSpec extends AppDbSpec {
 
   private def image(id: Long) = Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
 

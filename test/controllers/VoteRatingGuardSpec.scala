@@ -7,10 +7,11 @@ import org.jsoup.nodes.Document
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.RoundService
 import services.RoundService.{RatingChange, RatingSaved}
+import testkit.AppDbSpec
 
 import java.time.{LocalDate, ZoneOffset}
 import scala.concurrent.Future
@@ -24,9 +25,7 @@ import scala.concurrent.Future
   * what changed and when, until their first vote; never an organizer or admin viewing a juror's files; never on the
   * large view (the voting loop: no read added there).
   */
-class VoteRatingGuardSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
-
-  sequential
+class VoteRatingGuardSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private val Rated5  = Round.ratesById(5)
   private val Rated10 = Round.ratesById(10)

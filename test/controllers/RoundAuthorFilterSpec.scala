@@ -7,8 +7,9 @@ import org.scalawiki.wlx.dto.Monument
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.AppDbSpec
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets.UTF_8
@@ -20,9 +21,7 @@ import scala.jdk.CollectionConverters._
   * links of round pages opening the round's list; for jurors `author=` silently ignored
   * everywhere, with no author in any page; and the refusals, which are the gallery's as without it.
   */
-class RoundAuthorFilterSpec extends PlaySpecification with PlayTestDb {
-
-  sequential
+class RoundAuthorFilterSpec extends AppDbSpec {
 
   private val A = "O'Brien"
   private val Q = "author=" + URLEncoder.encode(A, UTF_8) // author=O%27Brien

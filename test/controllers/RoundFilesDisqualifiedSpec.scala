@@ -10,9 +10,10 @@ import play.api.Application
 import play.api.i18n.{Lang, MessagesApi}
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
 import scalikejdbc._
 import services.series.{ContestSeries, SeriesAdmins}
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -25,9 +26,7 @@ import scala.jdk.CollectionConverters._
   * in now, which leads back to the tab (`back=dq`); the header's Stop lands back on the tab it was pressed on. The
   * examples of the retired page's spec (`RoundConflictsAuthorizationSpec`) are here, at the tab, each named as it was.
   */
-class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
-
-  sequential
+class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
 
   // ---------------------------------------------------------------------------------------------------------------
   // The retired page's fixture: contest 10, files 1 and 2 by its board member, 3 by nobody, in a stopped round with

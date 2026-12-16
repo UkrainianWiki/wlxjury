@@ -3,12 +3,13 @@ package controllers
 import db.scalikejdbc.{Round, User}
 import org.intracer.wmua.RejectedMode
 import org.jsoup.Jsoup
-import play.api.test.{Helpers, PlaySpecification}
+import play.api.test.Helpers
+import testkit.AppSpec
 
 import scala.jdk.CollectionConverters._
 
 /** The round form's rejection choice and compatibility with the two older fields. */
-class RejectedByChoiceSpec extends PlaySpecification {
+class RejectedByChoiceSpec extends AppSpec {
   implicit val messages: play.api.i18n.Messages = Helpers.stubMessages()
 
   private val base = Map(

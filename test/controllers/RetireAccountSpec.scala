@@ -14,6 +14,7 @@ import scalikejdbc._
 import services.AccountRetirement._
 import services.distribution.{RoundRebalanceHandler, RoundRebalanceService}
 import services.{AccountRetirement, TestRoundServices, UserService}
+import testkit.AppDbSpec
 
 import java.util.concurrent.CountDownLatch
 import scala.concurrent.{Await, Future}
@@ -29,9 +30,7 @@ import scala.jdk.CollectionConverters._
   * `security.account` lines, and the races with `round_user` inserts (round creation and adding a
   * juror skip or refuse a retired account; a retirement after an assignment is refused).
   */
-class RetireAccountSpec extends PlaySpecification with PlayTestDb with AccountTestSupport {
-
-  sequential
+class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
 
   private implicit val autoSession: DBSession = AutoSession
 

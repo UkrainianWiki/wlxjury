@@ -2,12 +2,11 @@ package services
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import play.api.Configuration
 import scalikejdbc._
 import services.distribution.{RoundQuorum, RoundRebalanceHandler, RoundRebalanceService}
 import services.jobs.JobError
+import testkit.DbSpec
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.concurrent.ExecutionContext.Implicits.global
@@ -24,14 +23,9 @@ import scala.concurrent.{Await, Future}
   * or the round's own, refused as changed, also with no race), add juror to a running round and to one in review (refused), reassign to a receiver (refused), and
   * jurors per file's fill (no task given). Jobs run inline; truncation, not AutoRollback.
   */
-class JurorRecheckSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
+class JurorRecheckSpec extends DbSpec {
 
   private implicit val autoSession: DBSession = AutoSession
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
 
   private val roundService: RoundService = TestRoundServices.roundService()
 

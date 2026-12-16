@@ -111,7 +111,7 @@ hash before writing anything (trimmed, at most 72 bytes: `PasswordHasher.newPass
 (ScalikeJDBC's statement and error logging off).
 
 **Guards.** `PasswordHasherSpec`, `PasswordStorageSpec` (never SHA-1; P8 grace period and
-retirement), `db.LegacyPasswordRetirementMigrationSpec`;
+retirement);
 `security.RawSqlSpec` G4b (`MessageDigest` only in listed files, SHA-1 only in `PasswordHasher`).
 
 **Exceptions** (`RawSqlSpec.Digests`): `ApiTokenService.hash`, SHA-256 of random 256-bit
@@ -377,9 +377,9 @@ any write;
 `UserContest.roles` ignores any other stored value (the membership is inactive).
 
 **Guards.** `security.RoleValuesSpec` (G1: no split of a role value; role form fields
-allowlisted; the allowlist is exact), `RoleAssignmentSpec`, `UserContestSpec`,
-`UserContestRolesSpec`, `db.UserContestRoleMigrationSpec` (the constraint), `LastAdminGuardSpec`
-(the last admin), `services.JurorRecheckSpec` (a juror set to "No role" while a page is open).
+allowlisted; the allowlist is exact), `RoleAssignmentSpec`, `UserContestSpec` (the DAO's writers;
+"the role constraint", V76's `CHECK`), `UserContestRolesSpec`, `LastAdminGuardSpec` (the last admin),
+`services.JurorRecheckSpec` (a juror set to "No role" while a page is open).
 
 The round form's hidden `"roles"` (always `jury`, `editRound.scala.html`; `round.roles` is
 read only by the navbar) verifies `User.isContestRole` too.
@@ -648,7 +648,7 @@ the same 404 page (N7). The first root of an empty database comes from `/setup` 
 `wlxjury.setup.token` (P20).
 
 **Guards.** `AccountInvitationSpec`, `ShareLinkSpec`, `AdminSetPasswordSpec`, `OwnAccountSpec`,
-`AccountReviewFixesSpec`, `SetupSpec`, `db.AccountVerificationMigrationSpec`, `MultiContestUserSpec`,
+`AccountReviewFixesSpec`, `SetupSpec`, `db.scalikejdbc.AccountTokenJdbcSpec`, `MultiContestUserSpec`,
 `UserControllerSpec`, `AccountSearchSpec`, `WikiTakenPanelSpec`, `RetireAccountSpec`,
 `DuplicateAccountsSpec`, `AccountJoinSpec`, `WikiConfirmSpec`, `PasswordLinksListSpec`, `RemoveMemberSpec`.
 

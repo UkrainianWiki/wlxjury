@@ -2,22 +2,16 @@ package db.scalikejdbc
 
 import db.scalikejdbc.RoundImageJdbc.{Origin, Status, SyncResult}
 import org.intracer.wmua.{ContestJury, Image, Vote}
-import org.specs2.mutable.Specification
-import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.imports.DeletedFiles
+import testkit.DbSpec
 
 /** round_image (V84) kept in step with the votes by every writer of vote and vote_aside
   * (docs/plans/2026-11-02-round-images-two-step.md, §5, P1), and [[RoundImageInvariants]]
   * finding each kind of drift. Service-level writers use auto-commit sessions: truncation,
   * not AutoRollback.
   */
-class RoundImageJdbcSpec extends Specification with TestDb with BeforeAll with BeforeEach {
-
-  sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+class RoundImageJdbcSpec extends DbSpec {
 
   private def image(id: Long, monumentId: Option[String] = None) =
     Image(id, s"File:Image$id.jpg", None, None, 640, 480, monumentId.orElse(Some(s"07-101-000$id")))
@@ -221,6 +215,48 @@ class RoundImageJdbcSpec extends Specification with TestDb with BeforeAll with B
       val (r1, _, _) = setUp()
       exec(sqls"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES (1, 1, 999, 0)")
       (RoundImageInvariants.violations(999L) must beEmpty) and clean(r1)
+    }
+  }
+
+  /** The table's own guards (V84), behind the writers: raw statements, as a DB browser or a bug
+    * past the DAO would write them.
+    */
+  "the round_image table" should {
+
+    def oneRound(): Long = {
+      implicit val contest: ContestJury = createContests(10).head
+      imageDao.batchInsert(Seq(image(1)))
+      roundDao.create(Round(None, 1, None, contest.getId)).getId
+    }
+
+    def put(r: Long, column: String, value: String): scala.util.Try[Unit] = scala.util.Try(exec(
+      sqls"REPLACE INTO round_image (round_id, page_id, ${SQLSyntax.createUnsafely(column)}) VALUES ($r, 1, $value)"))
+
+    "take the statuses and the ways in the app writes, nothing else, byte for byte" in {
+      val r = oneRound()
+      (forall(Status.All)(st => put(r, "status", st) must beSuccessfulTry)) and
+        (forall(RoundImageJdbc.AddedHow.All)(how => put(r, "added_how", how) must beSuccessfulTry)) and
+        (forall(Seq("IN", "gone"))(st => put(r, "status", st) must beFailedTry)) and
+        (put(r, "added_how", "other") must beFailedTry)
+    }
+
+    "refuse a row of no round or no image (its foreign keys; their cascades: \"go with a deleted round or image\")" in {
+      val r = oneRound()
+      (scala.util.Try(exec(sqls"INSERT INTO round_image (round_id, page_id) VALUES (${r + 100}, 1)")) must beFailedTry) and
+        (scala.util.Try(exec(sqls"INSERT INTO round_image (round_id, page_id) VALUES ($r, 7)")) must beFailedTry) and
+        (RoundImageJdbc.byRound(r) must beEmpty)
+    }
+
+    "store the region the galleries compute (ImageDbNew.regionOf), for long and odd monument ids" in {
+      val r = oneRound()
+      imageDao.batchInsert((2L to 4L).map(image(_)))
+      val ids = Seq(1L -> "x" * 190, 2L -> "UA-12", 3L -> "-", 4L -> "1234-5")
+      ids.foreach { case (p, m) => exec(sqls"INSERT INTO round_image (round_id, page_id, monument_id) VALUES ($r, $p, $m)") }
+      val regionOf = SQLSyntax.createUnsafely(db.scalikejdbc.rewrite.ImageDbNew.regionOf("ri.monument_id"))
+      DB.readOnly { implicit s =>
+        sql"SELECT ri.region <=> $regionOf, ri.region FROM round_image ri WHERE ri.round_id = $r ORDER BY ri.page_id"
+          .map(rs => rs.boolean(1) -> rs.stringOpt(2)).list()
+      } === List(true -> Some("xxx"), true -> Some("UA"), true -> None, true -> Some("123"))
     }
   }
 }

@@ -7,7 +7,8 @@ import org.jsoup.nodes.{Document, FormElement}
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
-import play.api.test.{FakeRequest, PlaySpecification}
+import play.api.test.FakeRequest
+import testkit.AppDbSpec
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -20,9 +21,7 @@ import scala.jdk.CollectionConverters._
   * the header's buttons land back on it with the Rounds page's filter, a re-apply on Matching files; Add round keeps
   * Cancel, to the Rounds page (question B7).
   */
-class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
-
-  sequential
+class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** An account as a request has it: signed in as `user` (None: signed out), the session's contest `current`. */
   private final case class Who(name: String, user: Option[User], current: Option[Long])
@@ -980,7 +979,9 @@ class RoundRulesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
   "File rules of a round given out, the fix round [F1, F3, F4, F5, F7, F9]" should {
 
     "change on each section's POST only that section's columns, in each of the six phases given out, the box off and on, on a round of non-default values everywhere else: the whole row, its jurors, its criteria and its jobs [F9]" in {
-      testDbApp { app =>
+      // the new files' jobs run inline and read the round's categories and upload dates: never on the live Commons
+      // (testing §5.3)
+      testDbAppWith(services.NoLiveWikimedia.bindings: _*) { app =>
         val c         = phaseContest()
         val admin     = Who("admin", Some(c.admin), Some(c.id))
         val criterion = CriterionJdbc.add("Composition", None).toOption.get.id

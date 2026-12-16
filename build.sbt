@@ -119,12 +119,20 @@ lazy val root =
       libraryDependencies := libraryDependencies.value.map { m =>
         if (m.organization == "org.openjdk.jmh" && m.configurations.isEmpty) m % Test else m
       },
-      // Gatling sources live in test/gatling/ — separate from JMH sources in test/
-//      Gatling / scalaSource     := (Test / sourceDirectory).value / "gatling",
-//      // Exclude Gatling simulation files from Test scope (they need gatling classpath, not Test)
-//      Test / unmanagedSources / excludeFilter :=
-//        HiddenFileFilter || new SimpleFileFilter(f =>
-//          f.getAbsolutePath.contains("/test/gatling/simulations/")),
+      // The simulations (test/gatling/simulations/, the only sources that use Gatling's DSL) compile in the Gatling
+      // configuration, not in Test: `Test/compile` and `sbt test` leave them out, and `Gatling/compile` (which
+      // `Gatling/testOnly` and gatlingAll run first) compiles them against Test's classes, the fixture and the
+      // benchmarks of test/gatling/setup/ included (docs/plans/2026-11-30-test-framework-evaluation.md §5.1, gatling-config).
+      // gatling-sbt's Gatling configuration extends Test but has only test tasks, so its compile was Test's: it gets
+      // a compile of its own here, and Test's sources exclude the simulations.
+      inConfig(Gatling)(Defaults.configSettings),
+      Gatling / scalaSource                  := (Test / sourceDirectory).value / "gatling" / "simulations",
+      Gatling / unmanagedSourceDirectories   := Seq((Gatling / scalaSource).value),
+      Gatling / unmanagedResourceDirectories := Nil,
+      Test / unmanagedSources := {
+        val simulations = (Gatling / scalaSource).value.toPath
+        (Test / unmanagedSources).value.filterNot(_.toPath.startsWith(simulations))
+      },
       Gatling / javaOptions     += "-Dconfig.file=test/resources/application.conf",
       // Forward -Dgatling.* overrides to Gatling JVM
       Gatling / javaOptions     ++= sys.props.toSeq.collect {
@@ -208,6 +216,7 @@ Universal / mappings := {
   packaged
 }
 Test / unmanagedSources += baseDirectory.value / "project" / "BuildIdentity.scala"
+Test / unmanagedSources += baseDirectory.value / "project" / "TestForks.scala"
 
 // The docker-compose image (`sbt Docker/publishLocal`, docker-compose.yml): the ZIP's files under
 // /opt/docker on a Java 17 JRE, run as a non-root user. The base is pinned by digest, and that
@@ -295,7 +304,7 @@ val TestcontainersScalaVersion = "0.41.0"
 // rejects (it no longer serves the old default API version); 1.21.4 speaks 1.44.
 val TestcontainersJavaVersion = "1.21.4"
 val TapirVersion = "1.11.15"
-val MunitVersion = "0.7.29"
+val MunitVersion = "1.3.6"
 val GatlingVersion = "3.8.4"
 
 val ScalawikiPlayJson2 = Seq(
@@ -427,14 +436,45 @@ Test / javaOptions ++= Seq("integration", "docker.tests", "generate.baseline", "
   sys.props.get(key).map(v => s"-D$key=$v")
 }
 
-// QueryPlanSpec in a forked JVM of its own, after the others: it starts its own MariaDB
-// (production-like, datadir on disk, auto-recalc off, ~1M seeded votes), makes it the JVM's
-// default pool and throws it away with the JVM (docs/plans/2026-11-13-query-plan-checks.md,
-// decision 4); the property tells it the JVM is its own (elsewhere it skips). Every other spec
-// stays in the one JVM sbt's default grouping gives them, with the same fork options.
-// Only with -Dwlxjury.query-plans=true (CI: master pushes, the weekly and manual runs, release PRs
-// and PRs labelled query-plans; the maintainer, 2026-12-02): about a minute and a second
-// container on disk that every other run leaves out (testing practices §4.5).
+// The test forks (testing practices §8.5; docs/plans/2026-11-30-test-framework-evaluation.md §12): the
+// specs run in N forked JVMs at once, each with its own MariaDB container (SharedTestDb), balanced by
+// the specs' times in project/test-durations.tsv (`sbt testDurations` writes it after a full run; a spec
+// not in it by name counts by its class name, else at the median).
+// N is -Dwlxjury.test.forks=N, else one per 4 cores, at most 3, and in a run that agent-check admitted
+// beside others no more than its --run-gb has room for (project/TestForks.scala). N=1 is the one JVM of
+// before, in the same order. Read when the build loads: give it to sbt's command line.
+lazy val testForkCount: Int =
+  wlxjury.build.TestForks.count(
+    sys.props.get(wlxjury.build.TestForks.Property),
+    java.lang.Runtime.getRuntime.availableProcessors,
+    sys.env.get(wlxjury.build.TestForks.AdmittedGbVariable),
+    sys.env.get(wlxjury.build.TestForks.AdmittedAloneVariable)
+  ).fold(message => throw new MessageOnlyException(message), identity)
+
+// Writes project/test-durations.tsv from the JUnit reports of the last run (target/test-reports): run it
+// after a full `sbt test`, so that every spec is there. The file is committed.
+lazy val testDurations = taskKey[File]("Write project/test-durations.tsv from target/test-reports")
+testDurations := {
+  val reports = (target.value / "test-reports" * "TEST-*.xml").get
+  if (reports.isEmpty) throw new MessageOnlyException("No target/test-reports/TEST-*.xml: run `sbt test` first")
+  val durations = reports.flatMap { file =>
+    val source = scala.io.Source.fromFile(file, "UTF-8")
+    try wlxjury.build.TestForks.reportDuration(source.take(4096).mkString) finally source.close()
+  }.groupBy(_._1).map { case (spec, times) => spec -> times.map(_._2).sum }
+  val out = baseDirectory.value / wlxjury.build.TestForks.DurationsFile
+  IO.write(out, wlxjury.build.TestForks.render(durations))
+  streams.value.log.info(s"${durations.size} specs written to ${wlxjury.build.TestForks.DurationsFile}")
+  out
+}
+
+// QueryPlanSpec in a forked JVM of its own: it starts its own MariaDB (production-like, datadir on
+// disk, auto-recalc off, ~1M seeded votes), makes it the JVM's default pool and throws it away with
+// the JVM (docs/plans/2026-11-13-query-plan-checks.md, decision 4); the property tells it the JVM is
+// its own (elsewhere it skips). It runs alone: with one fork after the others (testGrouping's order),
+// with N it counts as N forks, so no other fork runs beside it. Only with -Dwlxjury.query-plans=true
+// (CI: master pushes, the weekly and manual runs, release PRs and PRs labelled query-plans; the
+// maintainer, 2026-12-02): about a minute and a second container on disk that every other run leaves
+// out (testing practices §4.5).
 Test / testGrouping := {
   val (plans, others) = (Test / definedTests).value.partition(_.name == "plans.QueryPlanSpec")
   // all the defined specs, before testOnly's filter: a renamed or moved spec fails the build
@@ -446,13 +486,41 @@ Test / testGrouping := {
   val log = streams.value.log
   if (!withPlans)
     log.info("QueryPlanSpec left out: -Dwlxjury.query-plans=true runs it (testing practices §4.5)")
-  new Tests.Group("<default>", others, Tests.SubProcess(options)) +:
-    plans.filter(_ => withPlans).map(spec => new Tests.Group("query-plans", Seq(spec), Tests.SubProcess(ownJvm)))
+  val forks =
+    if (testForkCount == 1) Seq(new Tests.Group("<default>", others, Tests.SubProcess(options)))
+    else {
+      val file = baseDirectory.value / wlxjury.build.TestForks.DurationsFile
+      val durations = wlxjury.build.TestForks.parseDurations(if (file.exists) IO.readLines(file) else Nil)
+        .fold(message => throw new MessageOnlyException(message), identity)
+      wlxjury.build.TestForks.staleWarning((Test / definedTests).value.map(_.name), durations).foreach(log.warn(_))
+      val groups = wlxjury.build.TestForks.balance(others.map(_.name), durations, testForkCount)
+      val expected = wlxjury.build.TestForks.groupSeconds(groups, durations).map(s => math.round(s)).mkString(" s, ")
+      log.info(s"Test forks: ${groups.size} groups (-D${wlxjury.build.TestForks.Property}) of all ${others.size} specs, " +
+        s"before testOnly's filter, expected $expected s by ${wlxjury.build.TestForks.DurationsFile}; " +
+        "testOnly starts only the forks whose group holds a spec it selects")
+      groups.zipWithIndex.map { case (names, i) =>
+        val members = names.toSet
+        new Tests.Group(s"fork-${i + 1}", others.filter(t => members(t.name)),
+          Tests.SubProcess(options.withRunJVMOptions(options.runJVMOptions :+ s"-Dwlxjury.test.fork=${i + 1}")))
+      }
+    }
+  forks ++ plans.filter(_ => withPlans).map { spec =>
+    new Tests.Group("query-plans", Seq(spec), Tests.SubProcess(ownJvm), Seq(Tags.ForkedTestGroup -> testForkCount))
+  }
 }
-// Forked groups run one at a time (sbt's ForkedTestGroup limit) but, with parallel execution,
-// in no set order; without it, in testGrouping's order (QueryPlanSpec last). Each forked JVM
-// runs its specs one after another either way (Test / testForkedParallel is off).
-Test / parallelExecution := false
+// With one fork, the groups run one at a time in testGrouping's order (QueryPlanSpec last). With N,
+// in parallel and in no set order, up to N at once by sbt's limit on forked test groups below. Each
+// forked JVM runs its specs one after another either way (Test / testForkedParallel is off).
+Test / parallelExecution := testForkCount > 1
+// sbt's own default rules (Defaults.defaultRestrictions), with N forked test groups at once instead of 1
+Global / concurrentRestrictions := {
+  if (testForkCount == 1) (Global / concurrentRestrictions).value
+  else Seq(
+    Tags.limitAll(math.max(java.lang.Runtime.getRuntime.availableProcessors, 1)),
+    Tags.limit(Tags.ForkedTestGroup, testForkCount),
+    Tags.exclusiveGroup(Tags.Clean)
+  )
+}
 
 // All Gatling simulations in a fixed order: rounds are created and their images
 // distributed before voting starts, so RoundDistribution runs first. Each simulation
