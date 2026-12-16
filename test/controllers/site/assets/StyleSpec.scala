@@ -42,7 +42,7 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
     ContestJuryJdbc.create(Some(20), "Wiki Loves Earth", 2025, "Ukraine")
     ContestJuryJdbc.create(Some(30), "Photo contest", 2025, "Ukraine")
     ContestJuryJdbc.create(Some(40), "Photo contest", 2026, "Ukraine")
-    val hash = Some(services.PasswordHasher.default.hash("secret"))
+    val hash = Some(testkit.TestPasswords.secretHash)
     val root = User.create(User(rootEmail, rootEmail, password = hash, isRoot = true))
     val series = SeriesJdbc.create("Nature photos", Some("wle"), Some("Ukraine"), None, root.getId)
     sql"UPDATE contest_jury SET series_id = $series WHERE id = 40".update.apply()

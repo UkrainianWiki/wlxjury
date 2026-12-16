@@ -15,7 +15,7 @@ import java.time.temporal.ChronoUnit
 class ApiTokenJdbcSpec extends DbSpec {
 
   private def newUser(email: String): User =
-    User.create(User(email, email, password = Some(services.PasswordHasher.default.hash("secret"))))
+    User.create(User(email, email, password = Some(testkit.TestPasswords.secretHash)))
 
   private def setColumn(id: Long, column: String, value: SQLSyntax): Unit =
     DB.autoCommit { implicit session =>

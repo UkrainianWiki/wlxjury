@@ -12,6 +12,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.{AppDbSpec, RoundPhaseFixtures}
+import testkit.RoundPhaseFixtures.Who
 
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
@@ -42,15 +43,11 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
 
   private def en(app: Application): Messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
 
-  /** An account as a request has it: signed in as `user` (None: signed out), the session's contest `current`. */
-  private final case class Who(name: String, user: Option[User], current: Option[Long]) {
-
-    /** The user as the pages' `Secured` builder passes them: the session's user, with the derived role of a series
-      * grant, since each of the tabs' pages opts in to it (`derived = true`).
-      */
-    def sessionUser: Option[User] =
-      user.map(u => Secured.withDerivedRoles(current.fold(Secured.withSeries(User.findById(u.getId).get, None))(sessionOf(u, _))))
-  }
+  /** The user as the pages' `Secured` builder passes them: the session's user, with the derived role of a series
+    * grant, since each of the tabs' pages opts in to it (`derived = true`).
+    */
+  private def sessionUser(who: Who): Option[User] =
+    who.user.map(u => Secured.withDerivedRoles(who.current.fold(Secured.withSeries(User.findById(u.getId).get, None))(sessionOf(u, _))))
 
   /** What a page answers: "200", "403", "404", "sign-in" (a redirect to the sign-in page), or another redirect. */
   private def answer(result: Future[Result]): String = status(result) match {
@@ -64,41 +61,6 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
     val signed = who.user.fold(base)(u =>
       base.withSession((Seq(Secured.UserName -> u.email) ++ who.current.map(Secured.CurrentContestId -> _.toString)): _*))
     route(app, signed.withCSRFToken).get
-  }
-
-  /** The accounts: those the menu is for, and those it is not for. */
-  private final case class Accounts(admin: Who, root: Who, organizer: Who, juror: Who, adminJuror: Who, seriesAdmin: Who,
-      seriesOrganizer: Who, otherAdmin: Who, inactive: Who, signedOut: Who) {
-    def all: Seq[Who] = Seq(admin, root, organizer, juror, adminJuror, seriesAdmin, seriesOrganizer, otherAdmin, inactive, signedOut)
-  }
-
-  /** The accounts of `c`'s rounds: its admin, root, its organizer, a juror of its rounds given out, the admin who judges
-    * them; a series admin whose grant reaches `c` as its admin (from `c`'s year on), and one whose grant starts the year
-    * after `c`'s, reaching it as its organizer (neither with a row of `c`'s members); another contest's admin; a former
-    * admin of `c` whose membership is inactive (the edit form's "no role"); and the signed out. Each session in `c`,
-    * the other contest's admin's in theirs.
-    */
-  private def accounts(c: PhaseContest): Accounts = {
-    val other  = phaseContest("WLE", "Nepal")
-    val series = ContestSeries.createSeriesTx("Ukraine", Some("wlm"), Some("Ukraine"), None, c.root.getId).toOption.get
-    require(ContestSeries.setSeries(c.id, Some(series), c.root.getId, None).isRight, "the contest in the series")
-    def member(account: String, role: String) =
-      User.create(User(s"$account@example.com", s"$account@example.com", None, Set(role), Some("hash"), c.contest.id))
-    // a member of a contest of the series when granted (the grant's rule), then no longer
-    def granted(account: String, fromYear: Int) = {
-      val u = member(account, User.ORG_COM_ROLES.head)
-      require(SeriesAdmins.grant(c.root, series, u.getId, Some(fromYear), None).isRight, s"the grant from $fromYear")
-      UserContestJdbc.delete(u.getId, c.id)
-      u
-    }
-    val seriesAdmin     = granted("series-admin", c.contest.year)
-    val seriesOrganizer = granted("series-organizer", c.contest.year + 1)
-    val former          = member("former-admin", User.ADMIN_ROLE)
-    UserContestJdbc.updateRole(former.getId, c.id, User.NO_ROLE)
-    def in(name: String, u: User) = Who(name, Some(u), Some(c.id))
-    Accounts(in("admin", c.admin), in("root", c.root), in("organizer", c.organizer), in("juror", c.jurors.head),
-      in("admin-juror", c.adminJuror), in("series-admin", seriesAdmin), in("series-organizer", seriesOrganizer),
-      Who("other-admin", Some(other.admin), Some(other.id)), in("inactive", former), Who("signed-out", None, None))
   }
 
   /** A tab's page, as an address: File rules at one address for everyone since design D's step 5. */
@@ -125,7 +87,7 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** The state `RoundMenuRule` gives `who` for `tab` of `r` in `phase` (None: no menu). */
   private def stateOf(who: Who, r: Round, phase: Phase, tab: MenuTab): Option[flow.TabState] =
-    who.sessionUser.flatMap(RoundViewers.of(_, r)).flatMap(RoundMenuRule.of(phase, _)).flatMap(_.find(_._1 == tab)).map(_._2)
+    sessionUser(who).flatMap(RoundViewers.of(_, r)).flatMap(RoundMenuRule.of(phase, _)).flatMap(_.find(_._1 == tab)).map(_._2)
 
   /** What a page answers today to an account that gets no tab for it, from the pages' own checks:
     *  - signed out: every page sends to the sign-in page (`Secured`);
@@ -135,7 +97,7 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
     *  - an organizer, and a series admin reaching the contest as its organizer: 403 from "Jurors and voting" (its
     *    admins only).
     */
-  private def refusal(who: Who, a: Accounts): String = if (who == a.signedOut) "sign-in" else "403"
+  private def refusal(who: Who, a: Viewers): String = if (who == a.signedOut) "sign-in" else "403"
 
   /** "Jurors and voting" before the round's files are checked, today: the page with its own "not yet" content, by
     * phase. Matching: its files being selected; no files: the form with its "no files" warning; a re-apply that did
@@ -152,7 +114,7 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
     */
   private def ofRound(page: Page, r: Round, doc: Document, who: Who): Boolean = page match {
     case Rules =>
-      val administers = who.sessionUser.flatMap(RoundViewers.of(_, r)).exists(v => v == flow.Viewer.Admin || v == flow.Viewer.Root)
+      val administers = sessionUser(who).flatMap(RoundViewers.of(_, r)).exists(v => v == flow.Viewer.Admin || v == flow.Viewer.Root)
       // the one form, or (given out, task B5 of the frame-and-file-rules plan) its sections' own forms naming the round
       if (administers) (doc.select("form#round-form").size == 1 && Option(doc.getElementById("id")).exists(_.attr("value") == r.getId.toString)) ||
         doc.select(s"#round-rules-name form input[name=id][value=${r.getId}]").size == 1
@@ -203,7 +165,7 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val messages = en(app)
         val c        = phaseContest()
-        val a        = accounts(c)
+        val a        = viewers(c)
         val organizers = Set(a.organizer, a.seriesOrganizer)
         val seen = for {
           phase <- Phase.all
@@ -211,7 +173,7 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
           who   <- a.all
         } yield {
           val r      = roundDao.findById(round.getId).get
-          val header = who.sessionUser.flatMap(RoundHeader.load(r, _, MenuTab.Statistics, Some(RoundOrigin.Stat), RoundsFilter.Default))
+          val header = sessionUser(who).flatMap(RoundHeader.load(r, _, MenuTab.Statistics, Some(RoundOrigin.Stat), RoundsFilter.Default))
           val where  = s"${phase.id}, ${who.name}"
           val checks: Seq[(String, Option[String])] = MenuTab.all.flatMap { tab =>
             header.flatMap(_.tabs.find(_.tab == tab)) match {
@@ -285,7 +247,7 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
     "leave what the pages of a tab answer as it was, and render on each, where it opens, the tabs RoundMenuRule gives the viewer, the page's tab marked: Round info, Disqualified files (now Matching files' Disqualified tab, step 4), a list's lines (now its lines tab, step 4, part 3), Edit source and filters, a preview [design D, step 3, part 2]" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val seen = for {
           phase <- Phase.all
           round  = roundIn(c, phase)
@@ -305,7 +267,7 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
             if (got != "200") Nil
             else {
               val doc    = Jsoup.parse(contentAsString(result))
-              val viewer = who.sessionUser.flatMap(RoundViewers.of(_, r))
+              val viewer = sessionUser(who).flatMap(RoundViewers.of(_, r))
               val rule   = viewer.flatMap(RoundMenuRule.of(phase, _)).toSeq.flatten.collect {
                 case (tab, state) if state != flow.TabState.Hidden => s"round-header-tab-${tab.id}"
               }
@@ -332,7 +294,7 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val messages = en(app)
         val c        = phaseContest()
-        val a        = accounts(c)
+        val a        = viewers(c)
         Phase.all.foreach(roundIn(c, _))
         // every round of the contest, the next round a frozen one's job creates included
         val rounds = Round.findByContest(c.id)
@@ -360,7 +322,7 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
         } yield {
           val phase  = RoundPhases.read(r)
           val where  = s"${phase.id}, round ${r.number}, ${who.name}"
-          val header = who.sessionUser.flatMap(RoundHeader.load(r, _, MenuTab.Statistics, Some(RoundOrigin.Stat), RoundsFilter.Default)).get
+          val header = sessionUser(who).flatMap(RoundHeader.load(r, _, MenuTab.Statistics, Some(RoundOrigin.Stat), RoundsFilter.Default)).get
           val row    = doc.selectFirst(s"tbody tr.round-row[data-round=${r.getId}]")
           val menu   = row.select(s".round-tabs-menu[data-round=${r.getId}]")
           val items  = menu.select(".dropdown-menu > li").asScala.toSeq
@@ -406,7 +368,7 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
     "carry the Rounds page's whole filter on every tab, Matching files with its Status too [design D, step 4], and each tab so opens" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val r = roundDao.findById(roundIn(c, Phase.Open).getId).get
         val query  = Map("status" -> "active", "type" -> "binary", "track" -> "category:Quality", "order" -> "newest")
         val filter = RoundsFilter.of(query.get)
@@ -417,7 +379,7 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
           }.toMap
         val seen = for {
           who <- Seq(a.admin, a.organizer)
-          tab <- RoundHeader.load(r, who.sessionUser.get, MenuTab.Statistics, Some(RoundOrigin.Stat), filter).toSeq.flatMap(_.tabs)
+          tab <- RoundHeader.load(r, sessionUser(who).get, MenuTab.Statistics, Some(RoundOrigin.Stat), filter).toSeq.flatMap(_.tabs)
           url  = tab.url.get
         } yield (who.name, tab.tab, params(url), answer(get(app, who, url)))
         // Matching files' tabs of files are `tab` since design D's step 4: its `status` is the Rounds page's Status, as on
@@ -437,7 +399,7 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
     "lead Statistics to that round's statistics on each tab and the preview, for each account that may see them; marked current on Statistics only" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         // what the item leads to: this round's statistics, the contest's current round's (its redirect), none, or another
         def kind(href: Option[String], id: Long): String = href match {
           case None                                                => "none"
@@ -490,7 +452,7 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
     "keep the Rounds page's filter on the Statistics item of each tab and the preview, which leads to the round's statistics: on the preview the header's Statistics tab's filter" in {
       testDbApp { app =>
         val c = phaseContest()
-        val a = accounts(c)
+        val a = viewers(c)
         val r = roundDao.findById(roundIn(c, Phase.Open).getId).get
         // the whole filter: the round's own track (one the contest has: the bar of rounds drops any other), and the grouping
         val track  = services.RoundLineage.of(Round.findByContest(c.id), c.contest).keys(r.getId)

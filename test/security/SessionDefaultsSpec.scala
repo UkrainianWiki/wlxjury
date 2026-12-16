@@ -1,0 +1,229 @@
+package security
+
+import org.specs2.mutable.Specification
+
+/** db practices §5.2 (the explicit-sessions plan, `docs/plans/2026-12-16-explicit-db-sessions.md`
+  * §3.4): an auto session (`AutoSession`, an object's `autoSession`, `ReadOnlyAutoSession`, the
+  * named ones, qualified or not) borrows a connection of its own for each call, outside the
+  * caller's transaction. Two kinds of declaration hand one out, each counted per file in `app/`:
+  *
+  *  - a `DBSession` parameter defaulting to one ([[ParameterAllowance]]): new code takes
+  *    `(implicit session: DBSession)` without a default;
+  *  - an implicit provider of one, `implicit def`/`val`/`lazy val name: DBSession = autoSession`
+  *    ([[ProviderAllowance]]): worse than a default, since it supplies an auto session to every
+  *    call in its scope; new code adds none.
+  *
+  * Both allowances only shrink: a file may not gain one, and a file that loses some has its count
+  * lowered (or its entry removed) in the same change, so the ratchet holds.
+  *
+  * A text scan (comments dropped): it doesn't see an auto session through an alias or an inferred
+  * type. A plain `val`/`def` of an auto session (not implicit, so used by name) is neither kind.
+  */
+class SessionDefaultsSpec extends Specification {
+
+  import SessionDefaultsSpec.Counts
+
+  /** `DBSession` parameters defaulting to an auto session, per file, from master `35815b4c`. Only
+    * shrinks: lower an entry when its file loses a default, remove it at zero; never raise one or
+    * add a file.
+    */
+  private val ParameterAllowance: Map[String, Int] = Map(
+    "app/controllers/RoundActionFacts.scala" -> 1,
+    "app/controllers/RoundHeader.scala" -> 1,
+    "app/controllers/RoundPhases.scala" -> 4,
+    "app/controllers/UserController.scala" -> 1,
+    "app/db/ImageRepo.scala" -> 1,
+    "app/db/RoundRepo.scala" -> 2,
+    "app/db/scalikejdbc/AccountChangeJdbc.scala" -> 5,
+    "app/db/scalikejdbc/AccountJoinJdbc.scala" -> 16,
+    "app/db/scalikejdbc/AccountJoinRequestJdbc.scala" -> 3,
+    "app/db/scalikejdbc/AccountTokenJdbc.scala" -> 15,
+    "app/db/scalikejdbc/ApiTokenJdbc.scala" -> 7,
+    "app/db/scalikejdbc/AuthorStats.scala" -> 2,
+    "app/db/scalikejdbc/CategoryJdbc.scala" -> 3,
+    "app/db/scalikejdbc/CoiMembers.scala" -> 7,
+    "app/db/scalikejdbc/ContestChangeJdbc.scala" -> 11,
+    "app/db/scalikejdbc/ContestJuryJdbc.scala" -> 5,
+    "app/db/scalikejdbc/CriterionJdbc.scala" -> 8,
+    "app/db/scalikejdbc/FirstUploadJdbc.scala" -> 1,
+    "app/db/scalikejdbc/ImageJdbc.scala" -> 25,
+    "app/db/scalikejdbc/LegacyPasswordRetirementJdbc.scala" -> 3,
+    "app/db/scalikejdbc/MonumentJdbc.scala" -> 4,
+    "app/db/scalikejdbc/Round.scala" -> 25,
+    "app/db/scalikejdbc/RoundConflicts.scala" -> 1,
+    "app/db/scalikejdbc/RoundCounts.scala" -> 8,
+    "app/db/scalikejdbc/RoundImageEventJdbc.scala" -> 2,
+    "app/db/scalikejdbc/RoundImageInvariants.scala" -> 4,
+    "app/db/scalikejdbc/RoundImageJdbc.scala" -> 20,
+    "app/db/scalikejdbc/RoundStatLinks.scala" -> 2,
+    "app/db/scalikejdbc/SeriesAdminJdbc.scala" -> 17,
+    "app/db/scalikejdbc/SeriesJdbc.scala" -> 4,
+    "app/db/scalikejdbc/SessionUpgradeWindowJdbc.scala" -> 1,
+    "app/db/scalikejdbc/User.scala" -> 30,
+    "app/db/scalikejdbc/UserContestJdbc.scala" -> 9,
+    "app/db/scalikejdbc/UserIdentityJdbc.scala" -> 10,
+    "app/db/scalikejdbc/VoteJdbc.scala" -> 5,
+    "app/db/scalikejdbc/rewrite/ImageDbNew.scala" -> 15,
+    "app/db/scalikejdbc/rewrite/RoundImageQuery.scala" -> 6,
+    "app/org/intracer/wmua/Comment.scala" -> 10,
+    "app/org/intracer/wmua/CriteriaRate.scala" -> 3,
+    "app/org/intracer/wmua/CriteriaResults.scala" -> 1,
+    "app/services/AccountChangeLog.scala" -> 1,
+    "app/services/AccountJoin.scala" -> 3,
+    "app/services/AccountNotices.scala" -> 1,
+    "app/services/AccountRetirement.scala" -> 3,
+    "app/services/AccountTokenService.scala" -> 2,
+    "app/services/ApiTokenService.scala" -> 1,
+    "app/services/DuplicateAccounts.scala" -> 2,
+    "app/services/ImageService.scala" -> 2,
+    "app/services/MembershipRemoval.scala" -> 1,
+    "app/services/RoundService.scala" -> 2,
+    "app/services/ShareLinkService.scala" -> 4,
+    "app/services/diagnostics/ContestHealth.scala" -> 4,
+    "app/services/diagnostics/RecentActivity.scala" -> 1,
+    "app/services/distribution/RoundDistributionHandler.scala" -> 8,
+    "app/services/distribution/RoundFreezes.scala" -> 4,
+    "app/services/distribution/RoundJobGate.scala" -> 4,
+    "app/services/distribution/RoundJobHold.scala" -> 2,
+    "app/services/distribution/RoundMembershipHandler.scala" -> 2,
+    "app/services/distribution/RoundQuorum.scala" -> 3,
+    "app/services/distribution/RoundReassign.scala" -> 6,
+    "app/services/distribution/RoundRebalanceHandler.scala" -> 4,
+    "app/services/distribution/RoundRebalanceService.scala" -> 2,
+    "app/services/distribution/RoundSourceSnapshot.scala" -> 1,
+    "app/services/distribution/RoundStartBlock.scala" -> 2,
+    "app/services/distribution/SourcePreview.scala" -> 6,
+    "app/services/jobs/Job.scala" -> 25,
+    "app/services/oauth/IdentityLinker.scala" -> 1,
+    "app/services/series/ContestReuse.scala" -> 1,
+    "app/services/series/ContestSeries.scala" -> 5,
+    "app/services/series/ReuseScanHandler.scala" -> 3,
+    "app/services/series/SeriesAdmins.scala" -> 7
+  )
+
+  /** Implicit providers of an auto session, per file, from master `35815b4c`. Only shrinks, as
+    * [[ParameterAllowance]].
+    */
+  private val ProviderAllowance: Map[String, Int] = Map(
+    "app/controllers/RoundController.scala" -> 1,
+    "app/controllers/RoundEditState.scala" -> 1,
+    "app/db/scalikejdbc/CategoryJdbc.scala" -> 1,
+    "app/db/scalikejdbc/ContestJuryJdbc.scala" -> 1,
+    "app/db/scalikejdbc/ImageJdbc.scala" -> 1,
+    "app/db/scalikejdbc/Round.scala" -> 1,
+    "app/db/scalikejdbc/User.scala" -> 1,
+    "app/db/scalikejdbc/VoteJdbc.scala" -> 1,
+    "app/db/scalikejdbc/rewrite/ImageDbNew.scala" -> 1
+  )
+
+  /** A declaration typed `DBSession` with an auto session on the right, and the keywords before
+    * its name, matched explicitly (any whitespace between them): group 1 is `implicit` for a
+    * provider, group 2 a plain `val`/`var`/`def`; neither, a parameter.
+    */
+  private val AutoSessionDeclaration =
+    ("""(?:\b(implicit)\s+(?:(?:final|override|private|protected|lazy)\s+)*(?:val|var|def)\s+|\b(val|var|def)\s+)?""" +
+      """\b\w+\s*(?:\(\s*\))?\s*:\s*(?:scalikejdbc\.)?DBSession\s*=\s*(?:[\w.]+\.)?""" +
+      """(?:AutoSession|autoSession|ReadOnlyAutoSession|NamedAutoSession|ReadOnlyNamedAutoSession)\b""").r
+
+  private def count(text: String): Counts = {
+    val matches = AutoSessionDeclaration.findAllMatchIn(text).toList
+    Counts(
+      parameters = matches.count(m => m.group(1) == null && m.group(2) == null),
+      providers = matches.count(_.group(1) != null))
+  }
+
+  private lazy val found: Seq[(String, Counts)] =
+    SourceScan.files("app", ".scala").map(s => s.path.replaceFirst("^.*?(app/)", "$1") -> count(s.text))
+
+  private lazy val foundParameters: Map[String, Int] = found.map { case (f, c) => f -> c.parameters }.filter(_._2 > 0).toMap
+  private lazy val foundProviders: Map[String, Int] = found.map { case (f, c) => f -> c.providers }.filter(_._2 > 0).toMap
+
+  private def over(found: Map[String, Int], allowance: Map[String, Int]): Seq[String] =
+    found.collect { case (file, n) if n > allowance.getOrElse(file, 0) => s"$file: $n (allowed ${allowance.getOrElse(file, 0)})" }
+      .toSeq.sorted
+
+  private def under(found: Map[String, Int], allowance: Map[String, Int]): Seq[String] =
+    allowance.collect { case (file, n) if found.getOrElse(file, 0) < n => s"$file: ${found.getOrElse(file, 0)} (allowance $n)" }
+      .toSeq.sorted
+
+  "the scan of auto sessions" should {
+
+    "tell parameters from implicit providers, whatever the whitespace (it is not vacuous)" in {
+      val parameters =
+        """def a(id: Long)(implicit session: DBSession = AutoSession) = ???
+          |def b(implicit s: DBSession = autoSession): Int = 1
+          |def c()(implicit session: scalikejdbc.DBSession = scalikejdbc.AutoSession) = ???
+          |def d(implicit session: DBSession =
+          |  RoundUser.autoSession) = ???
+          |def e(implicit session: DBSession = ReadOnlyAutoSession) = ???
+          |def f(implicit
+          |    session: DBSession = NamedAutoSession("other")) = ???
+          |""".stripMargin
+      val providers =
+        """implicit def session: DBSession = autoSession
+          |implicit val session: scalikejdbc.DBSession = scalikejdbc.AutoSession
+          |implicit val    session: DBSession = AutoSession
+          |private implicit lazy val session: DBSession = AutoSession
+          |implicit def
+          |    session: DBSession = autoSession
+          |implicit   lazy
+          |  val s: DBSession = User.autoSession
+          |""".stripMargin
+      val neither =
+        """def g(implicit session: DBSession) = ???
+          |def h(implicit session: DBSession = ctx.session) = ???
+          |implicit val session: DBSession = ctx.session
+          |val session: DBSession = AutoSession
+          |def   session: DBSession = AutoSession
+          |val
+          |  session: DBSession = AutoSession
+          |""".stripMargin
+      (count(parameters) === Counts(6, 0)) and (count(providers) === Counts(0, 6)) and (count(neither) === Counts(0, 0))
+    }
+
+    "find what the allowances list, while they list anything" in {
+      ((ParameterAllowance.isEmpty || foundParameters.nonEmpty) must beTrue) and
+        ((ProviderAllowance.isEmpty || foundProviders.nonEmpty) must beTrue)
+    }
+  }
+
+  "DBSession parameters defaulting to an auto session" should {
+
+    "not be added: no file has more than its allowance" in {
+      val added = over(foundParameters, ParameterAllowance)
+      (added must beEmpty).updateMessage(_ =>
+        "Defaults to an auto session added (db practices §5.2: take (implicit session: DBSession) without a " +
+          "default, and pass the caller's session): " + added.mkString("; "))
+    }
+
+    "only shrink: an allowance above its file's count is lowered in the same change" in {
+      val removed = under(foundParameters, ParameterAllowance)
+      (removed must beEmpty).updateMessage(_ =>
+        "Defaults removed: lower these entries of SessionDefaultsSpec.ParameterAllowance to the count found " +
+          "(remove an entry at 0) in this change, so they can't come back: " + removed.mkString("; "))
+    }
+  }
+
+  "implicit providers of an auto session" should {
+
+    "not be added: no file has more than its allowance" in {
+      val added = over(foundProviders, ProviderAllowance)
+      (added must beEmpty).updateMessage(_ =>
+        "Implicit auto sessions added (db practices §5.2: no implicit DBSession = AutoSession in scope; take " +
+          "the caller's session as an implicit parameter): " + added.mkString("; "))
+    }
+
+    "only shrink: an allowance above its file's count is lowered in the same change" in {
+      val removed = under(foundProviders, ProviderAllowance)
+      (removed must beEmpty).updateMessage(_ =>
+        "Implicit auto sessions removed: lower these entries of SessionDefaultsSpec.ProviderAllowance to the " +
+          "count found (remove an entry at 0) in this change, so they can't come back: " + removed.mkString("; "))
+    }
+  }
+}
+
+object SessionDefaultsSpec {
+
+  /** A file's (or a sample's) auto-session parameters and implicit providers. */
+  final case class Counts(parameters: Int, providers: Int)
+}

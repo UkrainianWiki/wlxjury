@@ -20,6 +20,7 @@ import java.util.concurrent.CountDownLatch
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
+import testkit.Fixtures.verifiedRoot
 
 /** Removing a person from a contest (docs/plans/2026-12-10-remove-contest-member.md, step 2; D1-D8): who may remove
   * whom (root, an admin of the contest, a series admin by its reach; never another contest's admin, an organizer, a
@@ -37,8 +38,6 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
 
   private def member(email: String, role: String = "jury", contestId: Long = 10): User =
     account(email, Some(contestId), role, verified = true)
-
-  private def rootAccount: User = account("root@example.com", None, User.ROOT_ROLE, verified = true, root = true)
 
   private def role(u: User, contestId: Long = 10): Option[String] = UserContestJdbc.find(u.getId, contestId).map(_.role)
 
@@ -146,7 +145,7 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
     "let an admin remove themselves as the only Admin membership while another account's series grant reaches the contest" in {
       testDbApp { implicit app =>
         val contest: ContestJury = createContests(10).head
-        val r = rootAccount
+        val r = verifiedRoot()
         val a = admin("a@example.com")
         val holder = member("holder@example.com", "organizer")
         SeriesAdmins.grant(r, series(r, 10), holder.getId, Some(contest.year), None, thisYear = contest.year) must beRight
@@ -196,10 +195,10 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
     "say a root user or a series admin of the series can still open the contest, and their files stay conflicts" in {
       testDbApp { implicit app =>
         val contest: ContestJury = createContests(10).head
-        val r = rootAccount
+        val r = verifiedRoot()
         admin("a@example.com")
         val holder = member("holder@example.com", "organizer")
-        val otherRoot = account("root2@example.com", None, User.ROOT_ROLE, verified = true, root = true)
+        val otherRoot = verifiedRoot("root2@example.com")
         UserContestJdbc.createMembership(otherRoot.getId, 10, "jury")
         UserContestJdbc.createMembership(r.getId, 10, "jury")
         val plain = member("plain@example.org", "organizer")
@@ -243,9 +242,9 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
     "let root remove the last admin, a root account's membership, and a series admin [D2]" in {
       testDbApp { implicit app =>
         val contest: ContestJury = createContests(10).head
-        val r = rootAccount
+        val r = verifiedRoot()
         val a = admin("a@example.com")
-        val otherRoot = account("root2@example.com", None, User.ROOT_ROLE, verified = true, root = true)
+        val otherRoot = verifiedRoot("root2@example.com")
         UserContestJdbc.createMembership(otherRoot.getId, 10, "jury")
         val holder = member("holder@example.com", "organizer")
         val s = ContestSeries.createSeriesTx(s"Series ${System.nanoTime()}", None, None, None, r.getId).toOption.get
@@ -369,7 +368,7 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         val contests = createContests(10, 20)
         val year = contests.head.year
-        val r = rootAccount
+        val r = verifiedRoot()
         admin("a@example.com")
         val target = member("t@example.org")
         val elsewhere = member("elsewhere@example.com", "organizer")
@@ -386,7 +385,7 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
     "let a series admin remove a member of a contest their grant reaches as Admin" in {
       testDbApp { implicit app =>
         val contest: ContestJury = createContests(10).head
-        val r = rootAccount
+        val r = verifiedRoot()
         val holder = member("holder@example.com", "organizer")
         val target = member("t@example.org")
         val s = ContestSeries.createSeriesTx(s"Series ${System.nanoTime()}", None, None, None, r.getId).toOption.get

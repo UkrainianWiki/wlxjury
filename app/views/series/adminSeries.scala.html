@@ -137,11 +137,11 @@
                         <td>@b.contests</td>
                         <td>
                             @b.undoneBy match {
-                                case Some(undo) => {<span class="text-body-secondary">@Messages("series.batch.undone", undo)</span>}
+                                case Some(undo) => {<span class="text-body-secondary">@Messages("series.batch.undone", undo.toString)</span>}
                                 case None => {
                                     <form method="post" action="@routes.SeriesController.undoBatch(b.id)" class="d-inline" data-submit-once="true">
                                         @csrfField()
-                                        <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="@Messages("series.batch.undo.of", b.id)">@Messages("series.batch.undo")</button>
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="@Messages("series.batch.undo.of", b.id.toString)">@Messages("series.batch.undo")</button>
                                     </form>
                                 }
                             }
