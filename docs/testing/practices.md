@@ -82,7 +82,7 @@ smaller, and it passes at 2048m ([plan](../plans/2026-11-30-test-framework-evalu
 **1.5 A reusable component is tested once, as a component.** Its model gets a pure spec and its
 template a view spec that renders it from model values, edges included; a page that uses it
 checks only that it passes the component the right values (its count, its page, its URLs), not
-the component's rendering again. Example: the pager. `controllers.PagerSpec` tests `Pager`'s
+the component's rendering again. Example: the pager. `controllers.gallery.PagerSpec` tests `Pager`'s
 arithmetic, `views.PagerNavViewSpec` renders `pagerNav`/`pageLinks` (the range, the four links,
 the page box's URL, `max` and width, nothing for one page), and `GalleryOrderSpec` and
 `ContestFilesPageSpec` keep one range per page and the links that show the page's URLs. *Why:* a
@@ -97,7 +97,7 @@ a view spec that renders it from model values; the SQL that gives the model its 
 spec whose examples each seed the few rows that show one rule, not one fixture shared by all. The
 page's app-level spec keeps authorization with every negative case (§6.3), the wiring (a
 request's parameters reach the model, the page shows its result) and a smoke render. Example: the
-authors list. `controllers.AuthorsPageSpec` tests `AuthorsPage` (built from rows by
+authors list. `controllers.contest.AuthorsPageSpec` tests `AuthorsPage` (built from rows by
 `AuthorsPage.from`), `views.AuthorsViewSpec` renders `authors.scala.html` from it,
 `db.scalikejdbc.AuthorStatsSpec` tests `AuthorStats`' grouping and counts, and `AuthorsSpec`
 keeps the refusals, one sorted round page and the links to the list. A component a page reuses
@@ -122,6 +122,35 @@ rule; on the model a case costs microseconds.
 A spec's file opens with chained package clauses (`package db.scalikejdbc`, then `package round`),
 so the DAOs and `TestDb` are in scope without imports and `private[scalikejdbc]` members stay
 visible. `testOnly db.*` still runs them all: sbt's `*` matches dots too.
+
+**1.8 A controller spec goes in its feature's package.** `test/controllers` is grouped by feature:
+`controllers.round` (the round's frame, header and phases, the Rounds page) with `round.edit` (the
+round form and its setup steps), `round.source` (which files a round takes), `round.jurors`
+("Jurors and voting") and `round.files` (Matching files, a round's lists and their filters);
+`controllers.account` with `account.signin` (sign-in, OAuth, sessions); `controllers.contest` (the
+files page, imports, series, CSV); `controllers.gallery` (galleries, the large view, votes,
+comments, monuments); `controllers.jobs`; `controllers.site` (site-wide pages, filters, styles,
+setup). A spec opens with chained clauses, `package controllers` and then `package round.edit`, so
+the members of `controllers` (also `private[controllers]` ones) stay visible without imports. A new
+spec goes beside the specs of the feature it tests; one stays in `controllers` itself only when it
+spans features (the audits' `MutationAuthorizationSpec` and `CoiAuthorizationSpec`). The helpers
+specs share (`CsrfTestApp`, `AccountTestSupport` with `RecordingMail` and `OfflineWikiAccounts`,
+`RoundPhaseFixtures`, `RoundFormSource`, `LogCapture`, `NavMenus`, `CsvRows`, `TestBlocking`) are
+in `test/testkit/` beside the bases, imported as `testkit.CsrfTestApp`. *Why:* a sub-package
+`controllers.testkit` would hide the root `testkit` from every spec in `controllers`.
+
+**1.9 A spec reuses the shared helpers; it doesn't copy them.** Before writing a private helper,
+look in `test/testkit/`: `SignIn` (a session as a sign-in issues it, `sessionFor(user, contestId)`,
+and `request.signedInAs(user, contestId)`), `AccountTestSupport.person` (an account with a role,
+a password, a verified email or not, a wiki account), and `TestData`'s builders of a spec's data:
+`createContest`, `createUser`, `member`, `memberOf`, `createRoot`, `createRound`, `addJurors`,
+`createFiles`, `addToContestCategory`, `votes` with `saveVotes`, `addComment`. A helper that a
+second spec needs moves there rather than being copied; one that differs in substance stays the
+spec's own. A spec that sends an older or partial session on purpose (`SessionsSpec`) builds it
+itself. A fixture reads as its scenario (who, which files and authors, which votes and comments),
+built from the builders; one over about 25 lines is split or uses them, and keeps in its own words
+only the state that is its subject (a raw row no DAO writes, a file set aside). *Why:* a copied
+helper drifts from its copies, and a long fixture hides what its examples rely on.
 
 ## 2. Isolation and the shared server
 
@@ -350,7 +379,7 @@ answered by the account specs' `OfflineWikiAccounts`. A sweep: the suite under
 `strace -f -e trace=connect`; a test JVM's `connect()` to a non-loopback address is a leak (`jsTest`'s
 `npm ci` reaches the npm registry, which is not a spec). *Why:* no network
 flakiness by default, and no load on Wikimedia from every run. The live group by hand:
-`sbt -Dintegration=true "testOnly controllers.AppendImagesSpec controllers.ImagesFromListSpec services.LocalImageCacheServiceIntegrationSpec services.imports.MwMonumentListSourceSpec"`
+`sbt -Dintegration=true "testOnly controllers.contest.AppendImagesSpec controllers.contest.ImagesFromListSpec services.LocalImageCacheServiceIntegrationSpec services.imports.MwMonumentListSourceSpec"`
 (with the direct launcher on Windows the `-D` goes before `-jar`).
 
 **5.4 OAuth providers are faked.** `OAuthControllerSpec` and `OAuthRouterSpec` use fake providers;
@@ -358,7 +387,7 @@ flakiness by default, and no load on Wikimedia from every run. The live group by
 server. No spec calls Google or Wikimedia ([integrations](../integrations/practices.md) §3).
 
 **5.5 Mail is mocked.** `play.mailer.mock = yes`; specs read invitation and password links from
-`controllers.RecordingMail`.
+`testkit.RecordingMail`.
 
 ## 6. What a test asserts
 

@@ -11,7 +11,7 @@ import org.specs2.mock.Mockito.mock
 import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, Helpers}
 import services.{GalleryService, RoundService}
-import testkit.AppDbSpec
+import testkit.{AppDbSpec, CsrfTestApp, RoundFormSource, TestBlocking}
 
 class MutationAuthorizationSpec extends AppDbSpec {
 

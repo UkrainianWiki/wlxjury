@@ -11,7 +11,7 @@ import services.imports.DeletedFiles
   * aside; a yes/no round's file counted by one outcome; a rated round's rated files, ✗ and
   * average by its average rule; a criteria round's average over the votes rated in every
   * criterion. Each example with the few files it needs; the order, the columns and the numbers'
-  * form are the page model's ([[controllers.AuthorsPageSpec]]).
+  * form are the page model's ([[controllers.contest.AuthorsPageSpec]]).
   */
 class AuthorStatsSpec extends Specification with BeforeAll with TestDb {
 

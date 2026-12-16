@@ -250,6 +250,6 @@ object GatlingDbSetup {
   }
 
   private def parseCsv(path: String): List[Map[String, String]] = {
-    controllers.CsvRows.withHeaders(new File(path))
+    testkit.CsvRows.withHeaders(new File(path))
   }
 }
