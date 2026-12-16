@@ -23,6 +23,8 @@ For every change with tests, and every change that should have them. Each line p
 - [ ] Vote-writing specs assert `RoundImageInvariants` empty (§3.2).
 - [ ] A new guard has a self-test that it finds a real match and flags a bad example; an allowlist
   entry names one file and a reason (§4.1, §4.2).
+- [ ] No spec asserts the text of code (a line, expression or token count of a source file): it
+  runs the code or scans for a rule with an allowlist (§4.1a).
 - [ ] A rewritten read has a parity spec over the listed cases (§4.3).
 - [ ] A migration that transforms data is tested on a production-like chain (§4.4).
 
