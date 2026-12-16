@@ -173,8 +173,6 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
         selectionDao.batchInsert(Seq(Vote(image().pageId, voted.getId, round.getId, 0)))
         sql"INSERT INTO vote_aside (page_id, jury_id, round_id, rate) VALUES (${image().pageId}, ${aside.getId}, ${round.getId}, 1)"
           .update()
-        // vote_orphan is not among the tables the shared app truncates: removed again at the end
-        sql"DELETE FROM vote_orphan WHERE page_id = 987654".update()
         sql"INSERT INTO vote_orphan (page_id, jury_id, round_id, rate) VALUES (987654, ${orphan.getId}, ${round.getId}, 1)"
           .update()
         round.addUsers(Seq(RoundUser(round.getId, assigned.getId, "jury", active = true)))
@@ -193,7 +191,6 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
         // an identity unlinked and a revoked API token no longer count
         sql"UPDATE user_identity SET unlinked_at = NOW(3) WHERE user_id = ${linked.getId}".update()
         ApiTokenJdbc.revokeAll(tokened.getId)
-        sql"DELETE FROM vote_orphan WHERE page_id = 987654".update()
         AccountRetirement.retire(admin, linked.getId, Some(10), None).isRight must beTrue
         AccountRetirement.retire(admin, tokened.getId, Some(10), None).isRight must beTrue
       }

@@ -6,26 +6,113 @@ import scalikejdbc.{ConnectionPool, DB}
 
 object SharedTestDb {
 
-  /** Every data table; SharedPlayApp truncates the same list, so a new table is added once, here. */
-  private[scalikejdbc] val dataTables = Seq(
-    "account_change", "account_join_request", "account_token", "api_token", "job", "legacy_password_retired", "criteria_rate", "criteria_rate_orphan", "round_image_event", "round_image_dirty", "round_image", "vote", "vote_aside", "image_renames", "category_members", "comment",
-    "criteria", "round_criterion", "round_user", "round_source_input", "round_source_file", "round_source", "user_contest", "user_identity", "images", "round", "users",
-    "category", "monument", "contest_change", "series_admin", "contest_jury", "series"
+  /** The tables the cleanup keeps as the migrations left them, each for its reason; every other
+    * table of the schema is emptied before each example ([[truncateAll]]). The guard checks
+    * these keep their row counts.
+    */
+  private[scalikejdbc] val keptTables: Map[String, String] = Map(
+    "flyway_schema_history"      -> "Flyway's record of the migrations run",
+    "criterion"                  -> "the criteria V83 ships; rows a test adds (id above them) are deleted",
+    "legacy_password_retirement" -> "V81's one row, the grace period's end, which PasswordStorageSpec moves and puts back",
+    "session_upgrade_window"     -> "V80's one row, the window's end, which SessionsSpec sets"
   )
 
+  /** A table the cleanup empties, or the part of a kept table it deletes (`where`), named in the
+    * count's result by `label`.
+    */
+  private final case class Cleaned(name: String, where: Option[String] = None, autoIncrement: Boolean = false) {
+    def rows: String  = s"`$name`" + where.fold("")(" WHERE " + _)
+    def label: String = name + where.fold("")(_ => " (added rows)")
+  }
+
+  /** Above this many rows a table is truncated, not deleted from: a DELETE costs per row, a
+    * TRUNCATE about 1-2 ms whatever the size. A spec seeds a few rows a table; few seed hundreds.
+    */
+  private val DeleteAtMost = 1000
+
+  /** Where every table's generated ids start, set once after the migrations; a DELETE leaves
+    * AUTO_INCREMENT as it is, so they grow from here over a JVM's examples. Far above the ids
+    * specs choose (contests 10, 20; a missing round 999999 stays missing), so a generated id
+    * never takes one of them, whatever ran before in the JVM; and a spec that assumes ids from 1
+    * fails every time, not in one order only (testing practices §2.5).
+    */
+  private[scalikejdbc] val FirstId = 1000000L
+
+  /** The tables to clean and the kept tables' row counts, read from the schema once, right after
+    * the migrations: a table a migration adds is cleaned without a change here.
+    */
+  private final case class Schema(cleaned: Seq[Cleaned], kept: Map[String, Long]) {
+    /** One statement: each cleaned table's rows (counted up to DeleteAtMost + 1) and each kept
+      * table's, so that an empty table costs an index probe, not a TRUNCATE.
+      */
+    val countSql: String = (
+      cleaned.map(c => s"SELECT '${c.label}' AS t, (SELECT COUNT(*) FROM (SELECT 1 FROM ${c.rows} LIMIT ${DeleteAtMost + 1}) x) AS n") ++
+      kept.keys.toSeq.sorted.map(t => s"SELECT '$t' AS t, (SELECT COUNT(*) FROM `$t`) AS n")
+    ).mkString(" UNION ALL ")
+    val byLabel: Map[String, Cleaned] = cleaned.map(c => c.label -> c).toMap
+  }
+
+  private def readSchema(): Schema = DB.autoCommit { implicit session =>
+    import scalikejdbc.SQL
+    // AUTO_INCREMENT is NULL for a table without a generated id
+    val tables = SQL("""SELECT TABLE_NAME, AUTO_INCREMENT IS NOT NULL FROM information_schema.TABLES
+                       |WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE' ORDER BY TABLE_NAME""".stripMargin)
+      .map(r => r.string(1) -> r.boolean(2)).list.apply()
+    val missing = keptTables.keySet -- tables.map(_._1)
+    require(missing.isEmpty, s"kept tables not in the schema: ${missing.mkString(", ")}")
+    tables.collect { case (t, true) => SQL(s"ALTER TABLE `$t` AUTO_INCREMENT = $FirstId").execute.apply() }
+    val criterion = Cleaned("criterion", Some(s"id > ${org.intracer.wmua.Criterion.Shipped.size}"))
+    val cleaned = tables.collect { case (t, ai) if !keptTables.contains(t) => Cleaned(t, autoIncrement = ai) } :+ criterion
+    val kept = keptTables.keys.toSeq.map(t => t -> SQL(s"SELECT COUNT(*) FROM `$t`").map(_.long(1)).single.apply().getOrElse(0L)).toMap
+    Schema(cleaned, kept)
+  }
+
+  @volatile private var _schema: Schema = _
+
+  /** Empties every table an example may have written, before the next (testing practices §2.1):
+    * one statement counts the rows of every table (the schema's, not a hand list), then only the
+    * tables with rows are emptied, by a DELETE (microseconds, where a TRUNCATE of even an empty
+    * table re-creates its file: 1-2 ms). The kept tables ([[keptTables]]) stay as the migrations
+    * left them. The guard: after the deletes, the count runs again and every cleaned table must
+    * be empty and every kept table at its count, or the example fails naming the tables.
+    *
+    * A DELETE doesn't reset AUTO_INCREMENT: generated ids grow from [[FirstId]] over a JVM's
+    * examples. A table above [[DeleteAtMost]] rows is truncated instead, and its ids set back
+    * to [[FirstId]].
+    */
   def truncateAll(): Unit = {
     require(initialized, "SharedTestDb must be initialized before truncateAll()")
+    cleanTables()
+  }
+
+  /** [[truncateAll]] without its check that this object was initialised: SharedPlayApp's. */
+  private[scalikejdbc] def cleanTables(): Unit = {
     // never under a lock spec's operation that may still write (HeldRoundLock)
     HeldRoundLock.requireNoStuckOperation()
+    val s = _schema
     DB.autoCommit { implicit session =>
       import scalikejdbc.SQL
-      SQL("SET FOREIGN_KEY_CHECKS=0").execute.apply()
-      dataTables.foreach(t => SQL(s"TRUNCATE TABLE `$t`").execute.apply())
-      // the catalogue keeps the criteria V83 ships, which no test adds
-      SQL(s"DELETE FROM criterion WHERE id > ${org.intracer.wmua.Criterion.Shipped.size}").execute.apply()
-      SQL("SET FOREIGN_KEY_CHECKS=1").execute.apply()
+      def counts(): Seq[(String, Long)] = SQL(s.countSql).map(r => (r.string(1), r.long(2))).list.apply()
+      // a cleaned table with rows, or a kept table off its count
+      def unclean(c: Seq[(String, Long)]) = c.filter { case (t, n) => s.kept.get(t).fold(n > 0)(_ != n) }
+      val before = counts()
+      val dirty = before.filter { case (t, n) => !s.kept.contains(t) && n > 0 }
+      dirty.foreach { case (t, n) =>
+        val c = s.byLabel(t)
+        // FOREIGN_KEY_CHECKS off for this statement only: a failure leaves the connection as it was
+        if (n > DeleteAtMost && c.where.isEmpty) {
+          SQL(s"SET STATEMENT foreign_key_checks = 0 FOR TRUNCATE TABLE `${c.name}`").execute.apply()
+          // TRUNCATE starts the ids again from 1
+          if (c.autoIncrement) SQL(s"ALTER TABLE `${c.name}` AUTO_INCREMENT = $FirstId").execute.apply()
+        } else SQL(s"SET STATEMENT foreign_key_checks = 0 FOR DELETE FROM ${c.rows}").update.apply()
+      }
+      // the guard: counted again after a delete (with none, the first count is the check)
+      val left = unclean(if (dirty.isEmpty) before else counts())
+      if (left.nonEmpty) throw new IllegalStateException(
+        "the test tables are not clean after the cleanup (table: rows; a kept table's count from the migrations in brackets): " +
+          left.map { case (t, n) => s"$t: $n" + s.kept.get(t).fold("")(k => s" [$k]") }.mkString(", "))
     }
-    // TRUNCATE resets AUTO_INCREMENT, so round ids are reused
+    // ids a spec chooses (contest 10) come again: drop what the caches hold for them
     RoundImageCounts.clear()
     RegionCountCache.clear()
   }
@@ -142,6 +229,7 @@ object SharedTestDb {
     registerPools()
 
     db.Migrations.migrate(container.jdbcUrl, container.username, container.password)
+    _schema = readSchema()
 
     // Initialise the hasManyThrough association so that round.users is populated
     // when Round.findById / findAll is called without a Play application.
