@@ -30,8 +30,7 @@ object SharedTestDb {
     RegionCountCache.clear()
   }
 
-  // Exposed so that SharedPlayApp can reuse this container (one container per JVM)
-  // and so PlayTestDb can re-register the pool after a per-test Play app stops.
+  // Exposed so that the test apps (SharedDbApp) can reuse this container (one container per JVM).
   private var _url: String            = _
   private var _user: String           = _
   private var _password: String       = _
@@ -163,21 +162,32 @@ object SharedTestDb {
     * docs/plans/2026-11-03-write-path-simplification.md; CriteriaRateSpec checks it). 8
     * connections at most, the size the tests ran with on ScalikeJDBC's old commons-dbcp2 pool,
     * where production has 30: one JVM of tests against one container needs no more.
-    * Registering it again (reregisterDefault) makes ScalikeJDBC close a HikariTestPool it
-    * replaces; a replaced Play pool is not closed so (its close throws, in ScalikeJDBC's
-    * background clean-up): Play closes it when the app stops.
+    * Registering it makes ScalikeJDBC close the pool it replaces if that is a HikariTestPool (the
+    * one a spec registered of its own); a replaced Play pool is not closed so (its close throws,
+    * in ScalikeJDBC's background clean-up): Play closes it when the app stops. Each registration
+    * sleeps 100 ms (ScalikeJDBC's `ConnectionPool.add`), so it is registered again only when
+    * something replaced it ([[reregisterDefault]]).
     */
   private def registerPools(): Unit = {
-    ConnectionPool.singleton(
-      HikariTestPool(_url, _user, _password, name = "test-default", minimumIdle = 2, maximumPoolSize = 8))
+    val registered = HikariTestPool(_url, _user, _password, name = "test-default", minimumIdle = 2, maximumPoolSize = 8)
+    ConnectionPool.singleton(registered)
+    pool = registered
   }
 
-  /** Re-registers the default ScalikeJDBC pool using the shared container's
-   *  JDBC URL.  Call this after stopping a Play application: PlayDBApiAdapterModule
-   *  made Play's HikariCP pool the default, and stopping the app closes it. */
+  /** The shared pool last registered. */
+  @volatile private var pool: HikariTestPool = _
+
+  /** Whether ScalikeJDBC's default pool is the shared pool, open. */
+  private[db] def isDefault: Boolean =
+    ConnectionPool.isInitialized() && (ConnectionPool.get() eq pool) && !pool.hikari.isClosed
+
+  /** Makes the shared container's pool ScalikeJDBC's default again, after an app that kept
+   *  `PlayDBApiAdapterModule` (which made its Play pool the default, and closed it at its stop)
+   *  or a spec's own pool replaced it. A no-op while the shared pool is still the default, as
+   *  after an app of [[SharedDbApp]]: a registration sleeps 100 ms. */
   def reregisterDefault(): Unit = {
     require(initialized, "SharedTestDb must be initialized before reregisterDefault()")
-    registerPools()
+    if (!isDefault) registerPools()
   }
 
   /** Call from spec `beforeAll()` to trigger lazy initialisation. */
