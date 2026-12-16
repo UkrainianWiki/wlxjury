@@ -12,6 +12,7 @@ import services.AccountTokenService
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
+import testkit.Fixtures.{adminContest, verifiedRoot}
 
 /** Security batch S2: one's own password or email changes only with the current password (N2),
   * a new email only once a link mailed to it is followed, without telling whether another
@@ -173,8 +174,7 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
 
     "have its email changed by an admin directly, password or not; an invitee's new invitation only if asked for" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val juror = account("juror@example.com", Some(10), "jury", password = Some("pw-juror"))
         val mail = new RecordingMail
 
@@ -209,7 +209,7 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
     "have its email changed by root directly, keeping its password, with a notice to a verified former address" in {
       testDbApp { implicit app =>
         createContests(10)
-        val root = account("root@example.com", None, "no", root = true, verified = true)
+        val root = verifiedRoot()
         val juror = account("juror@example.com", Some(10), "jury", password = Some("pw-juror"), verified = true)
         val mail = new RecordingMail
 
@@ -223,8 +223,7 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
 
     "have its wiki account set by an admin only valid, normalised, not another account's, and unverified (N4)" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val juror = account("juror@example.com", Some(10), "jury", verified = true)
         account("other@example.com", Some(10), "jury", wikiAccount = Some("Taken name"))
         val mail = new RecordingMail
@@ -248,8 +247,8 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
   "the users page" should {
     "URL-encode a wiki account in its Commons links, and show unverified emails" in {
       testDbApp { implicit app =>
-        val Seq(contest) = createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val ac = adminContest()
+        val (contest, admin) = (ac.contest, ac.admin)
         // stored before names were validated
         val juror = account("juror@example.com", Some(10), "jury", wikiAccount = Some("A&preload=x?y#z"))
         implicit val request: play.api.mvc.RequestHeader = FakeRequest(GET, "/admin/users").withCSRFToken
@@ -268,8 +267,8 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
 
     "ask a juror without wiki email to enable it, with the configured preload page" in {
       testDbApp { implicit app =>
-        val Seq(contest) = createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val ac = adminContest()
+        val (contest, admin) = (ac.contest, ac.admin)
         val juror = account("juror@example.com", Some(10), "jury", wikiAccount = Some("Juror A"))
         implicit val request: play.api.mvc.RequestHeader = FakeRequest(GET, "/admin/users").withCSRFToken
         implicit val flash: Flash = Flash()
@@ -288,8 +287,7 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
   "an unverified email's hint" should {
     "tell the owner whom to ask, and an admin what an invitation does" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val juror = account("juror@example.com", Some(10), "jury", password = Some("pw-juror"))
         def hint(as: User) = {
           val result = route(app, FakeRequest(GET, s"/users/edit/${juror.getId}?contestId=10")

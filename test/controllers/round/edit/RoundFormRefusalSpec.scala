@@ -10,7 +10,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.TestRoundServices
-import testkit.{AppDbSpec, LogCapture, RoundFormSource}
+import testkit.{AppDbSpec, LogCapture, RoundFormSource, RoundPhaseFixtures}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -29,7 +29,7 @@ import scala.jdk.CollectionConverters._
   *  - the rating type editable while the round is being set up (on its jurors form), locked once distributed;
   *  - an organizer, a juror and another contest's admin refused (403), nothing logged as a form.
   */
-class RoundFormRefusalSpec extends AppDbSpec {
+class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private val Secret = "zq7-secret-value"
 
@@ -37,23 +37,8 @@ class RoundFormRefusalSpec extends AppDbSpec {
     * large (6 Mpx) in its category, two jurors and a third outside every round, an organizer and an
     * admin; another contest with its own admin.
     */
-  private def setUp(): ContestJury = {
-    val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
-    TestDb.setSource(contest.getId, Some("Category:WLM images"))
-    val other = contestDao.create(None, "WLE", 2026, "Ukraine")
-    val imgs = (1L to 8L).map(i =>
-      if (i <= 4) Image(i, s"File:Image$i.jpg", None, None, 1000, 800, Some(s"80-361-000$i"))
-      else Image(i, s"File:Image$i.jpg", None, None, 3000, 2000, Some(s"80-361-000$i")))
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
-    def member(email: String, role: String, c: ContestJury = contest) =
-      User.create(User(email, email, None, Set(role), Some(testkit.TestPasswords.secretHash), c.id))
-    Seq("juror1", "juror2", "juror3").foreach(j => member(s"$j@example.com", "jury"))
-    member("organizer@example.com", "organizer")
-    member("admin@example.com", "admin")
-    member("other-admin@example.com", "admin", other)
-    contestDao.findById(contest.getId).get
-  }
+  private def setUp(): ContestJury =
+    phaseContest(plain = true, jurors = 3, adminJuror = false, root = false, other = Some("WLE" -> "Ukraine")).contest
 
   private def admin = User.findByEmail("admin@example.com").head
 

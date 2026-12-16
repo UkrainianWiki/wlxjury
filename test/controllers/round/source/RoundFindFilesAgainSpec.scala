@@ -12,7 +12,8 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.RoundDistributionHandler
 import services.jobs.{JobJdbc, NewJob}
-import testkit.AppDbSpec
+import testkit.{AppDbSpec, AuthzCast}
+import testkit.SignIn._
 
 import scala.concurrent.Future
 import testkit.TestData.member
@@ -29,14 +30,15 @@ class RoundFindFilesAgainSpec extends AppDbSpec {
 
   private val contestId = 10L
 
+  private val cast = AuthzCast(contestId, other = 20, root = false)
+
   /** Contest 10 with 3 files in its category, its admin, organizer and a juror; contest 20's admin. */
   private def setUp(): Map[String, User] = {
     createContests(contestId, 20)
     val imgs = (1L to 3L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i")))
     imageDao.batchInsert(imgs)
     CategoryLinkJdbc.addToCategory(contestDao.findById(contestId).get.categoryId.get, imgs)
-    Map("admin" -> member("admin@example.com", "admin", contestId), "organizer" -> member("organizer@example.com", "organizer", contestId),
-      "juror" -> member("juror@example.com", "jury", contestId), "other-admin" -> member("other-admin@example.com", "admin", contestId = 20))
+    cast.create().byName
   }
 
   /** A round being set up, `status` (draft or cancelled), with its latest fill job ended `jobStatus`
@@ -57,9 +59,7 @@ class RoundFindFilesAgainSpec extends AppDbSpec {
   }
 
   private def request(method: String, email: String, path: String, body: (String, String)*) =
-    FakeRequest(method, path).withFormUrlEncodedBody(body: _*)
-      .withSession(Secured.UserName -> email,
-        Secured.CurrentContestId -> (if (email.startsWith("other-")) "20" else contestId.toString)).withCSRFToken
+    FakeRequest(method, path).withFormUrlEncodedBody(body: _*).signedInTo(cast, Some(email)).withCSRFToken
 
   private def roundsPage(app: Application): String =
     contentAsString(route(app, request(GET, "admin@example.com", s"/admin/rounds?contestId=$contestId")).get)

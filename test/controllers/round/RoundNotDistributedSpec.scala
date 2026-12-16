@@ -10,7 +10,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.TestRoundServices
-import testkit.AppDbSpec
+import testkit.{AppDbSpec, RoundPhaseFixtures}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -22,22 +22,11 @@ import scala.jdk.CollectionConverters._
   *    comments report has no view menu), and a request of one goes to Matching files for those who may open it;
   *  - who may see what is unchanged: its jurors are refused as before; a distributed round's pages are as before.
   */
-class RoundNotDistributedSpec extends AppDbSpec {
+class RoundNotDistributedSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** A contest with 4 files in its category, two jurors, an organizer and an admin. */
-  private def setUp(): ContestJury = {
-    val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
-    TestDb.setSource(contest.getId, Some("Category:WLM images"))
-    val imgs = (1L to 4L).map(i => Image(i, s"File:Image$i.jpg", None, None, 3000, 2000, Some(s"80-361-000$i")))
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
-    def member(email: String, role: String) =
-      User.create(User(email, email, None, Set(role), Some(testkit.TestPasswords.secretHash), contest.id))
-    Seq("juror1", "juror2").foreach(j => member(s"$j@example.com", "jury"))
-    member("organizer@example.com", "organizer")
-    member("admin@example.com", "admin")
-    contestDao.findById(contest.getId).get
-  }
+  private def setUp(): ContestJury =
+    phaseContest(files = 4, smallFiles = 0, plain = true, adminJuror = false, root = false).contest
 
   private def admin = User.findByEmail("admin@example.com").head
   private def jurorIds = Seq("juror1", "juror2").flatMap(j => User.findByEmail(s"$j@example.com").flatMap(_.id))

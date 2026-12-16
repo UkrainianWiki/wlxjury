@@ -17,6 +17,7 @@ import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
+import testkit.Fixtures.verifiedRoot
 
 /** The last-admin guard (docs/plans/2026-12-10-remove-contest-member.md, D2; its PR 1): nobody but root changes the
   * role of a contest's last admin to anything else, "No role" included, on Edit user (a role written at once or one
@@ -48,8 +49,6 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
 
   private def admin(email: String, contestId: Long = 10, verified: Boolean = true): User =
     account(email, Some(contestId), User.ADMIN_ROLE, verified = verified)
-
-  private def rootAccount: User = account("root@example.com", None, User.ROOT_ROLE, verified = true, root = true)
 
   private def role(u: User, contestId: Long = 10): Option[String] = UserContestJdbc.find(u.getId, contestId).map(_.role)
 
@@ -110,7 +109,7 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         createContests(10)
         val a = admin("a@example.com")
-        val r = rootAccount
+        val r = verifiedRoot()
         (status(save(r, 10, form(a, 10, "no"))) === SEE_OTHER) and (role(a) === Some(User.NO_ROLE))
       }
     }
@@ -159,7 +158,7 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
         val contest: ContestJury = createContests(10).head
         val a = admin("a@example.com")
         val holder = account("holder@example.com", contest.id, "organizer", verified = true)
-        series(rootAccount, holder, Some(contest.year))
+        series(verifiedRoot(), holder, Some(contest.year))
         (status(save(a, 10, form(a, 10, "no"))) === SEE_OTHER) and (role(a) === Some(User.NO_ROLE))
       }
     }
@@ -169,7 +168,7 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
         val contest: ContestJury = createContests(10).head
         val a = admin("a@example.com")
         val holder = account("holder@example.com", contest.id, "organizer", verified = true)
-        series(rootAccount, holder, Some(contest.year))
+        series(verifiedRoot(), holder, Some(contest.year))
         def refusedWith(change: SQLSyntax) = {
           DB.autoCommit(s => sql"UPDATE series_admin SET $change".update()(s))
           val outcome = (status(save(a, 10, form(a, 10, "no"))), role(a))
@@ -190,7 +189,7 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
         val contest: ContestJury = createContests(10).head
         val a = admin("a@example.com")
         val holder = account("holder@example.com", contest.id, "organizer", verified = true)
-        series(rootAccount, holder, Some(contest.year))
+        series(verifiedRoot(), holder, Some(contest.year))
         (status(save(holder, 10, form(a, 10, "no"))) === SEE_OTHER) and (role(a) === Some(User.NO_ROLE))
       }
     }
@@ -228,7 +227,7 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         createContests(10)
         val b = admin("b@example.com", verified = false)
-        val token = invitation(b, "jury", rootAccount)
+        val token = invitation(b, "jury", verifiedRoot())
         val (accepted, log) = accountLog(accept(token))
         (accepted.header.status must beLessThan(400)) and (role(b) === Some(User.JURY_ROLE)) and (dropped(log, b) must beFalse)
       }
@@ -239,7 +238,7 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
         createContests(10, 20)
         val b = admin("b@example.com", verified = false)
         UserContestJdbc.createMembership(b.getId, 20, User.ADMIN_ROLE)
-        val r = rootAccount
+        val r = verifiedRoot()
         // the later contest's first: the writes go in the invitations' order, the locks in contest order
         val token = invitation(b, "organizer", r, 20)
         invitation(b, "jury", r)
@@ -278,7 +277,7 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
         createContests(10)
         val b = admin("b@example.com", verified = false)
         invitation(b, "jury", b)
-        val (set, log) = accountLog(AccountTokenService.setPasswordByAdmin(rootAccount, b.getId, Some(10),
+        val (set, log) = accountLog(AccountTokenService.setPasswordByAdmin(verifiedRoot(), b.getId, Some(10),
           hash("a new secret 1"), wikimediaSignIn = false))
         (set must beRight) and (role(b) === Some(User.ADMIN_ROLE)) and (dropped(log, b) must beTrue)
       }

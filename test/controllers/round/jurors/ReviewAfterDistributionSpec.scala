@@ -13,7 +13,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
-import testkit.AppDbSpec
+import testkit.{AppDbSpec, RoundPhaseFixtures}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -29,24 +29,11 @@ import scala.jdk.CollectionConverters._
   *    source and filters…";
   *  - a round in review, or being distributed, keeps its page as before.
   */
-class ReviewAfterDistributionSpec extends AppDbSpec {
+class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** A contest with 8 files in its category, two jurors, an organizer and an admin; another contest's admin. */
-  private def setUp(): ContestJury = {
-    val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
-    TestDb.setSource(contest.getId, Some("Category:WLM images"))
-    val imgs = (1L to 8L).map(i => Image(i, s"File:Image$i.jpg", None, None, 3000, 2000, Some(s"80-361-000$i")))
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
-    def member(email: String, role: String, contestId: Option[Long]) =
-      User.create(User(email, email, None, Set(role), Some(testkit.TestPasswords.secretHash), contestId))
-    Seq("juror1", "juror2").foreach(j => member(s"$j@example.com", "jury", contest.id))
-    member("organizer@example.com", "organizer", contest.id)
-    member("admin@example.com", "admin", contest.id)
-    val other = contestDao.create(None, "WLE", 2026, "Ukraine")
-    member("other-admin@example.com", "admin", other.id)
-    contestDao.findById(contest.getId).get
-  }
+  private def setUp(): ContestJury =
+    phaseContest(smallFiles = 0, plain = true, adminJuror = false, root = false, other = Some("WLE" -> "Ukraine")).contest
 
   private def admin = User.findByEmail("admin@example.com").head
   private def jurorIds = Seq("juror1", "juror2").flatMap(j => User.findByEmail(s"$j@example.com").flatMap(_.id))
@@ -58,7 +45,7 @@ class ReviewAfterDistributionSpec extends AppDbSpec {
   }
 
   /** A distribution job of `r` with `params` and `status` (queued: never run here). */
-  private def job(contest: ContestJury, r: Round, status: String, params: (String, Json.JsValueWrapper)*): Long =
+  private def distributionJob(contest: ContestJury, r: Round, status: String, params: (String, Json.JsValueWrapper)*): Long =
     scalikejdbc.DB.autoCommit { implicit s =>
       val id = services.jobs.JobJdbc.insert(services.jobs.NewJob(RoundDistributionHandler.Kind, contest.id,
         Some(RoundDistributionHandler.SubjectType), r.id, Some(RoundDistributionHandler.dedupeKey(r.getId)),
@@ -156,7 +143,7 @@ class ReviewAfterDistributionSpec extends AppDbSpec {
         val contest = setUp()
         val round = inReview(contest, "Final")
         val r = round.getId
-        val running = job(contest, round, "queued", DistributeParams: _*)
+        val running = distributionJob(contest, round, "queued", DistributeParams: _*)
         val res = route(app, FakeRequest(GET, s"/admin/rounds/$r/files").withSession(Secured.UserName -> "admin@example.com")
           .withFlash(RoundReviewController.DistributeFlash -> running.toString).withCSRFToken).get
         val review = Jsoup.parse(contentAsString(res))
@@ -177,7 +164,7 @@ class ReviewAfterDistributionSpec extends AppDbSpec {
           for (p <- 1L to 3L; j <- jurorIds) VoteJdbc.create(p, 0, j, r)
           jurorIds.foreach(j => sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES ($j, $r, 'jury', TRUE)".update())
         }
-        job(contest, round, "failed", DistributeParams: _*)
+        distributionJob(contest, round, "failed", DistributeParams: _*)
         // Distribute again, to the round's jurors: its job gives out the other 5
         val res = route(app, request(POST, "admin@example.com", s"/admin/rounds/$r/distribute")).get
         val location = redirectLocation(res).getOrElse("")
@@ -199,13 +186,13 @@ class ReviewAfterDistributionSpec extends AppDbSpec {
         TestRoundServices.roundService().distributeReviewed(round.getId, admin.id, jurors = Some(jurorIds))
         val r = round.getId
         val open = Round.findById(r).get
-        val done = job(contest, open, "done", DistributeParams: _*)
-        val failed = job(contest, open, "failed", DistributeParams: _*)
-        val topUp = job(contest, open, "done", "mode" -> RoundDistributionHandler.Mode.Distribute, "topUpWaiting" -> true)
+        val done = distributionJob(contest, open, "done", DistributeParams: _*)
+        val failed = distributionJob(contest, open, "failed", DistributeParams: _*)
+        val topUp = distributionJob(contest, open, "done", "mode" -> RoundDistributionHandler.Mode.Distribute, "topUpWaiting" -> true)
         // a round of another contest, distributed, its done distribute
         val elsewhere = contestDao.create(None, "WLM", 2025, "Armenia")
         val otherRound = roundDao.create(Round(None, 0, Some("Elsewhere"), elsewhere.getId, active = true))
-        val otherJob = job(elsewhere, otherRound, "done", DistributeParams: _*)
+        val otherJob = distributionJob(elsewhere, otherRound, "done", DistributeParams: _*)
         def notices(jobId: Long) =
           page(app, "admin@example.com", s"/roundstat/$r?distributed=$jobId").select("#round-distributed-notice").size
         (open.openToJurors must beTrue) and
@@ -223,10 +210,10 @@ class ReviewAfterDistributionSpec extends AppDbSpec {
         val contest = setUp()
         val round = inReview(contest, "Final")
         val r = round.getId
-        val running = job(contest, round, "queued", DistributeParams: _*)
+        val running = distributionJob(contest, round, "queued", DistributeParams: _*)
         val review = page(app, "admin@example.com", s"/admin/rounds/$r/files")
         val reapplying = inReview(contest, "Reapply")
-        job(contest, reapplying, "queued", "mode" -> RoundDistributionHandler.Mode.Fill, "fromReview" -> true,
+        distributionJob(contest, reapplying, "queued", "mode" -> RoundDistributionHandler.Mode.Fill, "fromReview" -> true,
           "reapply" -> true)
         val reapplyPage = page(app, "admin@example.com", s"/admin/rounds/${reapplying.getId}/files")
         (review.select("h1").asScala.map(_.text).toSeq === Seq("Round “Final”")) and
@@ -247,9 +234,9 @@ class ReviewAfterDistributionSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val contest = setUp()
         val failed = inReview(contest, "Failed")
-        val failedJob = job(contest, failed, "failed", DistributeParams: _*)
+        val failedJob = distributionJob(contest, failed, "failed", DistributeParams: _*)
         val cancelled = inReview(contest, "Cancelled")
-        val cancelledJob = job(contest, cancelled, "cancelled", DistributeParams: _*)
+        val cancelledJob = distributionJob(contest, cancelled, "cancelled", DistributeParams: _*)
         foreach(Seq(failed -> failedJob, cancelled -> cancelledJob)) { case (round, jobId) =>
           val r = round.getId
           val review = page(app, "admin@example.com", s"/admin/rounds/$r/files")

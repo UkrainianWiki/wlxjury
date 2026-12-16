@@ -159,29 +159,45 @@ A spec opens with chained clauses, `package controllers` and then `package round
 the members of `controllers` (also `private[controllers]` ones) stay visible without imports. A new
 spec goes beside the specs of the feature it tests, in the row of the table that names it; one goes
 in `controllers` itself only when it spans features. The helpers specs share (`CsrfTestApp`, `AccountTestSupport` with `RecordingMail` and `OfflineWikiAccounts`,
-`RoundPhaseFixtures`, `RoundFormSource`, `LogCapture`, `NavMenus`, `CsvRows`, `TestBlocking`) are
+`Fixtures`, `RoundPhaseFixtures`, `AuthzCast`, `RoundFormSource`, `LogCapture`, `NavMenus`, `CsvRows`, `TestBlocking`) are
 in `test/testkit/` beside the bases, imported as `testkit.CsrfTestApp`. *Why:* a sub-package
 `controllers.testkit` would hide the root `testkit` from every spec in `controllers`; a package of
 about 12 specs is read at a glance, one of 25 is not.
 
 **1.9 A spec reuses the shared helpers; it doesn't copy them.** Before writing a private helper,
 look in `test/testkit/`: `SignIn` (a session as a sign-in issues it, `sessionFor(user, contestId)`,
-and `request.signedInAs(user, contestId)`), `AccountTestSupport.person` (an account with a role,
-a password, a verified email or not, a wiki account), and `TestData`'s builders of a spec's data:
+`request.signedInAs(user, contestId)`, and `request.signedInTo(cast, email)`, in the contest an
+`AuthzCast` signs its member in to), `AccountTestSupport.person` (an account with a role,
+a password, a verified email or not, a wiki account), `TestData`'s builders of a spec's data:
 `createContest`, `createUser`, `member`, `memberOf`, `createRoot`, `createRound`, `addJurors`,
-`createFiles`, `addToContestCategory`, `votes` with `saveVotes`, `addComment`. A helper that a
-second spec needs moves there rather than being copied; one that differs in substance stays the
-spec's own. A spec that sends an older or partial session on purpose (`SessionsSpec`) builds it
-itself. A fixture reads as its scenario (who, which files and authors, which votes and comments),
-built from the builders; one over about 25 lines is split or uses them, and keeps in its own words
-only the state that is its subject (a raw row no DAO writes, a file set aside). A fixture account's
-password hash comes from `testkit.TestPasswords` (`secretHash`, `hash(password)`: the app's hasher at the
-tests' cost, once per password and JVM), which `member`, `person` and the phase fixtures use; only a
-spec of hashing itself (a salt, a cost, a legacy hash's upgrade, a changed password) calls
-`PasswordHasher`. *Why:* a copied
-helper drifts from its copies, and a long fixture hides what its examples rely on; a fresh bcrypt
-hash per fixture account was about 30 s of CPU a run in one fork (14,922 accounts; plan
-[§12](../plans/2026-11-30-test-framework-evaluation.md)).
+`createFiles`, `addToContestCategory`, `votes` with `saveVotes`, `addComment`; `AuthzCast`, an
+authorization spec's cast (a contest's jurors, organizer and admin, an inactive member, another
+contest's admin, root), whose differences (which kind of inactive membership, which contest is the
+other, its juror or organizer, root or not) are parameters; and `Fixtures`' named scenarios:
+`adminContest` (contests and their admin, with root and jurors if asked; what differs between
+specs, such as names, verification, password and the admin's other contests, is a parameter) and
+`verifiedRoot` (root alone). A helper that a second spec needs moves there rather than being
+copied; one that differs in substance stays the spec's own. The authorization cast is
+`AuthzCast`; accounts that are the example's point (a performer matrix, accounts that collide)
+stay in the example. A spec that sends an older or partial session on purpose (`SessionsSpec`)
+builds it itself. A fixture reads as its scenario (who, which files and authors, which votes and
+comments), built from the builders; one over about 25 lines is split or uses them, and keeps in
+its own words only the state that is its subject (a raw row no DAO writes, a file set aside). A
+fixture account's password hash comes from `testkit.TestPasswords` (`secretHash`, `hash(password)`:
+the app's hasher at the tests' cost, once per password and JVM), which `member`, `person`,
+`adminContest`, `AuthzCast` and `phaseContest` use; only a spec of hashing itself (a salt, a cost,
+a legacy hash's upgrade, a changed password) calls `PasswordHasher`.
+*Why:* a copied helper drifts from its copies, and a long fixture hides what its examples rely on;
+a fresh bcrypt hash per fixture account was about 30 s of CPU a run in one fork (14,922 accounts;
+plan [§12](../plans/2026-11-30-test-framework-evaluation.md)).
+
+The round specs' contest and its accounts are `RoundPhaseFixtures.phaseContest`, and the viewers of
+its rounds `viewers(c)` (each a `RoundPhaseFixtures.Who`, as a request has them). A round form spec
+whose contest, files and accounts are all the plainer contest takes them from `phaseContest`'s plain
+options (files from 1, fewer accounts, another contest's admin), as `RoundFormRefusalSpec` and
+`CutPickerFormSpec` do; one that builds its own contest and files, and whose accounts are the
+authorization matrix, takes that cast from `AuthzCast`, as `CriteriaOffSpec` does. A set-up takes
+its accounts from one of the two, not both.
 
 ## 2. Isolation and the shared server
 
@@ -208,10 +224,13 @@ The DAOs are available in specs as `contestDao`, `imageDao`, `roundDao`, `select
 **2.2 One MariaDB per JVM, on tmpfs** (so one per fork, §8.5). `SharedTestDb.forTests`: MariaDB 10.6 (`SharedTestDb.Image`;
 10.11 by `-Dwlxjury.test.mariadb-image=mariadb:10.11.14`, which moves the Gatling fixture to that
 version too), data directory on tmpfs (`size=1g`, so a runaway spec fails with "table is full"),
-128M buffer pool, 48M redo log, flushing off, 1M `max_allowed_packet`, 2000 open tables. The
+64M buffer pool, 16M redo log, flushing off, 1M `max_allowed_packet`, 2000 open tables, and
+glibc's malloc at two arenas (`MALLOC_ARENA_MAX=2`). The
 same setup serves the migration specs' scratch databases (on this server) and
 `SchemaBaselineSpec`'s container; not the Gatling fixture's, which stays production-like. The
-data lives in the Docker VM's memory (about 350 MB). *Why:* `TRUNCATE` re-creates table files:
+data lives in the Docker VM's memory: about 0.25–0.4 GB a container, its tmpfs included
+([plan](../plans/2026-11-30-test-framework-evaluation.md) §12, "Memory of the forks and their
+containers"). *Why:* `TRUNCATE` re-creates table files:
 0.5–1 s per `truncateAll` on disk, 30–40 ms on tmpfs; the suite went from 21:25 to 6:57
 (`2d5d0ef4`). It is fast, not durable: never a benchmark (performance §4.6).
 
@@ -514,7 +533,7 @@ are not compared or recorded as results; rerun it (`WallTimeCheckSpec`).
 **8.2 sbt runs take a slot of the shared lock** across worktrees and agents
 ([workflow](../workflow/practices.md) §4.2): as many runs at once as the host's memory and cores
 allow (one per 4 cores, 5 GB each), one on a small host, on macOS and on Windows. The full suite
-shares the lock, admitted at its forks' memory (`--run-gb 10` for the default 3 forks, §8.5); the fixture server (§10.6) takes an ordinary slot admitted as 8 GB (`--run-gb
+shares the lock, admitted at its forks' memory (`--run-gb 9` for the default 3 forks, §8.5); the fixture server (§10.6) takes an ordinary slot admitted as 8 GB (`--run-gb
 8`). A benchmark, a load test and the live specs (§5.3) run alone (`agent-check.py --lock
 --exclusive`, or the lock taken by hand).
 
@@ -552,19 +571,23 @@ a forked JVM (768m, as before) with its own MariaDB container (§2.2), and runs 
   one JVM. A spec that fails only in the full run, beside others, is an order dependency within its
   fork (§2.5): `sbt "show Test/testGrouping"` lists each fork's specs in their order (`fork-<n>`;
   its JVM has `-Dwlxjury.test.fork=<n>`).
-- **Choosing N:** a run takes about 4 GB for sbt after a compile and about 2 GB a fork (its JVM,
-  about 1.4–1.5 GB resident, and its container, about 0.5 GB): a full run of 3 forks that compiled
-  first peaked at 10.0 GB, so it takes its lock slot with `--run-gb 10` (workflow §4.7); the
+- **Choosing N:** a run takes about 4 GB for sbt after a compile and about 1.5 GB a fork (its JVM,
+  about 1.2–1.4 GB resident, and its container, about 0.25–0.4 GB): a full run of 3 forks that
+  compiled first peaked at 8.9 GB, so it takes its lock slot with `--run-gb 9` (workflow §4.7); the
   [plan](../plans/2026-11-30-test-framework-evaluation.md) §12 has the times and the memory of N = 1
-  to 4. Without the property, a run that `agent-check.py --lock` admitted beside other runs gets
-  no more forks than its slot has room for, one per 2 GB above 4 (`AGENT_CHECK_ADMITTED_GB`;
-  `--run-gb 8`: two, `--run-gb 10`: three); a run alone on the lock (`--exclusive`, or one slot)
-  and a run without the script get the cores' number. Below 6 GB the build still runs one fork,
-  as an exception to that rule: the default 5 GB slot is sized for a few specs, whose one JVM stays
-  small, while the full suite in one JVM grows to about 2.2 GB and, with a compile first, takes
-  about 7 GB, so a full run reserves at least `--run-gb 7` even in one fork. An explicit
+  to 4, and in "Memory of the forks and their containers" what a fork holds and why. The forked
+  JVMs run the serial collector with at most two malloc arenas (`build.sbt`), and the containers
+  a 64M pool, a 16M redo log and two arenas (§2.2): about 0.5 GB less a fork than G1 and the
+  defaults, at the same speed. Without the property, a run that `agent-check.py --lock` admitted
+  beside other runs gets no more forks than its slot has room for, one per 1.5 GB above 4
+  (`AGENT_CHECK_ADMITTED_GB`; `--run-gb 7`: two, `--run-gb 9`: three); a run alone on the lock
+  (`--exclusive`, or one slot) and a run without the script get the cores' number. Below 5.5 GB
+  the build still runs one fork, as an exception to that rule: the default 5 GB slot is sized for
+  a few specs, whose one JVM stays small, while the full suite in one JVM grows to about 1.75 GB
+  and, with a compile first and the Gatling fixture's container at the end, takes about 6.5 GB,
+  so a full run reserves at least `--run-gb 7` even in one fork. An explicit
   `-Dwlxjury.test.forks=N` always wins and is not capped: the lock still counts the run at its
-  `--run-gb`, so a run that names N reserves 4 + 2 × N GB for it.
+  `--run-gb`, so a run that names N reserves 4 + 1.5 × N GB for it, rounded up (`--run-gb 9` for 3).
 - **A fork-safe spec** keeps to its JVM and its container: its own database's tables, temporary
   files of its own, a free port (`new ServerSocket(0)`). One that is not writes a fixed path another
   spec reads, binds a fixed port, or expects another spec to have run before it in its JVM (§2.5).
@@ -578,11 +601,12 @@ a forked JVM (768m, as before) with its own MariaDB container (§2.2), and runs 
 
 *Why:* the examples' own work, one spec after another in one JVM, was three quarters of a full run
 (plan §10); the forks run it side by side: 3 forks took a full run from 971 s to 401 s locally and
-CI's from 824 s to 454 s, for about 2.7 GB more when nothing is compiled, 10.0 GB in all with a compile first (plan §12). One container per fork, not one schema per fork in a
+CI's from 824 s to 454 s, for about 2.7 GB more when nothing is compiled, 10.0 GB in all with a compile first (plan §12;
+8.9 GB since the forks' and containers' memory was cut, "Memory of the forks and their containers"). One container per fork, not one schema per fork in a
 shared container: the lock specs read the whole server's `INNODB_TRX` (`LockWaits`,
 `HandlerLocksSpec`), the migration specs create and drop databases of fixed names, and a shared
 server would mix the forks' locks and load; a container costs about 4.5 s to start, in parallel with
-the others, and 0.5 GB (plan §12).
+the others, and 0.25–0.4 GB (plan §12).
 
 **8.6 Profiling a run.** To see where a run's time goes by activity rather than by spec, profile
 one full run. Run it alone on the lock (`--exclusive`) and in one fork (`-Dwlxjury.test.forks=1`), so
@@ -941,7 +965,7 @@ accumulate until `target/browser-test/` is deleted.
 | 3.1 lock specs fail without the lock | each lock spec's own "without the lock" check (db §7.6) | enforced per spec |
 | 3.2 `round_image` invariants | `RoundImageInvariants` in the write specs | enforced |
 | 4.1a no assertion on the text of code | review (the checklist's line) | review; the specs still asserting it are listed in §12 (css-text, series-grant-text, restore-script-text, vendor-patch-text) |
-| 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`; `StructuralWritesSpec` checks its list for stale entries | partly enforced: not in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec` (§12, T8) |
+| 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`, `SessionDefaultsSpec`; `StructuralWritesSpec` checks its list for stale entries | partly enforced: not in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec` (§12, T8) |
 | 4.4 production-like chains | `FlywayUpgradeSpec` | enforced |
 | 5.1 anonymous Wikimedia, no credentials in workflows | `TestConfigAnonymousSpec`, `AnonymousBotsSpec` | enforced |
 | 5.3 live specs off by default | `skipAllUnless` / `skipped` in each live spec | enforced per spec |

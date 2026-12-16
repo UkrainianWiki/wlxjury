@@ -18,6 +18,7 @@ import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 import java.util.concurrent.CountDownLatch
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future}
+import testkit.Fixtures.{adminContest, verifiedRoot}
 
 /** The users page's "Find an existing account" and "Add to this contest" (accounts plan A-1, A1
   * decided by the maintainer 2026-11-16): root and the contest's admins find every non-deleted
@@ -63,8 +64,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
     "find every account by a part of its name or wiki account, masked outside the admin's contests" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10, 20)
-        val admin = person("Admin Ten", "admin@example.com", Some(10), "admin")
+        val admin = adminContest(contests = Seq(10, 20), adminName = Some("Admin Ten")).admin
         val member = person("Anna Member", "member@example.org", Some(10), wiki = Some("MemberWiki"))
         val outside = person("Anna Kovalenko", "anna.k@example.org", Some(20), "organizer")
         val byWiki = person("Someone Else", "wiki.only@example.org", Some(20), wiki = Some("AnnaWikiName"))
@@ -113,8 +113,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
 
     "match an address outside the admin's contests only by the whole of it, a part within them" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val admin = person("Admin Ten", "admin@example.com", Some(10), "admin")
+        val admin = adminContest(contests = Seq(10, 20), adminName = Some("Admin Ten")).admin
         val member = person("Mykola", "mykola.member@example.org", Some(10))
         val outside = person("Petro", "petro.outside@example.org", Some(20))
         // an invitee of contest 10 who hasn't accepted yet: an unverified account with a password
@@ -143,7 +142,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
     "let root find by a part of any address, in full, with every contest" in {
       testDbApp { implicit app =>
         createContests(10, 20)
-        val root = account("root@example.com", None, "no", root = true, verified = true)
+        val root = verifiedRoot()
         val outside = person("Petro", "petro.outside@example.org", Some(20), "organizer")
         val found = results(search(root, 10, "outside@exa"))
         ids(found) === Seq(outside.getId)
@@ -155,8 +154,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
 
     "match %, _ and a backslash literally" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = person("Admin", "admin@example.com", Some(10), "admin")
+        val admin = adminContest(named = true).admin
         val percent = person("Ann 100% Sure", "p1@example.org", None)
         person("Ann 1000 Sure", "p2@example.org", None)
         val underscore = person("Ann a_b", "u1@example.org", None)
@@ -190,10 +188,9 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
 
     "never show a root account to an admin, nor an address typed into a name or wiki account outside their contests" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val admin = person("Admin", "admin@example.com", Some(10), "admin")
+        val admin = adminContest(contests = Seq(10, 20), named = true).admin
         val rootAccount = account("anna.root@example.org", None, "no", root = true, verified = true)
-        val root = account("root2@example.com", None, "no", root = true, verified = true)
+        val root = verifiedRoot("root2@example.com")
         // L1: only root finds root, also by its whole address
         ids(results(search(admin, 10, "anna.root@example.org"))) must beEmpty
         ids(results(search(root, 10, "anna.root@example.org"))) === Seq(rootAccount.getId)
@@ -224,8 +221,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
     "never find a deleted account; show at most 20 and say more matched; search nothing under 3 characters" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10)
-        val admin = person("Admin", "admin@example.com", Some(10), "admin")
+        val admin = adminContest(named = true).admin
         val gone = person("Deleted Person", "gone@example.org", None)
         delete(gone)
         ids(results(search(admin, 10, "deleted"))) must beEmpty
@@ -281,7 +277,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
       withCsrfApp { app =>
         implicit val a: Application = app
         implicit val mat: Materializer = app.materializer
-        val root = account("root@example.com", None, "no", root = true, verified = true)
+        val root = verifiedRoot()
         val contest = createContests(30).head
         val target = person("Anna Target", "target@example.org", None)
         val sessionToken = csrfToken(app)
@@ -309,8 +305,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
     "show its box on a contest's users page only" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10)
-        val admin = person("Admin", "admin@example.com", Some(10), "admin")
+        val admin = adminContest(named = true).admin
         val page = route(app, FakeRequest(GET, "/admin/users?contestId=10").withSession(sessionFor(admin, Some(10)): _*)).get
         status(page) === OK
         val html = contentAsString(page)
@@ -327,8 +322,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
 
     "add a verified account from another contest by id, logged with the comment from search" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val admin = person("Admin", "admin@example.com", Some(10), "admin")
+        val admin = adminContest(contests = Seq(10, 20), named = true).admin
         val other = person("Other", "other@example.org", Some(20))
         val r = add(admin, 10, other.getId.toString, "organizer")
         status(r) === SEE_OTHER
@@ -344,8 +338,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
 
     "invite an unverified account with a password, mailed from the tool's sender only if asked" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val admin = person("Admin", "admin@example.com", Some(10), "admin")
+        val admin = adminContest(contests = Seq(10, 20), named = true).admin
         val unverified = person("Unverified", "unverified@example.org", None, verified = false)
         val mail = new RecordingMail
         implicit val messages: play.api.i18n.Messages = messagesOf
@@ -373,8 +366,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
 
     "tell the owner of an account without a password that the role is theirs, and need no password for Google sign-in [M1]" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = person("Admin", "admin@example.com", Some(10), "admin")
+        val admin = adminContest(named = true).admin
         val noPassword = person("No Password", "nopass@example.org", None, verified = false, password = None)
         val google = person("Google", "google@example.org", None, password = None)
         UserIdentityJdbc.create(UserIdentity("google", "g-sub", google.getId, Some("google@example.org")))
@@ -417,8 +409,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
 
     "not count as without a password one this admin may send no invitation, and tell its owner to ask for root's link [M1]" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val admin = person("Admin", "admin@example.com", Some(10), "admin")
+        val admin = adminContest(contests = Seq(10, 20), named = true).admin
         // no password, an identity it was unlinked from (it could sign in once), an address an admin
         // set, and a member of a contest this admin doesn't administer: no link from this admin
         val refused = person("Refused", "refused@example.org", Some(20), password = None)
@@ -455,8 +446,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
     "count an account retired between joining and its password invitation as retired, not joined" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10)
-        val admin = person("Admin", "admin@example.com", Some(10), "admin")
+        val admin = adminContest(named = true).admin
         val gone = person("Gone", "gone@example.org", None, password = None)
         // the join committed, then the account was retired before its invitation (A-4)
         val retiring = new UserService(new RecordingMail, app.configuration) {
@@ -482,8 +472,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
 
     "never mail the owner unless asked, and always leave them a notice in the tool [M1]" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val admin = person("Admin Ten", "admin@example.com", Some(10), "admin")
+        val admin = adminContest(contests = Seq(10, 20), adminName = Some("Admin Ten")).admin
         val verified = person("Verified Elsewhere", "verified@example.org", Some(20))
         val unverified = person("Unverified", "unverified@example.org", None, verified = false)
         val noRole = person("No Role", "norole@example.org", None)
@@ -563,8 +552,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
     "show the owner the notice: a bar after sign-in, the list on their profile, dismissed in this browser [M1]" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10, 20)
-        val admin = person("Admin Ten", "admin@example.com", Some(10), "admin")
+        val admin = adminContest(contests = Seq(10, 20), adminName = Some("Admin Ten")).admin
         val owner = person("Owner", "owner@example.org", Some(20))
         implicit val messages: play.api.i18n.Messages = messagesOf
         userService(new RecordingMail).addAccountToContest(admin, owner.getId, ContestJuryJdbc.findById(10).get, "jury")
@@ -610,7 +598,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         contentAsString(route(app, FakeRequest(GET, s"/users/edit/${admin.getId}").withSession(sessionFor(admin, Some(10)): _*)).get) must
           not(contain("account-notices"))
         // not root either, on the owner's edit page (the list is the own profile's)
-        val root = account("root@example.com", None, "no", root = true, verified = true)
+        val root = verifiedRoot()
         contentAsString(route(app, FakeRequest(GET, s"/users/edit/${owner.getId}?contestId=10")
           .withSession(sessionFor(root, None): _*)).get) must not(contain("account-notices"))
       }
@@ -619,8 +607,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
     "keep the notices' cookie Secure as the session's, drop a stale bar, and need the CSRF token [M1]" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10, 20)
-        val admin = person("Admin Ten", "admin@example.com", Some(10), "admin")
+        val admin = adminContest(contests = Seq(10, 20), adminName = Some("Admin Ten")).admin
         val owner = person("Owner", "owner@example.org", Some(20))
         implicit val messages: play.api.i18n.Messages = messagesOf
         userService(new RecordingMail).addAccountToContest(admin, owner.getId, ContestJuryJdbc.findById(10).get, "jury")
@@ -650,8 +637,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
       withCsrfApp { app =>
         implicit val a: Application = app
         implicit val mat: Materializer = app.materializer
-        createContests(10, 20)
-        val admin = person("Admin Ten", "admin@example.com", Some(10), "admin")
+        val admin = adminContest(contests = Seq(10, 20), adminName = Some("Admin Ten")).admin
         val owner = person("Owner", "owner@example.org", Some(20))
         implicit val messages: play.api.i18n.Messages = messagesOf
         userService(new RecordingMail).addAccountToContest(admin, owner.getId, ContestJuryJdbc.findById(10).get, "jury")
@@ -670,8 +656,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
 
     "make a notice only from the search's own marker, never from a comment typed in the edit form [M1]" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = person("Admin Ten", "admin@example.com", Some(10), "admin")
+        val admin = adminContest(adminName = Some("Admin Ten")).admin
         val owner = person("Owner", "owner@example.org", Some(10))
         // the edit form refuses the marker, in any case and spacing; other comments pass
         for (typed <- Seq("from search", " From  SEARCH ", "FROM SEARCH"))
@@ -688,8 +673,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
 
     "change nothing for a member, and refuse an unknown id, a deleted account and a role that isn't one" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = person("Admin", "admin@example.com", Some(10), "admin")
+        val admin = adminContest(named = true).admin
         val member = person("Member", "member@example.org", Some(10))
         val already = add(admin, 10, member.getId.toString, "admin")
         status(already) === SEE_OTHER
@@ -742,7 +726,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
 
         // L1: a root account is not found by an admin's add either (404), and nothing is written
         val admin = person("Admin", "admin@example.com", Some(10), "admin")
-        val rootAccount = account("root@example.com", None, "no", root = true, verified = true)
+        val rootAccount = verifiedRoot()
         status(add(admin, 10, rootAccount.getId.toString)) === NOT_FOUND
         UserContestJdbc.findByUser(rootAccount.getId) must beEmpty
       }
@@ -750,8 +734,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
 
     "refuse an account deleted while the add waited for its row lock, writing nothing" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = person("Admin", "admin@example.com", Some(10), "admin")
+        val admin = adminContest(named = true).admin
         val target = person("Target", "target@example.org", None)
         implicit val messages: play.api.i18n.Messages = messagesOf
         implicit val ec: ExecutionContext = ExecutionContext.global

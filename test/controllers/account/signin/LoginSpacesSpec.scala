@@ -12,6 +12,7 @@ import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
+import testkit.Fixtures.adminContest
 
 /** Logins, emails and wiki accounts pasted from spreadsheets and messengers, with a space, a
   * tab or a non-breaking space around them ([[org.intracer.wmua.LoginText]]): they sign in and
@@ -100,8 +101,7 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
   "the users page's add row" should {
     "accept an email pasted with non-breaking spaces and store it clean" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val mail = new RecordingMail
 
         val result = save(mail, admin, 10, "id" -> "0", "sendInvitation" -> "true", "fullname" -> "Pasted", "email" -> s"${Nbsp}Pasted@Example.com\t$Nbsp",
@@ -117,8 +117,7 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
 
     "refuse an email with a non-breaking space inside it" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
 
         val result = save(new RecordingMail, admin, 10, "id" -> "0", "sendInvitation" -> "true", "fullname" -> "Inner",
           "email" -> s"inner${Nbsp}@example.com", "roles" -> "jury", "contest" -> "10")
@@ -132,8 +131,7 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
   "Edit user" should {
     "accept another account's email and wiki account pasted with non-breaking spaces, stored clean" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         // an invitee without a password: an admin may fix its address
         val invitee = account("old@example.com", Some(10), "jury", password = None)
         val mail = new RecordingMail
@@ -173,8 +171,7 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
 
     "leave a legacy wiki account with a pasted space as it is on a save that doesn't change it" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val juror = account("juror@example.com", Some(10), "jury", password = Some("pw-juror"), verified = true,
           wikiAccount = Some("Legacy wiki"))
         val padded = s"${Nbsp}Legacy wiki"
@@ -203,8 +200,7 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
   "Import users" should {
     "take an email with non-breaking spaces as that email's account, not a wiki user named with it" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val mail = new RecordingMail
 
         status(importUsers(mail, admin, 10, s"${Nbsp}imported@example.com$Nbsp\n\tUser:Imported_wiki$Nbsp")) === SEE_OTHER

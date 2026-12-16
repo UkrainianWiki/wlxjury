@@ -11,7 +11,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.TestRoundServices
-import testkit.{AppDbSpec, RoundFormSource}
+import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -28,25 +28,16 @@ import scala.jdk.CollectionConverters._
   * view's divider, its page, and its authorization unchanged. Only the contest's admins reach the
   * cut list (an organizer, a juror and another contest's admin are refused, as JSON: a script's endpoint).
   */
-class CutPickerFormSpec extends AppDbSpec {
+class CutPickerFormSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** A contest with files 1–8, a stopped rated 1–10 round of three jurors whose averages are 9, 8,
     * 8, 8, 7, 6, 6, 5 (ties at places 2–4 and 6–7), an organizer, an admin, and another contest's
     * admin. The valid values are 1, 4, 5, 7 and 8.
     */
   private def setUp(): (ContestJury, Round) = {
-    val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
-    TestDb.setSource(contest.getId, Some("Category:WLM images"))
-    val other = contestDao.create(None, "WLE", 2026, "Ukraine")
-    val imgs = (1L to 8L).map(i => Image(i, s"File:Image$i.jpg", None, None, 3000, 2000, Some(s"80-361-000$i")))
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
-    def member(email: String, role: String, c: ContestJury = contest) =
-      User.create(User(email, email, None, Set(role), Some(testkit.TestPasswords.secretHash), c.id))
-    val jurors = Seq("juror1", "juror2", "juror3").map(j => member(s"$j@example.com", "jury"))
-    member("organizer@example.com", "organizer")
-    member("admin@example.com", "admin")
-    member("other-admin@example.com", "admin", other)
+    val c = phaseContest(smallFiles = 0, plain = true, jurors = 3, adminJuror = false, root = false,
+      other = Some("WLE" -> "Ukraine"))
+    val (contest, jurors) = (c.contest, c.jurors)
     val prev = roundDao.create(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
     prev.addUsers(jurors.map(u => RoundUser(prev.getId, u.getId, "jury", active = true)))
     for ((page, rate) <- Seq(1L -> 9, 2L -> 8, 3L -> 8, 4L -> 8, 5L -> 7, 6L -> 6, 7L -> 6, 8L -> 5); j <- jurors)

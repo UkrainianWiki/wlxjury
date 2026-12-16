@@ -14,6 +14,7 @@ import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import java.net.URI
 import scala.concurrent.Future
+import testkit.Fixtures.verifiedRoot
 
 /** The original's OAuthControllerSpec (oauth-login, 97cf9d07 + 405f6a7e), ported to S2/S3, with
   * the negative cases of the port: no account for an uninvited person, a forged state, an open
@@ -219,7 +220,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
     "sign an invitee in by the provider-verified address, accepting the live invitation (B3)" in testDbApp {
       implicit app =>
         createContests(10L)
-        val root = account("root@example.com", None, "jury", verified = true, root = true)
+        val root = verifiedRoot()
         val bob  = User.create(User("Bob", "bob@example.com", password = None))
         services.AccountTokenService.create(bob.getId, db.scalikejdbc.AccountTokenJdbc.Invitation, "bob@example.com",
           Some(10L), Some("organizer"), root.id)
@@ -596,7 +597,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
     }
 
     "let root link from its profile, then sign in through that identity (B2)" in testDbApp { implicit app =>
-      val root = account("root@example.com", None, "jury", verified = true, root = true)
+      val root = verifiedRoot()
       google.profile = googleProfile("g-root", "root.personal@gmail.com")
 
       flash(linkWith("google", root)).get(OAuthController.FlashSuccess) === Some("oauth.linked")
@@ -739,7 +740,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
 
     "unlink every identity when an invitation or a password link is accepted (B1)" in testDbApp { implicit app =>
       createContests(10L)
-      val root    = account("root@example.com", None, "jury", verified = true, root = true)
+      val root    = verifiedRoot()
       val claimed = account("victim@example.com", Some(10L), "jury", verified = false)
       // a pre-S2 pre-claimer's Google account
       UserIdentityJdbc.create(UserIdentity("google", "g-attacker", claimed.getId))
@@ -755,7 +756,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
 
     "unlink every identity when root sends a password link (B1)" in testDbApp { implicit app =>
       createContests(10L)
-      val root  = account("root@example.com", None, "jury", verified = true, root = true)
+      val root  = verifiedRoot()
       val alice = verified("alice@example.com")
       UserIdentityJdbc.create(UserIdentity("google", "g-1", alice.getId))
 
@@ -768,7 +769,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
 
     "end the account's sessions with the identities root's password link unlinks" in testDbApp { implicit app =>
       createContests(10L)
-      val root   = account("root@example.com", None, "jury", verified = true, root = true)
+      val root   = verifiedRoot()
       val alice  = verified("alice@example.com")
       UserIdentityJdbc.create(UserIdentity("google", "g-1", alice.getId))
       val before = User.findById(alice.getId).get.authVersion
@@ -783,7 +784,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
 
     "keep the only sign-in of an account without an email, which no link can reach" in testDbApp { implicit app =>
       createContests(10L)
-      val root  = account("root@example.com", None, "jury", verified = true, root = true)
+      val root  = verifiedRoot()
       val alice = verified("alice@example.com")
       UserIdentityJdbc.create(UserIdentity("wikimedia", "777", alice.getId, username = Some("Alice")))
       DB.autoCommit(implicit s => sql"UPDATE users SET email = '', password = NULL WHERE id = ${alice.getId}".update.apply())
