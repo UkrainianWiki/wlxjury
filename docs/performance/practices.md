@@ -249,9 +249,9 @@ MariaDB's `max_connections` (151) must allow the app's pool.
 (`bench/cnf/recommended-60-wlxjury.cnf`: concurrent buffer-pool reads 9,843 → 49, MariaDB peak
 sampled RSS 268 → 392 MiB, everything else as production; the measurements are in
 [history/2026-10-07-prod-like-benchmark.md](../history/2026-10-07-prod-like-benchmark.md)). The
-Gatling fixture's container: 512 MiB (§1.2). The test server (`SharedTestDb.forTests`): 128 MiB on
+Gatling fixture's container: 512 MiB (§1.2). The test server (`SharedTestDb.forTests`): 64 MiB on
 a tmpfs data directory (`size=1g`, so a runaway spec fails with "table is full" instead of filling
-the Docker VM), 48 MiB redo log, no doublewrite, flush at commit off: fast, not durable, never a benchmark. Keep
+the Docker VM), 16 MiB redo log, `MALLOC_ARENA_MAX=2`, no doublewrite, flush at commit off: fast, not durable, never a benchmark. Keep
 production's durable flushing (`innodb_flush_log_at_trx_commit=1`).
 
 **4.7 Native memory.** `MALLOC_ARENA_MAX=2` and `-XX:MaxDirectMemorySize=128m` bound what the heap

@@ -874,7 +874,7 @@ migration V123) let the specs up to V123 go. What stays:
 `BeforeEach(SharedTestDb.truncateAll())` (the table in testing §2.1). A spec using `running(app)`
 calls `SharedTestDb.reregisterDefault()` after.
 
-**9.2 One shared server.** `SharedTestDb` (tmpfs, 128M buffer pool, 1M `max_allowed_packet`,
+**9.2 One shared server.** `SharedTestDb` (tmpfs, 64M buffer pool, 1M `max_allowed_packet`,
 READ COMMITTED URL) for every spec; databases of their own on it for migration specs
 (`FlywayUpgradeSpec`, `VoteGalleryIndexSpec`, `TimestampDefaultsMigrationSpec`), dropped after. 10.11 by
 `-Dwlxjury.test.mariadb-image`.
