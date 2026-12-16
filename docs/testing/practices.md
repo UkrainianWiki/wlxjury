@@ -123,21 +123,46 @@ A spec's file opens with chained package clauses (`package db.scalikejdbc`, then
 so the DAOs and `TestDb` are in scope without imports and `private[scalikejdbc]` members stay
 visible. `testOnly db.*` still runs them all: sbt's `*` matches dots too.
 
-**1.8 A controller spec goes in its feature's package.** `test/controllers` is grouped by feature:
-`controllers.round` (the round's frame, header and phases, the Rounds page) with `round.edit` (the
-round form and its setup steps), `round.source` (which files a round takes), `round.jurors`
-("Jurors and voting") and `round.files` (Matching files, a round's lists and their filters);
-`controllers.account` with `account.signin` (sign-in, OAuth, sessions); `controllers.contest` (the
-files page, imports, series, CSV); `controllers.gallery` (galleries, the large view, votes,
-comments, monuments); `controllers.jobs`; `controllers.site` (site-wide pages, filters, styles,
-setup). A spec opens with chained clauses, `package controllers` and then `package round.edit`, so
+**1.8 A controller spec goes in its feature's package.** `test/controllers` is grouped by feature,
+and a package over about 15 files is split one level further by what its specs test, so that a
+package holds about 12:
+
+| Package | Its specs |
+|---|---|
+| `controllers.round` | a round's phases, its state for a juror, the Rounds page's start block, its origin and viewers, Round info |
+| `controllers.round.header` | the round's frame, header, headings, labels, links and menu, its actions against the pages, the retired round pages |
+| `controllers.round.list` | the Rounds page's menus, reads and rows, the round statistics' counts |
+| `controllers.round.edit` | the round form as a page: its state, saves, refusals, setup steps and wizard, the track, and the contest checks of its save and cut list |
+| `controllers.round.edit.form` | the round form's fields and choices |
+| `controllers.round.source` | which files a round takes |
+| `controllers.round.jurors` | "Jurors and voting" |
+| `controllers.round.files` | Matching files: its tabs, the review page and Distribute, the file list repair |
+| `controllers.round.files.list` | a round's lists (`RoundList`): their filters, places, counts and the lists of all the jurors' votes |
+| `controllers.account.members` | what admins and root do to others' accounts: the users page, adding, finding, roles, removal, passwords and links |
+| `controllers.account.duplicates` | one person's several accounts: the duplicates report, join, retire, a wiki account taken or not confirmed |
+| `controllers.account.own` | a person's own account: the profile, its API tokens, an invitation's acceptance |
+| `controllers.account.signin` | sign-in, OAuth, sessions |
+| `controllers.contest` | the contest's files page, authors, health, the contests page, CSV, a retired contest |
+| `controllers.contest.imports` | a contest's imports, its upload period and monument id template |
+| `controllers.contest.series` | contest series and the reuse report |
+| `controllers.gallery` | a round's galleries: order, regions, menus, the pager, monuments |
+| `controllers.gallery.comments` | comments and the comments reports |
+| `controllers.gallery.votes` | votes, whose votes a viewer sees, the results by score rule and by criteria |
+| `controllers.gallery.image` | the large view, the image proxy, stored authors |
+| `controllers.jobs` | the jobs' pages and controls |
+| `controllers.site` | the admin pages' current contest, help links, a juror's contests, setup |
+| `controllers.site.http` | what every request passes: hosts, CSRF, `Secured`, missing resources and denials, readiness, log lines, column lengths |
+| `controllers.site.assets` | assets, webjars, image URLs, colour sets and themes |
+| `controllers` | a spec across features: the audits' `MutationAuthorizationSpec` and `CoiAuthorizationSpec` |
+
+A spec opens with chained clauses, `package controllers` and then `package round.edit.form`, so
 the members of `controllers` (also `private[controllers]` ones) stay visible without imports. A new
-spec goes beside the specs of the feature it tests; one stays in `controllers` itself only when it
-spans features (the audits' `MutationAuthorizationSpec` and `CoiAuthorizationSpec`). The helpers
-specs share (`CsrfTestApp`, `AccountTestSupport` with `RecordingMail` and `OfflineWikiAccounts`,
+spec goes beside the specs of the feature it tests, in the row of the table that names it; one goes
+in `controllers` itself only when it spans features. The helpers specs share (`CsrfTestApp`, `AccountTestSupport` with `RecordingMail` and `OfflineWikiAccounts`,
 `RoundPhaseFixtures`, `RoundFormSource`, `LogCapture`, `NavMenus`, `CsvRows`, `TestBlocking`) are
 in `test/testkit/` beside the bases, imported as `testkit.CsrfTestApp`. *Why:* a sub-package
-`controllers.testkit` would hide the root `testkit` from every spec in `controllers`.
+`controllers.testkit` would hide the root `testkit` from every spec in `controllers`; a package of
+about 12 specs is read at a glance, one of 25 is not.
 
 **1.9 A spec reuses the shared helpers; it doesn't copy them.** Before writing a private helper,
 look in `test/testkit/`: `SignIn` (a session as a sign-in issues it, `sessionFor(user, contestId)`,
@@ -379,7 +404,7 @@ answered by the account specs' `OfflineWikiAccounts`. A sweep: the suite under
 `strace -f -e trace=connect`; a test JVM's `connect()` to a non-loopback address is a leak (`jsTest`'s
 `npm ci` reaches the npm registry, which is not a spec). *Why:* no network
 flakiness by default, and no load on Wikimedia from every run. The live group by hand:
-`sbt -Dintegration=true "testOnly controllers.contest.AppendImagesSpec controllers.contest.ImagesFromListSpec services.LocalImageCacheServiceIntegrationSpec services.imports.MwMonumentListSourceSpec"`
+`sbt -Dintegration=true "testOnly controllers.contest.imports.AppendImagesSpec controllers.contest.imports.ImagesFromListSpec services.LocalImageCacheServiceIntegrationSpec services.imports.MwMonumentListSourceSpec"`
 (with the direct launcher on Windows the `-D` goes before `-jar`).
 
 **5.4 OAuth providers are faked.** `OAuthControllerSpec` and `OAuthRouterSpec` use fake providers;
@@ -552,6 +577,32 @@ shared container: the lock specs read the whole server's `INNODB_TRX` (`LockWait
 `HandlerLocksSpec`), the migration specs create and drop databases of fixed names, and a shared
 server would mix the forks' locks and load; a container costs about 4.5 s to start, in parallel with
 the others, and 0.5 GB (plan §12).
+
+**8.6 Profiling a run.** To see where a run's time goes by activity rather than by spec, profile
+one full run. Run it alone on the lock (`--exclusive`) and in one fork (`-Dwlxjury.test.forks=1`), so
+the timeline is one JVM's. Take three things, none of them part of the default suite:
+- **The test MariaDB's statements:** put `-Dwlxjury.test.mariadb-args="--performance-schema=ON
+  --performance-schema-digests-size=100000"` on sbt's command line. `build.sbt` forwards it to the
+  forks, and every test container gets those server options after the suite's own
+  (`db.scalikejdbc.MariaDbProfile`). The shared container of each fork writes these files to
+  `target/test-profile/fork-<n>-<start>/`:
+  - `SHOW GLOBAL STATUS` at its start, after the migrations and at the end;
+  - with the Performance Schema on, `setup_consumers` and `events_statements_summary_by_digest`,
+    read as root before the container stops.
+
+  A full run has about 25,000 digests, because the migration specs' scratch schemas count apart, so
+  the default table of 20,000 would overflow into its `NULL` row. The Performance Schema adds about
+  0.3 GB to the container.
+- **The test JVM:** JFR, only for that run, with `set Test / javaOptions ++=
+  Seq("-XX:StartFlightRecording=filename=<file>,settings=<jfc>,dumponexit=true,maxsize=0")`. Without
+  `maxsize=0` the recording keeps only its last 250 MB. Set `jdk.SocketRead` and `jdk.ThreadSleep` to
+  a 0 ms threshold in the `.jfc` to see every round trip to MariaDB and every fixed sleep (about
+  2 million and 0.4 million events, 0.8 GB).
+- **The processes' CPU:** sample `utime`/`stime` every few seconds for the fork (by thread,
+  `/proc/<pid>/task/*/stat`), for sbt, and for the containers (their cgroups' `cpu.stat`).
+
+These tools add about 8 % to the run. The plan's §12, "Where the run's time goes", has the method
+and what one run found.
 
 ## 9. Coverage
 
