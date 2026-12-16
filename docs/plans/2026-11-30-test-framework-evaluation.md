@@ -1594,6 +1594,58 @@ the fork 1.75 GB, its container and the Gatling fixture's at the end about 1 GB.
 only fewer or smaller specs per JVM would shrink it. Whether `ibdata1`'s undo growth (74 MB of
 tmpfs) is worth separate undo tablespaces was not measured.
 
+### sbt's heap after the compile (2026-12-16)
+
+Branch `cleanup/sbt-heap-after-compile`, on #425's branch. In #425's cold 3-fork run sbt's JVM
+held 4.0 GB through the whole test run: scalac runs in sbt's JVM (`-Xmx3g`), a cold `Test/compile`
+grows its committed heap to 2.8–3.1 GB, and G1 gives committed heap back only after a full GC or a
+periodic one (`G1PeriodicGCInterval`, off by default), and then only down to what
+`MaxHeapFreeRatio` (70 % free) allows. About 250 MB of it is still in use after the compile.
+
+**What changed:** `Test / trimSbtHeap` (`build.sbt`, `project/SbtHeap.scala`) runs after
+`Test/compile` and before `Test / testGrouping`, so before the forks of `test`, `testOnly` and
+`testQuick` start: it sets `MinHeapFreeRatio` 10 and `MaxHeapFreeRatio` 20, runs `System.gc()`,
+and puts the two back (40 and 70), so the heap grows again as sbt needs it. Both flags are
+manageable, set at run time through `HotSpotDiagnosticMXBean`, so no launcher option is needed and
+the `sbt` script, the direct launcher on Windows and CI behave alike. It logs one line: the heap
+committed before and after, in use after, and the milliseconds. The Gatling configuration has its
+own `testGrouping` and is unchanged.
+
+**How it was measured:** #425's sampler (sbt's and the forks' `VmRSS`, the containers'
+`memory.current`, every second); runs on OpenJDK 17, `Test/compile` and then `test` in one sbt
+session as the documented commands, `--lock --exclusive`, the default 3 forks; cold = the
+compiled classes of the root, `flow` and the build removed first.
+
+| Run (log) | Trim (heap committed, in use after) | sbt before → after the trim | sbt during the forks | Peak in all | `Test/compile` + `test` |
+|---|---|---:|---:|---:|---:|
+| cold (`20261216-164312-725458`) | 3,072 → 338 MB (255), 179 ms | 3.79 → 1.76 GB | 1.74–1.76 GB | **6.98 GB** (sbt 1.74, forks 3.92, containers 1.48) | 121 s + 407 s |
+| cold (`20261216-170354-792646`) | 3,024 → 316 MB (240), 164 ms | 4.18 → 1.59 GB | 1.57–1.59 GB | **6.58 GB** (sbt 1.57, forks 3.62, containers 1.55) | 118 s + 383 s |
+| warm (`20261216-174913-928433`) | 800 → 408 MB (310), 144 ms | 1.24 → 1.24 GB | 1.48–1.57 GB | 6.68 GB (sbt 1.56, forks 3.74, containers 1.54) | 3 s + 415 s |
+
+- **sbt during the tests: 1.6–1.8 GB against 4.0**, about 2.2–2.4 GB less; what stays is mostly
+  outside the heap (metaspace about 210 MB, the code cache about 175 MB, G1's own structures about
+  130–195 MB for a 3 GB heap, by NMT in a cold `Test/compile` of the same tree, `20261216-161056-639706`). The run's peak
+  is now in the test phase, near the end (the forks at their largest and the Gatling smoke
+  fixture's container): 6.6–7.0 GB against #425's 8.9 GB. The compile phase alone stays under
+  4.2 GB.
+- **Time: no cost seen.** The trim's full GC takes 144–179 ms. Cold, `Test/compile` and `test`
+  took 501–528 s together against #425's 503 s for `test` with its compile; warm, `test` took
+  415 s against #425's 390–449 s. Every run passed 5,565 tests.
+- **A periodic GC instead** (`-XX:G1PeriodicGCInterval=30000` on sbt's JVM, the trim turned off
+  with `set Test / trimSbtHeap := {}`; a cold `Test/compile` and `testOnly` of 599 tests in one
+  fork, `20261216-163335-697308`): sbt stayed at 4.06 GB for the first 200 s of the tests, since sbt's
+  own young collections while it logs the tests' output keep the periodic one from being due, and
+  then fell to 2.35 GB, the default `MaxHeapFreeRatio`'s limit. Late and partial, and it needs a
+  launcher option on every launch path, so it was not taken nor measured further; nor was the
+  fallback (`Test/compile` and the tests as two sbt launches).
+
+**The reservation:** `TestForks.SbtGb` 4.0 → 2.5 (sbt after the trim, with the Gatling fixture's
+container near the end), `PerForkGb` stays 1.5: `--run-gb 7` for the default 3 forks (the cold
+runs' 6.6–7.0 GB), and a shared run gets one fork per 1.5 GB above 2.5 (the default 5 GB slot:
+one, 6 GB: two, 7 GB: three). A full run in one fork fits the default slot by these figures (sbt
+1.6–1.8 GB, the fork 1.75, its container and the Gatling fixture's about 1 GB: about 4.5 GB),
+not measured as a run of its own here.
+
 ## Sources (accessed 2026-11-30)
 
 - Artima, "How the Use of Scala's Features Affects Compile Time", 2013-02-12:
