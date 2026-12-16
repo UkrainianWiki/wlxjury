@@ -553,7 +553,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
     "release the round on a failure in trim window 2, refuse Cancel, and Retry to the result of an uninterrupted run" in {
       def run(failAt: Option[Int]): (Map[Long, Seq[Long]], Option[Either[String, Unit]], (Boolean, Int), Int) = {
         SharedTestDb.truncateAll()
-        val (round, _, admin) = setUp(8, 2, jurors = 3)
+        val (round, js, admin) = setUp(8, 2, jurors = 3)
         val r = round.getId
         val h = new Hooks(chunkRows = 2)
         h.failAt = failAt
@@ -565,8 +565,9 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
         }
         val distributionAfterFail = distribution(r)
         if (failAt.isDefined) scheduler.retry(job.id)
+        // each file's holders by the jurors' places in js: the two runs' accounts have different ids
         val holders = sql"SELECT page_id, jury_id FROM vote WHERE round_id = $r ORDER BY page_id, jury_id"
-          .map(rs => rs.long(1) -> rs.long(2)).list().groupMap(_._1)(_._2)
+          .map(rs => rs.long(1) -> js.indexWhere(_.getId == rs.long(2)).toLong).list().groupMap(_._1)(_._2)
         JobJdbc.findById(job.id).get.status must_=== JobStatus.Done
         (holders, cancel, afterFail, distributionAfterFail)
       }

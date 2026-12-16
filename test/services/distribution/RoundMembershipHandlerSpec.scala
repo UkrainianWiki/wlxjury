@@ -1335,12 +1335,13 @@ class RoundMembershipHandlerSpec extends DbSpec with AfterEach {
       val one = started(s.edits.applySourceEdit(admin, r, previewOf(s, r, _.copy(uploadWindow = Some(may)), by = admin).id,
         None, "Kept"))
       val oneLogged = loggedCounts(r).map(c => (c \ "keptUnchecked").as[Long])
+      val oneIns = ins(r) // read before the cleanup empties the round
       SharedTestDb.truncateAll()
       val (contest2, jurors2, admin2) = contestOf()
       val r2 = openRound(s, contest2, jurors2)
       val every = started(s.edits.applySourceEdit(admin2, r2,
         previewOf(s, r2, _.copy(uploadWindow = Some(may)), by = admin2).id, None, "All unknown"))
-      (one.status === JobStatus.Done) and (ins(r) must contain(8L)) and (oneLogged must beSome(1L)) and
+      (one.status === JobStatus.Done) and (oneIns must contain(8L)) and (oneLogged must beSome(1L)) and
         (every.status === JobStatus.Done) and (ins(r2).size === 12) and (round(r2).uploadWindow must beSome(may)) and
         (loggedCounts(r2).map(c => (c \ "keptUnchecked").as[Long]) must beSome(12L)) and
         (RoundMembershipHandler.stateOf(every).counts.keptUnchecked === 12L)
