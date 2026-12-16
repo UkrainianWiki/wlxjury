@@ -242,10 +242,6 @@ object SharedTestDb {
     MariaDbProfile.status("migrated", container.jdbcUrl, container.password)
     _schema = readSchema()
 
-    // Initialise the hasManyThrough association so that round.users is populated
-    // when Round.findById / findAll is called without a Play application.
-    Round.usersRef
-
     Runtime.getRuntime.addShutdownHook(new Thread(() => {
       MariaDbProfile.finish(container.jdbcUrl, container.password)
       // a Play DataSourceConnectionPool left as the default throws on close (ScalikeJDBC's

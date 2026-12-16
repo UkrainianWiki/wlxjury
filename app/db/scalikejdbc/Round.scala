@@ -53,7 +53,6 @@ case class Round(
     monuments: Option[String] = None,
     topImages: Option[Int] = None,
     specialNomination: Option[String] = None,
-    users: Seq[User] = Nil,
     mediaType: Option[String] = None,
     submitToken: Option[String] = None,
     distributing: Boolean = false,
@@ -400,11 +399,10 @@ object Round extends RoundRepo with CRUDMapper[Round] {
   def parseIds(stored: Option[String]): Seq[Long] =
     stored.map(_.split(",").toSeq.flatMap(s => s.trim.toLongOption)).getOrElse(Nil)
 
-  lazy val usersRef = hasManyThrough[User](
-    through = RoundUser,
-    many = User,
-    merge = (round, users) => round.copy(users = users)
-  ).byDefault
+  // No default association (no `hasMany…(…).byDefault`): every finder reads the `round` table alone, as
+  // RoundSelectSpec checks. A jurors' association once joined round_user and users to each finder (registered
+  // only by the tests' set-up), which could sort the round's TEXT columns through an on-disk temporary table.
+  // A round's jurors: User.findRoundJurors, User.findRoundJurorsToView, RoundUser.
 
   override def extract(rs: WrappedResultSet, c: ResultName[Round]): Round =
     new Round(
@@ -1096,9 +1094,8 @@ object Round extends RoundRepo with CRUDMapper[Round] {
   /** The number of the contest's rounds, every row of it (a cancelled round, and one with `deleted_at` set):
     * a new round's number is this plus one (`RoundService.insert`), so a number is not given twice after one.
     *
-    * A statement of its own, not the mapper's `countBy`: that one adds the joins of a registered default
-    * association to its `count(1)` ([[usersRef]]: `round_user` and `users`), and so counted a row per juror
-    * of each round wherever `usersRef` had been read.
+    * A statement of its own, not the mapper's `countBy`: that one adds the joins of any default association
+    * registered on the mapper to its `count(1)` (a jurors' association once counted a row per juror of each round).
     */
   def countByContest(contestId: Long): Long =
     sql"SELECT COUNT(*) FROM round WHERE contest_id = $contestId".map(_.long(1)).single().getOrElse(0L)

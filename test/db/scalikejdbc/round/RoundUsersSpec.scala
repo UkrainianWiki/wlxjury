@@ -20,8 +20,8 @@ class RoundUsersSpec extends DbSpec {
       val jurorNonActive = userDao.create(User("nonActiveJuror", "email2", None, Set("jury"), contestId = contest.id))
       val organiser = userDao.create(User("organiser", "email3", None, Set("jury"), contestId = contest.id))
 
-      round1.users === Nil
-      round2.users === Nil
+      User.findRoundJurorsToView(round1.getId) === Nil
+      User.findRoundJurorsToView(round2.getId) === Nil
 
       val roundUsers = Seq(
         RoundUser(round1, jurorActive),
@@ -34,8 +34,9 @@ class RoundUsersSpec extends DbSpec {
       eventually {
         RoundUser.findAll() === roundUsers
 
-        val roundWithUsers = roundDao.findById(round1.id.get).get
-        roundWithUsers.users.map(_.fullname) === Seq(jurorActive, jurorNonActive, organiser).map(_.fullname)
+        // the round's assigned accounts, active or not, read explicitly (the Round mapper joins nothing)
+        User.findRoundJurorsToView(round1.getId).map(_.fullname) ===
+          Seq(jurorActive, jurorNonActive, organiser).map(_.fullname)
       }
     }
   }

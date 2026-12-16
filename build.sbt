@@ -468,6 +468,15 @@ testDurations := {
   out
 }
 
+// sbt's JVM gives back the heap the compile left committed (project/SbtHeap.scala) before the forks
+// start: about 2 GB after a cold compile, held through the whole run otherwise (plan §12, "sbt's heap
+// after the compile"). After Test/compile and before testGrouping, so before test, testOnly and testQuick.
+lazy val trimSbtHeap = taskKey[Unit]("Give back the heap a compile left committed in sbt's JVM")
+Test / trimSbtHeap := {
+  (Test / compile).value
+  streams.value.log.info(wlxjury.build.SbtHeap.trim().describe)
+}
+
 // QueryPlanSpec in a forked JVM of its own: it starts its own MariaDB (production-like, datadir on
 // disk, auto-recalc off, ~1M seeded votes), makes it the JVM's default pool and throws it away with
 // the JVM (docs/plans/2026-11-13-query-plan-checks.md, decision 4); the property tells it the JVM is
@@ -477,6 +486,7 @@ testDurations := {
 // maintainer, 2026-12-02): about a minute and a second container on disk that every other run leaves
 // out (testing practices §4.5).
 Test / testGrouping := {
+  (Test / trimSbtHeap).value
   val (plans, others) = (Test / definedTests).value.partition(_.name == "plans.QueryPlanSpec")
   // all the defined specs, before testOnly's filter: a renamed or moved spec fails the build
   // instead of landing in the default group, where it would skip
