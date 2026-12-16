@@ -1519,14 +1519,14 @@ about 25–30 s of each fork's wall** (about 1,300–1,460 calls, each about 20 
 that much off the run. CI's `sbt test` (3 forks on 4 cores) took 386 s on the PR, against 452 s,
 469 s and 531 s on master's last three pushes.
 
-**Specs that relied on ids from 1** (a first trial deleted without any id base): seven, fixed in
-#424. They are `LargeImageSpec` (ids 1 in the expected JSON), `RoundReassignJobSpec` and
+**Specs that relied on ids from 1** (a first trial deleted without any id base): seven; six fixed
+in #424. They are `LargeImageSpec` (ids 1 in the expected JSON), `RoundReassignJobSpec` and
 `RoundQuorumJobSpec` (two runs compared by account ids), `RoundMembershipHandlerSpec` (a round
 read after the cleanup that only matched because its id came again), `CoiRoundSpec` and
 `HandlerLocksSpec` (made-up ids counted as "above 100000"/"above 900000"), and
 `RoundImageCheckAuthorizationSpec` and `RoundFilesPageSpec`. The last two found an app bug: three
-controllers' flash messages formatted a job id above 999 with grouping ("job 1,000,402"). They now
-pass it as text, as the views do. The per-suite test counts are the same as master's CI.
+controllers' flash messages formatted a job id above 999 with grouping ("job 1,000,402"), fixed apart
+in #429 with its own spec and changelog line. The per-suite test counts are the same as master's CI.
 
 ## Sources (accessed 2026-11-30)
 
