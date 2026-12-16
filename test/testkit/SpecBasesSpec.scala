@@ -88,12 +88,12 @@ class SpecBasesSpec extends Specification {
 
 object SpecBasesSpec {
 
-  final case class Header(path: String, offset: Int, name: String, kind: String, parent: String, mixins: Seq[String], body: String) {
+  private final case class Header(path: String, offset: Int, name: String, kind: String, parent: String, mixins: Seq[String], body: String) {
     /** A specs2 or Play specification itself, not one of the bases. */
     def raw: Boolean = kind == "class" && RawParents.contains(parent)
   }
 
-  final case class Hit(path: String, line: Int, name: String, why: String) {
+  private final case class Hit(path: String, line: Int, name: String, why: String) {
     override def toString: String = s"$path:$line: $name $why: extend testkit's DbSpec, RollbackDbSpec or AppDbSpec"
   }
 
@@ -120,7 +120,7 @@ object SpecBasesSpec {
 
   private def simple(typeName: String): String = typeName.takeWhile(_ != '[').split('.').last
 
-  def headers(sources: Seq[Source]): Seq[Header] =
+  private def headers(sources: Seq[Source]): Seq[Header] =
     sources.flatMap { s =>
       val starts = TopLevel.findAllMatchIn(s.text).map(_.start).toList
       HeaderPattern.findAllMatchIn(s.text).map { m =>
@@ -131,7 +131,7 @@ object SpecBasesSpec {
     }
 
   /** `TestDb`, `PlayTestDb` and the tests' traits that extend them, directly or through another. */
-  def dbTraits(sources: Seq[Source]): Set[String] = {
+  private def dbTraits(sources: Seq[Source]): Set[String] = {
     val traits = headers(sources).filter(_.kind == "trait")
     @annotation.tailrec
     def grow(known: Set[String]): Set[String] = {
@@ -142,7 +142,7 @@ object SpecBasesSpec {
   }
 
   /** The raw specs on the database, the bases of `testkit` among them. */
-  def rawHits(sources: Seq[Source]): Seq[Hit] = {
+  private def rawHits(sources: Seq[Source]): Seq[Hit] = {
     val db = dbTraits(sources)
     val byPath = sources.map(s => s.path -> s).toMap
     headers(sources).filter(_.raw).flatMap { h =>
@@ -153,7 +153,7 @@ object SpecBasesSpec {
   }
 
   /** The raw specs on the database but the bases themselves (`testkit`'s `DbSpec.scala`). */
-  def hits(sources: Seq[Source]): Seq[Hit] = rawHits(sources).filterNot(_.path == BasesFile)
+  private def hits(sources: Seq[Source]): Seq[Hit] = rawHits(sources).filterNot(_.path == BasesFile)
 
-  val BasesFile = "test/testkit/DbSpec.scala"
+  private val BasesFile = "test/testkit/DbSpec.scala"
 }
