@@ -1,7 +1,7 @@
 package controllers
 
 import db.scalikejdbc._
-import org.intracer.wmua.{AverageRule, ContestJury, CriteriaRate, Image, Vote}
+import org.intracer.wmua.{ContestJury, CriteriaRate, Image, Vote}
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.libs.json.JsValue
@@ -15,29 +15,27 @@ import testkit.AppDbSpec
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
-/** Authors for staff: links from an author's name to their files in the contest and to their
-  * Commons user page in the round's and the contest files page's large views, the round's file
-  * list and the contest files page's conflicts of interest; the contest files page's author
-  * filter (exact: "Ivan", "ivan" and "Iván" are three authors) with its removable chip; the
-  * authors list of the contest and of a round, with the round's votes per author. All of it
+/** Authors for staff, through the app: links from an author's name to their files in the
+  * contest and to their Commons user page in the round's and the contest files page's large
+  * views, the round's file list and the contest files page's conflicts of interest; the contest
+  * files page's author filter (exact: "Ivan", "ivan" and "Iván" are three authors) with its
+  * removable chip; the authors list served from its page model, linked, and refused. All of it
   * only for the contest's admins, organizers and root: never for jurors, nor for another
-  * contest's organizers.
+  * contest's organizers. The authors list's order, columns and numbers are tested on its page
+  * model ([[AuthorsPageSpec]]) and its table ([[views.AuthorsViewSpec]]); what its rows count
+  * on the database ([[db.scalikejdbc.AuthorStatsSpec]]).
   */
 class AuthorsSpec extends AppDbSpec {
 
-  private case class Fixture(contest: ContestJury, binary: Round, rated: Round, criteria: Round, otherRound: Round,
-      admin: User, organizer: User, juror: User, juror2: User, otherOrganizer: User, root: User)
+  private case class Fixture(contest: ContestJury, binary: Round, otherRound: Round, admin: User, organizer: User,
+      juror: User, otherOrganizer: User, root: User)
 
   private val Petro = "Петро Грушко"
 
   /** Contest A's category: 1 and 5 (deleted on Commons) by "Ivan", 2 by "ivan", 3 by "Iván",
     * 4 by [[Petro]] (the organizer's wiki account `петро_Грушко`, normalized: a conflict of
-    * interest), 6 by nobody, 7 by
-    * "O'Brien". Its yes/no round: 1 one yes and two no, 2 rejected, 3 unrated, 4 approved
-    * twice, 6 unrated, 7 rejected and unrated. Its rated round (5 stars, over the rated votes):
-    * 1 rated 4 and 2, 2 unrated, 4 a ✗, 7 rated 2 and unrated. Its criteria round (10 stars, 2
-    * criteria): 1 rated 10 + 10 by one juror and only partly by the other, 4 rated 8 + 6 and
-    * 6 + 4. Contest B has an organizer and a round of its own.
+    * interest), 6 by nobody, 7 by "O'Brien". Its yes/no round, one juror's: 1 and 4 yes, 2 and 7
+    * no, 3 and 6 a vote yet to come. Contest B has an organizer and a round of its own.
     */
   private def fixture(): Fixture = {
     SharedTestDb.truncateAll()
@@ -51,8 +49,6 @@ class AuthorsSpec extends AppDbSpec {
     // the wiki account as an admin may enter it: lowercase first letter, `_` for the space
     val organizer = user("Org", "organizer", Some(a), Some("петро_Грушко"))
     val juror = user("Juror", "jury", Some(a))
-    val juror2 = user("Juror2", "jury", Some(a))
-    val juror3 = user("Juror3", "jury", Some(a))
     val otherOrganizer = user("OrgB", "organizer", Some(b))
     val root = user("Root", "root", None)
     val authors = Seq(1L -> Some("Ivan"), 2L -> Some("ivan"), 3L -> Some("Iván"), 4L -> Some(Petro), 5L -> Some("Ivan"),
@@ -65,33 +61,13 @@ class AuthorsSpec extends AppDbSpec {
       images.foreach(i => sql"INSERT INTO category_members (category_id, page_id) VALUES ($categoryId, ${i.pageId})".update())
       DeletedFiles.markDeleted(Seq(5L))
     }
-    def img(id: Long) = images.find(_.pageId == id).get
     val binary = roundDao.create(Round(None, 1, Some("Yes-no"), contestId = a.getId, active = true))
-    val rated = roundDao.create(Round(None, 2, Some("Stars"), contestId = a.getId, rates = Round.ratesById(5),
-      active = true))
-    val custom = CriterionJdbc.add("Composition", None).toOption.get
-    val criteria = roundDao.create(Round(None, 3, Some("Criteria"), contestId = a.getId, rates = Round.ratesById(10),
-      active = true, criterionIds = Seq(1L, custom.id)))
     val otherRound = roundDao.create(Round(None, 1, Some("B"), contestId = b.getId, active = true))
-    Seq(binary, rated, criteria).foreach(r =>
-      r.addUsers(Seq(juror, juror2).map(j => RoundUser(r.getId, j.getId, "jury", active = true))))
-    def votes(round: Round, rates: (Long, User, Int)*): Unit =
-      selectionDao.batchInsert(rates.map { case (id, j, rate) => Vote(img(id), j, round, rate) })
-    binary.addUsers(Seq(RoundUser(binary.getId, juror3.getId, "jury", active = true)))
-    votes(binary, (1L, juror, 1), (1L, juror2, -1), (1L, juror3, -1), (2L, juror, -1), (3L, juror, 0), (4L, juror, 1), (4L, juror2, 1),
-      (6L, juror, 0), (7L, juror, -1), (7L, juror2, 0))
-    votes(rated, (1L, juror, 4), (1L, juror2, 2), (2L, juror, 0), (4L, juror, -1), (7L, juror, 2), (7L, juror2, 0))
-    votes(criteria, (1L, juror, 0), (1L, juror2, 0), (4L, juror, 0), (4L, juror2, 0))
-    def rate(id: Long, j: User, rates: (Long, Int)*): Unit = {
-      val vote = VoteJdbc.findBy(id, j.getId, criteria.getId).get
-      rates.foreach { case (criterion, r) => CriteriaRate.updateRate(vote.getId, criterion, r) must beTrue }
-    }
-    rate(1L, juror, 1L -> 10, custom.id -> 10)
-    rate(1L, juror2, 1L -> 2)
-    rate(4L, juror, 1L -> 8, custom.id -> 6)
-    rate(4L, juror2, 1L -> 6, custom.id -> 4)
-    Fixture(a, binary, rated, roundDao.findById(criteria.getId).get, otherRound, admin, organizer, juror, juror2,
-      otherOrganizer, root)
+    binary.addUsers(Seq(RoundUser(binary.getId, juror.getId, "jury", active = true)))
+    selectionDao.batchInsert(Seq(1L -> 1, 2L -> -1, 3L -> 0, 4L -> 1, 6L -> 0, 7L -> -1).map { case (id, rate) =>
+      Vote(images.find(_.pageId == id).get, juror, binary, rate)
+    })
+    Fixture(a, binary, otherRound, admin, organizer, juror, otherOrganizer, root)
   }
 
   private def request(app: Application, viewer: User, path: String, json: Boolean = false, lang: String = "en")
@@ -125,16 +101,6 @@ class AuthorsSpec extends AppDbSpec {
       val name = e.selectFirst("a.author-round-files, a.author-files")
       (name.text, name.attr("href"), Option(e.selectFirst("a.author-commons")).fold("")(_.attr("href")))
     }
-
-  /** Adds files to contest A's category. */
-  private def addFiles(f: Fixture, files: Seq[Image]): Unit = {
-    imageDao.batchInsert(files)
-    DB.localTx { implicit s =>
-      val categoryId = sql"SELECT category_id FROM contest_jury WHERE id = ${f.contest.getId}".map(_.long(1)).single().get
-      files.foreach(i => sql"INSERT INTO category_members (category_id, page_id) VALUES ($categoryId, ${i.pageId})".update())
-    }
-    RegionCountCache.clear()
-  }
 
   /** The column heads of the authors list. */
   private def heads(page: String): Seq[String] =
@@ -289,7 +255,7 @@ class AuthorsSpec extends AppDbSpec {
 
   "the authors list" should {
 
-    "list the contest's distinct authors (byte for byte) with their files, linked" in {
+    "show the contest's distinct authors (byte for byte) with their files, linked" in {
       testDbApp { app =>
         val f = fixture()
         val (code, page) = get(app, f.organizer, authorsUrl(f))
@@ -303,177 +269,39 @@ class AuthorsSpec extends AppDbSpec {
       }
     }
 
-    "sort by a column, and by the same one the other way" in {
+    "show a round's votes in the order asked, its column heads toggling it with the round tabs' choices kept" in {
       testDbApp { app =>
         val f = fixture()
-        val (_, byName) = get(app, f.organizer, authorsUrl(f, sort = Some("name")))
-        val (_, byNameDesc) = get(app, f.organizer, authorsUrl(f, sort = Some("-name")))
-        val (_, byFiles) = get(app, f.organizer, authorsUrl(f, sort = Some("files")))
-        val names = rows(byName).map(_._1)
-        val toggle = Jsoup.parse(byName).selectFirst("th a[data-sort=name]").attr("href")
-        (names === Seq("ivan", "Ivan", "Iván", "O'Brien", Petro)) and
-          (rows(byNameDesc).map(_._1) === names.reverse) and
-          (rows(byFiles).map(_._1).last === "Ivan") and
-          (toggle === authorsUrl(f, sort = Some("-name"))) and
-          (Jsoup.parse(byName).selectFirst("th[aria-sort]").text === "Author")
-      }
-    }
-
-    "count each of a yes/no round's files once, by one outcome, with the authors' approval rates" in {
-      testDbApp { app =>
-        val f = fixture()
-        val (_, page) = get(app, f.organizer, authorsUrl(f, Some(f.binary)))
+        val choices = "&order=newest&group=none"
+        val (code, page) = get(app, f.organizer, authorsUrl(f, Some(f.binary), Some("-approval")) + choices)
         val doc = Jsoup.parse(page)
-        val byAuthor = rows(page).toMap
-        (doc.selectFirst("#authors-summary").text === "Round “Yes-no”: 5 authors, 6 files; most by one author: 1 (16.7%)") and
-          // files, approved, rejected by all, not voted yet, approval rate
-          // 1 yes and 2 no: approved, a third of the votes yes
-          (byAuthor("Ivan") === Seq("1", "1 (100.0%)", "0 (0.0%)", "0 (0.0%)", "33.3%")) and
-          (byAuthor("ivan") === Seq("1", "0 (0.0%)", "1 (100.0%)", "0 (0.0%)", "0.0%")) and
-          // only a vote yet to come: not voted, no rate
-          (byAuthor("Iván") === Seq("1", "0 (0.0%)", "0 (0.0%)", "1 (100.0%)", "—")) and
-          // unanimous
-          (byAuthor(Petro) === Seq("1", "1 (100.0%)", "0 (0.0%)", "0 (0.0%)", "100.0%")) and
-          // a no and a vote yet to come: rejected by everyone who voted
-          (byAuthor("O'Brien") === Seq("1", "0 (0.0%)", "1 (100.0%)", "0 (0.0%)", "0.0%")) and
-          (heads(page) === Seq("N", "Author", "Files", "Approved", "Rejected by all", "Not voted yet", "Approval rate"))
+        val links = doc.select("#authors-table th a").asScala.toSeq
+        // approval rates 100% (Ivan, Петро), 0% (ivan, O'Brien), none (Iván)
+        (code === OK) and (rows(page).map(_._1) === Seq("Ivan", Petro, "ivan", "O'Brien", "Iván")) and
+          (rows(page).toMap.apply("Ivan") === Seq("1", "1 (100.0%)", "0 (0.0%)", "0 (0.0%)", "100.0%")) and
+          (heads(page) === Seq("N", "Author", "Files", "Approved", "Rejected by all", "Not voted yet", "Approval rate")) and
+          (doc.selectFirst("th[aria-sort]").attr("aria-sort") === "descending") and
+          (doc.selectFirst("th a[data-sort=approval]").attr("href") ===
+            authorsUrl(f, Some(f.binary), Some("approval")) + choices) and
+          (links must not(beEmpty)) and (links.forall(_.attr("href").endsWith(choices)) must beTrue) and
+          // the request's language reaches the numbers' form
+          (rows(get(app, f.organizer, authorsUrl(f, Some(f.binary), Some("-approval")), lang = "uk")._2).toMap
+            .apply("Ivan") === Seq("1", "1 (100,0%)", "0 (0,0%)", "0 (0,0%)", "100,0%"))
       }
     }
 
-    "add up an author's outcomes to their files, a file assigned to nobody not voted" in {
+    "read a criteria round's number of criteria, its averages shown per criterion" in {
       testDbApp { app =>
         val f = fixture()
-        // Ivan's deleted file 5 in the round without a vote row: assigned to nobody
-        DB.autoCommit { implicit s =>
-          sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${f.binary.getId}, 5, 'in')".update()
-        }
-        val (_, page) = get(app, f.organizer, authorsUrl(f, Some(f.binary)))
-        val cells = rows(page).toMap.apply("Ivan")
-        def count(cell: String) = cell.takeWhile(_ != ' ').toInt
-        (cells === Seq("2", "1 (50.0%)", "0 (0.0%)", "1 (50.0%)", "33.3%")) and
-          (foreach(rows(page)) { case (_, c) => c.slice(1, 4).map(count).sum === c.head.toInt })
-      }
-    }
-
-    "sort a round's outcome column by the authors' shares, ties by name" in {
-      testDbApp { app =>
-        val f = fixture()
-        val (_, page) = get(app, f.organizer, authorsUrl(f, Some(f.binary), Some("-rejected")))
-        rows(page).map(_._1) === Seq("ivan", "O'Brien", "Ivan", "Iván", Petro)
-      }
-    }
-
-    "sort by the approval rate, the systematically rejected first, without a rate last either way" in {
-      testDbApp { app =>
-        val f = fixture()
-        val (_, up) = get(app, f.organizer, authorsUrl(f, Some(f.binary), Some("approval")))
-        val (_, down) = get(app, f.organizer, authorsUrl(f, Some(f.binary), Some("-approval")))
-        val (_, byFiles) = get(app, f.organizer, authorsUrl(f, Some(f.binary)))
-        val opened = Jsoup.parse(byFiles).selectFirst("th a[data-sort=approval]").attr("href")
-        // opened from another column: the lowest first, the authors without a rate still last
-        (opened === authorsUrl(f, Some(f.binary), Some("approval"))) and
-          (rows(get(app, f.organizer, opened)._2).map(_._1) === Seq("ivan", "O'Brien", "Ivan", Petro, "Iván")) and
-          (rows(up).map(_._1) === Seq("ivan", "O'Brien", "Ivan", Petro, "Iván")) and
-          (rows(down).map(_._1) === Seq(Petro, "Ivan", "ivan", "O'Brien", "Iván"))
-      }
-    }
-
-    "write the approval rate in the language's number format" in {
-      testDbApp { app =>
-        val f = fixture()
-        rows(get(app, f.organizer, authorsUrl(f, Some(f.binary)), lang = "uk")._2).toMap.apply("Ivan").last === "33,3%"
-      }
-    }
-
-    "show a rated round's rated files, worst marks and average stars, by its average rule" in {
-      testDbApp { app =>
-        val f = fixture()
-        val (_, page) = get(app, f.organizer, authorsUrl(f, Some(f.rated), Some("-average")))
-        val byAuthor = rows(page).toMap
-        Round.updateRound(f.rated.getId, f.rated.copy(averageRule = AverageRule.Assigned))
-        val (_, assigned) = get(app, f.organizer, authorsUrl(f, Some(f.rated)))
-        // files, rated, ✗, average
-        (byAuthor("Ivan") === Seq("1", "1 (100.0%)", "0 (0.0%)", "3.00")) and
-          (byAuthor("O'Brien") === Seq("1", "1 (100.0%)", "0 (0.0%)", "2.00")) and
-          (byAuthor(Petro) === Seq("1", "1 (100.0%)", "1 (100.0%)", "0.00")) and
-          (byAuthor("ivan") === Seq("1", "0 (0.0%)", "0 (0.0%)", "—")) and
-          (rows(page).map(_._1) === Seq("Ivan", "O'Brien", Petro, "ivan")) and
-          (rows(assigned).toMap.apply("O'Brien").last === "1.00") and
-          (heads(page) === Seq("N", "Author", "Files", "Rated", "✗ (worst mark)", "Average"))
-      }
-    }
-
-    "average an AverageRule.Sum round's files over their rated votes, as their stars are drawn" in {
-      testDbApp { app =>
-        val f = fixture()
-        Round.updateRound(f.rated.getId, f.rated.copy(averageRule = AverageRule.Sum))
-        val byAuthor = rows(get(app, f.organizer, authorsUrl(f, Some(f.rated)))._2).toMap
-        // Ivan's file: 4 + 2, a sum of 6, over its 2 rated votes
-        (byAuthor("Ivan").last === "3.00") and (byAuthor("O'Brien").last === "2.00")
-      }
-    }
-
-    "show the ✗ column only for a round that takes the worst mark or has one" in {
-      testDbApp { app =>
-        val f = fixture()
-        DB.autoCommit { implicit s =>
-          sql"UPDATE vote SET rate = 3 WHERE round_id = ${f.rated.getId} AND rate < 0".update()
-        }
-        val without = heads(get(app, f.organizer, authorsUrl(f, Some(f.rated)))._2)
-        Round.updateRound(f.rated.getId, f.rated.copy(worstMark = true))
-        val takes = heads(get(app, f.organizer, authorsUrl(f, Some(f.rated)))._2)
-        (without === Seq("N", "Author", "Files", "Rated", "Average")) and
-          (takes === Seq("N", "Author", "Files", "Rated", "✗ (worst mark)", "Average"))
-      }
-    }
-
-    "count values still stored as wiki markup by the names they show, a credit template without a Commons link" in {
-      testDbApp { app =>
-        val f = fixture()
-        addFiles(f, Seq(8L -> "[[User:Ivan|Ivan K]]", 9L -> "{{SergiyBobokPhotos}}", 10L -> "{{unknown|author}}").map {
-          case (id, author) => Image(id, s"File:F$id.jpg", None, None, 640, 480, author = Some(author))
-        })
-        val (_, page) = get(app, f.organizer, authorsUrl(f, sort = Some("name")))
-        val doc = Jsoup.parse(page)
-        val links = authorLinks(page)
-        (doc.selectFirst("#authors-summary").text === "Contest: 6 authors, 10 files; most by one author: 2 (20.0%)") and
-          (doc.selectFirst("#authors-without").text === "Files without a stored author: 2") and
-          (links must contain(("Ivan", filesUrl(f, Some("[[User:Ivan|Ivan K]]")),
-            "https://commons.wikimedia.org/wiki/User:Ivan"))) and
-          (links must contain(("SergiyBobokPhotos", filesUrl(f, Some("{{SergiyBobokPhotos}}")), ""))) and
-          (tiles(get(app, f.organizer, filesUrl(f, Some("{{SergiyBobokPhotos}}")))._2) === List(9L))
-      }
-    }
-
-    "write shares in the language's number format" in {
-      testDbApp { app =>
-        val f = fixture()
-        Jsoup.parse(get(app, f.organizer, authorsUrl(f), lang = "uk")._2).selectFirst("#authors-summary").text must
-          endWith("2 (28,6%)")
-      }
-    }
-
-    "average a criteria round per criterion, over the votes rated in every criterion" in {
-      testDbApp { app =>
-        val f = fixture()
-        val (_, page) = get(app, f.organizer, authorsUrl(f, Some(f.criteria)))
-        val byAuthor = rows(page).toMap
-        // Ivan's file: 10 + 10 by one juror (the other's partial vote unrated): 10 stars a
-        // criterion; Петро's: (14 + 10) / 2 = 12, 6 stars a criterion. No ✗ in a criteria round.
-        (byAuthor("Ivan") === Seq("1", "1 (100.0%)", "10.00")) and
-          (byAuthor(Petro) === Seq("1", "1 (100.0%)", "6.00")) and
-          (Jsoup.parse(page).select("#authors-table th").asScala.map(_.text).toSeq ===
-            Seq("N", "Author", "Files", "Rated", "Average"))
-      }
-    }
-
-    "keep the round order and grouping when sorting the authors table" in {
-      testDbApp { app =>
-        val f = fixture()
-        val (_, html) = get(app, f.organizer, authorsUrl(f, Some(f.binary)) + "&order=newest&group=none")
-        val links = Jsoup.parse(html).select("#authors-table th a").asScala.toSeq
-        (links must not(beEmpty)) and
-          (links.forall(a => a.attr("href").contains("order=newest") && a.attr("href").contains("group=none")) must beTrue)
+        val criteria = roundDao.create(Round(None, 2, Some("Criteria"), contestId = f.contest.getId,
+          rates = Round.ratesById(10), active = true, criterionIds = Seq(1L, 2L)))
+        criteria.addUsers(Seq(RoundUser(criteria.getId, f.juror.getId, "jury", active = true)))
+        selectionDao.batchInsert(Seq(Vote(1L, f.juror.getId, criteria.getId)))
+        val vote = VoteJdbc.findBy(1L, f.juror.getId, criteria.getId).get
+        // 10 + 10 stored as 20: 10 stars a criterion
+        val rated = Seq(1L, 2L).map(c => CriteriaRate.updateRate(vote.getId, c, 10))
+        (rated === Seq(true, true)) and
+          (rows(get(app, f.organizer, authorsUrl(f, Some(criteria)))._2) === Seq("Ivan" -> Seq("1", "1 (100.0%)", "10.00")))
       }
     }
 
@@ -494,9 +322,11 @@ class AuthorsSpec extends AppDbSpec {
         (jurorCode === FORBIDDEN) and (jurorPage must not(contain("Ivan"))) and
           (get(app, f.juror, authorsUrl(f, Some(f.binary)))._1 === FORBIDDEN) and
           (get(app, f.otherOrganizer, authorsUrl(f))._1 === FORBIDDEN) and
+          (get(app, f.otherOrganizer, authorsUrl(f, Some(f.binary)))._1 === FORBIDDEN) and
           (get(app, f.organizer, authorsUrl(f, Some(f.otherRound)))._1 === NOT_FOUND) and
           (get(app, f.admin, authorsUrl(f))._1 === OK) and
-          (get(app, f.root, authorsUrl(f))._1 === OK)
+          (get(app, f.root, authorsUrl(f))._1 === OK) and
+          (get(app, f.root, authorsUrl(f, Some(f.binary)))._1 === OK)
       }
     }
   }
