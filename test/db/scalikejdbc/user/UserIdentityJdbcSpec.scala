@@ -1,15 +1,12 @@
 package db.scalikejdbc
 package user
 
-import org.specs2.mutable.Specification
-import org.specs2.specification.BeforeAll
 import scalikejdbc._
+import testkit.RollbackDbSpec
 
 import java.sql.SQLIntegrityConstraintViolationException
 
-class UserIdentityJdbcSpec extends Specification with BeforeAll with TestDb {
-
-  override def beforeAll(): Unit = SharedTestDb.init()
+class UserIdentityJdbcSpec extends RollbackDbSpec {
 
   private def insertUser(email: String)(implicit session: DBSession): Long =
     userDao.create(User("name", email, password = Some("hash"))).getId

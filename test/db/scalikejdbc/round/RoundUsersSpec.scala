@@ -2,20 +2,12 @@ package db.scalikejdbc
 package round
 
 import org.intracer.wmua.ContestJury
-import org.specs2.mutable.Specification
-import org.specs2.specification.{AfterAll, BeforeAll}
+import testkit.DbSpec
 
-class RoundUsersSpec
-    extends Specification
-    with PlayTestDb
-    with BeforeAll
-    with AfterAll {
+/** `Round.addUsers` commits through `autoSession`, so the example's data is committed: a [[DbSpec]]. */
+class RoundUsersSpec extends DbSpec {
 
-  sequential
   stopOnFail
-
-  override def beforeAll(): Unit = startPlayApp()
-  override def afterAll(): Unit  = stopPlayApp()
 
   "round users" should {
     "assign round to jurors" in {

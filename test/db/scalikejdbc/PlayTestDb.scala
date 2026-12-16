@@ -13,10 +13,6 @@ import scala.concurrent.duration._
  *  shared [[SharedPlayApp]] is initialised (reusing [[SharedTestDb]]'s
  *  container) and all tables are truncated for isolation.
  *
- *  == Per-spec lifecycle (e.g. RoundUsersSpec) ==
- *  Call `startPlayApp()` in `beforeAll` and `stopPlayApp()` in `afterAll`.
- *  `protected var app` is then the shared application.
- *
  *  == Per-test with custom config (e.g. ImageProxyControllerSpec) ==
  *  Place `implicit val cfg: Map[String, String] = Map(...)` in scope before
  *  calling `testDbApp { implicit app => ... }`.  A fresh Play app is started
@@ -26,9 +22,6 @@ import scala.concurrent.duration._
  *  loading the messages again, unless the config changes them ([[SharedMessages]]).
  */
 trait PlayTestDb extends TestDb {
-
-  // Used by startPlayApp / stopPlayApp pattern (e.g. RoundUsersSpec)
-  protected var app: Application = _
 
   /** Run `body` with a Play application.
    *
@@ -74,23 +67,5 @@ trait PlayTestDb extends TestDb {
       // the app left the shared pool the default: a no-op unless `body` registered a pool
       SharedTestDb.reregisterDefault()
     }
-  }
-
-  // -------------------------------------------------------------------------
-  // Per-spec lifecycle (used by RoundUsersSpec)
-  // -------------------------------------------------------------------------
-
-  def startPlayApp(additionalConfig: Map[String, String] = Map.empty): Unit = {
-    SharedPlayApp.init()
-    SharedPlayApp.truncateAll()
-    app = SharedPlayApp.app
-    roundDao.usersRef
-  }
-
-  def stopPlayApp(): Unit = {
-    // The shared app lives until JVM shutdown — nothing to stop here.
-    // Truncate data so subsequent AutoRollback tests see an empty database.
-    SharedPlayApp.truncateAll()
-    SharedTestDb.reregisterDefault()
   }
 }

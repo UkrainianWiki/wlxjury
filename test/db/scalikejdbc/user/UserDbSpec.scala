@@ -1,15 +1,9 @@
 package db.scalikejdbc
 package user
 
-import org.specs2.mutable.Specification
-import org.specs2.specification.BeforeAll
+import testkit.RollbackDbSpec
 
-class UserDbSpec extends Specification with BeforeAll {
-
-  override def beforeAll(): Unit = {
-    SharedTestDb.init()
-    SharedTestDb.truncateAll()
-  }
+class UserDbSpec extends RollbackDbSpec {
 
   "fresh database" should {
     "be empty" in new AutoRollbackDb {

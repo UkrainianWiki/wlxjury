@@ -1,16 +1,13 @@
 package db.scalikejdbc
 package round
 
-import org.specs2.mutable.Specification
-import org.specs2.specification.BeforeAll
+import testkit.RollbackDbSpec
 
 /** A file's stars (Round.numberOfStars): the round's, also in a criteria round, whose rate (the
   * sum of its criteria's) is drawn per criterion (Round.perCriterion, C3) on them; its count
   * is the round's criteria (RoundCriterion.countOf).
   */
-class RoundCriteriaStarsSpec extends Specification with BeforeAll {
-
-  override def beforeAll(): Unit = SharedTestDb.init()
+class RoundCriteriaStarsSpec extends RollbackDbSpec {
 
   private val rated = Round(None, 1, contestId = 1, rates = Round.ratesById(10))
 

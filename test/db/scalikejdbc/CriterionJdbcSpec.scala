@@ -1,18 +1,15 @@
 package db.scalikejdbc
 
 import org.intracer.wmua.{Criterion, Image}
-import org.specs2.mutable.Specification
-import org.specs2.specification.BeforeAll
 import scalikejdbc._
+import testkit.RollbackDbSpec
 
 /** The criteria catalogue ([[CriterionJdbc]]) and a round's criteria ([[RoundCriterion]]),
   * each example in a transaction rolled back after it.
   */
-class CriterionJdbcSpec extends Specification with BeforeAll {
+class CriterionJdbcSpec extends RollbackDbSpec {
 
   sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
 
   private val rated = Round(None, 1, contestId = 1, rates = Round.ratesById(10))
 

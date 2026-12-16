@@ -5,9 +5,8 @@ import ch.qos.logback.classic.{Level, Logger => LogbackLogger}
 import ch.qos.logback.core.read.ListAppender
 import com.typesafe.config.ConfigFactory
 import org.slf4j.LoggerFactory
-import org.specs2.mutable.Specification
-import org.specs2.specification.BeforeAll
 import scalikejdbc._
+import testkit.RollbackDbSpec
 
 import java.io.File
 import scala.jdk.CollectionConverters._
@@ -15,11 +14,9 @@ import scala.jdk.CollectionConverters._
 /** N11: a slow or failed statement is logged at WARN/ERROR without its bound values; the
   * value-printing ScalikeJDBC warnings are off in the shipped config.
   */
-class SqlLoggingSpec extends Specification with BeforeAll {
+class SqlLoggingSpec extends RollbackDbSpec {
 
   sequential
-
-  override def beforeAll(): Unit = SharedTestDb.init()
 
   private val Secret = "sql-logging-secret@example.com"
 
