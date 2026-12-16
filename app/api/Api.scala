@@ -198,7 +198,7 @@ class Api @Inject() (
     List(createContest, getContest, updateContest, listContests, contestHealth, recentActivity, reuseReport, reuseContest)
 
   /** Any other path under `/api`: a JSON 404, not the HTML page of the app's error handler. */
-  private val notFound: ServerEndpoint[Any, Future] =
+  private[api] val notFound: ServerEndpoint[Any, Future] =
     endpoint
       .in(paths)
       .errorOut(failureOutput)
@@ -271,9 +271,15 @@ class Api @Inject() (
       // the app's parsers, whose limits answer through its error handler (JSON under /api)
       .copy(playBodyParsers = bodyParsers)
 
-  /** The docs, the API, and [[notFound]] for any other path; tried in this order. */
-  val routes: Routes =
-    PlayServerInterpreter(serverOptions).toRoutes((swaggerInitializer +: docs) ++ apiEndpoints :+ notFound)
+  /** The docs, the API, and [[notFound]] for any other path; tried in this order. Every endpoint
+    * served is one of these (`api.ApiRouterGuardSpec`: each is in [[apiEndpoints]], is [[notFound]],
+    * or is a GET of the docs without a security input).
+    */
+  private[api] val serverEndpoints: List[ServerEndpoint[Any, Future]] =
+    (swaggerInitializer +: docs) ++ apiEndpoints :+ notFound
+
+  /** [[serverEndpoints]] through Tapir's Play interpreter, and nothing else. */
+  val routes: Routes = PlayServerInterpreter(serverOptions).toRoutes(serverEndpoints)
 }
 
 object Api {

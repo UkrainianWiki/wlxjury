@@ -1,4 +1,5 @@
-# The specs that read the live Wikimedia Commons, skipped without -Dintegration=true (CLAUDE.md).
+# The specs that read the live Wikimedia (Commons, and uk.wikipedia's monument lists), skipped
+# without -Dintegration=true (CLAUDE.md).
 # They read anonymously: a few dozen API requests and 5 image downloads a run.
 # Weekly and on demand, never on PRs: they depend on Commons' content and availability.
 # Scheduled runs use the workflow file on the default branch (master), and GitHub disables
@@ -52,7 +53,7 @@ jobs:
           python3 scripts/agent-check.py --timeout 0 --
           sbt -J-Xmx3g -J-Dfile.encoding=UTF-8 -Dintegration=true
           'set Test / javaOptions ++= Seq("-Xmx768m", "-Dfile.encoding=UTF-8")'
-          'testOnly controllers.contest.AppendImagesSpec controllers.contest.ImagesFromListSpec services.LocalImageCacheServiceIntegrationSpec'
+          'testOnly controllers.contest.AppendImagesSpec controllers.contest.ImagesFromListSpec services.LocalImageCacheServiceIntegrationSpec services.imports.MwMonumentListSourceSpec'
       - name: End of the log
         if: failure()
         run: tail -n 400 target/checks/*.log

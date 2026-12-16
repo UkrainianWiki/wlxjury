@@ -62,28 +62,16 @@ class GalleryOrderSpec extends AppDbSpec {
     }
 
     "page through their files by previous and next, with the files shown of how many" in {
+      // the gallery passes the pager its count, its page and its page URLs (with the order); how
+      // the pager renders them (the other links, the page box) is views.PagerNavViewSpec's
       testDbApp { implicit app =>
         val f = fixture()
         VoteJdbc.rate(f.pageIds(0), f.juror.getId, f.round.getId, 5)
         val first = page(gallery(f), f)
         first must contain("1–15 of 20")
         first must contain(s"""href="/gallery/round/${f.round.getId}/user/${f.juror.getId}/page/2?sort=file" rel="next"""")
-        first must not contain "rel=\"prev\""
-        val second = page(gallery(f).replace("/page/1", "/page/2"), f)
-        second must contain("16–20 of 20")
-        second must contain("rel=\"prev\"")
-        second must not contain "rel=\"next\""
-        // the first and the last page, and a page by its number (pager-jump.js)
-        val pages = s"/gallery/round/${f.round.getId}/user/${f.juror.getId}/page"
-        first must contain(s"""href="$pages/2?sort=file" rel="last"""")
-        first must not contain "rel=\"first\""
-        first must contain(s"""data-page-url="$pages/{page}?sort=file"""")
-        first must contain("""max="2"""")
-        first must contain("""style="width: calc(2ch + 14px)"""") // the last page's one digit, and one more
-        second must contain(s"""href="$pages/1?sort=file" rel="first"""")
-        second must not contain "rel=\"last\""
-        // the Rated tab's list: the files the filter lists, not all the juror's
-        page(gallery(f, "?filter=rated"), f) must not contain "id=\"pagenav\""
+        page(gallery(f).replace("/page/1", "/page/2"), f) must contain("16–20 of 20")
+        // the Unrated tab's list: the files the filter lists (19), not all the juror's
         page(gallery(f, "?filter=unrated"), f) must contain("1–15 of 19")
       }
     }
