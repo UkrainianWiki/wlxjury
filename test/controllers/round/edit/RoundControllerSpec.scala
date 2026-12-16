@@ -40,8 +40,7 @@ class RoundControllerSpec extends AppSpec {
         halfStar = false,
         monuments = None,
         topImages = None,
-        specialNomination = Some("special nomination"),
-        users = Nil
+        specialNomination = Some("special nomination")
       )
 
       val controller = new RoundController(

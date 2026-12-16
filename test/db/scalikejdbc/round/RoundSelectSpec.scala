@@ -1,0 +1,91 @@
+package db.scalikejdbc
+package round
+
+import org.intracer.wmua.ContestJury
+import scalikejdbc._
+import testkit.DbSpec
+
+/** The `Round` mapper's finders read the `round` table alone, as in production.
+  *
+  * The mapper once had a default jurors' association (`hasManyThrough` over `round_user` and `users`) that only
+  * the tests' set-up registered: every finder in the specs joined the two tables, production's didn't. On the
+  * suite's stale statistics MariaDB read `round_user` by a scan with a join buffer and sorted the joined rows,
+  * the round's TEXT columns with them, through an on-disk temporary table (15,973 of 74,134 calls in one profiled
+  * run). Without a join a finder's `ORDER BY` is a filesort of `round` alone, never a temporary table.
+  *
+  * The first two examples catch a returning join (an association registered, a finder's statement with a
+  * join). The third only shows that the single-table finders make no on-disk temporary table: on this spec's
+  * few rows MariaDB plans even the joined `ORDER BY` without one, so it would not catch the join.
+  */
+class RoundSelectSpec extends DbSpec {
+
+  /** The statements `body` runs, as ScalikeJDBC reports them. */
+  private def statements[T](body: => T): (T, Seq[String]) = {
+    val seen = scala.collection.mutable.Buffer.empty[String]
+    val previous = GlobalSettings.queryCompletionListener
+    GlobalSettings.queryCompletionListener = (sql, params, ms) => { seen.synchronized(seen += sql); previous(sql, params, ms) }
+    try (body, seen.synchronized(seen.toList))
+    finally GlobalSettings.queryCompletionListener = previous
+  }
+
+  private def diskTables(implicit session: DBSession): Long =
+    sql"SHOW SESSION STATUS LIKE 'Created_tmp_disk_tables'".map(_.long(2)).single().getOrElse(0L)
+
+  /** Three rounds of contest 10 with their TEXT columns set, each with three jurors in round_user, and a round
+    * of contest 20. */
+  private def rounds(): (Seq[Round], Seq[User]) = {
+    implicit val contest: ContestJury = createContests(10).head
+    createContests(20)
+    // as stored: created_at in whole seconds, the directions trimmed (Round.detailText)
+    val createdAt = java.time.ZonedDateTime.now.withNano(0)
+    val rounds = (1 to 3).map(i => roundDao.create(Round(None, i, Some(s"Round $i"), 10, createdAt = createdAt,
+      regions = Some("80,07"), monuments = Some("80-361-0001"), directions = Some(Seq.fill(20)("Look closely.").mkString(" ")),
+      coordinatorNote = Some("Note"))))
+    roundDao.create(Round(None, 1, Some("Other"), 20))
+    val jurors = createUsers(1 to 3)(contest, AutoSession, implicitly)
+    rounds.foreach(r => r.addUsers(jurors.flatMap(u => RoundUser(r, u))))
+    (rounds, jurors)
+  }
+
+  "the Round finders" should {
+
+    "register no default association" in {
+      (Round.defaultJoinDefinitions must beEmpty) and (Round.associations must beEmpty)
+    }
+
+    "read the round table alone, with the same rows whatever the round's jurors" in {
+      val (created, jurors) = rounds()
+      val ids = created.map(_.getId)
+      val (found, ran) = statements {
+        Seq(
+          Round.findById(ids.head).toSeq,
+          Round.findAll().filter(_.contestId == 10),
+          Round.findByContest(10),
+          Round.findByContestIn(10)(AutoSession),
+          Round.findByIds(10, ids),
+          Round.findByIdsInAnyContest(ids),
+          Round.findAllBy(sqls.eq(Round.r.contestId, 10L))
+        )
+      }
+      val onRound = ran.filter(_.toLowerCase.contains(" from round r"))
+      (onRound must haveSize(7)) and
+        (onRound.filter(_.toLowerCase.contains("join")) must beEmpty) and
+        (found.head === created.take(1)) and
+        (found.tail.filterNot(_ == created) must beEmpty) and
+        // the jurors are read by User, explicitly
+        (ids.map(User.findRoundJurorsToView(_).map(_.getId)) === ids.map(_ => jurors.map(_.getId)))
+    }
+
+    "make no on-disk temporary table, reading round alone (not a check for a join: the first two are)" in {
+      val (created, _) = rounds()
+      DB.autoCommit { implicit session =>
+        val before = diskTables
+        Round.findById(created.head.getId)
+        Round.findAll()
+        Round.findByContestIn(10)
+        Round.findAllBy(sqls.eq(Round.r.contestId, 10L))
+        diskTables - before === 0L
+      }
+    }
+  }
+}

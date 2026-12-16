@@ -24,9 +24,6 @@ object SharedPlayApp {
     // the shared DB container is up and its pool is the default (SharedDbApp.builder)
     _app = SharedDbApp.builder().build()
 
-    // Warm up the hasManyThrough actor ref used by Round.addUsers / usersRef.
-    db.scalikejdbc.Round.usersRef
-
     Runtime.getRuntime.addShutdownHook(new Thread(() => {
       Try(Await.result(_app.stop(), 30.seconds))
     }))
