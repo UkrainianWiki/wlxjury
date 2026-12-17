@@ -11,6 +11,14 @@
 // given out.
 import { test, expect } from '../lib/fixtures.js';
 
+/** Opens New and extra files' "Add extra files" and waits for its opening to end (Bootstrap's `show`, the transition
+  * done): while it opens the panel clips its content and Playwright scrolls inside it, so the panel's growth moves a box
+  * between the press and the release, and a `check()` then fails with "did not change its state" (A-42's flake). */
+const openExtraFiles = async (newFiles) => {
+  await newFiles.getByRole('button', { name: 'Add extra files' }).click();
+  await expect(newFiles.locator('#collapseAddFiles')).toHaveClass(/\bshow\b/);
+};
+
 test.describe('an admin', () => {
   test.use({ role: 'admin' });
 
@@ -28,7 +36,7 @@ test.describe('an admin', () => {
       page.on('dialog', (dialog) => { dialogs.push(dialog.type()); dialog.accept(); });
 
       // typed in New and extra files (its list opened first)
-      await newFiles.getByRole('button', { name: 'Add extra files' }).click();
+      await openExtraFiles(newFiles);
       const list = newFiles.locator('textarea[name="fileList"]');
       await list.click();
       await list.fill('File:Typed for the draft.jpg');
@@ -144,7 +152,7 @@ test.describe('an admin', () => {
       await files.getByRole('radio', { name: /^File list/ }).check();
       await files.locator('input[name="listToContest"]').check();
       // New and extra files: a list and its own box ticked: its confirmation shown and required
-      await newFiles.getByRole('button', { name: 'Add extra files' }).click();
+      await openExtraFiles(newFiles);
       await newFiles.locator('textarea[name="fileList"]').fill('File:Typed for the confirmation.jpg');
       await newFiles.locator('input[name="extrasToContest"]').check();
       await expect(confirm).toBeVisible();
