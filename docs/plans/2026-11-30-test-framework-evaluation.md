@@ -2135,7 +2135,10 @@ README](../README.md) §4):
   the fallback, not the default (the maintainer, 2026-12-16), as recommended** (+5–7 % wall time).
   It is built after the Gatling fixture-batches PR (branch `cleanup/gatling-fixture-batches`),
   which lowers the fork heap and `PerForkGb`, and measured again then, since the forks will be
-  smaller.
+  smaller. *Results (2026-12-16, "Recycled forks at 384m" below):* at 384m recycling the same 3
+  forks costs 16–17 % wall time, not 5–7 %, and saves 125–165 MB a fork JVM; built so that a
+  memory-limited run takes the fork it frees (the default 5 GB slot 2 recycled forks, `--run-gb 6`
+  three).
 - **fourth-fork.** Spend what `recycled-forks` frees on a fourth fork where the host has the cores
   (8 groups, 4 at a time)? **Decided: not now (the maintainer, 2026-12-16), as recommended;** a
   fourth fork is measured on its own first.
@@ -2330,6 +2333,95 @@ the figures the docs give: `--run-gb 7` for 3 forks (2.5 + 3 × 1.35 = 6.55, rou
 one fork, `--run-gb 6` two. A run that names N reserves 2.5 + 1.35 × N GB (4 forks: 8 instead of 9).
 The scripts, sampler files and GC logs are in the builder's ignored scratch folder of the worktree,
 not in the repository.
+
+### Recycled forks at 384m (2026-12-16)
+
+Branch `cleanup/test-recycled-forks`, on master `1b18058e` (#438). The maintainer decided
+(2026-12-16, `recycled-forks` above): recycled forks as the shared run's fallback when memory, not
+the cores, limits the forks; not the default. Measured again with the 384m forks of #438 before
+choosing the figures.
+
+**What was built.** `TestForks.plan` gives the forks and a group count apart from them
+(`TestForks.Plan`); `Test / testGrouping` balances the specs into the groups as before, one JVM and
+container each, and `Tags.ForkedTestGroup` still runs at most the forks' number at once.
+`QueryPlanSpec`'s group is unchanged (weighted the forks' number, so alone). The rule:
+- **Memory-limited** is a run that `agent-check.py --lock` admitted beside others
+  (`AGENT_CHECK_ADMITTED_ALONE=no`) with a `--run-gb` that has room for fewer plain forks than the
+  cores give (`forksFor(gb)` below one per 4 cores, at most 3), and without `-Dwlxjury.test.forks`.
+- Such a run is recycled: two groups a fork, and as many forks as its slot has room for recycled,
+  one per `PerRecycledForkGb` (1.15) above `SbtGb` (2.5), within the cores' number and never fewer
+  than plain. On 12 cores the default 5 GB slot runs 2 recycled forks (4 groups) instead of one,
+  `--run-gb 6` 3 (6 groups) instead of 2; `--run-gb 7` keeps 3 plain forks.
+- A run with the memory, alone on the lock, without agent-check, or that names N keeps one group
+  per fork. On 4 cores (CI) the cores give one fork, so nothing there is recycled.
+- `-Dwlxjury.test.recycle=on|off` forces either for any run (`on` with `-Dwlxjury.test.forks=N`:
+  2N groups, N at a time; in a shared run the recycled count); `auto` or unset is the rule.
+
+**How it was measured.** As in "The Gatling fixture in batches": the full suite (with `flow`'s and
+Jest) after a warm `Test/compile`, each alone on the lock (`--lock --exclusive --timeout 2400`),
+`data/cache` deleted before each (the fixture built, as on CI), OpenJDK 17, the build's 384m heap,
+one GC log per fork, the same sampler (sbt's and each fork JVM's `VmRSS` every second, each test
+container's cgroup `memory.current`). The mode and forks forced with `-Dwlxjury.test.forks=N
+-Dwlxjury.test.recycle=on|off`. In run order:
+
+| Run (agent-check log) | `sbt test` | CPU of sbt and the forks (forks alone), containers | Fork JVMs' peaks (mean) | Peak in all: sbt + forks + containers | Forks and containers: peak, mean while forks run |
+|---|---:|---|---|---:|---|
+| 3 plain (`20261216-211647-1319788`) | 306 s | 1,340 s* (875 s), 306 s | 973 / 1,122 / 1,042 MB (1,046) | 6.41 GB* | 4,584 MB, 3.23 GB |
+| 3 recycled, 6 groups (`20261216-212539-1339359`) | 352 s | 1,319 s (1,132 s), 293 s | 961 / 875 / 989 / 887 / 870 / 923 MB (918) | 5.27 GB | 3,841 MB, 2.57 GB |
+| 2 plain (`20261216-213223-1357458`) | 414 s | 859 s (677 s), 250 s | 1,174 / 1,167 MB (1,170) | 4.67 GB | 2,991 MB, 2.28 GB |
+| 2 recycled, 4 groups (`20261216-214008-1373261`) | 437 s | 1,015 s (837 s), 255 s | 948 / 1,034 / 1,014 / 1,037 MB (1,008) | 4.48 GB | 2,863 MB, 1.97 GB |
+| 3 plain, repeat (`20261216-214815-1390838`) | 301 s | 1,048 s (871 s), 278 s | 999 / 1,110 / 1,016 MB (1,042) | 5.70 GB | 4,587 MB, 3.18 GB |
+| 3 recycled, repeat (`20261216-215406-1405678`) | 353 s | 1,267 s (1,089 s), 287 s | 892 / 900 / 869 / 866 / 844 / 925 MB (883) | 4.88 GB | 3,570 MB, 2.45 GB |
+
+\* The first run compiled the test sources again (the check before it had run on another JDK):
+sbt's CPU 410 s against 137–143 s in the others, and sbt at 1,981 MB at the run's peak against
+1.25–1.79 GB. Its forks' figures are like the repeat's.
+
+Every run passed: 5,606 tests (5,596 passed, 10 skipped, 1 pending) and `flow`'s 217. The
+containers: each group's 0.21–0.29 GB but one group's 0.60–0.63 GB in every run (plain or
+recycled), and the Gatling fixture's 0.60–0.62 GB near the end. The largest heap in use after a
+full collection was 226–281 MB in every run, as in #438.
+
+- **The same forks, recycled, now cost 16–17 % wall time** (3 forks: 352 and 353 s against 306 and
+  301 s; 2 forks: 437 s against 414 s, +6 %) and 21–26 % more CPU (fork CPU +25–29 %). At 768m it
+  was 5–7 %: the 384m run is faster (301–306 s against 390–400 s) and its forks shorter, so each
+  extra JVM's start, container and JIT warm-up (about 25 s of a fork's 130–200 s) is a larger share.
+- **A fork JVM peaks 125–165 MB lower** (mean 883–918 MB against 1,042–1,046 MB with 3 forks,
+  1,008 against 1,170 with 2), against 270–300 MB at 768m: a 384m heap leaves less garbage to keep.
+  The forks and their containers peak 0.75–1.0 GB lower with 3 forks (3,570–3,841 MB against
+  4,584–4,587), 0.13 GB with 2, and hold 0.6–0.7 GB less on average with 3.
+- **So recycling alone no longer meets the memory criterion's time bound** (§7: ≤ 5 % more wall):
+  it meets the memory side (a fork JVM's −125–165 MB, the run −0.4–0.8 GB) at three times the
+  time. Recycling the forks a run would have anyway only spends time.
+- **But it lets a memory-limited run take one more fork in the same memory.** At each run's peak, the
+  fork JVMs with their containers (the fixture's left out) came to 1.12–1.16 GB a fork with 3
+  recycled forks and 1.25 GB with 2, against 1.30 GB with 3 plain and 1.46 GB with 2 (fewer forks
+  run more specs each, so each is larger; `SbtGb`'s 2.5 covers that, sbt itself being 1.25–1.79 GB at
+  the peaks). What decides is the run in all: 3 recycled forks peaked at 4.88–5.27 GB, within the
+  6 GB that has room for 2 plain forks, and ran in 352–353 s against the 2 plain forks' 414 s
+  (−15 %); 2 recycled forks peaked at 4.48 GB, within the default 5 GB slot that has room for one
+  plain fork, and ran the full suite in 437 s (one fork took about 15 min with its compile at 768m,
+  testing §8.1a).
+- **A targeted run in the default slot** (`testOnly controllers.round.files.*`, 17 specs, beside
+  other runs, twice each): 2 recycled forks (4 groups) 90 and 94 s, one plain fork 93 and 92 s; CPU
+  336–343 s against 207–208 s. The same wall time for 60 % more CPU, within the same slot.
+
+**Decision.** Built as the fallback for a memory-limited run, with the fork it frees:
+`TestForks.PerRecycledForkGb` = 1.15, so that `--run-gb 6` has room for 3 recycled forks (2.5 + 3 ×
+1.15 = 5.95, against the measured 4.88–5.27 GB) and the default slot for 2 (4.8, against 4.48 GB);
+1.2 would leave `--run-gb 6` at 2 forks, where 3 recycled ones fit with 0.7 GB to spare. `PerForkGb` (1.35), `SbtGb` (2.5) and `--run-gb 7` for 3 plain
+forks do not change, nor do CLAUDE.md's figures; testing §8.5 and workflow §4.7 say what a shared
+run of 5 or 6 GB now gets. A run that names N recycled forks (`-Dwlxjury.test.recycle=on`)
+reserves 2.5 + 1.15 × N GB, rounded up.
+
+**For the maintainer.** The rule takes in the default 5 GB slot of a targeted `testOnly` on a
+12-core host: such a run now starts up to twice as many JVMs, two at a time, for about the same
+wall time and 60 % more CPU (above). Where that matters, `-Dwlxjury.test.recycle=off` gives the one
+plain fork back; a rule that recycled only above the default slot would keep targeted runs as they
+were and lose the full suite's 2 forks in 5 GB.
+
+*Decided 2026-12-17 (the maintainer):* the rule stays as built. A targeted `testOnly` in the
+default slot recycles too, and `-Dwlxjury.test.recycle=off` is the way back to one plain fork.
 
 ## Sources (accessed 2026-11-30)
 

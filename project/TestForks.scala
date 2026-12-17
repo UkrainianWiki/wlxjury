@@ -52,23 +52,81 @@ object TestForks {
   /** The forks a lock slot of `gb` has room for: one per [[PerForkGb]] above [[SbtGb]], at least 1. */
   def forksFor(gb: Double): Int = math.max(1, math.floor((gb - SbtGb) / PerForkGb + 1e-9).toInt)
 
-  /** The number of forks: the property's when set (a whole number of at least 1); else one per 4
-    * cores, at most [[DefaultMax]] and at least 1, and, in a run that agent-check admitted beside
-    * others, no more than its slot has room for ([[forksFor]]). A run alone on the lock, or one
-    * without agent-check, has the cores' number.
+  /** The system property that recycles the forks or not, whatever the memory: `on` or `off`
+    * (`-Dwlxjury.test.recycle=on`); unset, or `auto`, recycles a memory-limited run ([[plan]]).
     */
-  def count(property: Option[String], cores: Int, admittedGb: Option[String] = None,
-            admittedAlone: Option[String] = None): Either[String, Int] =
-    property.map(_.trim) match {
-      case Some(value) =>
-        scala.util.Try(value.toInt).toOption.filter(_ >= 1)
-          .toRight(s"-D$Property=$value: a whole number of forks of at least 1")
-      case None =>
-        val byCores = math.max(1, math.min(DefaultMax, cores / 4))
-        val slot = admittedGb.filterNot(_ => admittedAlone.map(_.trim).contains("yes"))
-          .flatMap(gb => scala.util.Try(gb.trim.toDouble).toOption).filter(gb => gb > 0 && !gb.isInfinite)
-        Right(slot.fold(byCores)(gb => math.min(byCores, forksFor(gb))))
+  val RecycleProperty = "wlxjury.test.recycle"
+
+  /** The groups each fork runs one after another when the forks are recycled. */
+  val RecycledGroupsPerFork = 2
+
+  /** What a recycled fork takes: its JVMs, which run half as many specs and peak 125–165 MB lower, and
+    * their containers: 1.12–1.16 GB a fork at the peaks of the 3-fork recycled full runs (1.25 with 2),
+    * against 1.30 GB plain (1.46 with 2); the recycled runs peaked at 4.88–5.27 GB in all with 3 forks
+    * and 4.48 GB with 2, within [[SbtGb]] + 1.15 a fork (5.95 and 4.8; plan §12, "Recycled forks at
+    * 384m"). So the default 5 GB slot has room for 2 recycled forks and `--run-gb 6` for 3.
+    */
+  val PerRecycledForkGb = 1.15
+
+  /** The recycled forks a lock slot of `gb` has room for: one per [[PerRecycledForkGb]] above
+    * [[SbtGb]], at least 1.
+    */
+  def recycledForksFor(gb: Double): Int = math.max(1, math.floor((gb - SbtGb) / PerRecycledForkGb + 1e-9).toInt)
+
+  /** How the suite runs: `groups` forked JVMs, each with its own MariaDB container, at most `forks`
+    * at once. Recycled when there are more groups than forks: each JVM runs a share of the specs and
+    * ends, and the next group's JVM starts in its place, so each JVM loads fewer classes and peaks
+    * lower, for some more time (plan §12, "Lambda classes in the test JVMs", `recycled-forks`, and
+    * "Recycled forks at 384m").
+    */
+  final case class Plan(forks: Int, groups: Int) {
+    def recycled: Boolean = groups > forks
+  }
+
+  /** The forks and their groups. The cores' number is one fork per 4 cores, at most [[DefaultMax]]
+    * and at least 1.
+    *  - With the property: its forks (a whole number of at least 1), one group each.
+    *  - A run alone on the lock, or one without agent-check: the cores' number, one group each.
+    *  - A run that agent-check admitted beside others: as many forks as its slot has room for
+    *    ([[forksFor]]), within the cores' number, one group each. If that is fewer than the cores'
+    *    number, the run is memory-limited and recycled: [[RecycledGroupsPerFork]] groups a fork, and
+    *    as many forks as its slot has room for recycled ([[recycledForksFor]]), within the cores'
+    *    number: on 12 cores the default 5 GB slot runs 2 (4 groups), `--run-gb 6` 3 (6 groups).
+    *  - `-Dwlxjury.test.recycle=on` or `off` decides instead, for any run: `on` gives each fork
+    *    [[RecycledGroupsPerFork]] groups and a shared run the recycled count, `off` one group a fork
+    *    and the plain count.
+    */
+  def plan(property: Option[String], recycle: Option[String], cores: Int, admittedGb: Option[String] = None,
+           admittedAlone: Option[String] = None): Either[String, Plan] = {
+    val mode = recycle.map(_.trim.toLowerCase(java.util.Locale.ROOT)).filter(_.nonEmpty) match {
+      case None | Some("auto") => Right(None)
+      case Some("on")          => Right(Some(true))
+      case Some("off")         => Right(Some(false))
+      case Some(other)         => Left(s"-D$RecycleProperty=$other: on, off or auto")
     }
+    val byCores = math.max(1, math.min(DefaultMax, cores / 4))
+    val slot = admittedGb.filterNot(_ => admittedAlone.map(_.trim).contains("yes"))
+      .flatMap(gb => scala.util.Try(gb.trim.toDouble).toOption).filter(gb => gb > 0 && !gb.isInfinite)
+    def recycled(forks: Int) = Plan(forks, forks * RecycledGroupsPerFork)
+    mode.flatMap { forced =>
+      property.map(_.trim) match {
+        case Some(value) =>
+          scala.util.Try(value.toInt).toOption.filter(_ >= 1)
+            .toRight(s"-D$Property=$value: a whole number of forks of at least 1")
+            .map(n => if (forced.contains(true)) recycled(n) else Plan(n, n))
+        case None =>
+          slot match {
+            case None => Right(if (forced.contains(true)) recycled(byCores) else Plan(byCores, byCores))
+            case Some(gb) =>
+              val plain = math.min(byCores, forksFor(gb))
+              Right(
+                if (forced.getOrElse(plain < byCores)) recycled(math.min(byCores, math.max(plain, recycledForksFor(gb))))
+                else Plan(plain, plain)
+              )
+          }
+      }
+    }
+  }
 
   /** The durations file against the specs the build defines: the specs it has no time for, by
     * name or by class name ([[secondsOf]]), and its entries no defined spec has.

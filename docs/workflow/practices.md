@@ -300,8 +300,9 @@ otherwise, 8 GB for the fixture server; a test run of several forks takes about 
 the forks start, with the Gatling fixture's container near the end) and about 1.35 GB a fork (its
 JVM and its MariaDB container: testing §8.5), so 7 GB for the default 3 forks, given to the lock as
 `--run-gb 7`, and about 5 GB (the default slot) for the full suite in one fork. Without `-Dwlxjury.test.forks`, a run that shares the lock gets
-only the forks its `--run-gb` has room for (at least one: the default 5 GB slot, for a few specs,
-runs one). An explicit `-Dwlxjury.test.forks=N` is not capped, and the lock still counts the run
+only the forks its `--run-gb` has room for, at least one; if that is fewer than the cores give, it
+runs recycled forks instead, twice as many groups at about 1.15 GB a fork (on 12 cores the default
+5 GB slot, for a few specs, runs two, `--run-gb 6` three; testing §8.5). An explicit `-Dwlxjury.test.forks=N` is not capped, and the lock still counts the run
 at its `--run-gb`: a run that names N reserves 2.5 + 1.35 × N GB for it, rounded up (`--run-gb 7` for 3). On Linux `agent-check.py --lock` makes the check itself
 for a run that shares the lock (§4.2), the fixture server's included; a run that is alone (one
 slot, `--exclusive`), a run on macOS or Windows and a run without the script are checked by hand. That compile needs sbt's own heap, the launcher's `-Xmx`, at `-Xmx3g` (CLAUDE.md,
