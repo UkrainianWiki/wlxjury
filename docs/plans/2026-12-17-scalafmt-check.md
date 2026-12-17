@@ -1,9 +1,11 @@
-# A scalafmt check: the drift, a proposed config and the check (2026-12-17)
+# A scalafmt check: the drift, the decided config and the check (2026-12-17)
 
-**Status:** analysis and proposal, draft PR; nothing is decided. The live `.scalafmt.conf`, the
-build and CI are unchanged: the proposed config is
-[`2026-12-17-scalafmt.conf.proposed`](2026-12-17-scalafmt.conf.proposed), for reading. The
-questions are in §9. Related: [dependencies](../dependencies/practices.md) §1, §2, §4, §6 (a new
+**Status:** decided by the maintainer on 2026-12-17 (§9). The decided config is
+[`2026-12-17-scalafmt.conf.proposed`](2026-12-17-scalafmt.conf.proposed) (§6). The tooling PR
+#444 (`cleanup/scalafmt-tooling`) makes it live and adds the plugin, the aliases, the hook
+and the docs. The reformat PR, with CI's job, comes after it (§8). §3 to §5 and §6.2 are the
+analysis before the decision, measured at `3b49be1c`. They are kept as history. §6 holds the
+decided config's figures on `7b14762c`. Related: [dependencies](../dependencies/practices.md) §1, §2, §4, §6 (a new
 plugin or tool), [workflow](../workflow/practices.md) §4.2 (the sbt lock), §5 and §6 (commits and
 PRs), [testing](../testing/practices.md) §8.3 (CI).
 
@@ -39,11 +41,14 @@ that config in most files.
 
 ## 3. The drift under the current config
 
+Measured at `3b49be1c` (892 files), before the decision. The same configs on `7b14762c` (911
+files) are in §6.
+
 | Config | Files changed (of 892) | Lines removed | Lines added | Share of all lines |
 |---|---|---|---|---|
 | current, scalafmt 3.7.17 | 876 | 55,000 | 134,232 | 26 % |
 | current with `version = 3.11.5` | 876 | 55,155 | 134,550 | 26 % |
-| **proposed** (§6), 3.11.5 | 722 | 18,355 | 27,694 | 8.7 % |
+| the proposal before the decision (§6.4), 3.11.5 | 722 | 18,355 | 27,694 | 8.7 % |
 
 The version bump alone moves only 155 lines: the drift is the config, not the version.
 
@@ -273,7 +278,221 @@ the step saves.
 | binpacking `oneline` instead of `always` | 722 | 18,292 | 1,015 |
 | the rest: `align.preset = none`, no `binPack.preset` (the proposal) | 722 | 18,355 | −63 |
 
-## 6. The proposed config
+## 6. The decided config
+
+```hocon
+version = 3.11.5
+runner.dialect = scala213
+maxColumn = 120
+newlines.source = keep
+newlines.avoidForSimpleOverflow = [tooLong, punct, slc]
+newlines.inInterpolation = avoid
+newlines.infix.termSite.style = none
+newlines.configStyle.callSite.prefer = false
+newlines.configStyle.defnSite.prefer = false
+danglingParentheses.preset = false
+binPack.callSite = oneline
+binPack.defnSite = oneline
+indent.infix = []
+docstrings.style = SpaceAsterisk
+docstrings.wrap = keep
+rewrite.rules = [Imports]
+rewrite.imports.sort = ascii
+rewrite.imports.groups = [[".*"], ["java\\..*", "javax\\..*", "scala\\..*"]]
+project.excludePaths = ["glob:**/scripts/testdata/**"]
+fileOverride { "glob:**.sbt" { rewrite.rules = [] } }
+```
+
+The maintainer decided it on 2026-12-17 (§9). It differs from the proposal (§6.4) in three
+settings, as decided:
+
+- Infix breaks are kept exactly as written (`newlines.infix.termSite.style = none`).
+- Case arrows get scalafmt's default alignment, `some` (`align.preset` is left out).
+- Imports are sorted by the `Imports` rewrite into IntelliJ's two groups.
+
+It has one more setting, found while measuring. The `fileOverride` turns the rewrite off in the
+`*.sbt` files. The ascii sort puts a `*` wildcard selector first
+(`import sbt.Keys.{*, libraryDependencies}`), and sbt then refuses to load `build.sbt`
+("Wildcard import must be in last position"). `project/*.scala` keeps the rewrite: the compiler
+accepts the wildcard anywhere.
+
+**Figures on `7b14762c`** (911 files, 212,311 lines; scalafmt 3.11.5 unless the row says 3.7.17):
+
+| Config | Files changed (of 911) | Lines removed | Lines added | Share of all lines |
+|---|---|---|---|---|
+| current, scalafmt 3.7.17 | 895 | 55,053 | 134,241 | 26 % |
+| current with `version = 3.11.5` | 895 | 55,208 | 134,559 | 26 % |
+| the proposal before the decision (§6.4) | 738 | 18,352 | 27,685 | 8.6 % |
+| decided, without the `Imports` rewrite | 721 | 16,808 | 25,044 | 7.9 % |
+| **decided** | **735** | **17,108** | **25,529** | **8.1 %** |
+
+The `Imports` rewrite costs 300 lines in 14 more files. Keeping infix breaks and aligning case
+arrows save 1,544 lines against the proposal.
+
+By source set:
+
+| Source set | Files | Decided: files / lines |
+|---|---|---|
+| `app/` | 298 | 216 / 4,926 |
+| `test/` (no simulations) | 540 | 453 / 10,915 |
+| `test/gatling/` | 38 | 33 / 567 |
+| `flow/src/main` | 14 | 14 / 472 |
+| `flow/src/test` | 16 | 14 / 192 |
+| `project/*.scala`, `*.sbt` | 5 | 5 / 36 |
+
+Removed lines by kind (approximate where a hunk mixes kinds, §2):
+
+| Kind | Lines | Share |
+|---|---|---|
+| line breaking of lines over 120 | 7,107 | 41.5 % |
+| breaks in lines that fit (a multi-line argument on its own line, `oneline`) | 2,880 | 16.8 % |
+| alignment (case arrows aligned; `=`, `<-` and `->` alignment removed) | 2,664 | 15.6 % |
+| re-indented blocks and mixed hunks | 2,648 | 15.5 % |
+| indentation | 683 | 4.0 % |
+| multiline strings | 493 | 2.9 % |
+| imports (sorted and grouped) | 238 | 1.4 % |
+| docstrings (the JavaDoc-style ones, a closing `*/` put on its own line) | 218 | 1.3 % |
+| lines re-broken or joined | 111 | 0.6 % |
+| trailing commas removed | 31 | 0.2 % |
+
+Blank lines: 324 are added, most of them before a docstring that follows a statement.
+
+**Checks of the decided config:**
+
+- **The formatted tree compiles.** `compile`, `Test/compile` and `Gatling/compile` passed on
+  the whole tree formatted under it. They failed under the config without the sbt `fileOverride`.
+- **It is idempotent.** A second run with `--test` over the formatted tree finds nothing to
+  change.
+
+**What reads worse:** 20 random hunks of the decided diff were read, and five read worse than the
+original:
+
+- *Infix breaks kept, so an overflowing line is broken inside a call*
+  (`test/db/scalikejdbc/vote/SelectionQuerySpec.scala`). The cost of `and-chains` was known
+  (§6.4):
+
+  ```diff
+  -      (w.value === " where s.jury_id = ? and s.round_id = ? and s.rate > 0") and (w.parameters.toSeq === Seq(userId, roundId))
+  +      (w.value === " where s.jury_id = ? and s.round_id = ? and s.rate > 0") and (w.parameters.toSeq === Seq(userId,
+  +        roundId))
+  ```
+
+- *Case arrows aligned to a long guard case* (`app/org/intracer/wmua/ImageWithRating.scala`), as
+  `case-arrows` expected:
+
+  ```diff
+  -      case AverageRule.Sum => messages("average.denominator.sum", assignedJurors.toString)
+  +      case AverageRule.Sum                          => messages("average.denominator.sum", assignedJurors.toString)
+  ```
+
+- *`oneline` puts a multi-line argument on its own line* (`test/db/migrations/FlywayUpgradeSpec.scala`;
+  also `route(app,` / `FakeRequest(…)` in the controller specs):
+
+  ```diff
+  -      Using.resource(connect("fw_v84_back"))(c => run(c, Seq(
+  +      Using.resource(connect("fw_v84_back"))(c =>
+  +        run(c,
+  +          Seq(
+  ```
+
+- *A lambda's parameter kept after the `(`, its body on the next line*
+  (`test/controllers/site/assets/PageStyleSpec.scala`):
+
+  ```diff
+  -      Secured.styled(juror1, FakeRequest("GET", "/x").withHeaders("X-Requested-With" -> "XMLHttpRequest"), reads)(
+  -        _ => Results.Ok)
+  +      Secured.styled(juror1, FakeRequest("GET", "/x").withHeaders("X-Requested-With" -> "XMLHttpRequest"), reads)(_ =>
+  +        Results.Ok)
+  ```
+
+- *The ascii sort puts upper case before lower case inside braces*
+  (`test/services/jobs/CountCheckTextsSpec.scala`). IntelliJ sorts the other way, so its
+  "Optimize imports" and scalafmt disagree on such a line. Another `rewrite.imports.sort` value
+  (`original`, `scalastyle`) may match IntelliJ. That was not measured and was not part of the
+  question:
+
+  ```diff
+  -import play.api.i18n.Messages.{parse, UrlMessageSource}
+  +import play.api.i18n.Messages.{UrlMessageSource, parse}
+  ```
+
+The rest read the same or better: imports grouped, `=` alignment removed, a docstring's closing
+`*/` on its own line, and lines over 120 broken at an operator. As in §6.4, a line the formatter
+splits badly is better split by hand in the reformat PR, and `newlines.source = keep` then keeps it.
+
+### 6.1 Each setting
+
+"Lines" is how many more lines would change without the setting, with its default restored. Each
+was measured alone against the proposal (§6.4) at `3b49be1c`, one sbt-free CLI run per setting.
+The rows marked **decided** are the three settings the decision changed.
+
+| Setting | Why | Lines | Example |
+|---|---|---|---|
+| `version = 3.11.5` | the latest 3.x (2026-07-27, over two weeks old); the bump alone changes 155 lines; several settings here have names from 3.8 on (`docstrings.wrap = keep`, `indent.infix`, `newlines.configStyle`), which 3.7.17 knows under older ones or not at all | — | — |
+| `maxColumn = 120` | the code's width (§4): 96 % of lines fit; IntelliJ's default; at 100 the reformat breaks 27,000 lines and 3.11.5's search gives up on one file (`SearchStateExploded`) | +14,692 (at 100) | `val order = c.prevRounds…getOrElse(BinaryOrder.Default))` (122 columns) → `val order =` and the expression on the next line |
+| `newlines.source = keep` | keeps the author's line breaks where they are legal; `classic` re-decides every break | +12,521 | a select chain written `.map(_.long(1)).single().getOrElse(0L)` stays on one line |
+| `newlines.avoidForSimpleOverflow = [tooLong, punct, slc]` | a line that is over only because of a string literal, a trailing comma or `)`, or an end-of-line comment is left as it is rather than broken somewhere worse | +589 | `logger.info(s"… a long message …")` stays one line |
+| `newlines.inInterpolation = avoid` | no break inside `${…}` | +30 | `OFFSET ${math.max(offset, 0)}"""` is not split into `${math.max(` / `offset, 0)}` |
+| `newlines.configStyle.{callSite,defnSite}.prefer = false` | a break after `(` doesn't force one argument per line; the code binpacks | +1,887 (and 9,042 more added) | `Ok(views.html.accountJoinJob(user, job, …,` / `AccountJoinHandler.stateOf(job), …))` stays two lines |
+| `danglingParentheses.preset = false` | the closing `)` stays after the last argument, as in 97 % of the code; also no `if (` / `)` around a multi-line condition | +1,057 | the `AddFromContestController` condition above stays as written |
+| `binPack.callSite = oneline`, `binPack.defnSite = oneline` | arguments and parameters fill lines as the code does; a multi-line argument gets its own line (scalafmt's `oneline`), which reads better than `always` and changes fewer lines (§9, `argument-lists`) | +6,260 (the default, one per line); `always` instead: +1,016 | `def page(user: User, contest: Option[ContestJury], …,` / `shown: Map[…], message: Option[String])` stays two lines |
+| `indent.infix = []` | a continued infix expression is always indented by 2, as the code does; the default exempts some (`oldTopLevel`) | +23 | `contestPermission(…)(inJobContest) &&` / `  jobs.handler(job.kind).forall(…)` keeps its indent |
+| `align.preset` left at its default, `some` (**decided**, `case-arrows`) | case arrows are aligned, as 895 of the code's 3,234 `case` lines are; `=`, `<-` and `->` aren't. The proposal had `none` for stable diffs | −177 against `none` | `case None => …` is padded to the longest arrow of its match |
+| `newlines.infix.termSite.style = none` (**decided**, `and-chains`) | breaks around infix operators (the specs2 `and` chains) stay exactly where the author put them | −1,352 against the default | an overflowing chain line is broken inside an expectation, not after `and` (§6) |
+| `rewrite.rules = [Imports]`, `sort = ascii`, groups `[".*"]`, `["java\\..*", "javax\\..*", "scala\\..*"]` (**decided**, `import-order`) | IntelliJ's layout (§4), kept by the formatter: other packages, a blank line, then java, javax and scala | +289 (+300 at `7b14762c`) | `import java.util.Locale` moves below `import db.scalikejdbc.{…}` |
+| `fileOverride { "glob:**.sbt" { rewrite.rules = [] } }` | no import rewrite in `*.sbt`: sbt refuses the `*` selector the ascii sort puts first | +1, and `build.sbt` no longer loads | `import sbt.Keys.{*, libraryDependencies}` is not produced |
+| `docstrings.style = SpaceAsterisk` | the code's ScalaDoc style (3,914 of 3,930); stated, though it is the default, since it is the house rule | 314 lines are the 16 JavaDoc-style docstrings and others misaligned (`keep` would leave them) | ` * text` → `  * text` |
+| `docstrings.wrap = keep` | the prose is written by hand and cited by line in reviews; rewrapping it is 14,700 lines of churn | +14,683 | the `Round.scala` docstring above is left as written |
+| `project.excludePaths` | the story-coverage self-test's sample spec is data, not code | 0 | — |
+| `runner.dialect = scala213` | unchanged; see §6.3 | 0 | — |
+
+What the decided config takes from scalafmt's defaults: one blank line before a docstring that
+follows a statement (`docstrings.forceBlankLineBefore`, 324 added lines), trailing commas removed
+(31 lines; the code has 8), lower-case hex literals (5 lines), `@Inject() (`, and case arrows
+aligned. The proposal also broke an `and` chain after `and` when a line overflowed, which reads
+better than `style = none` there but costs 1,352 more lines. The maintainer chose to keep infix
+breaks exactly (§9, `and-chains`):
+
+```diff
+-        (tookMs must beGreaterThanOrEqualTo(Round.VoteGateWaitSeconds * 1000L - 500L)) and (rateOf(round, juror) === Some(0)) and
++        (tookMs must beGreaterThanOrEqualTo(Round.VoteGateWaitSeconds * 1000L - 500L)) and
++        (rateOf(round, juror) === Some(0)) and
+```
+
+The diff above is the proposal's (the default). With `style = none`, as decided, the same line is
+broken inside the second expectation instead: `… and (rateOf(round,` / `juror) === Some(0)) and`.
+
+### 6.2 Measured, not proposed
+
+Each added to the proposal alone (at `3b49be1c`). The `Imports` row was then decided (§6.1):
+
+| Setting | Lines more | Why not now |
+|---|---|---|
+| `maxColumn = 130` / `140` | −3,514 / −4,650 | fewer lines now, but wider than 96 % of the code and than side-by-side diffs (§9, `line-width`) |
+| `rewrite.rules = [Imports]` with `sort = ascii` and groups `[".*"]`, `["java\\..*", "javax\\..*", "scala\\..*"]` (IntelliJ's layout) | +289 | **decided** (§9, `import-order`). Before the decision: cheap and matches §4, but scalafmt can't tell a relative import from an absolute one, and reordering one could break the compile. The formatted tree compiles (§6) |
+| `rewrite.rules = [SortModifiers]` | +151 | small; a separate decision |
+| `rewrite.rules = [RedundantBraces]` | +4,527 | rewrites code, not layout; review cost |
+| `rewrite.rules = [RedundantParens]` | +26 | small; a separate decision |
+| `assumeStandardLibraryStripMargin = true` | +84 | re-indents the 50 `stripMargin` literals; SQL doesn't use it |
+| `fileOverride { "glob:**.sbt" { align.preset = more } }` | +43 | would keep `build.sbt`'s aligned `:=` but realigns other lines too; `build.sbt`'s alignment is lost either way (106 lines in the build files) |
+| `rewrite.trailingCommas.style = keep` | −2 | 8 trailing commas: not worth an exception |
+| `docstrings.forceBlankLineBefore = false` | −1 (and 329 fewer added) | the blank line reads better |
+| `binPack.indentCallSiteOnce = true`, `binPack.parentConstructors = keep` | 0 (±3) | no effect with `oneline`; left out |
+
+### 6.3 Scala 3
+
+A Scala 3 move is planned (new scalawiki is Scala 3-only; `flow` already keeps to what 2.13 and 3
+share). Formatting doesn't change syntax, so no setting here makes code harder to move; the
+proposal uses no Scala 2-only rewrite (`ProcedureSyntax`, `AvoidInfix`). `runner.dialect =
+scala213source3` changes nothing today (0 lines: the code has no `-Xsource:3` syntax), and
+would only let the formatter accept that syntax; it is worth setting only when the build turns on
+`-Xsource:3`. At the move, `runner.dialect = scala3` and the `rewrite.scala3.*` settings
+(`convertToNewSyntax`, optional braces) are a decision of their own, with their own one-off
+reformat. Until then nothing in the config needs `runner.dialectOverride` or `fileOverride`.
+
+### 6.4 The proposal before the decision (history)
+
+What §9 asked about, measured at `3b49be1c` (892 files). The decision changed three settings (§6).
 
 ```hocon
 version = 3.11.5
@@ -326,73 +545,6 @@ The 5,219 changed lines that were over 120 are where to look in the reformat's r
 the formatter splits badly is better split by hand in the reformat PR (the chain on its own line,
 `.map(_.long(1))` after the literal), which `newlines.source = keep` then keeps.
 
-### 6.1 Each setting
-
-"Lines" is how many more lines would change without the setting, its default restored (each
-measured alone against the proposal: one sbt-free CLI run per setting).
-
-| Setting | Why | Lines | Example |
-|---|---|---|---|
-| `version = 3.11.5` | the latest 3.x (2026-07-27, over two weeks old); the bump alone changes 155 lines; several settings here have names from 3.8 on (`docstrings.wrap = keep`, `indent.infix`, `newlines.configStyle`), which 3.7.17 knows under older ones or not at all | — | — |
-| `maxColumn = 120` | the code's width (§4): 96 % of lines fit; IntelliJ's default; at 100 the reformat breaks 27,000 lines and 3.11.5's search gives up on one file (`SearchStateExploded`) | +14,692 (at 100) | `val order = c.prevRounds…getOrElse(BinaryOrder.Default))` (122 columns) → `val order =` and the expression on the next line |
-| `newlines.source = keep` | keeps the author's line breaks where they are legal; `classic` re-decides every break | +12,521 | a select chain written `.map(_.long(1)).single().getOrElse(0L)` stays on one line |
-| `newlines.avoidForSimpleOverflow = [tooLong, punct, slc]` | a line that is over only because of a string literal, a trailing comma or `)`, or an end-of-line comment is left as it is rather than broken somewhere worse | +589 | `logger.info(s"… a long message …")` stays one line |
-| `newlines.inInterpolation = avoid` | no break inside `${…}` | +30 | `OFFSET ${math.max(offset, 0)}"""` is not split into `${math.max(` / `offset, 0)}` |
-| `newlines.configStyle.{callSite,defnSite}.prefer = false` | a break after `(` doesn't force one argument per line; the code binpacks | +1,887 (and 9,042 more added) | `Ok(views.html.accountJoinJob(user, job, …,` / `AccountJoinHandler.stateOf(job), …))` stays two lines |
-| `danglingParentheses.preset = false` | the closing `)` stays after the last argument, as in 97 % of the code; also no `if (` / `)` around a multi-line condition | +1,057 | the `AddFromContestController` condition above stays as written |
-| `binPack.callSite = oneline`, `binPack.defnSite = oneline` | arguments and parameters fill lines as the code does; a multi-line argument gets its own line (scalafmt's `oneline`), which reads better than `always` and changes fewer lines (§9, `argument-lists`) | +6,260 (the default, one per line); `always` instead: +1,016 | `def page(user: User, contest: Option[ContestJury], …,` / `shown: Map[…], message: Option[String])` stays two lines |
-| `indent.infix = []` | a continued infix expression is always indented by 2, as the code does; the default exempts some (`oldTopLevel`) | +23 | `contestPermission(…)(inJobContest) &&` / `  jobs.handler(job.kind).forall(…)` keeps its indent |
-| `align.preset = none` | no alignment, so a longer `case` or `val` added later doesn't re-indent its neighbours; 72 % of the `case` lines aren't aligned now; the default (`some`) aligns case arrows, sometimes to a 60-column pattern (§9, `case-arrows`) | −177 (`some` changes fewer) | `case None => …` is not padded to `case None                                     => …` |
-| `docstrings.style = SpaceAsterisk` | the code's ScalaDoc style (3,914 of 3,930); stated, though it is the default, since it is the house rule | 314 lines are the 16 JavaDoc-style docstrings and others misaligned (`keep` would leave them) | ` * text` → `  * text` |
-| `docstrings.wrap = keep` | the prose is written by hand and cited by line in reviews; rewrapping it is 14,700 lines of churn | +14,683 | the `Round.scala` docstring above is left as written |
-| `project.excludePaths` | the story-coverage self-test's sample spec is data, not code | 0 | — |
-| `runner.dialect = scala213` | unchanged; see §6.3 | 0 | — |
-
-What the proposal takes from scalafmt's defaults: one blank line before a docstring that follows
-a statement (`docstrings.forceBlankLineBefore`, 321 added lines), trailing commas removed (31
-lines; the code has 8), lower-case hex literals (5 lines), `@Inject() (`, and the `and` chains
-broken after `and` when a line overflows (`newlines.infix` left at its default for
-`newlines.source = keep`). That last one costs 1,352 lines more than keeping infix breaks
-exactly (`newlines.infix.termSite.style = none`), and reads better where a chain line is over 120
-(§9, `and-chains`):
-
-```diff
--        (tookMs must beGreaterThanOrEqualTo(Round.VoteGateWaitSeconds * 1000L - 500L)) and (rateOf(round, juror) === Some(0)) and
-+        (tookMs must beGreaterThanOrEqualTo(Round.VoteGateWaitSeconds * 1000L - 500L)) and
-+        (rateOf(round, juror) === Some(0)) and
-```
-
-With `style = none` the same line is broken inside the second expectation instead:
-`… and (rateOf(round,` / `juror) === Some(0)) and`.
-
-### 6.2 Measured, not proposed
-
-Each added to the proposal alone:
-
-| Setting | Lines more | Why not now |
-|---|---|---|
-| `maxColumn = 130` / `140` | −3,514 / −4,650 | fewer lines now, but wider than 96 % of the code and than side-by-side diffs (§9, `line-width`) |
-| `rewrite.rules = [Imports]` with `sort = ascii` and groups `[".*"]`, `["java\\..*", "javax\\..*", "scala\\..*"]` (IntelliJ's layout) | +289 | cheap and matches §4, but scalafmt can't tell a relative import (`import scalikejdbc._` then a name it brought), and sorting one would break the compile; IntelliJ's "Optimize imports" already does it (§9, `import-order`) |
-| `rewrite.rules = [SortModifiers]` | +151 | small; a separate decision |
-| `rewrite.rules = [RedundantBraces]` | +4,527 | rewrites code, not layout; review cost |
-| `rewrite.rules = [RedundantParens]` | +26 | small; a separate decision |
-| `assumeStandardLibraryStripMargin = true` | +84 | re-indents the 50 `stripMargin` literals; SQL doesn't use it |
-| `fileOverride { "glob:**.sbt" { align.preset = more } }` | +43 | would keep `build.sbt`'s aligned `:=` but realigns other lines too; `build.sbt`'s alignment is lost either way (106 lines in the build files) |
-| `rewrite.trailingCommas.style = keep` | −2 | 8 trailing commas: not worth an exception |
-| `docstrings.forceBlankLineBefore = false` | −1 (and 329 fewer added) | the blank line reads better |
-| `binPack.indentCallSiteOnce = true`, `binPack.parentConstructors = keep` | 0 (±3) | no effect with `oneline`; left out |
-
-### 6.3 Scala 3
-
-A Scala 3 move is planned (new scalawiki is Scala 3-only; `flow` already keeps to what 2.13 and 3
-share). Formatting doesn't change syntax, so no setting here makes code harder to move; the
-proposal uses no Scala 2-only rewrite (`ProcedureSyntax`, `AvoidInfix`). `runner.dialect =
-scala213source3` changes nothing today (0 lines: the code has no `-Xsource:3` syntax), and
-would only let the formatter accept that syntax; it is worth setting only when the build turns on
-`-Xsource:3`. At the move, `runner.dialect = scala3` and the `rewrite.scala3.*` settings
-(`convertToNewSyntax`, optional braces) are a decision of their own, with their own one-off
-reformat. Until then nothing in the config needs `runner.dialectOverride` or `fileOverride`.
-
 ## 7. The check
 
 ### 7.1 sbt-scalafmt
@@ -417,12 +569,17 @@ coursier cache, each a fresh sbt): loading the build 14 s; `scalafmtCheckAll sca
 Gatling/scalafmtCheck` 29 s including the load; the same with `scalafmtAll` 25 s. The CLI alone
 formats the 892 files in 10–15 s.
 
-Aliases in `build.sbt`, for people and agents:
+Aliases in `build.sbt`, for people and agents (as in the tooling PR):
 
 ```scala
-addCommandAlias("fmt", "; scalafmtAll; scalafmtSbt; Gatling/scalafmt")
-addCommandAlias("fmtCheck", "; scalafmtCheckAll; scalafmtSbtCheck; Gatling/scalafmtCheck")
+org.scalafmt.sbt.ScalafmtPlugin.scalafmtConfigSettings(Gatling)
+addCommandAlias("fmt", "; scalafmtSbt; scalafmtAll")
+addCommandAlias("fmtCheck", "; scalafmtSbtCheck; scalafmtCheckAll")
 ```
+
+With the Gatling settings added, `scalafmtAll` and `scalafmtCheckAll` include the `Gatling`
+configuration, so the aliases name no Gatling task. An alias stops at its first failing command,
+so `fmtCheck` checks the build files first: a failing source check then can't hide them.
 
 ### 7.2 CI
 
@@ -441,10 +598,12 @@ The `pre-commit` hook runs only the private-strings check; workflow §5 forbids 
 hook must be fast and must not need sbt. A scalafmt hook would need the native `scalafmt` binary
 (GitHub release assets, one per platform, a SHA-256 for each: 3.11.5's Linux glibc binary is
 `4a29c3651f64fbaf9adcca01c6ac2ba0e8281a3d20e08c12b152582139fae290`), installed by each person and
-agent and kept in step with `.scalafmt.conf`. Proposed (§9, `commit-hook`): no required hook; an
-opt-in part of `.githooks/pre-commit` that runs `scalafmt --test` on the staged `*.scala` and
-`*.sbt` files when a `scalafmt` of the config's version is on `PATH`, and says nothing otherwise.
-CI is the gate.
+agent and kept in step with `.scalafmt.conf`. Decided (§9, `commit-hook`): no required hook.
+Instead, an opt-in part of `.githooks/pre-commit` checks the staged `*.scala` and `*.sbt` files
+when a `scalafmt` of the config's version is on `PATH`, and says nothing otherwise. CI is the gate.
+It checks each file's staged content with `scalafmt --test --stdin --assume-filename <path>` and
+uses the exit code. Comparing the output of `--stdin` with the input doesn't work: the CLI prints
+nothing for input that is already formatted.
 
 ### 7.4 People, IDEs and agents
 
@@ -459,21 +618,21 @@ CI is the gate.
 
 ## 8. The one-off reformat
 
-1. **Tooling PR** (`cleanup/scalafmt-check`): the plugin, the new `.scalafmt.conf`, the aliases,
-   the Gatling settings, the docs (§8.1). No CI job yet, so that open PRs aren't failed by code
-   they didn't write.
+1. **Tooling PR** #444 (`cleanup/scalafmt-tooling`): the plugin, the new `.scalafmt.conf`,
+   the aliases, the Gatling settings, the opt-in hook, the docs (§8.1). No CI job yet, so that
+   open PRs aren't failed by code they didn't write.
 2. **Reformat PR** (`cleanup/scalafmt-reformat`), right after: one commit that is only the output
    of `sbt fmt` (its message names the config's version and the command), plus `format.yml`, so
    the check starts with the code formatted. Its review is that `sbt fmtCheck`, `Test/compile` and
-   `Gatling/compile` pass and the diff is whitespace and line breaks only
-   (`git diff -w --word-diff-regex=.` shows no token changes but the 31 trailing commas and the 5
-   hex literals). The full suite runs in its CI as on every PR.
+   `Gatling/compile` pass. The diff must be only whitespace, line breaks and reordered imports:
+   `git diff -w --word-diff-regex=.` shows no token changes outside the import lines, except the
+   31 trailing commas and the 5 hex literals. The full suite runs in its CI as on every PR.
 3. **Blame PR**, after the squash: `.git-blame-ignore-revs` with the squash commit's SHA (squash
    changes the SHA, so it can't be in the reformat PR), and CONTRIBUTING's setup line
    `git config blame.ignoreRevsFile .git-blame-ignore-revs` (GitHub reads the file by itself).
 
-**When:** when few PRs and branches are open (one open PR today, a draft), after the batches in
-flight land, announced to whoever has a branch. **A branch made before the reformat** merges like
+**When** (decided, §9 `reformat-timing`): right after the tooling PR, once #443 has merged, when
+few PRs and branches are open. It is announced to whoever has a branch. **A branch made before the reformat** merges like
 a stacked child (workflow §6.5): `git merge <reformat>^` (master just before it), then run
 `sbt fmt` on the branch with the new config and commit it, then `git merge <reformat>`: the
 formatted lines are equal on both sides, so only lines the branch itself changed can conflict.
@@ -490,40 +649,62 @@ formatted lines are equal on both sides, so only lines the branch itself changed
 - The review checklists: a line that a PR's Scala is formatted (CI's `scalafmt` job green), and
   that a change to `.scalafmt.conf` comes with its reformat in the same PR.
 
-## 9. Questions for the maintainer
+## 9. Questions and decisions
+
+The maintainer decided all eleven questions on 2026-12-17. The first six were decided as answered
+below. The other five were confirmed "as recommended" ("go"), so they are decided by the maintainer
+as recommended. The figures are as asked, against the proposal at `3b49be1c`. The decided config's
+own figures are in §6.
 
 - **`line-width`:** `maxColumn = 120` (recommended: 96 % of the code fits, IntelliJ's default;
   18,355 lines change), 140 (13,705 lines; fewer breaks, wider than most screens' diffs) or
   100, the current value (33,047 lines, and one file's search fails).
+  **Decided (the maintainer, 2026-12-17):** 120.
 - **`argument-lists`:** binpacked with a multi-line argument on its own line, `oneline`
   (recommended), binpacked `always` (19,371 lines, 1,016 more; keeps `route(app,
   FakeRequest(…)` on one line but breaks some short ones oddly), or scalafmt's one per line
   (24,615 lines).
+  **Decided (the maintainer, 2026-12-17):** binpacked, `oneline`.
 - **`and-chains`:** break after `and` when a line overflows, scalafmt's default (recommended), or
   keep infix breaks exactly (`newlines.infix.termSite.style = none`, 1,352 fewer lines, but
   an overflowing chain is broken inside an expectation).
+  **Decided (the maintainer, 2026-12-17):** keep infix breaks exactly,
+  `newlines.infix.termSite.style = none`.
 - **`case-arrows`:** no alignment (recommended: stable diffs, the majority of the code), or
-  scalafmt's default `some` (−177 (`some` changes fewer) fewer lines; aligned case arrows).
+  scalafmt's default `some` (177 fewer lines; case arrows aligned).
+  **Decided (the maintainer, 2026-12-17):** scalafmt's alignment, `some` (`align.preset` left out).
 - **`import-order`:** leave imports to IntelliJ's "Optimize imports" (recommended), or the
-  `Imports` rewrite with IntelliJ's groups (+289 more lines, and a compile to catch a relative
+  `Imports` rewrite with IntelliJ's groups (289 more lines, and a compile to catch a relative
   import it reorders).
+  **Decided (the maintainer, 2026-12-17):** the `Imports` rewrite, `sort = ascii`, groups
+  `[".*"]`, `["java\\..*", "javax\\..*", "scala\\..*"]`. The formatted tree compiles. The `*.sbt`
+  files are left out of the rewrite (§6).
 - **`other-rewrites`:** none in this change (recommended); `SortModifiers`, `RedundantParens` or
   `RedundantBraces` later, each its own PR with its own reformat.
+  **Decided by the maintainer, as recommended (2026-12-17):** none in this change.
 - **`scalafmt-version`:** 3.11.5 (recommended), or stay on 3.7.17 (older names for several
   settings here).
-- **`check-tool`:** sbt-scalafmt 2.5.6 (2.6.x after an sbt update) with `fmt`/`fmtCheck` aliases and a CI job of its own
-  (recommended), or the native CLI in CI (faster, but a downloaded binary per platform with its
-  checksums).
+  **Decided (the maintainer, 2026-12-17):** 3.11.5.
+- **`check-tool`:** sbt-scalafmt 2.5.6 (2.6.x after an sbt update) with `fmt`/`fmtCheck` aliases
+  and a CI job of its own (recommended), or the native CLI in CI (faster, but a downloaded binary
+  per platform with its checksums).
+  **Decided by the maintainer, as recommended (2026-12-17):** sbt-scalafmt 2.5.6, the aliases and
+  a CI job of its own.
 - **`commit-hook`:** CI as the gate with an opt-in hook when a native `scalafmt` is installed
   (recommended), a required hook, or no hook.
+  **Decided by the maintainer, as recommended (2026-12-17):** CI as the gate and an opt-in hook.
 - **`reformat-timing`:** the reformat PR right after the tooling PR, when at most one or two PRs
   are open, with the blame PR after it (recommended).
+  **Decided by the maintainer, as recommended (2026-12-17):** right after the tooling PR, once
+  #443 has merged; the blame PR after it.
 - **`scala3-dialect`:** keep `scala213` until the build turns on `-Xsource:3` or moves
   (recommended).
+  **Decided by the maintainer, as recommended (2026-12-17):** keep `scala213`.
 
-## 10. Steps once decided
+## 10. Steps
 
-1. Tooling PR (§8 step 1, §8.1), the config as decided; `sbt fmtCheck` fails on master until step 2.
+1. Tooling PR #444 (§8 step 1, §8.1), the config as decided. `sbt fmtCheck` fails on
+   master until step 2.
 2. Reformat PR (§8 step 2), with `format.yml`; the maintainer sets the `scalafmt` job as required.
 3. Blame PR (§8 step 3).
 4. This plan's lasting rules folded into workflow §5, §9 and the dependencies doc; the plan
