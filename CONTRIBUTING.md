@@ -13,6 +13,8 @@ linked below; this page is the short version.
   and empties the target of a link.
 - Enable the repository's git hooks once per clone: `git config core.hooksPath .githooks`
   (see [Private strings](#private-strings); worktrees share the setting).
+- Have `git blame` skip the reformat commits: `git config blame.ignoreRevsFile .git-blame-ignore-revs`
+  (see [Formatting](#formatting)).
 - Set your IDE to format Scala with scalafmt: see [Formatting](#formatting).
 
 ## Formatting
@@ -32,6 +34,10 @@ source and the build files, `sbt fmtCheck` checks them; run `sbt fmt` before com
   scalafmt release's binary, checked against its SHA-256
   ([dependencies practices](docs/dependencies/practices.md) §4.3).
 - A change to `.scalafmt.conf` comes with its reformat (`sbt fmt`) in the same PR.
+- **`git blame`:** a commit that only reformats is listed in `.git-blame-ignore-revs`, which
+  GitHub's blame skips; for the same locally, once per clone:
+  `git config blame.ignoreRevsFile .git-blame-ignore-revs`. A later reformat adds its squash
+  commit there, in a PR after it.
 
 ## Branches, PRs and merging
 

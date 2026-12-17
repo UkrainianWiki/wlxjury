@@ -1,0 +1,4 @@
+# Commits that only reformat, left out of `git blame` (CONTRIBUTING.md, "Formatting"). GitHub reads
+# this file by itself; locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+# Reformat: every source formatted by scalafmt (#446)
+0ef93ec942ba54c0d74e4d148466f05694dc86e0
