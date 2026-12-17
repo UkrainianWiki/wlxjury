@@ -134,9 +134,10 @@ lazy val root =
         (Test / unmanagedSources).value.filterNot(_.toPath.startsWith(simulations))
       },
       Gatling / javaOptions += "-Dconfig.file=test/resources/application.conf",
-      // Forward -Dgatling.* overrides to Gatling JVM
+      // Forward -Dgatling.* overrides, the server image and -Dwlxjury.test.db-direct to Gatling JVM
       Gatling / javaOptions ++= sys.props.toSeq.collect {
-        case (k, v) if k.startsWith("gatling.") || k == "wlxjury.test.mariadb-image" => s"-D$k=$v"
+        case (k, v) if k.startsWith("gatling.") || k == "wlxjury.test.mariadb-image" || k == "wlxjury.test.db-direct" =>
+          s"-D$k=$v"
       },
       // gatling-sbt wires GatlingIt/enterprisePackage into the project's
       // packagedArtifacts (gated on `<config> / publishArtifact`), so `sbt dist`
@@ -439,12 +440,13 @@ Test / fork := true
 val testUnusedPrivates = Seq("-Wunused:privates", "-Wconf:cat=unused-privates:e")
 Test / scalacOptions ++= testUnusedPrivates
 Gatling / scalacOptions ~= (_.filterNot(testUnusedPrivates.contains))
-// Forward -Dintegration, -Ddocker.tests, -Dgenerate.baseline, -Dimport.* (ImportScaleSpec) and
-// -Dwlxjury.test.mariadb-image (SharedTestDb.Image) and -Dwlxjury.test.mariadb-args (db.scalikejdbc.MariaDbProfile)
-// to the forked test JVM
+// Forward -Dintegration, -Ddocker.tests, -Dgenerate.baseline, -Dimport.* (ImportScaleSpec),
+// -Dwlxjury.test.mariadb-image (SharedTestDb.Image), -Dwlxjury.test.mariadb-args (db.scalikejdbc.MariaDbProfile)
+// and -Dwlxjury.test.db-direct (db.TestDbAddress) to the forked test JVM
 Test / javaOptions ++= Seq("integration", "docker.tests", "generate.baseline", "import.scale", "import.latencyMs",
-  "import.pageSize", "wlxjury.test.mariadb-image", "wlxjury.test.mariadb-args").flatMap { key =>
-  sys.props.get(key).map(v => s"-D$key=$v")
+  "import.pageSize", "wlxjury.test.mariadb-image", "wlxjury.test.mariadb-args", "wlxjury.test.db-direct").flatMap {
+  key =>
+    sys.props.get(key).map(v => s"-D$key=$v")
 }
 
 // The test forks (testing practices §8.5; docs/plans/2026-11-30-test-framework-evaluation.md §12): the

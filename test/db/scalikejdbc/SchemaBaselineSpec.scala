@@ -30,12 +30,13 @@ class SchemaBaselineSpec extends Specification {
 
       db.TestDocker.start("the baseline database", container)
       try {
+        val url = db.TestDbAddress.jdbcUrl("the baseline database", container)
         val app = new GuiceApplicationBuilder()
           .configure(Map(
             "db.default.driver" -> container.driverClassName,
             "db.default.username" -> container.username,
             "db.default.password" -> container.password,
-            "db.default.url" -> container.jdbcUrl
+            "db.default.url" -> url
           ))
           .build()
 

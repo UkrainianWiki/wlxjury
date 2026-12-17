@@ -78,6 +78,11 @@ object GatlingTestFixture {
       "--skip-name-resolve"
     )
     db.TestDocker.start("the Gatling fixture database", container)
+    // a failed choice (-Dwlxjury.test.db-direct=true where it can't be used) stops the container,
+    // whose stop isn't registered yet
+    val url =
+      try db.TestDbAddress.jdbcUrl("the Gatling fixture database", container)
+      catch { case e: Throwable => scala.util.Try(container.stop()); throw e }
 
     val port = freePort()
     val app = new GuiceApplicationBuilder()
@@ -85,7 +90,7 @@ object GatlingTestFixture {
         "db.default.driver" -> container.driverClassName,
         "db.default.username" -> container.username,
         "db.default.password" -> container.password,
-        "db.default.url" -> container.jdbcUrl,
+        "db.default.url" -> url,
         "play.filters.disabled" -> Seq.empty[String],
         "play.http.session.secure" -> false,
         // the test config runs jobs inline; the benchmark runs them as production does

@@ -669,6 +669,7 @@ nothing for input that is already formatted.
 3. **Blame PR**, after the squash: `.git-blame-ignore-revs` with the squash commit's SHA (squash
    changes the SHA, so it can't be in the reformat PR), and CONTRIBUTING's setup line
    `git config blame.ignoreRevsFile .git-blame-ignore-revs` (GitHub reads the file by itself).
+   *Done 2026-12-17:* #446 squash-merged as `0ef93ec9`; the blame PR lists it.
 
 **When** (decided, §9 `reformat-timing`): right after the tooling PR, once #443 has merged, when
 few PRs and branches are open. It is announced to whoever has a branch. **A branch made before the reformat** merges like
