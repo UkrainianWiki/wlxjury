@@ -52,6 +52,15 @@ structural write outside a transaction, at run time.
    and service, brings in ScalikeJDBC's own `scalikejdbc.Tx`, which takes the place of a
    `db.scalikejdbc.Tx` defined in another file of the package (the first compile failed on it).
    `ReadCommitted.localTx` went with it: its one caller is a `WriteTx.write` (db practices §5.1a).
+   **A round trip to consider** (the test-cost plan's §12, "Run levers (2026-12-17)", decided
+   `runner-note`): ScalikeJDBC's `Tx` sends `set autocommit=0` at a transaction's start and
+   `set autocommit=1` after its `COMMIT` or `ROLLBACK`, real state changes that no driver or pool
+   setting skips. A runner that sends `START TRANSACTION` on a connection left in autocommit (its
+   `COMMIT` leaves autocommit on) would save one of the three round trips per transaction: about
+   97,000 statements of a full test run (2–3 s at 3 forks) and a fraction of a millisecond per
+   transaction in production. Not a step of its own: a choice for the runner's design, with its
+   cost (the runner, not ScalikeJDBC, then owns the transaction's start and end, and
+   `getAutoCommit` reads true inside it).
 2. **DAO methods take `(implicit session: DBSession)` with no default,** readers too. A caller
    without a transaction takes `tx.read { implicit s => … }` around the reads of one request,
    which is also one connection per request instead of one per read.

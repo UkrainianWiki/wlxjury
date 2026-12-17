@@ -3,7 +3,7 @@
 Status: stage 1 (static reading, counting and research) done; stage 2's baseline (A–C on master
 `c24f5924`, §8 step 2) measured on 2026-12-15, results in §10; §8 step 3 under way: §5.1's first three fixes measured in §11 (the
 base classes pass 2048m; the sampled live heap, median 1,567 MB, is still 67 MB over the 1.5 GB target); Q10's run-time lever,
-`parallel-forks`, built and measured in §12 (3 forks: a full run 971 s → 401 s locally, CI's `test` 824 s → 454 s); where a run's time goes, by activity, and the forks' memory and lambda classes in §12's last subsections (2026-12-16); the lambda-class questions (`memory-criterion`, `recycled-forks`, `fourth-fork`, `by-value-rewrite`, `junit-target`) decided by the maintainer on 2026-12-16, in §12. The isolation plan's run levers (the container's own address, `SET autocommit`, AppCDS, 4–6 forks) measured in §12's "Run levers (2026-12-17)", its questions open. **Decided
+`parallel-forks`, built and measured in §12 (3 forks: a full run 971 s → 401 s locally, CI's `test` 824 s → 454 s); where a run's time goes, by activity, and the forks' memory and lambda classes in §12's last subsections (2026-12-16); the lambda-class questions (`memory-criterion`, `recycled-forks`, `fourth-fork`, `by-value-rewrite`, `junit-target`) decided by the maintainer on 2026-12-16, in §12. The isolation plan's run levers (the container's own address, `SET autocommit`, AppCDS, 4–6 forks) measured in §12's "Run levers (2026-12-17)", its questions decided by the maintainer on 2026-12-17 as recommended (5 forks for a run alone on the lock, the container's own address on Linux: each its own PR). **Decided
 (the maintainer, 2026-12-03): §9's recommended defaults, Q1–Q10, as written there.** The quick wins of §0 went
 in with #293 (`QueryPlanSpec` only with `-Dwlxjury.query-plans=true`: master pushes, the weekly and manual runs,
 release PRs and PRs labelled `query-plans`). Date: 2026-11-30.
@@ -2637,22 +2637,28 @@ wrapper. Not worth its own PR; a note for the runner's design.
 4. **(b) `SET autocommit`: no setting exists;** at most 2–3 s of a 3-fork run through a wrapper or
    the runner. Not taken.
 
-**Questions for the maintainer** (word labels, [docs README](../README.md) §4):
+**Questions for the maintainer, all decided 2026-12-17** (word labels, [docs README](../README.md) §4):
 - **fork-cap.** Give a full run admitted alone on the lock, with `--run-gb 10`, 5 forks on a host
   of 12 or more cores, and keep shared runs at one fork per 4 cores, at most 3 (and CI at 3)? About
   50 s of 307 (−16 %), 1.4 GB more at the peak, a third more CPU; the fourth fork alone saves only
   15 s. Options: `alone-five` (recommended), `four` (any run with the room gets 4), `keep-three`.
+  **Decided 2026-12-17 (the maintainer), as recommended: `alone-five`;** its own PR, which
+  measures 5 against 6 again on its base.
 - **db-direct.** Connect the tests to the container's own address on Linux, with a probe and the
   mapped port as the fallback and `-Dwlxjury.test.db-direct=off` to force it (test code only, its
   own PR)? About 25 s of a 3-fork run (8 %), no memory, `docker-proxy`'s 90–130 CPU s gone.
-  Recommended: `yes`; `no` keeps the mapped port everywhere.
+  Recommended: `yes`; `no` keeps the mapped port everywhere. **Decided 2026-12-17 (the
+  maintainer), as recommended: `yes`,** its own test-only PR.
 - **appcds-drop.** Close `appcds-archive` for the test JVMs: no measurable saving from a library
-  archive either? Recommended: `yes`.
+  archive either? Recommended: `yes`. **Decided 2026-12-17 (the maintainer), as recommended:
+  `yes`.**
 - **autocommit-production.** No driver or pool setting removes the `SET autocommit` round trips,
   so nothing changes in production's pool or driver; at most one of the three round trips per
   transaction could go, through a wrapper or the explicit sessions plan's transaction runner
   (`START TRANSACTION` on an autocommit connection): note it for the runner's design, no PR of its
-  own? Recommended: `runner-note`; `none` drops it.
+  own? Recommended: `runner-note`; `none` drops it. **Decided 2026-12-17 (the maintainer), as
+  recommended: `runner-note`;** the note is in the [explicit sessions plan](2026-12-16-explicit-db-sessions.md),
+  §3 item 1.
 
 The scripts, sampler files, GC logs, the trial patch and the archive are in the builder's ignored
 scratch folder of the worktree, not in the repository.
