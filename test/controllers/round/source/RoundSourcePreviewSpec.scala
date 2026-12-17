@@ -29,121 +29,14 @@ import scala.jdk.CollectionConverters._
   * POST refused for an empty list, for a round in review, and without its CSRF token, with nothing written; a
   * list's preview queued with its proposed version (R2b PR 2, V120), which is shown with the preview page's
   * visibility; the GETs write nothing; the review page and the round form link it (decision 2: once R4 applies the
-  * change).
+  * change). The examples that only read the common fixture (most refusals, the form's fields) are
+  * [[RoundSourcePreviewReadSpec]]'s.
   */
 class RoundSourcePreviewSpec extends AppDbSpec {
 
-  private val contestId = 10L
-
-  private val cast = AuthzCast(contestId, other = 20, inactive = AuthzCast.Inactive.NoRole())
-
-  /** Contest 10: files 1-2 small, 3-6 large; a distributed round and a round in review; its juror,
-    * organizer, admin and a member with no role; contest 20's admin and round; contest 30, retired, with its
-    * admin (a membership that opens nothing, [[UserContest.opens]]) and a distributed round; root.
-    */
-  private def setUp(): (Round, Round, Round) = {
-    val contests = createContests(contestId, 20, 30)
-    val imgs = (1L to 6L).map(i =>
-      Image(i, s"File:Image$i.jpg", None, None, if (i <= 2) 1000 else 3000,
-        if (i <= 2) 800 else 2000, Some(s"14-101-$i")))
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contestId).get.categoryId.get, imgs)
-    val juror = cast.create().juror
-    val service = TestRoundServices.roundService()
-    val open = service.createNewRound(Round(None, 0, Some("Open"), contestId, active = true), Seq(juror.getId))
-    val review = service.submit(Round(None, 0, Some("Review"), contestId, active = true), Seq(juror.getId), None,
-      review = true).round
-    val other = roundDao.create(Round(None, 1, Some("O"), contests(1).getId, active = false))
-    val retiredJuror = member("retired-juror@example.com", "jury", contestId = 30)
-    member("retired-admin@example.com", "admin", contestId = 30)
-    service.createNewRound(Round(None, 0, Some("Retired"), 30L, active = true), Seq(retiredJuror.getId))
-    DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = 30".update())
-    (open, review, other)
-  }
-
-  /** Contest 30's distributed round (its contest retired). */
-  private def retiredRound: Round = Round.findByContest(30L).head
+  import RoundSourcePreviews._
 
   private def setStatus(r: Round, status: String): Unit = DB.localTx(implicit s => Round.setStatus(r.getId, status, None))
-
-  private def cutList(app: Application, email: String, contest: Long, r: Long, flag: Boolean): Future[Result] =
-    post(app, Some(email), "/admin/rounds/cut-list",
-      Seq("contest" -> contest.toString, "id" -> r.toString) ++ (if (flag) Seq("sourcePreview" -> "true") else Nil): _*)
-
-  private def request(method: String, email: Option[String], path: String, body: Seq[(String, String)]) = {
-    // the retired contest's members sign in to theirs
-    val retired = Option.when(email.exists(_.startsWith("retired-")))(30L)
-    FakeRequest(method, path).withFormUrlEncodedBody(body: _*).signedInTo(cast, email, retired).withCSRFToken
-  }
-
-  private def get(app: Application, email: Option[String], path: String): Future[Result] =
-    route(app, request(GET, email, path, Nil)).get
-
-  private def post(app: Application, email: Option[String], path: String, body: (String, String)*): Future[Result] =
-    route(app, request(POST, email, path, body)).get
-
-  /** File rules: its Which files of a round given out is the source edit page's form since task B5 of
-    * docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md (the old address retired).
-    */
-  private def edit(r: Long) = s"/admin/rounds/$r/rules"
-  private def submit(r: Long) = s"/admin/rounds/$r/source/preview"
-
-  /** Whether File rules offers `email` the round's Which files form (task B5: the source edit page's form, posting to the
-    * preview): the page opens, with the preview's submit.
-    */
-  private def offered(app: Application, email: String, r: Long): Boolean = {
-    val result = get(app, Some(email), edit(r))
-    status(result) == OK && contentAsString(result).contains("round-source-preview-submit")
-  }
-  private def page(r: Long, job: Long, show: String = "unvoted") = s"/admin/rounds/$r/source/preview/$job?show=$show"
-
-  /** The form's filters as a browser posts them: all contest files, at least 1 Mpx. */
-  private val narrowed = Seq("sourceMode" -> "all", "sourceControlsShown" -> "true", "minMpx" -> "1", "minSize" -> "No",
-    "mediaType" -> MediaType.All, "sourcePreview" -> "true")
-
-  /** Commons for a list's lookup: the contest's files and file 100, which is not stored. */
-  private def commons = new FakeCommonsSource(((1L to 6L) :+ 100L).map(i =>
-    FakeFile(Image(i, s"File:Image$i.jpg", None, None, 3000, 2000, Some(s"14-101-$i")))))
-
-  /** The form's filters with a file list as the source. */
-  private def listed(list: String): Seq[(String, String)] =
-    narrowed.filterNot(_._1 == "sourceMode") ++ Seq("sourceMode" -> "list", "sourceFileList" -> list)
-
-  private def previews(r: Long): Seq[(Long, String)] = DB.readOnly(implicit s =>
-    sql"SELECT id, status FROM job WHERE kind = ${SourcePreview.Kind} AND subject_id = $r ORDER BY id"
-      .map(rs => rs.long(1) -> rs.string(2)).list())
-
-  private def jobCount: Long = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job".map(_.long(1)).single().get)
-
-  private val Boundary = "----wlxSourceEditBoundary"
-
-  /** A multipart body as a browser sends the source edit page: its fields, then the CSV file (if any). */
-  private def multipart(fields: Seq[(String, String)], file: Option[Array[Byte]]): org.apache.pekko.util.ByteString = {
-    import org.apache.pekko.util.ByteString
-    val parts = fields.map { case (k, v) =>
-      ByteString(s"--$Boundary\r\nContent-Disposition: form-data; name=\"$k\"\r\n\r\n") ++ ByteString(v,
-        "UTF-8") ++ ByteString("\r\n")
-    } ++ file.map(bytes =>
-      ByteString(s"--$Boundary\r\nContent-Disposition: form-data; name=\"${RoundController.SourceFileField}\"; " +
-        "filename=\"list.csv\"\r\nContent-Type: text/csv\r\n\r\n") ++ ByteString(bytes) ++ ByteString("\r\n"))
-    parts.foldLeft(ByteString.empty)(_ ++ _) ++ ByteString(s"--$Boundary--\r\n")
-  }
-
-  /** The source edit page's POST as multipart, with its CSV file (if any), as `email` (None: signed out). */
-  private def postMultipart(app: Application, email: Option[String], path: String, fields: Seq[(String, String)],
-      file: Option[Array[Byte]]): Future[Result] = {
-    val r = FakeRequest(POST, path).withHeaders(CONTENT_TYPE -> s"multipart/form-data; boundary=$Boundary")
-    route(app,
-      email.fold(r)(e => r.withSession(Secured.UserName -> e, Secured.CurrentContestId -> contestId.toString))
-        .withCSRFToken,
-      multipart(fields, file)).get
-  }
-
-  /** The page's "Also add these files to the contest's files" (V123) as a File list posts it: the page had the box. */
-  private def toContest(on: Boolean, confirmed: Boolean = false): Seq[(String, String)] =
-    Seq(RoundSourcePreviewController.ToContestShownField -> "true") ++
-      (if (on) Seq("listToContest" -> "true") else Nil) ++ (if (confirmed) Seq("listToContestConfirmed" -> "true")
-                                                            else Nil)
 
   "the source edit form, File rules' Which files of a round given out" should {
 
@@ -200,35 +93,6 @@ class RoundSourcePreviewSpec extends AppDbSpec {
       }
     }
 
-    "be shown to the round's contest's admin and root, the File source and Filters, writing nothing" in {
-      testDbApp { app =>
-        val (open, _, _) = setUp()
-        val before = jobCount
-        val admin = get(app, Some("admin@example.com"), edit(open.getId))
-        val root = get(app, Some("root@example.com"), edit(open.getId))
-        (status(admin) === OK) and (contentAsString(admin) must contain("id=\"round-source-preview-submit\"")) and
-          (contentAsString(admin) must contain("name=\"sourceMode\"")) and
-          (contentAsString(admin) must contain(submit(open.getId))) and
-          (contentAsString(admin) must contain("name=\"sourcePreview\" value=\"true\"")) and
-          (status(root) === OK) and (jobCount === before)
-      }
-    }
-
-    "be offered to no one else: an organizer reads File rules with no form; a juror, an inactive member, another contest's admin refused File rules (403); sign-in when signed out" in {
-      testDbApp { app =>
-        val (open, _, _) = setUp()
-        val r = open.getId
-        val organizer = get(app, Some("organizer@example.com"), edit(r))
-        (status(organizer) === OK) and (contentAsString(organizer) must not(contain("round-source-preview-submit"))) and
-          (status(get(app, Some("juror@example.com"), edit(r))) === FORBIDDEN) and
-          (status(get(app, Some("inactive@example.com"), edit(r))) === FORBIDDEN) and
-          (status(get(app, Some("retired-admin@example.com"), edit(retiredRound.getId))) === FORBIDDEN) and
-          (status(get(app, Some("other-admin@example.com"), edit(r))) === FORBIDDEN) and
-          (status(get(app, Some("admin@example.com"), edit(99999L))) === NOT_FOUND) and
-          (status(get(app, None, edit(r))) === SEE_OTHER)
-      }
-    }
-
     "not be offered for a round in review, being created, finalized or cancelled: Which files read" in {
       testDbApp { app =>
         val (open, review, _) = setUp()
@@ -242,19 +106,6 @@ class RoundSourcePreviewSpec extends AppDbSpec {
         setStatus(open, Round.Status.Cancelled)
         val cancelled = offered(open)
         (inReview must beFalse) and (creating must beFalse) and (finalized must beFalse) and (cancelled must beFalse)
-      }
-    }
-
-    "be File rules' own section, which the review page reaches by its header's File rules tab only (D2, 2026-12-09), not the statistics or the Rounds page; the old address linked by none" in {
-      testDbApp { app =>
-        val (open, _, _) = setUp()
-        val r = open.getId
-        val review = contentAsString(get(app, Some("admin@example.com"), s"/admin/rounds/$r/files"))
-        val unlinked = Seq(s"/roundstat/$r", s"/admin/rounds?contestId=$contestId", s"/admin/rounds/$r/rules",
-          s"/admin/rounds/$r/files")
-        ((review must not(contain("#round-rules-files"))) +: (review must contain("id=\"round-header-tab-rules\"")) +:
-          unlinked.map(p => contentAsString(get(app, Some("admin@example.com"), p)) must not(contain("/source/edit"))))
-          .reduce(_ and _)
       }
     }
   }
@@ -369,36 +220,6 @@ class RoundSourcePreviewSpec extends AppDbSpec {
       }
     }
 
-    "be refused to an organizer (403), a juror, inactive members, another contest's admin (404), with nothing queued" in {
-      testDbApp { app =>
-        val (open, _, _) = setUp()
-        val r = open.getId
-        val retired = retiredRound.getId
-        (status(post(app, Some("organizer@example.com"), submit(r), narrowed: _*)) === FORBIDDEN) and
-          (status(post(app, Some("juror@example.com"), submit(r), narrowed: _*)) === FORBIDDEN) and
-          (status(post(app, Some("inactive@example.com"), submit(r), narrowed: _*)) === FORBIDDEN) and
-          (status(post(app, Some("retired-admin@example.com"), submit(retired), narrowed: _*)) === FORBIDDEN) and
-          (status(post(app, Some("other-admin@example.com"), submit(r), narrowed: _*)) === NOT_FOUND) and
-          (status(post(app, None, submit(r), narrowed: _*)) === SEE_OTHER) and (previews(r) must beEmpty) and
-          (previews(retired) must beEmpty)
-      }
-    }
-
-    "be refused to an admin of the contest and of the retired contest, signed into the first, on the retired " +
-      "one's round: past the coarse gate, refused by realAdminOf (inContestReal: a retired contest's row opens nothing)" in {
-        testDbApp { app =>
-          setUp()
-          val dual = member("dual-admin@example.com", "admin", contestId)
-          UserContestJdbc.createMembership(dual.getId, 30L, "admin")
-          val retired = retiredRound.getId
-          val form = offered(app, "dual-admin@example.com", retired)
-          val result = status(post(app, Some("dual-admin@example.com"), submit(retired), narrowed: _*))
-          // the coarse gate lets them in (an admin in contest 10, their session's): the round's own check refuses
-          val own = offered(app, "dual-admin@example.com", Round.findByContest(contestId).head.getId)
-          (form must beFalse) and (result === NOT_FOUND) and (own must beTrue) and (previews(retired) must beEmpty)
-        }
-      }
-
     "be allowed to root" in {
       testDbApp { app =>
         val (open, _, _) = setUp()
@@ -416,23 +237,6 @@ class RoundSourcePreviewSpec extends AppDbSpec {
         val finalized = status(post(app, Some("admin@example.com"), submit(open.getId), narrowed: _*))
         (creating === CONFLICT) and (finalized === CONFLICT) and (previews(open.getId) must beEmpty) and
           (previews(review.getId) must beEmpty)
-      }
-    }
-
-    "have no Cancel on File rules, a tab; a refused form shown again on File rules, its Which files with the errors and this page as the preview's origin [task B5]" in {
-      testDbAppFaking(Fakes.commons(commons)) { app =>
-        val (open, _, _) = setUp()
-        val r = open.getId
-        val page = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r) + "?from=review")))
-        // an empty list, refused: File rules again
-        val refused =
-          post(app, Some("admin@example.com"), submit(r) + "?from=rules", listed("https://example.org/x"): _*)
-        val again = org.jsoup.Jsoup.parse(contentAsString(refused))
-        (page.getElementById("round-source-edit-cancel") must beNull) and
-          (page.select("#round-form").attr("action") === s"/admin/rounds/$r/source/preview?from=rules") and
-          (status(refused) === BAD_REQUEST) and (again.getElementById("round-source-edit-cancel") must beNull) and
-          (again.select("#round-rules-files form#round-form #round-form-errors").size === 1) and
-          (again.select("#round-form").attr("action") === s"/admin/rounds/$r/source/preview?from=rules")
       }
     }
 
@@ -550,34 +354,6 @@ class RoundSourcePreviewSpec extends AppDbSpec {
       }
     }
 
-    "refuse a previous round of another contest with a message key and a logged reference, never the check's text" in {
-      testDbApp { app =>
-        val (open, _, other) = setUp()
-        val body = narrowed.filterNot(_._1 == "sourceMode") ++
-          Seq("sourceMode" -> "previous", "previousRound[0]" -> other.getId.toString)
-        val result = post(app, Some("admin@example.com"), submit(open.getId), body: _*)
-        val code = status(result)
-        val html = contentAsString(result)
-        (code === BAD_REQUEST) and (html must contain("The settings could not be checked")) and
-          (html must not(contain("not all found"))) and (html must not(contain("requirement"))) and
-          (html must beMatching("(?s).*this reference: [0-9a-f]{8}\\..*")) and (previews(open.getId) must beEmpty)
-      }
-    }
-
-    "refuse a POST without the source choice (an older page or a hand-made request), nothing queued" in {
-      testDbApp { app =>
-        val (open, _, _) = setUp()
-        val r = open.getId
-        val jobs = jobCount
-        val required = app.injector.instanceOf[play.api.i18n.MessagesApi]
-          .preferred(Seq(play.api.i18n.Lang("en")))("round.source.mode.required")
-        val body = narrowed.filterNot(p => p._1 == "sourceMode" || p._1 == "sourceControlsShown")
-        val result = post(app, Some("admin@example.com"), submit(r), body: _*)
-        (status(result) === BAD_REQUEST) and (contentAsString(result) must contain(required)) and
-          (previews(r) must beEmpty) and (jobCount === jobs) and (Round.findById(r).flatMap(_.minMpx) must beNone)
-      }
-    }
-
     "refuse while the round has a distribution job queued" in {
       testDbApp { app =>
         val (open, _, _) = setUp()
@@ -623,35 +399,6 @@ class RoundSourcePreviewSpec extends AppDbSpec {
       sql"UPDATE images SET first_upload_ms = ${at("2026-06-10T12:00:00Z")} WHERE page_id = 5".update(): Unit
     }
 
-    /** The Which files form with every file of the contest, and the upload-date choice `rule` with its days. */
-    def dated(rule: String, first: String = "", last: String = ""): Seq[(String, String)] =
-      Seq("sourceMode" -> "all", "sourceControlsShown" -> "true", "minMpx" -> "No", "minSize" -> "No",
-        "mediaType" -> MediaType.All, "sourcePreview" -> "true", "uploadRuleShown" -> "true", "uploadRule" -> rule,
-        "uploadFirstDay" -> first, "uploadLastDay" -> last)
-    val may = dated("custom", "2026-05-01", "2026-05-31")
-    def messages(
-        app: Application) = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
-
-    "show the rule as fields in Which files' form, never the distributed round's lock; an organizer the stored rule as a row" in {
-      testDbAppFaking(Fakes.commons(commons)) { app =>
-        val (open, _, _) = setUp()
-        val r = open.getId
-        val m = messages(app)
-        val admin = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r))))
-        val organizer = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("organizer@example.com"), edit(r))))
-        (admin.select("#round-rules-files form#round-form input[type=radio][name=uploadRule]").asScala.map(
-          _.attr("value")).toSeq ===
-          Seq("none", "contest", "custom")) and
-          (admin.select("#round-rules-files form#round-form input[name=uploadRule][checked]").attr(
-            "value") === "none") and
-          (admin.select("#round-rules-files form#round-form input[type=hidden][name=uploadRuleShown]").attr(
-            "value") === "true") and
-          (admin.select("#round-rules-files form#round-form input[type=date][name=uploadFirstDay]").size === 1) and
-          (admin.select("#round-upload-saved").size === 0) and
-          (organizer.select("#round-rules-row-uploadDates").text === m("round.upload.summary.none"))
-      }
-    }
-
     "judge the preview by the posted window: the files outside it a tab and a count of their own, the rule's change in the settings [A-37]" in {
       testDbAppFaking(Fakes.commons(commons)) { app =>
         val (open, _, _) = setUp()
@@ -679,29 +426,6 @@ class RoundSourcePreviewSpec extends AppDbSpec {
       }
     }
 
-    "refuse a first day after the last, a malformed day, the contest's dates where it has none: File rules again with what was posted, nothing queued" in {
-      testDbAppFaking(Fakes.commons(commons)) { app =>
-        val (open, _, _) = setUp()
-        val r = open.getId
-        val m = messages(app)
-        def refused(body: Seq[(String, String)], key: String, args: Any*) = {
-          val res = post(app, Some("admin@example.com"), submit(r), body: _*)
-          val d = org.jsoup.Jsoup.parse(contentAsString(res))
-          (status(res) === BAD_REQUEST) and
-            (d.select("#round-rules-files form#round-form").text must contain(m(key, args: _*))) and
-            (d.select("#round-rules-files form#round-form input[name=uploadRule][checked]").attr("value") ===
-              body.toMap.apply("uploadRule"))
-        }
-        val order = dated("custom", "2026-05-31", "2026-05-01")
-        val orderPage = org.jsoup.Jsoup.parse(contentAsString(post(app, Some("admin@example.com"), submit(r), order: _*)))
-        refused(order, EditRound.UploadDaysOrderKey) and
-          (orderPage.select("input[name=uploadFirstDay]").attr("value") === "2026-05-31") and
-          refused(dated("custom", "2026-13-45", "2026-05-31"), EditRound.UploadDayInvalidKey,
-            org.intracer.wmua.UploadWindow.MinDay, org.intracer.wmua.UploadWindow.MaxDay) and
-          refused(dated("contest"), EditRound.UploadNoContestPeriodKey) and (previews(r) must beEmpty)
-      }
-    }
-
     "take the contest's dates as they are when previewed, and say when they differ from the round's saved window" in {
       testDbAppFaking(Fakes.commons(commons)) { app =>
         val (open, _, _) = setUp()
@@ -723,18 +447,6 @@ class RoundSourcePreviewSpec extends AppDbSpec {
           (SourcePreview.proposedOf(job, Round.findById(r).get).uploadWindow.map(w =>
             (w.mode, w.firstDay, w.lastDay)) must
             beSome((org.intracer.wmua.UploadWindow.Contest, day("2026-05-01"), day("2026-05-31"))))
-      }
-    }
-
-    "be refused with a changed window to an organizer (403), a juror, an inactive member, another contest's admin, a missing round (404); sign-in when signed out; nothing queued (an admin who judges the open round: as the admin, 2026-12-10)" in {
-      testDbAppFaking(Fakes.commons(commons)) { app =>
-        val (open, _, _) = setUp()
-        val r = open.getId
-        def as(email: Option[String], round: Long = r) = status(post(app, email, submit(round), may: _*))
-        (as(Some("organizer@example.com")) === FORBIDDEN) and (as(Some("juror@example.com")) === FORBIDDEN) and
-          (as(Some("inactive@example.com")) === FORBIDDEN) and (as(Some("other-admin@example.com")) === NOT_FOUND) and
-          (as(Some("admin@example.com"), 999999L) === NOT_FOUND) and
-          (as(None) === SEE_OTHER) and (previews(r) must beEmpty) and (Round.findById(r).get.uploadWindow must beNone)
       }
     }
 
@@ -992,22 +704,6 @@ class RoundSourcePreviewSpec extends AppDbSpec {
 
   "the cut list posted from the source edit page" should {
 
-    "take a distributed round with the page's flag, as its admin; 409 without the flag" in {
-      testDbApp { app =>
-        val (open, _, _) = setUp()
-        (status(cutList(app, "admin@example.com", contestId, open.getId, flag = true)) === OK) and
-          (status(cutList(app, "admin@example.com", contestId, open.getId, flag = false)) === CONFLICT)
-      }
-    }
-
-    "be refused to an organizer and another contest's admin (403)" in {
-      testDbApp { app =>
-        val (open, _, _) = setUp()
-        (status(cutList(app, "organizer@example.com", contestId, open.getId, flag = true)) === FORBIDDEN) and
-          (status(cutList(app, "other-admin@example.com", contestId, open.getId, flag = true)) === FORBIDDEN)
-      }
-    }
-
     "refuse a finalized or cancelled round even with the flag (409)" in {
       testDbApp { app =>
         val (open, _, _) = setUp()
@@ -1130,20 +826,6 @@ class RoundSourcePreviewSpec extends AppDbSpec {
           (code === SEE_OTHER) and (version must beSome) and
           (RoundSourceSnapshot.versionInput(version.get).split("\n").count(_.trim.nonEmpty) === 2) and
           (SourcePreview.stateOf(JobJdbc.findById(job).get).diff.ids(SourcePreview.Category.Added) === Seq(100L))
-      }
-    }
-
-    "be refused to an organizer (403), another contest's admin (404) and signed out (to sign in) as multipart, nothing queued" in {
-      testDbApp { app =>
-        val (open, _, _) = setUp()
-        val r = open.getId
-        val csv = Some("File:Image3.jpg\n".getBytes("UTF-8"))
-        val fields = listed("") ++ toContest(on = true, confirmed = true)
-        (status(postMultipart(app, Some("organizer@example.com"), submit(r), fields, csv)) === FORBIDDEN) and
-          (status(postMultipart(app, Some("juror@example.com"), submit(r), fields, csv)) must beOneOf(FORBIDDEN,
-            NOT_FOUND)) and
-          (status(postMultipart(app, None, submit(r), fields, csv)) === SEE_OTHER) and
-          (previews(r) must beEmpty) and (Round.findById(r).map(_.alsoToContest) must beSome(false))
       }
     }
 
