@@ -288,7 +288,7 @@ class GalleryOrderSpec extends AppDbSpec {
   }
 
   "an organiser who has no files in the round" should {
-    "see a juror's gallery without tabs of their own, ordered by the juror's votes (VoteTimeOrderSpec)" in {
+    "see a juror's gallery without tabs of their own, ordered by the juror's votes (VoteTimeOrderSpec, VoteTimeOrderDbSpec)" in {
       testDbApp { implicit app =>
         val f = fixture()
         val organizer = userDao.create(User("Organizer", "org@example.com", None, Set("organizer"), contestId = f.contest.id))

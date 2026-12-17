@@ -1,7 +1,8 @@
 package controllers
 package site.http
 
-import db.scalikejdbc.{Round, User, UserContestJdbc}
+import controllers.site.http.DenialContestReasonFixture.fixture
+import db.scalikejdbc.{Round, User}
 import play.api.Application
 import play.api.libs.json.Json
 import play.api.mvc.{ControllerComponents, Result}
@@ -15,16 +16,10 @@ import testkit.TestData.memberOf
 /** The denial page of a page of a contest the account has no role in (a link to a round of
   * another contest): it says so first, without naming that contest, lists the account's own
   * contests with its role in each, and says whom to ask; it no longer puts "this page is for:
-  * Admin" beside "your role in <the account's contest>: Admin" (26.11.5, reference 5b176f4a).
+  * Admin" beside "your role in <the account's contest>: Admin" (26.11.5, reference 5b176f4a). The examples without the
+  * Play app are in [[DenialContestReasonDbSpec]].
   */
 class DenialContestReasonSpec extends AppDbSpec {
-
-  /** Contests 10 and 20, each with an open round; the round of 20. */
-  private def fixture(): Round = {
-    createContests(10, 20)
-    Round.create(Round(None, 1, Some("Round of ten"), 10, active = true))
-    Round.create(Round(None, 1, Some("Round of twenty"), 20, active = true))
-  }
 
   private def get(path: String, user: User, currentContest: Option[Long], headers: (String, String)*)(implicit
       app: Application
@@ -304,22 +299,6 @@ class DenialContestReasonSpec extends AppDbSpec {
         result.header.status === FORBIDDEN
         contentAsString(Future.successful(result)) must contain("This round is stopped")
         loads === 0
-      }
-    }
-
-    "load the account's contests in one query" in {
-      testDbApp { implicit app =>
-        val round = fixture()
-        createContests(30)
-        val user = Secured.inCurrentContest(memberOf("ann@example.com", 10L -> "admin", 30L -> "jury"), Some("10"))
-        var queries = Seq.empty[Seq[Long]]
-        val roles = Secured.deniedRoles(user, Secured.Denial.round(round, Secured.ViewerRoles),
-          ids => { queries :+= ids; Secured.contestsByIds(ids) })
-
-        queries.map(_.toSet) === Seq(Set(10L, 30L))
-        roles must beLike { case Secured.DeniedRoles.OutsideContests(contests, false) =>
-          contests.map(c => c.contest.getId -> c.roles) === Seq(10L -> Set("admin"), 30L -> Set("jury"))
-        }
       }
     }
   }

@@ -1,7 +1,8 @@
 package controllers
 package site
 
-import db.scalikejdbc.{Round, RoundUser, User, UserContestJdbc}
+import controllers.site.JurorContestsFixture.{member, openRound}
+import db.scalikejdbc.{Round, RoundUser, User}
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
@@ -16,27 +17,9 @@ import scala.jdk.CollectionConverters._
   * out a juror-only contest without a round open to them (the current one always shown), the
   * start page goes on to a contest of theirs with an open round, and the "no round yet" page has
   * no link back to the start page (which showed it again), but Sign out and the user's other
-  * contests.
+  * contests. The examples without the Play app are in [[JurorContestsDbSpec]].
   */
 class JurorContestsSpec extends AppDbSpec {
-
-  private def member(email: String, memberships: (Long, String)*): User = {
-    val (firstContest, firstRole) = memberships.head
-    val created = User.create(User(email, email, None, Set(firstRole), Some("hash"), Some(firstContest)))
-    memberships.tail.foreach { case (contest, role) => UserContestJdbc.createMembership(created.getId, contest, role) }
-    created
-  }
-
-  /** A round of the contest open to the juror (or with the juror stopped, `jurorActive` false). */
-  private def openRound(contestId: Long, juror: User, active: Boolean = true, jurorActive: Boolean = true,
-      distributing: Boolean = false): Round = {
-    val round = Round.create(Round(None, 1, contestId = contestId, active = active))
-    round.addUsers(Seq(RoundUser(round.getId, juror.getId, "jury", active = jurorActive)))
-    if (distributing)
-      scalikejdbc.DB.autoCommit(implicit s => scalikejdbc.SQL("UPDATE round SET distributing = TRUE WHERE id = ?")
-        .bind(round.getId).update.apply())
-    round
-  }
 
   private def send(app: Application, method: String, path: String, user: User, contestId: Long,
       headers: (String, String)*): Future[Result] =
@@ -48,21 +31,6 @@ class JurorContestsSpec extends AppDbSpec {
   private def switcher(app: Application, user: User, contestId: Long): Seq[String] = {
     val html = contentAsString(send(app, GET, s"/users/edit/${user.getId}", user, contestId))
     Jsoup.parse(html).select("form.navbar-menu-form[action^=/switch-contest/]").asScala.map(_.attr("action")).toSeq
-  }
-
-  "the contests with an open round" should {
-    "be those with an active, not distributing round where the juror is active" in {
-      testDbApp { implicit app =>
-        createContests(10, 20, 30, 40, 50)
-        val juror = member("juror@example.com", 10L -> "jury")
-        openRound(10, juror)
-        openRound(20, juror, active = false)
-        openRound(30, juror, jurorActive = false)
-        openRound(40, juror, distributing = true)
-        (Round.contestsWithOpenRound(juror.getId, Seq(10L, 20L, 30L, 40L, 50L)) === Set(10L)) and
-          (Round.contestsWithOpenRound(juror.getId, Nil) === Set.empty[Long])
-      }
-    }
   }
 
   "a juror with last year's membership and this year's round" should {
@@ -267,15 +235,6 @@ class JurorContestsSpec extends AppDbSpec {
           (Jsoup.parse(html).select(".alert h1").text === "No round yet") and
           (html must contain("No round configured yet.")) and
           (services.GalleryService.closedRounds(Secured.inCurrentContest(User.findById(juror.getId).get, Some("10"))) must beEmpty)
-      }
-    }
-
-    "not be listed for an organizer, who sees every round" in {
-      testDbApp { implicit app =>
-        createContests(10)
-        val organizer = member("org@example.com", 10L -> "organizer")
-        openRound(10, organizer, active = false)
-        services.GalleryService.closedRounds(Secured.inCurrentContest(User.findById(organizer.getId).get, Some("10"))) must beEmpty
       }
     }
   }
