@@ -26,6 +26,12 @@ import scala.jdk.CollectionConverters._
   * read from the templates: a preview's "Preview again" and "Apply the change" (they need a preview);
   * root's "Abandon the change" (it is a failed job's, `RoundMembershipAbandonSpec`). The round form has no Pause/Resume
   * (its Jurors panel went to "Jurors and voting", checked here).
+  *
+  * The round's header on each page of its menu: what it shows for a round of every phase and each viewer is
+  * `views.RoundHeaderViewSpec`'s, rendered from values; here each page renders the header `RoundHeader.load` gives the
+  * page's user (the wiring: the user with a series grant's derived role, the phase, the facts, the origin), with the
+  * page's own checks, for an admin and an organizer in every phase, and root, a series admin and an admin who judges
+  * the round on each page once.
   */
 class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
 
@@ -259,89 +265,37 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
       }
     }
 
-    "show the round's header: its one h1, its title, its tabs, and its forms exactly where RoundHeader offers them, no id twice, for a round of every phase, for an admin, root, an organizer and an admin who judges it [design D, step 3]" in {
+    "show the round's header as RoundHeader has it, its one h1, the browser's title of its tab and the round, no id twice and no removed link or line, for a round of every phase, for an admin and an organizer [design D, step 3]" in {
       testDbApp { app =>
         val c = phaseContest()
-        val messages = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
-        val accounts = Seq(c.root, c.admin, c.adminJuror, c.organizer)
+        val accounts = Seq(c.admin, c.organizer)
         val seen = for {
           phase <- Phase.all
           round = roundIn(c, phase)
           account <- accounts
         } yield {
-          val stored = roundDao.findById(round.getId).get
-          val id = stored.getId
+          val id = round.getId
           val where = s"${phase.id}, ${account.email}"
-          val doc = get(app, account.email, s"/roundstat/$id")
-          // the user as the page's builder passes them (RoundHeader.load's scaladoc)
-          val header =
-            RoundHeader.load(stored, Secured.withDerivedRoles(sessionOf(account, c.id)), flow.MenuTab.Statistics,
-              Some(RoundOrigin.Stat), RoundsFilter.Default)
-          val label = views.RoundLabel.of(stored)(messages)
-          // a button as the header has it: a POST form to `action` with the CSRF field and from=stat where offered;
-          // its reason, no form, where refused; nothing where hidden
-          def button(name: String, availability: flow.Availability, action: String): Option[String] = doc.flatMap { d =>
-            val place = Option(d.getElementById(s"round-header-$name"))
-            val forms = d.select(s"""#round-header form[action^="$action"]""").asScala.toSeq
-            availability match {
-              case flow.Availability.Offered =>
-                Option.when(!(forms.size == 1 && forms.head.attr("method").equalsIgnoreCase("post") &&
-                  forms.head.select("input[name=csrfToken]").size == 1 &&
-                  forms.head.select("input[type=hidden][name=from][value=stat]").size == 1))(
-                  s"$where: $name offered, the page has ${forms.size} forms")
-              case flow.Availability.Refused(key) =>
-                Option.when(forms.nonEmpty || !place.exists(_.text.contains(messages(key, label))))(
-                  s"$where: $name refused ($key), the page has ${forms.size} forms")
-              case flow.Availability.Hidden =>
-                Option.when(forms.nonEmpty || place.isDefined)(s"$where: $name hidden, the page has ${forms.size} forms")
-            }
+          val shown = pageShown(app, c, account, round, s"/roundstat/$id", flow.MenuTab.Statistics, "stat") { d =>
+            // no link of the page's own to another tab's page: the review page, Round info or the round form are the
+            // header's tabs (its File rules tab is the one link to either); a link to Matching files' Disqualified tab
+            // (its section of the round's disqualified files, design D step 4, part 2) is a section's, as the form's
+            // pointers to Jurors and voting's sections
+            Seq(Option.when(d.select("#round-setup-state").size > 0 || d.select("a[href]").asScala.exists(a =>
+              !a.parents.asScala.exists(_.id == "round-header") && toFilesPage(a.attr("href"), id)) ||
+              outsideHeader(d, s"/admin/rounds/$id/rules").nonEmpty)(
+              s"a removed link or line: ${outsideHeader(d, s"/admin/rounds/$id/rules")}"
+            ))
           }
-          val problems = (doc, header) match {
-            case (None, _)          => Seq(s"$where: the statistics do not open")
-            case (_, None)          => Seq(s"$where: no header")
-            case (Some(d), Some(h)) =>
-              val ids = d.select("[id]").asScala.map(_.id).toSeq
-              val twice = ids.groupBy(identity).collect { case (i, n) if n.size > 1 => i }
-              val tabs = d.select("#round-header-menu [id^=round-header-tab-]").asScala.map(_.id).toSeq
-              Seq(
-                Option.when(d.select("h1").size != 1 || d.select("h1#round-header-name").text != messages(
-                  "round.links.round", label))(
-                  s"$where: h1s ${d.select("h1").asScala.map(_.outerHtml.take(120)).mkString("; ")}"),
-                Option.when(d.title != messages("round.page.title", messages("statistics"), label))(
-                  s"$where: title ${d.title}"),
-                Option.when(twice.nonEmpty)(s"$where: ids twice: ${twice.mkString(", ")}"),
-                Option.when(tabs != h.tabs.map(t => s"round-header-tab-${t.tab.id}"))(s"$where: tabs $tabs"),
-                Option.when(
-                  d.select("#round-header-menu [aria-current]").asScala.map(_.id).toSeq != Seq("round-header-tab-stat")
-                )(
-                  s"$where: the current tab"),
-                // no link of the page's own to another tab's page: the review page, Round info or the round form are the
-                // header's tabs (its File rules tab is the one link to either); a link to Matching files' Disqualified tab
-                // (its section of the round's disqualified files, design D step 4, part 2) is a section's, as the form's
-                // pointers to Jurors and voting's sections
-                Option.when(d.select("#round-setup-state").size > 0 || d.select("a[href]").asScala.exists(a =>
-                  !a.parents.asScala.exists(_.id == "round-header") && toFilesPage(a.attr("href"), id)) ||
-                  Seq(s"/admin/rounds/$id/rules").flatMap(outsideHeader(d, _)).nonEmpty)(
-                  s"$where: a removed link or line: ${Seq(s"/admin/rounds/$id/rules").flatMap(outsideHeader(d, _))}"),
-                skippedHeading(d).map(h => s"$where: $h"),
-                Option.when(!(d.getElementById("round-header-state") != null && h.state.nonEmpty))(s"$where: no state"),
-                button("start-stop", h.startStop, "/admin/setround"),
-                button("release", h.release, s"/admin/rounds/$id/release-freeze"),
-                button("abandon", h.abandon, "/admin/jobs/")
-              ).flatten
-          }
-          (phase, account, header.map(_.startStop), header.map(_.release), problems)
+          (phase, account, shown.map(_._1.startStop).toOption,
+            shown.fold(code => Seq(s"$where: the statistics do not open ($code)"), _._2.map(p => s"$where: $p")))
         }
-        // not by seeing nothing: Start or Stop offered to the admins and root where the round is given out or held, root's
-        // release where it is left frozen, nothing to the organizer
-        (seen.flatMap(_._5) must beEmpty) and
-          (seen.collect {
-            case (phase, a, Some(flow.Availability.Offered), _, _) if a == c.admin => phase
-          }.toSet must_==
+        // not by seeing nothing: the admin's header with Start or Stop where the round is given out or held, the
+        // organizer's with none
+        (seen.flatMap(_._4) must beEmpty) and
+          (seen.collect { case (phase, a, Some(flow.Availability.Offered), _) if a == c.admin => phase }.toSet must_==
             (Phase.givenOut ++ Phase.held)) and
-          (seen.collect { case (phase, a, _, Some(flow.Availability.Offered), _) if a == c.root => phase }.toSet must_==
-            Set[Phase](Phase.LeftFrozen)) and
-          (seen.collect { case (_, a, Some(s), _, _) if a == c.organizer => s }.toSet must_== Set[flow.Availability](
+          (seen.collect { case (_, a, Some(s), _) if a == c.organizer => s }.toSet must_== Set[flow.Availability](
             flow.Availability.Hidden))
       }
     }
@@ -396,50 +350,19 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
 
   "the round form, File rules [design D, step 3]" should {
 
-    "show the round's header: its one h1, its title, File rules current, the help line, and its forms exactly where RoundHeader offers them, no id twice, for a round of every phase, for an admin, root and a series admin; an organizer Round info's content there, read only, under the bar of rounds, its source line's link once [design D, step 5]" in {
+    "show the round's header as RoundHeader has it, its one h1, its title, the help line, no id twice, for a round of every phase, for an admin; an organizer Round info's content there, read only, under the bar of rounds, its source line's link once [design D, step 5]" in {
       testDbApp { app =>
         val c = phaseContest()
         val messages = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
-        val series = seriesAdmin(c)
-        val accounts = Seq(c.root, c.admin, series)
         val seen = for {
           phase <- Phase.all
           round = roundIn(c, phase)
-          account <- accounts :+ c.organizer
+          account <- Seq(c.admin, c.organizer)
         } yield {
-          val stored = roundDao.findById(round.getId).get
-          val id = stored.getId
+          val id = round.getId
           val where = s"${phase.id}, ${account.email}"
-          val result = route(app,
-            FakeRequest(GET, formPath(c, stored)).withSession(Secured.UserName -> account.email)
-              .withCSRFToken)
-            .get
-          val code = status(result)
-          val doc = Option.when(code == OK)(Jsoup.parse(contentAsString(result)))
-          // the user as the page's builder passes them (RoundHeader.load's scaladoc)
-          val header = RoundHeader.load(stored, Secured.withDerivedRoles(sessionOf(account, c.id)), flow.MenuTab.Rules,
-            Some(RoundOrigin.Rules), RoundsFilter.Default)
-          val label = views.RoundLabel.of(stored)(messages)
-          // a button as the header has it: a POST form to `action` with the CSRF field and from=rules where offered; its
-          // reason, no form, where refused; nothing where hidden
-          def button(name: String, availability: flow.Availability, action: String): Option[String] = doc.flatMap { d =>
-            val place = Option(d.getElementById(s"round-header-$name"))
-            val forms = d.select(s"""#round-header form[action^="$action"]""").asScala.toSeq
-            availability match {
-              case flow.Availability.Offered =>
-                Option.when(!(forms.size == 1 && forms.head.attr("method").equalsIgnoreCase("post") &&
-                  forms.head.select("input[name=csrfToken]").size == 1 &&
-                  forms.head.select("input[type=hidden][name=from][value=rules]").size == 1))(
-                  s"$where: $name offered, the page has ${forms.size} forms")
-              case flow.Availability.Refused(key) =>
-                Option.when(forms.nonEmpty || !place.exists(_.text.contains(messages(key, label))))(
-                  s"$where: $name refused ($key), the page has ${forms.size} forms")
-              case flow.Availability.Hidden =>
-                Option.when(forms.nonEmpty || place.isDefined)(s"$where: $name hidden, the page has ${forms.size} forms")
-            }
-          }
-          val problems =
-            if (account == c.organizer) doc.fold(Seq(s"$where: the organizer gets $code")) { d =>
+          val shown = pageShown(app, c, account, round, formPath(c, round), flow.MenuTab.Rules, "rules") { d =>
+            if (account == c.organizer) {
               // every address the page links or posts to answers the organizer: 200, or a redirect to a page that does
               // (the round's frame: the bar of rounds, the header, the help line and the tab; the top bar is every page's)
               val frame = d.select("#round-frame")
@@ -457,86 +380,56 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
               Seq(
                 Option.when(frame.isEmpty || frame.select(
                   "form, button[type=submit], input[type=submit], input[name=csrfToken]").size > 0)(
-                  s"$where: a form or a button that posts"),
+                  "a form or a button that posts"),
                 Option.when(d.select("section.wlx-rules-section[data-mode=open], .wlx-rules-reason").size > 0)(
-                  s"$where: an open section or a reason"),
-                Option.when(d.select("#round-header-menu [aria-current]").asScala.map(e =>
-                  e.id -> e.tagName).toSeq != Seq("round-header-tab-rules" -> "span"))(
-                  s"$where: File rules not the current tab, as text"),
-                Option.when(d.select("h1").size != 1)(s"$where: h1s"),
+                  "an open section or a reason"),
                 Option.when(d.select("a.round-source-link").size != 1 || d.select(
                   "#round-rules-row-source a.round-source-link").size != 1)(
-                  s"$where: the source line's link: ${d.select("a.round-source-link").size}"),
+                  s"the source line's link: ${d.select("a.round-source-link").size}"),
                 Option.when(!(d.getElementById("round-stat-rounds") != null &&
                   d.html.indexOf("id=\"round-stat-rounds\"") < d.html.indexOf("id=\"round-header\"")))(
-                  s"$where: the bar of rounds"),
-                Option.when(addresses.isEmpty)(s"$where: no address"),
+                  "the bar of rounds"),
+                Option.when(addresses.isEmpty)("no address"),
                 addresses.filterNot(u => opens(u)) match {
                   case Nil => None
-                  case bad => Some(s"$where: addresses the organizer can't open: $bad")
+                  case bad => Some(s"addresses the organizer can't open: $bad")
                 }
-              ).flatten
-            }
-            else (doc, header) match {
-              case (None, _)          => Seq(s"$where: the form does not open ($code)")
-              case (_, None)          => Seq(s"$where: no header")
-              case (Some(d), Some(h)) =>
-                val ids = d.select("[id]").asScala.map(_.id).toSeq
-                val twice = ids.groupBy(identity).collect { case (i, n) if n.size > 1 => i }
-                val tabs = d.select("#round-header-menu [id^=round-header-tab-]").asScala.map(_.id).toSeq
-                Seq(
-                  Option.when(d.select("h1").size != 1 || d.select("h1#round-header-name").text != messages(
-                    "round.links.round", label))(
-                    s"$where: h1s ${d.select("h1").asScala.map(_.outerHtml.take(120)).mkString("; ")}"),
-                  Option.when(d.title != messages("round.page.title", messages("round.tab.rules"), label))(
-                    s"$where: title ${d.title}"),
-                  Option.when(twice.nonEmpty)(s"$where: ids twice: ${twice.mkString(", ")}"),
-                  Option.when(tabs != h.tabs.map(t => s"round-header-tab-${t.tab.id}"))(s"$where: tabs $tabs"),
-                  Option.when(d.select("#round-header-menu [aria-current]").asScala.map(_.id).toSeq != Seq(
-                    "round-header-tab-rules"
-                  ))(
-                    s"$where: the current tab"),
-                  // the step bar's list gone (the menu's own is the one list of steps), no link of the page's own to Round
-                  // info or the review page (the header's tab is the one), and the header outside the round form's form
-                  Option.when(d.select(".wlx-setup-steps").size != 1 || d.select(
-                    s"a[href^='/admin/rounds/$id/info']").size > 0 ||
-                    d.select("a[href]").asScala.exists(a =>
-                      !a.parents.asScala.exists(_.id == "round-header") &&
-                        !a.hasClass("round-source-link") && toFilesPage(a.attr("href"), id)))(
-                    s"$where: the step bar or a removed link"),
-                  // the one exception: the source line (design D, step 4, task 7), once, where the form shows it (a round
-                  // given out)
-                  Option.when(d.select("a.round-source-link").size != d.select(
-                    "#round-rules-files[data-mode=read] #round-rules-row-source").size ||
-                    d.select("a.round-source-link").asScala.exists(a =>
-                      !a.parents.asScala.exists(_.id == "round-rules-row-source")))(
-                    s"$where: the source line's link not once in its place"),
-                  // the one form, or (given out, task B5) the sections' own forms
-                  Option.when(d.select("#round-frame form #round-header").size > 0 ||
-                    d.select("form#round-form, #round-rules-name form").isEmpty)(
-                    s"$where: the header inside the round form's form, or no form"),
-                  skippedHeading(d).map(h => s"$where: $h"),
-                  Option.when(!Option(d.selectFirst("#round-header + #round-tab-help")).exists(
-                    _.text.startsWith(messages("round.rules.help"))
-                  ))(
-                    s"$where: no help line under the menu"),
-                  Option.when(!(d.getElementById("round-header-state") != null && h.state.nonEmpty))(s"$where: no state"),
-                  button("start-stop", h.startStop, "/admin/setround"),
-                  button("release", h.release, s"/admin/rounds/$id/release-freeze"),
-                  button("abandon", h.abandon, "/admin/jobs/")
-                ).flatten
-            }
-          (phase, account, header.map(_.startStop), header.map(_.release), problems)
+              )
+            } else
+              Seq(
+                // no link of the page's own to Round info or the review page (the header's tab is the one), and the header
+                // outside the round form's form
+                Option.when(d.select(s"a[href^='/admin/rounds/$id/info']").size > 0 ||
+                  d.select("a[href]").asScala.exists(a =>
+                    !a.parents.asScala.exists(_.id == "round-header") &&
+                      !a.hasClass("round-source-link") && toFilesPage(a.attr("href"), id)))(
+                  "a removed link"),
+                // the one exception: the source line (design D, step 4, task 7), once, where the form shows it (a round
+                // given out)
+                Option.when(d.select("a.round-source-link").size != d.select(
+                  "#round-rules-files[data-mode=read] #round-rules-row-source").size ||
+                  d.select("a.round-source-link").asScala.exists(a =>
+                    !a.parents.asScala.exists(_.id == "round-rules-row-source")))(
+                  "the source line's link not once in its place"),
+                // the one form, or (given out, task B5) the sections' own forms
+                Option.when(d.select("#round-frame form #round-header").size > 0 ||
+                  d.select("form#round-form, #round-rules-name form").isEmpty)(
+                  "the header inside the round form's form, or no form"),
+                Option.when(!Option(d.selectFirst("#round-header + #round-tab-help")).exists(
+                  _.text.startsWith(messages("round.rules.help"))
+                ))(
+                  "no help line under the menu"
+                )
+              )
+          }
+          (phase, account, shown.map(_._1.startStop).toOption,
+            shown.fold(code => Seq(s"$where: the form does not open ($code)"), _._2.map(p => s"$where: $p")))
         }
-        // not by seeing nothing: Start or Stop offered to the admin, root and the series admin where the round is given
-        // out or held, root's release where it is left frozen
-        (seen.flatMap(_._5) must beEmpty) and
-          foreach(accounts) { a =>
-            seen.collect { case (phase, `a`, Some(flow.Availability.Offered), _, _) => phase }.toSet aka a.email must_==
-              (Phase.givenOut ++ Phase.held)
-          } and
-          (seen.collect { case (phase, a, _, Some(flow.Availability.Offered), _) if a == c.root => phase }.toSet must_==
-            Set[Phase](Phase.LeftFrozen))
+        // not by seeing nothing: the admin's header with Start or Stop where the round is given out or held
+        (seen.flatMap(_._4) must beEmpty) and
+          (seen.collect { case (phase, a, Some(flow.Availability.Offered), _) if a == c.admin => phase }.toSet must_==
+            (Phase.givenOut ++ Phase.held)) and
+          (seen.count(_._2 == c.organizer) === Phase.all.size)
       }
     }
 
@@ -639,73 +532,62 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
     }
   }
 
-  /** What a page of the round's menu shows of its header, for `account` on the page of `round` at `path`: its one h1, the
-    * browser's title of its tab and the round, its tab current as text, the menu rendered with the header's tabs, each
-    * button's form exactly where `RoundHeader` offers it (posting `from` this page), its reason where refused, nothing
-    * where hidden, no id twice, and `extra`'s checks of the page. None: the page is refused (its status).
+  /** The header `RoundHeader.load` gives `account` for `round` on a page of `here` named by `from` ("": no origin), as the
+    * page's builder passes the user (`RoundHeader.load`'s scaladoc), with Matching files' tab and version: what the page
+    * should render (`views.RoundHeaderViewSpec` holds the rendering of its values).
     */
-  private def headerShown(app: Application, c: PhaseContest, account: User, round: Round, path: String,
-      here: flow.MenuTab,
-      from: String, titleKey: Option[String] = None)(
+  private def headerOf(c: PhaseContest, account: User, round: Round, here: flow.MenuTab, from: String,
+      tab: Option[String], version: Option[Long]): Option[RoundHeader] =
+    RoundHeader.load(roundDao.findById(round.getId).get, Secured.withDerivedRoles(sessionOf(account, c.id)), here,
+      RoundOrigin.parse(Some(from)), RoundsFilter.Default).map(h =>
+      if (h.origin.contains(RoundOrigin.Review))
+        h.copy(tab = tab, version = version.filter(_ => tab.contains(RoundReviewController.LinesTab)))
+      else h)
+
+  /** The header's markup with its CSRF tokens' values left out: each render has its own. */
+  private def markup(e: Element): String = {
+    val copy = e.clone()
+    copy.select("input[name=csrfToken]").removeAttr("value")
+    copy.outerHtml
+  }
+
+  /** Whether the page passes the header its values: its `#round-header` is the rendering of [[headerOf]]'s header. */
+  private def wired(app: Application, d: Document, header: RoundHeader): Option[String] = {
+    val messages = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+    val expected = Jsoup.parse(views.html.round.menu(header)(messages, FakeRequest(GET, "/").withCSRFToken).body)
+      .getElementById("round-header")
+    val shown = Option(d.getElementById("round-header"))
+    Option.when(!shown.map(markup).contains(markup(expected)))(
+      s"the header is not RoundHeader's: ${shown.map(_.outerHtml.take(600))}")
+  }
+
+  /** What a page of the round's menu shows, for `account` on the page of `round` at `path`: the header `RoundHeader.load`
+    * gives it there ([[wired]]), the browser's title of its tab (or `titleKey`, a page's own name) and the round, one
+    * h1, the menu's one list of steps (the step bar's gone), no heading level skipped, no id twice, and `extra`'s checks
+    * of the page. Left: the page is refused (its status).
+    */
+  private def pageShown(app: Application, c: PhaseContest, account: User, round: Round, path: String,
+      here: flow.MenuTab, from: String, titleKey: Option[String] = None, tab: Option[String] = None,
+      version: Option[Long] = None)(
       extra: Document => Seq[Option[String]]): Either[Int, (RoundHeader, Seq[String])] = {
     val messages = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
-    val stored = roundDao.findById(round.getId).get
-    val id = stored.getId
     val result = route(app, FakeRequest(GET, path).withSession(Secured.UserName -> account.email).withCSRFToken).get
     val code = status(result)
     if (code != OK) Left(code)
     else {
       val d = Jsoup.parse(contentAsString(result))
-      // the user as the page's builder passes them (RoundHeader.load's scaladoc)
-      val header = RoundHeader.load(stored, Secured.withDerivedRoles(sessionOf(account, c.id)), here,
-        RoundOrigin.parse(Some(from)), RoundsFilter.Default).get
-      val label = views.RoundLabel.of(stored)(messages)
-      def button(name: String, availability: flow.Availability, action: String): Option[String] = {
-        val place = Option(d.getElementById(s"round-header-$name"))
-        val forms = d.select(s"""#round-header form[action^="$action"]""").asScala.toSeq
-        availability match {
-          case flow.Availability.Offered =>
-            Option.when(!(forms.size == 1 && forms.head.attr("method").equalsIgnoreCase("post") &&
-              forms.head.select("input[name=csrfToken]").size == 1 &&
-              forms.head.select(s"input[type=hidden][name=from][value=$from]").size == 1))(
-              s"$name offered, the page has ${forms.size} forms")
-          case flow.Availability.Refused(key) =>
-            Option.when(forms.nonEmpty || !place.exists(_.text.contains(messages(key, label))))(
-              s"$name refused ($key), the page has ${forms.size} forms")
-          case flow.Availability.Hidden =>
-            Option.when(forms.nonEmpty || place.isDefined)(s"$name hidden, the page has ${forms.size} forms")
-        }
-      }
+      val header = headerOf(c, account, round, here, from, tab, version).get
+      val title = titleKey.fold(header.pageTitle(messages))(k => header.titleOf(k)(messages).browser.getOrElse(""))
       val ids = d.select("[id]").asScala.map(_.id).toSeq
       val twice = ids.groupBy(identity).collect { case (i, n) if n.size > 1 => i }
-      val tabs = d.select("#round-header-menu [id^=round-header-tab-]").asScala.map(_.id).toSeq
-      val current = d.select("#round-header-menu [aria-current]").asScala.toSeq
       val problems = Seq(
-        Option.when(
-          d.select("h1").size != 1 || d.select("h1#round-header-name").text != messages("round.links.round", label)
-        )(
-          s"h1s ${d.select("h1").asScala.map(_.outerHtml.take(120)).mkString("; ")}"),
-        Option.when(
-          d.title != messages("round.page.title", messages(titleKey.getOrElse(RoundHeader.labelKey(here))), label)
-        )(s"title ${d.title}"),
+        wired(app, d, header),
+        Option.when(d.title != title)(s"title ${d.title}, not $title"),
+        Option.when(d.select("h1").size != 1)(s"h1s ${d.select("h1").asScala.map(_.outerHtml.take(120)).mkString("; ")}"),
         Option.when(twice.nonEmpty)(s"ids twice: ${twice.mkString(", ")}"),
-        Option.when(tabs != header.tabs.map(t => s"round-header-tab-${t.tab.id}"))(s"tabs $tabs"),
-        // the page's tab marked: as text on the tab's own page; on a page of the tab that is not its own (Round info for
-        // those who administer the round, the source edit, a preview), a link to the tab's page, marked aria-current="true"
-        Option.when(current.map(_.id) != Seq(s"round-header-tab-${here.id}") ||
-          (if (header.tabs.exists(t => t.current && t.own)) current.exists(_.tagName == "a")
-           else !current.forall(e => e.tagName == "a" && e.hasAttr("href") && e.attr("aria-current") == "true")))(
-          s"the current tab ${current.map(_.outerHtml.take(120))}"),
-        // a page no origin names: no button in its header at all
-        Option.when(header.origin.isEmpty && d.select("#round-header form, #round-header-start-stop").size > 0)(
-          "a button in the header of a page no origin names"),
         // the step bar's list gone: the menu's is the one list of steps
         Option.when(d.select(".wlx-setup-steps").size != 1)("the step bar"),
-        skippedHeading(d),
-        Option.when(!(d.getElementById("round-header-state") != null && header.state.nonEmpty))("no state"),
-        button("start-stop", header.startStop, "/admin/setround"),
-        button("release", header.release, s"/admin/rounds/$id/release-freeze"),
-        button("abandon", header.abandon, "/admin/jobs/")
+        skippedHeading(d)
       ).flatten ++ extra(d).flatten
       Right(header -> problems)
     }
@@ -728,12 +610,11 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
 
   "Matching files, the review page [design D, step 3]" should {
 
-    "show the round's header: its one h1, its title, Matching files current, the help line while set up, its forms exactly where RoundHeader offers them, no link of its own to another tab's page, no id twice, for a round of every phase, for an admin, root, a series admin and an organizer" in {
+    "show the round's header as RoundHeader has it, with the tab shown (and on the lines tab its version), its one h1, its title, the help line while set up, no link of its own to another tab's page, no id twice, for a round of every phase, for an admin and an organizer" in {
       testDbApp { app =>
         val c = phaseContest()
         val messages = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
-        val series = seriesAdmin(c)
-        val accounts = Seq(c.root, c.admin, series, c.organizer)
+        val accounts = Seq(c.admin, c.organizer)
         val seen = for {
           phase <- Phase.all
           round = roundIn(c, phase)
@@ -750,15 +631,9 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
             case "lines" => s"/admin/rounds/$id/files?tab=lines&version=$lines"
             case _       => s"/admin/rounds/$id/files?tab=$tab"
           }
-          val shown = headerShown(app, c, account, round, path, flow.MenuTab.Files, "review") { d =>
+          val shown = pageShown(app, c, account, round, path, flow.MenuTab.Files, "review", tab = Some(tab),
+            version = Some(lines)) { d =>
             Seq(
-              Option.when(d.select("#round-header form").asScala.exists(f =>
-                f.select("input[type=hidden][name=tab]").asScala.map(_.attr("value")).toSeq != Seq(tab)))(
-                "a header button without the tab it was pressed on"),
-              // on the lines tab, also the version it shows
-              Option.when(tab == "lines" && d.select("#round-header form").asScala.exists(f =>
-                f.select("input[type=hidden][name=version]").asScala.map(_.attr("value")).toSeq != Seq(lines.toString)))(
-                "a header button on the lines tab without the version shown"),
               // the tab's help line (the round's frame, part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md):
               // in every phase, its step's words while the round is set up
               Option.when(!Option(d.selectFirst("#round-header + #round-tab-help")).exists(_.text.startsWith(
@@ -783,12 +658,12 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
           (phase, account, shown.map(_._1.startStop).toOption,
             shown.fold(code => Seq(s"$where: refused ($code)"), _._2.map(p => s"$where: $p")))
         }
+        // not by seeing nothing: the admin's header with Start or Stop where the round is given out or held, posting
+        // the tab (RoundHeaderViewSpec), the organizer's with none
         (seen.flatMap(_._4) must beEmpty) and
           (seen.size === Phase.all.size * accounts.size * 3) and
-          foreach(Seq(c.root, c.admin, series)) { a =>
-            seen.collect { case (phase, `a`, Some(flow.Availability.Offered), _) => phase }.toSet aka a.email must_==
-              (Phase.givenOut ++ Phase.held)
-          } and
+          (seen.collect { case (phase, a, Some(flow.Availability.Offered), _) if a == c.admin => phase }.toSet must_==
+            (Phase.givenOut ++ Phase.held)) and
           (seen.collect { case (_, a, Some(s), _) if a == c.organizer => s }.toSet must_== Set[flow.Availability](
             flow.Availability.Hidden))
       }
@@ -797,24 +672,21 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
 
   "Jurors and voting [design D, step 3]" should {
 
-    "show the round's header: its one h1, its title, Jurors and voting current, its forms exactly where RoundHeader offers them, no link of its own to another tab's page or to Rounds, no id twice, for a round of every phase, for an admin, root and a series admin; an organizer does not open it" in {
+    "show the round's header as RoundHeader has it, its one h1, its title, no link of its own to another tab's page or to Rounds, no id twice, for a round of every phase, for an admin; an organizer does not open it" in {
       testDbApp { app =>
         val c = phaseContest()
-        val series = seriesAdmin(c)
-        val accounts = Seq(c.root, c.admin, series)
         val seen = for {
           phase <- Phase.all
           round = roundIn(c, phase)
-          account <- accounts :+ c.organizer
+          account <- Seq(c.admin, c.organizer)
         } yield {
           val id = round.getId
           val where = s"${phase.id}, ${account.email}"
-          val shown = headerShown(app, c, account, round, s"/admin/rounds/$id/jurors", flow.MenuTab.Jurors, "jurors") {
+          val shown = pageShown(app, c, account, round, s"/admin/rounds/$id/jurors", flow.MenuTab.Jurors, "jurors") {
             d =>
+              val outside = Seq(s"/admin/rounds/$id/files", s"/admin/rounds/$id/rules").flatMap(outsideHeader(d, _))
               Seq(
-                Option.when(Seq(s"/admin/rounds/$id/files", s"/admin/rounds/$id/rules").flatMap(
-                  outsideHeader(d, _)).nonEmpty)(
-                  s"links outside the header: ${Seq(s"/admin/rounds/$id/files", s"/admin/rounds/$id/rules").flatMap(outsideHeader(d, _))}"),
+                Option.when(outside.nonEmpty)(s"links outside the header: $outside"),
                 // Rounds is in the top bar's Pages menu: no link of the page's own to it
                 Option.when(d.select("#round-jurors a[href^='/admin/rounds?']").size > 0)("a link to Rounds"),
                 Option.when(d.select("#round-header + #round-tab-help a.help-link").size != 1)("the help line"),
@@ -829,45 +701,38 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
           (phase, account, shown.map(_._1.startStop).toOption, problems)
         }
         (seen.flatMap(_._4) must beEmpty) and
-          foreach(Seq(c.root, c.admin, series)) { a =>
-            seen.collect { case (phase, `a`, Some(flow.Availability.Offered), _) => phase }.toSet aka a.email must_==
-              (Phase.givenOut ++ Phase.held)
-          }
+          (seen.collect { case (phase, a, Some(flow.Availability.Offered), _) if a == c.admin => phase }.toSet must_==
+            (Phase.givenOut ++ Phase.held))
       }
     }
   }
 
   "the pages of a tab: a preview [design D, step 3, part 2; Disqualified files a tab since step 4, part 2, a list's lines since part 3; Round info File rules since step 5, Edit source and filters its Which files since step 5, part 2]" should {
 
-    "show the round's header: its one h1, the page's name as its title and h2, the page's tab a link to the tab's page and marked (text on an organizer's Round info), the buttons on Round info only and exactly where RoundHeader offers them, no link of the page's own to a tab's page, no heading level skipped, no id twice; for a round of every phase, for an admin, root, a series admin and an organizer" in {
+    "show the round's header as RoundHeader has it with no origin, so no button, the page's name as its title and h2, no link of the page's own to a tab's page, no heading level skipped, no id twice; for a round of every phase, for an admin and an organizer" in {
       testDbApp { app =>
         val c = phaseContest()
         val messages = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
-        val series = seriesAdmin(c)
-        val accounts = Seq(c.root, c.admin, series, c.organizer)
+        val accounts = Seq(c.admin, c.organizer)
         val seen = for {
           phase <- Phase.all
           round = roundIn(c, phase)
           id = round.getId
           job = previewJob(c, round)
-          // page, address, its tab, its origin's name ("" for none), its name's key, the id of its h2, and the links it
-          // keeps or loses
-          (page, path, here, from, nameKey, heading, gone) <- Seq(
-            // a preview opened without an origin belongs to Matching files, where its Back goes (final fix wave, minor 2)
-            ("preview", s"/admin/rounds/$id/source/preview/$job", flow.MenuTab.Files, "", "round.source.preview.title",
-              "round-source-preview-title", "#round-setup-state"),
-            // a preview opened from the review page belongs to Matching files; its Back goes there
-            ("preview from review", s"/admin/rounds/$id/source/preview/$job?from=review", flow.MenuTab.Files, "",
-              "round.source.preview.title", "round-source-preview-title", "#round-setup-state"))
+          // page, address; a preview belongs to Matching files, opened without an origin (final fix wave, minor 2) or
+          // from the review page, where its Back goes
+          (page, path) <- Seq(
+            "preview" -> s"/admin/rounds/$id/source/preview/$job",
+            "preview from review" -> s"/admin/rounds/$id/source/preview/$job?from=review")
           account <- accounts
         } yield {
           val where = s"$page, ${phase.id}, ${account.email}"
-          val shown = headerShown(app, c, account, round, path, here, from, Some(nameKey)) { d =>
+          val nameKey = "round.source.preview.title"
+          val shown = pageShown(app, c, account, round, path, flow.MenuTab.Files, "", Some(nameKey)) { d =>
             // the page's own links: outside the header and outside any nav (the top bar, the bar of rounds)
             val own = d.select("a[href]").asScala.toSeq
               .filterNot(a => a.parents.asScala.exists(p => p.id == "round-header" || p.tagName == "nav"))
-            // the tabs' pages, linked by the header only: Round info keeps its Edit links (each to a field of the form
-            // or a section of Jurors and voting), a preview its Back
+            // the tabs' pages, linked by the header only: a preview keeps its Back
             val toTabs = own.filter { a =>
               val path = a.attr("href").takeWhile(ch => ch != '?' && ch != '#')
               // the source line links Matching files on purpose (design D, step 4, task 7: its lines tab where the source
@@ -880,67 +745,88 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
                 (path == s"/admin/rounds/$id/rules" && !a.attr("href").contains("#"))
             }.map(a => Option(a.id).filter(_.nonEmpty).getOrElse(a.outerHtml.take(80)))
             Seq(
-              Option.when(d.select(gone).size > 0)(
-                s"a removed link or line: ${d.select(gone).asScala.map(_.outerHtml.take(80))}"),
+              Option.when(d.select("#round-setup-state").size > 0)(
+                s"a removed line: ${d.select("#round-setup-state").asScala.map(_.outerHtml.take(80))}"),
               Option.when(toTabs.nonEmpty)(s"links to a tab's page outside the header: $toTabs"),
-              // the source line's link, the one exception: once on Round info, in its File source row; on a preview in its
-              // source row only (before and after, where the preview is done)
-              Option.when((d.select("a.round-source-link").size > 2 ||
+              // the source line's link, in its source row only (before and after, where the preview is done)
+              Option.when(d.select("a.round-source-link").size > 2 ||
                 d.select("a.round-source-link").asScala.exists(a =>
-                  !a.parents.asScala.exists(_.id == "round-source-preview-source"))))(
+                  !a.parents.asScala.exists(_.id == "round-source-preview-source")))(
                 s"the source line's link out of its place: ${d.select("a.round-source-link").size}"),
               // its name
-              Option.when(
-                !Option(d.getElementById(heading)).exists(h => h.tagName == "h2" && h.text.startsWith(messages(nameKey)))
-              )(
-                s"the page's h2: ${Option(d.getElementById(heading)).map(_.outerHtml.take(160))}"),
+              Option.when(!Option(d.getElementById("round-source-preview-title")).exists(h =>
+                h.tagName == "h2" && h.text.startsWith(messages(nameKey))))(
+                s"the page's h2: ${Option(d.getElementById("round-source-preview-title")).map(_.outerHtml.take(160))}"),
               // what the page keeps: its Back
-              Option.when(page.startsWith("preview") && d.getElementById("round-source-preview-back-link") == null)(
-                "no Back"
-              )
+              Option.when(d.getElementById("round-source-preview-back-link") == null)("no Back")
             )
           }
           (page, phase, account, shown.map(_._1).toOption, shown.fold(_ => Nil, _._2.map(p => s"$where: $p")))
         }
-        def opened(page: String, account: User) = seen.collect { case (`page`, phase, `account`, Some(_), _) =>
-          phase
-        }.toSet
         (seen.flatMap(_._5) must beEmpty) and
-          // no origin and no button on a page of a tab (Round info is File rules' own page since design D's step 5, checked
-          // with the round form above)
+          // no origin and so no button on a page of a tab (RoundHeaderViewSpec)
           (seen.collect { case (page, _, _, Some(h), _) if h.origin.nonEmpty => page } must beEmpty) and
-          (seen.collect {
-            case (page, _, _, Some(h), _) if
-                  Seq(h.startStop, h.release, h.abandon).exists(_ != flow.Availability.Hidden) => page
-          } must beEmpty) and
-          // not by seeing nothing: each page opens for an admin somewhere (Disqualified files is Matching files'
-          // Disqualified tab since step 4, part 2, a list's lines its lines tab since part 3: checked with that page above)
-          foreach(Seq("preview", "preview from review")) { page =>
-            opened(page, c.admin) aka page must not(beEmpty)
+          // not by seeing nothing: each page opens for an admin and an organizer somewhere
+          foreach(for (page <- Seq("preview", "preview from review"); a <- accounts) yield page -> a) {
+            case (page, a) =>
+              seen.collect { case (`page`, phase, `a`, Some(_), _) => phase } aka s"$page, ${a.email}" must not(beEmpty)
           }
       }
     }
+  }
 
-    "say Round info's Active or Inactive for a round frozen for another round's job or left frozen beside the header's state, which does not say it, for an organizer and an admin on File rules; in no other phase [fix round 1, item 3; design D, step 5, task B3]" in {
+  "each page of the round's menu" should {
+
+    "pass its header the values RoundHeader.load gives root, a series admin and an admin who judges the round: a round left frozen (root's release) and an open one with a failed change (root's abandon), on the statistics, File rules, Matching files' three tabs, Jurors and voting and a preview" in {
       testDbApp { app =>
         val c = phaseContest()
-        val messages = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
-        val frozen = Set[Phase](Phase.FrozenForOther, Phase.LeftFrozen)
+        val series = seriesAdmin(c)
+        val frozen = roundIn(c, Phase.LeftFrozen)
+        val open = roundIn(c, Phase.Open)
+        val failed = RoundHeaderFixture.failedChange(c, open)
+        val abandon = routes.RoundMembershipJobController.abandon(failed).url
         val seen = for {
-          phase <- Phase.all
-          round = roundIn(c, phase)
-          account <- Seq(c.organizer, c.admin)
-          doc <- get(app, account.email, s"/admin/rounds/${round.getId}/rules").toSeq
+          round <- Seq(frozen, open)
+          id = round.getId
+          lines = listVersion(c, round)
+          job = previewJob(c, round)
+          (path, here, from, tab) <- Seq(
+            (s"/roundstat/$id", flow.MenuTab.Statistics, "stat", None),
+            (formPath(c, round), flow.MenuTab.Rules, "rules", None),
+            (s"/admin/rounds/$id/files", flow.MenuTab.Files, "review", Some("in")),
+            (s"/admin/rounds/$id/files?tab=dq", flow.MenuTab.Files, "review", Some("dq")),
+            (s"/admin/rounds/$id/files?tab=lines&version=$lines", flow.MenuTab.Files, "review", Some("lines")),
+            (s"/admin/rounds/$id/jurors", flow.MenuTab.Jurors, "jurors", None),
+            (s"/admin/rounds/$id/source/preview/$job", flow.MenuTab.Files, "", None))
+          account <- Seq(c.root, series, c.adminJuror)
         } yield {
-          val stored = roundDao.findById(round.getId).get
-          val badge = messages(if (stored.active) "round.badge.active" else "round.badge.inactive")
-          val status = Option(doc.selectFirst("#round-header-state #round-header-state-badge")).map(_.text)
-          (phase, account.email, status, if (frozen(phase)) Some(badge) else None)
+          val result =
+            route(app, FakeRequest(GET, path).withSession(Secured.UserName -> account.email).withCSRFToken).get
+          val header = headerOf(c, account, round, here, from, tab, Some(lines))
+          val problems =
+            if (status(result) != OK) Seq(s"answers ${status(result)}")
+            else {
+              val d = Jsoup.parse(contentAsString(result))
+              // root's Abandon on the open round posts to the failed job itself, on a page an origin names (not on a
+              // preview): the job the header reads, not one the job's own fields name
+              val abandons = d.select("#round-header form#round-header-abandon").asScala.map(_.attr("action")).toSeq
+              val wanted = if (account == c.root && round == open && from.nonEmpty) Seq(abandon) else Nil
+              header.fold(Seq("no header"))(h => wired(app, d, h).toSeq) ++
+                Option.when(abandons != wanted)(s"Abandon posts to $abandons, not $wanted")
+            }
+          (account, header, problems.map(p => s"$path, ${account.email}: $p"))
         }
-        (seen.collect {
-          case (phase, who, got, want) if got != want => s"${phase.id}, $who: $got, expected $want"
-        } must beEmpty) and
-          (seen.size must_== 2 * Phase.all.size)
+        // not by comparing nothing: root's release and abandon offered, the series admin's Start or Stop
+        (seen.flatMap(_._3) must beEmpty) and
+          (seen.exists { case (a, h, _) =>
+            a == c.root && h.exists(_.release == flow.Availability.Offered)
+          } must beTrue) and
+          (seen.exists { case (a, h, _) =>
+            a == c.root && h.exists(_.abandon == flow.Availability.Offered)
+          } must beTrue) and
+          (seen.exists { case (a, h, _) =>
+            a == series && h.exists(_.startStop == flow.Availability.Offered)
+          } must beTrue)
       }
     }
   }
