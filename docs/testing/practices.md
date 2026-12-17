@@ -234,7 +234,7 @@ transaction is invisible to it (`Secured.userFromRequest`, `GalleryService`, `Ro
 | Pure DAO tests (session explicitly threaded) | extend `testkit.RollbackDbSpec`, `new AutoRollbackDb { }` (specs2); or `dbTest { session => }` (`AutoRollbackMunitDb`) |
 | Service/controller tests (`autoSession` internally) | extend `testkit.DbSpec`: `BeforeAll` + `BeforeEach(SharedTestDb.truncateAll())` |
 | Tests needing a running Play app | extend `testkit.AppDbSpec` (`PlayTestDb`), call `testDbApp { implicit app => }` |
-| Tests needing custom Play config | add `implicit val cfg: Map[String, String] = Map(...)` before `testDbApp` call — starts a fresh per-test app; for examples that share the config, `private val own = new OwnDbApp(cfg)`, `own { app => }`, stopped in `afterAll` (`own.stop()`): one app per spec, truncated per call (§2.6) |
+| Tests needing custom Play config | add `implicit val cfg: Map[String, String] = Map(...)` before `testDbApp` call — starts a fresh per-test app; for examples that share the config, `private val own = new OwnDbApp(cfg)`, `own { app => }`, stopped in `afterAll` (`own.stop()`; several: `OwnDbApp.stopAll`): one app per spec, truncated per call (§2.6) |
 | Tests through the release's filters (CSP, allowed hosts, CSRF on) | `ProductionFilters.withSharedApp { app => }` (or `CsrfTestApp.withCsrfApp`): one JVM-wide app, truncated per call, never stopped by a spec (no `running`, no `TestServer`); an example that moves app-level state (the pre-S3 upgrade window), binds modules or serves the app uses `ProductionFilters.withApp` / `withAppWith`; one config shared by a spec's examples: `ProductionFilters.OwnApp`, stopped in `afterAll` |
 
 **2.1a The cleanup and its guard.** `SharedTestDb.truncateAll()` (and `SharedPlayApp.truncateAll()`,

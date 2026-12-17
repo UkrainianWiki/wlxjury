@@ -2,6 +2,8 @@ package db.scalikejdbc
 
 import play.api.Application
 
+import scala.util.{Failure, Try}
+
 /** An app with `config` that a spec's examples share, for a config key the shared app doesn't have
   * (testing practices §2.6): started at its first use, the shared database truncated before each
   * example, stopped by [[stop]] (the spec's `afterAll`). So the app starts once per spec instead of
@@ -24,13 +26,23 @@ final class OwnDbApp(config: Map[String, String]) {
         built
       }
     }
+    require(!started.actorSystem.whenTerminated.isCompleted, "this OwnDbApp was stopped: a spec stops it in afterAll only")
     SharedTestDb.truncateAll()
     SharedPlayApp.forgetAnswers(started)
     body(started)
   }
 
   def stop(): Unit = synchronized {
-    app.foreach(PlayTestDb.stop)
-    app = None
+    try app.foreach(PlayTestDb.stop)
+    finally app = None
   }
+}
+
+object OwnDbApp {
+
+  /** Stops each of `apps`, also when stopping one fails (else the rest would keep their pools for the
+    * rest of the fork), then throws the first failure.
+    */
+  def stopAll(apps: Iterable[OwnDbApp]): Unit =
+    apps.toList.map(app => Try(app.stop())).collectFirst { case Failure(e) => e }.foreach(e => throw e)
 }

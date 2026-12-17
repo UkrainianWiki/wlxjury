@@ -20,13 +20,16 @@ class GalleryRegionsSpec extends AppDbSpec with AfterAll {
 
   private case class Fixture(contest: ContestJury, admin: User, juror: User, round: Round)
 
-  /** An app of each gallery.regionCounts mode, that the examples share (testing practices §2.6). */
+  /** An app of each gallery.regionCounts mode but "all", that the examples share (testing practices §2.6). "all"
+    * is the shared app's: the tests' config doesn't set the key, and GalleryController reads its absence as "all".
+    */
   private val regionCountsApps: Map[String, OwnDbApp] =
-    Seq("juror", "all", "off").map(mode => mode -> new OwnDbApp(Map("gallery.regionCounts" -> mode))).toMap
+    Seq("juror", "off").map(mode => mode -> new OwnDbApp(Map("gallery.regionCounts" -> mode))).toMap
 
-  private def withRegionCounts[T](mode: String)(body: Application => T): T = regionCountsApps(mode)(body)
+  private def withRegionCounts[T](mode: String)(body: Application => T): T =
+    if (mode == "all") testDbApp(body) else regionCountsApps(mode)(body)
 
-  override def afterAll(): Unit = regionCountsApps.values.foreach(_.stop())
+  override def afterAll(): Unit = OwnDbApp.stopAll(regionCountsApps.values)
 
   /** A contest with a binary round whose juror has a file of each of `monumentIds`, page ids 1, 2, ... */
   private def fixture(name: String, country: String, year: Int, template: Option[String], monumentIds: Seq[String])
