@@ -268,29 +268,46 @@ cleans the tables once and calls the spec's `buildFixture(app)` once, before the
 (`beforeAll`); the examples read `fixture` and run on the shared app as it left it
 (`readApp { app => … }`, or `readAppFaking(fakes)` for §2.6's fakes), each with the caches a cleanup resets reset
 (`SharedTestDb.resetCaches`: the id-keyed caches and the app's Wikimedia). `testDbApp` and its
-variants clean the tables, so there they refuse. A spec that mixes reads and writes splits in two:
+variants clean the tables, so there they refuse, and so does every cleanup inside an example
+(`SharedTestDb.truncateAll`, `SharedPlayApp.truncateAll`, `ProductionFilters.withSharedApp` and
+`withApp`, so `withCsrfApp`: `SharedTestDb.refusingCleanups`). A failed build is every example's
+error, with the build's own exception. A spec that mixes reads and writes splits in two:
 `<Name>ReadSpec` with the examples that only read on the common fixture, the rest in `<Name>Spec`
 (an `AppDbSpec`).
-- **The write check** (`testkit.WriteCheck`, every example): MariaDB's global `Handler_write`,
-  `Handler_update` and `Handler_delete`, read before and after the example on a connection of
-  their own (`testkit.DbWrites`). Any row inserted, updated or deleted by anything since the last
-  check fails the example, a rolled-back one too: "the database was written in this example
-  (Handler_update +1; tables changed: api_token)", the tables named by their `CHECKSUM TABLE`
-  against the one after the build. The fixture is then built again, so the next example starts
-  from it. A write between two examples (a thread left running) fails the next one, before it runs.
+- **The write check** (`testkit.WriteCheck`, before and after every example, on a connection of
+  its own as root, `testkit.DbWrites`): the database's state against its baseline after the
+  build. The state is every table's checksum (`CHECKSUM TABLE`; for `job` and `round_image`, whose
+  generated column made it come out different for the same rows now and then, a query's CRC32 over
+  their other columns) and every table's definition (columns and indexes from `information_schema`,
+  the tables listed when read, so one created or dropped counts). A row inserted, updated or deleted,
+  a `TRUNCATE` and an `ALTER` fail the example: "the database was written in this example (tables
+  changed: api_token; Handler_update +1)". So does a transaction of another connection left open
+  with rows written (`INNODB_TRX`, which needs root; it is a cache, filled again at most every
+  100 ms, so the baseline waits for a fresh read and an example's check may miss one opened in the
+  last 100 ms). The fixture is then built again, so the next example starts from it; a change
+  between two examples (a thread left running) fails the next one, before it runs. A write rolled
+  back changes nothing and passes.
+- **The counters only gate it.** MariaDB's global counters (`Handler_write`, `Handler_update`,
+  `Handler_delete`; `Com_commit`, `Com_rollback` and the XA ones; `Com_truncate`, `Com_alter_table`
+  and the other DDL) are read at each check: a row changes only by a statement that moves a
+  handler counter or by a `COMMIT` of one, a definition or a `TRUNCATE` only by DDL, so with none
+  moved the state isn't read (about 1 ms a check), and with no DDL its definitions aren't (a
+  checksum read about 5 ms, the baseline with its definitions 12–25 ms a build). Moved, they decide
+  nothing: a read moves them too (a window function, `ROW_NUMBER() OVER`, counts about one
+  `Handler_update` a row: the large view's `RoundImageQuery.imageRank`), and a `TRUNCATE` or DDL
+  moves no handler counter. In the message they are detail.
+- **Why the whole server:** a fork's specs run one at a time on its own container, and the tests'
+  config starts no timer that writes (jobs inline, `roundCounts.mode = manual`, the legacy password
+  retirement off), so what the check sees is the running spec's: the app's pool, the shared pool
+  and the test's own code alike, with the app unchanged. A SELECT-only account for the app (the
+  GET audit's `GetReadOnlySpec` design) would need the shared pool, which the fixtures and the app
+  share, swapped per spec (100 ms a registration, §2.4) and would turn a write into a 500 or into
+  nothing where the app swallows the error, instead of a failure naming it. The check's own reads
+  move no counter (`WriteCheckSpec`).
 - **What writes:** page GETs write nothing (the contest switch and `last_seen` are the cookie); a
   Bearer request touches `api_token.last_used_at`, an OAuth sign-in its `user_identity`, and the
   image proxy's 404 path stores Commons' answer ([GET audit](../plans/2026-12-16-get-writes-audit.md)).
   A refused POST that writes nothing is a read here.
-- **Why global counters:** a fork's specs run one at a time on its own container, and the tests'
-  config starts no timer that writes (jobs inline, `roundCounts.mode = manual`, the legacy password
-  retirement off), so the counters move only by the running spec: the app's pool, the shared pool
-  and the test's own code alike, with the app unchanged. A session's own counters would miss the
-  app's connections; a SELECT-only account for the app (the GET audit's `GetReadOnlySpec` design)
-  would need the shared pool, which the fixtures and the app share, swapped per spec (100 ms a
-  registration, §2.4) and would turn a write into a 500 or into nothing where the app swallows the
-  error, instead of a failure naming it. The check's own reads move no counter (`WriteCheckSpec`;
-  a read's internal temporary tables count apart, `Handler_tmp_*`).
 
 *Why:* the cleanup costs about 5 ms since §2.1a, but a spec's fixture costs 20–230 ms an example;
 built once, the examples that share it skip it. Sized by a one-fork run (test-levels
@@ -1187,7 +1204,7 @@ accumulate until `target/browser-test/` is deleted.
 |---|---|---|
 | 1.4 a spec on the database extends a `testkit` base | `testkit.SpecBasesSpec` (a scan of `test/`'s class headers, with its self-test and an allowance per file with a reason, empty) | enforced |
 | 1.4a a spec's own members private; none unused | `testkit.SpecMembersSpec` (with its self-test); `-Wunused:privates` as an error in Test (`build.sbt`) | enforced |
-| 2.1b a `ReadOnlyFixtureSpec`'s examples write nothing | its write check after each example (`testkit.WriteCheck`, with `WriteCheckSpec`'s self-test) | enforced per spec |
+| 2.1b a `ReadOnlyFixtureSpec`'s examples write nothing and clean nothing | its write check before and after each example (`testkit.WriteCheck`) and `SharedTestDb.refusingCleanups`, with `WriteCheckSpec`'s self-test | enforced per spec |
 | 2.4 the pool belongs to Play's app; the tests' own pool is HikariCP | `ConnectionPoolConfigSpec` | enforced |
 | 3.1 lock specs fail without the lock | each lock spec's own "without the lock" check (db §7.6) | enforced per spec |
 | 3.2 `round_image` invariants | `RoundImageInvariants` in the write specs | enforced |
