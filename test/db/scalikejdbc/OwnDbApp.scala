@@ -26,7 +26,8 @@ final class OwnDbApp(config: Map[String, String]) {
         built
       }
     }
-    require(!started.actorSystem.whenTerminated.isCompleted, "this OwnDbApp was stopped: a spec stops it in afterAll only")
+    require(!started.actorSystem.whenTerminated.isCompleted,
+      "an OwnDbApp's app was stopped by a spec: never use running(app) or app.stop() on it, only stop()")
     SharedTestDb.truncateAll()
     SharedPlayApp.forgetAnswers(started)
     body(started)
