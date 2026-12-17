@@ -3,7 +3,7 @@
 Status: stage 1 (static reading, counting and research) done; stage 2's baseline (A–C on master
 `c24f5924`, §8 step 2) measured on 2026-12-15, results in §10; §8 step 3 under way: §5.1's first three fixes measured in §11 (the
 base classes pass 2048m; the sampled live heap, median 1,567 MB, is still 67 MB over the 1.5 GB target); Q10's run-time lever,
-`parallel-forks`, built and measured in §12 (3 forks: a full run 971 s → 401 s locally, CI's `test` 824 s → 454 s); where a run's time goes, by activity, and the forks' memory and lambda classes in §12's last subsections (2026-12-16); the lambda-class questions (`memory-criterion`, `recycled-forks`, `fourth-fork`, `by-value-rewrite`, `junit-target`) decided by the maintainer on 2026-12-16, in §12. **Decided
+`parallel-forks`, built and measured in §12 (3 forks: a full run 971 s → 401 s locally, CI's `test` 824 s → 454 s); where a run's time goes, by activity, and the forks' memory and lambda classes in §12's last subsections (2026-12-16); the lambda-class questions (`memory-criterion`, `recycled-forks`, `fourth-fork`, `by-value-rewrite`, `junit-target`) decided by the maintainer on 2026-12-16, in §12. The isolation plan's run levers (the container's own address, `SET autocommit`, AppCDS, 4–6 forks) measured in §12's "Run levers (2026-12-17)", its questions open. **Decided
 (the maintainer, 2026-12-03): §9's recommended defaults, Q1–Q10, as written there.** The quick wins of §0 went
 in with #293 (`QueryPlanSpec` only with `-Dwlxjury.query-plans=true`: master pushes, the weekly and manual runs,
 release PRs and PRs labelled `query-plans`). Date: 2026-11-30.
@@ -2422,6 +2422,238 @@ were and lose the full suite's 2 forks in 5 GB.
 
 *Decided 2026-12-17 (the maintainer):* the rule stays as built. A targeted `testOnly` in the
 default slot recycles too, and `-Dwlxjury.test.recycle=off` is the way back to one plain fork.
+
+### Run levers (2026-12-17)
+
+Branch `docs/test-run-levers`, on master `3b49be1c` (#440). The isolation plan's `run-levers` item
+([2026-12-16-test-db-isolation-and-parallelism.md](2026-12-16-test-db-isolation-and-parallelism.md),
+§2 and §3 item 2): four levers, each alone against today's base (384m forks set by the build,
+`PerForkGb` 1.35, `SbtGb` 2.5, recycled forks when memory is short, targeted truncation, the shared
+pool kept, precomputed hashes, no fixed waits, the Gatling fixture built in batches). Trial flags
+and a trial patch in the worktree only, never committed: nothing in the build or the app changes
+here.
+
+**How it was measured.** As in "Recycled forks at 384m": the full suite (with `flow`'s and Jest)
+after a warm `Test/compile`, each run alone on the lock (`--lock --exclusive --timeout 2400`),
+`data/cache` deleted before each (the Gatling fixture built, as on CI), OpenJDK 17.0.21, Docker
+29.4.2, `mariadb:10.6.22`, the forks forced with `-Dwlxjury.test.forks=N
+-Dwlxjury.test.recycle=off`, one GC log per fork, the same sampler (sbt's and each fork JVM's
+`VmRSS` and CPU every second, each of the run's containers' cgroup memory and CPU) and
+`/usr/bin/time` for the CPU of sbt and its children. New here, from the sixth run on: each
+`docker-proxy` process's CPU every 2 s, `vmstat` every second, and every process on the host every
+5 s (its CPU, and whether it runs in the worktree), so that each run's window shows what else ran.
+A fork's time is its JVM's life, from the sampler.
+
+**The host was not quiet.** The lock keeps other sbt runs out, not other work: other agents' JVMs
+(an sbt build of another project, short Java tools) and the IDE ran beside most runs. The
+processes that were not the run's used 128–1,967 CPU s in a run's window (up to 5 of the 12 cores;
+"others" below). That load slows a run: over the nine 3-fork runs whose load was sampled and whose lever saved
+nothing (the bases, `train`, `reorder1`, `cds1`, `cdsv`), the wall time rose about 0.05 s per CPU
+second of others' load (a least-squares line, 0.0488 s and 301 s at none; residuals −12 to +5 s).
+So each lever is compared with runs under similar load, and with the two quiet runs without a
+lever that paid (`base6` 306 s at 133 CPU s, `train` 310 s at 128; #440's bases were 301 and
+306 s). The first
+five runs (before 10:40) have no host samplers, so their load is unknown.
+
+**All runs**, in run order. CPU: sbt and its children (`/usr/bin/time`); containers: the run's
+MariaDB containers' cgroup CPU; proxy: `docker-proxy`'s CPU; others: the CPU of every process not
+of the run in its window; fork JVMs' peaks in fork order; busiest: the last fork's end against the
+other forks' ends, from sbt's start. Every run passed: 5,608 tests (5,598 passed, 10 skipped, 1
+pending) and `flow`'s 217.
+
+| Run (agent-check log) | Forks | Lever | `sbt test` | Others (CPU s) | At a quiet host | CPU: sbt and children, containers, `docker-proxy` | Fork JVMs' peaks (MB) | Peak in all | Last fork's end / the others' |
+|---|---:|---|---:|---:|---:|---|---|---:|---|
+| base1 (`20261217-095859-22649`) | 3 | — | 336 s | — | — | 1,043 s, 301 s, — | 985, 1112, 1054 | 5.62 GB | 345 / 314–337 s |
+| direct1 (`20261217-100840-53190`) | 3 | (a) | 309 s | — | — | 1,007 s, 286 s, — | 964, 1105, 1086 | 5.89 GB | 317 / 280–295 s |
+| f4 (`20261217-102108-83463`) | 4 | (d) | 293 s | — | — | 1,156 s, 304 s, 97 s | 939, 1070, 1004, 1007 | 6.49 GB | 300 / 239–252 s |
+| f5 (`20261217-102920-105911`) | 5 | (d) | 302 s | — | — | 1,401 s, 352 s, 119 s | 854, 904, 980, 997, 996 | 7.01 GB | 309 / 258–292 s |
+| f6 (`20261217-104006-132866`) | 6 | (d) | 276 s | ≈350* | 265 s | 1,488 s, 344 s, 116 s | 911, 868, 934, 864, 841, 953 | 7.77 GB | 284 / 206–240 s |
+| base2 (`20261217-104621-155463`) | 3 | — | 334 s | — | — | 985 s, 287 s, 93 s | 997, 1118, 1049 | 5.93 GB | 341 / 309–336 s |
+| train (`20261217-105916-192562`) | 3 | jars first, class-load log | 310 s | 128 | 310 s | 980 s, 285 s, 90 s | 991, 1124, 1080 | 5.68 GB | 318 / 287–307 s |
+| base3 (`20261217-110634-211169`) | 3 | — | 378 s | 1,470 | 313 s | 1,119 s, 330 s, 106 s | 993, 1114, 1041 | 5.64 GB | 386 / 356–380 s |
+| direct2 (`20261217-111326-233661`) | 3 | (a) | 306 s | 604 | 283 s | 1,020 s, 293 s, 3 s | 971, 1110, 1034 | 6.06 GB | 315 / 282–304 s |
+| cds1 (`20261217-112453-268153`) | 3 | (c) archive | 324 s | 541 | 304 s | 1,025 s, 299 s, 95 s | 980, 1110, 1066 | 5.64 GB | 338 / 310–334 s |
+| f6b (`20261217-113104-288228`) | 6 | (d) | 368 s | 1,967 | 278 s | 1,597 s, 376 s, 130 s | 951, 935, 864, 854, 858, 924 | 7.42 GB | 379 / 274–332 s |
+| base4 (`20261217-113800-313259`) | 3 | — | 400 s | 1,920 | 313 s | 1,129 s, 335 s, 110 s | 965, 1112, 1052 | 5.55 GB | 406 / 381–403 s |
+| f4b (`20261217-114525-334476`) | 4 | (d) | 316 s | 623 | 292 s | 1,211 s, 317 s, 104 s | 920, 1031, 1008, 1031 | 6.52 GB | 322 / 256–276 s |
+| reorder1 (`20261217-115129-352537`) | 3 | jars first | 333 s | 605 | 310 s | 1,049 s, 302 s, 97 s | 978, 1102, 1063 | 5.79 GB | 342 / 314–338 s |
+| base5 (`20261217-115923-374172`) | 3 | — | 361 s | 1,480 | 295 s | 1,074 s, 318 s, 102 s | 972, 1124, 1066 | 5.62 GB | 368 / 337–361 s |
+| direct3 (`20261217-120840-397099`) | 3 | (a) | 322 s | 1,092 | 275 s | 1,067 s, 296 s, 3 s | 989, 1124, 1075 | 5.56 GB | 335 / 301–322 s |
+| cdsv (`20261217-121750-418853`) | 3 | (c) archive, `-Xshare:on`, class-load log | 328 s | 514 | 309 s | 1,004 s, 298 s, 96 s | 991, 1126, 1051 | 5.64 GB | 336 / 306–330 s |
+| f6c (`20261217-122426-439131`) | 6 | (d) | 286 s | 527 | 267 s | 1,513 s, 348 s, 119 s | 917, 890, 940, 866, 841, 956 | 7.93 GB | 292 / 201–250 s |
+| base6 (`20261217-123013-459373`) | 3 | — | 306 s | 133 | 306 s | 980 s, 284 s, 91 s | 982, 1111, 1079 | 5.62 GB | 314 / 286–305 s |
+| f5b (`20261217-123552-474173`) | 5 | (d) | 257 s | 137 | 257 s | 1,328 s, 324 s, 105 s | 856, 871, 937, 908, 1001 | 7.27 GB | 264 / 217–248 s |
+| direct4 (`20261217-124040-489985`) | 3 | (a) | 284 s | 187 | 281 s | 959 s, 272 s, 3 s | 967, 1103, 1074 | 5.62 GB | 291 / 263–281 s |
+| f6d (`20261217-124604-505130`) | 6 | (d) | 299 s | 876 | 263 s | 1,528 s, 359 s, 120 s | 922, 888, 912, 866, 833, 961 | 8.09 GB | 306 / 206–253 s |
+| f4c (`20261217-125135-523810`) | 4 | (d) | 337 s | 1,044 | 292 s | 1,241 s, 329 s, 108 s | 944, 1007, 1012, 1038 | 5.95 GB | 346 / 270–300 s |
+| base7 (`20261217-125746-542603`) | 3 | — | 355 s | 1,116 | 307 s | 1,086 s, 316 s, 102 s | 974, 1150, 1054 | 5.61 GB | 364 / 335–351 s |
+
+\* `f6` ran before the host sampler: its others' load is estimated from `vmstat` (8.1 cores busy
+against the run's own 6.9). "At a quiet host" is the run's time less 0.0488 s per CPU second of
+others' load above 130 (the quiet bases'), the line's slope.
+
+#### (d) More forks: the largest saving
+
+| Forks | Runs (others, CPU s) | `sbt test`; at a quiet host | CPU of sbt and its children | Peak in all | `--run-gb` (2.5 + 1.35 × N) | Last fork's end / the others' |
+|---|---|---:|---:|---:|---:|---|
+| 3 | base1–base7 (7 runs; 133–1,920) | 306–400 s; 295–313 s, median 307 s | 980–1,129 s | 5.55–5.93 GB | 7 (6.55) | base6: 314 / 286–305 s |
+| 4 | f4, f4b, f4c (unknown, 623, 1,044) | 293, 316, 337 s; 292 s and 292 s | 1,156–1,241 s | 5.95–6.52 GB | 8 (7.9) | 300 / 239–252, 322 / 256–276, 346 / 270–300 s |
+| 5 | f5, f5b (unknown, 137) | 302, 257 s; 257 s | 1,328–1,401 s | 7.01–7.27 GB | 10 (9.25) | 309 / 258–292, 264 / 217–248 s |
+| 6 | f6, f6b, f6c, f6d (≈350, 1,967, 527, 876) | 276–368 s; 263–278 s, median 266 s | 1,488–1,597 s | 7.42–8.09 GB | 11 (10.6) | 284 / 206–240, 292 / 201–250, 306 / 206–253 s |
+
+- **Wall time against forks.** At a quiet host (the runs' times less their others' load, by the
+  line above) 3 forks take about 307 s (295–313), 4 forks 292 s (−15 s, −5 %), 5 forks 257 s
+  (−50 s, −16 %; one quiet run, the other 5-fork run's load was not sampled) and 6 forks 263–278 s
+  (median 266 s, −41 s, −13 %). The quiet runs alone say the same: 3 forks 306 and 310 s, 5 forks
+  257 s. Beyond 5 nothing more: the sixth fork adds as much contention as it takes work.
+- **CPU.** The run's CPU grows with the forks: 980–1,129 s at 3, 1,156–1,241 s at 4, 1,328–1,401 s
+  at 5, 1,488–1,597 s at 6 (+50 %); the forks' own 863–1,029 s, 1,057–1,134 s, 1,232–1,299 s and
+  1,387–1,483 s. Each fork is a JVM that starts, loads its classes and compiles the same hot code,
+  and a MariaDB container. The host was busy 4.7–4.8 of its 12 cores on average in the quiet
+  3-fork runs and 7.4 in the quiet 5-fork run.
+- **The busiest fork.** `project/test-durations.tsv` balances the groups by the one-fork times
+  (expected 218 s each at 4). Under N forks the database- and page-heavy specs slow more than the
+  rest (`FlywayUpgradeSpec` 40–55 s at 3 forks, 67–93 s at 6; `RoundSourceApplySpec` 18 s at 3,
+  51–77 s at 6), so the last fork ends 80–105 s after the earliest at 6 forks, 45–75 s at 4 and 5, 25–35 s at 3
+  (the table). A balance measured at N forks would shorten the tail.
+- **Memory against `--run-gb`.** Peak in all 6.0–6.5 GB at 4 forks (`--run-gb` 8), 7.0–7.3 GB at 5
+  (10), 7.4–8.1 GB at 6 (11): each within 2.5 + 1.35 × N. A fork JVM peaks lower with more forks
+  (840–960 MB at 6 against 970–1,130 MB at 3), since each runs fewer specs.
+- **The specs pass at 6 forks** in all four runs, the lock and timing specs included
+  (`HandlerLocksSpec`, the `LockWaits` specs, `WallTimeCheckSpec`, the job specs), also in `f6b`
+  beside 5 cores of others' load: 5,608 tests, no failure, in each of the nine runs at 4–6 forks.
+- **What it would take.** `TestForks`' default is one fork per 4 cores, at most 3. A run admitted
+  alone on the lock (`AGENT_CHECK_ADMITTED_ALONE=yes`) with the memory for it (`--run-gb 10`) could
+  get 5 on 12 or more cores; shared runs keep today's rule, so the host's three slots still hold
+  at most 9 forks. CI's 4 cores gain nothing (CI sets 3 forks on 4 cores already). A change in
+  `TestForks.plan` and `TestForksSpec`, testing §8.5's and workflow §4.7's figures, a
+  `--run-gb 10` in the documented full-suite command, and 5 against 6 measured again on a quiet
+  host in that PR (one quiet 5-fork run here). A durations file measured at 5 forks would also
+  shorten the tail.
+
+#### (a) The database's own address: the next saving
+
+`SharedTestDb` takes Testcontainers' `jdbcUrl`, `jdbc:mariadb://localhost:<mapped port>/wlxjury`,
+so every statement goes through Docker's userland proxy (`docker-proxy`, one process per mapped
+port and address family). Testcontainers gives the container's own address on Docker's network
+(`container.getContainerInfo.getNetworkSettings.getNetworks`, here 172.17.0.x on the default
+bridge), reachable from the host on Linux. The trial patch (`-Dwlxjury.test.db-direct=true`)
+replaced the host and port in the URL `SharedTestDb` hands out, and in its migration run, with
+that address and 3306; every spec that derives its URL from `SharedTestDb.jdbcUrl` followed (the
+migration specs' scratch databases among them). The Gatling fixture's, `SchemaBaselineSpec`'s and
+`QueryPlanSpec`'s own containers kept the mapped port. Docker's `userland-proxy: false` was not
+tried: it is a daemon-wide setting that needs Docker restarted under the other builders' runs.
+
+| Run (others, CPU s) | `sbt test` | Against the base | Forks' CPU | Containers' CPU | `docker-proxy` |
+|---|---:|---:|---:|---:|---:|
+| direct1 (unknown) | 309 s | base1, base2: 334, 336 s (unknown load) | 911 s | 286 s | — |
+| direct2 (604) | 306 s | line 331 s: −25 s | 916 s | 293 s | 3 s |
+| direct3 (1,092) | 322 s | line 354 s: −32 s | 947 s | 296 s | 3 s |
+| direct4 (187) | 284 s | quiet bases 306, 310 s: −22 to −26 s | 863 s | 272 s | 3 s |
+
+- **About 25 s of a 3-fork run (8 %):** 284 s against the quiet bases' 306–310 s, and 24–32 s
+  under the line of the loaded runs. `docker-proxy`'s 90–130 s of CPU a run goes (3 s remain:
+  the Ryuk containers' ports). The forks' and containers' CPU stay as they were: the saving is
+  latency, about 35 µs a statement (about 0.7 million statements a fork).
+- **CI:** GitHub's Ubuntu runners run Docker Engine on the host, so the bridge address is
+  reachable there too, and the proxy's CPU competes with the 3 forks on 4 cores; not measured on
+  CI.
+- **macOS and Windows:** Docker Desktop runs the containers in a VM whose bridge the host can't
+  reach, nor can a rootless Docker's or Podman's, nor a remote `DOCKER_HOST` or Testcontainers
+  Cloud. So the direct address must be a Linux-only choice with a fallback.
+- **What it would take** (its own PR, test code only): in `SharedTestDb`, when the Docker host is
+  local (Testcontainers' `DockerClientFactory` host is `localhost` on a Unix socket) and the
+  container has a bridge address, try a TCP connect to it with a short timeout and use it, else the
+  mapped port; `-Dwlxjury.test.db-direct=off` to force the mapped port; the same for the Gatling
+  fixture's container; one line in testing §2.2. `TestDocker` and the rest stay.
+
+#### (c) AppCDS of the library jars: no saving
+
+#425 rejected C1 alone (+20 % on the five slowest specs) and #435 ("Lambda classes in the test
+JVMs", `appcds-archive`) found that Scala's lambdas are never archived, that the archive refuses
+class directories and is dropped when a jar changes, and that the JVMs ran 3–5 % faster on specs
+without a database. New here: a static archive of the JDK's and the library jars' classes only,
+for the forks of a full run.
+- **Built cheaply and kept valid:** one training run with `-Xlog:class+load` (`train` above) gave
+  19,552 classes (3,872 of the JDK, 15,680 from coursier's jars); `java -Xshare:dump` with that list
+  and the coursier jars as the class path took 31 s and wrote 184 MB. The forks' class path had to
+  put the coursier jars first (`set Test / fullClasspath`, the class directories and the
+  scalawiki jars after them: those have an `application.conf` and a `logback.xml` that would
+  otherwise win, and change when scalawiki is published again). No file is in both a class
+  directory and a coursier jar. The archive stays valid until a library jar changes (a dependency
+  update); a stale archive turns sharing off silently (`-Xshare:auto`), the JDK's own archive with
+  it.
+- **Used:** with `-Xshare:on` (which fails a JVM that can't map it), 16,453–18,413 classes a fork
+  came from the archive, 160–324 from jars. The archive's heap objects are ignored under the forks'
+  serial collector (JDK 17 maps them only under G1).
+- **No saving:** `cdsv` (archive, class-load log) 328 s at others 514 against `train` (the same
+  class path and log, no archive) 310 s at 128, which is on the line at 514; `cds1` 324 s at 541
+  against `reorder1` (the class path alone) 333 s at 605. The forks' CPU: 903 and 908 s against
+  878 and 939 s. The forks' peak RSS is the same. Reading 16–18 thousand classes from the archive
+  instead of the jars saves a few seconds a fork at most, within the noise of a 300 s fork.
+- So not worth a training run and a class path order of its own. Not taken.
+
+#### (b) The `SET autocommit` round trips: no setting skips them
+
+The 195,003 `SET autocommit = ?` of the profiled one-fork run (about 14 s of wall there, about
+5 s a fork at 3) are not redundant: neither the driver nor the pool sends one when the state is
+unchanged. From the source jars of the versions on the test class path (mariadb-java-client 3.5.3,
+HikariCP 5.0.1, scalikejdbc-core 4.3.5):
+- **Connector/J** `Connection.setAutoCommit` returns at once when the value equals the server's
+  `SERVER_STATUS_AUTOCOMMIT` flag, which every reply carries; `setReadOnly` sends nothing on a
+  plain connection; `setTransactionIsolation` already skips an unchanged level through the
+  server's session tracking (MariaDB 10.2+), so `useLocalSessionState` adds nothing.
+- **HikariCP** resets autocommit on return (`PoolBase.resetConnectionState`) only when the
+  connection's dirty bit is set and the value differs from the pool's default.
+- **ScalikeJDBC** `Tx.begin` calls `setAutoCommit(false)` and `Tx.commit` and `rollback` call
+  `setAutoCommit(true)`: two real changes per transaction, the third round trip being the
+  `COMMIT` (96,310 `COMMIT`s: 192,620 of them; the other 2,383 at rollbacks).
+
+The candidate settings make it worse or unsafe: the pool's `autoCommit=false` keeps the two per
+transaction (ScalikeJDBC sets it back on, the pool resets it off) and adds two to every
+`autoCommit`/`autoSession` call; ScalikeJDBC's `GlobalSettings.jtaDataSourceCompatible` skips its
+calls, so `localTx` would run without a transaction. What would remove one of the three round trips
+is an explicit `START TRANSACTION` on a connection left in autocommit (its `COMMIT` leaves
+autocommit on): a connection wrapper, or the application's own transaction runner of the explicit
+sessions plan. That is at most about 97,000 statements, about 7 s at one fork and 2–3 s of a
+3-fork run. Nothing was measured, since there is no setting to measure; the statements were counted
+in "Where the run's time goes". **Production** would share any such change: it would gain one round
+trip per transaction (a fraction of a millisecond on its LAN) and risk transaction semantics in a
+wrapper. Not worth its own PR; a note for the runner's design.
+
+#### Ranked, and what each would take
+
+1. **(d) 5 forks for a run alone on the lock: about 50 s of a quiet 3-fork run's 306–310 s
+   (−16 %),** for 1.4 GB more at the peak (7.3 against 5.6 GB) and a third more CPU. 4 forks save
+   about 15 s; 6 no more than 5. A `TestForks` rule and its spec, the docs' figures, and a
+   durations file measured at the default N.
+2. **(a) The container's own address: about 25 s (8 %)** at 3 forks, `docker-proxy`'s 90–130 CPU s
+   with it, no memory. Test code only (above), Linux only, with the mapped port as the fallback.
+   Not measured together with (d); the proxy's latency is per statement in every fork, so it
+   should save at 5 forks too.
+3. **(c) AppCDS of the library jars: none measurable.** Not taken.
+4. **(b) `SET autocommit`: no setting exists;** at most 2–3 s of a 3-fork run through a wrapper or
+   the runner. Not taken.
+
+**Questions for the maintainer** (word labels, [docs README](../README.md) §4):
+- **fork-cap.** Give a full run admitted alone on the lock, with `--run-gb 10`, 5 forks on a host
+  of 12 or more cores, and keep shared runs at one fork per 4 cores, at most 3 (and CI at 3)? About
+  50 s of 307 (−16 %), 1.4 GB more at the peak, a third more CPU; the fourth fork alone saves only
+  15 s. Options: `alone-five` (recommended), `four` (any run with the room gets 4), `keep-three`.
+- **db-direct.** Connect the tests to the container's own address on Linux, with a probe and the
+  mapped port as the fallback and `-Dwlxjury.test.db-direct=off` to force it (test code only, its
+  own PR)? About 25 s of a 3-fork run (8 %), no memory, `docker-proxy`'s 90–130 CPU s gone.
+  Recommended: `yes`; `no` keeps the mapped port everywhere.
+- **appcds-drop.** Close `appcds-archive` for the test JVMs: no measurable saving from a library
+  archive either? Recommended: `yes`.
+- **autocommit-production.** No driver or pool setting removes the `SET autocommit` round trips,
+  so nothing changes in production's pool or driver; at most one of the three round trips per
+  transaction could go, through a wrapper or the explicit sessions plan's transaction runner
+  (`START TRANSACTION` on an autocommit connection): note it for the runner's design, no PR of its
+  own? Recommended: `runner-note`; `none` drops it.
+
+The scripts, sampler files, GC logs, the trial patch and the archive are in the builder's ignored
+scratch folder of the worktree, not in the repository.
 
 ## Sources (accessed 2026-11-30)
 
