@@ -624,8 +624,8 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
 
     "change its source and filters as an admin who does not judge it: File rules' Which files, the preview's page, tiles and job, the apply and its job [area 1]" in {
       (differing("source: ") must beEmpty) and
-        (adminDid("source: File rules") === s"1 $Absent") and (adminDid("source: preview page") must startWith(
-          "200 ")) and
+        (adminDid("source: File rules") === s"1 $Absent") and
+        (adminDid("source: preview page") must startWith("200 ")) and
         (adminDid("source: apply") must startWith("303")) and (adminDid("source: files after") === "1,2,3,8")
     }
 
@@ -702,8 +702,8 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
           (textOf(preview, ReassignShown) must startWith("2 unrated files → 1 juror: root +2.")) and
           (confirmed must startWith("303 juror1's files in round “Shares” reassigned: 3 given")) and
           // the files juror1 had and had not voted on: now root's own
-          (before must beEmpty) and (pages(shares, root) === Seq(2L, 3L)) and (pages(shares, root, aside = true) === Seq(
-            10L)) and
+          (before must beEmpty) and (pages(shares, root) === Seq(2L, 3L)) and
+          (pages(shares, root, aside = true) === Seq(10L)) and
           (pages(shares, juror1) === Seq(1L)) and
           (log must contain("Round 2: juror1; Files moved: 3; Files left waiting for a juror: 0"))
       }

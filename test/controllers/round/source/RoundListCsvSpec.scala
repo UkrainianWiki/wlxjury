@@ -58,8 +58,8 @@ class RoundListCsvSpec extends AppDbSpec {
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         def refusedWith(typed: String, bytes: Array[Byte], key: String, args: Any*) = {
           val response = postMultipart(app, admin, listFields(contest.getId, typed), Some(bytes))
-          (status(response) === BAD_REQUEST) and (Jsoup.parse(contentAsString(response)).text must contain(
-            messages(key, args: _*)))
+          (status(response) === BAD_REQUEST) and
+            (Jsoup.parse(contentAsString(response)).text must contain(messages(key, args: _*)))
         }
         refusedWith("", "filename\nKöln.jpg\n".getBytes(StandardCharsets.ISO_8859_1), RoundListCsv.EncodingKey) and
           refusedWith("File:Typed.jpg", "filename\nA.jpg\n".getBytes(StandardCharsets.UTF_8),
@@ -330,8 +330,8 @@ class RoundListCsvSpec extends AppDbSpec {
         val fields = listFields(contest.getId, "").map { case ("sourceMode", _) => "sourceMode" -> "all"; case p => p }
         val response = postMultipart(app, admin, fields, Some("filename\nA.jpg\n".getBytes(StandardCharsets.UTF_8)))
         val box = Jsoup.parse(contentAsString(response)).select("textarea[name=sourceFileList]").text
-        (status(response) === BAD_REQUEST) and (box must contain("A.jpg")) and (Round.findByContest(
-          contest.getId) must beEmpty)
+        (status(response) === BAD_REQUEST) and (box must contain("A.jpg")) and
+          (Round.findByContest(contest.getId) must beEmpty)
       }
     }
 
@@ -520,8 +520,8 @@ class RoundListCsvSpec extends AppDbSpec {
           val afterDistribute =
             Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${listRound.getId}/files")))
           (before === 0L) and (inRound(listRound.getId) === Set(101L)) and (linked === Set(1L, 101L)) and
-            (handler.countNew(allRound.getId) === 1L) and (review.select("#round-review-to-contest").text must contain(
-              "1")) and
+            (handler.countNew(allRound.getId) === 1L) and
+            (review.select("#round-review-to-contest").text must contain("1")) and
             (afterDistribute.select("#round-review-to-contest").text must contain("1")) and
             // the round's setting (V123), and what its search added (Q7b) with the contest's switch to its own list (Q9)
             (logged must contain("alsoToContest")) and (listRound.alsoToContest must beTrue) and

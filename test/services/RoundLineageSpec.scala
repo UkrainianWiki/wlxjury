@@ -205,8 +205,8 @@ class RoundLineageSpec extends Specification {
       // a name track's name without the contest's words (26.11.17.2); images among rounds of no
       // media type set name nothing (they are images too): Финальный раунд is named after itself
       (l.trackOf(1) === Track(Kind.Name, "1 round")) and
-        (l.trackOf(2) === Track(Kind.Category, "Quality")) and (l.trackOf(4) === Track(Kind.Name,
-          "Финальный раунд")) and
+        (l.trackOf(2) === Track(Kind.Category, "Quality")) and
+        (l.trackOf(4) === Track(Kind.Name, "Финальный раунд")) and
         (l.trackOf(5) === Track(Kind.Name, "шорт лист")) and
         // the same category in another case: one track
         (l.trackOf(6) === longList) and (l.trackOf(8) === longList) and
@@ -258,8 +258,8 @@ class RoundLineageSpec extends Specification {
       // images and video roots
       val two =
         RoundLineage(Seq(round(1, "Photos", media = Some("image")), round(2, "Films", media = Some("video"))), context)
-      (one.trackOf(1) === Track(Kind.Name, "1 round: main category")) and (same.trackOf(2) === Track(Kind.Name,
-        "B")) and
+      (one.trackOf(1) === Track(Kind.Name, "1 round: main category")) and
+        (same.trackOf(2) === Track(Kind.Name, "B")) and
         (two.trackOf(1) === Track(Kind.Media, "image")) and (two.trackOf(2) === Track(Kind.Media, "video"))
     }
 
@@ -287,13 +287,13 @@ class RoundLineageSpec extends Specification {
         roots.updated(2, roots(2).copy(track = Some("Second look"))),
         roots.updated(2, roots(2).copy(specialNomination = Some("Jewish heritage"))),
         roots.updated(2, roots(2).copy(regions = Some("80"))))
-      (plain.trackOf(1) === Track(Kind.Category, "Quality")) and (plain.trackOf(2) === Track(Kind.Category,
-        "Quantity")) and
+      (plain.trackOf(1) === Track(Kind.Category, "Quality")) and
+        (plain.trackOf(2) === Track(Kind.Category, "Quantity")) and
         (plain.trackOf(3) === Track(Kind.Category, "Other photos - Interior")) and
         foreach(changed) { rs =>
           val l = RoundLineage(rs, wlm)
-          (l.trackOf(1) === plain.trackOf(1)) and (l.trackOf(2) === plain.trackOf(2)) and (l.trackOf(
-            3) !== plain.trackOf(3))
+          (l.trackOf(1) === plain.trackOf(1)) and (l.trackOf(2) === plain.trackOf(2)) and
+            (l.trackOf(3) !== plain.trackOf(3))
         }
     }
 
@@ -387,8 +387,8 @@ class RoundLineageSpec extends Specification {
     "take only Category: pages" in {
       (RoundLineage.categoryOf("Category:File:A.jpg File:B.jpg") must beNone) and
         (RoundLineage.categoryOf("Category:Commons:Wiki Loves Earth 2026 in Kyrgyzstan/Long list") must beNone) and
-        (RoundLineage.categoryOf("File:A.jpg") must beNone) and (RoundLineage.categoryOf(
-          "Commons:WLE 2026/Winners") must beNone) and
+        (RoundLineage.categoryOf("File:A.jpg") must beNone) and
+        (RoundLineage.categoryOf("Commons:WLE 2026/Winners") must beNone) and
         (RoundLineage.categoryOf("Category:") must beNone) and
         (RoundLineage.categoryOf(" category:Images_from WLE ") === Some("Images from WLE")) and
         (RoundLineage.categoryOf("Category:WLE 2026: winners") === Some("WLE 2026: winners"))
@@ -443,8 +443,8 @@ class RoundLineageSpec extends Specification {
           category = Some("Category:General category images from Wiki Science Competition 2025 in Ukraine")))
       val plain = RoundLineage(rounds(None), wsc)
       val labelled = RoundLineage(rounds(Some("Main")), wsc)
-      (plain.trackOf(2) === Track(Kind.Category, "Microscopy images")) and (labelled.trackOf(2) === plain.trackOf(
-        2)) and
+      (plain.trackOf(2) === Track(Kind.Category, "Microscopy images")) and
+        (labelled.trackOf(2) === plain.trackOf(2)) and
         (labelled.trackOf(1) === Track.Main)
     }
 
@@ -546,8 +546,8 @@ class RoundLineageSpec extends Specification {
 
     "be the first round's name track, its key, order and spine its own (WLA Thatch Ireland 2026)" in {
       val l = thatch()
-      (l.shownAsMain === Some(round1)) and (round1.key === "name:Round 1") and (l.byKey("name:Round 1") === Some(
-        round1)) and
+      (l.shownAsMain === Some(round1)) and (round1.key === "name:Round 1") and
+        (l.byKey("name:Round 1") === Some(round1)) and
         (l.tracks.exists(_.isMain) must beFalse) and
         (l.byKey("main") must beNone) and (spine(l, round1).size === 3) and
         (names(l, round1).size === 3) and (l.chipsShown must beTrue) and
@@ -606,8 +606,8 @@ class RoundLineageSpec extends Specification {
   "the stored label" should {
     "be trimmed, its inner white space kept, Main in any case or language, cut at 64 code points" in {
       val emoji = new String(Character.toChars(0x1f600))
-      (Round.trackLabel(Some("  Second   look ")) === Some("Second   look")) and (Round.trackLabel(
-        Some("  ")) must beNone) and
+      (Round.trackLabel(Some("  Second   look ")) === Some("Second   look")) and
+        (Round.trackLabel(Some("  ")) must beNone) and
         (Round.trackLabel(Some(emoji * 70)) === Some(emoji * 64)) and
         (Round.trackLabel(Some("MAIN")) === Some("Main")) and
         (Round.trackLabel(Some("основний"), Seq("Основний")) === Some("Main")) and

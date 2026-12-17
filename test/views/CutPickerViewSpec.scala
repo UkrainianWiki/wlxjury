@@ -69,8 +69,8 @@ class CutPickerViewSpec extends Specification {
 
     "name each cut by N and its threshold, a yes/no cut by N and its lowest level, consistently" in {
       val p = picker()
-      (p.cut(4) === Msg(CutPicker.ScoreCutKey, Seq(4, "8.0"))) and (p.cut(1) === Msg(CutPicker.ScoreCutKey,
-        Seq(1, "9.0"))) and
+      (p.cut(4) === Msg(CutPicker.ScoreCutKey, Seq(4, "8.0"))) and
+        (p.cut(1) === Msg(CutPicker.ScoreCutKey, Seq(1, "9.0"))) and
         (p.cut(8) === Msg(CutPicker.ScoreCutKey, Seq(8, "5.0"))) and
         (picker(levels).cut(1) === Msg(CutPicker.LevelCutKey, Seq(1, Msg("top.n.level.approvals", Seq(3, 0))))) and
         (picker(levels).threshold(1) must beNone) and
@@ -94,10 +94,10 @@ class CutPickerViewSpec extends Specification {
       val started = System.nanoTime()
       val extreme = Seq("1e100000000", "1e-100000000", "-1e100000000", "abc", "1000000", "-0.0001").map(threshold)
       ((System.nanoTime() - started) / 1000000 must beLessThan(2000L)) and (extreme.flatten must beEmpty) and
-        (threshold(" 7.25 ") === Some(BigDecimal("7.2500"))) and (threshold("9.90909") === Some(
-          BigDecimal("9.9091"))) and
-        (threshold("-0.00004") === Some(BigDecimal("0.0000"))) and (threshold("999999.99994") === Some(
-          BigDecimal("999999.9999")))
+        (threshold(" 7.25 ") === Some(BigDecimal("7.2500"))) and
+        (threshold("9.90909") === Some(BigDecimal("9.9091"))) and
+        (threshold("-0.00004") === Some(BigDecimal("0.0000"))) and
+        (threshold("999999.99994") === Some(BigDecimal("999999.9999")))
     }
 
     "keep the threshold by default for a rated source, and N for a yes/no one" in {

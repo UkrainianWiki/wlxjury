@@ -383,8 +383,8 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       val job = queued(service.reassign(round, x.getId, admin, signature(round), Seq(a.getId, b.getId)))
       val st = stateOf(job.id)
       (JobJdbc.findById(job.id).get.status === JobStatus.Done) and (st.repassed must beTrue) and
-        (rows(r, x.getId) must beEmpty) and (asideRows(r, x.getId) must beEmpty) and (perPage(r).get(p) must beSome(
-          1)) and
+        (rows(r, x.getId) must beEmpty) and (asideRows(r, x.getId) must beEmpty) and
+        (perPage(r).get(p) must beSome(1)) and
         (RoundImageInvariants.violations(r) must beEmpty)
     }
   }
@@ -627,8 +627,8 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
         implicit val (service, scheduler) = inline(h)
         val job = queued(service.reassign(Round.findById(r).get, x.getId, admin, signature(round), Seq(a.getId, b.getId)))
         scheduler.cancel(job.id)
-        (roundUser(r, x.getId) must beSome(true)) and (roundUser(r, b.getId) must beSome(false)) and (flags(
-          r) === (true -> 0))
+        (roundUser(r, x.getId) must beSome(true)) and (roundUser(r, b.getId) must beSome(false)) and
+          (flags(r) === (true -> 0))
       }
       SharedTestDb.truncateAll()
       val some = {
@@ -690,8 +690,8 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       val stored =
         sql"SELECT page_id, jury_id, rate FROM vote WHERE round_id = $r".map(rs => (rs.long(1), rs.long(2)) -> rs.int(3))
           .list().toMap
-      (done.status === JobStatus.Done) and (cast must not(beEmpty)) and pairsUnique(r) and (perPage(r).values.forall(
-        _ == 2) must beTrue) and
+      (done.status === JobStatus.Done) and (cast must not(beEmpty)) and pairsUnique(r) and
+        (perPage(r).values.forall(_ == 2) must beTrue) and
         // every vote that returned success with a rate is kept with its juror (x's rated ones too)
         (cast.toSeq.filter(_._2 != 0).forall { case (k, rate) => stored.get(k).contains(rate) } must beTrue) and
         (stored.toSeq.forall { case ((_, j), rate) => j != x.getId || rate != 0 } must beTrue) and
@@ -776,8 +776,8 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
         (failed.failure.map(_.key) must beSome(RoundRebalanceHandler.ReassignNotRunningKey)) and
         // nothing changed by the refused job
         (failedState === ((Some(true), (false, 0)))) and
-        (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Done)) and (roundUser(r, x.getId) must beSome(
-          false)) and
+        (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Done)) and
+        (roundUser(r, x.getId) must beSome(false)) and
         (flags(r) === (true -> 0))
     }
   }
@@ -808,8 +808,8 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
     "ticked alone, give out only the waiting files: no new file filled, a distribute queued, no fill" in {
       val (fresh, listed, before, after, job) = save(newFiles = false, list = false)
       (fresh must beFalse) and (listed must beFalse) and (before === 2L) and (after === 0L) and
-        (RoundDistributionHandler.distributeMode(job) must beTrue) and (RoundDistributionHandler.topUpWaiting(
-          job) must beTrue) and
+        (RoundDistributionHandler.distributeMode(job) must beTrue) and
+        (RoundDistributionHandler.topUpWaiting(job) must beTrue) and
         (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Done)) and
         (RoundImageInvariants.all() must beEmpty)
     }

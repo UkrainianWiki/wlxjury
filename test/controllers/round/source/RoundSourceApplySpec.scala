@@ -169,8 +169,8 @@ class RoundSourceApplySpec extends AppDbSpec {
         val pv = SourcePreview.latestPreview(r).get.id
         val shown = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, pv))))
         val applied = post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "nothing", "voted" -> "keep")
-        (shown.select("#round-source-preview-nothing").size === 1) and (shown.select(
-          "#round-source-apply").size === 0) and
+        (shown.select("#round-source-preview-nothing").size === 1) and
+          (shown.select("#round-source-apply").size === 0) and
           (status(applied) === CONFLICT) and (memberships(r) must beEmpty)
       }
     }
@@ -327,8 +327,8 @@ class RoundSourceApplySpec extends AppDbSpec {
         val before = snapshot(r)
         def code(round: Long, job: Long) =
           status(post(app, Some("admin@example.com"), apply(round, job), "reason" -> "No"))
-        (code(review.getId, pv) === NOT_FOUND) and (code(r, fill) === NOT_FOUND) and (code(r,
-          999999L) === NOT_FOUND) and
+        (code(review.getId, pv) === NOT_FOUND) and (code(r, fill) === NOT_FOUND) and
+          (code(r, 999999L) === NOT_FOUND) and
           (code(999999L, pv) === NOT_FOUND) and (snapshot(r) === before)
       }
     }
@@ -353,8 +353,8 @@ class RoundSourceApplySpec extends AppDbSpec {
             (contentAsString(long) must contain("id=\"round-source-apply-reason\"")) and
             (status(noChoice) === BAD_REQUEST) and (status(unknown) === BAD_REQUEST) and
             (noChoiceHtml must contain("Choose whether the voted files")) and
-            (noChoiceHtml must contain("value=\"Kept reason\"")) and (noChoiceHtml must contain(
-              "aria-invalid=\"true\"")) and
+            (noChoiceHtml must contain("value=\"Kept reason\"")) and
+            (noChoiceHtml must contain("aria-invalid=\"true\"")) and
             (snapshot(r) === before)
         }
       }
@@ -450,8 +450,8 @@ class RoundSourceApplySpec extends AppDbSpec {
         DB.autoCommit(implicit s => sql"UPDATE round_user SET active = FALSE WHERE round_id = $r".update())
         val before = snapshot(r)
         val result = post(app, Some("admin@example.com"), apply(r, pv.id), "reason" -> "Jury")
-        (SourcePreview.stateOf(pv).diff.count(SourcePreview.Category.Added) === 2L) and (status(
-          result) === CONFLICT) and
+        (SourcePreview.stateOf(pv).diff.count(SourcePreview.Category.Added) === 2L) and
+          (status(result) === CONFLICT) and
           (contentAsString(result) must contain("take the added files")) and
           (snapshot(r) === before)
       }
@@ -502,8 +502,8 @@ class RoundSourceApplySpec extends AppDbSpec {
             Seq(note(review, "round-review-source-half-applied"), note(form, "round-form-source-half-applied"))
           val rootNotes =
             Seq(note(rootReview, "round-review-source-half-applied"), note(rootForm, "round-form-source-half-applied"))
-          (review.getElementById("round-review-source-edit") must beNull) and (form.getElementById(
-            "round-form-source-edit") must beNull) and
+          (review.getElementById("round-review-source-edit") must beNull) and
+            (form.getElementById("round-form-source-edit") must beNull) and
             (rootReview.getElementById("round-review-source-edit") must beNull) and
             (adminNotes.forall(n =>
               n.contains("ask the tool's administrators") && n.contains(s"job $job") &&
@@ -876,8 +876,8 @@ class RoundSourceApplySpec extends AppDbSpec {
         val result = post(app, Some("admin@example.com"), submit(r), fields: _*)
         val html = contentAsString(result)
         (newer must be_>(pv)) and (status(result) === BAD_REQUEST) and
-          (html must contain("list was replaced by a newer preview")) and (html must not(
-            contain("change was applied"))) and
+          (html must contain("list was replaced by a newer preview")) and
+          (html must not(contain("change was applied"))) and
           (SourcePreview.latestPreview(r).map(_.id) must beSome(newer))
       }
     }
@@ -968,8 +968,8 @@ class RoundSourceApplySpec extends AppDbSpec {
           sql"UPDATE vote SET rate = 1 WHERE round_id = $r AND page_id = 1 AND jury_id = ${juror.getId}".update())
         val html = contentAsString(get(app, Some("admin@example.com"), page(r, pv)))
         (html must contain("data-stale=\"round.source.preview.stale.votes\"")) and
-          (html must contain("id=\"round-source-preview-again\"")) and (html must not(
-            contain("id=\"round-source-apply-form\"")))
+          (html must contain("id=\"round-source-preview-again\"")) and
+          (html must not(contain("id=\"round-source-apply-form\"")))
       }
     }
 
@@ -1007,8 +1007,8 @@ class RoundSourceApplySpec extends AppDbSpec {
             (Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), s"/admin/rounds?contestId=$contestId")))
               .select(".round-membership-out-of-date").text must contain("not applied: out of date")) and
             (review must contain("not applied, the round had changed since its preview")) and
-            ((againCode, redirectLocation(again)) === (SEE_OTHER, Some(page(r, newer.id)))) and (newer.id must be_>(
-              pv)) and
+            ((againCode, redirectLocation(again)) === (SEE_OTHER, Some(page(r, newer.id)))) and
+            (newer.id must be_>(pv)) and
             (SourcePreview.proposedOf(newer, Round.findById(r).get).minMpx must beSome(1))
         }
       }
@@ -1105,8 +1105,8 @@ class RoundSourceApplySpec extends AppDbSpec {
           (Jsoup.parse(review).getElementById("round-header-tab-rules").attr("href") === s"/admin/rounds/$r/rules") and
           (files.size === 1) and (Jsoup.parse(form).getElementById("round-filters-source-edit") must beNull) and
           (Jsoup.parse(form).getElementById("round-filters-locked") must beNull) and
-          (rootReview must not(contain("round-review-source-edit"))) and (rootForm must contain(
-            "round-source-preview-submit")) and
+          (rootReview must not(contain("round-review-source-edit"))) and
+          (rootForm must contain("round-source-preview-submit")) and
           (form must not(contain("/source/edit"))) and
           (form must not(contain("can be changed only while it is waiting for review")))
       }
@@ -1208,8 +1208,8 @@ class RoundSourceApplySpec extends AppDbSpec {
           val appliedLine = contentAsString(get(app, Some("organizer@example.com"), review))
           val organizerPage = contentAsString(get(app, Some("organizer@example.com"), page(r, pv)))
           val judging = contentAsString(get(app, Some("admin-juror@example.com"), review))
-          (previewedLine must contain("id=\"round-review-source-change\"")) and (previewedLine must contain(
-            "not applied")) and
+          (previewedLine must contain("id=\"round-review-source-change\"")) and
+            (previewedLine must contain("not applied")) and
             (previewedLine must contain(page(r, pv))) and (appliedLine must contain("applied")) and
             (appliedLine must not(contain("not applied"))) and (appliedLine must contain(page(r, pv))) and
             (organizerPage must contain("id=\"round-source-apply-done\"")) and
@@ -1245,8 +1245,8 @@ class RoundSourceApplySpec extends AppDbSpec {
         val newer = SourcePreview.latestPreview(r).get.id
         val doc = Jsoup.parse(contentAsString(get(app, Some("organizer@example.com"), s"/admin/rounds/$r/files")))
         val line = doc.getElementById("round-review-source-newer")
-        (newer must be_>(pv)) and (doc.getElementById("round-review-source-change").attr(
-          "data-preview") === pv.toString) and
+        (newer must be_>(pv)) and
+          (doc.getElementById("round-review-source-change").attr("data-preview") === pv.toString) and
           (line must not(beNull)) and (line.text must contain("A newer change of source and filters")) and
           // the review page as its way back (RoundOrigin)
           (line.select("a").attr("href") === page(r, newer) + "?from=review")
@@ -1306,8 +1306,8 @@ class RoundSourceApplySpec extends AppDbSpec {
           (status(response) === BAD_REQUEST) and (html.select("#listToContestConfirmed-error").size === 1) and
             (html.select("#listToContestConfirmed").attr("aria-invalid") === "true") and
             (SourcePreview.latestPreview(r) must beNone) and
-            (snapshot(r) === before) and (Round.findById(r).map(_.alsoToContest) must beSome(
-              false)) and (outsideLinked must beFalse)
+            (snapshot(r) === before) and
+            (Round.findById(r).map(_.alsoToContest) must beSome(false)) and (outsideLinked must beFalse)
         }
       }
 
@@ -1321,8 +1321,8 @@ class RoundSourceApplySpec extends AppDbSpec {
             DB.readOnly(implicit s => sql"""SELECT detail FROM contest_change WHERE detail LIKE '%source_edit%'
           ORDER BY id DESC LIMIT 1""".map(_.string(1)).single())
           (code === SEE_OTHER) and (memberships(r).map(_._2) === Seq(JobStatus.Done)) and
-            (Round.findById(r).map(_.alsoToContest) must beSome(true)) and (logged must beSome(
-              contain("alsoToContest"))) and
+            (Round.findById(r).map(_.alsoToContest) must beSome(true)) and
+            (logged must beSome(contain("alsoToContest"))) and
             (outsideLinked must beTrue)
         }
       }
@@ -1356,8 +1356,8 @@ class RoundSourceApplySpec extends AppDbSpec {
           WHERE kind = ${RoundDistributionHandler.Kind} AND subject_id = $r AND id > ${pv.id} ORDER BY id"""
               .map(rs => rs.string(1) -> rs.string(2)).list())
           (SourcePreview.stateOf(pv).diff.count(SourcePreview.Category.Added) === 0) and (code === SEE_OTHER) and
-            (memberships(r).map(_._2) === Seq(JobStatus.Done)) and (Round.findById(r).map(_.alsoToContest) must beSome(
-              true)) and
+            (memberships(r).map(_._2) === Seq(JobStatus.Done)) and
+            (Round.findById(r).map(_.alsoToContest) must beSome(true)) and
             // its follow-up fill only, done: no distribute queued after it
             (fills === List(JobStatus.Done -> RoundDistributionHandler.Mode.Fill))
         }
@@ -1391,8 +1391,8 @@ class RoundSourceApplySpec extends AppDbSpec {
           '$$.alsoToContestConfirmed', '$$.baseAlsoToContest') WHERE id = $pv""".update())
           val code = status(post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Two files"))
           (SourcePreview.toContestOf(JobJdbc.findById(pv).get) must beNone) and (code === SEE_OTHER) and
-            (memberships(r).map(_._2) === Seq(JobStatus.Done)) and (Round.findById(r).map(_.alsoToContest) must beSome(
-              true))
+            (memberships(r).map(_._2) === Seq(JobStatus.Done)) and
+            (Round.findById(r).map(_.alsoToContest) must beSome(true))
         }
       }
 
@@ -1439,8 +1439,8 @@ class RoundSourceApplySpec extends AppDbSpec {
           val pv = listPreview(app, r, TwoFiles, box(on = true, confirmed = true))
           val before = snapshot(r)
           val code = status(post(app, None, apply(r, pv), "reason" -> "No"))
-          (code === SEE_OTHER) and (snapshot(r) === before) and (Round.findById(r).map(_.alsoToContest) must beSome(
-            false))
+          (code === SEE_OTHER) and (snapshot(r) === before) and
+            (Round.findById(r).map(_.alsoToContest) must beSome(false))
         }
       }
 

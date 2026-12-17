@@ -72,8 +72,8 @@ class FirstUploadBackfillAuthorizationSpec extends AppDbSpec {
         (startedStatus === SEE_OTHER) and (redirectLocation(started) must beSome("/admin/rounds")) and
           (done.map(_._2) === Seq(JobStatus.Done)) and
           (status(external) === SEE_OTHER) and (redirectLocation(external) must beSome(startWith("/admin/rounds"))) and
-          (status(protocolRelative) === SEE_OTHER) and (redirectLocation(protocolRelative) must beSome(
-            startWith("/admin/rounds"))) and
+          (status(protocolRelative) === SEE_OTHER) and
+          (redirectLocation(protocolRelative) must beSome(startWith("/admin/rounds"))) and
           (FirstUploadJdbc.find(Seq(1L)).keySet === Set(1L))
       }
     }
@@ -120,10 +120,10 @@ class FirstUploadBackfillAuthorizationSpec extends AppDbSpec {
         (failed === JobStatus.Failed) and (polls === others.map(_ => NOT_FOUND)) and
           (retries === refused) and (cancels === refused) and
           (stillFailed must beSome(JobStatus.Failed)) and (signedOutPoll === UNAUTHORIZED) and
-          (status(signedOutRetry) === SEE_OTHER) and (redirectLocation(signedOutRetry) must beSome(
-            startWith("/auth"))) and
-          (rootPoll === OK) and (rootRetry === SEE_OTHER) and (JobJdbc.findById(id).map(_.status) must beSome(
-            JobStatus.Done))
+          (status(signedOutRetry) === SEE_OTHER) and
+          (redirectLocation(signedOutRetry) must beSome(startWith("/auth"))) and
+          (rootPoll === OK) and (rootRetry === SEE_OTHER) and
+          (JobJdbc.findById(id).map(_.status) must beSome(JobStatus.Done))
       }
     }
 
@@ -138,13 +138,13 @@ class FirstUploadBackfillAuthorizationSpec extends AppDbSpec {
         status(start(app, Some("root@example.com")))
         val after = page("root@example.com")
         val asAdmin = page("admin@example.com")
-        (before must contain("/admin/uploads/backfill")) and (before must contain(
-          "data-help-topic=\"first-uploads\"")) and
+        (before must contain("/admin/uploads/backfill")) and
+          (before must contain("data-help-topic=\"first-uploads\"")) and
           (before must not(contain("data-first-upload-job"))) and
           (after must contain("data-first-upload-job")) and (after must contain("first-upload-coverage")) and
           (asAdmin must contain("id=\"add-round\"")) and
-          (asAdmin must not(contain("/admin/uploads/backfill"))) and (asAdmin must not(
-            contain("data-first-upload-job"))) and
+          (asAdmin must not(contain("/admin/uploads/backfill"))) and
+          (asAdmin must not(contain("data-first-upload-job"))) and
           (asAdmin must not(contain("data-help-topic=\"first-uploads\"")))
       }
     }

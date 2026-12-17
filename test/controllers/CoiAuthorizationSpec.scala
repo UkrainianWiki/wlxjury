@@ -249,8 +249,8 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
           (jobs === 1) and (roundDao.findById(r).get.excludeCoi must beTrue) and
           // the section's save takes its own field only, as for any admin
           (roundDao.findById(r).get.name must beSome("R")) and
-          (RoundImageJdbc.disqualified(r).map(_.pageId) === Seq(1L, 2L)) and (VoteJdbc.byRound(r).map(
-            _.pageId).toSet === Set(3L)) and
+          (RoundImageJdbc.disqualified(r).map(_.pageId) === Seq(1L, 2L)) and
+          (VoteJdbc.byRound(r).map(_.pageId).toSet === Set(3L)) and
           (RoundImageInvariants.violations(r) must beEmpty)
       }
     }

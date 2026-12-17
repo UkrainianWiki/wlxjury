@@ -113,10 +113,10 @@ class VoteRatingGuardSpec extends AppDbSpec with RoundPhaseFixtures {
         (status(oldType) === CONFLICT) and (error(oldType) === "round_rating_changed") and
           (status(oldMax) === CONFLICT) and (error(oldMax) === "round_rating_changed") and
           (rateOf(binary, juror, a.pageId) === Some(0)) and (rateOf(rated, juror, p.pageId) === Some(0)) and
-          (status(tileVote(app, c, juror, binary, b.pageId, 4, Some("5"))) === OK) and (rateOf(binary, juror,
-            b.pageId) === Some(4)) and
-          (status(tileVote(app, c, juror, rated, p.pageId, 8, Some("10"))) === OK) and (rateOf(rated, juror,
-            p.pageId) === Some(8))
+          (status(tileVote(app, c, juror, binary, b.pageId, 4, Some("5"))) === OK) and
+          (rateOf(binary, juror, b.pageId) === Some(4)) and
+          (status(tileVote(app, c, juror, rated, p.pageId, 8, Some("10"))) === OK) and
+          (rateOf(rated, juror, p.pageId) === Some(8))
       }
     }
 
@@ -129,8 +129,8 @@ class VoteRatingGuardSpec extends AppDbSpec with RoundPhaseFixtures {
         change(c, round, Rated10)
         status(tileVote(app, c, juror, round, p.pageId, 6, Some("10"))) must_=== OK
         val cleared = tileVote(app, c, juror, round, p.pageId, 0, Some("5"))
-        (status(cleared) === CONFLICT) and (error(cleared) === "round_rating_changed") and (rateOf(round, juror,
-          p.pageId) === Some(6))
+        (status(cleared) === CONFLICT) and (error(cleared) === "round_rating_changed") and
+          (rateOf(round, juror, p.pageId) === Some(6))
       }
     }
 
@@ -152,13 +152,13 @@ class VoteRatingGuardSpec extends AppDbSpec with RoundPhaseFixtures {
         val q = rows(changed, juror).head
         val unchanged = tileVote(app, c, juror, never, p.pageId, 1, None)
         val after = tileVote(app, c, juror, changed, q.pageId, 1, None)
-        (status(unchanged) === BAD_REQUEST) and (error(unchanged) === "invalid_rate") and (rateOf(never, juror,
-          p.pageId) === Some(0)) and
-          (status(after) === BAD_REQUEST) and (error(after) === "invalid_rate") and (rateOf(changed, juror,
-            q.pageId) === Some(0)) and
+        (status(unchanged) === BAD_REQUEST) and (error(unchanged) === "invalid_rate") and
+          (rateOf(never, juror, p.pageId) === Some(0)) and
+          (status(after) === BAD_REQUEST) and (error(after) === "invalid_rate") and
+          (rateOf(changed, juror, q.pageId) === Some(0)) and
           // the same page's vote with its rating is stored
-          (status(tileVote(app, c, juror, never, p.pageId, 1, Some("1"))) === OK) and (rateOf(never, juror,
-            p.pageId) === Some(1))
+          (status(tileVote(app, c, juror, never, p.pageId, 1, Some("1"))) === OK) and
+          (rateOf(never, juror, p.pageId) === Some(1))
       }
     }
 
@@ -170,8 +170,8 @@ class VoteRatingGuardSpec extends AppDbSpec with RoundPhaseFixtures {
         val p = rows(round, juror).head
         status(tileVote(app, c, juror, round, p.pageId, 1, Some("1"))) must_=== OK
         val cleared = tileVote(app, c, juror, round, p.pageId, 0, None)
-        (status(cleared) === BAD_REQUEST) and (error(cleared) === "invalid_rate") and (rateOf(round, juror,
-          p.pageId) === Some(1))
+        (status(cleared) === BAD_REQUEST) and (error(cleared) === "invalid_rate") and
+          (rateOf(round, juror, p.pageId) === Some(1))
       }
     }
 
@@ -196,8 +196,8 @@ class VoteRatingGuardSpec extends AppDbSpec with RoundPhaseFixtures {
         val round = roundIn(c, Phase.Stopped)
         val p = rows(round, juror).head
         val closed = tileVote(app, c, juror, round, p.pageId, 1, None)
-        (status(closed) === CONFLICT) and (error(closed) === "round_closed") and (rateOf(round, juror,
-          p.pageId) === Some(0))
+        (status(closed) === CONFLICT) and (error(closed) === "round_closed") and
+          (rateOf(round, juror, p.pageId) === Some(0))
       }
     }
 
@@ -308,8 +308,8 @@ class VoteRatingGuardSpec extends AppDbSpec with RoundPhaseFixtures {
         status(largeVote(app, c, juror, round, p.pageId, 6, Some("10"))) must_=== SEE_OTHER
         val cleared = largeVote(app, c, juror, round, p.pageId, 0, Some("5"))
         (status(cleared) === SEE_OTHER) and (flash(cleared).get(LargeViewController.VoteRatingChanged) must beSome) and
-          (redirectLocation(cleared) must beSome(contain(s"/pageid/${p.pageId}"))) and (rateOf(round, juror,
-            p.pageId) === Some(6))
+          (redirectLocation(cleared) must beSome(contain(s"/pageid/${p.pageId}"))) and
+          (rateOf(round, juror, p.pageId) === Some(6))
       }
     }
 
@@ -328,10 +328,10 @@ class VoteRatingGuardSpec extends AppDbSpec with RoundPhaseFixtures {
           (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(contain(s"/pageid/$pageId"))) and
             (flash(result).get(LargeViewController.VoteOutdated) must beSome) and
             (flash(result).get(LargeViewController.VoteRatingChanged) must beNone)
-        outdated(largeVote(app, c, juror, never, p.pageId, 1, None), p.pageId) and (rateOf(never, juror,
-          p.pageId) === Some(0)) and
-          outdated(largeVote(app, c, juror, changed, q.pageId, 1, None), q.pageId) and (rateOf(changed, juror,
-            q.pageId) === Some(0)) and
+        outdated(largeVote(app, c, juror, never, p.pageId, 1, None), p.pageId) and
+          (rateOf(never, juror, p.pageId) === Some(0)) and
+          outdated(largeVote(app, c, juror, changed, q.pageId, 1, None), q.pageId) and
+          (rateOf(changed, juror, q.pageId) === Some(0)) and
           // a clear the same way: a vote stored with its rating first, then kept
           {
             val voted = rows(never, juror)(1)
@@ -387,10 +387,10 @@ class VoteRatingGuardSpec extends AppDbSpec with RoundPhaseFixtures {
         val round = roundIn(c, Phase.Stopped)
         val p = rows(round, juror).head
         val closed = largeVote(app, c, juror, round, p.pageId, 1, None)
-        (status(closed) === SEE_OTHER) and (redirectLocation(closed) must beSome(
-          not(contain(s"/pageid/${p.pageId}")))) and
-          (flash(closed).get(LargeViewController.VoteOutdated) must beNone) and (rateOf(round, juror, p.pageId) === Some(
-            0))
+        (status(closed) === SEE_OTHER) and
+          (redirectLocation(closed) must beSome(not(contain(s"/pageid/${p.pageId}")))) and
+          (flash(closed).get(LargeViewController.VoteOutdated) must beNone) and
+          (rateOf(round, juror, p.pageId) === Some(0))
       }
     }
 
@@ -523,8 +523,8 @@ class VoteRatingGuardSpec extends AppDbSpec with RoundPhaseFixtures {
         val tile = tileVote(app, c, juror, round, p.pageId, 1, None)
         val large = largeVote(app, c, juror, round, p.pageId, 1, None)
         (status(tile) === CONFLICT) and (error(tile) === "round_paused") and
-          (status(large) === SEE_OTHER) and (redirectLocation(large) must beSome(
-            not(contain(s"/pageid/${p.pageId}")))) and
+          (status(large) === SEE_OTHER) and
+          (redirectLocation(large) must beSome(not(contain(s"/pageid/${p.pageId}")))) and
           notOutdated(large) and noVotes(round)
       }
     }
@@ -539,8 +539,8 @@ class VoteRatingGuardSpec extends AppDbSpec with RoundPhaseFixtures {
         val tile = tileVote(app, c, juror, round, p.pageId, 1, None)
         val large = largeVote(app, c, juror, round, p.pageId, 1, None)
         (status(tile) === CONFLICT) and (error(tile) === "round_closed") and
-          (status(large) === SEE_OTHER) and (redirectLocation(large) must beSome(
-            not(contain(s"/pageid/${p.pageId}")))) and
+          (status(large) === SEE_OTHER) and
+          (redirectLocation(large) must beSome(not(contain(s"/pageid/${p.pageId}")))) and
           notOutdated(large) and noVotes(round)
       }
     }

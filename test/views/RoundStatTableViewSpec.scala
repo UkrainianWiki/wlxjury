@@ -152,8 +152,8 @@ class RoundStatTableViewSpec extends AppSpec {
       val own = table(others = false)
       val all = table(others = true)
       (links(own, juror.getId) must be_>(0)) and (links(own, idle.getId) === 0) and (links(own, 0) === 0) and
-        (cells(own, "td.juror-selected").map(_ == "—") === List(false, true)) and (cells(own,
-          "td.juror-rejected").last === "—") and
+        (cells(own, "td.juror-selected").map(_ == "—") === List(false, true)) and
+        (cells(own, "td.juror-rejected").last === "—") and
         (cells(own, "th.round-total-rate") === List("—", "—", "—")) and
         (filesCell(own, 1).text === "2") and
         // the same table where the viewer sees them

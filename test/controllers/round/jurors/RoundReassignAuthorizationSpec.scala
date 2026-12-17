@@ -164,8 +164,8 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
         val body = contentAsString(result)
         (status(result) === OK) and (body must contain("round-juror-reassign-refused")) and
           (body must contain("nothing to reassign")) and (body must contain("data-unrated=\"0\"")) and
-          (body must not(contain("round-juror-reassign-form"))) and (body must not(
-            contain("round-juror-reassign-choose"))) and
+          (body must not(contain("round-juror-reassign-form"))) and
+          (body must not(contain("round-juror-reassign-choose"))) and
           (rebalanceJobs() === 0)
       }
     }
@@ -191,8 +191,8 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
           val table = contentAsString(get(app, Some("admin@example.com"), jurorsPage(r)))
           (status(result) aka s"round $r" must_=== OK) and (body must contain("round-juror-reassign-refused")) and
             (body must contain("be reassigned: " + why)) and (body must contain("data-unrated=\"2\"")) and
-            (body must not(contain("round-juror-reassign-form"))) and (body must not(
-              contain("round-juror-reassign-choose"))) and
+            (body must not(contain("round-juror-reassign-form"))) and
+            (body must not(contain("round-juror-reassign-choose"))) and
             // no Reassign files… in the page's jurors' table, though the juror has unrated files
             (table must contain(users("juror").email)) and (table must not(contain("?reassign="))) and
             (RoundReassign.reassignableJurors(Round.findById(r).get) must beEmpty) and (rebalanceJobs() === 0)
@@ -224,8 +224,8 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
         Round.setActive(round.getId, active = false)
         val result = get(app, Some("admin@example.com"), page(round.getId, users("juror")))
         val d = org.jsoup.Jsoup.parse(contentAsString(result))
-        (status(result) === OK) and (d.select("#round-jurors-reassign #round-juror-reassign-locked").text must contain(
-          "start it first")) and
+        (status(result) === OK) and
+          (d.select("#round-jurors-reassign #round-juror-reassign-locked").text must contain("start it first")) and
           (d.select("#round-juror-reassign-form, #round-juror-reassign-choose").size === 0)
       }
     }
@@ -298,8 +298,8 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
           val result =
             post(app, Some("admin@example.com"), path(r), "juror" -> users("juror").getId.toString, "jury" -> jury(r),
               "receiver[]" -> users("juror2").getId.toString)
-          (status(result) aka s"round $r" must_=== CONFLICT) and (contentAsString(result) must contain(
-            "be reassigned: ")) and
+          (status(result) aka s"round $r" must_=== CONFLICT) and
+            (contentAsString(result) must contain("be reassigned: ")) and
             (contentAsString(result) must not(contain("round-juror-reassign-form"))) and
             (active(r, users("juror")) must beSome(true)) and (files(r, users("juror")) === 2) and
             (Round.findById(r).map(r => r.active -> r.freezeCount) must beSome(true -> 0))
@@ -399,8 +399,8 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
           "jury" -> jury(all.getId))
         (status(result) === SEE_OTHER) and (flash(result).get("success") must beSome(
           contain("2 unrated files were removed"))) and
-          (flash(result).get("success") must beSome(not(contain("waiting")))) and (files(all.getId,
-            users("juror")) === 0) and
+          (flash(result).get("success") must beSome(not(contain("waiting")))) and
+          (files(all.getId, users("juror")) === 0) and
           (files(all.getId, users("juror2")) === 2)
       }
     }
@@ -447,8 +447,8 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
         sql"INSERT INTO vote_aside (page_id, jury_id, round_id, rate) VALUES (6, ${users("juror2").getId}, $r, 0)".update()
         val aside = contentAsString(get(app, Some("admin@example.com"), table))
         val stat = contentAsString(get(app, Some("admin@example.com"), s"/roundstat/$r"))
-        (before must contain(link(users("juror")))) and (stat must not(contain("?reassign="))) and (before must not(
-          contain(link(users("juror2"))))) and
+        (before must contain(link(users("juror")))) and (stat must not(contain("?reassign="))) and
+          (before must not(contain(link(users("juror2"))))) and
           (before must contain(users("juror2").email)) and
           (jurorsBefore === Set(users("juror").getId)) and
           (aside must contain(link(users("juror2")))) and
@@ -475,8 +475,8 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
         (stopped must not(contain("round-waiting"))) and
           (admin must contain(link)) and (adminStat must not(contain(link))) and (organizer must not(contain(link))) and
           (adminStat must not(contain("round-waiting"))) and
-          (waiting must contain("data-waiting=\"1\"")) and (RoundReassign.waitingCount(
-            Round.findById(r).get) must beSome(1L)) and
+          (waiting must contain("data-waiting=\"1\"")) and
+          (RoundReassign.waitingCount(Round.findById(r).get) must beSome(1L)) and
           (form must contain("name=\"topUpWaiting\"")) and (form must not(contain("name=\"topUpWaiting\" checked"))) and
           (stopped must not(contain(link))) and (stoppedPage must not(contain(link)))
       }

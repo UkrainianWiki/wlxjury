@@ -100,8 +100,8 @@ class ViewScanSpec extends Specification {
       val noRelease = AsBuilt.model.copy(
         menu = AsBuilt.model.menu.map(m => m.copy(buttons = m.buttons.filterNot(_.id == "round-release-freeze"))))
       val found = ViewScan.check(noRelease, scan)
-      (found.map(f => f.rule -> f.page) must_== Seq("V1" -> "round/menu")) and (found.head.text must contain(
-        "RoundJurorsController.releaseFreeze"))
+      (found.map(f => f.rule -> f.page) must_== Seq("V1" -> "round/menu")) and
+        (found.head.text must contain("RoundJurorsController.releaseFreeze"))
     }
     "say nothing of a proposed model" in {
       ViewScan.check(models.DesignD.model, scan) must beEmpty

@@ -138,8 +138,8 @@ class DistributeEndCheckSpec extends DbSpec {
         // nothing is lost: the file kept its row, and the Retry the message asks for gives it out
         val retried = scheduler.retry(failed.id)
         scheduler.started(failed.id)
-        failure and (retried must beRight) and (failed.status === JobStatus.Failed) and (RoundDistributionHandler.distributeMode(
-          failed) must beTrue) and
+        failure and (retried must beRight) and (failed.status === JobStatus.Failed) and
+          (RoundDistributionHandler.distributeMode(failed) must beTrue) and
           (RoundDistributionHandler.stateOf(failed).phase === RoundDistributionHandler.Phase.Complete) and
           // the round's number, not its id
           (numberOf(r) must not(beEqualTo(r))) and

@@ -115,8 +115,8 @@ class RoundSourceReasonsSpec extends AppDbSpec {
               (review(user).select("#round-review-source-reasons").text === breakdown)
           }.reduce(_ and _) and
             // the reason names no member of the contest
-            (page(admin).text must not(contain("Board"))) and (m("round.source.status.ineligible.coi") must not(
-              contain("{"))) and
+            (page(admin).text must not(contain("Board"))) and
+            (m("round.source.status.ineligible.coi") must not(contain("{"))) and
             // the "Not eligible" filter stays one filter: its lines whatever their reason
             (Jsoup.parse(contentAsString(getAs(app, admin, s"$link&show=ineligible"))).select(
               "#round-source-lines tbody tr")

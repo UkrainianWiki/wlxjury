@@ -160,8 +160,8 @@ class RoundHeaderDbSpec extends DbSpec with RoundPhaseFixtures {
         // not by counting nothing: the reading has statements (its latest jobs of every kind in one,
         // JobJdbc.latestBySubjectsOfKinds, and its hold: two at least), and the facts' read has statements of its own,
         // which load runs none of
-        (RoundViewers.of(user, r) must beSome(viewer)) and (RoundHeader.factsNeeded(viewer,
-          RoundPhases.read(r)) must beFalse) and
+        (RoundViewers.of(user, r) must beSome(viewer)) and
+          (RoundHeader.factsNeeded(viewer, RoundPhases.read(r)) must beFalse) and
           (base.size must beGreaterThan(1)) and ((facts -- base).size must beGreaterThan(5)) and
           ((load -- base) must beEmpty) and (load.intersect(facts -- base) must beEmpty)
       }
@@ -194,8 +194,8 @@ class RoundHeaderDbSpec extends DbSpec with RoundPhaseFixtures {
       val load = statements(RoundHeader.load(open, user, MenuTab.Statistics, Some(RoundOrigin.Stat), filter))
       val beyond = load.filterNot(base)
       // not by counting nothing: the full facts read many statements of their own; load runs one of them, the contest's
-      (RoundHeader.factsNeeded(Viewer.Admin, Phase.Open) must beTrue) and ((facts -- base).size must beGreaterThan(
-        5)) and
+      (RoundHeader.factsNeeded(Viewer.Admin, Phase.Open) must beTrue) and
+        ((facts -- base).size must beGreaterThan(5)) and
         (beyond.size aka beyond.mkString("; ") must beLessThanOrEqualTo(1)) and
         (beyond.forall(_.contains("contest_jury")) must beTrue)
     }

@@ -329,11 +329,11 @@ class SourcePreviewListSpec extends DbSpec {
           (again.map(_.status) must beRight(JobStatus.Done)) and (lookedUpAgain === Some(0 -> 2)) and
           (newer.status === JobStatus.Failed) and (newerVersion must beSome) and (firstAfterNewer must beNone) and
           (superseded.left.map(_.messageKey) must beLeft(SourcePreview.SupersededKey)) and
-          (cancelled.map(_.status) === Some(JobStatus.Cancelled)) and (RoundSourceSnapshot.proposedOf(
-            newer.id) must beNone) and
+          (cancelled.map(_.status) === Some(JobStatus.Cancelled)) and
+          (RoundSourceSnapshot.proposedOf(newer.id) must beNone) and
           (newerVersion.forall(id => fileCount(id) == 0 && pending(id) == 0) must beTrue) and
-          (gone.status === JobStatus.Failed) and (goneRetry.left.map(_.messageKey) must beLeft(
-            SourcePreview.ListGoneKey)) and
+          (gone.status === JobStatus.Failed) and
+          (goneRetry.left.map(_.messageKey) must beLeft(SourcePreview.ListGoneKey)) and
           (versions(r).collect { case (_, Some(j)) => j } must beEmpty) and (rows(r).size === 12)
       }
   }

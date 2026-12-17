@@ -337,8 +337,8 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val requeued = idle.retry(job.id)
       val cancelled = idle.cancel(job.id)
       (JobJdbc.findById(job.id).flatMap(_.failure).isEmpty must beTrue) and (requeued must beRight) and
-        (cancelled.map(_.status) must beSome(JobStatus.Cancelled)) and (RoundRebalanceHandler.filesGiven(
-          cancelled.get) === 0L) and
+        (cancelled.map(_.status) must beSome(JobStatus.Cancelled)) and
+        (RoundRebalanceHandler.filesGiven(cancelled.get) === 0L) and
         (roundUser(r, y.getId) must beSome(true)) and (rows(r, y.getId).size === 3) and (flags(r) === (true -> 0))
     }
 
@@ -394,8 +394,8 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val busy = service.add(Round.findById(r).get, y.getId, admin, signature(round))
       (settingUpKey must beSome(RoundRebalanceHandler.SettingUpKey)) and
         (settingUpPage must beSome(RoundRebalanceHandler.SettingUpKey)) and
-        (retiredKey must beSome(RoundRebalanceHandler.RetiredKey)) and (retiredPage must beSome(
-          RoundRebalanceHandler.RetiredKey)) and
+        (retiredKey must beSome(RoundRebalanceHandler.RetiredKey)) and
+        (retiredPage must beSome(RoundRebalanceHandler.RetiredKey)) and
         (frozenKey must beSome(RoundRebalanceHandler.FrozenKey)) and
         (legacyKey must beSome(RoundRebalanceHandler.LegacyKey)) and
         (busy must beAnInstanceOf[RoundRebalanceService.Busy]) and
@@ -847,8 +847,8 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       finally finished.set(true)
       voters.foreach(_.join())
       val stored = allVotes(r).map { case (p, j, rate) => (p, j) -> rate }.toMap
-      (done.status === JobStatus.Done) and (cast must not(beEmpty)) and pairsUnique(r) and (perPage(r).values.forall(
-        _ == 2) must beTrue) and
+      (done.status === JobStatus.Done) and (cast must not(beEmpty)) and pairsUnique(r) and
+        (perPage(r).values.forall(_ == 2) must beTrue) and
         (cast.toSeq.filter(_._2 != 0).forall { case (k, rate) => stored.get(k).contains(rate) } must beTrue) and
         (flags(r) === (true -> 0)) and (RoundImageInvariants.violations(r) must beEmpty)
     }
@@ -928,8 +928,8 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val requeued = idle.retry(job.id)
       val cancelled = idle.cancel(job.id)
       (failed.failure.map(_.key) must beSome(RoundRebalanceHandler.VerifyKey)) and (requeued must beRight) and
-        (cancelled.map(_.status) must beSome(JobStatus.Cancelled)) and (RoundRebalanceHandler.filesGiven(
-          cancelled.get) === 0L) and
+        (cancelled.map(_.status) must beSome(JobStatus.Cancelled)) and
+        (RoundRebalanceHandler.filesGiven(cancelled.get) === 0L) and
         (roundUser(r, y.getId) must beSome(true)) and (rows(r, y.getId) must not(beEmpty)) and (flags(r) === (true -> 0))
     }
 
@@ -950,8 +950,8 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       (activePreview.refusal.map(_.key) must beSome(RoundRebalanceHandler.AlreadyJurorKey)) and
         (activeAdd must beSome(RoundRebalanceHandler.AlreadyJurorKey)) and
         (before === Map(a.getId -> 4L, b.getId -> 10L, c.getId -> 10L)) and
-        (preview.restart must beTrue) and (preview.files === 4L) and (after === Map(a.getId -> 8L, b.getId -> 8L,
-          c.getId -> 8L)) and
+        (preview.restart must beTrue) and (preview.files === 4L) and
+        (after === Map(a.getId -> 8L, b.getId -> 8L, c.getId -> 8L)) and
         (roundUser(r, a.getId) must beSome(true)) and (RoundImageInvariants.violations(r) must beEmpty)
     }
 
@@ -1021,8 +1021,8 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val (page, vote) = waiting.get
       val (ratedPage, ratedJuror, _) = voteRow(ratedId).get
       (waited === "LOCK WAIT") and (Await.result(vote, 30.seconds) === 0) and
-        (VoteJdbc.findBy(page, y.getId, r).map(_.rate) must beSome(0)) and (VoteJdbc.findBy(page, b.getId,
-          r) must beNone) and
+        (VoteJdbc.findBy(page, y.getId, r).map(_.rate) must beSome(0)) and
+        (VoteJdbc.findBy(page, b.getId, r) must beNone) and
         (voteRow(ratedId).map(_._3) must beSome(1)) and (ratedJuror === a.getId) and
         (VoteJdbc.findBy(ratedPage, y.getId, r) must beNone) and (RoundImageInvariants.violations(r) must beEmpty)
     }
@@ -1111,8 +1111,8 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val st = RoundRebalanceHandler.stateOf(JobJdbc.findById(job.id).get)
       val yPages = rows(r, y.getId).map(_._1)
       (waitingBefore === 3L) and (preview.waiting === 2L) and (st.waitingGiven === 2L) and
-        (yPages must contain(allOf(p3, p4))) and (yPages must not(contain(coi))) and (yPages must not(
-          contain(aside))) and
+        (yPages must contain(allOf(p3, p4))) and (yPages must not(contain(coi))) and
+        (yPages must not(contain(aside))) and
         (perPage(r).get(p3) must beSome(2)) and (perPage(r).get(coi) must beNone) and
         (waitingNow(r) === 1L) and pairsUnique(r) and (flags(r) === (true -> 0)) and
         (RoundImageInvariants.violations(r) must beEmpty)
@@ -1158,8 +1158,8 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       implicit val (service, _) = inline(h)
       val job = queued(service.add(round, y.getId, admin, signature(round), js.map(_.getId)))
       val failed = JobJdbc.findById(job.id).get
-      (failed.status === JobStatus.Failed) and (failed.failure.map(_.key) must beSome(
-        RoundRebalanceHandler.InvariantsKey)) and
+      (failed.status === JobStatus.Failed) and
+        (failed.failure.map(_.key) must beSome(RoundRebalanceHandler.InvariantsKey)) and
         (failed.failure.map(_.args.take(2)) must beSome(Seq(round.number.toString, "1"))) and
         (flags(r) === (true -> 0)) and (js.size === 2)
     }
@@ -1403,8 +1403,8 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       scheduler1.cancel(job1.id)
       failed and afterRetry and (atFailure === StoppedState) and
         (JobJdbc.findById(job1.id).map(_.status) must beSome(JobStatus.Cancelled)) and
-        (roundState(r1) === StoppedState) and (roundUser(r1, y1.getId) must beSome(true)) and (rows(r1,
-          y1.getId).size === 2)
+        (roundState(r1) === StoppedState) and (roundUser(r1, y1.getId) must beSome(true)) and
+        (rows(r1, y1.getId).size === 2)
     }
 
     "release the round on a Cancel while it still holds it frozen: back stopped, or back open" in {
@@ -1452,8 +1452,8 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       schedulers += s
       s.start()
       val done = s.await(job.id, 30.seconds)
-      (held === FrozenStopped) and (done.status === JobStatus.Done) and (rows(r, y.getId) === (1L to 6L).map(
-        _ -> 0)) and
+      (held === FrozenStopped) and (done.status === JobStatus.Done) and
+        (rows(r, y.getId) === (1L to 6L).map(_ -> 0)) and
         (roundState(r) === StoppedState) and (RoundImageInvariants.violations(r) must beEmpty)
     }
 

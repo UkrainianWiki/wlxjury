@@ -61,8 +61,8 @@ class RoundLabelSpec extends Specification {
         val m = messages(l)
         val plain = m("round.links.round", RoundLabel.of(unnamed)(m))
         val quote = m("round.links.round", RoundLabel.of(named)(m))
-        (plain must not(contain("(3)"))) and (plain must contain("3")) and (quote must contain(
-          RoundLabel.of(named)(m))) and
+        (plain must not(contain("(3)"))) and (plain must contain("3")) and
+          (quote must contain(RoundLabel.of(named)(m))) and
           (quote must not(contain("3")))
       }
     }

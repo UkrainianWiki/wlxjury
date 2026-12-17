@@ -112,8 +112,8 @@ class WritePathLockSpec extends DbSpec {
       (LockWaits.lockWait(voting) === "LOCK WAIT") and {
         go.countDown()
         Await.result(stop, 30.seconds)
-        (Await.result(voting, 30.seconds) === Right(0)) and (VoteJdbc.findBy(1L, juror.getId, round).map(
-          _.rate) === Some(0))
+        (Await.result(voting, 30.seconds) === Right(0)) and
+          (VoteJdbc.findBy(1L, juror.getId, round).map(_.rate) === Some(0))
       }
     }
   }

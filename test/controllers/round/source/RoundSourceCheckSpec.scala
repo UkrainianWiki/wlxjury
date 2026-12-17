@@ -254,8 +254,8 @@ class RoundSourceCheckSpec extends AppDbSpec {
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         def refusedWith(list: String, key: String, args: Any*) = {
           val response = save(list)
-          (status(response) === BAD_REQUEST) and (Jsoup.parse(contentAsString(response)).text must contain(
-            messages(key, args: _*)))
+          (status(response) === BAD_REQUEST) and
+            (Jsoup.parse(contentAsString(response)).text must contain(messages(key, args: _*)))
         }
         refusedWith("", "round.source.list.required") and
           refusedWith("https://example.org/x", "round.source.list.required") and
@@ -341,8 +341,8 @@ class RoundSourceCheckSpec extends AppDbSpec {
         }
         app.injector.instanceOf[RoundService].distributeNewFiles(round.getId, admin.id)
         val review = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/files")))
-        (inRound(round.getId) === Set(1L, 3L)) and (review.select("#round-review-left-out-list li").asScala.map(
-          _.text) === Seq("File:F2.jpg"))
+        (inRound(round.getId) === Set(1L, 3L)) and
+          (review.select("#round-review-left-out-list li").asScala.map(_.text) === Seq("File:F2.jpg"))
       }
     }
 
@@ -440,8 +440,8 @@ class RoundSourceCheckSpec extends AppDbSpec {
         val none = postAs(app, Some(admin.email), "/admin/rounds/save", plain)
         val allInCategory = postAs(app, Some(admin.email), "/admin/rounds/save",
           plain ++ Seq("sourceControlsShown" -> "true", "sourceMode" -> "all", "source" -> "Category:Some"))
-        (status(none) === BAD_REQUEST) and (Jsoup.parse(contentAsString(none)).text must contain(
-          messages("round.source.mode.required"))) and
+        (status(none) === BAD_REQUEST) and
+          (Jsoup.parse(contentAsString(none)).text must contain(messages("round.source.mode.required"))) and
           (status(allInCategory) === BAD_REQUEST) and
           (Jsoup.parse(contentAsString(allInCategory)).text must contain(messages("round.source.all.category"))) and
           (Round.findByContest(contest.getId) must beEmpty)
@@ -468,8 +468,8 @@ class RoundSourceCheckSpec extends AppDbSpec {
         val required = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))("round.source.mode.required")
         val category = save("category", "")
         val categoryPage = Jsoup.parse(contentAsString(category))
-        (shown("all", "") === ((BAD_REQUEST, 1, true))) and (shown("list", "File:F1.jpg") === ((BAD_REQUEST, 1,
-          true))) and
+        (shown("all", "") === ((BAD_REQUEST, 1, true))) and
+          (shown("list", "File:F1.jpg") === ((BAD_REQUEST, 1, true))) and
           (shown("category", "") === ((BAD_REQUEST, 1, true))) and
           (categoryPage.select("#sourceMode_field").text must contain(required)) and
           (Round.findByContest(contest.getId).map(_.getId) === Seq(earlier.getId))
@@ -510,8 +510,8 @@ class RoundSourceCheckSpec extends AppDbSpec {
         // then an "Add files" fill with nothing new: it reads no source, and hides nothing
         service.distributeNewFiles(round.getId, admin.id, titles = Seq("File:F1.jpg"), newFiles = false)
         val afterAddFiles = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/files")))
-        (Round.findById(round.getId).get.distributing must beFalse) and (RoundDistributionHandler.distributeMode(
-          latest) must beTrue) and
+        (Round.findById(round.getId).get.distributing must beFalse) and
+          (RoundDistributionHandler.distributeMode(latest) must beTrue) and
           (review.select("#round-review-left-out-list li").asScala.map(_.text) === Seq("File:F3.jpg")) and
           (afterAddFiles.select("#round-review-left-out-list li").asScala.map(_.text) === Seq("File:F3.jpg"))
       }

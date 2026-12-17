@@ -301,8 +301,8 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
       val job = JobJdbc.findById(queued.id).get
       (job.status === JobStatus.Failed) and (job.failure.map(_.key) must beSome("job.error.check")) and
         (job.failure.map(_.args) must beSome(Seq("1"))) and (job.failure.flatMap(_.reference) must beSome) and
-        ((job.state \ "done").as[Int] === 1) and (job.progressDone === Some(1L)) and (job.progressUnit === Some(
-          "steps")) and
+        ((job.state \ "done").as[Int] === 1) and (job.progressDone === Some(1L)) and
+        (job.progressUnit === Some("steps")) and
         (steps.get === 2) and (afterCommits.get === 0) and
         (failedWith.asScala.toSeq.map(_.map(e => (e.key, e.reference.isDefined))) === Seq(
           Some(("job.error.check", true)))) and

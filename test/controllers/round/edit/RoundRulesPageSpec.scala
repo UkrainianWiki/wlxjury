@@ -780,8 +780,8 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         }
         val setUp = doc(app, a.admin, rules(ready))
         (seen.flatten must beEmpty) and (setUp.select("form#round-form").attr("action") === "/admin/rounds/save") and
-          (setUp.select("#round-frame form[action^=/admin/rounds/save]").size === 1) and (setUp.select(
-            "input[name=section]").size === 0)
+          (setUp.select("#round-frame form[action^=/admin/rounds/save]").size === 1) and
+          (setUp.select("input[name=section]").size === 0)
       }
     }
 
@@ -817,8 +817,8 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
           (changed(before, afterName) === Seq("name", "track")) and (afterName("name") === "Renamed") and
           (nameJobs === jobs) and
           // the flag only: the fixture's round has no conflict of interest to disqualify, so no job
-          (status(coi) === SEE_OTHER) and (changed(afterName, afterCoi) === Seq("exclude_coi")) and (jobsOf(
-            id) === jobs) and
+          (status(coi) === SEE_OTHER) and (changed(afterName, afterCoi) === Seq("exclude_coi")) and
+          (jobsOf(id) === jobs) and
           (status(nothing) === BAD_REQUEST) and (changed(afterCoi, afterNothing) must beEmpty) and
           (Jsoup.parse(contentAsString(nothing)).select("#round-rules-new-files #round-form-errors").text must
             contain(messagesEn(app)("round.new.files.nothing")))
@@ -1247,10 +1247,10 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
             Seq("section" -> "new-files", "newImages" -> "true"))
           (nameCode === SEE_OTHER) and (nameRow("name") === "Renamed") and (nameRow("exclude_coi") === "true") and
             (jobsOf(name.getId).count(_ == services.distribution.RoundConflictsHandler.Kind) === 0) and
-            (coiCode === SEE_OTHER) and (coiRow("name") === "Named meanwhile") and (coiRow(
-              "exclude_coi") === "true") and
-            (filesCode === SEE_OTHER) and (filesRow("exclude_coi") === "false") and (filesRow(
-              "name") === "Named meanwhile") and
+            (coiCode === SEE_OTHER) and (coiRow("name") === "Named meanwhile") and
+            (coiRow("exclude_coi") === "true") and
+            (filesCode === SEE_OTHER) and (filesRow("exclude_coi") === "false") and
+            (filesRow("name") === "Named meanwhile") and
             (jobsOf(files.getId).count(_ == services.distribution.RoundConflictsHandler.Kind) === 0)
         } finally pool.shutdownNow(): Unit
       }

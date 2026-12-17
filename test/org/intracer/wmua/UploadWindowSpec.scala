@@ -35,10 +35,10 @@ class UploadWindowSpec extends Specification {
       val spring = UploadWindow.of(UploadWindow.Custom, LocalDate.of(2026, 3, 20), LocalDate.of(2026, 4, 5), kyiv)
       // the last Sunday of October 2026 (25th): 04:00 local becomes 03:00, UTC+3 to UTC+2
       val autumn = UploadWindow.of(UploadWindow.Custom, LocalDate.of(2026, 10, 20), LocalDate.of(2026, 10, 31), kyiv)
-      (spring.start === Instant.parse("2026-03-19T22:00:00Z")) and (spring.end === Instant.parse(
-        "2026-04-05T21:00:00Z")) and
-        (autumn.start === Instant.parse("2026-10-19T21:00:00Z")) and (autumn.end === Instant.parse(
-          "2026-10-31T22:00:00Z")) and
+      (spring.start === Instant.parse("2026-03-19T22:00:00Z")) and
+        (spring.end === Instant.parse("2026-04-05T21:00:00Z")) and
+        (autumn.start === Instant.parse("2026-10-19T21:00:00Z")) and
+        (autumn.end === Instant.parse("2026-10-31T22:00:00Z")) and
         (spring.decide(ms("2026-04-05T20:30:00Z")) === UploadWindow.InWindow) and
         (spring.decide(ms("2026-04-05T21:00:00Z")) === UploadWindow.Late) and
         (autumn.decide(ms("2026-10-31T21:30:00Z")) === UploadWindow.InWindow) and
@@ -53,10 +53,10 @@ class UploadWindowSpec extends Specification {
       // Santiago skips midnight on its spring change (6 September 2026): the day starts at 01:00 local
       val santiago = UploadWindow.of(UploadWindow.Custom, LocalDate.of(2026, 9, 6), LocalDate.of(2026, 9, 6),
         ZoneId.of("America/Santiago"))
-      (newYork.start === Instant.parse("2026-09-01T04:00:00Z")) and (newYork.end === Instant.parse(
-        "2026-10-01T04:00:00Z")) and
-        (kathmandu.start === Instant.parse("2026-08-31T18:15:00Z")) and (kathmandu.end === Instant.parse(
-          "2026-09-01T18:15:00Z")) and
+      (newYork.start === Instant.parse("2026-09-01T04:00:00Z")) and
+        (newYork.end === Instant.parse("2026-10-01T04:00:00Z")) and
+        (kathmandu.start === Instant.parse("2026-08-31T18:15:00Z")) and
+        (kathmandu.end === Instant.parse("2026-09-01T18:15:00Z")) and
         (santiago.firstDay === LocalDate.of(2026, 9, 6)) and (santiago.lastDay === LocalDate.of(2026, 9, 6))
     }
 
@@ -78,8 +78,8 @@ class UploadWindowSpec extends Specification {
 
   "a timezone name" should {
     "be an IANA region id, not an offset or an unknown name" in {
-      (UploadWindow.zoneOf("Europe/Kyiv") must beSome(kyiv)) and (UploadWindow.zoneOf(" UTC ").map(_.getId) must beSome(
-        "UTC")) and
+      (UploadWindow.zoneOf("Europe/Kyiv") must beSome(kyiv)) and
+        (UploadWindow.zoneOf(" UTC ").map(_.getId) must beSome("UTC")) and
         (UploadWindow.zoneOf("+02:00") must beNone) and (UploadWindow.zoneOf("Kyiv") must beNone) and
         (UploadWindow.zoneOf("") must beNone)
     }
@@ -87,8 +87,8 @@ class UploadWindowSpec extends Specification {
 
   "a day" should {
     "be an ISO date from 2000 to 2099" in {
-      (UploadWindow.day("2026-05-01") must beSome(LocalDate.of(2026, 5, 1))) and (UploadWindow.day(
-        "20026-05-01") must beNone) and
+      (UploadWindow.day("2026-05-01") must beSome(LocalDate.of(2026, 5, 1))) and
+        (UploadWindow.day("20026-05-01") must beNone) and
         (UploadWindow.day("1999-12-31") must beNone) and (UploadWindow.day("May 1") must beNone)
     }
   }

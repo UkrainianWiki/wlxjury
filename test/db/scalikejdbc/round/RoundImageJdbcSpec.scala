@@ -85,8 +85,8 @@ class RoundImageJdbcSpec extends DbSpec {
       VoteJdbc.rate(2L, jurors.head, r1, 1)
       TestVoteWrites.removeUnrated(r1)
       // the others keep their rows with no votes (P3-1)
-      (statuses(r1) === Seq(1L -> "in", 2L -> "in", 3L -> "in")) and (VoteJdbc.byRound(r1).map(_.pageId).toSet === Set(
-        2L)) and
+      (statuses(r1) === Seq(1L -> "in", 2L -> "in", 3L -> "in")) and
+        (VoteJdbc.byRound(r1).map(_.pageId).toSet === Set(2L)) and
         clean(r1)
     }
 

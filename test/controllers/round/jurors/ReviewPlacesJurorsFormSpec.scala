@@ -193,8 +193,8 @@ class ReviewPlacesJurorsFormSpec extends AppDbSpec {
         val form = contentAsString(get(app, "admin@example.com", jurorsForm(r)))
         val refused = post(app, "admin@example.com", distribute(r))
         (form must contain("id=\"round-jurors-fixed\"")) and (form must not(contain("name=\"jurorsShown\""))) and
-          (redirectLocation(refused) must beSome(jurorsForm(r))) and (flash(refused).get("error") must beSome(
-            contain("has no jurors")))
+          (redirectLocation(refused) must beSome(jurorsForm(r))) and
+          (flash(refused).get("error") must beSome(contain("has no jurors")))
       }
     }
 
@@ -210,8 +210,8 @@ class ReviewPlacesJurorsFormSpec extends AppDbSpec {
         // a link from before, with its reload count: the same page
         val old = contentAsString(get(app, "admin@example.com", jurorsForm(r) + "?waited=3"))
         (page must contain("id=\"round-jurors-state\"")) and (page must contain("data-state=\"incomplete\"")) and
-          (page must not(contain("id=\"round-jurors-filling\""))) and (page must not(
-            contain("http-equiv=\"refresh\""))) and
+          (page must not(contain("id=\"round-jurors-filling\""))) and
+          (page must not(contain("http-equiv=\"refresh\""))) and
           (page must not(contain("id=\"round-jurors-form\""))) and (page must contain("id=\"round-header-menu\"")) and
           (old must contain("data-state=\"incomplete\""))
       }

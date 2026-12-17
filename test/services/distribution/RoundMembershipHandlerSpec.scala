@@ -445,8 +445,8 @@ class RoundMembershipHandlerSpec extends DbSpec with AfterEach {
       val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
       (job.status === JobStatus.Done) and
         (RoundMembershipHandler.outOfDate(job) must beSome(Seq(SourcePreview.Stale.Settings))) and
-        ((rows(r), votes(r)) === before) and (round(r).minMpx must beNone) and (round(r).minImageSize must beSome(
-          100)) and
+        ((rows(r), votes(r)) === before) and (round(r).minMpx must beNone) and
+        (round(r).minImageSize must beSome(100)) and
         (roundState(r) === OpenState) and (changes(r).last._2 must beSome(RoundChanges.Path.SourceEditOutOfDate))
     }
 
@@ -551,10 +551,10 @@ class RoundMembershipHandlerSpec extends DbSpec with AfterEach {
       val pv = previewOf(s, r, minSize, by = admin)
       val pst = SourcePreview.stateOf(pv)
       val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
-      (pst.diff.ids(Category.Unchecked) === Seq(11L)) and (pst.diff.ids(Category.Unvoted) === Seq(1L, 2L, 3L, 4L,
-        10L)) and
-        (job.status === JobStatus.Done) and (sourceDq(r) === Seq(1L, 2L, 3L, 4L, 10L)) and (ins(r) must contain(
-          11L)) and
+      (pst.diff.ids(Category.Unchecked) === Seq(11L)) and
+        (pst.diff.ids(Category.Unvoted) === Seq(1L, 2L, 3L, 4L, 10L)) and
+        (job.status === JobStatus.Done) and (sourceDq(r) === Seq(1L, 2L, 3L, 4L, 10L)) and
+        (ins(r) must contain(11L)) and
         (RoundMembershipHandler.stateOf(job).counts.keptUnchecked === 1L)
     }
 
@@ -977,8 +977,8 @@ class RoundMembershipHandlerSpec extends DbSpec with AfterEach {
         (RoundMembershipHandler.stateOf(job).removals.ids must beEmpty) and
         (RoundMembershipHandler.stateOf(job).removals.count === 4L) and
         (RoundMembershipHandler.stateOf(job).unvotedAtCommit.ids must beEmpty) and
-        (RoundMembershipHandler.halfApplied(r) must beNone) and (sourceDq(r) === leftBefore) and (leftBefore must not(
-          beEmpty)) and
+        (RoundMembershipHandler.halfApplied(r) must beNone) and (sourceDq(r) === leftBefore) and
+        (leftBefore must not(beEmpty)) and
         (changes(r).last === ((ContestChangeJdbc.RoundFiltersReapplied, Some(RoundChanges.Path.SourceEditAbandoned),
           Some("Settings changed")))) and
         (again must beAnInstanceOf[SourcePreviewService.Started]) and (roundState(r) === OpenState) and
@@ -1449,8 +1449,8 @@ class RoundMembershipHandlerSpec extends DbSpec with AfterEach {
       val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "No rule"))
       (SourcePreview.windowParam(pv, "uploadWindow") === Some(None)) and
         (pst.diff.ids(Category.Added) === Seq(13L, 14L)) and (pst.diff.count(Category.Outside) === 0L) and
-        (job.status === JobStatus.Done) and (round(r).uploadWindow must beNone) and (ins(r) must contain(
-          allOf(13L, 14L))) and
+        (job.status === JobStatus.Done) and (round(r).uploadWindow must beNone) and
+        (ins(r) must contain(allOf(13L, 14L))) and
         (uploadDatesChange(r) === Some(Some(may.describe) -> None)) and (RoundImageInvariants.violations(r) must beEmpty)
     }
 
@@ -1469,8 +1469,8 @@ class RoundMembershipHandlerSpec extends DbSpec with AfterEach {
         val refused = s.edits.applySourceEdit(admin, r, pv2.id, Some("keep"), "May only")
         (job.status === JobStatus.Done) and (ended === ((Some(Seq(SourcePreview.Stale.Votes)), None, Nil))) and
           (SourcePreview.votedSince(pv2, round(r)) must beTrue) and
-          (refused === RoundMembershipService.Refused(RoundMembershipHandler.StaleKey)) and (round(
-            r).uploadWindow must beNone)
+          (refused === RoundMembershipService.Refused(RoundMembershipHandler.StaleKey)) and
+          (round(r).uploadWindow must beNone)
       }
 
     "end out of date, nothing saved, when the files outside the dates differ at the apply's recheck" in {
@@ -1525,8 +1525,8 @@ class RoundMembershipHandlerSpec extends DbSpec with AfterEach {
           admin.id).asInstanceOf[SourcePreviewService.Started].job.id)
           .get
       (before === Seq(9L, 11L, 12L)) and (job.status === JobStatus.Done) and
-        (RoundMembershipHandler.outOfDate(job) must beSome(Seq(SourcePreview.Stale.Cut))) and (round(
-          r).uploadWindow must beSome(may)) and
+        (RoundMembershipHandler.outOfDate(job) must beSome(Seq(SourcePreview.Stale.Cut))) and
+        (round(r).uploadWindow must beSome(may)) and
         (ins(r) === before) and (sourceDq(r) must beEmpty) and (roundState(r) === OpenState) and
         (again.status === JobStatus.Failed) and (again.failure.map(_.key) must beSome(services.TopNCandidates.InTieKey))
     }

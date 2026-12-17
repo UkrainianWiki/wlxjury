@@ -198,8 +198,8 @@ class HandlerLocksSpec extends DbSpec {
         val (waited, job) = whileHeld(sqls"vote WHERE id = ${o.votes.last}")(
           reassign(service(plain), round, js.head, js.tail, admin)
         )
-        (waited must startWith(NotBlocked)) and (job.status === JobStatus.Done) and (rows(round.getId,
-          js.head.getId) === 0) and
+        (waited must startWith(NotBlocked)) and (job.status === JobStatus.Done) and
+          (rows(round.getId, js.head.getId) === 0) and
           (rows(round.getId, js(1).getId) === 20)
       }
 
@@ -209,8 +209,8 @@ class HandlerLocksSpec extends DbSpec {
       val (waited, job) = whileHeld(sqls"criteria_rate WHERE id = ${o.rate}")(
         reassign(service(plain), round, js.head, js.tail, admin)
       )
-      (waited must startWith(NotBlocked)) and (job.status === JobStatus.Done) and (rows(round.getId,
-        js.head.getId) === 0)
+      (waited must startWith(NotBlocked)) and (job.status === JobStatus.Done) and
+        (rows(round.getId, js.head.getId) === 0)
     }
   }
 
@@ -232,8 +232,8 @@ class HandlerLocksSpec extends DbSpec {
       val (waited, job) = whileHeld(sqls"vote WHERE id = ${o.votes.last}")(
         reassign(service(plain), round, js.head, Seq(js(1)), admin)
       )
-      (waited must startWith(NotBlocked)) and (job.status === JobStatus.Done) and (rows(round.getId,
-        js.head.getId) === 0) and
+      (waited must startWith(NotBlocked)) and (job.status === JobStatus.Done) and
+        (rows(round.getId, js.head.getId) === 0) and
         (rows(round.getId, js(1).getId) === 1100)
     }
 

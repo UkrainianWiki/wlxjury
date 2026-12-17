@@ -153,8 +153,8 @@ class RoundJobChangesSpec extends DbSpec {
       val failed = JobJdbc.findById(job.id).get
       val retried = scheduler.retry(job.id, by = Some(admin.getId))
       val logged = entries(r, contest.getId)
-      (failed.failure.map(_.key) must beSome(JobError.DistributeLeftKey)) and (retried.map(_.status) must beRight(
-        JobStatus.Done)) and
+      (failed.failure.map(_.key) must beSome(JobError.DistributeLeftKey)) and
+        (retried.map(_.status) must beRight(JobStatus.Done)) and
         (logged.map(path) === Seq(RoundChanges.Path.Jurors, RoundChanges.Path.DistributionEnd,
           RoundChanges.Path.DistributionEnd)) and
         // a count check's failure carries no reference

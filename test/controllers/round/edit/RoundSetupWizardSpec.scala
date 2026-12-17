@@ -181,8 +181,8 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
           // step 3 linked, its Distribute allowed; no step bar
           (steps(form) === Seq(("1", true, true, None), ("2", false, true, Some(s"/admin/rounds/${held.getId}/files")),
             ("3", false, false, Some(jurorsPath(held))))) and
-          (form.select("#round-header-menu [aria-current]").size === 1) and (form.select(
-            "#round-setup-steps").size === 0) and
+          (form.select("#round-header-menu [aria-current]").size === 1) and
+          (form.select("#round-setup-steps").size === 0) and
           // what saving does, back at step 1 (D3); not on a new round's form
           (form.select("#round-setup-again").text ===
             "Saving finds the round’s files again; you then check them at step 2.") and
@@ -430,8 +430,8 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
           (status(late) === BAD_REQUEST) and
           (lateDoc.select("#deadline_field .invalid-feedback").text must contain("2000-01-01")) and
           (lateDoc.selectFirst("#deadline").attr("value") === "2100-01-01") and
-          (stored(held) === ((Some("Kept"), None, None))) and (roundDao.findById(
-            held.getId).get.inReview must beTrue) and
+          (stored(held) === ((Some("Kept"), None, None))) and
+          (roundDao.findById(held.getId).get.inReview must beTrue) and
           (User.distributionJurors(held.getId) must beEmpty)
       }
     }

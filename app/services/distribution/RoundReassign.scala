@@ -235,10 +235,10 @@ object RoundReassign {
   final case class JurorFiles(assigned: Long, rated: Long, unrated: Long, aside: Long, unratedAside: Long)
 
   def jurorFiles(roundId: Long, jurorId: Long)(implicit session: DBSession): JurorFiles = {
-    val assigned = sql"SELECT COUNT(*) FROM vote WHERE round_id = $roundId AND jury_id = $jurorId".map(
-      _.long(1)).single().getOrElse(0L)
-    val aside = sql"SELECT COUNT(*) FROM vote_aside WHERE round_id = $roundId AND jury_id = $jurorId".map(
-      _.long(1)).single().getOrElse(0L)
+    val assigned = sql"SELECT COUNT(*) FROM vote WHERE round_id = $roundId AND jury_id = $jurorId"
+      .map(_.long(1)).single().getOrElse(0L)
+    val aside = sql"SELECT COUNT(*) FROM vote_aside WHERE round_id = $roundId AND jury_id = $jurorId"
+      .map(_.long(1)).single().getOrElse(0L)
     val rated =
       sql"SELECT COUNT(*) FROM vote v WHERE v.round_id = $roundId AND v.jury_id = $jurorId AND NOT (${unrated(sqls"v")})"
         .map(_.long(1)).single().getOrElse(0L)

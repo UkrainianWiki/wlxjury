@@ -36,8 +36,8 @@ class FirstUploadBackfillSpec extends DbSpec {
       val stored = FirstUploadJdbc.find(Seq(1L, 2L, 3L, 5L))
       val state = FirstUploadBackfillHandler.stateOf(retried)
       scheduler.stop()
-      (failed.status === JobStatus.Failed) and (failed.failure.map(_.key) must beSome(
-        FirstUploadBackfillHandler.FailedKey)) and
+      (failed.status === JobStatus.Failed) and
+        (failed.failure.map(_.key) must beSome(FirstUploadBackfillHandler.FailedKey)) and
         (failed.failure.flatMap(_.reference) must beSome("fakeref")) and
         (partial.keySet === Set(1L)) and (retried.status === JobStatus.Done) and
         (stored.keySet === Set(1L, 2L)) and (stored(2L).at must beSome(first)) and

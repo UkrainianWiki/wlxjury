@@ -137,8 +137,8 @@ class QuorumSummarySpec extends Specification {
         foreach(plans.flatMap(texts(_, l))) { t =>
           (t aka l must not(beEmpty)) and (t must not(contain("{"))) and (t must not(contain("''")))
         }
-      } and ((texts(q02, "uk")(1) must beMatching("(?s).*1.561.*")) and (texts(q02, "ru")(3) must contain(
-        "8–13"))).toResult
+      } and ((texts(q02, "uk")(1) must beMatching("(?s).*1.561.*")) and
+        (texts(q02, "ru")(3) must contain("8–13"))).toResult
     }
   }
 

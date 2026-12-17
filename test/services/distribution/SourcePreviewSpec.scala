@@ -161,8 +161,8 @@ class SourcePreviewSpec extends DbSpec {
       val countNew = distribution.countNew(r)
       val (st, matched) = parity(r, identity)
       matched and (ids(st, Category.Added) === Seq(4L)) and (st.diff.count(Category.AddedReplacing) === 1L) and
-        (countNew === 0L) and (noOp.diff.count(Category.Added) === countNew + noOp.diff.count(
-          Category.AddedReplacing)) and
+        (countNew === 0L) and
+        (noOp.diff.count(Category.Added) === countNew + noOp.diff.count(Category.AddedReplacing)) and
         (ids(st, Category.Dq) === Seq(6L)) and (st.diff.count(Category.DqPassing) === 0L) and
         (ids(st, Category.Unvoted) must beEmpty)
     }
@@ -395,8 +395,8 @@ class SourcePreviewSpec extends DbSpec {
           (afterFill === Seq(SourcePreview.Stale.Fill)) and
           (afterSettings === Seq(SourcePreview.Stale.Settings, SourcePreview.Stale.Fill)) and
           (afterNewer must contain(SourcePreview.Stale.Newer)) and
-          (stale(newer) must contain(SourcePreview.Stale.NotDistributed)) and (stale(newer) must not(
-            contain(SourcePreview.Stale.Newer)))
+          (stale(newer) must contain(SourcePreview.Stale.NotDistributed)) and
+          (stale(newer) must not(contain(SourcePreview.Stale.Newer)))
       }
   }
 
@@ -432,8 +432,8 @@ class SourcePreviewSpec extends DbSpec {
           (SourcePreview.changes(fp, fp.copy(proposedSource = Some(9L))) === Seq(Stale.Source)) and
           (SourcePreview.changes(fp, fp.copy(baseSettings = "other")) === Seq(Stale.Settings)) and
           (SourcePreview.changes(fp, fp.copy(proposedSettings = "other")) === Seq(Stale.Settings)) and
-          (SourcePreview.changes(fp, voted) === Seq(Stale.Votes)) and (SourcePreview.matches(fp,
-            voted) must beFalse) and
+          (SourcePreview.changes(fp, voted) === Seq(Stale.Votes)) and
+          (SourcePreview.matches(fp, voted) must beFalse) and
           (SourcePreview.changes(fp, files) === Seq(Stale.Files)) and
           (SourcePreview.changes(fp, files.copy(baseSettings = "other")) === Seq(Stale.Settings, Stale.Files))
       }
@@ -561,8 +561,8 @@ class SourcePreviewSpec extends DbSpec {
       (stored.uploadWindow must beSome(may)) and (ids(st, Category.Unvoted) === Seq(11L)) and
         (ids(st, Category.Added) must not(contain(13L))) and (st.unchecked === 1L) and
         (ids(st, Category.Unchanged) must not(contain(11L))) and
-        (hash(Some(may)) must not(beEqualTo(hash(Some(april))))) and (hash(Some(may)) must not(
-          beEqualTo(hash(None)))) and
+        (hash(Some(may)) must not(beEqualTo(hash(Some(april))))) and
+        (hash(Some(may)) must not(beEqualTo(hash(None)))) and
         (hash(Some(may)) === hash(Some(may)))
     }
   }

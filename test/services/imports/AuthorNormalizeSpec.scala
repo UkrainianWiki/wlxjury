@@ -194,8 +194,8 @@ class AuthorNormalizeSpec extends DbSpec {
       val partly = authors
       val next = run(scheduler(new Handler(commons)))
       (cancelled.status === JobStatus.Cancelled) and
-        (partly(1L) === Some("AbC")) and (partly(2L) === Some("ABC")) and (partly(11L) === Some(
-          "[[User:Liliia2022|Liliia2022]]")) and
+        (partly(1L) === Some("AbC")) and (partly(2L) === Some("ABC")) and
+        (partly(11L) === Some("[[User:Liliia2022|Liliia2022]]")) and
         (next.status === JobStatus.Done) and (authors === expected)
     }
 

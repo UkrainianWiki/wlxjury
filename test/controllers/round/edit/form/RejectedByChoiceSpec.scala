@@ -127,8 +127,8 @@ class RejectedByChoiceSpec extends AppSpec {
           "rejectedMode" -> "only"))
           .prevRejectedMode === org.intracer.wmua.RejectedMode.Only) and
         (round(Map("rejectedBy" -> "2", "rejectedMode" -> "only")).prevRejectedBy must beSome(2)) and
-        (round(Map("rejectedMode" -> "none")).prevRejectedBy must beNone) and (round(
-          Map.empty).prevRejectedBy must beNone)
+        (round(Map("rejectedMode" -> "none")).prevRejectedBy must beNone) and
+        (round(Map.empty).prevRejectedBy must beNone)
     }
 
     "refuse a mode without X, and X with \"none\", by their messages" in {

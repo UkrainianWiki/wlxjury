@@ -170,8 +170,8 @@ class RoundSourcePreviewSpec extends AppDbSpec {
             sql"SELECT COUNT(*) FROM round_source_input WHERE source_id = $id".map(_.int(1)).single().get)
         }
         (status(form) === OK) and (contentAsString(form).length must be_<(long.length)) and
-          (html.select("textarea[name=sourceFileList]").text must beEmpty) and (html.select(
-            "#source-list-kept").size === 1) and
+          (html.select("textarea[name=sourceFileList]").text must beEmpty) and
+          (html.select("#source-list-kept").size === 1) and
           (html.select(s"input[name=${RoundController.SourceListKeptField}]").size === 1) and
           (postedStatus === SEE_OTHER) and (proposedLines === Some(40000))
       }
@@ -687,8 +687,8 @@ class RoundSourcePreviewSpec extends AppDbSpec {
         def refused(body: Seq[(String, String)], key: String, args: Any*) = {
           val res = post(app, Some("admin@example.com"), submit(r), body: _*)
           val d = org.jsoup.Jsoup.parse(contentAsString(res))
-          (status(res) === BAD_REQUEST) and (d.select("#round-rules-files form#round-form").text must contain(
-            m(key, args: _*))) and
+          (status(res) === BAD_REQUEST) and
+            (d.select("#round-rules-files form#round-form").text must contain(m(key, args: _*))) and
             (d.select("#round-rules-files form#round-form input[name=uploadRule][checked]").attr("value") ===
               body.toMap.apply("uploadRule"))
         }
@@ -1071,8 +1071,8 @@ class RoundSourcePreviewSpec extends AppDbSpec {
             sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${sa.getId}, $rNow, 'jury', TRUE)".update())
           val pollAsJuror = status(as(now, s"/admin/jobs/$job"))
           val shownAsJuror = status(as(now, page(rNow, job)))
-          (juror.id must beSome) and (status(form) === OK) and (contentAsString(form) must contain(
-            "round-source-preview-submit")) and
+          (juror.id must beSome) and (status(form) === OK) and
+            (contentAsString(form) must contain("round-source-preview-submit")) and
             (contentAsString(as(old, edit(rOld))) must not(
               contain("round-source-preview-submit"))) and (postOld === FORBIDDEN) and (cutOld === FORBIDDEN) and
             (previews(rOld) must beEmpty) and (queued === SEE_OTHER) and (poll === OK) and (shown === OK) and

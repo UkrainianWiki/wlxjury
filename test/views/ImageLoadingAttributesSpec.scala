@@ -77,8 +77,8 @@ class ImageLoadingAttributesSpec extends AppSpec {
       val imgs = Jsoup.parse(html).select("div.thumb img.cropped").asScala.toSeq
       (imgs.take(4).map(_.hasAttr("loading")) must_== Seq.fill(4)(false)) and
         forall(imgs.take(4))(i =>
-          (i.attr("decoding") must_== "async") and (i.attr("width") must_== "300") and (i.attr(
-            "height") must_== "225")) and
+          (i.attr("decoding") must_== "async") and (i.attr("width") must_== "300") and
+            (i.attr("height") must_== "225")) and
         lazyAndSized(imgs.drop(4), 300, 225)
     }
   }

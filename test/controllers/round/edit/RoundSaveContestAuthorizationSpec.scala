@@ -481,8 +481,8 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
         (answers === Seq.fill(4)("403")) and (lines must haveSize(4)) and
           forall(lines)(l =>
             (l must contain(s"accountId=${both.getId} ")) and (l must not(contain("@"))) and
-              (l must contain(s"targetContestId=${a.id} ")) and (l must contain(
-                s"resource=\"round:${ready.getId}\"")) and
+              (l must contain(s"targetContestId=${a.id} ")) and
+              (l must contain(s"resource=\"round:${ready.getId}\"")) and
               (l must contain("reason=round_in_other_contest"))) and
           (Round.findById(ready.getId).map(r => (r.contestId, r.name)) must beSome((a.id, ready.name))) and
           (RoundImageInvariants.all() must beEmpty)

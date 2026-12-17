@@ -95,10 +95,10 @@ class RoundLinksSpec extends AppDbSpec {
         val firstLinks = block(contentAsString(get(app, "admin@example.com", stat(first))))
         val thirdLinks = block(contentAsString(get(app, "admin@example.com", stat(third))))
         // round 2's only next round is its cancelled one: round 3 has none
-        (firstLinks must not(contain("round-links-from"))) and (firstLinks must contain(
-          link(second, "Round “Second”"))) and
-          (thirdLinks must contain(link(second, "Round “Second”"))) and (thirdLinks must not(
-            contain("round-links-next"))) and
+        (firstLinks must not(contain("round-links-from"))) and
+          (firstLinks must contain(link(second, "Round “Second”"))) and
+          (thirdLinks must contain(link(second, "Round “Second”"))) and
+          (thirdLinks must not(contain("round-links-next"))) and
           Seq(stat(lone), review(lone), edit(lone)).map { p =>
             contentAsString(get(app, "admin@example.com", p)) aka p must not(contain("id=\"round-links\""))
           }.reduce(_ and _)

@@ -55,8 +55,8 @@ class LargeViewImageBoxSpec extends Specification {
 
     "leave a video's box the column's" in {
       val video = Jsoup.parse(large(ratedRound, middle, videos = Set(middle))).selectFirst("#mainContent video")
-      (video.attr("width") must_== "100%") and (video.attr("height") must_== "100%") and (video.hasAttr(
-        "style") must beFalse)
+      (video.attr("width") must_== "100%") and (video.attr("height") must_== "100%") and
+        (video.hasAttr("style") must beFalse)
     }
   }
 

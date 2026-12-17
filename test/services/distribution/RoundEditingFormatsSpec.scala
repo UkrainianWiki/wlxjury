@@ -82,8 +82,8 @@ class RoundEditingFormatsSpec extends Specification {
           Seq("0", "1", "2").map(n => n -> JobError(RoundRebalanceHandler.AloneKey, Seq("Alice", "3", n)).message)
         (JobError(RoundRebalanceHandler.FewReceiversKey, Seq("3", "1")).message must not(beEmpty)) and
           foreach(alone) { case (n, text) =>
-            (text aka s"$l N=$n" must contain("Alice")) and (text must contain("3")) and (text must not(
-              contain("{"))) and
+            (text aka s"$l N=$n" must contain("Alice")) and (text must contain("3")) and
+              (text must not(contain("{"))) and
               (text must not(contain("''")))
           } and
           // N = 2: the count is in the text; each N its own wording
@@ -275,8 +275,8 @@ class RoundEditingFormatsSpec extends Specification {
       val more = RoundRebalanceHandler.addSplit(0, donors, share + 5)
       val none = RoundRebalanceHandler.addSplit(0, donors, 0)
       (share === 7L) and
-        (fewer.waiting === 3L) and (fewer.fromDonors === Map(2L -> 1L, 3L -> 1L,
-          4L -> 2L)) and (fewer.total === share) and
+        (fewer.waiting === 3L) and
+        (fewer.fromDonors === Map(2L -> 1L, 3L -> 1L, 4L -> 2L)) and (fewer.total === share) and
         (equal.waiting === share) and (equal.fromDonors must beEmpty) and (equal.waitingLeft === 0L) and
         (more.waiting === share) and (more.fromDonors must beEmpty) and (more.waitingLeft === 5L) and
         (none === RoundRebalanceHandler.AddSplit(0L, RoundRebalanceHandler.quotas(0, donors), 0L, 7L))

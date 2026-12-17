@@ -62,8 +62,8 @@ class StartStopViewSpec extends AppSpec {
         (true, true) -> "Stop round Final when its job ends", (false, true) -> "Start round Final when its job ends")
       foreach(expected) { case ((active, held), name) =>
         val b = named(active, held)
-        (b.attr("aria-label") must_== name) and (b.attr("title") must_== name) and (b.hasClass(
-          "wlx-start-stop") must beTrue)
+        (b.attr("aria-label") must_== name) and (b.attr("title") must_== name) and
+          (b.hasClass("wlx-start-stop") must beTrue)
       } and {
         // a juror's, as before
         val juror = Jsoup.parse(views.html.snippets.startStop(true, 7L, 3L, submit, withText = false, what = "juror")(

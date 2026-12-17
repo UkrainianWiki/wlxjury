@@ -156,8 +156,8 @@ class RoundsPageReadsSpec extends DbSpec with RoundPhaseFixtures {
       val latest = RoundStartBlock.latestJobs(rounds.flatMap(_.id))
       val holds = RoundJobHold.of(rounds, latest)
       (latest.get(r.getId).map(_.id) must beSome(newer)) and (newer must be_>(holder.id)) and
-        (holds.keySet === Set(r.getId)) and (holds(r.getId).job.id === holder.id) and (holds(
-          r.getId).open must beTrue) and
+        (holds.keySet === Set(r.getId)) and (holds(r.getId).job.id === holder.id) and
+        (holds(r.getId).open must beTrue) and
         (holds(r.getId).whatKey === RoundJobHold.AddKey) and (holds(r.getId).savedStop must beFalse)
     }
   }

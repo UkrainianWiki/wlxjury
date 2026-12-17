@@ -638,8 +638,8 @@ class CoiRoundSpec extends DbSpec {
       requalifyLocked(r, Seq(2L), j1, openNow = false) === Seq(2L)
       val after = votes(sqls"vote", r).filter(_._2 == 2L)
       // juror 1: the rated row back with its id; juror 2: the new rated row kept, the old unrated one gone with its rates
-      (after === Set(before.find(_._3 == j1.getId).get, j2New)) and (votes(sqls"vote_aside", r).filter(
-        _._2 == 2L) must beEmpty) and
+      (after === Set(before.find(_._3 == j1.getId).get, j2New)) and
+        (votes(sqls"vote_aside", r).filter(_._2 == 2L) must beEmpty) and
         (criteriaRates(r).map(_._1) must not(contain(j2Aside._1))) and
         // asked of the table itself: the helper above joins the rates to the votes that are left, so it would not
         // show rates left without their vote, and the invariants don't look at them
@@ -667,10 +667,10 @@ class CoiRoundSpec extends DbSpec {
       }
       requalifyLocked(r, Seq(2L), jurors.head, openNow = false) === Seq(2L)
       // the rated row stays (the row aside gives way to it), and its rates are not deleted with the row aside's
-      (rates must not(beEmpty)) and (votes(sqls"vote", r).filter(v => v._2 == 2L && v._3 == j2.getId) === Set(
-        (id, 2L, j2.getId, 7))) and
-        (votes(sqls"vote_aside", r).filter(_._2 == 2L) must beEmpty) and (criteriaRates(r).filter(
-          _._1 == id) === rates) and
+      (rates must not(beEmpty)) and
+        (votes(sqls"vote", r).filter(v => v._2 == 2L && v._3 == j2.getId) === Set((id, 2L, j2.getId, 7))) and
+        (votes(sqls"vote_aside", r).filter(_._2 == 2L) must beEmpty) and
+        (criteriaRates(r).filter(_._1 == id) === rates) and
         (RoundImageInvariants.violations(r) must beEmpty)
     }
 
@@ -759,8 +759,8 @@ class CoiRoundSpec extends DbSpec {
           sql"UPDATE round SET active = 1 WHERE id = $r".update()(AutoSession)
           (disqualify(r, admin, excludeCoi = true) === Right(conflicts.toSeq.sorted)) and
             (roundDao.findById(r).get.excludeCoi must beTrue) and
-            (RoundImageJdbc.disqualified(r).map(_.pageId).toSet === conflicts) and (RoundImageInvariants.violations(
-              r) must beEmpty)
+            (RoundImageJdbc.disqualified(r).map(_.pageId).toSet === conflicts) and
+            (RoundImageInvariants.violations(r) must beEmpty)
         }
     }
 

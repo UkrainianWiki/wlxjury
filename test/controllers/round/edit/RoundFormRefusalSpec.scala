@@ -186,8 +186,8 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
         val lines = summary(page)
         (status(refused) === BAD_REQUEST) and
           (header("Cache-Control", refused) must beSome("no-store")) and
-          (form.select("#collapseImageFiltering.show").size === 0) and (open(page,
-            "collapseImageFiltering") must beTrue) and
+          (form.select("#collapseImageFiltering.show").size === 0) and
+          (open(page, "collapseImageFiltering") must beTrue) and
           // the same mode as the GET: a new round's, its regions menu, its token kept
           (page.select("h1").text === form.select("h1").text) and
           (page.select("select#regions").size === 1) and (form.select("select#regions").size === 1) and
@@ -287,15 +287,15 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
         }
         val refusedLine = lines.filter(_.startsWith("form_refused "))
         (status(refused) === BAD_REQUEST) and (refusedLine.size === 1) and
-          (refusedLine.head must contain("form=round")) and (refusedLine.head must contain(
-            s"contestId=${contest.getId}")) and
-          (refusedLine.head must contain("roundId=new")) and (refusedLine.head must contain(
-            s"accountId=${admin.getId}")) and
+          (refusedLine.head must contain("form=round")) and
+          (refusedLine.head must contain(s"contestId=${contest.getId}")) and
+          (refusedLine.head must contain("roundId=new")) and
+          (refusedLine.head must contain(s"accountId=${admin.getId}")) and
           (refusedLine.head must contain("status=400")) and
           (refusedLine.head must contain("fields=")) and (refusedLine.head must contain("topImages")) and
           (refusedLine.head must contain("source")) and
-          (refusedLine.head must contain("error.wiki.title.invalid")) and (refusedLine.head must contain(
-            "error.min")) and
+          (refusedLine.head must contain("error.wiki.title.invalid")) and
+          (refusedLine.head must contain("error.min")) and
           (lines.mkString("\n") must not(contain(Secret))) and
           (status(unreadable) === BAD_REQUEST) and
           (unreadableLines.filter(_.startsWith("form_refused ")).map(_.contains("keys=files.list.unreadable")) === Seq(
@@ -468,8 +468,8 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
             "[0-9a-f-]{36}")) and (refusedToken !== t) and
           (status(unreadable) === BAD_REQUEST) and (unreadableToken must beMatching(
             "[0-9a-f-]{36}")) and (unreadableToken !== t) and
-          (status(again) === SEE_OTHER) and (redirectLocation(again).get must beMatching(
-            "/admin/rounds/[0-9]+/files")) and
+          (status(again) === SEE_OTHER) and
+          (redirectLocation(again).get must beMatching("/admin/rounds/[0-9]+/files")) and
           (Round.findByContest(contest.getId).exists(r => r.name.contains("Again") && r.deletedAt.isEmpty) must beTrue)
       }
     }
@@ -486,8 +486,8 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
           .get
         (status(again) === SEE_OTHER) and
           (redirectLocation(again).get must startWith(s"/admin/rounds/${saved.getId}/rules?")) and
-          (redirectLocation(again).get must contain("type=binary")) and (redirectLocation(again).get must contain(
-            "order=newest"))
+          (redirectLocation(again).get must contain("type=binary")) and
+          (redirectLocation(again).get must contain("order=newest"))
       }
     }
 
@@ -576,8 +576,8 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
           (review.select("#round-header-tab-rules").text === "File rules") and
           (review.select("#round-next-step a:not(#round-review-distribute-link)").size === 0) and
           (review.select("h1").asScala.map(_.text).toSeq === Seq(s"Round “${round.description}”")) and
-          (organizer.select("#round-next-step-text").size === 1) and (organizer.select(
-            ".round-next-distribute").size === 0)
+          (organizer.select("#round-next-step-text").size === 1) and
+          (organizer.select(".round-next-distribute").size === 0)
       }
     }
 
@@ -597,8 +597,8 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
           (editPage.select("#round-header-menu li[data-step=3] a").size === 0) and
           (editPage.select("#round-header-menu li[data-step=3]").size === 1) and
           (jurorsForm.select("#round-jurors-form button[type=submit][disabled]").size === 1) and
-          (status(refused) === SEE_OTHER) and (flash(refused).get("error").getOrElse("") must contain(
-            "No file matches")) and
+          (status(refused) === SEE_OTHER) and
+          (flash(refused).get("error").getOrElse("") must contain("No file matches")) and
           (Round.findById(round.getId).get.inReview must beTrue)
       }
     }
@@ -982,13 +982,13 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
         def logged(
             r: Round) = ContestChangeJdbc.findByRound(contest.getId, r.getId, 50, ContestChangeJdbc.RoundSettingKinds)
           .exists(e => (e.detail \ "changed").asOpt[play.api.libs.json.JsObject].exists(_.keys.contains("rates")))
-        (services.RoundService.reapplyable(criteria)(scalikejdbc.AutoSession) must beFalse) and (form.select(
-          "input[name=reapply]").size === 0) and
+        (services.RoundService.reapplyable(criteria)(scalikejdbc.AutoSession) must beFalse) and
+          (form.select("input[name=reapply]").size === 0) and
           (codes === ((SEE_OTHER, SEE_OTHER))) and (flash(byCriteria).get("error") must beNone) and
-          (Round.findById(criteria.getId).get.rates.id === 1) and (RoundCriterion.idsOf(
-            criteria.getId) must beEmpty) and
-          (Round.findById(worst.getId).get.rates.id === 1) and (Round.findById(
-            worst.getId).get.worstMark must beFalse) and
+          (Round.findById(criteria.getId).get.rates.id === 1) and
+          (RoundCriterion.idsOf(criteria.getId) must beEmpty) and
+          (Round.findById(worst.getId).get.rates.id === 1) and
+          (Round.findById(worst.getId).get.worstMark must beFalse) and
           (logged(criteria) must beTrue) and (logged(worst) must beTrue)
       }
     }
@@ -1021,8 +1021,8 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
         val other = save(app, "admin@example.com", edit(round, "voteType" -> "rated", "maxRate" -> "12"): _*)
         (page.select("select#voteType[disabled] option[selected]").attr("value") === "rated") and
           (page.select("input[type=hidden][name=voteType]").asScala.map(_.attr("value")).toSeq === Seq("rated")) and
-          (max.attr("value") === "7") and (max.hasAttr("readonly") must beTrue) and (max.hasAttr(
-            "disabled") must beFalse) and
+          (max.attr("value") === "7") and (max.hasAttr("readonly") must beTrue) and
+          (max.hasAttr("disabled") must beFalse) and
           (max.hasClass("wlx-locked") must beTrue) and
           (page.select(
             "#voteType_help").text === "The vote type and the highest rate can’t change: round “Later” takes this round’s files.") and
@@ -1039,8 +1039,8 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
             save(app, "admin@example.com", edit(Round.findById(round.getId).get, fields: _*): _*)) must_== SEE_OTHER
           Round.findById(round.getId).get.rates.id
         }
-        (saved("voteType" -> "rated", "maxRate" -> "3") === 3) and (saved("voteType" -> "rated",
-          "maxRate" -> "20") === 20) and
+        (saved("voteType" -> "rated", "maxRate" -> "3") === 3) and
+          (saved("voteType" -> "rated", "maxRate" -> "20") === 20) and
           (saved("voteType" -> "comments", "maxRate" -> "20") === 0) and (saved("voteType" -> "binary") === 1) and
           // an older page's rates
           (saved("rates" -> "10") === 10)
@@ -1146,8 +1146,8 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
           (doc(get(app, "admin@example.com", s"/admin/rounds/${givenOut.getId}/jurors")).select(
             "#round-jurors-rating").size === 1) and
           // being set up: the rating posted as stored, from hidden fields (its jurors form sets it), no line
-          (setUpForm.select("input[type=hidden][name=voteType]").size === 1) and (setUpForm.select(
-            "#round-form-rating").size === 0)
+          (setUpForm.select("input[type=hidden][name=voteType]").size === 1) and
+          (setUpForm.select("#round-form-rating").size === 0)
       }
     }
 

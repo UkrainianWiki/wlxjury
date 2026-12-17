@@ -396,8 +396,8 @@ class RoundInfoPageSpec extends AppDbSpec {
             Option(landed.getElementById(i)).map(_.text)) ===
             Seq(Some("Done here"), Some("Refused here"), Some("Warned here"))) and
           // an organizer: the header's state, no button
-          (organizer.select("#round-header form").size === 0) and (organizer.getElementById(
-            "round-header-state") must not(beNull))
+          (organizer.select("#round-header form").size === 0) and
+          (organizer.getElementById("round-header-state") must not(beNull))
       }
     }
 
@@ -448,8 +448,8 @@ class RoundInfoPageSpec extends AppDbSpec {
           (href(stat, "#round-header-tab-rules") must beSome(info(f.running))) and
           (review.select(s"a[href^='/admin/rounds/${f.running.getId}/rules']").asScala.map(_.id).toSeq === Seq(
             "round-header-tab-rules")) and
-          (form.select("#round-header-tab-rules[aria-current]").size === 1) and (form.select(
-            "a#round-header-tab-rules").size === 0)
+          (form.select("#round-header-tab-rules[aria-current]").size === 1) and
+          (form.select("a#round-header-tab-rules").size === 0)
       }
     }
 
@@ -467,8 +467,8 @@ class RoundInfoPageSpec extends AppDbSpec {
         // the round's other pages are the header's tabs (design D, step 3): the row has no link of them any more
         (tabs(stat) === Seq("round-header-tab-rules", "round-header-tab-files", "round-header-tab-jurors",
           "round-header-tab-stat")) and
-          (stat.select("#round-stat-info, #round-stat-edit, #round-stat-jurors").size === 0) and (row.select(
-            "a").size === 0) and
+          (stat.select("#round-stat-info, #round-stat-edit, #round-stat-jurors").size === 0) and
+          (row.select("a").size === 0) and
           // the filter kept, no origin: the page has no Back
           (stat.select("#round-header-tab-jurors").attr(
             "href") === s"/admin/rounds/${f.running.getId}/jurors?status=active") and

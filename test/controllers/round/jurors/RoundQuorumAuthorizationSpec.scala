@@ -214,8 +214,8 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
         val result = post(app, f, Some("admin@example.com"), r, body(f.round, 1))
         // back to the page's jurors per file
         (status(result) === SEE_OTHER) and (distribution(r) === 1) and (rebalanceJobs() === 1L) and
-          (redirectLocation(result) must beSome(page(r) + "#round-jurors-per-file")) and (flash(result).get(
-            "success") must beSome) and
+          (redirectLocation(result) must beSome(page(r) + "#round-jurors-per-file")) and
+          (flash(result).get("success") must beSome) and
           (sql"SELECT COUNT(*) FROM vote WHERE round_id = $r".map(_.long(1)).single() must beSome(4L)) and
           (sql"""SELECT COUNT(*) FROM contest_change WHERE JSON_UNQUOTE(JSON_EXTRACT(detail, '$$.path')) = 'quorum'"""
             .map(_.long(1)).single() must beSome(1L))
@@ -408,8 +408,8 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
         val adminJuror = contentAsString(get(app, f, Some("admin-juror@example.com"), s"/roundstat/$r"))
         val organizerJuror = contentAsString(get(app, f, Some("organizer-juror@example.com"), s"/roundstat/$r"))
         val adminJurorPage = contentAsString(get(app, f, Some("admin-juror@example.com"), s"/admin/rounds/$r/jurors"))
-        (adminJurorPage must not(contain("round-quorum-locked"))) and (adminJurorPage must contain(
-          "round-quorum-choose")) and
+        (adminJurorPage must not(contain("round-quorum-locked"))) and
+          (adminJurorPage must contain("round-quorum-choose")) and
           Seq(adminJuror, organizerJuror).map(b =>
             (b must contain("round-quorum-line")) and
               (b must not(contain("round-quorum-own-juror"))) and (b must not(contain("round-quorum-link")))).reduce(
@@ -438,8 +438,8 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
             (contentAsString(p) must not(contain("id=\"distribution_field\"")))
         } and
           (jurorsAdmin must contain("round-quorum-choose")) and
-          (jurorsAdminJuror must not(contain("round-quorum-locked"))) and (jurorsAdminJuror must contain(
-            "round-quorum-choose"))
+          (jurorsAdminJuror must not(contain("round-quorum-locked"))) and
+          (jurorsAdminJuror must contain("round-quorum-choose"))
       }
     }
 

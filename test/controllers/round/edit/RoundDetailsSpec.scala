@@ -153,8 +153,8 @@ class RoundDetailsSpec extends AppDbSpec {
 
   /** A page with no Directions button, dialog, copy or box. */
   private def noDirections(doc: Document) =
-    (doc.getElementById("round-directions-button") must beNull) and (doc.getElementById(
-      "round-directions-dialog") must beNull) and
+    (doc.getElementById("round-directions-button") must beNull) and
+      (doc.getElementById("round-directions-dialog") must beNull) and
       (doc.select(".round-details, .wlx-directions-noscript, #large-round-details").size === 0) and
       (doc.select("head script[src*=round-directions.js]").size === 0)
 
@@ -360,8 +360,8 @@ class RoundDetailsSpec extends AppDbSpec {
         val forged = status(send("csrfToken" -> "forged"))
         val unchanged = (name, stored(f.binary))
         // a distributed round's texts aren't the form's any more: its name tells the save that was done
-        (missing === FORBIDDEN) and (forged === FORBIDDEN) and (unchanged === ((Some("Selection"),
-          (None, None, None)))) and
+        (missing === FORBIDDEN) and (forged === FORBIDDEN) and
+          (unchanged === ((Some("Selection"), (None, None, None)))) and
           (status(send("csrfToken" -> csrf)) === SEE_OTHER) and (name must beSome("With token"))
       }
     }

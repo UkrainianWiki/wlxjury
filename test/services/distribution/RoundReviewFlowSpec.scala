@@ -167,8 +167,8 @@ class RoundReviewFlowSpec extends DbSpec {
       }.toOption.get
       scheduler.started(queued.id)
       (jobsOf(d4).map(RoundDistributionHandler.modeOf) === Seq(Some("fill"), Some("distribute"))) and
-        ((jobsOf(d4).head.params \ "distributeAfter").as[Boolean] must beTrue) and (round(
-          d4).openToJurors must beTrue) and
+        ((jobsOf(d4).head.params \ "distributeAfter").as[Boolean] must beTrue) and
+        (round(d4).openToJurors must beTrue) and
         (round(d4).status === Some(Round.Status.Active)) and (pairs(d4).size === 10) and
         (round(old.getId).openToJurors must beTrue) and (pairs(old.getId) === pairs(d4))
     }
@@ -420,8 +420,9 @@ class RoundReviewFlowSpec extends DbSpec {
         val twoSteps = service.createNewRound(s, jurors.map(_.getId)).getId
         (pairs(twoSteps) === pairs(onePass)) and (pairs(twoSteps) must not(beEmpty)) and
           (round(twoSteps).openToJurors must beTrue) and (round(onePass).openToJurors must beTrue)
-      } and (pairs(roundDao.findByContest(contest.getId).find(_.name.contains("CoI")).get.getId).map(_._1) must not(
-        contain(5L)))
+      } and
+        (pairs(roundDao.findByContest(contest.getId).find(_.name.contains("CoI")).get.getId).map(_._1) must not(
+          contain(5L)))
     }
 
     "with a pasted list, give every file its jurors, balanced, though in page order rather than the list's last" in {
@@ -448,8 +449,8 @@ class RoundReviewFlowSpec extends DbSpec {
       val prev = prevRound(contest, jurors, service)
       val r =
         service.createNewRound(newRound(contest, "R").copy(previous = Some(prev.getId.toString)), jurors.map(_.getId))
-      (freezeOf(prev.getId) === ((0, None, false))) and (round(r.getId).openToJurors must beTrue) and noDuplicates(
-        r.getId, 6, 2)
+      (freezeOf(prev.getId) === ((0, None, false))) and
+        (round(r.getId).openToJurors must beTrue) and noDuplicates(r.getId, 6, 2)
     }
 
     "retry a D4 creation's failed distribute: held in review meanwhile, then given out once" in {

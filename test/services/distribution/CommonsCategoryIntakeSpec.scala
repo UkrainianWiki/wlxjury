@@ -174,8 +174,8 @@ class CommonsCategoryIntakeSpec extends DbSpec {
       val round = submit(categoryRound(contest), jurors, toContest = true)
       val job = fills(round.getId).head
       // the round's stored setting (V123), which the fill reads: its job's params carry nothing
-      (inRound(round.getId) === Set(1L, 2L, 100L, 101L)) and (Round.findById(round.getId).map(
-        _.alsoToContest) must beSome(true)) and
+      (inRound(round.getId) === Set(1L, 2L, 100L, 101L)) and
+        (Round.findById(round.getId).map(_.alsoToContest) must beSome(true)) and
         (job.params \ RoundDistributionHandler.ListToContestParam).asOpt[Boolean].must(beNone) and
         (contestFiles(contest, Seq(100L, 101L, 102L)) === Set(100L, 101L))
     }
@@ -337,8 +337,8 @@ class CommonsCategoryIntakeSpec extends DbSpec {
       (failure.reading must beSome(Reading.Failed(
         services.jobs.JobError(RoundDistributionHandler.CategoryEmptyKey, Seq(Intake, "1")), fill.id))) and
         (failure.shownId must beNone) and (failure.eligible === 0) and
-        (underway.reading === Some(Reading.Underway: Reading)) and (cancelled.reading === Some(
-          Reading.NotRead: Reading)) and
+        (underway.reading === Some(Reading.Underway: Reading)) and
+        (cancelled.reading === Some(Reading.NotRead: Reading)) and
         (noJob.reading === Some(Reading.NotRead: Reading))
     }
 
@@ -390,8 +390,8 @@ class CommonsCategoryIntakeSpec extends DbSpec {
         review = true,
         explicitSource = Some(RoundSourceSnapshot.CommonsCategory),
         toContest = RoundService.ToContest(list = true)).round
-      (fills(round.getId).head.status === JobStatus.Done) and (contestFiles(contest, Seq(100L, 101L)) === Set(100L,
-        101L)) and
+      (fills(round.getId).head.status === JobStatus.Done) and
+        (contestFiles(contest, Seq(100L, 101L)) === Set(100L, 101L)) and
         (toContestAdded(round.getId) === Seq(2L))
     }
 
@@ -408,14 +408,14 @@ class CommonsCategoryIntakeSpec extends DbSpec {
       val state = DB.localTx(implicit s => distribution.onFailed(job, new services.jobs.StepContext(s)))
       val again =
         DB.localTx(implicit s => distribution.onFailed(job.copy(state = state), new services.jobs.StepContext(s)))
-      (toContestAdded(round.getId) === Seq(1L)) and ((state \ "passes" \ "toContestLogged").asOpt[Long] must beSome(
-        1L)) and
+      (toContestAdded(round.getId) === Seq(1L)) and
+        ((state \ "passes" \ "toContestLogged").asOpt[Long] must beSome(1L)) and
         ((again \ "passes" \ "toContestLogged").asOpt[Long] must beSome(1L))
     }
 
     "take a link chunk below 1 as 1, never a step that links nothing and loops (review of #275)" in {
-      (TestRoundServices.handler(linkChunk = 0).linkChunk === 1) and (TestRoundServices.handler(
-        linkChunk = -5).linkChunk === 1) and
+      (TestRoundServices.handler(linkChunk = 0).linkChunk === 1) and
+        (TestRoundServices.handler(linkChunk = -5).linkChunk === 1) and
         (TestRoundServices.handler().linkChunk === RoundDistributionHandler.DefaultLinkChunk)
     }
 
@@ -431,8 +431,8 @@ class CommonsCategoryIntakeSpec extends DbSpec {
               WHERE id = ${job.id}""".update()
       }
       val retried = scheduler.retry(job.id)
-      (logged === Seq(2L)) and (retried must beRight) and (JobJdbc.findById(job.id).map(_.status) must beSome(
-        JobStatus.Done)) and
+      (logged === Seq(2L)) and (retried must beRight) and
+        (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Done)) and
         (toContestAdded(round.getId) === Seq(2L)) and (contestFiles(contest, Seq(100L, 101L)) === Set(100L, 101L))
     }
 
@@ -554,8 +554,8 @@ class CommonsCategoryIntakeSpec extends DbSpec {
       commons.members = Map(long -> Seq(1L, 100L))
       val round = submit(categoryRound(contest).copy(category = Some(long)), jurors)
       (fills(round.getId).head.status === JobStatus.Done) and (inRound(round.getId) === Set(1L, 100L)) and
-        (services.imports.WikiTitle.isLegal(long) must beFalse) and (services.imports.WikiTitle.isLegalCategory(
-          long) must beTrue)
+        (services.imports.WikiTitle.isLegal(long) must beFalse) and
+        (services.imports.WikiTitle.isLegalCategory(long) must beTrue)
     }
 
     "give a proposed version's reading state from its own preview job, not a fill (review of G3)" in {

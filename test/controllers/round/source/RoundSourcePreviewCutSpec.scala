@@ -154,8 +154,8 @@ class RoundSourcePreviewCutSpec extends AppDbSpec with RoundPhaseFixtures {
         val link = box.select("a#round-source-preview-edit-cut")
         (job.status === JobStatus.Failed) and
           (box.text must contain(messages(app)(services.TopNCandidates.NoCandidatesKey))) and
-          (link.attr("href") must startWith(s"/admin/rounds/$r/rules")) and (link.attr("href") must contain(
-            "status=active")) and
+          (link.attr("href") must startWith(s"/admin/rounds/$r/rules")) and
+          (link.attr("href") must contain("status=active")) and
           (link.attr("href") must endWith("#round-rules-files")) and
           // the message and the way back come first, the job's Retry and Cancel after them
           (shown.select("#round-source-preview-cut-refused ~ #round-source-preview-job").size === 1) and

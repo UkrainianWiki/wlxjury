@@ -308,8 +308,8 @@ class RoundReviewJurorsReapplySpec extends DbSpec {
       (failed.status === JobStatus.Failed) and
         (refused === RoundService.ReviewDistribution.Refused(RoundService.ReapplyUnfinishedKey,
           Seq(round(r).number.toString))) and
-        (started must beAnInstanceOf[RoundService.ReviewDistribution.Started]) and (round(
-          r).openToJurors must beTrue) and
+        (started must beAnInstanceOf[RoundService.ReviewDistribution.Started]) and
+        (round(r).openToJurors must beTrue) and
         (VoteJdbc.byRound(r).map(_.pageId).toSet === (1L to 8L).toSet)
     }
 

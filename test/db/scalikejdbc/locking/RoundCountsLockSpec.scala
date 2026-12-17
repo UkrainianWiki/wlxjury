@@ -237,8 +237,8 @@ class RoundCountsLockSpec extends DbSpec {
           (ended.roundsRecounted === 1) and
           // not clean, so the lists read the votes (no clean generation) and invariant 5 doesn't apply yet
           (afterEnd === ((genAtStart.map(g => g -> (g + 1)), false, None, Seq((1L, 1, 0))))) and
-          (again.roundsRecounted === 1) and (RoundCounts.isClean(r) must beTrue) and (RoundCounts.drift(
-            r) must beEmpty) and
+          (again.roundsRecounted === 1) and (RoundCounts.isClean(r) must beTrue) and
+          (RoundCounts.drift(r) must beEmpty) and
           (RoundImageInvariants.violations(r) must beEmpty)
       }
   }

@@ -243,8 +243,8 @@ class ExcludeRoundsSpec extends DbSpec {
       counted.addUsers(s.jurors.map(u => RoundUser(counted.getId, u.getId, "jury", active = true)))
       val count = s.service.newFilesCount(counted.getId)
       Round.updateById(s.q01.getId).withAttributes("distributing" -> false)
-      creating and (count === 3L) and (refusalKey(s.q001Settings, busy = _.id.contains(s.q01.getId)) must beSome(
-        H.ExcludeRoundsBusy)) and
+      creating and (count === 3L) and
+        (refusalKey(s.q001Settings, busy = _.id.contains(s.q01.getId)) must beSome(H.ExcludeRoundsBusy)) and
         (H.distributingNow(roundDao.findById(s.q01.getId).get) must beFalse)
     }
 
@@ -296,8 +296,8 @@ class ExcludeRoundsSpec extends DbSpec {
       // and a new distribution of Q-01 (its latest job not failed): refused before anything is queued
       DB.localTx(implicit session => JobJdbc.update(q01Failed, JobStatus.Done, after.state, Progress(), None))
       val fresh = excluderBusy(s.service.distributeNewFiles(s.q01.getId))
-      (q001.job.map(_.status) must beSome(JobStatus.Queued)) and resumed and (stillFailed must beSome(
-        JobStatus.Failed)) and
+      (q001.job.map(_.status) must beSome(JobStatus.Queued)) and resumed and
+        (stillFailed must beSome(JobStatus.Failed)) and
         (retried must beRight) and (after.status === JobStatus.Failed) and
         (after.failure must beSome(
           JobError(H.ExcludeRoundsExcluderBusy, Seq(q001.round.number.toString)))) and fresh and

@@ -104,8 +104,8 @@ class RoundImagesReviewSpec extends AppDbSpec {
           (status(get(app, "admin@example.com", review(other.getId))) === FORBIDDEN) and
           (status(get(app, "admin@example.com", review(99999L))) === NOT_FOUND) and
           (status(get(app, "admin@example.com", review(r) + "?tab=nope")) === NOT_FOUND) and
-          (status(signedOut) === SEE_OTHER) and (redirectLocation(signedOut) must beSome.which(
-            _.contains("returnTo"))) and
+          (status(signedOut) === SEE_OTHER) and
+          (redirectLocation(signedOut) must beSome.which(_.contains("returnTo"))) and
           (status(signedOutScript) === UNAUTHORIZED)
       }
     }

@@ -410,8 +410,8 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
             "text" -> "a note").withCSRFToken)
           .get
         val back = redirectLocation(sent).getOrElse("")
-        (status(sent) === SEE_OTHER) and (back must startWith(s"${files(r)}/file/")) and (back must endWith(
-          "#comments")) and
+        (status(sent) === SEE_OTHER) and (back must startWith(s"${files(r)}/file/")) and
+          (back must endWith("#comments")) and
           (withoutFilter(Seq(back), r) must beEmpty)
       }
     }
@@ -460,11 +460,11 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
           Seq("id" -> round.getId.toString, "number" -> round.number.toString, "name" -> "Again",
             "contest" -> c.id.toString, "roles" -> "jury", "distribution" -> "0", "minMpx" -> "No", "minSize" -> "No",
             "mediaType" -> "all", "reapply" -> "true") ++ RatingChoice.fields(round.rates.id).toSeq: _*)
-        (code === SEE_OTHER) and (at must startWith(s"${files(round.getId)}?")) and (withoutFilter(Seq(at),
-          round.getId) must beEmpty) and
+        (code === SEE_OTHER) and (at must startWith(s"${files(round.getId)}?")) and
+          (withoutFilter(Seq(at), round.getId) must beEmpty) and
           (plain must beMatching("/admin/rounds/[0-9]+/files")) and
-          (status(reapplied) === SEE_OTHER) and (redirectLocation(reapplied).getOrElse("") must startWith(
-            s"${files(round.getId)}?")) and
+          (status(reapplied) === SEE_OTHER) and
+          (redirectLocation(reapplied).getOrElse("") must startWith(s"${files(round.getId)}?")) and
           (withoutFilter(redirectLocation(reapplied).toSeq, round.getId) must beEmpty)
       }
     }
@@ -654,8 +654,8 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
           (redirectLocation(running) must beSome(s"${files(id)}?status=active")) and
           (flash(running).get("error") must beSome(
             s"A repair of the round's file list is already queued or running (job $queued)")) and
-          (redirectLocation(done) must beSome(s"${files(id)}?status=active")) and (flash(done).get(
-            "success") must beSome) and
+          (redirectLocation(done) must beSome(s"${files(id)}?status=active")) and
+          (flash(done).get("success") must beSome) and
           // its default landing: Matching files
           (redirectLocation(plainPost) must beSome(files(id)))
       }

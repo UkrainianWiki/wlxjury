@@ -83,8 +83,8 @@ class JurorRecheckSpec extends DbSpec {
       val (created, waited) = whileSetToNoRole(extra)(
         roundService.createNewRound(newRound(contest, 0), (js :+ extra).map(_.getId))
       )
-      (waited === "LOCK WAIT") and (roundUsers(created.getId) === js.map(_.getId)) and (tasks(created.getId,
-        extra.getId) === 0L)
+      (waited === "LOCK WAIT") and (roundUsers(created.getId) === js.map(_.getId)) and
+        (tasks(created.getId, extra.getId) === 0L)
     }
 
     "refuse the review's jurors as changed (Distribute with the chosen jurors)" in {

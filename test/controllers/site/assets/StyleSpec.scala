@@ -355,8 +355,8 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
           (d.select("#theme-menu + ul.dropdown-menu form").eachAttr(
             "id").toString === "[theme-switch, style-switch]") and
           (d.select("#theme-switch-label").text === "Brightness") and
-          (form.attr("method") === "post") and (form.attr("action") === "/style") and (form.attr(
-            "role") === "group") and
+          (form.attr("method") === "post") and (form.attr("action") === "/style") and
+          (form.attr("role") === "group") and
           (d.select("#" + form.attr("aria-labelledby")).text === "Colours") and
           (form.select("input[name=csrfToken]").size === 1) and
           (form.select("input[name=returnTo]").attr("value") === "/users/edit/" + idOf(email)) and

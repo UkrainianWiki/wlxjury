@@ -722,8 +722,8 @@ class GraphQLRoundsSpec extends AppDbSpec {
           sql"UPDATE round_user SET active = FALSE WHERE round_id = ${f.binary} AND user_id = ${userId(jurorBEmail)}".update.apply())
         def state(as: String, round: Long) = {
           val ((r, authz), access) = withLog("round.access")(withLog("security.authz")(images(app, as, round)))
-          (data(r, "roundImages") === JsNull) and (codes(r) === Seq("CONFLICT")) and (messages(r) === Seq(
-            "round_closed")) and
+          (data(r, "roundImages") === JsNull) and (codes(r) === Seq("CONFLICT")) and
+            (messages(r) === Seq("round_closed")) and
             (authz must beEmpty) and (access must haveSize(1)) and
             ((errors(r).head \ "extensions" \ "reason").as[String] must beOneOf("juror_stopped", "round_distributing"))
         }

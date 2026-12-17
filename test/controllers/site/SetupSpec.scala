@@ -100,8 +100,8 @@ class SetupSpec extends AppDbSpec with AccountTestSupport {
     "refuse a short token from the configuration" in {
       def tokenOf(value: String) =
         new services.UserService(new RecordingMail, play.api.Configuration("wlxjury.setup.token" -> value)).setupToken
-      (tokenOf(SetupToken) must beSome(SetupToken)) and (tokenOf("short") must beNone) and (tokenOf(
-        " " * 40) must beNone)
+      (tokenOf(SetupToken) must beSome(SetupToken)) and (tokenOf("short") must beNone) and
+        (tokenOf(" " * 40) must beNone)
     }
   }
 }

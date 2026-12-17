@@ -211,8 +211,8 @@ class RoundJobHoldSpec extends AppDbSpec {
           (logged(open) === Seq(RoundChanges.Path.StopDuringJob -> Some(true -> false))) and
           (logged(stopped) === Seq(RoundChanges.Path.StartDuringJob -> Some(false -> true))) and
           // the page shows the saved state, with the button to change it back
-          (held(html, open) must beSome("stopped" -> "Stopped – a juror is being added")) and (action(html,
-            open) must beSome(true)) and
+          (held(html, open) must beSome("stopped" -> "Stopped – a juror is being added")) and
+          (action(html, open) must beSome(true)) and
           (after(html, open) === "Will be stopped when the job ends.") and
           (held(html, stopped) must beSome("paused" -> "Paused while a change of its files is being applied")) and
           (action(html, stopped) must beSome(false)) and
@@ -332,8 +332,8 @@ class RoundJobHoldSpec extends AppDbSpec {
         status(stop)
         val saved = stored(previous)
         DB.localTx { implicit s => Round.lock(Seq(previous.getId)); Round.release(Seq(previous.getId), close = false) }
-        (status(stop) === SEE_OTHER) and (flash(stop).get("error") must beNone) and (flash(stop).get(
-          "success") must beNone) and
+        (status(stop) === SEE_OTHER) and (flash(stop).get("error") must beNone) and
+          (flash(stop).get("success") must beNone) and
           (saved === ((false, 1, Some(false), Some(Round.Status.Paused)))) and
           (logged(previous) === Seq(RoundChanges.Path.Stop -> None)) and (stored(previous)._1 must beFalse)
       }

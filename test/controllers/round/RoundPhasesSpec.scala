@@ -70,8 +70,8 @@ class RoundPhasesSpec extends DbSpec with RoundPhaseFixtures {
       val phases = alone.values.map(_.phase).toSet
       (rounds.size === 20) and (read.byRound === alone) and
         // a failed re-apply behind a newer job of another kind: unfinished, its start block from its distribution
-        (failed.phase === Phase.Unfinished) and (failed.latestJob.map(_.kind) must beSome(
-          RoundRebalanceHandler.Kind)) and
+        (failed.phase === Phase.Unfinished) and
+        (failed.latestJob.map(_.kind) must beSome(RoundRebalanceHandler.Kind)) and
         (failed.latestDistribution.map(j => j.kind -> j.status) must
           beSome(RoundDistributionHandler.Kind -> services.jobs.JobStatus.Failed)) and
         (RoundStartBlock.of(reapply, failed.latestDistribution) === Some(RoundStartBlock.ReapplyFailed)) and

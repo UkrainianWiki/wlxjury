@@ -91,8 +91,8 @@ class RoundEditStateLoadSpec extends AppDbSpec {
         val refusedText = "The vote type and the highest rate can’t change"
         (failedCreation must beTrue) and (state.reapply must beTrue) and
           (rates must_== Editable) and
-          (form.select("select#voteType[disabled], input#maxRate[readonly]").size === 0) and (form.select(
-            "input[name=reapply]").size === 1) and
+          (form.select("select#voteType[disabled], input#maxRate[readonly]").size === 0) and
+          (form.select("input[name=reapply]").size === 1) and
           (jurorsStatus === OK) and (jurorsRates === 0) and (jurorsSaid === 1) and
           (plainStatus === SEE_OTHER) and (plainText must not(contain(refusedText))) and (ratesAfterPlain === 5) and
           (stillSetUp must beTrue) and

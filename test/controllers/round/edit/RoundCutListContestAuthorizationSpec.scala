@@ -202,8 +202,8 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
         (answers === Seq.fill(2)("403 forbidden")) and (lines must haveSize(2)) and
           forall(lines)(l =>
             (l must contain(s"accountId=${both.getId} ")) and (l must not(contain("@"))) and
-              (l must contain(s"targetContestId=${a.id} ")) and (l must contain(
-                s"resource=\"round:${stored.getId}\"")) and
+              (l must contain(s"targetContestId=${a.id} ")) and
+              (l must contain(s"resource=\"round:${stored.getId}\"")) and
               (l must contain("reason=round_in_other_contest"))) and
           (RoundImageInvariants.all() must beEmpty)
       }

@@ -381,8 +381,8 @@ class RoundTrackSpec extends AppDbSpec {
         val doc = page(app, f.admin, s"/admin/rounds/${f.q01.getId}/rules")
         val input = doc.getElementById("trackLabel")
         // the column's length as its maxlength, from the constraint, as the name's (controllers.ColumnLength)
-        (input must not(beNull)) and (input.attr("maxlength") === Round.TrackMaxLength.toString) and (input.attr(
-          "value") === "Second look") and
+        (input must not(beNull)) and (input.attr("maxlength") === Round.TrackMaxLength.toString) and
+          (input.attr("value") === "Second look") and
           (doc.select("datalist#round-track-labels option").eachAttr("value").asScala.toSeq === Seq("Main",
             "Second look")) and
           (doc.select("input[name=trackShown][type=hidden]").attr("value") === "true") and
@@ -431,8 +431,8 @@ class RoundTrackSpec extends AppDbSpec {
             save(app, f.admin, Some(f.q01), f.contest.getId, "trackLabel" -> "Основний", "trackShown" -> "true")) ===
             SEE_OTHER) and (label(f.q01) === Some("Main")) and
           // a client without the field keeps it; an empty field clears it
-          (status(save(app, f.admin, Some(f.q01), f.contest.getId)) === SEE_OTHER) and (label(f.q01) === Some(
-            "Main")) and
+          (status(save(app, f.admin, Some(f.q01), f.contest.getId)) === SEE_OTHER) and
+          (label(f.q01) === Some("Main")) and
           (status(save(app, f.admin, Some(f.q01), f.contest.getId, "trackLabel" -> "",
             "trackShown" -> "true")) === SEE_OTHER) and
           (label(f.q01) must beNone) and (createdAt(f.q01) === Some(created)) and

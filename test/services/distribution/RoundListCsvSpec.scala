@@ -157,8 +157,8 @@ class RoundListCsvSpec extends Specification {
       val columns = "filename,file_id\n" + (1 to RoundSourceSnapshot.MaxLines + 1).map(i => s"F$i.jpg,$i").mkString("\n")
       val tooLong =
         RoundListCsv.Refused(RoundListCsv.TooLongKey, Seq(RoundSourceSnapshot.MaxLines, RoundSourceSnapshot.MaxChars))
-      (RoundListCsv.toList(utf8(rows)) must beLeft(tooLong)) and (RoundListCsv.toList(utf8(headerless)) must beLeft(
-        tooLong)) and
+      (RoundListCsv.toList(utf8(rows)) must beLeft(tooLong)) and
+        (RoundListCsv.toList(utf8(headerless)) must beLeft(tooLong)) and
         (RoundListCsv.toList(utf8(columns)) must beLeft(tooLong)) and
         (RoundListCsv.toList(utf8(columns.split("\n").dropRight(1).mkString("\n"))) must beRight) and
         (RoundSourceSnapshot.MaxLines === 100000)
@@ -187,9 +187,9 @@ class RoundListCsvSpec extends Specification {
 
     "read the marker as it is written, case and all: another case is no marker (#269)" in {
       val upper = RoundSourceSnapshot.Line(1, "A.jpg\tROUND_STATUS=dq", "pending", None)
-      (RoundSourceSnapshot.skippedStatus(upper.submitted) must beNone) and (RoundSourceSnapshot.titleOf(
-        upper.submitted) must
-        beSome) and (upper.shownOutcome === "pending")
+      (RoundSourceSnapshot.skippedStatus(upper.submitted) must beNone) and
+        (RoundSourceSnapshot.titleOf(upper.submitted) must
+          beSome) and (upper.shownOutcome === "pending")
     }
 
     "show a hand-typed status marker as other; a file that is no export never carries the marker (#269)" in {
@@ -272,8 +272,8 @@ class RoundListCsvSpec extends Specification {
       val badId = RoundSourceSnapshot.Line(4, "C.jpg" + RoundSourceSnapshot.GivenIdMarker + "x", "unreadable", None)
       (mismatch.statusKey === "round.source.outcome.mismatch") and (mismatch.status === RoundSourceSnapshot.Mismatch) and
         (unresolved.statusKey === "round.source.outcome.unresolved") and
-        (badId.statusKey === "round.source.outcome.badid") and (mismatch.name === "A.jpg") and (mismatch.givenPageId must beSome(
-          5L))
+        (badId.statusKey === "round.source.outcome.badid") and (mismatch.name === "A.jpg") and
+        (mismatch.givenPageId must beSome(5L))
     }
   }
 }

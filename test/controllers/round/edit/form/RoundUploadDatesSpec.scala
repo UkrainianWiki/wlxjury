@@ -542,8 +542,8 @@ class RoundUploadDatesSpec extends AppDbSpec {
           Seq(adminB, organizer, juror, inactive).map(u => status(postAs(app, Some(u), "/admin/rounds/save", body)))
         val signedOut = postAs(app, None, "/admin/rounds/save", body)
         (refused === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN)) and (status(signedOut) === SEE_OTHER) and
-          (redirectLocation(signedOut) must beSome(startWith("/auth"))) and (Round.findByContest(
-            contest.getId) must beEmpty)
+          (redirectLocation(signedOut) must beSome(startWith("/auth"))) and
+          (Round.findByContest(contest.getId) must beEmpty)
       }
     }
   }

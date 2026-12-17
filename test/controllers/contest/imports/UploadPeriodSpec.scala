@@ -150,8 +150,8 @@ class UploadPeriodSpec extends AppDbSpec {
         val forged = status(send("csrfToken" -> "forged"))
         val unchanged = stored(f.contest)
         (missing === FORBIDDEN) and (forged === FORBIDDEN) and (unchanged === ((None, None, "Europe/Kyiv"))) and
-          (status(send("csrfToken" -> csrf)) === SEE_OTHER) and (stored(f.contest)._1 must beSome(
-            LocalDate.of(2026, 5, 1)))
+          (status(send("csrfToken" -> csrf)) === SEE_OTHER) and
+          (stored(f.contest)._1 must beSome(LocalDate.of(2026, 5, 1)))
       }
     }
   }

@@ -137,8 +137,8 @@ class CriteriaOffSpec extends AppDbSpec {
             "criteria[0]" -> "8", "criteria[1]" -> "6")): _*)
         val code = status(result)
         val round = Round.findByContest(a.getId).find(_.name.contains("Posted"))
-        (code === SEE_OTHER) and (round.map(_.rates.id) must beSome(10)) and (round.map(stored) must beSome(
-          beEmpty[Seq[Long]])) and
+        (code === SEE_OTHER) and (round.map(_.rates.id) must beSome(10)) and
+          (round.map(stored) must beSome(beEmpty[Seq[Long]])) and
           (round.map(_.hasCriteria) must beSome(false))
       }(off)
     }
@@ -299,8 +299,8 @@ class CriteriaOffSpec extends AppDbSpec {
             save(stars, "voteType" -> "rated", "maxRate" -> "7"))
         def rates(r: Round) = Round.findById(r.getId).map(_.rates.id)
         // its form has no vote type (the jurors form's: the setup steps plan D1), the stored one posted hidden
-        (doc.select("select#voteType").size === 0) and (doc.select("input[type=hidden]#voteType").attr(
-          "value") === "rated") and
+        (doc.select("select#voteType").size === 0) and
+          (doc.select("input[type=hidden]#voteType").attr("value") === "rated") and
           (codes === Seq(SEE_OTHER, SEE_OTHER, SEE_OTHER)) and
           (Seq(saved, reapplied, stars).map(rates) === Seq(Some(5), Some(5), Some(7))) and
           forall(Seq(saved, reapplied, stars))(r => stored(r) === Seq(6L, 7L))
@@ -422,8 +422,8 @@ class CriteriaOffSpec extends AppDbSpec {
         val info = page(app, "organizer@example.com", a.getId, s"/roundstat/${round.getId}")
         val (_, selects, hidden, links, listed) = criteriaOf(form)
         (list.select("thead th").asScala.map(_.text).toSeq must containAllOf(Seq("Scientific value", "Aesthetics"))) and
-          (selects === 0) and (hidden === 0) and (links === 0) and (listed === Seq("Scientific value",
-            "Aesthetics")) and
+          (selects === 0) and (hidden === 0) and (links === 0) and
+          (listed === Seq("Scientific value", "Aesthetics")) and
           (info.select("#round-stat-rating [data-field=criteria]").text must contain("Scientific value")) and
           (info.text must not(contain(OffNote))) and
           (form.select("#round-jurors-rating").text must contain(OffNote)) and

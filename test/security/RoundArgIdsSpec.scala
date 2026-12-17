@@ -261,8 +261,8 @@ class RoundArgIdsSpec extends Specification {
       val stale = Allowed.keySet.filterNot { case (path, key) =>
         looked.exists(l => l._2 == path && l._3.contains(key))
       }
-      (looked.count(_._2.endsWith(".scala.html")) must beGreaterThan(1000)) and (checked.size must beGreaterThan(
-        1000)) and
+      (looked.count(_._2.endsWith(".scala.html")) must beGreaterThan(1000)) and
+        (checked.size must beGreaterThan(1000)) and
         (stale aka "allowed lookups no longer in app/" must beEmpty)
     }
   }

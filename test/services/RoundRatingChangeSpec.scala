@@ -215,8 +215,8 @@ class RoundRatingChangeSpec extends DbSpec with RoundPhaseFixtures {
     "refuse a round not given out, changing nothing" in {
       val c = phaseContest()
       val round = roundIn(c, Phase.Ready)
-      (save(c, round, RatingChange(rates = Some(Rated5))) === RatingSaved.NotGivenOut) and (stored(
-        round).rates.id === Round.binaryRound.id)
+      (save(c, round, RatingChange(rates = Some(Rated5))) === RatingSaved.NotGivenOut) and
+        (stored(round).rates.id === Round.binaryRound.id)
     }
   }
 
@@ -243,8 +243,8 @@ class RoundRatingChangeSpec extends DbSpec with RoundPhaseFixtures {
           go.countDown()
           (Await.result(voting, 30.seconds) === Round.VoteGate.Open) and
             (Await.result(change, 30.seconds) === refusedFor(RoundService.RatingVotedKey)) and
-            (stored(round).rates.id === Round.binaryRound.id) and (VoteJdbc.findBy(row.pageId, row.juryId,
-              round.getId).map(_.rate) === Some(1))
+            (stored(round).rates.id === Round.binaryRound.id) and
+            (VoteJdbc.findBy(row.pageId, row.juryId, round.getId).map(_.rate) === Some(1))
         }
       }
 
@@ -278,8 +278,8 @@ class RoundRatingChangeSpec extends DbSpec with RoundPhaseFixtures {
             go.countDown()
             Await.result(inProgress, 30.seconds)
             (Await.result(change, 30.seconds) === RatingSaved.Saved(ratingChanged = true)) and
-              (Await.result(arriving, 30.seconds) === Left(Round.VoteGate.RatingChanged)) and (stored(
-                round).rates.id === 5) and
+              (Await.result(arriving, 30.seconds) === Left(Round.VoteGate.RatingChanged)) and
+              (stored(round).rates.id === 5) and
               (VoteJdbc.findBy(second.pageId, second.juryId, round.getId).map(_.rate) === Some(0)) and
               (VoteJdbc.findBy(first.pageId, first.juryId, round.getId).map(_.rate) === Some(0)) and
               // the page reloaded: the new rating's vote is stored
@@ -312,8 +312,8 @@ class RoundRatingChangeSpec extends DbSpec with RoundPhaseFixtures {
           Await.result(inProgress, 30.seconds)
           (during === Left(Round.VoteGate.Busy)) and (storedDuring === Some(0)) and
             (Await.result(change, 30.seconds) === RatingSaved.Saved(ratingChanged = true)) and
-            (VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 4, shown(Rated5)) === Right(1)) and (stored(
-              round).active must beTrue)
+            (VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 4, shown(Rated5)) === Right(1)) and
+            (stored(round).active must beTrue)
         }
       }
 
@@ -358,8 +358,8 @@ class RoundRatingChangeSpec extends DbSpec with RoundPhaseFixtures {
       (VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 3, shown(Rated5)) === Left(
         Round.VoteGate.RatingChanged)) and
         (rateOf(row) === Some(0)) and
-        (VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 8, shown(Rated10)) === Right(1)) and (rateOf(
-          row) === Some(8))
+        (VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 8, shown(Rated10)) === Right(1)) and
+        (rateOf(row) === Some(8))
     }
 
     "refuse a criterion's mark from a page of the old highest rate, storing nothing, and take one of the new" in {
@@ -387,8 +387,8 @@ class RoundRatingChangeSpec extends DbSpec with RoundPhaseFixtures {
         RatingChange(averageRule = Some(AverageRule.all.find(_ != AverageRule.Default).get))) === RatingSaved.Saved(
         false
       )
-      (latestChange(round) === Some(Some(Rated5) -> Some(Rated10))) and (latestChange(other) === None) and (latestChange(
-        rule) === None) and
+      (latestChange(round) === Some(Some(Rated5) -> Some(Rated10))) and (latestChange(other) === None) and
+        (latestChange(rule) === None) and
         (DB.readOnly(implicit s => RoundRatingChanges.latest(round.getId, round.contestId)).map(_.at.toEpochMilli) must
           beSome(beBetween(System.currentTimeMillis() - 60000L, System.currentTimeMillis() + 60000L)))
     }

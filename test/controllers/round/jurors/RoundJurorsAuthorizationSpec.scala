@@ -379,8 +379,8 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
         val byRoot = post(app, Some("root@example.com"), s"/admin/rounds/$r/release-freeze")
         (list must contain("round-left-frozen")) and (list must contain(s"/admin/rounds/$r/release-freeze")) and
           (status(byAdmin) === FORBIDDEN) and (stillFrozen must beSome(1)) and
-          (status(byRoot) === SEE_OTHER) and (Round.findById(r).map(r => r.active -> r.freezeCount) must beSome(
-            true -> 0))
+          (status(byRoot) === SEE_OTHER) and
+          (Round.findById(r).map(r => r.active -> r.freezeCount) must beSome(true -> 0))
       }
     }
   }

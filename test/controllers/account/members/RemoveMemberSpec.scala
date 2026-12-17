@@ -131,8 +131,8 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         SeriesAdmins.grant(r, series(r, 10), holder.getId, Some(contest.year), None,
           thisYear = contest.year) must beRight
         val self = Await.result(post(a, a.getId), 30.seconds)
-        (self.header.status === SEE_OTHER) and (self.header.headers.get(LOCATION) must beSome(
-          routes.LoginController.index.url)) and
+        (self.header.status === SEE_OTHER) and
+          (self.header.headers.get(LOCATION) must beSome(routes.LoginController.index.url)) and
           (role(a) must beNone)
       }
     }
@@ -173,8 +173,8 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
           (shown(otherRoot)._1 must endWith(kept)) and (shown(otherRoot)._2 === 0) and
           (shown(
             r)._1 === "As a root user or a series admin of this contest’s series, you can still open this contest.") and
-          (shown(plain)._1 must startWith("They will no longer be able to open this contest.")) and (shown(
-            plain)._2 === 1)
+          (shown(plain)._1 must startWith("They will no longer be able to open this contest.")) and
+          (shown(plain)._2 === 1)
       }
     }
 
@@ -324,8 +324,8 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         val posts = outcomes((u, s, in) => post(u, target.getId, sessionContest = s, signedIn = in))
         val pages = outcomes((u, s, in) => page(u, target.getId, sessionContest = s, signedIn = in))
         (posts === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN, SEE_OTHER)) and
-          (pages === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN, SEE_OTHER)) and (role(target) must beSome(
-            "jury")) and
+          (pages === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN, SEE_OTHER)) and
+          (role(target) must beSome("jury")) and
           (changes(target, AccountChangeJdbc.MembershipRemoved) must beEmpty)
       }
     }
@@ -378,8 +378,8 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         val html = contentAsString(shown)
         val withoutToken = through(POST, Nil)
         (status(shown) === OK) and (html must contain(s"Remove t@example.org from")) and
-          (html must contain("They will no longer be able to open this contest.")) and (role(target) must beSome(
-            "jury")) and
+          (html must contain("They will no longer be able to open this contest.")) and
+          (role(target) must beSome("jury")) and
           (status(withoutToken) === FORBIDDEN) and (role(target) must beSome("jury")) and
           (status(through(POST, Seq("csrfToken" -> sessionToken))) === SEE_OTHER) and (role(target) must beNone)
       }
@@ -439,8 +439,8 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         val elsewhere = roundDao.create(Round(None, 1, Some("R"), 20, rates = Round.binaryRound, active = true))
         selectionDao.batchInsert(Seq(Vote(image().pageId, p.getId, elsewhere.getId, 1)))
         val shown = contentAsString(page(a, p.getId))
-        (shown must not(contain("closed too"))) and (status(post(a, p.getId)) === SEE_OTHER) and (role(
-          p) must beNone) and
+        (shown must not(contain("closed too"))) and (status(post(a, p.getId)) === SEE_OTHER) and
+          (role(p) must beNone) and
           (retired(p) must beFalse)
       }
     }

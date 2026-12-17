@@ -160,8 +160,8 @@ class RoundFindFilesAgainSpec extends AppDbSpec {
         val result = findAgain(app, "admin@example.com", cancelled)
         val code = status(result)
         (code === SEE_OTHER) and (flash(result).get("error") must beSome(contain("already has a job running"))) and
-          (jobs(cancelled) === jobsBefore) and (files(cancelled) === 0) and (offered(roundsPage(app),
-            cancelled) must beFalse)
+          (jobs(cancelled) === jobsBefore) and (files(cancelled) === 0) and
+          (offered(roundsPage(app), cancelled) must beFalse)
       }
     }
 

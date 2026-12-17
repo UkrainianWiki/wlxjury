@@ -211,8 +211,8 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
         val b = admin("b@example.com", verified = false)
         val token = invitation(b, "jury", b)
         val (accepted, log) = accountLog(accept(token))
-        (accepted.header.status must beLessThan(400)) and (role(b) === Some(User.ADMIN_ROLE)) and (dropped(log,
-          b) must beTrue)
+        (accepted.header.status must beLessThan(400)) and (role(b) === Some(User.ADMIN_ROLE)) and
+          (dropped(log, b) must beTrue)
       }
     }
 
@@ -222,8 +222,8 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
         val b = admin("b@example.com", verified = false)
         val token = invitation(b, "jury", verifiedRoot())
         val (accepted, log) = accountLog(accept(token))
-        (accepted.header.status must beLessThan(400)) and (role(b) === Some(User.JURY_ROLE)) and (dropped(log,
-          b) must beFalse)
+        (accepted.header.status must beLessThan(400)) and (role(b) === Some(User.JURY_ROLE)) and
+          (dropped(log, b) must beFalse)
       }
     }
 
@@ -238,8 +238,8 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
         invitation(b, "jury", r)
         val (accepted, log) = accountLog(accept(token))
         (accepted.header.status must beLessThan(400)) and (role(b, 10) === Some("jury")) and
-          (role(b, 20) === Some("organizer")) and (dropped(log, b, 10) must beFalse) and (dropped(log, b,
-            20) must beFalse)
+          (role(b, 20) === Some("organizer")) and (dropped(log, b, 10) must beFalse) and
+          (dropped(log, b, 20) must beFalse)
       }
     }
 
@@ -251,8 +251,8 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
         val token = invitation(b, "jury", b, 20)
         invitation(b, "organizer", b)
         val (accepted, log) = accountLog(accept(token))
-        (accepted.header.status must beLessThan(400)) and (role(b, 10) === Some("admin")) and (role(b, 20) === Some(
-          "admin")) and
+        (accepted.header.status must beLessThan(400)) and (role(b, 10) === Some("admin")) and
+          (role(b, 20) === Some("admin")) and
           (dropped(log, b, 10) must beTrue) and (dropped(log, b, 20) must beTrue)
       }
     }

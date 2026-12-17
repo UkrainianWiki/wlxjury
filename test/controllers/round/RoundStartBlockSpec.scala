@@ -147,8 +147,8 @@ class RoundStartBlockSpec extends AppDbSpec {
         foreach(Seq(none -> "not.distributed", selecting -> "selecting")) { case (r, state) =>
           (hasStart(html, r) must beFalse) and
             (stateOf(html, r) must beSome(state -> "Step 2 of 3: check the files")) and
-            (check(r).attr("href") === s"/admin/rounds/${r.getId}/files") and (check(
-              r).text() === "Next: matching files") and
+            (check(r).attr("href") === s"/admin/rounds/${r.getId}/files") and
+            (check(r).text() === "Next: matching files") and
             (row(html, r).select("a.round-start-distribute").isEmpty must beTrue) and
             // (and its source line, a link to Matching files too since design D's step 4, task 7; its name and its menu's
             // Matching files since design D's step 6)

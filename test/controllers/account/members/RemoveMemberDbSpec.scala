@@ -140,8 +140,8 @@ class RemoveMemberDbSpec extends DbSpec with AccountTestSupport {
       val waited = LockWaits.lockWait(removing)
       release.countDown()
       Await.result(inserting, 30.seconds)
-      (waited === "LOCK WAIT") and (Await.result(removing, 30.seconds) === Left(Work)) and (role(extra) must beSome(
-        "jury"))
+      (waited === "LOCK WAIT") and (Await.result(removing, 30.seconds) === Left(Work)) and
+        (role(extra) must beSome("jury"))
     }
   }
 }

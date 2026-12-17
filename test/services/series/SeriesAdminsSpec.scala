@@ -76,8 +76,8 @@ class SeriesAdminsSpec extends DbSpec {
           // each grant logged on the grantee, with the series in its comment
           val rows = AccountChangeJdbc.findByUser(b.getId, None, 10)
           (rows.map(_.field) === Seq(AccountChangeJdbc.SeriesAdminGranted)) and
-            (rows.flatMap(_.comment) === Seq(AccountChangeJdbc.seriesComment(s))) and (rows.map(_.actorId) === Seq(
-              a.getId))
+            (rows.flatMap(_.comment) === Seq(AccountChangeJdbc.seriesComment(s))) and
+            (rows.map(_.actorId) === Seq(a.getId))
         }
     }
 
@@ -109,8 +109,8 @@ class SeriesAdminsSpec extends DbSpec {
       // an unconfirmed grant is exactly as a revoked one: no reach, no protection, no COI, no adding
       (waiting.map(_.toConfirm) === Seq(true, true, true)) and
         (SeriesAdminJdbc.liveBySeries(s) must beEmpty) and (SeriesAdminJdbc.liveForContest(c26.getId) must beEmpty) and
-        (SeriesAdminJdbc.seriesContests(a.getId) must beEmpty) and (SeriesAdminJdbc.seriesAccountContests(
-          a.getId) must beEmpty) and
+        (SeriesAdminJdbc.seriesContests(a.getId) must beEmpty) and
+        (SeriesAdminJdbc.seriesAccountContests(a.getId) must beEmpty) and
         // access none, protection kept (M1)
         (User.isProtectedTarget(a) must beTrue) and
         (CoiMembers.forContest(c26.getId).get("Admin A") must beNone) and
@@ -120,8 +120,8 @@ class SeriesAdminsSpec extends DbSpec {
         (SeriesAdmins.confirm(a, grantIdOf(b, s)) === Left("series.admin.refused.root.only")) and
         (SeriesAdmins.confirm(r, grantIdOf(b, s)) === Left("series.admin.refused.granter.unconfirmed")) and
         (SeriesAdmins.confirm(r, grantIdOf(a, s)) must beRight) and
-        (SeriesAdminJdbc.seriesAccountContests(a.getId) === Set(c26.getId)) and (User.isProtectedTarget(
-          a) must beTrue) and
+        (SeriesAdminJdbc.seriesAccountContests(a.getId) === Set(c26.getId)) and
+        (User.isProtectedTarget(a) must beTrue) and
         (SeriesAdminJdbc.liveBySeries(s).map(_.userId) === Seq(a.getId)) and
         (SeriesAdmins.confirm(r, grantIdOf(a, s)) === Left("series.admin.refused.confirmed")) and
         (SeriesAdmins.confirm(r, grantIdOf(b, s)) must beRight) and

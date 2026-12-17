@@ -552,8 +552,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           (flash(staleRequalify).get("error") must beSome(
             "Round “R”: none of the ticked files is disqualified now. Nothing changed.")) and
           (flash(staleRequalify).get("success") must beNone) and
-          (redirectLocation(tooMany) must beSome(landing)) and (flash(tooMany).get("error") must beSome(
-            "Invalid value")) and
+          (redirectLocation(tooMany) must beSome(landing)) and
+          (flash(tooMany).get("error") must beSome("Invalid value")) and
           (voted(round) === Set(1L, 3L))
       }
     }
@@ -624,8 +624,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         status(fromStat)
         Round.setActive(other.getId, active = true)
         val fromJurors = press(other, "from" -> "jurors", "tab" -> "dq")
-        (tabField(onDq) === Set("dq")) and (tabField(onDeleted) === Set("deleted")) and (tabField(
-          onStat) must beEmpty) and
+        (tabField(onDq) === Set("dq")) and (tabField(onDeleted) === Set("deleted")) and
+          (tabField(onStat) must beEmpty) and
           (redirectLocation(stopped) must beSome(s"${tab(open.getId)}&$qs")) and
           (Round.findById(open.getId).map(_.active) must beSome(false)) and
           (redirectLocation(saved) must beSome(s"${files(held.getId)}?tab=deleted&$qs")) and
@@ -742,8 +742,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         (en must contain("Juror one — Juror")) and (en must contain("Board member — Board")) and
           (en must not(contain("— jury"))) and (en must not(contain("— board"))) and
           (fr must contain("Juror one — Juré")) and (fr must not(contain("— jury"))) and
-          (dqStatus === SEE_OTHER) and (stored === Seq("Board member — board", "Board member — board",
-            "Juror one — jury")) and
+          (dqStatus === SEE_OTHER) and
+          (stored === Seq("Board member — board", "Board member — board", "Juror one — jury")) and
           (enDq must contain(": Juror one — Juror")) and (enDq must contain(": Board member — Board")) and
           (frDq must contain(": Juror one — Juré")) and (frDq must contain(
             ": Board member — Conseil d&#x27;administration")) and
@@ -1025,8 +1025,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           // the same for a file never theirs, so that nothing is revealed
           (largeDqCode === NOT_FOUND) and (largeDq.select(".alert p").first.text === m("vote.error.not.found.page")) and
           (largeDq.select(s".alert a[href*=/round/$r]").text === m("vote.error.not.found.back")) and
-          (largeNeverCode === NOT_FOUND) and (largeNever.select(".alert").outerHtml === largeDq.select(
-            ".alert").outerHtml) and
+          (largeNeverCode === NOT_FOUND) and
+          (largeNever.select(".alert").outerHtml === largeDq.select(".alert").outerHtml) and
           (backFlash must beSome(endWith("Round “R” is paused for its jurors meanwhile."))) and
           (afterBack === ((Some((true, 0)), Seq(2L), Set(1L, 3L), Some(0)))) and
           (status(onBack) === OK) and (VoteJdbc.findBy(1L, juror, r).map(_.rate) must beSome(1)) and
@@ -1091,8 +1091,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           // each press answered on its merits, never with the own-votes reason: file 1 requalified; the other two
           // find nothing left to disqualify, and the requalify's job still on the round's key
           (done.map(_._1) === Seq.fill(3)(SEE_OTHER)) and (done(1)._2 must beNone) and
-          (done.flatMap(_._2) must not(contain(contain("juror of this round")))) and (conflictJobs(r).size must be_>=(
-            3)) and
+          (done.flatMap(_._2) must not(contain(contain("juror of this round")))) and
+          (conflictJobs(r).size must be_>=(3)) and
           (d.select("#coi-requalify-refused, #coi-disqualify-refused").size === 0) and
           (d.select("form#coi-requalify, form#coi-disqualify").size must be_>(0)) and
           (poll === OK) and (acts === ((SEE_OTHER, SEE_OTHER))) and
@@ -1260,8 +1260,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val named = rows(doc(app, "organizer@example.com", tab(r)))
         DB.autoCommit(implicit s => sql"UPDATE users SET deleted_at = NOW() WHERE id = ${admin.getId}".update())
         val deleted = doc(app, "organizer@example.com", tab(r))
-        (named === Seq("admin@example.com", "admin@example.com")) and (rows(deleted) === Seq(s"#${admin.getId}",
-          s"#${admin.getId}")) and
+        (named === Seq("admin@example.com", "admin@example.com")) and
+          (rows(deleted) === Seq(s"#${admin.getId}", s"#${admin.getId}")) and
           (deleted.select("#coi-history").outerHtml must not(contain("admin@example.com")))
       }
     }
@@ -1891,8 +1891,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val endedLanded = sent(app, Some("admin@example.com"), requalify(r), "ended" -> "true", "coiPage" -> "2",
           "dqPage" -> "2", "status" -> "active")
         (coiPager.size === 1) and (dqPager.size === 1) and
-          (coiPager.attr("aria-label") must not(beEmpty)) and (coiPager.attr("aria-label") !== dqPager.attr(
-            "aria-label")) and
+          (coiPager.attr("aria-label") must not(beEmpty)) and
+          (coiPager.attr("aria-label") !== dqPager.attr("aria-label")) and
           // beside their tables, after each one
           (d.select("div:has(#coi-matches) + nav#coi-matches-pager").size === 1) and
           (d.select("div:has(#coi-disqualified) + nav#coi-disqualified-pager").size === 1) and

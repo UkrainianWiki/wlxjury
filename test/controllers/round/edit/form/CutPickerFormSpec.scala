@@ -538,8 +538,8 @@ class CutPickerFormSpec extends AppDbSpec with RoundPhaseFixtures {
           (explained.select("select#topImages[required]").size === 1) and (selected(explained) === Seq("")) and
           (refusedStatus === BAD_REQUEST) and
           (doc(refused).select("#topImages_field .invalid-feedback").text must contain("A round keeps one cut now")) and
-          (selected(threshold) === Seq("4")) and (threshold.select("input[name=cutKeep][checked]").attr(
-            "value") === "threshold") and
+          (selected(threshold) === Seq("4")) and
+          (threshold.select("input[name=cutKeep][checked]").attr("value") === "threshold") and
           (threshold.select("input[name=cutHeldRate]").attr("value") === "7.5") and
           (reapplied === SEE_OTHER) and (after.topImages must beNone) and
           (after.prevMinAvgRate must beSome(BigDecimal("7.5")))
@@ -572,8 +572,8 @@ class CutPickerFormSpec extends AppDbSpec with RoundPhaseFixtures {
         val reapplied = save(app, "admin@example.com", (edit :+ ("topImages" -> "4")): _*)
         (form.select("#topImages_field input[type=hidden][name=topImages]").attr("value") === "3") and
           // loaded as the form opens (no control with the page), the held N read only until then
-          (form.select("#top-n[data-cut-url]:not([data-cut-loaded])").size === 1) and (form.select(
-            "select#topImages").size === 0) and
+          (form.select("#top-n[data-cut-url]:not([data-cut-loaded])").size === 1) and
+          (form.select("select#topImages").size === 0) and
           (status(refused) === BAD_REQUEST) and
           (doc(refused).select("#topImages_field .invalid-feedback").text must contain("inside a tie")) and
           (status(reapplied) === SEE_OTHER) and (roundDao.findById(held.getId).get.topImages must beSome(4))

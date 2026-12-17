@@ -186,8 +186,8 @@ class StatsSpec extends Specification {
     "take the fewest clicks where a page is reached first by a longer way (a link after a menu's button)" in {
       // Disqualify on Matching files: the round's source line opens it in one click; the row's menu, listed before it,
       // in two
-      (today.clicks.toMap.apply("Disqualify files") must beSome(2)) and (d.clicks.toMap.apply(
-        "Disqualify files") must beSome(2))
+      (today.clicks.toMap.apply("Disqualify files") must beSome(2)) and
+        (d.clicks.toMap.apply("Disqualify files") must beSome(2))
     }
     "be none for a button the model lacks" in {
       Stats.of(small, Fixtures.texts, Nil).clicks.map(_._2).distinct must_== Seq(None)

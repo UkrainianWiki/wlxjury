@@ -199,8 +199,8 @@ class RoundHeaderSpec extends AppDbSpec with RoundPhaseFixtures {
         (marked(render(app, infoAdmin)) === Seq(("round-header-tab-rules", "span", "page", ""))) and
           (marked(render(app, infoOrganizer)) === Seq(("round-header-tab-rules", "span", "page", ""))) and
           // File rules' buttons as on the tabs' pages, posting File rules as their origin
-          (infoAdmin.startStop === Availability.Offered) and (infoAdmin.origin must beSome[RoundOrigin](
-            RoundOrigin.Rules)) and
+          (infoAdmin.startStop === Availability.Offered) and
+          (infoAdmin.origin must beSome[RoundOrigin](RoundOrigin.Rules)) and
           (shown(render(app, infoAdmin), "round-header-start-stop", infoAdmin.startStop, RoundOrigin.Rules,
             messages(_, label)) must beNone) and
           // no origin: Matching files a link to the review page, marked; File rules the form, with no way back passed
@@ -351,8 +351,8 @@ class RoundHeaderSpec extends AppDbSpec with RoundPhaseFixtures {
           // its name says what, the state line which round and why ("Round N is held inactive with no job holding it.")
           (release.head.select("button").attr("aria-describedby") === "round-header-state") and
           // the job from the one read of the round's latest job, the button as flow.RoundActions answers
-          (header(open, c.root).abandon === Availability.Offered) and (header(open, c.root).abandonJob.map(
-            _.id) must beSome(job)) and
+          (header(open, c.root).abandon === Availability.Offered) and
+          (header(open, c.root).abandonJob.map(_.id) must beSome(job)) and
           (abandon.map(_.attr("action")) === Seq(s"/admin/jobs/$job/abandon")) and
           (abandon.head.select("input[name=reason][required]").size === 1) and
           (abandon.head.select("input[type=hidden][name=from][value=stat]").size === 1) and
@@ -404,11 +404,11 @@ class RoundHeaderSpec extends AppDbSpec with RoundPhaseFixtures {
         // a start refused under the round's lock (Round.setActiveOutcome): back on the page, with the reason
         val result = post(app, Some(c.root), "/admin/setround", startStop(r, active = true, Some("stat")))
         (h.startStop === Availability.Refused("round.start.refused.retired")) and
-          (reason must beSome(messages("round.start.refused.retired", label))) and (reason.get must not(
-            contain("row"))) and
+          (reason must beSome(messages("round.start.refused.retired", label))) and
+          (reason.get must not(contain("row"))) and
           (redirectLocation(result) must beSome(page("stat", r))) and
-          (flash(result).get("error") must beSome(messages("round.start.refused.retired", label))) and (stored(
-            r).active must beFalse)
+          (flash(result).get("error") must beSome(messages("round.start.refused.retired", label))) and
+          (stored(r).active must beFalse)
       }
     }
 
@@ -539,8 +539,8 @@ class RoundHeaderSpec extends AppDbSpec with RoundPhaseFixtures {
         val result = post(app, Some(c.admin), "/admin/setround", startStop(r, active = false, Some("stat")),
           current = Some(other.id))
         (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(page("stat", r))) and
-          (session(result).get(Secured.CurrentContestId) must not(beSome(c.id.toString))) and (stored(
-            r).active must beFalse)
+          (session(result).get(Secured.CurrentContestId) must not(beSome(c.id.toString))) and
+          (stored(r).active must beFalse)
       }
     }
   }

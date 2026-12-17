@@ -122,8 +122,8 @@ class AuthorNormalizeAuthorizationSpec extends AppDbSpec {
         status(start(app, Some("root@example.com")))
         val after = page("root@example.com")
         (page("admin@example.com") must not(contain("/admin/authors/normalize"))) and
-          (before must contain("/admin/authors/normalize")) and (before must not(
-            contain("author-normalize-status"))) and
+          (before must contain("/admin/authors/normalize")) and
+          (before must not(contain("author-normalize-status"))) and
           (after must contain("author-normalize-summary")) and (after must contain("1 author changed")) and
           (page("admin@example.com") must not(contain("author-normalize")))
       }

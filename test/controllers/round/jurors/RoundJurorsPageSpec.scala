@@ -415,8 +415,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val view = get(app, Some(c.admin), jurorsPath(round), current = Some(other.id))
         val posted = post(app, Some(c.admin), round, texts("From another contest", "", ""), current = Some(other.id))
         (status(view) === OK) and (session(view).get(Secured.CurrentContestId) must beSome(c.id.toString)) and
-          (status(posted) === SEE_OTHER) and (session(posted).get(Secured.CurrentContestId) must not(
-            beSome(c.id.toString))) and
+          (status(posted) === SEE_OTHER) and
+          (session(posted).get(Secured.CurrentContestId) must not(beSome(c.id.toString))) and
           (stored(round)._1 must beSome("From another contest"))
       }
     }
@@ -928,8 +928,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         leaveJury(c.jurors(1))
         val noneToResume = at()
 
-        (selected(normal) === Seq("2")) and (options(normal) === Seq("0" -> "All jurors", "1" -> "1",
-          "2" -> "2 (now)")) and
+        (selected(normal) === Seq("2")) and
+          (options(normal) === Seq("0" -> "All jurors", "1" -> "1", "2" -> "2 (now)")) and
           (note(normal) must beNone) and (describedBy(normal) === "") and
           (normal.select("#round-quorum-choose button[type=submit]").text === "Change…") and
           (selected(previewed) === Seq("1")) and (previewed.select("#round-quorum-figures").size === 1) and
@@ -937,8 +937,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
           (unchanged.select("#round-quorum-refused").text must endWith("already gives each file to 2 jurors.")) and
           (unchanged.select("#round-quorum-form, #round-quorum-figures").size === 0) and
           (selected(negative) === Seq("2")) and
-          (selected(cappedPage) === Seq("3")) and (options(cappedPage) === Seq("0" -> "All jurors", "1" -> "1",
-            "3" -> "3 (now)")) and
+          (selected(cappedPage) === Seq("3")) and
+          (options(cappedPage) === Seq("0" -> "All jurors", "1" -> "1", "3" -> "3 (now)")) and
           (note(cappedPage) === capped("en", 1, 2, "round.quorum.capped.paused")) and
           (note(cappedPage) must beSome(startWith("Only 1 of the 2 jurors of the round can take files now"))) and
           (describedBy(cappedPage) === "round-quorum-capped") and
@@ -1301,8 +1301,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         (d.select("#round-rating-save select#voteType[disabled]").size === 1) and
           (d.select("#voteType_help").text must contain("can’t change once a vote is cast")) and
           (status(result) === SEE_OTHER) and (flash(result).get("success") must beSome(endWith("is saved."))) and
-          (roundDao.findById(round.getId).get.averageRule === other) and (roundDao.findById(
-            round.getId).get.rates.id === 5)
+          (roundDao.findById(round.getId).get.averageRule === other) and
+          (roundDao.findById(round.getId).get.rates.id === 5)
       }
     }
 
@@ -1318,8 +1318,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         (status(result) === CONFLICT) and
           (refused.select("#round-jurors-rating #round-rating-notice[autofocus][tabindex=-1]").text ===
             "The vote type and the highest rate can’t change once a vote is cast in the round. To use another rating, set up a new round. Nothing was saved.") and
-          (roundDao.findById(round.getId).get.rates.id === Round.binaryRound.id) and (ratingEntries(c,
-            round) must beEmpty)
+          (roundDao.findById(round.getId).get.rates.id === Round.binaryRound.id) and
+          (ratingEntries(c, round) must beEmpty)
       }
     }
 
@@ -1392,8 +1392,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
           (d.getElementById("maxRate").attr("value") === "7") and
           (d.select("#round-rating-save select#averageRule option[selected]").attr("value") === other.param) and
           (d.select("#round-rating-save select[name=criteria[1]] option[selected]").attr("value") === a.toString) and
-          (after.rates.id === 5) and (after.averageRule === round.averageRule) and (RoundCriterion.idsOf(
-            round.getId) must beEmpty)
+          (after.rates.id === 5) and (after.averageRule === round.averageRule) and
+          (RoundCriterion.idsOf(round.getId) must beEmpty)
       }
     }
 
@@ -1463,10 +1463,10 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val other = org.intracer.wmua.AverageRule.all.find(_ != ratedRound.averageRule).get
         val score = postRating(app, Some(c.adminJuror), ratedRound,
           Seq("voteType" -> "rated", "maxRate" -> "5", "averageRule" -> other.param))
-        (section(b) === section(ba)) and (section(r) === section(ra)) and (liveForms(b,
-          ratingPath(binary)).size === 1) and
-          (status(changed) === SEE_OTHER) and (roundDao.findById(binary.getId).get.rates.id === Round.ratesById(
-            5).id) and
+        (section(b) === section(ba)) and (section(r) === section(ra)) and
+          (liveForms(b, ratingPath(binary)).size === 1) and
+          (status(changed) === SEE_OTHER) and
+          (roundDao.findById(binary.getId).get.rates.id === Round.ratesById(5).id) and
           (status(score) === SEE_OTHER) and (roundDao.findById(ratedRound.getId).get.averageRule === other)
       }
     }
@@ -1508,8 +1508,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val unknown = postRating(app, Some(c.admin), round.copy(id = Some(round.getId + 1000)), body)
         (codes === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN)) and (status(signedOut) === SEE_OTHER) and
           (redirectLocation(signedOut) must beSome(startWith("/auth"))) and (status(unknown) === NOT_FOUND) and
-          (roundDao.findById(round.getId).get.rates.id === Round.binaryRound.id) and (ratingEntries(c,
-            round) must beEmpty)
+          (roundDao.findById(round.getId).get.rates.id === Round.binaryRound.id) and
+          (ratingEntries(c, round) must beEmpty)
       }
     }
 
@@ -1573,8 +1573,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val round = roundIn(c, Phase.Open)
         val posted =
           postRating(app, Some(c.admin), round, Seq("voteType" -> "rated", "maxRate" -> "5"), current = Some(other.id))
-        (status(posted) === SEE_OTHER) and (session(posted).get(Secured.CurrentContestId) must not(
-          beSome(c.id.toString))) and
+        (status(posted) === SEE_OTHER) and
+          (session(posted).get(Secured.CurrentContestId) must not(beSome(c.id.toString))) and
           (roundDao.findById(round.getId).get.rates.id === 5)
       }
     }

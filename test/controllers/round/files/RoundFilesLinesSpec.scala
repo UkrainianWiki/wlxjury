@@ -147,8 +147,8 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
           (d.select("#round-source-title").first.tagName === "h2") and
           (d.select("#round-source-title").text must startWith(
             m("round.source.page.title", views.RoundLabel.of(round)(m)))) and
-          (count("all") must endWith("5")) and (count("eligible") must endWith("1")) and (count(
-            "ineligible") must endWith("2")) and
+          (count("all") must endWith("5")) and (count("eligible") must endWith("1")) and
+          (count("ineligible") must endWith("2")) and
           (count("notfound") must endWith("1")) and (count("skipped") must endWith("1")) and
           (d.select("#round-source-tabs [aria-current]").asScala.map(_.id).toSeq === Seq("round-source-tab-all")) and
           (rows(d) === Seq("File:Eligible.jpg", "File:Small.jpg", "File:Author.jpg", "File:Missing.jpg",
@@ -159,8 +159,8 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
           (d.select("#round-source-report").attr("href") === s"/admin/rounds/source/$v/report") and
           (d.select("#round-source-line-help").size === 1) and
           // inside the page: its header (one h1), its head and its tabs, the lines tab marked; no gallery, no place menu
-          (d.select("h1").size === 1) and (d.select("#round-header").size === 1) and (d.select(
-            "#round-review-tabs").size === 1) and
+          (d.select("h1").size === 1) and (d.select("#round-header").size === 1) and
+          (d.select("#round-review-tabs").size === 1) and
           (d.select("#round-review-tabs a").asScala.map(_.id).toSeq ===
             Seq("round-review-tab-in", "round-review-tab-deleted", "round-review-tab-dq", "round-review-tab-lines")) and
           (d.select("#round-review-tabs [aria-current]").asScala.map(_.id).toSeq === Seq("round-review-tab-lines")) and
@@ -444,8 +444,8 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         val adminJudging = doc(app, a.adminJuror, s"${tab(r, proposed)}&from=rules&$qs")
         forall(opened) { case (who, res, html) =>
           val d = Jsoup.parse(html)
-          (s"${who.name}: ${status(res)}" === s"${who.name}: 200") and (rows(d) === Seq("File:Eligible.jpg",
-            "File:Small.jpg")) and
+          (s"${who.name}: ${status(res)}" === s"${who.name}: 200") and
+            (rows(d) === Seq("File:Eligible.jpg", "File:Small.jpg")) and
             (d.select("#round-source-proposed").size === 1) and (d.select("#round-source-preview").size === 0) and
             (d.select("#round-review-source-change, #round-review-source-newer").size === 0) and
             (d.select("[id^=round-source-preview], [id^=round-source-apply]").size === 0) and
@@ -687,17 +687,17 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         status(stoppedRes)
         // on the current version's tab: the tab again, as before
         val (currentFields, onCurrent) = press(a.admin, s"${tab(r, current)}&$qs")
-        (startFields.get("tab") must beSome("lines")) and (startFields.get("version") must beSome(
-          proposed.toString)) and
+        (startFields.get("tab") must beSome("lines")) and
+          (startFields.get("version") must beSome(proposed.toString)) and
           (startFields.get("from") must beSome("review")) and
           (startedAt === s"${tab(r, proposed)}&$qs") and (status(landed) === OK) and openedByStart and
-          (landedDoc.select("#round-header-state").text === "Active") and (rows(landedDoc) === Seq(
-            "File:Eligible.jpg")) and
-          (stopFields.get("tab") must beSome("lines")) and (stopFields.get("version") must beSome(
-            proposed.toString)) and
+          (landedDoc.select("#round-header-state").text === "Active") and
+          (rows(landedDoc) === Seq("File:Eligible.jpg")) and
+          (stopFields.get("tab") must beSome("lines")) and
+          (stopFields.get("version") must beSome(proposed.toString)) and
           (redirectLocation(stoppedRes) must beSome(s"${tab(r, proposed)}&$qs")) and
-          (currentFields.get("tab") must beSome("lines")) and (currentFields.get("version") must beSome(
-            current.toString)) and
+          (currentFields.get("tab") must beSome("lines")) and
+          (currentFields.get("version") must beSome(current.toString)) and
           (redirectLocation(onCurrent) must beSome(s"${tab(r, current)}&$qs"))
       }
     }

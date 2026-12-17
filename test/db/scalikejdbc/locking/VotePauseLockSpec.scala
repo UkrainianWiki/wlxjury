@@ -115,8 +115,8 @@ class VotePauseLockSpec extends DbSpec {
           go.countDown()
           (Await.result(voting, 30.seconds) === 1) and (Await.result(freezing, 30.seconds) must beTrue) and
             (rateOf(round, juror) === Some(1)) and
-            (VoteJdbc.rateIfOpen(1L, juror, round, 0, PageRates) === Left(Round.VoteGate.Paused)) and (rateOf(round,
-              juror) === Some(1))
+            (VoteJdbc.rateIfOpen(1L, juror, round, 0, PageRates) === Left(Round.VoteGate.Paused)) and
+            (rateOf(round, juror) === Some(1))
         }
       }
 
@@ -241,8 +241,8 @@ class VotePauseLockSpec extends DbSpec {
       go.countDown()
       Await.result(holder, 30.seconds)
       (answer === Left(Round.VoteGate.Busy)) and (tookMs must beLessThan(Round.VoteGateWaitSeconds * 1000L + 2000L)) and
-        (tookMs must beGreaterThanOrEqualTo(Round.VoteGateWaitSeconds * 1000L - 500L)) and (rateOf(round,
-          juror) === Some(0)) and
+        (tookMs must beGreaterThanOrEqualTo(Round.VoteGateWaitSeconds * 1000L - 500L)) and
+        (rateOf(round, juror) === Some(0)) and
         // once the holder is gone, the vote goes in
         (VoteJdbc.rateIfOpen(1L, juror, round, 1, PageRates) === Right(1))
     }

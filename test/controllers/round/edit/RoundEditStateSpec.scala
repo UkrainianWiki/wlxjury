@@ -79,8 +79,8 @@ class RoundEditStateSpec extends Specification {
     }
 
     "say that a round given out, which the rule lets change, changes its rating on Jurors and voting, not on this form" in {
-      (saved(open).rates must_== Elsewhere(RoundEditState.RatesElsewhereKey)) and (saved(
-        open).ratesEditable must beFalse) and
+      (saved(open).rates must_== Elsewhere(RoundEditState.RatesElsewhereKey)) and
+        (saved(open).ratesEditable must beFalse) and
         (saved(binary).rates must_== Elsewhere(RoundEditState.RatesElsewhereKey)) and
         (saved(open).voteType must_== Elsewhere(RoundEditState.RatesElsewhereKey))
     }
@@ -138,8 +138,8 @@ class RoundEditStateSpec extends Specification {
       val fresh = RoundEditState(criteriaOff = true)
       (own.criteria must_== Locked(RoundEditState.CriteriaOffKey)) and (own.lockedCriteria must beSome(Seq(3L, 4L))) and
         (own.criteriaHidden must beFalse) and
-        (started.criteria must_== Locked(RoundEditState.CriteriaOffKey)) and (started.lockedCriteria must beSome(
-          Seq(3L))) and
+        (started.criteria must_== Locked(RoundEditState.CriteriaOffKey)) and
+        (started.lockedCriteria must beSome(Seq(3L))) and
         (without.criteriaHidden must beTrue) and (fresh.criteriaHidden must beTrue) and (fresh.lockedCriteria must beNone)
     }
 

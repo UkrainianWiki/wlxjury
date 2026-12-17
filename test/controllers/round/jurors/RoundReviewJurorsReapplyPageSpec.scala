@@ -99,8 +99,8 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
           "name=\"jury\" value=\"|\"")) and (admin must contain("id=\"jurors\"")) and
           (admin must contain(s"""<option value="${jurors.head.getId}" selected>""")) and
           (admin must contain("javascripts/round-form.js")) and
-          (organizer must not(contain("id=\"round-review-distribute\""))) and (organizer must not(
-            contain("id=\"jurors\"")))
+          (organizer must not(contain("id=\"round-review-distribute\""))) and
+          (organizer must not(contain("id=\"jurors\"")))
       }
     }
 
@@ -296,8 +296,8 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         (page.select("#round-jurors-form select#voteType[disabled] option[selected]").attr("value") === "rated") and
           (page.select("#round-jurors-form input[type=hidden][name=voteType]").asScala.map(
             _.attr("value")).toSeq === Seq("rated")) and
-          (box.attr("value") === "7") and (box.hasAttr("readonly") must beTrue) and (box.hasAttr(
-            "disabled") must beFalse) and
+          (box.attr("value") === "7") and (box.hasAttr("readonly") must beTrue) and
+          (box.hasAttr("disabled") must beFalse) and
           (box.hasClass("wlx-locked") must beTrue) and
           (page.select(
             "#voteType_help").text === "The vote type and the highest rate can’t change: round “Later” takes this round’s files.")
@@ -378,14 +378,14 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         val votedFlash = flash(post(app, "admin@example.com", distribute(given.getId), "voteType" -> "rated",
           "maxRate" -> "7"))
           .get("error")
-        (takenPage.select("#voteType_help").text === taken) and (takenFlash must beSome(
-          s"$taken Nothing was saved.")) and
+        (takenPage.select("#voteType_help").text === taken) and
+          (takenFlash must beSome(s"$taken Nothing was saved.")) and
           (takenRates === round.rates) and
           (givenPage.select(
             "#round-jurors-form select#voteType[disabled], #round-jurors-form input#maxRate[readonly]").size === 0) and
           (givenPage.select("#round-jurors-form #round-criteria").size === 1) and
-          (votedPage.select("#voteType_help").text === voted) and (votedFlash must beSome(
-            s"$voted Nothing was saved.")) and
+          (votedPage.select("#voteType_help").text === voted) and
+          (votedFlash must beSome(s"$voted Nothing was saved.")) and
           (Round.findById(given.getId).get.rates === given.rates)
       }(Map("jobs.mode" -> "inline"))
     }
@@ -550,10 +550,10 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         val shownAgain = if (doneStatus == SEE_OTHER) ""
         else
           "(?s)alert-danger[^>]*>(.*?)<".r.findFirstMatchIn(contentAsString(done)).map(_.group(1).trim).getOrElse("?")
-        (shownAgain === "") and (doneStatus === SEE_OTHER) and (flash(done).get("success") must beSome(
-          contain("disqualified"))) and
-          (row(1L) === Some("dq")) and (code(1L) === Some("coi")) and (row(6L) === Some("dq")) and (code(6L) === Some(
-            "coi")) and
+        (shownAgain === "") and (doneStatus === SEE_OTHER) and
+          (flash(done).get("success") must beSome(contain("disqualified"))) and
+          (row(1L) === Some("dq")) and (code(1L) === Some("coi")) and (row(6L) === Some("dq")) and
+          (code(6L) === Some("coi")) and
           (Round.findById(r).get.excludeCoi must beTrue) and (files(r) === Seq(2L, 3L, 4L, 5L, 7L, 8L)) and
           (RoundImageInvariants.violations(r) must beEmpty)
       }

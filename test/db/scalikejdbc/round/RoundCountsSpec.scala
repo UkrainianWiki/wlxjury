@@ -86,8 +86,8 @@ class RoundCountsSpec extends DbSpec {
       recompute.untilClean()
       DB.autoCommit(implicit s =>
         sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($r, ${j1.getId}, 'jury', 0)".update())
-      (VoteJdbc.rate(1L, j1.getId, r, 1) === 0) and (VoteJdbc.rate(9L, j1.getId, r, 1) === 0) and (entries(
-        r) must beEmpty)
+      (VoteJdbc.rate(1L, j1.getId, r, 1) === 0) and (VoteJdbc.rate(9L, j1.getId, r, 1) === 0) and
+        (entries(r) must beEmpty)
     }
 
     "of a criterion mark its file only once the vote's rate changes (all its criteria rated, U5)" in {
@@ -198,8 +198,8 @@ class RoundCountsSpec extends DbSpec {
       val file4 = counts(r, 4L)
       recompute.untilClean()
       // the insert of round() bumped the generation to 2; the third juror's to 3
-      (from === 2L) and (w1.next === Some(2L)) and (afterPass === (3L -> 2L)) and (RoundCounts.isClean(
-        r) must beTrue) and
+      (from === 2L) and (w1.next === Some(2L)) and (afterPass === (3L -> 2L)) and
+        (RoundCounts.isClean(r) must beTrue) and
         // file 1 was counted before the insert; file 4 after it
         (staleFile1 === Counts(2, 1, 1, 0, 1)) and (file4 === Counts(3, 1, 0, 1, -1)) and
         (counts(r, 1L) === Counts(3, 2, 2, 0, 2)) and (RoundCounts.drift(r) must beEmpty)
