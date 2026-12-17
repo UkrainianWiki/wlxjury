@@ -3,7 +3,8 @@
 **Status:** decided by the maintainer on 2026-12-17 (§9). The decided config is
 [`2026-12-17-scalafmt.conf.proposed`](2026-12-17-scalafmt.conf.proposed) (§6). The tooling PR
 #444 (`cleanup/scalafmt-tooling`) makes it live and adds the plugin, the aliases, the hook
-and the docs. The reformat PR, with CI's job, comes after it (§8). §3 to §5 and §6.2 are the
+and the docs; it merged on 2026-12-17. The reformat (`cleanup/scalafmt-reformat`, §8) formats
+the code, keeps `sort = ascii` (§6.5) and adds CI's job. §3 to §5 and §6.2 are the
 analysis before the decision, measured at `3b49be1c`. They are kept as history. §6 holds the
 decided config's figures on `7b14762c`. Related: [dependencies](../dependencies/practices.md) §1, §2, §4, §6 (a new
 plugin or tool), [workflow](../workflow/practices.md) §4.2 (the sbt lock), §5 and §6 (commits and
@@ -407,9 +408,8 @@ original:
 
 - *The ascii sort puts upper case before lower case inside braces*
   (`test/services/jobs/CountCheckTextsSpec.scala`). IntelliJ sorts the other way, so its
-  "Optimize imports" and scalafmt disagree on such a line. Another `rewrite.imports.sort` value
-  (`original`, `scalastyle`) may match IntelliJ. That was not measured and was not part of the
-  question:
+  "Optimize imports" and scalafmt disagree on such a line. The other sort modes agree less
+  with the code's order (§6.5):
 
   ```diff
   -import play.api.i18n.Messages.{parse, UrlMessageSource}
@@ -545,6 +545,35 @@ The 5,219 changed lines that were over 120 are where to look in the reformat's r
 the formatter splits badly is better split by hand in the reformat PR (the chain on its own line,
 `.map(_.long(1))` after the literal), which `newlines.source = keep` then keeps.
 
+### 6.5 The import sort mode
+
+Measured on 2026-12-17, on master at `0aea4aeb` (911 Scala files). The question was which of scalafmt
+3.11.5's `rewrite.imports.sort` modes agrees best with the order the code already has. That order
+was written mostly by IntelliJ's "Optimize imports". Each mode formatted a copy of the tree, the
+rest of the config as decided. Two things were counted against the original order:
+
+- the brace selector lists with two or more selectors (`{a, B, c}`; 1,620);
+- the groups of two or more consecutive import lines (1,106).
+
+A group counts as unchanged when its lines keep their relative order. Moving java, javax and scala
+into the second group changes some groups under every mode.
+
+| `sort` | Selector lists unchanged | Groups unchanged (line order) | Groups unchanged (lines and selectors) | Files changed |
+|---|---|---|---|---|
+| **`ascii`** (decided) | **1,597 (98.6 %)** | **905 (81.8 %)** | **865 (78.2 %)** | 735 |
+| `original` | 1,589 (98.1 %) | 609 (55.1 %) | 592 (53.5 %) | 755 |
+| `scalastyle` | 1,565 (96.6 %) | 784 (70.9 %) | 749 (67.7 %) | 746 |
+| `none` (no sorting) | 1,620 (100 %) | 1,056 (95.5 %) | 1,021 (92.3 %) | 724 |
+
+`none` agrees most only because it sorts nothing: it applies the groups and leaves the order to the
+author. That gives up the sorted imports the `import-order` decision asked for. Among the modes
+that sort, `ascii` agrees most, in selector lists and clearly in line order, so it stays.
+
+`ascii` changes 23 selector lists. 9 of them are sorted case-insensitively, as IntelliJ sorts
+(`{parse, UrlMessageSource}`), and the other 14 are not sorted at all. The groups it reorders are
+mostly lines added out of order (`testkit.…` after `db.…`) and relative imports (`Fixtures._`)
+placed after absolute ones.
+
 ## 7. The check
 
 ### 7.1 sbt-scalafmt
@@ -623,7 +652,16 @@ nothing for input that is already formatted.
    open PRs aren't failed by code they didn't write.
 2. **Reformat PR** (`cleanup/scalafmt-reformat`), right after: one commit that is only the output
    of `sbt fmt` (its message names the config's version and the command), plus `format.yml`, so
-   the check starts with the code formatted. Its review is that `sbt fmtCheck`, `Test/compile` and
+   the check starts with the code formatted. The commits:
+   - `format.yml` and the docs that now say the job runs.
+   - The pure `sbt fmt` output: 736 files, 17,106 lines removed and 25,546 added. It equals the
+     CLI's output file for file.
+   - Whitespace-only hand fixes, scripted on lines the reformat produced. 293 `and` chains that
+     scalafmt broke inside their last expectation (`… and (dropped(log,` / `b) must beTrue)`) are
+     broken after the `and` instead, in 94 specs. Two one-line queries in `RoundReassign` get their
+     `.map(…)` chain on the next line. With whitespace removed, the code is equal to the scalafmt
+     commit's, and every string literal is unchanged.
+   - This plan's update. Its review is that `sbt fmtCheck`, `Test/compile` and
    `Gatling/compile` pass. The diff must be only whitespace, line breaks and reordered imports:
    `git diff -w --word-diff-regex=.` shows no token changes outside the import lines, except the
    31 trailing commas and the 5 hex literals. The full suite runs in its CI as on every PR.
@@ -651,7 +689,8 @@ formatted lines are equal on both sides, so only lines the branch itself changed
 
 ## 9. Questions and decisions
 
-The maintainer decided all eleven questions on 2026-12-17. The first six were decided as answered
+The maintainer decided all eleven questions on 2026-12-17, and a twelfth, `import-sort`, the same
+day. The first six were decided as answered
 below. The other five were confirmed "as recommended" ("go"), so they are decided by the maintainer
 as recommended. The figures are as asked, against the proposal at `3b49be1c`. The decided config's
 own figures are in §6.
@@ -679,6 +718,12 @@ own figures are in §6.
   **Decided (the maintainer, 2026-12-17):** the `Imports` rewrite, `sort = ascii`, groups
   `[".*"]`, `["java\\..*", "javax\\..*", "scala\\..*"]`. The formatted tree compiles. The `*.sbt`
   files are left out of the rewrite (§6).
+- **`import-sort`** (asked 2026-12-17, after the tooling PR): which `rewrite.imports.sort` mode
+  agrees best with the code's order, and so with IntelliJ (§6.5). `ascii` keeps 98.6 % of the
+  selector lists and 81.8 % of the line groups. `original` keeps 98.1 % and 55.1 %, `scalastyle`
+  96.6 % and 70.9 %. `none` sorts nothing.
+  **Decided by the maintainer, as recommended (2026-12-17):** the mode closest to IntelliJ's order,
+  which is `ascii`; the config is unchanged.
 - **`other-rewrites`:** none in this change (recommended); `SortModifiers`, `RedundantParens` or
   `RedundantBraces` later, each its own PR with its own reformat.
   **Decided by the maintainer, as recommended (2026-12-17):** none in this change.
@@ -705,7 +750,8 @@ own figures are in §6.
 
 1. Tooling PR #444 (§8 step 1, §8.1), the config as decided. `sbt fmtCheck` fails on
    master until step 2.
-2. Reformat PR (§8 step 2), with `format.yml`; the maintainer sets the `scalafmt` job as required.
+2. Reformat PR (§8 step 2, `cleanup/scalafmt-reformat`), with `format.yml`; the maintainer sets
+   the `scalafmt` job as required.
 3. Blame PR (§8 step 3).
 4. This plan's lasting rules folded into workflow §5, §9 and the dependencies doc; the plan
    deleted (docs/README.md §2).
