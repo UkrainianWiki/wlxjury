@@ -75,7 +75,7 @@ class DuplicateAccountsDbSpec extends DbSpec with AccountTestSupport {
       val a = person("A", "a@example.org", Some(10), wiki = Some("Gone"))
       val b = person("B", "b@example.org", Some(10), wiki = Some("Gone"))
       DB.localTx { implicit tx =>
-        AccountJoinRequestJdbc.lockAccounts(idsOf(b, a) :+ a.getId).map(_.getId) === idsOf(a, b)
+        AccountJoinRequestJdbc.lockAccounts(Seq(b.getId, a.getId, a.getId)).map(_.getId) === idsOf(a, b)
       }
       delete(b)
       groups(admin, Some(10)) must beEmpty
