@@ -116,6 +116,13 @@ object SharedTestDb {
         "the test tables are not clean after the cleanup (table: rows; a kept table's count from the migrations in brackets): " +
           left.map { case (t, n) => s"$t: $n" + s.kept.get(t).fold("")(k => s" [$k]") }.mkString(", "))
     }
+    resetCaches()
+  }
+
+  /** What a cleanup resets beside the tables: the caches keyed by ids, and the shared app's
+    * Wikimedia. [[testkit.ReadOnlyFixtureSpec]] calls it before each example, whose tables stay.
+    */
+  def resetCaches(): Unit = {
     // ids a spec chooses (contest 10) come again: drop what the caches hold for them
     RoundImageCounts.clear()
     RegionCountCache.clear()
