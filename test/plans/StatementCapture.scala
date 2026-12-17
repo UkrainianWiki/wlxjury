@@ -31,6 +31,7 @@ object StatementCapture {
     @volatile var sample: Option[Seq[Any]] = None
     @volatile var batch = false
     val contexts: mutable.Map[String, Int] = mutable.TreeMap.empty
+
     /** Per scenario, the first statement of the shape that ran in it: its text (a list's length is the statement's
       * own, not [[template]]'s) and its bound values. For a shape several scenarios run with other values (the vote
       * moves: a window of 20 files in a round, an archive of 1,100), each EXPLAINed as it ran there.
@@ -42,7 +43,8 @@ object StatementCapture {
   private val shapes = new ConcurrentHashMap[String, Shape]()
   private val context = new ThreadLocal[String]
   private val paused = new ThreadLocal[java.lang.Boolean]
-  @volatile private var installed: Option[(GlobalSettings.QueryCompletionListener, GlobalSettings.QueryFailureListener)] = None
+  @volatile private var installed
+      : Option[(GlobalSettings.QueryCompletionListener, GlobalSettings.QueryFailureListener)] = None
 
   /** Chains the capture after the listeners in place; [[uninstall]] puts them back. */
   def install(): Unit = synchronized {
@@ -159,11 +161,12 @@ object StatementCapture {
     * package (`db.scalikejdbc.TestDb`). Unknown (no code source): taken as the app's.
     */
   private def isAppClass(className: String): Boolean =
-    fromApp.computeIfAbsent(className, name =>
-      try {
-        val here = location(Class.forName(name, false, getClass.getClassLoader))
-        here.isEmpty || appLocation.isEmpty || here == appLocation
-      } catch { case _: Throwable => true })
+    fromApp.computeIfAbsent(className,
+      name =>
+        try {
+          val here = location(Class.forName(name, false, getClass.getClassLoader))
+          here.isEmpty || appLocation.isEmpty || here == appLocation
+        } catch { case _: Throwable => true })
 
   /** The first frame of the application's code: `ImageDbNew.SelectionQuery.list`, without the
     * package, line numbers and `$anonfun$…$N` / `$1` suffixes, so unrelated edits keep it. A
@@ -188,7 +191,8 @@ object StatementCapture {
       .replaceAll("\\$\\d+", "")
       .split('$').filter(_.nonEmpty).mkString(".")
     val method = methodName match {
-      case m if m.startsWith("$anonfun$") => m.stripPrefix("$anonfun$").replaceAll("\\$\\d+$", "").split('$').filter(_.nonEmpty).headOption.getOrElse(m)
+      case m if m.startsWith("$anonfun$") =>
+        m.stripPrefix("$anonfun$").replaceAll("\\$\\d+$", "").split('$').filter(_.nonEmpty).headOption.getOrElse(m)
       case m => m.replaceAll("\\$\\d+$", "").replaceAll("\\$default\\$\\d+", "")
     }
     s"$simple.$method"

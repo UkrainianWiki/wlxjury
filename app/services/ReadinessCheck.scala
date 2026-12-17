@@ -1,11 +1,12 @@
 package services
 
 import play.api.db.DBApi
+
 import javax.inject.{Inject, Singleton}
 
 /** Uses Play's actual application pool, not a separate deployment connection. */
 @Singleton
-class ReadinessCheck @Inject()(dbApi: DBApi) {
+class ReadinessCheck @Inject() (dbApi: DBApi) {
 
   /** The isolation level of a connection of the application pool, as the server reports it
     * (`@@tx_isolation`, on 11.1+ also `@@transaction_isolation`), e.g. `READ-COMMITTED`. The
@@ -18,7 +19,8 @@ class ReadinessCheck @Inject()(dbApi: DBApi) {
     try {
       statement.setQueryTimeout(3)
       val rows = statement.executeQuery("SELECT @@tx_isolation")
-      try { rows.next(); rows.getString(1) } finally rows.close()
+      try { rows.next(); rows.getString(1) }
+      finally rows.close()
     } finally statement.close()
   }
 

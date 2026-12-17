@@ -98,8 +98,9 @@ final case class RoundJurorsPage(
     */
   def actionAt(section: RoundJurorsPage.Section, id: String)(implicit messages: Messages): Availability =
     action(id) match {
-      case Availability.Refused(key) if noticeOf(section).contains(messages(key, views.RoundLabel.of(round))) => Availability.Hidden
-      case availability                                                                       => availability
+      case Availability.Refused(key) if noticeOf(section).contains(messages(key, views.RoundLabel.of(round))) =>
+        Availability.Hidden
+      case availability => availability
     }
 
   /** A preview with its confirm form is on the page (preview-confirm.js). */
@@ -114,8 +115,9 @@ final case class RoundJurorsPage(
   def ratingLock: SettingLock = action(RoundJurorsPage.RatingSave) match {
     case Availability.Offered      => SettingLock.Editable
     case Availability.Refused(key) =>
-      SettingLock.Locked(key, edit.ratingRefusal.value.filter(_.key == key).fold(Seq.empty[String])(_.args), edit.labelRounds)
-    case Availability.Hidden       => edit.rates
+      SettingLock.Locked(key, edit.ratingRefusal.value.filter(_.key == key).fold(Seq.empty[String])(_.args),
+        edit.labelRounds)
+    case Availability.Hidden => edit.rates
   }
 
   /** The vote type alone: [[ratingLock]]; else held at Rating for a rated round that has criteria which can't be dropped
@@ -156,7 +158,7 @@ object RoundJurorsPage {
     * it offered its Save; given out, they are saved by the Rating section's Save instead).
     */
   val RatingSave = "round-rating-save"
-  val FormSave   = "round-form-save"
+  val FormSave = "round-form-save"
 
   /** The Rating section shows its Save where `actions` offer what its form saves: the vote type and the highest rate,
     * or, of a rated round (the only one with a file score rule, a worst mark and criteria), the round form's save of
@@ -188,7 +190,8 @@ object RoundJurorsPage {
     * signature.
     */
   def ratingOf(round: Round, criteria: Seq[Long]): Form[RatingPosted] =
-    ratingForm.fill(RatingPosted(Some(round.rates.id), Some(round.averageRule.param), round.worstMark, worstMarkShown = true,
+    ratingForm.fill(RatingPosted(Some(round.rates.id), Some(round.averageRule.param), round.worstMark,
+      worstMarkShown = true,
       criteria.map(_.toString), criteriaShown = true, Some(RoundService.ratingSectionSignature(round, criteria))))
 
   /** Pause/Resume's action in `flow.RoundActions`. */
@@ -197,18 +200,22 @@ object RoundJurorsPage {
   /** The jury's changes' actions in `flow.RoundActions`: their confirms' ids. */
   val AddJuror = "round-juror-add-form"
   val Reassign = "round-juror-reassign-form"
-  val Quorum   = "round-quorum-form"
+  val Quorum = "round-quorum-form"
 
   /** A section of the jury's changes: where its preview opens, its confirm lands and its Cancel goes (`anchor`). */
   sealed abstract class Section(val anchor: String)
 
   object Section {
+
     /** Add juror…: its form and preview under the jurors' table. */
     case object Add extends Section("round-jurors-add")
+
     /** A juror's reassign: its preview under the table (`PreviewAnchor`); done or cancelled, the table. */
     case object Reassign extends Section("round-jurors-jurors")
+
     /** The jurors per file. */
     case object PerFile extends Section("round-jurors-per-file")
+
     /** The rating (part 3): a refused save's reason. */
     case object Rating extends Section("round-jurors-rating")
 
@@ -222,17 +229,21 @@ object RoundJurorsPage {
   sealed trait Choice
 
   object Choice {
+
     /** A juror to add (`?add=`); `donors`: those ticked, once the preview's form was sent (`picked`), else the default. */
     final case class Add(juror: Long, donors: Option[Seq[Long]] = None) extends Choice
+
     /** A juror's files to reassign (`?reassign=`); `receivers`: those ticked, once the preview's form was sent. */
     final case class Reassign(juror: Long, receivers: Option[Seq[Long]] = None) extends Choice
+
     /** A number of jurors per file (`?perFile=`; 0: every file to all jurors). */
     final case class PerFile(n: Int) extends Choice
 
     /** The choice of the page's query: its three parameters, and the ticks of the old pages' forms (`picked`, then
       * each `donor` or `receiver`), as numbers.
       */
-    def of(add: Option[Long], reassign: Option[Long], perFile: Option[Int], query: Map[String, Seq[String]]): Option[Choice] = {
+    def of(add: Option[Long], reassign: Option[Long], perFile: Option[Int], query: Map[String, Seq[String]])
+        : Option[Choice] = {
       def ticks(name: String) = Option.when(query.contains("picked"))(query.getOrElse(name, Nil).flatMap(_.toLongOption))
       add.map(Add(_, ticks("donor")))
         .orElse(reassign.map(Reassign(_, ticks("receiver"))))
@@ -261,7 +272,7 @@ object RoundJurorsPage {
   /** The success message of `flash` with the section it landed at, if that is one of [[SuccessAnchors]]. */
   def successOf(flash: play.api.mvc.Flash): Option[Success] =
     for {
-      text   <- flash.get("success")
+      text <- flash.get("success")
       anchor <- flash.get(SuccessAt) if SuccessAnchors(anchor)
     } yield Success(anchor, text)
 
@@ -338,8 +349,8 @@ object RoundJurorsPage {
     val read = new RoundReviewController.JurorsReading(sessionUser, round)
     for {
       viewer <- read.viewer.filter(Viewers) if Phases(read.reading.phase)
-      page   <- loadAs(sessionUser, round, roundsService, rebalance, criteriaEnabled, choice, notice, viewer,
-                  read.reading.phase, read.facts, read.others)
+      page <- loadAs(sessionUser, round, roundsService, rebalance, criteriaEnabled, choice, notice, viewer,
+        read.reading.phase, read.facts, read.others)
     } yield page
   }
 
@@ -352,16 +363,18 @@ object RoundJurorsPage {
       criteriaEnabled: Boolean, choice: Option[Choice], notice: Option[Notice], viewer: Viewer, phase: Phase,
       facts: => flow.RoundFacts, others: => Boolean)(implicit messages: Messages): Option[RoundJurorsPage] =
     Option.when(Viewers(viewer) && Phases(phase)) {
-      val rounds   = Round.findByContest(round.contestId)
+      val rounds = Round.findByContest(round.contestId)
       val criteria = if (round.isRated) RoundCriterion.ofRound(round.getId) else Nil
-      val edit     = RoundEditState.load(sessionUser, round, rounds, Some(criteria.map(_.id)), criteriaEnabled)
+      val edit = RoundEditState.load(sessionUser, round, rounds, Some(criteria.map(_.id)), criteriaEnabled)
       // the jurors' table's counts before the facts: their first use asks the own-votes rule (`others` too, one value),
       // which so answers for the counts read, as the table's template asked it after them
-      val stat     = roundsService.getRoundStat(round.getId, round)
-      val actions  = RoundActions.of(phase, viewer, facts)
+      val stat = roundsService.getRoundStat(round.getId, round)
+      val actions = RoundActions.of(phase, viewer, facts)
       def offered(action: String) = actions.get(action).contains(Availability.Offered)
       def refused(action: String) = actions.get(action).exists(_.isInstanceOf[Availability.Refused])
-      val add = choice.collect { case Choice.Add(juror, donors) if offered(AddJuror) => rebalance.preview(round, juror, donors) }
+      val add = choice.collect {
+        case Choice.Add(juror, donors) if offered(AddJuror) => rebalance.preview(round, juror, donors)
+      }
       val reassignOf = choice.collect { case Choice.Reassign(juror, _) => juror }
         .filter(RoundRebalanceHandler.isRoundJuror(round.getId, _)(scalikejdbc.AutoSession)).flatMap(User.findById)
       RoundJurorsPage(
@@ -383,8 +396,10 @@ object RoundJurorsPage {
         reassignOf = reassignOf,
         // hidden where no juror's files can be reassigned (nothing unrated, too few to take them): the juror's preview
         // says which, with no confirm
-        reassign = choice.collect { case Choice.Reassign(juror, receivers) if !refused(Reassign) && reassignOf.isDefined =>
-          rebalance.reassignPreview(round, juror, receivers) }.filter(_.from.isDefined),
+        reassign = choice.collect {
+          case Choice.Reassign(juror, receivers) if !refused(Reassign) && reassignOf.isDefined =>
+            rebalance.reassignPreview(round, juror, receivers)
+        }.filter(_.from.isDefined),
         quorum = Option.when(offered(Quorum))(RoundQuorum.preview(round, choice.collect { case Choice.PerFile(n) => n })),
         notice = notice,
         rating = ratingOf(round, criteria.map(_.id)),

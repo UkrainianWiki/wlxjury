@@ -31,7 +31,8 @@ class ImageService @Inject() (
     * Another contest with the same source, or a list, never adds to it.
     * @return the new job (Right), or the contest's import that is running already (Left)
     */
-  def importFiles(contest: ContestJury, source: String, titles: String, createdBy: Option[Long] = None): Either[Job, Job] =
+  def importFiles(contest: ContestJury, source: String, titles: String, createdBy: Option[Long] = None)
+      : Either[Job, Job] =
     importFilesWithList(contest, source, titles, createdBy)._1
 
   /** [[importFiles]], and what became of the contest's previous list of files, as decided in the
@@ -44,7 +45,8 @@ class ImageService @Inject() (
     val started = start { implicit session =>
       val categoryId = ImageService.ownCategoryId(contest.getId)
       val params =
-        ImportParams(contest.getId, Mode.Import, source, Some(categoryId), listed, ContestKind.monumentIdTemplate(contest))
+        ImportParams(contest.getId, Mode.Import, source, Some(categoryId), listed,
+          ContestKind.monumentIdTemplate(contest))
       val job = jobs.enqueue(imageImport.newJob(params, createdBy))
       if (job.isRight) {
         val current = ContestJuryJdbc.findById(contest.getId)
@@ -53,7 +55,8 @@ class ImageService @Inject() (
         // are not all this contest's; CategoryLinkJdbc.mayCopyFrom): then its own list starts
         // empty, and holds what this import adds.
         current.flatMap(_.categoryId).filter(_ != categoryId).foreach { from =>
-          if (CategoryLinkJdbc.copyIgnore(from, categoryId, contest.getId)) list = ImageService.ListCopy.Copied(categoryId)
+          if (CategoryLinkJdbc.copyIgnore(from, categoryId, contest.getId))
+            list = ImageService.ListCopy.Copied(categoryId)
           else {
             list = ImageService.ListCopy.NotCopied
             logger.warn(s"import_list_not_copied contestId=${contest.getId} fromCategoryId=$from")
@@ -92,12 +95,13 @@ class ImageService @Inject() (
       val params = ImportParams(contest.getId, Mode.MonumentIds, source, monumentIdTemplate = Some(template))
       val created: Seq[Either[Job, Job]] =
         try DB.localTx { implicit session =>
-          val queued = (monumentLists.newJob(contest, createdBy).toSeq :+ imageImport.newJob(params, createdBy))
-            .map(jobs.enqueue)
-          val running = queued.collect { case Left(job) => job }
-          if (running.nonEmpty) throw new ImageService.AlreadyRunning(running)
-          queued
-        } catch {
+            val queued = (monumentLists.newJob(contest, createdBy).toSeq :+ imageImport.newJob(params, createdBy))
+              .map(jobs.enqueue)
+            val running = queued.collect { case Left(job) => job }
+            if (running.nonEmpty) throw new ImageService.AlreadyRunning(running)
+            queued
+          }
+        catch {
           case refused: ImageService.AlreadyRunning => refused.running.map(Left(_))
         }
       created.foreach(_.foreach(j => jobs.started(j.id)))
@@ -135,7 +139,8 @@ object ImageService {
   /** [[ImageService.updateMonuments]] found these jobs running: thrown inside its transaction to
     * roll back what it had queued, and caught around it.
     */
-  private final class AlreadyRunning(val running: Seq[Job]) extends RuntimeException with scala.util.control.NoStackTrace
+  private final class AlreadyRunning(val running: Seq[Job]) extends RuntimeException
+      with scala.util.control.NoStackTrace
 
   /** What holds the files page's buttons ([[ImageService.busy]]): `files`, the contest's import
     * (of either mode: adding files, or setting their monument ids), which holds "Import files" and
@@ -188,6 +193,7 @@ object ImageService {
   /** What [[linkToContest]] did: the contest's category and the files it newly linked; or, refused, nothing. */
   sealed trait ContestLink
   object ContestLink {
+
     /** Linked `linked` files into its own category `categoryId`; `switched`: the contest's files were switched to that
       * category first, its previous category's (`copiedFrom`, its title, None for a contest that had none) `copied`
       * files copied into it (the workflow review's Q9: "the contest now uses its own file list").
@@ -225,8 +231,9 @@ object ImageService {
         val own = if (isOwn) current.get else ownCategoryId(contestId)
         val switch = !current.contains(own)
         // the files of its previous category (all now in its own, whether linked there before or not)
-        val copied = current.filter(_ => switch).map(from => CategoryJdbc.titleOf(from) ->
-          (if (CategoryLinkJdbc.copyIgnore(from, own, contestId)) CategoryLinkJdbc.memberCount(from) else 0L))
+        val copied = current.filter(_ => switch).map(from =>
+          CategoryJdbc.titleOf(from) ->
+            (if (CategoryLinkJdbc.copyIgnore(from, own, contestId)) CategoryLinkJdbc.memberCount(from) else 0L))
         // two rounds' searches linking at once (their `link` steps, each under its own round's lock) may both read the
         // previous category and both switch: the second's copy and update find the first's done (INSERT IGNORE, the same
         // own category), so the contest ends the same; both report the switch, an accepted duplicate in the change log
@@ -244,6 +251,7 @@ object ImageService {
     */
   sealed trait LinkPlan
   object LinkPlan {
+
     /** The contest has its own file list: the files join it. */
     case object Own extends LinkPlan
 
@@ -261,7 +269,7 @@ object ImageService {
     val title = current.flatMap(CategoryJdbc.titleOf)
     if (title.contains(ImageService.ownCategory(contestId))) LinkPlan.Own
     else current match {
-      case None => LinkPlan.Switch(None, 0L)
+      case None                                                         => LinkPlan.Switch(None, 0L)
       case Some(from) if !CategoryLinkJdbc.mayCopyFrom(from, contestId) => LinkPlan.Shared
       case Some(from) => LinkPlan.Switch(title, CategoryLinkJdbc.memberCount(from))
     }

@@ -28,7 +28,7 @@ class OAuthSettings @Inject() (configuration: Configuration) {
   val scheme: String = oauth.getOptional[String]("scheme").getOrElse("https")
 
   val connectTimeoutMillis: Int = duration("connectTimeout", 5.seconds).toMillis.toInt
-  val readTimeoutMillis: Int    = duration("readTimeout", 10.seconds).toMillis.toInt
+  val readTimeoutMillis: Int = duration("readTimeout", 10.seconds).toMillis.toInt
 
   /** The longest a sign-in may take from leaving for the provider to coming back. */
   val flowTimeout: FiniteDuration = duration("flowTimeout", 10.minutes)
@@ -54,7 +54,7 @@ class OAuthSettings @Inject() (configuration: Configuration) {
     oauth.getOptional[Seq[Configuration]]("wikimedia.clients").getOrElse(Nil).flatMap { c =>
       def opt(path: String) = c.getOptional[String](path)
       for {
-        host   <- opt("host").map(normalizeHost)
+        host <- opt("host").map(normalizeHost)
         client <- credentials(opt("clientId"), opt("clientSecret"))
       } yield host -> client
     }.toMap

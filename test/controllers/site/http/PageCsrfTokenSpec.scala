@@ -34,7 +34,7 @@ class PageCsrfTokenSpec extends AppDbSpec with AccountTestSupport with AfterAll 
       Some("application/xml;q=0.9"))
 
   private def get(app: Application, path: String, accept: Option[String], method: String = GET,
-                  session: Seq[(String, String)] = Nil): Future[Result] = {
+      session: Seq[(String, String)] = Nil): Future[Result] = {
     val request = FakeRequest(method, path).withSession(session: _*)
     route(app, accept.fold(request)(a => request.withHeaders(ACCEPT -> a))).get
   }
@@ -76,7 +76,7 @@ class PageCsrfTokenSpec extends AppDbSpec with AccountTestSupport with AfterAll 
     "never answer the home page, a mailed link's page, sign-out or an error page with a 500" in {
       ProductionFilters.withSharedApp { implicit app =>
         forall(for (path <- Seq("/", "/invitation/t", "/email/confirm/t", "/logout", "/error", "/no-such-page");
-                    accept <- NonHtmlAccepts) yield (path, accept)) { case (path, accept) =>
+          accept <- NonHtmlAccepts) yield (path, accept)) { case (path, accept) =>
           status(get(app, path, accept)) aka s"$path $accept" must be_<(500)
         }
       }
@@ -88,11 +88,13 @@ class PageCsrfTokenSpec extends AppDbSpec with AccountTestSupport with AfterAll 
         val juror = account("juror@example.com", Some(10), "jury", verified = true)
         val page = get(app, "/auth", Some("application/json"))
         val inSession = session(page).get("csrfToken").get
-        val result = route(app, FakeRequest(POST, "/auth")
-          .withHeaders(ACCEPT -> "text/html", COOKIE -> "PLAY_SESSION=from-the-page")
-          .withSession("csrfToken" -> inSession)
-          .withFormUrlEncodedBody("login" -> "juror@example.com", "password" -> "secret",
-            "csrfToken" -> tokenIn(page).get, "returnTo" -> s"/users/edit/${juror.getId}")).get
+        val result = route(app,
+          FakeRequest(POST, "/auth")
+            .withHeaders(ACCEPT -> "text/html", COOKIE -> "PLAY_SESSION=from-the-page")
+            .withSession("csrfToken" -> inSession)
+            .withFormUrlEncodedBody("login" -> "juror@example.com", "password" -> "secret",
+              "csrfToken" -> tokenIn(page).get, "returnTo" -> s"/users/edit/${juror.getId}"))
+          .get
         status(result) === SEE_OTHER
         redirectLocation(result) must beSome(s"/users/edit/${juror.getId}")
         session(result).get(Secured.UserName) must beSome("juror@example.com")
@@ -132,11 +134,11 @@ class PageCsrfTokenSpec extends AppDbSpec with AccountTestSupport with AfterAll 
   }
 
   /** Play's form-field helpers, which throw without a token (a 500), wherever `helper._` is
-    * imported or not, and a token taken out of its Option by force. */
+    * imported or not, and a token taken out of its Option by force.
+    */
   private val Throwing =
     ("""\bCSRF\.formField\b|helper\.CSRF\s*\(|helper\.CSRF\.getToken\b|""" +
       """CSRF\.getToken(\([^)]*\))?\.(get\b|getOrElse\s*\(\s*(throw\b|sys\.error\b))""").r
-
 
   "a signed-in page with forms, for a client that doesn't ask for HTML and has no token yet" should {
     "render with the token, never a 500" in {

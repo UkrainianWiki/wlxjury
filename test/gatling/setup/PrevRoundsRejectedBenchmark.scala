@@ -3,8 +3,8 @@ package gatling.setup
 import db.scalikejdbc.{Round, RoundUser}
 import org.intracer.wmua.RejectedMode
 import scalikejdbc._
-import services.distribution.{DistributionSource, RoundDistributionHandler, Window}
 import services.distribution.RoundDistributionHandler.PrevVotes
+import services.distribution.{DistributionSource, RoundDistributionHandler, Window}
 
 import java.io.{File, PrintWriter}
 import java.time.LocalDateTime
@@ -158,20 +158,23 @@ object PrevRoundsRejectedBenchmark {
     val f = GatlingTestFixture
     GlobalSettings.loggingSQLAndTime = LoggingSQLAndTimeSettings(enabled = false)
     val a = f.roundBinaryId
-    val b = Round.create(Round(None, 2, Some("Binary copy"), f.contestId, rates = Round.binaryRound, active = false)).getId
+    val b =
+      Round.create(Round(None, 2, Some("Binary copy"), f.contestId, rates = Round.binaryRound, active = false)).getId
     sql"""INSERT INTO vote (page_id, rate, jury_id, round_id, monument_id)
           SELECT page_id, IF(page_id % 3 = 0, -rate, rate), jury_id, $b, monument_id FROM vote WHERE round_id = $a"""
       .update()
     val prev = Seq(a, b)
     val target = Round.create(Round(None, 3, Some("Target"), f.contestId, rates = Round.binaryRound, active = true,
-      distribution = 1, previous = Some(prev.mkString(",")), prevRejectedBy = Some(n))).getId
+      distribution = 1, previous = Some(prev.mkString(",")),
+      prevRejectedBy = Some(n)))
+      .getId
     val juror = f.jurors.head._1
     Round.findById(target).get.addUsers(Seq(RoundUser(target, juror, "jury", active = true)))
     val votes = prev.map(r => r -> sql"SELECT COUNT(*) FROM vote WHERE round_id = $r".map(_.long(1)).single().get)
     say(s"previous rounds ${votes.map { case (r, c) => s"$r ($c votes)" }.mkString(", ")}, target $target, " +
       s"rejected by at least $n, window $windowSize, MariaDB ${sql"SELECT VERSION()".map(_.string(1)).single().get}")
     say(s"vote indexes: ${sql"SHOW INDEX FROM vote".map(rs => rs.string("Key_name") + ":" + rs.string("Column_name"))
-      .list().mkString(", ")}")
+        .list().mkString(", ")}")
 
     val vs = variants(prev)
     val firstWindow = DistributionSource.previousWindow(prev, PrevVotes(rejectedBy = Some(n)), 0L, windowSize, Nil)
@@ -191,7 +194,8 @@ object PrevRoundsRejectedBenchmark {
     val handler = f.application.injector.instanceOf[RoundDistributionHandler]
     type Run = (String, () => Any)
     val runs: Seq[Run] = vs.map(v => (s"walk ${v.name}", () => walkSql(prev, v, target))) ++
-      Seq[Run](("walk now, app code", () => walkApp(prev, target)), ("countNew now (end to end)", () => handler.countNew(target))) ++
+      Seq[Run](("walk now, app code", () => walkApp(prev, target)),
+        ("countNew now (end to end)", () => handler.countNew(target))) ++
       vs.map(v => (s"top page ${v.name}", () => sql"${topSql(prev, v)}".map(_.long(1)).list().size))
     (1 to warmup).foreach(_ => runs.foreach(_._2()))
     val times = runs.map(_._1 -> ListBuffer.empty[Double]).toMap
@@ -204,7 +208,8 @@ object PrevRoundsRejectedBenchmark {
 
     outFile.getParentFile.mkdirs()
     val w = new PrintWriter(outFile, "UTF-8")
-    try out.foreach(w.println) finally w.close()
+    try out.foreach(w.println)
+    finally w.close()
     println(s"[bench] written to $outFile")
     sys.exit(0)
   }

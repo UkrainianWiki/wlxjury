@@ -31,14 +31,17 @@ object VoteRateNotNullBenchmark {
     "ALTER TABLE vote_aside MODIFY rate INT NULL DEFAULT NULL, ALGORITHM = INPLACE, LOCK = NONE")
 
   private val v91: Seq[String] =
-    new String(java.nio.file.Files.readAllBytes(
-      java.nio.file.Paths.get("conf/db/migration/default/V91__Vote_rate_not_null.sql")), "UTF-8")
+    new String(
+      java.nio.file.Files.readAllBytes(
+        java.nio.file.Paths.get("conf/db/migration/default/V91__Vote_rate_not_null.sql")),
+      "UTF-8")
       .linesIterator.filterNot(_.trim.startsWith("--")).mkString("\n").split(";").map(_.trim).filter(_.nonEmpty).toSeq
 
   private def ms(f: => Unit): Double = { val t0 = System.nanoTime(); f; (System.nanoTime() - t0) / 1e6 }
 
   def main(args: Array[String]): Unit = {
-    val status = try { body() } catch { case e: Throwable => e.printStackTrace(); 1 }
+    val status = try { body() }
+    catch { case e: Throwable => e.printStackTrace(); 1 }
     sys.exit(status)
   }
 
@@ -50,7 +53,8 @@ object VoteRateNotNullBenchmark {
     val log = new PrintWriter(new File(s"target/gatling/vote-rate-not-null-$stamp.txt"), "UTF-8")
     def say(line: String): Unit = { println(s"[v91] $line"); log.println(line); log.flush() }
     def count(table: String) = SQL(s"SELECT COUNT(*) FROM $table").map(_.long(1)).single().get
-    def columns = sql"""SELECT TABLE_NAME, IS_NULLABLE, COLUMN_DEFAULT FROM information_schema.COLUMNS
+    def columns =
+      sql"""SELECT TABLE_NAME, IS_NULLABLE, COLUMN_DEFAULT FROM information_schema.COLUMNS
                         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('vote', 'vote_aside') AND COLUMN_NAME = 'rate'
                         ORDER BY TABLE_NAME""".map(rs => s"${rs.string(1)} ${rs.string(2)} ${rs.string(3)}").list()
     try {
@@ -61,8 +65,9 @@ object VoteRateNotNullBenchmark {
       val results = (1 to runs).map { run =>
         val back = rollback.map(st => ms(SQL(st).execute.apply()))
         val forward = v91.map(st => ms(SQL(st).execute.apply()))
-        say(s"run $run: rollback ${back.map(t => f"$t%.0f").mkString(" / ")} ms; V91 ${forward.map(t => f"$t%.0f").mkString(" / ")} ms " +
-          s"(${v91.size} statements: UPDATE vote, UPDATE vote_aside, SET, vote's ALTER, SET, vote_aside's ALTER, SET)")
+        say(
+          s"run $run: rollback ${back.map(t => f"$t%.0f").mkString(" / ")} ms; V91 ${forward.map(t => f"$t%.0f").mkString(" / ")} ms " +
+            s"(${v91.size} statements: UPDATE vote, UPDATE vote_aside, SET, vote's ALTER, SET, vote_aside's ALTER, SET)")
         forward
       }
       say(s"after: ${columns.mkString(", ")}")

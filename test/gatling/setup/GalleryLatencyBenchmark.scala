@@ -33,7 +33,8 @@ object GalleryLatencyBenchmark {
   private def included(label: String) = cases.findFirstIn(label).isDefined
 
   def main(args: Array[String]): Unit = {
-    val status = try { run(); 0 } catch {
+    val status = try { run(); 0 }
+    catch {
       case error: Throwable => error.printStackTrace(); 1
     }
     sys.exit(status)
@@ -51,7 +52,8 @@ object GalleryLatencyBenchmark {
       val request = HttpRequest.newBuilder(URI.create(base + path))
         .header("X-Timing-Label", label)
         .header("Content-Type", "application/x-www-form-urlencoded")
-        .method(method, if (method == "GET") HttpRequest.BodyPublishers.noBody() else HttpRequest.BodyPublishers.ofString(body))
+        .method(method,
+          if (method == "GET") HttpRequest.BodyPublishers.noBody() else HttpRequest.BodyPublishers.ofString(body))
         .build()
       val start = System.nanoTime()
       val response = http.send(request, HttpResponse.BodyHandlers.ofString())
@@ -68,7 +70,7 @@ object GalleryLatencyBenchmark {
       val from = page.lastIndexOf("<", s)
       // the old nav ends with its </nav>; the menu, in the navbar, with its list's </li>
       val end = if (page.startsWith("id=\"regionnav\"", s)) page.indexOf("</nav>", s) + 6
-        else page.indexOf("</li>", page.indexOf("</ul>", s)) + 5
+      else page.indexOf("</li>", page.indexOf("</ul>", s)) + 5
       page.substring(from, if (end < 6) page.length else end).getBytes(UTF_8).length
     }
   }
@@ -147,7 +149,8 @@ object GalleryLatencyBenchmark {
       measure(organizer, s"organizer-$kind-filelist-p1")(_ => s"/filelist/round/$roundId/user/0/page/1")
       // the region menu's regions, read when it is opened
       measure(juror, s"regions-$kind-juror")(_ => s"/regions/round/$roundId/user/$jurorId/region/all?sort=file")
-      measure(organizer, s"regions-$kind-organizer")(_ => s"/regions/round/$roundId/user/0/region/all?module=byrate&sort=rate")
+      measure(organizer, s"regions-$kind-organizer")(_ =>
+        s"/regions/round/$roundId/user/0/region/all?module=byrate&sort=rate")
       measure(organizer, s"organizer-$kind-large-middle")(_ =>
         s"/large/round/$roundId/user/0/pageid/${files(1)._2}?sort=rate")
     }
@@ -169,7 +172,8 @@ object GalleryLatencyBenchmark {
           juror.send("POST", s"/large/round/$roundId/pageid/$pageId/select/$rate?sort=$order",
             if (warm) "warmup" else s"vote-$kind-$order", Map("rates" -> f.ratesOf(roundId).toString))
         require(status == 303 && location.isDefined, s"vote: $status")
-        val (nextStatus, _, _, nextMs) = juror.send("GET", location.get, if (warm) "warmup" else s"vote-next-$kind-$order")
+        val (nextStatus, _, _, nextMs) =
+          juror.send("GET", location.get, if (warm) "warmup" else s"vote-next-$kind-$order")
         require(nextStatus == 200, s"after vote: $nextStatus for ${location.get}")
         if (!warm) {
           out.println(f"vote-$kind-$order,${i - warmup},$status,$ms%.2f")

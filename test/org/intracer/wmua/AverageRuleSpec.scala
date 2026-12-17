@@ -24,7 +24,8 @@ class AverageRuleSpec extends Specification {
       hasCriteria = criteria > 0, criteriaCount = math.max(criteria, 1))
 
   private val rows = ImageWithRating(image, Seq(Vote(1, 11, 1, 7), Vote(1, 12, 1, 8), Vote(1, 13, 1, 0)))
-  private val grouped = ImageWithRating(image, Seq(Vote(1, 0, 0, 15)), 3, approvalsFromDb = Some(2), rejectionsFromDb = Some(0))
+  private val grouped =
+    ImageWithRating(image, Seq(Vote(1, 0, 0, 15)), 3, approvalsFromDb = Some(2), rejectionsFromDb = Some(0))
 
   private def both[A](f: ImageWithRating => A) = Seq(f(rows), f(grouped)).distinct
 

@@ -68,7 +68,7 @@ final case class GraphQLContext(caller: ApiAuth.Caller, request: RequestHeader, 
       val there = Secured.inContest(user, contestId)
       // root needs no membership; without one there, no contest role either (not the current contest's)
       Some(if (there.contestId.contains(contestId)) there
-           else user.copy(contestId = Some(contestId), roles = user.roles -- user.contestRoles))
+      else user.copy(contestId = Some(contestId), roles = user.roles -- user.contestRoles))
     } else
       Secured.checked(user, GraphQLContext.access(contestId)).toOption
         .filter(there => there.contestId.contains(contestId) && there.contestRoles.exists(User.ACCESS_ROLES))

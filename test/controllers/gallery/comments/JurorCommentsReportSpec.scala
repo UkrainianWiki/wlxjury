@@ -70,7 +70,8 @@ class JurorCommentsReportSpec extends AppDbSpec {
     addJurors(roundB, jurorB)
     saveVotes(votes(round, juror1, images.take(6), 1, 1, 0, 0, -1, -1), votes(round, juror2, images.drop(4), 1, 0, 1, 0),
       Seq(Vote(images(7), former, round, 0), Vote(images(1), jurorB, roundB, 0)))
-    def comment(by: User, r: Round, pageId: Long, text: String) = addComment(by, r, pageId, text, "2026-11-12T14:05:00+02:00")
+    def comment(by: User, r: Round, pageId: Long, text: String) =
+      addComment(by, r, pageId, text, "2026-11-12T14:05:00+02:00")
     comment(juror1, round, 1, "one by juror 1")
     comment(organizer, earlier, 3, "three, earlier")
     comment(juror2, round, 7, "seven, juror 2's file")
@@ -81,8 +82,10 @@ class JurorCommentsReportSpec extends AppDbSpec {
   }
 
   private def get(app: Application, viewer: User, path: String, headers: (String, String)*): Future[Result] =
-    route(app, FakeRequest(GET, path).withSession(Secured.UserName -> viewer.email).withHeaders(headers: _*)
-      .withCSRFToken).get
+    route(app,
+      FakeRequest(GET, path).withSession(Secured.UserName -> viewer.email).withHeaders(headers: _*)
+        .withCSRFToken)
+      .get
 
   private def page(app: Application, viewer: User, path: String): Document = {
     val result = get(app, viewer, path)
@@ -106,7 +109,8 @@ class JurorCommentsReportSpec extends AppDbSpec {
     NavMenus.comments(doc).find(_.name == name).flatMap(_.href).getOrElse(sys.error(s"no link $name"))
 
   /** Each tab's number, and that it is the number of files its link opens (`files` of the page). */
-  private def tabsOpening(app: Application, viewer: User, doc: Document, files: Document => Seq[Long]): Map[String, Int] = {
+  private def tabsOpening(app: Application, viewer: User, doc: Document, files: Document => Seq[Long])
+      : Map[String, Int] = {
     val all = tabs(doc)
     all must not(beEmpty)
     forall(all) { case (name, n, href) => files(page(app, viewer, href)).size aka s"$name: $href" must_== n }
@@ -173,11 +177,13 @@ class JurorCommentsReportSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val plain = page(app, f.juror1, report(f, f.juror1.getId))
-        forall(Seq("?scope=round", s"?commenter=${f.organizer.getId}", s"?scope=round&commenter=${f.juror1.getId}")) { q =>
-          val doc = page(app, f.juror1, report(f, f.juror1.getId, q))
-          (rows(doc) aka q must_== Seq(1L, 5L, 3L)) and
-            (doc.select("#comments-report-count").text must_== plain.select("#comments-report-count").text) and
-            (doc.select("#comments-report-commenter, #comments-by-header, .wlx-comments-by-item, .wlx-comment-filter-link").size must_== 0)
+        forall(Seq("?scope=round", s"?commenter=${f.organizer.getId}", s"?scope=round&commenter=${f.juror1.getId}")) {
+          q =>
+            val doc = page(app, f.juror1, report(f, f.juror1.getId, q))
+            (rows(doc) aka q must_== Seq(1L, 5L, 3L)) and
+              (doc.select("#comments-report-count").text must_== plain.select("#comments-report-count").text) and
+              (doc.select(
+                "#comments-report-commenter, #comments-by-header, .wlx-comments-by-item, .wlx-comment-filter-link").size must_== 0)
         }
       }
     }
@@ -196,8 +202,11 @@ class JurorCommentsReportSpec extends AppDbSpec {
         val list = RoundList(f.round, f.juror1.getId, order = ListOrder.LatestComment, view = GalleryView.Comments,
           commentScope = CommentScope.AllRounds)
         // the vote form, its field naming the page's rating, the round's (every vote names it)
-        val vote = route(app, FakeRequest(POST, list.voteUrl(1, -1))
-          .withSession(Secured.UserName -> f.juror1.email).withFormUrlEncodedBody(LargeViewController.RatesField -> f.round.rates.id.toString).withCSRFToken).get
+        val vote = route(app,
+          FakeRequest(POST, list.voteUrl(1, -1))
+            .withSession(Secured.UserName -> f.juror1.email).withFormUrlEncodedBody(
+              LargeViewController.RatesField -> f.round.rates.id.toString).withCSRFToken)
+          .get
         status(vote) === SEE_OTHER
         val location = redirectLocation(vote).get
         location must startWith("/large/")
@@ -217,14 +226,17 @@ class JurorCommentsReportSpec extends AppDbSpec {
         NavMenus.current(doc, "comments-menu").map(_.name) === Some("Recent comments list")
         NavMenus.button(doc, "comments-menu") === Some("Comments list 1")
         doc.select(".wlx-comments-report a.btn").size === 0
-        val remembered = route(app, FakeRequest(GET, report(f, f.juror1.getId))
-          .withSession(Secured.UserName -> f.juror1.email).withCookies(Cookie(RoundList.SortCookie, "latest-vote"))
-          .withCSRFToken).get
+        val remembered = route(app,
+          FakeRequest(GET, report(f, f.juror1.getId))
+            .withSession(Secured.UserName -> f.juror1.email).withCookies(Cookie(RoundList.SortCookie, "latest-vote"))
+            .withCSRFToken)
+          .get
         commentsLink(Jsoup.parse(contentAsString(remembered)), "Only with comments") ===
           s"$gallery?comments=1&sort=latest-vote"
         // the organisers' report: the gallery's default order (by rate), the scope not kept
         val org = page(app, f.organizer, report(f, 0))
-        commentsLink(org, "Only with comments") === s"/gallery/round/${f.round.getId}/user/0/page/1?comments=1&sort=rate"
+        commentsLink(org,
+          "Only with comments") === s"/gallery/round/${f.round.getId}/user/0/page/1?comments=1&sort=rate"
       }
     }
   }
@@ -274,10 +286,12 @@ class JurorCommentsReportSpec extends AppDbSpec {
         val f = fixture()
         val list = RoundList(f.round, f.juror1.getId, order = ListOrder.LatestComment, view = GalleryView.Comments,
           commentScope = CommentScope.AllRounds)
-        val result = route(app, FakeRequest(POST, list.commentUrl(3))
-          .withSession(Secured.UserName -> f.juror1.email)
-          .withFormUrlEncodedBody("id" -> "0", "text" -> "a juror's note")
-          .withCSRFToken).get
+        val result = route(app,
+          FakeRequest(POST, list.commentUrl(3))
+            .withSession(Secured.UserName -> f.juror1.email)
+            .withFormUrlEncodedBody("id" -> "0", "text" -> "a juror's note")
+            .withCSRFToken)
+          .get
         status(result) === SEE_OTHER
         val location = redirectLocation(result).get
         location must startWith(s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/3")
@@ -292,8 +306,10 @@ class JurorCommentsReportSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         def regions(asUserId: Long, module: String) =
-          route(app, FakeRequest(GET, s"/regions/round/${f.round.getId}/user/$asUserId/region/all?module=$module")
-            .withSession(Secured.UserName -> f.juror1.email).withHeaders("X-Requested-With" -> "XMLHttpRequest")).get
+          route(app,
+            FakeRequest(GET, s"/regions/round/${f.round.getId}/user/$asUserId/region/all?module=$module")
+              .withSession(Secured.UserName -> f.juror1.email).withHeaders("X-Requested-With" -> "XMLHttpRequest"))
+            .get
         val own = regions(f.juror1.getId, "comments")
         status(own) === OK
         (contentAsJson(own) \ "all" \ "url").as[String] must
@@ -354,9 +370,11 @@ class JurorCommentsReportSpec extends AppDbSpec {
         )
         forall(paths) { p =>
           val html = get(app, f.juror1, p)
-          val json = route(app, FakeRequest(GET, p).withHeaders("X-Requested-With" -> "XMLHttpRequest")
-            .withSession(Secured.UserName -> f.juror1.email, Secured.CurrentContestId -> f.contestB.getId.toString)
-            .withCSRFToken).get
+          val json = route(app,
+            FakeRequest(GET, p).withHeaders("X-Requested-With" -> "XMLHttpRequest")
+              .withSession(Secured.UserName -> f.juror1.email, Secured.CurrentContestId -> f.contestB.getId.toString)
+              .withCSRFToken)
+            .get
           val fetch = get(app, f.juror1, p, "Sec-Fetch-Mode" -> "cors")
           (status(html) aka p must_== FORBIDDEN) and
             (contentType(html) must beSome("text/html")) and
@@ -376,10 +394,12 @@ class JurorCommentsReportSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         forall(Seq(f.jurorB, f.former)) { viewer =>
-          forall(Seq(report(f, viewer.getId), s"/comments/round/${f.round.getId}/user/${viewer.getId}/region/all/csv")) { p =>
-            val result = get(app, viewer, p)
-            (status(result) aka s"${viewer.fullname} $p" must_== FORBIDDEN) and
-              (contentAsString(result) must not(contain("one by org")))
+          forall(
+            Seq(report(f, viewer.getId), s"/comments/round/${f.round.getId}/user/${viewer.getId}/region/all/csv")) {
+            p =>
+              val result = get(app, viewer, p)
+              (status(result) aka s"${viewer.fullname} $p" must_== FORBIDDEN) and
+                (contentAsString(result) must not(contain("one by org")))
           }
         }
         // sent by script: JSON 403, for the round's viewers' refusal as for the report's
@@ -456,7 +476,8 @@ class JurorCommentsReportSpec extends AppDbSpec {
           .tabCounts().map(_.rates) must beSome(Map(1 -> 1, 0 -> 1, -1 -> 1))
         RoundList(f.round, f.juror1.getId).tabCounts() must beNone // no filter: all the juror's files, as before
         val j = f.juror1
-        tabsOpening(app, j, page(app, j, s"/gallery/round/${f.round.getId}/user/${j.getId}/page/1?comments=1"), galleryFiles) ===
+        tabsOpening(app, j, page(app, j, s"/gallery/round/${f.round.getId}/user/${j.getId}/page/1?comments=1"),
+          galleryFiles) ===
           Map("All" -> 3, "Unrated" -> 1, "Selected" -> 1, "Rejected" -> 1)
         tabsOpening(app, j, page(app, j, report(f, j.getId)), rows) ===
           Map("All" -> 3, "Unrated" -> 1, "Selected" -> 1, "Rejected" -> 1)

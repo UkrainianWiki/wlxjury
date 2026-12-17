@@ -35,7 +35,8 @@ class JurorRecheckSpec extends DbSpec {
   /** A contest of `n` files in its category, three jurors, `extra` (a juror of the contest in no round) and an admin. */
   private def setUp(n: Int = 4): (ContestJury, Seq[User], User, User) = {
     implicit val contest: ContestJury = createContests(10).head
-    val imgs = (1 to n).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, monumentId = Some(s"12-345-$i")))
+    val imgs = (1 to n).map(i =>
+      Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, monumentId = Some(s"12-345-$i")))
     imageDao.batchInsert(imgs)
     CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
     val js = createUsers("jury", 1 to 3).sortBy(_.getId)
@@ -80,8 +81,10 @@ class JurorRecheckSpec extends DbSpec {
     "be left out of a round created meanwhile (the round form)" in {
       val (contest, js, extra, _) = setUp()
       val (created, waited) = whileSetToNoRole(extra)(
-        roundService.createNewRound(newRound(contest, 0), (js :+ extra).map(_.getId)))
-      (waited === "LOCK WAIT") and (roundUsers(created.getId) === js.map(_.getId)) and (tasks(created.getId, extra.getId) === 0L)
+        roundService.createNewRound(newRound(contest, 0), (js :+ extra).map(_.getId))
+      )
+      (waited === "LOCK WAIT") and (roundUsers(created.getId) === js.map(_.getId)) and
+        (tasks(created.getId, extra.getId) === 0L)
     }
 
     "refuse the review's jurors as changed (Distribute with the chosen jurors)" in {
@@ -123,7 +126,8 @@ class JurorRecheckSpec extends DbSpec {
       val shown = service.preview(round, extra.getId).signature
       val (outcome, waited) = whileSetToNoRole(extra)(service.add(round, extra.getId, admin, shown))
       (waited === "LOCK WAIT") and
-        (outcome === RoundRebalanceService.Refused(JobError(RoundRebalanceHandler.NotJurorKey, Seq(extra.getId.toString)))) and
+        (outcome === RoundRebalanceService.Refused(
+          JobError(RoundRebalanceHandler.NotJurorKey, Seq(extra.getId.toString)))) and
         (roundUsers(round.getId) === js.map(_.getId)) and (tasks(round.getId, extra.getId) === 0L)
     }
 
@@ -135,7 +139,8 @@ class JurorRecheckSpec extends DbSpec {
       val shown = service.preview(round, extra.getId).signature
       val (outcome, waited) = whileSetToNoRole(extra)(service.add(round, extra.getId, admin, shown))
       (waited === "LOCK WAIT") and
-        (outcome === RoundRebalanceService.Refused(JobError(RoundRebalanceHandler.NotJurorKey, Seq(extra.getId.toString)))) and
+        (outcome === RoundRebalanceService.Refused(
+          JobError(RoundRebalanceHandler.NotJurorKey, Seq(extra.getId.toString)))) and
         (roundUsers(roundId) === js.map(_.getId))
     }
 
@@ -147,7 +152,8 @@ class JurorRecheckSpec extends DbSpec {
       val shown = service.reassignPreview(round, from.getId).signature
       val before = tasks(round.getId, receiver.getId)
       val (outcome, waited) = whileSetToNoRole(receiver)(
-        service.reassign(round, from.getId, admin, shown, Seq(receiver.getId, other.getId)))
+        service.reassign(round, from.getId, admin, shown, Seq(receiver.getId, other.getId))
+      )
       (waited === "LOCK WAIT") and
         (outcome === RoundRebalanceService.Refused(JobError(RoundRebalanceHandler.ReceiverKey,
           Seq(receiver.getId.toString, round.number.toString)))) and
@@ -162,7 +168,8 @@ class JurorRecheckSpec extends DbSpec {
       val preview = RoundQuorum.preview(round, Some(2))
       val service = rebalance
       val (outcome, waited) = whileSetToNoRole(j3)(
-        service.quorum(round, 1, 2, admin, preview.signature, preview.plan.fold("-")(_.outcome)))
+        service.quorum(round, 1, 2, admin, preview.signature, preview.plan.fold("-")(_.outcome))
+      )
       (waited === "LOCK WAIT") and (outcome must beAnInstanceOf[RoundRebalanceService.Queued]) and
         (Round.findById(round.getId).get.distribution === 2) and
         (tasks(round.getId, j3.getId) === before(2)) and

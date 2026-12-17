@@ -28,12 +28,12 @@ class AllowedHostsSpec extends AppSpec with AfterAll {
     SharedTestDb.truncateAll()
     new GuiceApplicationBuilder()
       .configure(
-        "db.default.driver"          -> SharedTestDb.driverClassName,
-        "db.default.username"        -> SharedTestDb.username,
-        "db.default.password"        -> SharedTestDb.password,
-        "db.default.url"             -> SharedTestDb.jdbcUrl,
+        "db.default.driver" -> SharedTestDb.driverClassName,
+        "db.default.username" -> SharedTestDb.username,
+        "db.default.password" -> SharedTestDb.password,
+        "db.default.url" -> SharedTestDb.jdbcUrl,
         "play.filters.hosts.allowed" -> Seq.empty[String],
-        "wlxjury.allowedHosts"       -> "jury.example.org"
+        "wlxjury.allowedHosts" -> "jury.example.org"
       )
       .build()
   }
@@ -82,8 +82,10 @@ class AllowedHostsSpec extends AppSpec with AfterAll {
 
     "reveal nothing to a client elsewhere, whatever the Host" in {
       forall(Seq("jury.example.org", "attacker.example", "127.0.0.1:9000")) { host =>
-        val result = route(app, FakeRequest(GET, "/health/ready").withHeaders(HOST -> host)
-          .withConnection(RemoteConnection("203.0.113.5", secure = false, clientCertificateChain = None))).get
+        val result = route(app,
+          FakeRequest(GET, "/health/ready").withHeaders(HOST -> host)
+            .withConnection(RemoteConnection("203.0.113.5", secure = false, clientCertificateChain = None)))
+          .get
         status(result) === NOT_FOUND
         contentAsString(result) must not(contain("schemaVersion"))
         contentAsString(result) must not(contain("build"))

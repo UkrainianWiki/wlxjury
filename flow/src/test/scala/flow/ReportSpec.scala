@@ -1,14 +1,14 @@
 package flow
 
-import java.nio.file.Paths
-
-import org.specs2.mutable.Specification
 import Fixtures._
+import org.specs2.mutable.Specification
+
+import java.nio.file.Paths
 
 class ReportSpec extends Specification {
 
   private val texts = new Texts(Texts.parse(read("conf/messages.en")))
-  private val scan  = ViewScan.scan(Paths.get("app/views"))
+  private val scan = ViewScan.scan(Paths.get("app/views"))
 
   private def report(name: String, model: FlowModel): String = {
     val findings = Rules.check(model, texts) ++ ViewScan.check(model, scan)
@@ -34,7 +34,7 @@ class ReportSpec extends Specification {
     }
     "have a section for each page of the round, with one row per control of its own" in {
       FlowTool.models.map { case (name, model) =>
-        val text  = report(name, model)
+        val text = report(name, model)
         val pages = model.pages.filterNot(_.external)
         val rows = text.split("\n").count(l =>
           l.startsWith("| ") && !l.startsWith("| Control") && !l.startsWith("| *the round menu*"))
@@ -60,13 +60,15 @@ class ReportSpec extends Specification {
       text must contain("- the button Stop (admin; given)")
     }
     "say whom and which phases the links are listed for" in {
-      text must contain("are listed for admin, organizer while the round is matching, nofiles, unfinished, ready, open, stopped;")
+      text must contain(
+        "are listed for admin, organizer while the round is matching, nofiles, unfinished, ready, open, stopped;")
     }
     "draw a Back to the page that opened it only on a page that has a Back, not on one that only takes an origin" in {
       def drawn(back: Boolean) = {
         val model = wide.copy(pages = wide.pages.map(p =>
           if (p.id == Form) p.copy(takesOrigin = true, defaultBack = Some(List),
-            controls = if (back) p.controls :+ Back("cancel", Label("back")) else p.controls) else p))
+            controls = if (back) p.controls :+ Back("cancel", Label("back")) else p.controls)
+          else p))
         val text = Report.markdown(model, "small", Fixtures.texts, Nil, Stats.of(model, Fixtures.texts, Nil))
         (text.contains("↩ Back to the page that opened it"), text.contains("Back to the page that opened it, else"))
       }
@@ -84,7 +86,9 @@ class ReportSpec extends Specification {
     }
     "keep a closing tag in a model's words from ending the script" in {
       val model = small.copy(pages = small.pages.map(p =>
-        if (p.id == List) p.copy(controls = Seq(Link("x", Label("files", text = Some("</script>")), Files2, Carries.Filter))) else p))
+        if (p.id == List)
+          p.copy(controls = Seq(Link("x", Label("files", text = Some("</script>")), Files2, Carries.Filter)))
+        else p))
       val page = Walker.page(model, Fixtures.texts, Nil, "/*MODEL*/null")
       page must contain("""<\/script>""")
       page must not(contain("</script>"))

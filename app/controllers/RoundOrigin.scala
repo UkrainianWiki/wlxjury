@@ -34,14 +34,18 @@ object RoundOrigin {
 
   /** The Rounds page. */
   case object Rounds extends RoundOrigin("rounds", "round.back.rounds")
+
   /** The round's statistics ([[RoundController.roundStat]]). */
   case object Stat extends RoundOrigin("stat", "round.juror.add.back")
+
   /** The round's review page, Matching files ([[RoundReviewController.files]]). */
   case object Review extends RoundOrigin("review", "round.back.review")
+
   /** File rules ([[RoundController.rules]]): the round form for those who administer the round, every section read for
     * an organizer (task B3).
     */
   case object Rules extends RoundOrigin("rules", "round.back.form")
+
   /** "Jurors and voting" ([[RoundReviewController.jurors]]): its table's Pause/Resume. */
   case object Jurors extends RoundOrigin("jurors", "round.back.jurors")
 
@@ -81,7 +85,8 @@ object RoundOrigin {
       case _                  => filter.addTo(routes.RoundController.rounds(Some(contestId)).url)
     }
 
-  def url(origin: RoundOrigin, round: Round, filter: RoundsFilter): String = url(origin, round.contestId, round.id, filter)
+  def url(origin: RoundOrigin, round: Round, filter: RoundsFilter): String =
+    url(origin, round.contestId, round.id, filter)
 
   /** The hidden field by which the round header's buttons on Matching files post the tab they were pressed on
     * (`round/menu`, [[RoundHeader.tab]]).

@@ -5,10 +5,10 @@ import scalikejdbc.orm.JoinTable
 
 /** A user's membership in a contest, with their role in it (jury, organizer, admin, ...). */
 case class UserContest(userId: Long, contestId: Long, role: String,
-                       /** Its contest is retired (V109; read by [[UserContestJdbc.findByUser]] only, false
-                         * elsewhere): the membership then opens nothing ([[opens]]).
-                         */
-                       contestRetired: Boolean = false) {
+    /** Its contest is retired (V109; read by [[UserContestJdbc.findByUser]] only, false
+      * elsewhere): the membership then opens nothing ([[opens]]).
+      */
+    contestRetired: Boolean = false) {
 
   /** The role, if exactly one allowlisted value ([[User.ContestRoles]]); else none, and the
     * membership is inactive. Never split, trimmed or case-folded: a stored `jury,root` or
@@ -17,7 +17,8 @@ case class UserContest(userId: Long, contestId: Long, role: String,
   lazy val roles: Set[String] =
     if (User.isContestRole(role)) Set(role)
     else {
-      UserContest.log.warn(s"ignored a membership role that is not a contest role accountId=$userId contestId=$contestId")
+      UserContest.log.warn(
+        s"ignored a membership role that is not a contest role accountId=$userId contestId=$contestId")
       Set.empty
     }
 
@@ -46,9 +47,9 @@ object UserContestJdbc extends JoinTable[UserContest] {
 
   override def extract(rs: WrappedResultSet, n: ResultName[UserContest]): UserContest =
     UserContest(
-      userId    = rs.long(n.userId),
+      userId = rs.long(n.userId),
       contestId = rs.long(n.contestId),
-      role      = rs.string(n.role)
+      role = rs.string(n.role)
     )
 
   /** The user's memberships, the latest contest first, each marked if its contest is retired
@@ -76,8 +77,8 @@ object UserContestJdbc extends JoinTable[UserContest] {
   /** Adds the user to the contest with the role; false, changing nothing, if already a
     * member of it (their role there stays: [[updateRole]] changes it).
     */
-  def createMembership(userId: Long, contestId: Long, role: String)
-                      (implicit session: DBSession = AutoSession): Boolean = {
+  def createMembership(userId: Long, contestId: Long, role: String)(implicit session: DBSession =
+        AutoSession): Boolean = {
     require(User.isContestRole(role), "not a contest role")
     sql"""INSERT IGNORE INTO user_contest (user_id, contest_id, role)
           VALUES ($userId, $contestId, $role)""".update.apply() > 0
@@ -86,16 +87,14 @@ object UserContestJdbc extends JoinTable[UserContest] {
   /** Adds the user to the contest with the role, or sets their role there if a member: an
     * accepted invitation's role ([[services.AccountTokenService.acceptPasswordLink]]).
     */
-  def setMembership(userId: Long, contestId: Long, role: String)
-                   (implicit session: DBSession = AutoSession): Unit = {
+  def setMembership(userId: Long, contestId: Long, role: String)(implicit session: DBSession = AutoSession): Unit = {
     require(User.isContestRole(role), "not a contest role")
     sql"""INSERT INTO user_contest (user_id, contest_id, role) VALUES ($userId, $contestId, $role)
           ON DUPLICATE KEY UPDATE role = VALUES(role)""".update.apply()
   }
 
   /** Sets the member's role: one of [[User.ContestRoles]] only. */
-  def updateRole(userId: Long, contestId: Long, role: String)
-                (implicit session: DBSession = AutoSession): Unit = {
+  def updateRole(userId: Long, contestId: Long, role: String)(implicit session: DBSession = AutoSession): Unit = {
     require(User.isContestRole(role), "not a contest role")
     updateBy(sqls.eq(column.userId, userId).and.eq(column.contestId, contestId))
       .withAttributes("role" -> role)
@@ -120,7 +119,6 @@ object UserContestJdbc extends JoinTable[UserContest] {
     sql"""SELECT user_id FROM user_contest WHERE contest_id = $contestId AND role = ${User.ADMIN_ROLE}
           ORDER BY user_id""".map(_.long(1)).list.apply()
 
-  def delete(userId: Long, contestId: Long)
-            (implicit session: DBSession = AutoSession): Unit =
+  def delete(userId: Long, contestId: Long)(implicit session: DBSession = AutoSession): Unit =
     deleteBy(sqls.eq(column.userId, userId).and.eq(column.contestId, contestId))
 }

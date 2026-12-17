@@ -70,11 +70,11 @@ class GalleryService {
       // whose membership is inactive anyway, so they are never in the round's contest
       case Some(_) if !user.hasAnyRole(User.ADMIN_ROLES ++ User.JURY_ROLES ++ User.ORG_COM_ROLES) => Some(Refusal.Denied)
       case Some(_) if !user.hasRole("root") && userContest != roundContest => Some(Refusal.Denied)
-      case Some(_) if isOrganizer => None
+      case Some(_) if isOrganizer                                          => None
       // anyone else (a juror): only a round of `rounds`, their own active rounds (viewerRounds),
       // and never one being created: it is hidden from its jurors until its distribution is complete
       case Some(round) if !round.distributing && rounds.exists(_.id == round.id) => None
-      case Some(round) =>
+      case Some(round)                                                           =>
         // only the round's own jurors learn its state: to anyone else it stays a denial
         if (!User.isRoundJuror(round.getId, user.getId)) Some(Refusal.Denied)
         else GalleryService.jurorRoundState(round, db.scalikejdbc.RoundUser.isStopped(round.getId, user.getId))

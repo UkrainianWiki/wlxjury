@@ -34,8 +34,9 @@ class RoundLineageLinksSpec extends Specification {
 
     "leave out a cancelled previous round and a cancelled round created from it" in {
       val r = round(5, previous = Seq(1, 2))
-      val links = RoundLineage.links(r, Seq(round(1, cancelled = true), round(2), r, round(6, previous = Seq(5), cancelled = true),
-        round(7, previous = Seq(5))))
+      val links = RoundLineage.links(r,
+        Seq(round(1, cancelled = true), round(2), r, round(6, previous = Seq(5), cancelled = true),
+          round(7, previous = Seq(5))))
       (ids(links.from) === Seq(2L)) and (ids(links.next) === Seq(7L))
     }
 
@@ -58,7 +59,8 @@ class RoundLineageLinksSpec extends Specification {
     "keep only the rounds the viewer may see the organisers' pages of" in {
       val r = round(5, previous = Seq(1, 2))
       // a previous round of another contest, were it among the rounds read
-      val links = RoundLineage.links(r, Seq(round(1), round(2, contestId = 20L), r, round(6, previous = Seq(5), contestId = 20L)))
+      val links =
+        RoundLineage.links(r, Seq(round(1), round(2, contestId = 20L), r, round(6, previous = Seq(5), contestId = 20L)))
       val organizer = User("o", "o@example.com", Some(1L), Set("organizer"), contestId = Some(10L))
       val otherAdmin = User("a", "a@example.com", Some(2L), Set("admin"), contestId = Some(20L))
       val juror = User("j", "j@example.com", Some(3L), Set("jury"), contestId = Some(10L))

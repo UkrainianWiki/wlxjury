@@ -93,15 +93,18 @@ class AuthorsPageSpec extends Specification {
 
     "be by the average in stars, those without one last either way, ties by name" in {
       val rows = Seq(Row(Some("ivan"), 1), Row(Some("O'Brien"), 1, rated = 1, average = Some(2.0)),
-        Row(Some(Petro), 1, rated = 1, worst = 1, average = Some(0.0)), Row(Some("Ivan"), 1, rated = 1, average = Some(3.0)),
+        Row(Some(Petro), 1, rated = 1, worst = 1, average = Some(0.0)),
+        Row(Some("Ivan"), 1, rated = 1, average = Some(3.0)),
         Row(Some("Iván"), 1, rated = 1, average = Some(2.0)))
-      (sorted(rows, Column.Average, descending = true, Some(rated)) === Seq("Ivan", "Iván", "O'Brien", Petro, "ivan")) and
+      (sorted(rows, Column.Average, descending = true, Some(rated)) === Seq("Ivan", "Iván", "O'Brien", Petro,
+        "ivan")) and
         (sorted(rows, Column.Average, descending = false, Some(rated)) === Seq(Petro, "Iván", "O'Brien", "Ivan", "ivan"))
     }
 
     "be by the average per criterion in a criteria round, as its stars show" in {
       // stored sums over 2 criteria: 20 is 10 stars, 12 is 6; the order the same as the sums'
-      val rows = Seq(Row(Some("A"), 1, rated = 1, average = Some(12.0)), Row(Some("B"), 1, rated = 1, average = Some(20.0)))
+      val rows =
+        Seq(Row(Some("A"), 1, rated = 1, average = Some(12.0)), Row(Some("B"), 1, rated = 1, average = Some(20.0)))
       sorted(rows, Column.Average, descending = true, Some(criteria)) === Seq("B", "A")
     }
   }

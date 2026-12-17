@@ -8,14 +8,14 @@ import testkit.RollbackDbSpec
 class MonumentSpec extends RollbackDbSpec {
 
   private def monument(
-      id:      String,
-      name:    String         = "Monument name",
-      year:    Option[String] = None,
-      city:    Option[String] = None,
-      typ:     Option[String] = None,
-      subType: Option[String] = None,
+      id: String,
+      name: String = "Monument name",
+      year: Option[String] = None,
+      city: Option[String] = None,
+      typ: Option[String] = None,
+      subType: Option[String] = None
   ): Monument = new Monument(id = id, name = name, year = year, city = city,
-                              typ = typ, subType = subType, page = "Test")
+    typ = typ, subType = subType, page = "Test")
 
   private def insert(ms: Monument*)(implicit session: DBSession): Unit =
     monumentDao.batchInsert(ms.toSeq)
@@ -33,7 +33,7 @@ class MonumentSpec extends RollbackDbSpec {
       find("01-001-0002").map(_.name) must beSome("Bridge")
     }
 
-  // ── 2. Upsert semantics ───────────────────────────────────────────────────
+    // ── 2. Upsert semantics ───────────────────────────────────────────────────
 
     "overwrite an existing monument when called again with the same id" in new AutoRollbackDb {
       insert(monument("02-001-0001", name = "Old name"))
@@ -47,7 +47,7 @@ class MonumentSpec extends RollbackDbSpec {
       find("02-002-0001").flatMap(_.year) must beSome("1900")
     }
 
-  // ── 3. Field truncation ────────────────────────────────────────────────────
+    // ── 3. Field truncation ────────────────────────────────────────────────────
 
     "truncate name longer than 512 characters" in new AutoRollbackDb {
       insert(monument("03-001-0001", name = "A" * 600))

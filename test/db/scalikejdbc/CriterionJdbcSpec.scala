@@ -100,11 +100,11 @@ class CriterionJdbcSpec extends RollbackDbSpec {
 
       val refused = RoundCriterion.Refusal.Started: RoundCriterion.Refusal
       RoundCriterion.updateIn(round.getId, Seq(6L, 7L, 8L, 9L)) must beLeft(refused) // added
-      RoundCriterion.updateIn(round.getId, Seq(6L, 7L)) must beLeft(refused)         // removed
-      RoundCriterion.updateIn(round.getId, Seq(7L, 6L, 8L)) must beLeft(refused)     // moved
-      RoundCriterion.updateIn(round.getId, Seq(6L, 1L, 2L)) must beLeft(refused)     // replaced in their places
+      RoundCriterion.updateIn(round.getId, Seq(6L, 7L)) must beLeft(refused) // removed
+      RoundCriterion.updateIn(round.getId, Seq(7L, 6L, 8L)) must beLeft(refused) // moved
+      RoundCriterion.updateIn(round.getId, Seq(6L, 1L, 2L)) must beLeft(refused) // replaced in their places
       RoundCriterion.updateIn(round.getId, Nil) must beLeft(refused)
-      RoundCriterion.updateIn(round.getId, Seq(6L, 7L, 8L)) must beRight(false)      // the same: no change
+      RoundCriterion.updateIn(round.getId, Seq(6L, 7L, 8L)) must beRight(false) // the same: no change
       RoundCriterion.idsOf(round.getId) === Seq(6L, 7L, 8L)
       rates(9999L) === Map(7L -> 3)
 
@@ -117,10 +117,12 @@ class CriterionJdbcSpec extends RollbackDbSpec {
     "refuse any change while the round is running (active, or frozen while active), without a vote" in new AutoRollbackDb {
       val round = roundDao.create(rated.copy(criterionIds = Seq(6L, 7L), active = true))
       RoundCriterion.started(round.getId, criteriaRates = true) must beTrue
-      RoundCriterion.updateIn(round.getId, Seq(6L, 8L)) must beLeft(RoundCriterion.Refusal.Started: RoundCriterion.Refusal)
+      RoundCriterion.updateIn(round.getId, Seq(6L, 8L)) must beLeft(
+        RoundCriterion.Refusal.Started: RoundCriterion.Refusal)
       sql"UPDATE round SET active = 0, freeze_count = 1, active_before_freeze = 1 WHERE id = ${round.getId}".update()
       RoundCriterion.started(round.getId, criteriaRates = true) must beTrue
-      RoundCriterion.updateIn(round.getId, Seq(6L, 8L)) must beLeft(RoundCriterion.Refusal.Started: RoundCriterion.Refusal)
+      RoundCriterion.updateIn(round.getId, Seq(6L, 8L)) must beLeft(
+        RoundCriterion.Refusal.Started: RoundCriterion.Refusal)
       RoundCriterion.idsOf(round.getId) === Seq(6L, 7L)
       // stopped: changed
       sql"UPDATE round SET freeze_count = 0, active_before_freeze = 0 WHERE id = ${round.getId}".update()

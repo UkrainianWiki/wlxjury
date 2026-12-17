@@ -3,8 +3,14 @@ package controllers
 import db.scalikejdbc.{Round, RoundImageJdbc}
 import flow.Phase
 import scalikejdbc.{AutoSession, DBSession}
-import services.distribution.{RoundConflictsHandler, RoundDistributionHandler, RoundFreezes, RoundJobHold,
-  RoundRebalanceHandler, RoundStartBlock}
+import services.distribution.{
+  RoundConflictsHandler,
+  RoundDistributionHandler,
+  RoundFreezes,
+  RoundJobHold,
+  RoundRebalanceHandler,
+  RoundStartBlock
+}
 import services.jobs.{Job, JobJdbc}
 
 /** A round's phase as the round pages' model names it (`flow.Phase`), from what the Rounds page already reads of
@@ -25,7 +31,8 @@ object RoundPhases {
     * @param leftFrozen frozen with no job holding it
     * @param filesIn    its matching files, read only for a round held in review with no job to wait for
     */
-  def of(round: Round, distribution: Option[Job], hold: Option[RoundJobHold], leftFrozen: Boolean, filesIn: => Int): Phase =
+  def of(round: Round, distribution: Option[Job], hold: Option[RoundJobHold], leftFrozen: Boolean, filesIn: => Int)
+      : Phase =
     RoundStartBlock.of(round, distribution) match {
       case Some(block) =>
         block match {
@@ -33,9 +40,9 @@ object RoundPhases {
           case RoundStartBlock.Distributing                                     => Phase.Distributing
           case RoundStartBlock.Cancelled                                        => Phase.CreationCancelled
           case RoundStartBlock.ReapplyFailed | RoundStartBlock.ReapplyCancelled => Phase.Unfinished
-          case RoundStartBlock.NotDistributed                                   => if (filesIn == 0) Phase.NoFiles else Phase.Ready
-          case RoundStartBlock.Failed                                           => Phase.CreationFailed
-          case RoundStartBlock.Incomplete                                       => Phase.CreationIncomplete
+          case RoundStartBlock.NotDistributed => if (filesIn == 0) Phase.NoFiles else Phase.Ready
+          case RoundStartBlock.Failed         => Phase.CreationFailed
+          case RoundStartBlock.Incomplete     => Phase.CreationIncomplete
         }
       case None =>
         hold match {
@@ -51,7 +58,8 @@ object RoundPhases {
     * distribution job (read with it) and the job of its own holding it, for a caller that needs them too (the facts,
     * [[RoundActionFacts.read]]; the round's header, [[RoundHeader.of]]) without reading them again.
     */
-  final case class Reading(phase: Phase, latestJob: Option[Job], latestDistribution: Option[Job], hold: Option[RoundJobHold],
+  final case class Reading(phase: Phase, latestJob: Option[Job], latestDistribution: Option[Job],
+      hold: Option[RoundJobHold],
       latestConflicts: Option[Job] = None)
 
   /** The readings of many rounds ([[readings]]), with what they were read from, for a page that shows these too (the
@@ -77,12 +85,12 @@ object RoundPhases {
     * them (docs/db/practices.md §3.6). Each round's is the one [[reading]] gives it alone.
     */
   def readings(rounds: Seq[Round])(implicit session: DBSession = AutoSession): Readings = {
-    val byKind  = RoundStartBlock.latestByKind(rounds.flatMap(_.id))
-    val jobs    = RoundStartBlock.latestOf(byKind)
-    val holds   = RoundJobHold.of(rounds, jobs)
-    val frozen  = RoundFreezes.leftFrozen(rounds)
-    val counts  = filesInOf(rounds, byKind.getOrElse(RoundDistributionHandler.Kind, Map.empty))
-    val read    = readAll(rounds, byKind, jobs, holds, frozen, r => r.id.flatMap(counts.get).getOrElse(0))
+    val byKind = RoundStartBlock.latestByKind(rounds.flatMap(_.id))
+    val jobs = RoundStartBlock.latestOf(byKind)
+    val holds = RoundJobHold.of(rounds, jobs)
+    val frozen = RoundFreezes.leftFrozen(rounds)
+    val counts = filesInOf(rounds, byKind.getOrElse(RoundDistributionHandler.Kind, Map.empty))
+    val read = readAll(rounds, byKind, jobs, holds, frozen, r => r.id.flatMap(counts.get).getOrElse(0))
     val byRound = rounds.zip(read).flatMap { case (r, rd) => r.id.map(_ -> rd) }.toMap
     Readings(byKind, jobs, holds, frozen, counts, byRound)
   }
@@ -147,9 +155,9 @@ object RoundPhases {
       holds: Map[Long, RoundJobHold], frozen: Map[Long, Int], filesIn: Round => Int): Seq[Reading] = {
     def latestOfKind(kind: String, id: Option[Long]) = id.flatMap(i => byKind.get(kind).flatMap(_.get(i)))
     rounds.map { round =>
-      val latestJob    = round.id.flatMap(jobs.get)
+      val latestJob = round.id.flatMap(jobs.get)
       val distribution = latestOfKind(RoundDistributionHandler.Kind, round.id)
-      val hold         = round.id.flatMap(holds.get)
+      val hold = round.id.flatMap(holds.get)
       // the phase's start block from the round's latest distribution job ([[of]]); the round's latest conflicts job,
       // read with the other pausing kinds' (no statement of its own): the Disqualified tab shows it, also behind a
       // newer job of another kind (a failed one keeps its Retry)

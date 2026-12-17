@@ -42,7 +42,8 @@ object RoundFrame {
     def files(setup: Boolean): Help = Help(if (setup) "round.files.help.setup" else "round.files.help", "review")
 
     /** Jurors and voting: the guide's page of the tab once the round is given out, its choosing of jurors before. */
-    def jurors(givenOut: Boolean): Help = Help("round.jurors.help", if (givenOut) "jurors-and-voting" else "round-jurors")
+    def jurors(
+        givenOut: Boolean): Help = Help("round.jurors.help", if (givenOut) "jurors-and-voting" else "round-jurors")
 
     /** Statistics (its help was in the top bar before the frame). */
     val statistics: Help = Help("round.stat.help", "statistics")
@@ -82,7 +83,7 @@ object RoundFrame {
     */
   def bar(tab: MenuTab, round: Round, visible: Seq[Round], lineage: Option[Lineage],
       filter: RoundsFilter): (views.RoundTabs, RoundsFilterBar) = {
-    val listed  = filter.sort(visible.filter(r => filter.matches(r) || r.id == round.id))
+    val listed = filter.sort(visible.filter(r => filter.matches(r) || r.id == round.id))
     val outside = !filter.matches(round)
     val tabs = views.RoundTabs("round-stat-rounds", listed, round.id, r => tabUrl(tab, r, filter), lineage,
       filter.grouped(lineage), outside = _ => outside)
@@ -94,7 +95,8 @@ object RoundFrame {
     * bar of rounds for a viewer who may see the round's organisation information, listing the rounds they may see
     * (as `user`, in the round's contest), with the Rounds page's `filter`.
     */
-  def of(header: RoundHeader, user: User, round: Round, rounds: Seq[Round], lineage: Option[Lineage], filter: RoundsFilter,
+  def of(header: RoundHeader, user: User, round: Round, rounds: Seq[Round], lineage: Option[Lineage],
+      filter: RoundsFilter,
       help: Option[Help], width: Width): RoundFrame = {
     val bars = Option.when(user.canViewOrgInfo(round))(
       bar(header.here, round, rounds.filter(user.canViewOrgInfo), lineage, lineage.fold(filter)(filter.withLineage)))

@@ -22,14 +22,14 @@ object JsTexts {
     * still English in the script (ui practices §9, U24).
     */
   def jobCounts(implicit messages: Messages): Html = apply(
-    "firstUploadsUnchecked"  -> Messages("job.count.first.uploads.unchecked"),
-    "firstUploadsRecorded"   -> Messages("job.count.first.uploads.recorded"),
+    "firstUploadsUnchecked" -> Messages("job.count.first.uploads.unchecked"),
+    "firstUploadsRecorded" -> Messages("job.count.first.uploads.recorded"),
     "firstUploadsUnanswered" -> Messages("job.count.first.uploads.unanswered"),
     // a fill's files left out by the round's upload-date rule (V121)
-    "uploadsEarly"           -> Messages("job.count.uploads.early"),
-    "uploadsLate"            -> Messages("job.count.uploads.late"),
-    "uploadsUnknown"         -> Messages("job.count.uploads.unknown"),
-    "uploadsNoTime"          -> Messages("job.count.uploads.no.time")
+    "uploadsEarly" -> Messages("job.count.uploads.early"),
+    "uploadsLate" -> Messages("job.count.uploads.late"),
+    "uploadsUnknown" -> Messages("job.count.uploads.unknown"),
+    "uploadsNoTime" -> Messages("job.count.uploads.no.time")
   )
 
   /** select-search.js's texts (`data-select-search`): what the list says when nothing matches. */
@@ -40,8 +40,8 @@ object JsTexts {
   /** multi-select.js's texts, bootstrap-multiselect's before. */
   def multiSelect(implicit messages: Messages): Html = apply(
     "selectAll" -> Messages("select.all"),
-    "none"      -> Messages("none.selected"),
-    "n"         -> Messages("selected"),
-    "all"       -> Messages("all.selected")
+    "none" -> Messages("none.selected"),
+    "n" -> Messages("selected"),
+    "all" -> Messages("all.selected")
   )
 }

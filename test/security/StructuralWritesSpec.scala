@@ -79,7 +79,8 @@ class StructuralWritesSpec extends Specification {
   private def writers: Set[String] =
     SourceScan.files("app", ".scala").flatMap { source =>
       statement.findAllMatchIn(source.text).map { m =>
-        val enclosing = member.findAllMatchIn(source.text.substring(0, m.start)).toSeq.lastOption.map(_.group(1)).getOrElse("?")
+        val enclosing =
+          member.findAllMatchIn(source.text.substring(0, m.start)).toSeq.lastOption.map(_.group(1)).getOrElse("?")
         s"${source.path}#$enclosing"
       }
     }.toSet

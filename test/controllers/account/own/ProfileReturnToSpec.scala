@@ -8,11 +8,11 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
+import testkit.Fixtures.adminContest
 import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
-import testkit.Fixtures.adminContest
 
 /** The own profile goes back to the page it was opened from: the navbar's link carries the
   * page as returnTo, the form keeps it (also when a save is refused), and a save goes back there.
@@ -41,7 +41,8 @@ class ProfileReturnToSpec extends AppDbSpec with AccountTestSupport {
     "carry the page shown as returnTo" in {
       testDbApp { implicit app =>
         val admin = adminContest(verified = false).admin
-        val html = contentAsString(route(app, session(admin)(FakeRequest(GET, "/admin/rounds?contestId=10")).withCSRFToken).get)
+        val html =
+          contentAsString(route(app, session(admin)(FakeRequest(GET, "/admin/rounds?contestId=10")).withCSRFToken).get)
         val href = Jsoup.parse(html).select(s"a.dropdown-item[href^=/users/edit/${admin.getId}]").attr("href")
         href === s"/users/edit/${admin.getId}?returnTo=%2Fadmin%2Frounds%3FcontestId%3D10"
       }
@@ -69,7 +70,8 @@ class ProfileReturnToSpec extends AppDbSpec with AccountTestSupport {
         createContests(10)
         val juror = account("juror@example.com", Some(10), "jury")
         val html = contentAsString(call(userController(new RecordingMail).editUser(juror.getId, None, Some(Gallery)),
-          session(juror)(FakeRequest(GET, s"/users/edit/${juror.getId}?returnTo=${java.net.URLEncoder.encode(Gallery, "UTF-8")}"))
+          session(juror)(
+            FakeRequest(GET, s"/users/edit/${juror.getId}?returnTo=${java.net.URLEncoder.encode(Gallery, "UTF-8")}"))
             .withCSRFToken))
         Jsoup.parse(html).select("form[action=/users/save] input[name=returnTo]").attr("value") === Gallery
       }
@@ -120,7 +122,8 @@ class ProfileReturnToSpec extends AppDbSpec with AccountTestSupport {
         val juror = account("juror@example.com", Some(10), "jury")
         val result = save(juror, own(juror, "fullname" -> "", "returnTo" -> Gallery): _*)
         (status(result) === BAD_REQUEST) and
-          (Jsoup.parse(contentAsString(result)).select("form[action=/users/save] input[name=returnTo]").attr("value") === Gallery)
+          (Jsoup.parse(contentAsString(result)).select("form[action=/users/save] input[name=returnTo]").attr(
+            "value") === Gallery)
       }
     }
 
@@ -129,8 +132,9 @@ class ProfileReturnToSpec extends AppDbSpec with AccountTestSupport {
         createContests(10)
         val juror = account("juror@example.com", Some(10), "jury")
         // an own email change: the link is mailed, the profile says so
-        val result = save(juror, own(juror, "email" -> "new@example.com", "currentPassword" -> "secret",
-          "returnTo" -> Gallery): _*)
+        val result = save(juror,
+          own(juror, "email" -> "new@example.com", "currentPassword" -> "secret",
+            "returnTo" -> Gallery): _*)
         (status(result) === SEE_OTHER) and
           (redirectLocation(result) must beSome(
             s"/users/edit/${juror.getId}?returnTo=${java.net.URLEncoder.encode(Gallery, "UTF-8")}")) and

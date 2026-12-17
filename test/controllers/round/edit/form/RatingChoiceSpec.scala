@@ -3,8 +3,8 @@ package round.edit.form
 
 import db.scalikejdbc.Round
 import org.specs2.mutable.Specification
-import play.api.data.{Form, FormError}
 import play.api.data.Forms.{of, single}
+import play.api.data.{Form, FormError}
 
 /** [[RatingChoice]] without a database (the maintainer's decision of 2026-12-01): the vote type and a rating's highest
   * rate bind to every stored rating and back, a missing or out-of-range maximum is refused at `maxRate`, a maximum with
@@ -32,7 +32,7 @@ class RatingChoiceSpec extends Specification {
     "express every stored rating with the two controls" in {
       Round.rates.map(r => RatingChoice.fields(r.id)) ===
         Seq(Map("voteType" -> "comments"), Map("voteType" -> "binary")) ++
-          (3 to 20).map(n => Map("voteType" -> "rated", "maxRate" -> n.toString))
+        (3 to 20).map(n => Map("voteType" -> "rated", "maxRate" -> n.toString))
     }
   }
 
@@ -54,13 +54,15 @@ class RatingChoiceSpec extends Specification {
 
     "refuse a rating without a maximum, at maxRate" in {
       forall(Seq(Nil, Seq("maxRate" -> ""), Seq("maxRate" -> "  "))) { max =>
-        bind(("voteType" -> "rated") +: max: _*) === Left(Seq(FormError("maxRate", RatingChoice.MaxRateRequiredKey, Seq(3, 20))))
+        bind(("voteType" -> "rated") +: max: _*) === Left(
+          Seq(FormError("maxRate", RatingChoice.MaxRateRequiredKey, Seq(3, 20))))
       }
     }
 
     "refuse a maximum outside 3 to 20, or no whole number, at maxRate" in {
       forall(Seq("2", "1", "0", "-5", "21", "100", "5.5", "five", "1e1", "99999999999")) { max =>
-        bind("voteType" -> "rated", "maxRate" -> max) === Left(Seq(FormError("maxRate", RatingChoice.MaxRateRangeKey, Seq(3, 20))))
+        bind("voteType" -> "rated", "maxRate" -> max) === Left(
+          Seq(FormError("maxRate", RatingChoice.MaxRateRangeKey, Seq(3, 20))))
       }
     }
 
@@ -92,7 +94,8 @@ class RatingChoiceSpec extends Specification {
         (RatingChoice.prefill(Seq(round(1, Round.ratesById(3)))) === 5) and
         (RatingChoice.prefill(Seq(round(1, Round.binaryRound))) === 5) and
         (RatingChoice.prefill(Seq(round(1, Round.commentsOnlyRound))) === 5) and
-        (RatingChoice.prefill(Seq(round(1, Round.ratesById(7)), round(2, Round.ratesById(12)), round(3, Round.binaryRound))) === 12)
+        (RatingChoice.prefill(
+          Seq(round(1, Round.ratesById(7)), round(2, Round.ratesById(12)), round(3, Round.binaryRound))) === 12)
     }
 
     "list the rated rounds' highest rates by id, for the script" in {
@@ -128,7 +131,8 @@ class RatingChoiceSpec extends Specification {
     }
 
     "refuse a rating without a maximum or outside 3 to 20, at maxRate" in {
-      (distribute("voteType" -> "rated") === Left(Seq(FormError("maxRate", RatingChoice.MaxRateRequiredKey, Seq(3, 20))))) and
+      (distribute("voteType" -> "rated") === Left(
+        Seq(FormError("maxRate", RatingChoice.MaxRateRequiredKey, Seq(3, 20))))) and
         (distribute("voteType" -> "rated", "maxRate" -> "21") ===
           Left(Seq(FormError("maxRate", RatingChoice.MaxRateRangeKey, Seq(3, 20))))) and
         (distribute("rates" -> "2") === Left(Seq(FormError("rates", "error.invalid"))))

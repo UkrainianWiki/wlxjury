@@ -37,7 +37,8 @@ class RoundTrackChangesSpec extends DbSpec {
         review = true).round.getId
       val logged = entries(r, contest)
       (logged.map(e => (e.kind, e.actorId, path(e))) === Seq(
-        (ContestChangeJdbc.RoundCreated, admin.getId, "create"), (ContestChangeJdbc.RoundTrackChanged, admin.getId, "create"))) and
+        (ContestChangeJdbc.RoundCreated, admin.getId, "create"),
+        (ContestChangeJdbc.RoundTrackChanged, admin.getId, "create"))) and
         (changed(logged.head).keySet must not(contain(RoundChanges.TrackField))) and
         (changed(logged(1)) === Map("track" -> (JsNull, JsString("Main"))))
     }

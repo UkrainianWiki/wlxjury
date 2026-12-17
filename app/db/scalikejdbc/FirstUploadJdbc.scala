@@ -1,7 +1,8 @@
 package db.scalikejdbc
 
-import java.time.Instant
 import scalikejdbc._
+
+import java.time.Instant
 
 /** First Commons file-version metadata, independent of the credited author. */
 object FirstUploadJdbc {
@@ -16,7 +17,8 @@ object FirstUploadJdbc {
     }.toMap
 
   /** A retry or later scan never overwrites the first completed check. */
-  def recordIfUnchecked(pageId: Long, at: Option[Instant], uploader: Option[String])(implicit session: DBSession): Boolean = {
+  def recordIfUnchecked(pageId: Long, at: Option[Instant], uploader: Option[String])(
+      implicit session: DBSession): Boolean = {
     val millis = at.map(_.toEpochMilli)
     sql"""UPDATE images SET first_upload_ms = $millis, original_uploader = $uploader, first_upload_checked = TRUE
       WHERE page_id = $pageId AND first_upload_checked = FALSE""".update() == 1

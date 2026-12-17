@@ -33,8 +33,10 @@ class GalleryOrderSpec extends AppDbSpec {
   }
 
   private def get(path: String, f: Fixture, cookies: Cookie*)(implicit app: Application): Future[Result] =
-    route(app, FakeRequest(GET, path).withSession(Secured.UserName -> f.juror.email)
-      .withCookies(cookies: _*).withHeaders(ACCEPT -> "text/html").withCSRFToken).get
+    route(app,
+      FakeRequest(GET, path).withSession(Secured.UserName -> f.juror.email)
+        .withCookies(cookies: _*).withHeaders(ACCEPT -> "text/html").withCSRFToken)
+      .get
 
   private def page(path: String, f: Fixture, cookies: Cookie*)(implicit app: Application): String = {
     val result = get(path, f, cookies: _*)
@@ -49,7 +51,8 @@ class GalleryOrderSpec extends AppDbSpec {
   private def votesItem(page: String, name: String): Option[(String, Int)] =
     NavMenus.votes(org.jsoup.Jsoup.parse(page)).find(_.name == name).flatMap(i => i.href.zip(i.count))
 
-  private def gallery(f: Fixture, query: String = "") = s"/gallery/round/${f.round.getId}/user/${f.juror.getId}/page/1$query"
+  private def gallery(f: Fixture, query: String = "") =
+    s"/gallery/round/${f.round.getId}/user/${f.juror.getId}/page/1$query"
 
   "a juror [J-12, J-13, J-15]" should {
 
@@ -69,7 +72,8 @@ class GalleryOrderSpec extends AppDbSpec {
         VoteJdbc.rate(f.pageIds(0), f.juror.getId, f.round.getId, 5)
         val first = page(gallery(f), f)
         first must contain("1–15 of 20")
-        first must contain(s"""href="/gallery/round/${f.round.getId}/user/${f.juror.getId}/page/2?sort=file" rel="next"""")
+        first must contain(
+          s"""href="/gallery/round/${f.round.getId}/user/${f.juror.getId}/page/2?sort=file" rel="next"""")
         page(gallery(f).replace("/page/1", "/page/2"), f) must contain("16–20 of 20")
         // the Unrated tab's list: the files the filter lists (19), not all the juror's
         page(gallery(f, "?filter=unrated"), f) must contain("1–15 of 19")
@@ -129,22 +133,26 @@ class GalleryOrderSpec extends AppDbSpec {
         votesItem(html, "Unrated") === Some((s"$base?filter=unrated&sort=file", 19))
         votesItem(html, "Rated") === Some((s"$base?filter=rated&sort=file", 1))
         // the unrated choice is the page's, on the Votes button without the unrated suffix (D1)
-        NavMenus.current(org.jsoup.Jsoup.parse(html), "votes-menu").flatMap(_.href) === Some(s"$base?filter=unrated&sort=file")
+        NavMenus.current(org.jsoup.Jsoup.parse(html), "votes-menu").flatMap(_.href) === Some(
+          s"$base?filter=unrated&sort=file")
         NavMenus.button(org.jsoup.Jsoup.parse(html), "votes-menu") === Some("Votes: Unrated 19")
         // on all files the button adds how many are left to rate in this list
         NavMenus.button(org.jsoup.Jsoup.parse(page(gallery(f), f)), "votes-menu") === Some("Votes: All 20 · 19 unrated")
-        NavMenus.button(org.jsoup.Jsoup.parse(page(gallery(f, "?filter=rated"), f)), "votes-menu") === Some("Votes: Rated 1")
+        NavMenus.button(org.jsoup.Jsoup.parse(page(gallery(f, "?filter=rated"), f)), "votes-menu") === Some(
+          "Votes: Rated 1")
         // a rated round's icons: the unrated's circle, the rated's star, both on All, on the
         // button as on its items
         def icons(h: String, at: String) =
-          org.jsoup.Jsoup.parse(h).select(s"#votes-menu $at > span[aria-hidden=true] > i").asScala.map(_.className).toSeq
+          org.jsoup.Jsoup.parse(h).select(s"#votes-menu $at > span[aria-hidden=true] > i").asScala.map(
+            _.className).toSeq
         icons(html, "> button") === Seq("bi bi-circle wlx-vote-icon-unrated")
         icons(page(gallery(f), f), "> button") === Seq("bi bi-circle wlx-vote-icon-unrated", "bi bi-star-fill")
         // All's two squeezed into one icon's box on a diagonal (main.css wlx-vote-icons-rated)
         org.jsoup.Jsoup.parse(page(gallery(f), f)).select("#votes-menu > button > span").first.className ===
           "wlx-vote-icons wlx-vote-icons-rated wlx-lead-icon"
         icons(html, ".dropdown-item") ===
-          Seq("bi bi-circle wlx-vote-icon-unrated", "bi bi-star-fill", "bi bi-circle wlx-vote-icon-unrated", "bi bi-star-fill")
+          Seq("bi bi-circle wlx-vote-icon-unrated", "bi bi-star-fill", "bi bi-circle wlx-vote-icon-unrated",
+            "bi bi-star-fill")
         // no choice of order on the unrated tab, where every file has the same (no) rate; the
         // all files tab has it
         html must not(contain(s"""href="$base?filter=unrated&sort=rate""""))
@@ -192,7 +200,8 @@ class GalleryOrderSpec extends AppDbSpec {
           // the Votes menu's current item keeps the order chosen for the other tabs; the order
           // menu's current item is file order (a tab of one rate has no by rate)
           (NavMenus.current(org.jsoup.Jsoup.parse(selected), "votes-menu").flatMap(_.href) === Some(selectedLink)) and
-          (selected must contain("""<a class="dropdown-item active" aria-current="page" href="""" + base + "?filter=selected&sort=file\">")) and
+          (selected must contain(
+            """<a class="dropdown-item active" aria-current="page" href="""" + base + "?filter=selected&sort=file\">")) and
           (fixedOrder(html("?filter=rejected&sort=rate")) must beFalse) and
           (fixedOrder(html("?filter=unrated")) must beTrue) and
           (tiles(selected) === selectedFirst.toList) and
@@ -217,7 +226,8 @@ class GalleryOrderSpec extends AppDbSpec {
         (page(gallery(f), f) must contain("By my rating")) and
           (page(gallery(f, "?filter=rated"), f) must contain("By my rating")) and
           (unrated must not(contain("By my rating"))) and
-          (unrated must contain("""<span class="navbar-text d-block px-2 gallery-order-fixed">In file order</span>""")) and
+          (unrated must contain(
+            """<span class="navbar-text d-block px-2 gallery-order-fixed">In file order</span>""")) and
           (page(gallery(f, "?filter=rated"), f) must not(contain("gallery-order-fixed"))) and
           (back must not(contain("gallery-order-fixed"))) and
           // file order there (the rated file is not in it), the order kept for the other tabs
@@ -247,7 +257,8 @@ class GalleryOrderSpec extends AppDbSpec {
         // carries the tint, the text keeps its colour; hidden from screen readers
         val items = org.jsoup.Jsoup.parse(html).select("#votes-menu .dropdown-item").asScala.toSeq
         items.map(_.select("> span[aria-hidden=true] > i").asScala.map(_.className).toSeq) === Seq(
-          Seq("bi bi-circle wlx-vote-icon-unrated", "bi bi-check-lg wlx-vote-icon-selected", "bi bi-x-lg wlx-vote-icon-rejected"),
+          Seq("bi bi-circle wlx-vote-icon-unrated", "bi bi-check-lg wlx-vote-icon-selected",
+            "bi bi-x-lg wlx-vote-icon-rejected"),
           Seq("bi bi-circle wlx-vote-icon-unrated"),
           Seq("bi bi-check-lg wlx-vote-icon-selected"),
           Seq("bi bi-x-lg wlx-vote-icon-rejected"))
@@ -291,9 +302,12 @@ class GalleryOrderSpec extends AppDbSpec {
     "see a juror's gallery without tabs of their own, ordered by the juror's votes (VoteTimeOrderSpec, VoteTimeOrderDbSpec)" in {
       testDbApp { implicit app =>
         val f = fixture()
-        val organizer = userDao.create(User("Organizer", "org@example.com", None, Set("organizer"), contestId = f.contest.id))
-        val result = route(app, FakeRequest(GET, gallery(f)).withSession(Secured.UserName -> organizer.email)
-          .withHeaders(ACCEPT -> "text/html").withCSRFToken).get
+        val organizer =
+          userDao.create(User("Organizer", "org@example.com", None, Set("organizer"), contestId = f.contest.id))
+        val result = route(app,
+          FakeRequest(GET, gallery(f)).withSession(Secured.UserName -> organizer.email)
+            .withHeaders(ACCEPT -> "text/html").withCSRFToken)
+          .get
         status(result) === OK
         val html = contentAsString(result)
         html must not(contain("""All <span class="wlx-menu-count">0</span>"""))
@@ -308,15 +322,18 @@ class GalleryOrderSpec extends AppDbSpec {
 
     // the vote form, its field naming the page's rating, the round's (every vote names it)
     def vote(f: Fixture, pageId: Long, rate: Int, query: String)(implicit app: Application): Future[Result] =
-      route(app, FakeRequest(POST, s"/large/round/${f.round.getId}/pageid/$pageId/select/$rate$query")
-        .withSession(Secured.UserName -> f.juror.email)
-        .withFormUrlEncodedBody(LargeViewController.RatesField -> f.round.rates.id.toString).withCSRFToken).get
+      route(app,
+        FakeRequest(POST, s"/large/round/${f.round.getId}/pageid/$pageId/select/$rate$query")
+          .withSession(Secured.UserName -> f.juror.email)
+          .withFormUrlEncodedBody(LargeViewController.RatesField -> f.round.rates.id.toString).withCSRFToken)
+        .get
 
     "say nothing in file order, where it moves nothing" in {
       testDbApp { implicit app =>
         val f = fixture()
         val result = vote(f, f.pageIds(9), 4, "?sort=file")
-        redirectLocation(result) === Some(s"/large/round/${f.round.getId}/user/${f.juror.getId}/pageid/${f.pageIds(10)}?sort=file")
+        redirectLocation(result) === Some(
+          s"/large/round/${f.round.getId}/user/${f.juror.getId}/pageid/${f.pageIds(10)}?sort=file")
         flash(result).get(MovedVote.Key) must beNone
       }
     }
@@ -330,8 +347,10 @@ class GalleryOrderSpec extends AppDbSpec {
         val moved = flash(result).get(MovedVote.Key)
         moved === Some(s"${f.pageIds(9)}:moved:4")
 
-        val html = contentAsString(route(app, FakeRequest(GET, next).withSession(Secured.UserName -> f.juror.email)
-          .withFlash(MovedVote.Key -> moved.get).withHeaders(ACCEPT -> "text/html").withCSRFToken).get)
+        val html = contentAsString(route(app,
+          FakeRequest(GET, next).withSession(Secured.UserName -> f.juror.email)
+            .withFlash(MovedVote.Key -> moved.get).withHeaders(ACCEPT -> "text/html").withCSRFToken)
+          .get)
         html must contain("id=\"vote-moved\"")
         html must contain("The image you rated (★ 4) moved to its place by rating.")
         html.replace("&amp;", "&") must contain(

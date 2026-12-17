@@ -28,7 +28,8 @@ class WritePathLockSpec extends DbSpec {
   }
 
   /** A transaction that runs `first`, waits for `go`, runs `then`, and commits. */
-  private def held[A](first: DBSession => Unit, go: CountDownLatch, ready: CountDownLatch)(andThen: DBSession => A)(implicit
+  private def held[A](first: DBSession => Unit, go: CountDownLatch, ready: CountDownLatch)(andThen: DBSession => A)(
+      implicit
       ec: ExecutionContext
   ): Future[A] =
     Future(DB.localTx { implicit s =>
@@ -53,7 +54,8 @@ class WritePathLockSpec extends DbSpec {
       val go = new CountDownLatch(1)
       // a delete of the vote as the bulk writers do it: the clustered row first (by a range
       // of another index), then the delete, which needs its unique secondary entry
-      val deleter = held({ implicit s => sql"SELECT id FROM vote WHERE round_id = $round FOR UPDATE".map(_.long(1)).list(); () }, go, ready) {
+      val deleter = held({ implicit s => sql"SELECT id FROM vote WHERE round_id = $round FOR UPDATE".map(_.long(1)).list(); () },
+        go, ready) {
         implicit s => sql"DELETE FROM vote WHERE id = ${vote.getId}".update()
       }
       ready.await(30, TimeUnit.SECONDS) must beTrue
@@ -75,7 +77,9 @@ class WritePathLockSpec extends DbSpec {
       val go = new CountDownLatch(1)
       // as ImageJdbc.moveVotesBack replaces an unrated new vote by the rated one moved back:
       // the row locked, deleted, and the moved row inserted with its own id
-      val restorer = held({ implicit s => sql"SELECT id FROM vote WHERE round_id = $round FOR UPDATE".map(_.long(1)).list(); () }, go, ready) {
+      val restorer = held(
+        { implicit s => sql"SELECT id FROM vote WHERE round_id = $round FOR UPDATE".map(_.long(1)).list(); () }, go,
+        ready) {
         implicit s =>
           sql"DELETE FROM vote WHERE id = ${vote.getId}".update()
           sql"""INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES (1, ${juror.getId}, $round, 3)"""
@@ -101,13 +105,15 @@ class WritePathLockSpec extends DbSpec {
         .update.apply()(AutoSession)
       val ready = new CountDownLatch(1)
       val go = new CountDownLatch(1)
-      val stop = held({ implicit s => sql"UPDATE round_user SET active = FALSE WHERE round_id = $round".update(); () }, go, ready)(_ => ())
+      val stop = held({ implicit s => sql"UPDATE round_user SET active = FALSE WHERE round_id = $round".update(); () },
+        go, ready)(_ => ())
       ready.await(30, TimeUnit.SECONDS) must beTrue
       val voting = Future(VoteJdbc.rateIfOpen(1L, juror.getId, round, 1, PageRates))
       (LockWaits.lockWait(voting) === "LOCK WAIT") and {
         go.countDown()
         Await.result(stop, 30.seconds)
-        (Await.result(voting, 30.seconds) === Right(0)) and (VoteJdbc.findBy(1L, juror.getId, round).map(_.rate) === Some(0))
+        (Await.result(voting, 30.seconds) === Right(0)) and
+          (VoteJdbc.findBy(1L, juror.getId, round).map(_.rate) === Some(0))
       }
     }
   }
@@ -125,9 +131,11 @@ class WritePathLockSpec extends DbSpec {
       val go = new CountDownLatch(1)
       // DeletedFiles.restore's lock and clear, held (deleted_at is indexed: its index's entries held too)
       val restorer = new LockWaits.Connection
-      val restore = held({ implicit s =>
-        restorer.record(); ImageJdbc.lockFiles(Seq(1L)); ImageJdbc.clearDeleted(Seq(1L))
-      }, go, ready)(_ => ())
+      val restore = held(
+        { implicit s =>
+          restorer.record(); ImageJdbc.lockFiles(Seq(1L)); ImageJdbc.clearDeleted(Seq(1L))
+        },
+        go, ready)(_ => ())
       ready.await(30, TimeUnit.SECONDS) must beTrue
       val opening = Future(Round.setActiveGuarded(round, active = true))
       (LockWaits.waitsFor(restorer, "images", "S", opening) === "LOCK WAIT") and {
@@ -157,11 +165,13 @@ class WritePathLockSpec extends DbSpec {
       val go = new CountDownLatch(1)
       // ImageJdbc.updateMonumentIdIn on file 2 (in no round now), held after the image's update
       val changer = new LockWaits.Connection
-      val change = held({ implicit s =>
-        changer.record()
-        RoundWrites.lockForFiles(Seq(2L))
-        sql"UPDATE images SET monument_id = '46-101-0002' WHERE page_id = 2".update(); ()
-      }, go, ready)(implicit s => ImageJdbc.updateMonumentIdIn(2L, "46-101-0002"))
+      val change = held(
+        { implicit s =>
+          changer.record()
+          RoundWrites.lockForFiles(Seq(2L))
+          sql"UPDATE images SET monument_id = '46-101-0002' WHERE page_id = 2".update(); ()
+        },
+        go, ready)(implicit s => ImageJdbc.updateMonumentIdIn(2L, "46-101-0002"))
       ready.await(30, TimeUnit.SECONDS) must beTrue
       val distribute = Future(service.distributeNewImages(round))
       (LockWaits.waitsFor(changer, "images", "S", distribute) === "LOCK WAIT") and {

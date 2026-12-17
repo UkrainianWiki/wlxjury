@@ -1,7 +1,6 @@
 package controllers
 package jobs
 
-import testkit.CsrfTestApp.{token, withCsrfApp}
 import db.scalikejdbc._
 import org.intracer.wmua.Image
 import play.api.Application
@@ -11,9 +10,10 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.imports.AuthorNormalizeHandler
 import testkit.AppDbSpec
+import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.TestData.member
 
 import scala.concurrent.Future
-import testkit.TestData.member
 
 /** Starting the `author_normalize` job ("Normalize stored authors"): root only, with the
   * CSRF token; refused to a contest's admin, organizer and juror and to the signed out, as a
@@ -26,7 +26,8 @@ class AuthorNormalizeAuthorizationSpec extends AppDbSpec {
 
   private def setUp(): Unit = {
     createContests(contestId)
-    imageDao.batchInsert(Seq(Image(1L, "File:Image1.jpg", None, None, 640, 480, author = Some("[[User:Петро_Грушко|Петро]]"))))
+    imageDao.batchInsert(
+      Seq(Image(1L, "File:Image1.jpg", None, None, 640, 480, author = Some("[[User:Петро_Грушко|Петро]]"))))
     member("juror@example.com", "jury", contestId)
     member("organizer@example.com", "organizer", contestId)
     member("admin@example.com", "admin", contestId)
@@ -46,8 +47,10 @@ class AuthorNormalizeAuthorizationSpec extends AppDbSpec {
     email.fold(request)(e => request.withSession(Secured.UserName -> e, Secured.CurrentContestId -> contestId.toString))
 
   private def start(app: Application, email: Option[String]): Future[Result] =
-    route(app, signedIn(FakeRequest(POST, "/admin/authors/normalize").withFormUrlEncodedBody("returnTo" -> "/admin/rounds"),
-      email).withCSRFToken).get
+    route(app,
+      signedIn(FakeRequest(POST, "/admin/authors/normalize").withFormUrlEncodedBody("returnTo" -> "/admin/rounds"),
+        email).withCSRFToken)
+      .get
 
   "normalizing stored authors" should {
 
@@ -76,8 +79,12 @@ class AuthorNormalizeAuthorizationSpec extends AppDbSpec {
         setUp()
         status(start(app, Some("root@example.com")))
         val id = DB.readOnly(implicit s => sql"SELECT MAX(id) FROM job".map(_.long(1)).single().get)
-        def poll(email: String) = route(app, signedIn(FakeRequest(GET, s"/admin/jobs/$id")
-          .withHeaders("X-Requested-With" -> "XMLHttpRequest"), Some(email))).get
+        def poll(email: String) = route(app,
+          signedIn(
+            FakeRequest(GET, s"/admin/jobs/$id")
+              .withHeaders("X-Requested-With" -> "XMLHttpRequest"),
+            Some(email)))
+          .get
         val asAdmin = poll("admin@example.com")
         (status(poll("root@example.com")) === OK) and
           ((contentAsJson(poll("root@example.com")) \ "kind").as[String] === AuthorNormalizeHandler.Kind) and
@@ -91,11 +98,13 @@ class AuthorNormalizeAuthorizationSpec extends AppDbSpec {
         setUp()
         val sessionToken = token(app)
         def send(body: (String, String)*) =
-          route(app, FakeRequest(POST, "/admin/authors/normalize")
-            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-            .withSession(Secured.UserName -> "root@example.com", Secured.CurrentContestId -> contestId.toString,
-              "csrfToken" -> sessionToken)
-            .withFormUrlEncodedBody(body: _*)).get
+          route(app,
+            FakeRequest(POST, "/admin/authors/normalize")
+              .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+              .withSession(Secured.UserName -> "root@example.com", Secured.CurrentContestId -> contestId.toString,
+                "csrfToken" -> sessionToken)
+              .withFormUrlEncodedBody(body: _*))
+            .get
         (status(send()) === FORBIDDEN) and (status(send("csrfToken" -> "forged")) === FORBIDDEN) and
           (jobs() must beEmpty) and
           (status(send("csrfToken" -> sessionToken)) === SEE_OTHER) and (jobs().size === 1)
@@ -105,13 +114,16 @@ class AuthorNormalizeAuthorizationSpec extends AppDbSpec {
     "show the button and the latest run's result on the rounds page to root only" in {
       testDbApp { app =>
         setUp()
-        def page(email: String) = contentAsString(route(app, signedIn(FakeRequest(GET, s"/admin/rounds?contestId=$contestId"),
-          Some(email)).withCSRFToken).get)
+        def page(email: String) = contentAsString(route(app,
+          signedIn(FakeRequest(GET, s"/admin/rounds?contestId=$contestId"),
+            Some(email)).withCSRFToken)
+          .get)
         val before = page("root@example.com")
         status(start(app, Some("root@example.com")))
         val after = page("root@example.com")
         (page("admin@example.com") must not(contain("/admin/authors/normalize"))) and
-          (before must contain("/admin/authors/normalize")) and (before must not(contain("author-normalize-status"))) and
+          (before must contain("/admin/authors/normalize")) and
+          (before must not(contain("author-normalize-status"))) and
           (after must contain("author-normalize-summary")) and (after must contain("1 author changed")) and
           (page("admin@example.com") must not(contain("author-normalize")))
       }

@@ -4,8 +4,8 @@ import com.typesafe.config.ConfigFactory
 import controllers.Global
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.http.scaladsl.Http
-import org.apache.pekko.http.scaladsl.model.{ContentTypes, HttpEntity, HttpResponse, _}
 import org.apache.pekko.http.scaladsl.model.headers.RawHeader
+import org.apache.pekko.http.scaladsl.model.{ContentTypes, HttpEntity, HttpResponse, _}
 import org.apache.pekko.util.ByteString
 import org.intracer.wmua.{Image, ImageUtil}
 import org.specs2.mutable.Specification
@@ -14,10 +14,10 @@ import play.api.Configuration
 import java.awt.image.BufferedImage
 import java.io.{ByteArrayInputStream, ByteArrayOutputStream, File}
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
 import javax.imageio.ImageIO
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future}
-import java.util.concurrent.atomic.AtomicInteger
 import scala.jdk.CollectionConverters._
 
 class LocalImageCacheServiceSpec extends Specification {
@@ -26,8 +26,8 @@ class LocalImageCacheServiceSpec extends Specification {
 
   // ── shared Pekko system ──────────────────────────────────────────────────
 
-  private implicit val system: ActorSystem    = ActorSystem("LocalImageCacheServiceSpec")
-  private implicit val ec: ExecutionContext   = system.dispatcher
+  private implicit val system: ActorSystem = ActorSystem("LocalImageCacheServiceSpec")
+  private implicit val ec: ExecutionContext = system.dispatcher
 
   // ── helpers ──────────────────────────────────────────────────────────────
 
@@ -57,6 +57,7 @@ class LocalImageCacheServiceSpec extends Specification {
       }
     }
     def reportFailure(cause: Throwable): Unit = ec.reportFailure(cause)
+
     /** Whether no task is left, waiting 10 s at most. */
     def idle(): Boolean = pending.synchronized {
       val deadline = 10.seconds.fromNow
@@ -97,7 +98,7 @@ class LocalImageCacheServiceSpec extends Specification {
 
   /** Minimal valid JPEG bytes for a synthetic image of given dimensions. */
   private def jpegBytes(w: Int = 800, h: Int = 600): Array[Byte] = {
-    val img  = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
+    val img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
     val baos = new ByteArrayOutputStream()
     ImageIO.write(img, "JPEG", baos)
     baos.toByteArray
@@ -111,9 +112,9 @@ class LocalImageCacheServiceSpec extends Specification {
       filename: String = "Test_photo.jpg"
   ): Image = Image(
     pageId = id,
-    title  = s"File:$filename",
-    url    = Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/$filename"),
-    width  = w,
+    title = s"File:$filename",
+    url = Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/$filename"),
+    width = w,
     height = h
   )
 
@@ -206,7 +207,7 @@ class LocalImageCacheServiceSpec extends Specification {
       val dir = mkTempDir()
       val svc = mkService(dir)
       val img = mkImage(filename = "Photo.jpg")
-      val thumbUrl  = svc.wikiThumbUrl(img, 333).get
+      val thumbUrl = svc.wikiThumbUrl(img, 333).get
       // '/'-separated on every OS, to compare with the URL path
       val localPath = svc.localFile(img, 333).getAbsolutePath.replace(File.separatorChar, '/')
       // local path is localDir + path portion of the thumb URL
@@ -225,7 +226,7 @@ class LocalImageCacheServiceSpec extends Specification {
     def smallImg = mkImage(filename = "Photo.jpg", w = SW, h = SH)
 
     // Widths that require local files (px strictly < image.width)
-    val neededWidths  = Global.thumbnailWidths(SW, SH).filter(_ < SW)
+    val neededWidths = Global.thumbnailWidths(SW, SH).filter(_ < SW)
 
     "return false when no files are present" in {
       val dir = mkTempDir()
@@ -295,7 +296,7 @@ class LocalImageCacheServiceSpec extends Specification {
     }
 
     "produce a valid JPEG-writable image (TYPE_INT_RGB, not ARGB)" in {
-      val out  = svc.scale(new BufferedImage(200, 150, BufferedImage.TYPE_INT_RGB), 100)
+      val out = svc.scale(new BufferedImage(200, 150, BufferedImage.TYPE_INT_RGB), 100)
       val baos = new ByteArrayOutputStream()
       ImageIO.write(out, "JPEG", baos) must beTrue
       baos.size() must be_>(0)
@@ -307,12 +308,12 @@ class LocalImageCacheServiceSpec extends Specification {
   "saveResized" should {
 
     val W = 4000; val H = 3000
-    def largeImg  = mkImage(filename = "Photo.jpg", w = W, h = H)
+    def largeImg = mkImage(filename = "Photo.jpg", w = W, h = H)
     def sourceImg = new BufferedImage(2200, 1650, BufferedImage.TYPE_INT_RGB)
 
     // Compute expected widths the same way the service does, avoiding hand-rolled
     // floating-point arithmetic that can disagree with ImageUtil.resizeTo.
-    val allWidths     = Global.thumbnailWidths(W, H).filter(_ < W)
+    val allWidths = Global.thumbnailWidths(W, H).filter(_ < W)
 
     "create files for all sizes where px < image.width" in {
       val dir = mkTempDir()
@@ -336,7 +337,7 @@ class LocalImageCacheServiceSpec extends Specification {
       awaitFiles(file)
       val expectedHeight = (1650.0 * px250 / 2200).toInt
       val read = ImageIO.read(file)
-      read.getWidth  === px250
+      read.getWidth === px250
       read.getHeight === expectedHeight
     }
 
@@ -384,7 +385,7 @@ class LocalImageCacheServiceSpec extends Specification {
       awaitFiles(svc.localFile(img, 333), svc.localFile(img, 500))
 
       // 666px > sourcePx=500 → no file
-      svc.localFile(img, 666).exists()  must beFalse
+      svc.localFile(img, 666).exists() must beFalse
       svc.localFile(img, 1466).exists() must beFalse
       svc.localFile(img, 2200).exists() must beFalse
     }
@@ -429,7 +430,8 @@ class LocalImageCacheServiceSpec extends Specification {
         HttpResponse(StatusCodes.TooManyRequests, headers = List(RawHeader("Retry-After", "0")))
       } { port =>
         val result = Await.result(
-          mkService(mkTempDir(), maxAttempts = 3, serverPort = Some(port)).downloadWithRetry(s"http://localhost:$port/img", attempt = 1),
+          mkService(mkTempDir(), maxAttempts = 3, serverPort = Some(port)).downloadWithRetry(
+            s"http://localhost:$port/img", attempt = 1),
           10.seconds
         )
         result must beNone
@@ -529,8 +531,9 @@ class LocalImageCacheServiceSpec extends Specification {
     "not follow a redirect to another host" in {
       val foreignRequests = new AtomicInteger(0)
       withServer { n => foreignRequests.set(n); ok } { foreign =>
-        withServer(_ => HttpResponse(StatusCodes.Found,
-          headers = List(headers.Location(s"http://localhost:$foreign/img")))) { wikimedia =>
+        withServer(_ =>
+          HttpResponse(StatusCodes.Found,
+            headers = List(headers.Location(s"http://localhost:$foreign/img")))) { wikimedia =>
           val svc = mkService(mkTempDir(), serverPort = Some(wikimedia))
           Await.result(svc.downloadWithRetry(s"http://localhost:$wikimedia/img", attempt = 1), 10.seconds) must beNone
           foreignRequests.get === 0
@@ -624,10 +627,10 @@ class LocalImageCacheServiceSpec extends Specification {
 
       svc.startDownloadForRound(contestId = 99L, roundId = 7L)
 
-      val roundProg  = svc.progressForRound(7L)
+      val roundProg = svc.progressForRound(7L)
       val contestProg = svc.progress(99L)
 
-      roundProg.running must beFalse   // nothing in round, completes instantly
+      roundProg.running must beFalse // nothing in round, completes instantly
       contestProg.running must beFalse // contest progress not touched
 
       tmpDir.delete()
@@ -826,7 +829,7 @@ class LocalImageCacheServiceSpec extends Specification {
   "registry" should {
 
     val SW = 4000; val SH = 3000
-    val neededWidths  = Global.thumbnailWidths(SW, SH).filter(_ < SW)
+    val neededWidths = Global.thumbnailWidths(SW, SH).filter(_ < SW)
 
     "be empty before any files are saved" in {
       val tmpDir = Files.createTempDirectory("registry-test").toFile
@@ -839,9 +842,9 @@ class LocalImageCacheServiceSpec extends Specification {
 
     "contain a file after saveResized writes it" in {
       val tmpDir = Files.createTempDirectory("registry-save").toFile
-      val svc    = mkService(tmpDir)
-      val img    = mkImage()
-      val src    = ImageIO.read(new ByteArrayInputStream(jpegBytes(800, 600)))
+      val svc = mkService(tmpDir)
+      val img = mkImage()
+      val src = ImageIO.read(new ByteArrayInputStream(jpegBytes(800, 600)))
 
       svc.saveResized(img, src, 800)
 
@@ -853,9 +856,9 @@ class LocalImageCacheServiceSpec extends Specification {
 
     "be populated by initRegistry from existing files on disk" in {
       val tmpDir = Files.createTempDirectory("registry-init").toFile
-      val svc1   = mkService(tmpDir)
-      val img    = mkImage()
-      val src    = ImageIO.read(new ByteArrayInputStream(jpegBytes(800, 600)))
+      val svc1 = mkService(tmpDir)
+      val img = mkImage()
+      val src = ImageIO.read(new ByteArrayInputStream(jpegBytes(800, 600)))
       svc1.saveResized(img, src, 800)
       // every size, not just the first: a write still in flight would race svc2's walk
       awaitFiles(neededWidths.filter(_ <= 800).map(svc1.localFile(img, _)): _*)
@@ -871,7 +874,7 @@ class LocalImageCacheServiceSpec extends Specification {
 
     "delete stale .tmp- files and not register them during initRegistry" in {
       val tmpDir = Files.createTempDirectory("registry-stale-tmp").toFile
-      val svc    = mkService(tmpDir)
+      val svc = mkService(tmpDir)
 
       // Simulate a stale temp file left by a prior JVM crash
       val staleDir = new File(tmpDir, "wikipedia/commons/thumb/a/ab/Photo.jpg")
@@ -881,9 +884,9 @@ class LocalImageCacheServiceSpec extends Specification {
 
       Await.result(svc.initRegistry(), 10.seconds)
 
-      staleFile.exists()                              must beFalse   // file was deleted
-      svc.registryContains(staleFile)                must beFalse   // not in registry
-      svc.registrySize                               mustEqual 0    // nothing else registered
+      staleFile.exists() must beFalse // file was deleted
+      svc.registryContains(staleFile) must beFalse // not in registry
+      svc.registrySize mustEqual 0 // nothing else registered
 
       tmpDir.delete()
       ok
@@ -891,7 +894,7 @@ class LocalImageCacheServiceSpec extends Specification {
 
     "not register the sizes marker" in {
       val tmpDir = Files.createTempDirectory("registry-marker").toFile
-      val svc    = mkService(tmpDir)
+      val svc = mkService(tmpDir)
       Await.result(svc.unusedSizesCleanedUp, 10.seconds)
       new File(tmpDir, svc.SizesMarker).exists() must beTrue
 
@@ -913,7 +916,7 @@ class LocalImageCacheServiceSpec extends Specification {
     // Paths come from a service of another directory: one of `dir` would clean it up
     // before the files are written.
     val pathsDir = mkTempDir()
-    val paths    = mkService(pathsDir)
+    val paths = mkService(pathsDir)
 
     def writeTo(dir: File, img: Image, px: Int): File = {
       val f = new File(dir, paths.localFile(img, px).getAbsolutePath.stripPrefix(pathsDir.getAbsolutePath))
@@ -939,14 +942,14 @@ class LocalImageCacheServiceSpec extends Specification {
         write(wide, 333), // 250 tall
         write(wide, 600), // 600×500 box
         write(wide, 666), // 500 tall
-        write(tall, 30),  // 120 tall, which is the 150×120 box
-        write(tall, 125)  // 500 tall
+        write(tall, 30), // 120 tall, which is the 150×120 box
+        write(tall, 125) // 500 tall
       )
       val deleted = Seq(
-        write(wide, 160),  // 120 tall
-        write(wide, 320),  // 240 tall
+        write(wide, 160), // 120 tall
+        write(wide, 320), // 240 tall
         write(wide, 1466), // 1100 tall: the large view
-        write(tall, 275)   // 1100 tall: narrower than a wide image's gallery sizes
+        write(tall, 275) // 1100 tall: narrower than a wide image's gallery sizes
       )
       // Only a large size left of an image
       val onlyLarge = write(mkImage(id = 3, filename = "Only.jpg"), 1466)
@@ -973,7 +976,7 @@ class LocalImageCacheServiceSpec extends Specification {
       val tmpDir = mkTempDir()
       Files.write(marker(tmpDir).toPath, "*x120 150x120".getBytes("UTF-8"))
       val planted = writeTo(tmpDir, wide, 160)
-      val kept    = writeTo(tmpDir, wide, 666)
+      val kept = writeTo(tmpDir, wide, 666)
 
       val svc = start(tmpDir)
       planted.exists() must beFalse
@@ -990,13 +993,14 @@ class LocalImageCacheServiceSpec extends Specification {
 
   for {
     encoding <- Seq("lossy", "lossless")
-    width    <- Seq(4000, 960) // a Commons thumbnail, or the original WebP itself
+    width <- Seq(4000, 960) // a Commons thumbnail, or the original WebP itself
   } {
     s"WebP thumbnails ($encoding, width $width)" should {
       val img = mkImage(w = width, h = width * 3 / 4, filename = s"Photo-$encoding.webp")
       val widths = Global.thumbnailWidths(img.width, img.height).filter(_ < img.width)
       val stream = getClass.getResourceAsStream(s"/images/thumbnail-$encoding.webp")
-      val webp = try stream.readAllBytes() finally stream.close()
+      val webp = try stream.readAllBytes()
+      finally stream.close()
 
       s"resize and cache a requested $encoding WebP of width $width" in {
         withServer(_ => HttpResponse(entity = HttpEntity(ContentTypes.`application/octet-stream`, webp))) { port =>
@@ -1027,17 +1031,18 @@ class LocalImageCacheServiceSpec extends Specification {
   "fetchAndCacheAll" should {
 
     val SW = 4000; val SH = 3000
-    val neededWidths  = Global.thumbnailWidths(SW, SH).filter(_ < SW)
+    val neededWidths = Global.thumbnailWidths(SW, SH).filter(_ < SW)
 
     "return JPEG bytes for the requested px" in {
       val tmpDir = Files.createTempDirectory("fetch-bytes").toFile
-      val img    = mkImage()
+      val img = mkImage()
 
-      withServer(_ => HttpResponse(entity = HttpEntity(
-        ContentTypes.`application/octet-stream`, ByteString(jpegBytes(800, 600))
-      ))) { port =>
-        val svc   = mkService(tmpDir, serverPort = Some(port))
-        val px    = neededWidths.head
+      withServer(_ =>
+        HttpResponse(entity = HttpEntity(
+          ContentTypes.`application/octet-stream`, ByteString(jpegBytes(800, 600))
+        ))) { port =>
+        val svc = mkService(tmpDir, serverPort = Some(port))
+        val px = neededWidths.head
         val bytes = Await.result(svc.fetchAndCacheAll(img, px), 30.seconds)
 
         bytes must not be empty
@@ -1050,13 +1055,14 @@ class LocalImageCacheServiceSpec extends Specification {
 
     "add all target sizes to the registry after fetching" in {
       val tmpDir = Files.createTempDirectory("fetch-registry").toFile
-      val img    = mkImage()
+      val img = mkImage()
 
-      withServer(_ => HttpResponse(entity = HttpEntity(
-        ContentTypes.`application/octet-stream`, ByteString(jpegBytes(800, 600))
-      ))) { port =>
+      withServer(_ =>
+        HttpResponse(entity = HttpEntity(
+          ContentTypes.`application/octet-stream`, ByteString(jpegBytes(800, 600))
+        ))) { port =>
         val svc = mkService(tmpDir, serverPort = Some(port))
-        val px  = neededWidths.head
+        val px = neededWidths.head
         Await.result(svc.fetchAndCacheAll(img, px), 30.seconds)
         awaitFiles(neededWidths.map(w => svc.localFile(img, w)): _*)
         neededWidths.foreach { w =>
@@ -1070,12 +1076,13 @@ class LocalImageCacheServiceSpec extends Specification {
 
     "skip saving sizes already in registry" in {
       val tmpDir = Files.createTempDirectory("fetch-skip").toFile
-      val img    = mkImage()
-      val src    = ImageIO.read(new ByteArrayInputStream(jpegBytes(800, 600)))
+      val img = mkImage()
+      val src = ImageIO.read(new ByteArrayInputStream(jpegBytes(800, 600)))
 
-      withServer(_ => HttpResponse(entity = HttpEntity(
-        ContentTypes.`application/octet-stream`, ByteString(jpegBytes(800, 600))
-      ))) { port =>
+      withServer(_ =>
+        HttpResponse(entity = HttpEntity(
+          ContentTypes.`application/octet-stream`, ByteString(jpegBytes(800, 600))
+        ))) { port =>
         val svc = mkService(tmpDir, serverPort = Some(port))
         svc.saveResized(img, src, 800) // pre-cache all sizes into registry
 
@@ -1089,9 +1096,9 @@ class LocalImageCacheServiceSpec extends Specification {
 
     "return JPEG bytes for fileIfCached when file is in registry" in {
       val tmpDir = Files.createTempDirectory("file-if-cached").toFile
-      val svc    = mkService(tmpDir)
-      val img    = mkImage()
-      val src    = ImageIO.read(new ByteArrayInputStream(jpegBytes(800, 600)))
+      val svc = mkService(tmpDir)
+      val img = mkImage()
+      val src = ImageIO.read(new ByteArrayInputStream(jpegBytes(800, 600)))
       svc.saveResized(img, src, 800)
       val px = neededWidths.head
       awaitFiles(svc.localFile(img, px))
@@ -1105,8 +1112,8 @@ class LocalImageCacheServiceSpec extends Specification {
 
     "return None from fileIfCached when file is not cached" in {
       val tmpDir = Files.createTempDirectory("file-not-cached").toFile
-      val svc    = mkService(tmpDir)
-      val img    = mkImage()
+      val svc = mkService(tmpDir)
+      val img = mkImage()
 
       svc.fileIfCached(img, neededWidths.head) must beNone
 
@@ -1116,20 +1123,21 @@ class LocalImageCacheServiceSpec extends Specification {
 
     "re-cache a file that is in the registry but deleted from disk" in {
       val tmpDir = Files.createTempDirectory("stale-registry").toFile
-      val img    = mkImage()
+      val img = mkImage()
 
-      withServer(_ => HttpResponse(entity = HttpEntity(
-        ContentTypes.`application/octet-stream`, ByteString(jpegBytes(800, 600))
-      ))) { port =>
+      withServer(_ =>
+        HttpResponse(entity = HttpEntity(
+          ContentTypes.`application/octet-stream`, ByteString(jpegBytes(800, 600))
+        ))) { port =>
         val svc = mkService(tmpDir, serverPort = Some(port))
-        val px  = neededWidths.head
+        val px = neededWidths.head
         Await.result(svc.fetchAndCacheAll(img, px), 30.seconds)
         awaitFiles(svc.localFile(img, px))
 
         // Delete the file from disk while leaving the registry entry intact.
         svc.localFile(img, px).delete()
         svc.localFile(img, px).exists() must beFalse
-        svc.fileIfCached(img, px) must beSome  // still in registry
+        svc.fileIfCached(img, px) must beSome // still in registry
 
         // fetchAndCacheAll must heal the cache; saveResized re-writes the missing file.
         Await.result(svc.fetchAndCacheAll(img, px), 30.seconds)
@@ -1146,12 +1154,13 @@ class LocalImageCacheServiceSpec extends Specification {
       // A 100×75 image: no target size is narrower than the file, and the step for 100px
       // is 120 >= 100 (image.width), so the full-image URL branch fires.
       val tmpDir = Files.createTempDirectory("fetch-full-url").toFile
-      val img    = mkImage(w = 100, h = 75)
+      val img = mkImage(w = 100, h = 75)
 
-      withServer(_ => HttpResponse(entity = HttpEntity(
-        ContentTypes.`application/octet-stream`, ByteString(jpegBytes(100, 75))
-      ))) { port =>
-        val svc   = mkService(tmpDir, serverPort = Some(port))
+      withServer(_ =>
+        HttpResponse(entity = HttpEntity(
+          ContentTypes.`application/octet-stream`, ByteString(jpegBytes(100, 75))
+        ))) { port =>
+        val svc = mkService(tmpDir, serverPort = Some(port))
         val bytes = Await.result(svc.fetchAndCacheAll(img, 100), 30.seconds)
 
         bytes must not be empty
@@ -1163,20 +1172,21 @@ class LocalImageCacheServiceSpec extends Specification {
     }
 
     "fetch a large view size from its own thumbnail step, without caching anything" in {
-      val tmpDir    = Files.createTempDirectory("fetch-large").toFile
-      val img       = mkImage()
-      val px        = ImageUtil.resizeTo(SW, SH, 1100) // 1466, the large view's 1x
+      val tmpDir = Files.createTempDirectory("fetch-large").toFile
+      val img = mkImage()
+      val px = ImageUtil.resizeTo(SW, SH, 1100) // 1466, the large view's 1x
       val requested = new java.util.concurrent.ConcurrentLinkedQueue[String]()
       val binding = Await.result(
         Http().newServerAt("127.0.0.1", 0).bindSync { req =>
           requested.add(req.uri.path.toString)
-          asWikimedia(req)(HttpResponse(entity = HttpEntity(ContentTypes.`application/octet-stream`, ByteString(jpegBytes(1920, 1440)))))
+          asWikimedia(req)(
+            HttpResponse(entity = HttpEntity(ContentTypes.`application/octet-stream`, ByteString(jpegBytes(1920, 1440)))))
         },
         5.seconds
       )
       try {
         val tasks = new TrackingEc
-        val svc   = mkService(tmpDir, serverPort = Some(binding.localAddress.getPort), on = tasks)
+        val svc = mkService(tmpDir, serverPort = Some(binding.localAddress.getPort), on = tasks)
         val bytes = Await.result(svc.fetchAndCacheAll(img, px), 30.seconds)
 
         ImageIO.read(new ByteArrayInputStream(bytes)).getWidth === px
@@ -1192,8 +1202,8 @@ class LocalImageCacheServiceSpec extends Specification {
     }
 
     "pass a large view size that is one of Wikimedia's on as Wikimedia sent it, not decoded" in {
-      val tmpDir    = Files.createTempDirectory("fetch-large-step").toFile
-      val sent      = "\u0089PNG not decodable".getBytes("ISO-8859-1")
+      val tmpDir = Files.createTempDirectory("fetch-large-step").toFile
+      val sent = "\u0089PNG not decodable".getBytes("ISO-8859-1")
       val requested = new java.util.concurrent.ConcurrentLinkedQueue[String]()
       val binding = Await.result(
         Http().newServerAt("127.0.0.1", 0).bindSync { req =>
@@ -1203,7 +1213,7 @@ class LocalImageCacheServiceSpec extends Specification {
         5.seconds
       )
       try {
-        val svc   = mkService(tmpDir, serverPort = Some(binding.localAddress.getPort))
+        val svc = mkService(tmpDir, serverPort = Some(binding.localAddress.getPort))
         val bytes = Await.result(svc.fetchAndCacheAll(mkImage(), 1280), 30.seconds)
 
         bytes.toSeq === sent.toSeq
@@ -1217,13 +1227,14 @@ class LocalImageCacheServiceSpec extends Specification {
     }
 
     "fetch a PDF's size as wide as the file from its thumbnail, not from the file" in {
-      val tmpDir    = Files.createTempDirectory("fetch-pdf").toFile
-      val pdf       = mkImage(w = 300, h = 400, filename = "Doc.pdf")
+      val tmpDir = Files.createTempDirectory("fetch-pdf").toFile
+      val pdf = mkImage(w = 300, h = 400, filename = "Doc.pdf")
       val requested = new java.util.concurrent.ConcurrentLinkedQueue[String]()
       val binding = Await.result(
         Http().newServerAt("127.0.0.1", 0).bindSync { req =>
           requested.add(req.uri.path.toString)
-          asWikimedia(req)(HttpResponse(entity = HttpEntity(ContentTypes.`application/octet-stream`, ByteString(jpegBytes(330, 440)))))
+          asWikimedia(req)(
+            HttpResponse(entity = HttpEntity(ContentTypes.`application/octet-stream`, ByteString(jpegBytes(330, 440)))))
         },
         5.seconds
       )
@@ -1252,9 +1263,9 @@ class LocalImageCacheServiceSpec extends Specification {
   "evict" should {
     "delete the image's cached sizes and forget them, and no other image's" in {
       val tmpDir = mkTempDir()
-      val svc    = mkService(tmpDir)
-      val img    = mkImage(filename = "Evicted.jpg")
-      val other  = mkImage(id = 2, filename = "Kept.jpg")
+      val svc = mkService(tmpDir)
+      val img = mkImage(filename = "Evicted.jpg")
+      val other = mkImage(id = 2, filename = "Kept.jpg")
       Seq(img, other).foreach(i => svc.saveResized(i, new BufferedImage(1000, 750, BufferedImage.TYPE_INT_RGB), 1000))
       val widths = Global.thumbnailWidths(4000, 3000).filter(_ <= 1000)
       awaitFiles((widths.map(svc.localFile(img, _)) ++ widths.map(svc.localFile(other, _))): _*)
@@ -1278,14 +1289,14 @@ class LocalImageCacheServiceSpec extends Specification {
       * counts the requests it gets.
       */
     def withWidestCached[T](body: (LocalImageCacheService, Image, AtomicInteger) => T): T = {
-      val tmpDir   = Files.createTempDirectory("widest-cached").toFile
-      val img      = mkImage()
+      val tmpDir = Files.createTempDirectory("widest-cached").toFile
+      val img = mkImage()
       val requests = new AtomicInteger(0)
       withServer { _ =>
         requests.incrementAndGet()
         HttpResponse(entity = HttpEntity(ContentTypes.`application/octet-stream`, ByteString(jpegBytes(960, 720))))
       } { port =>
-        val svc    = mkService(tmpDir, serverPort = Some(port))
+        val svc = mkService(tmpDir, serverPort = Some(port))
         val widest = svc.localFile(img, neededWidths.last)
         widest.getParentFile.mkdirs()
         ImageIO.write(new BufferedImage(neededWidths.last, 500, BufferedImage.TYPE_INT_RGB), "JPEG", widest)
@@ -1338,14 +1349,14 @@ class LocalImageCacheServiceSpec extends Specification {
   "saveResized (concurrent)" should {
 
     val W = 4000; val H = 3000
-    def largeImg  = mkImage(filename = "ConcurrentPhoto.jpg", w = W, h = H)
+    def largeImg = mkImage(filename = "ConcurrentPhoto.jpg", w = W, h = H)
     val allWidths = Global.thumbnailWidths(W, H).filter(_ < W)
 
     "not corrupt files when called from many threads simultaneously" in {
-      val dir     = mkTempDir()
-      val svc     = mkService(dir)
-      val img     = largeImg
-      val src     = new BufferedImage(2200, 1650, BufferedImage.TYPE_INT_RGB)
+      val dir = mkTempDir()
+      val svc = mkService(dir)
+      val img = largeImg
+      val src = new BufferedImage(2200, 1650, BufferedImage.TYPE_INT_RGB)
       val barrier = new java.util.concurrent.CyclicBarrier(20)
 
       val futures = (1 to 20).map { _ =>
@@ -1364,11 +1375,11 @@ class LocalImageCacheServiceSpec extends Specification {
     }
 
     "not corrupt files when two separate instances write the same image simultaneously" in {
-      val dir  = mkTempDir()
+      val dir = mkTempDir()
       val svc1 = mkService(dir) // simulates JVM instance 1 — fresh empty registry
       val svc2 = mkService(dir) // simulates JVM instance 2 — separate empty registry
-      val img  = mkImage(filename = "CrossInstance.jpg", w = 4000, h = 3000)
-      val src  = new BufferedImage(2200, 1650, BufferedImage.TYPE_INT_RGB)
+      val img = mkImage(filename = "CrossInstance.jpg", w = 4000, h = 3000)
+      val src = new BufferedImage(2200, 1650, BufferedImage.TYPE_INT_RGB)
       val allWidths = Global.thumbnailWidths(4000, 3000).filter(_ < 4000)
 
       val barrier = new java.util.concurrent.CyclicBarrier(2)
@@ -1405,10 +1416,10 @@ class LocalImageCacheServiceSpec extends Specification {
     val neededWidths = Global.thumbnailWidths(SW, SH).filter(_ < SW)
 
     "download from upstream only once when called concurrently for the same image" in {
-      val tmpDir        = Files.createTempDirectory("fetch-dedup").toFile
-      val img           = mkImage()
+      val tmpDir = Files.createTempDirectory("fetch-dedup").toFile
+      val img = mkImage()
       val downloadCount = new AtomicInteger(0)
-      val latch         = new java.util.concurrent.CountDownLatch(1)
+      val latch = new java.util.concurrent.CountDownLatch(1)
 
       withServer { _ =>
         downloadCount.incrementAndGet()
@@ -1419,11 +1430,11 @@ class LocalImageCacheServiceSpec extends Specification {
           ContentTypes.`application/octet-stream`, ByteString(jpegBytes(800, 600))
         ))
       } { port =>
-        val svc     = mkService(tmpDir, serverPort = Some(port))
-        val px      = neededWidths.head
+        val svc = mkService(tmpDir, serverPort = Some(port))
+        val px = neededWidths.head
         val barrier = new java.util.concurrent.CyclicBarrier(10)
 
-        val called  = new java.util.concurrent.CountDownLatch(10)
+        val called = new java.util.concurrent.CountDownLatch(10)
 
         val futs = (1 to 10).map { _ =>
           Future {
@@ -1454,8 +1465,8 @@ class LocalImageCacheServiceSpec extends Specification {
     // the files of ImageProxyWidthSpec's size list, a photo and a PDF each
     val files = for {
       (w, h) <- Seq((800, 600), (4000, 3000), (3000, 4000), (640, 480), (10000, 1000), (200, 150), (300, 400))
-      ext    <- Seq("Photo_%dx%d.jpg", "Doc_%dx%d.pdf")
-      name    = ext.format(w, h)
+      ext <- Seq("Photo_%dx%d.jpg", "Doc_%dx%d.pdf")
+      name = ext.format(w, h)
     } yield Image(1L, s"File:$name", Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/$name"), None, w, h)
 
     /** The paths asked of a Wikimedia that answers each with an image of the size asked for
@@ -1484,8 +1495,10 @@ class LocalImageCacheServiceSpec extends Specification {
     }
 
     "be one of Wikimedia's sizes or the original, for every width the proxy serves" in {
-      val paths = requested(svc => file =>
-        Future.sequence(LocalImageCacheService.servedWidths(file).map(px => svc.fetchAndCacheAll(file, px).recover { case _ => () })))
+      val paths = requested(svc =>
+        file =>
+          Future.sequence(
+            LocalImageCacheService.servedWidths(file).map(px => svc.fetchAndCacheAll(file, px).recover { case _ => () })))
       paths must not(beEmpty)
       forall(paths)(path => FakeWikimedia.refused(path) must beFalse)
     }

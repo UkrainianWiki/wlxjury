@@ -38,9 +38,11 @@ class JurorVoteWritesSpec extends Specification {
     }
     "catch the ways around the plain call" in {
       val evasions = Seq("VoteJdbc.rate(1, 2, 3, 1)", "VoteJdbc . rate (1, 2, 3)", "val f = VoteJdbc.rate _",
-        "CriteriaRate.updateRateIn(v, c, r)", "CriteriaRate.rateCriterionIn(v, c, r)", "CriteriaRate.rateCriterion(v, c, r)")
-      val imports = Seq("import db.scalikejdbc.VoteJdbc._", "import org.intracer.wmua.CriteriaRate.{rateCriterion => rc}",
-        "import db.scalikejdbc.VoteJdbc.rate")
+        "CriteriaRate.updateRateIn(v, c, r)", "CriteriaRate.rateCriterionIn(v, c, r)",
+        "CriteriaRate.rateCriterion(v, c, r)")
+      val imports =
+        Seq("import db.scalikejdbc.VoteJdbc._", "import org.intracer.wmua.CriteriaRate.{rateCriterion => rc}",
+          "import db.scalikejdbc.VoteJdbc.rate")
       val gated = Seq("VoteJdbc.rateIfOpen(1, 2, 3, 1)", "CriteriaRate.rateCriterionIfOpen(r, v, c, 1)",
         "import db.scalikejdbc.VoteJdbc")
       (evasions.filterNot(e => ungated.findFirstIn(e).isDefined) must beEmpty) and

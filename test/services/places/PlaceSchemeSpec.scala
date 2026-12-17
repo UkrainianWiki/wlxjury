@@ -9,7 +9,8 @@ import org.specs2.mutable.Specification
   */
 class PlaceSchemeSpec extends Specification {
 
-  private def contest(name: String, year: Int, country: String, template: Option[String], category: Option[Long] = Some(5L)) =
+  private def contest(name: String, year: Int, country: String, template: Option[String],
+      category: Option[Long] = Some(5L)) =
     ContestJury(Some(1L), name, year, country, None, categoryId = category, monumentIdTemplate = template)
 
   private def kind(c: ContestJury): String =
@@ -19,7 +20,9 @@ class PlaceSchemeSpec extends Specification {
 
     "be regions for a contest with a monument id template, whatever its country" in {
       (kind(contest("Wiki Loves Monuments", 2024, "Ukraine", Some("UkrainianMonument"))) === "regions") and
-        (kind(contest("Wiki Loves Earth", 2017, "Ukraine, Animals", Some("UkrainianNaturalHeritageSite"))) === "regions") and
+        (kind(
+          contest("Wiki Loves Earth", 2017, "Ukraine, Animals",
+            Some("UkrainianNaturalHeritageSite"))) === "regions") and
         (kind(contest("Wiki Loves Earth", 2014, "Andorra & Catalan areas", Some("Monument"))) === "regions") and
         (PlaceScheme.of(contest("Wiki Loves Earth", 2014, "Andorra & Catalan areas", Some("Monument"))) must
           beSome(beAnInstanceOf[PlaceScheme.Regions]))

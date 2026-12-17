@@ -29,9 +29,9 @@ class StartStopViewSpec extends AppSpec {
     "be named by what it does, for a round and for a juror" in {
       for {
         (what, withText) <- Seq("round" -> true, "juror" -> false)
-        active           <- Seq(true, false)
+        active <- Seq(true, false)
       } yield {
-        val b      = button(active, withText, what)
+        val b = button(active, withText, what)
         val action = if (active) "stop" else "start"
         (b.attr("aria-label") must_== s"$what.$action") and (b.attr("title") must_== s"$what.$action")
       }
@@ -40,7 +40,7 @@ class StartStopViewSpec extends AppSpec {
     "be grey in both variants, the state shown by the icon and the name, not by colour" in {
       for {
         (what, withText) <- Seq("round" -> true, "juror" -> false)
-        active           <- Seq(true, false)
+        active <- Seq(true, false)
       } yield {
         val b = button(active, withText, what)
         (b.hasClass("btn-outline-secondary") must beTrue) and
@@ -53,18 +53,22 @@ class StartStopViewSpec extends AppSpec {
 
     "on the Rounds page, name the round, held by a job or not, and be as compact as the row's Actions [2026-12-02]" in {
       def named(active: Boolean, whenJobEnds: Boolean) =
-        Jsoup.parse(views.html.snippets.startStop(active, 7L, 3L, submit, withText = !whenJobEnds, whenJobEnds = whenJobEnds,
-          roundName = Some("Final"))(LargeViewRenders.realMessages, request).body).selectFirst("button")
+        Jsoup.parse(
+          views.html.snippets.startStop(active, 7L, 3L, submit, withText = !whenJobEnds, whenJobEnds = whenJobEnds,
+            roundName = Some("Final"))(LargeViewRenders.realMessages, request).body)
+          .selectFirst("button")
       val expected = Seq(
         (true, false) -> "Stop round Final", (false, false) -> "Start round Final",
         (true, true) -> "Stop round Final when its job ends", (false, true) -> "Start round Final when its job ends")
       foreach(expected) { case ((active, held), name) =>
         val b = named(active, held)
-        (b.attr("aria-label") must_== name) and (b.attr("title") must_== name) and (b.hasClass("wlx-start-stop") must beTrue)
+        (b.attr("aria-label") must_== name) and (b.attr("title") must_== name) and
+          (b.hasClass("wlx-start-stop") must beTrue)
       } and {
         // a juror's, as before
         val juror = Jsoup.parse(views.html.snippets.startStop(true, 7L, 3L, submit, withText = false, what = "juror")(
-          LargeViewRenders.realMessages, request).body).selectFirst("button")
+          LargeViewRenders.realMessages, request).body)
+          .selectFirst("button")
         juror.attr("aria-label") must_== "Pause the juror's voting"
       }
     }

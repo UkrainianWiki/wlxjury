@@ -33,7 +33,9 @@ class UserPasswordSpec extends DbSpec {
     root.addAppender(appender)
     try {
       val result = body
-      (result, appender.list.asScala.toSeq.map(e => e.getFormattedMessage + Option(e.getThrowableProxy).fold("")(" " + _.getMessage)))
+      (result,
+        appender.list.asScala.toSeq.map(e =>
+          e.getFormattedMessage + Option(e.getThrowableProxy).fold("")(" " + _.getMessage)))
     } finally {
       root.detachAppender(appender)
       appender.stop()
@@ -56,10 +58,12 @@ class UserPasswordSpec extends DbSpec {
     }
 
     "not fail the sign-in when the hash can't be stored, logging the account id only" in {
-      val user = User.create(User("A", "a@example.com", password = Some(legacy("old")))).copy(password = Some(legacy("old")))
+      val user =
+        User.create(User("A", "a@example.com", password = Some(legacy("old")))).copy(password = Some(legacy("old")))
       val newHash = PasswordHasher.default.hash("old")
       val (signedIn, lines) = logged {
-        User.upgradeHash(user, legacy("old"), newHash)((_, _, _) => throw new java.sql.SQLException(s"lock wait $newHash"))
+        User.upgradeHash(user, legacy("old"), newHash)((_, _, _) =>
+          throw new java.sql.SQLException(s"lock wait $newHash"))
       }
       signedIn.id === user.id
       signedIn.password === Some(legacy("old"))

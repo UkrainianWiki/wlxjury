@@ -23,9 +23,11 @@ class JurorContestsSpec extends AppDbSpec {
 
   private def send(app: Application, method: String, path: String, user: User, contestId: Long,
       headers: (String, String)*): Future[Result] =
-    route(app, FakeRequest(method, path)
-      .withHeaders(Seq(ACCEPT -> "text/html") ++ headers: _*)
-      .withSession(Secured.UserName -> user.email, Secured.CurrentContestId -> contestId.toString).withCSRFToken).get
+    route(app,
+      FakeRequest(method, path)
+        .withHeaders(Seq(ACCEPT -> "text/html") ++ headers: _*)
+        .withSession(Secured.UserName -> user.email, Secured.CurrentContestId -> contestId.toString).withCSRFToken)
+      .get
 
   /** The contests the navbar's switcher offers on the user's profile page (none: no switcher). */
   private def switcher(app: Application, user: User, contestId: Long): Seq[String] = {
@@ -163,7 +165,8 @@ class JurorContestsSpec extends AppDbSpec {
         createContests(10, 20, 30)
         val mixed = member("mixed@example.com", 30L -> "jury", 20L -> "organizer", 10L -> "jury")
         val start = send(app, GET, "/", mixed, 30)
-        val switches = Jsoup.parse(contentAsString(start)).select("form.no-round-switch").asScala.map(_.attr("action")).toSeq
+        val switches =
+          Jsoup.parse(contentAsString(start)).select("form.no-round-switch").asScala.map(_.attr("action")).toSeq
         (switcher(app, mixed, 30).sorted === Seq("/switch-contest/20", "/switch-contest/30")) and
           (status(start) === OK) and
           (switches === Seq("/switch-contest/20"))
@@ -234,7 +237,8 @@ class JurorContestsSpec extends AppDbSpec {
           (closedItems(html) must beEmpty) and
           (Jsoup.parse(html).select(".alert h1").text === "No round yet") and
           (html must contain("No round configured yet.")) and
-          (services.GalleryService.closedRounds(Secured.inCurrentContest(User.findById(juror.getId).get, Some("10"))) must beEmpty)
+          (services.GalleryService.closedRounds(
+            Secured.inCurrentContest(User.findById(juror.getId).get, Some("10"))) must beEmpty)
       }
     }
   }

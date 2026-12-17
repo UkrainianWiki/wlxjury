@@ -31,7 +31,8 @@ import scala.util.control.NonFatal
   * `/api`. What passes: a route written here at a path no probe uses, and an endpoint given to
   * Tapir's interpreter without going through `Api.serverEndpoints`. A reviewer still checks a new route.
   */
-class ApiRouter @Inject() (api: Api, graphql: GraphQLController, blocking: BlockingExecutionContext)(implicit
+class ApiRouter @Inject() (api: Api, graphql: GraphQLController, blocking: BlockingExecutionContext)(
+    implicit
     ec: ExecutionContext,
     mat: Materializer
 ) extends SimpleRouter {

@@ -1,7 +1,7 @@
 package services.jobs
 
 import org.specs2.mutable.Specification
-import play.api.i18n.Messages.{parse, UrlMessageSource}
+import play.api.i18n.Messages.{UrlMessageSource, parse}
 import play.api.i18n.{DefaultMessagesApi, Lang, MessagesImpl}
 import services.diagnostics.ContestHealth
 
@@ -28,7 +28,7 @@ class CountCheckTextsSpec extends Specification {
 
     "say the round's files and the files expected, by the round's number" in {
       implicit val en: MessagesImpl = messages("en")
-      val more  = JobError(JobError.CountTotalKey, Seq("4", "1", "0")).message
+      val more = JobError(JobError.CountTotalKey, Seq("4", "1", "0")).message
       val fewer = JobError(JobError.CountTotalKey, Seq("4", "19", "20")).message
       (more must startWith("round 4: ")) and (more must contain("has 1 file, 0 expected")) and
         (more must not(contain(" of 0"))) and (fewer must contain("has 19 files, 20 expected")) and
@@ -38,15 +38,16 @@ class CountCheckTextsSpec extends Specification {
     "say the files the job added against those expected where the total came out right" in {
       implicit val en: MessagesImpl = messages("en")
       val own = JobError(JobError.CountOwnKey, Seq("4", "5", "6")).message
-      (own must startWith("round 4: ")) and (own must contain("has 5 of the files this job added, 6 expected: the round may have changed while the job ran.")) and
+      (own must startWith("round 4: ")) and (own must contain(
+        "has 5 of the files this job added, 6 expected: the round may have changed while the job ran.")) and
         (own must not(contain("5 of 6 files")))
     }
 
     "say so in every language, with its numbers" in {
       foreach(langs) { l =>
-        val m     = messages(l)
+        val m = messages(l)
         val total = JobError(JobError.CountTotalKey, Seq("4", "19", "20")).message(m)
-        val own   = JobError(JobError.CountOwnKey, Seq("4", "5", "6")).message(m)
+        val own = JobError(JobError.CountOwnKey, Seq("4", "5", "6")).message(m)
         (total must contain("4")) and (total must contain("19")) and (total must contain("20")) and
           (own must contain("5")) and (own must contain("6")) and (total must not(contain("{"))) and
           (own must not(contain("{")))

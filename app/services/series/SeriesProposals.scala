@@ -57,11 +57,13 @@ object SeriesProposals {
       val place = members.head._3
       val existing = liveSeries.filter(SeriesIdentity.seriesOf(_, contestType, place)).sortBy(_.id).headOption
       // years held by the existing series' live contests
-      val taken = existing.toSeq.flatMap(s => contests.filter(c => c.seriesId.contains(s.id) && !c.retired).map(_.year)).toSet
+      val taken =
+        existing.toSeq.flatMap(s => contests.filter(c => c.seriesId.contains(s.id) && !c.retired).map(_.year)).toSet
       val byYear = members.map(_._1).groupBy(_.year)
       val duplicate = byYear.values.filter(_.size > 1).flatten.toSeq
       val takenOut = byYear.values.filter(_.size == 1).flatten.filter(c => taken(c.year)).toSeq
-      val kept = members.map(_._1).filterNot(c => duplicate.contains(c) || takenOut.contains(c)).sortBy(c => (-c.year, c.getId))
+      val kept =
+        members.map(_._1).filterNot(c => duplicate.contains(c) || takenOut.contains(c)).sortBy(c => (-c.year, c.getId))
       val campaigns = kept.map(_.campaign.map(_.trim).filter(_.nonEmpty)).distinct
       val proposal = Option.when(kept.nonEmpty)(Proposal(s"${contestType.code}:${place.key}", contestType, place,
         existing.fold(SeriesIdentity.suggestedName(contestType, place))(_.name), kept, existing,

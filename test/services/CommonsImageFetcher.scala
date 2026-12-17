@@ -16,15 +16,15 @@ trait CommonsImageFetcher {
   /** Fetch up to `limit` eligible images from a Commons category via scalawiki. */
   def fetchImagesFromCommons(category: String, limit: Int): Seq[Image] = {
     // anonymous: tests never log in (scalawiki's default reads SCALAWIKI_LOGIN)
-    val bot   = services.imports.AnonymousBots.bot("commons.wikimedia.org")
+    val bot = services.imports.AnonymousBots.bot("commons.wikimedia.org")
     val pages = Await.result(
       bot
         .page(category)
         .imageInfoByGenerator(
           "categorymembers",
           "cm",
-          namespaces  = Set(Namespace.FILE),
-          props       = imageInfoProps,
+          namespaces = Set(Namespace.FILE),
+          props = imageInfoProps,
           titlePrefix = None
         )
         .map(_.toSeq),
@@ -34,10 +34,10 @@ trait CommonsImageFetcher {
       .flatMap { page =>
         page.images.headOption.flatMap { ii =>
           for {
-            id  <- page.id
+            id <- page.id
             url <- ii.url
-            w   <- ii.width
-            h   <- ii.height
+            w <- ii.width
+            h <- ii.height
           } yield Image(id, page.title, Some(url), ii.pageUrl, w, h, mime = ii.mime, mediaType = ii.mediaType)
         }
       }

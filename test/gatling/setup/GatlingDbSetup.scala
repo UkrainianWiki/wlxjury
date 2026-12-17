@@ -15,8 +15,8 @@ case class GatlingFixtureData(
     contestId: Long,
     roundBinaryId: Long,
     roundRatingId: Long,
-    jurors: Seq[(Long, String, String)],     // (id, email, plainPassword)
-    organizer: (Long, String, String),        // (id, email, plainPassword)
+    jurors: Seq[(Long, String, String)], // (id, email, plainPassword)
+    organizer: (Long, String, String), // (id, email, plainPassword)
     imagePageIds: Seq[Long],
     regions: Seq[String],
     votingPairs: Seq[(Long, Long, Long, Int)], // (juryId, pageId, roundId, rate)
@@ -61,7 +61,7 @@ object GatlingDbSetup {
       .sortBy(_.id)
       .map { u =>
         val email = u.email
-        val idx   = email.replaceAll("juror(\\d+)@.*", "$1")
+        val idx = email.replaceAll("juror(\\d+)@.*", "$1")
         (u.id.get, email, s"pass$idx")
       }
 
@@ -81,10 +81,10 @@ object GatlingDbSetup {
              WHERE round_id = ${binaryRound.id.get} LIMIT 25000"""
         .map(rs => (rs.long("jury_id"), rs.long("page_id"), rs.long("round_id"), rs.int("rate")))
         .list() ++
-       sql"""SELECT jury_id, page_id, round_id, rate FROM vote
+        sql"""SELECT jury_id, page_id, round_id, rate FROM vote
              WHERE round_id = ${ratingRound.id.get} LIMIT 25000"""
-        .map(rs => (rs.long("jury_id"), rs.long("page_id"), rs.long("round_id"), rs.int("rate")))
-        .list())
+          .map(rs => (rs.long("jury_id"), rs.long("page_id"), rs.long("round_id"), rs.int("rate")))
+          .list())
 
     GatlingFixtureData(port = port, contestId = contestId,
       roundBinaryId = binaryRound.id.get, roundRatingId = ratingRound.id.get,
@@ -99,10 +99,12 @@ object GatlingDbSetup {
   def ensureExtraOrganizers(contestId: Long, n: Int): Seq[(Long, String, String)] =
     (2 to n + 1).map { i =>
       val email = s"organizer$i@gatling.test"
-      val pass  = s"orgpass$i"
+      val pass = s"orgpass$i"
       val user = User.findByEmail(email).headOption.getOrElse(
         User.create(fullname = s"Organizer $i", email = email, passwordHash = PasswordHasher.default.hash(pass),
-                    roles = Set("admin"), contestId = Some(contestId)))
+          roles = Set("admin"),
+          contestId = Some(contestId))
+      )
       (user.id.get, email, pass)
     }
 
@@ -118,9 +120,9 @@ object GatlingDbSetup {
     */
   def uncountedRounds()(implicit session: DBSession = AutoSession): Seq[UncountedRound] =
     sql"SELECT id FROM round ORDER BY id".map(_.long(1)).list().flatMap { roundId =>
-      val state   = RoundCounts.state(roundId)
+      val state = RoundCounts.state(roundId)
       val drifted = RoundCounts.drift(roundId).size
-      val clean   = state.forall(s => s.genDone >= s.gen && s.dirtyFiles == 0) && drifted == 0
+      val clean = state.forall(s => s.genDone >= s.gen && s.dirtyFiles == 0) && drifted == 0
       Option.unless(clean)(UncountedRound(roundId, state, drifted))
     }
 
@@ -131,40 +133,40 @@ object GatlingDbSetup {
   def load(port: Int, cfg: GatlingConfig.type, recompute: services.counts.RoundCountsRecompute): GatlingFixtureData = {
     val numUsers = cfg.users
     val fraction = cfg.jurorFraction
-    val maxRate  = cfg.maxRate
-    val rng      = new Random(42)
+    val maxRate = cfg.maxRate
+    val rng = new Random(42)
 
     // ── Entity creation (auto-commits individually; small row counts) ─────────
     // The contest's images come from its category, as in production: a first round
     // (no previous rounds) and the edit page's "new files" count load them from there.
     val categoryId = CategoryJdbc.findOrInsert(ImageCategory)
-    val contest   = ContestJuryJdbc.create(id = None, name = ContestName, year = ContestYear, country = ContestCountry,
-                                           categoryId = Some(categoryId),
-                                           monumentIdTemplate = Some("Monument Ukraine"))
+    val contest = ContestJuryJdbc.create(id = None, name = ContestName, year = ContestYear, country = ContestCountry,
+      categoryId = Some(categoryId),
+      monumentIdTemplate = Some("Monument Ukraine"))
     val contestId = contest.id.get
 
     val jurors = (1 to numUsers).map { i =>
-      val email    = s"juror$i@gatling.test"
+      val email = s"juror$i@gatling.test"
       val password = s"pass$i"
-      val user     = User.create(fullname = s"Juror $i", email = email,
-                                 passwordHash = PasswordHasher.default.hash(password), roles = Set("jury"),
-                                 contestId = Some(contestId))
+      val user = User.create(fullname = s"Juror $i", email = email,
+        passwordHash = PasswordHasher.default.hash(password), roles = Set("jury"),
+        contestId = Some(contestId))
       (user.id.get, email, password)
     }
 
-    val orgEmail    = "organizer@gatling.test"
+    val orgEmail = "organizer@gatling.test"
     val orgPassword = "orgpass"
-    val orgUser     = User.create(fullname = "Organizer", email = orgEmail,
-                                  passwordHash = PasswordHasher.default.hash(orgPassword), roles = Set("admin"),
-                                  contestId = Some(contestId))
-    val organizer   = (orgUser.id.get, orgEmail, orgPassword)
+    val orgUser = User.create(fullname = "Organizer", email = orgEmail,
+      passwordHash = PasswordHasher.default.hash(orgPassword), roles = Set("admin"),
+      contestId = Some(contestId))
+    val organizer = (orgUser.id.get, orgEmail, orgPassword)
 
     val binaryRound = Round.create(Round(id = None, number = 1, name = Some(BinaryRoundName),
-                                         contestId = contestId, rates = Round.binaryRound, active = true))
+      contestId = contestId, rates = Round.binaryRound, active = true))
     val ratingRound = Round.create(Round(id = None, number = 2, name = Some(RatingRoundName),
-                                         contestId = contestId,
-                                         rates = Round.rateRounds.find(_.id == maxRate).getOrElse(Round.rateRounds.last),
-                                         active = true))
+      contestId = contestId,
+      rates = Round.rateRounds.find(_.id == maxRate).getOrElse(Round.rateRounds.last),
+      active = true))
 
     val jurorUsers = jurors.map { case (id, _, _) =>
       RoundUser(roundId = binaryRound.id.get, userId = id, role = "jury", active = true)
@@ -179,7 +181,7 @@ object GatlingDbSetup {
     // 2026-11-30-test-framework-evaluation.md §12). The same rows, ids and values as when it was:
     // the same batches in the same order, and the same random draws (insertVotes).
     val jurorIds = jurors.map(_._1).toVector
-    val perFile  = math.round(jurorIds.length * fraction).toInt
+    val perFile = math.round(jurorIds.length * fraction).toInt
     val rates: Seq[(Long, () => Int)] = Seq(
       binaryRound.id.get -> (() => if (rng.nextBoolean()) 1 else -1),
       ratingRound.id.get -> (() => rng.nextInt(maxRate) + 1)
@@ -240,7 +242,7 @@ object GatlingDbSetup {
   }
 
   private val MonumentsCsv = "data/wlm-ua-monuments.csv"
-  private val ImagesCsv    = "data/wlm-UA-images-2025.csv"
+  private val ImagesCsv = "data/wlm-UA-images-2025.csv"
 
   /** Votes per JDBC batch (db practices §3.5). */
   private val VoteBatch = 5000
@@ -256,7 +258,7 @@ object GatlingDbSetup {
     * of the two rounds, interleaved (binary, rating, binary, …).
     */
   private def insertVotes(pageIds: Vector[Long], monumentOf: Map[Long, Option[String]], jurorIds: Vector[Long],
-                          perFile: Int, rng: Random, rates: Seq[(Long, () => Int)])(implicit
+      perFile: Int, rng: Random, rates: Seq[(Long, () => Int)])(implicit
       session: DBSession): Seq[(Long, Long, Long, Int)] = {
     val batch = ArrayBuffer.empty[Vote]
     def flush(): Unit = if (batch.nonEmpty) {
@@ -265,12 +267,12 @@ object GatlingDbSetup {
     }
     val firstVotes = rates.map { case (roundId, rate) =>
       val chosen = pageIds.map(_ => rng.shuffle(jurorIds).take(perFile))
-      val first  = Vector.newBuilder[Vote]
-      var kept   = 0
+      val first = Vector.newBuilder[Vote]
+      var kept = 0
       pageIds.iterator.zip(chosen.iterator).foreach { case (pageId, juryIds) =>
         juryIds.foreach { juryId =>
           val vote = Vote(pageId = pageId, juryId = juryId, roundId = roundId, rate = rate(),
-                          monumentId = monumentOf.getOrElse(pageId, None))
+            monumentId = monumentOf.getOrElse(pageId, None))
           if (kept < PairsPerRound) {
             first += vote
             kept += 1
@@ -289,11 +291,11 @@ object GatlingDbSetup {
 
   private def monument(row: Map[String, String]): Monument =
     new Monument(
-      id   = row("id"),
+      id = row("id"),
       name = row("name"),
-      lat  = row.get("lat"),
-      lon  = row.get("lon"),
-      typ  = row.get("type"),
+      lat = row.get("lat"),
+      lon = row.get("lon"),
+      typ = row.get("type"),
       year = row.get("year_of_construction"),
       city = row.get("municipality"),
       page = row("id")
@@ -304,17 +306,17 @@ object GatlingDbSetup {
     row.get("page_id").filter(_.nonEmpty).flatMap { pid =>
       scala.util.Try(pid.toLong).toOption.map { pageId =>
         Image(
-          pageId     = pageId,
-          title      = row.getOrElse("title", ""),
-          url        = row.get("url").filter(_.nonEmpty),
-          pageUrl    = row.get("page_url").filter(_.nonEmpty),
-          width      = row.get("width").flatMap(s => scala.util.Try(s.toInt).toOption).getOrElse(0),
-          height     = row.get("height").flatMap(s => scala.util.Try(s.toInt).toOption).getOrElse(0),
+          pageId = pageId,
+          title = row.getOrElse("title", ""),
+          url = row.get("url").filter(_.nonEmpty),
+          pageUrl = row.get("page_url").filter(_.nonEmpty),
+          width = row.get("width").flatMap(s => scala.util.Try(s.toInt).toOption).getOrElse(0),
+          height = row.get("height").flatMap(s => scala.util.Try(s.toInt).toOption).getOrElse(0),
           monumentId = row.get("monument_id").filter(_.nonEmpty),
-          author     = row.get("author").filter(_.nonEmpty),
-          size       = row.get("size_bytes").flatMap(s => scala.util.Try(s.toInt).toOption),
-          mime       = row.get("mime").filter(_.nonEmpty),
-          mediaType  = row.get("media_type").filter(_.nonEmpty)
+          author = row.get("author").filter(_.nonEmpty),
+          size = row.get("size_bytes").flatMap(s => scala.util.Try(s.toInt).toOption),
+          mime = row.get("mime").filter(_.nonEmpty),
+          mediaType = row.get("media_type").filter(_.nonEmpty)
         )
       }
     }

@@ -35,26 +35,31 @@ object ReuseCopyHarness {
     // every connection READ ONLY on the server before its first use: any write fails
     config.setConnectionInitSql("SET SESSION TRANSACTION READ ONLY")
     val dataSource = new com.zaxxer.hikari.HikariDataSource(config)
-    ConnectionPool.singleton(new DataSourceConnectionPool(dataSource, closer = new DataSourceCloser {
-      def close(): Unit = dataSource.close()
-    }))
+    ConnectionPool.singleton(new DataSourceConnectionPool(dataSource,
+      closer = new DataSourceCloser {
+        def close(): Unit = dataSource.close()
+      }))
     GlobalSettings.loggingSQLAndTime = LoggingSQLAndTimeSettings(enabled = false)
     val settings = ReuseReport.Settings()
     try {
       DB.readOnly { implicit s =>
         // a read-only session (ScalikeJDBC refuses updates in it) on a connection READ ONLY on the server
-        require(sql"SELECT @@session.tx_read_only".map(_.int(1)).single.apply().contains(1), "the session is not read-only")
+        require(sql"SELECT @@session.tx_read_only".map(_.int(1)).single.apply().contains(1),
+          "the session is not read-only")
         val contests = sql"SELECT id, name, year, country, images, category_id, campaign FROM contest_jury ORDER BY id"
-          .map(rs => ContestJury(Some(rs.long(1)), rs.string(2), rs.int(3), rs.stringOpt(4).getOrElse(""), rs.stringOpt(5),
-            rs.longOpt(6), campaign = rs.stringOpt(7)))
+          .map(rs =>
+            ContestJury(Some(rs.long(1)), rs.string(2), rs.int(3), rs.stringOpt(4).getOrElse(""), rs.stringOpt(5),
+              rs.longOpt(6), campaign = rs.stringOpt(7)))
           .list.apply()
         val catalog = ReuseReport.Catalog(contests, Nil)
         val t0 = System.nanoTime()
         val samples = contests.flatMap(c => ReuseReport.eraSample(c, settings))
         val eras = ReuseReport.Eras.of(samples)
         val erasMs = (System.nanoTime() - t0) / 1000000
-        Files.write(out.resolve("eras.json"), Json.prettyPrint(Json.toJson(eras.years.map(y =>
-          Json.obj("year" -> y.year, "page" -> y.page, "round" -> y.round)))).getBytes(UTF_8))
+        Files.write(out.resolve("eras.json"),
+          Json.prettyPrint(Json.toJson(eras.years.map(y =>
+            Json.obj("year" -> y.year, "page" -> y.page, "round" -> y.round))))
+            .getBytes(UTF_8))
         val lines = contests.map { c =>
           val start = System.nanoTime()
           val report = ReuseReport.report(c, eras, settings, Some(catalog))
@@ -65,8 +70,10 @@ object ReuseCopyHarness {
               Json.prettyPrint(Json.toJson(api.DiagnosticsJson.reuseContest(report))).getBytes(UTF_8))
           Json.obj("ms" -> ms, "summary" -> Json.toJson(summary))
         }
-        Files.write(out.resolve("summaries.json"), Json.prettyPrint(Json.obj("erasMs" -> erasMs, "samples" -> samples.size,
-          "contests" -> lines)).getBytes(UTF_8))
+        Files.write(out.resolve("summaries.json"),
+          Json.prettyPrint(Json.obj("erasMs" -> erasMs, "samples" -> samples.size,
+            "contests" -> lines))
+            .getBytes(UTF_8))
         println(s"eras: ${samples.size} samples in $erasMs ms; ${contests.size} contests reported to $out")
       }
     } finally ConnectionPool.closeAll()

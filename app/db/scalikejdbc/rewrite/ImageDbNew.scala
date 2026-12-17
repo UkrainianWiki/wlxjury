@@ -294,7 +294,8 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
         val images = sql"select ${i.result.*} from images i where i.page_id in ($pageIds)"
           .map(ImageJdbc(i)(_)).list().map(image => image.pageId -> image).toMap
         val conditions =
-          copy(regions = Set.empty, keyset = None, withPageId = None, commentsIn = None, monumentId = None, author = None,
+          copy(regions = Set.empty, keyset = None, withPageId = None, commentsIn = None, monumentId = None,
+            author = None,
             pageIds = None).where()
         val inPage = if (conditions.value.isEmpty) sqls"where" else sqls"$conditions and"
         val votes = sql"select ${VoteJdbc.resultAll(s)} from vote s $inPage s.page_id in ($pageIds) order by s.id"
@@ -310,7 +311,8 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
       val keys = columns.indices.map(n => s"k$n")
       val select = columns.zip(keys).map { case ((expr, _), k) => s"$expr as $k" }.mkString(", ")
       val from = if (monumentJoin) join(monuments = true) else " from vote s"
-      val inner = sqls"${SQLSyntax.createUnsafely(s"select $select $from")} ${where(withPage = true)} group by s.page_id $having"
+      val inner =
+        sqls"${SQLSyntax.createUnsafely(s"select $select $from")} ${where(withPage = true)} group by s.page_id $having"
       val outer = SQLSyntax.createUnsafely(
         s"select ${keys.mkString(", ")}, count(*) from (") +
         inner +
@@ -323,7 +325,8 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
       * counts.
       */
     def allPageIds()(implicit session: DBSession = autoSession): Seq[Long] = {
-      val listed = (if (groupWithDetails) files else this).copy(order = Nil, limit = None, keyset = None, withPageId = None)
+      val listed =
+        (if (groupWithDetails) files else this).copy(order = Nil, limit = None, keyset = None, withPageId = None)
       sql"${listed.query(idOnly = true, noLimit = true)}".map(_.long(1)).list().distinct
     }
 
@@ -369,8 +372,7 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
               from (select coalesce(c.user_id, 0) uid, count(*) n
                     from ($ids) t straight_join comment c on c.contest_id = $contestId and c.room = t.pi_on_i$inRound
                     group by coalesce(c.user_id, 0)) g
-              left join (select c.user_id, max(c.id) mid from comment c where c.contest_id = $contestId${
-                SQLSyntax.createUnsafely(SelectionQuery.inRound(None, None, hiddenCommentRounds))} group by c.user_id) latest
+              left join (select c.user_id, max(c.id) mid from comment c where c.contest_id = $contestId${SQLSyntax.createUnsafely(SelectionQuery.inRound(None, None, hiddenCommentRounds))} group by c.user_id) latest
                 on latest.user_id = g.uid
               left join comment named on named.id = latest.mid"""
           .map(rs => (rs.long(1), rs.int(2), rs.stringOpt(3))).list()
@@ -422,10 +424,10 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
         val ((name, dir), value) = columns(i)
         val c = column(name)
         val step = (dir, value) match {
-          case (1, Some(v))  => sqls"(${c} is null or ${c} < $v)"
-          case (1, None)     => sqls"false"
-          case (_, Some(v))  => sqls"(${c} is not null and ${c} > $v)"
-          case (_, None)     => sqls"${c} is not null"
+          case (1, Some(v)) => sqls"(${c} is null or ${c} < $v)"
+          case (1, None)    => sqls"false"
+          case (_, Some(v)) => sqls"(${c} is not null and ${c} > $v)"
+          case (_, None)    => sqls"${c} is not null"
         }
         sqls"(${SQLSyntax.join(equal :+ step, sqls"and")})"
       }
@@ -455,7 +457,8 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
                  AND s.round_id = $round ${ofMonument("s")} ${ofAuthor("s")} ${ofFiles("s")}"""
         case None =>
           val (region, monumentJoin) =
-            if (subRegions) (SQLSyntax.createUnsafely(s"m.$regionColumn"), sqls"JOIN monument m ON m.id = ri.monument_id")
+            if (subRegions)
+              (SQLSyntax.createUnsafely(s"m.$regionColumn"), sqls"JOIN monument m ON m.id = ri.monument_id")
             else (sqls"ri.region", sqls"")
           sql"""SELECT DISTINCT $region
                FROM round_image ri
@@ -530,8 +533,7 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
       */
     private def commentedJoin(pageId: SQLSyntax): SQLSyntax =
       commentsIn.fold(sqls"")(contestId =>
-        sqls"""LEFT JOIN (SELECT DISTINCT c.room FROM comment c WHERE c.contest_id = $contestId${
-          SelectionQuery.inRoundBound(commentsRound, commentsBy, hiddenCommentRounds)}) cm ON cm.room = $pageId""")
+        sqls"""LEFT JOIN (SELECT DISTINCT c.room FROM comment c WHERE c.contest_id = $contestId${SelectionQuery.inRoundBound(commentsRound, commentsBy, hiddenCommentRounds)}) cm ON cm.room = $pageId""")
 
     /** A factor of a count's term: 1 for a commented file, else 0 ([[commentedJoin]]); nothing without it. */
     private def commentedHit: SQLSyntax = commentsIn.fold(sqls"")(_ => sqls" * (cm.room IS NOT NULL)")
@@ -612,9 +614,8 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
     private lazy val pageWithoutComments: Option[Long] =
       for {
         contestId <- commentsIn
-        pageId    <- withPageId
-        if sql"select 1 from comment c where c.contest_id = $contestId and c.room = $pageId${
-          SQLSyntax.createUnsafely(commentScope)} limit 1"
+        pageId <- withPageId
+        if sql"select 1 from comment c where c.contest_id = $contestId and c.room = $pageId${SQLSyntax.createUnsafely(commentScope)} limit 1"
           .map(_.int(1)).single().isEmpty
       } yield pageId
 
@@ -658,7 +659,8 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
             val region = regions.head
             val likeParam = region + "%"
             if (subRegions) sqls"s.monument_id like $likeParam"
-            else sqls"s.monument_id like $likeParam and ${SQLSyntax.createUnsafely(regionOf("s.monument_id"))} = $region"
+            else
+              sqls"s.monument_id like $likeParam and ${SQLSyntax.createUnsafely(regionOf("s.monument_id"))} = $region"
           }
         },
         monumentId.map(m => sqls"s.monument_id = $m and binary s.monument_id = $m"),
@@ -746,8 +748,7 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
       */
     def commented(contestId: Long, roundId: Option[Long] = None, userId: Option[Long] = None,
         hidden: Seq[Long] = Nil): SQLSyntax =
-      sqls"s.page_id in (select c.room from comment c where c.contest_id = $contestId${
-        SQLSyntax.createUnsafely(inRound(roundId, userId, hidden))})"
+      sqls"s.page_id in (select c.room from comment c where c.contest_id = $contestId${SQLSyntax.createUnsafely(inRound(roundId, userId, hidden))})"
 
     /** Conditions on a comment `c` (after its contest's): written in the round, by the account
       * (`user_id`), each if given, and not in the `hidden` rounds (a juror's: the contest's rounds

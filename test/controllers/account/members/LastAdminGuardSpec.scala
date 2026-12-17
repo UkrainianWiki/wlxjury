@@ -1,6 +1,7 @@
 package controllers
 package account.members
 
+import LastAdminGuardFixture.{admin, dropped, invitation, role}
 import db.scalikejdbc._
 import org.apache.pekko.stream.Materializer
 import org.intracer.wmua.ContestJury
@@ -11,14 +12,13 @@ import play.api.test._
 import scalikejdbc._
 import services.LastAdminGuard
 import services.series.{ContestSeries, SeriesAdmins}
+import testkit.Fixtures.verifiedRoot
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
-import LastAdminGuardFixture.{admin, dropped, invitation, role}
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
-import testkit.Fixtures.verifiedRoot
 
 /** The last-admin guard (docs/plans/2026-12-10-remove-contest-member.md, D2; its PR 1): nobody but root changes the
   * role of a contest's last admin to anything else, "No role" included, on Edit user (a role written at once or one
@@ -33,12 +33,14 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
 
   private val Refusal = "This is the contest’s only admin, so the role stays Admin."
 
-  private def save(by: User, sessionContest: Long, fields: Seq[(String, String)], mail: RecordingMail = new RecordingMail,
+  private def save(by: User, sessionContest: Long, fields: Seq[(String, String)],
+      mail: RecordingMail = new RecordingMail,
       signedIn: Boolean = true)(implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     val request = FakeRequest(POST, "/users/save")
     val withSession =
-      if (signedIn) request.withSession(Secured.UserName -> by.email, Secured.CurrentContestId -> sessionContest.toString)
+      if (signedIn)
+        request.withSession(Secured.UserName -> by.email, Secured.CurrentContestId -> sessionContest.toString)
       else request
     call(userController(mail).saveUser(), withSession.withFormUrlEncodedBody(fields: _*).withCSRFToken)
   }
@@ -195,9 +197,11 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
 
     def accept(token: String)(implicit app: Application): Result = {
       implicit val mat: Materializer = app.materializer
-      Await.result(call(loginController(new RecordingMail).acceptInvitation(),
-        FakeRequest(POST, "/invitation").withFormUrlEncodedBody("token" -> token, "password" -> "a new secret 1",
-          "repeat.password" -> "a new secret 1").withCSRFToken), 30.seconds)
+      Await.result(
+        call(loginController(new RecordingMail).acceptInvitation(),
+          FakeRequest(POST, "/invitation").withFormUrlEncodedBody("token" -> token, "password" -> "a new secret 1",
+            "repeat.password" -> "a new secret 1").withCSRFToken),
+        30.seconds)
     }
 
     "not demote the contest's last admin when accepted (an invitation a fellow admin, or they, sent): dropped, logged" in {
@@ -207,7 +211,8 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
         val b = admin("b@example.com", verified = false)
         val token = invitation(b, "jury", b)
         val (accepted, log) = accountLog(accept(token))
-        (accepted.header.status must beLessThan(400)) and (role(b) === Some(User.ADMIN_ROLE)) and (dropped(log, b) must beTrue)
+        (accepted.header.status must beLessThan(400)) and (role(b) === Some(User.ADMIN_ROLE)) and
+          (dropped(log, b) must beTrue)
       }
     }
 
@@ -217,7 +222,8 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
         val b = admin("b@example.com", verified = false)
         val token = invitation(b, "jury", verifiedRoot())
         val (accepted, log) = accountLog(accept(token))
-        (accepted.header.status must beLessThan(400)) and (role(b) === Some(User.JURY_ROLE)) and (dropped(log, b) must beFalse)
+        (accepted.header.status must beLessThan(400)) and (role(b) === Some(User.JURY_ROLE)) and
+          (dropped(log, b) must beFalse)
       }
     }
 
@@ -232,7 +238,8 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
         invitation(b, "jury", r)
         val (accepted, log) = accountLog(accept(token))
         (accepted.header.status must beLessThan(400)) and (role(b, 10) === Some("jury")) and
-          (role(b, 20) === Some("organizer")) and (dropped(log, b, 10) must beFalse) and (dropped(log, b, 20) must beFalse)
+          (role(b, 20) === Some("organizer")) and (dropped(log, b, 10) must beFalse) and
+          (dropped(log, b, 20) must beFalse)
       }
     }
 
@@ -244,7 +251,8 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
         val token = invitation(b, "jury", b, 20)
         invitation(b, "organizer", b)
         val (accepted, log) = accountLog(accept(token))
-        (accepted.header.status must beLessThan(400)) and (role(b, 10) === Some("admin")) and (role(b, 20) === Some("admin")) and
+        (accepted.header.status must beLessThan(400)) and (role(b, 10) === Some("admin")) and
+          (role(b, 20) === Some("admin")) and
           (dropped(log, b, 10) must beTrue) and (dropped(log, b, 20) must beTrue)
       }
     }

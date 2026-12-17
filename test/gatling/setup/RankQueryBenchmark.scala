@@ -1,10 +1,10 @@
 package gatling.setup
 
 import controllers.{GalleryView, ListOrder, RoundList, VoteFilter}
-import db.scalikejdbc.{ImageJdbc, Round}
 import db.scalikejdbc.rewrite.ImageDbNew.{Limit, SelectionQuery}
-import org.intracer.wmua.{BinaryOrder, ImageWithRating, Vote}
+import db.scalikejdbc.{ImageJdbc, Round}
 import org.intracer.wmua.ImageWithRating.Ranks
+import org.intracer.wmua.{BinaryOrder, ImageWithRating, Vote}
 import scalikejdbc._
 
 import java.io.{File, PrintWriter}
@@ -111,7 +111,6 @@ object RankQueryBenchmark {
   private def wIdSql(list: RoundList, q: SelectionQuery, total: Boolean): SQLSyntax =
     insertAt(idQuery(q).query(idOnly = true), From, windows(list.rankKey.columns, total))
 
-
   /** A narrow grouped by-rate page: aggregates and ranks from vote alone (filter All, no
     * monument join), the page's images read after.
     */
@@ -145,8 +144,9 @@ object RankQueryBenchmark {
   }
 
   private def readW(sql: SQLSyntax, total: Boolean)(read: WrappedResultSet => Long): Seq[(Long, String, Option[Int])] =
-    sql"$sql".map(rs => (read(rs), rankString(rs.int("rank_start"), rs.int("rank_n")),
-      if (total) Some(rs.int("list_total")) else None)).list()
+    sql"$sql".map(rs =>
+      (read(rs), rankString(rs.int("rank_start"), rs.int("rank_n")),
+        if (total) Some(rs.int("list_total")) else None)).list()
 
   private def byRateW(list: RoundList, page: Int, total: Boolean): View = {
     val c = new Clock
@@ -160,7 +160,6 @@ object RankQueryBenchmark {
     View(n, rows.map(_._1.pageId), rows.map(_._2), c.parts.toSeq)
   }
 
-
   private def byRateD(list: RoundList, page: Int): View = {
     val c = new Clock
     val q = paged(list, page)
@@ -170,10 +169,11 @@ object RankQueryBenchmark {
     }.list())
     val ids = rows.map(_._1)
     val images = c("images")(if (ids.isEmpty) Map.empty[Long, org.intracer.wmua.Image]
-      else sql"select ${i.result.*} from images i where i.page_id in ($ids)".map(ImageJdbc(i)(_)).list()
-        .map(im => im.pageId -> im).toMap)
+    else sql"select ${i.result.*} from images i where i.page_id in ($ids)".map(ImageJdbc(i)(_)).list()
+      .map(im => im.pageId -> im).toMap)
     val files = rows.flatMap { case (id, sum, n, a, r, _, _) =>
-      images.get(id).map(im => ImageWithRating(im, Seq(Vote(id, juryId = 0, roundId = 0, rate = sum)), n, Some(a), Some(r)))
+      images.get(id).map(im =>
+        ImageWithRating(im, Seq(Vote(id, juryId = 0, roundId = 0, rate = sum)), n, Some(a), Some(r)))
     }
     val total = rows.headOption.map(_._7).getOrElse(c("count")(list.query.count()))
     View(total, files.map(_.pageId), rows.map(_._6), c.parts.toSeq)
@@ -221,7 +221,8 @@ object RankQueryBenchmark {
   private val checkLabels = prop("checks", "").r
 
   private def guarded(label: String)(f: => Any): Unit =
-    if (checkLabels.findFirstIn(label).isDefined) try { f; () } catch { case e: Exception => check(label, ok = false, s"failed: ${e.getMessage}") }
+    if (checkLabels.findFirstIn(label).isDefined) try { f; () }
+    catch { case e: Exception => check(label, ok = false, s"failed: ${e.getMessage}") }
 
   private def firstDiff(a: Seq[(Long, String)], b: Seq[(Long, String)]): String =
     s"sizes ${a.size}/${b.size}, first diff at ${a.zip(b).indexWhere { case (x, y) => x != y }}: " +
@@ -232,8 +233,9 @@ object RankQueryBenchmark {
     */
   private def pagesOf(expected: Seq[(Long, String)], pageSize: Int): Seq[Int] = {
     val pages = (expected.size + pageSize - 1) / pageSize
-    val spanning = (1 until pages).find(p => expected(p * pageSize - 1)._2 == expected(p * pageSize)._2 &&
-      expected(p * pageSize)._2.contains("-")).map(_ + 1)
+    val spanning = (1 until pages).find(p =>
+      expected(p * pageSize - 1)._2 == expected(p * pageSize)._2 &&
+        expected(p * pageSize)._2.contains("-")).map(_ + 1)
     (Seq(1, 2, pages / 2, pages, pages + 1) ++ spanning).filter(_ >= 1).distinct.sorted
   }
 
@@ -247,7 +249,8 @@ object RankQueryBenchmark {
     val all: Seq[(Long, String)] =
       if (juror) {
         val q = list.query.copy(limit = Some(Limit(Some(1000000), Some(0))))
-        sql"${wJurorSql(list, q)}".map(rs => (rs.long(i.resultName.pageId.value), rankString(rs.int("rank_start"), rs.int("rank_n"))))
+        sql"${wJurorSql(list, q)}".map(rs =>
+          (rs.long(i.resultName.pageId.value), rankString(rs.int("rank_start"), rs.int("rank_n"))))
           .list()
       } else readW(wPageSql(list, list.query, total = false), total = false)(rs => rs.long(i.resultName.pageId.value))
         .map(r => r._1 -> r._2)
@@ -266,7 +269,8 @@ object RankQueryBenchmark {
       }
       if (!juror) {
         val k = byRateK(list, p)
-        check(s"$label page $p K", k.total == expected.size && k.ids.zip(k.ranks) == slice, s"${k.total} vs ${expected.size}")
+        check(s"$label page $p K", k.total == expected.size && k.ids.zip(k.ranks) == slice,
+          s"${k.total} vs ${expected.size}")
       }
     }
     println(s"[ranks] $label: ${expected.size} files, ${kc.counts.size} keys, pages ${pages.mkString(",")}")
@@ -316,8 +320,10 @@ object RankQueryBenchmark {
     out.groupBy(_.sample).values.foreach { round =>
       val a = round.find(_.variant == "A").get.view
       round.filter(_.variant != "A").foreach { o =>
-        check(s"${c.label} ${o.variant} sample ${o.sample}", o.view.ids == a.ids && o.view.ranks == a.ranks &&
-          (o.view.total < 0 || a.total < 0 || o.view.total == a.total), s"ids/ranks/total differ (${o.view.total} vs ${a.total})")
+        check(s"${c.label} ${o.variant} sample ${o.sample}",
+          o.view.ids == a.ids && o.view.ranks == a.ranks &&
+            (o.view.total < 0 || a.total < 0 || o.view.total == a.total),
+          s"ids/ranks/total differ (${o.view.total} vs ${a.total})")
       }
     }
     println(s"[ranks] timed ${c.label}")
@@ -350,7 +356,8 @@ object RankQueryBenchmark {
 
   def main(args: Array[String]): Unit = {
     // 2: a variant ranked or counted a list otherwise than today's queries
-    val status = try { body(); if (problems.isEmpty) 0 else 2 } catch { case e: Throwable => e.printStackTrace(); 1 }
+    val status = try { body(); if (problems.isEmpty) 0 else 2 }
+    catch { case e: Throwable => e.printStackTrace(); 1 }
     sys.exit(status)
   }
 
@@ -365,7 +372,8 @@ object RankQueryBenchmark {
       val rated = Round.findById(f.roundRatingId).get
       val binary = Round.findById(f.roundBinaryId).get
       val version = sql"select version()".map(_.string(1)).single().get
-      val regions = sql"""select ${SQLSyntax.createUnsafely(db.scalikejdbc.rewrite.ImageDbNew.regionOf("s.monument_id"))} r,
+      val regions =
+        sql"""select ${SQLSyntax.createUnsafely(db.scalikejdbc.rewrite.ImageDbNew.regionOf("s.monument_id"))} r,
                           count(distinct s.page_id) n from vote s where s.round_id = ${rated.getId}
                           group by r having r is not null order by n desc limit 2""".map(_.string(1)).list()
       val juror = f.jurors.map(_._1).maxBy(j =>
@@ -381,8 +389,11 @@ object RankQueryBenchmark {
 
       def byRate(round: Round, order: ListOrder = ListOrder.ByRate, filter: VoteFilter = VoteFilter.All,
           region: Option[String] = None, user: Long = 0) =
-        RoundList(round, user, region, filter, if (round.isBinary && order == ListOrder.ByRate && user == 0)
-          ListOrder.Binary(BinaryOrder.Default) else order, GalleryView.ByRate)
+        RoundList(round, user, region, filter,
+          if (round.isBinary && order == ListOrder.ByRate && user == 0)
+            ListOrder.Binary(BinaryOrder.Default)
+          else order,
+          GalleryView.ByRate)
       def fileList(round: Round, order: ListOrder = ListOrder.ByRate, filter: VoteFilter = VoteFilter.All,
           region: Option[String] = None, user: Long = 0) =
         RoundList(round, user, region, filter, order, GalleryView.FileList)
@@ -419,7 +430,8 @@ object RankQueryBenchmark {
           val expected = q.list().map(f => f.pageId -> kc(list.rankKey.values(f)))
           val got = readW(wPageSql(list, q, total = false), total = false)(rs => rs.long(i.resultName.pageId.value))
             .map(r => r._1 -> r._2)
-          check("rated two regions (monument join) whole list", got == expected && expected.nonEmpty, firstDiff(got, expected))
+          check("rated two regions (monument join) whole list", got == expected && expected.nonEmpty,
+            firstDiff(got, expected))
           println(s"[ranks] rated two regions: ${expected.size} files")
         }
         Seq(
@@ -438,23 +450,26 @@ object RankQueryBenchmark {
       val r2 = byRate(rated)
       val b1 = byRate(binary)
       val deep = (r2.query.count() + r2.pageSize - 1) / r2.pageSize / 2
-      def byRateCase(label: String, list: RoundList, page: Int) = Case(label, Seq(
-        "A" -> (() => byRateA(list, page)),
-        "K" -> (() => byRateK(list, page)),
-        "W" -> (() => byRateW(list, page, total = false)),
-        "WC" -> (() => byRateW(list, page, total = true)),
-        "D" -> (() => byRateD(list, page))
-      ))
-      def fileListCase(label: String, list: RoundList) = Case(label, Seq(
-        "A" -> (() => fileListA(list, 1, withCount = true)),
-        "K" -> (() => fileListA(list, 1, withCount = false)),
-        "W" -> (() => fileListW(list, 1, total = false)),
-        "WC" -> (() => fileListW(list, 1, total = true))
-      ))
-      def jurorCase(label: String, list: RoundList) = Case(label, Seq(
-        "A" -> (() => byRateA(list, 1, withCount = false)),
-        "W" -> (() => jurorW(list, 1))
-      ))
+      def byRateCase(label: String, list: RoundList, page: Int) = Case(label,
+        Seq(
+          "A" -> (() => byRateA(list, page)),
+          "K" -> (() => byRateK(list, page)),
+          "W" -> (() => byRateW(list, page, total = false)),
+          "WC" -> (() => byRateW(list, page, total = true)),
+          "D" -> (() => byRateD(list, page))
+        ))
+      def fileListCase(label: String, list: RoundList) = Case(label,
+        Seq(
+          "A" -> (() => fileListA(list, 1, withCount = true)),
+          "K" -> (() => fileListA(list, 1, withCount = false)),
+          "W" -> (() => fileListW(list, 1, total = false)),
+          "WC" -> (() => fileListW(list, 1, total = true))
+        ))
+      def jurorCase(label: String, list: RoundList) = Case(label,
+        Seq(
+          "A" -> (() => byRateA(list, 1, withCount = false)),
+          "W" -> (() => jurorW(list, 1))
+        ))
       val jr = byRate(rated, user = juror)
       val jb = byRate(binary, ListOrder.Binary(BinaryOrder.Default), user = bJuror)
       val all = Seq(
@@ -475,8 +490,9 @@ object RankQueryBenchmark {
         say(f"${"case"}%-26s ${"var"}%-4s ${"median"}%8s ${"min"}%8s ${"max"}%8s ${"Δ vs A med"}%11s ${"Δ min"}%8s ${"Δ max"}%8s  per-query medians")
         all.foreach { c =>
           val ss = run(c)
-          ss.foreach(s => csv.println(f"${s.label},${s.variant},${s.sample},${s.position},${s.view.ms}%.2f," +
-            s.view.parts.map { case (k, v) => f"$k=$v%.2f" }.mkString(";")))
+          ss.foreach(s =>
+            csv.println(f"${s.label},${s.variant},${s.sample},${s.position},${s.view.ms}%.2f," +
+              s.view.parts.map { case (k, v) => f"$k=$v%.2f" }.mkString(";")))
           csv.flush()
           val a = ss.filter(_.variant == "A").sortBy(_.sample).map(_.view.ms)
           c.variants.map(_._1).foreach { v =>

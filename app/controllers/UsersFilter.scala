@@ -32,7 +32,8 @@ final case class UsersFilter(
 
   /** The query params of the choices that aren't the default, in a fixed order (all years implicit). */
   def params: Seq[(String, String)] =
-    contests.copy(order = Order.Oldest).params.filterNot(_ == (YearParam -> "all")) ++ role.map(UsersFilter.RoleParam -> _)
+    contests.copy(order = Order.Oldest).params.filterNot(_ == (YearParam -> "all")) ++ role.map(
+      UsersFilter.RoleParam -> _)
 
   /** `url` with this filter's params added; as it is for the default filter. */
   def addTo(url: String): String = ContestsFilter.addParams(url, params)
@@ -53,7 +54,8 @@ object UsersFilter {
   /** From the route's params, as the contests page's ([[ContestsFilter.of]]); a missing or unknown
     * year is all years, a missing or unknown role any.
     */
-  def of(contestType: Option[String], year: Option[String], country: Option[String], role: Option[String]): UsersFilter = {
+  def of(contestType: Option[String], year: Option[String], country: Option[String], role: Option[String])
+      : UsersFilter = {
     val contests = ContestsFilter.of(contestType, year, country, None)
     UsersFilter(
       contests.year match {
@@ -85,7 +87,8 @@ final case class UsersFilterBar(
   import ContestsFilter._
 
   /** The Type, Country and Year menus' entries and choices; each choice the page with it, the role kept. */
-  val contestsBar: ContestsFilterBar = ContestsFilterBar(filter.contests, c => url(filter.withContests(c)), contests, locale)
+  val contestsBar: ContestsFilterBar =
+    ContestsFilterBar(filter.contests, c => url(filter.withContests(c)), contests, locale)
 
   private case class Membership(contest: ContestJury, place: Country, roles: Set[String])
 
@@ -107,7 +110,8 @@ final case class UsersFilterBar(
       role: Option[String]): Boolean =
     (kind.isEmpty && country == Country.All && year.isEmpty && role.isEmpty) ||
       memberships.exists { m =>
-        kind.forall(_ == m.contest.name.trim) && Country.matches(country, m.place) && year.forall(_ == m.contest.year) &&
+        kind.forall(_ == m.contest.name.trim) && Country.matches(country, m.place) && year.forall(
+          _ == m.contest.year) &&
           role.forall(m.roles.contains)
       }
 

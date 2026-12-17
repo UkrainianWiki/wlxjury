@@ -35,7 +35,8 @@ class ContestFilesMonumentSpec extends AppDbSpec {
       Image(id, s"File:F$id.jpg", Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/F$id.jpg"), None, 800, 600,
         monumentId = Some(monument), author = author)
     imageDao.batchInsert(Seq(image(1, "07-101-0001", Some(Author)), image(2, "07-101-0001", Some(Author)),
-      image(3, "07-101-0002", Some("HiddenOther")), image(4, "07-101-000A"), image(5, "07-101-0001"), image(6, "14-101-0001")))
+      image(3, "07-101-0002", Some("HiddenOther")), image(4, "07-101-000A"), image(5, "07-101-0001"),
+      image(6, "14-101-0001")))
     val round = roundDao.create(Round(None, 1, None, contest.getId, createdAt = now, active = true))
     round.addUsers(Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     Seq(1L, 3L).foreach(p => selectionDao.create(p, rate = 0, juryId = juror.getId, roundId = round.getId))
@@ -69,13 +70,16 @@ class ContestFilesMonumentSpec extends AppDbSpec {
 
   /** The region menu's counts (region id -> files) of the page's list. */
   private def regionCounts(page: String, user: User)(implicit app: Application): (Map[String, Int], String) = {
-    val url = """id="regionmenu" data-regions-url="([^"]*)"""".r.findFirstMatchIn(page).get.group(1).replace("&amp;", "&")
+    val url =
+      """id="regionmenu" data-regions-url="([^"]*)"""".r.findFirstMatchIn(page).get.group(1).replace("&amp;", "&")
     val result = script(url, user)
     status(result) === OK
     val body = contentAsString(result)
-    ((contentAsJson(result) \ "regions").as[Seq[JsObject]]
-      .collect { case r if (r \ "count").asOpt[Int].exists(_ > 0) => (r \ "id").as[String] -> (r \ "count").as[Int] }
-      .toMap, body)
+    (
+      (contentAsJson(result) \ "regions").as[Seq[JsObject]]
+        .collect { case r if (r \ "count").asOpt[Int].exists(_ > 0) => (r \ "id").as[String] -> (r \ "count").as[Int] }
+        .toMap,
+      body)
   }
 
   "the contest files page's monument filter" should {
@@ -86,8 +90,10 @@ class ContestFilesMonumentSpec extends AppDbSpec {
         val (code, page) = get(s"${f.base}?monument=07-101-0001", f.organizer)
         code === OK
         tiles(page) === List(1L, 2L, 5L) // the deleted one too, for organizers
-        page must contain("Monument: 07-101-0001<span class=\"wlx-count wlx-count-pill\"><span class=\"visually-hidden\">, 3 files</span><span aria-hidden=\"true\">3</span></span>")
-        page must contain(s"""id="monument-filter-remove" class="link-light text-decoration-none ms-1" href="${f.base}"""")
+        page must contain(
+          "Monument: 07-101-0001<span class=\"wlx-count wlx-count-pill\"><span class=\"visually-hidden\">, 3 files</span><span aria-hidden=\"true\">3</span></span>")
+        page must contain(
+          s"""id="monument-filter-remove" class="link-light text-decoration-none ms-1" href="${f.base}"""")
         page must contain(s"""href="/monuments/id/07-101-0001?contest=${f.contest.getId}"""")
         page must contain(s"""data-largeUrl="${f.base}/1?monument=07-101-0001"""")
 
@@ -95,7 +101,8 @@ class ContestFilesMonumentSpec extends AppDbSpec {
         tiles(get(s"${f.base}?monument=07-101-000A", f.organizer)._2) === List(4L)
         tiles(get(s"${f.base}?monument=07-101-000a", f.organizer)._2) === Nil
         tiles(get(s"${f.base}?monument=07-101-000", f.organizer)._2) === Nil
-        get(s"${f.base}?monument=07-101-000", f.organizer)._2 must contain("Monument: 07-101-000<span class=\"wlx-count wlx-count-pill\"><span class=\"visually-hidden\">, 0 files</span><span aria-hidden=\"true\">0</span></span>")
+        get(s"${f.base}?monument=07-101-000", f.organizer)._2 must contain(
+          "Monument: 07-101-000<span class=\"wlx-count wlx-count-pill\"><span class=\"visually-hidden\">, 0 files</span><span aria-hidden=\"true\">0</span></span>")
         // empty: no filter
         tiles(get(s"${f.base}?monument=", f.admin)._2) === (1L to 6L).toList
       }
@@ -110,8 +117,10 @@ class ContestFilesMonumentSpec extends AppDbSpec {
         val (_, byAuthor) = get(s"${f.base}?author=$Author&monument=07-101-0001", f.admin)
         tiles(byAuthor) === List(1L, 2L)
         // each chip removes only its own filter
-        byAuthor must contain(s"""id="monument-filter-remove" class="link-light text-decoration-none ms-1" href="${f.base}?author=$Author"""")
-        byAuthor must contain(s"""id="author-filter-remove" class="link-light text-decoration-none ms-1" href="${f.base}?monument=07-101-0001"""")
+        byAuthor must contain(
+          s"""id="monument-filter-remove" class="link-light text-decoration-none ms-1" href="${f.base}?author=$Author"""")
+        byAuthor must contain(
+          s"""id="author-filter-remove" class="link-light text-decoration-none ms-1" href="${f.base}?monument=07-101-0001"""")
         // the region menu counts the monument's files only
         regionCounts(byAuthor, f.admin)._1 === Map("07" -> 2)
         // the large view moves among them
@@ -129,18 +138,21 @@ class ContestFilesMonumentSpec extends AppDbSpec {
         val f = fixture()
         // the pages: the 403 page with its reference, no file of the contest named, and the
         // suggestion of the juror's round's gallery; the session's contest not switched
-        Seq(f.base, s"${f.base}?monument=07-101-0001", s"${f.base}/1", s"${f.base}/1?monument=07-101-0001").map { path =>
-          val result = route(app, request(path, f.juror)).get
-          val page = contentAsString(result)
-          (path, status(result), page.contains("Reference"), tiles(page), (1 to 6).exists(n => page.contains(s"F$n.jpg")),
-            page.contains(s"/gallery/round/${f.round}/user/${f.juror.getId}/page/1"),
-            session(result).get(Secured.CurrentContestId))
+        Seq(f.base, s"${f.base}?monument=07-101-0001", s"${f.base}/1", s"${f.base}/1?monument=07-101-0001").map {
+          path =>
+            val result = route(app, request(path, f.juror)).get
+            val page = contentAsString(result)
+            (path, status(result), page.contains("Reference"), tiles(page),
+              (1 to 6).exists(n => page.contains(s"F$n.jpg")),
+              page.contains(s"/gallery/round/${f.round}/user/${f.juror.getId}/page/1"),
+              session(result).get(Secured.CurrentContestId))
         } === Seq(f.base, s"${f.base}?monument=07-101-0001", s"${f.base}/1", s"${f.base}/1?monument=07-101-0001")
           .map(path => (path, FORBIDDEN, true, Nil, false, true, None))
         // the menus, a script's: JSON 403 with a reference, no region or file
         Seq(s"${f.base}/regions", s"${f.base}/countries", s"${f.base}/regions?monument=07-101-0001").map { path =>
           val result = script(path, f.juror)
-          (status(result), (contentAsJson(result) \ "error").asOpt[String], (contentAsJson(result) \ "reference").asOpt[String].nonEmpty,
+          (status(result), (contentAsJson(result) \ "error").asOpt[String],
+            (contentAsJson(result) \ "reference").asOpt[String].nonEmpty,
             contentAsString(result).contains("regions"))
         } === Seq.fill(3)((FORBIDDEN, Some("forbidden"), true, false))
       }
@@ -151,13 +163,17 @@ class ContestFilesMonumentSpec extends AppDbSpec {
         val f = fixture()
         val both = stranger() // a juror of contest 30, the session's
         UserContestJdbc.createMembership(both.getId, f.contest.getId, "jury")
-        val result = route(app, request(f.base, both).withSession(Secured.UserName -> both.email,
-          Secured.CurrentContestId -> "30")).get
+        val result = route(app,
+          request(f.base, both).withSession(Secured.UserName -> both.email,
+            Secured.CurrentContestId -> "30"))
+          .get
         status(result) === FORBIDDEN
         tiles(contentAsString(result)) === Nil
         session(result).get(Secured.CurrentContestId) must not(beSome(f.contest.getId.toString))
-        val regions = route(app, request(s"${f.base}/regions", both).withSession(Secured.UserName -> both.email,
-          Secured.CurrentContestId -> "30").withHeaders("X-Requested-With" -> "XMLHttpRequest")).get
+        val regions = route(app,
+          request(s"${f.base}/regions", both).withSession(Secured.UserName -> both.email,
+            Secured.CurrentContestId -> "30").withHeaders("X-Requested-With" -> "XMLHttpRequest"))
+          .get
         status(regions) === FORBIDDEN
         session(regions).get(Secured.CurrentContestId) must not(beSome(f.contest.getId.toString))
       }
@@ -195,7 +211,8 @@ class ContestFilesMonumentSpec extends AppDbSpec {
         val f = fixture()
         Seq(f.admin, f.organizer).map { u =>
           val (code, page) = get(f.base, u)
-          (code, tiles(page), page.contains("file-tabs"), page.contains("All files<span class=\"wlx-count\"> 6</span>"), page.contains("Deleted on Commons<span class=\"wlx-count\"> 1</span>"))
+          (code, tiles(page), page.contains("file-tabs"), page.contains("All files<span class=\"wlx-count\"> 6</span>"),
+            page.contains("Deleted on Commons<span class=\"wlx-count\"> 1</span>"))
         } === Seq.fill(2)((OK, (1L to 6L).toList, true, true, true))
         get(s"${f.base}?deleted=true", f.organizer)._2 must contain("data-deleted")
       }

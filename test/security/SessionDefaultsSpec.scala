@@ -135,15 +135,21 @@ class SessionDefaultsSpec extends Specification {
   private lazy val found: Seq[(String, Counts)] =
     SourceScan.files("app", ".scala").map(s => s.path.replaceFirst("^.*?(app/)", "$1") -> count(s.text))
 
-  private lazy val foundParameters: Map[String, Int] = found.map { case (f, c) => f -> c.parameters }.filter(_._2 > 0).toMap
-  private lazy val foundProviders: Map[String, Int] = found.map { case (f, c) => f -> c.providers }.filter(_._2 > 0).toMap
+  private lazy val foundParameters: Map[String, Int] =
+    found.map { case (f, c) => f -> c.parameters }.filter(_._2 > 0).toMap
+  private lazy val foundProviders: Map[String, Int] =
+    found.map { case (f, c) => f -> c.providers }.filter(_._2 > 0).toMap
 
   private def over(found: Map[String, Int], allowance: Map[String, Int]): Seq[String] =
-    found.collect { case (file, n) if n > allowance.getOrElse(file, 0) => s"$file: $n (allowed ${allowance.getOrElse(file, 0)})" }
+    found.collect {
+      case (file, n) if n > allowance.getOrElse(file, 0) => s"$file: $n (allowed ${allowance.getOrElse(file, 0)})"
+    }
       .toSeq.sorted
 
   private def under(found: Map[String, Int], allowance: Map[String, Int]): Seq[String] =
-    allowance.collect { case (file, n) if found.getOrElse(file, 0) < n => s"$file: ${found.getOrElse(file, 0)} (allowance $n)" }
+    allowance.collect {
+      case (file, n) if found.getOrElse(file, 0) < n => s"$file: ${found.getOrElse(file, 0)} (allowance $n)"
+    }
       .toSeq.sorted
 
   "the scan of auto sessions" should {

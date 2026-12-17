@@ -1,8 +1,18 @@
 package services.series
 
 import controllers.Secured
-import db.scalikejdbc.{AccountChangeJdbc, AccountJoinJdbc, ContestJuryJdbc, DbErrors, Series, SeriesAdminJdbc,
-  SeriesGrant, SeriesJdbc, User, UserContestJdbc}
+import db.scalikejdbc.{
+  AccountChangeJdbc,
+  AccountJoinJdbc,
+  ContestJuryJdbc,
+  DbErrors,
+  Series,
+  SeriesAdminJdbc,
+  SeriesGrant,
+  SeriesJdbc,
+  User,
+  UserContestJdbc
+}
 import org.intracer.wmua.ContestJury
 import play.api.Logger
 import scalikejdbc._
@@ -44,7 +54,8 @@ object SeriesAdmins {
     * year up to next year; a series admin from their own start year (their live grant's) up to next
     * year. None: the actor may not grant on the series.
     */
-  def bounds(actor: User, seriesId: Long, thisYear: Int)(implicit session: DBSession = AutoSession): Option[(Int, Int)] =
+  def bounds(actor: User, seriesId: Long, thisYear: Int)(implicit session: DBSession =
+        AutoSession): Option[(Int, Int)] =
     if (isRoot(actor)) Some(EarliestYear -> (thisYear + 1))
     else SeriesAdminJdbc.liveGrant(actor.getId, seriesId).map(g => g.adminFromYear -> (thisYear + 1))
 
@@ -86,31 +97,33 @@ object SeriesAdmins {
     */
   def candidates(actor: User, seriesId: Long)(implicit session: DBSession = AutoSession): Seq[User] = {
     val contests = if (isRoot(actor)) ContestSeries.contestsOf(seriesId).filterNot(_.retired).flatMap(_.id).toSet
-      else reachIn(actor, seriesId)
+    else reachIn(actor, seriesId)
     val ids = if (contests.isEmpty) Nil
-      else sql"""SELECT DISTINCT uc.user_id FROM user_contest uc
+    else sql"""SELECT DISTINCT uc.user_id FROM user_contest uc
                  WHERE uc.contest_id IN (${contests.toSeq}) AND BINARY uc.role IN (${User.ACCESS_ROLES.toSeq})"""
-        .map(_.long(1)).list.apply()
+      .map(_.long(1)).list.apply()
     val users = User.findByIds(ids).filter(u => u.deletedAt.isEmpty && !actor.id.contains(u.getId))
     val shielded = User.protectedTargets(users)
     users.filterNot(u => shielded(u.getId)).sortBy(u => (u.fullname.toLowerCase(java.util.Locale.ROOT), u.getId))
   }
 
   /** Why `actor` may not grant `account` on the series now, if so (the grant's own checks). */
-  private def refusal(actor: User, series: Series, account: Option[User])(implicit session: DBSession): Option[Refusal] =
+  private def refusal(actor: User, series: Series, account: Option[User])(
+      implicit session: DBSession): Option[Refusal] =
     if (series.retired) Some("series.admin.refused.retired")
     // a series admin's own grant must count: not revoked, not waiting for root's confirmation
-    else if (!isRoot(actor) && SeriesAdminJdbc.liveGrant(actor.getId, series.id).isEmpty) Some("series.admin.refused.not.admin")
+    else if (!isRoot(actor) && SeriesAdminJdbc.liveGrant(actor.getId, series.id).isEmpty)
+      Some("series.admin.refused.not.admin")
     else account match {
-      case None                                   => Some("series.admin.refused.account")
-      case Some(a) if a.deletedAt.nonEmpty        => Some("series.admin.refused.account")
-      case Some(a) if isRoot(a)                   => Some("series.admin.refused.root")
-      case Some(a) if actor.id.contains(a.getId)  => Some("series.admin.refused.self")
+      case None                                  => Some("series.admin.refused.account")
+      case Some(a) if a.deletedAt.nonEmpty       => Some("series.admin.refused.account")
+      case Some(a) if isRoot(a)                  => Some("series.admin.refused.root")
+      case Some(a) if actor.id.contains(a.getId) => Some("series.admin.refused.self")
       // a protected account (another series' admin, one with a grant waiting): root's to grant (L4)
-      case Some(a) if !isRoot(actor) && User.isProtectedTarget(a) => Some("series.admin.refused.protected")
-      case Some(a) if AccountJoinJdbc.retiring(Seq(a.getId)).nonEmpty => Some("series.admin.refused.retiring")
+      case Some(a) if !isRoot(actor) && User.isProtectedTarget(a)            => Some("series.admin.refused.protected")
+      case Some(a) if AccountJoinJdbc.retiring(Seq(a.getId)).nonEmpty        => Some("series.admin.refused.retiring")
       case Some(a) if SeriesAdminJdbc.unrevoked(a.getId, series.id).nonEmpty => Some("series.admin.refused.existing")
-      case Some(a) if !isMember(a.getId, series.id) => Some("series.admin.refused.not.member")
+      case Some(a) if !isMember(a.getId, series.id)                          => Some("series.admin.refused.not.member")
       // a series admin picks only among the members of the contests their grant reaches (L5)
       case Some(a) if !isRoot(actor) && !isMemberOf(a.getId, reachIn(actor, series.id)) =>
         Some("series.admin.refused.not.member")
@@ -126,31 +139,32 @@ object SeriesAdmins {
   def grant(actor: User, seriesId: Long, accountId: Long, fromYear: Option[Int], comment: Option[String],
       thisYear: Int = java.time.Year.now().getValue): Either[Refusal, Granted] =
     try DB.localTx { implicit s =>
-      SeriesJdbc.lock(seriesId) match {
-        case None => Left("series.not.found")
-        case Some(series) =>
-          val account = User.lockRow(accountId)
-          refusal(actor, series, account).toLeft(()).flatMap { _ =>
-            val computed = SeriesAdminJdbc.defaultFromYear(accountId, seriesId, thisYear)
-            bounds(actor, seriesId, thisYear) match {
-              case None => Left("series.admin.refused.not.admin")
-              case Some((from, to)) =>
-                val default = math.min(math.max(computed, from), to)
-                val year = fromYear.getOrElse(default)
-                if (year < from || year > to) Left("series.admin.refused.year")
-                else {
-                  val id = SeriesAdminJdbc.create(seriesId, accountId, year, actor.getId, comment)
-                  AccountChangeLog.record(actor, accountId, None, AccountChangeJdbc.SeriesAdminGranted,
-                    oldValue = Some(computed.toString), newValue = Some(year.toString),
-                    comment = Some(AccountChangeJdbc.seriesComment(seriesId)))
-                  log.info(s"series_admin_granted account=$accountId series=$seriesId from_year=$year " +
-                    s"default_year=$computed by=${actor.getId} root=${isRoot(actor)} grantId=$id")
-                  Right(Granted(id, year, computed))
-                }
+        SeriesJdbc.lock(seriesId) match {
+          case None         => Left("series.not.found")
+          case Some(series) =>
+            val account = User.lockRow(accountId)
+            refusal(actor, series, account).toLeft(()).flatMap { _ =>
+              val computed = SeriesAdminJdbc.defaultFromYear(accountId, seriesId, thisYear)
+              bounds(actor, seriesId, thisYear) match {
+                case None             => Left("series.admin.refused.not.admin")
+                case Some((from, to)) =>
+                  val default = math.min(math.max(computed, from), to)
+                  val year = fromYear.getOrElse(default)
+                  if (year < from || year > to) Left("series.admin.refused.year")
+                  else {
+                    val id = SeriesAdminJdbc.create(seriesId, accountId, year, actor.getId, comment)
+                    AccountChangeLog.record(actor, accountId, None, AccountChangeJdbc.SeriesAdminGranted,
+                      oldValue = Some(computed.toString), newValue = Some(year.toString),
+                      comment = Some(AccountChangeJdbc.seriesComment(seriesId)))
+                    log.info(s"series_admin_granted account=$accountId series=$seriesId from_year=$year " +
+                      s"default_year=$computed by=${actor.getId} root=${isRoot(actor)} grantId=$id")
+                    Right(Granted(id, year, computed))
+                  }
+              }
             }
-          }
+        }
       }
-    } catch {
+    catch {
       // a second grant committed meanwhile: the live-grant key refuses this one
       case e: Exception if DbErrors.isDuplicateKey(e) => Left("series.admin.refused.existing")
     }
@@ -162,11 +176,11 @@ object SeriesAdmins {
     if (!isRoot(actor)) Left("series.admin.refused.root.only")
     else DB.localTx { implicit s =>
       SeriesAdminJdbc.findById(grantId) match {
-        case None => Left("series.admin.not.found")
+        case None        => Left("series.admin.not.found")
         case Some(found) =>
           SeriesJdbc.lock(found.seriesId)
           SeriesAdminJdbc.findById(grantId).filterNot(_.revoked) match {
-            case None => Left("series.admin.refused.revoked")
+            case None        => Left("series.admin.refused.revoked")
             case Some(grant) =>
               val branch = if (chain) SeriesAdminJdbc.chainOf(grant.seriesId, grant.userId) else Nil
               val all = grant +: branch
@@ -192,18 +206,19 @@ object SeriesAdmins {
     * the next request: derived roles and account reach are read per request. It doesn't cascade to
     * the grants this admin added ([[addedBy]] lists them for root).
     */
-  def setFromYear(actor: User, grantId: Long, year: Int, thisYear: Int = java.time.Year.now().getValue): Either[Refusal, Unit] =
+  def setFromYear(actor: User, grantId: Long, year: Int, thisYear: Int = java.time.Year.now().getValue)
+      : Either[Refusal, Unit] =
     if (!isRoot(actor)) Left("series.admin.refused.root.only")
     else if (year < EarliestYear || year > thisYear + 1) Left("series.admin.refused.year")
     else DB.localTx { implicit s =>
       SeriesAdminJdbc.findById(grantId) match {
-        case None => Left("series.admin.not.found")
+        case None        => Left("series.admin.not.found")
         case Some(found) =>
           SeriesJdbc.lock(found.seriesId)
           SeriesAdminJdbc.findById(grantId).filterNot(_.revoked) match {
-            case None => Left("series.admin.refused.revoked")
+            case None                               => Left("series.admin.refused.revoked")
             case Some(g) if g.adminFromYear == year => Right(())
-            case Some(g) =>
+            case Some(g)                            =>
               SeriesAdminJdbc.setFromYear(g.id, year)
               AccountChangeLog.record(actor, g.userId, None, AccountChangeJdbc.SeriesAdminFromYear,
                 oldValue = Some(g.adminFromYear.toString), newValue = Some(year.toString),
@@ -264,8 +279,9 @@ object SeriesAdmins {
   def onSeriesUnretired(actorId: Long, seriesId: Long)(implicit session: DBSession): Int = {
     val grants = SeriesAdminJdbc.findBySeries(seriesId).filter(_.active)
     SeriesAdminJdbc.markToConfirm(seriesId)
-    grants.foreach(g => log.info(s"series_admin_to_confirm account=${g.userId} series=$seriesId grantId=${g.id} " +
-      s"by=$actorId reason=series_unretired"))
+    grants.foreach(g =>
+      log.info(s"series_admin_to_confirm account=${g.userId} series=$seriesId grantId=${g.id} " +
+        s"by=$actorId reason=series_unretired"))
     grants.size
   }
 
@@ -281,21 +297,24 @@ object SeriesAdmins {
     if (!isRoot(actor)) Left("series.admin.refused.root.only")
     else DB.localTx { implicit s =>
       SeriesAdminJdbc.findById(grantId) match {
-        case None => Left("series.admin.not.found")
+        case None        => Left("series.admin.not.found")
         case Some(found) =>
           val series = SeriesJdbc.lock(found.seriesId)
           val account = User.lockRow(found.userId)
           SeriesAdminJdbc.findById(grantId) match {
-            case None                                  => Left("series.admin.not.found")
-            case Some(g) if g.revoked                  => Left("series.admin.refused.revoked")
-            case Some(g) if !g.toConfirm               => Left("series.admin.refused.confirmed")
-            case Some(_) if !series.exists(_.live)     => Left("series.admin.refused.retired")
+            case None                                            => Left("series.admin.not.found")
+            case Some(g) if g.revoked                            => Left("series.admin.refused.revoked")
+            case Some(g) if !g.toConfirm                         => Left("series.admin.refused.confirmed")
+            case Some(_) if !series.exists(_.live)               => Left("series.admin.refused.retired")
             case Some(_) if !account.exists(_.deletedAt.isEmpty) => Left("series.admin.refused.account")
             // the account changed hands meanwhile, perhaps: root revokes and grants again if it is the
             // same person (the security review of #140, M1)
-            case Some(g) if SeriesAdminJdbc.accountChangedWhileWaiting(g.id) => Left("series.admin.refused.account.changed")
-            case Some(g) if SeriesAdminJdbc.findBySeries(g.seriesId)
-                .exists(o => o.userId == g.grantedBy && o.toConfirm) => Left("series.admin.refused.granter.unconfirmed")
+            case Some(g) if SeriesAdminJdbc.accountChangedWhileWaiting(g.id) =>
+              Left("series.admin.refused.account.changed")
+            case Some(g)
+                if SeriesAdminJdbc.findBySeries(g.seriesId)
+                  .exists(o => o.userId == g.grantedBy && o.toConfirm) =>
+              Left("series.admin.refused.granter.unconfirmed")
             case Some(g) =>
               SeriesAdminJdbc.confirm(g.id)
               AccountChangeLog.record(actor, g.userId, None, AccountChangeJdbc.SeriesAdminConfirmed,
@@ -326,7 +345,8 @@ object SeriesAdmins {
 
   /** The names of the accounts, by id (the pages' "added by"). */
   def names(ids: Seq[Long]): Map[Long, String] =
-    User.findByIds(ids.distinct).map(u => u.getId -> Option(u.fullname).filter(_.trim.nonEmpty).getOrElse(s"#${u.getId}")).toMap
+    User.findByIds(ids.distinct).map(u =>
+      u.getId -> Option(u.fullname).filter(_.trim.nonEmpty).getOrElse(s"#${u.getId}")).toMap
 
   /** The contest's series, if live (the users page's line). */
   def liveSeriesOf(contestId: Long)(implicit session: DBSession = AutoSession): Option[Series] =

@@ -21,20 +21,28 @@ object RoundChanges {
 
   /** The request path that saved the change (the detail's `path`). */
   object Path {
+
     /** The round form's new round. */
     val Create = "create"
+
     /** The round form's edit of a round. */
     val Edit = "edit"
+
     /** The round form's "Re-apply filters" on a round held in review. */
     val Reapply = "reapply"
+
     /** The rounds list's (or a round page header's) start. */
     val Start = "start"
+
     /** The rounds list's (or a round page header's) stop. */
     val Stop = "stop"
+
     /** The rounds list's start of a round held by a job of its own (F11): saved for the job's end. */
     val StartDuringJob = "start_during_job"
+
     /** The rounds list's stop of a round held by a job of its own (F11): saved for the job's end. */
     val StopDuringJob = "stop_during_job"
+
     /** The round's jurors page ("Jurors and voting"): before its distribute, its jurors form's jurors per file, rating
       * and texts for the jurors (directions, coordinator note, deadline; the setup steps plan D2); once given out, the
       * page's save of those texts ([[controllers.RoundReviewController.saveTexts]]). The form's entry is written at
@@ -42,78 +50,100 @@ object RoundChanges {
       * none.
       */
     val Jurors = "jurors"
+
     /** "Jurors and voting"'s Rating section of a round given out ([[services.RoundService.saveRating]]): its vote type
       * and highest rate (the entry's `changed.rates`, from and to), file score rule, worst mark and criteria. Only a
       * round given out has the section, so an entry of this path with `changed.rates` is a change of a given-out
       * round's vote type or highest rate.
       */
     val Rating = "rating"
+
     /** "Distribute new files" on a cancelled creation: reinstated (`draft`). */
     val Reinstate = "reinstate"
+
     /** The job page's Cancel of a creation's job: the creation `cancelled`. */
     val Cancel = "cancel"
+
     /** R4's apply of a previewed source or filter change on a distributed round (`round_membership`): its entry is
       * written even when no setting changed (a new list), with the job, the preview and the counts
       * ([[record]]'s `extra`) and the admin's reason as its comment.
       */
     val SourceEdit = "source_edit"
+
     /** Root's Abandon of a source edit failed after saving its change, with no Retry possible: the change left
       * partly applied, the files it removed staying out ([[services.distribution.RoundMembershipService.abandon]]).
       */
     val SourceEditAbandoned = "source_edit_abandoned"
+
     /** R5's change of a running or stopped round's jurors per file (a `round_rebalance` quorum job, its "stop"): the
       * job and the preview's figures in the entry ([[record]]'s `extra`).
       */
     val Quorum = "quorum"
+
     /** Root's Abandon of a quorum change failed after saving the new N, with no Retry possible: the tasks left as the
       * job left them ([[services.distribution.RoundMembershipService.abandon]]).
       */
     val QuorumAbandoned = "quorum_abandoned"
+
     /** R4's apply ended out of date: the round changed since the preview, nothing changed (no setting in the entry;
       * the job, the preview and what changed in its detail, the admin's reason as its comment).
       */
     val SourceEditOutOfDate = "source_edit_out_of_date"
+
     /** A search for the round's files (a fill's `link` step) added files to the contest's files, by the round's "Also add
       * these files to the contest's files" (V123) or an add's extra files: what it actually added ([[ToContestAdded]]),
       * and the contest's switch to its own file list ([[ToContestOwnList]]), by the account that queued the search.
       */
     val ToContest = "to_contest"
+
     /** "Distribute new files" (or the round form's "Also give out the waiting files" alone) queued a distribution to
       * the round's jurors ([[services.RoundService.distributeNewFiles]]): what was asked ([[NewFilesAsked]]). A fill that only
       * finds files for review writes none.
       */
     val NewFiles = "new_files"
+
     /** A distribution whose start the round's log has ([[Jurors]]' `distributed`, [[NewFiles]]) ended: finished,
       * failed or cancelled ([[Ended]]), written by its job's own ending step.
       */
     val DistributionEnd = "distribution_end"
+
     /** A juror added to the round ([[Jury]]): an add's job (`round_rebalance`) at its first "stop", which writes the
       * juror's `round_user` row (the "Resume and give a fair share…" variant too: `restart`), or a round held in review
       * given the juror's row at once.
       */
     val JurorAdd = "juror_add"
+
     /** An add's job ended: finished, failed or cancelled ([[Ended]]). */
     val JurorAddEnd = "juror_add_end"
+
     /** A juror's unrated files reassigned ([[Jury]]): the reassign's job at its first "stop", which stops the juror. */
     val JurorReassign = "juror_reassign"
+
     /** A reassign's job ended: finished, failed or cancelled ([[Ended]]). */
     val JurorReassignEnd = "juror_reassign_end"
+
     /** A round's conflicts of interest being disqualified ([[Coi]]): a `round_conflicts` job's first "pause"
       * ([[services.distribution.RoundConflictsHandler]]), with the job, the files asked and where it was asked.
       */
     val CoiDisqualify = "coi_disqualify"
+
     /** A disqualify's job ended: finished, failed or cancelled ([[Ended]]), with its counts. */
     val CoiDisqualifyEnd = "coi_disqualify_end"
+
     /** A round's disqualified files being requalified ([[Coi]], with the reason code): as [[CoiDisqualify]]. */
     val CoiRequalify = "coi_requalify"
+
     /** A requalify's job ended: finished, failed or cancelled ([[Ended]]), with its counts. */
     val CoiRequalifyEnd = "coi_requalify_end"
+
     /** A juror paused by the jurors' table's Pause ([[Jury]]). */
     val JurorPause = "juror_pause"
+
     /** A juror resumed by the jurors' table's Resume ([[Jury]]). */
     val JurorResume = "juror_resume"
 
-    val All: Seq[String] = Seq(Create, Edit, Reapply, Start, Stop, StartDuringJob, StopDuringJob, Jurors, Rating, Reinstate, Cancel, SourceEdit, SourceEditAbandoned,
+    val All: Seq[String] = Seq(Create, Edit, Reapply, Start, Stop, StartDuringJob, StopDuringJob, Jurors, Rating,
+      Reinstate, Cancel, SourceEdit, SourceEditAbandoned,
       SourceEditOutOfDate, Quorum, QuorumAbandoned, ToContest, NewFiles, DistributionEnd, JurorAdd, JurorAddEnd,
       JurorReassign, JurorReassignEnd, JurorPause, JurorResume, CoiDisqualify, CoiDisqualifyEnd, CoiRequalify,
       CoiRequalifyEnd)
@@ -245,7 +275,8 @@ object RoundChanges {
     */
   private def stored(side: String, v: JsValue): JsObject = v match {
     case JsString(t) if cut(t, MaxValueLength) != t =>
-      Json.obj(side -> cut(t, MaxValueLength), s"${side}Length" -> t.codePointCount(0, t.length), s"${side}Hash" -> hash(t))
+      Json.obj(side -> cut(t, MaxValueLength), s"${side}Length" -> t.codePointCount(0, t.length),
+        s"${side}Hash" -> hash(t))
     case list @ JsArray(items) =>
       val short = JsArray(items.map {
         case JsString(t) => JsString(cut(t, MaxValueLength))
@@ -272,7 +303,8 @@ object RoundChanges {
       topImagesBasis: Option[JsObject] = None): JsObject =
     Json.obj("round" -> round.getId, "number" -> round.number, "path" -> path,
       "changed" -> JsObject(changes.map { case (f, from, to) => f -> (stored("from", from) ++ stored("to", to)) })) ++
-      topImagesBasis.filter(_ => changes.exists(c => CutFields(c._1))).fold(Json.obj())(b => Json.obj(TopImagesBasis -> b))
+      topImagesBasis.filter(_ => changes.exists(c => CutFields(c._1))).fold(Json.obj())(b =>
+        Json.obj(TopImagesBasis -> b))
 
   /** An action of the save that is no stored setting, as an entry's change (R6a: "Also add these files to the
     * contest's files", [[ToContestFields]]): from nothing to yes.
@@ -347,7 +379,8 @@ object RoundChanges {
 
   /** A [[Coi]] object. */
   def coi(asked: Long, source: String, reason: Option[String]): JsObject =
-    Json.obj(Coi -> (Json.obj("asked" -> asked, "source" -> source) ++ reason.fold(Json.obj())(r => Json.obj("reason" -> r))))
+    Json.obj(
+      Coi -> (Json.obj("asked" -> asked, "source" -> source) ++ reason.fold(Json.obj())(r => Json.obj("reason" -> r))))
 
   /** A [[Path.NewFiles]] entry's object of what was asked (`{"files": true}` the round's new matching files, `"listed":
     * n` files of a pasted list, `"waiting": true` the files waiting for a juror also given out).
@@ -386,10 +419,12 @@ object RoundChanges {
     * `extra`) on [[ContestChangeJdbc.RoundChanged]] and `path`, by `actorId` (none without one): its id. In the caller's
     * transaction, which holds the round's lock (`contest_change` after the round, db practices §7.1); no read.
     */
-  def event(round: Round, actorId: Option[Long], path: String, extra: JsObject)(implicit session: DBSession): Option[Long] = {
+  def event(round: Round, actorId: Option[Long], path: String, extra: JsObject)(
+      implicit session: DBSession): Option[Long] = {
     require(Path.All.contains(path), "unknown round change path")
-    actorId.map(actor => ContestChangeJdbc.create(Some(round.contestId), None, actor, ContestChangeJdbc.RoundChanged,
-      detail = detail(round, path, Nil) ++ extra))
+    actorId.map(actor =>
+      ContestChangeJdbc.create(Some(round.contestId), None, actor, ContestChangeJdbc.RoundChanged,
+        detail = detail(round, path, Nil) ++ extra))
   }
 
   /** Writes the entry, if anything changed and an account did it: its id. A changed track label is
@@ -406,7 +441,8 @@ object RoundChanges {
     // `actions` (the save's choices that are no stored setting, R6a [[action]]) as changes of the main entry
     val (track, others) = (diff(before, after) ++ actions).partition(_._1 == TrackField)
     // `extra` (what the change did besides its settings, R4) writes the main entry even with no setting changed
-    def write(k: String, changes: Seq[(String, JsValue, JsValue)], more: JsObject = Json.obj(), text: Option[String] = None) =
+    def write(k: String, changes: Seq[(String, JsValue, JsValue)], more: JsObject = Json.obj(),
+        text: Option[String] = None) =
       actorId.filter(_ => changes.nonEmpty || more.fields.nonEmpty).map { actor =>
         ContestChangeJdbc.create(Some(round.contestId), None, actor, k,
           detail = detail(round, path, changes, topImagesBasis) ++ more, comment = text)
@@ -437,7 +473,8 @@ object RoundChanges {
       actions: Seq[(String, JsValue, JsValue)] = Nil)(implicit session: DBSession): Option[Long] =
     actorId.flatMap { _ =>
       snapshot(roundId).flatMap { case (round, after) =>
-        record(ContestChangeJdbc.RoundCreated, None, round, after, actorId, Path.Create, topImagesBasis, actions = actions)
+        record(ContestChangeJdbc.RoundCreated, None, round, after, actorId, Path.Create, topImagesBasis,
+          actions = actions)
       }
     }
 }

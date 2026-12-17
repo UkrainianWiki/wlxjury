@@ -75,7 +75,8 @@ class RoundImageEventSpec extends DbSpec {
         RoundImageEventJdbc.record(round, Action.Requalify, "mistaken_match", None, Seq(Change(1L, "dq", Some("in"))))
       } must throwA[IllegalStateException]) and
         (RoundImageEventJdbc.record(round, Action.Requalify, "mistaken_match", None,
-          Seq(Change(1L, "dq", Some("in"))))(AutoSession) must throwA[IllegalStateException]("outside a transaction")) and
+          Seq(Change(1L, "dq", Some("in"))))(AutoSession) must throwA[IllegalStateException](
+          "outside a transaction")) and
         (RoundImageEventJdbc.byRound(round) must beEmpty)
     }
 
@@ -86,7 +87,8 @@ class RoundImageEventSpec extends DbSpec {
       (DB.localTx { implicit s =>
         RoundWrites.lock(Seq(round))
         ImageJdbc.moveVotesAsideInRound(round, Seq(1L, 2L))
-        RoundImageJdbc.disqualify(round, Map(1L -> "x", 2L -> "y"), DqCode.Coi, None, prior = Map(1L -> "in", 2L -> "bogus"))
+        RoundImageJdbc.disqualify(round, Map(1L -> "x", 2L -> "y"), DqCode.Coi, None,
+          prior = Map(1L -> "in", 2L -> "bogus"))
       } must throwA[SQLException]) and
         (voted(round) === Set(1L, 2L)) and (status(round, 1L) === Some("in")) and (status(round, 2L) === Some("in")) and
         (RoundImageJdbc.disqualified(round) must beEmpty) and (RoundImageEventJdbc.byRound(round) must beEmpty) and

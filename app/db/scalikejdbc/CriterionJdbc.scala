@@ -94,6 +94,7 @@ object RoundCriterion {
   /** A refused change of a round's criteria. */
   sealed trait Refusal { def messageKey: String }
   object Refusal {
+
     /** The round is started ([[started]]): its criteria can no longer be changed. */
     case object Started extends Refusal { val messageKey = "criteria.locked" }
     case object NotFound extends Refusal { val messageKey = "error.round.not.found" }
@@ -130,7 +131,7 @@ object RoundCriterion {
     Seq(sqls"vote", sqls"vote_aside").exists { table =>
       sql"SELECT 1 FROM $table v WHERE v.round_id = $roundId AND ${VoteSql.voted(VoteSql.v)} LIMIT 1 $lock"
         .map(_.int(1)).single().isDefined ||
-      criteriaRates && sql"""SELECT 1 FROM $table v STRAIGHT_JOIN criteria_rate cr ON cr.vote_id = v.id
+        criteriaRates && sql"""SELECT 1 FROM $table v STRAIGHT_JOIN criteria_rate cr ON cr.vote_id = v.id
             WHERE v.round_id = $roundId LIMIT 1 $lock""".map(_.int(1)).single().isDefined
     }
 
@@ -151,7 +152,7 @@ object RoundCriterion {
   /** [[update]] in the caller's transaction. */
   def updateIn(roundId: Long, criterionIds: Seq[Long])(implicit session: DBSession): Either[Refusal, Boolean] =
     sql"SELECT $runningCond FROM round WHERE id = $roundId FOR UPDATE".map(_.boolean(1)).single() match {
-      case None => Left(Refusal.NotFound)
+      case None          => Left(Refusal.NotFound)
       case Some(running) =>
         RoundWrites.recordRounds(Seq(roundId))
         if (idsOf(roundId) == criterionIds) Right(false)
@@ -163,7 +164,8 @@ object RoundCriterion {
           if (hasVoteLocked(roundId)) Left(Refusal.Started)
           else {
             sql"DELETE FROM round_criterion WHERE round_id = $roundId".update()
-            if (criterionIds.isEmpty) sql"UPDATE round SET has_criteria = 0, created_at = created_at WHERE id = $roundId".update()
+            if (criterionIds.isEmpty)
+              sql"UPDATE round SET has_criteria = 0, created_at = created_at WHERE id = $roundId".update()
             else insert(roundId, criterionIds)
             Right(true)
           }

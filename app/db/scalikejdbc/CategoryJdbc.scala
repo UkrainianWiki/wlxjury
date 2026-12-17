@@ -1,7 +1,7 @@
 package db.scalikejdbc
 
-import scalikejdbc._
 import org.intracer.wmua.{Category, CategoryLink, Image}
+import scalikejdbc._
 import scalikejdbc.orm.CRUDMapper
 
 object CategoryJdbc extends CRUDMapper[Category] {
@@ -39,7 +39,9 @@ object CategoryJdbc extends CRUDMapper[Category] {
     require(!isBlank(title), "a category needs a title")
     // a title saved with underscores is the same category as its normalised form
     val exact = where("title" -> title).apply().headOption
-    exact.orElse(where(sqls"REPLACE(title, '_', ' ') = ${title.replace('_', ' ')}").orderBy(sqls"id").apply().headOption).map(_.id).getOrElse {
+    exact.orElse(
+      where(sqls"REPLACE(title, '_', ' ') = ${title.replace('_', ' ')}").orderBy(sqls"id").apply().headOption).map(
+      _.id).getOrElse {
       createWithAttributes("title" -> title)
     }
   }
@@ -138,10 +140,11 @@ object CategoryLinkJdbc extends SQLSyntaxSupport[CategoryLink] {
   def batchInsert(links: Seq[CategoryLink])(implicit session: DBSession = AutoSession): Unit = {
     val column = CategoryLinkJdbc.column
 
-    val batchParams: Seq[Seq[Any]] = links.map(link => Seq(
-      link.categoryId,
-      link.pageId
-    ))
+    val batchParams: Seq[Seq[Any]] = links.map(link =>
+      Seq(
+        link.categoryId,
+        link.pageId
+      ))
 
     withSQL {
       insert.into(CategoryLinkJdbc).namedValues(

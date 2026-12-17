@@ -58,7 +58,8 @@ object RoundTopUp {
           val need = if (perFile > 0) perFile - count else takers.size
           val chosen = takers.sortBy(j => (load.getOrElse(j.getId, 0L), j.getId)).take(math.max(0, need))
           chosen.foreach(j => load.update(j.getId, load.getOrElse(j.getId, 0L) + 1))
-          val rows = chosen.map(j => Vote(pageId = page, juryId = j.getId, roundId = roundId, rate = 0, monumentId = monumentId))
+          val rows =
+            chosen.map(j => Vote(pageId = page, juryId = j.getId, roundId = roundId, rate = 0, monumentId = monumentId))
           val short = Option.when(perFile > 0 && chosen.size < need)(page -> reasonOf(free.size, takers.size, need))
           (rows, short)
         }

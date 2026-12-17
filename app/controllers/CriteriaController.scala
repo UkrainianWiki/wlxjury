@@ -33,7 +33,8 @@ class CriteriaController @Inject() (cc: ControllerComponents, criteriaSwitch: se
 
   def add(contestId: Option[Long] = None): EssentialAction =
     withAuth(contestPermission(User.ADMIN_ROLES, contestId, derived = true)) { user => implicit request =>
-      if (!criteriaSwitch.enabled) turnedOff(user) else {
+      if (!criteriaSwitch.enabled) turnedOff(user)
+      else {
         val pageContest = contestId.orElse(user.currentContest)
         val catalogue = CriterionJdbc.all()
         def refused(form: Form[String]) =
@@ -45,7 +46,7 @@ class CriteriaController @Inject() (cc: ControllerComponents, criteriaSwitch: se
               refused(addForm.fill(name).withError("name", CriterionJdbc.AddRefusal.Exists.messageKey))
             else
               CriterionJdbc.add(name, user.id) match {
-                case Left(refusal) => refused(addForm.fill(name).withError("name", refusal.messageKey))
+                case Left(refusal)    => refused(addForm.fill(name).withError("name", refusal.messageKey))
                 case Right(criterion) =>
                   logger.info(s"Criterion ${criterion.id} added to the catalogue by user ${user.getId}")
                   Redirect(routes.CriteriaController.list(contestId)).flashing("success" -> criterion.id.toString)

@@ -3,8 +3,8 @@ package deployment
 import db.scalikejdbc.{SharedPlayApp, SharedTestDb}
 import org.specs2.mutable.Specification
 import play.api.libs.json.Json
-import services.ReadinessCheck
 import scalikejdbc._
+import services.ReadinessCheck
 
 class ReadinessDatabaseSpec extends Specification {
   sequential
@@ -14,7 +14,8 @@ class ReadinessDatabaseSpec extends Specification {
       implicit val session: DBSession = AutoSession
       val check = SharedPlayApp.app.injector.instanceOf[ReadinessCheck]
       val stream = getClass.getClassLoader.getResourceAsStream("wlxjury-build.json")
-      val expected = try (Json.parse(stream) \ "schemaVersion").as[String] finally stream.close()
+      val expected = try (Json.parse(stream) \ "schemaVersion").as[String]
+      finally stream.close()
       check.schemaVersion() must beSome(expected)
       // the pool's level, from the tests' config as from production's (W1)
       check.isolation() === services.ReadinessCheck.RequiredIsolation
@@ -59,7 +60,8 @@ class ReadinessDatabaseSpec extends Specification {
                   ADD INDEX vote_aside_round_page_rate_idx (round_id, page_id, rate)""".update.apply()
           SharedTestDb.reregisterDefault()
         }
-      (wrong === Seq("vote_aside.vote_aside_round_page_rate_idx (has round_id, rate; expected round_id, page_id, rate)")) and
+      (wrong === Seq(
+        "vote_aside.vote_aside_round_page_rate_idx (has round_id, rate; expected round_id, page_id, rate)")) and
         (check.missingMoveIndexes() must beEmpty)
     }
   }

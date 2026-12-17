@@ -1,8 +1,8 @@
 package services.distribution
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image}
 import org.intracer.wmua.cmd.DistributeImages
+import org.intracer.wmua.{ContestJury, Image}
 import services.TestRoundServices
 import testkit.DbSpec
 
@@ -37,8 +37,9 @@ class CategoryClauseSpec extends DbSpec {
   )
 
   private def add(contest: ContestJury, ids: Range.Inclusive): Unit = {
-    val images = ids.map(id => Image(id.toLong, s"File:Category$id.jpg", None, None, 2000, 1000,
-      Some(if (id % 2 == 0) "12-345-1" else "14-345-1")))
+    val images = ids.map(id =>
+      Image(id.toLong, s"File:Category$id.jpg", None, None, 2000, 1000,
+        Some(if (id % 2 == 0) "12-345-1" else "14-345-1")))
     imageDao.batchInsert(images)
     CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
   }
@@ -47,7 +48,7 @@ class CategoryClauseSpec extends DbSpec {
     override def categoryFileIds(category: Option[String]): Iterable[Long] = category match {
       case Some("Category:A") => a + 999L
       case Some("Category:B") => b + 999L
-      case _ => Nil
+      case _                  => Nil
     }
   }
 
@@ -89,8 +90,9 @@ class CategoryClauseSpec extends DbSpec {
       add(contest, 1 to 8)
       val service = TestRoundServices.roundService(new RoundDistributionHandler(
         distributor, TestRoundServices.config(3), TestRoundServices.emptyCommons))
-      val created = service.createNewRound(Round(None, 0, Some("Union and region"), contest.getId,
-        category = categoryA, excludeCategory = categoryB, categoryClause = Some("or"), regions = Some("14")),
+      val created = service.createNewRound(
+        Round(None, 0, Some("Union and region"), contest.getId,
+          category = categoryA, excludeCategory = categoryB, categoryClause = Some("or"), regions = Some("14")),
         jurors.map(_.getId))
       VoteJdbc.byRound(created.getId).map(_.pageId).toSet === Set[Long](3, 7)
     }
@@ -117,14 +119,18 @@ class CategoryClauseSpec extends DbSpec {
       add(contest, 1 to 4)
       val service = TestRoundServices.roundService(new RoundDistributionHandler(
         distributor, TestRoundServices.config(3), TestRoundServices.emptyCommons))
-      val previous = service.createNewRound(Round(None, 0, Some("Rated"), contest.getId,
-        rates = Round.ratesById(5)), jurors.map(_.getId))
+      val previous = service.createNewRound(
+        Round(None, 0, Some("Rated"), contest.getId,
+          rates = Round.ratesById(5)),
+        jurors.map(_.getId))
       VoteJdbc.byRound(previous.getId).foreach { row =>
         VoteJdbc.rate(row.pageId, row.juryId, previous.getId, 6 - row.pageId.toInt)
       }
-      val created = service.createNewRound(Round(None, 0, Some("Union top"), contest.getId,
-        previous = Some(previous.getId.toString), topImages = Some(2),
-        category = categoryA, excludeCategory = categoryB, categoryClause = Some("or")), jurors.map(_.getId))
+      val created = service.createNewRound(
+        Round(None, 0, Some("Union top"), contest.getId,
+          previous = Some(previous.getId.toString), topImages = Some(2),
+          category = categoryA, excludeCategory = categoryB, categoryClause = Some("or")),
+        jurors.map(_.getId))
       VoteJdbc.byRound(created.getId).map(_.pageId).toSet === Set[Long](2, 3)
     }
 
@@ -152,8 +158,10 @@ class CategoryClauseSpec extends DbSpec {
         (None, categoryB, None, Some("exclude"), categoryB, None),
         (categoryA, categoryB, None, Some("minus"), categoryA, categoryB))
       cases.map { case (first, second, input, operation, storedFirst, storedSecond) =>
-        val created = service.createNewRound(Round(None, 0, Some("Canonical"), contest.getId,
-          category = first, excludeCategory = second, categoryClause = input), jurors.map(_.getId))
+        val created = service.createNewRound(
+          Round(None, 0, Some("Canonical"), contest.getId,
+            category = first, excludeCategory = second, categoryClause = input),
+          jurors.map(_.getId))
         val saved = roundDao.findById(created.getId).get
         (saved.categoryClause === operation) and (saved.category === storedFirst) and
           (saved.excludeCategory === storedSecond) and

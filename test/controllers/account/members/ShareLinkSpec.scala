@@ -1,21 +1,21 @@
 package controllers
 package account.members
 
-import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import db.scalikejdbc.{AccountTokenJdbc, User, UserContest, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import org.apache.pekko.stream.Materializer
-import play.api.{Application, Configuration}
 import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
+import play.api.{Application, Configuration}
 import scalikejdbc._
 import services.oauth.OAuthSettings
 import services.{AccountTokenService, ApiTokenService}
+import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
+import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, OfflineWikiAccounts, RecordingMail}
 
 import scala.concurrent.Future
-import testkit.Fixtures.{adminContest, verifiedRoot}
 
 /** Shareable set-password links (the user, 2026-11-05): "Create a link to share" on an
   * invitation (the users page) or an account (its edit page, a reset) shows a single-use link
@@ -36,7 +36,8 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
       implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     call(userController(mail).shareInvitation(id, contestId),
-      FakeRequest(POST, s"/users/$id/invitation/share?contestId=$contestId").signedInAs(by, current.orElse(Some(contestId)))
+      FakeRequest(POST, s"/users/$id/invitation/share?contestId=$contestId").signedInAs(by,
+        current.orElse(Some(contestId)))
         .withCSRFToken)
   }
 
@@ -53,7 +54,8 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
       FakeRequest(GET, s"/admin/users?contestId=$contestId").signedInAs(admin, Some(contestId)).withCSRFToken))
   }
 
-  private def editPage(mail: RecordingMail, by: User, id: Long, contestId: Option[Long])(implicit app: Application): String = {
+  private def editPage(mail: RecordingMail, by: User, id: Long, contestId: Option[Long])(
+      implicit app: Application): String = {
     implicit val mat: Materializer = app.materializer
     contentAsString(call(userController(mail).editUser(id, contestId),
       FakeRequest(GET, s"/users/edit/$id").signedInAs(by, contestId).withCSRFToken))
@@ -64,7 +66,8 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
     implicit val mat: Materializer = app.materializer
     call(userController(mail).saveUser(),
       FakeRequest(POST, "/users/save").signedInAs(admin, Some(contestId)).withFormUrlEncodedBody(
-        "contest" -> contestId.toString, "id" -> "0", "sendInvitation" -> "true", "fullname" -> "Person", "email" -> email, "roles" -> role)
+        "contest" -> contestId.toString, "id" -> "0", "sendInvitation" -> "true", "fullname" -> "Person",
+        "email" -> email, "roles" -> role)
         .withCSRFToken)
   }
 
@@ -119,10 +122,12 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         session(shared).data.values.mkString must not(contain(token))
         flash(shared).data must beEmpty
         lines.filter(l => l.contains(token) || l.contains("@")) must beEmpty
-        lines must contain(beMatching(s"account_link_shared purpose=invitation tokenId=\\d+ accountId=${invitee.getId} " +
-          s"byAccountId=${admin.getId} contestId=10 linksRevoked=1"))
-        DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM account_token WHERE token_hash = $token"
-          .map(_.long(1)).single()) === Some(0L)
+        lines must contain(
+          beMatching(s"account_link_shared purpose=invitation tokenId=\\d+ accountId=${invitee.getId} " +
+            s"byAccountId=${admin.getId} contestId=10 linksRevoked=1"))
+        DB.readOnly(implicit s =>
+          sql"SELECT COUNT(*) FROM account_token WHERE token_hash = $token"
+            .map(_.long(1)).single()) === Some(0L)
 
         // the mailed link stops working; the shared one is listed as active
         status(invitationPage(mailed)) === NOT_FOUND
@@ -154,7 +159,8 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         // "Send by email" stays, and replaces the shared link
         implicit val mat: Materializer = app.materializer
         status(call(userController(mail).reinvite(pending.getId, 10),
-          FakeRequest(POST, s"/users/${pending.getId}/invite?contestId=10").signedInAs(admin, Some(10)).withCSRFToken)) === SEE_OTHER
+          FakeRequest(POST, s"/users/${pending.getId}/invite?contestId=10").signedInAs(admin,
+            Some(10)).withCSRFToken)) === SEE_OTHER
         status(accept(first, "new-password")) === NOT_FOUND
 
         val Seq(second) = linksIn(shareInvitation(mail, admin, pending.getId, 10))
@@ -270,14 +276,14 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         def links = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM account_token WHERE shared".map(_.long(1)).single())
 
         // refused: 403 through the denial page
-        status(shareReset(mail, admin10, coAdmin.getId, Some(10))) === FORBIDDEN    // another admin
-        status(shareReset(mail, admin10, otherRoot.getId, Some(10))) === FORBIDDEN  // root
-        status(shareInvitation(mail, admin10, otherRoot.getId, 10)) === FORBIDDEN   // root, never invited
-        status(shareReset(mail, admin10, both.getId, Some(10))) === FORBIDDEN       // also in contest 20
+        status(shareReset(mail, admin10, coAdmin.getId, Some(10))) === FORBIDDEN // another admin
+        status(shareReset(mail, admin10, otherRoot.getId, Some(10))) === FORBIDDEN // root
+        status(shareInvitation(mail, admin10, otherRoot.getId, 10)) === FORBIDDEN // root, never invited
+        status(shareReset(mail, admin10, both.getId, Some(10))) === FORBIDDEN // also in contest 20
         status(shareInvitation(mail, admin10, both.getId, 10)) === FORBIDDEN
-        status(shareInvitation(mail, admin10, invited20.getId, 10)) === FORBIDDEN   // invited into 20
-        status(shareReset(mail, admin10, admin10.getId, Some(10))) === FORBIDDEN    // own account
-        status(shareReset(mail, admin20, juror.getId, Some(10))) === FORBIDDEN      // not an admin of 10
+        status(shareInvitation(mail, admin10, invited20.getId, 10)) === FORBIDDEN // invited into 20
+        status(shareReset(mail, admin10, admin10.getId, Some(10))) === FORBIDDEN // own account
+        status(shareReset(mail, admin20, juror.getId, Some(10))) === FORBIDDEN // not an admin of 10
         status(shareInvitation(mail, admin20, juror.getId, 10, current = Some(20))) === FORBIDDEN
         status(shareReset(mail, organizer, juror.getId, Some(10))) === FORBIDDEN
         status(shareInvitation(mail, organizer, juror.getId, 10)) === FORBIDDEN
@@ -319,8 +325,10 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         val page = route(app, FakeRequest(POST, s"/users/${juror.getId}/password/share")).get
         status(page) === SEE_OTHER
         redirectLocation(page) must beSome(startWith("/auth"))
-        val script = route(app, FakeRequest(POST, s"/users/${juror.getId}/invitation/share?contestId=10")
-          .withHeaders("X-Requested-With" -> "XMLHttpRequest")).get
+        val script = route(app,
+          FakeRequest(POST, s"/users/${juror.getId}/invitation/share?contestId=10")
+            .withHeaders("X-Requested-With" -> "XMLHttpRequest"))
+          .get
         status(script) === UNAUTHORIZED
         AccountTokenJdbc.findByUser(juror.getId) must beEmpty
       }
@@ -332,9 +340,11 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         val root = verifiedRoot()
         val juror = account("juror@example.com", None, "no", password = Some("old-password"), verified = true)
         val sessionToken = csrfToken(app)
-        val refused = route(app, FakeRequest(POST, s"/users/${juror.getId}/password/share")
-          .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
-          .withSession(Secured.UserName -> root.email, "csrfToken" -> sessionToken)).get
+        val refused = route(app,
+          FakeRequest(POST, s"/users/${juror.getId}/password/share")
+            .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
+            .withSession(Secured.UserName -> root.email, "csrfToken" -> sessionToken))
+          .get
         status(refused) === FORBIDDEN
         AccountTokenJdbc.findByUser(juror.getId) must beEmpty
       }
@@ -402,9 +412,9 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
 
         status(shareReset(mail, admin, pending.getId, Some(10))) === FORBIDDEN
         status(shareInvitation(mail, admin, pending.getId, 10)) === OK
-        status(shareReset(mail, admin, board.getId, Some(10))) === FORBIDDEN   // board in 20
+        status(shareReset(mail, admin, board.getId, Some(10))) === FORBIDDEN // board in 20
         status(shareReset(mail, admin, removed.getId, Some(10))) === FORBIDDEN // "no" in 20
-        status(shareReset(mail, admin, past.getId, Some(10))) === FORBIDDEN    // worked in 20
+        status(shareReset(mail, admin, past.getId, Some(10))) === FORBIDDEN // worked in 20
         editPage(mail, admin, past.getId, Some(10)) must not(contain("share-password-link"))
       }
     }
@@ -412,7 +422,8 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
     "refuse a link at use once its account became an admin, or its creator is no longer one" in {
       testDbApp { implicit app =>
         val admin = adminContest().admin
-        val promoted = account("promoted@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
+        val promoted =
+          account("promoted@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
         val other = account("other@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
         val mail = new RecordingMail
         val Seq(toPromoted) = linksIn(shareReset(mail, admin, promoted.getId, Some(10)))
@@ -438,14 +449,16 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
           "oauth.wikimedia.clients" -> Seq(Map("host" -> "jury.example", "clientId" -> "wm", "clientSecret" -> "secret")))))
         val mail = new RecordingMail
         val controller = new UserController(app.injector.instanceOf[ControllerComponents], userService(mail),
-          app.injector.instanceOf[modules.BlockingExecutionContext], ThemeCookies.default, settings) with OfflineWikiAccounts
+          app.injector.instanceOf[modules.BlockingExecutionContext], ThemeCookies.default, settings)
+          with OfflineWikiAccounts
 
         val page = contentAsString(call(controller.users(Some(10)),
           FakeRequest(GET, "/admin/users?contestId=10").signedInAs(admin, Some(10)).withCSRFToken))
         page must contain("Signs in with Wikimedia, as Wiki juror")
         page must not(contain(routes.UserController.shareInvitation(wiki.getId, 10).url))
         val refused = call(controller.shareInvitation(wiki.getId, 10),
-          FakeRequest(POST, s"/users/${wiki.getId}/invitation/share?contestId=10").signedInAs(admin, Some(10)).withCSRFToken)
+          FakeRequest(POST, s"/users/${wiki.getId}/invitation/share?contestId=10").signedInAs(admin,
+            Some(10)).withCSRFToken)
         status(refused) === BAD_REQUEST
         contentAsString(refused) must contain("signs in with Wikimedia")
         AccountTokenJdbc.findByUser(wiki.getId) must beEmpty
@@ -465,9 +478,11 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
           app.injector.instanceOf[modules.SignInExecutionContext], ThemeCookies.default, settings)
 
         status(call(login.invitation(token), FakeRequest(GET, s"/invitation/$token").withCSRFToken)) === NOT_FOUND
-        status(call(login.acceptInvitation(), FakeRequest(POST, "/invitation")
-          .withFormUrlEncodedBody("token" -> token, "password" -> "wiki-password", "repeat.password" -> "wiki-password")
-          .withCSRFToken)) === NOT_FOUND
+        status(call(login.acceptInvitation(),
+          FakeRequest(POST, "/invitation")
+            .withFormUrlEncodedBody("token" -> token, "password" -> "wiki-password",
+              "repeat.password" -> "wiki-password")
+            .withCSRFToken)) === NOT_FOUND
         reloaded(wiki).password must beNone
         status(invitationPage(token)) === OK // still live: refused only while Wikimedia is offered
       }

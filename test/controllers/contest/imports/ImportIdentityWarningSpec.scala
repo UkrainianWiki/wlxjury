@@ -9,8 +9,15 @@ import play.api.libs.json.{JsNull, JsString}
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import services.imports.{CommonsSource, FakeCommonsSource, FakeFile, FakeMonumentListSource, ImageImportHandler,
-  MonumentListSource, NameProbe}
+import services.imports.{
+  CommonsSource,
+  FakeCommonsSource,
+  FakeFile,
+  FakeMonumentListSource,
+  ImageImportHandler,
+  MonumentListSource,
+  NameProbe
+}
 import services.jobs.JobJdbc
 import testkit.AppDbSpec
 
@@ -27,7 +34,8 @@ class ImportIdentityWarningSpec extends AppDbSpec {
 
   private val nepalCategory = "Category:Images from Wiki Loves Monuments 2026 in Nepal"
   private val nepalName = "Wiki Loves Monuments 2026 in Nepal"
-  private val warning = "This contest is Wiki Loves Earth 2020, but the source names Wiki Loves Monuments 2026 in Nepal."
+  private val warning =
+    "This contest is Wiki Loves Earth 2020, but the source names Wiki Loves Monuments 2026 in Nepal."
 
   private val file = FakeFile(Image(9101L, "File:Nepal temple.jpg", None, None, 640, 480, None))
 
@@ -64,7 +72,8 @@ class ImportIdentityWarningSpec extends AppDbSpec {
         val (contest, admin) = fixture(Some(nepalCategory))
         val html = contentAsString(get(app, s"/contest/${contest.getId}/images", admin))
         html must contain(warning)
-        html must beMatching("""(?s).*<div id="source-identity-warning" class="alert alert-warning py-2" role="status"\s+data-src="[^"]+"\s+>This contest.*""")
+        html must beMatching(
+          """(?s).*<div id="source-identity-warning" class="alert alert-warning py-2" role="status"\s+data-src="[^"]+"\s+>This contest.*""")
         html must contain(s"""data-src="/contest/${contest.getId}/importimages/source-identity"""")
 
         val (own, ownAdmin) = fixture(Some("Category:Images from Wiki Loves Earth 2020"), "own.admin@example.com")
@@ -95,8 +104,10 @@ class ImportIdentityWarningSpec extends AppDbSpec {
           status(denied) === FORBIDDEN
           contentAsString(denied) must not(contain("Wiki Loves Monuments"))
         }
-        status(route(app, FakeRequest(GET, s"/contest/${contest.getId}/importimages/source-identity?source=x")
-          .withHeaders("X-Requested-With" -> "XMLHttpRequest")).get) === UNAUTHORIZED
+        status(route(app,
+          FakeRequest(GET, s"/contest/${contest.getId}/importimages/source-identity?source=x")
+            .withHeaders("X-Requested-With" -> "XMLHttpRequest"))
+          .get) === UNAUTHORIZED
 
         // root: no member, allowed
         val root = userDao.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
@@ -111,9 +122,11 @@ class ImportIdentityWarningSpec extends AppDbSpec {
         val (contest, admin) = fixture()
         val (second, _) = fixture(None, "second.admin@example.com")
         db.scalikejdbc.UserContestJdbc.createMembership(admin.getId, second.getId, "admin")
-        val r = route(app, FakeRequest(GET, s"/contest/${second.getId}/importimages/source-identity?source=x")
-          .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> contest.getId.toString)
-          .withHeaders("X-Requested-With" -> "XMLHttpRequest")).get
+        val r = route(app,
+          FakeRequest(GET, s"/contest/${second.getId}/importimages/source-identity?source=x")
+            .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> contest.getId.toString)
+            .withHeaders("X-Requested-With" -> "XMLHttpRequest"))
+          .get
         status(r) === OK
         header(SET_COOKIE, r) must beNone
         session(r).get(Secured.CurrentContestId) must beNone
@@ -123,17 +136,21 @@ class ImportIdentityWarningSpec extends AppDbSpec {
     "never refuse: the import is queued, and the page then warns for the contest's new source" in {
       withCommons { implicit app =>
         val (contest, admin) = fixture()
-        val sent = route(app, FakeRequest(POST, s"/contest/${contest.getId}/importimages")
-          .withSession(Secured.UserName -> admin.email)
-          .withFormUrlEncodedBody("source" -> nepalCategory, "list" -> "", "action" -> "import.files")
-          .withCSRFToken).get
+        val sent = route(app,
+          FakeRequest(POST, s"/contest/${contest.getId}/importimages")
+            .withSession(Secured.UserName -> admin.email)
+            .withFormUrlEncodedBody("source" -> nepalCategory, "list" -> "", "action" -> "import.files")
+            .withCSRFToken)
+          .get
         status(sent) === SEE_OTHER
         importSource(contest) must beSome(nepalCategory)
         // said with the queued job (also for a send without the script), once: not again in the box
         val said = flash(sent).get(ImageController.SourceWarningFlash)
         said.getOrElse("") must startWith(warning)
-        val html = contentAsString(route(app, FakeRequest(GET, s"/contest/${contest.getId}/images")
-          .withSession(Secured.UserName -> admin.email).withFlash(ImageController.SourceWarningFlash -> said.get)).get)
+        val html = contentAsString(route(app,
+          FakeRequest(GET, s"/contest/${contest.getId}/images")
+            .withSession(Secured.UserName -> admin.email).withFlash(ImageController.SourceWarningFlash -> said.get))
+          .get)
         html must contain("""id="import-identity-flash"""")
         html.split(java.util.regex.Pattern.quote(warning), -1).length - 1 === 1
         html must beMatching("""(?s).*<div id="source-identity-warning"[^>]*\s+hidden></div>.*""")
@@ -141,11 +158,13 @@ class ImportIdentityWarningSpec extends AppDbSpec {
         contentAsString(get(app, s"/contest/${contest.getId}/images", admin)) must contain(warning)
         // a matching source: no flash
         val (own, ownAdmin) = fixture(None, "own.admin@example.com")
-        val ok = route(app, FakeRequest(POST, s"/contest/${own.getId}/importimages")
-          .withSession(Secured.UserName -> ownAdmin.email)
-          .withFormUrlEncodedBody("source" -> "Category:Images from Wiki Loves Earth 2020", "list" -> "",
-            "action" -> "import.files")
-          .withCSRFToken).get
+        val ok = route(app,
+          FakeRequest(POST, s"/contest/${own.getId}/importimages")
+            .withSession(Secured.UserName -> ownAdmin.email)
+            .withFormUrlEncodedBody("source" -> "Category:Images from Wiki Loves Earth 2020", "list" -> "",
+              "action" -> "import.files")
+            .withCSRFToken)
+          .get
         status(ok) === SEE_OTHER
         flash(ok).get(ImageController.SourceWarningFlash) must beNone
       }
@@ -154,10 +173,12 @@ class ImportIdentityWarningSpec extends AppDbSpec {
     "show the warning with the both-exist choice for the typed name, before anything is queued" in {
       withCommons { implicit app =>
         val (contest, admin) = fixture()
-        val asked = route(app, FakeRequest(POST, s"/contest/${contest.getId}/importimages")
-          .withSession(Secured.UserName -> admin.email)
-          .withFormUrlEncodedBody("source" -> nepalName, "list" -> "", "action" -> "import.files")
-          .withCSRFToken).get
+        val asked = route(app,
+          FakeRequest(POST, s"/contest/${contest.getId}/importimages")
+            .withSession(Secured.UserName -> admin.email)
+            .withFormUrlEncodedBody("source" -> nepalName, "list" -> "", "action" -> "import.files")
+            .withCSRFToken)
+          .get
         status(asked) === OK
         val html = contentAsString(asked)
         html must contain("""id="source-choice"""")

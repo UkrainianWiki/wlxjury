@@ -1,18 +1,20 @@
 package services.imports
 
 import db.scalikejdbc.{FirstUploadJdbc, User}
-import java.time.Instant
 import org.intracer.wmua.Image
 import scalikejdbc._
 import services.TestRoundServices
 import services.jobs.{JobJdbc, JobStatus}
 import testkit.DbSpec
 
+import java.time.Instant
+
 class FirstUploadBackfillSpec extends DbSpec {
 
   private val first = Instant.parse("2020-05-01T12:00:00Z")
   private def answered(id: Long) =
-    FakeFile(Image(id, s"File:$id.jpg", None, None, 640, 480), firstUpload = Some(CommonsSource.FirstUpload(Some(first), Some("Uploader"))))
+    FakeFile(Image(id, s"File:$id.jpg", None, None, 640, 480),
+      firstUpload = Some(CommonsSource.FirstUpload(Some(first), Some("Uploader"))))
   private val root = User("root", "root@example.com", id = Some(1L))
 
   "first upload backfill" should {
@@ -22,7 +24,8 @@ class FirstUploadBackfillSpec extends DbSpec {
       // 5: marked deleted on Commons, never asked
       DB.autoCommit(implicit s => sql"UPDATE images SET deleted_at = CURRENT_TIMESTAMP(3) WHERE page_id = 5".update())
       // 3: Commons answers no history for it (deleted there meanwhile, or a page it can't give)
-      val commons = new FakeCommonsSource(Seq(answered(1L), answered(2L), FakeFile(Image(3L, "File:3.jpg", None, None, 640, 480))))
+      val commons =
+        new FakeCommonsSource(Seq(answered(1L), answered(2L), FakeFile(Image(3L, "File:3.jpg", None, None, 640, 480))))
       commons.failFirstUploadBatches = Set(2) // the step of file 2
       val scheduler = TestRoundServices.inlineScheduler(new FirstUploadBackfillHandler(commons, 1))
       val queued = DB.localTx(implicit s => scheduler.enqueue(FirstUploadBackfillHandler.newJob(root))).toOption.get
@@ -33,7 +36,8 @@ class FirstUploadBackfillSpec extends DbSpec {
       val stored = FirstUploadJdbc.find(Seq(1L, 2L, 3L, 5L))
       val state = FirstUploadBackfillHandler.stateOf(retried)
       scheduler.stop()
-      (failed.status === JobStatus.Failed) and (failed.failure.map(_.key) must beSome(FirstUploadBackfillHandler.FailedKey)) and
+      (failed.status === JobStatus.Failed) and
+        (failed.failure.map(_.key) must beSome(FirstUploadBackfillHandler.FailedKey)) and
         (failed.failure.flatMap(_.reference) must beSome("fakeref")) and
         (partial.keySet === Set(1L)) and (retried.status === JobStatus.Done) and
         (stored.keySet === Set(1L, 2L)) and (stored(2L).at must beSome(first)) and

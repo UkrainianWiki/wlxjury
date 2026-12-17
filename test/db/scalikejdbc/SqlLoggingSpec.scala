@@ -68,7 +68,8 @@ class SqlLoggingSpec extends RollbackDbSpec {
       })
       val failed = events.filter(e => e.getLoggerName == SqlLogging.LoggerName && e.getLevel == Level.ERROR)
       (failed.map(_.getFormattedMessage) must contain(
-        contain("(java.sql.") and contain("SQLState 42S22") and contain("SELECT no_such_column FROM users WHERE email = ?"))) and
+        contain("(java.sql.") and contain("SQLState 42S22") and contain(
+          "SELECT no_such_column FROM users WHERE email = ?"))) and
         (events.map(text) must not(contain(contain(Secret))))
     }
   }
@@ -94,8 +95,10 @@ class SqlLoggingSpec extends RollbackDbSpec {
       }
     }
     "not be logged at ERROR for a lock wait timeout, but the same statement untagged is" in {
-      val tagged = lockedRow(tag = true).filter(e => e.getLoggerName == SqlLogging.LoggerName && e.getLevel == Level.ERROR)
-      val untagged = lockedRow(tag = false).filter(e => e.getLoggerName == SqlLogging.LoggerName && e.getLevel == Level.ERROR)
+      val tagged =
+        lockedRow(tag = true).filter(e => e.getLoggerName == SqlLogging.LoggerName && e.getLevel == Level.ERROR)
+      val untagged =
+        lockedRow(tag = false).filter(e => e.getLoggerName == SqlLogging.LoggerName && e.getLevel == Level.ERROR)
       (tagged must beEmpty) and (untagged.map(_.getFormattedMessage) must contain(contain("code 1205")))
     }
   }

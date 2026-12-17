@@ -9,11 +9,11 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
+import testkit.Fixtures.adminContest
 import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
-import testkit.Fixtures.adminContest
 
 /** Production's users.password was NOT NULL (a 2015 Play evolution; fresh databases get V2's
   * nullable column), so from 26.11 a non-root admin's add of a person whose email no account
@@ -27,17 +27,18 @@ class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport {
 
   /** The users page's add row, as the browser posts it ("Send an invitation email" unticked: absent). */
   private def add(mail: RecordingMail, admin: User, contestId: Long, email: String, wikiAccount: String = "",
-                  sendInvitation: Boolean = false)(implicit app: Application): Future[Result] = {
+      sendInvitation: Boolean = false)(implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     val fields = Seq("id" -> "0", "contest" -> contestId.toString, "fullname" -> "Сергій Тестовий",
       "wikiAccount" -> wikiAccount, "email" -> email, "roles" -> "jury") ++
       (if (sendInvitation) Seq("sendInvitation" -> "true") else Nil)
     call(userController(mail).saveUser(),
-      FakeRequest(POST, "/users/save").signedInAs(admin, Some(contestId)).withFormUrlEncodedBody(fields: _*).withCSRFToken)
+      FakeRequest(POST, "/users/save").signedInAs(admin, Some(contestId)).withFormUrlEncodedBody(
+        fields: _*).withCSRFToken)
   }
 
   private def importUsers(mail: RecordingMail, admin: User, contestId: Long, lines: String,
-                          sendInvitation: Boolean = false)(implicit app: Application): Future[Result] = {
+      sendInvitation: Boolean = false)(implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     val fields = Seq("userstoimport" -> lines, "role" -> "jury") ++
       (if (sendInvitation) Seq("sendInvitation" -> "true") else Nil)
@@ -65,12 +66,14 @@ class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport {
 
   /** The account's invitation entries in the account change log: whether each was mailed. */
   private def invitationEntries(userId: Long): Seq[Option[Boolean]] =
-    DB.readOnly(implicit s => sql"SELECT mail_sent FROM account_change WHERE user_id = $userId AND field = 'invitation' ORDER BY id"
-      .map(_.booleanOpt(1)).list())
+    DB.readOnly(implicit s =>
+      sql"SELECT mail_sent FROM account_change WHERE user_id = $userId AND field = 'invitation' ORDER BY id"
+        .map(_.booleanOpt(1)).list())
 
   /** The import form's text area's content, as the page has it (HTML-escaped). */
   private def textarea(page: String): String =
-    """(?s)<textarea[^>]*id="userstoimport"[^>]*>(.*?)</textarea>""".r.findFirstMatchIn(page).map(_.group(1)).getOrElse("")
+    """(?s)<textarea[^>]*id="userstoimport"[^>]*>(.*?)</textarea>""".r.findFirstMatchIn(page).map(_.group(1)).getOrElse(
+      "")
 
   "Import Users" should {
     "add the lines it can, and show each line not added after a redirect, with the reference of its log line" in {
@@ -169,9 +172,11 @@ class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport {
         val controller = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents], failingFlag,
           app.injector.instanceOf[modules.BlockingExecutionContext])
         val (result, entries) = accountLogWithThrowables {
-          val r = call(controller.saveUser(), FakeRequest(POST, "/users/save").signedInAs(admin, Some(10))
-            .withFormUrlEncodedBody("id" -> "0", "contest" -> "10", "fullname" -> "Flagged", "email" -> "flagged@example.com",
-              "roles" -> "jury", "sendInvitation" -> "true").withCSRFToken)
+          val r = call(controller.saveUser(),
+            FakeRequest(POST, "/users/save").signedInAs(admin, Some(10))
+              .withFormUrlEncodedBody("id" -> "0", "contest" -> "10", "fullname" -> "Flagged",
+                "email" -> "flagged@example.com",
+                "roles" -> "jury", "sendInvitation" -> "true").withCSRFToken)
           status(r)
           r
         }
@@ -189,7 +194,8 @@ class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport {
           (notRecorded.size === 1) and
           (notRecorded.head._1 must contain("mailSent=true error=java.sql.SQLException causes=java.io.IOException")) and
           // the exception and its cause, classes and stacks only (R220-1)
-          (notRecorded.head._2 must beSome(contain("Caused by: java.lang.Exception: java.io.IOException (message not logged)"))) and
+          (notRecorded.head._2 must beSome(
+            contain("Caused by: java.lang.Exception: java.io.IOException (message not logged)"))) and
           (logged must not(contain("flagged@example.com"))) and (logged must not(contain("connection reset")))
       }
     }

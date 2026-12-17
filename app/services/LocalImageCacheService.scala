@@ -18,13 +18,13 @@ import java.awt.image.BufferedImage
 import java.io.{ByteArrayInputStream, File}
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path, StandardCopyOption}
-import scala.jdk.CollectionConverters._
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger, AtomicReference}
 import javax.imageio.ImageIO
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.duration._
 import scala.concurrent.{ExecutionContext, Future}
+import scala.jdk.CollectionConverters._
 import scala.util.control.NonFatal
 import scala.util.{Failure, Random, Success, Try}
 
@@ -33,14 +33,14 @@ case class CacheProgress(
     total: Int,
     errors: Int,
     running: Boolean,
-    startedAtMs: Long  = 0L,
-    elapsedMs: Long    = 0L,
+    startedAtMs: Long = 0L,
+    elapsedMs: Long = 0L,
     ratePerSec: Double = 0.0,
-    etaSeconds: Long   = 0L,
-    renamed: Int       = 0, // renamed on Commons, downloaded under the new name (in done)
-    deleted: Int       = 0, // deleted on Commons (in done, not in errors)
-    failed: Boolean    = false, // stopped by an error (logged), not finished
-    cached: Int        = 0 // of the run's images, those cached before it started (not in total)
+    etaSeconds: Long = 0L,
+    renamed: Int = 0, // renamed on Commons, downloaded under the new name (in done)
+    deleted: Int = 0, // deleted on Commons (in done, not in errors)
+    failed: Boolean = false, // stopped by an error (logged), not finished
+    cached: Int = 0 // of the run's images, those cached before it started (not in total)
 )
 
 /** Wikimedia has no file at `url` (HTTP 404): perhaps the file was renamed or deleted on
@@ -76,9 +76,9 @@ class LocalImageCacheService(
 
   implicit private val system: ActorSystem = actorSystem
 
-  private val localPath   = config.get[String]("wlxjury.thumbs.local-path")
+  private val localPath = config.get[String]("wlxjury.thumbs.local-path")
   private val parallelism = config.getOptional[Int]("wlxjury.thumbs.parallelism").getOrElse(1)
-  private val ratePerSec  = config.getOptional[Int]("wlxjury.thumbs.rate-per-second").getOrElse(10)
+  private val ratePerSec = config.getOptional[Int]("wlxjury.thumbs.rate-per-second").getOrElse(10)
   private val maxAttempts = config.getOptional[Int]("wlxjury.thumbs.max-attempts").getOrElse(3)
 
   private val userAgent =
@@ -114,17 +114,18 @@ class LocalImageCacheService(
     * Wikimedia sends it, if it is one of its sizes or the file itself, else scaled.
     */
   def fetchAndCacheAll(image: Image, requestedPx: Int): Future[Array[Byte]] = {
-    val widths    = targetWidths(image)
+    val widths = targetWidths(image)
     val cacheable = widths.exists(_ >= requestedPx)
     val WikimediaSource(sourcePx, urlOpt, original) = source(image, if (cacheable) widths.max else requestedPx)
-    val passOn    = !cacheable && (sourcePx == requestedPx || original)
+    val passOn = !cacheable && (sourcePx == requestedPx || original)
 
     def resized(sourceImg: BufferedImage, sourcePx: Int): Array[Byte] = {
       // Run cascade synchronously: saves fire async inside saveResized, cascade CPU returns
       // the requested image immediately. A try/catch preserves the current behavior where
       // scaling errors (e.g. OOM) are logged and fall back to a direct scale rather than
       // propagating a failed Future to the caller.
-      val imgOpt = if (!cacheable) None else try {
+      val imgOpt = if (!cacheable) None
+      else try {
         saveResized(image, sourceImg, sourcePx, Some(requestedPx))
       } catch {
         case ex: Exception =>
@@ -146,13 +147,14 @@ class LocalImageCacheService(
         // Deduplicate concurrent downloads of the same URL: only one HTTP request fires;
         // all concurrent callers share the resulting Future.
         val download: Future[Array[Byte]] =
-          inFlight.computeIfAbsent(url, (_: String) =>
-            downloadWithRetry(url, attempt = 1)
-              .flatMap {
-                case None    => Future.failed(new Exception(s"Failed to download $url"))
-                case Some(b) => Future.successful(b)
-              }
-              .andThen { case _ => inFlight.remove(url) }
+          inFlight.computeIfAbsent(url,
+            (_: String) =>
+              downloadWithRetry(url, attempt = 1)
+                .flatMap {
+                  case None    => Future.failed(new Exception(s"Failed to download $url"))
+                  case Some(b) => Future.successful(b)
+                }
+                .andThen { case _ => inFlight.remove(url) }
           )
         if (passOn) download
         else
@@ -171,7 +173,7 @@ class LocalImageCacheService(
     * without asking Wikimedia, and the wider ones are not scaled again.
     */
   private def localSourceFile(image: Image, atLeast: Int = 0): Option[(Int, File)] = {
-    val sizes   = targetWidths(image).map(px => px -> fileIfCached(image, px).filter(_.exists()))
+    val sizes = targetWidths(image).map(px => px -> fileIfCached(image, px).filter(_.exists()))
     val missing = sizes.collect { case (px, None) => px }
     if (!sizes.lastOption.exists(_._2.isDefined)) None
     else sizes.collectFirst { case (px, Some(file)) if px >= atLeast && missing.forall(_ < px) => px -> file }
@@ -200,14 +202,14 @@ class LocalImageCacheService(
     if (root.exists()) {
       val stream = Files.walk(root.toPath)
       try stream.iterator().asScala
-            .filter(p => Files.isRegularFile(p))
-            .foreach { p =>
-              val name = p.getFileName.toString
-              if (name.startsWith(".tmp-"))
-                Files.deleteIfExists(p) // stale temp file from a prior crash
-              else if (name != SizesMarker)
-                registry.put(p.toAbsolutePath.toString, ())
-            }
+          .filter(p => Files.isRegularFile(p))
+          .foreach { p =>
+            val name = p.getFileName.toString
+            if (name.startsWith(".tmp-"))
+              Files.deleteIfExists(p) // stale temp file from a prior crash
+            else if (name != SizesMarker)
+              registry.put(p.toAbsolutePath.toString, ())
+          }
       finally stream.close()
       logger.info(s"Registry initialized with ${registry.size()} cached files")
     }
@@ -232,9 +234,9 @@ class LocalImageCacheService(
     * again at the next start.
     */
   private[services] def cleanUpUnusedSizes(): Future[Unit] = Future(scala.concurrent.blocking {
-    val root   = new File(localPath)
+    val root = new File(localPath)
     val marker = new File(root, SizesMarker)
-    val done   = Try(new String(Files.readAllBytes(marker.toPath), UTF_8).trim).toOption.contains(cachedSizes)
+    val done = Try(new String(Files.readAllBytes(marker.toPath), UTF_8).trim).toOption.contains(cachedSizes)
     if (root.exists() && !done) {
       logger.info(s"Deleting the cached files of sizes no longer cached: other than $cachedSizes")
       val startMs = System.currentTimeMillis()
@@ -310,14 +312,15 @@ class LocalImageCacheService(
 
   def startDownload(contestId: Long): Unit = {
     val shouldStart = new java.util.concurrent.atomic.AtomicBoolean(false)
-    progressMap.compute(contestId, (_, prev) => {
-      val cur = Option(prev).getOrElse(CacheProgress(0, 0, 0, running = false))
-      if (cur.running) cur else { shouldStart.set(true); cur.copy(running = true) }
-    })
+    progressMap.compute(contestId,
+      (_, prev) => {
+        val cur = Option(prev).getOrElse(CacheProgress(0, 0, 0, running = false))
+        if (cur.running) cur else { shouldStart.set(true); cur.copy(running = true) }
+      })
     if (!shouldStart.get()) return
     Try(contestImages(contestId)) match {
       case Success(images) => runDownload(contestId, images.filter(downloadable))
-      case Failure(ex) =>
+      case Failure(ex)     =>
         logger.warn(s"Failed to load images for contest $contestId", ex)
         progressMap.put(contestId, CacheProgress(0, 0, 0, running = false, failed = true))
     }
@@ -325,10 +328,11 @@ class LocalImageCacheService(
 
   def startDownloadForRound(contestId: Long, roundId: Long): Unit = {
     val shouldStart = new java.util.concurrent.atomic.AtomicBoolean(false)
-    roundProgressMap.compute(roundId, (_, prev) => {
-      val cur = Option(prev).getOrElse(CacheProgress(0, 0, 0, running = false))
-      if (cur.running) cur else { shouldStart.set(true); cur.copy(running = true) }
-    })
+    roundProgressMap.compute(roundId,
+      (_, prev) => {
+        val cur = Option(prev).getOrElse(CacheProgress(0, 0, 0, running = false))
+        if (cur.running) cur else { shouldStart.set(true); cur.copy(running = true) }
+      })
     if (!shouldStart.get()) return
     Try(roundImages(roundId)) match {
       case Success(images) =>
@@ -367,33 +371,34 @@ class LocalImageCacheService(
     // This run's progress is written only while the run goes on and no other run has
     // written it since (a newer run's start): a download still in flight when the stream
     // failed, finishing after it, leaves the progress stopped.
-    val last  = new AtomicReference[CacheProgress](tracker.get(key))
+    val last = new AtomicReference[CacheProgress](tracker.get(key))
     val ended = new AtomicBoolean(false)
     def update(next: CacheProgress => CacheProgress, end: Boolean = false): Unit =
-      tracker.compute(key, (_, prev) =>
-        if (ended.get || (prev ne last.get)) prev
-        else {
-          val progress = next(prev)
-          last.set(progress)
-          if (end) ended.set(true)
-          progress
-        })
+      tracker.compute(key,
+        (_, prev) =>
+          if (ended.get || (prev ne last.get)) prev
+          else {
+            val progress = next(prev)
+            last.set(progress)
+            if (end) ended.set(true)
+            progress
+          })
 
     registryReady.flatMap { _ =>
       val toDownload = images.filterNot(allSizesCached)
-      val cached     = images.size - toDownload.size
+      val cached = images.size - toDownload.size
       logger.info(s"$logLabel: ${images.size} images total, $cached already cached, ${toDownload.size} to download")
 
       // Start the clock only after the scan, so elapsed/rate/ETA reflect download time only.
       val startMs = System.currentTimeMillis()
-      val total   = toDownload.size
-      val done    = new AtomicInteger(0)
-      val counts  = new FailureCounts
+      val total = toDownload.size
+      val done = new AtomicInteger(0)
+      val counts = new FailureCounts
 
       def mkProgress(d: Int, running: Boolean): CacheProgress = {
         val elapsed = System.currentTimeMillis() - startMs
-        val rate    = if (elapsed > 0) d * 1000.0 / elapsed else 0.0
-        val eta     = if (rate > 0) ((total - d) / rate).toLong else 0L
+        val rate = if (elapsed > 0) d * 1000.0 / elapsed else 0.0
+        val eta = if (rate > 0) ((total - d) / rate).toLong else 0L
         CacheProgress(d, total, counts.errors.get, running,
           startedAtMs = startMs, elapsedMs = elapsed, ratePerSec = rate, etaSeconds = eta,
           renamed = counts.renamed.get, deleted = counts.deleted.get, cached = cached)
@@ -424,7 +429,7 @@ class LocalImageCacheService(
   }
 
   private final class FailureCounts {
-    val errors  = new AtomicInteger(0)
+    val errors = new AtomicInteger(0)
     val renamed = new AtomicInteger(0)
     val deleted = new AtomicInteger(0)
   }
@@ -465,7 +470,7 @@ class LocalImageCacheService(
     (ex, fileCheck) match {
       case (_: ThumbnailNotFound, Some(check)) =>
         Future.fromTry(Try(check.check(image))).flatten.recover { case _ => FileCheck.Unknown }
-      case _                                   => Future.successful(FileCheck.Unknown)
+      case _ => Future.successful(FileCheck.Unknown)
     }
 
   /** The widths cached ([[LocalImageCacheService.cachedWidths]]). The large view's sizes are
@@ -481,8 +486,10 @@ class LocalImageCacheService(
     val step = Global.wikimediaSteps.find(_ >= px)
     if (!image.thumbnailOnly && step.forall(_ >= image.width))
       // only a Commons file's url, on Wikimedia's upload host (P9: not one stored from elsewhere)
-      WikimediaSource(image.width, image.url.map(CommonsFileCheck.withScheme).filter(CommonsFileCheck.isCommonsUrl)
-        .map(_.replaceFirst("^https?://upload\\.wikimedia\\.org", wikiBaseUrl)), original = true)
+      WikimediaSource(image.width,
+        image.url.map(CommonsFileCheck.withScheme).filter(CommonsFileCheck.isCommonsUrl)
+          .map(_.replaceFirst("^https?://upload\\.wikimedia\\.org", wikiBaseUrl)),
+        original = true)
     else {
       val sourcePx = step.getOrElse(Global.wikimediaSteps.last)
       WikimediaSource(sourcePx, wikiThumbUrl(image, sourcePx), original = false)
@@ -491,7 +498,7 @@ class LocalImageCacheService(
 
   private[services] def allSizesCached(image: Image): Boolean =
     CommonsFileCheck.isCommonsFile(image) &&
-    targetWidths(image).forall(px => registry.containsKey(localFile(image, px).getAbsolutePath))
+      targetWidths(image).forall(px => registry.containsKey(localFile(image, px).getAbsolutePath))
 
   /** Where Wikimedia serves the file `px` wide: its thumbnail, or the file itself if it is
     * no wider and a browser can show it ([[Image.thumbnailOnly]], as
@@ -504,9 +511,9 @@ class LocalImageCacheService(
   // Mirrors the URL construction in Global.legacyThumbUlr, using wikiBaseUrl as host
   private[services] def wikiThumbUrl(image: Image, px: Int): Option[String] =
     image.url.filter(CommonsFileCheck.isCommonsUrl).map { rawUrl =>
-      val url    = CommonsFileCheck.withoutQuery(CommonsFileCheck.withScheme(rawUrl))
+      val url = CommonsFileCheck.withoutQuery(CommonsFileCheck.withScheme(rawUrl))
       val scheme = wikiBaseUrl.takeWhile(_ != ':')
-      val host   = wikiBaseUrl.replaceFirst("https?://", "")
+      val host = wikiBaseUrl.replaceFirst("https?://", "")
       url.replaceFirst("https?://upload\\.wikimedia\\.org/wikipedia/commons/",
         s"$scheme://$host/wikipedia/commons/thumb/"
       ) + "/" + ImageUtil.thumbName(image.title, url.substring(url.lastIndexOf("/") + 1), px)
@@ -539,7 +546,7 @@ class LocalImageCacheService(
     }
 
   private def downloadFromWikimedia(image: Image): Future[Unit] = {
-    val widest                          = targetWidths(image).lastOption.getOrElse(image.width)
+    val widest = targetWidths(image).lastOption.getOrElse(image.width)
     val WikimediaSource(sourcePx, urlOpt, _) = source(image, widest)
 
     urlOpt match {
@@ -572,36 +579,37 @@ class LocalImageCacheService(
       logger.warn(s"image_fetch_refused host=${Try(Uri(url).authority.host.address()).getOrElse("?")}")
       Future.failed(new IllegalArgumentException("Not a Wikimedia upload url"))
     } else
-    Http()
-      // a redirect is not followed (singleRequest never does): another host's answer is a failure
-      .singleRequest(HttpRequest(uri = url, headers = List(userAgent)))
-      .flatMap {
-        case HttpResponse(StatusCodes.OK, _, entity, _) =>
-          entity.toStrict(60.seconds).map(e => Some(e.data.toArray))
+      Http()
+        // a redirect is not followed (singleRequest never does): another host's answer is a failure
+        .singleRequest(HttpRequest(uri = url, headers = List(userAgent)))
+        .flatMap {
+          case HttpResponse(StatusCodes.OK, _, entity, _) =>
+            entity.toStrict(60.seconds).map(e => Some(e.data.toArray))
 
-        case HttpResponse(StatusCodes.TooManyRequests, respHeaders, entity, _) =>
-          entity.toStrict(10.seconds).flatMap { strict =>
-            val body = strict.data.utf8String
-            if (attempt >= maxAttempts) {
-              logger.warn(s"Giving up on ${q(url)} after $attempt attempts (429): ${q(body.take(500))}")
-              Future.successful(None)
-            } else {
-              val delay = retryDelay(respHeaders, attempt)
-              logger.info(s"429 on attempt $attempt for ${q(url)}, retrying in ${delay.toSeconds}s: ${q(body.take(500))}")
-              after(delay)(downloadWithRetry(url, attempt + 1))
+          case HttpResponse(StatusCodes.TooManyRequests, respHeaders, entity, _) =>
+            entity.toStrict(10.seconds).flatMap { strict =>
+              val body = strict.data.utf8String
+              if (attempt >= maxAttempts) {
+                logger.warn(s"Giving up on ${q(url)} after $attempt attempts (429): ${q(body.take(500))}")
+                Future.successful(None)
+              } else {
+                val delay = retryDelay(respHeaders, attempt)
+                logger.info(
+                  s"429 on attempt $attempt for ${q(url)}, retrying in ${delay.toSeconds}s: ${q(body.take(500))}")
+                after(delay)(downloadWithRetry(url, attempt + 1))
+              }
             }
-          }
 
-        case resp if resp.status == StatusCodes.NotFound =>
-          resp.entity.discardBytes()
-          logger.warn(s"HTTP ${resp.status} for ${q(url)}")
-          Future.failed(new ThumbnailNotFound(url))
+          case resp if resp.status == StatusCodes.NotFound =>
+            resp.entity.discardBytes()
+            logger.warn(s"HTTP ${resp.status} for ${q(url)}")
+            Future.failed(new ThumbnailNotFound(url))
 
-        case resp =>
-          resp.entity.discardBytes()
-          logger.warn(s"HTTP ${resp.status} for ${q(url)}")
-          Future.successful(None)
-      }
+          case resp =>
+            resp.entity.discardBytes()
+            logger.warn(s"HTTP ${resp.status} for ${q(url)}")
+            Future.successful(None)
+        }
 
   /** Whether `url` is on [[wikiBaseUrl]]'s host (scheme, host and port the same), where every
     * thumbnail and original is fetched from: `https://upload.wikimedia.org` (P9). A url stored
@@ -636,24 +644,24 @@ class LocalImageCacheService(
     * @return Some(img) for the requested width if it was generated; None otherwise
     */
   private[services] def saveResized(
-    image: Image,
-    sourceImg: BufferedImage,
-    sourcePx: Int,
-    requestedPx: Option[Int] = None
+      image: Image,
+      sourceImg: BufferedImage,
+      sourcePx: Int,
+      requestedPx: Option[Int] = None
   ): Option[BufferedImage] = {
     val toGenerate = targetWidths(image)
       .filter(_ <= sourcePx)
       .distinct
-      .sorted(Ordering[Int].reverse)  // largest first for cascade
+      .sorted(Ordering[Int].reverse) // largest first for cascade
 
     val results = cascadeScale(sourceImg, toGenerate)
 
     results.foreach { case (px, img) =>
-      val file     = localFile(image, px)
+      val file = localFile(image, px)
       val filePath = file.getAbsolutePath
       // Re-write if not in registry OR if registry claims it but file was deleted from disk.
       if (!registry.containsKey(filePath) || !file.exists()) {
-        registry.put(filePath, ())   // claim before async write
+        registry.put(filePath, ()) // claim before async write
         file.getParentFile.mkdirs()
         Future {
           // Write to a temp file then atomically rename, so a reader (Apache serving the
@@ -671,7 +679,7 @@ class LocalImageCacheService(
           }
         }.recover { case ex =>
           logger.warn(s"Failed to write ${q(file.getName)}: ${q(String.valueOf(ex.getMessage))}")
-          registry.remove(filePath)  // release claim on failure
+          registry.remove(filePath) // release claim on failure
         }
       }
     }
@@ -686,7 +694,7 @@ class LocalImageCacheService(
   private def scale(src: BufferedImage, targetWidth: Int, proportions: BufferedImage): BufferedImage = {
     val targetHeight = (proportions.getHeight.toDouble * targetWidth / proportions.getWidth).toInt
     val out = new BufferedImage(targetWidth, targetHeight, BufferedImage.TYPE_INT_RGB)
-    val g   = out.createGraphics()
+    val g = out.createGraphics()
     g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
     g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY)
     g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
@@ -707,8 +715,8 @@ class LocalImageCacheService(
     * @return (width, image) pairs in the same order as targetWidths
     */
   private[services] def cascadeScale(
-    sourceImg: BufferedImage,
-    targetWidths: Seq[Int]
+      sourceImg: BufferedImage,
+      targetWidths: Seq[Int]
   ): Seq[(Int, BufferedImage)] = {
     require(
       targetWidths.isEmpty || targetWidths == targetWidths.sorted(Ordering[Int].reverse),
@@ -728,7 +736,8 @@ class LocalImageCacheService(
 
   private[services] val unusedSizesCleanedUp: Future[Unit] =
     registryReady.flatMap(_ => cleanUpUnusedSizes()).recover { case ex =>
-      logger.warn(s"Failed to delete the cached files of sizes no longer cached: ${q(String.valueOf(ex.getMessage))}", ex)
+      logger.warn(s"Failed to delete the cached files of sizes no longer cached: ${q(String.valueOf(ex.getMessage))}",
+        ex)
     }
 }
 
@@ -744,7 +753,7 @@ object LocalImageCacheService {
     */
   def userAgentValue(contact: Option[String]): String =
     contact.map(_.trim).filter(_.nonEmpty) match {
-      case None => s"WLXJury/1.0 ($ToolPage)"
+      case None    => s"WLXJury/1.0 ($ToolPage)"
       case Some(c) =>
         require(!c.exists(Character.isISOControl), "wlxjury.userAgent.contact must not contain control characters")
         s"WLXJury/1.0 ($ToolPage; $c)"

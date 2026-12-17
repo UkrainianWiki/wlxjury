@@ -90,7 +90,8 @@ class CriteriaResultsSpec extends DbSpec {
         sql"SELECT round_id, rate FROM vote WHERE id = $moved".map(rs => rs.long(1) -> rs.int(2)).single()
       } must beSome(second.getId -> 14)
 
-      CriteriaRate.averages(second.getId, Seq(10L))(AutoSession) === Map(10L -> Map(3L -> BigDecimal(5), 4L -> BigDecimal(7)))
+      CriteriaRate.averages(second.getId, Seq(10L))(AutoSession) === Map(
+        10L -> Map(3L -> BigDecimal(5), 4L -> BigDecimal(7)))
       CriteriaRate.averages(first.getId, Seq(10L))(AutoSession) === Map.empty
       CriteriaRate.ratesOfFile(second.getId, 10L)(AutoSession).get(moved) must beNone
     }
@@ -144,7 +145,8 @@ class CriteriaResultsSpec extends DbSpec {
       val partial = vote(10, b, round, Map(2L -> 3))
       vote(10, c, round, Map.empty)
       vote(11, a, round, Map(1L -> 1, 2L -> 1))
-      CriteriaRate.ratesOfFile(round.getId, 10L)(AutoSession) === Map(full -> Map(1L -> 8, 2L -> 6), partial -> Map(2L -> 3))
+      CriteriaRate.ratesOfFile(round.getId, 10L)(AutoSession) === Map(full -> Map(1L -> 8, 2L -> 6),
+        partial -> Map(2L -> 3))
     }
   }
 

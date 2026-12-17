@@ -41,7 +41,8 @@ object RegionCountBenchmark {
   private val only = prop("only", "").split(",").map(_.trim).filter(_.nonEmpty).toSet
 
   /** A query to time: `run` executes it once on the session, for the n-th run. */
-  final case class Bench(id: String, dataset: String, title: String, sql: Int => String)(val run: (DBSession, Int) => Unit)
+  final case class Bench(id: String, dataset: String, title: String, sql: Int => String)(val run: (DBSession,
+          Int) => Unit)
 
   final case class Timing(id: String, dataset: String, title: String, threads: Int, n: Int, p50: Double, p95: Double,
       p99: Double, max: Double, mean: Double)
@@ -56,12 +57,14 @@ object RegionCountBenchmark {
     }
 
   def main(args: Array[String]): Unit = {
-    require(!GatlingConfig.external, "RegionCountBenchmark mutates its data: use the disposable fixture, never an external target")
+    require(!GatlingConfig.external,
+      "RegionCountBenchmark mutates its data: use the disposable fixture, never an external target")
     val f = GatlingTestFixture
     implicit val session: DBSession = AutoSession
 
-    val categoryId = sql"SELECT category_id FROM contest_jury WHERE id = ${f.contestId}".map(_.longOpt(1)).single().flatten
-      .getOrElse(sys.error("the fixture contest has no category"))
+    val categoryId =
+      sql"SELECT category_id FROM contest_jury WHERE id = ${f.contestId}".map(_.longOpt(1)).single().flatten
+        .getOrElse(sys.error("the fixture contest has no category"))
     val binary = f.roundBinaryId
     val rated = f.roundRatingId
     val jurors = f.jurors.map(_._1).toIndexedSeq
@@ -134,7 +137,8 @@ object RegionCountBenchmark {
 
     log(s"RegionCountBenchmark ${LocalDateTime.now}: warmup $warmup, runs $runs (max ${maxSeconds}s), threads " +
       s"${threadCounts.mkString(",")}; category $categoryId (${count(s"SELECT COUNT(*) FROM category_members WHERE category_id = $categoryId")} files)" +
-      d2Category.fold("")(c => s", D2 category $c (${count(s"SELECT COUNT(*) FROM category_members WHERE category_id = $c")} files)") +
+      d2Category.fold("")(c =>
+        s", D2 category $c (${count(s"SELECT COUNT(*) FROM category_members WHERE category_id = $c")} files)") +
       s"; vote ${count("SELECT COUNT(*) FROM vote")} rows; rounds binary $binary, rated $rated; ${jurors.size} jurors")
     log(f"${"id"}%-5s ${"ds"}%-3s ${"thr"}%3s ${"n"}%5s ${"p50"}%8s ${"p95"}%8s ${"p99"}%8s ${"max"}%8s ${"mean"}%8s  title")
 
@@ -158,10 +162,11 @@ object RegionCountBenchmark {
     val dir = new File("target/gatling")
     dir.mkdirs()
     write(new File(dir, s"region-counts-$stamp.txt"), out.toString)
-    write(new File(dir, s"region-counts-$stamp.json"), timings.map { t =>
-      s"""{"id":"${t.id}","dataset":"${t.dataset}","threads":${t.threads},"n":${t.n},"p50":${t.p50},"p95":${t.p95},""" +
-        s""""p99":${t.p99},"max":${t.max},"mean":${t.mean},"title":"${t.title.replace("\"", "'")}"}"""
-    }.mkString("[\n", ",\n", "\n]\n"))
+    write(new File(dir, s"region-counts-$stamp.json"),
+      timings.map { t =>
+        s"""{"id":"${t.id}","dataset":"${t.dataset}","threads":${t.threads},"n":${t.n},"p50":${t.p50},"p95":${t.p95},""" +
+          s""""p99":${t.p99},"max":${t.max},"mean":${t.mean},"title":"${t.title.replace("\"", "'")}"}"""
+      }.mkString("[\n", ",\n", "\n]\n"))
     println(s"[bench] written target/gatling/region-counts-$stamp.txt")
     sys.exit(0)
   }
@@ -188,7 +193,8 @@ object RegionCountBenchmark {
       Bench("Q1hit", "D1", "RegionCountCache.category, a hit", _ => "") { (s, _) => cached(s): Unit },
       Bench("Q5app", "D1", "SelectionQuery.regionCounts, a juror (every juror, each filter)", _ => "") { (s, n) =>
         val (round, rate, isRated) = filter(n)
-        SelectionQuery(userId = Some(juror(n)), roundId = Some(round), rate = rate, rated = isRated).regionCounts()(s): Unit
+        SelectionQuery(userId = Some(juror(n)), roundId = Some(round), rate = rate, rated = isRated).regionCounts()(
+          s): Unit
       },
       Bench("Q2app", "D1", "deleted category region counts and pager count (live)", _ => "") { (s, _) =>
         ImageJdbc.regionCounts(ImageJdbc.FileList.Category(categoryId, true))(s)
@@ -302,6 +308,7 @@ object RegionCountBenchmark {
 
   private def write(file: File, text: String): Unit = {
     val w = new PrintWriter(file, "UTF-8")
-    try w.write(text) finally w.close()
+    try w.write(text)
+    finally w.close()
   }
 }

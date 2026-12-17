@@ -29,10 +29,11 @@ final case class RoundNextStep(round: Round, state: RoundNextStep.State, block: 
     * "Setting up – …" (controllers.RoundHeader).
     */
   def shortStateKey: String = state match {
-    case RoundNextStep.Unfinished if block == RoundStartBlock.ReapplyCancelled => "round.setup.state.short.reapply.cancelled"
-    case RoundNextStep.Unfinished                                            => "round.setup.state.short.reapply.failed"
-    case _ if step == RoundNextStep.Jurors                                   => "round.setup.state.short.3"
-    case _                                                                   => "round.setup.state.short.2"
+    case RoundNextStep.Unfinished if block == RoundStartBlock.ReapplyCancelled =>
+      "round.setup.state.short.reapply.cancelled"
+    case RoundNextStep.Unfinished          => "round.setup.state.short.reapply.failed"
+    case _ if step == RoundNextStep.Jurors => "round.setup.state.short.3"
+    case _                                 => "round.setup.state.short.2"
   }
 }
 
@@ -71,10 +72,10 @@ object RoundNextStep {
   def of(round: Round, job: Option[Job], inCount: => Int): Option[RoundNextStep] =
     RoundStartBlock.of(round, job).flatMap { block =>
       val state = block match {
-        case RoundStartBlock.Selecting                                     => Some(Matching)
+        case RoundStartBlock.Selecting                                        => Some(Matching)
         case RoundStartBlock.ReapplyFailed | RoundStartBlock.ReapplyCancelled => Some(Unfinished)
-        case RoundStartBlock.NotDistributed                                => Some(if (inCount == 0) NoFiles else Ready)
-        case _                                                             => None
+        case RoundStartBlock.NotDistributed => Some(if (inCount == 0) NoFiles else Ready)
+        case _                              => None
       }
       state.map(RoundNextStep(round, _, block))
     }

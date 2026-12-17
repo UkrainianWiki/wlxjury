@@ -27,13 +27,16 @@ class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
     val round = roundDao.create(Round(None, 1, contestId = contest.getId, rates = rates, active = true,
       criterionIds = criteria))
     round.addUsers(Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
-    imageDao.batchInsert((1 to 5).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-000$i"))))
+    imageDao.batchInsert(
+      (1 to 5).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-000$i"))))
     Fixture(contest, juror, round)
   }
 
   /** An instant from seconds since the epoch (UNIX_TIMESTAMP): zone-independent, unlike a JDBC
-    * timestamp read (the session's wall time taken in the JVM's zone, VoteJdbc.votedAtEpoch). */
-  private def instant(seconds: java.math.BigDecimal): Instant = Instant.ofEpochMilli(seconds.movePointRight(3).longValueExact())
+    * timestamp read (the session's wall time taken in the JVM's zone, VoteJdbc.votedAtEpoch).
+    */
+  private def instant(
+      seconds: java.math.BigDecimal): Instant = Instant.ofEpochMilli(seconds.movePointRight(3).longValueExact())
 
   private def votedAt(pageId: Long, f: Fixture): Option[Instant] =
     DB.readOnly { implicit s =>
@@ -48,7 +51,8 @@ class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
       sql"UPDATE vote SET voted_at = $value WHERE page_id = $pageId AND jury_id = ${f.juror.getId}".update()
     }
 
-  private def dbNow: Instant = DB.readOnly(implicit s => sql"SELECT UNIX_TIMESTAMP(NOW(3))".map(rs => instant(rs.bigDecimal(1))).single().get)
+  private def dbNow: Instant = DB.readOnly(implicit s =>
+    sql"SELECT UNIX_TIMESTAMP(NOW(3))".map(rs => instant(rs.bigDecimal(1))).single().get)
 
   private val old = "2026-01-02 03:04:05.678"
   private def oldInstant: Instant = DB.readOnly { implicit s =>
@@ -163,7 +167,8 @@ class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
         val finder = VoteJdbc.where("pageId" -> 1L, "juryId" -> f.juror.getId, "roundId" -> f.round.getId).apply()(s)
           .headOption.flatMap(_.votedAt).map(_.toInstant)
         val list = db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery(userId = Some(f.juror.getId), roundId = f.round.id,
-          order = Seq("s.page_id" -> 1)).list()(s).flatMap(_.votes).map(v => v.pageId -> v.votedAt.map(_.toInstant)).toMap
+          order = Seq("s.page_id" -> 1)).list()(s).flatMap(_.votes).map(v =>
+          v.pageId -> v.votedAt.map(_.toInstant)).toMap
         val epoch = sql"SELECT UNIX_TIMESTAMP(voted_at) FROM vote WHERE page_id = 3".map(_.bigDecimal(1)).single().get
         (finder, list(1L), list(3L), Instant.ofEpochMilli(epoch.movePointRight(3).longValueExact()))
       }
@@ -182,7 +187,8 @@ class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
         ImageJdbc.moveVotesAsideInRound(f.round.getId, Seq(1L))
       }
       val aside = DB.readOnly { implicit s =>
-        sql"SELECT UNIX_TIMESTAMP(voted_at) FROM vote_aside WHERE page_id = 1".map(_.bigDecimalOpt(1).map(instant)).single().flatten
+        sql"SELECT UNIX_TIMESTAMP(voted_at) FROM vote_aside WHERE page_id = 1".map(
+          _.bigDecimalOpt(1).map(instant)).single().flatten
       }
       DB.localTx { implicit s =>
         RoundWrites.lock(Seq(f.round.getId))

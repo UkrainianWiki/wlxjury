@@ -87,8 +87,9 @@ class ImportScaleSpec extends DbSpec {
       val contest = contestDao.create(None, "Wiki Loves Monuments", 2025, "Ukraine",
         monumentIdTemplate = Some("Monument Ukraine"))
       val handler = new ImageImportHandler(commons, Configuration("jobs.commonsImport.pageSize" -> pageSize))
-      val scheduler = new JobScheduler(Seq(handler), JobScheduler.Settings(
-        workers = 2, fetchWorkers = 2, kindLimits = Map(ImageImportHandler.Kind -> 1), pollInterval = 200.millis))
+      val scheduler = new JobScheduler(Seq(handler),
+        JobScheduler.Settings(
+          workers = 2, fetchWorkers = 2, kindLimits = Map(ImageImportHandler.Kind -> 1), pollInterval = 200.millis))
       scheduler.start()
       try {
         val service = new ImageService(scheduler, handler,

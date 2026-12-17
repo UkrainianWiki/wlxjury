@@ -156,8 +156,9 @@ class AccountJoinHandler @Inject() (mail: AccountJoinMail) extends JobHandler {
     beforeRound(roundId)
     savepoint(moveChecked(roundId, p, exists)) match {
       case Left(error) => failed(st, error)
-      case Right(m) =>
-        val next = st.copy(next = st.next + 1, roundStepDone = true, votes = st.votes + m.votes, aside = st.aside + m.aside,
+      case Right(m)    =>
+        val next = st.copy(next = st.next + 1, roundStepDone = true, votes = st.votes + m.votes,
+          aside = st.aside + m.aside,
           mergedVotes = st.mergedVotes + m.mergedVotes, mergedAside = st.mergedAside + m.mergedAside,
           roundUsers = st.roundUsers + m.roundUser)
         continue(if (next.next >= next.rounds.size) next.copy(phase = Phase.Finish) else next, next.next + 1L)
@@ -172,7 +173,8 @@ class AccountJoinHandler @Inject() (mail: AccountJoinMail) extends JobHandler {
     val accounts = Seq(p.keptId, p.joinedId).flatMap(User.findById(_))
     val joined = accounts.find(_.id.contains(p.joinedId))
     def qualifies(u: User) =
-      AccountJoin.mayPerform(u, accounts) && joined.exists(j => AccountRetirement.permissionRefusal(u, j, p.contestId).isEmpty)
+      AccountJoin.mayPerform(u, accounts) && joined.exists(j =>
+        AccountRetirement.permissionRefusal(u, j, p.contestId).isEmpty)
     (Seq(p.by) ++ st.retriedBy.toSeq).distinct.iterator.flatMap(User.findById(_)).filter(_.deletedAt.isEmpty)
       .find(qualifies)
   }
@@ -235,7 +237,7 @@ class AccountJoinHandler @Inject() (mail: AccountJoinMail) extends JobHandler {
       }
     }
     outcome match {
-      case Left(error) => failed(st, error)
+      case Left(error)                                                                        => failed(st, error)
       case Right((swept, comments, memberships, identities, links, requestId, retired, kept)) =>
         val done = st.copy(phase = Phase.Done, votes = st.votes + swept.votes, aside = st.aside + swept.aside,
           mergedVotes = st.mergedVotes + swept.mergedVotes, mergedAside = st.mergedAside + swept.mergedAside,
@@ -338,7 +340,8 @@ class AccountJoinMail @Inject() (userService: UserService, messagesApi: play.api
     def mailTo(address: Option[String], body: String): Boolean =
       address.exists { a =>
         try {
-          userService.sendMail.sendMail(userService.systemSender, kept.copy(email = a), messages("account.join.mail.subject"), body)
+          userService.sendMail.sendMail(userService.systemSender, kept.copy(email = a),
+            messages("account.join.mail.subject"), body)
           true
         } catch {
           case scala.util.control.NonFatal(e) =>

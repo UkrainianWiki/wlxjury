@@ -43,7 +43,8 @@ class HandlerLocksSpec extends DbSpec {
     */
   private def own(n: Int, perFile: Int, jurors: Int): (Round, Seq[User], User, User) = {
     implicit val contest: ContestJury = createContests(10).head
-    val images = (1 to n).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, monumentId = Some(s"12-345-$i")))
+    val images = (1 to n).map(i =>
+      Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, monumentId = Some(s"12-345-$i")))
     imageDao.batchInsert(images)
     CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
     val js = createUsers("jury", 1 to jurors).sortBy(_.getId)
@@ -61,7 +62,8 @@ class HandlerLocksSpec extends DbSpec {
 
   private def other(): Other = {
     implicit val contest: ContestJury = createContests(11).head
-    val images = (9001L to 9003L).map(i => Image(i, s"File:Other$i.jpg", None, None, 640, 480, monumentId = Some(s"46-101-$i")))
+    val images = (9001L to 9003L).map(i =>
+      Image(i, s"File:Other$i.jpg", None, None, 640, 480, monumentId = Some(s"46-101-$i")))
     imageDao.batchInsert(images :+ Image(9004L, "File:Other9004.jpg", None, None, 640, 480, None))
     CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
     val juror = createUsers("jury", 50).head
@@ -100,7 +102,8 @@ class HandlerLocksSpec extends DbSpec {
     val ready = new CountDownLatch(1)
     val go = new CountDownLatch(1)
     val holder = Future(DB.localTx { implicit autoSession =>
-      try sql"SELECT id FROM $lock FOR UPDATE".map(_.long(1)).list() finally ready.countDown()
+      try sql"SELECT id FROM $lock FOR UPDATE".map(_.long(1)).list()
+      finally ready.countDown()
       go.await(60, TimeUnit.SECONDS)
     })
     try {
@@ -158,7 +161,8 @@ class HandlerLocksSpec extends DbSpec {
     sql"SELECT COUNT(*) FROM vote WHERE round_id = $round AND jury_id = $juror".map(_.int(1)).single().get
 
   private def lockFile(page: Long): Option[Long] =
-    DB.localTx(implicit autoSession => sql"SELECT page_id FROM images WHERE page_id = $page FOR UPDATE".map(_.long(1)).single())
+    DB.localTx(implicit autoSession =>
+      sql"SELECT page_id FROM images WHERE page_id = $page FOR UPDATE".map(_.long(1)).single())
 
   "a reassign's move of 1,100 files, held open with its rows locked" should {
 
@@ -167,18 +171,21 @@ class HandlerLocksSpec extends DbSpec {
       val o = other()
       val h = new Held
       val (waited, job, voted) = beside(h.ready, h.go)(reassign(service(h), round, js.head, js.tail, admin))(
-        CriteriaRate.updateRate(o.votes.head, 1L, 9))
+        CriteriaRate.updateRate(o.votes.head, 1L, 9)
+      )
       (waited must startWith(NotBlocked)) and (voted must beTrue) and (job.status === JobStatus.Done) and
         (rows(round.getId, js.head.getId) === 0) and (rows(round.getId, js(1).getId) === 1100)
     }
 
-    "not block a writer of another file's row of images (a requalify in another round, an import)" in withPool { implicit ec =>
-      val (round, js, _, admin) = own(1100, perFile = 0, jurors = 2)
-      val o = other()
-      val h = new Held
-      val (waited, job, locked) = beside(h.ready, h.go)(reassign(service(h), round, js.head, js.tail, admin))(lockFile(o.file))
-      (waited must startWith(NotBlocked)) and (locked must beSome(o.file)) and (job.status === JobStatus.Done) and
-        (rows(round.getId, js.head.getId) === 0)
+    "not block a writer of another file's row of images (a requalify in another round, an import)" in withPool {
+      implicit ec =>
+        val (round, js, _, admin) = own(1100, perFile = 0, jurors = 2)
+        val o = other()
+        val h = new Held
+        val (waited, job, locked) =
+          beside(h.ready, h.go)(reassign(service(h), round, js.head, js.tail, admin))(lockFile(o.file))
+        (waited must startWith(NotBlocked)) and (locked must beSome(o.file)) and (job.status === JobStatus.Done) and
+          (rows(round.getId, js.head.getId) === 0)
     }
   }
 
@@ -189,8 +196,10 @@ class HandlerLocksSpec extends DbSpec {
         val (round, js, _, admin) = own(20, perFile = 0, jurors = 2)
         val o = other()
         val (waited, job) = whileHeld(sqls"vote WHERE id = ${o.votes.last}")(
-          reassign(service(plain), round, js.head, js.tail, admin))
-        (waited must startWith(NotBlocked)) and (job.status === JobStatus.Done) and (rows(round.getId, js.head.getId) === 0) and
+          reassign(service(plain), round, js.head, js.tail, admin)
+        )
+        (waited must startWith(NotBlocked)) and (job.status === JobStatus.Done) and
+          (rows(round.getId, js.head.getId) === 0) and
           (rows(round.getId, js(1).getId) === 20)
       }
 
@@ -198,8 +207,10 @@ class HandlerLocksSpec extends DbSpec {
       val (round, js, _, admin) = own(20, perFile = 0, jurors = 2)
       val o = other()
       val (waited, job) = whileHeld(sqls"criteria_rate WHERE id = ${o.rate}")(
-        reassign(service(plain), round, js.head, js.tail, admin))
-      (waited must startWith(NotBlocked)) and (job.status === JobStatus.Done) and (rows(round.getId, js.head.getId) === 0)
+        reassign(service(plain), round, js.head, js.tail, admin)
+      )
+      (waited must startWith(NotBlocked)) and (job.status === JobStatus.Done) and
+        (rows(round.getId, js.head.getId) === 0)
     }
   }
 
@@ -219,27 +230,33 @@ class HandlerLocksSpec extends DbSpec {
       val (round, js, admin) = allWithOne()
       val o = other()
       val (waited, job) = whileHeld(sqls"vote WHERE id = ${o.votes.last}")(
-        reassign(service(plain), round, js.head, Seq(js(1)), admin))
-      (waited must startWith(NotBlocked)) and (job.status === JobStatus.Done) and (rows(round.getId, js.head.getId) === 0) and
+        reassign(service(plain), round, js.head, Seq(js(1)), admin)
+      )
+      (waited must startWith(NotBlocked)) and (job.status === JobStatus.Done) and
+        (rows(round.getId, js.head.getId) === 0) and
         (rows(round.getId, js(1).getId) === 1100)
     }
 
-    "not wait, for its rows set aside, for a row aside of another round that another writer holds" in withPool { implicit ec =>
-      val (round, js, admin) = allWithOne()
-      val o = other()
-      // every file's vote aside in the round, and a file's votes aside in the other round
-      DB.localTx { implicit autoSession =>
-        RoundWrites.lock(Seq(round.getId, o.round))
-        ImageJdbc.moveVotesAsideInRound(round.getId, 1L to 1100L)
-        ImageJdbc.moveVotesAsideInRound(o.round, Seq(o.file))
-      }
-      val held = sql"SELECT id FROM vote_aside WHERE round_id = ${o.round} ORDER BY id LIMIT 1".map(_.long(1)).single().get
-      def aside(juror: User): Int =
-        sql"SELECT COUNT(*) FROM vote_aside WHERE round_id = ${round.getId} AND jury_id = ${juror.getId}".map(_.int(1)).single().get
-      val (waited, job) = whileHeld(sqls"vote_aside WHERE id = $held")(
-        reassign(service(plain), round, js.head, Seq(js(1)), admin))
-      (waited must startWith(NotBlocked)) and (job.status === JobStatus.Done) and (aside(js.head) === 0) and
-        (aside(js(1)) === 1100)
+    "not wait, for its rows set aside, for a row aside of another round that another writer holds" in withPool {
+      implicit ec =>
+        val (round, js, admin) = allWithOne()
+        val o = other()
+        // every file's vote aside in the round, and a file's votes aside in the other round
+        DB.localTx { implicit autoSession =>
+          RoundWrites.lock(Seq(round.getId, o.round))
+          ImageJdbc.moveVotesAsideInRound(round.getId, 1L to 1100L)
+          ImageJdbc.moveVotesAsideInRound(o.round, Seq(o.file))
+        }
+        val held =
+          sql"SELECT id FROM vote_aside WHERE round_id = ${o.round} ORDER BY id LIMIT 1".map(_.long(1)).single().get
+        def aside(juror: User): Int =
+          sql"SELECT COUNT(*) FROM vote_aside WHERE round_id = ${round.getId} AND jury_id = ${juror.getId}".map(
+            _.int(1)).single().get
+        val (waited, job) = whileHeld(sqls"vote_aside WHERE id = $held")(
+          reassign(service(plain), round, js.head, Seq(js(1)), admin)
+        )
+        (waited must startWith(NotBlocked)) and (job.status === JobStatus.Done) and (aside(js.head) === 0) and
+          (aside(js(1)) === 1100)
     }
   }
 
@@ -251,7 +268,8 @@ class HandlerLocksSpec extends DbSpec {
       val s = service(plain)
       val preview = RoundQuorum.preview(round, Some(1))
       val (waited, job) = whileHeld(sqls"vote WHERE id = ${o.votes.last}")(
-        queued(s.quorum(round, 2, 1, admin, preview.signature, preview.plan.fold("-")(_.outcome))))
+        queued(s.quorum(round, 2, 1, admin, preview.signature, preview.plan.fold("-")(_.outcome)))
+      )
       (waited must startWith(NotBlocked)) and (job.status === JobStatus.Done) and
         (rows(round.getId, js.head.getId) + rows(round.getId, js(1).getId) === 1000)
     }
@@ -264,8 +282,11 @@ class HandlerLocksSpec extends DbSpec {
       val o = other()
       val h = new Held(chunkRows = 300)
       val s = service(h)
-      val (waited, job, marked) = beside(h.ready, h.go)(queued(s.add(round, outside.getId, admin, s.preview(round, 0L).signature)))(
-        DB.localTx(implicit autoSession => sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = ${o.freeFile}".update()))
+      val (waited, job, marked) =
+        beside(h.ready, h.go)(queued(s.add(round, outside.getId, admin, s.preview(round, 0L).signature)))(
+          DB.localTx(implicit autoSession =>
+            sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = ${o.freeFile}".update())
+        )
       (waited must startWith(NotBlocked)) and (marked === 1) and (job.status === JobStatus.Done) and
         (rows(round.getId, outside.getId) === 1300) and (rows(round.getId, js.head.getId) === 1300)
     }
@@ -274,7 +295,8 @@ class HandlerLocksSpec extends DbSpec {
   "the check of the criteria rates of no vote (root's repair of every round), its step held open" should {
 
     /** A check whose step that archives rates of no vote stays open after its statements, until released. */
-    class HeldCheck extends RoundImageCheckHandler(RoundImageCheckHandler.WindowRows, RoundImageCheckHandler.OrphanWindow) {
+    class HeldCheck
+        extends RoundImageCheckHandler(RoundImageCheckHandler.WindowRows, RoundImageCheckHandler.OrphanWindow) {
       val ready = new CountDownLatch(1)
       val go = new CountDownLatch(1)
       override def step(job: Job, ctx: StepContext): StepResult = {
@@ -291,15 +313,21 @@ class HandlerLocksSpec extends DbSpec {
     def fixture(): (Other, Long, HeldCheck, () => Job) = {
       val (round, _, _, _) = own(12, perFile = 0, jurors = 2)
       val o = other()
-      DB.localTx { implicit autoSession => RoundWrites.lock(Seq(round.getId)); ImageJdbc.moveVotesAsideInRound(round.getId, Seq(1L)) }
-      val aside = sql"SELECT id FROM vote_aside WHERE round_id = ${round.getId} ORDER BY id LIMIT 1".map(_.long(1)).single().get
       DB.localTx { implicit autoSession =>
-        (1 to 25).foreach(i => sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (${900000L + i}, 1, 3)".update())
+        RoundWrites.lock(Seq(round.getId)); ImageJdbc.moveVotesAsideInRound(round.getId, Seq(1L))
+      }
+      val aside =
+        sql"SELECT id FROM vote_aside WHERE round_id = ${round.getId} ORDER BY id LIMIT 1".map(_.long(1)).single().get
+      DB.localTx { implicit autoSession =>
+        (1 to 25).foreach(i =>
+          sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (${900000L + i}, 1, 3)".update())
       }
       val h = new HeldCheck
       val scheduler = TestRoundServices.inlineScheduler(h, TestRoundServices.handler())
       def run(): Job = {
-        val job = DB.localTx(implicit autoSession => scheduler.enqueue(RoundImageCheckHandler.allJob(User("root", "root@example.com", id = Some(1L))))).toOption.get
+        val job = DB.localTx(implicit autoSession =>
+          scheduler.enqueue(
+            RoundImageCheckHandler.allJob(User("root", "root@example.com", id = Some(1L))))).toOption.get
         scheduler.started(job.id)
         JobJdbc.findById(job.id).get
       }
@@ -308,7 +336,8 @@ class HandlerLocksSpec extends DbSpec {
 
     def archived: Option[Int] = sql"SELECT COUNT(*) FROM criteria_rate_orphan".map(_.int(1)).single()
     // the 25 made-up vote ids only: generated ids are above them (SharedTestDb.FirstId)
-    def left: Option[Int] = sql"SELECT COUNT(*) FROM criteria_rate WHERE vote_id BETWEEN 900001 AND 900025".map(_.int(1)).single()
+    def left: Option[Int] =
+      sql"SELECT COUNT(*) FROM criteria_rate WHERE vote_id BETWEEN 900001 AND 900025".map(_.int(1)).single()
 
     "not block a juror's vote" in withPool { implicit ec =>
       val (o, _, h, run) = fixture()
@@ -321,7 +350,9 @@ class HandlerLocksSpec extends DbSpec {
     "not block a writer of a row aside" in withPool { implicit ec =>
       val (_, aside, h, run) = fixture()
       val (waited, job, locked) = beside(h.ready, h.go)(run())(
-        DB.localTx(implicit autoSession => sql"SELECT id FROM vote_aside WHERE id = $aside FOR UPDATE".map(_.long(1)).single()))
+        DB.localTx(implicit autoSession =>
+          sql"SELECT id FROM vote_aside WHERE id = $aside FOR UPDATE".map(_.long(1)).single())
+      )
       (waited must startWith(NotBlocked)) and (locked must beSome(aside)) and (job.status === JobStatus.Done) and
         (archived must beSome(25)) and (left must beSome(0))
     }

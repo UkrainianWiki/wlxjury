@@ -13,13 +13,14 @@ class RoundListSpec extends Specification {
   private val round = Round(id = Some(7), number = 1, contestId = 1, active = true, rates = Round.ratesById(5))
 
   private val juror = User("Juror", "juror@example.org", id = Some(3), roles = Set("jury"), contestId = Some(1))
-  private val organizer = User("Organizer", "org@example.org", id = Some(4), roles = Set("organizer"), contestId = Some(1))
+  private val organizer =
+    User("Organizer", "org@example.org", id = Some(4), roles = Set("organizer"), contestId = Some(1))
 
   private def request(uri: String, sortCookie: Option[String]) =
     sortCookie.fold(FakeRequest("GET", uri))(v => FakeRequest("GET", uri).withCookies(Cookie(RoundList.SortCookie, v)))
 
   private def parse(uri: String, view: GalleryView = GalleryView.Gallery, asUserId: Long = 3, viewer: User = juror,
-                    sortCookie: Option[String] = None): RoundList =
+      sortCookie: Option[String] = None): RoundList =
     RoundList.of(round, viewer, asUserId, "all", view)(request(uri, sortCookie))
 
   "a list URL's filter" should {
@@ -73,7 +74,8 @@ class RoundListSpec extends Specification {
       RoundList(binary, 3, filter = VoteFilter.Rate(1)).withRound(rated).filter === VoteFilter.All
       RoundList(binary, 3, filter = VoteFilter.Rate(-1)).withRound(rated).filter === VoteFilter.All
       RoundList(rated, 3, filter = VoteFilter.Rated).withRound(binary).filter === VoteFilter.All
-      RoundList(binary, 3, filter = VoteFilter.Rate(1)).withRound(rated).pageUrl(1) === "/gallery/round/9/user/3/page/1?sort=rate"
+      RoundList(binary, 3, filter = VoteFilter.Rate(1)).withRound(rated).pageUrl(
+        1) === "/gallery/round/9/user/3/page/1?sort=rate"
     }
   }
 
@@ -146,7 +148,8 @@ class RoundListSpec extends Specification {
 
     "change one part at a time" in {
       list.withRegion("all").region must beNone
-      list.withRegion("80").withFilter(VoteFilter.All).pageUrl(1) === "/byrate/round/7/user/3/region/80/page/1?sort=rate"
+      list.withRegion("80").withFilter(VoteFilter.All).pageUrl(
+        1) === "/byrate/round/7/user/3/region/80/page/1?sort=rate"
       list.withViewer(0).withView(GalleryView.FileList).pageUrl(1) ===
         "/filelist/round/7/user/0/region/80/page/1?filter=unrated&sort=rate"
       list.withView(GalleryView.Csv).pageUrl(1) must startWith("/query?module=csv&user=3")
@@ -164,8 +167,10 @@ class RoundListSpec extends Specification {
 
     "have all files for the other kind's filter, older URLs' too" in {
       val binary = round.copy(rates = Round.binaryRound)
-      def filter(r: Round, query: String) = RoundList.of(r, juror, 3, "all", GalleryView.Gallery)(request(s"/$query", None)).filter
-      Seq("?filter=selected", "?filter=rejected", "?filter=1", "?filter=4", "?rate=1", "?rate=-1").map(filter(round, _)) ===
+      def filter(r: Round, query: String) =
+        RoundList.of(r, juror, 3, "all", GalleryView.Gallery)(request(s"/$query", None)).filter
+      Seq("?filter=selected", "?filter=rejected", "?filter=1", "?filter=4", "?rate=1", "?rate=-1").map(
+        filter(round, _)) ===
         Seq.fill(6)(VoteFilter.All)
       Seq("?filter=rated", "?rated=true", "?filter=4", "?rate=2").map(filter(binary, _)) === Seq.fill(4)(VoteFilter.All)
       Seq("?filter=rated", "?rated=true", "?filter=unrated", "?rate=0").map(filter(round, _)) ===
@@ -195,7 +200,8 @@ class RoundListSpec extends Specification {
     "be remembered when the juror's own gallery names another" in {
       def remembered(uri: String, cookie: Option[String], viewer: User = juror) = {
         implicit val req: play.api.mvc.RequestHeader = request(uri, cookie)
-        RoundList.remembered(RoundList.of(round, viewer, 3, "all", GalleryView.Gallery), viewer, secure = false).map(_.value)
+        RoundList.remembered(RoundList.of(round, viewer, 3, "all", GalleryView.Gallery), viewer, secure = false).map(
+          _.value)
       }
       remembered("/?sort=rate", None) === Some("rate")
       remembered("/?sort=file", Some("rate")) === Some("file")
@@ -216,13 +222,15 @@ class RoundListSpec extends Specification {
     val binary = round.copy(rates = Round.binaryRound)
 
     def of(r: Round, uri: String, cookie: Option[String] = None, asUserId: Long = 0,
-           view: GalleryView = GalleryView.ByRate): RoundList = {
-      val req = cookie.fold(FakeRequest("GET", uri))(v => FakeRequest("GET", uri).withCookies(Cookie(RoundList.BinarySortCookie, v)))
+        view: GalleryView = GalleryView.ByRate): RoundList = {
+      val req = cookie.fold(FakeRequest("GET", uri))(v =>
+        FakeRequest("GET", uri).withCookies(Cookie(RoundList.BinarySortCookie, v)))
       RoundList.of(r, organizer, asUserId, "all", view)(req)
     }
 
     "be read from sort=, each written so it reads back" in {
-      BinaryOrder.all.map(b => ListOrder.parse(ListOrder.Binary(b).param)) === BinaryOrder.all.map(b => Some(ListOrder.Binary(b)))
+      BinaryOrder.all.map(b => ListOrder.parse(ListOrder.Binary(b).param)) === BinaryOrder.all.map(b =>
+        Some(ListOrder.Binary(b)))
       of(binary, "/?sort=difference").order === ListOrder.Binary(BinaryOrder.Difference)
       of(binary, "/?sort=approvals-only").pageUrl(1) === "/byrate/round/7/user/0/page/1?sort=approvals-only"
     }
@@ -256,8 +264,10 @@ class RoundListSpec extends Specification {
 
     "be remembered when the URL names another" in {
       def remembered(uri: String, cookie: Option[String], r: Round = binary) = {
-        val req = cookie.fold(FakeRequest("GET", uri))(v => FakeRequest("GET", uri).withCookies(Cookie(RoundList.BinarySortCookie, v)))
-        RoundList.remembered(RoundList.of(r, organizer, 0, "all", GalleryView.FileList)(req), organizer, secure = false)(req)
+        val req = cookie.fold(FakeRequest("GET", uri))(v =>
+          FakeRequest("GET", uri).withCookies(Cookie(RoundList.BinarySortCookie, v)))
+        RoundList.remembered(RoundList.of(r, organizer, 0, "all", GalleryView.FileList)(req), organizer, secure = false)(
+          req)
           .map(c => (c.name, c.value))
       }
       remembered("/?sort=difference", None) === Some((RoundList.BinarySortCookie, "difference"))
@@ -296,7 +306,8 @@ class RoundListSpec extends Specification {
         (all(round, "/?sort=oldest-vote").order === ListOrder.ByRate) and
         (all(binary, "/?sort=latest-vote").order === ListOrder.Binary(BinaryOrder.Default)) and
         // a juror's list viewed by an organiser keeps it
-        (RoundList.of(round, organizer, 3, "all", GalleryView.Gallery)(FakeRequest("GET", "/?sort=latest-vote")).order ===
+        (RoundList.of(round, organizer, 3, "all", GalleryView.Gallery)(
+          FakeRequest("GET", "/?sort=latest-vote")).order ===
           ListOrder.LatestVote) and
         // all the jurors' rated list built with it orders by the round's rank, as by rate
         (RoundList(round, 0, order = ListOrder.LatestVote, view = GalleryView.ByRate).query.order ===
@@ -330,10 +341,13 @@ class RoundListSpec extends Specification {
     }
 
     "show by rating on a tab of one rate as file order, which it is there" in {
-      (RoundList(binary, 3, filter = VoteFilter.Rate(1), order = ListOrder.ByRate).shownOrder === ListOrder.FileOrder) and
-        (RoundList(binary, 3, filter = VoteFilter.Rate(1), order = ListOrder.LatestVote).shownOrder === ListOrder.LatestVote) and
+      (RoundList(binary, 3, filter = VoteFilter.Rate(1),
+        order = ListOrder.ByRate).shownOrder === ListOrder.FileOrder) and
+        (RoundList(binary, 3, filter = VoteFilter.Rate(1),
+          order = ListOrder.LatestVote).shownOrder === ListOrder.LatestVote) and
         (RoundList(binary, 3, order = ListOrder.OldestVote).shownOrder === ListOrder.OldestVote) and
-        (RoundList(binary, 3, filter = VoteFilter.Unrated, order = ListOrder.LatestVote).shownOrder === ListOrder.FileOrder)
+        (RoundList(binary, 3, filter = VoteFilter.Unrated,
+          order = ListOrder.LatestVote).shownOrder === ListOrder.FileOrder)
     }
 
     "have their labels' message keys" in {

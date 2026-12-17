@@ -46,7 +46,7 @@ final case class RegionScheme(
     else
       geographic(id) match {
         case Some(adm) => Region(id, adm.name, count)
-        case None =>
+        case None      =>
           byPrefix.get(id).orElse(fallbackByPrefix.get(id)) match {
             case Some(n) =>
               Region(id, if (messages.isDefinedAt(n.name)) messages(n.name) else n.name, count, Region.Nomination)
@@ -62,9 +62,9 @@ final case class RegionScheme(
     * nominations were named), so other regions and other countries read as they did.
     */
   def monumentRegion(monumentId: String)(implicit messages: Messages): String = {
-    val parts  = monumentId.trim.split("-")
+    val parts = monumentId.trim.split("-")
     val prefix = parts.head
-    val named  = region(prefix, None)
+    val named = region(prefix, None)
     if (named.kind != Region.Nomination) messages(prefix)
     else {
       val geographicRegion = parts.lift(1).filter(_.matches("[0-9]{3}")).map(_.take(2))

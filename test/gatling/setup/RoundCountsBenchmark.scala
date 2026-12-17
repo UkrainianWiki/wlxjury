@@ -45,7 +45,8 @@ object RoundCountsBenchmark {
   private val problems = ListBuffer.empty[String]
 
   def main(args: Array[String]): Unit = {
-    val status = try { body(); if (problems.isEmpty) 0 else 2 } catch { case e: Throwable => e.printStackTrace(); 1 }
+    val status = try { body(); if (problems.isEmpty) 0 else 2 }
+    catch { case e: Throwable => e.printStackTrace(); 1 }
     sys.exit(status)
   }
 
@@ -100,8 +101,10 @@ object RoundCountsBenchmark {
         "ALTER TABLE round DROP COLUMN counts_gen, DROP COLUMN counts_gen_done, ALGORITHM = INSTANT",
         "ALTER TABLE round_image DROP COLUMN assigned, DROP COLUMN voted, DROP COLUMN approvals, " +
           "DROP COLUMN rejections, DROP COLUMN rate_sum, ALGORITHM = INSTANT")
-      val v89 = new String(java.nio.file.Files.readAllBytes(
-        java.nio.file.Paths.get("conf/db/migration/default/V89__Round_image_counts.sql")), "UTF-8")
+      val v89 = new String(
+        java.nio.file.Files.readAllBytes(
+          java.nio.file.Paths.get("conf/db/migration/default/V89__Round_image_counts.sql")),
+        "UTF-8")
         .linesIterator.filterNot(_.trim.startsWith("--")).mkString("\n").split(";").map(_.trim).filter(_.nonEmpty).toSeq
       val tBack = rollback.map(st => ms(SQL(st).execute.apply())._2)
       val tForward = v89.map(st => ms(SQL(st).execute.apply())._2)
@@ -112,12 +115,14 @@ object RoundCountsBenchmark {
         s"${backfill.roundsRecounted} rounds, ${backfill.windows} windows, ${backfill.files} of $allRows rows, " +
         s"${backfill.changed} changed")
       Seq(f.roundBinaryId, rated).foreach { r =>
-        if (RoundCounts.drift(r).nonEmpty || !RoundCounts.isClean(r)) problems += s"round $r after the backfill: not clean"
+        if (RoundCounts.drift(r).nonEmpty || !RoundCounts.isClean(r))
+          problems += s"round $r after the backfill: not clean"
       }
 
       val rnd = new Random(11)
-      val pool = sql"SELECT page_id, jury_id, rate FROM vote WHERE round_id = $rated ORDER BY RAND(11) LIMIT ${(samples + warmup) * 5 + marked}"
-        .map(rs => (rs.long(1), rs.long(2), rs.int(3))).list().toIndexedSeq
+      val pool =
+        sql"SELECT page_id, jury_id, rate FROM vote WHERE round_id = $rated ORDER BY RAND(11) LIMIT ${(samples + warmup) * 5 + marked}"
+          .map(rs => (rs.long(1), rs.long(2), rs.int(3))).list().toIndexedSeq
       var next = 0
       def pick(): (Long, Long, Int) = { val v = pool(next % pool.size); next += 1; v }
       // a rate that differs from the vote's current one (1..5 stars), so B always marks
@@ -127,7 +132,9 @@ object RoundCountsBenchmark {
 
       // ── 1. the vote, A (base) against B (marked) ────────────────────────
       (1 to warmup).foreach { _ => a(); b() }
-      val pairs = (1 to samples).map(k => if (k % 2 == 0) { val ta = a(); val tb = b(); ta -> tb } else { val tb = b(); val ta = a(); ta -> tb })
+      val pairs = (1 to samples).map(k =>
+        if (k % 2 == 0) { val ta = a(); val tb = b(); ta -> tb }
+        else { val tb = b(); val ta = a(); ta -> tb })
       val (as, bs) = (pairs.map(_._1), pairs.map(_._2))
       val d = pairs.map { case (x, y) => y - x }
       say(s"vote A (base) ms: ${spread(as)}")
@@ -141,13 +148,17 @@ object RoundCountsBenchmark {
       say(s"per-file pass after the votes above ($dirtyAfterVotes files marked, A's votes unmarked): " +
         s"${f2(tPerFile)} ms, ${perFile.windows} windows, ${perFile.changed} rows changed")
       val full = (1 to recounts).map { _ =>
-        DB.localTx { implicit session => RoundWrites.lock(Seq(rated)); sql"UPDATE round SET counts_gen = counts_gen + 1, created_at = created_at WHERE id = $rated".update() }
+        DB.localTx { implicit session =>
+          RoundWrites.lock(Seq(rated));
+          sql"UPDATE round SET counts_gen = counts_gen + 1, created_at = created_at WHERE id = $rated".update()
+        }
         val (sum, t) = ms(recompute.untilClean())
         say(s"full recount: ${f2(t)} ms, ${sum.windows} windows (${f2(t / math.max(1, sum.windows))} ms each), " +
           s"${sum.files} files, ${sum.changed} rows changed")
         t
       }
-      if (RoundCounts.drift(rated).nonEmpty) problems += s"drift after the recount: ${RoundCounts.drift(rated).size} rows"
+      if (RoundCounts.drift(rated).nonEmpty)
+        problems += s"drift after the recount: ${RoundCounts.drift(rated).size} rows"
       (1 to marked).foreach(_ => b())
       val (small, tSmall) = ms(recompute.untilClean())
       say(s"per-file pass after $marked votes: ${f2(tSmall)} ms, ${small.windows} windows, ${small.files} files")
@@ -158,7 +169,10 @@ object RoundCountsBenchmark {
       var busy = 0
       val recounter = new Thread(() => {
         while (!stop.get()) {
-          DB.localTx { implicit session => RoundWrites.lock(Seq(rated)); sql"UPDATE round SET counts_gen = counts_gen + 1, created_at = created_at WHERE id = $rated".update() }
+          DB.localTx { implicit session =>
+            RoundWrites.lock(Seq(rated));
+            sql"UPDATE round SET counts_gen = counts_gen + 1, created_at = created_at WHERE id = $rated".update()
+          }
           recompute.untilClean()
           busy += 1
         }

@@ -70,14 +70,16 @@ object AccountJoin {
     * owner, its linked identities, live API tokens and links, comments, rows left as orphans, and
     * its votes and votes set aside in all rounds.
     */
-  final case class Side(account: User, memberships: Seq[UserContest], verifiedEmail: Boolean, identities: Seq[UserIdentity],
+  final case class Side(account: User, memberships: Seq[UserContest], verifiedEmail: Boolean,
+      identities: Seq[UserIdentity],
       apiTokens: Long, links: Long, comments: Long, orphans: Long, votes: Long, aside: Long) {
     def id: Long = account.getId
     def name: String = Option(account.fullname).filter(_.trim.nonEmpty).getOrElse(s"#$id")
   }
 
   /** A contest of either account: each one's role and the role the kept account has after. */
-  final case class MembershipRow(contestId: Long, contest: Option[ContestJury], kept: Option[String], joined: Option[String]) {
+  final case class MembershipRow(contestId: Long, contest: Option[ContestJury], kept: Option[String],
+      joined: Option[String]) {
     def result: Option[String] = AccountJoinJdbc.mergedRole(kept, joined)
     def conflict: Boolean = kept.nonEmpty && joined.nonEmpty && kept != joined
     def label: String = contest.fold(s"#$contestId")(_.fullName)
@@ -89,10 +91,12 @@ object AccountJoin {
   final case class RoundRow(roundId: Long, round: Option[Round], contest: Option[ContestJury], kept: InRound,
       joined: InRound, merges: Int, collisions: Int) {
     def label: String = round.fold(s"#$roundId")(r => s"${r.description} (#$roundId)")
+
     /** The round's `round_user` row after: active if either was (None: neither has one). */
     def resultActive: Option[Boolean] =
       if (kept.assigned.isEmpty && joined.assigned.isEmpty) None
       else Some(kept.assigned.contains(true) || joined.assigned.contains(true))
+
     /** One of the two was stopped in the round (the plan lists these). */
     def stoppedInOne: Boolean = kept.assigned.contains(false) || joined.assigned.contains(false)
   }
@@ -113,8 +117,10 @@ object AccountJoin {
       case Some(_) => keptVerified || same && joinedVerified
       case None    => joined.nonEmpty && joinedVerified
     }
+
     /** The joined account's name, leaving the CoI filter (the kept account has another). */
     def leaving: Option[String] = joined.filter(_ => kept.nonEmpty && !same)
+
     /** The joined account's name, taken by the kept account (which has none). */
     def taken: Option[String] = joined.filter(_ => kept.isEmpty)
     def changes: Boolean = leaving.nonEmpty || taken.nonEmpty || resultVerified != keptVerified
@@ -163,8 +169,9 @@ object AccountJoin {
     val worked = User.contestsWorkedInBy(ids)
     // and what else the join moves: votes set aside, comments (the preview shows nothing beyond)
     val touched = AccountJoinJdbc.contestsTouchedBy(ids)
-    ids.map(id => id -> (memberships.getOrElse(id, Nil).map(_.contestId) ++ worked.getOrElse(id, Nil) ++
-      touched.getOrElse(id, Nil)).toSet).toMap
+    ids.map(id =>
+      id -> (memberships.getOrElse(id, Nil).map(_.contestId) ++ worked.getOrElse(id, Nil) ++
+        touched.getOrElse(id, Nil)).toSet).toMap
   }
 
   /** Whether `actor` may join the accounts (read again from the database): root, or (none of the
@@ -173,8 +180,8 @@ object AccountJoin {
     */
   def mayPerform(actor: User, accounts: Seq[User])(implicit session: DBSession = AutoSession): Boolean =
     scopeOf(actor) match {
-      case None          => false
-      case Some(None)    => true
+      case None                => false
+      case Some(None)          => true
       case Some(Some(adminOf)) =>
         val contests = contestsOf(accounts.map(_.getId))
         // and each account in one of them at least: an account with no ties passes "every contest
@@ -223,9 +230,10 @@ object AccountJoin {
       if (contestIds.isEmpty) Map.empty[Long, ContestJury]
       else ContestJuryJdbc.findAllBy(sqls.in(ContestJuryJdbc.defaultAlias.id, contestIds.distinct))
         .flatMap(c => c.id.map(_ -> c)).toMap
-    val memberships = (keptSide.memberships ++ joinedSide.memberships).map(_.contestId).distinct.sorted.reverse.map { c =>
-      MembershipRow(c, contests.get(c), keptSide.memberships.find(_.contestId == c).map(_.role),
-        joinedSide.memberships.find(_.contestId == c).map(_.role))
+    val memberships = (keptSide.memberships ++ joinedSide.memberships).map(_.contestId).distinct.sorted.reverse.map {
+      c =>
+        MembershipRow(c, contests.get(c), keptSide.memberships.find(_.contestId == c).map(_.role),
+          joinedSide.memberships.find(_.contestId == c).map(_.role))
     }
     val roundRows = joinedRounds.map { r =>
       val here = pairs.filter(_.roundId == r)
@@ -260,7 +268,7 @@ object AccountJoin {
       AccountRetirement.permissionRefusal(actor, joined, contestId).map {
         // an admin retires only an account tied to the contest the join is done from (A-4): say so
         case AccountRetirement.NotAllowed if !AccountSearch.isRoot(actor) && !tiedTo(j, contestId) => Refusal.notTied(j)
-        case r                                                                                   => Refusal.retire(j, r)
+        case r => Refusal.retire(j, r)
       },
       AccountJoinJdbc.holding(Seq(k, j)).headOption.map(h => Refusal.inJoin(if (h.accounts(k)) k else j, h.jobId)),
       AccountJoinJdbc.rebalancesAdding(Seq(k, j)).headOption.map(Refusal.rebalance),
@@ -275,8 +283,9 @@ object AccountJoin {
   private def tiedTo(accountId: Long, contestId: Option[Long])(implicit session: DBSession): Boolean =
     contestId.exists { c =>
       UserContestJdbc.find(accountId, c).nonEmpty ||
-        AccountTokenJdbc.findByUser(accountId).exists(t => t.live && t.purpose == AccountTokenJdbc.Invitation &&
-          t.contestId.contains(c))
+        AccountTokenJdbc.findByUser(accountId).exists(t =>
+          t.live && t.purpose == AccountTokenJdbc.Invitation &&
+            t.contestId.contains(c))
     }
 
   // ── abandoning a failed join ───────────────────────────────────────────────
@@ -298,7 +307,7 @@ object AccountJoin {
     val result = WriteTx.write { implicit session =>
       services.jobs.JobJdbc.lock(jobId) match {
         case Some(job) if job.kind != AccountJoinJdbc.Kind => Left(AbandonRefused("error.not.found"))
-        case Some(job) if !job.isFailed                     => Left(AbandonRefused("account.join.abandon.not.failed"))
+        case Some(job) if !job.isFailed                    => Left(AbandonRefused("account.join.abandon.not.failed"))
         case Some(job) if !AccountJoinHandler.stateOf(job).roundStepDone =>
           Left(AbandonRefused("account.join.abandon.cancel.instead"))
         case Some(job) =>
@@ -325,9 +334,10 @@ object AccountJoin {
       }
     }
     result.map { case (job, p, st, contests) =>
-      accountLogger.info(s"account_join_abandoned jobId=${job.id} keptAccountId=${p.keptId} joinedAccountId=${p.joinedId} " +
-        s"byAccountId=${root.getId} votes=${st.votes} votesAside=${st.aside} rounds=${st.roundUsers} " +
-        s"contestsMerged=${contests.mkString(",")}")
+      accountLogger.info(
+        s"account_join_abandoned jobId=${job.id} keptAccountId=${p.keptId} joinedAccountId=${p.joinedId} " +
+          s"byAccountId=${root.getId} votes=${st.votes} votesAside=${st.aside} rounds=${st.roundUsers} " +
+          s"contestsMerged=${contests.mkString(",")}")
       services.jobs.JobJdbc.findById(job.id).getOrElse(job)
     }
   }
@@ -336,10 +346,13 @@ object AccountJoin {
 
   sealed trait Outcome
   final case class Started(job: Job) extends Outcome
+
   /** Refused, or the preview changed since it was shown (`changed`): shown again. */
   final case class Refused(preview: Preview, changed: Boolean) extends Outcome
+
   /** An account doesn't exist or was retired. */
   case object Gone extends Outcome
+
   /** The actor may not join these accounts ([[mayPerform]]). */
   case object NotAllowed extends Outcome
 
@@ -376,7 +389,7 @@ object AccountJoin {
                 progress = Progress(done = Some(0L), total = Some(p.rounds.size + 2L), unit = Some("steps")),
                 createdBy = actor.id
               )) match {
-                case Right(job) => Started(job)
+                case Right(job)  => Started(job)
                 case Left(other) =>
                   Refused(p.copy(refusals = Seq(Refusal.inJoin(keptId, other.id))), changed = false)
               }

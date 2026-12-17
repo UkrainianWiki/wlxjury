@@ -8,8 +8,14 @@ import play.api.inject.bind
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import services.imports.{CommonsSource, FakeCommonsSource, FakeFile, FakeMonumentListSource, ImageImportHandler,
-  MonumentListSource}
+import services.imports.{
+  CommonsSource,
+  FakeCommonsSource,
+  FakeFile,
+  FakeMonumentListSource,
+  ImageImportHandler,
+  MonumentListSource
+}
 import services.jobs.JobJdbc
 import testkit.AppDbSpec
 
@@ -33,10 +39,12 @@ class WikiLinkSourceSpec extends AppDbSpec {
   }
 
   private def send(app: Application, contest: ContestJury, user: User, source: String): Future[Result] =
-    route(app, FakeRequest(POST, s"/contest/${contest.getId}/importimages")
-      .withSession(Secured.UserName -> user.email)
-      .withFormUrlEncodedBody("source" -> source, "list" -> "", "action" -> "import.files")
-      .withCSRFToken).get
+    route(app,
+      FakeRequest(POST, s"/contest/${contest.getId}/importimages")
+        .withSession(Secured.UserName -> user.email)
+        .withFormUrlEncodedBody("source" -> source, "list" -> "", "action" -> "import.files")
+        .withCSRFToken)
+      .get
 
   private def importSource(contest: ContestJury): Option[String] =
     JobJdbc.latestBySubjects(ImageImportHandler.Kind, ImageImportHandler.SubjectType, Seq(contest.getId))
@@ -74,15 +82,19 @@ class WikiLinkSourceSpec extends AppDbSpec {
     "save the plain title with the files page's source form of the rounds page" in {
       withCommons { implicit app =>
         val (contest, admin) = fixture()
-        val ok = route(app, FakeRequest(POST, s"/admin/setimages?contestId=${contest.getId}")
-          .withSession(Secured.UserName -> admin.email)
-          .withFormUrlEncodedBody("images" -> "[[Category:Foo]]").withCSRFToken).get
+        val ok = route(app,
+          FakeRequest(POST, s"/admin/setimages?contestId=${contest.getId}")
+            .withSession(Secured.UserName -> admin.email)
+            .withFormUrlEncodedBody("images" -> "[[Category:Foo]]").withCSRFToken)
+          .get
         status(ok) === SEE_OTHER
         contestDao.findById(contest.getId).flatMap(_.images) must beSome("Category:Foo")
 
-        val bad = route(app, FakeRequest(POST, s"/admin/setimages?contestId=${contest.getId}")
-          .withSession(Secured.UserName -> admin.email)
-          .withFormUrlEncodedBody("images" -> "Category:A{B}").withCSRFToken).get
+        val bad = route(app,
+          FakeRequest(POST, s"/admin/setimages?contestId=${contest.getId}")
+            .withSession(Secured.UserName -> admin.email)
+            .withFormUrlEncodedBody("images" -> "Category:A{B}").withCSRFToken)
+          .get
         status(bad) === SEE_OTHER
         flash(bad).get("error").exists(_.contains("not a valid Commons page or category title")) must beTrue
         contestDao.findById(contest.getId).flatMap(_.images) must beSome("Category:Foo")

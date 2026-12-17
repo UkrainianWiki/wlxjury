@@ -6,10 +6,10 @@ import org.intracer.wmua._
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element}
 import org.scalawiki.wlx.dto.Monument
-import scalikejdbc.DB
 import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import scalikejdbc.DB
 import testkit.AppDbSpec
 
 import scala.jdk.CollectionConverters._
@@ -23,7 +23,8 @@ import scala.jdk.CollectionConverters._
   */
 class HelpLinksPageSpec extends AppDbSpec {
 
-  private case class Fixture(contest: ContestJury, previous: Round, round: Round, admin: User, organizer: User, juror: User)
+  private case class Fixture(contest: ContestJury, previous: Round, round: Round, admin: User, organizer: User,
+      juror: User)
 
   private def fixture(): Fixture = {
     val contest = contestDao.create(None, "Wiki Loves Monuments", 2026, "Ukraine")
@@ -45,8 +46,10 @@ class HelpLinksPageSpec extends AppDbSpec {
   }
 
   private def page(app: Application, viewer: User, path: String): Document = {
-    val result = route(app, FakeRequest(GET, path).withSession(Secured.UserName -> viewer.email)
-      .withHeaders(ACCEPT_LANGUAGE -> "en").withCSRFToken).get
+    val result = route(app,
+      FakeRequest(GET, path).withSession(Secured.UserName -> viewer.email)
+        .withHeaders(ACCEPT_LANGUAGE -> "en").withCSRFToken)
+      .get
     status(result) aka path must_== OK
     Jsoup.parse(contentAsString(result))
   }
@@ -56,10 +59,12 @@ class HelpLinksPageSpec extends AppDbSpec {
     doc.select("a.help-link").asScala.toSeq.map(_.attr("data-help-topic"))
 
   /** Each help link is the table's URL, leaves the tool as every off-site link does, and the page's
-    * off-site links are all right. */
+    * off-site links are all right.
+    */
   private def linksRight(doc: Document, ownNewTabs: Set[Element] = Set.empty) = {
     val links = doc.select("a.help-link").asScala.toSeq
-    (links.filterNot(a => views.HelpLinks.url(a.attr("data-help-topic")).contains(a.attr("href"))).map(_.outerHtml) must beEmpty) and
+    (links.filterNot(a => views.HelpLinks.url(a.attr("data-help-topic")).contains(a.attr("href"))).map(
+      _.outerHtml) must beEmpty) and
       (links.filterNot(views.ExternalLinksCheck.marked).map(_.outerHtml) must beEmpty) and
       (views.ExternalLinksCheck.problems(doc, ownNewTabs) must beEmpty)
   }
@@ -78,9 +83,10 @@ class HelpLinksPageSpec extends AppDbSpec {
           (topics(doc).count(_ == "setup-steps") === 1) and
           (doc.select("#round-header-menu a.help-link").attr("data-help-topic") === "setup-steps") and
           (topics(doc) must containAllOf(Seq("create-round", "tracks", "choose-files", "categories", "top-files",
-          "rejection-filter", "leave-out-rounds", "add-files", "leave-out-conflicts", "previous-rounds", "selected-by",
-          "media-type", "min-size"))) and
-          (topics(jurors) must containAllOf(Seq("round-jurors", "rating-type", "score-rule", "worst-mark", "criteria"))) and
+            "rejection-filter", "leave-out-rounds", "add-files", "leave-out-conflicts", "previous-rounds", "selected-by",
+            "media-type", "min-size"))) and
+          (topics(jurors) must containAllOf(
+            Seq("round-jurors", "rating-type", "score-rule", "worst-mark", "criteria"))) and
           // the page's help under the round's header (design D, step 3; its h1 is the round's) and the Jurors field to
           // "Choosing the jurors", the vote type to the rating type
           (jurors.select("#round-header + #round-tab-help a.help-link").attr("data-help-topic") === "round-jurors") and
@@ -98,7 +104,8 @@ class HelpLinksPageSpec extends AppDbSpec {
           (doc.select("#category-more_field a.help-link").attr("data-help-topic") === "category-options") and
           (jurors.select("#averageRule_field a.help-link").attr("data-help-topic") === "score-rule") and
           (doc.select("#topImages_field a.help-link").attr("data-help-topic") === "top-files") and
-          linksRight(doc) and linksRight(jurors, jurors.select("#round-jurors-form a[href^='/admin/criteria?']").asScala.toSet)
+          linksRight(doc) and linksRight(jurors,
+            jurors.select("#round-jurors-form a[href^='/admin/criteria?']").asScala.toSet)
       }
     }
 
@@ -137,7 +144,8 @@ class HelpLinksPageSpec extends AppDbSpec {
           (views.HelpLinksCheck.visibleText(doc.selectFirst("#round-tab-help")) ===
             "Who judges this round, how they vote and what they are told") and
           // the header's own help is the menu's, after the round's name ("the round's header" below)
-          (doc.select("#round-header a.help-link").asScala.map(_.attr("data-help-topic")).toSeq === Seq("round-menu")) and
+          (doc.select("#round-header a.help-link").asScala.map(_.attr("data-help-topic")).toSeq === Seq(
+            "round-menu")) and
           (topic("round-jurors-jurors-heading") === "add-juror") and
           (topic("round-jurors-per-file-heading") === "distribution") and
           (topic("round-jurors-share-heading") === "files-for-each-juror") and
@@ -145,7 +153,8 @@ class HelpLinksPageSpec extends AppDbSpec {
           (topic("round-jurors-texts-heading") === "round-directions") and
           (topic("round-jurors-deadline-heading") === "round-deadline") and
           // the texts' form is named by its two headings' words, not by their help links
-          (doc.select("#round-texts-save").attr("aria-labelledby") === "round-jurors-texts-title round-jurors-deadline-title") and
+          (doc.select("#round-texts-save").attr(
+            "aria-labelledby") === "round-jurors-texts-title round-jurors-deadline-title") and
           (doc.select("#round-jurors-texts-title a.help-link, #round-jurors-deadline-title a.help-link").size === 0) and
           linksRight(doc)
       }
@@ -163,29 +172,41 @@ class HelpLinksPageSpec extends AppDbSpec {
         def four(r: Round) = Seq(s"/admin/rounds/${r.getId}/rules", s"/admin/rounds/${r.getId}/files",
           s"/admin/rounds/${r.getId}/jurors", s"/roundstat/${r.getId}")
         val given = four(f.round).map(p => p -> page(app, f.admin, p)) ++
-          Seq(s"/admin/rounds/${f.round.getId}/files", s"/roundstat/${f.round.getId}").map(p => s"$p (organizer)" -> page(app, f.organizer, p))
+          Seq(s"/admin/rounds/${f.round.getId}/files", s"/roundstat/${f.round.getId}").map(p =>
+            s"$p (organizer)" -> page(app, f.organizer, p))
         val settingUp = four(setUp).map(p => p -> page(app, f.admin, p)) :+
           (s"/roundstat/${setUp.getId} (organizer)" -> page(app, f.organizer, s"/roundstat/${setUp.getId}"))
         val newRound = page(app, f.admin, s"/admin/rounds/new?contestId=$c")
         def topicsOf(doc: Document, selector: String) = doc.select(selector).asScala.toSeq.map(_.attr("data-help-topic"))
+
         /** The header's help links: all of them, the one after the round's name (outside the h1, whose name is the
-          * round's), the one after its state line's words. */
-        def header(doc: Document) = (topicsOf(doc, "#round-header a.help-link"), topicsOf(doc, "#round-header-name ~ a.help-link"),
-          topicsOf(doc, "#round-header-state ~ a.help-link"), doc.select("h1 a.help-link").size)
-        val wrong = given.collect { case (p, d) if header(d) != ((Seq("round-menu"), Seq("round-menu"), Nil, 0)) => s"$p: ${header(d)}" } ++
-          settingUp.collect { case (p, d) if header(d) != ((Seq("round-menu", "setup-steps"), Seq("round-menu"), Seq("setup-steps"), 0)) =>
-            s"$p: ${header(d)}" } ++
+          * round's), the one after its state line's words.
+          */
+        def header(doc: Document) =
+          (topicsOf(doc, "#round-header a.help-link"), topicsOf(doc, "#round-header-name ~ a.help-link"),
+            topicsOf(doc, "#round-header-state ~ a.help-link"), doc.select("h1 a.help-link").size)
+        val wrong = given.collect {
+          case (p, d) if header(d) != ((Seq("round-menu"), Seq("round-menu"), Nil, 0)) => s"$p: ${header(d)}"
+        } ++
+          settingUp.collect {
+            case (p, d)
+                if header(d) != ((Seq("round-menu", "setup-steps"), Seq("round-menu"), Seq("setup-steps"), 0)) =>
+              s"$p: ${header(d)}"
+          } ++
           // a new round: no state line; the setup's steps' help after the steps
           Option.when(header(newRound) != ((Seq("round-menu", "setup-steps"), Seq("round-menu"), Nil, 0)) ||
-            topicsOf(newRound, "#round-header-menu > ol + .wlx-round-header-menu-help a.help-link") != Seq("setup-steps") ||
-            newRound.select("#round-header-menu li a.help-link").size != 0)(s"new round: ${header(newRound)}")
+            topicsOf(newRound, "#round-header-menu > ol + .wlx-round-header-menu-help a.help-link") != Seq(
+              "setup-steps") ||
+            newRound.select("#round-header-menu li a.help-link").size != 0)(
+            s"new round: ${header(newRound)}")
         val links = ((given ++ settingUp).map(_._2) :+ newRound).map { d =>
           linksRight(d, d.select("#round-jurors-form a[href^='/admin/criteria?']").asScala.toSet).toResult
         }.reduce(_ and _)
         (wrong must beEmpty).toResult and
           // the state line's words are the state's only (the specs that read them, RoundSetupStepsSpec …)
           (settingUp.map(_._2.selectFirst("#round-header-state").select("a").size).distinct === Seq(0)).toResult and
-          (views.HelpLinks.url("round-menu").getOrElse("") must endWith("/docs/user/rounds.md#a-round-menu")).toResult and
+          (views.HelpLinks.url("round-menu").getOrElse("") must endWith(
+            "/docs/user/rounds.md#a-round-menu")).toResult and
           links
       }
     }
@@ -208,8 +229,10 @@ class HelpLinksPageSpec extends AppDbSpec {
             Seq.fill(2)("The votes of each juror and the totals")) and
           (Seq(org, admin).map(_.select("#nav-page-help").size) === Seq(0, 0)) and
           (admin.select("#round-quorum-line").size === 1) and
-          (admin.select("#round-quorum-line").parents.first.select("a.help-link[data-help-topic=statistics]").size === 0) and
-          (Seq(org, admin).map(_.select("#round-header a.help-link[data-help-topic=statistics]").size) === Seq(0, 0)) and
+          (admin.select("#round-quorum-line").parents.first.select(
+            "a.help-link[data-help-topic=statistics]").size === 0) and
+          (Seq(org, admin).map(_.select("#round-header a.help-link[data-help-topic=statistics]").size) === Seq(0,
+            0)) and
           (org.select("table a.help-link[data-help-topic=statistics]").size === 0) and
           linksRight(org) and linksRight(admin)
       }
@@ -267,7 +290,8 @@ class HelpLinksPageSpec extends AppDbSpec {
         val help = fileList.select("a.help-link").asScala.toSeq
         (topics(byRate) === Seq("by-rate")) and (topics(fileList) === Seq("file-list-results")) and
           linksRight(byRate) and
-          (help.filterNot(a => views.HelpLinks.url(a.attr("data-help-topic")).contains(a.attr("href"))).map(_.outerHtml) must beEmpty) and
+          (help.filterNot(a => views.HelpLinks.url(a.attr("data-help-topic")).contains(a.attr("href"))).map(
+            _.outerHtml) must beEmpty) and
           (help.filterNot(views.ExternalLinksCheck.marked).map(_.outerHtml) must beEmpty)
       }
     }
@@ -282,13 +306,16 @@ class HelpLinksPageSpec extends AppDbSpec {
         Round.setActive(f.round.getId, active = false)
         DB.autoCommit { implicit s =>
           scalikejdbc.SQL(s"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) " +
-            s"WHERE round_id = ${f.round.getId} AND page_id = 1").update.apply()
+            s"WHERE round_id = ${f.round.getId} AND page_id = 1")
+            .update.apply()
         }
         val stopped = page(app, f.admin, s"/admin/rounds/${f.round.getId}/files?tab=dq")
-        (topics(doc) must containAllOf(Seq("conflicts", "conflicts-in-round", "disqualified-files", "disqualify-history"))) and
+        (topics(doc) must containAllOf(
+          Seq("conflicts", "conflicts-in-round", "disqualified-files", "disqualify-history"))) and
           linksRight(doc) and
-          (topics(stopped) must containAllOf(Seq("conflicts", "conflicts-in-round", "disqualified-files", "disqualify-history",
-            "disqualify"))) and linksRight(stopped)
+          (topics(stopped) must containAllOf(
+            Seq("conflicts", "conflicts-in-round", "disqualified-files", "disqualify-history",
+              "disqualify"))) and linksRight(stopped)
       }
     }
   }

@@ -4,8 +4,8 @@ package account.members
 import db.scalikejdbc.{PlayTestDb, User}
 import org.intracer.wmua.ContestJury
 import org.specs2.mock.Mockito
-import testkit.AppSpec
 import services.{SMTPOrWikiMail, UserService}
+import testkit.AppSpec
 
 class UserControllerSpec extends AppSpec with PlayTestDb with Mockito {
 
@@ -16,9 +16,10 @@ class UserControllerSpec extends AppSpec with PlayTestDb with Mockito {
     "fill contest info" in {
       testDbApp { implicit app =>
         val contest = ContestJury(name = "Wiki Loves Earth", year = 2016, country = "Ukraine", images = None, id = None)
-        val template = "Organizing committee of {{ContestType}} {{ContestYear}} {{ContestCountry}} is glad to welcome you as a jury member\n" +
-          "Please visit {{JuryToolLink}}\n" +
-          "Regards, {{AdminName}}"
+        val template =
+          "Organizing committee of {{ContestType}} {{ContestYear}} {{ContestCountry}} is glad to welcome you as a jury member\n" +
+            "Please visit {{JuryToolLink}}\n" +
+            "Regards, {{AdminName}}"
         val admin = new UserService(mock[SMTPOrWikiMail], app.configuration)
         val filled = admin.fillGreeting(template, contest, sender, sender)
         filled === "Organizing committee of Wiki Loves Earth 2016 Ukraine is glad to welcome you as a jury member\n" +

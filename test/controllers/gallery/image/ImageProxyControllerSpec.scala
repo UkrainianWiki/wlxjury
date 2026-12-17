@@ -3,9 +3,10 @@ package gallery.image
 
 import db.scalikejdbc.User
 import org.intracer.wmua.Image
-import play.api.test.Helpers._
 import play.api.test.FakeRequest
+import play.api.test.Helpers._
 import testkit.AppDbSpec
+
 import java.awt.image.BufferedImage
 import java.io.{ByteArrayOutputStream, File}
 import java.nio.file.Files
@@ -17,7 +18,7 @@ class ImageProxyControllerSpec extends AppDbSpec {
   // Writes a minimal valid JPEG to the given file (creates parent dirs).
   private def writeJpeg(file: File, w: Int, h: Int): Unit = {
     file.getParentFile.mkdirs()
-    val img  = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
+    val img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
     val baos = new ByteArrayOutputStream()
     ImageIO.write(img, "JPEG", baos)
     Files.write(file.toPath, baos.toByteArray)
@@ -56,7 +57,8 @@ class ImageProxyControllerSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val result = route(app,
           FakeRequest("GET", "/wikipedia/commons/thumb/x/xx/NoSuchFile.jpg/250px-NoSuchFile.jpg")
-            .withSession(Secured.UserName -> "removed@example.org")).get
+            .withSession(Secured.UserName -> "removed@example.org"))
+          .get
         status(result) mustEqual UNAUTHORIZED
       }
     }
@@ -73,7 +75,8 @@ class ImageProxyControllerSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val result = route(app,
           thumbRequest(
-            "/wikipedia/commons/thumb/x/xx/NoSuchFile.jpg/250px-NoSuchFile.jpg")).get
+            "/wikipedia/commons/thumb/x/xx/NoSuchFile.jpg/250px-NoSuchFile.jpg"))
+          .get
         status(result) mustEqual SEE_OTHER
         header("Location", result) must beSome(contain("upload.wikimedia.org"))
       }
@@ -88,7 +91,8 @@ class ImageProxyControllerSpec extends AppDbSpec {
             thumbRequest(s"/wikipedia/commons/thumb/x/xx/NoSuchFile.jpg/${px}px-NoSuchFile.jpg")).get
           status(result) mustEqual SEE_OTHER
           header("Location", result) must beSome(
-            beEqualTo(s"https://upload.wikimedia.org/wikipedia/commons/thumb/x/xx/NoSuchFile.jpg/${step}px-NoSuchFile.jpg"))
+            beEqualTo(
+              s"https://upload.wikimedia.org/wikipedia/commons/thumb/x/xx/NoSuchFile.jpg/${step}px-NoSuchFile.jpg"))
         }
       }
     }
@@ -125,11 +129,12 @@ class ImageProxyControllerSpec extends AppDbSpec {
           // Request uses underscore (standard Wikimedia URL encoding)
           val result = route(app,
             thumbRequest(
-              "/wikipedia/commons/thumb/a/ab/My_Image.jpg/333px-My_Image.jpg")).get
+              "/wikipedia/commons/thumb/a/ab/My_Image.jpg/333px-My_Image.jpg"))
+            .get
 
           // Consume the streamed file response before the temporary directory is deleted.
           val responseBytes = contentAsBytes(result)
-          status(result)      mustEqual OK
+          status(result) mustEqual OK
           contentType(result) must beSome("image/jpeg")
           responseBytes.toArray.toSeq mustEqual Files.readAllBytes(cachedFile.toPath).toSeq
         }
@@ -144,7 +149,8 @@ class ImageProxyControllerSpec extends AppDbSpec {
         // The underscore→space normalisation does not create a false match.
         val result = route(app,
           thumbRequest(
-            "/wikipedia/commons/thumb/a/ab/No_Such_Image.jpg/250px-No_Such_Image.jpg")).get
+            "/wikipedia/commons/thumb/a/ab/No_Such_Image.jpg/250px-No_Such_Image.jpg"))
+          .get
         status(result) mustEqual SEE_OTHER
         header("Location", result) must beSome(contain("upload.wikimedia.org"))
       }
@@ -154,7 +160,8 @@ class ImageProxyControllerSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val result = route(app,
           thumbRequest(
-            "/wikipedia/commons/thumb/x/xx/Missing.jpg/120px-Missing.jpg")).get
+            "/wikipedia/commons/thumb/x/xx/Missing.jpg/120px-Missing.jpg"))
+          .get
         status(result) mustEqual SEE_OTHER
         header("Location", result) must beSome(
           beEqualTo("https://upload.wikimedia.org/wikipedia/commons/thumb/x/xx/Missing.jpg/120px-Missing.jpg"))
@@ -165,7 +172,8 @@ class ImageProxyControllerSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val result = route(app,
           thumbRequest(
-            "/wikipedia/commons/thumb/a/ab/Report.pdf/page1-300px-Report.pdf.jpg")).get
+            "/wikipedia/commons/thumb/a/ab/Report.pdf/page1-300px-Report.pdf.jpg"))
+          .get
         // No matching image in DB → redirect to Wikimedia, at its next size up
         status(result) mustEqual SEE_OTHER
         header("Location", result) must beSome(
@@ -177,7 +185,8 @@ class ImageProxyControllerSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val result = route(app,
           thumbRequest(
-            "/wikipedia/commons/thumb/a/ab/Scan.tif/lossy-page1-225px-Scan.tif.jpg")).get
+            "/wikipedia/commons/thumb/a/ab/Scan.tif/lossy-page1-225px-Scan.tif.jpg"))
+          .get
         status(result) mustEqual SEE_OTHER
         header("Location", result) must beSome(
           beEqualTo("https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Scan.tif/lossy-page1-250px-Scan.tif.jpg"))
@@ -188,7 +197,8 @@ class ImageProxyControllerSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val result = route(app,
           thumbRequest(
-            "/wikipedia/commons/thumb/x/xx/Photo.jpg/99999px-Photo.jpg")).get
+            "/wikipedia/commons/thumb/x/xx/Photo.jpg/99999px-Photo.jpg"))
+          .get
         status(result) mustEqual NOT_FOUND
       }
     }

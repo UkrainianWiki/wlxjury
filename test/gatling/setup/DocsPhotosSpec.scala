@@ -57,6 +57,7 @@ class DocsPhotosSpec extends Specification {
   }
 
   "DocsPhotos.load" should {
+
     /** The committed list of the manifests below (browser-test/docs-photos-wlm-ua.json's form). */
     val committed =
       """{"width": 1280, "photos": [{"title": "File:A.jpg", "license": "CC0"}, {"title": "File:B.jpg", "license": "CC0"}],
@@ -84,6 +85,7 @@ class DocsPhotosSpec extends Specification {
       }
     }
     val (g1, g2, b1) = ("good/" + "a" * 24 + ".jpg", "good/" + "b" * 24 + ".jpg", "bad/" + "c" * 24 + ".jpg")
+
     /** docs-photos.py's manifest of the committed list, with `hash` as the list's recorded hash. */
     def manifestWith(hash: File => String): File => String = listFile =>
       s"""{"list": "wlm-ua", "list_sha256": "${hash(listFile)}", "checked_at": "2026-11-05T12:00:00Z", "width": 1280,
@@ -108,7 +110,8 @@ class DocsPhotosSpec extends Specification {
         val photos = DocsPhotos.load(root, Seq("wlm-ua"), lists)
         photos.fileForTitle("File:F 0.jpg") must beNone
         photos.setFixture(DocsPhotos.Fixture((0 to 7).map(i => s"File:F $i.jpg"), Seq("File:F 7.jpg")))
-        for (i <- 0 to 7; path <- Seq(s"/wikipedia/commons/thumb/1/12/F_$i.jpg/640px-F_$i.jpg", s"/wikipedia/commons/1/12/F_$i.jpg"))
+        for (i <- 0 to 7;
+          path <- Seq(s"/wikipedia/commons/thumb/1/12/F_$i.jpg/640px-F_$i.jpg", s"/wikipedia/commons/1/12/F_$i.jpg"))
           photos.fileForTitle(s"File:F $i.jpg") === photos.fileFor(path)
         photos.fileForTitle("File:F 3.jpg").map(_.getName) === Some("c" * 24 + ".jpg")
       }
@@ -145,7 +148,8 @@ class DocsPhotosSpec extends Specification {
         """{"title": "File:B.jpg", "license": "CC0"}, {"title": "File:C.jpg", "license": "CC0"}""")
       // a manifest made from another version of the list (another hash)
       val stale = withPhotos(Map("wlm-ua" -> manifestWith(_ => "0" * 64)), allFiles) { (root, lists) =>
-        DocsPhotos.load(root, Seq("wlm-ua"), lists) must throwA[IllegalArgumentException](message = "rerun docs-photos.py for wlm-ua")
+        DocsPhotos.load(root, Seq("wlm-ua"), lists) must throwA[IllegalArgumentException](
+          message = "rerun docs-photos.py for wlm-ua")
       }
       // the hash of the changed list, but the old titles (an edited manifest)
       val titles = withPhotos(Map("wlm-ua" -> manifest), allFiles, list = changed) { (root, lists) =>

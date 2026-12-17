@@ -11,7 +11,12 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
-import services.distribution.{RoundConflictsHandler, RoundDistributionHandler, RoundMembershipHandler, RoundRebalanceHandler}
+import services.distribution.{
+  RoundConflictsHandler,
+  RoundDistributionHandler,
+  RoundMembershipHandler,
+  RoundRebalanceHandler
+}
 import services.jobs.{JobJdbc, JobStatus}
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.SignIn._
@@ -33,17 +38,27 @@ class RoundsJobManageSpec extends AppDbSpec with RoundPhaseFixtures {
   /** A kind of job the column shows: its name in the table, its `kind`, its params. */
   private final case class Kind(name: String, kind: String, params: (PhaseContest, Round) => JsObject)
 
-  private val Distribution = Kind("distribution", RoundDistributionHandler.Kind, (_, r) => Json.obj("roundId" -> r.getId,
-    "mode" -> RoundDistributionHandler.Mode.Fill, "fromReview" -> true, "reapply" -> true))
+  private val Distribution = Kind("distribution", RoundDistributionHandler.Kind,
+    (_, r) =>
+      Json.obj("roundId" -> r.getId,
+        "mode" -> RoundDistributionHandler.Mode.Fill, "fromReview" -> true, "reapply" -> true))
   private val JurorAdd = Kind("juror add", RoundRebalanceHandler.Kind, (c, _) => Json.obj("add" -> c.jurors.head.getId))
-  private val Reassign = Kind("reassign", RoundRebalanceHandler.Kind, (c, _) => Json.obj("from" -> c.jurors.head.getId,
-    "receivers" -> Seq(c.jurors(1).getId)))
-  private val Quorum = Kind("jurors per file", RoundRebalanceHandler.Kind, (_, _) => Json.obj(
-    "action" -> RoundRebalanceHandler.Action.Quorum, "from" -> 0, "to" -> 2))
-  private val SourceEdit = Kind("source edit", RoundMembershipHandler.Kind, (_, r) => Json.obj("roundId" -> r.getId,
-    "previewJobId" -> 0, "action" -> "source_edit", "voted" -> "keep", "reason" -> "Why"))
-  private val Conflicts = Kind("conflicts", RoundConflictsHandler.Kind, (_, r) => Json.obj("roundId" -> r.getId,
-    "action" -> RoundConflictsHandler.Action.Disqualify, "asked" -> 1))
+  private val Reassign = Kind("reassign", RoundRebalanceHandler.Kind,
+    (c, _) =>
+      Json.obj("from" -> c.jurors.head.getId,
+        "receivers" -> Seq(c.jurors(1).getId)))
+  private val Quorum = Kind("jurors per file", RoundRebalanceHandler.Kind,
+    (_, _) =>
+      Json.obj(
+        "action" -> RoundRebalanceHandler.Action.Quorum, "from" -> 0, "to" -> 2))
+  private val SourceEdit = Kind("source edit", RoundMembershipHandler.Kind,
+    (_, r) =>
+      Json.obj("roundId" -> r.getId,
+        "previewJobId" -> 0, "action" -> "source_edit", "voted" -> "keep", "reason" -> "Why"))
+  private val Conflicts = Kind("conflicts", RoundConflictsHandler.Kind,
+    (_, r) =>
+      Json.obj("roundId" -> r.getId,
+        "action" -> RoundConflictsHandler.Action.Disqualify, "asked" -> 1))
 
   private val Kinds = Seq(Distribution, JurorAdd, Reassign, Quorum, SourceEdit, Conflicts)
 
@@ -60,7 +75,7 @@ class RoundsJobManageSpec extends AppDbSpec with RoundPhaseFixtures {
     * reaches the contest), and those it refuses (an organizer, another contest's admin).
     */
   private def accounts(c: PhaseContest): (Seq[Who], Seq[Who]) = {
-    val other  = phaseContest("WLE", "Nepal")
+    val other = phaseContest("WLE", "Nepal")
     val series = ContestSeries.createSeriesTx("Ukraine", Some("wlm"), Some("Ukraine"), None, c.root.getId).toOption.get
     require(ContestSeries.setSeries(c.id, Some(series), c.root.getId, None).isRight, "the contest in the series")
     val sa = User.create(User("series-admin@example.com", "series-admin@example.com", None, Set(User.ORG_COM_ROLES.head),
@@ -68,9 +83,10 @@ class RoundsJobManageSpec extends AppDbSpec with RoundPhaseFixtures {
     require(SeriesAdmins.grant(c.root, series, sa.getId, Some(c.contest.year), None).isRight, "the grant")
     UserContestJdbc.delete(sa.getId, c.id)
     UserContestJdbc.createMembership(c.adminJuror.getId, other.id, User.ADMIN_ROLE)
-    (Seq(Who("root", c.root, c.id), Who("admin", c.admin, c.id), Who("admin who judges", c.adminJuror, c.id),
-      Who("root who judges", c.root, c.id), Who("admin who judges, session in another contest", c.adminJuror, other.id),
-      Who("series admin", sa, c.id)),
+    (
+      Seq(Who("root", c.root, c.id), Who("admin", c.admin, c.id), Who("admin who judges", c.adminJuror, c.id),
+        Who("root who judges", c.root, c.id), Who("admin who judges, session in another contest", c.adminJuror, other.id),
+        Who("series admin", sa, c.id)),
       Seq(Who("organizer", c.organizer, c.id), Who("other contest's admin", other.admin, other.id)))
   }
 
@@ -84,11 +100,13 @@ class RoundsJobManageSpec extends AppDbSpec with RoundPhaseFixtures {
   private def signed[A](who: Who, r: FakeRequest[A]) =
     r.signedInAs(who.user, Some(who.current)).withCSRFToken
 
-  private def get(app: Application, who: Who, path: String): Future[Result] = route(app, signed(who, FakeRequest(GET, path))).get
+  private def get(app: Application, who: Who, path: String): Future[Result] =
+    route(app, signed(who, FakeRequest(GET, path))).get
 
   /** The job's status as the line's poll asks it (`JobController.status`): 200, or the 404 of a job not the viewer's. */
   private def poll(app: Application, who: Who, id: Long): Int =
-    status(route(app, signed(who, FakeRequest(GET, s"/admin/jobs/$id").withHeaders("X-Requested-With" -> "XMLHttpRequest"))).get)
+    status(route(app,
+      signed(who, FakeRequest(GET, s"/admin/jobs/$id").withHeaders("X-Requested-With" -> "XMLHttpRequest"))).get)
 
   private def post(app: Application, who: Who, path: String): Future[Result] =
     route(app, signed(who, FakeRequest(POST, path).withFormUrlEncodedBody("returnTo" -> "/admin/rounds"))).get
@@ -101,7 +119,8 @@ class RoundsJobManageSpec extends AppDbSpec with RoundPhaseFixtures {
   /** What of the job's line the row offers: its poll (`.job-status`), its Cancel or Retry form. */
   private def offered(row: Element, id: Long): Boolean =
     row.select(s""".job-status[data-src="/admin/jobs/$id"], form[action="/admin/jobs/$id/cancel"], """ +
-      s"""form[action="/admin/jobs/$id/retry"]""").size > 0
+      s"""form[action="/admin/jobs/$id/retry"]""")
+      .size > 0
 
   /** Cancel's and Retry's answers to `who` for the job `id` as drawn, made done for the two POSTs so that they act on
     * nothing (a done job is neither cancelled nor retried: refused after the job's own rule, with the page again), then
@@ -114,8 +133,10 @@ class RoundsJobManageSpec extends AppDbSpec with RoundPhaseFixtures {
   }
 
   /** One cell of the table: a viewer, a kind of job, a round's phase; what the page offered and what the endpoints said. */
-  private final case class Cell(who: String, kind: String, phase: String, offered: Boolean, poll: Int, cancel: Int, retry: Int) {
+  private final case class Cell(who: String, kind: String, phase: String, offered: Boolean, poll: Int, cancel: Int,
+      retry: Int) {
     def allowed: Boolean = poll == OK
+
     /** The three endpoints agree: all answer the viewer, or none. */
     def agrees: Boolean = (poll == OK) == (cancel == SEE_OTHER) && (poll == OK) == (retry == SEE_OTHER)
   }
@@ -177,7 +198,8 @@ class RoundsJobManageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         val r = roundIn(c, Phase.Open)
-        val id = failedJob(c, r, SourceEdit, Json.obj("phase" -> "remove", "committed" -> true, "sourceVersion" -> 999999))
+        val id =
+          failedJob(c, r, SourceEdit, Json.obj("phase" -> "remove", "committed" -> true, "sourceVersion" -> 999999))
         val root = Who("root", c.root, c.id)
         val abandon = s"""form.round-membership-abandon[data-job=$id]"""
         val notJudging = row(app, root, c, r)

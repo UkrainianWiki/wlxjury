@@ -34,7 +34,8 @@ class CutPickerViewSpec extends Specification {
   /** Ties at 2–4 and 6–7: valid values 1, 4, 5, 7, 8. */
   private val tied = ranking(9, 8, 8, 8, 7, 6, 6, 5)
 
-  private def picker(r: TopNRanking = tied): CutPicker = CutPicker.build(r, if (r.order.isDefined) Nil else Seq(10.0), None)
+  private def picker(r: TopNRanking =
+        tied): CutPicker = CutPicker.build(r, if (r.order.isDefined) Nil else Seq(10.0), None)
 
   private val levels = TopNRanking(Seq(prev.copy(rates = Round.binaryRound)), Some(BinaryOrder.Default), Nil,
     IndexedSeq(Seq(3.0, 0.0), Seq(2.0, 1.0), Seq(2.0, 1.0), Seq(1.0, 2.0)), IndexedSeq.fill(4)(0.0))
@@ -68,7 +69,8 @@ class CutPickerViewSpec extends Specification {
 
     "name each cut by N and its threshold, a yes/no cut by N and its lowest level, consistently" in {
       val p = picker()
-      (p.cut(4) === Msg(CutPicker.ScoreCutKey, Seq(4, "8.0"))) and (p.cut(1) === Msg(CutPicker.ScoreCutKey, Seq(1, "9.0"))) and
+      (p.cut(4) === Msg(CutPicker.ScoreCutKey, Seq(4, "8.0"))) and
+        (p.cut(1) === Msg(CutPicker.ScoreCutKey, Seq(1, "9.0"))) and
         (p.cut(8) === Msg(CutPicker.ScoreCutKey, Seq(8, "5.0"))) and
         (picker(levels).cut(1) === Msg(CutPicker.LevelCutKey, Seq(1, Msg("top.n.level.approvals", Seq(3, 0))))) and
         (picker(levels).threshold(1) must beNone) and
@@ -92,8 +94,10 @@ class CutPickerViewSpec extends Specification {
       val started = System.nanoTime()
       val extreme = Seq("1e100000000", "1e-100000000", "-1e100000000", "abc", "1000000", "-0.0001").map(threshold)
       ((System.nanoTime() - started) / 1000000 must beLessThan(2000L)) and (extreme.flatten must beEmpty) and
-        (threshold(" 7.25 ") === Some(BigDecimal("7.2500"))) and (threshold("9.90909") === Some(BigDecimal("9.9091"))) and
-        (threshold("-0.00004") === Some(BigDecimal("0.0000"))) and (threshold("999999.99994") === Some(BigDecimal("999999.9999")))
+        (threshold(" 7.25 ") === Some(BigDecimal("7.2500"))) and
+        (threshold("9.90909") === Some(BigDecimal("9.9091"))) and
+        (threshold("-0.00004") === Some(BigDecimal("0.0000"))) and
+        (threshold("999999.99994") === Some(BigDecimal("999999.9999")))
     }
 
     "keep the threshold by default for a rated source, and N for a yes/no one" in {
@@ -171,7 +175,8 @@ class CutPickerViewSpec extends Specification {
 
     "explain a legacy round's top N and threshold, and require a pick" in {
       val held = picker().holding(Some(5), Some(BigDecimal("7.5")), None)
-      (held.pick.map(_.msg) === Some(Msg(CutPicker.HeldBothKey, Seq(5, "7.5", 4)))) and (held.chosenValid must beNone) and
+      (held.pick.map(_.msg) === Some(
+        Msg(CutPicker.HeldBothKey, Seq(5, "7.5", 4)))) and (held.chosenValid must beNone) and
         (render(Some(held), Some(5)).select("select#topImages[required]").size === 1)
     }
 
@@ -205,7 +210,8 @@ class CutPickerViewSpec extends Specification {
 
     "open the previous round's rating view at the cut's page, in the picker's order" in {
       (CutPicker.viewUrl(7, None, 88) === "/byrate/round/7/user/0/page/6?sort=rate&cut=88#cut") and
-        (CutPicker.viewUrl(7, Some(BinaryOrder.Difference), 15) === "/byrate/round/7/user/0/page/1?sort=difference&cut=15#cut") and
+        (CutPicker.viewUrl(7, Some(BinaryOrder.Difference),
+          15) === "/byrate/round/7/user/0/page/1?sort=difference&cut=15#cut") and
         (CutPicker.viewUrl(7, None, 16) must contain("/page/2?")) and {
           // the page the rating view puts file N on, by its own page size
           val size = RoundList(prev, 0, view = GalleryView.ByRate).pageSize
@@ -220,7 +226,8 @@ class CutPickerViewSpec extends Specification {
     val next = new Round(id = None, number = 2, contestId = 1, previous = Some("1"))
     "need one rated or yes/no previous round and no filter the rating view doesn't apply" in {
       (CutPicker.viewable(next, tied) must beTrue) and
-        (CutPicker.viewable(next.copy(previous = Some("1,3")), tied.copy(prevRounds = Seq(prev, prev.copy(id = Some(3))))) must
+        (CutPicker.viewable(next.copy(previous = Some("1,3")),
+          tied.copy(prevRounds = Seq(prev, prev.copy(id = Some(3))))) must
           beFalse) and
         forall(Seq[Round => Round](
           _.copy(regions = Some("80")), _.copy(monuments = Some("80-361-0001")), _.copy(category = Some("Category:A")),
@@ -241,7 +248,8 @@ class CutPickerViewSpec extends Specification {
   }
 
   "the rating view's cut" should {
-    def list(round: Round, order: ListOrder = ListOrder.ByRate) = RoundList(round, 0, order = order, view = GalleryView.ByRate)
+    def list(round: Round, order: ListOrder = ListOrder.ByRate) =
+      RoundList(round, 0, order = order, view = GalleryView.ByRate)
     val rated = prev.copy(averageRule = AverageRule.Rated)
     val k = AverageRule.KeyScale
     // averages 9, 8 (three files, two sums: one score), 7: the rank key is (average, sum)
@@ -264,8 +272,10 @@ class CutPickerViewSpec extends Specification {
 
     "show nothing on any other list" in {
       forall(Seq(
-        list(rated).copy(asUserId = 5), list(rated).copy(region = Some("80")), list(rated).copy(filter = VoteFilter.Unrated),
-        list(rated).copy(comments = true), list(rated).copy(monument = Some("80-1")), list(rated).copy(view = GalleryView.Gallery),
+        list(rated).copy(asUserId = 5), list(rated).copy(region = Some("80")),
+        list(rated).copy(filter = VoteFilter.Unrated),
+        list(rated).copy(comments = true), list(rated).copy(monument = Some("80-1")),
+        list(rated).copy(view = GalleryView.Gallery),
         list(rated, ListOrder.FileOrder), list(prev.copy(rates = Round.binaryRound), ListOrder.ByRate)
       ))(l => l.cutAt(1, counts) must beNone)
     }
@@ -276,7 +286,8 @@ class CutPickerViewSpec extends Specification {
       val page = render(None, Some(37), rate = Some(BigDecimal("7.25")))
       (values(page, "#topImages_field input[type=hidden][name=topImages]", "value") === Seq("37")) and
         (values(page, "#topImages_field input[type=hidden][name=minAvgRate]", "value") === Seq("7.25")) and
-        (page.select("#topImages span").asScala.map(_.text).toSeq === Seq(CutPicker.TopCutKey, "top.n.held.threshold")) and
+        (page.select("#topImages span").asScala.map(_.text).toSeq === Seq(CutPicker.TopCutKey,
+          "top.n.held.threshold")) and
         (page.select("#topImages-choose, [formaction]").size === 0) and
         (page.select("#top-n[data-cut-url=/admin/rounds/cut-list]:not([data-cut-loaded])").size === 1) and
         (page.select("#top-n").attr("data-cut-updating") === "top.n.updating") and
@@ -325,8 +336,10 @@ class CutPickerViewSpec extends Specification {
 
   "the settings log's basis" should {
     "say how a cut was chosen, reading only the picker's keys, and a threshold's files when saved" in {
-      val candidate = Json.obj("how" -> "candidate", "reasons" -> Seq(
-        Json.obj("key" -> "top.n.reason.drop", "args" -> Seq("7.2", "6.1")), Json.obj("key" -> "secret.key", "args" -> Seq.empty[String])))
+      val candidate = Json.obj("how" -> "candidate",
+        "reasons" -> Seq(
+          Json.obj("key" -> "top.n.reason.drop", "args" -> Seq("7.2", "6.1")),
+          Json.obj("key" -> "secret.key", "args" -> Seq.empty[String])))
       (RoundChangeText.basis(candidate) === "top.n.basis.candidate") and
         (RoundChangeText.basis(Json.obj("how" -> "list")) === "top.n.basis.list") and
         (RoundChangeText.basis(Json.obj("how" -> "list", "chosen" -> 88, "threshold" -> 8)) ===

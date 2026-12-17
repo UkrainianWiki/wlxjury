@@ -29,8 +29,10 @@ class CommentsByPersonSpec extends AppDbSpec {
   import CommentsByPersonFixture.{EvilName, Fixture, fixture}
 
   private def get(app: Application, viewer: User, path: String, headers: (String, String)*): Future[Result] =
-    route(app, FakeRequest(GET, path).withSession(Secured.UserName -> viewer.email).withHeaders(headers: _*)
-      .withCSRFToken).get
+    route(app,
+      FakeRequest(GET, path).withSession(Secured.UserName -> viewer.email).withHeaders(headers: _*)
+        .withCSRFToken)
+      .get
 
   private def page(app: Application, viewer: User, path: String, headers: (String, String)*): Document = {
     val result = get(app, viewer, path, headers: _*)
@@ -62,7 +64,8 @@ class CommentsByPersonSpec extends AppDbSpec {
 
   /** The number of comments the report's heading counts ("· 3 files, 4 comments[ by …]"). */
   private def headingComments(doc: Document): Int =
-    """, (\d+) comments?""".r.findFirstMatchIn(doc.selectFirst("#comments-report-count").text).map(_.group(1).toInt).getOrElse(-1)
+    """, (\d+) comments?""".r.findFirstMatchIn(doc.selectFirst("#comments-report-count").text).map(
+      _.group(1).toInt).getOrElse(-1)
 
   /** The comments a report shows unfolded: with the filter by author, theirs. */
   private def unfolded(doc: Document): Int =
@@ -79,7 +82,8 @@ class CommentsByPersonSpec extends AppDbSpec {
   private def funnel(msg: Element): Option[(String, String, String, Boolean, Boolean, String)] =
     Option(msg.selectFirst("a.wlx-comment-filter-link")).map { a =>
       (a.attr("href"), a.attr("title"), a.attr("aria-label"), a.attr("aria-current") == "true",
-        a.hasClass("active") && a.select("i.bi-funnel-fill[aria-hidden=true]").size == 1 && a.select("i.bi-funnel").isEmpty,
+        a.hasClass("active") && a.select("i.bi-funnel-fill[aria-hidden=true]").size == 1 && a.select(
+          "i.bi-funnel").isEmpty,
         a.text)
     }
 
@@ -118,7 +122,8 @@ class CommentsByPersonSpec extends AppDbSpec {
         forall(Seq("j2 on seven" -> EvilName, "pre on three" -> "Pre", "org on one" -> "Org")) { case (body, name) =>
           funnel(msgOf(doc, body)).map(l => (l._1, l._4)) must_== Some((menuHref(doc, name), false))
         }
-        doc.select(".wlx-comment-filter-link.active, .bi-funnel-fill, .wlx-comment-filter-link[aria-current]").size === 0
+        doc.select(
+          ".wlx-comment-filter-link.active, .bi-funnel-fill, .wlx-comment-filter-link[aria-current]").size === 0
         doc.select("#comments-report-commenter, .wlx-commenter-chip").size === 0
         // the author's name stays text
         msgOf(doc, "j1 on one").select(".wlx-comment-meta strong a").size === 0
@@ -162,7 +167,8 @@ class CommentsByPersonSpec extends AppDbSpec {
         // them after its words (cut short if long, whole in its title)
         doc.select("#commenters-menu").size === 0
         doc.select("#comments-menu .dropdown-header").asScala.map(_.text) === Seq("Comments by")
-        doc.select("#comments-menu .dropdown-header").first.parent.previousElementSibling.select("hr.dropdown-divider").size === 1
+        doc.select("#comments-menu .dropdown-header").first.parent.previousElementSibling.select(
+          "hr.dropdown-divider").size === 1
         menuButton(doc) === "Comments list · Juror 1"
         doc.selectFirst("#comments-menu > button").attr("title") === "Comments list · Juror 1"
         doc.select("#comments-menu > button .wlx-comments-by-name.wlx-truncate").text === "Juror 1"
@@ -172,18 +178,22 @@ class CommentsByPersonSpec extends AppDbSpec {
         doc.select("#comments-menu .wlx-comments-by-item.active").size === 1
         // a group named by its header; its current item aria-current="true", the menu's own list
         // item the one "page" (one page, one current page)
-        doc.select("#comments-menu [role=group][aria-labelledby=comments-by-header] > ul > li > .wlx-comments-by-item").size === items.size
+        doc.select(
+          "#comments-menu [role=group][aria-labelledby=comments-by-header] > ul > li > .wlx-comments-by-item").size === items.size
         doc.select("#comments-menu [aria-current=page]").asScala.map(_.text) === Seq("Recent comments list")
-        doc.select("#comments-menu .wlx-comments-by-item[aria-current]").asScala.map(_.attr("aria-current")) === Seq("true")
+        doc.select("#comments-menu .wlx-comments-by-item[aria-current]").asScala.map(_.attr("aria-current")) === Seq(
+          "true")
         // each item's text as read: everyone's the words and the count; a person's (a name may end
         // in digits) the name, a comma and their comments in words ("Juror 1, 3 comments", not
         // "Juror 13"), shown as a pill of its own (snippets/count `spoken`)
         def read(e: org.jsoup.nodes.Element) = { val c = e.clone(); c.select("[aria-hidden=true]").remove(); c.text }
         doc.select("#comments-menu .wlx-comments-by-item").asScala.map(read).toSeq ===
           items.zipWithIndex.map { case ((name, n, _, _), i) =>
-            if (i == 0) s"$name $n" else s"$name, $n ${if (n == 1) "comment" else "comments"}" }
+            if (i == 0) s"$name $n" else s"$name, $n ${if (n == 1) "comment" else "comments"}"
+          }
         items.find(_._1 == "Org").map(_._2) === Some(3)
-        doc.select("#comments-menu .wlx-comments-by-item").asScala.drop(1).forall(_.select("> .wlx-menu-count.wlx-count-pill").size == 1) must beTrue
+        doc.select("#comments-menu .wlx-comments-by-item").asScala.drop(1).forall(
+          _.select("> .wlx-menu-count.wlx-count-pill").size == 1) must beTrue
         // the menu's own states: the list current, as before
         NavMenus.comments(doc).map(i => (i.name, i.active)) ===
           Seq(("All files", false), ("Only with comments", false), ("Recent comments list", true))
@@ -197,7 +207,8 @@ class CommentsByPersonSpec extends AppDbSpec {
         // juror 1's comments shown, the others folded under them, each in the order written
         shown(doc.getElementById("7")) === ((Seq("j1 on seven"), Seq("j2 on seven")))
         shown(doc.getElementById("5")) === ((Seq("j1 on five"), Seq("pre on five", "org on five")))
-        doc.getElementById("5").selectFirst("details.wlx-comments-others summary").text === "2 other comments on this file"
+        doc.getElementById("5").selectFirst(
+          "details.wlx-comments-others summary").text === "2 other comments on this file"
         doc.getElementById("5").select("details[open]").size === 0
         // no chip: the menu and its button show the filter
         doc.select("#comments-report-commenter, .wlx-commenter-chip").size === 0
@@ -230,11 +241,13 @@ class CommentsByPersonSpec extends AppDbSpec {
         plain.select("#comments-menu > button .wlx-comments-by-name").size === 0
         // the comments list's results bar marked, for its tighter compact form (main.css), the gallery's not
         plain.select("nav.navbar.wlx-nav-results.wlx-nav-comments").size === 1
-        page(app, f.organizer, s"/gallery/round/${f.round.getId}/user/0/page/1").select("nav.navbar.wlx-nav-comments").size === 0
+        page(app, f.organizer, s"/gallery/round/${f.round.getId}/user/0/page/1").select(
+          "nav.navbar.wlx-nav-comments").size === 0
         menu(plain).filter(_._4).map(_._1) === Seq("Everyone")
         plain.select("details.wlx-comments-others").size === 0
         // unfiltered: no funnel current
-        plain.select("a.wlx-comment-filter-link.active, a.wlx-comment-filter-link[aria-current], .bi-funnel-fill").size === 0
+        plain.select(
+          "a.wlx-comment-filter-link.active, a.wlx-comment-filter-link[aria-current], .bi-funnel-fill").size === 0
       }
     }
 
@@ -256,7 +269,8 @@ class CommentsByPersonSpec extends AppDbSpec {
                 (unfolded(filtered) aka s"$url $name shown" must_== n) and
                 (menu(filtered).find(_._4).map(_._1) must_== Some(name))
             } and
-            (items.tail.map(i => (-i._2, i._1.toLowerCase)) must_== items.tail.map(i => (-i._2, i._1.toLowerCase)).sorted)
+            (items.tail.map(i => (-i._2, i._1.toLowerCase)) must_== items.tail.map(i =>
+              (-i._2, i._1.toLowerCase)).sorted)
         }
         // this round's: juror 1 (3), juror 2 (2, under their latest comment's name), the organizer,
         // who has no files of their own (2); not the pre-screener (theirs are the earlier
@@ -284,8 +298,10 @@ class CommentsByPersonSpec extends AppDbSpec {
         doc.selectFirst("#comments-menu > button").attr("title") === s"Comments list · $EvilName"
         menu(doc).filter(_._4).map(_._1) === Seq(EvilName)
         val evil = msgOf(page(app, f.organizer, path(f, 0, "")), "j2 on four")
-        evil.selectFirst("a.wlx-comment-gallery-link").attr("title") === s"Gallery of juror $EvilName in round “Round 2”"
-        funnel(evil).map(l => (l._2, l._3)) === Some((s"Show only $EvilName's comments", s"Show only $EvilName's comments"))
+        evil.selectFirst("a.wlx-comment-gallery-link").attr(
+          "title") === s"Gallery of juror $EvilName in round “Round 2”"
+        funnel(evil).map(l => (l._2, l._3)) === Some(
+          (s"Show only $EvilName's comments", s"Show only $EvilName's comments"))
         evil.select(".wlx-comment-meta b").size === 0
       }
     }
@@ -363,12 +379,14 @@ class CommentsByPersonSpec extends AppDbSpec {
         }
         // their own report: the filter ignored, no "Comments by" menu, no filter links
         val own = page(app, f.juror1, path(f, f.juror1.getId, s"?commenter=${f.juror1.getId}"))
-        own.select("#commenters-menu, #comments-by-header, .wlx-comments-by-item, .wlx-comments-by-name, #comments-report-commenter, .wlx-comment-filter-link, .bi-funnel, .bi-funnel-fill, a[href*=commenter=]").size === 0
+        own.select(
+          "#commenters-menu, #comments-by-header, .wlx-comments-by-item, .wlx-comments-by-name, #comments-report-commenter, .wlx-comment-filter-link, .bi-funnel, .bi-funnel-fill, a[href*=commenter=]").size === 0
         // nor without the parameter: jurors never get funnels
         val ownPlain = page(app, f.juror1, path(f, f.juror1.getId, ""))
         ownPlain.select(".wlx-comment-author-link").size === 0
         ownPlain.select(".wlx-comment-filter-link, .bi-funnel, .bi-funnel-fill, a[href*=commenter=]").size === 0
-        val gallery = page(app, f.juror1, s"/gallery/round/${f.round.getId}/user/${f.juror1.getId}/page/1?commenter=${f.juror2.getId}")
+        val gallery = page(app, f.juror1,
+          s"/gallery/round/${f.round.getId}/user/${f.juror1.getId}/page/1?commenter=${f.juror2.getId}")
         gallery.select("a[href*=commenter=]").size === 0
         val large = page(app, f.juror1,
           s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/1?module=comments&commenter=${f.juror2.getId}")

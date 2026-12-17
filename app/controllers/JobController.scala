@@ -47,7 +47,7 @@ class JobController @Inject() (cc: ControllerComponents, jobs: JobScheduler, blo
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { user => implicit request =>
       withJob(user, id, request) { job =>
         jobs.retry(job.id, by = user.id) match {
-          case Right(_)     => back(request, job)
+          case Right(_)      => back(request, job)
           case Left(refused) =>
             back(request, job).flashing("error" -> messagesApi.preferred(request)(refused.messageKey, refused.args: _*))
         }
@@ -62,7 +62,7 @@ class JobController @Inject() (cc: ControllerComponents, jobs: JobScheduler, blo
   private def withJob(user: User, id: Long, request: RequestHeader, json: Boolean = false)(f: Job => Result): Result =
     JobJdbc.findById(id) match {
       case Some(job) if JobController.mayManage(user, job, jobs.handler(job.kind)) => f(job)
-      case Some(job) =>
+      case Some(job)                                                               =>
         Secured.logDenial(user, request, Secured.Denial(job.contestId, Some(s"job:${job.id}"), User.ADMIN_ROLES))
         notFound(user, request, json)
       case None => notFound(user, request, json)
@@ -71,8 +71,8 @@ class JobController @Inject() (cc: ControllerComponents, jobs: JobScheduler, blo
   /** No such job: JSON for the status poll, else the error page. */
   private def notFound(user: User, request: RequestHeader, json: Boolean): Result =
     if (json) NotFound(Json.obj("error" -> "job not found"))
-    else NotFound(views.html.errorPage(Some(user), "error.title", "error.not.found")(cc.messagesApi.preferred(request), request))
-
+    else NotFound(
+      views.html.errorPage(Some(user), "error.title", "error.not.found")(cc.messagesApi.preferred(request), request))
 
   /** Back to the page the button was on (a local path only), else the contest's rounds. */
   private def back(request: Request[AnyContent], job: Job): Result = {

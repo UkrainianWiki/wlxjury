@@ -23,7 +23,7 @@ class UserIdentityJdbcSpec extends RollbackDbSpec {
 
     "refuse an identity linked already, even to the same user" in new AutoRollbackDb {
       val alice = insertUser("alice@example.com")
-      val bob   = insertUser("bob@example.com")
+      val bob = insertUser("bob@example.com")
       UserIdentityJdbc.create(UserIdentity("wikimedia", "42", alice))
 
       UserIdentityJdbc.create(UserIdentity("wikimedia", "42", bob)) must throwA[SQLIntegrityConstraintViolationException]
@@ -46,12 +46,13 @@ class UserIdentityJdbcSpec extends RollbackDbSpec {
 
       UserIdentityJdbc.touch(UserIdentity("wikimedia", "42", userId, Some("a@b.org"), Some("New name")))
 
-      UserIdentityJdbc.find("wikimedia", "42").map(i => (i.email, i.username)) === Some((Some("a@b.org"), Some("New name")))
+      UserIdentityJdbc.find("wikimedia", "42").map(i => (i.email, i.username)) === Some(
+        (Some("a@b.org"), Some("New name")))
     }
 
     "delete only the user's own identity" in new AutoRollbackDb {
       val alice = insertUser("alice@example.com")
-      val bob   = insertUser("bob@example.com")
+      val bob = insertUser("bob@example.com")
       UserIdentityJdbc.create(UserIdentity("google", "g-1", alice))
 
       UserIdentityJdbc.delete(bob, "google", "g-1") must beFalse

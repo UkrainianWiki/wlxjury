@@ -66,7 +66,8 @@ object RoundSourceSnapshot {
     * `no_time`: Commons answered with no upload time, never asked again.
     */
   val Modes: Seq[String] = Seq("all", "category", "previous", "list", CommonsCategory)
-  val Dispositions: Seq[String] = Seq("eligible", "ineligible", "deleted") ++ org.intracer.wmua.UploadWindow.Dispositions
+  val Dispositions: Seq[String] =
+    Seq("eligible", "ineligible", "deleted") ++ org.intracer.wmua.UploadWindow.Dispositions
   val Outcomes: Seq[String] = Seq("pending", "found", "renamed", "duplicate", "missing", "unreadable", "unresolved")
 
   /** The modes whose version has lines and checked files (`round_source_input`, `round_source_file`): a pasted or
@@ -93,7 +94,8 @@ object RoundSourceSnapshot {
   def filterRule(rule: CategoryRule, mode: Option[String]): CategoryRule =
     if (!mode.contains(CommonsCategory)) rule
     else rule.operation match {
-      case CategoryOperation.Include | CategoryOperation.Union => CategoryRule(CategoryOperation.Unrestricted, None, None)
+      case CategoryOperation.Include | CategoryOperation.Union =>
+        CategoryRule(CategoryOperation.Unrestricted, None, None)
       case CategoryOperation.And   => CategoryRule(CategoryOperation.Include, rule.second, None)
       case CategoryOperation.Minus => CategoryRule(CategoryOperation.Exclude, rule.second, None)
       case _                       => rule
@@ -148,7 +150,8 @@ object RoundSourceSnapshot {
     * V120, is never one).
     */
   def summaries(roundIds: Seq[Long]): Map[Long, Summary] =
-    if (roundIds.isEmpty) Map.empty else DB.readOnly { implicit session =>
+    if (roundIds.isEmpty) Map.empty
+    else DB.readOnly { implicit session =>
       val latest = sql"""SELECT s.round_id, s.id, s.mode FROM round_source s JOIN
               (SELECT round_id, MAX(id) latest FROM round_source WHERE round_id IN ($roundIds)
                  AND preview_job_id IS NULL GROUP BY round_id) x
@@ -173,7 +176,8 @@ object RoundSourceSnapshot {
 
   /** A status as a skipped line records it: `dq` or `deleted`, else `other` (one edited in the file). */
   def skippedCode(status: String): String =
-    if (Seq(db.scalikejdbc.RoundImageJdbc.Status.Dq, db.scalikejdbc.RoundImageJdbc.Status.Deleted).contains(status)) status
+    if (Seq(db.scalikejdbc.RoundImageJdbc.Status.Dq, db.scalikejdbc.RoundImageJdbc.Status.Deleted).contains(status))
+      status
     else "other"
 
   /** The status a line read from an entries export carries ([[SkippedMarker]]), if any. */
@@ -238,7 +242,8 @@ object RoundSourceSnapshot {
     case object NotRead extends Reading
   }
 
-  private def readingOf(roundId: Long, sourceId: Long, previewJobId: Option[Long])(implicit session: DBSession): Reading =
+  private def readingOf(roundId: Long, sourceId: Long, previewJobId: Option[Long])(
+      implicit session: DBSession): Reading =
     previewJobId.fold(services.jobs.JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind,
       RoundDistributionHandler.SubjectType, roundId, RoundDistributionHandler.Mode.Fill, Some(sourceId)))(
       services.jobs.JobJdbc.findById(_)) match {
@@ -279,7 +284,8 @@ object RoundSourceSnapshot {
       session: DBSession): Seq[(Long, Summary)] = {
     val lists = latest.collect { case (_, id, mode, _) if Checked(mode) => id }
     // by disposition and reason (V124): a few groups a version, one scan of its rows (the primary key's prefix)
-    val groups = if (lists.isEmpty) Map.empty[Long, Map[(String, Option[String]), Int]] else
+    val groups = if (lists.isEmpty) Map.empty[Long, Map[(String, Option[String]), Int]]
+    else
       sql"""SELECT source_id, disposition, reason, COUNT(*) FROM round_source_file WHERE source_id IN ($lists)
             GROUP BY source_id, disposition, reason"""
         .map(rs => (rs.long(1), (rs.string(2), rs.stringOpt(3)), rs.int(4))).list()
@@ -291,7 +297,8 @@ object RoundSourceSnapshot {
     }.toMap
     // an entries export's rows not `in` the round (Q8): counted apart from the lines that name no file; the marker
     // compared as bytes, as [[skippedStatus]] reads it (the column's collation is case-insensitive)
-    val lines = if (lists.isEmpty) Map.empty[Long, (Int, Int, Int)] else
+    val lines = if (lists.isEmpty) Map.empty[Long, (Int, Int, Int)]
+    else
       sql"""SELECT source_id, COUNT(CASE WHEN outcome IN ($NotFound) AND LOCATE(BINARY $SkippedMarker, submitted) = 0 THEN 1 END),
                    COUNT(CASE WHEN outcome = 'pending' THEN 1 END),
                    COUNT(CASE WHEN outcome = 'unreadable' AND LOCATE(BINARY $SkippedMarker, submitted) > 0 THEN 1 END)
@@ -307,8 +314,8 @@ object RoundSourceSnapshot {
       shown.flatMap(s => withListCounts(Seq((roundId, s, mode, None))).headOption.map(_._2)) match {
         case Some(last) => roundId -> last.copy(id = Some(id), reading = reading, shownId = shown)
         case None => roundId -> Summary(Some(id), Some(mode), eligible, ineligible, notFound, pending, early, late,
-          unknown, noTime, skipped = skipped, reading = reading,
-          notEligible = groups.getOrElse(id, Map.empty).filter(_._1._1 != "eligible"))
+            unknown, noTime, skipped = skipped, reading = reading,
+            notEligible = groups.getOrElse(id, Map.empty).filter(_._1._1 != "eligible"))
       }
     }
   }
@@ -318,13 +325,15 @@ object RoundSourceSnapshot {
     * fill (a later one, a re-apply's or "Distribute new files"' on another version, reads no category of this one).
     */
   private def readAt(roundId: Long, sourceId: Long)(implicit session: DBSession): Option[java.time.Instant] =
-    services.jobs.JobJdbc.latestOfSubjectWithStateVersion(RoundMembershipHandler.Kind, RoundDistributionHandler.SubjectType,
+    services.jobs.JobJdbc.latestOfSubjectWithStateVersion(RoundMembershipHandler.Kind,
+      RoundDistributionHandler.SubjectType,
       roundId, sourceId) match {
       case Some(edit) =>
         (edit.params \ "previewJobId").asOpt[Long].flatMap(services.jobs.JobJdbc.findById(_)).filter(_.isDone)
           .flatMap(_.finishedAt)
       case None =>
-        services.jobs.JobJdbc.firstDoneOfSubjectWithMode(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType,
+        services.jobs.JobJdbc.firstDoneOfSubjectWithMode(RoundDistributionHandler.Kind,
+          RoundDistributionHandler.SubjectType,
           roundId, RoundDistributionHandler.Mode.Fill, sourceId).flatMap(_.finishedAt)
     }
 
@@ -353,7 +362,7 @@ object RoundSourceSnapshot {
   def parse(list: String): Seq[(Int, String, String)] =
     Option(ParseMemo.get) match {
       case Some(memo) if list.length >= MemoMinChars => memo.getOrElseUpdate(list, parseLines(list))
-      case _                                       => parseLines(list)
+      case _                                         => parseLines(list)
     }
 
   /** A request's long lists parsed once (R6a, #258: the form's checks, the service's and the version's write all
@@ -369,7 +378,8 @@ object RoundSourceSnapshot {
     if (ParseMemo.get != null) f
     else {
       ParseMemo.set(scala.collection.mutable.Map.empty[String, Seq[(Int, String, String)]])
-      try f finally ParseMemo.remove()
+      try f
+      finally ParseMemo.remove()
     }
 
   private def parseLines(list: String): Seq[(Int, String, String)] = {
@@ -433,9 +443,10 @@ object RoundSourceSnapshot {
     * locked. Lock order: round, then `round_source_input`.
     */
   def writeLines(sourceId: Long, titles: Seq[String])(implicit session: DBSession): Unit =
-    titles.zipWithIndex.map { case (title, i) => Seq(sourceId, i + 1, title, "pending") }.grouped(InsertBatch).foreach(batch =>
-      SQL("INSERT INTO round_source_input (source_id, line_number, submitted, outcome) VALUES (?, ?, ?, ?)")
-        .batch(batch: _*).apply())
+    titles.zipWithIndex.map { case (title, i) => Seq(sourceId, i + 1, title, "pending") }.grouped(InsertBatch).foreach(
+      batch =>
+        SQL("INSERT INTO round_source_input (source_id, line_number, submitted, outcome) VALUES (?, ?, ?, ?)")
+          .batch(batch: _*).apply())
 
   /** Deletes the round's applied versions before its last [[KeptVersions]] (a source preview's proposed version,
     * `preview_job_id` set, is never counted nor deleted here), with their lines and files (the round locked: no job
@@ -470,11 +481,13 @@ object RoundSourceSnapshot {
     * @return how many rows were inserted
     */
   def insertSharedRows(sourceId: Long)(implicit session: DBSession): Int = {
-    val missing = sql"""SELECT sf.page_id, sf.checked_info, sf.first_upload_ms, sf.original_uploader, sf.first_upload_checked
+    val missing =
+      sql"""SELECT sf.page_id, sf.checked_info, sf.first_upload_ms, sf.original_uploader, sf.first_upload_checked
           FROM round_source_file sf WHERE sf.source_id = $sourceId
             AND sf.disposition IN (${DistributionSource.TakeableDispositions.toSeq})
             AND NOT EXISTS (SELECT 1 FROM images i WHERE i.page_id = sf.page_id) ORDER BY sf.page_id"""
-      .map(rs => (Json.parse(rs.string(2)).as[Image](imageFormat), rs.longOpt(3), rs.stringOpt(4), rs.boolean(5))).list()
+        .map(rs =>
+          (Json.parse(rs.string(2)).as[Image](imageFormat), rs.longOpt(3), rs.stringOpt(4), rs.boolean(5))).list()
     if (missing.isEmpty) 0
     else {
       db.scalikejdbc.ImageJdbc.insertIgnore(missing.map(_._1))
@@ -519,8 +532,9 @@ object RoundSourceSnapshot {
     // a Commons category's (R6b): its files listed again too, by the next run's intake
     if (sql"SELECT mode FROM round_source WHERE id = $sourceId".map(_.string(1)).single().contains(CommonsCategory))
       sql"DELETE FROM round_source_input WHERE source_id = $sourceId".update()
-    val lines = sql"SELECT line_number, submitted FROM round_source_input WHERE source_id = $sourceId ORDER BY line_number"
-      .map(rs => rs.int(1) -> rs.string(2)).list()
+    val lines =
+      sql"SELECT line_number, submitted FROM round_source_input WHERE source_id = $sourceId ORDER BY line_number"
+        .map(rs => rs.int(1) -> rs.string(2)).list()
     // as [[parse]] has them (a line giving a file_id, R6a, never a duplicate by its title), in JDBC batches
     val seen = scala.collection.mutable.Set.empty[String]
     val rows = lines.map { case (number, raw) =>
@@ -585,17 +599,18 @@ object RoundSourceSnapshot {
     def shownOutcome: String = (outcome, skippedStatus(submitted)) match {
       // its status normalised as the reading records it ([[skippedCode]]): a hand-typed marker is `other`
       case ("unreadable", Some(status)) => Skipped + "_" + skippedCode(status)
-      case _ => outcomeOf
+      case _                            => outcomeOf
     }
 
     private def outcomeOf: String = outcome match {
       case "unresolved" if pageId.isDefined && givenPageId.isDefined => Mismatch
-      case "unreadable" if givenId(submitted).contains(None)   => BadId
-      case other                                               => other
+      case "unreadable" if givenId(submitted).contains(None)         => BadId
+      case other                                                     => other
     }
 
     /** Its status's message key: a named file's eligibility, else its outcome. */
-    def statusKey: String = file.fold(s"round.source.outcome.$shownOutcome")(f => s"round.source.status.${f.disposition}")
+    def statusKey: String = file.fold(s"round.source.outcome.$shownOutcome")(f =>
+      s"round.source.status.${f.disposition}")
 
     /** [[statusKey]] with why a not-eligible file is not (V124), as the viewer is shown it ([[File.shownReason]]):
       * "Not eligible" alone for a file decided before V124, or one whose reason the viewer may not see.
@@ -631,6 +646,7 @@ object RoundSourceSnapshot {
     val Eligible = "eligible"
     val Ineligible = "ineligible"
     val NotFoundLines = "notfound"
+
     /** An entries export's rows not `in` the round (Q8): their own lines, apart from "not found". */
     val SkippedLines = "skipped"
     val Values: Seq[String] = Seq(All, Eligible, Ineligible, NotFoundLines, SkippedLines)
@@ -648,8 +664,8 @@ object RoundSourceSnapshot {
     ON f.source_id = i.source_id AND f.page_id = i.page_id AND i.outcome IN ('found', 'renamed')"""
 
   private def showing(show: String): SQLSyntax = show match {
-    case Show.Eligible      => sqls"AND i.outcome IN ('found', 'renamed') AND f.disposition = 'eligible'"
-    case Show.Ineligible    => sqls"AND i.outcome IN ('found', 'renamed') AND f.disposition <> 'eligible'"
+    case Show.Eligible   => sqls"AND i.outcome IN ('found', 'renamed') AND f.disposition = 'eligible'"
+    case Show.Ineligible => sqls"AND i.outcome IN ('found', 'renamed') AND f.disposition <> 'eligible'"
     // the marker compared as bytes (the column's collation is case-insensitive; [[skippedStatus]] isn't)
     case Show.NotFoundLines => sqls"AND i.outcome IN ($NotFound) AND LOCATE(BINARY $SkippedMarker, i.submitted) = 0"
     case Show.SkippedLines  => sqls"AND i.outcome = 'unreadable' AND LOCATE(BINARY $SkippedMarker, i.submitted) > 0"
@@ -684,7 +700,8 @@ object RoundSourceSnapshot {
   private def line(rs: WrappedResultSet): Line = {
     val file = for (id <- rs.longOpt(4); title <- rs.stringOpt(5); disposition <- rs.stringOpt(6)) yield {
       val checked = Json.parse(rs.stringOpt(7).getOrElse("{}")).as[Image](imageFormat)
-      val different = rs.stringOpt(8).exists(local => Json.parse(local).as[Image](imageFormat) != checked.copy(pageUrl = None))
+      val different = rs.stringOpt(8).exists(local =>
+        Json.parse(local).as[Image](imageFormat) != checked.copy(pageUrl = None))
       File(id, title, disposition, checked, different, rs.stringOpt(9))
     }
     Line(rs.int(1), rs.string(2), rs.string(3), file, rs.longOpt(4))
@@ -698,9 +715,9 @@ object RoundSourceSnapshot {
   def breakdown(counts: Map[(String, Option[String]), Int], showCoi: Boolean): Seq[(String, Int)] = {
     def shown(disposition: String, reason: Option[String]): String = (disposition, reason) match {
       case ("ineligible", Some(org.intracer.wmua.cmd.FilterReason.Coi)) if !showCoi => NoReason
-      case ("ineligible", Some(r)) => r
-      case ("ineligible", None)    => NoReason
-      case (other, _)              => other
+      case ("ineligible", Some(r))                                                  => r
+      case ("ineligible", None)                                                     => NoReason
+      case (other, _)                                                               => other
     }
     val byCode = counts.toSeq.groupMapReduce { case ((d, r), _) => shown(d, r) }(_._2)(_ + _)
     val parts = BreakdownCodes.flatMap(code => byCode.get(code).filter(_ > 0).map(code -> _))

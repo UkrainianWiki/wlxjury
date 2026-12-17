@@ -23,8 +23,9 @@ class ListPositionSpec extends DbSpec {
   private def setUp(rates: Rates): (Round, User, Seq[Long]) = {
     val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
     val round = roundDao.create(Round(None, 1, contestId = contest.getId, rates = rates, active = true))
-    val Seq(juror, other) = (1 to 2).map(n => userDao.create(User(s"juror$n", s"juror$n@example.org", None,
-      Set("jury"), contestId = contest.id)))
+    val Seq(juror, other) = (1 to 2).map(n =>
+      userDao.create(User(s"juror$n", s"juror$n@example.org", None,
+        Set("jury"), contestId = contest.id)))
     val monuments = Map(1 -> Some("07-101-0003"), 2 -> Some("07-101-0001"), 3 -> Some("07-101-0001"),
       4 -> Some("14-101-0004"), 5 -> None, 6 -> Some("14-101-0002"), 7 -> Some("07-102-0007"), 8 -> None,
       9 -> Some(""), 10 -> Some("14-101-0002"), 11 -> Some("07-101-0001"), 12 -> Some("07-100-0012"),
@@ -53,7 +54,8 @@ class ListPositionSpec extends DbSpec {
 
   private def samePlaces(round: Round, juror: User, files: Seq[Long]) = {
     val all = for (list <- lists(round, juror); pageId <- files) yield {
-      def window(h: Option[Neighbourhood]) = h.map(n => (n.files.map(_.pageId), n.index, n.position, n.following.map(_.pageId)))
+      def window(
+          h: Option[Neighbourhood]) = h.map(n => (n.files.map(_.pageId), n.index, n.position, n.following.map(_.pageId)))
       (list.filter, list.order, list.region, pageId,
         list.position(pageId), window(list.around(pageId)), list.rankPosition(pageId), window(list.aroundAtOffset(pageId)))
     }
@@ -72,8 +74,8 @@ class ListPositionSpec extends DbSpec {
 
   private def sameMoves(round: Round, juror: User, files: Seq[Long]) = {
     val rates = files.flatMap(p => VoteJdbc.findBy(p, juror.getId, round.getId).map(s => p -> s.rate)).toMap
-    val all = for (list <- lists(round, juror); pageId <- files.filter(rates.contains); before <- Seq(0, 3, 7)) yield
-      (list.filter, list.order, list.region, pageId, before,
+    val all = for (list <- lists(round, juror); pageId <- files.filter(rates.contains); before <- Seq(0, 3, 7))
+      yield (list.filter, list.order, list.region, pageId, before,
         list.voteMoved(pageId, before, rates(pageId)), movedByRank(list, pageId, before, rates(pageId)))
     all.map(a => a.productIterator.toSeq.take(6)) === all.map(a => a.productIterator.toSeq.take(5) :+ a._7)
   }

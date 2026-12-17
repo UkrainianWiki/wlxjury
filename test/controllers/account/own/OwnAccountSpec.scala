@@ -9,10 +9,10 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.AccountTokenService
+import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
-import testkit.Fixtures.{adminContest, verifiedRoot}
 
 /** Security batch S2: one's own password or email changes only with the current password (N2),
   * a new email only once a link mailed to it is followed, without telling whether another
@@ -43,7 +43,8 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
   /** Another member's form in the contest. */
   private def other(user: User, contestId: Long, role: String, changes: (String, String)*): Seq[(String, String)] =
     (Map("id" -> user.getId.toString, "fullname" -> user.fullname, "email" -> user.email,
-      "wikiAccount" -> user.wikiAccount.getOrElse(""), "roles" -> role, "contest" -> contestId.toString) ++ changes).toSeq
+      "wikiAccount" -> user.wikiAccount.getOrElse(""), "roles" -> role,
+      "contest" -> contestId.toString) ++ changes).toSeq
 
   private def reloaded(user: User): User = User.findById(user.getId).get
 
@@ -63,7 +64,8 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
         val missing = save(mail, juror, Some(10), own(juror, "password" -> "new-password"): _*)
         status(missing) === BAD_REQUEST
         contentAsString(missing) must contain("The current password is not correct.")
-        status(save(mail, juror, Some(10), own(juror, "password" -> "new-password", "currentPassword" -> "wrong"): _*)) ===
+        status(
+          save(mail, juror, Some(10), own(juror, "password" -> "new-password", "currentPassword" -> "wrong"): _*)) ===
           BAD_REQUEST
         User.login(juror.email, "old-password") must beSome
 
@@ -96,7 +98,8 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
           BAD_REQUEST
         mail.sent must beEmpty
 
-        val requested = save(mail, juror, Some(10), own(juror, "email" -> "New@Example.com", "currentPassword" -> "pw-juror"): _*)
+        val requested =
+          save(mail, juror, Some(10), own(juror, "email" -> "New@Example.com", "currentPassword" -> "pw-juror"): _*)
         status(requested) === SEE_OTHER
         redirectLocation(requested) === Some(routes.UserController.editUser(juror.getId).url)
         flash(requested).get("account-notice") must beSome(contain("A confirmation link has been sent"))
@@ -104,7 +107,8 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
         mail.recipients === Seq("new@example.com")
         val token = mail.lastToken
 
-        val page = call(loginController(mail).emailConfirmPage(token), FakeRequest(GET, s"/email/confirm/$token").withCSRFToken)
+        val page =
+          call(loginController(mail).emailConfirmPage(token), FakeRequest(GET, s"/email/confirm/$token").withCSRFToken)
         status(page) === OK
         header("Referrer-Policy", page) === Some("no-referrer")
         reloaded(juror).email === "juror@example.com" // the page changes nothing
@@ -132,12 +136,15 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
         account("taken@example.com", Some(10), "jury")
         val mail = new RecordingMail
 
-        val taken = save(mail, juror, Some(10), own(juror, "email" -> "taken@example.com", "currentPassword" -> "pw-juror"): _*)
-        val free = save(mail, other, Some(10), own(other, "email" -> "free@example.com", "currentPassword" -> "pw-other"): _*)
+        val taken =
+          save(mail, juror, Some(10), own(juror, "email" -> "taken@example.com", "currentPassword" -> "pw-juror"): _*)
+        val free =
+          save(mail, other, Some(10), own(other, "email" -> "free@example.com", "currentPassword" -> "pw-other"): _*)
 
         status(taken) === status(free)
         flash(taken) === flash(free)
-        redirectLocation(taken).map(_.replaceAll("[0-9]+", "N")) === redirectLocation(free).map(_.replaceAll("[0-9]+", "N"))
+        redirectLocation(taken).map(_.replaceAll("[0-9]+", "N")) === redirectLocation(free).map(
+          _.replaceAll("[0-9]+", "N"))
         mail.recipients === Seq("free@example.com")
         reloaded(juror).email === "juror@example.com"
       }
@@ -190,8 +197,9 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
           "email" -> "tpyo@example.com", "roles" -> "jury", "contest" -> "10")) === SEE_OTHER
         val typoToken = mail.lastToken
         val invitee = User.findByEmail("tpyo@example.com").head
-        val unticked = save(mail, admin, Some(10), other(invitee.copy(contestId = Some(10)), 10, "jury",
-          "email" -> "typo@example.com"): _*)
+        val unticked = save(mail, admin, Some(10),
+          other(invitee.copy(contestId = Some(10)), 10, "jury",
+            "email" -> "typo@example.com"): _*)
         status(unticked) === SEE_OTHER
         flash(unticked).get("users-added") must beSome(contain("No invitation was emailed"))
         reloaded(invitee).email === "typo@example.com"
@@ -199,8 +207,9 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
         mail.recipients === Seq("tpyo@example.com")
         AccountTokenService.check(typoToken, AccountTokenJdbc.SetsPassword) must beLeft
 
-        status(save(mail, admin, Some(10), other(reloaded(invitee).copy(contestId = Some(10)), 10, "jury",
-          "sendInvitation" -> "true"): _*)) === SEE_OTHER
+        status(save(mail, admin, Some(10),
+          other(reloaded(invitee).copy(contestId = Some(10)), 10, "jury",
+            "sendInvitation" -> "true"): _*)) === SEE_OTHER
         mail.recipients.last === "typo@example.com"
         AccountTokenService.check(mail.lastToken, AccountTokenJdbc.SetsPassword) must beRight
       }
@@ -278,7 +287,8 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
         val html = views.html.users(admin, Seq(juror.copy(hasWikiEmail = false, accountValid = true)),
           userController(new RecordingMail).editUserForm, Some(contest), commonsLinks = links).body
 
-        html must contain("User_talk:Juror_A&amp;action=edit&amp;section=new&amp;preload=Commons%3AOther_page%2FText&amp;")
+        html must contain(
+          "User_talk:Juror_A&amp;action=edit&amp;section=new&amp;preload=Commons%3AOther_page%2FText&amp;")
         html must not(contain("Special:EmailUser/Juror_A"))
       }
     }
@@ -290,8 +300,10 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
         val admin = adminContest().admin
         val juror = account("juror@example.com", Some(10), "jury", password = Some("pw-juror"))
         def hint(as: User) = {
-          val result = route(app, FakeRequest(GET, s"/users/edit/${juror.getId}?contestId=10")
-            .withSession(Secured.UserName -> as.email, Secured.CurrentContestId -> "10").withCSRFToken).get
+          val result = route(app,
+            FakeRequest(GET, s"/users/edit/${juror.getId}?contestId=10")
+              .withSession(Secured.UserName -> as.email, Secured.CurrentContestId -> "10").withCSRFToken)
+            .get
           (status(result) === OK, org.jsoup.Jsoup.parse(contentAsString(result)).select("p.email-unverified").text)
         }
         val (ownStatus, own) = hint(juror)

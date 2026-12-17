@@ -31,7 +31,8 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
   override protected def after: Any = { schedulers.foreach(_.stop()); schedulers.clear() }
 
   /** A rebalance handler whose trims can fail once, or run code before their rows are locked. */
-  private class Hooks(chunkRows: Int) extends RoundRebalanceHandler(Configuration("jobs.roundRebalance.chunkRows" -> chunkRows)) {
+  private class Hooks(
+      chunkRows: Int) extends RoundRebalanceHandler(Configuration("jobs.roundRebalance.chunkRows" -> chunkRows)) {
     val trims = new AtomicInteger()
     @volatile var failAt: Option[Int] = None
     @volatile var onLock: Option[Seq[Long] => Unit] = None
@@ -48,6 +49,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
     @volatile var onVerify: Option[DBSession => Unit] = None
     override protected def beforeQuorumVerify(roundId: Long)(implicit session: DBSession): Unit =
       onVerify.foreach { f => onVerify = None; f(session) }
+
     /** Code run once after the commit of the job's n-th step. */
     @volatile var afterStepN: Option[(Int, () => Unit)] = None
     private val stepsRun = new AtomicInteger()
@@ -80,23 +82,28 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
     imageDao.batchInsert(imgs)
     CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
     val js = createUsers("jury", 1 to jurors).sortBy(_.getId)
-    js.zipWithIndex.foreach { case (j, i) => sql"UPDATE users SET wiki_account = ${s"Juror ${i + 1}"} WHERE id = ${j.getId}".update() }
+    js.zipWithIndex.foreach { case (j, i) =>
+      sql"UPDATE users SET wiki_account = ${s"Juror ${i + 1}"} WHERE id = ${j.getId}".update()
+    }
     val admin = createUsers("admin", 200).head
     val round = roundService.createNewRound(
-      Round(None, 0, Some("R"), contest.getId, distribution = perFile, rates = rates, active = true, criterionIds = criteria,
+      Round(None, 0, Some("R"), contest.getId, distribution = perFile, rates = rates, active = true,
+        criterionIds = criteria,
         averageRule = averageRule),
       js.map(_.getId))
     (Round.findById(round.getId).get, js.map(j => User.findById(j.getId).get), admin)
   }
 
   private def rows(r: Long, page: Long): Seq[(Long, Int)] =
-    sql"SELECT jury_id, rate FROM vote WHERE round_id = $r AND page_id = $page ORDER BY jury_id".map(rs => rs.long(1) -> rs.int(2)).list()
+    sql"SELECT jury_id, rate FROM vote WHERE round_id = $r AND page_id = $page ORDER BY jury_id".map(rs =>
+      rs.long(1) -> rs.int(2)).list()
 
   private def jurorPages(r: Long, jurorId: Long): Seq[Long] =
     sql"SELECT page_id FROM vote WHERE round_id = $r AND jury_id = $jurorId ORDER BY page_id".map(_.long(1)).list()
 
   private def perPage(r: Long): Map[Long, Int] =
-    sql"SELECT page_id, COUNT(*) FROM vote WHERE round_id = $r GROUP BY page_id".map(rs => rs.long(1) -> rs.int(2)).list().toMap
+    sql"SELECT page_id, COUNT(*) FROM vote WHERE round_id = $r GROUP BY page_id".map(rs =>
+      rs.long(1) -> rs.int(2)).list().toMap
 
   private def pairsUnique(r: Long): Boolean =
     sql"SELECT COUNT(*) = COUNT(DISTINCT page_id, jury_id) FROM vote WHERE round_id = $r".map(_.boolean(1)).single().get
@@ -121,7 +128,8 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
     (p.signature, p.plan.fold("-")(_.outcome))
   }
 
-  private def change(service: RoundRebalanceService, round: Round, to: Int, admin: User): RoundRebalanceService.Outcome = {
+  private def change(service: RoundRebalanceService, round: Round, to: Int, admin: User)
+      : RoundRebalanceService.Outcome = {
     val fresh = Round.findById(round.getId).get
     val (jury, outcome) = shown(fresh, to)
     service.quorum(fresh, fresh.distribution, to, admin, jury, outcome)
@@ -129,7 +137,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
 
   private def queued(outcome: RoundRebalanceService.Outcome): Job = outcome match {
     case RoundRebalanceService.Queued(job) => JobJdbc.findById(job.id).get
-    case other                            => throw new IllegalStateException(s"not queued: $other")
+    case other                             => throw new IllegalStateException(s"not queued: $other")
   }
 
   private def refusedKey(outcome: RoundRebalanceService.Outcome): Option[String] = outcome match {
@@ -145,7 +153,8 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
     */
   private def clean(r: Long) = {
     val consistent = !RoundCounts.isClean(r) || RoundCounts.drift(r).isEmpty
-    new services.counts.RoundCountsRecompute(services.counts.RoundCountsRecompute.Settings(background = false, window = 50))
+    new services.counts.RoundCountsRecompute(
+      services.counts.RoundCountsRecompute.Settings(background = false, window = 50))
       .untilClean()
     (consistent must beTrue) and (RoundCounts.isClean(r) must beTrue) and (RoundCounts.drift(r) must beEmpty) and
       (RoundImageInvariants.violations(r) must beEmpty)
@@ -161,7 +170,9 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       val Seq(a, b) = js
       val Seq(f1, f2, f3, f4, f5) = (1L to 5L).toSeq
       def rateCriteria(page: Long, juror: User, rates: Seq[(Long, Int)]) =
-        rates.foreach { case (c, rate) => CriteriaRate.updateRate(VoteJdbc.findBy(page, juror.getId, r).get.getId, c, rate) }
+        rates.foreach { case (c, rate) =>
+          CriteriaRate.updateRate(VoteJdbc.findBy(page, juror.getId, r).get.getId, c, rate)
+        }
       rateCriteria(f1, a, Seq(1L -> 3, 2L -> 4)); rateCriteria(f1, b, Seq(1L -> 2, 2L -> 3)) // both rated: kept, above N
       rateCriteria(f2, a, Seq(1L -> 3, 2L -> 3)) // b's open row goes
       // f3: both open, b stopped: b's row goes
@@ -185,7 +196,8 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
         (preview.removed === st.removed) and (preview.aboveFiles === st.above) and (preview.removedDeparted === 2L) and
         (preview.partlyKept === 1L) and
         (distribution(r) === 1) and (flags(r) === (true -> 0)) and clean(r) and
-        (changes(r).last._1 === ContestChangeJdbc.RoundChanged) and (changes(r).last._2 must beSome(RoundChanges.Path.Quorum))
+        (changes(r).last._1 === ContestChangeJdbc.RoundChanged) and
+        (changes(r).last._2 must beSome(RoundChanges.Path.Quorum))
     }
 
     "keep a row rated just before the step locked it" in {
@@ -194,7 +206,8 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       val Seq(a, b) = js
       val h = new Hooks(chunkRows = 10)
       // committed on its own connection between the window's read and the rows' lock
-      h.onLock = Some(_ => DB.localTx { implicit autoSession => VoteJdbc.rate(1L, a.getId, r, 1); VoteJdbc.rate(1L, b.getId, r, -1) })
+      h.onLock = Some(_ =>
+        DB.localTx { implicit autoSession => VoteJdbc.rate(1L, a.getId, r, 1); VoteJdbc.rate(1L, b.getId, r, -1) })
       implicit val (service, _) = inline(h)
       val job = queued(change(service, round, 1, admin))
       (job.status === JobStatus.Done) and (rows(r, 1L) === Seq(a.getId -> 1, b.getId -> -1)) and
@@ -371,7 +384,8 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       }
       val (refused, refusedN, refusedFlags) = run(rateBoth = true)
       val (passed, passedN, _) = run(rateBoth = false)
-      (refused.status === JobStatus.Failed) and (refused.failure.map(_.key) must beSome(RoundQuorum.OutcomeChangedKey)) and
+      (refused.status === JobStatus.Failed) and
+        (refused.failure.map(_.key) must beSome(RoundQuorum.OutcomeChangedKey)) and
         (RoundRebalanceHandler.quorumStateOf(refused).committed must beFalse) and (refusedN === 2) and
         (refusedFlags === (true -> 0)) and
         (passed.status === JobStatus.Done) and (passedN === 1)
@@ -395,7 +409,8 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       val refreshed = service.quorum(Round.findById(r2).get, 2, 1, admin2, shown2._1, shown2._2)
       (passed must beAnInstanceOf[RoundRebalanceService.Queued]) and (b.getId must be_>(0L)) and
         (refreshed === RoundRebalanceService.JuryChanged) and (distribution(r2) === 2) and
-        (sql"SELECT COUNT(*) FROM job WHERE subject_id = $r2 AND kind = ${RoundRebalanceHandler.Kind}".map(_.int(1)).single() must beSome(0))
+        (sql"SELECT COUNT(*) FROM job WHERE subject_id = $r2 AND kind = ${RoundRebalanceHandler.Kind}".map(
+          _.int(1)).single() must beSome(0))
     }
   }
 
@@ -424,10 +439,12 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       sql"UPDATE round SET worst_mark = TRUE WHERE id = $r".update()
       VoteJdbc.rate(5L, a.getId, r, -1)
       def changed(before: Map[Long, Option[Long]], after: Map[Long, Option[Long]], up: Boolean) =
-        before.count { case (p, k) => (k, after(p)) match {
-          case (Some(x), Some(y)) => if (up) y > x else y < x
-          case _                  => false
-        } }.toLong
+        before.count { case (p, k) =>
+          (k, after(p)) match {
+            case (Some(x), Some(y)) => if (up) y > x else y < x
+            case _                  => false
+          }
+        }.toLong
       val all = AverageRule.all.map(rule => rule -> keys(r, rule)).toMap
       val down = plan(round, 1)
       implicit val (service, _) = inline(new Hooks(chunkRows = 4))
@@ -436,7 +453,8 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       val up = plan(round, 3)
       queued(change(service, round, 3, admin))
       val filled = AverageRule.all.map(rule => rule -> keys(r, rule)).toMap
-      (trimmed(AverageRule.Rated) === all(AverageRule.Rated)) and (filled(AverageRule.Rated) === all(AverageRule.Rated)) and
+      (trimmed(AverageRule.Rated) === all(AverageRule.Rated)) and
+        (filled(AverageRule.Rated) === all(AverageRule.Rated)) and
         // Sum: each file's sum of grades unchanged by the trim and by the fill (its coverage, below, apart)
         (trimmed(AverageRule.Sum) === all(AverageRule.Sum)) and (filled(AverageRule.Sum) === all(AverageRule.Sum)) and
         (all(AverageRule.Sum).values.flatten.sum must be_>(0L)) and
@@ -468,7 +486,9 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       val r = round.getId
       val Seq(a, b) = js
       def rateCriteria(page: Long, juror: User, rates: Seq[(Long, Int)]) =
-        rates.foreach { case (c, rate) => CriteriaRate.updateRate(VoteJdbc.findBy(page, juror.getId, r).get.getId, c, rate) }
+        rates.foreach { case (c, rate) =>
+          CriteriaRate.updateRate(VoteJdbc.findBy(page, juror.getId, r).get.getId, c, rate)
+        }
       rateCriteria(1L, a, Seq(1L -> 7)) // partly rated: kept, b's open row goes
       rateCriteria(2L, b, Seq(1L -> 6, 2L -> 8)) // rated: a's open row goes, the average rises
       val assigned = keys(r, AverageRule.Assigned)
@@ -516,9 +536,10 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
         val job = queued(change(service, round, 1, admin))
         (job.status aka s"started=$startedMeanwhile" must_== JobStatus.Done) and
           (outcomes.toSeq === Seq(Round.StartStop.SavedForJob)) and
-          (flags(r) === (startedMeanwhile -> 0)) and (distribution(r) === 1) and (perPage(r).values.toSet === Set(1)) and
+          (flags(r) === (startedMeanwhile -> 0)) and (distribution(r) === 1) and
+          (perPage(r).values.toSet === Set(1)) and
           clean(r) and (changes(r).map(_._2) must contain(Some(if (startedMeanwhile) RoundChanges.Path.StartDuringJob
-            else RoundChanges.Path.StopDuringJob)))
+          else RoundChanges.Path.StopDuringJob)))
       }.reduce(_ and _)
     }
 
@@ -622,7 +643,8 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
         (retry.left.toOption.map(_.messageKey) must beSome(RoundQuorum.RetryChangedKey)) and
         (asAdmin === RoundMembershipService.Refused(RoundMembershipHandler.AbandonRootKey)) and
         (abandoned must beAnInstanceOf[RoundMembershipService.Started]) and
-        (after.status === JobStatus.Cancelled) and (RoundRebalanceHandler.quorumStateOf(after).abandonedBy === root.id) and
+        (after.status === JobStatus.Cancelled) and
+        (RoundRebalanceHandler.quorumStateOf(after).abandonedBy === root.id) and
         (RoundJobGate.halfApplied(r) must beNone) and
         (changes(r).last === ((ContestChangeJdbc.RoundChanged, Some(RoundChanges.Path.QuorumAbandoned),
           Some("Finished meanwhile"))))
@@ -639,7 +661,8 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key, status, params, state)
             SELECT kind, contest_id, subject_type, subject_id, dedupe_key, ${JobStatus.Done}, '{"roundId": 0, "add": 1}', '{}'
             FROM job WHERE id = ${job.id}""".update()
-      val newer = JobJdbc.latestBySubjects(RoundRebalanceHandler.Kind, RoundDistributionHandler.SubjectType, Seq(r)).get(r)
+      val newer =
+        JobJdbc.latestBySubjects(RoundRebalanceHandler.Kind, RoundDistributionHandler.SubjectType, Seq(r)).get(r)
       val newFiles = scala.util.Try(roundService.distributeNewFiles(r)).failed.toOption.collect {
         case e: RoundDistributionHandler.ExcludeRoundsRefused => e.refusal.key
       }
@@ -664,7 +687,8 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       val retried = scheduler.retry(job.id)
       val after = JobJdbc.findById(job.id).get
       (job.status === JobStatus.Failed) and (atEnd must beSome(1L)) and (retried must beRight) and
-        (after.status === JobStatus.Done) and (RoundRebalanceHandler.quorumStateOf(after).ratedBefore must beSome(0L)) and
+        (after.status === JobStatus.Done) and
+        (RoundRebalanceHandler.quorumStateOf(after).ratedBefore must beSome(0L)) and
         (distribution(r) === 1) and (perPage(r).values.toSet === Set(1)) and clean(r)
     }
 
@@ -703,7 +727,8 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       val twice = edits.abandon(root, job.id, "Stuck")
       (job.failure.map(_.key) must beSome(JobError.CrashedKey)) and
         (once === RoundMembershipService.Refused(RoundQuorum.AbandonRetryKey, Seq(round.number.toString))) and
-        (again.status === JobStatus.Failed) and (RoundRebalanceHandler.quorumStateOf(again).retriesAfterCommit === 1) and
+        (again.status === JobStatus.Failed) and
+        (RoundRebalanceHandler.quorumStateOf(again).retriesAfterCommit === 1) and
         (RoundRebalanceHandler.quorumLastResort(again) must beTrue) and
         (twice must beAnInstanceOf[RoundMembershipService.Started]) and
         (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Cancelled))
@@ -748,8 +773,9 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       }
       sql"UPDATE images SET author = 'Juror 1' WHERE page_id = 1".update()
       val start = roundService.distributeNewFiles(r, topUpWaiting = true)
-      val fill = sql"SELECT id FROM job WHERE kind = ${RoundDistributionHandler.Kind} AND subject_id = $r ORDER BY id DESC LIMIT 1"
-        .map(_.long(1)).single().flatMap(JobJdbc.findById(_))
+      val fill =
+        sql"SELECT id FROM job WHERE kind = ${RoundDistributionHandler.Kind} AND subject_id = $r ORDER BY id DESC LIMIT 1"
+          .map(_.long(1)).single().flatMap(JobJdbc.findById(_))
       (start must beAnInstanceOf[RoundService.Started]) and (fill.map(_.status) must beSome(JobStatus.Done)) and
         (rows(r, 1L).map(_._1) must not(contain(a.getId))) and (perPage(r)(1L) === 1)
     }

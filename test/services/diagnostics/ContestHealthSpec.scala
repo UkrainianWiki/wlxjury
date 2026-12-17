@@ -63,8 +63,9 @@ class ContestHealthSpec extends DbSpec {
         1L to 10L)
       inCountries("Category:Images from Wiki Loves Earth 2026 in ", "Nepal" -> (1L to 6L), "Bhutan" -> (7L to 10L))
       importJob(contest, "Category:Images from Wiki Loves Earth 2026", ImportState(seen = 10, inserted = 10))
-      round(contest, 1, "First", files = 1L to 10L, jurors = Seq(User.create(User("J", "j@example.org", None,
-        Set("jury"), contestId = contest.id))))
+      round(contest, 1, "First", files = 1L to 10L,
+        jurors = Seq(User.create(User("J", "j@example.org", None,
+          Set("jury"), contestId = contest.id))))
       val report = ContestHealth.report(contest, root)
       Seq("H1", "H2", "H4", "H5", "H7", "H8", "H9", "H10", "H12").map(c => c -> report.check(c).map(_.outcome)) ===
         Seq("H1", "H2", "H4", "H5", "H7", "H8", "H9", "H10", "H12").map(_ -> Some(Outcome.Pass))
@@ -244,7 +245,8 @@ class ContestHealthSpec extends DbSpec {
       (distribution(cancelled).flatMap(_.job.failure).map(_.key) must beSome(JobError.DistributeLeftKey)) and
         (distribution(cancelled).flatMap(_.endCheck) must beNone) and
         (distribution(left).flatMap(_.mismatch) must beNone) and
-        (distribution(left).flatMap(_.endCheck) must beSome(JobError(JobError.DistributeLeftKey, Seq(left.getId.toString, "2")))) and
+        (distribution(left).flatMap(_.endCheck) must beSome(
+          JobError(JobError.DistributeLeftKey, Seq(left.getId.toString, "2")))) and
         (distribution(waiting).flatMap(_.mismatch) must beNone) and
         (distribution(waiting).flatMap(_.endCheck).map(_.key) must beSome(JobError.DistributeWaitingKey))
     }
@@ -261,7 +263,8 @@ class ContestHealthSpec extends DbSpec {
       round(contest, 5, "Category rule", files = Seq(4L), tweak = _.copy(categoryClause = Some("x"), regions = Some("14")))
       round(contest, 6, "Special nomination", files = Seq(5L),
         tweak = _.copy(specialNomination = Some("Trees"), regions = Some("14")))
-      round(contest, 7, "Monuments", files = Seq(6L), tweak = _.copy(monuments = Some("14-101-0001"), regions = Some("14")))
+      round(contest, 7, "Monuments", files = Seq(6L),
+        tweak = _.copy(monuments = Some("14-101-0001"), regions = Some("14")))
       keys(ContestHealth.report(contest, root), "H7") === Seq((Outcome.Warn, "health.h7.tiny", Seq(2L, 1L, 300L)))
     }
 
@@ -353,7 +356,8 @@ class ContestHealthSpec extends DbSpec {
 
     "be named for members, masked, and for root only outside the contest" in {
       val n = nepal()
-      val named = User.create(User("Ann ann@example.org", "ann@example.org", None, Set("organizer"), contestId = n.contest.id))
+      val named =
+        User.create(User("Ann ann@example.org", "ann@example.org", None, Set("organizer"), contestId = n.contest.id))
       val outsider = User.create(User("Outside Person", "out@example.org", None, Set.empty))
       importJob(n.contest, NepalCategory, ImportState(), createdBy = named.id)
       importJob(n.contest, NepalCategory, ImportState(), createdBy = outsider.id)

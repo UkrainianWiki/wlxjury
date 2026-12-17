@@ -1,7 +1,6 @@
 package controllers
 package round.edit
 
-import testkit.CsrfTestApp.{token, withCsrfApp}
 import db.scalikejdbc._
 import org.intracer.wmua._
 import org.jsoup.Jsoup
@@ -12,6 +11,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.{AppDbSpec, RoundFormSource}
 
@@ -99,9 +99,12 @@ class RoundDetailsSpec extends AppDbSpec {
   /** A distributed round's texts saved where they are now, on "Jurors and voting". */
   private def saveTexts(app: Application, viewer: User, round: Round, contestId: Long,
       directions: String, note: String, deadline: String): Future[Result] =
-    route(app, signedIn(FakeRequest(POST, s"/admin/rounds/${round.getId}/jurors/texts")
-      .withFormUrlEncodedBody("directions" -> directions, "coordinatorNote" -> note, "deadline" -> deadline),
-      viewer, contestId).withCSRFToken).get
+    route(app,
+      signedIn(
+        FakeRequest(POST, s"/admin/rounds/${round.getId}/jurors/texts")
+          .withFormUrlEncodedBody("directions" -> directions, "coordinatorNote" -> note, "deadline" -> deadline),
+        viewer, contestId).withCSRFToken)
+      .get
 
   /** The settings named in the round's change log entries. */
   private def changedFields(f: Fixture, r: Round): Seq[String] =
@@ -115,7 +118,8 @@ class RoundDetailsSpec extends AppDbSpec {
   }
 
   private def votes(r: Round): List[(Long, Int)] = DB.readOnly { implicit s =>
-    sql"SELECT page_id, rate FROM vote WHERE round_id = ${r.getId} ORDER BY page_id".map(rs => rs.long(1) -> rs.int(2)).list()
+    sql"SELECT page_id, rate FROM vote WHERE round_id = ${r.getId} ORDER BY page_id".map(rs =>
+      rs.long(1) -> rs.int(2)).list()
   }
 
   /** The Directions dialog of a gallery or large view: its button, the dialog, and the inline copy
@@ -143,12 +147,14 @@ class RoundDetailsSpec extends AppDbSpec {
         !e.parents.asScala.exists(p => p.tagName == "dialog" || p.tagName == "noscript")) === 0) and
       (doc.select("noscript details.wlx-directions-noscript:not([open])").size === 1) and
       (doc.select("noscript [id]").size === 0) and
-      (doc.getElementById("large-round-details") must beNull) and (doc.select("[data-large-section-transient]").size === 0)
+      (doc.getElementById("large-round-details") must beNull) and (doc.select(
+        "[data-large-section-transient]").size === 0)
   }
 
   /** A page with no Directions button, dialog, copy or box. */
   private def noDirections(doc: Document) =
-    (doc.getElementById("round-directions-button") must beNull) and (doc.getElementById("round-directions-dialog") must beNull) and
+    (doc.getElementById("round-directions-button") must beNull) and
+      (doc.getElementById("round-directions-dialog") must beNull) and
       (doc.select(".round-details, .wlx-directions-noscript, #large-round-details").size === 0) and
       (doc.select("head script[src*=round-directions.js]").size === 0)
 
@@ -203,10 +209,13 @@ class RoundDetailsSpec extends AppDbSpec {
     "be saved with a re-apply of a round in review, in its re-apply entry [A-32]" in {
       testDbApp { app =>
         val f = fixture()
-        val held = services.TestRoundServices.roundService().submit(Round(None, 0, Some("Semi"), f.contest.getId,
-          active = true, previous = Some(f.binary.getId.toString)), Nil, None, review = true).round
+        val held = services.TestRoundServices.roundService().submit(
+          Round(None, 0, Some("Semi"), f.contest.getId,
+            active = true, previous = Some(f.binary.getId.toString)),
+          Nil, None, review = true).round
         val code = status(save(app, Some(f.admin), Some(held), f.contest.getId,
-          (Seq("reapply" -> "true", "previousRound[0]" -> f.binary.getId.toString, "minMpx" -> "No", "minSize" -> "No") ++
+          (Seq("reapply" -> "true", "previousRound[0]" -> f.binary.getId.toString, "minMpx" -> "No",
+            "minSize" -> "No") ++
             details("Select the best.", "Held for review", "2026-12-31")): _*))
         val entry = entries(f, held).find(_.kind == ContestChangeJdbc.RoundFiltersReapplied)
         val changed = entry.flatMap(e => (e.detail \ "changed").asOpt[JsObject]).getOrElse(JsObject.empty)
@@ -223,8 +232,10 @@ class RoundDetailsSpec extends AppDbSpec {
         val f = fixture()
         val doc = page(app, f.admin, s"/admin/rounds/${f.binary.getId}/rules", f.contest.getId)
         (doc.select("[name=directions], [name=coordinatorNote], [name=deadline], [name=detailsShown]").size === 0) and
-          (doc.select("#round-form-texts-link, #round-form-jurors-texts, #round-form-rating, #distribution_field, #headingJurors").size === 0) and
-          (page(app, f.admin, s"/admin/rounds/${f.binary.getId}/jurors", f.contest.getId).select("#round-jurors-texts [name=directions]").size === 1) and
+          (doc.select(
+            "#round-form-texts-link, #round-form-jurors-texts, #round-form-rating, #distribution_field, #headingJurors").size === 0) and
+          (page(app, f.admin, s"/admin/rounds/${f.binary.getId}/jurors", f.contest.getId).select(
+            "#round-jurors-texts [name=directions]").size === 1) and
           // a new round's are set on its jurors form, step 3 (the setup steps plan D2; RoundSetupWizardSpec)
           (page(app, f.admin, s"/admin/rounds/new?contestId=${f.contest.getId}", f.contest.getId)
             .getElementById("directions") must beNull)
@@ -289,8 +300,10 @@ class RoundDetailsSpec extends AppDbSpec {
           (status(result), flash(result).get(RoundController.WarningFlash), redirectLocation(result), flash(result))
         }
         def landing(location: Option[String], flashed: play.api.mvc.Flash) = {
-          val result = route(app, signedIn(FakeRequest(GET, location.get), f.admin, f.contest.getId)
-            .withFlash(flashed.data.toSeq: _*).withCSRFToken).get
+          val result = route(app,
+            signedIn(FakeRequest(GET, location.get), f.admin, f.contest.getId)
+              .withFlash(flashed.data.toSeq: _*).withCSRFToken)
+            .get
           (status(result), Option(Jsoup.parse(contentAsString(result)).getElementById("flash-warning")).map(_.text))
         }
         val changed = saved("Changed texts", details("Other", "Kept note", "2026-12-01"): _*)
@@ -334,18 +347,21 @@ class RoundDetailsSpec extends AppDbSpec {
       withCsrfApp { app =>
         val f = fixture()
         val csrf = token(app)
-        def send(extra: (String, String)*) = route(app, FakeRequest(POST, "/admin/rounds/save")
-          .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-          .withSession(Secured.UserName -> f.admin.email, Secured.CurrentContestId -> f.contest.getId.toString,
-            "csrfToken" -> csrf)
-          .withFormUrlEncodedBody(form(Some(f.binary), f.contest.getId,
-            (Seq("name" -> "With token") ++ details("With token", "", "2026-12-15") ++ extra): _*): _*)).get
+        def send(extra: (String, String)*) = route(app,
+          FakeRequest(POST, "/admin/rounds/save")
+            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+            .withSession(Secured.UserName -> f.admin.email, Secured.CurrentContestId -> f.contest.getId.toString,
+              "csrfToken" -> csrf)
+            .withFormUrlEncodedBody(form(Some(f.binary), f.contest.getId,
+              (Seq("name" -> "With token") ++ details("With token", "", "2026-12-15") ++ extra): _*): _*))
+          .get
         def name = roundDao.findById(f.binary.getId).flatMap(_.name)
         val missing = status(send())
         val forged = status(send("csrfToken" -> "forged"))
         val unchanged = (name, stored(f.binary))
         // a distributed round's texts aren't the form's any more: its name tells the save that was done
-        (missing === FORBIDDEN) and (forged === FORBIDDEN) and (unchanged === ((Some("Selection"), (None, None, None)))) and
+        (missing === FORBIDDEN) and (forged === FORBIDDEN) and
+          (unchanged === ((Some("Selection"), (None, None, None)))) and
           (status(send("csrfToken" -> csrf)) === SEE_OTHER) and (name must beSome("With token"))
       }
     }
@@ -357,8 +373,10 @@ class RoundDetailsSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         Seq(f.binary, f.rated).foreach(r =>
-          Round.setDetails(r.getId, Some("Look closely.\nTake your time."), Some("Organisers only"), Some(LocalDate.of(2026, 12, 15))))
-        val binary = page(app, f.juror, s"/gallery/round/${f.binary.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
+          Round.setDetails(r.getId, Some("Look closely.\nTake your time."), Some("Organisers only"),
+            Some(LocalDate.of(2026, 12, 15))))
+        val binary =
+          page(app, f.juror, s"/gallery/round/${f.binary.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
         val rated = page(app, f.juror, s"/gallery/round/${f.rated.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
         val large = page(app, f.juror, s"/large/round/${f.binary.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
         forall(Seq(binary, rated, large)) { doc =>
@@ -406,11 +424,15 @@ class RoundDetailsSpec extends AppDbSpec {
         val f = fixture()
         Round.setDetails(f.rated.getId, None, None, Some(LocalDate.of(2026, 12, 15)))
         val none = page(app, f.juror, s"/gallery/round/${f.binary.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
-        val noneLarge = page(app, f.juror, s"/large/round/${f.binary.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
-        val deadlineOnly = page(app, f.juror, s"/gallery/round/${f.rated.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
-        val deadlineLarge = page(app, f.juror, s"/large/round/${f.rated.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
+        val noneLarge =
+          page(app, f.juror, s"/large/round/${f.binary.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
+        val deadlineOnly =
+          page(app, f.juror, s"/gallery/round/${f.rated.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
+        val deadlineLarge =
+          page(app, f.juror, s"/large/round/${f.rated.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
         Round.setDetails(f.rated.getId, Some("Look closely."), None, None)
-        val directionsLarge = page(app, f.juror, s"/large/round/${f.rated.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
+        val directionsLarge =
+          page(app, f.juror, s"/large/round/${f.rated.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
         def title(doc: Document) = doc.getElementById("round-directions-title").text
         noDirections(none) and noDirections(noneLarge) and directions(deadlineOnly) and directions(deadlineLarge) and
           directions(directionsLarge) and
@@ -459,14 +481,19 @@ class RoundDetailsSpec extends AppDbSpec {
         val criteria = roundDao.create(Round(None, 3, Some("Criteria"), f.contest.getId, active = true,
           rates = Round.ratesById(5), criterionIds = Seq(6L, 7L)))
         criteria.addUsers(Seq(RoundUser(criteria.getId, f.juror.getId, "jury", active = true)))
-        selectionDao.batchInsert((1L to 2L).map(id => Vote(Image(id, s"File:Image$id.jpg", None, None, 640, 480,
-          Some(s"12-345-$id")), f.juror, criteria, 0)))
+        selectionDao.batchInsert((1L to 2L).map(id =>
+          Vote(
+            Image(id, s"File:Image$id.jpg", None, None, 640, 480,
+              Some(s"12-345-$id")),
+            f.juror, criteria, 0)))
         val code = status(saveTexts(app, f.admin, criteria, f.contest.getId, "Rate each criterion.", "Two criteria",
           "2026-12-20"))
-        val gallery = page(app, f.juror, s"/gallery/round/${criteria.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
+        val gallery =
+          page(app, f.juror, s"/gallery/round/${criteria.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
         val large = page(app, f.juror, s"/large/round/${criteria.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
         (code === SEE_OTHER) and (RoundCriterion.idsOf(criteria.getId) === Seq(6L, 7L)) and
-          (stored(criteria) === ((Some("Rate each criterion."), Some("Two criteria"), Some(LocalDate.of(2026, 12, 20))))) and
+          (stored(criteria) === ((Some("Rate each criterion."), Some("Two criteria"),
+            Some(LocalDate.of(2026, 12, 20))))) and
           (gallery.select("#round-directions").text === "Rate each criterion.") and
           (large.select("#round-directions-dialog #round-directions").text === "Rate each criterion.") and
           (gallery.getElementById("round-coordinator-note") must beNull)
@@ -498,17 +525,21 @@ class RoundDetailsSpec extends AppDbSpec {
         val juror3 = large(f.juror, f.juror.getId)
         forall(noteJuror)(noDirections) and
           forall(noteJuror)(doc => doc.outerHtml must not(contain("Organisers only"))) and
-          forall(noteOrganizer)(doc => directions(doc) and
-            (doc.select("#round-directions-dialog #round-coordinator-note").text === "Organisers only")) and
+          forall(noteOrganizer)(doc =>
+            directions(doc) and
+              (doc.select("#round-directions-dialog #round-coordinator-note").text === "Organisers only")) and
           directions(juror1) and (juror1.getElementById("round-coordinator-note") must beNull) and
           (organizer1.select("#round-directions-dialog #round-coordinator-note").text === "Organisers only") and
           (version(juror1) must beMatching("[0-9a-f]{8}")) and (version(juror2) === version(juror1)) and
           (version(organizer1) !== version(juror1)) and (version(organizer2) !== version(organizer1)) and
           (version(juror3) !== version(juror1)) and
-          (juror1.getElementById("round-directions-button").attr("data-directions-round") === f.binary.getId.toString) and
+          (juror1.getElementById("round-directions-button").attr(
+            "data-directions-round") === f.binary.getId.toString) and
           // the unread mark's storage per account: the viewer's own id
-          (juror1.getElementById("round-directions-button").attr("data-directions-account") === f.juror.getId.toString) and
-          (organizer1.getElementById("round-directions-button").attr("data-directions-account") === f.organizer.getId.toString)
+          (juror1.getElementById("round-directions-button").attr(
+            "data-directions-account") === f.juror.getId.toString) and
+          (organizer1.getElementById("round-directions-button").attr(
+            "data-directions-account") === f.organizer.getId.toString)
       }
     }
 

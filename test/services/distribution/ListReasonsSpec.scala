@@ -15,8 +15,8 @@ import testkit.DbSpec
   */
 class ListReasonsSpec extends DbSpec {
 
-  private val Large = (3000, 2000)  // 6 Mpx
-  private val Small = (1000, 800)   // 0.8 Mpx
+  private val Large = (3000, 2000) // 6 Mpx
+  private val Small = (1000, 800) // 0.8 Mpx
 
   /** File 1 passes every rule; each other one fails the rules named (round settings in [[filtered]]):
     * 2 by the board member (a conflict of interest); 3 in round X, which the round leaves out; 4 under 2 Mpx; 5 under
@@ -69,7 +69,8 @@ class ListReasonsSpec extends DbSpec {
 
   /** `r` with every filter the files above test, leaving out conflicts of interest and round `x`. */
   private def filtered(r: Round, x: Long): Round = r.copy(minMpx = Some(2), minImageSize = Some(1),
-    mediaType = Some(MediaType.Image), regions = Some("14"), monuments = Some(ids.filter(_ != 8).map(monument).mkString(",")),
+    mediaType = Some(MediaType.Image), regions = Some("14"),
+    monuments = Some(ids.filter(_ != 8).map(monument).mkString(",")),
     excludeCoi = true, excludeRounds = Seq(x))
 
   private def titles: String = ids.map(i => image(i).title).mkString("\n")
@@ -103,7 +104,8 @@ class ListReasonsSpec extends DbSpec {
         (RoundImageJdbc.byRound(r).map(_.pageId).sorted === Seq(1L)) and
         // the summary counts them by reason in the same read as its other counts
         (summary.map(s => (s.eligible, s.ineligible)) must beSome((1, 10))) and
-        (summary.map(_.notEligible) must beSome(Map(("ineligible", Some("coi")) -> 2, ("ineligible", Some("excluded_round")) -> 2,
+        (summary.map(_.notEligible) must beSome(Map(("ineligible", Some("coi")) -> 2,
+          ("ineligible", Some("excluded_round")) -> 2,
           ("ineligible", Some("mpx")) -> 1, ("ineligible", Some("size")) -> 2, ("ineligible", Some("media_type")) -> 1,
           ("ineligible", Some("region")) -> 1, ("ineligible", Some("monument")) -> 1)))
     }
@@ -113,12 +115,14 @@ class ListReasonsSpec extends DbSpec {
 
     "record the same reasons in its proposed version" in {
       val (contest, jurors, x) = setUp()
-      val r = service.createNewRound(Round(None, 0, Some("Open"), contest.getId, active = true), jurors.map(_.getId)).getId
+      val r =
+        service.createNewRound(Round(None, 0, Some("Open"), contest.getId, active = true), jurors.map(_.getId)).getId
       // its own conflict-of-interest choice (a preview proposes the filters, not that choice)
       DB.localTx(implicit s => Round.writeExcludeCoi(r, excludeCoi = true))
       val stored = roundDao.findById(r).get
       val proposed = {
-        val canonical = RoundService.withFilters(stored, filtered(stored, x)).withFixedCategories.withCanonicalCategoryRule
+        val canonical =
+          RoundService.withFilters(stored, filtered(stored, x)).withFixedCategories.withCanonicalCategoryRule
         canonical.withExplicitTopOrder(RoundDistributionHandler.previousRounds(canonical).exists(_.isBinary))
       }
       val job = started(previews.start(proposed, "list", Some(1L), Some(titles)))

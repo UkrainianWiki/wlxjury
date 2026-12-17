@@ -18,7 +18,7 @@ import scala.util.Random
 class AggregatedRatingsSimulation extends Simulation {
 
   private val baseUrl = GatlingTestFixture.baseUrl
-  private val cfg     = GatlingConfig.AggRatings
+  private val cfg = GatlingConfig.AggRatings
 
   private val rounds = Seq(GatlingTestFixture.roundBinaryId, GatlingTestFixture.roundRatingId)
 
@@ -62,7 +62,8 @@ class AggregatedRatingsSimulation extends Simulation {
   // a vote on one of the juror's own images, naming the rating its page shows (GatlingTestFixture.ratesOf)
   private val nextVote = exec { s =>
     val (pageId, roundId, rate) = GatlingTestFixture.nextVote(s("userId").as[Long])
-    s.set("pageId", pageId).set("voteRoundId", roundId).set("rate", rate).set("rates", GatlingTestFixture.ratesOf(roundId))
+    s.set("pageId", pageId).set("voteRoundId", roundId).set("rate", rate).set("rates",
+      GatlingTestFixture.ratesOf(roundId))
   }
   private val votingScn = scenario("Voting alongside")
     .feed(jurorFeeder)
@@ -88,7 +89,8 @@ class AggregatedRatingsSimulation extends Simulation {
     else
       Seq(organizerScn.inject(rampUsers(cfg.organizers).during(cfg.rampUpSeconds.seconds))) ++
         (if (cfg.withVoting) Seq(votingScn.inject(standardLoad(GatlingConfig.users))) else Nil)
-  ).toList: _*).protocols(http.baseUrl(baseUrl).disableFollowRedirect)
+  ).toList: _*)
+    .protocols(http.baseUrl(baseUrl).disableFollowRedirect)
 
   // A safety net for the default flow only: the stress run drains its whole queue, as before.
   if (!cfg.stress) setUpBuilder.maxDuration((cfg.durationSeconds + cfg.rampUpSeconds + 180).seconds)

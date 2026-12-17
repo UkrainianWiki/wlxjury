@@ -45,7 +45,7 @@ class LayoutSpec extends AppSpec {
 
     "load main.css after the framework's CSS and the shell's own head after both" in {
       val bootstrap = html.indexOf("bootstrap.min.css")
-      val main      = html.indexOf("stylesheets/main.css")
+      val main = html.indexOf("stylesheets/main.css")
       bootstrap must be_>=(0)
       main must be_>(bootstrap)
       html.indexOf("var head;") must be_>(main)
@@ -53,10 +53,10 @@ class LayoutSpec extends AppSpec {
 
     "load the Codex tokens, then their mapping, then theme.css, between Bootstrap and main.css" in {
       val bootstrap = html.indexOf("bootstrap.min.css")
-      val tokens    = html.indexOf("stylesheets/vendor/codex/")
-      val codex     = html.indexOf("codex-theme.css")
-      val theme     = html.indexOf("stylesheets/theme.css")
-      val main      = html.indexOf("stylesheets/main.css")
+      val tokens = html.indexOf("stylesheets/vendor/codex/")
+      val codex = html.indexOf("codex-theme.css")
+      val theme = html.indexOf("stylesheets/theme.css")
+      val main = html.indexOf("stylesheets/main.css")
       tokens must be_>(bootstrap)
       codex must be_>(tokens)
       theme must be_>(codex)

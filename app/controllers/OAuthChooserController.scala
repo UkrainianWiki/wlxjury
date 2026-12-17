@@ -39,16 +39,17 @@ class OAuthChooserController @Inject() (
 
   import OAuthChooserController._
 
-  private val log     = Logger("security.account")
+  private val log = Logger("security.account")
   private val authLog = Logger("security.auth")
 
   /** The list: the session's choice, if `flow` is its token and it has not expired. */
   def page(flow: String): Action[AnyContent] = Action.async { implicit request =>
     Future {
       choice(request.session, flow).fold(refused("oauth.choose.expired")) { c =>
-        noStore(Ok(views.html.oauthChoose(flow, c.options.flatMap { case (option, id) =>
-          User.findById(id).filter(u => u.deletedAt.isEmpty && !User.isProtectedTarget(u)).map(u => entry(option, u))
-        })))
+        noStore(Ok(views.html.oauthChoose(flow,
+          c.options.flatMap { case (option, id) =>
+            User.findById(id).filter(u => u.deletedAt.isEmpty && !User.isProtectedTarget(u)).map(u => entry(option, u))
+          })))
       }
     }(blocking)
   }
@@ -62,19 +63,22 @@ class OAuthChooserController @Inject() (
       val flow = form.getOrElse("flow", "")
       val back = Redirect(routes.OAuthChooserController.page(flow))
       (for {
-        c    <- choice(request.session, flow)
-        id   <- c.options.collectFirst { case (o, id) if o == form.getOrElse("option", "") => id }
+        c <- choice(request.session, flow)
+        id <- c.options.collectFirst { case (o, id) if o == form.getOrElse("option", "") => id }
         user <- User.findById(id).filter(u => u.deletedAt.isEmpty && !User.isProtectedTarget(u))
       } yield (c, user)).fold(refused("oauth.choose.expired")) { case (c, user) =>
         form.getOrElse("proof", "") match {
           // F1: an account without a login name of its own can't be signed in to: nothing is linked
-          case _ if OAuthController.loginName(user).isEmpty => back.flashing(OAuthController.FlashError -> "oauth.choose.ask.organizer")
+          case _ if OAuthController.loginName(user).isEmpty =>
+            back.flashing(OAuthController.FlashError -> "oauth.choose.ask.organizer")
           case "direct" if IdentityLinker.choosableDirectly(user) => linkAndSignIn(c, user)
-          case "password" if passwordProof(user) =>
-            if (Failures.count(flow) >= MaxPasswordFailures) back.flashing(OAuthController.FlashError -> "oauth.choose.too.many")
+          case "password" if passwordProof(user)                  =>
+            if (Failures.count(flow) >= MaxPasswordFailures)
+              back.flashing(OAuthController.FlashError -> "oauth.choose.too.many")
             else
               try {
-                if (PasswordHasher.default.check(User.usableHash(user), form.getOrElse("password", "")) != PasswordHasher.Rejected)
+                if (PasswordHasher.default.check(User.usableHash(user),
+                    form.getOrElse("password", "")) != PasswordHasher.Rejected)
                   linkAndSignIn(c, user)
                 else {
                   Failures.add(flow)
@@ -89,12 +93,16 @@ class OAuthChooserController @Inject() (
           case "mail" if user.emailVerified =>
             implicit val linkHost: LinkHost = LinkHost.of(request)
             val name = c.profile.username.getOrElse("")
-            val sent = userService.sendChooseLink(user, name, token => routes.OAuthChooserController.confirmPage(token).url)
+            val sent =
+              userService.sendChooseLink(user, name, token => routes.OAuthChooserController.confirmPage(token).url)
             log.info(s"oauth_choose_link_sent accountId=${user.getId} sent=$sent")
             Redirect(routes.OAuthChooserController.page(flow))
-              .flashing(OAuthController.FlashSuccess -> (if (sent) "oauth.choose.mail.sent" else "oauth.choose.mail.not.sent"))
+              .flashing(
+                OAuthController.FlashSuccess -> (if (sent) "oauth.choose.mail.sent" else "oauth.choose.mail.not.sent"))
           case _ =>
-            Redirect(routes.OAuthChooserController.page(flow)).flashing(OAuthController.FlashError -> "oauth.choose.proof.needed")
+            Redirect(routes.OAuthChooserController.page(flow)).flashing(
+              OAuthController.FlashError -> "oauth.choose.proof.needed"
+            )
         }
       }
     }(blocking)
@@ -116,7 +124,8 @@ class OAuthChooserController @Inject() (
       val pending = request.session.get(Flow).flatMap(choice(request.session, _))
       pending.fold(linkPage(refused("oauth.choose.expired"))) { c =>
         AccountTokenService.useChooseLink(token) match {
-          case Right(user) if c.options.exists(_._2 == user.getId) && !User.isProtectedTarget(user) => linkPage(linkAndSignIn(c, user))
+          case Right(user) if c.options.exists(_._2 == user.getId) && !User.isProtectedTarget(user) =>
+            linkPage(linkAndSignIn(c, user))
           case Right(user) =>
             authLog.warn(s"oauth_choose_proof_failed accountId=${user.getId} proof=mail reason=not_this_choice")
             linkPage(refused("oauth.choose.expired"))
@@ -140,9 +149,10 @@ class OAuthChooserController @Inject() (
     try
       OAuthController.loginName(user).fold(refused("oauth.choose.ask.organizer")) { name =>
         IdentityLinker.linkChosen(user, c.profile) match {
-          case Left(error) => refused(error.messageKey)
+          case Left(error)   => refused(error.messageKey)
           case Right(linked) =>
-            if (linked.isRoot) log.warn(s"oauth_signin provider=wikimedia accountId=${linked.getId} root=true via=chooser")
+            if (linked.isRoot)
+              log.warn(s"oauth_signin provider=wikimedia accountId=${linked.getId} root=true via=chooser")
             else log.info(s"oauth_signin provider=wikimedia accountId=${linked.getId} via=chooser")
             signedIn(linked, name, c.returnTo, keep = true)
         }
@@ -166,7 +176,7 @@ class OAuthChooserController @Inject() (
     */
   private def entry(option: String, user: User): Entry = {
     val signable = OAuthController.loginName(user).isDefined
-    val direct   = signable && IdentityLinker.choosableDirectly(user)
+    val direct = signable && IdentityLinker.choosableDirectly(user)
     val contests =
       if (!direct) Nil
       else UserContestJdbc.findByUser(user.getId).flatMap { m =>
@@ -179,11 +189,11 @@ class OAuthChooserController @Inject() (
 }
 
 object OAuthChooserController {
-  val Flow     = "oauth.choose.flow"
-  val At       = "oauth.choose.at"
-  val Subject  = "oauth.choose.sub"
+  val Flow = "oauth.choose.flow"
+  val At = "oauth.choose.at"
+  val Subject = "oauth.choose.sub"
   val Username = "oauth.choose.user"
-  val Options  = "oauth.choose.options"
+  val Options = "oauth.choose.options"
   val ReturnTo = "oauth.choose.returnTo"
 
   val Keys: Seq[String] = Seq(Flow, At, Subject, Username, Options, ReturnTo)
@@ -215,7 +225,7 @@ object OAuthChooserController {
   def maskEmail(email: String): String = email.indexOf('@') match {
     case at if at > 0 =>
       val domain = email.substring(at + 1)
-      val dot    = domain.lastIndexOf('.')
+      val dot = domain.lastIndexOf('.')
       val masked =
         if (dot > 0) domain.take(1) + "***" + domain.substring(dot)
         else domain.take(1) + "***"
@@ -227,7 +237,7 @@ object OAuthChooserController {
     * contests and roles, and the ways it may be chosen.
     */
   final case class Entry(option: String, wikiAccount: String, maskedEmail: Option[String],
-                         contests: Seq[(String, String)], direct: Boolean, password: Boolean, mail: Boolean)
+      contests: Seq[(String, String)], direct: Boolean, password: Boolean, mail: Boolean)
 
   /** The session's choice: the Wikimedia identity and the listed accounts by option token. */
   final case class Choice(profile: ExternalProfile, options: Seq[(String, Long)], returnTo: Option[String])
@@ -235,24 +245,25 @@ object OAuthChooserController {
   /** The session keys of a new choice of `accounts` for the identity: a new flow token, and the
     * flow token, for the page's URL.
     */
-  def start(profile: ExternalProfile, accounts: Seq[User], returnTo: Option[String]): (String, Seq[(String, String)]) = {
-    val flow    = AccountTokenService.generate()
+  def start(profile: ExternalProfile, accounts: Seq[User], returnTo: Option[String])
+      : (String, Seq[(String, String)]) = {
+    val flow = AccountTokenService.generate()
     val options = accounts.map(u => s"${AccountTokenService.generate()}:${u.getId}").mkString(",")
     flow -> (Seq(
-      Flow     -> flow,
-      At       -> System.currentTimeMillis.toString,
-      Subject  -> profile.subject,
+      Flow -> flow,
+      At -> System.currentTimeMillis.toString,
+      Subject -> profile.subject,
       Username -> profile.username.getOrElse(""),
-      Options  -> options
+      Options -> options
     ) ++ Secured.safeLocalPath(returnTo).map(ReturnTo -> _))
   }
 
   /** The session's choice if `flow` is its token and it is younger than [[ValidMillis]]. */
   def choice(session: Session, flow: String): Option[Choice] =
     for {
-      f    <- session.get(Flow) if f.nonEmpty && f == flow
-      at   <- session.get(At).flatMap(_.toLongOption) if System.currentTimeMillis - at <= ValidMillis
-      sub  <- session.get(Subject).filter(_.nonEmpty)
+      f <- session.get(Flow) if f.nonEmpty && f == flow
+      at <- session.get(At).flatMap(_.toLongOption) if System.currentTimeMillis - at <= ValidMillis
+      sub <- session.get(Subject).filter(_.nonEmpty)
       name <- session.get(Username).filter(_.nonEmpty)
       opts <- session.get(Options)
     } yield Choice(

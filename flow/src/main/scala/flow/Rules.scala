@@ -41,20 +41,20 @@ object Rules {
   /** A control on its page. */
   private final case class On(page: Page, control: Control) {
     def viewers: Set[Viewer] = control.shown.viewers.getOrElse(page.viewers)
-    def phases: Set[Phase]   = control.shown.phases.getOrElse(page.phases)
+    def phases: Set[Phase] = control.shown.phases.getOrElse(page.phases)
     def seenBy(viewer: Viewer, phase: Phase): Boolean = viewers(viewer) && phases(phase)
   }
 
   private final class Check(m: FlowModel, texts: Texts) {
 
     private val byId: Map[PageId, Page] = m.pages.map(p => p.id -> p).toMap
-    private val controls: Seq[On]       = m.pages.flatMap(p => p.controls.map(On(p, _)))
-    private val links: Seq[(On, Link)]  = controls.collect { case on @ On(_, l: Link) => on -> l }
-    private val found                   = mutable.ListBuffer.empty[Finding]
+    private val controls: Seq[On] = m.pages.flatMap(p => p.controls.map(On(p, _)))
+    private val links: Seq[(On, Link)] = controls.collect { case on @ On(_, l: Link) => on -> l }
+    private val found = mutable.ListBuffer.empty[Finding]
 
-    private def title(p: Page): String     = p.title.getOrElse(texts(p.name))
-    private def title(id: PageId): String  = title(byId(id))
-    private def words(c: Control): String  = texts.of(c.label)
+    private def title(p: Page): String = p.title.getOrElse(texts(p.name))
+    private def title(id: PageId): String = title(byId(id))
+    private def words(c: Control): String = texts.of(c.label)
     private def phaseIds(ps: Iterable[Phase]): String = ps.map(_.id).mkString(", ")
 
     private def add(rule: String, page: PageId, text: String, about: Seq[Control] = Nil): Unit =
@@ -91,11 +91,13 @@ object Rules {
       * models' spec names those.
       */
     private def buttons(): Unit = {
-      val rows = for (on <- controls; b <- Seq(on.control).collect { case b: Button => b }; action <- RoundActions.buttons.get(b.id))
+      val rows = for (on <- controls; b <- Seq(on.control).collect { case b: Button => b };
+        action <- RoundActions.buttons.get(b.id))
         yield (on, b, action)
       def answer(action: String)(cell: Cell): Availability =
         RoundActions.of(cell._2, cell._1, RoundActions.showing(action))(action)
-      def cellsOf(on: On): Seq[Cell] = for (v <- Viewer.all if on.viewers(v); ph <- Phase.all if on.phases(ph)) yield (v, ph)
+      def cellsOf(on: On): Seq[Cell] =
+        for (v <- Viewer.all if on.viewers(v); ph <- Phase.all if on.phases(ph)) yield (v, ph)
       // the viewers who share their phases together, in the families' order: (viewers' ids, phases' ids)
       def grouped(cells: Seq[Cell]): Seq[(String, String)] = {
         val byViewer = Viewer.all.map(v => v -> Phase.all.filter(ph => cells.contains((v, ph)))).filter(_._2.nonEmpty)
@@ -109,28 +111,33 @@ object Rules {
             case Availability.Refused(key) => s"it would be refused ($key)"
             case _                         => "it is not theirs, or there is nothing to do"
           }
-          add("O1", on.page.id, s""""${words(b)}" is shown to $viewers while the round is $phases, where $reason""", Seq(b))
+          add("O1", on.page.id, s""""${words(b)}" is shown to $viewers while the round is $phases, where $reason""",
+            Seq(b))
         }
       }
       // an action's own button, where the model has one: on some page wherever the action would be done
       for (action <- RoundActions.all; own = rows.filter(_._2.id == action) if own.nonEmpty) {
-        val shown   = own.flatMap(row => cellsOf(row._1)).toSet
-        val missing = for (v <- Viewer.all; ph <- Phase.all if answer(action)((v, ph)) == Availability.Offered && !shown((v, ph))) yield (v, ph)
+        val shown = own.flatMap(row => cellsOf(row._1)).toSet
+        val missing =
+          for (v <- Viewer.all; ph <- Phase.all if answer(action)((v, ph)) == Availability.Offered && !shown((v, ph)))
+            yield (v, ph)
         for ((viewers, phases) <- grouped(missing))
           add("O2", own.head._1.page.id,
-            s""""${words(own.head._2)}" would be done for $viewers while the round is $phases, and no page shows it""", own.map(_._2))
+            s""""${words(own.head._2)}" would be done for $viewers while the round is $phases, and no page shows it""",
+            own.map(_._2))
       }
     }
 
     def all: Seq[Finding] = {
-      names(); backNames(); oneLabelOneThing(); tabs(); filter(); ways(); oneLinkPerTarget(); offered(); reach(); buttons()
+      names(); backNames(); oneLabelOneThing(); tabs(); filter(); ways(); oneLinkPerTarget(); offered(); reach();
+      buttons()
       merge(found.toList)
     }
 
     private def names(): Unit =
       for ((on, link) <- links) {
         val target = byId(link.to)
-        val named  = (Seq(target.name) ++ target.backKey ++ target.also).contains(link.label.key)
+        val named = (Seq(target.name) ++ target.backKey ++ target.also).contains(link.label.key)
         val within = Texts.plain(title(target)).nonEmpty && Texts.plain(words(link)).contains(Texts.plain(title(target)))
         if (!link.label.generic && !target.external && !named && !within)
           add("N1", on.page.id, s""""${words(link)}" opens "${title(target)}"""", Seq(link))
@@ -157,9 +164,11 @@ object Rules {
         }
       }
       for ((label, things) <- uses.toSeq.sortBy(_._1) if things.size > 1) {
-        val parts = things.toSeq.map { case (thing, ons) => s"$thing (on ${ons.map(on => title(on.page)).distinct.mkString(", ")})" }
-        val all   = things.values.flatten.toSeq
-        val at    = all.find(_.control.isInstanceOf[Button]).getOrElse(all.head)
+        val parts = things.toSeq.map { case (thing, ons) =>
+          s"$thing (on ${ons.map(on => title(on.page)).distinct.mkString(", ")})"
+        }
+        val all = things.values.flatten.toSeq
+        val at = all.find(_.control.isInstanceOf[Button]).getOrElse(all.head)
         add("N3", at.page.id, s""""${texts(label)}" is ${parts.mkString(" and ")}""")
       }
     }
@@ -172,10 +181,10 @@ object Rules {
       val ends = mutable.LinkedHashMap.empty[PageId, mutable.ListBuffer[String]]
       for (on <- controls) {
         val (to, carries) = on.control match {
-          case l: Link                               => (Seq(l.to), l.carries)
-          case b: Button                             => (targets(b).distinct, b.carries)
-          case s: Stay if s.carries != Carries.All   => (Seq(on.page.id), s.carries)
-          case _                                     => (Nil, Carries.All)
+          case l: Link                             => (Seq(l.to), l.carries)
+          case b: Button                           => (targets(b).distinct, b.carries)
+          case s: Stay if s.carries != Carries.All => (Seq(on.page.id), s.carries)
+          case _                                   => (Nil, Carries.All)
         }
         for (t <- to; b = byId(t) if !b.external && b.takesFilter && !carries.keepsFilter) {
           if (on.page.takesFilter)
@@ -184,8 +193,9 @@ object Rules {
         }
       }
       for ((id, titles) <- ends)
-        add("F1", id, s""""${title(id)}" takes no filter, so it is lost on the way to """ +
-          titles.distinct.map(t => s""""$t"""").mkString(", "))
+        add("F1", id,
+          s""""${title(id)}" takes no filter, so it is lost on the way to """ +
+            titles.distinct.map(t => s""""$t"""").mkString(", "))
     }
 
     /** B2's words for the viewers and phases left without a link back: the viewers who lack it in the same phases
@@ -208,17 +218,20 @@ object Rules {
         if (b.backsToOrigin) {
           if (link.carries.namesThisPage) ()
           else if (link.carries == Carries.PassAndFilter)
-            add("B1", a.id, s""""${words(link)}" opens "${title(b)}" with this page's own origin: its Back skips "${title(a)}"""",
+            add("B1", a.id,
+              s""""${words(link)}" opens "${title(b)}" with this page's own origin: its Back skips "${title(a)}"""",
               Seq(link))
           else {
             val defaults = Viewer.all.filter(on.viewers).map(defaultBack(b, _)).toSet
             if (defaults != Set(Option(a.id)))
-              add("B1", a.id, s""""${words(link)}" opens "${title(b)}" without saying where from: its Back goes to """ +
-                defaults.flatten.toSeq.sortBy(_.id).map(d => s""""${title(d)}"""").mkString(" or "), Seq(link))
+              add("B1", a.id,
+                s""""${words(link)}" opens "${title(b)}" without saying where from: its Back goes to """ +
+                  defaults.flatten.toSeq.sortBy(_.id).map(d => s""""${title(d)}"""").mkString(" or "),
+                Seq(link))
           }
         } else if (!a.inTopMenu && judged.add(a.id -> b.id)) {
           // every link of a into b, judged together: a link back for each viewer and phase one of them is shown in
-          val in      = links.filter { case (o, l) => o.page.id == a.id && l.to == b.id }
+          val in = links.filter { case (o, l) => o.page.id == a.id && l.to == b.id }
           val returns = b.controls.collect { case d: Link if d.to == a.id => On(b, d) }
           // where both pages are open: a link that names a viewer or phase its own page is not open in asks nothing there
           def shownIn(o: On): Seq[Cell] =
@@ -228,8 +241,10 @@ object Rules {
           for (first <- left.headOption.map(_._1)) {
             val cells = left.flatMap(_._2).distinct
             // accepted only if every link left without a way back is
-            addAll("B2", b.id, s"""opened from "${title(a)}" ("${words(first)}"), it has no link back there """ +
-              s"(${leftOut(cells, in.flatMap(o => shownIn(o._1)).map(_._2).toSet)})", left.map(_._1))
+            addAll("B2", b.id,
+              s"""opened from "${title(a)}" ("${words(first)}"), it has no link back there """ +
+                s"(${leftOut(cells, in.flatMap(o => shownIn(o._1)).map(_._2).toSet)})",
+              left.map(_._1))
           }
         }
       }
@@ -246,17 +261,19 @@ object Rules {
         }
         for (((target, _), group) <- groups) {
           def same(c: Link, d: Link) = c.label.key == d.label.key || !(c.label.generic || d.label.generic)
-          var most   = Seq.empty[Link]
+          var most = Seq.empty[Link]
           val phases = mutable.ListBuffer.empty[Phase]
           for (viewer <- Viewer.all; phase <- Phase.all) {
-            val seen    = group.toSeq.zipWithIndex.filter { case (c, _) => On(p, c).seenBy(viewer, phase) }
-            val twice   = seen.filter { case (c, i) => seen.exists { case (d, j) => i != j && same(c, d) } }.map(_._1)
+            val seen = group.toSeq.zipWithIndex.filter { case (c, _) => On(p, c).seenBy(viewer, phase) }
+            val twice = seen.filter { case (c, i) => seen.exists { case (d, j) => i != j && same(c, d) } }.map(_._1)
             if (twice.size > 1 && !phases.contains(phase)) phases += phase
             if (twice.size > most.size) most = twice
           }
           if (most.nonEmpty)
-            add("D1", p.id, s"""${most.size} links to "${title(target)}": """ + most.map(c => s""""${words(c)}"""").mkString(", ") +
-              (if (phases.toSet == p.phases) "" else s" (while the round is ${phaseIds(phases)})"), most)
+            add("D1", p.id,
+              s"""${most.size} links to "${title(target)}": """ + most.map(c => s""""${words(c)}"""").mkString(", ") +
+                (if (phases.toSet == p.phases) "" else s" (while the round is ${phaseIds(phases)})"),
+              most)
         }
       }
 
@@ -265,18 +282,23 @@ object Rules {
         val missing = Phase.all.filter(on.phases).filterNot(b.phases)
         val viewers = Viewer.all.filter(on.viewers).filterNot(b.viewers)
         if (missing.nonEmpty)
-          add("A1", on.page.id, s""""${words(link)}" opens "${title(b)}" while the round is ${phaseIds(missing)}, """ +
-            "when that page has nothing to do", Seq(link))
+          add("A1", on.page.id,
+            s""""${words(link)}" opens "${title(b)}" while the round is ${phaseIds(missing)}, """ +
+              "when that page has nothing to do",
+            Seq(link))
         if (viewers.nonEmpty)
-          add("A1", on.page.id, s""""${words(link)}" opens "${title(b)}" for ${viewers.map(_.id).mkString(", ")}, """ +
-            "who may not open it", Seq(link))
+          add("A1", on.page.id,
+            s""""${words(link)}" opens "${title(b)}" for ${viewers.map(_.id).mkString(", ")}, """ +
+              "who may not open it",
+            Seq(link))
       }
 
     private def reach(): Unit =
       // only the viewers and phases the model lists its links for: for others a page may be open with its buttons alone
-      for (viewer <- Viewer.all if m.walkedBy(viewer); phase <- Phase.all if m.walked(phase); start <- m.entry.get(viewer)) {
+      for (viewer <- Viewer.all if m.walkedBy(viewer); phase <- Phase.all if m.walked(phase);
+        start <- m.entry.get(viewer)) {
         val reached = mutable.LinkedHashSet(start)
-        val todo    = mutable.Stack(start)
+        val todo = mutable.Stack(start)
         for (p <- m.pages if p.inTopMenu && available(p, viewer, phase) && reached.add(p.id)) todo.push(p.id)
         while (todo.nonEmpty) {
           val p = byId(todo.pop())
@@ -306,7 +328,7 @@ object Rules {
     /** R1 and S1 repeat per phase: one finding per page and words, its phases joined. */
     private def merge(findings: Seq[Finding]): Seq[Finding] = {
       val Phased = """(.*)while the round is (\w+)(.*)""".r
-      val order  = mutable.ListBuffer.empty[Either[Finding, (String, String, String, String)]]
+      val order = mutable.ListBuffer.empty[Either[Finding, (String, String, String, String)]]
       val phases = mutable.LinkedHashMap.empty[(String, String, String, String), mutable.ListBuffer[String]]
       for (f <- findings) f.text match {
         case Phased(before, phase, after) if f.rule == "R1" || f.rule == "S1" =>
@@ -316,7 +338,7 @@ object Rules {
         case _ => order += Left(f)
       }
       order.toList.map {
-        case Left(f) => f
+        case Left(f)                                  => f
         case Right(key @ (rule, page, before, after)) =>
           Finding(rule, page, before + "while the round is " + phases(key).distinct.mkString(" or ") + after)
       }

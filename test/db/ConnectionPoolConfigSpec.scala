@@ -1,12 +1,12 @@
 package db
 
+import _root_.scalikejdbc.{ConnectionPool, GlobalSettings, LoggingSQLAndTimeSettings}
 import com.typesafe.config.{ConfigFactory, ConfigResolveOptions}
 import com.zaxxer.hikari.HikariDataSource
 import db.scalikejdbc.{HikariTestPool, SharedDbApp, SharedTestDb}
 import org.specs2.mutable.Specification
 import play.api.db.DBApi
 import play.api.inject.guice.GuiceApplicationBuilder
-import _root_.scalikejdbc.{ConnectionPool, GlobalSettings, LoggingSQLAndTimeSettings}
 
 import java.io.File
 import scala.concurrent.Await
@@ -43,10 +43,10 @@ class ConnectionPoolConfigSpec extends Specification {
       val hikari = prod.getConfig("db.default.hikaricp")
       val app = new GuiceApplicationBuilder()
         .configure(Map[String, Any](
-          "db.default.driver"   -> SharedTestDb.driverClassName,
+          "db.default.driver" -> SharedTestDb.driverClassName,
           "db.default.username" -> SharedTestDb.username,
           "db.default.password" -> SharedTestDb.password,
-          "db.default.url"      -> SharedTestDb.jdbcUrl,
+          "db.default.url" -> SharedTestDb.jdbcUrl,
           "play.modules.enabled" -> prod.getStringList("play.modules.enabled").asScala.toSeq
         ) ++ hikari.entrySet().asScala.map(e => s"db.default.hikaricp.${e.getKey}" -> e.getValue.unwrapped()))
         .build()
@@ -54,7 +54,7 @@ class ConnectionPoolConfigSpec extends Specification {
         // the pool ScalikeJDBC code uses (DB.readOnly, autoSession, ...), right after the
         // start: Play's HikariCP pool itself, as PlayDBApiAdapterModule registers it
         val default = ConnectionPool.get().dataSource
-        val play    = app.injector.instanceOf[DBApi].database("default").dataSource
+        val play = app.injector.instanceOf[DBApi].database("default").dataSource
         (default must beTheSameAs(play)) and (default must beLike {
           case ds: HikariDataSource =>
             (ds.getMaximumPoolSize must_== 30) and (ds.getMinimumIdle must_== 10) and
@@ -103,7 +103,7 @@ class ConnectionPoolConfigSpec extends Specification {
       val app = SharedDbApp.builder().build()
       val (during, logLevel, playPool) =
         try (ConnectionPool.get(), GlobalSettings.loggingSQLAndTime.logLevel,
-          app.injector.instanceOf[DBApi].database("default").dataSource)
+            app.injector.instanceOf[DBApi].database("default").dataSource)
         finally Await.result(app.stop(), 30.seconds)
       (during must beTheSameAs(before)) and (ConnectionPool.get() must beTheSameAs(before)) and
         (SharedTestDb.isDefault must beTrue) and (logLevel === "info") and

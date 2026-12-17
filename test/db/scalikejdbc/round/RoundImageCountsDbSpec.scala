@@ -1,8 +1,8 @@
 package db.scalikejdbc
 package round
 
-import org.intracer.wmua.cmd.InMemoryDistribution._
 import org.intracer.wmua.cmd.DistributeImages
+import org.intracer.wmua.cmd.InMemoryDistribution._
 import org.intracer.wmua.{ContestJury, Image}
 import services.RoundService
 import testkit.DbSpec

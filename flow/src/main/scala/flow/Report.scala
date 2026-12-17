@@ -6,26 +6,26 @@ import scala.collection.mutable
 object Report {
 
   private val CarriesWords: Map[Carries, String] = Map(
-    Carries.Nothing         -> "",
-    Carries.All             -> "",
-    Carries.Filter          -> "filter",
+    Carries.Nothing -> "",
+    Carries.All -> "",
+    Carries.Filter -> "filter",
     Carries.OriginAndFilter -> "this page as the way back, filter",
-    Carries.PassAndFilter   -> "the origin it was opened with, filter"
+    Carries.PassAndFilter -> "the origin it was opened with, filter"
   )
 
   /** `name`: the report's file name without `.md`. `findings`: of the rules and, for the pages as built, of the
     * views; the accepted ones among them.
     */
   def markdown(model: FlowModel, name: String, texts: Texts, findings: Seq[Finding], stats: Stats): String = {
-    val m    = model.resolved
+    val m = model.resolved
     val byId = m.pages.map(p => p.id -> p).toMap
-    def title(p: Page): String    = p.title.getOrElse(texts(p.name))
+    def title(p: Page): String = p.title.getOrElse(texts(p.name))
     def titleOf(id: PageId): String = title(byId(id))
     def pageTitle(id: String): String = m.pages.find(_.id.id == id).fold(id)(title)
 
-    val open     = findings.filter(_.accepted.isEmpty)
+    val open = findings.filter(_.accepted.isEmpty)
     val accepted = findings.filter(_.accepted.isDefined)
-    val rules    = Rules.titles ++ (if (m.proposed) Nil else ViewScan.titles)
+    val rules = Rules.titles ++ (if (m.proposed) Nil else ViewScan.titles)
     val about =
       if (m.proposed) "a proposed design" + m.note.fold("")(", " + _)
       else s"the pages as read on master at `${m.commit}`"
@@ -69,11 +69,13 @@ object Report {
     }
     model.menu.foreach { menu =>
       out ++= Seq("## The round menu", "",
-        "The same links on each of these pages, to the others (in brackets, a link's words while the round is being set up):", "")
+        "The same links on each of these pages, to the others (in brackets, a link's words while the round is being set up):",
+        "")
       if (menu.on.nonEmpty)
         out ++= Seq(s"Shown so far on: ${model.pages.filter(p => menu.on(p.id)).map(title).mkString(", ")}.", "")
-      out ++= menu.items.map(i => s"- ${texts.of(i.label)}" + i.setupLabel.fold("")(l => s" (${texts.of(l)})") +
-        i.viewers.fold("")(vs => s" → ${titleOf(i.to)}, for ${Viewer.all.filter(vs).map(_.id).mkString(", ")}"))
+      out ++= menu.items.map(i =>
+        s"- ${texts.of(i.label)}" + i.setupLabel.fold("")(l => s" (${texts.of(l)})") +
+          i.viewers.fold("")(vs => s" → ${titleOf(i.to)}, for ${Viewer.all.filter(vs).map(_.id).mkString(", ")}"))
       // the model's row as written: on each menu page the button is there for these of the page's viewers and phases
       out ++= menu.buttons.map { b =>
         val shown = (b.shown.viewers.map(vs => Viewer.all.filter(vs).map(_.id).mkString(", ")) ++
@@ -87,7 +89,8 @@ object Report {
     for (p <- m.pages if !p.external) {
       val facts = Seq(Viewer.all.filter(p.viewers).map(_.id).mkString(", "),
         if (p.takesFilter) "takes the filter" else "takes no filter") ++
-        (if (p.backsToOrigin) p.defaultBack.map(d => s"""Back to the page that opened it, else "${titleOf(d)}"""") else None)
+        (if (p.backsToOrigin) p.defaultBack.map(d => s"""Back to the page that opened it, else "${titleOf(d)}"""")
+         else None)
       out ++= Seq(s"### ${title(p)} (`${p.id.id}`)", "", facts.mkString("; ") + ".", "",
         "| Control | Does | Carries | When |", "|---|---|---|---|")
       for (c <- p.controls if !c.shown.fromMenu)
@@ -114,8 +117,8 @@ object Report {
       case _         => (p.viewers intersect m.walkedBy, p.phases intersect m.walked)
     }
     val viewers = c.shown.viewers.getOrElse(pageViewers)
-    val phases  = c.shown.phases.getOrElse(pagePhases)
-    val who     = if (viewers != pageViewers) Some(Viewer.all.filter(viewers).map(_.id).mkString(", ")) else None
+    val phases = c.shown.phases.getOrElse(pagePhases)
+    val who = if (viewers != pageViewers) Some(Viewer.all.filter(viewers).map(_.id).mkString(", ")) else None
     val inPhases = if (phases == pagePhases) None else Some(phaseWords(phases))
     (who ++ inPhases ++ c.shown.when).mkString("; ")
   }
@@ -132,9 +135,10 @@ object Report {
       case Landing.On(page) => s""""${titleOf(page)}""""
     }
     c match {
-      case l: Link => s"""→ "${titleOf(l.to)}"""" + (if (l.newTab) " (new tab)" else "")
+      case l: Link   => s"""→ "${titleOf(l.to)}"""" + (if (l.newTab) " (new tab)" else "")
       case b: Button =>
-        s"button: done → ${name(b.done)}" + (if (b.refused == Landing.On(p.id)) "" else s"; refused → ${name(b.refused)}") +
+        s"button: done → ${name(b.done)}" + (if (b.refused == Landing.On(p.id)) ""
+                                             else s"; refused → ${name(b.refused)}") +
           b.says.fold("")(s => s"""; it says "$s"""")
       case _: Back => "↩ the page that opened it" + p.defaultBack.fold("")(d => s""" (else "${titleOf(d)}")""")
       case _: Stay => "this page again"
@@ -143,12 +147,12 @@ object Report {
 
   /** The pages a viewer moves between in these phases: a link solid, a button's success dotted. */
   private def diagram(m: FlowModel, texts: Texts, viewer: Viewer, phases: Set[Phase], heading: String): Seq[String] = {
-    val byId  = m.pages.map(p => p.id -> p).toMap
+    val byId = m.pages.map(p => p.id -> p).toMap
     val edges = mutable.LinkedHashMap.empty[(PageId, PageId, Boolean), mutable.ListBuffer[Control]]
     for (p <- m.pages if (p.phases intersect phases).nonEmpty; c <- p.controls
-         if c.shown.viewers.exists(_(viewer)) && c.shown.phases.exists(ps => (ps intersect phases).nonEmpty))
+      if c.shown.viewers.exists(_(viewer)) && c.shown.phases.exists(ps => (ps intersect phases).nonEmpty))
       c match {
-        case l: Link => edges.getOrElseUpdate((p.id, l.to, false), mutable.ListBuffer.empty) += l
+        case l: Link   => edges.getOrElseUpdate((p.id, l.to, false), mutable.ListBuffer.empty) += l
         case b: Button =>
           b.done match {
             case Landing.On(to) if to != p.id => edges.getOrElseUpdate((p.id, to, true), mutable.ListBuffer.empty) += b
@@ -159,13 +163,13 @@ object Report {
     val lines = edges.toSeq.map { case ((a, b, button), cs) =>
       val words = cs.map(c => texts.of(c.label).replace("\"", "'")).distinct
       val label = words.take(3).mkString(" / ") + (if (words.size > 3) s" +${words.size - 3}" else "")
-      val tab   = if (cs.exists { case l: Link => l.newTab; case _ => false }) " ↗" else ""
+      val tab = if (cs.exists { case l: Link => l.newTab; case _ => false }) " ↗" else ""
       s"""  ${a.id} ${if (button) "-.->" else "-->"}|"$label$tab"| ${b.id}"""
     }
     val used = edges.keys.flatMap { case (a, b, _) => Seq(a, b) }.toSeq.distinct.sortBy(_.id)
     val nodes = used.map { id =>
-      val p     = byId(id)
-      val back  = if (p.backsToOrigin) "<br/>↩ Back to the page that opened it" else ""
+      val p = byId(id)
+      val back = if (p.backsToOrigin) "<br/>↩ Back to the page that opened it" else ""
       val words = p.title.getOrElse(texts(p.name)).replace("\"", "") + back
       if (p.external) s"""  ${id.id}(["$words"])""" else s"""  ${id.id}["$words"]"""
     }

@@ -103,7 +103,8 @@ class ThemeViewSpec extends AppSpec {
         contain("""name="returnTo" value="/gallery/round/1/user/1/page/2?sort=rate"""")
 
       val errorRequest: RequestHeader = FakeRequest("GET", "/error?message=Account+suspended").withCSRFToken
-      val error = contentAsString(views.html.errorPage(Some(juror), "error.title", "error.unknown")(messages, errorRequest))
+      val error =
+        contentAsString(views.html.errorPage(Some(juror), "error.title", "error.unknown")(messages, errorRequest))
       error must contain("""action="/theme"""")
       error must not(contain("suspended"))
       error must not(contain("""name="returnTo""""))

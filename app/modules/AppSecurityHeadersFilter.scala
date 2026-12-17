@@ -44,9 +44,9 @@ class AppSecurityHeadersFilter @Inject() (config: SecurityHeadersConfig, configu
 
 object AppSecurityHeadersFilter {
   val PermissionsPolicyKey = "wlxjury.headers.permissionsPolicy"
-  val PermissionsPolicy    = "Permissions-Policy"
-  val ReferrerPolicy       = "Referrer-Policy"
-  val NoReferrer           = "no-referrer"
+  val PermissionsPolicy = "Permissions-Policy"
+  val ReferrerPolicy = "Referrer-Policy"
+  val NoReferrer = "no-referrer"
 }
 
 /** The headers of the two header filters ([[AppSecurityHeadersFilter]] and Play's [[CSPFilter]]),
@@ -59,7 +59,8 @@ object AppSecurityHeadersFilter {
 final class ResponseSecurityHeaders(configuration: Configuration) {
 
   private val enabled: Set[String] =
-    configuration.get[Seq[String]]("play.filters.enabled").toSet -- configuration.get[Seq[String]]("play.filters.disabled")
+    configuration.get[Seq[String]]("play.filters.enabled").toSet -- configuration.get[Seq[String]](
+      "play.filters.disabled")
 
   private val headersFilter: Option[AppSecurityHeadersFilter] =
     Option.when(enabled.contains(classOf[AppSecurityHeadersFilter].getName))(

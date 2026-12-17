@@ -40,11 +40,13 @@ class RoundReviewFlowSpec extends DbSpec {
   private def round(id: Long): Round = roundDao.findById(id).get
 
   private def jobsOf(roundId: Long) =
-    DB.readOnly(implicit s => sql"SELECT id FROM job WHERE subject_type = 'round' AND subject_id = $roundId ORDER BY id"
-      .map(_.long(1)).list()).flatMap(JobJdbc.findById(_))
+    DB.readOnly(implicit s =>
+      sql"SELECT id FROM job WHERE subject_type = 'round' AND subject_id = $roundId ORDER BY id"
+        .map(_.long(1)).list()).flatMap(JobJdbc.findById(_))
 
   private def job(roundId: Long) =
-    JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(roundId)).get(roundId).get
+    JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(roundId)).get(
+      roundId).get
 
   "a round created for review" should {
 
@@ -53,8 +55,10 @@ class RoundReviewFlowSpec extends DbSpec {
       val service = TestRoundServices.roundService()
       val prev = service.createNewRound(newRound(contest, "Prev", distribution = 0), jurors.map(_.getId))
       VoteJdbc.byRound(prev.getId).foreach(v => VoteJdbc.rate(v.pageId, v.juryId, prev.getId, 1))
-      val submitted = service.submit(newRound(contest, "Next").copy(previous = Some(prev.getId.toString),
-        prevSelectedBy = Some(1)), jurors.map(_.getId), None, review = true)
+      val submitted = service.submit(
+        newRound(contest, "Next").copy(previous = Some(prev.getId.toString),
+          prevSelectedBy = Some(1)),
+        jurors.map(_.getId), None, review = true)
       val r = round(submitted.round.getId)
       val rows = RoundImageJdbc.byRound(r.getId)
       (r.inReview must beTrue) and (r.status === Some(Round.Status.Paused)) and (r.distributing must beTrue) and
@@ -65,7 +69,8 @@ class RoundReviewFlowSpec extends DbSpec {
         ((job(r.getId).params \ "mode").as[String] === "fill") and
         ((job(r.getId).params \ "distributeAfter").as[Boolean] must beFalse) and
         (job(r.getId).status === JobStatus.Done) and
-        (jurors.flatMap(j => Round.activeRounds(j.copy(contestId = contest.id))).map(_.getId) must not(contain(r.getId))) and
+        (jurors.flatMap(j => Round.activeRounds(j.copy(contestId = contest.id))).map(_.getId) must not(
+          contain(r.getId))) and
         (RoundImageInvariants.violations(r.getId) must beEmpty)
     }
 
@@ -116,7 +121,8 @@ class RoundReviewFlowSpec extends DbSpec {
       val (contest, jurors) = setUp(4)
       val service = TestRoundServices.roundService()
       val reviewed = service.submit(newRound(contest, "R"), jurors.map(_.getId), None, review = true).round.getId
-      val excluding = service.createNewRound(newRound(contest, "X").copy(excludeRounds = Seq(reviewed)), jurors.map(_.getId))
+      val excluding =
+        service.createNewRound(newRound(contest, "X").copy(excludeRounds = Seq(reviewed)), jurors.map(_.getId))
       (round(excluding.getId).openToJurors must beTrue) and (VoteJdbc.byRound(excluding.getId) must beEmpty) and
         (RoundDistributionHandler.distributingNow(round(reviewed)) must beFalse)
     }
@@ -130,7 +136,8 @@ class RoundReviewFlowSpec extends DbSpec {
       val active = service.createNewRound(newRound(contest, "A"), jurors.map(_.getId)).getId
       val reviewed = service.submit(newRound(contest, "R"), jurors.map(_.getId), None, review = true).round.getId
       // a job queued by hand (none runs: not started)
-      DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key, status, params, state)
+      DB.localTx(implicit s =>
+        sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key, status, params, state)
         VALUES (${RoundDistributionHandler.Kind}, 10, 'round', $reviewed, ${RoundDistributionHandler.dedupeKey(reviewed)},
           'queued', '{}', '{}')""".update())
       (service.distributeReviewed(active, None) === RoundService.ReviewDistribution.NotInReview) and
@@ -152,14 +159,16 @@ class RoundReviewFlowSpec extends DbSpec {
       old.addUsers(jurors.map(u => RoundUser(old.getId, u.getId, "jury", active = true)))
       val queued = DB.localTx { implicit s =>
         Round.lock(Seq(old.getId))
-        scheduler.enqueue(NewJob(kind = RoundDistributionHandler.Kind, contestId = contest.id, subjectType = Some("round"),
+        scheduler.enqueue(NewJob(kind = RoundDistributionHandler.Kind, contestId = contest.id,
+          subjectType = Some("round"),
           subjectId = old.id, dedupeKey = Some(RoundDistributionHandler.dedupeKey(old.getId)),
           params = Json.obj("roundId" -> old.getId, "completingCreation" -> true),
           state = handler.initialState(old), progress = Progress(unit = Some("images"))))
       }.toOption.get
       scheduler.started(queued.id)
       (jobsOf(d4).map(RoundDistributionHandler.modeOf) === Seq(Some("fill"), Some("distribute"))) and
-        ((jobsOf(d4).head.params \ "distributeAfter").as[Boolean] must beTrue) and (round(d4).openToJurors must beTrue) and
+        ((jobsOf(d4).head.params \ "distributeAfter").as[Boolean] must beTrue) and
+        (round(d4).openToJurors must beTrue) and
         (round(d4).status === Some(Round.Status.Active)) and (pairs(d4).size === 10) and
         (round(old.getId).openToJurors must beTrue) and (pairs(old.getId) === pairs(d4))
     }
@@ -171,11 +180,14 @@ class RoundReviewFlowSpec extends DbSpec {
     * failing part-way.
     */
   private class FailingHandler(chunkRows: Int) extends RoundDistributionHandler(
-      new org.intracer.wmua.cmd.DistributeImages(ImageJdbc), TestRoundServices.config(chunkRows), TestRoundServices.emptyCommons) {
+        new org.intracer.wmua.cmd.DistributeImages(ImageJdbc), TestRoundServices.config(chunkRows),
+        TestRoundServices.emptyCommons) {
     @volatile var failAt: Option[Int] = None
     private val inserts = new java.util.concurrent.atomic.AtomicInteger()
     override protected def beforeInsert(round: Round, images: Seq[Image])(implicit session: DBSession): Unit =
-      failAt.foreach { n => if (inserts.incrementAndGet() == n) throw new RuntimeException(s"simulated failure at insert $n") }
+      failAt.foreach { n =>
+        if (inserts.incrementAndGet() == n) throw new RuntimeException(s"simulated failure at insert $n")
+      }
     def arm(n: Int): Unit = { inserts.set(0); failAt = Some(n) }
   }
 
@@ -269,7 +281,8 @@ class RoundReviewFlowSpec extends DbSpec {
       val cancelled = round(r).status
       h.failAt = None
       service.distributeNewFiles(r, Some(6L))
-      val by = DB.readOnly(implicit s => sql"SELECT status_changed_by FROM round WHERE id = $r".map(_.longOpt(1)).single().flatten)
+      val by = DB.readOnly(implicit s =>
+        sql"SELECT status_changed_by FROM round WHERE id = $r".map(_.longOpt(1)).single().flatten)
       (cancelled === Some(Round.Status.Cancelled)) and (round(r).inReview must beTrue) and
         (VoteJdbc.byRound(r) must beEmpty) and (RoundImageJdbc.countIn(r) === 6L) and (by === Some(6L)) and
         (RoundImageJdbc.byRound(r).map(_.addedHow).distinct === Seq("fill"))
@@ -285,7 +298,8 @@ class RoundReviewFlowSpec extends DbSpec {
       service.distributeNewFiles(r, Some(6L))
       val logged = ContestChangeJdbc.findByRound(contest.getId, r, 10, ContestChangeJdbc.RoundSettingKinds).reverse
       def changed(c: ContestChange) = (c.detail \ "changed").as[play.api.libs.json.JsObject].fields.map { case (f, v) =>
-        f -> ((v \ "from").as[String], (v \ "to").as[String]) }.toMap
+        f -> ((v \ "from").as[String], (v \ "to").as[String])
+      }.toMap
       (logged.map(e => (e.kind, e.actorId, (e.detail \ "path").as[String])) === Seq(
         (ContestChangeJdbc.RoundChanged, 5L, "cancel"), (ContestChangeJdbc.RoundChanged, 6L, "reinstate"))) and
         (changed(logged.head) === Map("status" -> (Round.Status.Draft, Round.Status.Cancelled))) and
@@ -353,7 +367,8 @@ class RoundReviewFlowSpec extends DbSpec {
       val r = service.submit(newRound(contest, "R").copy(excludeRounds = Seq(other)), jurors.map(_.getId), None,
         review = true).round.getId
       // the round it leaves out has a job queued now
-      DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key, status, params, state)
+      DB.localTx(implicit s =>
+        sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key, status, params, state)
         VALUES (${RoundDistributionHandler.Kind}, 10, 'round', $other, ${RoundDistributionHandler.dedupeKey(other)},
           'queued', '{}', '{}')""".update())
       (service.distributeReviewed(r, None) must beAnInstanceOf[RoundService.ReviewDistribution.Started])
@@ -374,7 +389,8 @@ class RoundReviewFlowSpec extends DbSpec {
       val queued = DB.localTx { implicit s =>
         Round.lock(Seq(created.getId))
         scheduler.enqueue(NewJob(kind = RoundDistributionHandler.Kind, contestId = Some(round.contestId),
-          subjectType = Some("round"), subjectId = created.id, dedupeKey = Some(RoundDistributionHandler.dedupeKey(created.getId)),
+          subjectType = Some("round"), subjectId = created.id,
+          dedupeKey = Some(RoundDistributionHandler.dedupeKey(created.getId)),
           params = Json.obj("roundId" -> created.getId, "completingCreation" -> true) ++
             (if (titles.isEmpty) Json.obj() else Json.obj("titles" -> titles, "titleCount" -> titles.size)),
           state = h.initialState(created), progress = Progress(unit = Some("images"))))
@@ -390,8 +406,9 @@ class RoundReviewFlowSpec extends DbSpec {
       DB.autoCommit(implicit s => sql"UPDATE images SET author = 'Board member' WHERE page_id = 5".update())
       val (h, scheduler, service) = failing(chunkRows = 4) // two files per window
       val prev = prevRound(contest, jurors, service)
-      Seq(3, 7).foreach(p => VoteJdbc.byRound(prev.getId).filter(_.pageId == p).foreach(v =>
-        VoteJdbc.rate(v.pageId, v.juryId, prev.getId, -1)))
+      Seq(3, 7).foreach(p =>
+        VoteJdbc.byRound(prev.getId).filter(_.pageId == p).foreach(v =>
+          VoteJdbc.rate(v.pageId, v.juryId, prev.getId, -1)))
       val settings = Seq(
         newRound(contest, "Windows"),
         newRound(contest, "Previous").copy(previous = Some(prev.getId.toString), prevSelectedBy = Some(1)),
@@ -403,7 +420,9 @@ class RoundReviewFlowSpec extends DbSpec {
         val twoSteps = service.createNewRound(s, jurors.map(_.getId)).getId
         (pairs(twoSteps) === pairs(onePass)) and (pairs(twoSteps) must not(beEmpty)) and
           (round(twoSteps).openToJurors must beTrue) and (round(onePass).openToJurors must beTrue)
-      } and (pairs(roundDao.findByContest(contest.getId).find(_.name.contains("CoI")).get.getId).map(_._1) must not(contain(5L)))
+      } and
+        (pairs(roundDao.findByContest(contest.getId).find(_.name.contains("CoI")).get.getId).map(_._1) must not(
+          contain(5L)))
     }
 
     "with a pasted list, give every file its jurors, balanced, though in page order rather than the list's last" in {
@@ -413,7 +432,8 @@ class RoundReviewFlowSpec extends DbSpec {
       val titles = listed.map(_.title)
       val (h, scheduler, service) = failing(chunkRows = 4)
       val onePass = legacy(h, scheduler, newRound(contest, "Old"), jurors, titles)
-      val twoSteps = service.submit(newRound(contest, "New"), jurors.map(_.getId), None, titles = titles, review = false).round.getId
+      val twoSteps =
+        service.submit(newRound(contest, "New"), jurors.map(_.getId), None, titles = titles, review = false).round.getId
       val perJuror = VoteJdbc.byRound(twoSteps).groupBy(_.juryId).values.map(_.size)
       (pairs(twoSteps).map(_._1) === pairs(onePass).map(_._1)) and (pairs(twoSteps).size === 18) and
         (VoteJdbc.byRound(twoSteps).groupBy(_.pageId).values.map(_.size).toSet === Set(2)) and
@@ -427,8 +447,10 @@ class RoundReviewFlowSpec extends DbSpec {
       val (contest, jurors) = setUp(6)
       val (_, _, service) = failing(chunkRows = 4)
       val prev = prevRound(contest, jurors, service)
-      val r = service.createNewRound(newRound(contest, "R").copy(previous = Some(prev.getId.toString)), jurors.map(_.getId))
-      (freezeOf(prev.getId) === ((0, None, false))) and (round(r.getId).openToJurors must beTrue) and noDuplicates(r.getId, 6, 2)
+      val r =
+        service.createNewRound(newRound(contest, "R").copy(previous = Some(prev.getId.toString)), jurors.map(_.getId))
+      (freezeOf(prev.getId) === ((0, None, false))) and
+        (round(r.getId).openToJurors must beTrue) and noDuplicates(r.getId, 6, 2)
     }
 
     "retry a D4 creation's failed distribute: held in review meanwhile, then given out once" in {
@@ -436,7 +458,8 @@ class RoundReviewFlowSpec extends DbSpec {
       val (h, scheduler, service) = failing(chunkRows = 4) // fill: 3 inserts, distribute: 3
       val prev = prevRound(contest, jurors, service)
       h.arm(5)
-      val r = service.submit(newRound(contest, "R").copy(previous = Some(prev.getId.toString)), jurors.map(_.getId), None, review = false)
+      val r = service.submit(newRound(contest, "R").copy(previous = Some(prev.getId.toString)), jurors.map(_.getId),
+        None, review = false)
         .round.getId
       val failed = job(r)
       val held = (round(r).inReview, freezeOf(prev.getId))
@@ -487,7 +510,8 @@ class RoundReviewFlowSpec extends DbSpec {
       }
       val service = new RoundService(Round, TestRoundServices.inlineScheduler(h), h)
       val prev = prevRound(contest, jurors, service)
-      val r = service.createNewRound(newRound(contest, "R").copy(previous = Some(prev.getId.toString)), jurors.map(_.getId)).getId
+      val r = service.createNewRound(newRound(contest, "R").copy(previous = Some(prev.getId.toString)),
+        jurors.map(_.getId)).getId
       Round.setActive(prev.getId, active = true) // started again
       val listed = images(Seq(60L))
       imageDao.batchInsert(listed)
@@ -542,12 +566,14 @@ class RoundReviewFlowSpec extends DbSpec {
     "add a juror to a round held in review: the round_user row only, then Distribute gives them a share" in {
       val (contest, jurors) = setUp(6)
       val service = TestRoundServices.roundService()
-      val r = service.submit(newRound(contest, "R", distribution = 1), jurors.take(2).map(_.getId), None, review = true).round
+      val r =
+        service.submit(newRound(contest, "R", distribution = 1), jurors.take(2).map(_.getId), None, review = true).round
       val added = jurors(2)
       val rebalance = new RoundRebalanceService(TestRoundServices.inlineScheduler(TestRoundServices.handler()))
       val shown = RoundRebalanceService.signature(rebalance.jury(r).jurors)
       val outcome = rebalance.add(r, added.getId, User("Admin", "admin@example.com", id = Some(1L)), shown)
-      val jobsAfter = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job WHERE subject_id = ${r.getId}".map(_.int(1)).single())
+      val jobsAfter =
+        DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job WHERE subject_id = ${r.getId}".map(_.int(1)).single())
       service.distributeReviewed(r.getId, None)
       (outcome === RoundRebalanceService.AddedToReview) and (jobsAfter === Some(1)) and
         (RoundUser.activeJurors(r.getId).map(_.userId).toSet === jurors.map(_.getId).toSet) and
@@ -557,14 +583,19 @@ class RoundReviewFlowSpec extends DbSpec {
     "refuse adding an active juror to a round held in review, writing nothing" in {
       val (contest, jurors) = setUp(6)
       val service = TestRoundServices.roundService()
-      val r = service.submit(newRound(contest, "R", distribution = 1), jurors.take(2).map(_.getId), None, review = true).round
+      val r =
+        service.submit(newRound(contest, "R", distribution = 1), jurors.take(2).map(_.getId), None, review = true).round
       val rebalance = new RoundRebalanceService(TestRoundServices.inlineScheduler(TestRoundServices.handler()))
       val shown = RoundRebalanceService.signature(rebalance.jury(r).jurors)
-      def jobs() = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job WHERE subject_id = ${r.getId}".map(_.int(1)).single())
+      def jobs() =
+        DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job WHERE subject_id = ${r.getId}".map(_.int(1)).single())
       val jobsBefore = jobs()
       val outcome = rebalance.add(r, jurors.head.getId, User("Admin", "admin@example.com", id = Some(1L)), shown)
-      (outcome must beLike { case RoundRebalanceService.Refused(e) => e.key === RoundRebalanceHandler.AlreadyJurorKey }) and
-        (rebalance.preview(r, jurors.head.getId).refusal.map(_.key) must beSome(RoundRebalanceHandler.AlreadyJurorKey)) and
+      (outcome must beLike { case RoundRebalanceService.Refused(e) =>
+        e.key === RoundRebalanceHandler.AlreadyJurorKey
+      }) and
+        (rebalance.preview(r, jurors.head.getId).refusal.map(_.key) must beSome(
+          RoundRebalanceHandler.AlreadyJurorKey)) and
         (jobs() === jobsBefore) and
         (RoundUser.activeJurors(r.getId).map(_.userId).toSet === jurors.take(2).map(_.getId).toSet)
     }
@@ -595,8 +626,9 @@ class RoundReviewFlowSpec extends DbSpec {
       def selectInPrev(rate: Int) = DB.autoCommit(implicit s =>
         sql"UPDATE vote SET rate = $rate WHERE round_id = ${prev.getId} AND page_id IN (5, 6, 7, 8)".update())
       selectInPrev(0) // files 1-4 selected in the previous round, so far
-      val r = service.createNewRound(newRound(contest, "R").copy(previous = Some(prev.getId.toString), prevSelectedBy = Some(1)),
-        jurors.map(_.getId)).getId
+      val r =
+        service.createNewRound(newRound(contest, "R").copy(previous = Some(prev.getId.toString), prevSelectedBy = Some(1)),
+          jurors.map(_.getId)).getId
       Round.setActive(prev.getId, active = true)
       selectInPrev(1) // now files 5-8 too: "Distribute new files" takes them
       armed = true // the new files' distribute fails at its second window

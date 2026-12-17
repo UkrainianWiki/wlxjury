@@ -1,7 +1,7 @@
 package db.scalikejdbc.rewrite
 
-import db.scalikejdbc.{ImageJdbc, RoundImageJdbc, VoteSql}
 import db.scalikejdbc.rewrite.ImageDbNew.{Limit, SelectionQuery}
+import db.scalikejdbc.{ImageJdbc, RoundImageJdbc, VoteSql}
 import org.intracer.wmua.{AverageRule, BinaryOrder, ImageWithRating, Vote}
 import scalikejdbc._
 
@@ -115,7 +115,8 @@ final case class RoundImageQuery(
     val keys = order.zipWithIndex.map { case ((expr, dir), n) => (expr, s"o$n", dir) }
     val keyColumns = raw(keys.map { case (expr, alias, _) => s", $expr AS $alias" }.mkString)
     val outerOrder = orderSql(keys.map { case (_, alias, dir) => s"k.$alias" -> dir })
-    val aggregates = raw(s"${sum(grades)} AS rs, $Assigned AS assigned, $Approvals AS approvals, $Rejections AS rejections")
+    val aggregates =
+      raw(s"${sum(grades)} AS rs, $Assigned AS assigned, $Approvals AS approvals, $Rejections AS rejections")
     sql"""SELECT k.rs, k.assigned, k.approvals, k.rejections, ${i.result.*}
           FROM (SELECT ri.page_id AS pid, $aggregates $keyColumns $from ${where()} ${orderSql(order)} $limitSql) k
           STRAIGHT_JOIN images i ON i.page_id = k.pid $outerOrder"""
@@ -202,12 +203,12 @@ object RoundImageQuery {
     * rated round's list.
     */
   private val vocabulary: Map[String, String] = Map(
-    VoteSql.RateSum         -> RateSum,
-    VoteSql.GradeSum        -> GradeSum,
-    BinaryOrder.Approvals   -> Approvals,
-    BinaryOrder.Rejections  -> Rejections,
-    "s.monument_id"         -> "ri.monument_id",
-    "s.page_id"             -> "ri.page_id"
+    VoteSql.RateSum -> RateSum,
+    VoteSql.GradeSum -> GradeSum,
+    BinaryOrder.Approvals -> Approvals,
+    BinaryOrder.Rejections -> Rejections,
+    "s.monument_id" -> "ri.monument_id",
+    "s.page_id" -> "ri.page_id"
   ) ++ AverageRule.all.flatMap(rule => rule.keySql(AverageRule.VoteTerms).zip(rule.keySql(CountTerms)))
 
   def translate(column: String, grades: Boolean): Option[String] =
@@ -222,14 +223,14 @@ object RoundImageQuery {
     */
   private def fileFilter(rate: Option[Int], rated: Option[Boolean], binary: Boolean): Option[Option[String]] =
     (rate, rated) match {
-      case (None, None)                => Some(None)
-      case (Some(0), None)             => Some(Some(s"$Assigned > $Voted"))
-      case (None, Some(false))         => Some(Some(s"$Assigned > $Voted"))
+      case (None, None)                 => Some(None)
+      case (Some(0), None)              => Some(Some(s"$Assigned > $Voted"))
+      case (None, Some(false))          => Some(Some(s"$Assigned > $Voted"))
       case (None, Some(true)) if binary => Some(Some(s"$Approvals > 0"))
-      case (None, Some(true))          => Some(Some(s"$Voted > 0"))
-      case (Some(1), None) if binary   => Some(Some(s"$Approvals > 0"))
-      case (Some(-1), None) if binary  => Some(Some(s"$Rejections > 0"))
-      case _                           => None
+      case (None, Some(true))           => Some(Some(s"$Voted > 0"))
+      case (Some(1), None) if binary    => Some(Some(s"$Approvals > 0"))
+      case (Some(-1), None) if binary   => Some(Some(s"$Rejections > 0"))
+      case _                            => None
     }
 
   /** The list of all the jurors' votes `q` (no juror, no keyset) over the counts, if it can be:

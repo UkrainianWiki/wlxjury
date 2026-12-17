@@ -143,7 +143,8 @@ object RoundReassign {
   /** The juror's movable unrated vote rows ([[movableVote]]) after `afterId`, by id: (id, page id). A
     * plain read.
     */
-  def unratedRows(roundId: Long, jurorId: Long, afterId: Long, limit: Int)(implicit session: DBSession): Seq[(Long, Long)] =
+  def unratedRows(roundId: Long, jurorId: Long, afterId: Long, limit: Int)(
+      implicit session: DBSession): Seq[(Long, Long)] =
     sql"""SELECT v.id, v.page_id FROM vote v WHERE v.round_id = $roundId AND v.jury_id = $jurorId AND v.id > $afterId
           AND ${movableVote(roundId, sqls"v")} ORDER BY v.id LIMIT $limit""".map(rs => rs.long(1) -> rs.long(2)).list()
 
@@ -212,7 +213,8 @@ object RoundReassign {
     }.sum
 
   /** Of `receivers`, those with a row of each page in the round, in vote or vote_aside. */
-  def holders(roundId: Long, pages: Seq[Long], receivers: Seq[Long])(implicit session: DBSession): Map[Long, Set[Long]] =
+  def holders(roundId: Long, pages: Seq[Long], receivers: Seq[Long])(
+      implicit session: DBSession): Map[Long, Set[Long]] =
     if (pages.isEmpty || receivers.isEmpty) Map.empty
     else
       pages.distinct.sorted.grouped(2000).flatMap { chunk =>
@@ -233,11 +235,15 @@ object RoundReassign {
   final case class JurorFiles(assigned: Long, rated: Long, unrated: Long, aside: Long, unratedAside: Long)
 
   def jurorFiles(roundId: Long, jurorId: Long)(implicit session: DBSession): JurorFiles = {
-    val assigned = sql"SELECT COUNT(*) FROM vote WHERE round_id = $roundId AND jury_id = $jurorId".map(_.long(1)).single().getOrElse(0L)
-    val aside = sql"SELECT COUNT(*) FROM vote_aside WHERE round_id = $roundId AND jury_id = $jurorId".map(_.long(1)).single().getOrElse(0L)
-    val rated = sql"SELECT COUNT(*) FROM vote v WHERE v.round_id = $roundId AND v.jury_id = $jurorId AND NOT (${unrated(sqls"v")})"
+    val assigned = sql"SELECT COUNT(*) FROM vote WHERE round_id = $roundId AND jury_id = $jurorId"
       .map(_.long(1)).single().getOrElse(0L)
-    JurorFiles(assigned, rated, unratedCount(roundId, jurorId, sqls"vote"), aside, unratedCount(roundId, jurorId, sqls"vote_aside"))
+    val aside = sql"SELECT COUNT(*) FROM vote_aside WHERE round_id = $roundId AND jury_id = $jurorId"
+      .map(_.long(1)).single().getOrElse(0L)
+    val rated =
+      sql"SELECT COUNT(*) FROM vote v WHERE v.round_id = $roundId AND v.jury_id = $jurorId AND NOT (${unrated(sqls"v")})"
+        .map(_.long(1)).single().getOrElse(0L)
+    JurorFiles(assigned, rated, unratedCount(roundId, jurorId, sqls"vote"), aside,
+      unratedCount(roundId, jurorId, sqls"vote_aside"))
   }
 
   /** The round's files waiting for a juror (§7): `in`, not deleted on Commons, with fewer vote rows
@@ -260,7 +266,8 @@ object RoundReassign {
   /** The next window of waiting files after `cursor`, by page id, with their vote rows' count. Read
     * under the round's lock.
     */
-  def waitingWindow(roundId: Long, perFile: Int, cursor: Long, limit: Int)(implicit session: DBSession): Seq[(Long, Int)] =
+  def waitingWindow(roundId: Long, perFile: Int, cursor: Long, limit: Int)(
+      implicit session: DBSession): Seq[(Long, Int)] =
     sql"""SELECT ri.page_id, (SELECT COUNT(*) FROM vote v WHERE v.round_id = $roundId AND v.page_id = ri.page_id)
           FROM round_image ri WHERE ${waitingCond(roundId, perFile)} AND ri.page_id > $cursor
           ORDER BY ri.page_id LIMIT $limit""".map(rs => rs.long(1) -> rs.int(2)).list()
@@ -313,13 +320,14 @@ object RoundReassign {
   /** Of `receivers`, per page, those who may not take it: [[holders]] (a row of it in vote or vote_aside) and its
     * author's accounts among them (no juror gets their own file, Q6). A reassign's choice of receiver reads it.
     */
-  def takenOrOwn(roundId: Long, pages: Seq[Long], receivers: Seq[Long])(implicit session: DBSession): Map[Long, Set[Long]] = {
+  def takenOrOwn(roundId: Long, pages: Seq[Long], receivers: Seq[Long])(
+      implicit session: DBSession): Map[Long, Set[Long]] = {
     val held = holders(roundId, pages, receivers)
     val byAccount = if (receivers.isEmpty) Map.empty[String, Set[Long]]
-      else sql"SELECT id, wiki_account FROM users WHERE id IN (${receivers.distinct})"
-        .map(rs => rs.long(1) -> rs.stringOpt(2)).list()
-        .flatMap { case (id, a) => a.map(CoiMembers.normalize).filter(_.nonEmpty).map(_ -> id) }
-        .groupMap(_._1)(_._2).view.mapValues(_.toSet).toMap
+    else sql"SELECT id, wiki_account FROM users WHERE id IN (${receivers.distinct})"
+      .map(rs => rs.long(1) -> rs.stringOpt(2)).list()
+      .flatMap { case (id, a) => a.map(CoiMembers.normalize).filter(_.nonEmpty).map(_ -> id) }
+      .groupMap(_._1)(_._2).view.mapValues(_.toSet).toMap
     if (byAccount.isEmpty || pages.isEmpty) held
     else {
       val own = pages.distinct.sorted.grouped(2000).flatMap { chunk =>

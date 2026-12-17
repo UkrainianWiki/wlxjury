@@ -34,12 +34,14 @@ class ContestSeriesSpec extends DbSpec {
       val c25 = contest("Wiki Loves Monuments", 2025, "Nepal")
       val c26 = contest("Wiki Loves Monuments", 2026, "Nepal")
       val dup = contest("Wiki Loves Monuments", 2026, "Nepal")
-      Seq(c24, c25, c26).map(c => ContestSeries.setSeries(c.getId, Some(s), actor.getId, None)) must contain(be_==(Right(()))).forall
+      Seq(c24, c25, c26).map(c => ContestSeries.setSeries(c.getId, Some(s), actor.getId, None)) must contain(
+        be_==(Right(()))).forall
       ContestSeries.setSeries(dup.getId, Some(s), actor.getId, None) === Left("series.year.taken")
       ContestSeries.previous(reload(c26)).map(_.getId) must beSome(c25.getId)
       ContestSeries.previous(reload(c24)) must beNone
       // the database key holds by itself too
-      DB.autoCommit(implicit s2 => scala.util.Try(sql"UPDATE contest_jury SET series_id = $s WHERE id = ${dup.getId}".update()))
+      DB.autoCommit(implicit s2 =>
+        scala.util.Try(sql"UPDATE contest_jury SET series_id = $s WHERE id = ${dup.getId}".update()))
         .isFailure must beTrue
       ContestChangeJdbc.findBySeries(s, 10).map(_.kind).count(_ == ContestChangeJdbc.SeriesAssigned) === 3
       ContestChangeJdbc.findByContest(c26.getId, 10).map(_.actorId) === Seq(actor.getId)
@@ -59,7 +61,8 @@ class ContestSeriesSpec extends DbSpec {
       ContestSeries.setSeries(again.getId, Some(s), actor.getId, None) === Right(())
       ContestSeries.unretireContest(c25.getId, actor.getId, None) === Left("series.year.taken")
       ContestSeries.retireContest(c25.getId, actor.getId, None) === Left("contest.already.retired")
-      ContestChangeJdbc.findByContest(c25.getId, 10).find(_.kind == ContestChangeJdbc.Retired).flatMap(_.comment) must beSome("reused")
+      ContestChangeJdbc.findByContest(c25.getId, 10).find(_.kind == ContestChangeJdbc.Retired).flatMap(
+        _.comment) must beSome("reused")
     }
 
     "refuse a contest of another type or country, a retired series, and an unchanged series; move and unassign" in {
@@ -91,22 +94,26 @@ class ContestSeriesSpec extends DbSpec {
       val nepal = series("Wiki Loves Monuments in Nepal")
       val unread = Seq(contest("WLM", 2021, "Nepal"), contest("Wiki Loves Monuments", 2022, "Непал"),
         contest("Photo contest", 2023, "Nepal"))
-      unread.map(c => ContestSeries.setSeries(c.getId, Some(nepal), actor.getId, None)) === Seq(Right(()), Right(()), Right(()))
-      unread.map(c => ContestChangeJdbc.findByContest(c.getId, 1).head.detail.value.get("identity").map(_.as[String])) ===
+      unread.map(c => ContestSeries.setSeries(c.getId, Some(nepal), actor.getId, None)) === Seq(Right(()), Right(()),
+        Right(()))
+      unread.map(c =>
+        ContestChangeJdbc.findByContest(c.getId, 1).head.detail.value.get("identity").map(_.as[String])) ===
         Seq(None, Some(ContestSeries.UnrecognisedIdentity), Some(ContestSeries.UnrecognisedIdentity))
     }
 
     "keep one live series per name in the database too" in {
       implicit val actor: User = root
       series("Wiki Loves Monuments in Nepal")
-      DB.localTx(implicit s => scala.util.Try(SeriesJdbc.create("WIKI LOVES MONUMENTS IN NEPAL", None, None, None, actor.getId)))
+      DB.localTx(implicit s =>
+        scala.util.Try(SeriesJdbc.create("WIKI LOVES MONUMENTS IN NEPAL", None, None, None, actor.getId)))
         .isFailure must beTrue
     }
 
     "refuse a duplicate live name; retire, un-retire and rename a series, logged" in {
       implicit val actor: User = root
       val s = series("Wiki Loves Monuments in Nepal")
-      ContestSeries.createSeriesTx("wiki loves monuments in nepal", Some("wlm"), None, None, actor.getId) === Left("series.name.taken")
+      ContestSeries.createSeriesTx("wiki loves monuments in nepal", Some("wlm"), None, None, actor.getId) === Left(
+        "series.name.taken")
       ContestSeries.createSeriesTx("   ", None, None, None, actor.getId) === Left("series.name.invalid")
       ContestSeries.rename(s, "WLM in Nepal", actor.getId) === Right(())
       ContestSeries.retireSeries(s, actor.getId, None) === Right(())
@@ -122,22 +129,27 @@ class ContestSeriesSpec extends DbSpec {
       val c = HealthFixtures.contestWithFiles("Wiki Loves Monuments", 2025, "Nepal", None, Seq(1L))
       val open = HealthFixtures.round(c, 1, "Open")
       ContestSeries.retireContest(c.getId, actor.getId, None) === Left("contest.retire.live.round")
-      DB.autoCommit(implicit s => sql"UPDATE round SET active = 0, freeze_count = 1, active_before_freeze = 1 WHERE id = ${open.getId}".update())
+      DB.autoCommit(implicit s =>
+        sql"UPDATE round SET active = 0, freeze_count = 1, active_before_freeze = 1 WHERE id = ${open.getId}".update())
       ContestSeries.retireContest(c.getId, actor.getId, None) === Left("contest.retire.live.round")
       // a creation running, in review or failed: finish or cancel it
-      DB.autoCommit(implicit s => sql"UPDATE round SET freeze_count = 0, distributing = 1 WHERE id = ${open.getId}".update())
+      DB.autoCommit(implicit s =>
+        sql"UPDATE round SET freeze_count = 0, distributing = 1 WHERE id = ${open.getId}".update())
       ContestSeries.retireContest(c.getId, actor.getId, None) === Left("contest.retire.draft.round")
       // a cancelled creation doesn't keep it
       DB.autoCommit(implicit s => sql"UPDATE round SET status = 'cancelled' WHERE id = ${open.getId}".update())
       ContestSeries.liveRoundRefusal(c.getId) must beNone
       DB.autoCommit(implicit s => sql"UPDATE round SET status = 'draft' WHERE id = ${open.getId}".update())
       // a stopped round (V105's paused, not open) doesn't keep it
-      DB.autoCommit(implicit s => sql"UPDATE round SET distributing = 0, status = ${Round.Status.Paused} WHERE id = ${open.getId}".update())
+      DB.autoCommit(implicit s =>
+        sql"UPDATE round SET distributing = 0, status = ${Round.Status.Paused} WHERE id = ${open.getId}".update())
       // unless a job holds it frozen while stopped (a juror being added to it, D3 revised 2026-11-25):
       // the job would find its contest retired between its steps
-      DB.autoCommit(implicit s => sql"UPDATE round SET freeze_count = 1, active_before_freeze = 0 WHERE id = ${open.getId}".update())
+      DB.autoCommit(implicit s =>
+        sql"UPDATE round SET freeze_count = 1, active_before_freeze = 0 WHERE id = ${open.getId}".update())
       ContestSeries.retireContest(c.getId, actor.getId, None) === Left("contest.retire.busy.round")
-      DB.autoCommit(implicit s => sql"UPDATE round SET freeze_count = 0, active_before_freeze = NULL WHERE id = ${open.getId}".update())
+      DB.autoCommit(implicit s =>
+        sql"UPDATE round SET freeze_count = 0, active_before_freeze = NULL WHERE id = ${open.getId}".update())
       ContestSeries.retireContest(c.getId, actor.getId, None) === Right(())
       reload(c).retired must beTrue
     }
@@ -156,8 +168,9 @@ class ContestSeriesSpec extends DbSpec {
       controllers.Secured.inContest(inOld, old.getId).contestId must beSome(live.getId)
       inOld.userContests.find(_.contestId == old.getId).map(m => (m.active, m.opens)) must beSome((true, false))
       // only the retired contest: no contest at all
-      UserContestJdbc.findByContest(live.getId).foreach(m => DB.autoCommit(implicit s =>
-        sql"DELETE FROM user_contest WHERE user_id = ${m.userId} AND contest_id = ${m.contestId}".update()))
+      UserContestJdbc.findByContest(live.getId).foreach(m =>
+        DB.autoCommit(implicit s =>
+          sql"DELETE FROM user_contest WHERE user_id = ${m.userId} AND contest_id = ${m.contestId}".update()))
       controllers.Secured.inCurrentContest(admin.copy(contestId = None), Some(old.getId.toString)).contestId must beNone
     }
 
@@ -186,11 +199,13 @@ class ContestSeriesSpec extends DbSpec {
       val e25 = contest("Wiki Loves Earth", 2025, "Nepal")
       val m24 = contest("Wiki Loves Monuments", 2024, "Armenia")
       val m25 = contest("Wiki Loves Monuments", 2025, "Armenia")
-      val batch = ContestSeries.confirm(Seq(
-        ContestSeries.Choice(Some(existing), "ignored", Some("wle"), Some("Nepal"), None, Seq(e25.getId)),
-        ContestSeries.Choice(None, "Wiki Loves Monuments in Armenia", Some("wlm"), Some("Armenia"), Some("wlm-am"),
-          Seq(m24.getId, m25.getId))
-      ), actor.getId)
+      val batch = ContestSeries.confirm(
+        Seq(
+          ContestSeries.Choice(Some(existing), "ignored", Some("wle"), Some("Nepal"), None, Seq(e25.getId)),
+          ContestSeries.Choice(None, "Wiki Loves Monuments in Armenia", Some("wlm"), Some("Armenia"), Some("wlm-am"),
+            Seq(m24.getId, m25.getId))
+        ),
+        actor.getId)
       batch must beRight
       val id = batch.toOption.get
       val armenia = SeriesJdbc.findAll().find(_.name == "Wiki Loves Monuments in Armenia").get
@@ -218,10 +233,14 @@ class ContestSeriesSpec extends DbSpec {
       val a = contest("Wiki Loves Monuments", 2024, "Nepal")
       val b = contest("Wiki Loves Monuments", 2025, "Nepal")
       val before = SeriesJdbc.findAll().size
-      ContestSeries.confirm(Seq(
-        ContestSeries.Choice(None, "A new one", Some("wlm"), Some("Armenia"), None, Seq(contest("Wiki Loves Monuments", 2025, "Armenia").getId)),
-        ContestSeries.Choice(Some(s), "", None, None, None, Seq(a.getId, b.getId))
-      ), actor.getId) === Left(("series.year.taken", Some(b.getId)))
+      ContestSeries.confirm(
+        Seq(
+          ContestSeries.Choice(None, "A new one", Some("wlm"), Some("Armenia"), None,
+            Seq(contest("Wiki Loves Monuments", 2025, "Armenia").getId)),
+          ContestSeries.Choice(Some(s), "", None, None, None,
+            Seq(a.getId, b.getId))
+        ),
+        actor.getId) === Left(("series.year.taken", Some(b.getId)))
       reload(a).seriesId must beNone
       SeriesJdbc.findAll().size === before
     }
@@ -241,9 +260,11 @@ class ContestSeriesSpec extends DbSpec {
 
     "record the creator and a created entry for a contest root adds" in {
       implicit val actor: User = root
-      val added = new services.ContestService(null).createContest(ContestJury(None, "Wiki Loves Earth", 2026, "Nepal", None),
-        Some(actor.getId), "form")
-      ContestSeries.createdInfo(Seq(added.getId)).get(added.getId).map(i => (i._1, i._2.isDefined)) must beSome((Some(actor.getId), true))
+      val added =
+        new services.ContestService(null).createContest(ContestJury(None, "Wiki Loves Earth", 2026, "Nepal", None),
+          Some(actor.getId), "form")
+      ContestSeries.createdInfo(Seq(added.getId)).get(added.getId).map(i => (i._1, i._2.isDefined)) must beSome(
+        (Some(actor.getId), true))
       ContestChangeJdbc.findByContest(added.getId, 5).map(_.kind) === Seq(ContestChangeJdbc.Created)
       // an import job unrelated to this check
       HealthFixtures.importJob(added, "Category:Images from Wiki Loves Earth 2026 in Nepal", ImportState()) must be_>(0L)

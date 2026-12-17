@@ -52,7 +52,8 @@ object LockWaits {
       val starts = (if (fresh) lastRead.map(_ + IdleMillis * 1000000L) else None).toSeq ++ notBefore
       val pause = starts.map(_ - System.nanoTime()).maxOption.getOrElse(0L)
       if (pause > 0) Thread.sleep(pause / 1000000L, (pause % 1000000L).toInt)
-      try f(root) finally lastRead = Some(System.nanoTime())
+      try f(root)
+      finally lastRead = Some(System.nanoTime())
     } finally root.close()
   }
 

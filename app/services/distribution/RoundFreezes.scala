@@ -98,6 +98,7 @@ object RoundFreezes {
 
   /** The jobs that hold the round frozen now (for the log): plain reads. */
   def holdingJobs(roundId: Long)(implicit session: DBSession = AutoSession): Seq[Long] =
-    FreezingKinds.flatMap(JobJdbc.activeOfKind(_)).filter(j => (j.state \ "frozen").asOpt[Seq[Long]].exists(_.contains(roundId)))
+    FreezingKinds.flatMap(JobJdbc.activeOfKind(_)).filter(j =>
+      (j.state \ "frozen").asOpt[Seq[Long]].exists(_.contains(roundId)))
       .map(_.id)
 }

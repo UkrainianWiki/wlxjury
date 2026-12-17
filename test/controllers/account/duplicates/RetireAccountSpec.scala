@@ -1,7 +1,7 @@
 package controllers
 package account.duplicates
 
-import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
+import RetireAccountFixture.{image, invitation, retired, roundOf, stored}
 import db.scalikejdbc._
 import org.apache.pekko.stream.Materializer
 import org.intracer.wmua.Vote
@@ -13,13 +13,13 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.{AccountRetirement, UserService}
+import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
+import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn.sessionFor
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
-import RetireAccountFixture.{image, invitation, retired, roundOf, stored}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
-import testkit.Fixtures.{adminContest, verifiedRoot}
 
 /** Retiring an empty duplicate account (docs/plans/2026-11-16-existing-accounts.md, "Retiring an
   * account", PR A-4; decision A3): the Edit user panel's unticked "Retire the account being
@@ -41,8 +41,9 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
   private def save(mail: RecordingMail, by: User, contestId: Long, fields: Seq[(String, String)])(implicit
       app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
-    call(userController(mail).saveUser(), FakeRequest(POST, "/users/save").withSession(sessionFor(by, Some(contestId)): _*)
-      .withFormUrlEncodedBody(fields: _*).withCSRFToken)
+    call(userController(mail).saveUser(),
+      FakeRequest(POST, "/users/save").withSession(sessionFor(by, Some(contestId)): _*)
+        .withFormUrlEncodedBody(fields: _*).withCSRFToken)
   }
 
   private def item(html: String, account: User): Element =
@@ -54,11 +55,13 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
       add.select("select").asScala.map(s => s.attr("name") -> s.selectFirst("option[selected]").attr("value")) ++
       add.select("input[type=checkbox][checked]").asScala.map(i => i.attr("name") -> i.attr("value"))
 
-  private def addExisting(by: User, contestId: Long, fields: Seq[(String, String)], mail: RecordingMail = new RecordingMail)(
+  private def addExisting(by: User, contestId: Long, fields: Seq[(String, String)],
+      mail: RecordingMail = new RecordingMail)(
       implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
-    call(userController(mail).addExistingAccount(Some(contestId)), FakeRequest(POST, "/admin/users/add-existing")
-      .withSession(sessionFor(by, Some(contestId)): _*).withFormUrlEncodedBody(fields: _*).withCSRFToken)
+    call(userController(mail).addExistingAccount(Some(contestId)),
+      FakeRequest(POST, "/admin/users/add-existing")
+        .withSession(sessionFor(by, Some(contestId)): _*).withFormUrlEncodedBody(fields: _*).withCSRFToken)
   }
 
   private def liveLinks(u: User): Long =
@@ -123,7 +126,8 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
         // signed in nowhere: by its old address, its wiki account, or an old session
         User.login("edited@example.org", "secret") must beNone
         User.byUserName("Old Name") must beNone
-        Secured.sessionUser("edited@example.org", Some("10"), Some(versionBefore.toString), Some(edited.getId.toString)) must
+        Secured.sessionUser("edited@example.org", Some("10"), Some(versionBefore.toString),
+          Some(edited.getId.toString)) must
           beNone
         // the conflict-of-interest filter: its wiki account gone, the added one's in
         CoiMembers.forContest(10).keySet must not(contain(CoiMembers.normalize("Old Name")))
@@ -136,8 +140,10 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
 
         // its address is free: an add by email creates a new account with it
         implicit val messages: play.api.i18n.Messages = messagesOf(app)
-        val added = userService(mail).addToContest(admin, User("Edited Again", "edited@example.org", None, Set("jury"),
-          None, Some(10)), ContestJuryJdbc.findById(10))
+        val added = userService(mail).addToContest(admin,
+          User("Edited Again", "edited@example.org", None, Set("jury"),
+            None, Some(10)),
+          ContestJuryJdbc.findById(10))
         added must beAnInstanceOf[UserService.NewAccount]
         added.user.getId must not(beEqualTo(edited.getId))
         User.findByEmail("edited@example.org").map(_.getId) === Seq(added.user.getId)
@@ -177,8 +183,9 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
         byRoot.select(".wiki-taken-retire-coi").size === 0
 
         // a forged retire with the add: refused by the same rules, the add stays
-        val r = addExisting(admin, 10, Seq("accountId" -> elsewhere.getId.toString, "role" -> "jury",
-          "retireAccountId" -> adminTarget.getId.toString))
+        val r = addExisting(admin, 10,
+          Seq("accountId" -> elsewhere.getId.toString, "role" -> "jury",
+            "retireAccountId" -> adminTarget.getId.toString))
         status(r) === SEE_OTHER
         flash(r).get("users-added") must beSome(contain(
           "Other Admin was not retired: it is an admin; only root can retire it."))
@@ -186,9 +193,11 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
         UserContestJdbc.find(elsewhere.getId, 10) must beSome
         // an account the admin may not change: named by its id only
         val inTwenty = person("Twenty Only", "twenty@example.org", Some(20))
-        val forged = addExisting(admin, 10, Seq("accountId" -> elsewhere.getId.toString, "role" -> "jury",
-          "retireAccountId" -> inTwenty.getId.toString))
-        flash(forged).get("users-added") must beSome(contain(s"#${inTwenty.getId} was not retired: you may not change this account."))
+        val forged = addExisting(admin, 10,
+          Seq("accountId" -> elsewhere.getId.toString, "role" -> "jury",
+            "retireAccountId" -> inTwenty.getId.toString))
+        flash(forged).get("users-added") must beSome(
+          contain(s"#${inTwenty.getId} was not retired: you may not change this account."))
         flash(forged).get("users-added").get must not(contain("Twenty Only"))
         retired(inTwenty) must beFalse
         mail.sent must beEmpty
@@ -204,8 +213,9 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
         // an account with a password and no address: an add by id gives it nothing (no invitation can reach it)
         val noEmail = User.create(User("No Email", "", None, Set("jury"), Some(hash("secret")), Some(20),
           wikiAccount = Some("Shared Wiki")))
-        val r = addExisting(admin, 10, Seq("accountId" -> noEmail.getId.toString, "role" -> "jury",
-          "retireAccountId" -> edited.getId.toString))
+        val r = addExisting(admin, 10,
+          Seq("accountId" -> noEmail.getId.toString, "role" -> "jury",
+            "retireAccountId" -> edited.getId.toString))
         status(r) === SEE_OTHER
         flash(r).get("users-added") must beSome(contain("was not retired: the other account was not added."))
         retired(edited) must beFalse
@@ -227,20 +237,24 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
         val edited = person("Edited Person", "edited@example.org", Some(30))
         val elsewhere = person("Shared Elsewhere", "else.where@example.org", None, wiki = Some("Shared Wiki"))
         val sessionToken = csrfToken(app)
-        val refused = route(app, FakeRequest(POST, "/admin/users/add-existing?contestId=30")
-          .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
-          .withSession(Secured.UserName -> root.email, "csrfToken" -> sessionToken)
-          .withFormUrlEncodedBody("accountId" -> elsewhere.getId.toString, "role" -> "jury",
-            "retireAccountId" -> edited.getId.toString)).get
+        val refused = route(app,
+          FakeRequest(POST, "/admin/users/add-existing?contestId=30")
+            .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
+            .withSession(Secured.UserName -> root.email, "csrfToken" -> sessionToken)
+            .withFormUrlEncodedBody("accountId" -> elsewhere.getId.toString, "role" -> "jury",
+              "retireAccountId" -> edited.getId.toString))
+          .get
         status(refused) === FORBIDDEN
         retired(edited) must beFalse
         UserContestJdbc.findByUser(elsewhere.getId) must beEmpty
 
-        val done = route(app, FakeRequest(POST, "/admin/users/add-existing?contestId=30")
-          .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
-          .withSession(Secured.UserName -> root.email, "csrfToken" -> sessionToken)
-          .withFormUrlEncodedBody("accountId" -> elsewhere.getId.toString, "role" -> "jury",
-            "retireAccountId" -> edited.getId.toString, "csrfToken" -> sessionToken)).get
+        val done = route(app,
+          FakeRequest(POST, "/admin/users/add-existing?contestId=30")
+            .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
+            .withSession(Secured.UserName -> root.email, "csrfToken" -> sessionToken)
+            .withFormUrlEncodedBody("accountId" -> elsewhere.getId.toString, "role" -> "jury",
+              "retireAccountId" -> edited.getId.toString, "csrfToken" -> sessionToken))
+          .get
         status(done) === SEE_OTHER
         retired(edited) must beTrue
       }

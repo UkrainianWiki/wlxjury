@@ -55,7 +55,8 @@ class ReuseReportController @Inject() (cc: ControllerComponents, blocking: Block
       NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
     ) { contest =>
       val (report, series) = DB.readOnly { implicit s =>
-        (ReuseReport.report(contest, ReuseScanHandler.latestEras(), settings), SeriesJdbc.findAll().map(x => x.id -> x.name).toMap)
+        (ReuseReport.report(contest, ReuseScanHandler.latestEras(), settings),
+          SeriesJdbc.findAll().map(x => x.id -> x.name).toMap)
       }
       Ok(views.html.series.reuseContest(user, report, series)).withHeaders(CACHE_CONTROL -> "no-store")
     }

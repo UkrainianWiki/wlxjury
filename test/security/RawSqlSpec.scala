@@ -34,7 +34,8 @@ class RawSqlSpec extends Specification {
 
   "unbound SQL text" should {
     "be built only in the reviewed files" in {
-      (SourceScan.hits(SourceScan.files("app", ".scala"), """createUnsafely\(|SQL\(s"""".r).keySet -- Allowed.keySet) must
+      (SourceScan.hits(SourceScan.files("app", ".scala"),
+        """createUnsafely\(|SQL\(s"""".r).keySet -- Allowed.keySet) must
         beEmpty
     }
   }
@@ -43,7 +44,8 @@ class RawSqlSpec extends Specification {
     "use MessageDigest only in PasswordHasher, for tokens and for the settings fingerprint, and SHA-1 only in PasswordHasher" in {
       val sources = SourceScan.files("app", ".scala")
       ((SourceScan.hits(sources, """MessageDigest""".r).keySet -- Digests.keySet) must beEmpty) and
-        ((SourceScan.hits(sources, """(?i)"sha-?1"|sha1Hex|DigestUtils""".r).keySet - "app/services/PasswordHasher.scala") must
+        ((SourceScan.hits(sources,
+          """(?i)"sha-?1"|sha1Hex|DigestUtils""".r).keySet - "app/services/PasswordHasher.scala") must
           beEmpty)
     }
   }

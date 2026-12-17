@@ -55,16 +55,19 @@ class RoundSpec extends RollbackDbSpec {
       val cleared = Round.setDetails(created.getId, None, None, None)
       (reloaded.map(r => (r.directions, r.coordinatorNote, r.deadline)) ===
         Some((Some("Look closely.\nTake your time."), Some("Note"), Some(deadline)))) and
-        (stored === List((Some("Look closely.\nTake your time."), Some("Note"), Some("2026-12-15")), (None, None, None))) and
-        (changed must beTrue) and (same must beFalse) and (afterSame === Some((Some("New"), None, Some(deadline.plusDays(1))))) and
+        (stored === List((Some("Look closely.\nTake your time."), Some("Note"), Some("2026-12-15")),
+          (None, None, None))) and
+        (changed must beTrue) and (same must beFalse) and (afterSame === Some(
+          (Some("New"), None, Some(deadline.plusDays(1))))) and
         (caseOnly must beTrue) and (noteCaseOnly must beTrue) and (afterCase === Some((Some("NEW"), Some("Note")))) and
         (cleared must beTrue) and
-        (roundDao.findById(created.getId).map(r => (r.directions, r.coordinatorNote, r.deadline)) === Some((None, None, None)))
+        (roundDao.findById(created.getId).map(r => (r.directions, r.coordinatorNote, r.deadline)) === Some(
+          (None, None, None)))
     }
 
     "available jurors" in new AutoRollbackDb {
       implicit val contest: ContestJury = createContests(10).head
-      createContests(20)  // Create contest 20 for users that should be filtered out
+      createContests(20) // Create contest 20 for users that should be filtered out
       val created = roundDao.create(round)
       val jurors = createUsers(1 to 3).map(u => u.copy(roles = u.roles + s"USER_ID_${u.getId}"))
       createUsers(User.NO_ROLE, 11 to 13) // members without a juror role
@@ -93,7 +96,8 @@ class RoundSpec extends RollbackDbSpec {
 
     def accepted(id: Long, column: String, values: Seq[String])(implicit session: scalikejdbc.DBSession): Seq[String] =
       values.filter { v =>
-        scala.util.Try(scalikejdbc.SQL(s"UPDATE round SET $column = ? WHERE id = ?").bind(v, id).update.apply()).isSuccess
+        scala.util.Try(
+          scalikejdbc.SQL(s"UPDATE round SET $column = ? WHERE id = ?").bind(v, id).update.apply()).isSuccess
       }
 
     "take only the average rules the app knows (V90's round_average_rule_chk)" in new AutoRollbackDb {

@@ -91,26 +91,26 @@ object CriteriaRate extends SQLSyntaxSupport[CriteriaRate] {
                             WHERE ru.round_id = s.round_id AND ru.user_id = s.jury_id AND ru.active = FALSE)
           FOR UPDATE""".map(rs => (rs.long(1), rs.long(2), rs.int(3))).single().flatMap {
       case (roundId, pageId, before) =>
-      val criteria =
-        sql"SELECT criterion_id FROM round_criterion WHERE round_id = $roundId LOCK IN SHARE MODE"
-          .map(_.long(1)).list()
-      Option.when(criteria.contains(criterionId)) {
-        sql"""INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES ($voteId, $criterionId, $rate)
+        val criteria =
+          sql"SELECT criterion_id FROM round_criterion WHERE round_id = $roundId LOCK IN SHARE MODE"
+            .map(_.long(1)).list()
+        Option.when(criteria.contains(criterionId)) {
+          sql"""INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES ($voteId, $criterionId, $rate)
               ON DUPLICATE KEY UPDATE rate = VALUES(rate)""".update()
-        // the vote's rates, written only while it is locked, as now: a plain read at READ
-        // COMMITTED (updateRate). A locking read would lock past the vote's last rate into the
-        // next vote's, and deadlock with its upsert (seen with neighbouring votes voted at once)
-        val rates = sql"SELECT criterion_id, rate FROM criteria_rate WHERE vote_id = $voteId"
-          .map(rs => rs.long(1) -> rs.int(2)).list().toMap
-        val ofRound = criteria.map(id => rates.getOrElse(id, 0))
-        val total = if (ofRound.forall(_ > 0)) ofRound.sum else 0
-        // its vote time changes with the total (V97): a criterion rated again to its rate, or
-        // a partly rated vote's criterion (its total stays 0), keeps it
-        sql"UPDATE vote SET rate = $total, voted_at = ${VoteSql.votedAt(before, total)} WHERE id = $voteId".update()
-        // the file's counts follow vote.rate only (P2a): marked dirty, last, if it changed
-        if (total != before) db.scalikejdbc.RoundCounts.markFile(roundId, pageId)
-        criteria.size
-      }
+          // the vote's rates, written only while it is locked, as now: a plain read at READ
+          // COMMITTED (updateRate). A locking read would lock past the vote's last rate into the
+          // next vote's, and deadlock with its upsert (seen with neighbouring votes voted at once)
+          val rates = sql"SELECT criterion_id, rate FROM criteria_rate WHERE vote_id = $voteId"
+            .map(rs => rs.long(1) -> rs.int(2)).list().toMap
+          val ofRound = criteria.map(id => rates.getOrElse(id, 0))
+          val total = if (ofRound.forall(_ > 0)) ofRound.sum else 0
+          // its vote time changes with the total (V97): a criterion rated again to its rate, or
+          // a partly rated vote's criterion (its total stays 0), keeps it
+          sql"UPDATE vote SET rate = $total, voted_at = ${VoteSql.votedAt(before, total)} WHERE id = $voteId".update()
+          // the file's counts follow vote.rate only (P2a): marked dirty, last, if it changed
+          if (total != before) db.scalikejdbc.RoundCounts.markFile(roundId, pageId)
+          criteria.size
+        }
     }
 
   /** Files per [[averages]] query. */

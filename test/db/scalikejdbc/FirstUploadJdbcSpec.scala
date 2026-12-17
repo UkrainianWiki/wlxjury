@@ -1,8 +1,9 @@
 package db.scalikejdbc
 
-import java.time.Instant
 import org.intracer.wmua.Image
 import testkit.RollbackDbSpec
+
+import java.time.Instant
 
 class FirstUploadJdbcSpec extends RollbackDbSpec {
   sequential

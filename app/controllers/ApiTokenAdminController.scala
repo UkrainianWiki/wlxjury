@@ -17,10 +17,12 @@ class ApiTokenAdminController @Inject() (cc: ControllerComponents) extends Secur
   private val rootOnly = rolePermission(Set(User.ROOT_ROLE))
 
   private def userNotFound(user: User)(implicit request: RequestHeader): Result =
-    NotFound(views.html.errorPage(Some(user), "error.title", "error.user.not.found")(cc.messagesApi.preferred(request), request))
+    NotFound(
+      views.html.errorPage(Some(user), "error.title", "error.user.not.found")(cc.messagesApi.preferred(request), request))
 
   private def tokenNotFound(user: User)(implicit request: RequestHeader): Result =
-    NotFound(views.html.errorPage(Some(user), "error.title", "error.api.token.not.found")(cc.messagesApi.preferred(request), request))
+    NotFound(views.html.errorPage(Some(user), "error.title", "error.api.token.not.found")(
+      cc.messagesApi.preferred(request), request))
 
   def tokens(userId: Long): EssentialAction = withAuth(rootOnly) { user => implicit request =>
     User.findById(userId).fold(userNotFound(user)) { owner =>

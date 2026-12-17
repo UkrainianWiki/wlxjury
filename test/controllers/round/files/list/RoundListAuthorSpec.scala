@@ -159,9 +159,11 @@ class RoundListAuthorSpec extends DbSpec {
     "match as the contest files page's author filter does" in {
       val f = fixture()
       _root_.scalikejdbc.DB.localTx { implicit s =>
-        val categoryId = _root_.scalikejdbc.SQL("INSERT INTO category (title) VALUES ('Category:Authors')").updateAndReturnGeneratedKey.apply()
-        (1L to 9L).foreach(id => _root_.scalikejdbc.SQL("INSERT INTO category_members (category_id, page_id) VALUES (?, ?)")
-          .bind(categoryId, id).update.apply())
+        val categoryId = _root_.scalikejdbc.SQL(
+          "INSERT INTO category (title) VALUES ('Category:Authors')").updateAndReturnGeneratedKey.apply()
+        (1L to 9L).foreach(id =>
+          _root_.scalikejdbc.SQL("INSERT INTO category_members (category_id, page_id) VALUES (?, ?)")
+            .bind(categoryId, id).update.apply())
         Seq(A, A + " ", "o'brien \"x\"", "O'Brien").map(a => ImageJdbc.categoryAuthorFiles(categoryId, a)) ===
           Seq(Seq(1L, 2L, 3L, 6L, 7L), Seq(9L), Seq(4L), Nil)
       }
@@ -202,7 +204,7 @@ class RoundListAuthorSpec extends DbSpec {
       plain.withAuthor(Some("x" * 255)).author must beSome("x" * 255)
       plain.withAuthor(Some("x" * 256)).author must beNone
       // characters, as varchar(255) counts them: 255 emoji (510 UTF-16 units) are taken
-      val emoji = new String(Character.toChars(0x1F4F7))
+      val emoji = new String(Character.toChars(0x1f4f7))
       plain.withAuthor(Some(emoji * 255)).author must beSome(emoji * 255)
       plain.withAuthor(Some(emoji * 256)).author must beNone
       plain.withAuthor(None).author must beNone

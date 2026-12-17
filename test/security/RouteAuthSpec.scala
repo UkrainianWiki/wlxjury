@@ -17,8 +17,10 @@ class RouteAuthSpec extends Specification {
     */
   private val Builder =
     """\b(?:withAuthJsonOn|withAuthJson|withAuthOn|withAuthForm|withAuth)\(|\bAction\b|\bEssentialAction\s*[{(]|\bactionBuilder\b""".r
+
   /** An unqualified call: `routes.ImageController.images(` or `xs.map(` is no helper of the file. */
   private val Call = """(?<![.\w])(\w+)\(""".r
+
   /** A member's start on a new line: its annotations (`@volatile`, `@scala.annotation.nowarn`,
     * `@throws[E]`, `@nowarn("…")`, arguments with one level of nested parentheses; strings are
     * blanked before the scan, [[blank]]), its modifiers (`case` of a case class or object among
@@ -88,10 +90,10 @@ class RouteAuthSpec extends Specification {
       var start = -1
       while (start < 0 && i < text.length) {
         text.charAt(i) match {
-          case '(' | '[' | '{' => depth += 1
-          case ')' | ']' | '}' => depth -= 1
+          case '(' | '[' | '{'                                                             => depth += 1
+          case ')' | ']' | '}'                                                             => depth -= 1
           case '=' if depth == 0 && !text.startsWith("=>", i) && !text.startsWith("==", i) => start = i + 1
-          case _ =>
+          case _                                                                           =>
         }
         i += 1
       }
@@ -130,7 +132,7 @@ class RouteAuthSpec extends Specification {
             depth -= 1
             if (depth < 0) end = i
           case '\n' if depth == 0 && NextMember.pattern.matcher(text).region(i, text.length).lookingAt() => end = i
-          case _ =>
+          case _                                                                                         =>
         }
         i += 1
       }
@@ -148,7 +150,7 @@ class RouteAuthSpec extends Specification {
     body(text, name).fold("none") { b =>
       Builder.findFirstMatchIn(b) match {
         case Some(m) if m.matched.startsWith("with") => "builder"
-        case Some(m) =>
+        case Some(m)                                 =>
           // a helper called before the bare Action may hold the builder
           helper(text, name, b.substring(0, m.start)).filter(_ => depth < 3).fold("Action")(h => scan(text, h, depth + 1))
         case None => helper(text, name, b).filter(_ => depth < 3).fold("none")(h => scan(text, h, depth + 1))
@@ -185,7 +187,8 @@ class RouteAuthSpec extends Specification {
         "  def listGeneric(v: Option[Int], p: Int): EssentialAction = noStore(withAuthOn(blocking)() { u => r => Ok })\n"
       val form = "def f(id: Long): EssentialAction =\n    withAuthForm(p(id)) { u => implicit r =>\n" +
         "      val script = isScript(r)\n      if (script) NoContent else Ok\n    }\n"
-      val innerVal = "def g(): EssentialAction = {\n    val p = perm(\"{\") // a (\n    withAuth(p) { u => r => Ok }\n  }\n"
+      val innerVal =
+        "def g(): EssentialAction = {\n    val p = perm(\"{\") // a (\n    withAuth(p) { u => r => Ok }\n  }\n"
       // neither the next member's builder nor a reverse route to a builder-made action counts
       val next = "def h(): EssentialAction = {\n    val x = 1\n    Action { r => Ok }\n  }\n" +
         "  def i(): EssentialAction = withAuth() { u => r => Ok }\n"
@@ -200,11 +203,13 @@ class RouteAuthSpec extends Specification {
     "read no builder or helper call in a comment or a literal" in {
       val commented = "def a(): EssentialAction = {\n    // withAuth() { u => r => Ok }\n    /* withAuthJson( */\n" +
         "    Action { r => Ok }\n  }\n"
-      val quoted = "def b(): EssentialAction = {\n    val s = \"withAuth(\"\n    val t = \"\"\"withAuthOn(blocking)\"\"\"\n" +
-        "    Action { r => Ok }\n  }\n"
+      val quoted =
+        "def b(): EssentialAction = {\n    val s = \"withAuth(\"\n    val t = \"\"\"withAuthOn(blocking)\"\"\"\n" +
+          "    Action { r => Ok }\n  }\n"
       // a helper named only in a comment or a string is not called
-      val helperInComment = "def c(): EssentialAction = {\n    // see d()\n    log(\"d()\")\n    Action { r => Ok }\n  }\n" +
-        "  def d(): EssentialAction = withAuth() { u => r => Ok }\n"
+      val helperInComment =
+        "def c(): EssentialAction = {\n    // see d()\n    log(\"d()\")\n    Action { r => Ok }\n  }\n" +
+          "  def d(): EssentialAction = withAuth() { u => r => Ok }\n"
       (builtWith(commented, "a") === "Action") and (builtWith(quoted, "b") === "Action") and
         (builtWith(helperInComment, "c") === "Action")
     }

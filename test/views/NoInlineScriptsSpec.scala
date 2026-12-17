@@ -34,19 +34,23 @@ class NoInlineScriptsSpec extends Specification {
     finally walk.close()
   }
 
-  private val Script    = """(?is)<script\b(.*?)>(.*?)</script>""".r
+  private val Script = """(?is)<script\b(.*?)>(.*?)</script>""".r
+
   /** A src attribute, not data-src. */
-  private val Src       = """(?i)(?<![\w-])src\s*=""".r
-  private val Json      = """(?i)(?<![\w-])type\s*=\s*["']application/json["']""".r
+  private val Src = """(?i)(?<![\w-])src\s*=""".r
+  private val Json = """(?i)(?<![\w-])type\s*=\s*["']application/json["']""".r
+
   /** An inline handler anywhere in the markup (outside script bodies): onerror="…", onClick='…',
-    * onload=@…; the whole template is searched, as a tag may hold Twirl's `=>` or `>` before it. */
-  private val Handler   = """(?i)(?<![\w-])on[a-z]+\s*=\s*["'@]""".r
-  private val JsUrl     = """(?i)javascript:""".r
-  private val Restore   = "if (window.wlxLargeSections) wlxLargeSections.restore(document);"
+    * onload=@…; the whole template is searched, as a tag may hold Twirl's `=>` or `>` before it.
+    */
+  private val Handler = """(?i)(?<![\w-])on[a-z]+\s*=\s*["'@]""".r
+  private val JsUrl = """(?i)javascript:""".r
+  private val Restore = "if (window.wlxLargeSections) wlxLargeSections.restore(document);"
   private val RestoreIn = Set("app/views/large/large.scala.html", "app/views/large/contestFile.scala.html")
 
   /** The kind of each script element without a src in `text`: "theme", "restore", "json" or
-    * "code". */
+    * "code".
+    */
   private def scriptKinds(file: String, text: String): Seq[String] =
     for {
       m <- Script.findAllMatchIn(text).toSeq
@@ -62,7 +66,8 @@ class NoInlineScriptsSpec extends Specification {
 
   /** The inline handlers and javascript: URLs in `text`'s markup, its scripts' bodies left out. */
   private def inlineCode(text: String): Seq[String] = {
-    val markup = Script.replaceAllIn(text, m => scala.util.matching.Regex.quoteReplacement(s"<script${m.group(1)}></script>"))
+    val markup =
+      Script.replaceAllIn(text, m => scala.util.matching.Regex.quoteReplacement(s"<script${m.group(1)}></script>"))
     (Handler.findAllIn(markup) ++ JsUrl.findAllIn(markup)).toSeq
   }
 

@@ -5,12 +5,12 @@ import org.intracer.wmua.ContestJury
 import org.scalawiki.MwBot
 import org.scalawiki.wlx.CampaignList
 import org.scalawiki.wlx.dto.{Contest, ContestType, Country, NoAdmDivision}
-import services.regions.RegionScheme
 import play.api.data.Form
 import play.api.data.Forms._
 import play.api.i18n.I18nSupport
 import play.api.mvc.{ControllerComponents, RequestHeader}
 import services.ContestService
+import services.regions.RegionScheme
 
 import javax.inject.Inject
 import scala.concurrent.Future

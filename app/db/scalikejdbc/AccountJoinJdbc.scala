@@ -86,7 +86,8 @@ object AccountJoinJdbc {
   /** The contests of the rounds, distinct, ascending. */
   def contestsOfRounds(roundIds: Seq[Long])(implicit session: DBSession = AutoSession): Seq[Long] =
     if (roundIds.isEmpty) Nil
-    else sql"SELECT DISTINCT contest_id FROM round WHERE id IN ($roundIds) ORDER BY contest_id".map(_.long(1)).list.apply()
+    else
+      sql"SELECT DISTINCT contest_id FROM round WHERE id IN ($roundIds) ORDER BY contest_id".map(_.long(1)).list.apply()
 
   /** Of `roundIds`, those that exist. */
   def existing(roundIds: Seq[Long])(implicit session: DBSession = AutoSession): Set[Long] =
@@ -122,6 +123,7 @@ object AccountJoinJdbc {
       joinedAside: Boolean, keptUnrated: Boolean, joinedUnrated: Boolean) {
     def merges: Boolean = keptAside == joinedAside && (keptUnrated || joinedUnrated)
     def collides: Boolean = !merges
+
     /** In a merge, which row goes: the joined account's, unless only the kept account's is unrated. */
     def dropsKept: Boolean = merges && keptUnrated && !joinedUnrated
   }
@@ -143,8 +145,9 @@ object AccountJoinJdbc {
       sql"""SELECT j.round_id, j.page_id, k.rate, j.rate, ${unrated(sqls"k")}, ${unrated(sqls"j")}
             FROM $jt j STRAIGHT_JOIN $kt k ON k.page_id = j.page_id AND k.jury_id = $kept AND k.round_id = j.round_id
             WHERE j.jury_id = $joined AND $inRounds"""
-        .map(rs => Pair(rs.long(1), rs.long(2), rs.int(3), rs.int(4), keptAside = kt == Aside, joinedAside = jt == Aside,
-          keptUnrated = rs.boolean(5), joinedUnrated = rs.boolean(6))).list.apply()
+        .map(rs =>
+          Pair(rs.long(1), rs.long(2), rs.int(3), rs.int(4), keptAside = kt == Aside, joinedAside = jt == Aside,
+            keptUnrated = rs.boolean(5), joinedUnrated = rs.boolean(6))).list.apply()
     }
     (of(Vote, Vote) ++ of(Aside, Aside) ++ of(Vote, Aside) ++ of(Aside, Vote)).sortBy(p => (p.roundId, p.pageId))
   }
@@ -218,9 +221,10 @@ object AccountJoinJdbc {
 
     def matched(own: Seq[Row], other: Seq[Row], keptTableAside: Boolean, joinedTableAside: Boolean) = {
       val byPage = other.map(r => r.pageId -> r).toMap
-      own.flatMap(j => byPage.get(j.pageId).map { k =>
-        (j, k, Pair(roundId, j.pageId, k.rate, j.rate, keptTableAside, joinedTableAside, isUnrated(k), isUnrated(j)))
-      })
+      own.flatMap(j =>
+        byPage.get(j.pageId).map { k =>
+          (j, k, Pair(roundId, j.pageId, k.rate, j.rate, keptTableAside, joinedTableAside, isUnrated(k), isUnrated(j)))
+        })
     }
     val votePairs = matched(joinedVotes, keptVotes, keptTableAside = false, joinedTableAside = false)
     val asidePairs = matched(joinedAside, keptAside, keptTableAside = true, joinedTableAside = true)
@@ -254,7 +258,8 @@ object AccountJoinJdbc {
       mergedVotes.grouped(1000).foreach(chunk => sql"DELETE FROM vote WHERE id IN ($chunk)".update.apply())
       val votes = sql"UPDATE vote SET jury_id = $kept WHERE jury_id = $joined AND round_id = $roundId".update.apply()
       mergedAside.grouped(1000).foreach(chunk => sql"DELETE FROM vote_aside WHERE id IN ($chunk)".update.apply())
-      val aside = sql"UPDATE vote_aside SET jury_id = $kept WHERE jury_id = $joined AND round_id = $roundId".update.apply()
+      val aside =
+        sql"UPDATE vote_aside SET jury_id = $kept WHERE jury_id = $joined AND round_id = $roundId".update.apply()
       // a merge removed a vote row: the files' assigned counts changed (round_image, P2a)
       if (mergedVotes.nonEmpty && roundExists) RoundCounts.markRounds(Seq(roundId))
       Right(Moved(votes, aside, mergedVotes.size, mergedAside.size, roundUser))
@@ -297,7 +302,8 @@ object AccountJoinJdbc {
     * distribution, a juror being added) or it is frozen (`freeze_count > 0`).
     */
   def roundBusy(roundId: Long)(implicit session: DBSession): Boolean =
-    services.jobs.JobJdbc.activeByDedupeKey(services.distribution.RoundDistributionHandler.dedupeKey(roundId)).isDefined ||
+    services.jobs.JobJdbc.activeByDedupeKey(
+      services.distribution.RoundDistributionHandler.dedupeKey(roundId)).isDefined ||
       sql"SELECT freeze_count FROM round WHERE id = $roundId".map(_.intOpt(1).getOrElse(0)).single.apply().exists(_ > 0)
 
   /** Of `roundIds`, those being distributed: `distributing = 1` (being created, held in review
@@ -326,8 +332,9 @@ object AccountJoinJdbc {
       session: DBSession): Seq[(Long, Option[String], String, String)] = {
     val keptRows = sql"SELECT contest_id, role FROM user_contest WHERE user_id = $kept FOR UPDATE"
       .map(rs => rs.long(1) -> rs.string(2)).list.apply().toMap
-    val joinedRows = sql"SELECT contest_id, role FROM user_contest WHERE user_id = $joined ORDER BY contest_id FOR UPDATE"
-      .map(rs => rs.long(1) -> rs.string(2)).list.apply().filter { case (c, _) => only.forall(_.contains(c)) }
+    val joinedRows =
+      sql"SELECT contest_id, role FROM user_contest WHERE user_id = $joined ORDER BY contest_id FOR UPDATE"
+        .map(rs => rs.long(1) -> rs.string(2)).list.apply().filter { case (c, _) => only.forall(_.contains(c)) }
     joinedRows.flatMap { case (contestId, joinedRole) =>
       keptRows.get(contestId) match {
         case None =>
@@ -345,11 +352,11 @@ object AccountJoinJdbc {
     * without access (board, auditor, staff) 1, `no` and anything else 0.
     */
   def roleRank(role: String): Int = role match {
-    case User.ADMIN_ROLE                         => 4
-    case "organizer"                             => 3
-    case User.JURY_ROLE                          => 2
-    case r if User.NON_ACCESS_ROLES.contains(r)  => 1
-    case _                                       => 0
+    case User.ADMIN_ROLE                        => 4
+    case "organizer"                            => 3
+    case User.JURY_ROLE                         => 2
+    case r if User.NON_ACCESS_ROLES.contains(r) => 1
+    case _                                      => 0
   }
 
   /** The role a merge gives a contest where the kept account has `keptRole` and the joined one
@@ -402,7 +409,8 @@ object AccountJoinJdbc {
           FROM users WHERE id = $accountId""".map(_.boolean(1)).single.apply().contains(true)
 
   /** Sets the kept account's wiki account and its verification (the join's CoI rule). */
-  def setWikiAccount(accountId: Long, wikiAccount: Option[String], verified: Boolean)(implicit session: DBSession): Unit =
+  def setWikiAccount(accountId: Long, wikiAccount: Option[String], verified: Boolean)(
+      implicit session: DBSession): Unit =
     sql"""UPDATE users SET wiki_account = $wikiAccount,
             wiki_account_verified_at = IF($verified, COALESCE(wiki_account_verified_at, NOW(3)), NULL)
           WHERE id = $accountId""".update.apply(): Unit

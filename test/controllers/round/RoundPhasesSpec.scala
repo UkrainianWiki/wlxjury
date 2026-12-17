@@ -4,8 +4,15 @@ package round
 import db.scalikejdbc._
 import flow.Phase
 import scalikejdbc._
-import services.distribution.{RoundConflictsHandler, RoundDistributionHandler, RoundFreezes, RoundJobHold,
-  RoundMembershipHandler, RoundRebalanceHandler, RoundStartBlock}
+import services.distribution.{
+  RoundConflictsHandler,
+  RoundDistributionHandler,
+  RoundFreezes,
+  RoundJobHold,
+  RoundMembershipHandler,
+  RoundRebalanceHandler,
+  RoundStartBlock
+}
 import testkit.{DbSpec, RoundPhaseFixtures}
 
 /** A round's phase (`flow.Phase`) from what the Rounds page reads of it: the round of each phase is in it, a round
@@ -37,13 +44,15 @@ class RoundPhasesSpec extends DbSpec with RoundPhaseFixtures {
     }
     "be RoundNextStep's state for a round being set up, and none of its four otherwise" in {
       val c = phaseContest()
-      val states = Map[Phase, RoundNextStep.State](Phase.Matching -> RoundNextStep.Matching, Phase.NoFiles -> RoundNextStep.NoFiles,
+      val states = Map[Phase, RoundNextStep.State](Phase.Matching -> RoundNextStep.Matching,
+        Phase.NoFiles -> RoundNextStep.NoFiles,
         Phase.Unfinished -> RoundNextStep.Unfinished, Phase.Ready -> RoundNextStep.Ready)
       Phase.all.map { phase =>
         val round = roundIn(c, phase)
-        val job   = RoundStartBlock.latestByKind(Seq(round.getId)).get(RoundDistributionHandler.Kind).flatMap(_.get(round.getId))
+        val job =
+          RoundStartBlock.latestByKind(Seq(round.getId)).get(RoundDistributionHandler.Kind).flatMap(_.get(round.getId))
         val count = RoundNextStep.inCount(round)
-        val read  = RoundPhases.of(round, job, RoundJobHold.of(round), leftFrozen = false, filesIn = count)
+        val read = RoundPhases.of(round, job, RoundJobHold.of(round), leftFrozen = false, filesIn = count)
         states.get(read) -> RoundNextStep.of(round, job, count).map(_.state)
       } must_== Phase.all.map(p => states.get(p) -> states.get(p))
     }
@@ -53,15 +62,16 @@ class RoundPhasesSpec extends DbSpec with RoundPhaseFixtures {
 
     "give each round the reading of that round alone, in every phase, with what it was read from" in {
       val (_, rounds, reapply) = twentyRounds()
-      val read        = RoundPhases.readings(rounds)
-      val failed      = read.byRound(reapply.getId)
-      val alone       = rounds.map(r => r.getId -> RoundPhases.reading(r)).toMap
-      val count       = (r: Round) => RoundImageJdbc.statusCounts(r.getId).getOrElse(RoundImageJdbc.Status.In, 0)
-      val latest      = RoundStartBlock.latestJobs(rounds.flatMap(_.id))
-      val phases      = alone.values.map(_.phase).toSet
+      val read = RoundPhases.readings(rounds)
+      val failed = read.byRound(reapply.getId)
+      val alone = rounds.map(r => r.getId -> RoundPhases.reading(r)).toMap
+      val count = (r: Round) => RoundImageJdbc.statusCounts(r.getId).getOrElse(RoundImageJdbc.Status.In, 0)
+      val latest = RoundStartBlock.latestJobs(rounds.flatMap(_.id))
+      val phases = alone.values.map(_.phase).toSet
       (rounds.size === 20) and (read.byRound === alone) and
         // a failed re-apply behind a newer job of another kind: unfinished, its start block from its distribution
-        (failed.phase === Phase.Unfinished) and (failed.latestJob.map(_.kind) must beSome(RoundRebalanceHandler.Kind)) and
+        (failed.phase === Phase.Unfinished) and
+        (failed.latestJob.map(_.kind) must beSome(RoundRebalanceHandler.Kind)) and
         (failed.latestDistribution.map(j => j.kind -> j.status) must
           beSome(RoundDistributionHandler.Kind -> services.jobs.JobStatus.Failed)) and
         (RoundStartBlock.of(reapply, failed.latestDistribution) === Some(RoundStartBlock.ReapplyFailed)) and

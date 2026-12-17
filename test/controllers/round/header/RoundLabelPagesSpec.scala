@@ -43,7 +43,8 @@ class RoundLabelPagesSpec extends AppDbSpec with RoundPhaseFixtures {
     */
   private def words(d: Document): String = {
     val body = d.body
-    (Seq(body.text) ++ body.select("[title], [aria-label]").asScala.flatMap(e => Seq(e.attr("title"), e.attr("aria-label"))))
+    (Seq(body.text) ++ body.select("[title], [aria-label]").asScala.flatMap(e =>
+      Seq(e.attr("title"), e.attr("aria-label"))))
       .mkString(" ‖ ")
   }
 
@@ -73,7 +74,8 @@ class RoundLabelPagesSpec extends AppDbSpec with RoundPhaseFixtures {
       .map(m => text.substring((m.start - 40).max(0), (m.end + 5).min(text.length))).toSeq
 
   /** The page's own sentences about its round: its notices, alerts, and a refused action's reason in its place. */
-  private val OwnTexts = ".alert, [role=status], [role=alert], .wlx-rules-reason, [id$=-refused], [id$=-locked], [id$=-notice]"
+  private val OwnTexts =
+    ".alert, [role=status], [role=alert], .wlx-rules-reason, [id$=-refused], [id$=-locked], [id$=-notice]"
 
   "the round pages" should {
 
@@ -97,10 +99,11 @@ class RoundLabelPagesSpec extends AppDbSpec with RoundPhaseFixtures {
         val found = rounds.flatMap { case (phase, round) =>
           namedAtHand(c, round)
           for {
-            user   <- Seq(c.admin, c.root)
-            path   <- tabs(round)
+            user <- Seq(c.admin, c.root)
+            path <- tabs(round)
             result = get(app, user, path)
-            hit    <- if (status(result) != OK) Seq(s"status ${status(result)}") else hits(Jsoup.parse(contentAsString(result)))
+            hit <-
+              if (status(result) != OK) Seq(s"status ${status(result)}") else hits(Jsoup.parse(contentAsString(result)))
           } yield s"${phase.id} ${user.email} $path: $hit"
         }
         found must beEmpty

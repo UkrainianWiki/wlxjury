@@ -23,9 +23,9 @@ final class HikariTestPool private (val hikari: HikariDataSource)
   private def mx = Option(hikari.getHikariPoolMXBean)
 
   override def numActive: Int = mx.fold(0)(_.getActiveConnections)
-  override def numIdle: Int   = mx.fold(0)(_.getIdleConnections)
+  override def numIdle: Int = mx.fold(0)(_.getIdleConnections)
   override def maxActive: Int = hikari.getMaximumPoolSize
-  override def maxIdle: Int   = hikari.getMaximumPoolSize
+  override def maxIdle: Int = hikari.getMaximumPoolSize
   override def toString: String = s"HikariTestPool(${hikari.getPoolName}, max ${hikari.getMaximumPoolSize})"
 }
 
@@ -38,8 +38,8 @@ object HikariTestPool {
     *                  default (WritePathStress sets it per variant with SET GLOBAL)
     */
   def apply(url: String, user: String, password: String, name: String,
-            minimumIdle: Int, maximumPoolSize: Int,
-            isolation: Option[String] = Some(ReadCommitted)): HikariTestPool = {
+      minimumIdle: Int, maximumPoolSize: Int,
+      isolation: Option[String] = Some(ReadCommitted)): HikariTestPool = {
     val c = new HikariConfig()
     c.setJdbcUrl(url)
     c.setUsername(user)

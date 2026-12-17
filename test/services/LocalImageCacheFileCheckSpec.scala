@@ -74,7 +74,8 @@ class LocalImageCacheFileCheckSpec
       DB.localTx { implicit s =>
         val categoryId = sql"INSERT INTO category (title) VALUES ('Category:Test')".updateAndReturnGeneratedKey()
         sql"UPDATE contest_jury SET category_id = $categoryId WHERE id = ${contest.getId}".update()
-        images.foreach(i => sql"INSERT INTO category_members (category_id, page_id) VALUES ($categoryId, ${i.pageId})".update())
+        images.foreach(i =>
+          sql"INSERT INTO category_members (category_id, page_id) VALUES ($categoryId, ${i.pageId})".update())
         DeletedFiles.markDeleted(Seq(2L))
       }
       ImageJdbc.findByContestId(contest.getId).map(_.pageId) === List(1L)

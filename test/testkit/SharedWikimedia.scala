@@ -7,8 +7,18 @@ import org.scalawiki.wlx.dto.{Contest, Monument}
 import play.api.inject.bind
 import play.api.inject.guice.GuiceableModule
 import play.api.libs.json.JsObject
-import services.imports.{CommonsSource, FakeCommonsSource, FakeMonumentListSource, FilePage, FileTitlePage, ImportSource,
-  MonumentListSource, MwCommonsSource, MwMonumentListSource, NameProbe}
+import services.imports.{
+  CommonsSource,
+  FakeCommonsSource,
+  FakeMonumentListSource,
+  FilePage,
+  FileTitlePage,
+  ImportSource,
+  MonumentListSource,
+  MwCommonsSource,
+  MwMonumentListSource,
+  NameProbe
+}
 
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.duration.FiniteDuration
@@ -88,7 +98,8 @@ final class SwappableCommonsSource @Inject() (live: MwCommonsSource) extends Com
     delegate.listFileTitles(source, cursor, limit)
   def files(pageIds: Seq[Long], info: Boolean, text: Boolean): Seq[Page] = delegate.files(pageIds, info, text)
   def missingFiles(pageIds: Seq[Long]): Seq[Long] = delegate.missingFiles(pageIds)
-  def filesByTitles(titles: Seq[String], info: Boolean, text: Boolean): Seq[Page] = delegate.filesByTitles(titles, info, text)
+  def filesByTitles(titles: Seq[String], info: Boolean, text: Boolean): Seq[Page] =
+    delegate.filesByTitles(titles, info, text)
   def titleTargets(titles: Seq[String]): Map[String, String] = delegate.titleTargets(titles)
   def categoryFileCount(category: String): Option[Long] = delegate.categoryFileCount(category)
   def probeName(name: String, timeout: FiniteDuration, countPageFiles: Boolean = true): NameProbe =

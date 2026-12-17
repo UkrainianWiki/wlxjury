@@ -27,8 +27,10 @@ class JobNumberFlashSpec extends AppDbSpec {
   private def lastJobId(): Long = DB.readOnly(implicit s => sql"SELECT MAX(id) FROM job".map(_.long(1)).single().get)
 
   private def queue(app: Application, root: User, path: String): Option[String] = {
-    val result = route(app, FakeRequest(POST, path).withSession(Secured.UserName -> root.email)
-      .withFormUrlEncodedBody().withCSRFToken).get
+    val result = route(app,
+      FakeRequest(POST, path).withSession(Secured.UserName -> root.email)
+        .withFormUrlEncodedBody().withCSRFToken)
+      .get
     status(result) must_=== SEE_OTHER
     flash(result).get("success")
   }

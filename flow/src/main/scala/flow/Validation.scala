@@ -15,12 +15,18 @@ object Validation {
     val noEntry = Viewer.all.filterNot(model.entry.contains).map(v => s"${v.id} has no entry: no first page")
 
     val places =
-      model.entry.toSeq.collect { case (viewer, id) if lost(id) => s"the entry of ${viewer.id} is ${id.id}, which is no page" } ++
-        model.next.toSeq.collect { case (phase, id) if lost(id) => s"the next step of ${phase.id} is ${id.id}, which is no page" } ++
+      model.entry.toSeq.collect {
+        case (viewer, id) if lost(id) => s"the entry of ${viewer.id} is ${id.id}, which is no page"
+      } ++
+        model.next.toSeq.collect {
+          case (phase, id) if lost(id) => s"the next step of ${phase.id} is ${id.id}, which is no page"
+        } ++
         model.menu.toSeq.flatMap(_.items).collect {
           case item if lost(item.to) => s"the round menu links ${item.to.id}, which is no page"
         } ++
-        model.menu.toSeq.flatMap(_.on).collect { case id if lost(id) => s"the round menu is on ${id.id}, which is no page" }
+        model.menu.toSeq.flatMap(_.on).collect {
+          case id if lost(id) => s"the round menu is on ${id.id}, which is no page"
+        }
 
     val perPage = model.pages.flatMap { p =>
       val at = p.id.id
@@ -46,7 +52,7 @@ object Validation {
         }
         val unwalked = c match {
           case _: Button => Nil
-          case _ =>
+          case _         =>
             c.shown.phases.toSeq.flatMap(own => Phase.all.filter(own).filterNot(model.walked)).map(_.id) match {
               case Nil     => Nil
               case outside => Seq(s"$where: a link in ${outside.mkString(", ")}, which the model does not walk")
@@ -54,7 +60,7 @@ object Validation {
         }
         val unwalkedBy = c match {
           case _: Button => Nil
-          case _ =>
+          case _         =>
             c.shown.viewers.toSeq.flatMap(own => Viewer.all.filter(own).filterNot(model.walkedBy)).map(_.id) match {
               case Nil     => Nil
               case outside => Seq(s"$where: a link for ${outside.mkString(", ")}, for whom the model does not walk")
@@ -62,7 +68,7 @@ object Validation {
         }
         val unseen =
           if (c.shown.viewers.exists(v => (v intersect p.viewers).isEmpty) ||
-            c.shown.phases.exists(ph => (ph intersect p.phases).isEmpty))
+              c.shown.phases.exists(ph => (ph intersect p.phases).isEmpty))
             Seq(s"$where: nobody ever sees it: its viewers or phases share nothing with its page's")
           else Nil
         val words =
@@ -90,10 +96,11 @@ object Validation {
       }
       val buttons = m.buttons.flatMap { b =>
         val words =
-          if (wordless(b.label)) Seq(s"the round menu's button ${b.id}: its label ${b.label.key} is no message key, and it has no text")
+          if (wordless(b.label))
+            Seq(s"the round menu's button ${b.id}: its label ${b.label.key} is no message key, and it has no text")
           else Nil
         val viewers = b.shown.viewers.getOrElse(Viewer.all.toSet)
-        val phases  = b.shown.phases.getOrElse(Phase.all.toSet)
+        val phases = b.shown.phases.getOrElse(Phase.all.toSet)
         val unseen =
           if (pages.exists(p => (viewers intersect p.viewers).nonEmpty && (phases intersect p.phases).nonEmpty)) Nil
           else Seq(s"the round menu's button ${b.id}: no page of the menu ever shows it")

@@ -1,7 +1,7 @@
 package modules
 
-import play.api.{Configuration, Logger}
 import play.api.inject.ApplicationLifecycle
+import play.api.{Configuration, Logger}
 import services.counts.RoundCountsRecompute
 
 import java.util.concurrent.{Executors, ScheduledExecutorService, TimeUnit}
@@ -65,7 +65,7 @@ object RoundCountsTimer {
     try f
     catch {
       case e: VirtualMachineError => throw e
-      case e: Throwable =>
+      case e: Throwable           =>
         // the class only: a driver's message may quote values (db practices §1.6)
         logger.warn(s"round_counts_tick_failed error=${e.getClass.getSimpleName}")
     }

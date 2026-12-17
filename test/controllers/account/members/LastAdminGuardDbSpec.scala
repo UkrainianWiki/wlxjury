@@ -1,11 +1,11 @@
 package controllers
 package account.members
 
+import LastAdminGuardFixture.{admin, dropped, invitation, role}
 import db.scalikejdbc.{AccountTokenJdbc, User, UserContestJdbc}
 import services.AccountTokenService
-import testkit.{AccountTestSupport, DbSpec}
 import testkit.Fixtures.verifiedRoot
-import LastAdminGuardFixture.{admin, dropped, invitation, role}
+import testkit.{AccountTestSupport, DbSpec}
 
 /** The last-admin guard on the database alone, without the Play app: an invitation's role does not demote the
   * contest's last admin when accepted through a Google or Wikimedia sign-in ([[AccountTokenService.acceptByProvider]])
@@ -49,6 +49,7 @@ private[members] object LastAdminGuardFixture extends AccountTestSupport {
     AccountTokenService.create(u.getId, AccountTokenJdbc.Invitation, u.email, Some(contestId), Some(role), by.id)._2
 
   def dropped(log: Seq[String], u: User, contestId: Long = 10): Boolean =
-    log.exists(l => l.startsWith("invitation_role_dropped reason=last_admin") && l.contains(s"accountId=${u.getId}") &&
-      l.contains(s"contestId=$contestId"))
+    log.exists(l =>
+      l.startsWith("invitation_role_dropped reason=last_admin") && l.contains(s"accountId=${u.getId}") &&
+        l.contains(s"contestId=$contestId"))
 }

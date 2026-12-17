@@ -1,5 +1,6 @@
 package gatling.setup
 
+import com.sun.management.GarbageCollectionNotificationInfo
 import db.scalikejdbc.{Round, RoundImageJdbc, User, WriteTx}
 import play.api.Configuration
 import scalikejdbc._
@@ -7,16 +8,14 @@ import services.distribution.{RoundConflictsHandler, RoundConflictsService, Roun
 import services.jobs.{Job, JobJdbc, JobScheduler, StepContext, StepResult}
 
 import java.io.{File, PrintWriter}
-import com.sun.management.GarbageCollectionNotificationInfo
-
 import java.lang.management.{ManagementFactory, MemoryType}
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.util.concurrent.ConcurrentLinkedQueue
 import javax.management.openmbean.CompositeData
 import javax.management.{Notification, NotificationEmitter, NotificationListener}
-import scala.jdk.CollectionConverters._
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
 import scala.collection.mutable.ListBuffer
+import scala.jdk.CollectionConverters._
 
 /** The `round_conflicts` job's steps on the Gatling fixture (docs/plans/2026-12-06-disqualify-open-round.md, part 3,
   * task 10): the fixture's author with the most files made a juror of the contest (a conflict of interest of each of
@@ -47,12 +46,14 @@ object CoiJobBenchmark {
   implicit private val session: DBSession = AutoSession
 
   def main(args: Array[String]): Unit = {
-    val status = try { body(); 0 } catch { case e: Throwable => e.printStackTrace(); 1 }
+    val status = try { body(); 0 }
+    catch { case e: Throwable => e.printStackTrace(); 1 }
     sys.exit(status)
   }
 
   /** One step as measured; `from` and `to` its JVM uptime in ms, for the GCs that started in it. */
-  private final case class StepRun(action: String, phase: String, files: Long, rows: Long, ms: Double, from: Long, to: Long,
+  private final case class StepRun(action: String, phase: String, files: Long, rows: Long, ms: Double, from: Long,
+      to: Long,
       liveMb: Long)
 
   /** A GC: its start and end (JVM uptime, ms), its cause, and the heap after it (MB). */
@@ -64,15 +65,18 @@ object CoiJobBenchmark {
     ManagementFactory.getMemoryPoolMXBeans.asScala.filter(_.getType == MemoryType.HEAP).map(_.getName).toSet
 
   ManagementFactory.getGarbageCollectorMXBeans.asScala.foreach {
-    case e: NotificationEmitter => e.addNotificationListener(new NotificationListener {
-      override def handleNotification(n: Notification, handback: Any): Unit =
-        if (n.getType == GarbageCollectionNotificationInfo.GARBAGE_COLLECTION_NOTIFICATION) {
-          val info = GarbageCollectionNotificationInfo.from(n.getUserData.asInstanceOf[CompositeData])
-          val after = info.getGcInfo.getMemoryUsageAfterGc.asScala.collect {
-            case (pool, usage) if heapPools.contains(pool) => usage.getUsed }.sum
-          gcs.add(Gc(info.getGcInfo.getStartTime, info.getGcInfo.getEndTime, info.getGcCause, after / 1024 / 1024))
-        }
-    }, null, null)
+    case e: NotificationEmitter => e.addNotificationListener(
+        new NotificationListener {
+          override def handleNotification(n: Notification, handback: Any): Unit =
+            if (n.getType == GarbageCollectionNotificationInfo.GARBAGE_COLLECTION_NOTIFICATION) {
+              val info = GarbageCollectionNotificationInfo.from(n.getUserData.asInstanceOf[CompositeData])
+              val after = info.getGcInfo.getMemoryUsageAfterGc.asScala.collect {
+                case (pool, usage) if heapPools.contains(pool) => usage.getUsed
+              }.sum
+              gcs.add(Gc(info.getGcInfo.getStartTime, info.getGcInfo.getEndTime, info.getGcCause, after / 1024 / 1024))
+            }
+        },
+        null, null)
     case _ => ()
   }
 
@@ -134,45 +138,52 @@ object CoiJobBenchmark {
         .map(rs => rs.string(1) -> rs.long(2)).single().get
       // the author's account, a juror of the contest: each of their files a conflict of interest
       val juror = User.findByEmail("coi-bench-juror@gatling.test").headOption.getOrElse(User.create(User("Bench juror",
-        "coi-bench-juror@gatling.test", None, Set(User.JURY_ROLE), Some("hash"), Some(f.contestId), wikiAccount = Some(author))))
+        "coi-bench-juror@gatling.test", None, Set(User.JURY_ROLE), Some("hash"), Some(f.contestId),
+        wikiAccount = Some(author))))
       val admin = User.findById(f.organizer._1).flatMap(u => User.findInContest(u.getId, f.contestId)).get
       val round = Round.findById(roundId).get
       val votes = sql"SELECT COUNT(*) FROM vote WHERE round_id = $roundId".map(_.long(1)).single().get
       val version = sql"SELECT VERSION()".map(_.string(1)).single().get
       val commit = try scala.sys.process.Process(Seq("git", "rev-parse", "--short", "HEAD")).!!.trim
-        catch { case _: Exception => "unknown" }
-      say(s"CoiJobBenchmark $stamp at commit $commit: MariaDB $version, round $roundId (binary, open: ${round.active}), $votes vote rows; " +
-        s"the conflicts: $files files of one author (account ${juror.getId}); windows ${windows.mkString(", ")} " +
-        s"(clamped to 1..${RoundImageJdbc.Chunk}); heap max ${Runtime.getRuntime.maxMemory / 1024 / 1024} MB; SQL logging off; " +
-        "a step's time is the handler's (without the job row's update and the commit), a job's total from the press to Done")
+      catch { case _: Exception => "unknown" }
+      say(
+        s"CoiJobBenchmark $stamp at commit $commit: MariaDB $version, round $roundId (binary, open: ${round.active}), $votes vote rows; " +
+          s"the conflicts: $files files of one author (account ${juror.getId}); windows ${windows.mkString(", ")} " +
+          s"(clamped to 1..${RoundImageJdbc.Chunk}); heap max ${Runtime.getRuntime.maxMemory / 1024 / 1024} MB; SQL logging off; " +
+          "a step's time is the handler's (without the job row's update and the commit), a job's total from the press to Done")
       require(round.active && round.freezeCount == 0, "the binary round open")
       val distribution = app.injector.instanceOf[RoundDistributionHandler]
       say("window (taken) | action | phase | steps | files per step | vote rows per step | handler ms median (min-max) | max heap after a GC started in a step MB | live heap after a step MB (max)")
       windows.foreach { window =>
         val handler = new Timed(Configuration("jobs.roundConflicts.chunkFiles" -> window))
-        val scheduler = new JobScheduler(Seq(handler, distribution), JobScheduler.Settings(mode = JobScheduler.Mode.Inline))
+        val scheduler =
+          new JobScheduler(Seq(handler, distribution), JobScheduler.Settings(mode = JobScheduler.Mode.Inline))
         val service = new RoundConflictsService(scheduler)
         // the press, then the job run inline to its end: every step's transaction with its update and commit
         def run(action: String, selection: RoundConflictsService.Selection, reason: Option[String]): (Job, Double) = {
           val t0 = System.nanoTime()
-          val queued = service.queue(admin, Round.findById(roundId).get, action, selection, reason, RoundConflictsHandler.Source.Tab)
+          val queued = service.queue(admin, Round.findById(roundId).get, action, selection, reason,
+            RoundConflictsHandler.Source.Tab)
           val total = (System.nanoTime() - t0) / 1e6
           val job = JobJdbc.findById(queued.toOption.getOrElse(sys.error(s"refused: $queued")).id).get
           require(job.isDone, s"job ${job.id} ${job.status}: ${job.failure}")
           job -> total
         }
-        val (dq, dqTotal) = run(RoundConflictsHandler.Action.Disqualify, RoundConflictsService.Selection.People(Seq(juror.getId)), None)
+        val (dq, dqTotal) =
+          run(RoundConflictsHandler.Action.Disqualify, RoundConflictsService.Selection.People(Seq(juror.getId)), None)
         val dqFlags = Round.findById(roundId).map(r => (r.active, r.freezeCount)).get
         val (rq, rqTotal) = run(RoundConflictsHandler.Action.Requalify, RoundConflictsService.Selection.All,
           Some(db.scalikejdbc.RoundConflicts.RequalifyReason.MistakenMatch))
         val rqFlags = Round.findById(roundId).map(r => (r.active, r.freezeCount)).get
         // the GC notifications come asynchronously: let the last ones arrive before they are matched to the steps
         Thread.sleep(1000)
-        say(s"window $window (taken ${handler.chunkFiles}): disqualify job ${dq.id} asked ${RoundConflictsHandler.askedOf(dq)}, " +
-          s"done ${RoundConflictsHandler.stateOf(dq).done}, total ${f1(dqTotal)} ms, round after $dqFlags; requalify job " +
-          s"${rq.id} done ${RoundConflictsHandler.stateOf(rq).done}, total ${f1(rqTotal)} ms, round after $rqFlags")
+        say(
+          s"window $window (taken ${handler.chunkFiles}): disqualify job ${dq.id} asked ${RoundConflictsHandler.askedOf(dq)}, " +
+            s"done ${RoundConflictsHandler.stateOf(dq).done}, total ${f1(dqTotal)} ms, round after $dqFlags; requalify job " +
+            s"${rq.id} done ${RoundConflictsHandler.stateOf(rq).done}, total ${f1(rqTotal)} ms, round after $rqFlags")
         handler.runs.toSeq.groupBy(r => (r.action, r.phase)).toSeq.sortBy { case ((a, p), _) =>
-          (a != RoundConflictsHandler.Action.Disqualify, Seq("pause", "apply", "verify").indexOf(p)) }.foreach { case ((a, p), rs) =>
+          (a != RoundConflictsHandler.Action.Disqualify, Seq("pause", "apply", "verify").indexOf(p))
+        }.foreach { case ((a, p), rs) =>
           val ms = rs.map(_.ms).toSeq
           say(s"$window (${handler.chunkFiles}) | $a | $p | ${rs.size} | ${median(rs.map(_.files.toDouble)).toLong} | " +
             s"${median(rs.map(_.rows.toDouble)).toLong} (max ${rs.map(_.rows).max}) | ${f1(median(ms))} (${f1(ms.min)}-${f1(ms.max)}) | " +

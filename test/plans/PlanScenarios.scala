@@ -1,10 +1,10 @@
 package plans
 
 import controllers.{GalleryView, ListOrder, Pager, RoundList, VoteFilter}
-import plans.PlanSeed.{CornerFiles, Corner, Images}
-import plans.StatementCapture.within
 import db.scalikejdbc.{CategoryLinkJdbc, ContestJuryJdbc, MonumentJdbc, Round, RoundStatLinks, RoundUser, User, VoteJdbc}
 import org.intracer.wmua.{CommentJdbc, Image}
+import plans.PlanSeed.{Corner, CornerFiles, Images}
+import plans.StatementCapture.within
 import services.{GalleryService, TestRoundServices}
 
 /** What QueryPlanSpec runs, as the corner's juror, each in its own capture context. The SQL is
@@ -218,7 +218,9 @@ object PlanScenarios {
   def voteMovesByRound(m: PlanSeed.Moves): Seq[String] = {
     import db.scalikejdbc.{ImageJdbc, RoundWrites}
     Seq(
-      rolledBack(MoveAsideInRound) { implicit s => RoundWrites.lock(Seq(m.a)); ImageJdbc.moveVotesAsideInRound(m.a, m.aside) },
+      rolledBack(MoveAsideInRound) { implicit s =>
+        RoundWrites.lock(Seq(m.a)); ImageJdbc.moveVotesAsideInRound(m.a, m.aside)
+      },
       rolledBack(MoveBackInRound) { implicit s => RoundWrites.lock(Seq(m.a)); ImageJdbc.moveVotesBackInRound(m.a, m.back) },
       rolledBack(MoveArchive)(s => services.imports.DeletedFiles.markDeleted(m.archive)(s)))
   }
@@ -246,7 +248,8 @@ object PlanScenarios {
       // a move's and a reassign's rows by their ids: the first juror's of these files, and the round's rows aside
       VoteJdbc.lockInRoundByIds(m.a, votes.collect { case (id, page, juror, _) if juror == m.jurors.head => id -> page })
       VoteJdbc.lockInRoundByIds(m.a,
-        sql"SELECT id, page_id FROM vote_aside WHERE round_id = ${m.a} ORDER BY id".map(rs => rs.long(1) -> rs.long(2)).list(),
+        sql"SELECT id, page_id FROM vote_aside WHERE round_id = ${m.a} ORDER BY id".map(rs =>
+          rs.long(1) -> rs.long(2)).list(),
         aside = true)
       VoteJdbc.votedByCriteria(ids)
       // the check's rates of no vote: the fixture's rates of the first archive file's votes (found, left) and of
@@ -272,10 +275,12 @@ object PlanScenarios {
     */
   def distribution(corner: Corner): Unit = within(DistributionScenario) {
     val contest = ContestJuryJdbc.findById(corner.contestId).get
-    val files = (PlanSeed.Images - 299 to PlanSeed.Images).map(id => Image(id.toLong, s"File:Query plan $id.jpg", None, None, 4000, 3000, None))
+    val files = (PlanSeed.Images - 299 to PlanSeed.Images).map(id =>
+      Image(id.toLong, s"File:Query plan $id.jpg", None, None, 4000, 3000, None))
     CategoryLinkJdbc.addToCategory(contest.categoryId.get, files)
     val others = (1 to 2).map(i =>
-      User.create(User(s"Distribution juror $i", s"distribution-juror-$i@plans.test", None, Set("jury"), contestId = contest.id)))
+      User.create(
+        User(s"Distribution juror $i", s"distribution-juror-$i@plans.test", None, Set("jury"), contestId = contest.id)))
     val roundService = TestRoundServices.roundService()
     val round = roundService.createNewRound(
       Round(None, PlanSeed.PastRounds + 2, Some("Distributed round"), corner.contestId, distribution = 2, active = true),

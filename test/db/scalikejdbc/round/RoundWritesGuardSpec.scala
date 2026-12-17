@@ -38,7 +38,9 @@ class RoundWritesGuardSpec extends DbSpec {
     }
     "run with it" in {
       val (round, _) = setUp()
-      (DB.localTx { implicit s => RoundWrites.lock(Seq(round)); VoteJdbc.deleteVotes(sqls"v.round_id = $round") } === 1) and
+      (DB.localTx { implicit s =>
+        RoundWrites.lock(Seq(round)); VoteJdbc.deleteVotes(sqls"v.round_id = $round")
+      } === 1) and
         (votes(round) === 0) and (RoundImageInvariants.violations(round) must beEmpty)
     }
     "not take a lock of an earlier transaction on the pool for this one's" in {
@@ -96,7 +98,8 @@ class RoundWritesGuardSpec extends DbSpec {
     "be refused by the round lock, and give a vote's insert a transaction of its own" in {
       val (round, juror) = setUp()
       imageDao.batchInsert(Seq(Image(2L, "File:Image2.jpg", None, None, 640, 480, Some("07-101-0002"))))
-      (DB.autoCommit(implicit s => RoundWrites.lock(Seq(round))) must throwA[IllegalStateException]("auto-commit")) and {
+      (DB.autoCommit(implicit s => RoundWrites.lock(Seq(round))) must throwA[IllegalStateException](
+        "auto-commit")) and {
         DB.autoCommit(implicit s => selectionDao.create(2L, rate = 0, juryId = juror, roundId = round))
         (votes(round) === 2) and (RoundImageJdbc.find(round, 2L).map(_.status) === Some("in")) and
           (RoundImageInvariants.violations(round) must beEmpty)
@@ -123,7 +126,8 @@ class RoundWritesGuardSpec extends DbSpec {
     "fail without the round's lock, and write nothing" in {
       val (round, _) = setUp()
       (DB.localTx(implicit s => ImageJdbc.moveVotesAsideInRound(round, Seq(1L))) must throwA[IllegalStateException]) and
-        (DB.localTx(implicit s => ImageJdbc.moveVotesBackInRound(round, Seq(1L))) must throwA[IllegalStateException]) and
+        (DB.localTx(implicit s => ImageJdbc.moveVotesBackInRound(round, Seq(1L))) must throwA[
+          IllegalStateException]) and
         (DB.localTx(implicit s =>
           RoundImageJdbc.disqualify(round, Map(1L -> "x"), RoundImageJdbc.DqCode.Coi, None, Map(1L -> "in"))) must
           throwA[IllegalStateException]) and

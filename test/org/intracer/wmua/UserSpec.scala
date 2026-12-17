@@ -6,16 +6,16 @@ import org.specs2.mutable.Specification
 class UserSpec extends Specification {
 
   "User" should
-  {
-    "be in contest" in {
-      User("", "", contestId = Some(1)).isInContest(Some(1)) === true
-      User("", "", contestId = Some(1)).isInContest(Some(2)) === false
+    {
+      "be in contest" in {
+        User("", "", contestId = Some(1)).isInContest(Some(1)) === true
+        User("", "", contestId = Some(1)).isInContest(Some(2)) === false
 
-      User("", "", contestId = None).isInContest(None) === false
-      User("", "", contestId = Some(1)).isInContest(None) === false
-      User("", "", contestId = None).isInContest(Some(1)) === false
+        User("", "", contestId = None).isInContest(None) === false
+        User("", "", contestId = Some(1)).isInContest(None) === false
+        User("", "", contestId = None).isInContest(Some(1)) === false
+      }
     }
-  }
 
   "parseList" should {
 
@@ -34,7 +34,6 @@ class UserSpec extends Specification {
       val users: Seq[User] = Seq(User(email = "123@abc.com", id = None, contestId = None, fullname = "Name Surname"))
       list === users
     }
-
 
     "parse emails" in {
       val emails = Seq("123@abc.com", "234@bcd.com", "345@cde.com")
@@ -107,6 +106,5 @@ class UserSpec extends Specification {
       )
     }
   }
-
 
 }

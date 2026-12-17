@@ -8,11 +8,11 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
+import testkit.Fixtures.adminContest
 import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
-import testkit.Fixtures.adminContest
 
 /** Logins, emails and wiki accounts pasted from spreadsheets and messengers, with a space, a
   * tab or a non-breaking space around them ([[org.intracer.wmua.LoginText]]): they sign in and
@@ -104,7 +104,8 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
         val admin = adminContest().admin
         val mail = new RecordingMail
 
-        val result = save(mail, admin, 10, "id" -> "0", "sendInvitation" -> "true", "fullname" -> "Pasted", "email" -> s"${Nbsp}Pasted@Example.com\t$Nbsp",
+        val result = save(mail, admin, 10, "id" -> "0", "sendInvitation" -> "true", "fullname" -> "Pasted",
+          "email" -> s"${Nbsp}Pasted@Example.com\t$Nbsp",
           "wikiAccount" -> s"${Nbsp}pasted_name ", "roles" -> "jury", "contest" -> "10")
 
         status(result) === SEE_OTHER
@@ -164,7 +165,8 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
         status(changed) === SEE_OTHER
         mail.recipients === Seq("new@example.com")
         DB.readOnly(implicit s =>
-          sql"SELECT email FROM account_token WHERE purpose = ${AccountTokenJdbc.EmailChange}".map(_.string(1)).list()) ===
+          sql"SELECT email FROM account_token WHERE purpose = ${AccountTokenJdbc.EmailChange}".map(
+            _.string(1)).list()) ===
           List("new@example.com")
       }
     }
@@ -203,7 +205,8 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
         val admin = adminContest().admin
         val mail = new RecordingMail
 
-        status(importUsers(mail, admin, 10, s"${Nbsp}imported@example.com$Nbsp\n\tUser:Imported_wiki$Nbsp")) === SEE_OTHER
+        status(
+          importUsers(mail, admin, 10, s"${Nbsp}imported@example.com$Nbsp\n\tUser:Imported_wiki$Nbsp")) === SEE_OTHER
 
         User.findByEmail("imported@example.com").map(_.wikiAccount) === Seq(None)
         User.findByAccount("Imported wiki").map(_.email) === Seq("")

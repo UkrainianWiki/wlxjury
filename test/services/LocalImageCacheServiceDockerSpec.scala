@@ -3,12 +3,12 @@ package services
 import com.dimafeng.testcontainers.{DockerComposeContainer, ExposedService}
 import db.scalikejdbc.{CategoryLinkJdbc, ContestJuryJdbc, ImageJdbc, SharedTestDb, User}
 import org.specs2.mutable.Specification
+import org.testcontainers.containers.wait.strategy.Wait
 import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.libs.json.Json
 import play.api.test.CSRFTokenHelper._
-import play.api.test.Helpers._
 import play.api.test.FakeRequest
-import org.testcontainers.containers.wait.strategy.Wait
+import play.api.test.Helpers._
 
 import java.io.File
 import scala.annotation.tailrec
@@ -38,7 +38,7 @@ class LocalImageCacheServiceDockerSpec extends Specification with CommonsImageFe
   private lazy val imagesDir = new File("/tmp/wlxjury-jury-images")
 
   private lazy val mariadbHost: String = compose.getServiceHost("mariadb", 3306)
-  private lazy val mariadbPort: Int    = compose.getServicePort("mariadb", 3306)
+  private lazy val mariadbPort: Int = compose.getServicePort("mariadb", 3306)
 
   // ── helpers ─────────────────────────────────────────────────────────────────
 
@@ -46,24 +46,24 @@ class LocalImageCacheServiceDockerSpec extends Specification with CommonsImageFe
   private def buildApp(extraConfig: Map[String, String] = Map.empty) =
     new GuiceApplicationBuilder()
       .configure(Map(
-        "commons.host"                   -> "commons.wikimedia.org",
-        "db.default.driver"              -> "org.mariadb.jdbc.Driver",
-        "db.default.url"                 -> (
+        "commons.host" -> "commons.wikimedia.org",
+        "db.default.driver" -> "org.mariadb.jdbc.Driver",
+        "db.default.url" -> (
           s"jdbc:mariadb://$mariadbHost:$mariadbPort/wlxjury_test" +
-          "?autoReconnect=true&useUnicode=true&characterEncoding=UTF-8" +
-          "&useSSL=false&allowPublicKeyRetrieval=true"),
-        "db.default.username"            -> "wlxjury_user",
-        "db.default.password"            -> "wlxjury_password",
-        "wlxjury.thumbs.local-path"      -> imagesDir.getAbsolutePath,
-        "wlxjury.thumbs.parallelism"     -> "1",
+            "?autoReconnect=true&useUnicode=true&characterEncoding=UTF-8" +
+            "&useSSL=false&allowPublicKeyRetrieval=true"),
+        "db.default.username" -> "wlxjury_user",
+        "db.default.password" -> "wlxjury_password",
+        "wlxjury.thumbs.local-path" -> imagesDir.getAbsolutePath,
+        "wlxjury.thumbs.parallelism" -> "1",
         "wlxjury.thumbs.rate-per-second" -> "5",
-        "wlxjury.thumbs.max-attempts"    -> "3"
+        "wlxjury.thumbs.max-attempts" -> "3"
       ) ++ extraConfig)
       .build()
 
   /** Poll GET /contest/:id/images/cache/status until running == false. */
   private def pollCacheStatus(contestId: Long, app: play.api.Application,
-                      adminEmail: String, timeoutMs: Long = 90_000L): CacheProgress = {
+      adminEmail: String, timeoutMs: Long = 90_000L): CacheProgress = {
     val deadline = System.currentTimeMillis() + timeoutMs
     @tailrec def loop(): CacheProgress = {
       if (System.currentTimeMillis() > deadline)
@@ -102,48 +102,49 @@ class LocalImageCacheServiceDockerSpec extends Specification with CommonsImageFe
 
       val app = buildApp()
       try running(app) {
-        val contestId  = 43L
-        val adminEmail = "e2e-admin@test.com"
+          val contestId = 43L
+          val adminEmail = "e2e-admin@test.com"
 
-        // Create admin user
-        User.create(User("E2E Admin", adminEmail,
-          password = Some(services.PasswordHasher.default.hash("pass")), roles = Set(User.ROOT_ROLE)))(User.session)
+          // Create admin user
+          User.create(User("E2E Admin", adminEmail,
+            password = Some(services.PasswordHasher.default.hash("pass")), roles = Set(User.ROOT_ROLE)))(
+            User.session)
 
-        // Create contest + link images so startDownload finds them
-        ContestJuryJdbc.create(Some(contestId), "WLE E2E", 2025, "Bolivia")
-        db.scalikejdbc.TestDb.setSource(contestId,
-          Some("Category:Images from Wiki Loves Earth 2025 in Bolivia"))
-        val updatedContest = ContestJuryJdbc.findById(contestId).get
-        val categoryId = updatedContest.categoryId.get
-        ImageJdbc.batchInsert(images)
-        CategoryLinkJdbc.addToCategory(categoryId, images)
+          // Create contest + link images so startDownload finds them
+          ContestJuryJdbc.create(Some(contestId), "WLE E2E", 2025, "Bolivia")
+          db.scalikejdbc.TestDb.setSource(contestId,
+            Some("Category:Images from Wiki Loves Earth 2025 in Bolivia"))
+          val updatedContest = ContestJuryJdbc.findById(contestId).get
+          val categoryId = updatedContest.categoryId.get
+          ImageJdbc.batchInsert(images)
+          CategoryLinkJdbc.addToCategory(categoryId, images)
 
-        // POST to start endpoint
-        val startResult = route(app,
-          addCSRFToken(
-            FakeRequest("POST", s"/contest/$contestId/images/cache/start")
-              .withSession("username" -> adminEmail)
-          )
-        ).get
-        status(startResult) must beOneOf(SEE_OTHER, OK)
+          // POST to start endpoint
+          val startResult = route(app,
+            addCSRFToken(
+              FakeRequest("POST", s"/contest/$contestId/images/cache/start")
+                .withSession("username" -> adminEmail)
+            )
+          ).get
+          status(startResult) must beOneOf(SEE_OTHER, OK)
 
-        // Poll GET status endpoint until done
-        val startMs  = System.currentTimeMillis()
-        val progress = pollCacheStatus(contestId, app, adminEmail)
-        val elapsed  = System.currentTimeMillis() - startMs
-        println(f"Docker test: ${progress.done}/${images.size} images in ${elapsed / 1000.0}%.1fs " +
-                f"(${progress.ratePerSec}%.1f img/s)")
+          // Poll GET status endpoint until done
+          val startMs = System.currentTimeMillis()
+          val progress = pollCacheStatus(contestId, app, adminEmail)
+          val elapsed = System.currentTimeMillis() - startMs
+          println(f"Docker test: ${progress.done}/${images.size} images in ${elapsed / 1000.0}%.1fs " +
+            f"(${progress.ratePerSec}%.1f img/s)")
 
-        progress.done mustEqual images.size
+          progress.done mustEqual images.size
 
-        val svc = app.injector.instanceOf[LocalImageCacheService]
+          val svc = app.injector.instanceOf[LocalImageCacheService]
 
-        // All sizes must be cached on disk, where the app's proxy (ImageProxyController) serves them.
-        images.foldLeft(ok: org.specs2.matcher.MatchResult[Any]) { (acc, img) =>
-          acc and (svc.allSizesCached(img) must beTrue.updateMessage(
-            m => s"${img.title}: $m"))
+          // All sizes must be cached on disk, where the app's proxy (ImageProxyController) serves them.
+          images.foldLeft(ok: org.specs2.matcher.MatchResult[Any]) { (acc, img) =>
+            acc and (svc.allSizesCached(img) must beTrue.updateMessage(m => s"${img.title}: $m"))
+          }
         }
-      } finally {
+      finally {
         // running(app) stops Play which closes ALL ScalikeJDBC pools.
         // Restore the shared pool so subsequent test specs can still connect.
         if (SharedTestDb.initialized) SharedTestDb.reregisterDefault()

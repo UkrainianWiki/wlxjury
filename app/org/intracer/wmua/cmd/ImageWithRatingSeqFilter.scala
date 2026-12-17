@@ -4,10 +4,10 @@ import db.scalikejdbc.{MediaType, Round}
 import org.intracer.wmua.cmd.ImageWithRatingSeqFilter.ImageFilter
 import org.intracer.wmua.{BinaryOrder, CategoryRule, Image, ImageWithRating, RejectedMode}
 import org.scalawiki.MwBot
-import org.scalawiki.wlx.{ImageDB, MonumentDB}
 import org.scalawiki.wlx.dto.{Contest, SpecialNomination}
 import org.scalawiki.wlx.query.MonumentQuery
 import org.scalawiki.wlx.stat.ContestStat
+import org.scalawiki.wlx.{ImageDB, MonumentDB}
 import play.api.Logging
 import services.imports.AnonymousBots
 
@@ -198,11 +198,13 @@ case class SpecialNominationFilter(specialNominationName: String) extends ImageF
       AnonymousBots.seed()
       val ukWiki = AnonymousBots.bot(MwBot.ukWiki)
       val stat = if (nomination.cities.nonEmpty) {
-        ContestStat(contest, 2012, currentYearImageDb = new ImageDB(contest, Nil), totalImageDb = new ImageDB(contest, Nil))
+        ContestStat(contest, 2012, currentYearImageDb = new ImageDB(contest, Nil),
+          totalImageDb = new ImageDB(contest, Nil))
           .copy(monumentDb =
             Some(Await.result(MonumentDB.getMonumentDb(contest, MonumentQuery.create(contest)(ukWiki)), 30.minutes)))
       } else {
-        ContestStat(contest, 2012, currentYearImageDb = new ImageDB(contest, Nil), totalImageDb = new ImageDB(contest, Nil))
+        ContestStat(contest, 2012, currentYearImageDb = new ImageDB(contest, Nil),
+          totalImageDb = new ImageDB(contest, Nil))
       }
       val map = Await.result(SpecialNomination.getMonumentsMap(Seq(nomination), stat), 30.minutes)
       map.values.flatten.map(_.id).toSet
@@ -234,7 +236,8 @@ object FilterReason {
   val Previous = "previous"
   val Other = "other"
 
-  val Order: Seq[String] = Seq(Coi, ExcludedRound, Category, Region, Monument, Nomination, MediaType, Size, Mpx, Previous, Other)
+  val Order: Seq[String] =
+    Seq(Coi, ExcludedRound, Category, Region, Monument, Nomination, MediaType, Size, Mpx, Previous, Other)
 
   /** The first of `failed` in [[Order]]; None if it is empty. */
   def first(failed: Iterable[String]): Option[String] = {
@@ -289,7 +292,8 @@ object ImageWithRatingSeqFilter {
       selectTopByRating
         .map(top => SelectTopByRating(top, round.get, topOrder, prevRounds)) -> selectTopByRating,
       selectedAtLeast.map(n => SelectedAtLeast(n)) -> selectedAtLeast,
-      rejectedBy.map(n => if (rejectedMode == RejectedMode.Only) RejectedByAtLeast(n) else RejectedByLessThan(n)) -> rejectedBy,
+      rejectedBy.map(n =>
+        if (rejectedMode == RejectedMode.Only) RejectedByAtLeast(n) else RejectedByLessThan(n)) -> rejectedBy,
       mpxAtLeast.map(MegaPixelsAtLeast) -> mpxAtLeast,
       sizeAtLeast.map(SizeAtLeast) -> sizeAtLeast,
       specialNomination.map(SpecialNominationFilter) -> specialNomination,

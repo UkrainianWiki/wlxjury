@@ -2,7 +2,7 @@ package views
 
 import db.scalikejdbc.Round
 import org.specs2.mutable.Specification
-import play.api.i18n.Messages.{parse, UrlMessageSource}
+import play.api.i18n.Messages.{UrlMessageSource, parse}
 import play.api.i18n.{DefaultMessagesApi, Lang, MessagesImpl}
 import services.jobs.JobError
 
@@ -27,8 +27,8 @@ class RoundLabelRelabelSpec extends Specification {
   private def messages(lang: String) = MessagesImpl(Lang(lang), api)
 
   private val finale = Round(Some(10L), 2, Some("Finale"), 1L)
-  private val top    = Round(Some(11L), 3, Some("Top"), 1L)
-  private val plain  = Round(Some(12L), 4, None, 1L)
+  private val top = Round(Some(11L), 3, Some("Top"), 1L)
+  private val plain = Round(Some(12L), 4, None, 1L)
 
   "a refusal's rounds" should {
 
@@ -44,7 +44,7 @@ class RoundLabelRelabelSpec extends Specification {
 
     "name the round at hand and another the caller has, each by its own label; one it hasn't by its number" in {
       implicit val en: MessagesImpl = messages("en")
-      val both   = RoundLabel.message(JobError("round.half.applied.score.rule", Seq("2", "3")), Seq(finale, top))
+      val both = RoundLabel.message(JobError("round.half.applied.score.rule", Seq("2", "3")), Seq(finale, top))
       val atHand = RoundLabel.message(JobError("round.half.applied.score.rule", Seq("2", "3")), Seq(finale))
       (both must contain("“Finale”")) and (both must contain("a change to round “Top”")) and
         (atHand must contain("“Finale”")) and (atHand must contain("a change to round 3"))
@@ -61,10 +61,11 @@ class RoundLabelRelabelSpec extends Specification {
     }
 
     "name a round with no name by its number, and say so in every language" in {
-      (RoundLabel.message(JobError("job.error.rebalance.already.juror", Seq("Jane", "4")), Seq(plain))(messages("en")) must
+      (RoundLabel.message(JobError("job.error.rebalance.already.juror", Seq("Jane", "4")), Seq(plain))(
+        messages("en")) must
         contain("round 4")) and
         foreach(langs) { l =>
-          val m    = messages(l)
+          val m = messages(l)
           val text = RoundLabel.message(JobError("job.error.rebalance.already.juror", Seq("Jane", "2")), Seq(finale))(m)
           (text must contain("Finale")) and (text must not(contain(" 2"))) and (text must not(contain("{")))
         }

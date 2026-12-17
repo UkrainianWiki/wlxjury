@@ -29,7 +29,7 @@ object DbErrors {
   /** A deadlock: the whole transaction was rolled back, so it can be run again. */
   def isDeadlock(e: Throwable): Boolean =
     causes(e).exists {
-      case sql: SQLException if sql.getErrorCode == LockWaitTimeoutErrorCode => false
+      case sql: SQLException if sql.getErrorCode == LockWaitTimeoutErrorCode                        => false
       case sql: SQLException if sql.getErrorCode == DeadlockErrorCode || sql.getSQLState == "40001" => true
       case t => message(t, "Deadlock found")
     }
@@ -38,7 +38,7 @@ object DbErrors {
   def isLockWaitTimeout(e: Throwable): Boolean =
     causes(e).exists {
       case sql: SQLException if sql.getErrorCode == LockWaitTimeoutErrorCode => true
-      case t => message(t, "Lock wait timeout")
+      case t                                                                 => message(t, "Lock wait timeout")
     }
 
   /** A database error worth retrying a transaction for: a deadlock, a transaction rollback, and

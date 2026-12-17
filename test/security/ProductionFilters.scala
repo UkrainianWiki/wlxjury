@@ -24,7 +24,8 @@ object ProductionFilters {
   )
 
   /** `conf/application.conf` over Play's reference config; its database settings stay
-    * unresolved (they come from the environment), nothing here reads them. */
+    * unresolved (they come from the environment), nothing here reads them.
+    */
   lazy val release: Config =
     ConfigFactory.parseFile(new File("conf/application.conf"))
       .withFallback(ConfigFactory.defaultReference())
@@ -73,7 +74,8 @@ object ProductionFilters {
 
   /** `body` with a fresh app that has the release's filters and their settings (CSRF on), on the
     * shared, truncated database, stopped after it: for an example that the shared app
-    * ([[withSharedApp]]) can't serve. */
+    * ([[withSharedApp]]) can't serve.
+    */
   def withApp[T](body: Application => T): T = withAppWith(Map.empty)(body)
 
   /** [[withApp]] with more `config` and binding `overrides`. */

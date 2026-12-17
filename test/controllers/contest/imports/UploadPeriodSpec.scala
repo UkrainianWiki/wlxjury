@@ -1,7 +1,6 @@
 package controllers
 package contest.imports
 
-import testkit.CsrfTestApp.{token, withCsrfApp}
 import db.scalikejdbc._
 import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
@@ -10,6 +9,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
+import testkit.CsrfTestApp.{token, withCsrfApp}
 
 import java.time.LocalDate
 import scala.concurrent.Future
@@ -22,7 +22,8 @@ import scala.concurrent.Future
   */
 class UploadPeriodSpec extends AppDbSpec {
 
-  private case class Fixture(contest: ContestJury, admin: User, organizer: User, juror: User, adminB: User, inactive: User)
+  private case class Fixture(contest: ContestJury, admin: User, organizer: User, juror: User, adminB: User,
+      inactive: User)
 
   private def fixture(): Fixture = {
     val contest = contestDao.create(None, "Wiki Loves Earth", 2026, "Ukraine")
@@ -37,8 +38,11 @@ class UploadPeriodSpec extends AppDbSpec {
 
   private def save(app: Application, viewer: Option[User], contestId: Long, fields: (String, String)*): Future[Result] = {
     val request = FakeRequest(POST, s"/contest/$contestId/upload-period").withFormUrlEncodedBody(fields: _*)
-    route(app, viewer.fold(request)(v => request.withSession(Secured.UserName -> v.email,
-      Secured.CurrentContestId -> contestId.toString)).withCSRFToken).get
+    route(app,
+      viewer.fold(request)(v =>
+        request.withSession(Secured.UserName -> v.email,
+          Secured.CurrentContestId -> contestId.toString)).withCSRFToken)
+      .get
   }
 
   private def period(first: String, last: String, zone: String = "Europe/Kyiv") =
@@ -58,8 +62,10 @@ class UploadPeriodSpec extends AppDbSpec {
         val saved = save(app, Some(f.admin), f.contest.getId, period("2026-05-01", "2026-05-31", "America/New_York"): _*)
         val savedStatus = status(saved)
         val after = stored(f.contest)
-        val page = route(app, FakeRequest(GET, s"/contest/${f.contest.getId}/images")
-          .withSession(Secured.UserName -> f.admin.email)).get
+        val page = route(app,
+          FakeRequest(GET, s"/contest/${f.contest.getId}/images")
+            .withSession(Secured.UserName -> f.admin.email))
+          .get
         val doc = Jsoup.parse(contentAsString(page))
         val clearing = save(app, Some(f.admin), f.contest.getId, period("", "", "Europe/Kyiv"): _*)
         val cleared = status(clearing)
@@ -73,7 +79,8 @@ class UploadPeriodSpec extends AppDbSpec {
           // the timezone a select of the known ids, the stored one chosen, each with its offset and short
           // names; no "Choose a timezone"; narrow, made searchable by select-search.js with the page's texts
           (doc.select("select#timezone option[selected]").attr("value") === "America/New_York") and
-          (doc.select("select#timezone option[selected]").text must beMatching("""America/New_York \(UTC-0[45]:00, EST/EDT\)""")) and
+          (doc.select("select#timezone option[selected]").text must beMatching(
+            """America/New_York \(UTC-0[45]:00, EST/EDT\)""")) and
           (doc.select("select#timezone option[value='Europe/Kyiv']").text must startWith("Europe/Kyiv (UTC+0")) and
           (doc.select("select#timezone option").size === org.intracer.wmua.UploadWindow.ZoneIds.size) and
           (doc.select("select#timezone").hasAttr("required") must beTrue) and
@@ -119,7 +126,8 @@ class UploadPeriodSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val body = period("2026-05-01", "2026-05-31")
-        val refused = Seq(f.adminB, f.organizer, f.juror, f.inactive).map(u => status(save(app, Some(u), f.contest.getId, body: _*)))
+        val refused =
+          Seq(f.adminB, f.organizer, f.juror, f.inactive).map(u => status(save(app, Some(u), f.contest.getId, body: _*)))
         val signedOut = save(app, None, f.contest.getId, body: _*)
         (refused === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN)) and (status(signedOut) === SEE_OTHER) and
           (redirectLocation(signedOut) must beSome(startWith("/auth"))) and
@@ -131,15 +139,19 @@ class UploadPeriodSpec extends AppDbSpec {
       withCsrfApp { app =>
         val f = fixture()
         val csrf = token(app)
-        def send(extra: (String, String)*) = route(app, FakeRequest(POST, s"/contest/${f.contest.getId}/upload-period")
-          .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-          .withSession(Secured.UserName -> f.admin.email, Secured.CurrentContestId -> f.contest.getId.toString, "csrfToken" -> csrf)
-          .withFormUrlEncodedBody((period("2026-05-01", "2026-05-31") ++ extra): _*)).get
+        def send(extra: (String, String)*) = route(app,
+          FakeRequest(POST, s"/contest/${f.contest.getId}/upload-period")
+            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+            .withSession(Secured.UserName -> f.admin.email, Secured.CurrentContestId -> f.contest.getId.toString,
+              "csrfToken" -> csrf)
+            .withFormUrlEncodedBody((period("2026-05-01", "2026-05-31") ++ extra): _*))
+          .get
         val missing = status(send())
         val forged = status(send("csrfToken" -> "forged"))
         val unchanged = stored(f.contest)
         (missing === FORBIDDEN) and (forged === FORBIDDEN) and (unchanged === ((None, None, "Europe/Kyiv"))) and
-          (status(send("csrfToken" -> csrf)) === SEE_OTHER) and (stored(f.contest)._1 must beSome(LocalDate.of(2026, 5, 1)))
+          (status(send("csrfToken" -> csrf)) === SEE_OTHER) and
+          (stored(f.contest)._1 must beSome(LocalDate.of(2026, 5, 1)))
       }
     }
   }

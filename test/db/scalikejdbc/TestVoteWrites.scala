@@ -15,8 +15,10 @@ object TestVoteWrites {
     * votes (`db.stress.WritePathStress`). Rolled back with the writer's transaction if it writes to the database.
     */
   trait Witness {
+
     /** Votes of these files were removed from the round, or moved out of it. */
     def stripped(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit
+
     /** These files got votes in the round (a move into it). */
     def given(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit
   }
@@ -53,8 +55,9 @@ object TestVoteWrites {
       val unrated = sqls"v.rate = 0 AND v.round_id = $roundId"
       val tables = Seq(sqls"vote", sqls"vote_aside")
       tables.foreach(VoteJdbc.lockVotes(_, unrated))
-      val found = tables.flatMap(t => sql"SELECT v.id, v.page_id FROM $t v WHERE $unrated FOR UPDATE"
-        .map(rs => rs.long(1) -> rs.long(2)).list())
+      val found = tables.flatMap(t =>
+        sql"SELECT v.id, v.page_id FROM $t v WHERE $unrated FOR UPDATE"
+          .map(rs => rs.long(1) -> rs.long(2)).list())
       val ids = found.map(_._1)
       val partial = VoteJdbc.votedByCriteria(ids)
       ids.filterNot(partial).grouped(VoteJdbc.DeleteChunk).foreach(chunk =>

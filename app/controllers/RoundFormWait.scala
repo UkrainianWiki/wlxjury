@@ -44,11 +44,15 @@ object RoundFormWait {
       def roundOf(id: Long) = rounds.find(_.id.contains(id))
       def busy = Option.when(keys(RoundDistributionHandler.ExcludeRoundsBusy))(
         ids("excludeRounds").flatMap(roundOf).filter(RoundDistributionHandler.distributingNow)
-          .flatMap(r => RoundService.latestJob(r).map(RoundFormWait(r, _, rebalancing = false))).headOption).flatten
+          .flatMap(r => RoundService.latestJob(r).map(RoundFormWait(r, _, rebalancing = false))).headOption)
+        .flatten
       def rebalancing = Option.when(keys(RoundDistributionHandler.PreviousRebalancing))(
-        ids("previousRound").flatMap(id => JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(id))
-          .filter(j => RoundRebalanceHandler.PausingKinds.contains(j.kind)).flatMap(j => roundOf(id).map(RoundFormWait(_, j, rebalancing = true))))
-          .headOption).flatten
+        ids("previousRound").flatMap(id =>
+          JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(id))
+            .filter(j => RoundRebalanceHandler.PausingKinds.contains(j.kind)).flatMap(j =>
+              roundOf(id).map(RoundFormWait(_, j, rebalancing = true))))
+          .headOption)
+        .flatten
       busy.orElse(rebalancing)
     }
   }

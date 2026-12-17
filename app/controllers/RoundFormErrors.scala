@@ -34,22 +34,22 @@ object RoundFormErrors {
 
   /** The field a form-level error belongs to, by its message key. */
   def fieldOfKey(key: String): Option[String] = key match {
-    case "error.category.first.required"                  => Some("source")
-    case "error.category.second.required"                 => Some("excludeCategory")
-    case "error.previous.rounds.mixed.type"               => Some("previousRound")
+    case "error.category.first.required"    => Some("source")
+    case "error.category.second.required"   => Some("excludeCategory")
+    case "error.previous.rounds.mixed.type" => Some("previousRound")
     case EditRound.RejectedByCountMissing | EditRound.RejectedByWithoutMode | EditRound.RejectedByNoSource =>
       Some("rejectionFilter")
-    case EditRound.WorstMarkRatedOnly                     => Some("worstMark")
-    case "files.list.unreadable"                          => Some("fileList")
-    case "round.source.mode.required"                     => Some("sourceMode")
-    case "round.source.list.required"                     => Some("sourceFileList")
+    case EditRound.WorstMarkRatedOnly                              => Some("worstMark")
+    case "files.list.unreadable"                                   => Some("fileList")
+    case "round.source.mode.required"                              => Some("sourceMode")
+    case "round.source.list.required"                              => Some("sourceFileList")
     case "round.source.list.too.long" | "round.source.list.unused" => Some("sourceFileList")
-    case "round.source.all.category"                      => Some("sourceMode")
-    case EditRound.CommonsCategoryRequiredKey             => Some("source")
-    case "round.source.previous.unused"                   => Some("previousRound")
-    case k if Criterion.ErrorKeys(k)                      => Some("criteria")
-    case k if ExcludeRoundsKeys(k)                        => Some("excludeRounds")
-    case _                                                => None
+    case "round.source.all.category"                               => Some("sourceMode")
+    case EditRound.CommonsCategoryRequiredKey                      => Some("source")
+    case "round.source.previous.unused"                            => Some("previousRound")
+    case k if Criterion.ErrorKeys(k)                               => Some("criteria")
+    case k if ExcludeRoundsKeys(k)                                 => Some("excludeRounds")
+    case _                                                         => None
   }
 
   /** Place errors on the visible fields, including submissions of the old rejection fields. */
@@ -61,7 +61,7 @@ object RoundFormErrors {
 
   private def fieldOf(error: FormError): Option[String] = error.key match {
     case ""                            => fieldOfKey(FormRefusal.messageKey(error))
-    case "rejectedMode" | "rejectedBy"  => Some("rejectionFilter")
+    case "rejectedMode" | "rejectedBy" => Some("rejectionFilter")
     case RatingChoice.LegacyField      => Some(RatingChoice.VoteTypeField)
     case key                           => Some(key)
   }
@@ -77,45 +77,46 @@ object RoundFormErrors {
 
   /** The label of a field as the form shows it; None for a field it doesn't show (hidden ones). */
   def labelKey(field: String, form: Form[_]): Option[String] = base(field) match {
-    case "name"              => Some("round.name.optional")
-    case "trackLabel"        => Some("round.track.label")
-    case "directions"        => Some("round.directions.label")
-    case "coordinatorNote"   => Some("round.coordinator.note.label")
-    case "deadline"          => Some("round.deadline.field")
-    case "uploadRule"        => Some("round.upload.heading")
-    case "uploadFirstDay"    => Some("round.upload.first.day")
-    case "uploadLastDay"     => Some("round.upload.last.day")
-    case "previousRound"     => Some("previous.round")
-    case "minJurors"         => Some("selected.by.at.least.x.jurors")
-    case "topBinaryOrder"    => Some("top.images.binary.order")
-    case "rejectionFilter"   => Some("rejected.by.mode")
-    case "minAvgRate"        => Some("average.file.rating.is.at.least")
-    case "topImages"         => Some("top.images")
-    case "excludeRounds"     => Some("exclude.rounds")
-    case "mediaType"         => Some("media.type")
-    case "source"            => Some("category.only")
-    case "excludeCategory"   =>
-      Some(form("categoryCombine").value.flatMap(CategoryCombine.parse).getOrElse(CategoryCombine.Default).secondLabelKey)
+    case "name"            => Some("round.name.optional")
+    case "trackLabel"      => Some("round.track.label")
+    case "directions"      => Some("round.directions.label")
+    case "coordinatorNote" => Some("round.coordinator.note.label")
+    case "deadline"        => Some("round.deadline.field")
+    case "uploadRule"      => Some("round.upload.heading")
+    case "uploadFirstDay"  => Some("round.upload.first.day")
+    case "uploadLastDay"   => Some("round.upload.last.day")
+    case "previousRound"   => Some("previous.round")
+    case "minJurors"       => Some("selected.by.at.least.x.jurors")
+    case "topBinaryOrder"  => Some("top.images.binary.order")
+    case "rejectionFilter" => Some("rejected.by.mode")
+    case "minAvgRate"      => Some("average.file.rating.is.at.least")
+    case "topImages"       => Some("top.images")
+    case "excludeRounds"   => Some("exclude.rounds")
+    case "mediaType"       => Some("media.type")
+    case "source"          => Some("category.only")
+    case "excludeCategory" =>
+      Some(
+        form("categoryCombine").value.flatMap(CategoryCombine.parse).getOrElse(CategoryCombine.Default).secondLabelKey)
     case "categoryCombine" | "categoryClause" => Some("category.combine")
-    case "regions"           => Some("regions")
-    case "monumentIds"       => Some("monument.ids.comma.separated")
-    case "minMpx"            => Some("minimum.megapixels")
-    case "minSize"           => Some("minimum.megabytes")
-    case "specialNomination" => Some("special.nomination")
-    case "excludeCoi"        => Some("coi.exclude")
-    case "fileList"          => Some("add.files.list")
-    case "sourceMode"        => Some("round.source.heading")
-    case "sourceFileList"    => Some("round.source.list.input")
-    case "distribution"      => Some("file.distribution")
+    case "regions"                            => Some("regions")
+    case "monumentIds"                        => Some("monument.ids.comma.separated")
+    case "minMpx"                             => Some("minimum.megapixels")
+    case "minSize"                            => Some("minimum.megabytes")
+    case "specialNomination"                  => Some("special.nomination")
+    case "excludeCoi"                         => Some("coi.exclude")
+    case "fileList"                           => Some("add.files.list")
+    case "sourceMode"                         => Some("round.source.heading")
+    case "sourceFileList"                     => Some("round.source.list.input")
+    case "distribution"                       => Some("file.distribution")
     // the vote type and a rating's highest rate (RatingChoice); an older client's `rates`, at the vote type
     case "voteType" | "rates" => Some("round.vote.type")
-    case "maxRate"           => Some("round.max.rate")
-    case "averageRule"       => Some("round.average.rule")
-    case "worstMark"         => Some("round.worst.mark")
-    case "criteria"          => Some("criteria")
+    case "maxRate"            => Some("round.max.rate")
+    case "averageRule"        => Some("round.average.rule")
+    case "worstMark"          => Some("round.worst.mark")
+    case "criteria"           => Some("criteria")
     // "Yes, add them" under "Also add these files to the contest's files" (V123, the workflow review's Q9)
     case "listToContestConfirmed" | "categoryToContestConfirmed" | "extrasToContestConfirmed" => Some("round.to.contest")
-    case _                   => None
+    case _ => None
   }
 
   /** The element a field's summary line links to: its row (the bs helpers' `<id>_field`), the
@@ -126,10 +127,10 @@ object RoundFormErrors {
     case "categoryCombine" | "categoryClause" => Some("category-more_field")
     case "worstMark"                          => Some("round-worst-mark")
     // the threshold has no field of its own: it is the cut control's (round/edit/topN)
-    case "minAvgRate"                         => Some("topImages_field")
-    case "rates"                              => Some("voteType_field")
-    case f if labelKeyKnown(f)                => Some(f + "_field")
-    case _                                    => None
+    case "minAvgRate"          => Some("topImages_field")
+    case "rates"               => Some("voteType_field")
+    case f if labelKeyKnown(f) => Some(f + "_field")
+    case _                     => None
   }
 
   private def labelKeyKnown(field: String): Boolean = field != "id" && field != "contest" && field != "number" &&
@@ -156,16 +157,16 @@ object RoundFormErrors {
 
   /** Whether the page has the field's element to link to (a crafted post may name another). */
   def onPage(field: String, form: Form[_], shown: Shown): Boolean = base(field) match {
-    case f if shown.setup && StepThree(f) => false
-    case f if shown.givenOut && Texts(f) => false
+    case f if shown.setup && StepThree(f)                                                   => false
+    case f if shown.givenOut && Texts(f)                                                    => false
     case "previousRound" | "minJurors" | "rejectionFilter" | "minAvgRate" | "excludeRounds" => shown.rounds
     // the top N's row is on the page with the previous rounds' fields (round/edit/topN)
-    case "topImages" => shown.rounds
-    case "topBinaryOrder" => shown.rounds && form("topImages").value.exists(_.nonEmpty)
+    case "topImages"               => shown.rounds
+    case "topBinaryOrder"          => shown.rounds && form("topImages").value.exists(_.nonEmpty)
     case "regions" | "monumentIds" => shown.regions
-    case "specialNomination" => shown.nominations
-    case "criteria" | "worstMark" => !shown.unrated
-    case _ => true
+    case "specialNomination"       => shown.nominations
+    case "criteria" | "worstMark"  => !shown.unrated
+    case _                         => true
   }
 
   /** Every error of the form, in the form's order, each once; linked to its field if the page shows it. */
@@ -173,6 +174,7 @@ object RoundFormErrors {
     form.errors.map { e =>
       val field = fieldOf(e)
       val label = field.flatMap(labelKey(_, form))
-      Item(label, label.flatMap(_ => field.filter(onPage(_, form, shown)).flatMap(anchor)), messages(e.messages, e.args: _*))
+      Item(label, label.flatMap(_ => field.filter(onPage(_, form, shown)).flatMap(anchor)),
+        messages(e.messages, e.args: _*))
     }.distinct
 }

@@ -19,7 +19,8 @@ object CsvRows {
 
   /** The rows of `text` (an export, its BOM dropped), each its cells. */
   def apply(text: String): List[List[String]] =
-    Using.resource(reader.ofCsvRecord(text.stripPrefix(Bom)))(_.stream().toList.asScala.toList.map(_.getFields.asScala.toList))
+    Using.resource(reader.ofCsvRecord(text.stripPrefix(Bom)))(
+      _.stream().toList.asScala.toList.map(_.getFields.asScala.toList))
 
   /** The records of the file, each by its header's names. */
   def withHeaders(file: File): List[Map[String, String]] = eachWithHeaders(file)(_.toList)

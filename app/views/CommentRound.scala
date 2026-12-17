@@ -22,9 +22,9 @@ final case class CommentRound(round: Option[Round]) {
 
 object CommentRound {
 
-  val BadgeKey          = "comment.round.badge"
-  val DeletedKey        = "comment.round.deleted"
-  val WrittenKey        = "comment.round.other"
+  val BadgeKey = "comment.round.badge"
+  val DeletedKey = "comment.round.deleted"
+  val WrittenKey = "comment.round.other"
   val WrittenDeletedKey = "comment.round.other.deleted"
 
   val Keys: Seq[String] = Seq(BadgeKey, DeletedKey, WrittenKey, WrittenDeletedKey)

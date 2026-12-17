@@ -9,10 +9,10 @@ import play.api.mvc.Result
 import play.api.test.FakeRequest
 import security.ProductionFilters
 import services.ApiTokenService
+import testkit.Fixtures.verifiedRoot
 import testkit.{AccountTestSupport, AppDbSpec, CsrfTestApp}
 
 import scala.concurrent.Future
-import testkit.Fixtures.verifiedRoot
 
 /** N6 (security batch S7): login CSRF. Through the router and the release's filters
   * ([[ProductionFilters]], `play.filters.csrf.header.protectHeaders = null`): a POST from a
@@ -36,7 +36,8 @@ class LoginCsrfSpec extends AppDbSpec with AccountTestSupport with api.JsonForma
   private val TokenField = """name="csrfToken" value="([^"]+)"""".r
 
   /** A POST with a form and no cookie, as a forged form on another site sends it from a browser
-    * that never visited this one. */
+    * that never visited this one.
+    */
   private def cookieless(app: Application, path: String, form: (String, String)*): Future[Result] =
     route(app, FakeRequest(POST, path).withHeaders(ACCEPT -> "text/html").withFormUrlEncodedBody(form: _*)).get
 
@@ -93,11 +94,13 @@ class LoginCsrfSpec extends AppDbSpec with AccountTestSupport with api.JsonForma
         val inForm = TokenField.findFirstMatchIn(contentAsString(page)).map(_.group(1))
         inForm must beSome
 
-        val result = route(app, FakeRequest(POST, "/auth")
-          .withHeaders(ACCEPT -> "text/html", COOKIE -> "PLAY_SESSION=from-the-page")
-          .withSession("csrfToken" -> inSession.get)
-          .withFormUrlEncodedBody(signIn("secret") ++ Seq("csrfToken" -> inForm.get,
-            "returnTo" -> s"/users/edit/${juror.getId}"): _*)).get
+        val result = route(app,
+          FakeRequest(POST, "/auth")
+            .withHeaders(ACCEPT -> "text/html", COOKIE -> "PLAY_SESSION=from-the-page")
+            .withSession("csrfToken" -> inSession.get)
+            .withFormUrlEncodedBody(signIn("secret") ++ Seq("csrfToken" -> inForm.get,
+              "returnTo" -> s"/users/edit/${juror.getId}"): _*))
+          .get
         status(result) === SEE_OTHER
         redirectLocation(result) must beSome(s"/users/edit/${juror.getId}")
         session(result).get(Secured.UserName) must beSome(email)
@@ -120,11 +123,13 @@ class LoginCsrfSpec extends AppDbSpec with AccountTestSupport with api.JsonForma
         val page = route(app, FakeRequest(GET, "/setup").withHeaders(ACCEPT -> "text/html")).get
         val inSession = session(page).get("csrfToken").get
         val inForm = TokenField.findFirstMatchIn(contentAsString(page)).map(_.group(1)).get
-        val created = route(app, FakeRequest(POST, "/setup")
-          .withHeaders(ACCEPT -> "text/html", COOKIE -> "PLAY_SESSION=from-the-page")
-          .withSession("csrfToken" -> inSession)
-          .withFormUrlEncodedBody("token" -> SetupToken, "login" -> "root@example.com", "password" -> "root-password",
-            "repeat.password" -> "root-password", "csrfToken" -> inForm)).get
+        val created = route(app,
+          FakeRequest(POST, "/setup")
+            .withHeaders(ACCEPT -> "text/html", COOKIE -> "PLAY_SESSION=from-the-page")
+            .withSession("csrfToken" -> inSession)
+            .withFormUrlEncodedBody("token" -> SetupToken, "login" -> "root@example.com", "password" -> "root-password",
+              "repeat.password" -> "root-password", "csrfToken" -> inForm))
+          .get
         status(created) === SEE_OTHER
         User.count() === 1
       }
@@ -137,10 +142,13 @@ class LoginCsrfSpec extends AppDbSpec with AccountTestSupport with api.JsonForma
         createContests(10)
         val root = verifiedRoot()
         val token = ApiTokenService.create(root.getId, "cli", Some(90))
-        val contest = Json.toJson(org.intracer.wmua.ContestJury(None, "created by a tool", 2026, "Ukraine", images = None))
+        val contest =
+          Json.toJson(org.intracer.wmua.ContestJury(None, "created by a tool", 2026, "Ukraine", images = None))
 
-        val tool = route(app, FakeRequest(POST, "/api/contests").withHeaders(AUTHORIZATION -> s"Bearer $token")
-          .withJsonBody(contest)).get
+        val tool = route(app,
+          FakeRequest(POST, "/api/contests").withHeaders(AUTHORIZATION -> s"Bearer $token")
+            .withJsonBody(contest))
+          .get
         status(tool) === OK
         ContestJuryJdbc.findAll().map(_.name) must contain("created by a tool")
 

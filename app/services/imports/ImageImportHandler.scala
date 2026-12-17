@@ -358,9 +358,10 @@ class ImageImportHandler @Inject() (source: CommonsSource, config: Configuration
       .findWithCategoryLink(page.images.map(_.pageId), categoryId)
       .map { case (image, linked) => image.pageId -> (image, linked) }
       .toMap
-    val fetched = page.images.map(i => stored.get(i.pageId).fold(i) { case (s, _) =>
-      ImageService.withStoredText(i, s, text = !page.textless.contains(i.pageId), withMonumentIds)
-    })
+    val fetched = page.images.map(i =>
+      stored.get(i.pageId).fold(i) { case (s, _) =>
+        ImageService.withStoredText(i, s, text = !page.textless.contains(i.pageId), withMonumentIds)
+      })
     val fresh = fetched.filterNot(i => stored.contains(i.pageId))
     val unlinked = fetched.filterNot(i => stored.get(i.pageId).exists(_._2))
     // a stored file of another contest too: its author may be from before authors were resolved

@@ -15,7 +15,7 @@ class TabIconSpec extends Specification {
   private def read(path: String) = new String(Files.readAllBytes(Paths.get(path)), UTF_8)
 
   private val theme = read("public/stylesheets/theme.css")
-  private val svg   = read("public/images/favicon.svg")
+  private val svg = read("public/images/favicon.svg")
 
   /** The body of the first rule whose selector starts with `selector`. */
   private def block(css: String, selector: String): String = {

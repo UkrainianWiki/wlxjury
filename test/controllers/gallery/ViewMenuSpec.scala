@@ -45,8 +45,10 @@ class ViewMenuSpec extends AppDbSpec {
   }
 
   private def get(path: String, viewer: User)(implicit app: Application): Future[Result] =
-    route(app, FakeRequest(GET, path).withSession(Secured.UserName -> viewer.email)
-      .withHeaders(ACCEPT -> "text/html").withCSRFToken).get
+    route(app,
+      FakeRequest(GET, path).withSession(Secured.UserName -> viewer.email)
+        .withHeaders(ACCEPT -> "text/html").withCSRFToken)
+      .get
 
   private def page(path: String, viewer: User)(implicit app: Application): Document = {
     val result = get(path, viewer)
@@ -204,8 +206,10 @@ class ViewMenuSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture()
         val r = f.binary.getId
-        val result = route(app, FakeRequest(GET, s"/regions/round/$r/user/0/region/all?sort=approvals-only")
-          .withSession(Secured.UserName -> f.organizer.email).withHeaders("X-Requested-With" -> "XMLHttpRequest")).get
+        val result = route(app,
+          FakeRequest(GET, s"/regions/round/$r/user/0/region/all?sort=approvals-only")
+            .withSession(Secured.UserName -> f.organizer.email).withHeaders("X-Requested-With" -> "XMLHttpRequest"))
+          .get
         (status(result) === OK) and
           (contentAsString(result) must contain(s"/gallery/round/$r/user/0/page/1?sort=approvals-only"))
       }

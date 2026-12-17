@@ -107,7 +107,8 @@ final case class Removals(deltas: String = "", last: Long = 0L, count: Long = 0L
     else {
       require(ids.head > last && ids.zip(ids.tail).forall { case (a, b) => b > a }, "ids not ascending")
       val parts = (last +: ids).zip(ids).map { case (a, b) => java.lang.Long.toString(b - a, 36) }
-      Removals(if (deltas.isEmpty) parts.mkString(",") else deltas + "," + parts.mkString(","), ids.last, count + ids.size)
+      Removals(if (deltas.isEmpty) parts.mkString(",") else deltas + "," + parts.mkString(","), ids.last,
+        count + ids.size)
     }
 
   /** Every id, ascending. */
@@ -256,7 +257,8 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
           else if (st.committed) st.sourceVersion
           else RoundSourceSnapshot.proposedOf(pv.id)
         try Right(preview.prepare(stored, SourcePreview.proposedOf(pv, stored),
-          Some(RoundDistributionHandler.jobAverageRules(pv)), Some(RoundDistributionHandler.jobRejectedMode(pv)), listSource))
+            Some(RoundDistributionHandler.jobAverageRules(pv)), Some(RoundDistributionHandler.jobRejectedMode(pv)),
+            listSource))
         catch {
           case refused: RoundDistributionHandler.ExcludeRoundsRefused =>
             logger.warn(s"Job ${job.id} ($Kind): round $roundId refused: ${refused.text}")
@@ -275,15 +277,15 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
       // prepared for no run of ours (forgotten meanwhile): the next turn prepares it
       case None              => continue(st)
       case Some(Left(error)) => failed(job, st, error)
-      case Some(Right(p)) =>
+      case Some(Right(p))    =>
         st.phase match {
-          case Phase.Uploads                  => uploads(job, st, p)
-          case Phase.Pause                    => pause(job, ctx, st, p)
-          case Phase.Rank | Phase.Members     => recheck(job, ctx, st, p)
-          case Phase.Commit                   => commit(job, ctx, st, p)
-          case Phase.Remove                   => lockRounds(st.frozen :+ p.roundId); remove(job, ctx, st, p)
-          case Phase.Verify                   => verify(job, ctx, st, p)
-          case other => throw new IllegalStateException(s"Job ${job.id}: unknown phase $other")
+          case Phase.Uploads              => uploads(job, st, p)
+          case Phase.Pause                => pause(job, ctx, st, p)
+          case Phase.Rank | Phase.Members => recheck(job, ctx, st, p)
+          case Phase.Commit               => commit(job, ctx, st, p)
+          case Phase.Remove               => lockRounds(st.frozen :+ p.roundId); remove(job, ctx, st, p)
+          case Phase.Verify               => verify(job, ctx, st, p)
+          case other                      => throw new IllegalStateException(s"Job ${job.id}: unknown phase $other")
         }
     }
   }
@@ -294,7 +296,7 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
     def next = continue(st.copy(phase = Phase.Pause, cursor = 0L))
     if (p.c.upload.isEmpty) next
     else uploadChunks.get(job.id).filter(_.cursor == st.cursor) match {
-      case None => continue(st)
+      case None                             => continue(st)
       case Some(chunk) if chunk.ids.isEmpty => next
       // Commons answered none of the chunk's requests: failed at this cursor (Retry looks them up again)
       case Some(chunk) if chunk.uploads.allFailed =>
@@ -347,9 +349,11 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
     val next = preview.advance(p, st.recheck, collect = Some(failing))
     val removals = st.removals.add(failing.toSeq.sorted)
     next.phase match {
-      case SourcePreview.Phase.Added => continue(st.copy(phase = Phase.Members, recheck = next.copy(phase = Phase.Members, cursor = 0L)))
-      case SourcePreview.Phase.Done  => continue(st.copy(phase = Phase.Commit, recheck = next, seen = next.seen, removals = removals))
-      case other                     => continue(st.copy(phase = other, recheck = next, seen = next.seen, removals = removals))
+      case SourcePreview.Phase.Added =>
+        continue(st.copy(phase = Phase.Members, recheck = next.copy(phase = Phase.Members, cursor = 0L)))
+      case SourcePreview.Phase.Done =>
+        continue(st.copy(phase = Phase.Commit, recheck = next, seen = next.seen, removals = removals))
+      case other => continue(st.copy(phase = other, recheck = next, seen = next.seen, removals = removals))
     }
   }
 
@@ -421,8 +425,10 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
     val version = DistributionSource.currentSource(roundId).map(_._1)
     logger.info(s"Round $roundId: source edit job ${job.id} saved the change of preview ${pv.id} by user $by " +
       s"(source version ${version.getOrElse("-")})")
-    remove(job, ctx, st.copy(phase = Phase.Remove, cursor = 0L, committed = true, sourceVersion = version,
-      unvotedAtCommit = Removals().add(unvotedNow)), p)
+    remove(job, ctx,
+      st.copy(phase = Phase.Remove, cursor = 0L, committed = true, sourceVersion = version,
+        unvotedAtCommit = Removals().add(unvotedNow)),
+      p)
   }
 
   /** Whether the recheck's removals' work changed since it read them, and how: the removals (every one, its unvoted
@@ -435,7 +441,8 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
   private def changedSinceRecheck(roundId: Long, st: MembershipState, criteria: Boolean)(implicit
       session: DBSession): (Option[String], Seq[Long]) = {
     val removals = st.removals.ids
-    val worked = removals.grouped(SourcePreview.MembersWindow).flatMap(VoteJdbc.workRecorded(roundId, _, criteria)).toSet
+    val worked =
+      removals.grouped(SourcePreview.MembersWindow).flatMap(VoteJdbc.workRecorded(roundId, _, criteria)).toSet
     val unvoted = removals.filterNot(worked)
     val now = SourcePreview.Digest.of(unvoted)
     val then = st.recheck.diff.unvotedRemovalDigest
@@ -490,13 +497,14 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
       }
       val c = st.counts
       continue(st.copy(cursor = rows.map(_.pageId).max, seen = st.seen + rows.size,
-        votedAfter = st.votedAfter.add(votedAfter.toSeq.sorted.filter(_ > st.votedAfter.last)), counts = c.copy(
-        unvoted = c.unvoted + leave.count(!worked(_)),
-        voted = c.voted + leave.count(worked),
-        keptVoted = c.keptVoted + failing.count(f => worked(f) && !disqualifyVoted && !votedAfter.contains(f)),
-        votedAfterCheck = c.votedAfterCheck + votedAfter.size,
-        keptUnchecked = c.keptUnchecked + cl.unchecked.size,
-        votesAside = c.votesAside + leave.map(votes.getOrElse(_, 0)).sum)))
+        votedAfter = st.votedAfter.add(votedAfter.toSeq.sorted.filter(_ > st.votedAfter.last)),
+        counts = c.copy(
+          unvoted = c.unvoted + leave.count(!worked(_)),
+          voted = c.voted + leave.count(worked),
+          keptVoted = c.keptVoted + failing.count(f => worked(f) && !disqualifyVoted && !votedAfter.contains(f)),
+          votedAfterCheck = c.votedAfterCheck + votedAfter.size,
+          keptUnchecked = c.keptUnchecked + cl.unchecked.size,
+          votesAside = c.votesAside + leave.map(votes.getOrElse(_, 0)).sum)))
     }
   }
 
@@ -553,7 +561,8 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
     Round.release(st.frozen, close = false)
     if (st.frozen.nonEmpty) ctx.afterCommit(RoundImageCounts.invalidate(roundId))
     val extra = Json.obj("job" -> job.id, "preview" -> pv.id, "outOfDate" -> reasons)
-    RoundChanges.logged(roundId, job.createdBy, ContestChangeJdbc.RoundFiltersReapplied, RoundChanges.Path.SourceEditOutOfDate,
+    RoundChanges.logged(roundId, job.createdBy, ContestChangeJdbc.RoundFiltersReapplied,
+      RoundChanges.Path.SourceEditOutOfDate,
       extra = extra, comment = Some(reasonOf(job)).filter(_.nonEmpty))(())
     logger.info(s"Round $roundId: source edit job ${job.id} ended out of date (preview ${pv.id}: " +
       s"${reasons.map(_.stripPrefix("round.source.preview.stale.")).mkString(", ")}); nothing changed")
@@ -599,7 +608,8 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
     lockRounds(st.frozen ++ ids)
     Round.release(st.frozen, close = false) // nothing, normally: a failure released them
     if (!st.committed) {
-      if (SourcePreview.latestPreview(roundId).exists(_.id > previewIdOf(job))) throw JobScheduler.RetryRefusal(SupersededKey)
+      if (SourcePreview.latestPreview(roundId).exists(_.id > previewIdOf(job)))
+        throw JobScheduler.RetryRefusal(SupersededKey)
       if (!editable(round)) throw JobScheduler.RetryRefusal(NotEditableKey, Seq(round.number.toString))
       Json.toJsObject(st.copy(phase = if (st.phase == Phase.Uploads) Phase.Uploads else Phase.Pause, frozen = Nil,
         recheck = SourcePreview.State(SourcePreview.Phase.Rank)))
@@ -657,19 +667,24 @@ object RoundMembershipHandler {
   val PreviewKey = "round.membership.refused.preview"
   val NotEditableKey = "round.membership.refused.not.editable"
   val BusyKey = "round.membership.refused.busy"
+
   /** A round that takes this round's files or leaves them out has a job running: its number, or with
     * [[NamedSuffix]] its name, quoted as views.RoundLabel quotes it ([[roundRefusal]]).
     */
   val LinkedBusyKey = "round.membership.refused.linked.running"
   val JuryKey = "round.membership.refused.jury"
+
   /** The preview no longer authorizes the change (out of date, or a vote since on a file it removes): the service's
     * refusal; the job ends out of date instead ([[outOfDate]]).
     */
   val StaleKey = "round.source.apply.stale"
+
   /** A newer preview of the round exists: a Retry refused. */
   val SupersededKey = "round.membership.retry.superseded"
+
   /** A Cancel refused: the change is saved and can only finish. */
   val CommittedKey = "round.membership.cancel.committed"
+
   /** A Retry after "commit" refused: the round's source, settings or state changed since the change was saved. */
   val ChangedKey = "round.membership.retry.changed"
   // root's Abandon of a job failed after "commit" ([[RoundMembershipService.abandon]])
@@ -677,14 +692,18 @@ object RoundMembershipHandler {
   val AbandonNotKey = "round.membership.abandon.not.failed"
   val AbandonRetryKey = "round.membership.abandon.retry.possible"
   val AbandonedKey = "round.membership.abandoned"
+
   /** The round's latest source edit failed after saving the change: other changes of its files wait for its Retry. */
   val HalfAppliedKey = "round.membership.half.applied"
+
   /** A round this round leaves out has a job running: as [[LinkedBusyKey]]. */
   val ExcludedBusyKey = "round.membership.refused.excluded.running"
+
   /** A refusal's key for a named round, its argument the name: stored by a job without the reader's language, so
     * the quotes are in the message, not in the argument.
     */
   val NamedSuffix = ".named"
+
   /** [[LinkedBusyKey]] and [[ExcludedBusyKey]] as jobs stored them before 2026-12-02, with the round's number and
     * Round.description: still shown as stored.
     */
@@ -698,13 +717,15 @@ object RoundMembershipHandler {
 
   /** `key`'s refusal naming round `r`: by its name ([[NamedSuffix]]), else by its number (views.RoundLabel's rule). */
   def roundRefusal(key: String, r: Round): JobError =
-    r.name.map(_.trim).filter(_.nonEmpty).fold(JobError(key, Seq(r.number.toString)))(n => JobError(key + NamedSuffix, Seq(n)))
+    r.name.map(_.trim).filter(_.nonEmpty).fold(JobError(key, Seq(r.number.toString)))(n =>
+      JobError(key + NamedSuffix, Seq(n)))
 
   /** The reason's length, trimmed. */
   val ReasonMaxLength = 255
 
   def roundIdOf(job: Job): Long =
-    (job.params \ "roundId").asOpt[Long].orElse(job.subjectId).getOrElse(throw new IllegalStateException(s"Job ${job.id}: no round"))
+    (job.params \ "roundId").asOpt[Long].orElse(job.subjectId).getOrElse(
+      throw new IllegalStateException(s"Job ${job.id}: no round"))
 
   def previewIdOf(job: Job): Long =
     (job.params \ "previewJobId").asOpt[Long].getOrElse(throw new IllegalStateException(s"Job ${job.id}: no preview"))
@@ -754,7 +775,8 @@ object RoundMembershipHandler {
   def retryPossible(job: Job, round: Round)(implicit session: DBSession): Boolean = {
     val st = stateOf(job)
     editable(round) && DistributionSource.currentSource(round.getId).map(_._1) == st.sourceVersion &&
-      JobJdbc.findById(previewIdOf(job)).flatMap(SourcePreview.proposedHashOf).contains(SourcePreview.settingsHashOf(round))
+      JobJdbc.findById(previewIdOf(job)).flatMap(SourcePreview.proposedHashOf).contains(
+        SourcePreview.settingsHashOf(round))
   }
 
   /** Whether root may abandon the failed job whatever a Retry would find (the last resort of the maintainer's

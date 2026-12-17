@@ -7,7 +7,14 @@ import play.api.Logging
 import scalikejdbc.DB
 
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.{ConcurrentHashMap, ConcurrentLinkedQueue, Executors, RejectedExecutionException, ScheduledExecutorService, TimeUnit}
+import java.util.concurrent.{
+  ConcurrentHashMap,
+  ConcurrentLinkedQueue,
+  Executors,
+  RejectedExecutionException,
+  ScheduledExecutorService,
+  TimeUnit
+}
 import scala.concurrent.duration._
 import scala.concurrent.{ExecutionContext, Future, Promise, blocking}
 import scala.util.control.NonFatal
@@ -76,6 +83,7 @@ class CommonsFileCheck(
   import CommonsFileCheck._
 
   private val executor = daemonScheduler("commons-file-check")
+
   /** Ends the waits ([[check]]'s `within`), also while a request takes long on `executor`. */
   private val timer = daemonScheduler("commons-file-check-timer")
 
@@ -132,18 +140,18 @@ class CommonsFileCheck(
     if (last == null || stale(last)) None
     else
       last.result.value match {
-        case None                            => Some(last.result) // being asked
+        case None                             => Some(last.result) // being asked
         case Some(Success(FileCheck.Deleted)) => Option.when(!restored)(last.result)
         case Some(Success(FileCheck.Renamed(current))) if sameFile(current, image) => Some(Unchanged)
         case Some(Success(FileCheck.Changed(current))) if sameFile(current, image) => Some(Unchanged)
-        case _                               => Option.when(sameFile(last.asked, image))(last.result)
+        case _ => Option.when(sameFile(last.asked, image))(last.result)
       }
 
   private def stale(answer: Answer): Boolean =
     answer.result.value match {
-      case None                            => false // being asked
+      case None                             => false // being asked
       case Some(Success(FileCheck.Unknown)) => now() - answer.at >= retryAfterError.toMillis
-      case Some(_)                         => now() - answer.at >= cooldown.toMillis
+      case Some(_)                          => now() - answer.at >= cooldown.toMillis
     }
 
   /** Past `maxAnswers`, forgets the stale answers, and all the given ones if that is not enough. */
@@ -207,7 +215,9 @@ class CommonsFileCheck(
       var results = Map.empty[Long, FileCheck]
       // Every promise completes, also when ask is interrupted (stop) or fails fatally
       try results = ask(batch.map(_._1))
-      finally batch.foreach { case (image, promise) => promise.trySuccess(results.getOrElse(image.pageId, FileCheck.Unknown)) }
+      finally batch.foreach { case (image, promise) =>
+          promise.trySuccess(results.getOrElse(image.pageId, FileCheck.Unknown))
+        }
     }
     if (!pending.isEmpty) scheduleFlush()
   }
@@ -286,10 +296,13 @@ class CommonsFileCheck(
       RoundImageCounts.invalidate(rounds ++ settled: _*)
       changed.foreach { image =>
         val former = stored(image.pageId).title
-        if (former != image.title) logger.info(s"Commons file ${image.pageId} was renamed: ${controllers.Secured.logValue(former)} -> ${controllers.Secured.logValue(image.title)}")
+        if (former != image.title)
+          logger.info(s"Commons file ${image.pageId} was renamed: ${controllers.Secured.logValue(former)} -> ${controllers.Secured.logValue(image.title)}")
         else logger.info(s"Commons file ${image.pageId} (${controllers.Secured.logValue(image.title)}) changed")
       }
-      deleted.foreach(id => logger.info(s"Commons file $id (${controllers.Secured.logValue(stored(id).title)}) was deleted; its votes are moved aside"))
+      deleted.foreach(id =>
+        logger.info(
+          s"Commons file $id (${controllers.Secured.logValue(stored(id).title)}) was deleted; its votes are moved aside"))
     }
   }
 }

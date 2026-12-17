@@ -47,7 +47,8 @@ class GalleryTileStarsViewSpec extends AppSpec {
     }
 
     "have the worst-mark button in a round with the worst mark (tile-votes.js)" in {
-      starsOption(page(LargeViewRenders.ratedRound.copy(worstMark = true))) === """{"number":5,"half":false,"worst":true}"""
+      starsOption(
+        page(LargeViewRenders.ratedRound.copy(worstMark = true))) === """{"number":5,"half":false,"worst":true}"""
     }
 
     // an organizer's view of a juror's votes (it reads the round's jurors): OwnVotesSpec
@@ -75,9 +76,12 @@ class GalleryTileStarsViewSpec extends AppSpec {
   "the organisers' tiles of all the jurors' votes on a binary round" should {
 
     /** The tiles' data, as unitegallery reads the items (data-*), of the gallery of `files`. */
-    def tiles(asUserId: Long, files: Seq[org.intracer.wmua.ImageWithRating], round: Round = LargeViewRenders.binaryRound) =
+    def tiles(asUserId: Long, files: Seq[org.intracer.wmua.ImageWithRating],
+        round: Round = LargeViewRenders.binaryRound) =
       org.jsoup.Jsoup.parse(contentAsString(views.html.gallery(juror, RoundList(round, asUserId),
-        files, Pager(1, files.size), Nil, None, new RateDistribution(Map.empty)))).select("#gallery img")
+        files, Pager(1, files.size), Nil, None,
+        new RateDistribution(Map.empty))))
+        .select("#gallery img")
 
     "carry each file's approvals and rejections and their text for its tile (tile-votes.js addTally)" in {
       // as the grouped query of all the jurors' votes has them

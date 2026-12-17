@@ -30,7 +30,7 @@ class FetchAndCacheAllBenchmark {
   var svc: LocalImageCacheService = _
   var sourceImg: BufferedImage = _
   var requestedPx: Int = _
-  var cascadeWidths: Seq[Int] = _  // target widths from largest down to requestedPx (for cascade later)
+  var cascadeWidths: Seq[Int] = _ // target widths from largest down to requestedPx (for cascade later)
 
   val imageW = 4000
   val imageH = 3000
@@ -60,8 +60,8 @@ class FetchAndCacheAllBenchmark {
     cascadeWidths = Global.thumbnailWidths(imageW, imageH)
       .filter(px => px > 0 && px < imageW)
       .distinct
-      .sorted(Ordering[Int].reverse)    // largest first
-      .takeWhile(_ >= requestedPx)      // from largest down to requestedPx inclusive
+      .sorted(Ordering[Int].reverse) // largest first
+      .takeWhile(_ >= requestedPx) // from largest down to requestedPx inclusive
   }
 
   @TearDown(Level.Trial)

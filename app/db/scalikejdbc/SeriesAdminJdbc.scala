@@ -226,8 +226,9 @@ object SeriesAdminJdbc {
             AND NOT EXISTS (SELECT 1 FROM user_contest uc WHERE uc.user_id = sa.user_id AND uc.contest_id = c.id
                               AND BINARY uc.role = ${User.JURY_ROLE})
           ORDER BY c.year DESC, c.id DESC"""
-      .map(rs => SeriesContest(rs.long(1), rs.long(2), rs.int(3),
-        if (rs.boolean(4)) User.ADMIN_ROLE else "organizer")).list.apply()
+      .map(rs =>
+        SeriesContest(rs.long(1), rs.long(2), rs.int(3),
+          if (rs.boolean(4)) User.ADMIN_ROLE else "organizer")).list.apply()
 
   /** The contests where `userId`'s live grants count as real Admin rows for the account rules
     * (CA17; contest series plan §3.3 "Account reach"): each live grant's series' live contests with
@@ -259,7 +260,8 @@ object SeriesAdminJdbc {
     if (userIds.isEmpty) Set.empty
     else
       sql"""SELECT DISTINCT sa.user_id FROM series_admin sa
-            WHERE sa.user_id IN (${userIds.distinct}) AND ${heldGrantCondition(sqls"sa")}""".map(_.long(1)).list.apply().toSet
+            WHERE sa.user_id IN (${userIds.distinct}) AND ${heldGrantCondition(sqls"sa")}""".map(
+        _.long(1)).list.apply().toSet
 
   /** Whether the account holds an unrevoked grant ([[heldGrantCondition]], live or not) on the
     * contest's series ([[User.seriesProtected]], the role writes' rule).

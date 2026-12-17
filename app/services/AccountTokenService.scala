@@ -28,6 +28,7 @@ object AccountTokenService {
   val InvitationValidSeconds: Long = 7L * 24 * 3600
   val PasswordResetValidSeconds: Long = 7L * 24 * 3600
   val EmailChangeValidSeconds: Long = 24L * 3600
+
   /** As long as the chooser's choice waits in the session (F5). */
   val OAuthChooseValidSeconds: Long = 15L * 60
 
@@ -92,15 +93,19 @@ object AccountTokenService {
   case object AccountGone extends Refusal("account_missing")
   case object OtherAddress extends Refusal("email_changed")
   case object AddressTaken extends Refusal("email_taken")
+
   /** A shared link whose creator may no longer create it for the account ([[ShareLinkService]]). */
   case object CreatorNotAllowed extends Refusal("shared_link_creator_not_allowed")
+
   /** A shared link of an account without an email while Wikimedia sign-in is offered. */
   case object SignsInWithWikimedia extends Refusal("shared_link_signs_in_with_wikimedia")
+
   /** The account is in an account join (J-2): no link of it is accepted meanwhile (no role it would give). */
   case object InJoin extends Refusal("account_in_join")
 
   private def refused(refusal: Refusal, token: Option[AccountToken]): Left[Refusal, Nothing] = {
-    val line = s"account_token_refused reason=${refusal.reason}" + token.fold("")(t => s" tokenId=${t.id} accountId=${t.userId}")
+    val line =
+      s"account_token_refused reason=${refusal.reason}" + token.fold("")(t => s" tokenId=${t.id} accountId=${t.userId}")
     // an unknown or malformed one is anyone's guess: INFO; a real link refused: WARN
     if (token.isEmpty) logger.info(line) else logger.warn(line)
     Left(refusal)
@@ -119,9 +124,9 @@ object AccountTokenService {
       Left(Malformed)
     } else
       AccountTokenJdbc.findByHash(hash(token)) match {
-        case None                                         => refused(Unknown, None)
-        case Some(t) if !purposes.contains(t.purpose)     => refused(WrongPurpose, Some(t))
-        case Some(t)                                      => checked(t, wikimediaSignIn)
+        case None                                     => refused(Unknown, None)
+        case Some(t) if !purposes.contains(t.purpose) => refused(WrongPurpose, Some(t))
+        case Some(t)                                  => checked(t, wikimediaSignIn)
       }
 
   private def checked(t: AccountToken, wikimediaSignIn: Boolean = false)(implicit
@@ -166,9 +171,9 @@ object AccountTokenService {
         // or waits for this acceptance
         AccountTokenJdbc.findByHash(hash(token)).foreach(t => User.lockRow(t.userId))
         AccountTokenJdbc.lockByHash(hash(token)) match {
-          case None                                                         => refused(Unknown, None)
+          case None                                                          => refused(Unknown, None)
           case Some(t) if !AccountTokenJdbc.SetsPassword.contains(t.purpose) => refused(WrongPurpose, Some(t))
-          case Some(t) =>
+          case Some(t)                                                       =>
             checked(t, wikimediaSignIn).flatMap { case (link, user) =>
               proveEmail(link, user, Some(passwordHash), emailProven = !link.shared)
                 .map { case (proven, line) => (link, proven, line) }
@@ -190,12 +195,13 @@ object AccountTokenService {
     */
   def acceptByProvider[A](userId: Long, verifiedEmail: String)(
       link: (User, DBSession) => Either[A, Unit]): Either[Option[A], User] = {
-    final class Abort(val error: Option[Any], val reason: String = "no_live_link") extends RuntimeException(null, null, false, false)
+    final class Abort(val error: Option[Any], val reason: String = "no_live_link")
+        extends RuntimeException(null, null, false, false)
     try {
       val (proven, line) = db.scalikejdbc.WriteTx.write { implicit session =>
         val email = LoginText.email(verifiedEmail)
         // the account's row, then its links' (acceptPasswordLink's order)
-        val user  = User.lockRow(userId).filter(_.deletedAt.isEmpty)
+        val user = User.lockRow(userId).filter(_.deletedAt.isEmpty)
         val links = AccountTokenJdbc.lockLive(userId, AccountTokenJdbc.SetsPassword, email)
         // held by an account join (J-2): no link accepted meanwhile, under the row lock the join's start takes
         if (user.nonEmpty && db.scalikejdbc.AccountJoinJdbc.joining(Seq(userId)).nonEmpty)
@@ -297,9 +303,12 @@ object AccountTokenService {
         contestId <- p.contestId
         role <- p.role
         if used && grantable
-        if mayStillGrant(p, contestId) || { logger.warn(
-          s"invitation_role_dropped reason=inviter_no_longer_admin tokenId=${p.id} accountId=${user.getId} " +
-            s"contestId=$contestId"); false }
+        if mayStillGrant(p, contestId) || {
+          logger.warn(
+            s"invitation_role_dropped reason=inviter_no_longer_admin tokenId=${p.id} accountId=${user.getId} " +
+              s"contestId=$contestId");
+          false
+        }
       } yield (p, contestId, role)
     }
     // the contest's last admin keeps the role (the remove-member plan's D2) unless root sent the invitation (root as
@@ -313,7 +322,8 @@ object AccountTokenService {
     val guarded = granted.filterNot { case (p, _, _) => sentByRoot(p.createdBy) }
     val roles = granted.flatMap { case (p, contestId, role) =>
       if (guarded.exists(_._1.id == p.id) && LastAdminGuard.leavesNoAdmin(user.getId, contestId, role)) {
-        logger.warn(s"invitation_role_dropped reason=last_admin tokenId=${p.id} accountId=${user.getId} contestId=$contestId")
+        logger.warn(
+          s"invitation_role_dropped reason=last_admin tokenId=${p.id} accountId=${user.getId} contestId=$contestId")
         None
       } else {
         UserContestJdbc.setMembership(user.getId, contestId, role)
@@ -378,9 +388,9 @@ object AccountTokenService {
     else
       DB.localTx { implicit session =>
         AccountTokenJdbc.lockByHash(hash(token)) match {
-          case None                                                   => refused(Unknown, None)
+          case None                                                 => refused(Unknown, None)
           case Some(t) if t.purpose != AccountTokenJdbc.OAuthChoose => refused(WrongPurpose, Some(t))
-          case Some(t) =>
+          case Some(t)                                              =>
             checked(t).flatMap { case (link, user) =>
               if (!AccountTokenJdbc.markUsed(link.id)) refused(NotLive, Some(link)) else Right(user)
             }
@@ -430,9 +440,9 @@ object AccountTokenService {
           // so that a share or an acceptance on the same account never deadlocks with this one
           AccountTokenJdbc.findByHash(hash(token)).foreach(t => User.lockRow(t.userId))
           AccountTokenJdbc.lockByHash(hash(token)) match {
-            case None                                                  => refused(Unknown, None)
+            case None                                                 => refused(Unknown, None)
             case Some(t) if t.purpose != AccountTokenJdbc.EmailChange => refused(WrongPurpose, Some(t))
-            case Some(t) =>
+            case Some(t)                                              =>
               checked(t).flatMap { case (link, user) =>
                 val taken = sql"SELECT COUNT(*) FROM users WHERE email = ${link.email} AND id <> ${user.getId}"
                   .map(_.long(1)).single.apply().getOrElse(0L) > 0
@@ -442,7 +452,8 @@ object AccountTokenService {
                   // a new address: auth_version + 1, every session of the account ends
                   User.setEmail(user.getId, link.email, verified = true)
                   // a password link sent to the old address must not set the password any more
-                  AccountTokenJdbc.revokeUnused(user.getId, AccountTokenJdbc.SetsPassword :+ AccountTokenJdbc.EmailChange)
+                  AccountTokenJdbc.revokeUnused(user.getId,
+                    AccountTokenJdbc.SetsPassword :+ AccountTokenJdbc.EmailChange)
                   confirmed = Some(s"email_change_confirmed tokenId=${link.id} accountId=${user.getId}")
                   Right(user.email -> User.findById(user.getId)(session).get)
                 }

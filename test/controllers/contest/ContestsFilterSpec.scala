@@ -104,7 +104,8 @@ class ContestsFilterSpec extends AppDbSpec {
         rows(doc) === Seq(f.wlmUa2025, f.wleUa2025, f.wleAm2025, f.wleIntl2025).map(row)
         // in the navbar's filter and order groups
         doc.select("ul.wlx-nav-filters #contests-type-menu, ul.wlx-nav-filters #contests-country-menu, " +
-          "ul.wlx-nav-filters #contests-year-menu").size === 3
+          "ul.wlx-nav-filters #contests-year-menu")
+          .size === 3
         doc.select("ul.wlx-nav-order #contests-order-menu").size === 1
         // the country menu scrolls inside it, as the galleries' region menu
         doc.select("#contests-country-menu ul.dropdown-menu.region-menu-list").size === 1
@@ -136,7 +137,8 @@ class ContestsFilterSpec extends AppDbSpec {
         val f = fixture()
         val doc = page(app, f.root, "/contests?contestType=Wiki+Loves+Monuments&country=Armenia&year=all")
         rows(doc) === Nil
-        items(doc, "contests-country-menu") === Seq("All countries" -> Some(3), "Armenia" -> Some(0), "Ukraine" -> Some(3))
+        items(doc, "contests-country-menu") === Seq("All countries" -> Some(3), "Armenia" -> Some(0),
+          "Ukraine" -> Some(3))
         active(doc, "contests-country-menu") === "Armenia"
         toggle(doc, "contests-country-menu") === "Country: Armenia"
         items(doc, "contests-type-menu") === Seq("All" -> Some(1), WLE -> Some(1), WLM -> Some(0))
@@ -156,7 +158,8 @@ class ContestsFilterSpec extends AppDbSpec {
         rows(page(app, f.root, "/contests?country=Ukraine")) === Seq(f.wlmUa2025, f.wleUa2025).map(row)
         rows(page(app, f.root, "/contests?country=ukraine")) === Seq(f.wlmUa2025, f.wleUa2025).map(row)
         rows(page(app, f.root, "/contests?year=2024")) === Seq(row(f.wlmUa2024))
-        rows(page(app, f.root, "/contests?order=newest")) === Seq(f.wleIntl2025, f.wleAm2025, f.wleUa2025, f.wlmUa2025).map(row)
+        rows(page(app, f.root, "/contests?order=newest")) === Seq(f.wleIntl2025, f.wleAm2025, f.wleUa2025,
+          f.wlmUa2025).map(row)
       }
     }
 
@@ -191,8 +194,10 @@ class ContestsFilterSpec extends AppDbSpec {
         val wleSe2025 = contestDao.create(None, WLE, 2025, "Sweden") // Швеція: after Україна in Ukrainian
         val photo2023 = contestDao.create(None, "Photo contest", 2023, "") // International
         val odd2025 = contestDao.create(None, WLM, 2025, "Ukriane") // a text the tool doesn't know
-        def ukPage(path: String) = Jsoup.parse(contentAsString(route(app, FakeRequest(GET, path)
-          .withSession(Secured.UserName -> f.root.email).withHeaders("Accept-Language" -> "uk").withCSRFToken).get))
+        def ukPage(path: String) = Jsoup.parse(contentAsString(route(app,
+          FakeRequest(GET, path)
+            .withSession(Secured.UserName -> f.root.email).withHeaders("Accept-Language" -> "uk").withCSRFToken)
+          .get))
         val ukraine = Seq(f.wlmUa2023, f.wlmUa2024, wleUa2024, f.wlmUa2025, f.wleUa2025)
         val international = Seq(photo2023, f.wleIntl2025)
         val en = page(app, f.root, "/contests?year=all&order=country")
@@ -209,11 +214,13 @@ class ContestsFilterSpec extends AppDbSpec {
         href(en, "contests-year-menu", "2025") === "/contests?year=2025&order=country"
         toggle(page(app, f.root, "/contests"), "contests-order-menu") === "Order: Oldest first"
         // carried through Add
-        val added = route(app, FakeRequest(POST, "/contests/save")
-          .withSession(Secured.UserName -> f.root.email)
-          .withFormUrlEncodedBody("name" -> WLM, "country" -> "Armenia", "year" -> "2019", "useGreeting" -> "true",
-            "list.order" -> "country")
-          .withCSRFToken).get
+        val added = route(app,
+          FakeRequest(POST, "/contests/save")
+            .withSession(Secured.UserName -> f.root.email)
+            .withFormUrlEncodedBody("name" -> WLM, "country" -> "Armenia", "year" -> "2019", "useGreeting" -> "true",
+              "list.order" -> "country")
+            .withCSRFToken)
+          .get
         redirectLocation(added) must beSome("/contests?year=2019&order=country")
       }
     }
@@ -242,7 +249,8 @@ class ContestsFilterSpec extends AppDbSpec {
         href(page(app, f.root, "/contests?contestType=Wiki+Loves+Earth&country=Ukraine&year=all&order=newest"),
           "contests-country-menu", "International") ===
           "/contests?contestType=Wiki+Loves+Earth&country=international&year=all&order=newest"
-        href(doc, "contests-order-menu", "Oldest first") === "/contests?contestType=Wiki+Loves+Monuments&country=ua&year=all"
+        href(doc, "contests-order-menu",
+          "Oldest first") === "/contests?contestType=Wiki+Loves+Monuments&country=ua&year=all"
         // from the default page: the default year stays implicit
         val plain = page(app, f.root, "/contests")
         href(plain, "contests-type-menu", WLE) === "/contests?contestType=Wiki+Loves+Earth"
@@ -289,10 +297,12 @@ class ContestsFilterSpec extends AppDbSpec {
     "open the new contest's year after Add" in {
       testDbApp { implicit app =>
         val f = fixture()
-        val saved = route(app, FakeRequest(POST, "/contests/save")
-          .withSession(Secured.UserName -> f.root.email)
-          .withFormUrlEncodedBody("name" -> WLM, "country" -> "Armenia", "year" -> "2020", "useGreeting" -> "true")
-          .withCSRFToken).get
+        val saved = route(app,
+          FakeRequest(POST, "/contests/save")
+            .withSession(Secured.UserName -> f.root.email)
+            .withFormUrlEncodedBody("name" -> WLM, "country" -> "Armenia", "year" -> "2020", "useGreeting" -> "true")
+            .withCSRFToken)
+          .get
         status(saved) === SEE_OTHER
         redirectLocation(saved) must beSome("/contests?year=2020")
         rows(page(app, f.root, "/contests?year=2020")) === Seq(s"$WLM Armenia 2020")
@@ -305,10 +315,12 @@ class ContestsFilterSpec extends AppDbSpec {
         val shown = page(app, f.root, "/contests?contestType=Wiki+Loves+Earth&country=Ukraine&year=all&order=newest")
         shown.select("input[type=hidden][name^=list.]").asScala.map(i => i.attr("name") -> i.attr("value")).toSet ===
           Set("list.contestType" -> WLE, "list.country" -> "ua", "list.order" -> "newest")
-        def add(fields: (String, String)*) = route(app, FakeRequest(POST, "/contests/save")
-          .withSession(Secured.UserName -> f.root.email)
-          .withFormUrlEncodedBody(fields ++ Seq("useGreeting" -> "true"): _*)
-          .withCSRFToken).get
+        def add(fields: (String, String)*) = route(app,
+          FakeRequest(POST, "/contests/save")
+            .withSession(Secured.UserName -> f.root.email)
+            .withFormUrlEncodedBody(fields ++ Seq("useGreeting" -> "true"): _*)
+            .withCSRFToken)
+          .get
         val carried = Seq("list.contestType" -> WLE, "list.country" -> "ua", "list.order" -> "newest")
         val same = add(Seq("name" -> WLE, "country" -> "UA", "year" -> "2019") ++ carried: _*)
         redirectLocation(same) must beSome("/contests?contestType=Wiki+Loves+Earth&country=ua&year=2019&order=newest")
@@ -316,7 +328,8 @@ class ContestsFilterSpec extends AppDbSpec {
         val other = add(Seq("name" -> WLM, "country" -> "Armenia", "year" -> "2019") ++ carried: _*)
         redirectLocation(other) must beSome("/contests?year=2019&order=newest")
         // carried values are parsed as the params are: an unknown order is the default, no year carried
-        val odd = add("name" -> WLM, "country" -> "Armenia", "year" -> "2018", "list.order" -> "sideways", "list.year" -> "all")
+        val odd =
+          add("name" -> WLM, "country" -> "Armenia", "year" -> "2018", "list.order" -> "sideways", "list.year" -> "all")
         redirectLocation(odd) must beSome("/contests?year=2018")
       }
     }
@@ -324,11 +337,13 @@ class ContestsFilterSpec extends AppDbSpec {
     "keep the menus and the carried list on Add's error page" in {
       testDbApp { implicit app =>
         val f = fixture()
-        val result = route(app, FakeRequest(POST, "/contests/save")
-          .withSession(Secured.UserName -> f.root.email)
-          .withFormUrlEncodedBody("name" -> "", "country" -> "Armenia", "year" -> "2019", "useGreeting" -> "true",
-            "list.contestType" -> WLE, "list.order" -> "newest")
-          .withCSRFToken).get
+        val result = route(app,
+          FakeRequest(POST, "/contests/save")
+            .withSession(Secured.UserName -> f.root.email)
+            .withFormUrlEncodedBody("name" -> "", "country" -> "Armenia", "year" -> "2019", "useGreeting" -> "true",
+              "list.contestType" -> WLE, "list.order" -> "newest")
+            .withCSRFToken)
+          .get
         status(result) === BAD_REQUEST
         val doc = Jsoup.parse(contentAsString(result))
         toggle(doc, "contests-type-menu") === s"Type: $WLE"
@@ -345,11 +360,13 @@ class ContestsFilterSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture()
         val evil = "\"><script>alert(1)</script>"
-        val result = route(app, FakeRequest(POST, "/contests/save")
-          .withSession(Secured.UserName -> f.root.email)
-          .withFormUrlEncodedBody("name" -> "", "country" -> "Armenia", "year" -> "2019", "useGreeting" -> "true",
-            "list.country" -> evil)
-          .withCSRFToken).get
+        val result = route(app,
+          FakeRequest(POST, "/contests/save")
+            .withSession(Secured.UserName -> f.root.email)
+            .withFormUrlEncodedBody("name" -> "", "country" -> "Armenia", "year" -> "2019", "useGreeting" -> "true",
+              "list.country" -> evil)
+            .withCSRFToken)
+          .get
         status(result) === BAD_REQUEST
         val html = contentAsString(result)
         html must not contain evil
@@ -369,10 +386,12 @@ class ContestsFilterSpec extends AppDbSpec {
       }
       testDbAppWith(play.api.inject.bind[services.ContestService].toInstance(stub)) { implicit app =>
         val f = fixture()
-        def run() = route(app, FakeRequest(POST, "/contests/import")
-          .withSession(Secured.UserName -> f.root.email)
-          .withFormUrlEncodedBody("source" -> "Category:Images from Wiki Loves Earth 2016")
-          .withCSRFToken).get
+        def run() = route(app,
+          FakeRequest(POST, "/contests/import")
+            .withSession(Secured.UserName -> f.root.email)
+            .withFormUrlEncodedBody("source" -> "Category:Images from Wiki Loves Earth 2016")
+            .withCSRFToken)
+          .get
         imported.set(Seq(ContestJury(None, WLE, 2016, "Armenia", None), ContestJury(None, WLE, 2016, "Ukraine", None)))
         val one = run()
         status(one) === SEE_OTHER
@@ -404,8 +423,10 @@ class ContestsFilterSpec extends AppDbSpec {
         rows(page(app, f.root, "/contests?country=Ukraine%2C+Animals")) === Seq(s"$WLM Ukraine, Animals 2025")
         rows(page(app, f.root, "/contests?country=international")) === Seq(row(f.wleIntl2025), "Photo contest  2025")
         // a known country's name in the page's language
-        val uk = Jsoup.parse(contentAsString(route(app, FakeRequest(GET, "/contests?country=ua")
-          .withSession(Secured.UserName -> f.root.email).withHeaders("Accept-Language" -> "uk").withCSRFToken).get))
+        val uk = Jsoup.parse(contentAsString(route(app,
+          FakeRequest(GET, "/contests?country=ua")
+            .withSession(Secured.UserName -> f.root.email).withHeaders("Accept-Language" -> "uk").withCSRFToken)
+          .get))
         toggle(uk, "contests-country-menu") must endWith("Україна")
       }
     }
@@ -431,8 +452,10 @@ class ContestsFilterSpec extends AppDbSpec {
         rows(page(app, f.root, "/contests?country=+INTERNATIONAL+")).size === 3
         rows(page(app, f.root, "/contests?country=UKRAINE,%C2%A0%C2%A0animals")).size === 3
         // the page language's alphabetical order
-        val uk = Jsoup.parse(contentAsString(route(app, FakeRequest(GET, "/contests")
-          .withSession(Secured.UserName -> f.root.email).withHeaders("Accept-Language" -> "uk").withCSRFToken).get))
+        val uk = Jsoup.parse(contentAsString(route(app,
+          FakeRequest(GET, "/contests")
+            .withSession(Secured.UserName -> f.root.email).withHeaders("Accept-Language" -> "uk").withCSRFToken)
+          .get))
         val ukNames = items(uk, "contests-country-menu").map(_._1)
         ukNames must containAllOf(Seq("Вірменія", "Ірландія", "Україна")).inOrder
       }
@@ -444,7 +467,8 @@ class ContestsFilterSpec extends AppDbSpec {
         def statements(path: String): (Seq[String], Long) = {
           val seen = mutable.Buffer.empty[String]
           val previous = GlobalSettings.queryCompletionListener
-          GlobalSettings.queryCompletionListener = (sql, params, ms) => { seen.synchronized(seen += sql); previous(sql, params, ms) }
+          GlobalSettings.queryCompletionListener =
+            (sql, params, ms) => { seen.synchronized(seen += sql); previous(sql, params, ms) }
           try {
             val start = System.nanoTime()
             val result = get(app, Some(f.root), path)
@@ -466,8 +490,9 @@ class ContestsFilterSpec extends AppDbSpec {
         statements("/contests?year=all") // warm-up of the new campaigns
         val (many, millis) = statements("/contests?year=all")
         val (manyDefault, defaultMillis) = statements("/contests")
-        println(s"[ContestsFilterSpec] ${more.size + 6} contests: year=all ${millis} ms, default ${defaultMillis} ms; " +
-          s"${many.size} statements (${few.size} for 6)")
+        println(
+          s"[ContestsFilterSpec] ${more.size + 6} contests: year=all ${millis} ms, default ${defaultMillis} ms; " +
+            s"${many.size} statements (${few.size} for 6)")
         many.size === few.size
         manyDefault.size === few.size
         millis must be_<(5000L)

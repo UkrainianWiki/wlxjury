@@ -37,7 +37,7 @@ sealed abstract class AverageRule(val param: String) {
     */
   def keySql(n: AverageRule.Terms): Option[String] = this match {
     case AverageRule.Sum => None
-    case _ =>
+    case _               =>
       val d = denominator(n)
       Some(s"IF($d = 0, 0, ${n.sum} * ${AverageRule.KeyScale} DIV $d)")
   }

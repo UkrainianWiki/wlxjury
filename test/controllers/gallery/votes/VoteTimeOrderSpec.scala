@@ -28,8 +28,10 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
   "a juror's gallery page" should {
 
     def get(path: String, f: Fixture)(implicit app: Application): Future[Result] =
-      route(app, FakeRequest(GET, path).withSession(Secured.UserName -> f.juror.email)
-        .withHeaders(ACCEPT -> "text/html").withCSRFToken).get
+      route(app,
+        FakeRequest(GET, path).withSession(Secured.UserName -> f.juror.email)
+          .withHeaders(ACCEPT -> "text/html").withCSRFToken)
+        .get
 
     def page(path: String, f: Fixture)(implicit app: Application): String = {
       val result = get(path, f)
@@ -44,7 +46,8 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
     def menu(html: String): (List[String], String) = {
       val nav = Jsoup.parse(html).select("nav")
       val items = nav.select("a.dropdown-item[href*=sort=]").asScala.filter(_.attr("href").contains("/gallery/"))
-        .map(_.text).toList.filter(t => Set("In file order", "By my rating", "By rating", "Newest votes first", "Oldest votes first")(t))
+        .map(_.text).toList.filter(t =>
+          Set("In file order", "By my rating", "By rating", "Newest votes first", "Oldest votes first")(t))
       val active = nav.select("a.dropdown-item.active[href*=sort=]").asScala.map(_.text)
         .find(t => items.contains(t)).getOrElse(nav.select("span.gallery-order-fixed").text)
       (items, active)
@@ -85,13 +88,16 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
       selectionDao.batchInsert((1 to 8).map(p =>
         Vote(p.toLong, other.getId, f.round.getId, if (p % 2 == 0) 1 else -1,
           votedAt = time(if (p == 2) 59 else if (p == 6) 58 else p))))
-      val organizer = userDao.create(User("Organizer", "org@example.com", None, Set("organizer"), contestId = f.contest.id))
+      val organizer =
+        userDao.create(User("Organizer", "org@example.com", None, Set("organizer"), contestId = f.contest.id))
       (other, organizer)
     }
 
     def getAs(path: String, viewer: User)(implicit app: Application): Future[Result] =
-      route(app, FakeRequest(GET, path).withSession(Secured.UserName -> viewer.email)
-        .withHeaders(ACCEPT -> "text/html").withCSRFToken).get
+      route(app,
+        FakeRequest(GET, path).withSession(Secured.UserName -> viewer.email)
+          .withHeaders(ACCEPT -> "text/html").withCSRFToken)
+        .get
 
     "order one juror's votes viewed by an organiser by that juror's vote times, with By rating" in {
       testDbApp { implicit app =>
@@ -135,9 +141,11 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
         val f = fixture(Round.binaryRound, binaryRates)
         val (_, organizer) = others(f)
         val elsewhere = contestDao.create(None, "Wiki Loves Earth", 2026, "Ukraine")
-        val stranger = userDao.create(User("Stranger", "stranger@example.com", None, Set("organizer"), contestId = elsewhere.id))
+        val stranger =
+          userDao.create(User("Stranger", "stranger@example.com", None, Set("organizer"), contestId = elsewhere.id))
         // a juror of the contest, not of the round
-        val outsider = userDao.create(User("Outsider", "outsider@example.com", None, Set("jury"), contestId = f.contest.id))
+        val outsider =
+          userDao.create(User("Outsider", "outsider@example.com", None, Set("jury"), contestId = f.contest.id))
         def both(viewer: User, asUser: Long) = {
           val path = s"/gallery/round/${f.round.getId}/user/$asUser/page/1"
           val plain = getAs(path, viewer)
@@ -147,7 +155,8 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
         val (strangerPlain, strangerOrdered, strangerFiles) = both(stranger, f.juror.getId)
         val (outsiderPlain, outsiderOrdered, outsiderFiles) = both(organizer, outsider.getId)
         val (selfPlain, selfOrdered, selfFiles) = both(f.juror, outsider.getId)
-        (strangerPlain must not(beEqualTo(OK))) and (strangerOrdered === strangerPlain) and (strangerFiles must beFalse) and
+        (strangerPlain must not(
+          beEqualTo(OK))) and (strangerOrdered === strangerPlain) and (strangerFiles must beFalse) and
           (outsiderPlain === NOT_FOUND) and (outsiderOrdered === outsiderPlain) and (outsiderFiles must beFalse) and
           (selfPlain must not(beEqualTo(OK))) and (selfOrdered === selfPlain) and (selfFiles must beFalse)
       }
@@ -188,9 +197,11 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
       testDbApp { implicit app =>
         val f = fixture(Round.binaryRound, binaryRates)
         val (_, organizer) = others(f)
-        def html(query: String) = contentAsString(getAs(s"/byrate/round/${f.round.getId}/user/${f.juror.getId}/page/1$query", organizer))
+        def html(query: String) =
+          contentAsString(getAs(s"/byrate/round/${f.round.getId}/user/${f.juror.getId}/page/1$query", organizer))
         // each shown once in its vote chip (the chip's words have it again, for screen readers)
-        def times(h: String) = Jsoup.parse(h).select(".wlx-chip-shown time.wlx-vote-time").asScala.map(_.attr("datetime")).toList
+        def times(h: String) =
+          Jsoup.parse(h).select(".wlx-chip-shown time.wlx-vote-time").asScala.map(_.attr("datetime")).toList
         val byTime = html("?sort=oldest-vote")
         // in the files' vote chips, as on the gallery's tiles: a vote from before vote times with its
         // mark alone (a rated round's says the time wasn't recorded)
@@ -216,8 +227,10 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
         val ownUnrated = large(f.juror, f.juror.getId, 2L)
         val asOrganizer = large(organizer, f.juror.getId, 8L, "?sort=latest-vote")
         val all = large(organizer, 0L, 1L, "")
-        (own must beMatching(s"""(?s).*Voted\\s*<time class="wlx-vote-time" datetime="${java.util.regex.Pattern.quote(iso(5))}">.*""")) and
-          (ownUntimed must contain("""<span class="wlx-vote-time-none text-body-secondary">Time not recorded</span>""")) and
+        (own must beMatching(
+          s"""(?s).*Voted\\s*<time class="wlx-vote-time" datetime="${java.util.regex.Pattern.quote(iso(5))}">.*""")) and
+          (ownUntimed must contain(
+            """<span class="wlx-vote-time-none text-body-secondary">Time not recorded</span>""")) and
           (ownUnrated must not(contain("wlx-large-vote-time"))) and
           (asOrganizer must contain(s"""<time class="wlx-vote-time" datetime="${iso(3)}">""")) and
           (all must not(contain("wlx-large-vote-time"))) and (all must not(contain("wlx-vote-time")))
@@ -234,6 +247,7 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
           status(result) === OK
           Jsoup.parse(contentAsString(result))
         }
+
         /** The side bar's vote block: its mark's class and words, its time, if any. */
         def block(doc: org.jsoup.nodes.Document) =
           Option(doc.selectFirst(".large-side .wlx-large-viewed-vote")).map { b =>
@@ -247,7 +261,8 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
         val unrated = large(organizer, f.juror.getId, 2L)
         (block(yes) === Some(("wlx-viewed-vote-mark wlx-vote-selected", "Selected", Some(s"· Voted ${iso(3)}")))) and
           (block(no) === Some(("wlx-viewed-vote-mark wlx-vote-rejected", "Rejected", Some(s"· Voted ${iso(5)}")))) and
-          (block(untimed) === Some(("wlx-viewed-vote-mark wlx-vote-selected", "Selected", Some("· Time not recorded")))) and
+          (block(untimed) === Some(
+            ("wlx-viewed-vote-mark wlx-vote-selected", "Selected", Some("· Time not recorded")))) and
           (block(unrated) === Some(("wlx-viewed-vote-mark text-body-secondary", "Unrated", None))) and
           (forall(Seq(yes, no, untimed, unrated))(doc => controls(doc) === 0)) and
           // the marks' icons: ✓ selected, ✗ rejected (the maintainer's decision of 2026-11-15)
@@ -259,7 +274,8 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
             (b.selectFirst("i").className, b.attr("title"))).toList ===
             List(("bi bi-check-lg", "Select image <Space>"), ("bi bi-x-lg", "Reject image <Delete>"))) and
           // whose vote it is: the large view has no navbar juror menu
-          (forall(Seq(yes, no, untimed, unrated))(doc => doc.select(".large-side .wlx-viewed-juror").text === "Juror")) and
+          (forall(Seq(yes, no, untimed, unrated))(doc =>
+            doc.select(".large-side .wlx-viewed-juror").text === "Juror")) and
           (large(f.juror, f.juror.getId, 8L).select(".wlx-viewed-juror").size === 0) and
           (large(organizer, 0L, 8L).select(".wlx-viewed-juror").size === 0) and
           // the juror's own view: their vote buttons and the time after them, as before

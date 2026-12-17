@@ -59,9 +59,11 @@ object MariaDbProfile {
         val meta = r.getMetaData
         val columns = (1 to meta.getColumnCount).map(meta.getColumnLabel)
         val lines = Iterator.continually(r).takeWhile(_.next()).map { row =>
-          columns.indices.map(i => Option(row.getString(i + 1)).getOrElse("NULL").replaceAll("[\\t\\r\\n]+", " ")).mkString("\t")
+          columns.indices.map(i =>
+            Option(row.getString(i + 1)).getOrElse("NULL").replaceAll("[\\t\\r\\n]+", " ")).mkString("\t")
         }.toVector
-        Files.write(dir.resolve(file), (columns.mkString("\t") +: lines).mkString("", "\n", "\n").getBytes(StandardCharsets.UTF_8))
+        Files.write(dir.resolve(file),
+          (columns.mkString("\t") +: lines).mkString("", "\n", "\n").getBytes(StandardCharsets.UTF_8))
       }
     }
 }

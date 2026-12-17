@@ -26,13 +26,14 @@ object WebJars {
   val Served: Set[String] = Set("bootstrap", "bootstrap-icons", "jquery", "tom-select")
 
   /** Whether `file` (as routed, maybe URL-encoded) is in a served webjar once decoded and
-    * normalised, as Assets resolves it. */
+    * normalised, as Assets resolves it.
+    */
   def served(file: String): Boolean = {
     val decoded = UriEncoding.decodePath(file, "utf-8")
     val normalised =
       try new URI(null, null, "/" + decoded.replace('\\', '/'), null).normalize().getPath
       catch { case _: Exception => "" }
     !normalised.split('/').contains("..") &&
-    normalised.split('/').filter(_.nonEmpty).headOption.exists(Served.contains)
+      normalised.split('/').filter(_.nonEmpty).headOption.exists(Served.contains)
   }
 }

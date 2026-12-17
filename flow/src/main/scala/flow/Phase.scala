@@ -8,24 +8,25 @@ package flow
 sealed abstract class Phase(val id: String, val says: String)
 
 object Phase {
-  case object Matching   extends Phase("matching", "being set up, step 2: its files are being found")
-  case object NoFiles    extends Phase("nofiles", "being set up, step 2: no file matched")
+  case object Matching extends Phase("matching", "being set up, step 2: its files are being found")
+  case object NoFiles extends Phase("nofiles", "being set up, step 2: no file matched")
   case object Unfinished extends Phase("unfinished", "being set up, step 2: a re-apply failed or was cancelled")
-  case object Ready      extends Phase("ready", "being set up, step 3: files found, jurors next")
+  case object Ready extends Phase("ready", "being set up, step 3: files found, jurors next")
   case object Distributing
       extends Phase("distributing", "being created: a job gives it out and opens it when it ends")
   case object CreationFailed extends Phase("creation_failed", "being created: its last job failed")
   case object CreationCancelled extends Phase("creation_cancelled", "being created: its creation was cancelled")
   case object CreationIncomplete
       extends Phase("creation_incomplete", "being created: no job runs, none failed or was cancelled")
-  case object Open    extends Phase("open", "given out, open to jurors")
+  case object Open extends Phase("open", "given out, open to jurors")
   case object Stopped extends Phase("stopped", "given out, stopped")
   case object HeldOpen
       extends Phase("held_open", "given out, held by a job of its own: it opens again when the job ends")
   case object HeldStopped
       extends Phase("held_stopped", "given out, held by a job of its own: it stays stopped when the job ends")
   case object FrozenForOther
-      extends Phase("frozen_for_other", "given out, frozen while a job of another round reads it: a next round being created")
+      extends Phase("frozen_for_other",
+        "given out, frozen while a job of another round reads it: a next round being created")
   case object LeftFrozen extends Phase("left_frozen", "given out, left frozen with no job holding it")
 
   /** In the order a round passes them; the pilot's six keep their order among them. */
@@ -59,9 +60,9 @@ sealed abstract class Viewer(val id: String, val says: String)
 
 object Viewer {
   case object Admin extends Viewer("admin", "an admin of the round's contest")
-  case object Root  extends Viewer("root", "root")
+  case object Root extends Viewer("root", "root")
   case object Organizer extends Viewer("organizer", "an organizer: sees the organisation info, changes nothing")
-  case object Juror     extends Viewer("juror", "a juror of the round")
+  case object Juror extends Viewer("juror", "a juror of the round")
 
   val all: Seq[Viewer] = Seq(Admin, Root, Organizer, Juror)
 

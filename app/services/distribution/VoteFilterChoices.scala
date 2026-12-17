@@ -12,6 +12,7 @@ final case class VoteFilterChoices(
 )
 
 object VoteFilterChoices {
+
   /** Indexed by threshold, starting at zero (the number of files with no limit). */
   final case class Thresholds(atLeast: IndexedSeq[Int]) {
     def maximum: Int = atLeast.size - 1

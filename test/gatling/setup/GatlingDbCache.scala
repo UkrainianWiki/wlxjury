@@ -8,16 +8,16 @@ import java.nio.file.Files
 import java.security.MessageDigest
 
 /** Caches the fully-loaded Gatling fixture DB as a gzipped mysqldump.
- *
- *  Cache file: data/cache/gatling-{key}.sql.gz
- *  Cache key : SHA-256 of migration SQL content + CSV file sizes + fixture parameters +
- *              FixtureVersion (first 16 hex chars).
- *
- *  Usage in GatlingTestFixture.init():
- *    val key = GatlingDbCache.cacheKey(GatlingConfig)
- *    if (GatlingDbCache.exists(key)) GatlingDbCache.restore(container, key)
- *    else { GatlingDbSetup.load(...); GatlingDbCache.save(container, key) }
- */
+  *
+  *  Cache file: data/cache/gatling-{key}.sql.gz
+  *  Cache key : SHA-256 of migration SQL content + CSV file sizes + fixture parameters +
+  *              FixtureVersion (first 16 hex chars).
+  *
+  *  Usage in GatlingTestFixture.init():
+  *    val key = GatlingDbCache.cacheKey(GatlingConfig)
+  *    if (GatlingDbCache.exists(key)) GatlingDbCache.restore(container, key)
+  *    else { GatlingDbSetup.load(...); GatlingDbCache.save(container, key) }
+  */
 object GatlingDbCache {
 
   private val cacheDir = new File("data/cache")
@@ -32,7 +32,8 @@ object GatlingDbCache {
     * v8: the binary round is named "Yes/No Round", as the UI calls the kind (was "Binary Round").
     * v9: the rounds have their status (V105), written by Round.create.
     * v10: every round fully counted (v9's dumps had one round partly counted: the app's recount
-    *      timer held it while the load's recompute ran, which skipped it). */
+    *      timer held it while the load's recompute ran, which skipped it).
+    */
   val FixtureVersion = "fixture-v10"
 
   // ── Cache key ──────────────────────────────────────────────────────────────
@@ -83,7 +84,7 @@ object GatlingDbCache {
     )
     val result = container.container.execInContainer("sh", "-c",
       s"zcat /tmp/gatling-fixture.sql.gz | mysql -u${container.username} " +
-      s"-p${container.password} ${container.databaseName}"
+        s"-p${container.password} ${container.databaseName}"
     )
     if (result.getExitCode != 0)
       throw new RuntimeException(s"[GatlingDbCache] restore failed: ${result.getStderr}")
@@ -91,7 +92,7 @@ object GatlingDbCache {
     // Refresh optimizer statistics after restore so queries use correct execution plans.
     val analyzeResult = container.container.execInContainer("sh", "-c",
       s"mysql -u${container.username} -p${container.password} ${container.databaseName}" +
-      s" -e 'ANALYZE TABLE images, vote, round_image, monument, users, round, round_user;'"
+        s" -e 'ANALYZE TABLE images, vote, round_image, monument, users, round, round_user;'"
     )
     if (analyzeResult.getExitCode != 0)
       println(s"[GatlingDbCache] ANALYZE TABLE warning: ${analyzeResult.getStderr}")
@@ -106,11 +107,11 @@ object GatlingDbCache {
     println("[GatlingDbCache] Saving dump …")
     val result = container.container.execInContainer("sh", "-c",
       s"MYSQL_PWD=${container.password} mysqldump" +
-      s" -u${container.username}" +
-      s" --no-create-info --insert-ignore --single-transaction --skip-triggers --no-tablespaces --skip-lock-tables" +
-      s" --ignore-table=${container.databaseName}.flyway_schema_history" +
-      s" ${container.databaseName}" +
-      s" | gzip > /tmp/gatling-fixture.sql.gz"
+        s" -u${container.username}" +
+        s" --no-create-info --insert-ignore --single-transaction --skip-triggers --no-tablespaces --skip-lock-tables" +
+        s" --ignore-table=${container.databaseName}.flyway_schema_history" +
+        s" ${container.databaseName}" +
+        s" | gzip > /tmp/gatling-fixture.sql.gz"
     )
     if (result.getExitCode != 0)
       throw new RuntimeException(s"[GatlingDbCache] dump failed: ${result.getStderr}")
@@ -121,7 +122,8 @@ object GatlingDbCache {
       new ThrowingFunction[InputStream, java.lang.Void] {
         override def apply(stream: InputStream): java.lang.Void = {
           val out = new FileOutputStream(dump)
-          try stream.transferTo(out) finally out.close()
+          try stream.transferTo(out)
+          finally out.close()
           null
         }
       }

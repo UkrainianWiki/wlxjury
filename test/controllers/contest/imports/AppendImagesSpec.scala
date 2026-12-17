@@ -4,10 +4,18 @@ package contest.imports
 import db.scalikejdbc.{CategoryJdbc, ImageJdbc, Round}
 import org.intracer.wmua.{ContestJury, Image, JuryTestHelpers}
 import org.specs2.specification.core.Fragment
-import services.{ImageService, TestImportServices}
 import scalikejdbc.{DB, scalikejdbcSQLInterpolationImplicitDef}
-import services.imports.{CommonsLogin, DeletedFiles, FakeCommonsSource, FakeFile, ImageImportHandler, ImportState, MwCommonsSource}
+import services.imports.{
+  CommonsLogin,
+  DeletedFiles,
+  FakeCommonsSource,
+  FakeFile,
+  ImageImportHandler,
+  ImportState,
+  MwCommonsSource
+}
 import services.jobs.{Job, JobJdbc, JobStatus}
+import services.{ImageService, TestImportServices}
 import testkit.DbSpec
 
 /** "Import files" and the files' half of "Update monuments", as background jobs run
@@ -47,7 +55,8 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
       pageSize: Option[Int] = Some(50)): Job =
     importFrom(new FakeCommonsSource(images.map(file)), contest, source, titles, pageSize)
 
-  private def importFrom(commons: FakeCommonsSource, contest: ContestJury, source: String = category, titles: String = "",
+  private def importFrom(commons: FakeCommonsSource, contest: ContestJury, source: String = category,
+      titles: String = "",
       pageSize: Option[Int]): Job = {
     val services = new TestImportServices(commons, pageSize)
     val job = services.imageService.importFiles(contest, source, titles).toOption.get
@@ -152,7 +161,8 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
       db.scalikejdbc.CategoryLinkJdbc.addToCategory(shared, images)
       stored(contest) === images
 
-      importListed(Seq(listed), contest) === ImageService.ListCopy.Copied(CategoryJdbc.findOrInsert(ImageService.ownCategory(contest.getId)))
+      importListed(Seq(listed), contest) === ImageService.ListCopy.Copied(
+        CategoryJdbc.findOrInsert(ImageService.ownCategory(contest.getId)))
       stored(contest) === images :+ listed
       imageDao.findByCategory(shared).map(_.pageId).sorted === images.map(_.pageId) // left as it was
     }
@@ -163,7 +173,8 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
       imageDao.batchInsert(images)
       // the row every unnamed import once shared (production's category 248), and a category two
       // contests have as theirs (a source set by title)
-      val blank = DB.autoCommit(implicit s => sql"INSERT INTO category (title) VALUES ('')".updateAndReturnGeneratedKey.apply())
+      val blank =
+        DB.autoCommit(implicit s => sql"INSERT INTO category (title) VALUES ('')".updateAndReturnGeneratedKey.apply())
       val shared = CategoryJdbc.findOrInsert(category)
       Seq(blank, shared).foreach(db.scalikejdbc.CategoryLinkJdbc.addToCategory(_, images))
       val (a, b, c) = (createContest(), createContest(id = Some(contestId + 1)), createContest(id = Some(contestId + 2)))
@@ -174,7 +185,8 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
       forall(Seq(a, b)) { contest =>
         importListed(Seq(listed), contest) === ImageService.ListCopy.NotCopied
         stored(contest) === Seq(listed) // only what it imports: the old list is not copied
-        contestDao.findById(contest.getId).get.categoryId === Some(CategoryJdbc.findOrInsert(ImageService.ownCategory(contest.getId)))
+        contestDao.findById(contest.getId).get.categoryId === Some(
+          CategoryJdbc.findOrInsert(ImageService.ownCategory(contest.getId)))
         importListed(Seq(listed), contest) === ImageService.ListCopy.Own // its own list now
       }
       // the old rows are left as they were, and so is the contest still on the shared one
@@ -213,7 +225,8 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
     }
 
     "refuse a page size that isn't positive" in {
-      new ImageImportHandler(new FakeCommonsSource(Nil), play.api.Configuration("jobs.commonsImport.pageSize" -> 0)) must
+      new ImageImportHandler(new FakeCommonsSource(Nil),
+        play.api.Configuration("jobs.commonsImport.pageSize" -> 0)) must
         throwA[IllegalArgumentException]
     }
 
@@ -259,8 +272,10 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
     "link another contest's files, and update those that changed" in {
       val images = (11 to 15).map(id => image(id).copy(description = Some(s"{{$idTemplate|12-345-$id}}")))
       val changed = images.map(i => i.copy(description = Some(s"{{$idTemplate|22-345-${i.pageId}}}")))
-      val contest1 = createContest(id = Some(contestId + 1), images = Some(category + 1), monumentIdTemplate = Some(idTemplate))
-      val contest2 = createContest(id = Some(contestId + 2), images = Some(category + 2), monumentIdTemplate = Some(idTemplate))
+      val contest1 =
+        createContest(id = Some(contestId + 1), images = Some(category + 1), monumentIdTemplate = Some(idTemplate))
+      val contest2 =
+        createContest(id = Some(contestId + 2), images = Some(category + 2), monumentIdTemplate = Some(idTemplate))
 
       importFiles(images, contest1, source = category + 1)
       val job = importFiles(changed, contest2, source = category + 2)
@@ -368,7 +383,8 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
         val old = (1 to 3).map(id => image(id).copy(monumentId = None))
         imageDao.batchInsert(old)
         val shared = before.map { title =>
-          val id = DB.autoCommit(implicit s => sql"INSERT INTO category (title) VALUES ($title)".updateAndReturnGeneratedKey.apply())
+          val id = DB.autoCommit(implicit s =>
+            sql"INSERT INTO category (title) VALUES ($title)".updateAndReturnGeneratedKey.apply())
           db.scalikejdbc.CategoryLinkJdbc.addToCategory(id, old)
           id
         }
@@ -406,5 +422,6 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
     )
 
   private def file(i: Image) =
-    FakeFile(i.copy(pageUrl = Some(s"pageUrl${i.pageId}")), Some(s"{{Information|description=${i.description.getOrElse("")}}}"))
+    FakeFile(i.copy(pageUrl = Some(s"pageUrl${i.pageId}")),
+      Some(s"{{Information|description=${i.description.getOrElse("")}}}"))
 }

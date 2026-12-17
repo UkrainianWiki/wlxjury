@@ -26,7 +26,7 @@ object LoginText {
     if (s == null) ""
     else {
       var start = 0
-      var end   = s.length
+      var end = s.length
       while (start < end && isSpace(s.charAt(start))) start += 1
       while (end > start && isSpace(s.charAt(end - 1))) end -= 1
       s.substring(start, end)

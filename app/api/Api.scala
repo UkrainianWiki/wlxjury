@@ -4,11 +4,11 @@ import db.scalikejdbc.{ContestJuryJdbc, User}
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.stream.Materializer
 import org.intracer.wmua.ContestJury
-import play.api.{Configuration, Logging}
 import play.api.http.HttpConfiguration
 import play.api.i18n.MessagesApi
 import play.api.mvc.{PlayBodyParsers, RequestHeader}
 import play.api.routing.Router.Routes
+import play.api.{Configuration, Logging}
 import services.ContestService
 import services.diagnostics.{ContestHealth, RecentActivity}
 import services.series.{ReuseReport, ReuseScanHandler}
@@ -94,11 +94,12 @@ class Api @Inject() (
     .in(jsonBody[ContestJury])
     .out(jsonBody[ContestJury])
     .description("Creates a contest; an id in the body is ignored.")
-    .serverLogic(caller => contest =>
-      blocking(
-        // a text longer than its column: 400, not the database's error (a 500)
-        if (!ContestJuryJdbc.fitsColumns(contest)) Left(ApiFailure.BadRequest)
-        else Right(contestService.createContest(contest.copy(id = None), Some(caller.user.getId)))))
+    .serverLogic(caller =>
+      contest =>
+        blocking(
+          // a text longer than its column: 400, not the database's error (a 500)
+          if (!ContestJuryJdbc.fitsColumns(contest)) Left(ApiFailure.BadRequest)
+          else Right(contestService.createContest(contest.copy(id = None), Some(caller.user.getId)))))
 
   private val getContest = secured("getContest", rootOnly).get
     .in(contests / path[Long]("id"))
@@ -116,7 +117,8 @@ class Api @Inject() (
           case Some(_) if !ContestJuryJdbc.fitsColumns(contest)  => Left(ApiFailure.BadRequest)
           case Some(id) if contestService.getContest(id).isEmpty => Left(ApiFailure.NotFound)
           // a series contest whose new type, country or year no longer fits its series (plan §3.1)
-          case Some(_) => contestService.updateContest(contest, Some(caller.user.getId)).left.map(_ => ApiFailure.BadRequest)
+          case Some(_) =>
+            contestService.updateContest(contest, Some(caller.user.getId)).left.map(_ => ApiFailure.BadRequest)
         })
     )
 
@@ -160,7 +162,8 @@ class Api @Inject() (
     .serverLogic(_ =>
       hours =>
         hours.getOrElse(RecentActivity.DefaultHours) match {
-          case h if h < RecentActivity.MinHours || h > RecentActivity.MaxHours => Future.successful(Left(ApiFailure.BadRequest))
+          case h if h < RecentActivity.MinHours || h > RecentActivity.MaxHours =>
+            Future.successful(Left(ApiFailure.BadRequest))
           case h =>
             blocking(Right(DiagnosticsJson.recent(RecentActivity.report(h, healthSettings.distributingMinutes))(
               english)))
@@ -175,15 +178,18 @@ class Api @Inject() (
     .description("The reuse dry-run report (contest series plan, CY-0): the latest contest_reuse_scan job's " +
       "progress, and the latest finished scan's totals and the contests it reports, as root's /admin/contests/reuse " +
       "shows them: root only. Ids and counts; it only reads (root starts a scan on that page).")
-    .serverLogicSuccess(_ => _ => blocking(scalikejdbc.DB.readOnly { implicit s =>
-      DiagnosticsJson.reuse(ReuseScanHandler.latest(), ReuseScanHandler.latestDone())
-    }))
+    .serverLogicSuccess(_ =>
+      _ =>
+        blocking(scalikejdbc.DB.readOnly { implicit s =>
+          DiagnosticsJson.reuse(ReuseScanHandler.latest(), ReuseScanHandler.latestDone())
+        }))
 
   private val reuseContest = secured("reuseContest", rootOnly).get
     .in("diagnostics" / "reuse" / path[Long]("id"))
     .out(jsonBody[DiagnosticsJson.ReuseContest])
-    .description("One contest's reuse dry-run report, read now with the latest finished scan's eras: its clusters, their " +
-      "signals, proposed identity and target, buckets and the counts a split would touch: root only. No juror by name.")
+    .description(
+      "One contest's reuse dry-run report, read now with the latest finished scan's eras: its clusters, their " +
+        "signals, proposed identity and target, buckets and the counts a split would touch: root only. No juror by name.")
     .serverLogic(_ =>
       id =>
         blocking(contestService.getContest(id).toRight(ApiFailure.NotFound).map { contest =>
@@ -195,7 +201,8 @@ class Api @Inject() (
     * [[ApiAuth.Endpoints]] (`api.ApiEndpointScopeSpec` fails on one that isn't).
     */
   private[api] val apiEndpoints: List[ServerEndpoint[Any, Future]] =
-    List(createContest, getContest, updateContest, listContests, contestHealth, recentActivity, reuseReport, reuseContest)
+    List(createContest, getContest, updateContest, listContests, contestHealth, recentActivity, reuseReport,
+      reuseContest)
 
   /** Any other path under `/api`: a JSON 404, not the HTML page of the app's error handler. */
   private[api] val notFound: ServerEndpoint[Any, Future] =
@@ -256,7 +263,8 @@ class Api @Inject() (
       .customiseInterceptors()
       // the status only: the default message names the input and may quote it
       .decodeFailureHandler(
-        DefaultDecodeFailureHandler[Future].copy[Future](response = (status, _, _) => failure(ApiFailure.undecodable(status)))
+        DefaultDecodeFailureHandler[Future].copy[Future](
+          response = (status, _, _) => failure(ApiFailure.undecodable(status)))
       )
       .exceptionHandler(ExceptionHandler.pure[Future] { ctx =>
         val reference = controllers.Secured.newReference()

@@ -30,7 +30,8 @@ class SetupSpec extends AppDbSpec with AccountTestSupport {
         status(route(app, FakeRequest(GET, "/setup")).get) === NOT_FOUND
         status(post(form(): _*)) === NOT_FOUND
         User.count() === 0L
-        contentAsString(route(app, FakeRequest(GET, "/auth").withCSRFToken).get) must contain("This installation has no accounts yet.")
+        contentAsString(route(app, FakeRequest(GET, "/auth").withCSRFToken).get) must contain(
+          "This installation has no accounts yet.")
       }
     }
   }
@@ -99,7 +100,8 @@ class SetupSpec extends AppDbSpec with AccountTestSupport {
     "refuse a short token from the configuration" in {
       def tokenOf(value: String) =
         new services.UserService(new RecordingMail, play.api.Configuration("wlxjury.setup.token" -> value)).setupToken
-      (tokenOf(SetupToken) must beSome(SetupToken)) and (tokenOf("short") must beNone) and (tokenOf(" " * 40) must beNone)
+      (tokenOf(SetupToken) must beSome(SetupToken)) and (tokenOf("short") must beNone) and
+        (tokenOf(" " * 40) must beNone)
     }
   }
 }

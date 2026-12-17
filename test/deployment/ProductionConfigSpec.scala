@@ -4,12 +4,21 @@ import com.typesafe.config.{Config, ConfigException, ConfigFactory, ConfigParseO
 import controllers.{GalleryView, RoundList, Theme, ThemeCookies}
 import db.scalikejdbc.{Round, User}
 import modules.AllowedHosts
+import org.apache.pekko.stream.testkit.NoMaterializer
 import org.specs2.mutable.Specification
 import play.api.http.{HttpConfiguration, HttpErrorHandler}
 import play.api.libs.crypto.CookieSignerProvider
 import play.api.libs.streams.Accumulator
-import play.api.mvc.{DefaultFlashCookieBaker, DefaultSessionCookieBaker, EssentialAction, Flash, RequestHeader, Result, Results, Session}
-import org.apache.pekko.stream.testkit.NoMaterializer
+import play.api.mvc.{
+  DefaultFlashCookieBaker,
+  DefaultSessionCookieBaker,
+  EssentialAction,
+  Flash,
+  RequestHeader,
+  Result,
+  Results,
+  Session
+}
 import play.api.test.FakeRequest
 import play.api.{Configuration, Environment, Mode}
 import play.filters.hosts.AllowedHostsFilter
@@ -33,7 +42,8 @@ class ProductionConfigSpec extends Specification {
 
   /** production.conf over the release's own conf/application.conf: on the test classpath,
     * `classpath("application.conf")` is test/resources/application.conf, which has neither the
-    * content security policy nor the release's filter settings. */
+    * content security policy nor the release's filter settings.
+    */
   private def releaseConfig(vars: Map[String, String] = variables): Config = {
     val conf = new URLClassLoader(Array(new File("conf").toURI.toURL), null)
     ConfigFactory.parseMap(vars.asJava)
@@ -45,7 +55,8 @@ class ProductionConfigSpec extends Specification {
 
   /** The status for a request with `host`, through the filter as the production app builds it
     * (modules.AllowedHostsModule), before an action that answers 200, with an error handler that
-    * answers the status it's given. */
+    * answers the status it's given.
+    */
   private def hostStatus(config: Config, host: String, path: String = "/"): Int = {
     val errors = new HttpErrorHandler {
       def onClientError(request: RequestHeader, statusCode: Int, message: String): Future[Result] =
@@ -54,7 +65,7 @@ class ProductionConfigSpec extends Specification {
         Future.successful(Results.InternalServerError)
     }
     val filter = AllowedHostsFilter(AllowedHosts.config(Configuration(config), Mode.Prod), errors)
-    val ok     = EssentialAction(_ => Accumulator.done(Results.Ok))
+    val ok = EssentialAction(_ => Accumulator.done(Results.Ok))
     val result = filter(ok)(FakeRequest("GET", path).withHeaders("Host" -> host)).run()(NoMaterializer)
     Await.result(result, 10.seconds).header.status
   }
@@ -121,7 +132,7 @@ class ProductionConfigSpec extends Specification {
   }
 
   "the cookies in production" should {
-    lazy val http   = HttpConfiguration.fromConfiguration(Configuration(releaseConfig()), Environment.simple())
+    lazy val http = HttpConfiguration.fromConfiguration(Configuration(releaseConfig()), Environment.simple())
     lazy val signer = new CookieSignerProvider(http.secret).get
 
     "be Secure: the session, the flash and the language cookie" in {
@@ -139,8 +150,8 @@ class ProductionConfigSpec extends Specification {
     "be Secure: the galleries' sort cookies, which follow the session cookie" in {
       // GalleryController passes play.http.session.secure to RoundList.remembered
       val secure = releaseConfig().getBoolean("play.http.session.secure")
-      val juror  = User("Juror", "juror@example.org", id = Some(3), roles = Set("jury"), contestId = Some(1))
-      val rated  = Round(id = Some(8), number = 1, contestId = 1, active = true, rates = Round.ratesById(5))
+      val juror = User("Juror", "juror@example.org", id = Some(3), roles = Set("jury"), contestId = Some(1))
+      val rated = Round(id = Some(8), number = 1, contestId = 1, active = true, rates = Round.ratesById(5))
       // the juror's own gallery, in an order the URL names (SortCookie)
       implicit val request: RequestHeader = FakeRequest("GET", "/gallery/round/8/user/3/page/1?sort=rate")
       val cookie = RoundList.remembered(RoundList.of(rated, juror, 3, "all", GalleryView.Gallery), juror, secure)
@@ -159,7 +170,7 @@ class ProductionConfigSpec extends Specification {
       val release = security.ProductionFilters.release
       // play.filters.csrf as a whole differs: its cookie follows play.http.session.secure
       forall(Seq("play.filters.enabled", "play.filters.disabled", "play.filters.csp", "play.filters.headers",
-          "play.filters.csrf.header", "wlxjury.headers")) { path =>
+        "play.filters.csrf.header", "wlxjury.headers")) { path =>
         releaseConfig().getValue(path).unwrapped() must_== release.getValue(path).unwrapped()
       }
     }
@@ -230,8 +241,8 @@ class ProductionConfigSpec extends Specification {
 
     "be read by logback without errors" in {
       val directory = java.nio.file.Files.createTempDirectory("logback-production")
-      val copy      = directory.resolve("logback.xml").toFile
-      val content   = java.nio.file.Files.readString(source.toPath)
+      val copy = directory.resolve("logback.xml").toFile
+      val content = java.nio.file.Files.readString(source.toPath)
         .replace("/var/log/wlxjury", directory.toString.replace('\\', '/'))
       java.nio.file.Files.write(copy.toPath, content.getBytes("UTF-8"))
       val context = new ch.qos.logback.classic.LoggerContext
@@ -244,7 +255,8 @@ class ProductionConfigSpec extends Specification {
         errors must beEmpty
         context.getLogger("coi").getEffectiveLevel must_== ch.qos.logback.classic.Level.INFO
         // the class loggers under the packages: the import handler's summary and the scheduler's
-        context.getLogger("services.imports.ImageImportHandler").getEffectiveLevel must_== ch.qos.logback.classic.Level.INFO
+        context.getLogger(
+          "services.imports.ImageImportHandler").getEffectiveLevel must_== ch.qos.logback.classic.Level.INFO
         context.getLogger("services.jobs.JobScheduler").getEffectiveLevel must_== ch.qos.logback.classic.Level.INFO
         context.getLogger("round.access").getEffectiveLevel must_== ch.qos.logback.classic.Level.INFO
         context.getLogger("round.counts").getEffectiveLevel must_== ch.qos.logback.classic.Level.WARN
@@ -257,7 +269,7 @@ class ProductionConfigSpec extends Specification {
 
   "modules.AllowedHosts" should {
     def config(entries: (String, Any)*) = Configuration(ConfigFactory.parseMap((Map[String, Any](
-      "play.filters.hosts.allowed"                  -> List("127.0.0.1").asJava,
+      "play.filters.hosts.allowed" -> List("127.0.0.1").asJava,
       "play.filters.hosts.routeModifiers.whiteList" -> List("anyhost").asJava,
       "play.filters.hosts.routeModifiers.blackList" -> List.empty[String].asJava
     ) ++ entries).asJava))
@@ -278,15 +290,17 @@ class ProductionConfigSpec extends Specification {
     }
 
     "refuse what isn't a host name, the match-all \".\" included" in {
-      forall(Seq(".", "*", "jury.example.org/", "https://jury.example.org", "a..b", "-a.example", "a.example:x")) { bad =>
-        AllowedHosts.parse("jury.example.org," + bad) must throwA[IllegalArgumentException]
+      forall(Seq(".", "*", "jury.example.org/", "https://jury.example.org", "a..b", "-a.example", "a.example:x")) {
+        bad =>
+          AllowedHosts.parse("jury.example.org," + bad) must throwA[IllegalArgumentException]
       }
     }
 
     "refuse a suffix of one label, which would allow a whole top-level domain" in {
       AllowedHosts.parse(".wle.example") must_== Seq(".wle.example")
       forall(Seq(".org", ".ua", ".localhost")) { bad =>
-        AllowedHosts.parse("jury.example.org," + bad) must throwA[IllegalArgumentException](message = "suffix of one label")
+        AllowedHosts.parse("jury.example.org," + bad) must throwA[IllegalArgumentException](
+          message = "suffix of one label")
       }
     }
 

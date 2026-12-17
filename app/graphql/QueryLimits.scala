@@ -90,37 +90,37 @@ object QueryLimits {
         fields += 1
         if (fields > limits.maxFields) throw new Stop("query_too_large")
         selection match {
-        case f: ast.Field =>
-          if (f.alias.isDefined) {
-            aliases += 1
-            if (aliases > limits.maxAliases) throw new Stop("too_many_aliases")
-          }
-          intro match {
-            case None if IntrospectionRoots.contains(f.name) =>
-              walk(f.selections, depth, Some((1, 0)), visiting)
-            case None =>
-              if (depth + 1 > limits.maxDepth) throw new Stop("query_too_deep")
-              walk(f.selections, depth + 1, None, visiting)
-            case Some((introDepth, lists)) =>
-              val nested = if (IntrospectionLists.contains(f.name)) lists + 1 else lists
-              if (introDepth + 1 > limits.maxIntrospectionDepth || nested > MaxIntrospectionListNesting)
-                throw new Stop("introspection_too_deep")
-              walk(f.selections, depth, Some((introDepth + 1, nested)), visiting)
-          }
-        case i: ast.InlineFragment => walk(i.selections, depth, intro, visiting)
-        case s: ast.FragmentSpread =>
-          // a cycle is Sangria's validation error (NoFragmentCycles); here it only ends the walk
-          reached += s.name
-          if (!visiting.contains(s.name))
-            fragments.get(s.name).foreach(d => walk(d.selections, depth, intro, visiting + s.name))
+          case f: ast.Field =>
+            if (f.alias.isDefined) {
+              aliases += 1
+              if (aliases > limits.maxAliases) throw new Stop("too_many_aliases")
+            }
+            intro match {
+              case None if IntrospectionRoots.contains(f.name) =>
+                walk(f.selections, depth, Some((1, 0)), visiting)
+              case None =>
+                if (depth + 1 > limits.maxDepth) throw new Stop("query_too_deep")
+                walk(f.selections, depth + 1, None, visiting)
+              case Some((introDepth, lists)) =>
+                val nested = if (IntrospectionLists.contains(f.name)) lists + 1 else lists
+                if (introDepth + 1 > limits.maxIntrospectionDepth || nested > MaxIntrospectionListNesting)
+                  throw new Stop("introspection_too_deep")
+                walk(f.selections, depth, Some((introDepth + 1, nested)), visiting)
+            }
+          case i: ast.InlineFragment => walk(i.selections, depth, intro, visiting)
+          case s: ast.FragmentSpread =>
+            // a cycle is Sangria's validation error (NoFragmentCycles); here it only ends the walk
+            reached += s.name
+            if (!visiting.contains(s.name))
+              fragments.get(s.name).foreach(d => walk(d.selections, depth, intro, visiting + s.name))
         }
       }
 
     val fragmentNames = document.definitions.collect { case f: ast.FragmentDefinition => f.name }
     if (document.definitions.exists {
-          case _: ast.OperationDefinition | _: ast.FragmentDefinition => false
-          case _                                                      => true
-        }) Some("non_executable_definition")
+        case _: ast.OperationDefinition | _: ast.FragmentDefinition => false
+        case _                                                      => true
+      }) Some("non_executable_definition")
     else if (fragmentNames.distinct.sizeIs != fragmentNames.size) Some("duplicate_fragment")
     else
       try {

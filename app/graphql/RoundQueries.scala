@@ -30,7 +30,7 @@ object RoundQueries {
   def roundIn(ctx: GraphQLContext, id: String): RoundAccess = ctx.memo(("round", id)) {
     ctx.checkDeadline()
     id.toLongOption.flatMap(Round.findById(_)).filter(_.deletedAt.isEmpty) match {
-      case None => throw GraphQLError.missing("round")
+      case None        => throw GraphQLError.missing("round")
       case Some(round) =>
         ContestJuryJdbc.findById(round.contestId)
           .filter(contest => ctx.callerIsRoot || !contest.retired)
@@ -82,7 +82,8 @@ object RoundQueries {
       emailVisible: Boolean) {
 
     def jurors: Seq[JurorStatView] = stat.jurors.map { juror =>
-      JurorStatView(juror, stat.byUserCount.getOrElse(juror.getId, 0), stat.byUserRateCount.getOrElse(juror.getId, Map.empty),
+      JurorStatView(juror, stat.byUserCount.getOrElse(juror.getId, 0),
+        stat.byUserRateCount.getOrElse(juror.getId, Map.empty),
         stat.round, viewer, othersVisible, emailVisible)
     }
 
@@ -145,7 +146,8 @@ object RoundQueries {
     ctx.memo(("gallery", roundId, userId)) {
       val RoundAccess(round, viewer) = roundIn(ctx, roundId)
       val asUserId =
-        userId.fold(viewer.getId)(id => id.toLongOption.filter(_ >= 0).getOrElse(throw GraphQLError.badInput("bad_user_id")))
+        userId.fold(viewer.getId)(id =>
+          id.toLongOption.filter(_ >= 0).getOrElse(throw GraphQLError.badInput("bad_user_id")))
       ctx.checkDeadline()
       gallery.refusal(viewer, Some(round), round.contestId, gallery.viewerRounds(viewer, round)) match {
         case Some(GalleryService.Refusal.Denied) =>
@@ -157,10 +159,12 @@ object RoundQueries {
       }
       if (gallery.pausedFor(viewer, round)) throw GraphQLError.roundClosed(RoundPaused)
       gallery.viewAs(viewer, round, asUserId) match {
-        case GalleryService.ViewAs.Allowed => ()
+        case GalleryService.ViewAs.Allowed         => ()
         case GalleryService.ViewAs.OtherUsersVotes =>
-          throw ctx.denied(Secured.Denial.round(round, User.ADMIN_ROLES ++ User.ORG_COM_ROLES)
-            .copy(reason = Some(GalleryService.OtherUsersVotesReason)), GraphQLError.forbidden)
+          throw ctx.denied(
+            Secured.Denial.round(round, User.ADMIN_ROLES ++ User.ORG_COM_ROLES)
+              .copy(reason = Some(GalleryService.OtherUsersVotesReason)),
+            GraphQLError.forbidden)
         case GalleryService.ViewAs.NotRoundJuror =>
           throw GraphQLError.missing("juror").copy(message = "juror_not_found")
       }
@@ -241,8 +245,9 @@ object RoundQueries {
     val GalleryAccess(round, _, asUserId) = galleryAccess(ctx, roundId, userId)
     if (!VoteFilter.ofRound(round).contains(filter)) throw GraphQLError.badInput("filter_not_in_round")
     val query = RoundList(round, asUserId, filter = filter, order = order).query
-    val cursor = after.map(c => ImageCursor.decode(c, query.order, round.getId, order, filter, asUserId)
-      .getOrElse(throw GraphQLError.badInput("bad_cursor")))
+    val cursor = after.map(c =>
+      ImageCursor.decode(c, query.order, round.getId, order, filter, asUserId)
+        .getOrElse(throw GraphQLError.badInput("bad_cursor")))
     val size = imagePageSize(first)
     ctx.checkDeadline()
     // n + 2 rows: the cursor's own file is left out wherever it is among them (the first row if its key
@@ -294,18 +299,19 @@ object ImageCursor {
 
   def encode(roundId: Long, order: ListOrder, filter: VoteFilter, asUserId: Long, values: Seq[Option[Any]],
       pageId: Long): String = {
-    val json = Json.obj("r" -> roundId, "o" -> order.param, "f" -> filter.param, "u" -> asUserId, "k" -> values.map(toJson), "p" -> pageId)
+    val json = Json.obj("r" -> roundId, "o" -> order.param, "f" -> filter.param, "u" -> asUserId,
+      "k" -> values.map(toJson), "p" -> pageId)
     Base64.getUrlEncoder.withoutPadding.encodeToString(Json.stringify(json).getBytes(UTF_8))
   }
 
   private def toJson(value: Option[Any]): JsValue = value match {
-    case None | Some(null)                => JsNull
-    case Some(s: String)                  => JsString(s)
-    case Some(b: java.lang.Boolean)       => JsNumber(if (b) 1 else 0)
-    case Some(n: java.math.BigDecimal)    => JsNumber(BigDecimal(n))
-    case Some(n: java.math.BigInteger)    => JsNumber(BigDecimal(n))
-    case Some(n: java.lang.Number)        => JsNumber(BigDecimal(n.toString))
-    case Some(other)                      => throw new IllegalStateException(s"cursor value of ${other.getClass.getName}")
+    case None | Some(null)             => JsNull
+    case Some(s: String)               => JsString(s)
+    case Some(b: java.lang.Boolean)    => JsNumber(if (b) 1 else 0)
+    case Some(n: java.math.BigDecimal) => JsNumber(BigDecimal(n))
+    case Some(n: java.math.BigInteger) => JsNumber(BigDecimal(n))
+    case Some(n: java.lang.Number)     => JsNumber(BigDecimal(n.toString))
+    case Some(other)                   => throw new IllegalStateException(s"cursor value of ${other.getClass.getName}")
   }
 
   /** The place `cursor` names in the list of `columns` (the query's order), if it is a cursor of this
@@ -316,18 +322,20 @@ object ImageCursor {
     if (cursor.length > MaxLength) None
     else
       Try(Json.parse(new String(Base64.getUrlDecoder.decode(cursor), UTF_8))).toOption.collect { case o: JsObject => o }
-        .filter(o => (o \ "r").asOpt[Long].contains(roundId) && (o \ "o").asOpt[String].contains(order.param) && (o \ "f").asOpt[String].contains(filter.param) &&
-          (o \ "u").asOpt[Long].contains(asUserId))
+        .filter(o =>
+          (o \ "r").asOpt[Long].contains(roundId) && (o \ "o").asOpt[String].contains(order.param) && (o \ "f").asOpt[
+            String].contains(filter.param) &&
+            (o \ "u").asOpt[Long].contains(asUserId))
         .flatMap { o =>
           for {
             pageId <- (o \ "p").asOpt[Long]
-            raw    <- (o \ "k").asOpt[JsArray].map(_.value.toSeq)
+            raw <- (o \ "k").asOpt[JsArray].map(_.value.toSeq)
             if raw.sizeIs == columns.size
             values = columns.map(_._1).zip(raw).map {
-              case (MonumentColumn, JsNull)       => Some(None)
-              case (MonumentColumn, JsString(s))  => Some(Some(s))
+              case (MonumentColumn, JsNull)                          => Some(None)
+              case (MonumentColumn, JsString(s))                     => Some(Some(s))
               case (column, JsNumber(n)) if column != MonumentColumn => Some(Some(bound(n)))
-              case _                              => None
+              case _                                                 => None
             }
             if values.forall(_.isDefined)
             place = values.flatten

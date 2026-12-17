@@ -18,8 +18,8 @@ class CommentsByPersonDbSpec extends DbSpec {
   import CommentsByPersonFixture.{Fixture, fixture}
 
   private def report(f: Fixture, commenter: Option[Long], asUserId: Long = 0,
-                     scope: CommentScope = CommentScope.ThisRound, order: ListOrder = ListOrder.LatestComment,
-                     filter: VoteFilter = VoteFilter.All, region: Option[String] = None) =
+      scope: CommentScope = CommentScope.ThisRound, order: ListOrder = ListOrder.LatestComment,
+      filter: VoteFilter = VoteFilter.All, region: Option[String] = None) =
     RoundList(f.round, asUserId, region = region, filter = filter, order = order, view = GalleryView.Comments,
       commentScope = scope, commenter = commenter)
 
@@ -80,7 +80,8 @@ class CommentsByPersonDbSpec extends DbSpec {
       val l = report(f, Some(f.juror1.getId), scope = CommentScope.AllRounds, filter = VoteFilter.Rate(1))
       forall(Seq(l.pageUrl(2), l.largeUrl(1), l.atUrl(1), l.regionsUrl, l.commentUrl(1), l.voteQuery(),
         l.withView(GalleryView.CommentsCsv).pageUrl(1), l.withOrder(ListOrder.FileOrder).pageUrl(1),
-        l.withScope(CommentScope.ThisRound).pageUrl(1), l.withRegion("80").pageUrl(1), l.withViewer(f.juror2.getId).pageUrl(1))) { url =>
+        l.withScope(CommentScope.ThisRound).pageUrl(1), l.withRegion("80").pageUrl(1),
+        l.withViewer(f.juror2.getId).pageUrl(1))) { url =>
         url must contain(s"commenter=${f.juror1.getId}")
       }
       val removed = l.withCommenter(None).pageUrl(1)
@@ -110,7 +111,8 @@ class CommentsByPersonDbSpec extends DbSpec {
     "count all the report's comments as its authors' together, and one author's as theirs" in {
       val f = fixture()
       val lists = Seq(report(f, None), report(f, None, scope = CommentScope.AllRounds),
-        report(f, None, scope = CommentScope.AllRounds, filter = VoteFilter.Rate(1)), report(f, None, filter = VoteFilter.Rate(-1)),
+        report(f, None, scope = CommentScope.AllRounds, filter = VoteFilter.Rate(1)),
+        report(f, None, filter = VoteFilter.Rate(-1)),
         report(f, None, asUserId = f.juror2.getId), report(f, None, scope = CommentScope.AllRounds, region = Some("80")))
       forall(lists) { l =>
         val authors = l.commentAuthors()

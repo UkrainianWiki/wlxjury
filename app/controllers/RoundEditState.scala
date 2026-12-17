@@ -3,8 +3,8 @@ package controllers
 import db.scalikejdbc.{Round, RoundCriterion, User}
 import play.api.i18n.Messages
 import scalikejdbc.{AutoSession, DBSession}
-import services.distribution.{RoundJobGate, RoundJobHold, RoundQuorum, SourcePreview}
 import services.RoundService
+import services.distribution.{RoundJobGate, RoundJobHold, RoundQuorum, SourcePreview}
 import services.jobs.{Job, JobError}
 
 /** Whether one of a round's settings can change now, and if not, why ([[RoundEditState]]). */
@@ -254,6 +254,7 @@ object RoundEditState {
   val NewRound: RoundEditState = RoundEditState()
 
   val FiltersLockedKey = "round.filters.locked"
+
   /** The rating's lock, one reason per state (the maintainer's decisions of 2026-12-01 and 2026-12-04,
     * docs/plans/2026-12-01-rating-lock-new-rounds.md): the first that holds of the rule's
     * ([[services.RoundService.ratingChangeRefusal]]).
@@ -264,12 +265,15 @@ object RoundEditState {
   val RatesLockedHalfAppliedKey: String = RoundService.RatingHalfAppliedKey
   val RatesLockedFrozenKey: String = RoundService.RatingFrozenKey
   val RatesLockedSetupKey: String = RoundService.RatingSetupKey
+
   /** A round given out that the rule lets change: its rating changes on "Jurors and voting", not on the round form. */
   val RatesElsewhereKey = "round.rates.elsewhere"
+
   /** The rating's reason for one who judges the round while it is open: whether others voted is not theirs to see. */
   val CriteriaLockedKey = "criteria.locked"
   val CriteriaOffKey = "criteria.off"
   val VoteTypeCriteriaKey = "round.vote.type.locked.criteria"
+
   /** "Jurors and voting"'s vote type of a rated round whose criteria are started (running, or a vote): held at Rating, as
     * its criteria can't be dropped now.
     */
@@ -279,6 +283,7 @@ object RoundEditState {
   val QuorumLockedKey = "round.distribution.locked"
   val QuorumSetupKey = "round.distribution.locked.setup"
   val QuorumChangeKey = "round.distribution.change"
+
   /** The file score's reason as a state, not the save's refusal (its arguments: the round's number, the taking
     * round's), as "Leave out conflicts of interest" has [[CoiLockedKey]] beside the save's [[RoundJobGate.CoiKey]].
     */
@@ -300,8 +305,10 @@ object RoundEditState {
     else views.RoundLabel.relabel(key, args, rounds)
 
   /** Every reason's key. */
-  val Keys: Seq[String] = Seq(FiltersLockedKey, RatesLockedVotedKey, RatesLockedTakenKey, RatesLockedJobKey, RatesLockedHalfAppliedKey, RatesLockedFrozenKey,
-    RatesLockedSetupKey, RatesElsewhereKey, CriteriaLockedKey, CriteriaOffKey, VoteTypeCriteriaKey, VoteTypeStartedKey, WorstMarkKey, CoiLockedKey, QuorumLockedKey, QuorumSetupKey, QuorumChangeKey,
+  val Keys: Seq[String] = Seq(FiltersLockedKey, RatesLockedVotedKey, RatesLockedTakenKey, RatesLockedJobKey,
+    RatesLockedHalfAppliedKey, RatesLockedFrozenKey,
+    RatesLockedSetupKey, RatesElsewhereKey, CriteriaLockedKey, CriteriaOffKey, VoteTypeCriteriaKey, VoteTypeStartedKey,
+    WorstMarkKey, CoiLockedKey, QuorumLockedKey, QuorumSetupKey, QuorumChangeKey,
     ScoreRuleLockedKey)
 
   /** The state of a saved round for `user`, its facts read here in plain reads, each on its own connection
@@ -322,7 +329,8 @@ object RoundEditState {
       isNew = false,
       reapply = services.RoundService.reapplyable(stored),
       takenFrom = RoundController.takenFrom(id, rounds),
-      startedCriteria = Option.when(stored.isRated && RoundCriterion.started(id, criteriaRates = true))(criterionIds.value),
+      startedCriteria = Option.when(stored.isRated && RoundCriterion.started(id, criteriaRates = true))(
+        criterionIds.value),
       quorumChange = RoundQuorum.offered(stored),
       sourceEdit = RoundSourcePreviewController.sourceEditState(user, stored),
       halfApplied = RoundJobGate.halfApplied(id),

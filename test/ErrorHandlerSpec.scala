@@ -10,7 +10,8 @@ class ErrorHandlerSpec extends AppDbSpec {
         val request = FakeRequest(POST, "/admin/rounds/save").withHeaders("Host" -> "localhost")
         ErrorHandler.formBack(referer.fold(request)(r => request.withHeaders("Referer" -> r)))
       }
-      (back(Some("http://localhost/admin/rounds/2/rules?status=active")) must beSome("/admin/rounds/2/rules?status=active")) and
+      (back(Some("http://localhost/admin/rounds/2/rules?status=active")) must beSome(
+        "/admin/rounds/2/rules?status=active")) and
         (back(Some("http://localhost/admin/rounds/new?contestId=1&submitToken=x")) must
           beSome("/admin/rounds/new?contestId=1&submitToken=x")) and
         (back(Some("https://LOCALHOST/admin/rounds/new")) must beSome("/admin/rounds/new")) and
@@ -35,7 +36,8 @@ class ErrorHandlerSpec extends AppDbSpec {
       def back(path: String, referer: String) =
         ErrorHandler.formBack(FakeRequest(POST, path).withHeaders("Host" -> "localhost", "Referer" -> referer))
       val preview = "/admin/rounds/7/source/preview"
-      (back(preview, "http://localhost/admin/rounds/7/rules?status=active") must beSome("/admin/rounds/7/rules?status=active")) and
+      (back(preview, "http://localhost/admin/rounds/7/rules?status=active") must beSome(
+        "/admin/rounds/7/rules?status=active")) and
         (Seq("http://localhost/admin/rounds/7/source/edit", "http://evil.example/admin/rounds/7/rules",
           "http://localhost/admin/rounds/7/rules/x", "http://localhost/admin/rounds/x/rules")
           .map(back(preview, _)) must contain(beNone).forall) and
@@ -50,7 +52,8 @@ class ErrorHandlerSpec extends AppDbSpec {
         val handler = app.injector.instanceOf[ErrorHandler]
         def link(referer: String) = org.jsoup.Jsoup.parse(contentAsString(handler.onClientError(
           FakeRequest(POST, "/admin/rounds/save").withHeaders("Host" -> "localhost", "Referer" -> referer),
-          REQUEST_ENTITY_TOO_LARGE, ""))).select("a.btn-primary")
+          REQUEST_ENTITY_TOO_LARGE, "")))
+          .select("a.btn-primary")
         val rules = link("http://localhost/admin/rounds/2/rules?status=active")
         val added = link("http://localhost/admin/rounds/new?contestId=1")
         (rules.attr("href") === "/admin/rounds/2/rules?status=active") and (rules.text === "Back to File rules") and
@@ -65,7 +68,8 @@ class ErrorHandlerSpec extends AppDbSpec {
     "show a reference, not the exception's message" in {
       testDbApp { implicit app =>
         val handler = app.injector.instanceOf[ErrorHandler]
-        val result = handler.onServerError(FakeRequest(GET, "/rounds"), new RuntimeException("jdbc:mariadb://secret-host"))
+        val result =
+          handler.onServerError(FakeRequest(GET, "/rounds"), new RuntimeException("jdbc:mariadb://secret-host"))
 
         status(result) === INTERNAL_SERVER_ERROR
         val page = contentAsString(result)
@@ -79,7 +83,8 @@ class ErrorHandlerSpec extends AppDbSpec {
     "be the API's JSON: a server error with a logged reference, a client error by its status" in {
       testDbApp { implicit app =>
         val handler = app.injector.instanceOf[ErrorHandler]
-        val server = handler.onServerError(FakeRequest(GET, "/api/contests"), new RuntimeException("jdbc:mariadb://secret-host"))
+        val server =
+          handler.onServerError(FakeRequest(GET, "/api/contests"), new RuntimeException("jdbc:mariadb://secret-host"))
         status(server) === INTERNAL_SERVER_ERROR
         contentType(server) === Some("application/json")
         (contentAsJson(server) \ "error").as[String] === "server_error"

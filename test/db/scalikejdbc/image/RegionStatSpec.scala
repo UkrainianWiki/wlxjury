@@ -43,7 +43,7 @@ class RegionStatSpec extends RollbackDbSpec {
 
     "return one region code for images all from the same region" in new AutoRollbackDb {
       val roundId = 10L
-      val userId  = 1L
+      val userId = 1L
       val imgs = Seq(
         image(101L, "07-123-0001"),
         image(102L, "07-456-0002"),
@@ -59,7 +59,7 @@ class RegionStatSpec extends RollbackDbSpec {
 
     "return two distinct region codes for images from different regions" in new AutoRollbackDb {
       val roundId = 20L
-      val userId  = 2L
+      val userId = 2L
       val imgs = Seq(
         image(201L, "07-123-0001"),
         image(202L, "14-456-0002")
@@ -74,7 +74,7 @@ class RegionStatSpec extends RollbackDbSpec {
 
     "return the regions when the monument list was never loaded" in new AutoRollbackDb {
       val roundId = 25L
-      val userId  = 2L
+      val userId = 2L
       val imgs = Seq(
         image(251L, "07-123-0001"),
         image(252L, "14-456-0002")
@@ -89,9 +89,9 @@ class RegionStatSpec extends RollbackDbSpec {
     }
 
     "filter by userId — juror sees only their own regions" in new AutoRollbackDb {
-      val roundId  = 30L
-      val userId3  = 3L
-      val userId4  = 4L
+      val roundId = 30L
+      val userId3 = 3L
+      val userId4 = 4L
       val imgRegion07 = image(301L, "07-111-0001")
       val imgRegion14 = image(302L, "14-222-0002")
       insertMonuments(Seq(imgRegion07, imgRegion14).map(i => monument(i.monumentId.get)))

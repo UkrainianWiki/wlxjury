@@ -1,19 +1,19 @@
 package org.intracer.wmua
 
-import java.time.{DateTimeException, Instant, LocalDateTime, OffsetDateTime, ZoneId, ZonedDateTime}
-import java.time.temporal.ChronoUnit
-
 import scalikejdbc._
 
+import java.time.temporal.ChronoUnit
+import java.time.{DateTimeException, Instant, LocalDateTime, OffsetDateTime, ZoneId, ZonedDateTime}
+
 case class Comment(
-  id: Long,
-  userId: Long,
-  username: String,
-  roundId: Long,
-  contestId: Option[Long],
-  room: Long,
-  createdAt: String,
-  body: String) {
+    id: Long,
+    userId: Long,
+    username: String,
+    roundId: Long,
+    contestId: Option[Long],
+    room: Long,
+    createdAt: String,
+    body: String) {
 
   /** When it was written, from `created_at` ([[Comment.parseTime]]); None if that can't be read. */
   def createdInstant: Option[Instant] = Comment.parseTime(createdAt)
@@ -84,7 +84,7 @@ object CommentJdbc extends SQLSyntaxSupport[Comment] {
     }
 
   def create(userId: Long, username: String, roundId: Long, contestId: Option[Long], room: Long, body: String,
-             createdAt: String = CommentJdbc.now())(implicit session: DBSession = autoSession): Comment = {
+      createdAt: String = CommentJdbc.now())(implicit session: DBSession = autoSession): Comment = {
     val id = withSQL {
       insert.into(CommentJdbc).namedValues(
         column.userId -> userId,
@@ -96,7 +96,8 @@ object CommentJdbc extends SQLSyntaxSupport[Comment] {
         column.createdAt -> createdAt)
     }.updateAndReturnGeneratedKey()
 
-    Comment(id = id, userId = userId, username = username, roundId = roundId, contestId = contestId, room =  room, body = body,
+    Comment(id = id, userId = userId, username = username, roundId = roundId, contestId = contestId, room = room,
+      body = body,
       createdAt = createdAt)
   }
 
@@ -108,15 +109,16 @@ object CommentJdbc extends SQLSyntaxSupport[Comment] {
 
   def findByRound(roundId: Long)(implicit session: DBSession = autoSession): List[Comment] = withSQL {
     select.from(CommentJdbc as c)
-      .where //.append(isNotDeleted)
+      .where // .append(isNotDeleted)
       // .and
       .eq(c.roundId, roundId)
       .orderBy(c.id)
   }.map(CommentJdbc(c)).list()
 
-  def findByRoundAndSubject(roundId: Long, subject: Long)(implicit session: DBSession = autoSession): List[Comment] = withSQL {
+  def findByRoundAndSubject(roundId: Long, subject: Long)(implicit session: DBSession =
+        autoSession): List[Comment] = withSQL {
     select.from(CommentJdbc as c)
-      .where //.append(isNotDeleted)
+      .where // .append(isNotDeleted)
       // .and
       .eq(c.roundId, roundId).and
       .eq(c.room, subject)
@@ -125,7 +127,7 @@ object CommentJdbc extends SQLSyntaxSupport[Comment] {
 
   def findBySubject(subject: Long)(implicit session: DBSession = autoSession): List[Comment] = withSQL {
     select.from(CommentJdbc as c)
-      .where //.append(isNotDeleted)
+      .where // .append(isNotDeleted)
       // .and
       .eq(c.room, subject)
       .orderBy(c.id)
@@ -210,7 +212,8 @@ object CommentJdbc extends SQLSyntaxSupport[Comment] {
             (select max(id) from comment where contest_id = $contestId and user_id = $userId)"""
       .map(_.string(1)).single()
 
-  def findBySubjectAndContest(subject: Long, contestId: Long)(implicit session: DBSession = autoSession): List[Comment] = withSQL {
+  def findBySubjectAndContest(subject: Long, contestId: Long)(implicit session: DBSession =
+        autoSession): List[Comment] = withSQL {
     select.from(CommentJdbc as c)
       .where
       .eq(c.room, subject).and

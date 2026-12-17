@@ -4,7 +4,6 @@ import plans.StatementCapture.Shape
 import play.api.libs.json._
 import scalikejdbc._
 
-
 /** EXPLAIN of captured statements, rebound to the corner, and the rules (plan §4.3).
   *
   * **Rebinding** (§4.1): a `?` or an inlined number compared (`=`, `IN`) with `jury_id`,
@@ -27,19 +26,22 @@ object PlanCheck {
 
   final case class Row(id: String, selectType: String, table: String, accessType: String, possibleKeys: String,
       key: String, ref: String, rows: String, extra: String, keyLen: String = null) {
+
     /** The bytes of the key the access binds (`key_len`), 0 if none. */
     def keyBytes: Int = Option(keyLen).flatMap(_.split(",").headOption).flatMap(_.trim.toIntOption).getOrElse(0)
     def keys: Seq[String] = Option(key).toSeq.flatMap(_.split(",").map(_.trim)).filter(_.nonEmpty)
     def intersect: Boolean = accessType == "index_merge" && Option(extra).exists(_.contains("intersect("))
-    def line: String = s"$id $selectType $table $accessType key=${Option(key).getOrElse("-")} len=${Option(keyLen).getOrElse("-")} ref=${Option(ref).getOrElse("-")} rows=$rows ${Option(extra).getOrElse("")}".trim
+    def line: String =
+      s"$id $selectType $table $accessType key=${Option(key).getOrElse("-")} len=${Option(keyLen).getOrElse("-")} ref=${Option(ref).getOrElse("-")} rows=$rows ${Option(extra).getOrElse("")}".trim
   }
 
   /** A shape's plan; `withSample`: EXPLAINed with its own sample's values, as the corner's left
     * it unbound.
     */
   final case class Plan(shape: Shape, sql: String, rows: Seq[Row], error: Option[String], withSample: Boolean = false) {
-    def unbound: Boolean = rows.exists(r => Option(r.extra).exists(e =>
-      e.contains("Impossible WHERE") || e.contains("no matching row in const table")))
+    def unbound: Boolean = rows.exists(r =>
+      Option(r.extra).exists(e =>
+        e.contains("Impossible WHERE") || e.contains("no matching row in const table")))
     def summary: String = error.map("error: " + _).getOrElse(rows.map(_.line).mkString(" | "))
   }
 
@@ -77,22 +79,26 @@ object PlanCheck {
     val columns = placeholderColumns(sql)
     val bound = params.zipWithIndex.map { case (p, i) =>
       columns.lift(i).flatten.flatMap {
-        case Placeholder(col, None) => ids.of(col)
+        case Placeholder(col, None)                                       => ids.of(col)
         case Placeholder(col, Some(k)) if col.equalsIgnoreCase("page_id") => Some(ids.pages(k))
         // other ids in an IN list (jurors, rounds) keep the sample's values: one corner value for
         // each would turn the list into one value
         case _ => None
       }.getOrElse(p)
     }
-    val text = literal.replaceAllIn(sql, m =>
-      scala.util.matching.Regex.quoteReplacement(ids.of(m.group(2)).fold(m.matched)(v => s"${m.group(1)}${m.group(3)}$v")))
+    val text = literal.replaceAllIn(sql,
+      m =>
+        scala.util.matching.Regex.quoteReplacement(
+          ids.of(m.group(2)).fold(m.matched)(v => s"${m.group(1)}${m.group(3)}$v")
+        ))
     (text, bound)
   }
 
   /** Whether the statement reads or writes vote (or round_image), not vote_aside and the like. */
   def onVote(sql: String): Boolean = "(?i)\\b(vote|round_image)\\b(?!_)".r.findFirstIn(sql).isDefined
 
-  def explainable(sql: String): Boolean = "(?i)^\\s*(select|update|delete|insert|replace)\\b".r.findFirstIn(sql).isDefined
+  def explainable(sql: String): Boolean =
+    "(?i)^\\s*(select|update|delete|insert|replace)\\b".r.findFirstIn(sql).isDefined
 
   /** EXPLAINs the shape's sample rebound to the corner, in a session of its own, uncaptured; if
     * the corner's values leave the plan unbound (no such rows), EXPLAINs it again with the
@@ -122,7 +128,9 @@ object PlanCheck {
           }.list()
         }
         Plan(shape, sql, rows, None)
-      } catch { case e: Exception => Plan(shape, sql, Nil, Some(e.getMessage.linesIterator.nextOption().getOrElse(e.toString))) }
+      } catch {
+        case e: Exception => Plan(shape, sql, Nil, Some(e.getMessage.linesIterator.nextOption().getOrElse(e.toString)))
+      }
     }
 
   /** The aliases of vote in a statement (and `vote` itself), also after `STRAIGHT_JOIN`. */
@@ -133,7 +141,8 @@ object PlanCheck {
     * would be no row of vote's to any rule (a scan of it with no key would pass).
     */
   def aliasesOf(sql: String, table: String): Set[String] =
-    s"(?i)(?:\\b(?:from|join|update|into)|\\bstraight_join)\\s+$table\\b(?!_)(?:\\s+(?:as\\s+)?(\\w+))?".r.findAllMatchIn(sql)
+    s"(?i)(?:\\b(?:from|join|update|into)|\\bstraight_join)\\s+$table\\b(?!_)(?:\\s+(?:as\\s+)?(\\w+))?".r.findAllMatchIn(
+      sql)
       .flatMap(m => Option(m.group(1))).filterNot(a => Keywords(a.toLowerCase)).toSet + table
 
   private val Keywords = Set("where", "set", "on", "join", "left", "inner", "group", "order", "limit", "using", "for",
@@ -185,5 +194,6 @@ object PlanCheck {
 
   def resourceBytes(resource: String): Array[Byte] =
     scala.util.Using.resource(Option(getClass.getResourceAsStream(resource)).getOrElse(
-      throw new IllegalStateException(s"$resource is not on the classpath")))(_.readAllBytes())
+      throw new IllegalStateException(s"$resource is not on the classpath")
+    ))(_.readAllBytes())
 }

@@ -31,10 +31,13 @@ class RoundEditStateLoadSpec extends AppDbSpec {
         val other = admin("admin@example.com")
         val round = roundDao.create(Round(None, 1, Some("R"), c, active = true, status = Some(Round.Status.Active)))
         round.addUsers(Seq(db.scalikejdbc.RoundUser(round.getId, judge.getId, "jury", active = true)))
-        def state(u: User) = RoundEditState.load(Secured.withSeries(u, Some(c.toString)), Round.findById(round.getId).get,
+        def state(
+            u: User) = RoundEditState.load(Secured.withSeries(u, Some(c.toString)), Round.findById(round.getId).get,
           Round.findByContest(c), criteriaEnabled = true)
-        def box(u: User) = Jsoup.parse(contentAsString(route(app, FakeRequest(GET, s"/admin/rounds/${round.getId}/rules")
-          .withSession(Secured.UserName -> u.email, Secured.CurrentContestId -> c.toString).withCSRFToken).get))
+        def box(u: User) = Jsoup.parse(contentAsString(route(app,
+          FakeRequest(GET, s"/admin/rounds/${round.getId}/rules")
+            .withSession(Secured.UserName -> u.email, Secured.CurrentContestId -> c.toString).withCSRFToken)
+          .get))
         val open = (state(judge).excludeCoi, state(other).excludeCoi)
         val openBox = box(judge)
         val otherBox = box(other)
@@ -88,7 +91,8 @@ class RoundEditStateLoadSpec extends AppDbSpec {
         val refusedText = "The vote type and the highest rate can’t change"
         (failedCreation must beTrue) and (state.reapply must beTrue) and
           (rates must_== Editable) and
-          (form.select("select#voteType[disabled], input#maxRate[readonly]").size === 0) and (form.select("input[name=reapply]").size === 1) and
+          (form.select("select#voteType[disabled], input#maxRate[readonly]").size === 0) and
+          (form.select("input[name=reapply]").size === 1) and
           (jurorsStatus === OK) and (jurorsRates === 0) and (jurorsSaid === 1) and
           (plainStatus === SEE_OTHER) and (plainText must not(contain(refusedText))) and (ratesAfterPlain === 5) and
           (stillSetUp must beTrue) and
@@ -118,6 +122,8 @@ class RoundEditStateLoadSpec extends AppDbSpec {
     route(app, FakeRequest(GET, path).withSession(Secured.UserName -> user.email)).get
 
   private def postAs(app: Application, user: User, fields: Seq[(String, String)]) =
-    route(app, FakeRequest(POST, "/admin/rounds/save").withFormUrlEncodedBody(fields: _*)
-      .withSession(Secured.UserName -> user.email).withCSRFToken).get
+    route(app,
+      FakeRequest(POST, "/admin/rounds/save").withFormUrlEncodedBody(fields: _*)
+        .withSession(Secured.UserName -> user.email).withCSRFToken)
+      .get
 }

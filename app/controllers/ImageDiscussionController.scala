@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{Round, RoundImageJdbc, VoteJdbc, User}
+import db.scalikejdbc.{Round, RoundImageJdbc, User, VoteJdbc}
 import org.intracer.wmua.CommentJdbc
 import play.api.data.Form
 import play.api.data.Forms._
@@ -12,9 +12,9 @@ import javax.inject.Inject
 
 case class CommentBody(id: Long, text: String)
 
-class ImageDiscussionController @Inject()(cc: ControllerComponents, galleryService: GalleryService)
+class ImageDiscussionController @Inject() (cc: ControllerComponents, galleryService: GalleryService)
     extends Secured(cc)
-      with I18nSupport {
+    with I18nSupport {
 
   val editCommentForm = Form(
     mapping(
@@ -40,41 +40,44 @@ class ImageDiscussionController @Inject()(cc: ControllerComponents, galleryServi
     * way back ([[returnUrl]]); any other goes back to the file's large view in the list it was made in.
     */
   def addComment(pageId: Long,
-                 region: String = "all",
-                 round: Option[Long],
-                 contestId: Option[Long],
-                 asUserId: Option[Long] = None): EssentialAction = withAuth(rolePermission(Secured.ViewerRoles, derived = true)) {
+      region: String = "all",
+      round: Option[Long],
+      contestId: Option[Long],
+      asUserId: Option[Long] = None): EssentialAction = withAuth(rolePermission(Secured.ViewerRoles, derived = true)) {
     sessionUser => implicit request =>
       val requested = round.flatMap(Round.findById)
       val commenterRoles = ImageDiscussionController.CommenterRoles
       requested
         .filter(targetRound => contestId.forall(_ == targetRound.contestId))
-        .fold(onUnAuthorized(sessionUser, request, Secured.Denial(
-          requested.map(_.contestId).orElse(contestId), round.map(id => s"round:$id"), commenterRoles))) { targetRound =>
-          val user = Secured.inContest(sessionUser, targetRound.contestId)
-          // the one condition of taking the comment, the files' large view's form's too
-          val takes = ImageDiscussionController.takesComment(galleryService)(user, targetRound, pageId)
-          if (targetRound.distributing) {
-            if (takes) addCommentTo(user, targetRound, pageId, region, asUserId)
-            else onUnAuthorized(user, request, Secured.Denial.round(targetRound, RoundReviewController.ViewRoles))
-          } else if (takes) addCommentTo(user, targetRound, pageId, region, asUserId)
-          // refused: why, as before (a round given out)
-          else if (!ImageDiscussionController.mayComment(galleryService)(user, targetRound, pageId))
-            // its juror on a round not open to them now: the round's state page, or the 409 to a
-            // script (DG7), logged on round.access; anyone else is denied
-            galleryService.roundState(user, targetRound).fold(
-              onUnAuthorized(user, request, Secured.Denial.round(targetRound, commenterRoles))
-            )(state => roundStateResult(user, targetRound, state, galleryService.viewerRounds(user, targetRound),
-              json = Secured.isScriptRequest(request),
-              back = Some(returnUrl(user, targetRound, pageId, region, asUserId)), commentLost = true))
-          else {
-            // it may comment on the file, and the round is stopped (takesComment's other half)
-            val denial = Secured.Denial.round(targetRound, commenterRoles)
-              .copy(reason = Some(ImageDiscussionController.RoundStopped))
-            if (Secured.isScriptRequest(request)) onUnAuthorizedJson(user, request, denial)
-            else onUnAuthorized(user, request, denial,
-              back = Some(returnUrl(user, targetRound, pageId, region, asUserId)))
-          }
+        .fold(onUnAuthorized(sessionUser, request,
+          Secured.Denial(
+            requested.map(_.contestId).orElse(contestId), round.map(id => s"round:$id"), commenterRoles))) {
+          targetRound =>
+            val user = Secured.inContest(sessionUser, targetRound.contestId)
+            // the one condition of taking the comment, the files' large view's form's too
+            val takes = ImageDiscussionController.takesComment(galleryService)(user, targetRound, pageId)
+            if (targetRound.distributing) {
+              if (takes) addCommentTo(user, targetRound, pageId, region, asUserId)
+              else onUnAuthorized(user, request, Secured.Denial.round(targetRound, RoundReviewController.ViewRoles))
+            } else if (takes) addCommentTo(user, targetRound, pageId, region, asUserId)
+            // refused: why, as before (a round given out)
+            else if (!ImageDiscussionController.mayComment(galleryService)(user, targetRound, pageId))
+              // its juror on a round not open to them now: the round's state page, or the 409 to a
+              // script (DG7), logged on round.access; anyone else is denied
+              galleryService.roundState(user, targetRound).fold(
+                onUnAuthorized(user, request, Secured.Denial.round(targetRound, commenterRoles))
+              )(state =>
+                roundStateResult(user, targetRound, state, galleryService.viewerRounds(user, targetRound),
+                  json = Secured.isScriptRequest(request),
+                  back = Some(returnUrl(user, targetRound, pageId, region, asUserId)), commentLost = true))
+            else {
+              // it may comment on the file, and the round is stopped (takesComment's other half)
+              val denial = Secured.Denial.round(targetRound, commenterRoles)
+                .copy(reason = Some(ImageDiscussionController.RoundStopped))
+              if (Secured.isScriptRequest(request)) onUnAuthorizedJson(user, request, denial)
+              else onUnAuthorized(user, request, denial,
+                back = Some(returnUrl(user, targetRound, pageId, region, asUserId)))
+            }
         }
   }
 
@@ -96,12 +99,14 @@ class ImageDiscussionController @Inject()(cc: ControllerComponents, galleryServi
     * way back to the Disqualified tab (`back=dq`, the one word read; anything else dropped). Built by the reverse router
     * from the parsed values, never from the request's text.
     */
-  private def filesLargeUrl(targetRound: Round, pageId: Long, region: String)(implicit request: Request[AnyContent]): String = {
+  private def filesLargeUrl(targetRound: Round, pageId: Long, region: String)(
+      implicit request: Request[AnyContent]): String = {
     val status = request.getQueryString(ImageDiscussionController.ReviewParam)
       .filter(RoundReviewController.Tabs.contains).getOrElse(db.scalikejdbc.RoundImageJdbc.Status.In)
     val country = request.getQueryString(RoundList.CountryParam).filter(_.nonEmpty)
-    val way     = RoundReviewController.backOf(request.getQueryString(RoundReviewController.BackParam))
-    RoundsFilter.fromRequest(request).addTo(routes.RoundReviewController.file(targetRound.getId, pageId, status, region, country, way).url)
+    val way = RoundReviewController.backOf(request.getQueryString(RoundReviewController.BackParam))
+    RoundsFilter.fromRequest(request).addTo(
+      routes.RoundReviewController.file(targetRound.getId, pageId, status, region, country, way).url)
   }
 
   /** Whether the comment was posted from Matching files' large view: the request carries that form's own parameter
@@ -127,7 +132,8 @@ class ImageDiscussionController @Inject()(cc: ControllerComponents, galleryServi
     * round in review, or if posted from there; else in the list it was made in. A text that is empty or only whitespace
     * is never saved (the maintainer, 2026-12-06): back to the same place. Any other is saved as typed.
     */
-  private def addCommentTo(user: User, targetRound: Round, pageId: Long, region: String, asUserId: Option[Long])(implicit
+  private def addCommentTo(user: User, targetRound: Round, pageId: Long, region: String, asUserId: Option[Long])(
+      implicit
       request: Request[AnyContent]
   ): Result = {
     val back = returnUrl(user, targetRound, pageId, region, asUserId)

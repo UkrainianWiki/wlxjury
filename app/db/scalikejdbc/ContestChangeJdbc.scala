@@ -43,18 +43,25 @@ object ContestChangeJdbc {
   val SplitUndone = "split_undone"
   val Retired = "retired"
   val Unretired = "unretired"
+
   /** A round stopped by an account that judges it ([[RoundJurorChanges]], V112). */
   val RoundJurorStopped = "round_juror_stopped"
+
   /** A round started again by an account that judges it. */
   val RoundJurorReopened = "round_juror_reopened"
+
   /** A round closed by creating the next round, by an account that judges it. */
   val RoundJurorClosed = "round_juror_closed"
+
   /** A round created by the round form, with its settings ([[RoundChanges]], V114). */
   val RoundCreated = "round_created"
+
   /** A round's settings changed: the round form's edit, a start or a stop, its jurors per file. */
   val RoundChanged = "round_changed"
+
   /** A round held in review given new filters by the round form's "Re-apply filters". */
   val RoundFiltersReapplied = "round_filters_reapplied"
+
   /** A round's track label changed (V115, round lineage slice A §8.1): by the round form's creation,
     * edit or re-apply, an entry of its own beside that save's other settings ([[RoundChanges.record]]).
     */
@@ -62,7 +69,8 @@ object ContestChangeJdbc {
 
   /** The kinds about a contest or a series (V109); the split kinds are written by CY-4 only. */
   val ContestKinds: Seq[String] =
-    Seq(Created, Identity, SeriesAssigned, SeriesUnassigned, SeriesChanged, SplitOut, SplitIn, SplitUndone, Retired, Unretired)
+    Seq(Created, Identity, SeriesAssigned, SeriesUnassigned, SeriesChanged, SplitOut, SplitIn, SplitUndone, Retired,
+      Unretired)
 
   /** A round's open state changed by an account that judges it (V112, [[RoundJurorChanges]]). */
   val RoundJurorKinds: Seq[String] = Seq(RoundJurorStopped, RoundJurorReopened, RoundJurorClosed)
@@ -89,7 +97,8 @@ object ContestChangeJdbc {
       actorId = rs.long("actor_id"),
       kind = rs.string("kind"),
       batchId = rs.longOpt("batch_id"),
-      detail = rs.stringOpt("detail").flatMap(d => scala.util.Try(Json.parse(d).as[JsObject]).toOption).getOrElse(Json.obj()),
+      detail = rs.stringOpt("detail").flatMap(d => scala.util.Try(Json.parse(d).as[JsObject]).toOption).getOrElse(
+        Json.obj()),
       comment = rs.stringOpt("comment"),
       createdAt = DbTime.instant(rs, "created_at")
     )
@@ -150,8 +159,11 @@ object ContestChangeJdbc {
     if (paths.isEmpty || held.isEmpty) Map.empty
     else {
       // the rounds and their jobs as a derived table, every value bound
-      val pairs = SQLSyntax.join(held.distinct.map { case (roundId, jobId) =>
-        sqls"SELECT $roundId AS round_id, $jobId AS job_id" }, sqls"UNION ALL")
+      val pairs = SQLSyntax.join(
+        held.distinct.map { case (roundId, jobId) =>
+          sqls"SELECT $roundId AS round_id, $jobId AS job_id"
+        },
+        sqls"UNION ALL")
       sql"""SELECT p.round_id, recent.id, JSON_UNQUOTE(JSON_EXTRACT(recent.detail, '$$.path')) FROM
               (SELECT id, kind, detail, created_at FROM contest_change WHERE contest_id = $contestId
                ORDER BY id DESC LIMIT $RecentEntries) recent
@@ -194,7 +206,8 @@ object ContestChangeJdbc {
     * picker's basis), whatever entries of other kinds or paths followed it (a jury's change writes two per add): its
     * basis. One read bounded by the contest's entries (the `(contest_id, id)` index), as [[findByRound]].
     */
-  def latestTopImagesBasis(contestId: Long, roundId: Long)(implicit session: DBSession = AutoSession): Option[JsObject] =
+  def latestTopImagesBasis(contestId: Long, roundId: Long)(implicit session: DBSession =
+        AutoSession): Option[JsObject] =
     sql"""SELECT $columns FROM contest_change WHERE contest_id = $contestId AND kind IN ($RoundSettingKinds)
           AND CAST(JSON_VALUE(detail, '$$.round') AS UNSIGNED) = $roundId
           AND JSON_EXTRACT(detail, '$$.topImagesBasis') IS NOT NULL ORDER BY id DESC LIMIT 1"""

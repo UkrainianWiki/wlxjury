@@ -1,7 +1,7 @@
 package services
 
 import controllers.Secured
-import db.scalikejdbc.{ApiToken, ApiTokenJdbc, ApiTokenScope, WriteTx, User}
+import db.scalikejdbc.{ApiToken, ApiTokenJdbc, ApiTokenScope, User, WriteTx}
 import play.api.Logging
 import scalikejdbc.{AutoSession, DB, DBSession}
 
@@ -77,12 +77,12 @@ object ApiTokenService extends Logging {
       None
     } else
       ApiTokenJdbc.findByHash(hash(token)) match {
-        case None                         => refused(info = true, "unknown", s"prefix=${Secured.logValue(displayPrefix(token))}")
-        case Some(found) if found.revoked   => refused(info = false, "revoked", s"tokenId=${found.id}")
-        case Some(found) if found.expired   => refused(info = false, "expired", s"tokenId=${found.id}")
+        case None => refused(info = true, "unknown", s"prefix=${Secured.logValue(displayPrefix(token))}")
+        case Some(found) if found.revoked => refused(info = false, "revoked", s"tokenId=${found.id}")
+        case Some(found) if found.expired => refused(info = false, "expired", s"tokenId=${found.id}")
         // a scope this binary doesn't know (a newer release's, after a backout): never taken as full
         case Some(found) if found.scope.isEmpty => refused(info = false, "unknown_scope", s"tokenId=${found.id}")
-        case Some(found) =>
+        case Some(found)                        =>
           User.findById(found.userId).filter(_.deletedAt.isEmpty) match {
             case None => refused(info = false, "user_missing", s"tokenId=${found.id}")
             // an account an account join retires (J-2): its tokens are revoked with the join's
@@ -124,8 +124,7 @@ object ApiTokenService extends Logging {
     * session meanwhile revokes every token, so none may follow it).
     */
   def createOnce(user: User, name: String, expiresInDays: Option[Int], nonce: String,
-      scope: ApiTokenScope = ApiTokenScope.Full): CreateOutcome =
-  {
+      scope: ApiTokenScope = ApiTokenScope.Full): CreateOutcome = {
     val userId = user.getId
     val (outcome, replaced) = WriteTx.write { implicit s =>
       // and none for an account an account join holds (J-2): its sessions end with the join's start

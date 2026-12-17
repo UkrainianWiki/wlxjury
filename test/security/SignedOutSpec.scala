@@ -52,8 +52,8 @@ class SignedOutSpec extends AppDbSpec {
         val refused = nonPublic.flatMap { r =>
           statusAndLocation(app, r, script = false) match {
             case (SEE_OTHER, Some(location)) if location.startsWith("/auth") => None
-            case (UNAUTHORIZED, _)                                          => None
-            case other                                                      => Some(s"${r.method} ${url(r)} -> $other")
+            case (UNAUTHORIZED, _)                                           => None
+            case other                                                       => Some(s"${r.method} ${url(r)} -> $other")
           }
         }
         (nonPublic.size must beGreaterThan(50)) and (refused must beEmpty)

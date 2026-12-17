@@ -26,8 +26,9 @@ class RoundCountsSpec extends DbSpec {
   }
 
   private def entries(roundId: Long): Seq[Long] =
-    DB.readOnly(implicit s => sql"SELECT page_id FROM round_image_dirty WHERE round_id = $roundId ORDER BY page_id"
-      .map(_.long(1)).list())
+    DB.readOnly(implicit s =>
+      sql"SELECT page_id FROM round_image_dirty WHERE round_id = $roundId ORDER BY page_id"
+        .map(_.long(1)).list())
 
   private def gen(roundId: Long): (Long, Long) = RoundCounts.state(roundId).map(s => s.gen -> s.genDone).get
 
@@ -47,9 +48,12 @@ class RoundCountsSpec extends DbSpec {
     val jurorCount = rates.values.map(_.size).max
     val jurors = newJurors(jurorCount)
     val r = roundDao.create(Round(None, 1, None, contest.getId, rates = ratesOf, active = true,
-      criterionIds = criteria, halfStar = halfStar)).getId
+      criterionIds = criteria, halfStar = halfStar))
+      .getId
     images(rates.keys.toSeq.sorted: _*)
-    VoteJdbc.batchInsert(rates.toSeq.flatMap { case (p, rs) => rs.zip(jurors).map { case (rate, j) => Vote(p, j.getId, r, rate) } })
+    VoteJdbc.batchInsert(rates.toSeq.flatMap { case (p, rs) =>
+      rs.zip(jurors).map { case (rate, j) => Vote(p, j.getId, r, rate) }
+    })
     (r, jurors)
   }
 
@@ -80,8 +84,10 @@ class RoundCountsSpec extends DbSpec {
       implicit val contest: ContestJury = createContests(10).head
       val (r, Seq(j1)) = round(Map(1L -> Seq(0)))
       recompute.untilClean()
-      DB.autoCommit(implicit s => sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($r, ${j1.getId}, 'jury', 0)".update())
-      (VoteJdbc.rate(1L, j1.getId, r, 1) === 0) and (VoteJdbc.rate(9L, j1.getId, r, 1) === 0) and (entries(r) must beEmpty)
+      DB.autoCommit(implicit s =>
+        sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($r, ${j1.getId}, 'jury', 0)".update())
+      (VoteJdbc.rate(1L, j1.getId, r, 1) === 0) and (VoteJdbc.rate(9L, j1.getId, r, 1) === 0) and
+        (entries(r) must beEmpty)
     }
 
     "of a criterion mark its file only once the vote's rate changes (all its criteria rated, U5)" in {
@@ -110,8 +116,9 @@ class RoundCountsSpec extends DbSpec {
       val r1 = roundDao.create(Round(None, 1, None, contest.getId, createdAt = created)).getId
       val r2 = roundDao.create(Round(None, 2, None, contest.getId, createdAt = created)).getId
       images(1L, 2L)
-      def createdAt(r: Long) = DB.readOnly(implicit s => sql"SELECT created_at FROM round WHERE id = $r"
-        .map(_.timestamp(1).toInstant).single()).get
+      def createdAt(r: Long) = DB.readOnly(implicit s =>
+        sql"SELECT created_at FROM round WHERE id = $r"
+          .map(_.timestamp(1).toInstant).single()).get
       val at = createdAt(r1)
       VoteJdbc.batchInsert(Seq(1L, 2L).flatMap(p => jurors.map(j => Vote(p, j.getId, r1, 0))))
       val afterInsert = gen(r1)._1
@@ -134,9 +141,12 @@ class RoundCountsSpec extends DbSpec {
       implicit val contest: ContestJury = createContests(10).head
       val (binary, _) = round(Map(1L -> Seq(1, 1, -1), 2L -> Seq(-1, 0, 0), 3L -> Seq(0, 0, 0), 4L -> Seq(1, 0, 1),
         5L -> Seq(-1, -1, -1)))
-      val (rated, _) = round(Map(11L -> Seq(5, 3, 0), 12L -> Seq(1, 0, 0), 13L -> Seq(0, 0, 0)), ratesOf = Round.ratesById(5))
-      val (half, _) = round(Map(21L -> Seq(7, 10, 0), 22L -> Seq(1, 1, 3)), ratesOf = Round.ratesById(10), halfStar = true)
-      val (criteria, _) = round(Map(31L -> Seq(9, 0), 32L -> Seq(0, 0)), ratesOf = Round.ratesById(10), criteria = Seq(1L, 2L))
+      val (rated, _) =
+        round(Map(11L -> Seq(5, 3, 0), 12L -> Seq(1, 0, 0), 13L -> Seq(0, 0, 0)), ratesOf = Round.ratesById(5))
+      val (half, _) =
+        round(Map(21L -> Seq(7, 10, 0), 22L -> Seq(1, 1, 3)), ratesOf = Round.ratesById(10), halfStar = true)
+      val (criteria, _) =
+        round(Map(31L -> Seq(9, 0), 32L -> Seq(0, 0)), ratesOf = Round.ratesById(10), criteria = Seq(1L, 2L))
       // a file deleted on Commons in the binary round: its votes aside, its row `deleted`
       DB.localTx { implicit s =>
         sql"UPDATE images SET deleted_at = NOW() WHERE page_id = 5".update()
@@ -188,7 +198,8 @@ class RoundCountsSpec extends DbSpec {
       val file4 = counts(r, 4L)
       recompute.untilClean()
       // the insert of round() bumped the generation to 2; the third juror's to 3
-      (from === 2L) and (w1.next === Some(2L)) and (afterPass === (3L -> 2L)) and (RoundCounts.isClean(r) must beTrue) and
+      (from === 2L) and (w1.next === Some(2L)) and (afterPass === (3L -> 2L)) and
+        (RoundCounts.isClean(r) must beTrue) and
         // file 1 was counted before the insert; file 4 after it
         (staleFile1 === Counts(2, 1, 1, 0, 1)) and (file4 === Counts(3, 1, 0, 1, -1)) and
         (counts(r, 1L) === Counts(3, 2, 2, 0, 2)) and (RoundCounts.drift(r) must beEmpty)
@@ -198,9 +209,11 @@ class RoundCountsSpec extends DbSpec {
       implicit val contest: ContestJury = createContests(10).head
       val (r, Seq(j1, _)) = round(Map(1L -> Seq(0, 0), 2L -> Seq(0, 0), 3L -> Seq(0, 0)))
       val key = RoundDistributionHandler.dedupeKey(r)
-      val RecountStep.Ran(w1, from) = WriteTx.write(implicit s => RoundCounts.roundWindow(r, None, None, key, limit = 2)): @unchecked
+      val RecountStep.Ran(w1, from) =
+        WriteTx.write(implicit s => RoundCounts.roundWindow(r, None, None, key, limit = 2)): @unchecked
       VoteJdbc.rate(1L, j1.getId, r, 1) === 1
-      val RecountStep.Ran(w2, _) = WriteTx.write(implicit s => RoundCounts.roundWindow(r, Some(from), w1.next, key, limit = 2)): @unchecked
+      val RecountStep.Ran(w2, _) =
+        WriteTx.write(implicit s => RoundCounts.roundWindow(r, Some(from), w1.next, key, limit = 2)): @unchecked
       val afterPass = (counts(r, 1L), entries(r), RoundCounts.isClean(r))
       recompute.untilClean()
       (w2.next must beNone) and (afterPass === ((Counts(2, 0, 0, 0, 0), Seq(1L), false))) and
@@ -223,7 +236,8 @@ class RoundCountsSpec extends DbSpec {
     "drop the entries of a round that no longer exists, and recount an empty round" in {
       implicit val contest: ContestJury = createContests(10).head
       val empty = roundDao.create(Round(None, 1, None, contest.getId)).getId
-      DB.autoCommit(implicit s => sql"INSERT INTO round_image_dirty (round_id, page_id) VALUES (999, 1), (999, 2)".update())
+      DB.autoCommit(implicit s =>
+        sql"INSERT INTO round_image_dirty (round_id, page_id) VALUES (999, 1), (999, 2)".update())
       recompute.untilClean()
       (entries(999L) must beEmpty) and (RoundCounts.isClean(empty) must beTrue) and (gen(empty) === (1L -> 1L))
     }
@@ -240,7 +254,8 @@ class RoundCountsSpec extends DbSpec {
       // a zero budget still starts nothing: every tick runs no window
       (firstTick.windows === 0) and (dirtyAfterFirst must beFalse) and
         (new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false, window = 2,
-          budget = scala.concurrent.duration.DurationInt(1).minute)).runOnce().roundsRecounted === 1) and
+          budget = scala.concurrent.duration.DurationInt(1).minute))
+          .runOnce().roundsRecounted === 1) and
         (RoundCounts.drift(r) must beEmpty)
     }
 
@@ -254,7 +269,8 @@ class RoundCountsSpec extends DbSpec {
       ConnectionPool.singleton(HikariTestPool(SharedTestDb.jdbcUrl, SharedTestDb.username, SharedTestDb.password,
         name = "counts-repeatable-read", minimumIdle = 1, maximumPoolSize = 4,
         isolation = Some("TRANSACTION_REPEATABLE_READ")))
-      val refused = try recompute.untilClean() finally SharedTestDb.reregisterDefault()
+      val refused = try recompute.untilClean()
+      finally SharedTestDb.reregisterDefault()
       val kept = (entries(r), gen(r), counts(r, 1L))
       val fixed = recompute.untilClean()
       (refused.refusedIsolation === Some("REPEATABLE-READ")) and (refused.windows === 0) and

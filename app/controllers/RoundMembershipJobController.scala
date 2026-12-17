@@ -3,8 +3,13 @@ package controllers
 import db.scalikejdbc.{Round, User}
 import modules.BlockingExecutionContext
 import play.api.mvc.{ControllerComponents, EssentialAction}
-import services.distribution.{RoundDistributionHandler, RoundMembershipHandler, RoundMembershipService, RoundQuorum,
-  RoundRebalanceHandler}
+import services.distribution.{
+  RoundDistributionHandler,
+  RoundMembershipHandler,
+  RoundMembershipService,
+  RoundQuorum,
+  RoundRebalanceHandler
+}
 import services.jobs.JobJdbc
 
 import javax.inject.Inject
@@ -24,8 +29,9 @@ class RoundMembershipJobController @Inject() (cc: ControllerComponents, service:
     withAuthOn(blocking)(rolePermission(Set(User.ROOT_ROLE))) { user => implicit request =>
       val form = request.body.asFormUrlEncoded.getOrElse(Map.empty)
       def field(name: String) = form.get(name).flatMap(_.headOption)
-      val job = JobJdbc.findById(id).filter(j => j.kind == RoundMembershipHandler.Kind ||
-        j.kind == RoundRebalanceHandler.Kind && RoundRebalanceHandler.isQuorum(j))
+      val job = JobJdbc.findById(id).filter(j =>
+        j.kind == RoundMembershipHandler.Kind ||
+          j.kind == RoundRebalanceHandler.Kind && RoundRebalanceHandler.isQuorum(j))
       // the job's round, read only for an origin's page
       def round = job.filter(_.subjectType.contains(RoundDistributionHandler.SubjectType)).flatMap(_.subjectId)
         .flatMap(Round.findById)
@@ -34,12 +40,14 @@ class RoundMembershipJobController @Inject() (cc: ControllerComponents, service:
         .getOrElse(routes.RoundController.rounds(job.flatMap(_.contestId)).url))
       job match {
         case None =>
-          NotFound(views.html.errorPage(Some(user), "error.title", "error.not.found")(messagesApi.preferred(request), request))
+          NotFound(
+            views.html.errorPage(Some(user), "error.title", "error.not.found")(messagesApi.preferred(request), request))
         case Some(j) =>
           service.abandon(user, j.id, field("reason").getOrElse("")) match {
             case RoundMembershipService.Started(_) =>
               back.flashing("success" -> messagesApi.preferred(request)(
-                if (j.kind == RoundMembershipHandler.Kind) RoundMembershipHandler.AbandonedKey else RoundQuorum.AbandonedKey))
+                if (j.kind == RoundMembershipHandler.Kind) RoundMembershipHandler.AbandonedKey
+                else RoundQuorum.AbandonedKey))
             case RoundMembershipService.Refused(key, args) =>
               val messages = messagesApi.preferred(request)
               back.flashing("error" -> messages(key, views.RoundLabel.relabel(key, args, round.toSeq)(messages): _*))

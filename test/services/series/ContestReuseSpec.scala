@@ -2,10 +2,10 @@ package services.series
 
 import db.scalikejdbc.SeriesJdbc
 import org.intracer.wmua.ContestJury
+import scalikejdbc._
 import services.diagnostics.HealthFixtures
 import services.diagnostics.HealthFixtures._
 import services.imports.ImportState
-import scalikejdbc._
 import testkit.DbSpec
 
 /** The inline reuse check (contest series plan §3.2; D-1a's H1 logic, and every round's signals:
@@ -15,7 +15,8 @@ import testkit.DbSpec
 class ContestReuseSpec extends DbSpec {
 
   private val settings = ContestReuse.Settings()
-  private def signs(c: ContestJury, s: ContestReuse.Settings = settings) = ContestReuse.checkAll(Seq(c), s).getOrElse(c.getId, Nil)
+  private def signs(c: ContestJury, s: ContestReuse.Settings = settings) =
+    ContestReuse.checkAll(Seq(c), s).getOrElse(c.getId, Nil)
 
   private val NepalWlm25 = "Category:Images from Wiki Loves Monuments 2025 in Nepal"
   private val Wlm25 = "Category:Images from Wiki Loves Monuments 2025 in "
@@ -36,7 +37,8 @@ class ContestReuseSpec extends DbSpec {
     }
 
     "take any country of its type and year as an international contest's own" in {
-      val c = contestWithFiles("Wiki Loves Earth", 2020, "International", Some("Category:Images from Wiki Loves Earth 2020"), 1L to 20L)
+      val c = contestWithFiles("Wiki Loves Earth", 2020, "International",
+        Some("Category:Images from Wiki Loves Earth 2020"), 1L to 20L)
       importJob(c, "Category:Images from Wiki Loves Earth 2020 in Armenia", ImportState(seen = 10, inserted = 10))
       importJob(c, "Category:Images from Wiki Loves Earth 2020 in Bhutan", ImportState(seen = 10, inserted = 10))
       inCountries(WleCountries, "Armenia" -> (1L to 10L), "Bhutan" -> (11L to 20L))
@@ -45,7 +47,8 @@ class ContestReuseSpec extends DbSpec {
       signs(c) must beEmpty
       // another year is still another contest
       importJob(c, "Category:Images from Wiki Loves Earth 2021 in Armenia", ImportState())
-      signs(c).collect { case s: ContestReuse.OtherSource => s.source } === Seq("Category:Images from Wiki Loves Earth 2021 in Armenia")
+      signs(c).collect { case s: ContestReuse.OtherSource => s.source } === Seq(
+        "Category:Images from Wiki Loves Earth 2021 in Armenia")
     }
 
     "flag a national contest whose rounds come from two other countries, though its own source is right" in {
@@ -72,7 +75,8 @@ class ContestReuseSpec extends DbSpec {
       val r = round(c, 1, "Mixed", files = (1L to 10L) ++ (41L to 50L))
       val filtered = round(c, 2, "Filtered", category = Some("Category:Images from Wiki Loves Monuments 2025 in Bhutan"))
       val found = signs(c)
-      found.collect { case ContestReuse.RoundFiles(id, named, n, of) => (id, named.year, n, of) } === Seq((r.getId, Some(2024), 10L, 20L))
+      found.collect { case ContestReuse.RoundFiles(id, named, n, of) => (id, named.year, n, of) } === Seq(
+        (r.getId, Some(2024), 10L, 20L))
       found.collect { case ContestReuse.RoundSource(id, _, _) => id } === Seq(filtered.getId)
       other.getId must be_>(0L)
     }
@@ -91,7 +95,8 @@ class ContestReuseSpec extends DbSpec {
       signs(c) must beEmpty
       // titled, the same category is the other contest's: a sign
       DB.autoCommit(implicit s => sql"UPDATE category SET title = 'Category:Other files' WHERE id = $blank".update.apply())
-      signs(c).collect { case ContestReuse.RoundFiles(_, named, n, of) => (named.year, n, of) } === Seq((Some(2024), 10L, 20L))
+      signs(c).collect { case ContestReuse.RoundFiles(_, named, n, of) => (named.year, n, of) } === Seq(
+        (Some(2024), 10L, 20L))
     }
 
     "read the rounds' files by keys only, in the forced order" in {

@@ -33,14 +33,17 @@ class RoundJobHoldDbSpec extends DbSpec {
         sql"UPDATE contest_change SET created_at = created_at - INTERVAL 1 SECOND WHERE id = $early".update()
       } === 1
       val job = sourceJob(f, stopped)
-      def latest = ContestChangeJdbc.latestRoundPathsSinceJobs(f.contest.getId, Seq(stopped.getId -> job), paths).get(stopped.getId)
+      def latest =
+        ContestChangeJdbc.latestRoundPathsSinceJobs(f.contest.getId, Seq(stopped.getId -> job), paths).get(stopped.getId)
       val none = latest
       entry(RoundChanges.Path.StopDuringJob)
       val found = latest
       // then more of the contest's entries than it reads: its stop beyond them
       DB.localTx { implicit s =>
-        (1 to ContestChangeJdbc.RecentEntries).foreach(_ => ContestChangeJdbc.create(f.contest.id, None, f.admin.getId,
-          ContestChangeJdbc.RoundChanged, detail = Json.obj("round" -> 99, "number" -> 9, "path" -> RoundChanges.Path.Edit)))
+        (1 to ContestChangeJdbc.RecentEntries).foreach(_ =>
+          ContestChangeJdbc.create(f.contest.id, None, f.admin.getId,
+            ContestChangeJdbc.RoundChanged,
+            detail = Json.obj("round" -> 99, "number" -> 9, "path" -> RoundChanges.Path.Edit)))
       }
       (none must beNone) and (found must beSome(RoundChanges.Path.StopDuringJob)) and (latest must beNone)
     }
@@ -80,9 +83,11 @@ private[jobs] object RoundJobHoldFixture extends TestDb {
     * step leaves it.
     */
   def hold(f: Fixture, r: Round, kind: String, params: JsObject): Long = {
-    val id = JobJdbc.insert(NewJob(kind, contestId = f.contest.id, subjectType = Some(RoundDistributionHandler.SubjectType),
-      subjectId = r.id, dedupeKey = Some(RoundDistributionHandler.dedupeKey(r.getId)), params = params,
-      createdBy = f.admin.id), owner = None)(AutoSession)
+    val id = JobJdbc.insert(
+      NewJob(kind, contestId = f.contest.id, subjectType = Some(RoundDistributionHandler.SubjectType),
+        subjectId = r.id, dedupeKey = Some(RoundDistributionHandler.dedupeKey(r.getId)), params = params,
+        createdBy = f.admin.id),
+      owner = None)(AutoSession)
     DB.localTx { implicit s => Round.lock(Seq(r.getId)); Round.freeze(Seq(r.getId)) }
     id
   }

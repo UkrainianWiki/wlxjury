@@ -84,6 +84,7 @@ object HeapWatcher {
     val f = new File(s"target/gatling/$file")
     f.getParentFile.mkdirs()
     val w = new PrintWriter(new FileWriter(f, true))
-    try w.println(text) finally w.close()
+    try w.println(text)
+    finally w.close()
   }
 }

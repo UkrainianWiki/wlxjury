@@ -1,6 +1,5 @@
 package controllers
 
-import testkit.CsrfTestApp.{token, withCsrfApp}
 import db.scalikejdbc._
 import org.intracer.wmua.Image
 import org.specs2.mock.Mockito
@@ -8,11 +7,11 @@ import play.api.Application
 import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import scalikejdbc._
 import services.{SMTPOrWikiMail, UserService}
+import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.TestData.member
 import testkit.{AppDbSpec, AuthzCast, RoundFormSource}
-
-import scalikejdbc._
 
 import scala.concurrent.Future
 
@@ -40,7 +39,8 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
     CategoryLinkJdbc.addToCategory(contestDao.findById(contestId).get.categoryId.get, images)
     val juror = cast.create().juror
     User.NON_ACCESS_ROLES.foreach(r =>
-      member(s"$r@example.com", r, contestId, wikiAccount = Some(if (r == User.BOARD_ROLE) "Board member" else s"$r account")))
+      member(s"$r@example.com", r, contestId,
+        wikiAccount = Some(if (r == User.BOARD_ROLE) "Board member" else s"$r account")))
     val round = roundDao.create(Round(None, 1, Some("R"), contestId, active = true))
     LegacyJuryOrgView.set(round.getId)
     images.foreach(i => VoteJdbc.create(i.pageId, 0, juror.getId, round.getId))
@@ -49,9 +49,11 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
 
   /** A signed-in browser's page request, in contest 10. */
   private def page(app: Application, email: String, path: String, method: String = GET): Future[Result] =
-    route(app, FakeRequest(method, path)
-      .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString)
-      .withCSRFToken).get
+    route(app,
+      FakeRequest(method, path)
+        .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString)
+        .withCSRFToken)
+      .get
 
   private def pages(round: Round, userId: Long): Seq[String] = {
     val r = round.getId
@@ -99,9 +101,11 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         val staff = "staff@example.com"
         // naming the page's rating, the round's, as every vote does
         status(page(app, staff, s"/rate/round/$r/pageid/1/select/1?rates=${round.rates.id}", POST)) === FORBIDDEN
-        status(route(app, FakeRequest(POST, s"/large/round/$r/pageid/1/select/1")
-          .withSession(Secured.UserName -> staff, Secured.CurrentContestId -> contestId.toString)
-          .withFormUrlEncodedBody(LargeViewController.RatesField -> round.rates.id.toString).withCSRFToken).get) === FORBIDDEN
+        status(route(app,
+          FakeRequest(POST, s"/large/round/$r/pageid/1/select/1")
+            .withSession(Secured.UserName -> staff, Secured.CurrentContestId -> contestId.toString)
+            .withFormUrlEncodedBody(LargeViewController.RatesField -> round.rates.id.toString).withCSRFToken)
+          .get) === FORBIDDEN
         status(page(app, staff, s"/regions/round/$r/user/0/region/all")) === FORBIDDEN
         VoteJdbc.byRound(r).map(_.rate).toSet === Set(0)
       }
@@ -157,10 +161,12 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
       (if (excludeCoi) Seq("excludeCoi" -> "true") else Nil)
 
   private def save(app: Application, email: String, body: Seq[(String, String)]): Future[Result] =
-    route(app, FakeRequest(POST, "/admin/rounds/save")
-      .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString)
-      .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
-      .withCSRFToken).get
+    route(app,
+      FakeRequest(POST, "/admin/rounds/save")
+        .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString)
+        .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
+        .withCSRFToken)
+      .get
 
   "the round form's \"Leave out conflicts of interest\" of an existing round" should {
 
@@ -168,7 +174,8 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
       testDbApp { app =>
         val round = setUp()
         def form(email: String) = org.jsoup.Jsoup.parse(contentAsString(page(app, email,
-          s"/admin/rounds/${round.getId}/rules"))).select("input[name=excludeCoi]")
+          s"/admin/rounds/${round.getId}/rules")))
+          .select("input[name=excludeCoi]")
         val open = form("admin@example.com")
         // its juror, an admin too: the same box and question
         val judge = member("judge@example.com", "admin", contestId)
@@ -180,7 +187,8 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         (contentAsString(page(app, "admin@example.com", s"/admin/rounds/${round.getId}/rules")) must
           contain("2 of this round")) and
           (open.attr("data-coi-round-files") === "2") and
-          (open.attr("data-coi-confirm") must endWith("If the round is open, it is paused for its jurors meanwhile.")) and
+          (open.attr("data-coi-confirm") must endWith(
+            "If the round is open, it is paused for its jurors meanwhile.")) and
           // its admin who judges the open round: the box to tick, as for the admin (was read with a reason, task B5)
           (judging.attr("data-coi-round-files") === "2") and
           (judging.attr("data-coi-confirm") === open.attr("data-coi-confirm")) and
@@ -205,13 +213,16 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         val r = round.getId
         val result = save(app, "admin@example.com", saveRound(round, excludeCoi = true))
         status(result) // the save done before its job is read
-        val jobs = DB.readOnly(implicit s => sql"""SELECT id FROM job WHERE kind = 'round_conflicts' AND subject_id = $r"""
-          .map(_.long(1)).list()).flatMap(services.jobs.JobJdbc.findById(_))
+        val jobs = DB.readOnly(implicit s =>
+          sql"""SELECT id FROM job WHERE kind = 'round_conflicts' AND subject_id = $r"""
+            .map(_.long(1)).list()).flatMap(services.jobs.JobJdbc.findById(_))
         (status(result) === SEE_OTHER) and (flash(result).get("error") must beNone) and
-          (flash(result).get("success") must beSome(contain("Round “R”: 2 files are being disqualified as conflicts of interest"))) and
+          (flash(result).get("success") must beSome(
+            contain("Round “R”: 2 files are being disqualified as conflicts of interest"))) and
           (flash(result).get("success") must beSome(contain("Round “R” is paused for its jurors meanwhile."))) and
           (flash(result).get("coiRound") must beNone) and
-          (jobs.map(j => ((j.params \ "source").as[String], j.status)) === Seq(("form", services.jobs.JobStatus.Done))) and
+          (jobs.map(j => ((j.params \ "source").as[String], j.status)) === Seq(
+            ("form", services.jobs.JobStatus.Done))) and
           (Round.findById(r).map(x => (x.active, x.freezeCount)) must beSome((true, 0))) and
           (RoundImageJdbc.disqualified(r).map(_.pageId) === Seq(1L, 2L)) and
           (VoteJdbc.byRound(r).map(_.pageId).toSet === Set(3L)) and
@@ -225,18 +236,21 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         val r = round.getId
         val judge = member("judge@example.com", "admin", contestId)
         round.addUsers(Seq(RoundUser(r, judge.getId, "jury", active = true)))
-        val result = save(app, "judge@example.com", saveRound(round, excludeCoi = true).map {
-          case ("name", _) => "name" -> "Renamed"
-          case other       => other
-        })
+        val result = save(app, "judge@example.com",
+          saveRound(round, excludeCoi = true).map {
+            case ("name", _) => "name" -> "Renamed"
+            case other       => other
+          })
         status(result) // the save done before its job is counted
-        val jobs = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job WHERE kind = 'round_conflicts' AND subject_id = $r"
-          .map(_.int(1)).single().get)
+        val jobs = DB.readOnly(implicit s =>
+          sql"SELECT COUNT(*) FROM job WHERE kind = 'round_conflicts' AND subject_id = $r"
+            .map(_.int(1)).single().get)
         (status(result) === SEE_OTHER) and (flash(result).get("error") must beNone) and
           (jobs === 1) and (roundDao.findById(r).get.excludeCoi must beTrue) and
           // the section's save takes its own field only, as for any admin
           (roundDao.findById(r).get.name must beSome("R")) and
-          (RoundImageJdbc.disqualified(r).map(_.pageId) === Seq(1L, 2L)) and (VoteJdbc.byRound(r).map(_.pageId).toSet === Set(3L)) and
+          (RoundImageJdbc.disqualified(r).map(_.pageId) === Seq(1L, 2L)) and
+          (VoteJdbc.byRound(r).map(_.pageId).toSet === Set(3L)) and
           (RoundImageInvariants.violations(r) must beEmpty)
       }
     }
@@ -247,17 +261,20 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         Round.setActive(round.getId, active = false)
         val result = save(app, "admin@example.com", saveRound(round, excludeCoi = true))
         status(result) === SEE_OTHER
-        flash(result).get("success") must beSome(contain("Round “R”: 2 files are being disqualified as conflicts of interest"))
+        flash(result).get("success") must beSome(
+          contain("Round “R”: 2 files are being disqualified as conflicts of interest"))
         // one round_conflicts job of the round's conflicts, from the form, by the admin (run inline here), then its effect
         val jobs = DB.readOnly(implicit s => sql"""SELECT id FROM job WHERE kind = 'round_conflicts'
           AND subject_id = ${round.getId}""".map(_.long(1)).list()).flatMap(services.jobs.JobJdbc.findById(_))
-        jobs.map(j => ((j.params \ "action").as[String], (j.params \ "source").as[String], (j.params \ "asked").as[Long])) ===
+        jobs.map(j =>
+          ((j.params \ "action").as[String], (j.params \ "source").as[String], (j.params \ "asked").as[Long])) ===
           Seq(("disqualify", "form", 2L))
         jobs.map(_.createdBy) === Seq(User.findByEmail("admin@example.com").head.id)
         jobs.map(_.status) === Seq(services.jobs.JobStatus.Done)
         VoteJdbc.byRound(round.getId).map(_.pageId).toSet === Set(3L)
         RoundImageJdbc.disqualified(round.getId).map(_.pageId) === Seq(1L, 2L)
-        DB.readOnly(implicit s => sql"SELECT page_id FROM vote_aside WHERE round_id = ${round.getId}".map(_.long(1)).list())
+        DB.readOnly(implicit s =>
+          sql"SELECT page_id FROM vote_aside WHERE round_id = ${round.getId}".map(_.long(1)).list())
           .toSet === Set(1L, 2L)
         roundDao.findById(round.getId).get.excludeCoi must beTrue
 
@@ -278,10 +295,12 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         status(save(app, "admin@example.com", saveRound(round, excludeCoi = true))) === SEE_OTHER
         RoundImageJdbc.disqualified(r).map(_.pageId) === Seq(1L, 2L)
         // file 1 requalified on the tab (a job)
-        status(route(app, FakeRequest(POST, s"/admin/rounds/$r/conflicts/requalify")
-          .withFormUrlEncodedBody("pageId[]" -> "1", "reason" -> "mistaken_match")
-          .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
-          .withCSRFToken).get) === SEE_OTHER
+        status(route(app,
+          FakeRequest(POST, s"/admin/rounds/$r/conflicts/requalify")
+            .withFormUrlEncodedBody("pageId[]" -> "1", "reason" -> "mistaken_match")
+            .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
+            .withCSRFToken)
+          .get) === SEE_OTHER
         RoundImageJdbc.disqualified(r).map(_.pageId) === Seq(2L)
         // the form, the flag set: no confirm, and a save changes nothing
         contentAsString(page(app, "admin@example.com", s"/admin/rounds/$r/rules")) must
@@ -302,13 +321,16 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         val clean = roundDao.create(Round(None, 2, Some("R2"), contestId, active = false))
         VoteJdbc.create(3L, 0, juror.getId, clean.getId)
         DB.autoCommit { implicit s =>
-          services.jobs.JobJdbc.insert(services.jobs.NewJob(services.distribution.RoundDistributionHandler.Kind,
-            Some(contestId), Some(services.distribution.RoundDistributionHandler.SubjectType), clean.id,
-            Some(services.distribution.RoundDistributionHandler.dedupeKey(clean.getId))), owner = None)
+          services.jobs.JobJdbc.insert(
+            services.jobs.NewJob(services.distribution.RoundDistributionHandler.Kind,
+              Some(contestId), Some(services.distribution.RoundDistributionHandler.SubjectType), clean.id,
+              Some(services.distribution.RoundDistributionHandler.dedupeKey(clean.getId))),
+            owner = None)
         }
         val result = save(app, "admin@example.com", saveRound(clean, excludeCoi = true))
         (status(result) === BAD_REQUEST) and
-          (org.jsoup.Jsoup.parse(contentAsString(result)).select("#round-rules-coi .wlx-rules-reason").text must contain("distributed")) and
+          (org.jsoup.Jsoup.parse(contentAsString(result)).select("#round-rules-coi .wlx-rules-reason").text must contain(
+            "distributed")) and
           (roundDao.findById(clean.getId).get.excludeCoi must beFalse)
       }
     }
@@ -332,11 +354,13 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         Round.setActive(round.getId, active = false)
         val sessionToken = token(app)
         def post(body: (String, String)*) =
-          route(app, FakeRequest(POST, "/admin/rounds/save")
-            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-            .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString,
-              "csrfToken" -> sessionToken)
-            .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)).get
+          route(app,
+            FakeRequest(POST, "/admin/rounds/save")
+              .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+              .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString,
+                "csrfToken" -> sessionToken)
+              .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*))
+            .get
         status(post(saveRound(round, excludeCoi = true): _*)) === FORBIDDEN
         VoteJdbc.byRound(round.getId).size === 3
         status(post(saveRound(round, excludeCoi = true) :+ ("csrfToken" -> sessionToken): _*)) === SEE_OTHER
@@ -378,7 +402,8 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         createContests(contestId)
         val admin = member("admin@example.com", "admin", contestId)
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
-          new UserService(mock[SMTPOrWikiMail], app.configuration), app.injector.instanceOf[modules.BlockingExecutionContext])
+          new UserService(mock[SMTPOrWikiMail], app.configuration),
+          app.injector.instanceOf[modules.BlockingExecutionContext])
         val result = call(controller.importUsers(Some(contestId)),
           FakeRequest(POST, s"/admin/importusers?contestId=$contestId")
             .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> contestId.toString)
@@ -390,4 +415,3 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
     }
   }
 }
-

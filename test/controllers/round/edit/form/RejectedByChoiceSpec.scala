@@ -120,10 +120,15 @@ class RejectedByChoiceSpec extends AppSpec {
 
     "exclude for a client without it (the meaning before V93), keep only with \"only\", none with \"none\"" in {
       (round(Map("rejectedBy" -> "2")).prevRejectedMode === org.intracer.wmua.RejectedMode.Exclude) and
-        (round(Map("rejectedBy" -> "2", "rejectedMode" -> "exclude")).prevRejectedMode === org.intracer.wmua.RejectedMode.Exclude) and
-        (round(Map("rejectedBy" -> "2", "rejectedMode" -> "only")).prevRejectedMode === org.intracer.wmua.RejectedMode.Only) and
+        (round(Map("rejectedBy" -> "2",
+          "rejectedMode" -> "exclude"))
+          .prevRejectedMode === org.intracer.wmua.RejectedMode.Exclude) and
+        (round(Map("rejectedBy" -> "2",
+          "rejectedMode" -> "only"))
+          .prevRejectedMode === org.intracer.wmua.RejectedMode.Only) and
         (round(Map("rejectedBy" -> "2", "rejectedMode" -> "only")).prevRejectedBy must beSome(2)) and
-        (round(Map("rejectedMode" -> "none")).prevRejectedBy must beNone) and (round(Map.empty).prevRejectedBy must beNone)
+        (round(Map("rejectedMode" -> "none")).prevRejectedBy must beNone) and
+        (round(Map.empty).prevRejectedBy must beNone)
     }
 
     "refuse a mode without X, and X with \"none\", by their messages" in {
@@ -135,7 +140,8 @@ class RejectedByChoiceSpec extends AppSpec {
     }
 
     "refuse an unknown mode" in {
-      (EditRound.editRoundForm.bind(base ++ Map("rejectedBy" -> "2", "rejectedMode" -> "all")).hasErrors must beTrue) and
+      (EditRound.editRoundForm.bind(
+        base ++ Map("rejectedBy" -> "2", "rejectedMode" -> "all")).hasErrors must beTrue) and
         (EditRound.editRoundForm.bind(base ++ Map("rejectedBy" -> "2", "rejectedMode" -> "ONLY")).hasErrors must beTrue)
     }
 

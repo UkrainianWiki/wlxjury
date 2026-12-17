@@ -17,7 +17,7 @@ object ImportResults {
     * the role and mail choice to import them again with.
     */
   final case class Result(problems: Seq[UserController.ImportProblem], role: String, sendInvitation: Boolean,
-                          notListed: Int = 0)
+      notListed: Int = 0)
 
   private final case class Entry(accountId: Long, contestId: Long, storedAt: Long, result: Result)
 
@@ -46,8 +46,9 @@ object ImportResults {
     prune(now)
     val key = newKey()
     val (kept, rest) = result.problems.splitAt(MaxProblems)
-    entries.put(key, Entry(accountId, contestId, now,
-      result.copy(problems = kept.toVector, notListed = result.notListed + rest.size)))
+    entries.put(key,
+      Entry(accountId, contestId, now,
+        result.copy(problems = kept.toVector, notListed = result.notListed + rest.size)))
     key
   }
 

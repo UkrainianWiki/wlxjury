@@ -40,8 +40,10 @@ class SeriesProposalsSpec extends Specification {
       val held = c("Wiki Loves Monuments", 2023, "Ukraine", series = Some(7))
       val y23 = c("Wiki Loves Monuments", 2023, "Ukraine")
       val y24 = c("Wiki Loves Monuments", 2024, "Ukraine")
-      val result = SeriesProposals.of(Seq(held, y23, y24), Seq(series, s(8, "Old", "wlm", "Ukraine", retired = true)), Map.empty)
-      result.proposals.map(p => (p.existing.map(_.id), p.name, p.contests.map(_.getId))) === Seq((Some(7L), "WLM UA", Seq(y24.getId)))
+      val result =
+        SeriesProposals.of(Seq(held, y23, y24), Seq(series, s(8, "Old", "wlm", "Ukraine", retired = true)), Map.empty)
+      result.proposals.map(p => (p.existing.map(_.id), p.name, p.contests.map(_.getId))) === Seq(
+        (Some(7L), "WLM UA", Seq(y24.getId)))
       result.left.map(l => l.contest.getId -> l.reason) === Seq(y23.getId -> "taken")
     }
 
@@ -54,7 +56,8 @@ class SeriesProposalsSpec extends Specification {
       val flagged = c("Wiki Loves Monuments", 2025, "Armenia")
       val retired = c("Wiki Loves Monuments", 2024, "Armenia", retired = true)
       val sign = ContestReuse.RoundCountries(Seq("AM", "NP"))
-      val result = SeriesProposals.of(Seq(unparsed, unusual, empty, dupA, dupB, flagged, retired), Nil, Map(flagged.getId -> Seq(sign)))
+      val result = SeriesProposals.of(Seq(unparsed, unusual, empty, dupA, dupB, flagged, retired), Nil,
+        Map(flagged.getId -> Seq(sign)))
       result.proposals must beEmpty
       result.left.map(l => l.contest.getId -> l.reason).toMap === Map(
         unparsed.getId -> "unparsed", unusual.getId -> "country", empty.getId -> "country",
@@ -77,7 +80,8 @@ class SeriesProposalsSpec extends Specification {
 
   "a type root types" should {
     "read as typeOf reads a contest's name (CA24)" in {
-      Seq("wlm", "WLM", "Monuments", "Wiki Loves Monuments", "m").map(SeriesIdentity.typedCode) must contain(be_==(Some("wlm"))).forall
+      Seq("wlm", "WLM", "Monuments", "Wiki Loves Monuments", "m").map(SeriesIdentity.typedCode) must contain(
+        be_==(Some("wlm"))).forall
       Seq("WLF", "f", "Wiki Loves Folklore", "folklore", "Folklore").map(SeriesIdentity.typedCode) must
         contain(be_==(Some("folklore"))).forall
       SeriesIdentity.typedCode("Earth") === Some("wle")

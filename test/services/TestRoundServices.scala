@@ -23,8 +23,10 @@ object TestRoundServices {
       // a `link` step's files at most (V123)
       linkChunk: Int = RoundDistributionHandler.DefaultLinkChunk
   ): RoundDistributionHandler =
-    new RoundDistributionHandler(distributeImages, config(chunkRows) ++
-      Configuration("jobs.roundDistribution.linkChunk" -> linkChunk), commons)
+    new RoundDistributionHandler(distributeImages,
+      config(chunkRows) ++
+        Configuration("jobs.roundDistribution.linkChunk" -> linkChunk),
+      commons)
 
   def config(chunkRows: Int): Configuration =
     Configuration("jobs.roundDistribution.chunkRows" -> chunkRows)

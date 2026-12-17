@@ -40,8 +40,8 @@ class LoginController @Inject() (
 
   // a series admin with no real role lands on their series page (contest series plan §3.3)
   def index: EssentialAction = withAuth(Secured.AnyOf(rolePermission(Secured.ViewerRoles), Secured.AnySeries)) {
-      user => implicit request =>
-    indexRedirect(user)
+    user => implicit request =>
+      indexRedirect(user)
   }
 
   /** A page opened from a mailed link: never cached, and its URL (which holds the token) never
@@ -95,7 +95,9 @@ class LoginController @Inject() (
     val hasher = PasswordHasher.default
     if (!hasher.admit()) Future.successful(busyResult)
     else
-      try Future(try result finally hasher.leave())(signIn)
+      try Future(try result
+        finally hasher.leave())(
+          signIn)
       catch { case NonFatal(e) => hasher.leave(); Future.failed(e) }
   }
 
@@ -169,14 +171,15 @@ class LoginController @Inject() (
     val deadline = PasswordHasher.default.deadline()
     val bound = setPasswordForm.bindFromRequest()
     admitted(busy(views.html.invitation(bound.withGlobalError("signin.busy"), hadPassword = false,
-      AccountTokenJdbc.Invitation)))(acceptInvitationResult(deadline))
+      AccountTokenJdbc.Invitation)))(
+      acceptInvitationResult(deadline))
   }
 
   private[controllers] def acceptInvitationResult(deadline: Long)(implicit request: Request[AnyContent]): Result = {
     val bound = setPasswordForm.bindFromRequest()
     val token = bound("token").value.getOrElse("")
     AccountTokenService.check(token, AccountTokenJdbc.SetsPassword, oauthSettings.wikimediaConfigured) match {
-      case Left(_) => linkInvalid
+      case Left(_)             => linkInvalid
       case Right((link, user)) =>
         bound.fold(
           formWithErrors =>
@@ -187,7 +190,7 @@ class LoginController @Inject() (
             try {
               val hash = PasswordHasher.default.hash(password, deadline)
               AccountTokenService.acceptPasswordLink(token, hash, oauthSettings.wikimediaConfigured) match {
-                case Left(_) => linkInvalid
+                case Left(_)                    => linkInvalid
                 case Right((accepted, account)) =>
                   // to the start page by a redirect: a reload must not post the form again
                   // no checkbox on this form: kept signed in, the sign-in form's default
@@ -227,7 +230,7 @@ class LoginController @Inject() (
         // the former address hears of it (user decision): no link, the new address masked
         admin.notifyEmailChanged(user, oldEmail)
         linkPage(Ok(views.html.emailConfirm(None, user.emailLo)).withNewSession)
-      case Left(_)     => linkInvalid
+      case Left(_) => linkInvalid
     }
   }
 
@@ -235,7 +238,8 @@ class LoginController @Inject() (
     * token is configured; otherwise there is no such page.
     */
   def setupView(): Action[AnyContent] = Action { implicit request =>
-    if (admin.setupToken.isEmpty || User.count() > 0) NotFound(views.html.errorPage(None, "error.title", "error.not.found"))
+    if (admin.setupToken.isEmpty || User.count() > 0)
+      NotFound(views.html.errorPage(None, "error.title", "error.not.found"))
     else noStore(Ok(views.html.setup(setupForm)))
   }
 
@@ -251,9 +255,9 @@ class LoginController @Inject() (
   private[controllers] def setupResult(deadline: Long)(implicit request: Request[AnyContent]): Result = {
     def notFound = NotFound(views.html.errorPage(None, "error.title", "error.not.found"))
     admin.setupToken match {
-      case None                       => notFound
+      case None                        => notFound
       case Some(_) if User.count() > 0 => notFound
-      case Some(expected) =>
+      case Some(expected)              =>
         val bound = setupForm.bindFromRequest()
         bound.fold(
           formWithErrors => noStore(BadRequest(views.html.setup(formWithErrors))),
@@ -264,7 +268,7 @@ class LoginController @Inject() (
             } else
               try {
                 User.createFirstRoot(email, PasswordHasher.default.hash(password, deadline)) match {
-                  case None => notFound
+                  case None       => notFound
                   case Some(root) =>
                     accountLogger.info(s"setup_created_root accountId=${root.getId}")
                     signedIn(root, root.emailLo, Some(routes.LoginController.index.url), keep = true)

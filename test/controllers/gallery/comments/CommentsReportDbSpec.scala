@@ -18,8 +18,8 @@ class CommentsReportDbSpec extends DbSpec {
   import CommentsReportFixture.{EvilBody, Fixture, fixture}
 
   private def report(f: Fixture, asUserId: Long = 0, scope: CommentScope = CommentScope.ThisRound,
-                     order: ListOrder = ListOrder.FileOrder, filter: VoteFilter = VoteFilter.All,
-                     region: Option[String] = None) =
+      order: ListOrder = ListOrder.FileOrder, filter: VoteFilter = VoteFilter.All,
+      region: Option[String] = None) =
     RoundList(f.round, asUserId, region = region, filter = filter, order = order, view = GalleryView.Comments,
       commentScope = scope)
 
@@ -98,7 +98,8 @@ class CommentsReportDbSpec extends DbSpec {
       val more = (101L to 122L).map(id => Image(id, s"File:More$id.jpg", None, None, 640, 480, Some(s"12-999-$id")))
       imageDao.batchInsert(more)
       selectionDao.batchInsert(more.map(i => Vote(i, f.juror2, f.round, 0)))
-      more.foreach(i => CommentJdbc.create(1, "Juror 2", f.round.getId, Some(f.contest.getId), i.pageId, s"on ${i.pageId}"))
+      more.foreach(i =>
+        CommentJdbc.create(1, "Juror 2", f.round.getId, Some(f.contest.getId), i.pageId, s"on ${i.pageId}"))
       val l = report(f)
       l.pageSize === 20
       val pager = Pager(2, l.count(), l.pageSize)
@@ -124,7 +125,8 @@ class CommentsReportDbSpec extends DbSpec {
       }
       l.largeUrl(1) must contain("module=comments")
       l.atUrl(1) must startWith(s"/comments/round/${f.round.getId}/user/0/region/all/pageid/1?")
-      l.withView(GalleryView.CommentsCsv).pageUrl(1) must startWith(s"/comments/round/${f.round.getId}/user/0/region/all/csv?")
+      l.withView(GalleryView.CommentsCsv).pageUrl(1) must startWith(
+        s"/comments/round/${f.round.getId}/user/0/region/all/csv?")
       // this round's scope is the default, not in the URL; nor the comments toggle, which the report doesn't need
       report(f).pageUrl(1) must not(contain("scope="))
       report(f).pageUrl(1) must not(contain("comments="))
@@ -145,12 +147,14 @@ class CommentsReportDbSpec extends DbSpec {
       // a juror's own report: all the contest's comments whatever the scope asked, never a filter
       // by person (the round filters proposal v4 §2.2); another's list, or the CSV, their gallery
       val juror = RoundList.of(f.round, f.juror1, f.juror1.getId, "all", GalleryView.Comments)(
-        FakeRequest(GET, s"/x?sort=latest-comment&scope=round&commenter=${f.organizer.getId}"))
+        FakeRequest(GET, s"/x?sort=latest-comment&scope=round&commenter=${f.organizer.getId}")
+      )
       (juror.view, juror.query.commentsIn, juror.commentsRound, juror.commentsBy, juror.order) ===
         ((GalleryView.Comments, Some(f.contest.getId), None, None, ListOrder.LatestComment))
       // (refused before it is listed: GalleryController; by rate, as any list not the viewer's own gallery)
       val other = RoundList.of(f.round, f.juror1, f.juror2.getId, "all", GalleryView.Comments)(
-        FakeRequest(GET, "/x?sort=latest-comment&scope=round"))
+        FakeRequest(GET, "/x?sort=latest-comment&scope=round")
+      )
       (other.view, other.query.commentsIn, other.order) === ((GalleryView.Gallery, None, ListOrder.ByRate))
       val csv = RoundList.of(f.round, f.juror1, f.juror1.getId, "all", GalleryView.CommentsCsv)(FakeRequest(GET, "/x"))
       csv.view === GalleryView.Gallery
@@ -164,7 +168,7 @@ class CommentsReportDbSpec extends DbSpec {
       def of(asUserId: Long, query: String, view: GalleryView = GalleryView.Comments) =
         RoundList.of(f.round, f.organizer, asUserId, "all", view)(FakeRequest(GET, "/x" + query))
       forall(for (who <- Seq(0L, f.juror1.getId); q <- Seq("", "?scope=round", "?scope=contest");
-                  v <- Seq(GalleryView.Comments, GalleryView.CommentsCsv)) yield (who, q, v)) { case (who, q, v) =>
+        v <- Seq(GalleryView.Comments, GalleryView.CommentsCsv)) yield (who, q, v)) { case (who, q, v) =>
         (who, q, v, of(who, q, v).order) === ((who, q, v, ListOrder.LatestComment))
       } and
         // an explicit order stays; the other views keep theirs

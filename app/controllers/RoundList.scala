@@ -1,10 +1,10 @@
 package controllers
 
-import db.scalikejdbc.{Round, RoundCounts, User, VoteSql}
-import db.scalikejdbc.rewrite.{ImageDbNew, RoundImageQuery}
 import db.scalikejdbc.rewrite.ImageDbNew.{Limit, SelectionQuery}
-import org.intracer.wmua.{BinaryOrder, ImageWithRating, Vote}
+import db.scalikejdbc.rewrite.{ImageDbNew, RoundImageQuery}
+import db.scalikejdbc.{Round, RoundCounts, User, VoteSql}
 import org.intracer.wmua.ImageWithRating.{RankKey, Ranks}
+import org.intracer.wmua.{BinaryOrder, ImageWithRating, Vote}
 import play.api.mvc.{Cookie, Flash, RequestHeader}
 
 import java.net.URLEncoder
@@ -347,7 +347,7 @@ final case class RoundList(
     else order match {
       // the latest comment first is the comments report's (a list built without it: by rate)
       case ListOrder.Binary(_) | ListOrder.LatestComment => ListOrder.ByRate.columns
-      case o                                            => o.columns
+      case o                                             => o.columns
     }
 
   /** Whether the list's files show their votes' times ([[org.intracer.wmua.Vote.votedAt]]): one
@@ -584,7 +584,8 @@ final case class RoundList(
         val all = Neighbourhood.Window
         val before =
           if (side == 0) Nil
-          else query.copy(keyset = Some(key.copy(before = true)), limit = Some(Limit(Some(side), Some(0)))).list().reverse
+          else
+            query.copy(keyset = Some(key.copy(before = true)), limit = Some(Limit(Some(side), Some(0)))).list().reverse
         // the file and those after it in the window, and on to the strip's last one
         val from = query
           .copy(withPageId = Some(pageId), keyset = Some(key.copy(before = false)),
@@ -619,7 +620,8 @@ final case class RoundList(
     else {
       // the file's place in the list after the vote; None if the filter leaves it out
       val now =
-        if (query.keyed) query.orderKey(pageId).filter(_ => filter.matches(rate, round.isBinary)).map(query.countBefore(_))
+        if (query.keyed)
+          query.orderKey(pageId).filter(_ => filter.matches(rate, round.isBinary)).map(query.countBefore(_))
         else Some(query.imageRank(pageId)).filter(_ > 0).map(_ - 1)
       now match {
         case None    => Option.when(filter != VoteFilter.Unrated)(MovedVote(pageId, out = true, rate))
@@ -701,7 +703,8 @@ final case class RoundList(
   def commentCount(): Int = query.commentCount()
 
   /** The report's comment authors without its filter by author: (user id, comments, name), user
-    * id 0 for the comments without an account ([[SelectionQuery.commentAuthors]]). */
+    * id 0 for the comments without an account ([[SelectionQuery.commentAuthors]]).
+    */
   def commentAuthors(): Seq[(Long, Int, Option[String])] = query.commentAuthors()
 
   /** The comments of the files of a page of the comments report, in its scope, each file's in
@@ -751,10 +754,11 @@ final case class RoundList(
     * only it has. Between the report and its CSV the order stays.
     */
   def withView(view: GalleryView): RoundList =
-    copy(view = view, order =
-      if (view.comments && !this.view.comments) ListOrder.LatestComment
-      else if (order == ListOrder.LatestComment && !view.comments) ListOrder.ByRate
-      else order)
+    copy(view = view,
+      order =
+        if (view.comments && !this.view.comments) ListOrder.LatestComment
+        else if (order == ListOrder.LatestComment && !view.comments) ListOrder.ByRate
+        else order)
 
   /** The list read from `round_image`'s counts where it can be (`roundImage.read`, P2b). */
   def withCountsRead(on: Boolean): RoundList = copy(countsRead = on)
@@ -819,7 +823,7 @@ final case class RoundList(
       case GalleryView.ByRate => routes.GalleryController.byRateAt(asUserId, pageId, regionParam, roundId)
       case GalleryView.Comments | GalleryView.CommentsCsv =>
         routes.GalleryController.commentsAt(asUserId, pageId, regionParam, roundId)
-      case _                  => routes.GalleryController.listAtId(asUserId, pageId, regionParam, roundId)
+      case _ => routes.GalleryController.listAtId(asUserId, pageId, regionParam, roundId)
     }
     withParams(path.url, params(module = false)) + RoundList.fileFragment(pageId)
   }
@@ -874,6 +878,7 @@ final class HiddenCommentRounds private (load: () => Seq[Long]) {
 }
 
 object HiddenCommentRounds {
+
   /** The contest's rounds not yet distributed, read when first needed. */
   def apply(ids: => Seq[Long]): HiddenCommentRounds = new HiddenCommentRounds(() => ids)
 
@@ -1115,7 +1120,8 @@ object RoundList {
     // gallery for anyone else
     val staff = viewer.canViewOrgInfo(round)
     val shown =
-      if (view.comments && !staff && !(view == GalleryView.Comments && viewer.id.contains(asUserId))) GalleryView.Gallery
+      if (view.comments && !staff && !(view == GalleryView.Comments && viewer.id.contains(asUserId)))
+        GalleryView.Gallery
       else view
     // the monument filter, for everyone: it only narrows what the viewer may see; it drops the
     // region (a monument is in one region, so a region of another would list nothing)
@@ -1144,14 +1150,15 @@ object RoundList {
     val country = countryParam(request, viewer, round)
     // a juror's comment reads leave out the rounds not yet distributed (their staff's review comments)
     val list = listed.withCountry(country.map(_._1), country.fold(Seq.empty[Long])(_._2))
-      .copy(hiddenComments = if (staff) HiddenCommentRounds.None else HiddenCommentRounds(Round.undistributedIds(round.contestId)))
+      .copy(hiddenComments =
+        if (staff) HiddenCommentRounds.None else HiddenCommentRounds(Round.undistributedIds(round.contestId)))
     list.order match {
       case ListOrder.ByRate if list.aggregateBinary => list.withOrder(ListOrder.Binary(rememberedBinary))
       // by vote time is a juror's list's: all the jurors' votes by rate
       case o if o.byVoteTime && asUserId == 0 =>
         list.withOrder(if (list.aggregateBinary) ListOrder.Binary(rememberedBinary) else ListOrder.ByRate)
       case ListOrder.Binary(_) if !list.aggregateBinary => list.withOrder(ListOrder.ByRate)
-      case _ => list
+      case _                                            => list
     }
   }
 

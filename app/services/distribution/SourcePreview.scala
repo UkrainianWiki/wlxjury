@@ -51,15 +51,18 @@ object SourcePreview {
     val Exceptions = "exceptions"
     val Dq = "dq"
     val Deleted = "deleted"
+
     /** An `in` file failing the proposed rules whose first upload the round's date rule can't decide yet (not
       * checked, even after the job's lookup): never removed (R4), "upload time not checked: kept".
       */
     val Unchecked = "unchecked"
+
     /** An `in` file that fails only the proposed upload-date rule (first uploaded before or after the new window, or
       * with no upload time on Commons; every other rule passed), where the preview changes the round's window: a
       * removal of its own, apart from the files a filter removes, with no work recorded.
       */
     val Outside = "outside"
+
     /** The same, with work recorded: it leaves only if the voted files are disqualified, as [[Voted]]. */
     val OutsideVoted = "outside_voted"
 
@@ -217,25 +220,32 @@ object SourcePreview {
     val together = Seq(preview, now).map(fp => removals(fp).foldLeft(Digest.empty)(_ plus _))
     Seq(
       Option.when(preview.roundId != now.roundId || preview.baseSource != now.baseSource ||
-        preview.proposedSource != now.proposedSource)(Stale.Source),
-      Option.when(preview.baseSettings != now.baseSettings || preview.proposedSettings != now.proposedSettings)(Stale.Settings),
+        preview.proposedSource != now.proposedSource)(
+        Stale.Source),
+      Option.when(preview.baseSettings != now.baseSettings || preview.proposedSettings != now.proposedSettings)(
+        Stale.Settings),
       Option.when(together.head == together(1) && removals(preview) != removals(now))(Stale.Votes),
       Option.when(together.head != together(1))(Stale.Files)
     ).flatten
   }
 
   object Phase {
+
     /** A list's proposed version looked up on Commons (R2b PR 2, V120); any other source moves on at once. */
     val Resolve = "resolve"
+
     /** The first uploads not checked yet of the candidates and the round's own files, looked up on Commons (a
       * round with an upload-date rule, V121; as the fill's and R4's apply's `uploads`): the preview and the
       * apply judge by the same facts.
       */
     val Uploads = "uploads"
+
     /** A top-N's rankings (with and without the round's disqualified files, and without the conflicts of interest). */
     val Rank = "rank"
+
     /** Pass A: the files the proposed settings would add. */
     val Added = "added"
+
     /** Pass B: the round's rows, each classified. */
     val Members = "members"
     val Done = "done"
@@ -326,11 +336,13 @@ object SourcePreview {
   def withFiltersJson(stored: Round, js: JsObject, excludeCoi: Boolean): Round = {
     def str(k: String) = (js \ k).asOpt[String]
     def int(k: String) = (js \ k).asOpt[Int]
-    stored.copy(previous = str("previous"), prevSelectedBy = int("prevSelectedBy"), prevRejectedBy = int("prevRejectedBy"),
+    stored.copy(previous = str("previous"), prevSelectedBy = int("prevSelectedBy"),
+      prevRejectedBy = int("prevRejectedBy"),
       prevRejectedMode = RejectedMode.fromStored(str("prevRejectedMode")),
       prevMinAvgRate = (js \ "prevMinAvgRate").asOpt[BigDecimal], category = str("category"),
       excludeCategory = str("excludeCategory"), categoryClause = str("categoryClause"), regions = str("regions"),
-      minImageSize = int("minImageSize"), minMpx = int("minMpx"), monuments = str("monuments"), topImages = int("topImages"),
+      minImageSize = int("minImageSize"), minMpx = int("minMpx"), monuments = str("monuments"),
+      topImages = int("topImages"),
       topBinaryOrder = str("topBinaryOrder").flatMap(BinaryOrder.parse), specialNomination = str("specialNomination"),
       mediaType = str("mediaType"), excludeRounds = (js \ "excludeRounds").asOpt[Seq[Long]].getOrElse(Nil),
       excludeCoi = excludeCoi)
@@ -390,8 +402,9 @@ object SourcePreview {
 
   /** An upload-date rule as a job's params keep it: its mode, window and zone; null for no rule. */
   def windowJson(window: Option[org.intracer.wmua.UploadWindow]): JsValue =
-    window.fold[JsValue](JsNull)(w => Json.obj("mode" -> w.mode, "startMs" -> w.startMs, "endMs" -> w.endMs,
-      "zone" -> w.zone.getId))
+    window.fold[JsValue](JsNull)(w =>
+      Json.obj("mode" -> w.mode, "startMs" -> w.startMs, "endMs" -> w.endMs,
+        "zone" -> w.zone.getId))
 
   /** The rule `key` of the job's params: None when the params don't have it (a preview from before it was kept),
     * Some(None) for no rule.
@@ -399,8 +412,8 @@ object SourcePreview {
   def windowParam(job: Job, key: String): Option[Option[org.intracer.wmua.UploadWindow]] =
     (job.params \ key).toOption.map {
       case JsNull => None
-      case js => org.intracer.wmua.UploadWindow.stored((js \ "mode").asOpt[String], (js \ "startMs").asOpt[Long],
-        (js \ "endMs").asOpt[Long], (js \ "zone").asOpt[String])
+      case js     => org.intracer.wmua.UploadWindow.stored((js \ "mode").asOpt[String], (js \ "startMs").asOpt[Long],
+          (js \ "endMs").asOpt[Long], (js \ "zone").asOpt[String])
     }
 
   // ── the round ─────────────────────────────────────────────────────────────
@@ -447,7 +460,8 @@ object SourcePreview {
       // queued after it), whatever its id: an older fill retried or resumed since counts
       Option.when(JobJdbc.ranSince(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, roundId,
         RoundDistributionHandler.Mode.Distribute, stateOf(job).attemptStart.getOrElse(job.createdAt.toEpochMilli),
-        newerThan = Option.when(stateOf(job).attemptStart.isEmpty)(job.id)))(Stale.Fill),
+        newerThan = Option.when(stateOf(job).attemptStart.isEmpty)(job.id)))(
+        Stale.Fill),
       Option.when(votedSince(job, round))(Stale.Votes),
       // no longer distributed; a move between active and paused is not a change
       Option.when(!editable(round))(Stale.NotDistributed)
@@ -468,12 +482,15 @@ object SourcePreview {
     val Source = "round.source.preview.stale.source"
     val Settings = "round.source.preview.stale.settings"
     val Fill = "round.source.preview.stale.fill"
+
     /** A file the preview removes as having no votes got one since. */
     val Votes = "round.source.preview.stale.votes"
+
     /** The files the preview removes are not the same now (categories, conflicts of interest, files deleted): found
       * by R4's apply's recheck only.
       */
     val Files = "round.source.preview.stale.files"
+
     /** A top N with an upload-date rule whose cut the apply's own lookup of first uploads made one the round form
       * refuses: found by R4's apply's recheck only.
       */

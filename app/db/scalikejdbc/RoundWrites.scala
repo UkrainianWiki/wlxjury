@@ -33,6 +33,7 @@ object RoundWrites {
     */
   private final class Held {
     val rounds: mutable.Set[Long] = mutable.Set.empty
+
     /** Rounds share-locked ([[recordSharedRounds]]): enough for [[requireRoundsShared]], never for a structural write. */
     val sharedRounds: mutable.Set[Long] = mutable.Set.empty
     val files: mutable.Set[Long] = mutable.Set.empty
@@ -138,7 +139,7 @@ object RoundWrites {
   /** Refuses a write of these rounds' rows unless this transaction locked them first. */
   def requireRounds(roundIds: Iterable[Long])(implicit session: DBSession): Unit =
     if (roundIds.nonEmpty) heldOf(session) match {
-      case None => refuse(s"of rounds ${roundIds.toSeq.distinct.sorted.mkString(", ")} outside a transaction")
+      case None    => refuse(s"of rounds ${roundIds.toSeq.distinct.sorted.mkString(", ")} outside a transaction")
       case Some(h) =>
         val missing = roundIds.filterNot(h.rounds.contains).toSeq.distinct.sorted
         if (missing.nonEmpty) refuse(s"of rounds ${missing.mkString(", ")}")
@@ -156,7 +157,7 @@ object RoundWrites {
     */
   def requireRoundsShared(roundIds: Iterable[Long])(implicit session: DBSession): Unit =
     if (roundIds.nonEmpty) heldOf(session) match {
-      case None => refuse(s"of rounds ${roundIds.toSeq.distinct.sorted.mkString(", ")} outside a transaction")
+      case None    => refuse(s"of rounds ${roundIds.toSeq.distinct.sorted.mkString(", ")} outside a transaction")
       case Some(h) =>
         val missing = roundIds.filterNot(r => h.rounds.contains(r) || h.sharedRounds.contains(r)).toSeq.distinct.sorted
         if (missing.nonEmpty) refuse(s"of rounds ${missing.mkString(", ")}")
@@ -167,7 +168,7 @@ object RoundWrites {
     */
   def requireFiles(pageIds: Iterable[Long])(implicit session: DBSession): Unit =
     if (pageIds.nonEmpty) heldOf(session) match {
-      case None => refuse(s"of files ${pageIds.toSeq.distinct.sorted.mkString(", ")} outside a transaction")
+      case None    => refuse(s"of files ${pageIds.toSeq.distinct.sorted.mkString(", ")} outside a transaction")
       case Some(h) =>
         val missing = pageIds.filterNot(h.files.contains).toSeq.distinct.sorted
         if (missing.nonEmpty) refuse(s"of files ${missing.take(10).mkString(", ")} in all their rounds")

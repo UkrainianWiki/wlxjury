@@ -31,20 +31,22 @@ class MigrationOrderSpec extends Specification {
 
   private class Recording extends AbstractModule {
     override def configure(): Unit =
-      bindListener(Matchers.any(), new ProvisionListener {
-        def onProvision[T](provision: ProvisionListener.ProvisionInvocation[T]): Unit = {
-          val name = provision.getBinding.getKey.getTypeLiteral.getRawType.getName
-          events.add(s"start $name")
-          provision.provision()
-          events.add(s"end $name")
-          ()
-        }
-      })
+      bindListener(Matchers.any(),
+        new ProvisionListener {
+          def onProvision[T](provision: ProvisionListener.ProvisionInvocation[T]): Unit = {
+            val name = provision.getBinding.getKey.getTypeLiteral.getRawType.getName
+            events.add(s"start $name")
+            provision.provision()
+            events.add(s"end $name")
+            ()
+          }
+        })
   }
 
   /** The DB users bound eagerly or started at construction, which must come after the migrations. */
   private val dbUsers =
-    Seq(classOf[JobSchedulerProvider], classOf[JobScheduler], classOf[LegacyPasswordRetirementTask], classOf[RoundCountsTask])
+    Seq(classOf[JobSchedulerProvider], classOf[JobScheduler], classOf[LegacyPasswordRetirementTask],
+      classOf[RoundCountsTask])
 
   "the app's start in Prod mode" should {
     "finish the migrations before the job scheduler and the password timer are built" in {
@@ -52,10 +54,10 @@ class MigrationOrderSpec extends Specification {
       val app = new GuiceApplicationBuilder()
         .in(Mode.Prod)
         .configure(Map[String, Any](
-          "db.default.driver"   -> SharedTestDb.driverClassName,
+          "db.default.driver" -> SharedTestDb.driverClassName,
           "db.default.username" -> SharedTestDb.username,
           "db.default.password" -> SharedTestDb.password,
-          "db.default.url"      -> SharedTestDb.jdbcUrl,
+          "db.default.url" -> SharedTestDb.jdbcUrl,
           "db.default.migration.auto" -> true,
           "play.http.secret.key" -> "a-test-signing-key-of-at-least-thirty-two-bytes",
           "wlxjury.allowedHosts" -> "localhost",
@@ -93,9 +95,10 @@ class MigrationOrderSpec extends Specification {
 
     "have each of them depend on the migrations by its constructor" in {
       // the structural guarantee, independent of the order Guice happened to take
-      foreach(Seq(classOf[JobSchedulerProvider], classOf[LegacyPasswordRetirementTask], classOf[RoundCountsTask])) { c =>
-        val deps = com.google.inject.spi.InjectionPoint.forConstructorOf(c).getDependencies.asScala.map(_.getKey)
-        deps must contain(Key.get(classOf[DatabaseMigrations]))
+      foreach(Seq(classOf[JobSchedulerProvider], classOf[LegacyPasswordRetirementTask], classOf[RoundCountsTask])) {
+        c =>
+          val deps = com.google.inject.spi.InjectionPoint.forConstructorOf(c).getDependencies.asScala.map(_.getKey)
+          deps must contain(Key.get(classOf[DatabaseMigrations]))
       }
     }
   }

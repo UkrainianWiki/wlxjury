@@ -32,7 +32,7 @@ object TrackChip {
   private[views] def ownName(track: Track, lineage: Lineage)(implicit messages: Messages): String = track.kind match {
     case Kind.Main                    => messages("round.track.main")
     case Kind.Nomination | Kind.Media => if (messages.isDefinedAt(track.name)) messages(track.name) else track.name
-    case Kind.Region =>
+    case Kind.Region                  =>
       track.name.split(",").toSeq.map(id => lineage.context.scheme.region(id, None).name).mkString(", ")
     case _ => track.name
   }
@@ -69,9 +69,9 @@ object TrackChip {
     // each name its whole at worst: the names differ, so that always ends a clash
     @scala.annotation.tailrec
     def settle(t: Map[String, String], left: Int): Map[String, String] = same(t) match {
-      case None                => t
+      case None                 => t
       case Some(_) if left <= 0 => all.map(n => n -> n).toMap
-      case Some(group) =>
+      case Some(group)          =>
         def at(n: String) = group.filter(_ != n).map(o => n.zip(o).takeWhile { case (a, b) => a == b }.size).min
         val rest = t -- group
         // at the longest width each window is its whole name; whole names clash with no other
@@ -98,7 +98,8 @@ object TrackChip {
       val start = prefix(full)
       if (!clashes(start, prefix)) start
       else {
-        val differ = others.filter(o => prefix(o) == start).map(o => full.zip(o).takeWhile { case (a, b) => a == b }.size).min
+        val differ =
+          others.filter(o => prefix(o) == start).map(o => full.zip(o).takeWhile { case (a, b) => a == b }.size).min
         window(full, differ)
       }
     }
@@ -115,7 +116,8 @@ object TrackChip {
     val atCp = full.codePointCount(0, at.min(full.length))
     val from = (atCp - width / 3).max(0).min((length - (width - 2)).max(0))
     val to = (from + width - 2).min(length)
-    (if (from > 0) "…" else "") + full.substring(full.offsetByCodePoints(0, from), full.offsetByCodePoints(0, to)).trim +
+    (if (from > 0) "…" else "") + full.substring(full.offsetByCodePoints(0, from),
+      full.offsetByCodePoints(0, to)).trim +
       (if (to < length) "…" else "")
   }
 
@@ -130,8 +132,12 @@ object TrackChip {
       val tailStart = full.offsetByCodePoints(0, length - (MaxLength - 1 - (MaxLength - 1) / 3))
       val head = full.substring(0, headEnd)
       val tail = full.substring(tailStart)
-      val headWords = if (!full.charAt(headEnd).isWhitespace && head.trim.contains(' ')) head.substring(0, head.lastIndexOf(' ')) else head
-      val tailWords = if (!full.charAt(tailStart - 1).isWhitespace && tail.trim.contains(' ')) tail.substring(tail.indexOf(' ')) else tail
+      val headWords =
+        if (!full.charAt(headEnd).isWhitespace && head.trim.contains(' ')) head.substring(0, head.lastIndexOf(' '))
+        else head
+      val tailWords =
+        if (!full.charAt(tailStart - 1).isWhitespace && tail.trim.contains(' ')) tail.substring(tail.indexOf(' '))
+        else tail
       headWords.trim + "…" + tailWords.trim
     }
   }

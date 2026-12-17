@@ -12,8 +12,18 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.diagnostics.HealthFixtures
-import services.imports.{CommonsSource, FakeCommonsSource, FakeFile, FakeMonumentListSource, ImageImportHandler,
-  ImportState, MonumentImportState, MonumentListImportHandler, MonumentListSource, NameProbe}
+import services.imports.{
+  CommonsSource,
+  FakeCommonsSource,
+  FakeFile,
+  FakeMonumentListSource,
+  ImageImportHandler,
+  ImportState,
+  MonumentImportState,
+  MonumentListImportHandler,
+  MonumentListSource,
+  NameProbe
+}
 import services.jobs.{JobJdbc, JobStatus, Progress}
 import testkit.SharedWikimedia.Fakes
 import testkit.{AppDbSpec, CsrfTestApp, LogCapture}
@@ -39,7 +49,8 @@ class ImportSourceCheckSpec extends AppDbSpec {
   private val file = FakeFile(Image(9001L, "File:Nepal 1.jpg", None, None, 640, 480, None))
 
   /** `body` with the shared app, its Commons `commons` (the form's check and the import job's), and
-    * no Wikipedia (the monument lists of "Update monuments"). */
+    * no Wikipedia (the monument lists of "Update monuments").
+    */
   private def withCommons[T](commons: FakeCommonsSource)(body: Application => T): T =
     testDbAppFaking(Fakes.commons(commons).withMonumentLists(new FakeMonumentListSource()))(body)
 
@@ -51,10 +62,12 @@ class ImportSourceCheckSpec extends AppDbSpec {
 
   private def send(app: Application, contest: ContestJury, user: User, fields: (String, String)*): Future[Result] = {
     val form = Map("list" -> "", "action" -> "import.files") ++ fields
-    route(app, FakeRequest(POST, s"/contest/${contest.getId}/importimages")
-      .withSession(Secured.UserName -> user.email)
-      .withFormUrlEncodedBody(form.toSeq: _*)
-      .withCSRFToken).get
+    route(app,
+      FakeRequest(POST, s"/contest/${contest.getId}/importimages")
+        .withSession(Secured.UserName -> user.email)
+        .withFormUrlEncodedBody(form.toSeq: _*)
+        .withCSRFToken)
+      .get
   }
 
   /** The contest's jobs, of any kind. */
@@ -203,7 +216,8 @@ class ImportSourceCheckSpec extends AppDbSpec {
       val commons = new FakeCommonsSource(Seq(file), names = names)
       withCommons(commons) { implicit app =>
         val (contest, admin) = fixture()
-        status(send(app, contest, admin, "source" -> "Category:Images from Wiki Loves Earth 2026 in Nepal")) === SEE_OTHER
+        status(
+          send(app, contest, admin, "source" -> "Category:Images from Wiki Loves Earth 2026 in Nepal")) === SEE_OTHER
         importSource(contest) must beSome("Category:Images from Wiki Loves Earth 2026 in Nepal")
         status(send(app, contest, admin, "source" -> "Template:Monument Nepal")) === SEE_OTHER
         importSource(contest) must beSome("Template:Monument Nepal")
@@ -244,15 +258,19 @@ class ImportSourceCheckSpec extends AppDbSpec {
         forall(Seq(juror, organizer, otherAdmin)) { user =>
           status(send(app, contest, user, "source" -> "Only a category")) === FORBIDDEN
         }
-        val signedOut = route(app, FakeRequest(POST, s"/contest/${contest.getId}/importimages")
-          .withFormUrlEncodedBody("source" -> "Only a category", "list" -> "", "action" -> "import.files")
-          .withCSRFToken).get
+        val signedOut = route(app,
+          FakeRequest(POST, s"/contest/${contest.getId}/importimages")
+            .withFormUrlEncodedBody("source" -> "Only a category", "list" -> "", "action" -> "import.files")
+            .withCSRFToken)
+          .get
         status(signedOut) === SEE_OTHER
         redirectLocation(signedOut) must beSome(startWith("/auth"))
-        val script = route(app, FakeRequest(POST, s"/contest/${contest.getId}/importimages")
-          .withHeaders("X-Requested-With" -> "XMLHttpRequest")
-          .withFormUrlEncodedBody("source" -> "Only a category", "list" -> "", "action" -> "import.files")
-          .withCSRFToken).get
+        val script = route(app,
+          FakeRequest(POST, s"/contest/${contest.getId}/importimages")
+            .withHeaders("X-Requested-With" -> "XMLHttpRequest")
+            .withFormUrlEncodedBody("source" -> "Only a category", "list" -> "", "action" -> "import.files")
+            .withCSRFToken)
+          .get
         status(script) === UNAUTHORIZED
         probed(commons) must beEmpty
         jobs(contest) === 0
@@ -272,8 +290,10 @@ class ImportSourceCheckSpec extends AppDbSpec {
       scalikejdbc.DB.localTx(implicit s => JobJdbc.update(job, status, state, Progress(), None))
 
     def filesPage(app: Application, contest: ContestJury, user: User): Document =
-      Jsoup.parse(contentAsString(route(app, FakeRequest(GET, s"/contest/${contest.getId}/images")
-        .withSession(Secured.UserName -> user.email).withCSRFToken).get))
+      Jsoup.parse(contentAsString(route(app,
+        FakeRequest(GET, s"/contest/${contest.getId}/images")
+          .withSession(Secured.UserName -> user.email).withCSRFToken)
+        .get))
 
     /** The button, which the page must have, and the ids of the reasons it is disabled for (none: usable). */
     def heldBy(doc: Document, id: String): Seq[String] = {
@@ -412,13 +432,16 @@ class ImportSourceCheckSpec extends AppDbSpec {
       // can be seen not to run: the shared CSRF app (CsrfTestApp.withCsrfApp) has the real one
       val commons = new FakeCommonsSource(Seq(file), names = names)
       security.ProductionFilters.withAppWith(Map.empty, bind[CommonsSource].toInstance(commons),
-          bind[MonumentListSource].toInstance(new FakeMonumentListSource())) { implicit app =>
+        bind[MonumentListSource].toInstance(new FakeMonumentListSource())) { implicit app =>
         val (contest, admin) = fixture()
         val sessionToken = CsrfTestApp.token(app)
-        def post(token: Seq[(String, String)]) = route(app, FakeRequest(POST, s"/contest/${contest.getId}/importimages")
-          .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
-          .withSession(Secured.UserName -> admin.email, "csrfToken" -> sessionToken)
-          .withFormUrlEncodedBody(Seq("source" -> "Only a category", "list" -> "", "action" -> "import.files") ++ token: _*)).get
+        def post(token: Seq[(String, String)]) = route(app,
+          FakeRequest(POST, s"/contest/${contest.getId}/importimages")
+            .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
+            .withSession(Secured.UserName -> admin.email, "csrfToken" -> sessionToken)
+            .withFormUrlEncodedBody(
+              Seq("source" -> "Only a category", "list" -> "", "action" -> "import.files") ++ token: _*))
+          .get
         forall(Seq(post(Nil), post(Seq("csrfToken" -> "forged")))) { refused =>
           status(refused) === FORBIDDEN
           contentAsString(refused) must contain("This page has expired or you were signed out.")
@@ -443,8 +466,10 @@ class ImportSourceCheckSpec extends AppDbSpec {
         }
         logs("services.imports").filter(_.startsWith("import_done ")) must contain(beMatching(
           s"""import_done job=\\d+ contestId=${contest.getId} mode=import source="Category:Empty" titles=0 seen=0 inserted=0 .*"""))
-        val page = contentAsString(route(app, FakeRequest(GET, s"/contest/${contest.getId}/images")
-          .withSession(Secured.UserName -> admin.email).withCSRFToken).get)
+        val page = contentAsString(route(app,
+          FakeRequest(GET, s"/contest/${contest.getId}/images")
+            .withSession(Secured.UserName -> admin.email).withCSRFToken)
+          .get)
         page must contain("import-no-files")
         page must contain("This import found no files to add.")
       }
@@ -452,8 +477,10 @@ class ImportSourceCheckSpec extends AppDbSpec {
       withCommons(found) { implicit app =>
         val (contest, admin) = fixture()
         status(send(app, contest, admin, "source" -> "Category:Nepal")) === SEE_OTHER
-        val page = contentAsString(route(app, FakeRequest(GET, s"/contest/${contest.getId}/images")
-          .withSession(Secured.UserName -> admin.email).withCSRFToken).get)
+        val page = contentAsString(route(app,
+          FakeRequest(GET, s"/contest/${contest.getId}/images")
+            .withSession(Secured.UserName -> admin.email).withCSRFToken)
+          .get)
         page must not(contain("import-no-files"))
       }
     }

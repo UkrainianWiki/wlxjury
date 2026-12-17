@@ -1,7 +1,17 @@
 package testkit
 
-import db.scalikejdbc.{CategoryJdbc, CategoryLinkJdbc, ContestJuryJdbc, ImageJdbc, Rates, Round, RoundUser, User,
-  UserContestJdbc, VoteJdbc}
+import db.scalikejdbc.{
+  CategoryJdbc,
+  CategoryLinkJdbc,
+  ContestJuryJdbc,
+  ImageJdbc,
+  Rates,
+  Round,
+  RoundUser,
+  User,
+  UserContestJdbc,
+  VoteJdbc
+}
 import org.intracer.wmua.{Comment, CommentJdbc, ContestJury, Image, Vote}
 import scalikejdbc.{AutoSession, DBSession}
 import services.ImageService
@@ -28,21 +38,21 @@ import services.ImageService
 object TestData {
 
   /** A contest, by default "WLM" of 2026 in Ukraine (a national contest with regions). */
-  def createContest(name: String = "WLM", year: Int = 2026, country: String = "Ukraine")
-      (implicit session: DBSession = AutoSession): ContestJury =
+  def createContest(name: String = "WLM", year: Int = 2026, country: String = "Ukraine")(implicit session: DBSession =
+        AutoSession): ContestJury =
     ContestJuryJdbc.create(None, name, year, country)
 
   /** An account named `name`, without a password, with the role in the contest (if any); its email is the name in
     * lower case without spaces at example.com ("Juror 1": `juror1@example.com`).
     */
-  def createUser(name: String, role: String, contestId: Option[Long], wikiAccount: Option[String] = None)
-      (implicit session: DBSession = AutoSession): User =
+  def createUser(name: String, role: String, contestId: Option[Long], wikiAccount: Option[String] = None)(
+      implicit session: DBSession = AutoSession): User =
     User.create(User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role),
       contestId = contestId, wikiAccount = wikiAccount))
 
   /** An account named by its email, with the password "secret", a member of the contest with the role. */
-  def member(email: String, role: String, contestId: Long, wikiAccount: Option[String] = None)
-      (implicit session: DBSession = AutoSession): User =
+  def member(email: String, role: String, contestId: Long, wikiAccount: Option[String] = None)(
+      implicit session: DBSession = AutoSession): User =
     User.create(User(email, email, None, Set(role), Some(TestPasswords.secretHash), Some(contestId),
       wikiAccount = wikiAccount))
 
@@ -59,8 +69,8 @@ object TestData {
 
   /** A round of the contest, open unless `active` is false, binary unless `rates` says otherwise. */
   def createRound(contest: ContestJury, number: Long, name: String, rates: Rates = Round.binaryRound,
-                  active: Boolean = true, specialNomination: Option[String] = None)
-      (implicit session: DBSession = AutoSession): Round =
+      active: Boolean = true, specialNomination: Option[String] = None)(implicit session: DBSession =
+        AutoSession): Round =
     Round.create(Round(None, number, Some(name), contest.getId, rates = rates, active = active,
       specialNomination = specialNomination))
 
@@ -97,6 +107,6 @@ object TestData {
 
   /** A comment of `by` (shown as `name`, by default theirs) on a file of the round, at `at`. */
   def addComment(by: User, round: Round, pageId: Long, text: String, at: String = CommentJdbc.now(),
-                 name: Option[String] = None)(implicit session: DBSession = AutoSession): Comment =
+      name: Option[String] = None)(implicit session: DBSession = AutoSession): Comment =
     CommentJdbc.create(by.getId, name.getOrElse(by.fullname), round.getId, Some(round.contestId), pageId, text, at)
 }

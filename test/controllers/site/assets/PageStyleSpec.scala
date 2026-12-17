@@ -69,14 +69,17 @@ class PageStyleSpec extends Specification {
       Style.choice("codex") === Some(Some(Style.Codex))
       Style.choice("spring") === Some(Some(Style.Spring))
       Style.choice("autumn") === Some(Some(Style.Autumn))
-      forall(Seq("Contest", "Spring", " autumn", "", "wle", "wlm", "dark", "none", "\"><b>"))(v => Style.choice(v) must beNone)
+      forall(Seq("Contest", "Spring", " autumn", "", "wle", "wlm", "dark", "none", "\"><b>"))(v =>
+        Style.choice(v) must beNone)
     }
   }
 
   /** A contest reader that counts its reads: contest 1 is Autumn, 2 Spring, any other Codex. */
   private class Reads extends (Long => Style) {
     val ids: mutable.Buffer[Long] = mutable.Buffer.empty
-    def apply(id: Long): Style = { ids += id; Map(1L -> (Style.Autumn: Style), 2L -> Style.Spring).getOrElse(id, Style.Codex) }
+    def apply(id: Long): Style = {
+      ids += id; Map(1L -> (Style.Autumn: Style), 2L -> Style.Spring).getOrElse(id, Style.Codex)
+    }
   }
 
   "a page's set" should {
@@ -176,8 +179,8 @@ class PageStyleSpec extends Specification {
         Secured.styled(juror1, request, new Reads)(_ => Results.Ok).attrs.get(Style.Shown) must beNone
       }
       val reads = new Reads
-      Secured.styled(juror1, FakeRequest("GET", "/x").withHeaders("X-Requested-With" -> "XMLHttpRequest"), reads)(
-        _ => Results.Ok)
+      Secured.styled(juror1, FakeRequest("GET", "/x").withHeaders("X-Requested-With" -> "XMLHttpRequest"), reads)(_ =>
+        Results.Ok)
       reads.ids must beEmpty
     }
 
@@ -193,7 +196,8 @@ class PageStyleSpec extends Specification {
 
     "keep a set already on the request" in {
       val reads = new Reads
-      val fixed: Request[AnyContentAsEmpty.type] = FakeRequest("GET", "/x").addAttr(Style.Page, PageStyle.fixed(Style.Spring))
+      val fixed: Request[AnyContentAsEmpty.type] =
+        FakeRequest("GET", "/x").addAttr(Style.Page, PageStyle.fixed(Style.Spring))
       val result = Secured.styled(juror1, fixed, reads)(request => Results.Ok(Style.forPage(request).value))
       reads.ids must beEmpty
       result.attrs.get(Style.Shown) === Some(Style.Spring)

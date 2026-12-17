@@ -117,10 +117,10 @@ class OAuthController @Inject() (
     */
   def setWikiAccount(): EssentialAction = withAuthOn(blocking)(_ => true) { user => implicit request =>
     val subject = request.body.asFormUrlEncoded.flatMap(_.get("subject")).flatMap(_.headOption).getOrElse("")
-    val back    = Redirect(routes.UserController.editUser(user.getId))
+    val back = Redirect(routes.UserController.editUser(user.getId))
     ownWikimediaName(user, subject).fold(back.flashing(FlashError -> "oauth.failed")) { name =>
       User.setVerifiedWikiAccount(user.getId, name) match {
-        case Left(refusal) => back.flashing(FlashError -> refusal.messageKey)
+        case Left(refusal)  => back.flashing(FlashError -> refusal.messageKey)
         case Right(version) =>
           log.info(s"wiki_account_set accountId=${user.getId} by=self via=oauth")
           back.flashing(FlashSuccess -> "oauth.linked.wiki.set").addingToSession(Secured.AuthVersion -> version.toString)
@@ -140,7 +140,7 @@ class OAuthController @Inject() (
   private def configured(providerId: String, request: RequestHeader): Option[(OAuthProvider, OAuthClient)] =
     for {
       provider <- providers.get(providerId)
-      client   <- oauthSettings.client(providerId, request.host)
+      client <- oauthSettings.client(providerId, request.host)
     } yield (provider, client)
 
   private def start(providerId: String, flowData: Map[String, String])(implicit request: RequestHeader): Result =
@@ -152,10 +152,10 @@ class OAuthController @Inject() (
         try {
           val uri = provider.authorizationUri(client, oauthSettings.redirectUri(providerId, request.host), flow)
           val session = request.session -- FlowKeys ++ flowData ++ Map(
-            Provider  -> providerId,
-            StateKey  -> flow.state.getValue,
-            Verifier  -> flow.verifier.getValue,
-            NonceKey  -> flow.nonce.getValue,
+            Provider -> providerId,
+            StateKey -> flow.state.getValue,
+            Verifier -> flow.verifier.getValue,
+            NonceKey -> flow.nonce.getValue,
             StartedAt -> System.currentTimeMillis.toString
           )
           noStore(Redirect(uri.toString).withSession(session))
@@ -166,18 +166,18 @@ class OAuthController @Inject() (
     }
 
   private def finish(providerId: String)(implicit request: RequestHeader): Result = {
-    val session  = request.session
+    val session = request.session
     val flowData = FlowKeys.flatMap(k => session.get(k).map(k -> _)).toMap
 
     def fail(messageKey: String, reason: String, cause: Option[Throwable] = None): Result =
       failure(providerId, flowData, messageKey, reason, cause)
 
     val started = for {
-      p        <- session.get(Provider) if p == providerId
-      state    <- session.get(StateKey)
+      p <- session.get(Provider) if p == providerId
+      state <- session.get(StateKey)
       verifier <- session.get(Verifier)
-      nonce    <- session.get(NonceKey)
-      at       <- session.get(StartedAt).flatMap(_.toLongOption)
+      nonce <- session.get(NonceKey)
+      at <- session.get(StartedAt).flatMap(_.toLongOption)
     } yield (OAuthFlow(state, verifier, nonce), at)
 
     started match {
@@ -193,13 +193,13 @@ class OAuthController @Inject() (
         else fail("oauth.failed", "provider_error")
       case Some((flow, _)) =>
         (configured(providerId, request), request.getQueryString("code")) match {
-          case (None, _) => fail("oauth.failed", "not_offered")
-          case (_, None) => fail("oauth.failed", "no_code")
+          case (None, _)                              => fail("oauth.failed", "not_offered")
+          case (_, None)                              => fail("oauth.failed", "no_code")
           case (Some((provider, client)), Some(code)) =>
             val redirectUri = oauthSettings.redirectUri(providerId, request.host)
             try {
               providers.withTurn(provider.exchange(client, redirectUri, code, flow)) match {
-                case None => fail("oauth.busy", "busy")
+                case None          => fail("oauth.busy", "busy")
                 case Some(profile) =>
                   flowData.get(Mode) match {
                     case Some(LinkMode) => linked(profile, flowData, fail(_, _))
@@ -208,7 +208,7 @@ class OAuthController @Inject() (
               }
             } catch {
               case e: OAuthException => fail("oauth.failed", "exchange", Some(e))
-              case NonFatal(e) =>
+              case NonFatal(e)       =>
                 // a database error, say: the user still gets the message, the code leaves the address bar
                 val reference = Secured.newReference()
                 // the class and the reference only (L3): a driver's text could hold bound values
@@ -249,19 +249,19 @@ class OAuthController @Inject() (
       request: RequestHeader
   ): Result =
     Secured.sessionUserOf(request).filter(u => flowData.get(LinkUser).contains(u.getId.toString)) match {
-      case None => fail("oauth.failed", "link_session_changed")
+      case None       => fail("oauth.failed", "link_session_changed")
       case Some(user) =>
         linkRefusal(user) match {
           case Some((key, reason)) => fail(key, reason)
-          case None =>
+          case None                =>
             // from the own profile: an identity unlinked before may be linked again here (F2)
             IdentityLinker.link(user.getId, profile, relink = true) match {
               case Left(error) => fail(error.messageKey, error.reason)
-              case Right(_) =>
+              case Right(_)    =>
                 if (user.isRoot) log.warn(s"oauth_linked provider=${profile.provider} accountId=${user.getId} root=true")
                 else log.info(s"oauth_linked provider=${profile.provider} accountId=${user.getId}")
                 val session = request.session -- FlowKeys
-                val back    = Redirect(routes.UserController.editUser(user.getId)).withSession(session)
+                val back = Redirect(routes.UserController.editUser(user.getId)).withSession(session)
                 IdentityLinker.wikiName(profile) match {
                   case Some(_) if IdentityLinker.sameWikiAccount(user, profile) =>
                     IdentityLinker.verifyWikiAccount(user, profile)
@@ -288,11 +288,12 @@ class OAuthController @Inject() (
       reason: String,
       cause: Option[Throwable]
   )(implicit request: RequestHeader): Result = {
-    val mode   = flowData.get(Mode).filter(m => m == LoginMode || m == LinkMode).getOrElse("none")
+    val mode = flowData.get(Mode).filter(m => m == LoginMode || m == LinkMode).getOrElse("none")
     // an OAuthException's text is ours (a step, and the provider's error code at most); its
     // cause, a library's, only by class
     log.warn(s"oauth_refused provider=${Secured.logValue(providerId)} mode=$mode reason=${Secured.logValue(reason)}" +
-      cause.fold("")(e => s" detail=${Secured.logValue(e.getMessage)} cause=${Option(e.getCause).fold("none")(_.getClass.getName)}"))
+      cause.fold("")(e =>
+        s" detail=${Secured.logValue(e.getMessage)} cause=${Option(e.getCause).fold("none")(_.getClass.getName)}"))
     val session = request.session -- FlowKeys
     (flowData.get(Mode), flowData.get(LinkUser).flatMap(_.toLongOption)) match {
       case (Some(LinkMode), Some(userId)) =>
@@ -306,6 +307,7 @@ class OAuthController @Inject() (
 }
 
 object OAuthController {
+
   /** The session's login name: one that names this account alone ([[User.byUserName]], as
     * [[Secured.sessionUser]] reads it), its email first, else its wiki account; None if neither
     * does (a wiki account two accounts have).
@@ -314,14 +316,14 @@ object OAuthController {
     (Option(user.emailLo).filter(_.nonEmpty).toSeq ++ user.wikiAccount.map(_.trim).filter(_.nonEmpty))
       .find(name => User.byUserName(Secured.normalizeUserName(name)).exists(_.id == user.id))
 
-  val Provider  = "oauth.provider"
-  val StateKey  = "oauth.state"
-  val Verifier  = "oauth.verifier"
-  val NonceKey  = "oauth.nonce"
+  val Provider = "oauth.provider"
+  val StateKey = "oauth.state"
+  val Verifier = "oauth.verifier"
+  val NonceKey = "oauth.nonce"
   val StartedAt = "oauth.at"
-  val Mode      = "oauth.mode"
-  val LinkUser  = "oauth.uid"
-  val ReturnTo  = "oauth.returnTo"
+  val Mode = "oauth.mode"
+  val LinkUser = "oauth.uid"
+  val ReturnTo = "oauth.returnTo"
 
   val FlowKeys: Seq[String] = Seq(Provider, StateKey, Verifier, NonceKey, StartedAt, Mode, LinkUser, ReturnTo)
 
@@ -329,11 +331,11 @@ object OAuthController {
   val LinkNonceKey = "oauth.link.nonce"
 
   val LoginMode = "login"
-  val LinkMode  = "link"
+  val LinkMode = "link"
 
   /** The flash keys the sign-in and profile pages show the outcome of a sign-in or link with. */
   val FlashSuccess = "oauth-success"
-  val FlashError   = "oauth-error"
+  val FlashError = "oauth-error"
 
   /** The messages those flashes may hold; the pages show no other. */
   val MessageKeys: Set[String] = Set(

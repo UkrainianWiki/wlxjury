@@ -45,10 +45,13 @@ class AllJurorsListSpec extends AppDbSpec {
   }
 
   private def get(path: String, viewer: User, cookies: Cookie*)(implicit app: Application): Future[Result] =
-    route(app, FakeRequest(GET, path).withSession(Secured.UserName -> viewer.email)
-      .withCookies(cookies: _*).withHeaders(ACCEPT -> "text/html").withCSRFToken).get
+    route(app,
+      FakeRequest(GET, path).withSession(Secured.UserName -> viewer.email)
+        .withCookies(cookies: _*).withHeaders(ACCEPT -> "text/html").withCSRFToken)
+      .get
 
-  private def fileList(f: Fixture, page: Int, query: String = "") = s"/filelist/round/${f.round.getId}/user/0/page/$page$query"
+  private def fileList(f: Fixture, page: Int, query: String = "") =
+    s"/filelist/round/${f.round.getId}/user/0/page/$page$query"
 
   /** The file list's rows: each its rank and file. */
   private def rows(html: String): List[(String, String)] =
@@ -122,7 +125,8 @@ class AllJurorsListSpec extends AppDbSpec {
         cookie.map(_.value) === Some("difference")
 
         // a list linked by rate, as the statistics page links it, in the remembered order
-        val next = contentAsString(get(s"/byrate/round/${f.round.getId}/user/0/page/1?sort=rate", f.organizer, cookie.get))
+        val next =
+          contentAsString(get(s"/byrate/round/${f.round.getId}/user/0/page/1?sort=rate", f.organizer, cookie.get))
         next.replace("&amp;", "&") must contain(s"/filelist/round/${f.round.getId}/user/0/page/1?sort=difference")
       }
     }
@@ -154,7 +158,8 @@ class AllJurorsListSpec extends AppDbSpec {
     "not be offered in a juror's own gallery" in {
       testDbApp { implicit app =>
         val f = fixture(files = 3, firstSelects = 2)
-        val html = contentAsString(get(s"/gallery/round/${f.round.getId}/user/${f.jurors.head.getId}/page/1", f.jurors.head))
+        val html =
+          contentAsString(get(s"/gallery/round/${f.round.getId}/user/${f.jurors.head.getId}/page/1", f.jurors.head))
         html must not(contain("Approvals minus rejections"))
       }
     }
@@ -168,7 +173,8 @@ class AllJurorsListSpec extends AppDbSpec {
         val jurors = User.findByRoundSelection(f.round.getId)
         def streamed(order: BinaryOrder) = Await.result(
           Csv.rateRows(RoundList(f.round, 0, order = ListOrder.Binary(order), view = GalleryView.Csv), jurors, chunk = 2)(
-            ExecutionContext.global).runWith(Sink.seq)(app.materializer), 10.seconds)
+            ExecutionContext.global).runWith(Sink.seq)(app.materializer),
+          10.seconds)
         forall(BinaryOrder.all) { order =>
           streamed(order) === Csv.addBom(Csv.exportRates(wholeList(f, order), jurors, f.round, order))
         }

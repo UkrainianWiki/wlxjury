@@ -34,7 +34,8 @@ class RoundNumberSpec extends DbSpec {
   private def statements[T](body: => T): (T, Seq[String]) = {
     val seen = scala.collection.mutable.Buffer.empty[String]
     val previous = GlobalSettings.queryCompletionListener
-    GlobalSettings.queryCompletionListener = (sql, params, ms) => { seen.synchronized(seen += sql); previous(sql, params, ms) }
+    GlobalSettings.queryCompletionListener =
+      (sql, params, ms) => { seen.synchronized(seen += sql); previous(sql, params, ms) }
     try (body, seen.synchronized(seen.toList))
     finally GlobalSettings.queryCompletionListener = previous
   }

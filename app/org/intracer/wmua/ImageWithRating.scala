@@ -1,10 +1,10 @@
 package org.intracer.wmua
 
-import java.text.DecimalFormat
-import java.util.Locale
-import java.text.NumberFormat
-
 import db.scalikejdbc.{Round, User, VoteSql}
+
+import java.text.DecimalFormat
+import java.text.NumberFormat
+import java.util.Locale
 
 case class ImageWithRating(
     image: Image,
@@ -183,7 +183,7 @@ case class ImageWithRating(
   def denominator(round: Round)(implicit messages: play.api.i18n.Messages): String = {
     val n = ratedJurors(round)
     round.averageRule match {
-      case AverageRule.Sum => messages("average.denominator.sum", assignedJurors.toString)
+      case AverageRule.Sum                          => messages("average.denominator.sum", assignedJurors.toString)
       case AverageRule.Rated if n != assignedJurors =>
         messages("average.denominator.rated", rateSum.toString, n.toString, assignedJurors.toString)
       case _ => messages("average.denominator.jurors", rateSum.toString, n.toString)
@@ -217,7 +217,8 @@ case class ImageWithRating(
   }
 
   /** A criteria round's rate per criterion in stars, the number [[criteriaRateString]] starts with
-    * and the large view shows in bold. */
+    * and the large view shows in bold.
+    */
   private def criteriaStars(round: Round): String =
     CriteriaResults.format(BigDecimal(round.perCriterion(starRate(round)) / round.starUnits))
 
@@ -230,7 +231,8 @@ case class ImageWithRating(
     else withoutLead(criteriaRateString(round), criteriaStars(round))
 
   /** `text` without its leading `number` (a message whose first part is it, `{0} (...)`), or the
-    * whole text in a language whose message puts the number elsewhere. */
+    * whole text in a language whose message puts the number elsewhere.
+    */
   private def withoutLead(text: String, number: String): String =
     if (text.startsWith(number)) text.drop(number.length).trim else text
 
@@ -266,7 +268,7 @@ object ImageWithRating {
         val sum = VoteSql.GradeSum -> -1
         def sumOf(file: ImageWithRating): Long = file.rateSum.toLong
         round.averageRule.keySql(AverageRule.VoteTerms) match {
-          case None => RankKey(Seq(sum), file => Seq(sumOf(file)))
+          case None          => RankKey(Seq(sum), file => Seq(sumOf(file)))
           case Some(average) =>
             val denominator: ImageWithRating => Long =
               if (round.averageRule == AverageRule.Rated) _.ratedVotes else _.assignedJurors

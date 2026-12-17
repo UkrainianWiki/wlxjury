@@ -11,7 +11,7 @@ final class Texts(val messages: Map[String, String]) {
   def apply(key: String): String = messages.get(key) match {
     case None if key == Texts.BackKey => Texts.BackWords
     case None                         => "(" + key.replace(".", " ") + ")"
-    case Some(value) =>
+    case Some(value)                  =>
       value.replaceAll("""\{0,choice,[^}]*?([^#<|}]+)\}""", "$1").replaceAll("""\{(\d)[^}]*\}""", "N")
   }
 

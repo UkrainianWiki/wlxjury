@@ -18,14 +18,17 @@ import play.api.libs.json.{JsNull, JsValue}
 object RoundInfoRows {
 
   val Round: Seq[String] = Seq("name", TrackField)
+
   /** Directions for jurors, coordinator note, deadline (V119). */
   val About: Seq[String] = Seq("directions", "coordinatorNote", "deadline")
+
   /** Beside the file source (a row of its own, not a setting of [[RoundChanges.Fields]]). */
   val Files: Seq[String] = Seq("previous", "prevSelectedBy", "prevRejectedBy", "prevRejectedMode", "prevMinAvgRate",
     "topImages", "topBinaryOrder", "category", "excludeCategory", "categoryClause", "regions", "monuments",
     "minImageSize", "minMpx", "mediaType", "specialNomination", "excludeRounds", "uploadDates", AlsoToContestField)
   val Conflicts: Seq[String] = Seq("excludeCoi")
   val Rating: Seq[String] = Seq("rates", "averageRule", "worstMark", "criteria")
+
   /** Beside the number of jurors (a row of its own). */
   val Jurors: Seq[String] = Seq("distribution")
 
@@ -72,18 +75,19 @@ object RoundInfoRows {
     */
   def shown(field: String, info: RoundRulesPage, s: RoundChanges.Snapshot): Boolean = field match {
     case "prevSelectedBy" | "prevRejectedBy" | "prevMinAvgRate" | "topImages" => info.round.previousIds.nonEmpty
-    case "prevRejectedMode"                    => stored(s, "prevRejectedBy") != JsNull
-    case "topBinaryOrder"                      => stored(s, "topImages") != JsNull && stored(s, field) != JsNull
-    case "excludeCategory" | "categoryClause"  => stored(s, field) != JsNull
-    case AlsoToContestField                    => info.source.flatMap(_.mode).exists(services.distribution.RoundSourceSnapshot.Checked)
-    case _                                     => true
+    case "prevRejectedMode"                                                   => stored(s, "prevRejectedBy") != JsNull
+    case "topBinaryOrder"                     => stored(s, "topImages") != JsNull && stored(s, field) != JsNull
+    case "excludeCategory" | "categoryClause" => stored(s, field) != JsNull
+    case AlsoToContestField => info.source.flatMap(_.mode).exists(services.distribution.RoundSourceSnapshot.Checked)
+    case _                  => true
   }
 
   /** Whether a row of the Rating group applies to the round ([[shown]]; "Jurors and voting"'s rating too): the score,
     * worst mark and criteria only for a rated round, the criteria not at all while they are turned off for a round
     * that has none (`hasCriteria`).
     */
-  def ratingShown(field: String, round: db.scalikejdbc.Round, edit: controllers.RoundEditState, hasCriteria: Boolean): Boolean =
+  def ratingShown(field: String, round: db.scalikejdbc.Round, edit: controllers.RoundEditState, hasCriteria: Boolean)
+      : Boolean =
     field match {
       case "criteria"                  => round.isRated && !(edit.criteriaOff && !hasCriteria)
       case "averageRule" | "worstMark" => round.isRated
@@ -93,15 +97,16 @@ object RoundInfoRows {
   /** A row's value as text (the rows whose value is markup, the previous rounds', those left out and the directions'
     * and note's, are the template's).
     */
-  def text(field: String, info: RoundRulesPage, s: RoundChanges.Snapshot)(implicit messages: Messages): String = field match {
-    case TrackField if stored(s, field) == JsNull =>
-      TrackChip.automatic(info.round.getId, info.rounds).fold(messages("round.track.automatic.new"))(t =>
-        messages("round.track.automatic", t))
-    case "uploadDates"  => UploadDates.rule(info.round.uploadWindow)
-    case "distribution" =>
-      if (info.round.distribution > 0) messages("each.file.to.i.juror.s", info.round.distribution)
-      else messages("each.file.to.all.jurors")
-    case f if Filters(f) && stored(s, f) == JsNull => messages("no.filter")
-    case f => RoundChangeText.value(f, stored(s, f))
-  }
+  def text(field: String, info: RoundRulesPage, s: RoundChanges.Snapshot)(implicit messages: Messages): String =
+    field match {
+      case TrackField if stored(s, field) == JsNull =>
+        TrackChip.automatic(info.round.getId, info.rounds).fold(messages("round.track.automatic.new"))(t =>
+          messages("round.track.automatic", t))
+      case "uploadDates"  => UploadDates.rule(info.round.uploadWindow)
+      case "distribution" =>
+        if (info.round.distribution > 0) messages("each.file.to.i.juror.s", info.round.distribution)
+        else messages("each.file.to.all.jurors")
+      case f if Filters(f) && stored(s, f) == JsNull => messages("no.filter")
+      case f                                         => RoundChangeText.value(f, stored(s, f))
+    }
 }

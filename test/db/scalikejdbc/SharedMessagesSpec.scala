@@ -19,7 +19,8 @@ class SharedMessagesSpec extends AppDbSpec {
         (app.injector.instanceOf[MessagesApi] must beTheSameAs(sharedApi)) and
           (app.injector.instanceOf[Langs] must beTheSameAs(sharedLangs)) and
           (app.injector.instanceOf[CommonsSource] must beAnInstanceOf[FakeCommonsSource]) and
-          (app.injector.instanceOf[play.i18n.MessagesApi].get(play.i18n.Lang.forCode("uk"), "round.next.no.files") must_==
+          (app.injector.instanceOf[play.i18n.MessagesApi].get(play.i18n.Lang.forCode("uk"),
+            "round.next.no.files") must_==
             sharedApi("round.next.no.files")(play.api.i18n.Lang("uk")))
       }
     }

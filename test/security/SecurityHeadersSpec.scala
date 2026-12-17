@@ -98,7 +98,8 @@ class SecurityHeadersSpec extends AppDbSpec {
 
     "have no route that goes without the policy or the CSRF check (nocsp, nocsrf)" in {
       val routes = new String(Files.readAllBytes(new File("conf/routes").toPath), UTF_8)
-      routes.linesIterator.filter(_.trim.startsWith("+")).filter(l => l.contains("nocsp") || l.contains("nocsrf")).toSeq must beEmpty
+      routes.linesIterator.filter(_.trim.startsWith("+")).filter(l =>
+        l.contains("nocsp") || l.contains("nocsrf")).toSeq must beEmpty
     }
   }
 
@@ -115,9 +116,9 @@ class SecurityHeadersSpec extends AppDbSpec {
     "carry the headers: the tab icon, at /favicon.ico and as the layout links it, signed out" in {
       ProductionFilters.withSharedApp { app =>
         forall(Seq(
-          "/favicon.ico"                        -> "image/x-icon",
-          "/assets/images/favicon.svg"          -> "image/svg+xml",
-          "/assets/images/favicon-32.png"       -> "image/png",
+          "/favicon.ico" -> "image/x-icon",
+          "/assets/images/favicon.svg" -> "image/svg+xml",
+          "/assets/images/favicon-32.png" -> "image/png",
           "/assets/images/apple-touch-icon.png" -> "image/png"
         )) { case (path, mime) =>
           val result = file(app, path)
@@ -211,8 +212,10 @@ class SecurityHeadersSpec extends AppDbSpec {
 
     "carry the headers: a CSRF refusal (a cookieless sign-in without the token, N6)" in {
       ProductionFilters.withSharedApp { app =>
-        val result = route(app, FakeRequest(POST, "/auth").withHeaders(ACCEPT -> "text/html")
-          .withFormUrlEncodedBody("login" -> "a@example.com", "password" -> "x")).get
+        val result = route(app,
+          FakeRequest(POST, "/auth").withHeaders(ACCEPT -> "text/html")
+            .withFormUrlEncodedBody("login" -> "a@example.com", "password" -> "x"))
+          .get
         status(result) === FORBIDDEN
         secured(result)
       }
@@ -237,9 +240,11 @@ class SecurityHeadersSpec extends AppDbSpec {
           controllers.SessionLifetime.LastSeen -> "1")
         val (results, lines) = authLog {
           Seq(old, expired).map { session =>
-            val result = route(app, FakeRequest(POST, "/auth")
-              .withHeaders(HOST -> "evil.example.com", ACCEPT -> BrowserAccept)
-              .withSession(session: _*).withFormUrlEncodedBody("login" -> "x", "password" -> "y")).get
+            val result = route(app,
+              FakeRequest(POST, "/auth")
+                .withHeaders(HOST -> "evil.example.com", ACCEPT -> BrowserAccept)
+                .withSession(session: _*).withFormUrlEncodedBody("login" -> "x", "password" -> "y"))
+              .get
             Await.result(result, Duration(10, "seconds"))
           }
         }
@@ -305,7 +310,11 @@ class SecurityHeadersSpec extends AppDbSpec {
 
   /** `body` with `app` served by Play's server (Netty) on a free port. */
   private def served[T](app: Application)(body: Int => T): T = {
-    val port = { val s = new java.net.ServerSocket(0); try s.getLocalPort finally s.close() }
+    val port = {
+      val s = new java.net.ServerSocket(0);
+      try s.getLocalPort
+      finally s.close()
+    }
     val server = play.api.test.TestServer(port, app)
     server.start()
     try body(port)
@@ -322,7 +331,8 @@ class SecurityHeadersSpec extends AppDbSpec {
       out.write((requestLine + crlf + s"Host: localhost:$port" + crlf + s"Accept: $BrowserAccept" + crlf +
         "Connection: close" + crlf + crlf).getBytes(UTF_8))
       out.flush()
-      val lines = scala.io.Source.fromInputStream(socket.getInputStream, "UTF-8").getLines().takeWhile(_.nonEmpty).toList
+      val lines =
+        scala.io.Source.fromInputStream(socket.getInputStream, "UTF-8").getLines().takeWhile(_.nonEmpty).toList
       val code = lines.head.split(" ")(1).toInt
       val headers = lines.tail.map { l =>
         val i = l.indexOf(':')

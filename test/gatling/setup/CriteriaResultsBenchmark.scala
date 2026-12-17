@@ -48,7 +48,8 @@ object CriteriaResultsBenchmark {
   implicit private val session: DBSession = AutoSession
 
   def main(args: Array[String]): Unit = {
-    val status = try { body(); 0 } catch { case e: Throwable => e.printStackTrace(); 1 }
+    val status = try { body(); 0 }
+    catch { case e: Throwable => e.printStackTrace(); 1 }
     sys.exit(status)
   }
 
@@ -74,15 +75,17 @@ object CriteriaResultsBenchmark {
     db.scalikejdbc.ContestJuryJdbc.create(Some(1), "Bench", 2026, "Ukraine")
     val users = (1 to jurors).map { i =>
       db.scalikejdbc.User.create(db.scalikejdbc.User(s"Juror $i", s"juror$i@example.com", None, Set("jury"),
-        contestId = Some(1))).getId
+        contestId = Some(1)))
+        .getId
     }
     val criteria = (1 to criteriaCount).map(_.toLong)
     val round = Round(None, 1, Some("Criteria"), 1, rates = Round.ratesById(10), active = true, criterionIds = criteria)
     val created = db.scalikejdbc.Round.create(round)
     val plain = db.scalikejdbc.Round.create(Round(None, 2, Some("Plain"), 1, rates = Round.ratesById(10), active = true))
     val pageIds = (1L to (files + noiseFiles).toLong)
-    pageIds.grouped(5000).foreach(chunk => db.scalikejdbc.ImageJdbc.batchInsert(chunk.map(p =>
-      org.intracer.wmua.Image(p, s"File:Bench $p.jpg", None, None, 1000, 800, Some(s"${10 + p % 20}-101-$p")))))
+    pageIds.grouped(5000).foreach(chunk =>
+      db.scalikejdbc.ImageJdbc.batchInsert(chunk.map(p =>
+        org.intracer.wmua.Image(p, s"File:Bench $p.jpg", None, None, 1000, 800, Some(s"${10 + p % 20}-101-$p")))))
     // the criteria round: every file to every juror; the vote's rate the criteria's sum (U5)
     val rated = for (p <- 1L to files.toLong; u <- users) yield {
       val kind = rnd.nextInt(20) // 0: unrated, 1: partly, else rated
@@ -99,7 +102,9 @@ object CriteriaResultsBenchmark {
     val voteIds = sql"SELECT page_id, jury_id, id FROM vote WHERE round_id = ${created.getId}"
       .map(rs => (rs.long(1), rs.long(2)) -> rs.long(3)).list().toMap
     batch("INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (?, ?, ?)",
-      rated.flatMap { case (p, u, _, rs) => rs.zipWithIndex.map { case (r, i) => Seq(voteIds(p -> u), criteria(i), r) } })
+      rated.flatMap { case (p, u, _, rs) =>
+        rs.zipWithIndex.map { case (r, i) => Seq(voteIds(p -> u), criteria(i), r) }
+      })
     batch("INSERT INTO vote (page_id, jury_id, round_id, rate, monument_id) VALUES (?, ?, ?, ?, ?)",
       for (p <- (files + 1L) to (files + noiseFiles).toLong; u <- users.take(5))
         yield Seq(p, u, plain.getId, rnd.nextInt(11), s"${10 + p % 20}-101-$p"))
@@ -137,7 +142,8 @@ object CriteriaResultsBenchmark {
         val bs = Seq.newBuilder[Double]
         (0 until warmup + samples).foreach { i =>
           val (ta, tb) =
-            if (i % 2 == 0) { val x = ms(a())._2; x -> ms(b())._2 } else { val y = ms(b())._2; ms(a())._2 -> y }
+            if (i % 2 == 0) { val x = ms(a())._2; x -> ms(b())._2 }
+            else { val y = ms(b())._2; ms(a())._2 -> y }
           if (i >= warmup) { as += ta; bs += tb }
         }
         val (ra, rb) = (as.result(), bs.result())
@@ -148,7 +154,9 @@ object CriteriaResultsBenchmark {
 
       paired("file list page (1000 files), A files, B C3",
         () => fileList.files(Pager(1 + rnd.nextInt(pages1000), files, 1000)),
-        () => { val from = 1000 * rnd.nextInt(pages1000); CriteriaResults.of(round, allIds.slice(from, from + 1000), 0) })
+        () => {
+          val from = 1000 * rnd.nextInt(pages1000); CriteriaResults.of(round, allIds.slice(from, from + 1000), 0)
+        })
       paired("by-rate page (15 files), A files, B C3",
         () => byRate.files(Pager(1 + rnd.nextInt(pages15), files, 15)),
         () => { val from = 15 * rnd.nextInt(pages15); CriteriaResults.of(round, allIds.slice(from, from + 15), 0) })
@@ -157,7 +165,10 @@ object CriteriaResultsBenchmark {
         () => allIds.grouped(1000).foreach(CriteriaRate.averages(round.getId, _)))
       paired("large view (1 file), A grouped row, B averages + juror rates",
         () => { val p = allIds(rnd.nextInt(allIds.size)); fileList.query.withVotes(Seq(p)) },
-        () => { val p = allIds(rnd.nextInt(allIds.size)); CriteriaRate.averages(round.getId, Seq(p)); CriteriaRate.ratesOfFile(round.getId, p) })
+        () => {
+          val p = allIds(rnd.nextInt(allIds.size)); CriteriaRate.averages(round.getId, Seq(p));
+          CriteriaRate.ratesOfFile(round.getId, p)
+        })
 
       // variants of the averages query, against it as built (A)
       val rid0 = round.getId
@@ -168,8 +179,12 @@ object CriteriaResultsBenchmark {
               WHERE v.round_id = $rid0 AND v.page_id IN ($ids) AND v.rate > 0 AND cr.rate > 0
               GROUP BY v.page_id, cr.criterion_id $order""".map(rs => rs.long(1)).list()
       paired("averages 1000 files: A as built, B ORDER BY NULL",
-        () => { val from = 1000 * rnd.nextInt(pages1000); CriteriaRate.averages(round.getId, allIds.slice(from, from + 1000)) },
-        () => { val from = 1000 * rnd.nextInt(pages1000); variant(allIds.slice(from, from + 1000), sqls"ORDER BY NULL") })
+        () => {
+          val from = 1000 * rnd.nextInt(pages1000); CriteriaRate.averages(round.getId, allIds.slice(from, from + 1000))
+        },
+        () => {
+          val from = 1000 * rnd.nextInt(pages1000); variant(allIds.slice(from, from + 1000), sqls"ORDER BY NULL")
+        })
       paired("CSV averages: A by 1000 files, B one query by round",
         () => allIds.grouped(1000).foreach(CriteriaRate.averages(round.getId, _)),
         () => sql"""SELECT v.page_id, cr.criterion_id, AVG(cr.rate) FROM vote v
@@ -178,30 +193,40 @@ object CriteriaResultsBenchmark {
               WHERE v.round_id = $rid0 AND v.rate > 0 AND cr.rate > 0
               GROUP BY v.page_id, cr.criterion_id ORDER BY NULL""".map(rs => rs.long(1)).list())
       paired("rows read: A the 1000 files' rates, B their count only",
-        () => { val from = 1000 * rnd.nextInt(pages1000); val ids = allIds.slice(from, from + 1000)
+        () => {
+          val from = 1000 * rnd.nextInt(pages1000); val ids = allIds.slice(from, from + 1000)
           sql"""SELECT v.page_id, cr.criterion_id, cr.rate FROM vote v STRAIGHT_JOIN criteria_rate cr ON cr.vote_id = v.id
-                WHERE v.round_id = $rid0 AND v.page_id IN ($ids) AND v.rate > 0""".map(rs => rs.long(1)).list() },
-        () => { val from = 1000 * rnd.nextInt(pages1000); val ids = allIds.slice(from, from + 1000)
-          sql"""SELECT COUNT(*) FROM vote v WHERE v.round_id = $rid0 AND v.page_id IN ($ids) AND v.rate > 0""".map(_.long(1)).single() })
+                WHERE v.round_id = $rid0 AND v.page_id IN ($ids) AND v.rate > 0""".map(rs => rs.long(1)).list()
+        },
+        () => {
+          val from = 1000 * rnd.nextInt(pages1000); val ids = allIds.slice(from, from + 1000)
+          sql"""SELECT COUNT(*) FROM vote v WHERE v.round_id = $rid0 AND v.page_id IN ($ids) AND v.rate > 0""".map(
+            _.long(1)).single()
+        })
 
       def explain(name: String, q: SQLSyntax): Unit = {
         say(s"EXPLAIN $name:")
-        sql"EXPLAIN $q".map(rs => (1 to rs.metaData.getColumnCount).map(i => s"${rs.metaData.getColumnLabel(i)}=${rs.stringOpt(i).getOrElse("NULL")}").mkString(" "))
+        sql"EXPLAIN $q".map(rs =>
+          (1 to rs.metaData.getColumnCount).map(i =>
+            s"${rs.metaData.getColumnLabel(i)}=${rs.stringOpt(i).getOrElse("NULL")}").mkString(" "))
           .list().foreach(l => say("  " + l))
       }
       val page = allIds.take(1000)
       val rid = round.getId
-      explain("averages, 1000 files", sqls"""SELECT v.page_id, cr.criterion_id, AVG(cr.rate) FROM vote v
+      explain("averages, 1000 files",
+        sqls"""SELECT v.page_id, cr.criterion_id, AVG(cr.rate) FROM vote v
             STRAIGHT_JOIN criteria_rate cr ON cr.vote_id = v.id
             STRAIGHT_JOIN round_criterion rc ON rc.round_id = v.round_id AND rc.criterion_id = cr.criterion_id
             WHERE v.round_id = $rid AND v.page_id IN ($page) AND v.rate > 0 AND cr.rate > 0
             GROUP BY v.page_id, cr.criterion_id""")
-      explain("averages, 15 files, one juror", sqls"""SELECT v.page_id, cr.criterion_id, AVG(cr.rate) FROM vote v
+      explain("averages, 15 files, one juror",
+        sqls"""SELECT v.page_id, cr.criterion_id, AVG(cr.rate) FROM vote v
             STRAIGHT_JOIN criteria_rate cr ON cr.vote_id = v.id
             STRAIGHT_JOIN round_criterion rc ON rc.round_id = v.round_id AND rc.criterion_id = cr.criterion_id
             WHERE v.round_id = $rid AND v.page_id IN (${page.take(15)}) AND v.rate > 0 AND v.jury_id = 1 AND cr.rate > 0
             GROUP BY v.page_id, cr.criterion_id""")
-      explain("ratesOfFile", sqls"""SELECT v.id, cr.criterion_id, cr.rate FROM vote v
+      explain("ratesOfFile",
+        sqls"""SELECT v.id, cr.criterion_id, cr.rate FROM vote v
             STRAIGHT_JOIN criteria_rate cr ON cr.vote_id = v.id
             STRAIGHT_JOIN round_criterion rc ON rc.round_id = v.round_id AND rc.criterion_id = cr.criterion_id
             WHERE v.round_id = $rid AND v.page_id = ${page.head} AND cr.rate > 0""")

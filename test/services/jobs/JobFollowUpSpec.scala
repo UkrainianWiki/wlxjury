@@ -24,7 +24,9 @@ class JobFollowUpSpec extends DbSpec {
 
   private class SecondHandler extends JobHandler {
     val kind = "second"
-    def step(job: Job, ctx: StepContext): StepResult = { followUpsRun.incrementAndGet(); StepResult.Done(job.state, Progress()) }
+    def step(job: Job, ctx: StepContext): StepResult = {
+      followUpsRun.incrementAndGet(); StepResult.Done(job.state, Progress())
+    }
   }
 
   private def scheduler = new JobScheduler(Seq(new FirstHandler, new SecondHandler),
@@ -38,7 +40,8 @@ class JobFollowUpSpec extends DbSpec {
     "be queued as its job ends, its callback run, and run" in {
       queuedCallbacks.set(0); followUpsRun.set(0)
       val s = scheduler
-      val first = DB.localTx(implicit session => s.enqueue(NewJob(kind = "first", dedupeKey = Some("first:1")))).toOption.get
+      val first =
+        DB.localTx(implicit session => s.enqueue(NewJob(kind = "first", dedupeKey = Some("first:1")))).toOption.get
       s.started(first.id)
       (kinds === List("first" -> JobStatus.Done, "second" -> JobStatus.Done)) and (queuedCallbacks.get === 1) and
         (followUpsRun.get === 1)
@@ -49,7 +52,8 @@ class JobFollowUpSpec extends DbSpec {
       val s = scheduler
       DB.autoCommit(implicit session => sql"""INSERT INTO job (kind, dedupe_key, status, params, state)
         VALUES ('second', 'follow:1', 'queued', '{}', '{}')""".update())
-      val first = DB.localTx(implicit session => s.enqueue(NewJob(kind = "first", dedupeKey = Some("first:1")))).toOption.get
+      val first =
+        DB.localTx(implicit session => s.enqueue(NewJob(kind = "first", dedupeKey = Some("first:1")))).toOption.get
       s.started(first.id)
       (kinds === List("second" -> JobStatus.Queued, "first" -> JobStatus.Done)) and (queuedCallbacks.get === 0) and
         (followUpsRun.get === 0)

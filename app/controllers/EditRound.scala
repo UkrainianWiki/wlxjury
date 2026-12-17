@@ -1,12 +1,20 @@
 package controllers
 
 import db.scalikejdbc.{ContestJuryJdbc, CriterionJdbc, MediaType, Round, RoundCriterion, RoundLimits, User}
+import org.intracer.wmua.{
+  AverageRule,
+  BinaryOrder,
+  CategoryBoxes,
+  CategoryCombine,
+  CategoryOperation,
+  CategoryRule,
+  Criterion,
+  RejectedMode
+}
 import org.scalawiki.wlx.dto.SpecialNomination
-import org.intracer.wmua.{AverageRule, BinaryOrder, CategoryBoxes, CategoryCombine, CategoryOperation, CategoryRule, Criterion,
-  RejectedMode}
-import play.api.data.{Field, Form, FormError, Mapping}
 import play.api.data.Forms._
 import play.api.data.validation._
+import play.api.data.{Field, Form, FormError, Mapping}
 import services.distribution.RoundDistributionHandler
 
 import scala.util.Try
@@ -66,6 +74,7 @@ case class EditRound(
     toContestConfirmed: Boolean = false,
     extrasToContestConfirmed: Boolean = false
 ) {
+
   /** A Commons category is the chosen source (R6b). */
   def commonsCategory: Boolean = sourceMode.contains(services.distribution.RoundSourceSnapshot.CommonsCategory)
 
@@ -82,6 +91,7 @@ object EditRound {
       lastDay: Option[String] = None)
 
   object UploadChoice {
+
     /** The choice a saved rule shows: its mode and its days. */
     def of(window: Option[org.intracer.wmua.UploadWindow]): UploadChoice =
       window.fold(UploadChoice())(w => UploadChoice(w.mode, Some(w.firstDay.toString), Some(w.lastDay.toString)))
@@ -98,22 +108,25 @@ object EditRound {
     * `custom` (both required, the first not after the last, each a valid day). A refusal: the field it
     * belongs to, its message key and arguments.
     */
-  def uploadWindowOf(choice: UploadChoice, contest: Option[org.intracer.wmua.ContestJury]):
-      Either[(String, String, Seq[Any]), Option[org.intracer.wmua.UploadWindow]] = {
+  def uploadWindowOf(choice: UploadChoice, contest: Option[org.intracer.wmua.ContestJury])
+      : Either[(String, String, Seq[Any]), Option[org.intracer.wmua.UploadWindow]] = {
     import org.intracer.wmua.UploadWindow
     choice.mode match {
-      case UploadWindow.NoRule => Right(None)
+      case UploadWindow.NoRule  => Right(None)
       case UploadWindow.Contest =>
-        contest.flatMap(_.uploadWindow).map(w => Right(Some(w))).getOrElse(Left(("uploadRule", UploadNoContestPeriodKey, Nil)))
+        contest.flatMap(_.uploadWindow).map(w => Right(Some(w))).getOrElse(
+          Left(("uploadRule", UploadNoContestPeriodKey, Nil)))
       case UploadWindow.Custom =>
         val (first, last) = (choice.firstDay.filter(_.trim.nonEmpty), choice.lastDay.filter(_.trim.nonEmpty))
         (first.map(UploadWindow.day), last.map(UploadWindow.day)) match {
-          case (None, _) => Left(("uploadFirstDay", UploadDaysRequiredKey, Nil))
-          case (_, None) => Left(("uploadLastDay", UploadDaysRequiredKey, Nil))
-          case (Some(None), _) => Left(("uploadFirstDay", UploadDayInvalidKey, Seq(UploadWindow.MinDay, UploadWindow.MaxDay)))
-          case (_, Some(None)) => Left(("uploadLastDay", UploadDayInvalidKey, Seq(UploadWindow.MinDay, UploadWindow.MaxDay)))
+          case (None, _)       => Left(("uploadFirstDay", UploadDaysRequiredKey, Nil))
+          case (_, None)       => Left(("uploadLastDay", UploadDaysRequiredKey, Nil))
+          case (Some(None), _) =>
+            Left(("uploadFirstDay", UploadDayInvalidKey, Seq(UploadWindow.MinDay, UploadWindow.MaxDay)))
+          case (_, Some(None)) =>
+            Left(("uploadLastDay", UploadDayInvalidKey, Seq(UploadWindow.MinDay, UploadWindow.MaxDay)))
           case (Some(Some(f)), Some(Some(l))) if f.isAfter(l) => Left(("uploadLastDay", UploadDaysOrderKey, Nil))
-          case (Some(Some(f)), Some(Some(l))) =>
+          case (Some(Some(f)), Some(Some(l)))                 =>
             val zone = contest.map(_.zone).getOrElse(UploadWindow.FallbackZone)
             Right(Some(UploadWindow.of(UploadWindow.Custom, f, l, zone)))
         }
@@ -214,9 +227,10 @@ object EditRound {
     * as stored ([[Round.detailText]]: its line breaks as one character each, as a textarea's `maxlength`
     * counts them). Named as Play's maxLength, so the field gets that `maxlength` (bs.FieldView).
     */
-  private val detailLength: Constraint[String] = Constraint[String]("constraint.maxLength", Round.DetailsMaxLength) { s =>
-    if (Round.detailText(Some(s)).fold(0)(_.length) <= Round.DetailsMaxLength) Valid
-    else Invalid(ValidationError("error.maxLength", Round.DetailsMaxLength))
+  private val detailLength: Constraint[String] = Constraint[String]("constraint.maxLength", Round.DetailsMaxLength) {
+    s =>
+      if (Round.detailText(Some(s)).fold(0)(_.length) <= Round.DetailsMaxLength) Valid
+      else Invalid(ValidationError("error.maxLength", Round.DetailsMaxLength))
   }
 
   /** The informational deadline's earliest and latest dates (V119): a typo such as year 20026 is refused. */
@@ -379,95 +393,115 @@ object EditRound {
         "listToContestConfirmed" -> boolean,
         "categoryToContestConfirmed" -> boolean,
         "extrasToContestConfirmed" -> boolean)
-    )((edit, excludeCoi, selected, combine, topOrder, rejectedBy, criteria, criteriaShown, halfStar, averageRule, worstMark,
-        worstMarkShown, rejectedMode, rejectionFilter, excludeRounds, topUpWaiting, track, trackShown, sourceMode,
-        sourceFileList, sourceControlsShown, details) => {
-      val configured = (selected, combine.flatMap(CategoryCombine.parse)) match {
-        // the round form's two boxes and its choice: the rule they mean, stored as the operation
-        // select stored it (an exclusion's category as the first operand)
-        case (None, Some(choice)) =>
-          val rule = CategoryBoxes(edit.round.category, edit.round.excludeCategory, choice).rule
-          edit.round.copy(category = rule.first, excludeCategory = rule.second, categoryClause = rule.operation.storedValue)
-        case (None, None) => edit.round // Older clients omitted the clause; retain their inference.
-        case (Some(value), _) =>
-          val operation = CategoryOperation.fromForm(value).get
-          if (operation == CategoryOperation.Unrestricted)
-            edit.round.copy(category = None, excludeCategory = None, categoryClause = None)
-          else edit.round.copy(categoryClause = operation.storedValue,
-            excludeCategory = edit.round.excludeCategory.filter(_ => operation.requiresSecond))
-      }
-      val combined = rejectionFilter.flatMap(parseRejectionFilter)
-      val rejectedModeChoice = rejectionFilter.map(_ => combined.fold(NoRejectedFilter)(_._1.param)).orElse(rejectedMode)
-      val rejectedByChoice = if (rejectionFilter.isDefined) combined.map(_._2) else rejectedBy.flatMap(_.toIntOption).filter(_ > 0)
-      edit.copy(criteriaShown = criteriaShown, rejectedModeChoice = rejectedModeChoice, rejectedByChoice = rejectedByChoice,
-        round = configured.copy(excludeCoi = excludeCoi,
-        topBinaryOrder = edit.round.topImages.flatMap(_ => BinaryOrder.ofForm(topOrder)),
-        prevRejectedBy = rejectedByChoice.filterNot(_ => rejectedModeChoice.contains(NoRejectedFilter)),
-        prevRejectedMode = RejectedMode.fromStored(rejectedModeChoice),
-        criterionIds = criterionIdsOf(criteria), halfStar = halfStar,
-        averageRule = averageRule.flatMap(AverageRule.parse).getOrElse(AverageRule.Default),
-        worstMark = worstMark && worstMarkShown, excludeRounds = excludeRoundIdsOf(excludeRounds),
-        track = Round.trackLabel(track),
-        directions = Round.detailText(details._1), coordinatorNote = Round.detailText(details._2),
-        deadline = details._3.flatMap(EditRound.deadline)),
-        averageRuleShown = averageRule.isDefined, worstMarkShown = worstMarkShown, topUpWaiting = topUpWaiting,
-        trackShown = trackShown, sourceMode = sourceMode,
-        sourceFileList = sourceFileList.filter(_.trim.nonEmpty), sourceControlsShown = sourceControlsShown,
-        detailsShown = details._4,
-        upload = Option.when(details._8)(UploadChoice(details._5.getOrElse(org.intracer.wmua.UploadWindow.NoRule),
-          details._6, details._7)),
-        uploadShown = details._8, uploadSaveAnyway = details._9,
-        toContest = services.RoundService.ToContest(
-          if (sourceMode.contains(services.distribution.RoundSourceSnapshot.CommonsCategory)) details._12 else details._10,
-          details._11),
-        toContestConfirmed =
-          if (sourceMode.contains(services.distribution.RoundSourceSnapshot.CommonsCategory)) details._14 else details._13,
-        extrasToContestConfirmed = details._15)
-    })(edit => Some((edit, edit.round.excludeCoi, Some(edit.round.categoryRule.operation.formValue), None,
-      edit.round.topImages.filter(_ > 0).map(_ => edit.round.topOrderParam), edit.round.rejectedByFilter.map(_.toString),
-      edit.round.criterionIds.map(_.toString), edit.criteriaShown, edit.round.halfStar,
-      Some(edit.round.averageRule.param), edit.round.worstMark, edit.worstMarkShown,
-      Some(edit.round.rejectedByFilter.fold(NoRejectedFilter)(_ => edit.round.prevRejectedMode.param)),
-      Some(edit.round.rejectedByFilter.fold(NoRejectedFilter)(rejectionFilterValue(edit.round.prevRejectedMode, _))),
-      edit.round.excludeRounds.map(_.toString), edit.topUpWaiting, edit.round.track, edit.trackShown, edit.sourceMode,
-      edit.sourceFileList, edit.sourceControlsShown,
-      (edit.round.directions, edit.round.coordinatorNote, edit.round.deadline.map(_.toString), edit.detailsShown,
-        Some(edit.uploadChoice.mode), edit.uploadChoice.firstDay, edit.uploadChoice.lastDay, edit.uploadShown,
-        // the setting's box ticked in both panels (File list, Commons category): switching the source carries it
-        edit.uploadSaveAnyway, edit.toContest.list, edit.toContest.extras, edit.toContest.list,
-        edit.toContestConfirmed, edit.toContestConfirmed, edit.extrasToContestConfirmed))))
+    )(
+      (edit, excludeCoi, selected, combine, topOrder, rejectedBy, criteria, criteriaShown, halfStar, averageRule,
+          worstMark,
+          worstMarkShown, rejectedMode, rejectionFilter, excludeRounds, topUpWaiting, track, trackShown, sourceMode,
+          sourceFileList, sourceControlsShown, details) => {
+        val configured = (selected, combine.flatMap(CategoryCombine.parse)) match {
+          // the round form's two boxes and its choice: the rule they mean, stored as the operation
+          // select stored it (an exclusion's category as the first operand)
+          case (None, Some(choice)) =>
+            val rule = CategoryBoxes(edit.round.category, edit.round.excludeCategory, choice).rule
+            edit.round.copy(category = rule.first, excludeCategory = rule.second,
+              categoryClause = rule.operation.storedValue)
+          case (None, None)     => edit.round // Older clients omitted the clause; retain their inference.
+          case (Some(value), _) =>
+            val operation = CategoryOperation.fromForm(value).get
+            if (operation == CategoryOperation.Unrestricted)
+              edit.round.copy(category = None, excludeCategory = None, categoryClause = None)
+            else edit.round.copy(categoryClause = operation.storedValue,
+              excludeCategory = edit.round.excludeCategory.filter(_ => operation.requiresSecond))
+        }
+        val combined = rejectionFilter.flatMap(parseRejectionFilter)
+        val rejectedModeChoice =
+          rejectionFilter.map(_ => combined.fold(NoRejectedFilter)(_._1.param)).orElse(rejectedMode)
+        val rejectedByChoice =
+          if (rejectionFilter.isDefined) combined.map(_._2) else rejectedBy.flatMap(_.toIntOption).filter(_ > 0)
+        edit.copy(criteriaShown = criteriaShown, rejectedModeChoice = rejectedModeChoice,
+          rejectedByChoice = rejectedByChoice,
+          round = configured.copy(excludeCoi = excludeCoi,
+            topBinaryOrder = edit.round.topImages.flatMap(_ => BinaryOrder.ofForm(topOrder)),
+            prevRejectedBy = rejectedByChoice.filterNot(_ => rejectedModeChoice.contains(NoRejectedFilter)),
+            prevRejectedMode = RejectedMode.fromStored(rejectedModeChoice),
+            criterionIds = criterionIdsOf(criteria), halfStar = halfStar,
+            averageRule = averageRule.flatMap(AverageRule.parse).getOrElse(AverageRule.Default),
+            worstMark = worstMark && worstMarkShown, excludeRounds = excludeRoundIdsOf(excludeRounds),
+            track = Round.trackLabel(track),
+            directions = Round.detailText(details._1), coordinatorNote = Round.detailText(details._2),
+            deadline = details._3.flatMap(EditRound.deadline)),
+          averageRuleShown = averageRule.isDefined, worstMarkShown = worstMarkShown, topUpWaiting = topUpWaiting,
+          trackShown = trackShown, sourceMode = sourceMode,
+          sourceFileList = sourceFileList.filter(_.trim.nonEmpty), sourceControlsShown = sourceControlsShown,
+          detailsShown = details._4,
+          upload = Option.when(details._8)(UploadChoice(details._5.getOrElse(org.intracer.wmua.UploadWindow.NoRule),
+            details._6, details._7)),
+          uploadShown = details._8, uploadSaveAnyway = details._9,
+          toContest = services.RoundService.ToContest(
+            if (sourceMode.contains(services.distribution.RoundSourceSnapshot.CommonsCategory)) details._12
+            else details._10,
+            details._11),
+          toContestConfirmed =
+            if (sourceMode.contains(services.distribution.RoundSourceSnapshot.CommonsCategory)) details._14
+            else details._13,
+          extrasToContestConfirmed = details._15)
+      })(edit =>
+      Some((edit, edit.round.excludeCoi, Some(edit.round.categoryRule.operation.formValue), None,
+        edit.round.topImages.filter(_ > 0).map(_ => edit.round.topOrderParam),
+        edit.round.rejectedByFilter.map(_.toString),
+        edit.round.criterionIds.map(_.toString), edit.criteriaShown, edit.round.halfStar,
+        Some(edit.round.averageRule.param), edit.round.worstMark, edit.worstMarkShown,
+        Some(edit.round.rejectedByFilter.fold(NoRejectedFilter)(_ => edit.round.prevRejectedMode.param)),
+        Some(edit.round.rejectedByFilter.fold(NoRejectedFilter)(rejectionFilterValue(edit.round.prevRejectedMode, _))),
+        edit.round.excludeRounds.map(_.toString), edit.topUpWaiting, edit.round.track, edit.trackShown, edit.sourceMode,
+        edit.sourceFileList, edit.sourceControlsShown,
+        (edit.round.directions, edit.round.coordinatorNote, edit.round.deadline.map(_.toString), edit.detailsShown,
+          Some(edit.uploadChoice.mode), edit.uploadChoice.firstDay, edit.uploadChoice.lastDay, edit.uploadShown,
+          // the setting's box ticked in both panels (File list, Commons category): switching the source carries it
+          edit.uploadSaveAnyway, edit.toContest.list, edit.toContest.extras, edit.toContest.list,
+          edit.toContestConfirmed, edit.toContestConfirmed, edit.extrasToContestConfirmed))))
       .verifying(validCategories)
       .verifying(validCriteria)
       .verifying(validRejectedBy)
       .verifying(validWorstMark)
       .verifying(validExcludedRounds)
-      .verifying("round.source.mode.required", edit =>
-        ((!edit.sourceControlsShown && edit.sourceMode.isEmpty) || edit.sourceMode.exists {
-          // previous rounds with another source: their own message, at the previous rounds (below), with
-          // this one too for a category source with no category the round takes its files from
-          case "all" | "list" => true
-          case "category" => services.distribution.RoundSourceSnapshot.includesCategory(edit.round)
-          // a Commons category (R6b): chosen; a missing category is said at its box (below, review F53)
-          case services.distribution.RoundSourceSnapshot.CommonsCategory => true
-          case "previous" => edit.round.previousIds.nonEmpty
-          case _          => false
-        }))
+      .verifying("round.source.mode.required",
+        edit =>
+          ((!edit.sourceControlsShown && edit.sourceMode.isEmpty) || edit.sourceMode.exists {
+            // previous rounds with another source: their own message, at the previous rounds (below), with
+            // this one too for a category source with no category the round takes its files from
+            case "all" | "list" => true
+            case "category"     => services.distribution.RoundSourceSnapshot.includesCategory(edit.round)
+            // a Commons category (R6b): chosen; a missing category is said at its box (below, review F53)
+            case services.distribution.RoundSourceSnapshot.CommonsCategory => true
+            case "previous"                                                => edit.round.previousIds.nonEmpty
+            case _                                                         => false
+          }))
       // a Commons category chosen with no category the round takes its files from: said at "Only files in category"
-      .verifying(CommonsCategoryRequiredKey, edit =>
-        !edit.sourceMode.contains(services.distribution.RoundSourceSnapshot.CommonsCategory) ||
-          services.distribution.RoundSourceSnapshot.includesCategory(edit.round))
+      .verifying(CommonsCategoryRequiredKey,
+        edit =>
+          !edit.sourceMode.contains(services.distribution.RoundSourceSnapshot.CommonsCategory) ||
+            services.distribution.RoundSourceSnapshot.includesCategory(edit.round))
       // previous rounds chosen (a panel the admin left: without a script it still posts them) while
       // another source is: said at the previous rounds, whose panel then shows
-      .verifying("round.source.previous.unused", edit => edit.round.previousIds.isEmpty ||
-        !edit.sourceMode.exists(Set("all", "category", "list", services.distribution.RoundSourceSnapshot.CommonsCategory)))
+      .verifying("round.source.previous.unused",
+        edit =>
+          edit.round.previousIds.isEmpty ||
+            !edit.sourceMode.exists(
+              Set("all", "category", "list", services.distribution.RoundSourceSnapshot.CommonsCategory)))
       // all contest files with a category the round only takes files from is the category source
-      .verifying("round.source.all.category", edit => !(edit.sourceMode.contains("all") &&
-        services.distribution.RoundSourceSnapshot.includesCategory(edit.round)))
-      .verifying("round.source.list.required", edit => !edit.sourceMode.contains("list") ||
-        edit.sourceFileList.exists(services.distribution.RoundSourceSnapshot.readable))
+      .verifying("round.source.all.category",
+        edit =>
+          !(edit.sourceMode.contains("all") &&
+            services.distribution.RoundSourceSnapshot.includesCategory(edit.round)))
+      .verifying("round.source.list.required",
+        edit =>
+          !edit.sourceMode.contains("list") ||
+            edit.sourceFileList.exists(services.distribution.RoundSourceSnapshot.readable))
       // a list over its limits, with them: its own message
       .verifying(Constraint[EditRound]("round.source.list.too.long") { edit =>
-        if (edit.sourceMode.contains("list") && edit.sourceFileList.exists(services.distribution.RoundSourceSnapshot.tooLong))
+        if (edit.sourceMode.contains("list") && edit.sourceFileList.exists(
+            services.distribution.RoundSourceSnapshot.tooLong))
           Invalid(ValidationError(SourceListTooLongKey, services.distribution.RoundSourceSnapshot.MaxLines,
             services.distribution.RoundSourceSnapshot.MaxChars))
         else Valid

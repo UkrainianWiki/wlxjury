@@ -1,7 +1,7 @@
 package services.distribution
 
 import org.specs2.mutable.Specification
-import play.api.i18n.Messages.{parse, UrlMessageSource}
+import play.api.i18n.Messages.{UrlMessageSource, parse}
 import play.api.i18n.{DefaultMessagesApi, Lang, MessagesImpl}
 import play.api.libs.json._
 import services.jobs.JobError
@@ -78,10 +78,12 @@ class RoundEditingFormatsSpec extends Specification {
       foreach(langs) { l =>
         implicit val m: MessagesImpl = messages(l)
         // too few receivers: every file to every juror (0), one juror per file, two
-        val alone = Seq("0", "1", "2").map(n => n -> JobError(RoundRebalanceHandler.AloneKey, Seq("Alice", "3", n)).message)
+        val alone =
+          Seq("0", "1", "2").map(n => n -> JobError(RoundRebalanceHandler.AloneKey, Seq("Alice", "3", n)).message)
         (JobError(RoundRebalanceHandler.FewReceiversKey, Seq("3", "1")).message must not(beEmpty)) and
           foreach(alone) { case (n, text) =>
-            (text aka s"$l N=$n" must contain("Alice")) and (text must contain("3")) and (text must not(contain("{"))) and
+            (text aka s"$l N=$n" must contain("Alice")) and (text must contain("3")) and
+              (text must not(contain("{"))) and
               (text must not(contain("''")))
           } and
           // N = 2: the count is in the text; each N its own wording
@@ -145,10 +147,12 @@ class RoundEditingFormatsSpec extends Specification {
     "keep their apostrophes for several (a quote in a choice segment holding an argument is lost)" in {
       val en = messages("en")
       val fr = messages("fr")
-      (en("coi.count", 3) must contain("contest's files are")) and (en("coi.count.round", 3, 7) must contain("round's files are")) and
+      (en("coi.count", 3) must contain("contest's files are")) and (en("coi.count.round", 3, 7) must contain(
+        "round's files are")) and
         (en("round.juror.reassign.cancelled.partway", 3L, "1") must contain("juror's unrated files had")) and
         (en("round.juror.reassign.cancelled.removed", 3L, "1") must contain("juror's unrated files were")) and
-        (fr("coi.count", 3) must contain("conflits d'intérêts")) and (fr("coi.count.round", 3, 7) must contain("conflits d'intérêts")) and
+        (fr("coi.count", 3) must contain("conflits d'intérêts")) and (fr("coi.count.round", 3, 7) must contain(
+          "conflits d'intérêts")) and
         (fr("authors.normalize.uploader", 3L) must contain("téléverseur d'origine")) and
         (fr("authors.normalize.restored", 3L) must contain("points d'interrogation")) and
         (fr("authors.normalize.not.restored", 3L) must contain("points d'interrogation")) and
@@ -158,20 +162,30 @@ class RoundEditingFormatsSpec extends Specification {
 
     "read right in French for 0, 1 and several (the changed keys)" in {
       val fr = messages("fr")
-      (fr("round.juror.add.split.waiting", "Y", 1L) must startWith("Y reçoit le fichier qui attend un juré et qu'il peut prendre")) and
-        (fr("round.juror.add.split.waiting", "Y", 3L) must startWith("Y reçoit les 3 fichiers qui attendent un juré et qu'il peut")) and
-        (fr("round.juror.reassign.cancelled.partway", 0L, "1") must startWith("Réattribution annulée après qu'aucun des fichiers")) and
-        (fr("round.juror.reassign.cancelled.partway", 1L, "1") must startWith("Réattribution annulée après que 1 fichier non noté")) and
-        (fr("round.juror.reassign.cancelled.partway", 3L, "1") must startWith("Réattribution annulée après que 3 fichiers non notés")) and
-        (fr("round.juror.reassign.cancelled.removed", 0L, "1") must startWith("Réattribution annulée après qu'aucun des fichiers")) and
-        (fr("round.juror.reassign.cancelled.removed", 1L, "1") must contain("que 1 fichier non noté du juré lui a été retiré")) and
-        (fr("round.juror.reassign.cancelled.removed", 3L, "1") must contain("que 3 fichiers non notés du juré lui ont été retirés")) and
+      (fr("round.juror.add.split.waiting", "Y", 1L) must startWith(
+        "Y reçoit le fichier qui attend un juré et qu'il peut prendre")) and
+        (fr("round.juror.add.split.waiting", "Y", 3L) must startWith(
+          "Y reçoit les 3 fichiers qui attendent un juré et qu'il peut")) and
+        (fr("round.juror.reassign.cancelled.partway", 0L, "1") must startWith(
+          "Réattribution annulée après qu'aucun des fichiers")) and
+        (fr("round.juror.reassign.cancelled.partway", 1L, "1") must startWith(
+          "Réattribution annulée après que 1 fichier non noté")) and
+        (fr("round.juror.reassign.cancelled.partway", 3L, "1") must startWith(
+          "Réattribution annulée après que 3 fichiers non notés")) and
+        (fr("round.juror.reassign.cancelled.removed", 0L, "1") must startWith(
+          "Réattribution annulée après qu'aucun des fichiers")) and
+        (fr("round.juror.reassign.cancelled.removed", 1L, "1") must contain(
+          "que 1 fichier non noté du juré lui a été retiré")) and
+        (fr("round.juror.reassign.cancelled.removed", 3L, "1") must contain(
+          "que 3 fichiers non notés du juré lui ont été retirés")) and
         (fr("job.error.rebalance.invariants.count", "3", 1L) must contain("1 fichier de plus n'est plus")) and
         (fr("job.error.rebalance.invariants.count", "3", 4L) must contain("4 fichiers de plus ne sont plus")) and
         (fr("job.error.rebalance.invariants", "3", 1L, "9") must contain("1 fichier n'est plus")) and
         (fr("job.error.rebalance.invariants", "3", 4L, "9") must contain("4 fichiers ne sont plus")) and
-        (fr("round.juror.preview.stale", "Voir ce que cela fait") === "Les cases ont changé : cliquez d'abord sur « Voir ce que cela fait ».") and
-        (fr("authors.normalize.restored", 1L) === "dont 1 rétabli depuis Commons (compte enregistré en points d'interrogation)")
+        (fr("round.juror.preview.stale",
+          "Voir ce que cela fait") === "Les cases ont changé : cliquez d'abord sur « Voir ce que cela fait ».") and
+        (fr("authors.normalize.restored",
+          1L) === "dont 1 rétabli depuis Commons (compte enregistré en points d'interrogation)")
     }
 
     "say 1 file, not 1 files, in English" in {
@@ -181,14 +195,16 @@ class RoundEditingFormatsSpec extends Specification {
         (en("round.juror.reassign.result", 1L, 1, "A +1") === "1 unrated file → 1 juror: A +1.") and
         (en("coi.count", 1) must startWith("1 of the contest's files is a conflict")) and
         (en("coi.count", 3) must startWith("3 of the contest's files are conflicts")) and
-        (en("round.juror.reassign.cancelled.partway", 2L, "1") must contain("after 2 of the juror's unrated files had")) and
+        (en("round.juror.reassign.cancelled.partway", 2L, "1") must contain(
+          "after 2 of the juror's unrated files had")) and
         (en("round.waiting.topup", 1L) === "Also give out the 1 file waiting for a juror")
     }
 
     "word a change of jurors per file to 0 as all jurors, never as an option's text (F37)" in {
       foreach(langs) { l =>
         val m = messages(l)
-        val texts = Seq(m("round.quorum.confirm", 0), m("round.quorum.queued", 3L, 0), m("round.quorum.done", 3L, 0, 1L, 2L))
+        val texts =
+          Seq(m("round.quorum.confirm", 0), m("round.quorum.queued", 3L, 0), m("round.quorum.done", 3L, 0, 1L, 2L))
         foreach(texts) { t =>
           (t aka s"$l" must not(contain("{"))) and (t must not(contain("0 "))) and (t must not(contain("''")))
         }
@@ -201,7 +217,7 @@ class RoundEditingFormatsSpec extends Specification {
       (en("round.quorum.short", 3L, 2, 1L, 2L) must contain("files can't reach 2 jurors")) and
         (en("round.quorum.queued", 3L, 0) ===
           "Changing the jurors per file of round 3 to all jurors: queued. While the job runs, a line above the jurors says so; " +
-            "reload the page to see when it has finished.") and
+          "reload the page to see when it has finished.") and
         (en("round.quorum.confirm", 0) === "Give each file to all jurors") and
         (en("round.quorum.confirm", 2) === "Change to 2 jurors per file") and
         (fr("round.waiting.author", 3L, 2) must contain("que le tour n'en donne")) and
@@ -221,8 +237,10 @@ class RoundEditingFormatsSpec extends Specification {
       val add = Json.obj("phase" -> "move", "filesGiven" -> 5, "frozen" -> Json.arr(3), "checks" -> old)
       val reassign = Json.obj("phase" -> "aside", "stopped" -> true, "frozen" -> Json.arr(3), "checks" -> old)
       (old.as[VerifyChecks] === VerifyChecks(None, Seq(7L, 8L))) and
-        (add.validate[RebalanceState].asOpt.map(s => (s.phase, s.filesGiven, s.frozen)) must beSome(("move", 5L, Seq(3L)))) and
-        (reassign.validate[ReassignState].asOpt.map(s => (s.phase, s.stopped, s.frozen)) must beSome(("aside", true, Seq(3L)))) and
+        (add.validate[RebalanceState].asOpt.map(s => (s.phase, s.filesGiven, s.frozen)) must beSome(
+          ("move", 5L, Seq(3L)))) and
+        (reassign.validate[ReassignState].asOpt.map(s => (s.phase, s.stopped, s.frozen)) must beSome(
+          ("aside", true, Seq(3L)))) and
         (Json.obj("waitingPages" -> "x").as[VerifyChecks] === VerifyChecks()) and
         (Json.toJsObject(VerifyChecks(Some(Map("1" -> ViolationBaseline(1L, Seq(5L)))), Seq(7L))).as[VerifyChecks] ===
           VerifyChecks(Some(Map("1" -> ViolationBaseline(1L, Seq(5L)))), Seq(7L)))
@@ -257,7 +275,8 @@ class RoundEditingFormatsSpec extends Specification {
       val more = RoundRebalanceHandler.addSplit(0, donors, share + 5)
       val none = RoundRebalanceHandler.addSplit(0, donors, 0)
       (share === 7L) and
-        (fewer.waiting === 3L) and (fewer.fromDonors === Map(2L -> 1L, 3L -> 1L, 4L -> 2L)) and (fewer.total === share) and
+        (fewer.waiting === 3L) and
+        (fewer.fromDonors === Map(2L -> 1L, 3L -> 1L, 4L -> 2L)) and (fewer.total === share) and
         (equal.waiting === share) and (equal.fromDonors must beEmpty) and (equal.waitingLeft === 0L) and
         (more.waiting === share) and (more.fromDonors must beEmpty) and (more.waitingLeft === 5L) and
         (none === RoundRebalanceHandler.AddSplit(0L, RoundRebalanceHandler.quotas(0, donors), 0L, 7L))
@@ -275,7 +294,9 @@ class RoundEditingFormatsSpec extends Specification {
     "take from the most loaded first, summing exactly, none negative" in {
       val donors = Seq(1L -> 40L, 2L -> 30L, 3L -> 5L)
       val all = (0L to 75L).map(t => t -> RoundRebalanceHandler.fromTop(t, donors))
-      (all.forall { case (t, q) => q.values.sum == t && q.values.forall(_ > 0) && q.forall { case (d, n) => n <= donors.toMap.apply(d) } }
+      (all.forall { case (t, q) =>
+        q.values.sum == t && q.values.forall(_ > 0) && q.forall { case (d, n) => n <= donors.toMap.apply(d) }
+      }
         must beTrue) and
         (RoundRebalanceHandler.fromTop(10, donors) === Map(1L -> 10L)) and
         (RoundRebalanceHandler.fromTop(20, donors) === Map(1L -> 15L, 2L -> 5L)) and

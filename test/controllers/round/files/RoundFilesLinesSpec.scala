@@ -13,9 +13,9 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.series.{ContestSeries, SeriesAdmins}
+import testkit.RoundPhaseFixtures.Who
 import testkit.SignIn._
 import testkit.{AppDbSpec, RoundPhaseFixtures}
-import testkit.RoundPhaseFixtures.Who
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -39,7 +39,8 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
   private def signed(who: Who, base: FakeRequest[play.api.mvc.AnyContentAsEmpty.type]) =
     who.user.fold(base)(base.signedInAs(_, who.current)).withCSRFToken
 
-  private def get(app: Application, who: Who, path: String): Future[Result] = route(app, signed(who, FakeRequest(GET, path))).get
+  private def get(app: Application, who: Who, path: String): Future[Result] =
+    route(app, signed(who, FakeRequest(GET, path))).get
 
   private def doc(app: Application, who: Who, path: String): Document = Jsoup.parse(contentAsString(get(app, who, path)))
 
@@ -47,7 +48,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
   private def answer(result: Future[Result]): String = status(result) match {
     case SEE_OTHER | FOUND if redirectLocation(result).exists(_.startsWith("/auth")) => "sign-in"
     case SEE_OTHER | FOUND => s"${status(result)} to ${redirectLocation(result).getOrElse("")}"
-    case code => code.toString
+    case code              => code.toString
   }
 
   private def files(r: Long) = s"/admin/rounds/$r/files"
@@ -67,7 +68,8 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
   /** A version of `r`'s source (`mode`), with `lines`; a proposed one of the source preview `preview`. Written after the
     * round's others: its current source unless it is proposed or another is written after it.
     */
-  private def version(c: PhaseContest, r: Round, lines: Seq[L], mode: String = "list", preview: Option[Long] = None): Long =
+  private def version(c: PhaseContest, r: Round, lines: Seq[L], mode: String = "list", preview: Option[Long] = None)
+      : Long =
     DB.autoCommit { implicit s =>
       val id = sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode, preview_job_id)
         VALUES (${r.getId}, ${c.id}, ${c.admin.getId}, $mode, $preview)""".updateAndReturnGeneratedKey()
@@ -75,7 +77,8 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         sql"""INSERT INTO round_source_input (source_id, line_number, submitted, outcome, page_id)
           VALUES ($id, ${i + 1}, ${l.submitted}, ${l.outcome}, ${l.pageId})""".update()
         for (p <- l.pageId; d <- l.disposition) {
-          val info = Json.stringify(Json.toJson(Image(p, l.submitted))(services.distribution.RoundSourceSnapshot.imageFormat))
+          val info =
+            Json.stringify(Json.toJson(Image(p, l.submitted))(services.distribution.RoundSourceSnapshot.imageFormat))
           sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, checked_info, disposition, reason)
             VALUES ($id, $p, ${l.submitted}, $info, $d, ${l.reason})""".update()
         }
@@ -98,7 +101,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private def statements(app: Application, who: Who, path: String): Seq[String] = {
     status(get(app, who, path)) // the first request warms what is cached
-    val seen     = scala.collection.mutable.ListBuffer.empty[String]
+    val seen = scala.collection.mutable.ListBuffer.empty[String]
     val previous = GlobalSettings.queryCompletionListener
     GlobalSettings.queryCompletionListener = (sql, params, ms) => {
       seen.synchronized(seen += (sql + " " + params.mkString("[", ", ", "]"))); previous(sql, params, ms)
@@ -115,7 +118,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** `f`'s result and the lines logged on `security.authz` meanwhile. */
   private def authzLog[T](f: => T): (T, Seq[String]) = {
-    val logger   = org.slf4j.LoggerFactory.getLogger("security.authz").asInstanceOf[ch.qos.logback.classic.Logger]
+    val logger = org.slf4j.LoggerFactory.getLogger("security.authz").asInstanceOf[ch.qos.logback.classic.Logger]
     val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
     appender.start()
     logger.addAppender(appender)
@@ -138,21 +141,26 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         val d = Jsoup.parse(contentAsString(res))
         val m = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
         def count(show: String) = d.select(s"#round-source-tab-$show").text
-        def statuses = d.select("#round-source-lines tbody tr").asScala.map(tr => tr.select("td").get(1).text -> tr.select("td").get(2).text).toMap
+        def statuses = d.select("#round-source-lines tbody tr").asScala.map(tr =>
+          tr.select("td").get(1).text -> tr.select("td").get(2).text).toMap
         (status(res) === OK) and (header(CACHE_CONTROL, res) must beSome("no-store")) and
           (d.select("#round-source-title").first.tagName === "h2") and
-          (d.select("#round-source-title").text must startWith(m("round.source.page.title", views.RoundLabel.of(round)(m)))) and
-          (count("all") must endWith("5")) and (count("eligible") must endWith("1")) and (count("ineligible") must endWith("2")) and
+          (d.select("#round-source-title").text must startWith(
+            m("round.source.page.title", views.RoundLabel.of(round)(m)))) and
+          (count("all") must endWith("5")) and (count("eligible") must endWith("1")) and
+          (count("ineligible") must endWith("2")) and
           (count("notfound") must endWith("1")) and (count("skipped") must endWith("1")) and
           (d.select("#round-source-tabs [aria-current]").asScala.map(_.id).toSeq === Seq("round-source-tab-all")) and
-          (rows(d) === Seq("File:Eligible.jpg", "File:Small.jpg", "File:Author.jpg", "File:Missing.jpg", "File:Gone.jpg (" + m("round.source.given.id", "7") + ")")) and
+          (rows(d) === Seq("File:Eligible.jpg", "File:Small.jpg", "File:Author.jpg", "File:Missing.jpg",
+            "File:Gone.jpg (" + m("round.source.given.id", "7") + ")")) and
           (statuses("File:Author.jpg") === m("round.source.status.ineligible.coi")) and
           (statuses("File:Small.jpg") === m("round.source.status.ineligible.mpx")) and
           (d.select("#round-source-reasons").text must contain(m("round.source.reason.coi"))) and
           (d.select("#round-source-report").attr("href") === s"/admin/rounds/source/$v/report") and
           (d.select("#round-source-line-help").size === 1) and
           // inside the page: its header (one h1), its head and its tabs, the lines tab marked; no gallery, no place menu
-          (d.select("h1").size === 1) and (d.select("#round-header").size === 1) and (d.select("#round-review-tabs").size === 1) and
+          (d.select("h1").size === 1) and (d.select("#round-header").size === 1) and
+          (d.select("#round-review-tabs").size === 1) and
           (d.select("#round-review-tabs a").asScala.map(_.id).toSeq ===
             Seq("round-review-tab-in", "round-review-tab-deleted", "round-review-tab-dq", "round-review-tab-lines")) and
           (d.select("#round-review-tabs [aria-current]").asScala.map(_.id).toSeq === Seq("round-review-tab-lines")) and
@@ -166,7 +174,8 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
           (doc(app, a.admin, s"${tab(r)}&show=eligible").select("#round-source-tab-all").text must endWith("5")) and
           // the tab is listed on the page's other tabs too, with no count of its own
           (doc(app, a.admin, files(r)).select("#round-review-tab-lines").attr("href") === tab(r)) and
-          (doc(app, a.admin, files(r)).select("#round-review-tab-lines .badge, #round-review-tab-lines .wlx-count").size === 0)
+          (doc(app, a.admin, files(r)).select(
+            "#round-review-tab-lines .badge, #round-review-tab-lines .wlx-count").size === 0)
       }
     }
 
@@ -179,7 +188,8 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         version(c, round, five(c).take(2), mode = services.distribution.RoundSourceSnapshot.CommonsCategory)
         val m = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
         val d = doc(app, a.admin, tab(r))
-        (d.select("#round-source-title").text must startWith(m("round.source.page.title.commons_category", views.RoundLabel.of(round)(m)))) and
+        (d.select("#round-source-title").text must startWith(
+          m("round.source.page.title.commons_category", views.RoundLabel.of(round)(m)))) and
           (rows(d).size === 2)
       }
     }
@@ -197,14 +207,16 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         val o = doc(app, a.admin, tab(r, older))
         val p = doc(app, a.organizer, s"${tab(r, proposed)}&from=rules&$qs")
         val cur = doc(app, a.admin, tab(r, current))
-        (rows(o) === Seq("File:Eligible.jpg", "File:Small.jpg")) and (o.select("#round-source-tab-all").text must endWith("2")) and
+        (rows(o) === Seq("File:Eligible.jpg", "File:Small.jpg")) and (o.select(
+          "#round-source-tab-all").text must endWith("2")) and
           (o.select("#round-source-proposed, #round-source-preview").size === 0) and
           (o.select("#round-source-report").attr("href") === s"/admin/rounds/source/$older/report") and
           // the version named is shown, marked; the tab's link keeps it
           (o.select("#round-review-tabs [aria-current]").asScala.map(_.id).toSeq === Seq("round-review-tab-lines")) and
           (o.select("#round-review-tab-lines").attr("href") === tab(r, older)) and
           (rows(p).size === 2) and (p.select("#round-source-proposed").size === 1) and
-          (p.select("#round-source-preview").attr("href") === s"/admin/rounds/$r/source/preview/$job?from=rules&$qs") and
+          (p.select("#round-source-preview").attr(
+            "href") === s"/admin/rounds/$r/source/preview/$job?from=rules&$qs") and
           // named after the page it goes back to (flow rule N2)
           (p.select("#round-source-preview").text === "Back to Preview of a file change") and
           (rows(cur).size === 5) and (cur.select("#round-source-proposed").size === 0) and
@@ -258,7 +270,8 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         val afterPage = doc(app, a.admin, page2)
         val notProposed = doc(app, a.admin, s"${tab(r, older)}&from=rules&$qs")
         val back = s"/admin/rounds/$r/source/preview/$job?from=rules&$qs"
-        (own(opened) must not(beEmpty)) and forall(own(opened))(u => (u must contain("from=rules")) and (u must contain(qs))) and
+        (own(opened) must not(beEmpty)) and forall(own(opened))(u =>
+          (u must contain("from=rules")) and (u must contain(qs))) and
           (afterAll.select("#round-source-preview").attr("href") === back) and
           (afterPage.select("#round-source-preview").attr("href") === back) and
           (own(notProposed) must not(beEmpty)) and forall(own(notProposed))(u => u must not(contain("from=")))
@@ -273,7 +286,8 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         val r = round.getId
         val older = version(c, round, five(c).take(2))
         val current = version(c, round, five(c))
-        def sourceLinks(d: Document) = d.select("#round-review-source a.round-source-link").asScala.map(_.attr("href")).toSeq
+        def sourceLinks(d: Document) =
+          d.select("#round-review-source a.round-source-link").asScala.map(_.attr("href")).toSeq
         val onOlder = doc(app, a.admin, tab(r, older))
         val onCurrent = doc(app, a.admin, tab(r))
         val onCurrentNamed = doc(app, a.admin, tab(r, current))
@@ -281,8 +295,9 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         (sourceLinks(onOlder) === Seq(tab(r))) and (sourceLinks(onCurrent) must beEmpty) and
           (sourceLinks(onCurrentNamed) must beEmpty) and (sourceLinks(first) === Seq(tab(r))) and
           (first.select("#round-review-source-reasons").size === 1) and
-          forall(Seq(onOlder, onCurrent, onCurrentNamed))(d => (d.select("#round-review-source-reasons").size === 0) and
-            (d.select("#round-source-reasons").size === 1))
+          forall(Seq(onOlder, onCurrent, onCurrentNamed))(d =>
+            (d.select("#round-review-source-reasons").size === 0) and
+              (d.select("#round-source-reasons").size === 1))
       }
     }
 
@@ -315,7 +330,8 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         val proposed = version(c, round, five(c).take(1), preview = Some(previewJob(c, round)))
         forall(Seq(tab(r, older), tab(r, proposed), files(r))) { path =>
           val d = doc(app, a.admin, path)
-          (d.select("#round-review-source").size === 1) and (d.select("#round-review-source a.round-source-link").size === 0)
+          (d.select("#round-review-source").size === 1) and (d.select(
+            "#round-review-source a.round-source-link").size === 0)
         }
       }
     }
@@ -334,9 +350,11 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         val first = doc(app, a.admin, files(r))
         (answer(get(app, a.admin, tab(r))) === "404") and
           (first.select("#round-review-tab-lines").size === 0) and
-          (answer(get(app, a.admin, tab(r, older))) === "200") and (rows(doc(app, a.admin, tab(r, older))).size === 5) and
+          (answer(get(app, a.admin, tab(r, older))) === "200") and (rows(
+            doc(app, a.admin, tab(r, older))).size === 5) and
           (answer(get(app, a.admin, tab(r, proposed))) === "200") and
-          (doc(app, a.admin, tab(r, proposed)).select("#round-review-tab-lines[aria-current]").attr("href") === tab(r, proposed)) and
+          (doc(app, a.admin, tab(r, proposed)).select("#round-review-tab-lines[aria-current]").attr("href") === tab(r,
+            proposed)) and
           // a round with no recorded source at all
           (answer(get(app, a.admin, tab(roundIn(c, Phase.Open).getId))) === "404")
       }
@@ -381,7 +399,8 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
           (answer(get(app, a.adminJuror, tab(r, 987654321L))) === "404") and
           (opened === "200") and (denials must beEmpty) and
           (adminPage.select("#round-review-source-change").size === 1) and
-          (judgingPage.select("#round-review-source-change").outerHtml === adminPage.select("#round-review-source-change").outerHtml)
+          (judgingPage.select("#round-review-source-change").outerHtml === adminPage.select(
+            "#round-review-source-change").outerHtml)
       }
     }
 
@@ -413,20 +432,26 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
           d.select("#round-review-tab-lines").asScala ++ d.select("a.page-link[href]").asScala)
           .map(_.attr("href")).toSeq.filter(_.contains("tab=lines"))
         val before = jobs
-        val applied: Seq[Future[Result]] = judging.map(who => route(app, FakeRequest(POST, s"/admin/rounds/$r/source/apply/$job")
-          .withFormUrlEncodedBody("reason" -> "a change", "voted" -> "keep")
-          .withSession(Secured.UserName -> who.user.get.email, Secured.CurrentContestId -> c.id.toString).withCSRFToken).get)
+        val applied: Seq[Future[Result]] = judging.map(who =>
+          route(app,
+            FakeRequest(POST, s"/admin/rounds/$r/source/apply/$job")
+              .withFormUrlEncodedBody("reason" -> "a change", "voted" -> "keep")
+              .withSession(Secured.UserName -> who.user.get.email,
+                Secured.CurrentContestId -> c.id.toString).withCSRFToken)
+            .get)
         // the admin who sees other jurors' votes: the Back link, as before (not vacuous)
         val admin = doc(app, a.admin, s"${tab(r, proposed)}&from=rules&$qs")
         val adminJudging = doc(app, a.adminJuror, s"${tab(r, proposed)}&from=rules&$qs")
         forall(opened) { case (who, res, html) =>
           val d = Jsoup.parse(html)
-          (s"${who.name}: ${status(res)}" === s"${who.name}: 200") and (rows(d) === Seq("File:Eligible.jpg", "File:Small.jpg")) and
+          (s"${who.name}: ${status(res)}" === s"${who.name}: 200") and
+            (rows(d) === Seq("File:Eligible.jpg", "File:Small.jpg")) and
             (d.select("#round-source-proposed").size === 1) and (d.select("#round-source-preview").size === 0) and
             (d.select("#round-review-source-change, #round-review-source-newer").size === 0) and
             (d.select("[id^=round-source-preview], [id^=round-source-apply]").size === 0) and
             (html must not(contain("/source/preview/"))) and (html must not(contain("/source/apply/"))) and
-            (own(d) must not(beEmpty)) and forall(own(d))(u => (u must not(contain("from="))) and (u must contain(qs))) and
+            (own(d) must not(beEmpty)) and forall(own(d))(u =>
+              (u must not(contain("from="))) and (u must contain(qs))) and
             forall(previewWords)(w => html must not(contain(w))) and
             // the old address and the CSV
             (answer(get(app, who, old(proposed))) === s"303 to ${tab(r, proposed)}") and
@@ -435,8 +460,10 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
             (answer(get(app, who, s"/admin/rounds/$r/source/preview/$job")) === "404")
         } and
           forall(applied)(res => status(res) must beOneOf(FORBIDDEN, NOT_FOUND)) and (jobs === before) and
-          (admin.select("#round-source-preview").attr("href") === s"/admin/rounds/$r/source/preview/$job?from=rules&$qs") and
-          (adminJudging.select("#round-source-preview").attr("href") === admin.select("#round-source-preview").attr("href"))
+          (admin.select("#round-source-preview").attr(
+            "href") === s"/admin/rounds/$r/source/preview/$job?from=rules&$qs") and
+          (adminJudging.select("#round-source-preview").attr("href") === admin.select("#round-source-preview").attr(
+            "href"))
       }
     }
 
@@ -453,8 +480,9 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         val all = DB.autoCommit(implicit s => sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode)
           VALUES ($r, ${c.id}, ${c.admin.getId}, 'all')""".updateAndReturnGeneratedKey())
         val versions = Seq(ofOtherRound, ofOtherContest, 987654321L, all)
-        val seen = for (who <- Seq(a.admin, a.root, a.organizer); v <- versions) yield
-          Option.when(answer(get(app, who, tab(r, v))) != "404")(s"${who.name}, version $v: ${answer(get(app, who, tab(r, v)))}")
+        val seen = for (who <- Seq(a.admin, a.root, a.organizer); v <- versions) yield Option.when(
+          answer(get(app, who, tab(r, v))) != "404"
+        )(s"${who.name}, version $v: ${answer(get(app, who, tab(r, v)))}")
         (seen.flatten must beEmpty) and
           // not by refusing everything: the other round's version opens on its own round
           (answer(get(app, a.admin, tab(otherRound.getId, ofOtherRound))) === "200")
@@ -490,15 +518,18 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         val round = roundIn(c, Phase.Stopped)
         val r = round.getId
         val v = version(c, round, (1 to 40).map(i => L(s"File:Missing $i.jpg", "missing")))
-        def numbers(path: String) = doc(app, a.admin, path).select("#round-source-lines tbody tr").asScala.map(_.select("td").first.text.toInt).toSeq
+        def numbers(path: String) = doc(app, a.admin, path).select("#round-source-lines tbody tr").asScala.map(
+          _.select("td").first.text.toInt).toSeq
         val base = s"${tab(r, v)}&show=notfound&$qs"
-        val pager = doc(app, a.admin, s"$base&page=2").select("a.page-link[href]").asScala.filterNot(_.parents.asScala.exists(_.id == "round-stat-rounds")).map(_.attr("href")).toSeq
+        val pager = doc(app, a.admin, s"$base&page=2").select("a.page-link[href]").asScala.filterNot(
+          _.parents.asScala.exists(_.id == "round-stat-rounds")).map(_.attr("href")).toSeq
           .filter(_.startsWith(files(r)))
         (numbers(s"$base&page=2") === (16 to 30)) and (numbers(s"$base&page=99") === (31 to 40)) and
           (numbers(s"$base&page=0") === (1 to 15)) and (numbers(s"$base&page=-3") === (1 to 15)) and
           (pager must not(beEmpty)) and
-          forall(pager)(u => (u must contain("tab=lines")) and (u must contain(s"version=$v")) and (u must contain("show=notfound")) and
-            (u must contain(qs))) and
+          forall(pager)(u =>
+            (u must contain("tab=lines")) and (u must contain(s"version=$v")) and (u must contain("show=notfound")) and
+              (u must contain(qs))) and
           (pager.exists(_.contains("page=3")) must beTrue)
       }
     }
@@ -518,16 +549,21 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         val toTab = d.select("#round-files-lines a[href], #round-review-tabs a[href]").asScala.map(_.attr("href")).toSeq
           .filter(_.contains("tab=lines"))
         val forms = d.select("#round-header form").asScala.toSeq
-        def hidden(f: org.jsoup.nodes.Element, name: String) = Option(f.selectFirst(s"input[type=hidden][name=$name]")).map(_.attr("value"))
-        (d.select("#round-source-tab-eligible").attr("href") === s"${files(r)}?tab=lines&version=$older&show=eligible&$qs") and
+        def hidden(f: org.jsoup.nodes.Element, name: String) =
+          Option(f.selectFirst(s"input[type=hidden][name=$name]")).map(_.attr("value"))
+        (d.select("#round-source-tab-eligible").attr(
+          "href") === s"${files(r)}?tab=lines&version=$older&show=eligible&$qs") and
           (d.select("#round-source-tab-all").attr("href") === s"${files(r)}?tab=lines&version=$older&$qs") and
           (d.select("#round-source-report").attr("href") === s"/admin/rounds/source/$older/report?$qs") and
-          (toTab must not(beEmpty)) and forall(toTab)(u => (u must contain(s"version=$older")) and (u must contain(qs))) and
+          (toTab must not(beEmpty)) and forall(toTab)(u =>
+            (u must contain(s"version=$older")) and (u must contain(qs))) and
           forall(links.filter(_.startsWith(files(r))))(u => u must contain(qs)) and
           (forms must not(beEmpty)) and
-          forall(forms)(f => (hidden(f, "status") must beSome("active")) and (hidden(f, "tab") must beSome("lines")) and
-            (hidden(f, "version") must beSome(older.toString))) and
-          (contentAsString(get(app, a.admin, s"${tab(r, older)}&$qs")) must not(beMatching("""(?s).*/admin/rounds/source/\d+(?!\d|/report).*""")))
+          forall(forms)(f =>
+            (hidden(f, "status") must beSome("active")) and (hidden(f, "tab") must beSome("lines")) and
+              (hidden(f, "version") must beSome(older.toString))) and
+          (contentAsString(get(app, a.admin, s"${tab(r, older)}&$qs")) must not(
+            beMatching("""(?s).*/admin/rounds/source/\d+(?!\d|/report).*""")))
       }
     }
 
@@ -539,14 +575,16 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         val r = round.getId
         val v = version(c, round, five(c))
         def gallery(s: Seq[String]) = s.count(q => q.contains("ri.status = ?") && q.contains("[" + r))
-        val inAdmin    = statements(app, a.admin, files(r))
-        val inOrg      = statements(app, a.organizer, files(r))
+        val inAdmin = statements(app, a.admin, files(r))
+        val inOrg = statements(app, a.organizer, files(r))
         val linesAdmin = statements(app, a.admin, tab(r))
-        val linesOrg   = statements(app, a.organizer, tab(r))
-        val oldAdmin   = statements(app, a.admin, old(v))
-        val oldOrg     = statements(app, a.organizer, old(v))
-        println(s"statements per GET: tab=in admin ${inAdmin.size}, organizer ${inOrg.size}; tab=lines admin ${linesAdmin.size}, " +
-          s"organizer ${linesOrg.size}; /admin/rounds/source/{id} admin ${oldAdmin.size}, organizer ${oldOrg.size}")
+        val linesOrg = statements(app, a.organizer, tab(r))
+        val oldAdmin = statements(app, a.admin, old(v))
+        val oldOrg = statements(app, a.organizer, old(v))
+        println(
+          s"statements per GET: tab=in admin ${inAdmin.size}, organizer ${inOrg.size}; tab=lines admin ${linesAdmin.size}, " +
+            s"organizer ${linesOrg.size}; /admin/rounds/source/{id} admin ${oldAdmin.size}, organizer ${oldOrg.size}"
+        )
         (readsLines(inAdmin) must beFalse) and (readsLines(inOrg) must beFalse) and
           (readsLines(linesAdmin) must beTrue) and (readsLines(linesOrg) must beTrue) and
           (gallery(linesAdmin) === 0) and (gallery(linesOrg) === 0) and (gallery(inAdmin) must beGreaterThan(0))
@@ -567,13 +605,16 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         val proposed = version(c, round, five(c), preview = Some(previewJob(c, round)))
         def to(path: String) = answer(get(app, a.admin, path))
         forall(Seq(older, current, proposed)) { v =>
-          (to(s"${old(v)}?show=ineligible&page=2&status=active") === s"303 to ${files(r)}?tab=lines&page=2&version=$v&show=ineligible&status=active") and
+          (to(
+            s"${old(v)}?show=ineligible&page=2&status=active") === s"303 to ${files(r)}?tab=lines&page=2&version=$v&show=ineligible&status=active") and
             (to(old(v)) === s"303 to ${files(r)}?tab=lines&version=$v") and
             // an unknown sub-tab, the origin and anything else dropped
-            (to(s"${old(v)}?show=nope&from=rules&foo=bar&type=rated") === s"303 to ${files(r)}?tab=lines&version=$v&type=rated")
+            (to(
+              s"${old(v)}?show=nope&from=rules&foo=bar&type=rated") === s"303 to ${files(r)}?tab=lines&version=$v&type=rated")
         } and
           // where it leads opens
-          (status(get(app, a.admin, s"${files(r)}?tab=lines&page=2&version=$older&show=ineligible&status=active")) === OK) and
+          (status(
+            get(app, a.admin, s"${files(r)}?tab=lines&page=2&version=$older&show=ineligible&status=active")) === OK) and
           (to(old(987654321L)) === "404") and
           // not stored, as the old page was: its redirect and its 404 (review V4)
           (header(CACHE_CONTROL, get(app, a.admin, old(older))) must beSome("no-store")) and
@@ -621,13 +662,17 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         val r = stopped.getId
         val current = version(c, stopped, five(c))
         val proposed = version(c, stopped, five(c).take(1), preview = Some(previewJob(c, stopped)))
+
         /** The header's Start or Stop form on `path` for `who`, posted with its own fields; its landing. */
         def press(who: Who, path: String): (Map[String, String], Future[Result]) = {
           val d = doc(app, who, path)
           val form = d.selectFirst("#round-header-start-stop form")
           val fields = form.select("input[type=hidden]").asScala.map(i => i.attr("name") -> i.attr("value")).toMap
-          val res = route(app, FakeRequest(POST, form.attr("action")).withFormUrlEncodedBody(fields.toSeq: _*)
-            .withSession(Secured.UserName -> who.user.get.email, Secured.CurrentContestId -> c.id.toString).withCSRFToken).get
+          val res = route(app,
+            FakeRequest(POST, form.attr("action")).withFormUrlEncodedBody(fields.toSeq: _*)
+              .withSession(Secured.UserName -> who.user.get.email,
+                Secured.CurrentContestId -> c.id.toString).withCSRFToken)
+            .get
           (fields, res)
         }
         // an admin who is a juror of the round: Start opens it, and the proposed list stays theirs to see
@@ -642,13 +687,17 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         status(stoppedRes)
         // on the current version's tab: the tab again, as before
         val (currentFields, onCurrent) = press(a.admin, s"${tab(r, current)}&$qs")
-        (startFields.get("tab") must beSome("lines")) and (startFields.get("version") must beSome(proposed.toString)) and
+        (startFields.get("tab") must beSome("lines")) and
+          (startFields.get("version") must beSome(proposed.toString)) and
           (startFields.get("from") must beSome("review")) and
           (startedAt === s"${tab(r, proposed)}&$qs") and (status(landed) === OK) and openedByStart and
-          (landedDoc.select("#round-header-state").text === "Active") and (rows(landedDoc) === Seq("File:Eligible.jpg")) and
-          (stopFields.get("tab") must beSome("lines")) and (stopFields.get("version") must beSome(proposed.toString)) and
+          (landedDoc.select("#round-header-state").text === "Active") and
+          (rows(landedDoc) === Seq("File:Eligible.jpg")) and
+          (stopFields.get("tab") must beSome("lines")) and
+          (stopFields.get("version") must beSome(proposed.toString)) and
           (redirectLocation(stoppedRes) must beSome(s"${tab(r, proposed)}&$qs")) and
-          (currentFields.get("tab") must beSome("lines")) and (currentFields.get("version") must beSome(current.toString)) and
+          (currentFields.get("tab") must beSome("lines")) and
+          (currentFields.get("version") must beSome(current.toString)) and
           (redirectLocation(onCurrent) must beSome(s"${tab(r, current)}&$qs"))
       }
     }
@@ -661,9 +710,12 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val q = Seq("status" -> "active", "type" -> "rated")
         def press(round: Round, fields: (String, String)*) =
-          route(app, FakeRequest(POST, "/admin/setround").withFormUrlEncodedBody((Seq("currentId" -> round.getId.toString,
-            "setActive" -> "false") ++ fields ++ q): _*).withSession(Secured.UserName -> c.admin.email,
-            Secured.CurrentContestId -> c.id.toString).withCSRFToken).get
+          route(app,
+            FakeRequest(POST, "/admin/setround").withFormUrlEncodedBody((Seq("currentId" -> round.getId.toString,
+              "setActive" -> "false") ++ fields ++ q): _*)
+              .withSession(Secured.UserName -> c.admin.email,
+                Secured.CurrentContestId -> c.id.toString).withCSRFToken)
+            .get
         val first = roundIn(c, Phase.Open)
         val v = version(c, first, five(c))
         val withVersion = press(first, "from" -> "review", "tab" -> "lines", "version" -> v.toString)

@@ -7,9 +7,9 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
+import testkit.TestData.memberOf
 
 import scala.concurrent.Future
-import testkit.TestData.memberOf
 
 /** The admin pages whose `contestId` is optional (rounds, users, import, greeting): without
   * it, the session's current contest, checked as if the page named it.
@@ -31,7 +31,8 @@ class AdminPagesCurrentContestSpec extends AppDbSpec {
   ): Future[Result] =
     route(app,
       FakeRequest(GET, path)
-        .withSession(Seq(Secured.UserName -> user.email) ++ currentContest.map(Secured.CurrentContestId -> _.toString): _*)
+        .withSession(
+          Seq(Secured.UserName -> user.email) ++ currentContest.map(Secured.CurrentContestId -> _.toString): _*)
         .withHeaders(headers: _*)
         .withCSRFToken
     ).get
@@ -64,7 +65,8 @@ class AdminPagesCurrentContestSpec extends AppDbSpec {
       // not switched: the session's contest stays (a page response may write the session back,
       // upgraded or refreshed by modules.SessionLifetimeFilter, with the same contest)
       session(result).get(Secured.CurrentContestId) aka path must beNone.or(beSome(currentContest.toString))
-      lines(log, s"currentContestId=$currentContest targetContestId=$currentContest resource=\"contest:$currentContest\"",
+      lines(log,
+        s"currentContestId=$currentContest targetContestId=$currentContest resource=\"contest:$currentContest\"",
         s"reason=$reason") aka path mustEqual 1
     }
 

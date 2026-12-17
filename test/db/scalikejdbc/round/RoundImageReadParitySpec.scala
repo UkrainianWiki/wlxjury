@@ -20,17 +20,20 @@ import scala.util.Random
   */
 class RoundImageReadParitySpec extends DbSpec {
 
-  private def q[A](statement: SQLSyntax)(f: WrappedResultSet => A): List[A] = DB.readOnly(implicit s => sql"$statement".map(f).list())
+  private def q[A](statement: SQLSyntax)(
+      f: WrappedResultSet => A): List[A] = DB.readOnly(implicit s => sql"$statement".map(f).list())
 
   // ── the replaced queries ────────────────────────────────────────────────
 
   private object Old {
     def imageCountByRounds(roundIds: Seq[Long]): Map[Long, Int] =
-      q(sqls"SELECT s.round_id, COUNT(DISTINCT s.page_id) FROM vote s WHERE s.round_id IN ($roundIds) GROUP BY s.round_id")(rs =>
-        rs.long(1) -> rs.int(2)).toMap
+      q(sqls"SELECT s.round_id, COUNT(DISTINCT s.page_id) FROM vote s WHERE s.round_id IN ($roundIds) GROUP BY s.round_id")(
+        rs =>
+          rs.long(1) -> rs.int(2)).toMap
 
     def byRound(roundId: Long): Set[Long] =
-      q(sqls"SELECT DISTINCT i.page_id FROM images i JOIN vote s ON i.page_id = s.page_id WHERE s.round_id = $roundId")(_.long(1)).toSet
+      q(sqls"SELECT DISTINCT i.page_id FROM images i JOIN vote s ON i.page_id = s.page_id WHERE s.round_id = $roundId")(
+        _.long(1)).toSet
 
     def regions(roundId: Long, sub: Boolean): Set[String] =
       if (sub) q(sqls"""SELECT DISTINCT m.adm1 FROM vote s JOIN monument m ON m.id = s.monument_id
@@ -62,13 +65,15 @@ class RoundImageReadParitySpec extends DbSpec {
 
     def previousPages(prevIds: Seq[Long]): Seq[Long] =
       // the windows' `page_id > cursor` left out a vote without a page id
-      q(sqls"SELECT DISTINCT s.page_id FROM vote s WHERE s.round_id IN ($prevIds) AND s.page_id > 0 ORDER BY s.page_id")(_.long(1))
+      q(sqls"SELECT DISTINCT s.page_id FROM vote s WHERE s.round_id IN ($prevIds) AND s.page_id > 0 ORDER BY s.page_id")(
+        _.long(1))
 
     /** The distribution's count check: the round's files with votes, and those only aside. */
     def imageCount(roundId: Long): Long =
       q(sqls"SELECT COUNT(DISTINCT page_id) FROM vote WHERE round_id = $roundId")(_.long(1)).head +
         q(sqls"""SELECT COUNT(DISTINCT d.page_id) FROM vote_aside d WHERE d.round_id = $roundId
-                 AND NOT EXISTS (SELECT 1 FROM vote s WHERE s.round_id = $roundId AND s.page_id = d.page_id)""")(_.long(1)).head
+                 AND NOT EXISTS (SELECT 1 FROM vote s WHERE s.round_id = $roundId AND s.page_id = d.page_id)""")(
+          _.long(1)).head
   }
 
   // ── the data ───────────────────────────────────────────────────────────
@@ -82,7 +87,8 @@ class RoundImageReadParitySpec extends DbSpec {
   private def setUp(seed: Int): Seq[Long] = {
     val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
     val rounds = (1 to 4).map(n => roundDao.create(Round(None, n, contestId = contest.getId, active = n != 4)).getId)
-    val jurors = (1 to 5).map(n => userDao.create(User(s"Juror $n", s"juror$n@example.com", None, Set("jury"), contestId = contest.id)))
+    val jurors = (1 to 5).map(n =>
+      userDao.create(User(s"Juror $n", s"juror$n@example.com", None, Set("jury"), contestId = contest.id)))
     val images = (1 to 60).map { n =>
       val monument = n match {
         case _ if n % 9 == 0 => None
@@ -142,7 +148,8 @@ class RoundImageReadParitySpec extends DbSpec {
           forall(rounds) { r =>
             (ImageJdbc.byRound(r).map(_.pageId).toSet === Old.byRound(r)) and
               (SelectionQuery(roundId = Some(r)).byRegionStat().keySet === Old.regions(r, sub = false)) and
-              (SelectionQuery(roundId = Some(r), subRegions = true).byRegionStat().keySet === Old.regions(r, sub = true)) and
+              (SelectionQuery(roundId = Some(r), subRegions = true).byRegionStat().keySet === Old.regions(r,
+                sub = true)) and
               (CoiMembers.roundFiles(r, members).map(_._1) === Old.coiFiles(r, authors)) and
               (ImageJdbc.roundDeletedFileCounts(r) === Old.deletedFileCounts(r)) and
               (pages.filter(p => VoteJdbc.inRound(r, p, None)) === pages.filter(p => Old.inRound(r, p))) and

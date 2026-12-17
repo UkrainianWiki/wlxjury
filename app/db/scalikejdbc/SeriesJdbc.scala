@@ -82,7 +82,8 @@ object SeriesJdbc {
 
   def setRetired(id: Long, by: Option[Long])(implicit session: DBSession): Int =
     by match {
-      case Some(actor) => sql"UPDATE series SET retired_at = NOW(3), retired_by = $actor WHERE id = $id AND retired_at IS NULL".update.apply()
-      case None        => sql"UPDATE series SET retired_at = NULL, retired_by = NULL WHERE id = $id".update.apply()
+      case Some(actor) =>
+        sql"UPDATE series SET retired_at = NOW(3), retired_by = $actor WHERE id = $id AND retired_at IS NULL".update.apply()
+      case None => sql"UPDATE series SET retired_at = NULL, retired_by = NULL WHERE id = $id".update.apply()
     }
 }

@@ -1,7 +1,6 @@
 package controllers
 package round.jurors
 
-import testkit.CsrfTestApp.{token, withCsrfApp}
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
 import play.api.Application
@@ -10,6 +9,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
+import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.TestData.member
 import testkit.{AppDbSpec, AuthzCast, RoundFormSource}
@@ -51,7 +51,8 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
     FakeRequest(method, path).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
       .signedInTo(cast, Some(email)).withCSRFToken
 
-  private def get(app: Application, email: String, path: String): Future[Result] = route(app, request(GET, email, path)).get
+  private def get(app: Application, email: String, path: String): Future[Result] =
+    route(app, request(GET, email, path)).get
   private def post(app: Application, email: String, path: String, body: (String, String)*): Future[Result] =
     route(app, request(POST, email, path, body)).get
 
@@ -94,18 +95,22 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         val (round, jurors) = setUp()
         val admin = contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors"))
         val organizer = contentAsString(get(app, "organizer@example.com", review(round.getId)))
-        (admin must contain("name=\"jurorsShown\"")) and (admin must contain("name=\"jury\" value=\"|\"")) and (admin must contain("id=\"jurors\"")) and
+        (admin must contain("name=\"jurorsShown\"")) and (admin must contain(
+          "name=\"jury\" value=\"|\"")) and (admin must contain("id=\"jurors\"")) and
           (admin must contain(s"""<option value="${jurors.head.getId}" selected>""")) and
           (admin must contain("javascripts/round-form.js")) and
-          (organizer must not(contain("id=\"round-review-distribute\""))) and (organizer must not(contain("id=\"jurors\"")))
+          (organizer must not(contain("id=\"round-review-distribute\""))) and
+          (organizer must not(contain("id=\"jurors\"")))
       }
     }
 
     "choose the rating and file score on the jurors step and save them with distribution" in {
       testDbAppWith() { app =>
         val (round, jurors) = setUp()
-        val edit = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/new?contestId=$contestId")))
-        val page = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
+        val edit =
+          org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/new?contestId=$contestId")))
+        val page =
+          org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
         val result = post(app, "admin@example.com", distribute(round.getId), "jurorsShown" -> "true",
           "jurors[0]" -> jurors.head.getId.toString, "distribution" -> "0", "voteType" -> "rated", "maxRate" -> "5",
           "averageRule" -> "sum")
@@ -113,10 +118,12 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         val saved = Round.findById(round.getId).get
         (edit.select("select#voteType, input#maxRate[type=number], select#averageRule").size === 0) and
           (page.select("#round-jurors-form select#voteType, #round-jurors-form input#maxRate[type=number], " +
-            "#round-jurors-form select#averageRule").size === 3) and
+            "#round-jurors-form select#averageRule")
+            .size === 3) and
           // the round's yes/no rating as the form shows it: the vote type, the box's prefill (2026-12-01)
           (page.select("select#voteType option[selected]").attr("value") === "binary") and
-          (page.select("input#maxRate").attr("value") === "5") and (page.select("input#maxRate[data-prefilled]").size === 1) and
+          (page.select("input#maxRate").attr("value") === "5") and (page.select(
+            "input#maxRate[data-prefilled]").size === 1) and
           (page.select("label[for=maxRate]").text === "Highest rate") and
           (resultStatus === SEE_OTHER) and (redirectLocation(result) must beSome(startWith("/roundstat/"))) and
           (saved.rates.id === 5) and (saved.averageRule.param === "sum")
@@ -126,7 +133,8 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
     "configure criteria with the rating on the jurors step" in {
       testDbAppWith() { app =>
         val (round, jurors) = setUp()
-        val page = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
+        val page =
+          org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
         val result = post(app, "admin@example.com", distribute(round.getId), "jurorsShown" -> "true",
           "jurors[0]" -> jurors.head.getId.toString, "rates" -> "5", "averageRule" -> "rated",
           "criteriaShown" -> "true", "criteria[0]" -> "1", "worstMarkShown" -> "true")
@@ -212,7 +220,8 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
           Round.updateRates(round.getId, Round.ratesById(5))
           VoteJdbc.create(1L, 3, jurors.head.getId, round.getId)
         }
-        val page = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
+        val page =
+          org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
         (page.select("#averageRule_warning").size === 1) and
           (page.select("#averageRule").attr("aria-describedby") must contain("averageRule_warning"))
       }(Map("jobs.mode" -> "inline"))
@@ -234,12 +243,13 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
       testDbAppWith() { app =>
         val (round, jurors) = setUp()
         forall(Seq(Seq.empty[(String, String)], Seq("maxRate" -> "21"), Seq("maxRate" -> "2"))) { max =>
-          val result = post(app, "admin@example.com", distribute(round.getId), (Seq("jurorsShown" -> "true",
-            "jurors[0]" -> jurors.head.getId.toString, "voteType" -> "rated", "averageRule" -> "sum") ++ max): _*)
+          val result = post(app, "admin@example.com", distribute(round.getId),
+            (Seq("jurorsShown" -> "true",
+              "jurors[0]" -> jurors.head.getId.toString, "voteType" -> "rated", "averageRule" -> "sum") ++ max): _*)
           val page = org.jsoup.Jsoup.parse(contentAsString(result))
           val box = page.select("#round-jurors-form input#maxRate")
           val error = if (max.isEmpty) "Enter the highest rate of the rating, a number from 3 to 20."
-            else "The highest rate must be a whole number from 3 to 20."
+          else "The highest rate must be a whole number from 3 to 20."
           val saved = Round.findById(round.getId).get
           (status(result) === BAD_REQUEST) and (page.select("#maxRate_error_0").text === error) and
             (page.select("#round-jurors-errors[role=alert] h2").text ===
@@ -251,7 +261,8 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
             (box.hasAttr("data-prefill") must beFalse) and (box.hasAttr("data-prefilled") must beFalse) and
             // the posted choices kept: the vote type, the juror picked, the score rule
             (page.select("select#voteType option[selected]").attr("value") === "rated") and
-            (page.select("select#jurors option[selected]").asScala.map(_.attr("value")).toSeq === Seq(jurors.head.getId.toString)) and
+            (page.select("select#jurors option[selected]").asScala.map(_.attr("value")).toSeq === Seq(
+              jurors.head.getId.toString)) and
             (page.select("select#averageRule option[selected]").attr("value") === "sum") and
             (saved.rates === round.rates) and (saved.averageRule === round.averageRule) and
             (roundUsers(round.getId) must beEmpty) and (saved.inReview must beTrue)
@@ -262,7 +273,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
     "save each vote type and maximum on the jurors form (2026-12-01)" in {
       testDbAppWith() { app =>
         forall(Seq(Seq("voteType" -> "comments") -> 0, Seq("voteType" -> "binary", "maxRate" -> "9") -> 1,
-            Seq("voteType" -> "rated", "maxRate" -> "3") -> 3, Seq("voteType" -> "rated", "maxRate" -> "20") -> 20)) {
+          Seq("voteType" -> "rated", "maxRate" -> "3") -> 3, Seq("voteType" -> "rated", "maxRate" -> "20") -> 20)) {
           case (fields, rates) =>
             SharedTestDb.truncateAll()
             val (round, jurors) = setUp()
@@ -279,20 +290,24 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         val (round, _) = setUp()
         DB.localTx { implicit session => Round.updateRates(round.getId, Round.ratesById(7)) }
         roundDao.create(Round(None, 2, Some("Later"), contestId, previous = Some(round.getId.toString)))
-        val page = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
+        val page =
+          org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
         val box = page.select("#round-jurors-form input#maxRate")
         (page.select("#round-jurors-form select#voteType[disabled] option[selected]").attr("value") === "rated") and
-          (page.select("#round-jurors-form input[type=hidden][name=voteType]").asScala.map(_.attr("value")).toSeq === Seq("rated")) and
-          (box.attr("value") === "7") and (box.hasAttr("readonly") must beTrue) and (box.hasAttr("disabled") must beFalse) and
+          (page.select("#round-jurors-form input[type=hidden][name=voteType]").asScala.map(
+            _.attr("value")).toSeq === Seq("rated")) and
+          (box.attr("value") === "7") and (box.hasAttr("readonly") must beTrue) and
+          (box.hasAttr("disabled") must beFalse) and
           (box.hasClass("wlx-locked") must beTrue) and
-          (page.select("#voteType_help").text === "The vote type and the highest rate can’t change: round “Later” takes this round’s files.")
+          (page.select(
+            "#voteType_help").text === "The vote type and the highest rate can’t change: round “Later” takes this round’s files.")
       }
     }
 
     "prefill the box with 5, or the highest rate of a rated previous round if larger (2026-12-01)" in {
       testDbApp { app =>
         forall(Seq(Some(Round.ratesById(10)) -> "10", Some(Round.ratesById(3)) -> "5", Some(Round.binaryRound) -> "5",
-            None -> "5")) { case (previous, expected) =>
+          None -> "5")) { case (previous, expected) =>
           SharedTestDb.truncateAll()
           val (round, _) = setUp()
           for (rates <- previous) {
@@ -301,8 +316,9 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
               Round.updateFilters(round.getId, Round.findById(round.getId).get.copy(previous = Some(prev.getId.toString)))
             }
           }
-          val box = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
-            .select("#round-jurors-form input#maxRate")
+          val box =
+            org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
+              .select("#round-jurors-form input#maxRate")
           (box.attr("value") === expected) and (box.attr("data-prefill") === expected) and
             (box.hasAttr("data-prefilled") must beTrue)
         }
@@ -320,7 +336,8 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         // a file given to its juror by a distribution that didn't finish: a row of rate 0, no vote
         round.addUsers(Seq(RoundUser(round.getId, jurors.head.getId, "jury", active = true)))
         VoteJdbc.create(1L, 0, jurors.head.getId, round.getId)
-        val result = post(app, "admin@example.com", distribute(round.getId), "voteType" -> "binary", "criteriaShown" -> "true")
+        val result =
+          post(app, "admin@example.com", distribute(round.getId), "voteType" -> "binary", "criteriaShown" -> "true")
         val code = status(result)
         val logged = ContestChangeJdbc.findByRound(contestId, round.getId, 50, ContestChangeJdbc.RoundSettingKinds)
           .exists(e => (e.detail \ "changed").asOpt[play.api.libs.json.JsObject].exists(_.keys.contains("rates")))
@@ -332,12 +349,14 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
 
     "say why the rating is locked, and refuse a change with that reason: a later round, a cast vote, not rows of rate 0 (2026-12-04)" in {
       testDbAppWith() { app =>
-        def page(r: Round) = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${r.getId}/jurors")))
+        def page(r: Round) =
+          org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${r.getId}/jurors")))
         def refused(r: Round, juror: User) = post(app, "admin@example.com", distribute(r.getId), "jurorsShown" -> "true",
           "jurors[0]" -> juror.getId.toString, "voteType" -> "rated", "maxRate" -> "7")
         val taken = "The vote type and the highest rate can’t change: round “Later” takes this round’s files."
-        val voted = "The vote type and the highest rate can’t change once a vote is cast in the round. To use another " +
-          "rating, set up a new round."
+        val voted =
+          "The vote type and the highest rate can’t change once a vote is cast in the round. To use another " +
+            "rating, set up a new round."
         // a later round takes its files
         val (round, jurors) = setUp()
         roundDao.create(Round(None, 2, Some("Later"), contestId, previous = Some(round.getId.toString)))
@@ -357,12 +376,16 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         VoteJdbc.rate(1L, givenJurors.head.getId, given.getId, 1)
         val votedPage = page(given)
         val votedFlash = flash(post(app, "admin@example.com", distribute(given.getId), "voteType" -> "rated",
-          "maxRate" -> "7")).get("error")
-        (takenPage.select("#voteType_help").text === taken) and (takenFlash must beSome(s"$taken Nothing was saved.")) and
+          "maxRate" -> "7"))
+          .get("error")
+        (takenPage.select("#voteType_help").text === taken) and
+          (takenFlash must beSome(s"$taken Nothing was saved.")) and
           (takenRates === round.rates) and
-          (givenPage.select("#round-jurors-form select#voteType[disabled], #round-jurors-form input#maxRate[readonly]").size === 0) and
+          (givenPage.select(
+            "#round-jurors-form select#voteType[disabled], #round-jurors-form input#maxRate[readonly]").size === 0) and
           (givenPage.select("#round-jurors-form #round-criteria").size === 1) and
-          (votedPage.select("#voteType_help").text === voted) and (votedFlash must beSome(s"$voted Nothing was saved.")) and
+          (votedPage.select("#voteType_help").text === voted) and
+          (votedFlash must beSome(s"$voted Nothing was saved.")) and
           (Round.findById(given.getId).get.rates === given.rates)
       }(Map("jobs.mode" -> "inline"))
     }
@@ -388,8 +411,10 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         UserContestJdbc.updateRole(former.getId, contestId, User.NO_ROLE)
         val body = Seq("jurorsShown" -> "true", "jurors[0]" -> jurors.head.getId.toString, "voteType" -> "rated",
           "maxRate" -> "21")
-        val signedOut = route(app, FakeRequest(POST, distribute(round.getId))
-          .withFormUrlEncodedBody(body: _*).withCSRFToken).get
+        val signedOut = route(app,
+          FakeRequest(POST, distribute(round.getId))
+            .withFormUrlEncodedBody(body: _*).withCSRFToken)
+          .get
         (status(post(app, "organizer@example.com", distribute(round.getId), body: _*)) === FORBIDDEN) and
           (status(post(app, "juror1@example.com", distribute(round.getId), body: _*)) === FORBIDDEN) and
           (status(post(app, "other-admin@example.com", distribute(round.getId), body: _*)) === FORBIDDEN) and
@@ -442,7 +467,8 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         val doneStatus = status(done)
         (noneFlash._1 === SEE_OTHER) and (noneFlash._2 must beSome(contain("has no jurors"))) and
           (roundsFlash must beSome(contain("has no jurors"))) and (stillInReview must beTrue) and
-          (doneStatus === SEE_OTHER) and (redirectLocation(done) must beSome(startWith(s"/roundstat/$r?distributed="))) and
+          (doneStatus === SEE_OTHER) and (redirectLocation(done) must beSome(
+            startWith(s"/roundstat/$r?distributed="))) and
           (Round.findById(r).get.openToJurors must beTrue) and (Round.findById(r).get.distribution === 1) and
           (roundUsers(r) === jurors.map(_.getId).sorted) and (VoteJdbc.byRound(r).size === 8)
       }
@@ -470,7 +496,8 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         val (round, _) = setUp()
         val r = round.getId
         val form = contentAsString(get(app, "admin@example.com", s"/admin/rounds/$r/rules"))
-        val done = post(app, "admin@example.com", "/admin/rounds/save", edit(round, "reapply" -> "true", "minMpx" -> "1"): _*)
+        val done =
+          post(app, "admin@example.com", "/admin/rounds/save", edit(round, "reapply" -> "true", "minMpx" -> "1"): _*)
         val doneStatus = status(done)
         val page = contentAsString(get(app, "admin@example.com", review(r)))
         (form must contain("name=\"reapply\"")) and (form must contain("Re-apply filters")) and
@@ -486,8 +513,10 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
       testDbApp { app =>
         val (round, jurors) = setUp()
         val r = round.getId
-        val organizer = post(app, "organizer@example.com", "/admin/rounds/save", edit(round, "reapply" -> "true", "minMpx" -> "1"): _*)
-        val other = post(app, "other-admin@example.com", "/admin/rounds/save", edit(round, "reapply" -> "true", "minMpx" -> "1"): _*)
+        val organizer =
+          post(app, "organizer@example.com", "/admin/rounds/save", edit(round, "reapply" -> "true", "minMpx" -> "1"): _*)
+        val other = post(app, "other-admin@example.com", "/admin/rounds/save",
+          edit(round, "reapply" -> "true", "minMpx" -> "1"): _*)
         val refusedStatuses = (status(organizer), status(other))
         scalikejdbc.DB.localTx { implicit s => RoundWrites.lock(Seq(r)); VoteJdbc.create(5L, 0, jurors.head.getId, r) }
         val form = contentAsString(get(app, "admin@example.com", s"/admin/rounds/$r/rules"))
@@ -511,16 +540,20 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
           sql"UPDATE images SET author = 'Juror One' WHERE page_id IN (1, 6)".update()
           sql"UPDATE round_image SET added_how = 'list' WHERE round_id = $r AND page_id = 1".update()
         }
-        val done = post(app, "admin@example.com", "/admin/rounds/save", edit(round, "reapply" -> "true", "minMpx" -> "No", "excludeCoi" -> "true"): _*)
+        val done = post(app, "admin@example.com", "/admin/rounds/save",
+          edit(round, "reapply" -> "true", "minMpx" -> "No", "excludeCoi" -> "true"): _*)
         val doneStatus = status(done)
         def row(p: Long) = RoundImageJdbc.find(r, p).map(x => x.status)
         def code(p: Long) = scalikejdbc.DB.readOnly(implicit s =>
           sql"SELECT dq_code FROM round_image WHERE round_id = $r AND page_id = $p".map(_.stringOpt(1)).single().flatten)
         // a form shown again says why (its alert), for the failure's message
-        val shownAgain = if (doneStatus == SEE_OTHER) "" else
+        val shownAgain = if (doneStatus == SEE_OTHER) ""
+        else
           "(?s)alert-danger[^>]*>(.*?)<".r.findFirstMatchIn(contentAsString(done)).map(_.group(1).trim).getOrElse("?")
-        (shownAgain === "") and (doneStatus === SEE_OTHER) and (flash(done).get("success") must beSome(contain("disqualified"))) and
-          (row(1L) === Some("dq")) and (code(1L) === Some("coi")) and (row(6L) === Some("dq")) and (code(6L) === Some("coi")) and
+        (shownAgain === "") and (doneStatus === SEE_OTHER) and
+          (flash(done).get("success") must beSome(contain("disqualified"))) and
+          (row(1L) === Some("dq")) and (code(1L) === Some("coi")) and (row(6L) === Some("dq")) and
+          (code(6L) === Some("coi")) and
           (Round.findById(r).get.excludeCoi must beTrue) and (files(r) === Seq(2L, 3L, 4L, 5L, 7L, 8L)) and
           (RoundImageInvariants.violations(r) must beEmpty)
       }
@@ -531,14 +564,17 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         val (round, _) = setUp()
         val sessionToken = token(app)
         def send(body: (String, String)*) =
-          route(app, FakeRequest(POST, "/admin/rounds/save")
-            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-            .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString,
-              "csrfToken" -> sessionToken)
-            .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)).get
+          route(app,
+            FakeRequest(POST, "/admin/rounds/save")
+              .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+              .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString,
+                "csrfToken" -> sessionToken)
+              .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*))
+            .get
         (status(send(edit(round, "reapply" -> "true", "minMpx" -> "1"): _*)) === FORBIDDEN) and
           (Round.findById(round.getId).get.minMpx must beNone) and
-          (status(send(edit(round, "reapply" -> "true", "minMpx" -> "1", "csrfToken" -> sessionToken): _*)) === SEE_OTHER) and
+          (status(
+            send(edit(round, "reapply" -> "true", "minMpx" -> "1", "csrfToken" -> sessionToken): _*)) === SEE_OTHER) and
           (Round.findById(round.getId).get.minMpx === Some(1))
       }
     }

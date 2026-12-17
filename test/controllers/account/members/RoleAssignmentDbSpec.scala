@@ -1,10 +1,10 @@
 package controllers
 package account.members
 
+import RoleAssignmentFixture.{member, root, setRootRaw, state}
 import db.scalikejdbc.{User, UserContestJdbc}
 import scalikejdbc._
 import testkit.DbSpec
-import RoleAssignmentFixture.{member, root, setRootRaw, state}
 
 /** Root written under the rows' locks ([[User.setRootLocked]]) on the database alone, without the Play app: two
   * roots taking each other's root, an actor no longer root, L2 as it holds when written, and a deleted account. The
@@ -40,7 +40,8 @@ class RoleAssignmentDbSpec extends DbSpec {
       val invitee = User.create(User("invitee@example.com", "invitee@example.com", None, Set.empty, None))
       val unverified = member("set@example.com")
       // as an admin's set password does, after the form's check
-      DB.autoCommit(implicit s => sql"UPDATE users SET email_verified_at = NULL WHERE id = ${unverified.getId}".update.apply())
+      DB.autoCommit(implicit s =>
+        sql"UPDATE users SET email_verified_at = NULL WHERE id = ${unverified.getId}".update.apply())
       (User.setRootLocked(boss.getId, unverified.getId, root = true) === Left("root.needs.verified.email")) and
         (User.findById(unverified.getId).map(_.isRoot) === Some(false)) and
         (User.setRootLocked(boss.getId, verified.getId, root = true) === Right(true)) and
@@ -81,8 +82,9 @@ private[members] object RoleAssignmentFixture {
   /** Every membership and every account's root flag: what a refused save must not change. */
   def state(): (List[(Long, Long, String)], List[(Long, Boolean)]) =
     DB.readOnly { implicit session =>
-      (sql"SELECT user_id, contest_id, role FROM user_contest ORDER BY user_id, contest_id"
-         .map(rs => (rs.long(1), rs.long(2), rs.string(3))).list(),
-       sql"SELECT id, is_root FROM users ORDER BY id".map(rs => (rs.long(1), rs.boolean(2))).list())
+      (
+        sql"SELECT user_id, contest_id, role FROM user_contest ORDER BY user_id, contest_id"
+          .map(rs => (rs.long(1), rs.long(2), rs.string(3))).list(),
+        sql"SELECT id, is_root FROM users ORDER BY id".map(rs => (rs.long(1), rs.boolean(2))).list())
     }
 }

@@ -39,21 +39,22 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
   def report(id: Long): EssentialAction = noStore(withAuthOn(blocking)(
     rolePermission(Secured.ViewerRoles, derived = true)) { sessionUser => implicit request =>
     visibleList(sessionUser, id) match {
-      case None => notFound(sessionUser)
+      case None                   => notFound(sessionUser)
       case Some((round, _, user)) =>
         val messages = request2Messages(request)
         val showCoi = showsCoi(user, round)
         // a list of up to RoundSourceSnapshot.MaxLines lines: read Csv.Chunk lines at a time as they are sent
         val rows = Source.unfoldAsync(Option(0)) {
-          case None => Future.successful(None)
+          case None        => Future.successful(None)
           case Some(after) => Future {
-            val window = RoundSourceSnapshot.linesAfter(id, after, Csv.Chunk)
-            Some((Option.when(window.size == Csv.Chunk)(window.last.number), window))
-          }(blocking)
+              val window = RoundSourceSnapshot.linesAfter(id, after, Csv.Chunk)
+              Some((Option.when(window.size == Csv.Chunk)(window.last.number), window))
+            }(blocking)
         }.mapConcat(_.map { line =>
           // the file_id as given, also one that is no page id (`badid`)
           Seq(line.number, line.name, line.givenIdText, line.outcome, line.status,
-            messages(line.statusKeyFor(showCoi)), line.file.fold("")(_.title), line.file.map(_.pageId).orElse(
+            messages(line.statusKeyFor(showCoi)), line.file.fold("")(_.title),
+            line.file.map(_.pageId).orElse(
               Option.when(line.shownOutcome == RoundSourceSnapshot.Mismatch)(line.pageId).flatten).fold("")(_.toString))
         })
         Csv.uploadDownload(Source.single(Csv.addBom(Seq(RoundSourceController.ReportHeader)).head) ++ rows,
@@ -74,7 +75,9 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
       case None => notFound(sessionUser)
       // its files being searched (a fill or a re-apply running): the export would hold the files of before, or none;
       // refused until the search ends (the maintainer, 2026-12-02; the review page offers no link then)
-      case Some((round, user)) if services.distribution.RoundStartBlock.of(round).contains(services.distribution.RoundStartBlock.Selecting) =>
+      case Some((round, user))
+          if services.distribution.RoundStartBlock.of(round).contains(
+            services.distribution.RoundStartBlock.Selecting) =>
         Conflict(views.html.errorPage(Some(user), "error.title", RoundSourceController.EntriesSearchingKey)(
           request2Messages(request), request))
       case Some((round, _)) =>
@@ -86,11 +89,11 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
         val listVersion = version.filter(_ => source.flatMap(_.mode).exists(RoundSourceSnapshot.Checked))
         val lineOf = listVersion.fold(Map.empty[Long, Int])(RoundSourceSnapshot.lineOfFiles)
         val rows = Source.unfoldAsync(Option(0L)) {
-          case None => Future.successful(None)
+          case None        => Future.successful(None)
           case Some(after) => Future {
-            val window = RoundImageJdbc.entries(round.getId, listVersion, after, Csv.Chunk)
-            Some((Option.when(window.size == Csv.Chunk)(window.last.pageId), window))
-          }(blocking)
+              val window = RoundImageJdbc.entries(round.getId, listVersion, after, Csv.Chunk)
+              Some((Option.when(window.size == Csv.Chunk)(window.last.pageId), window))
+            }(blocking)
         }.mapConcat(_.map { e =>
           Seq(e.title.stripPrefix("File:"), e.pageId, e.title, e.status, e.addedHow, e.addedByJob.fold("")(_.toString),
             e.addedAt.fold("")(_.toString), version.fold("")(_.toString), mode, lineOf.get(e.pageId).fold("")(_.toString),
@@ -113,7 +116,8 @@ object RoundSourceController {
   def visibleList(sessionUser: User, id: Long)(implicit request: RequestHeader): Option[(Round, Option[Long], User)] =
     RoundSourceSnapshot.listRound(id)
       .flatMap { case (roundId, contestId, previewJob) =>
-        Round.findById(roundId).filter(_.contestId == contestId).map(_ -> previewJob) }
+        Round.findById(roundId).filter(_.contestId == contestId).map(_ -> previewJob)
+      }
       .flatMap { case (round, previewJob) =>
         visibleRound(sessionUser, round).map { case (r, user) => (r, previewJob, user) }
       }
@@ -157,7 +161,10 @@ object RoundSourceController {
     val image = file.checked
     image.url.filter(_.startsWith("https://upload.wikimedia.org/wikipedia/commons/"))
       .filter(_ => image.width > 0 && image.height > 0)
-      .map(u => Global.resizeTo(org.intracer.wmua.Image(file.pageId, file.title, Some(u), width = image.width,
-        height = image.height), 120))
+      .map(u =>
+        Global.resizeTo(
+          org.intracer.wmua.Image(file.pageId, file.title, Some(u), width = image.width,
+            height = image.height),
+          120))
   }
 }

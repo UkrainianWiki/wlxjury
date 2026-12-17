@@ -2,8 +2,8 @@ package controllers
 
 import controllers.Secured.{CurrentContestId, UserName}
 import db.scalikejdbc.{ContestJuryJdbc, Round, SeriesAdminJdbc, User, UserContest, UserContestJdbc}
-import org.intracer.wmua.ContestJury
 import modules.RequestTiming
+import org.intracer.wmua.ContestJury
 import play.api.Logging
 import play.api.libs.json.Json
 import play.api.mvc._
@@ -12,9 +12,8 @@ import java.net.URI
 import java.time.format.DateTimeFormatter
 import java.time.{ZoneOffset, ZonedDateTime}
 import java.util.UUID
-import scala.util.Try
-
 import scala.concurrent.{ExecutionContext, Future}
+import scala.util.Try
 
 /** Base trait for secured controllers
   */
@@ -71,7 +70,8 @@ abstract class Secured(cc: ControllerComponents) extends AbstractController(cc) 
         back.flatMap(url => Secured.safeLocalPath(Some(url))),
         // a series admin's series, named (a help, not the page: none on a database error)
         Secured.orOnFailure[Seq[(String, Option[String])]]("denial_series_unavailable", user, reference, Nil)(
-          Secured.seriesDenial(user, denial))
+          Secured.seriesDenial(user, denial)
+        )
       )(request.flash, messages, request)
     )
   }
@@ -116,7 +116,8 @@ abstract class Secured(cc: ControllerComponents) extends AbstractController(cc) 
     * INFO line on `round.access` ([[services.GalleryService.accessRefusedLine]]).
     */
   def roundStateResult(user: User, round: Round, state: services.GalleryService.RoundState, openRounds: Seq[Round],
-      json: Boolean, back: Option[String] = None, commentLost: Boolean = false)(implicit request: RequestHeader): Result = {
+      json: Boolean, back: Option[String] = None, commentLost: Boolean = false)(
+      implicit request: RequestHeader): Result = {
     services.GalleryService.accessLogger.info(services.GalleryService.accessRefusedLine(state, round, user))
     if (json) Results.Conflict(Json.obj("error" -> "round_closed", "reason" -> state.reason))
     else {
@@ -153,13 +154,15 @@ abstract class Secured(cc: ControllerComponents) extends AbstractController(cc) 
         val rounds = Round.activeRounds(memberUser)
         rounds.headOption.map { round =>
           val url = RoundList.landing(round, memberUser).pageUrl(1)
-          Secured.AccessSuggestion(url, "access.denied.suggested.gallery", Some(membership.contestId), Some(round), rounds)
+          Secured.AccessSuggestion(url, "access.denied.suggested.gallery", Some(membership.contestId), Some(round),
+            rounds)
         }
       }
     }.nextOption()
       // a series admin: their series page (contest series plan §3.3, "Menu and hints")
       .orElse(Secured.seriesLanding(user).map(id =>
-        Secured.AccessSuggestion(routes.SeriesController.seriesHome(id).url, "access.denied.suggested.series", None, None,
+        Secured.AccessSuggestion(routes.SeriesController.seriesHome(id).url, "access.denied.suggested.series", None,
+          None,
           Seq.empty)))
   }
 
@@ -176,9 +179,11 @@ abstract class Secured(cc: ControllerComponents) extends AbstractController(cc) 
   def withAuthForm(
       permission: Permission = rolePermission(Secured.ViewerRoles)
   )(f: => User => Request[AnyContent] => Result): EssentialAction =
-    authenticated(permission, (user, request, denial) =>
-      if (Secured.isScriptRequest(request)) onUnAuthorizedJson(user, request, denial)
-      else onUnAuthorized(user, request, denial))(f)
+    authenticated(permission,
+      (user, request, denial) =>
+        if (Secured.isScriptRequest(request)) onUnAuthorizedJson(user, request, denial)
+        else onUnAuthorized(user, request, denial))(
+      f)
 
   private def authenticated(permission: Permission, denied: (User, RequestHeader, Secured.Denial) => Result)(
       f: => User => Request[AnyContent] => Result): EssentialAction =
@@ -187,8 +192,9 @@ abstract class Secured(cc: ControllerComponents) extends AbstractController(cc) 
         RequestTiming.within(request) {
           checked(user, permission).fold(
             denied(user, request, _),
-            permittedUser => Secured.styled(permittedUser, request)(styledRequest =>
-              Secured.switchingContestAround(user, permittedUser)(f(permittedUser)(styledRequest))(styledRequest))
+            permittedUser =>
+              Secured.styled(permittedUser, request)(styledRequest =>
+                Secured.switchingContestAround(user, permittedUser)(f(permittedUser)(styledRequest))(styledRequest))
           )
         }
       }
@@ -220,7 +226,8 @@ abstract class Secured(cc: ControllerComponents) extends AbstractController(cc) 
         RequestTiming.dequeued(request)
         RequestTiming.within(request) {
           userFromRequest(request).fold[Result](Results.Unauthorized(Json.obj("error" -> "unauthenticated"))) { user =>
-            checked(user, permission).fold(onUnAuthorizedJson(user, request, _), permittedUser => f(permittedUser)(request))
+            checked(user, permission).fold(onUnAuthorizedJson(user, request, _),
+              permittedUser => f(permittedUser)(request))
           }
         }
       }(ec)
@@ -243,8 +250,9 @@ abstract class Secured(cc: ControllerComponents) extends AbstractController(cc) 
           userFromRequest(request).fold(onUnAuthenticated(request)) { user =>
             checked(user, permission).fold(
               onUnAuthorized(user, request, _),
-              permittedUser => Secured.styled(permittedUser, request)(styledRequest =>
-                Secured.switchingContestAround(user, permittedUser)(f(permittedUser)(styledRequest))(styledRequest))
+              permittedUser =>
+                Secured.styled(permittedUser, request)(styledRequest =>
+                  Secured.switchingContestAround(user, permittedUser)(f(permittedUser)(styledRequest))(styledRequest))
             )
           }
         }
@@ -308,7 +316,7 @@ object Secured {
       rounds: Seq[Round]
   )
 
-  val UserName         = "username"
+  val UserName = "username"
   val CurrentContestId = "current_contest_id"
 
   /** The account's users.auth_version when the session was signed in (absent: 0, a session from
@@ -316,7 +324,7 @@ object Secured {
     * every session of the account, on a password change or link, an email change, "sign out
     * everywhere" and root's "end sessions" (S3, [[User.endSessions]]).
     */
-  val AuthVersion      = "auth_version"
+  val AuthVersion = "auth_version"
 
   /** Whether a session with `sessionVersion` (its [[AuthVersion]]) may still act as `user`:
     * only with the account's current version; a missing one counts as 0, a malformed one never
@@ -331,7 +339,7 @@ object Secured {
     * by name, but only to an account of auth version 0, which no account created or re-addressed
     * since has ([[services.UserService.createAccount]], [[User.setEmail]], [[User.setWikiAccount]]).
     */
-  val AccountId        = "account_id"
+  val AccountId = "account_id"
 
   /** Whether a session with this [[AuthVersion]] and [[AccountId]] may act as `user`. */
   def sessionMatches(user: User, sessionVersion: Option[String], sessionAccountId: Option[String]): Boolean =
@@ -413,10 +421,11 @@ object Secured {
         active.find(_.contestId == id) match {
           case Some(membership) => named(Seq(rolesIn(membership))).headOption.getOrElse(DeniedRoles.Unknown)
           case None if user.hasRole(User.ROOT_ROLE) => DeniedRoles.Unknown
-          case None =>
+          case None                                 =>
             // the current contest first, then the latest
             val ordered = active.sortBy(m => (!user.contestId.contains(m.contestId), -m.contestId))
-            DeniedRoles.OutsideContests(named(ordered.map(rolesIn)), inactive = user.userContests.exists(_.contestId == id))
+            DeniedRoles.OutsideContests(named(ordered.map(rolesIn)),
+              inactive = user.userContests.exists(_.contestId == id))
         }
       case None =>
         val roles = user.contestRoles - User.NO_ROLE
@@ -452,7 +461,6 @@ object Secured {
   def contestsByIds(ids: Seq[Long]): Seq[ContestJury] =
     if (ids.isEmpty) Nil
     else ContestJuryJdbc.findAllBy(scalikejdbc.sqls.in(ContestJuryJdbc.defaultAlias.id, ids))
-
 
   /** A permission that tells its denial what it requires. */
   sealed trait DescribedPermission extends (User => Boolean) {
@@ -560,7 +568,8 @@ object Secured {
     */
   final case class SeriesPermission(seriesId: Long) extends DescribedPermission {
     def apply(user: User): Boolean = user.hasRole(User.ROOT_ROLE) || user.seriesGranted.contains(seriesId)
-    def denial: Denial = Denial(None, Some(s"series:$seriesId"), Set(User.ROOT_ROLE, SeriesAdminRole), Some("not_series_admin"))
+    def denial: Denial =
+      Denial(None, Some(s"series:$seriesId"), Set(User.ROOT_ROLE, SeriesAdminRole), Some("not_series_admin"))
   }
 
   /** Whether `user` administers the round's contest, as an active member of it (root needs
@@ -634,26 +643,25 @@ object Secured {
       denial.contestId match {
         case Some(id) =>
           user.userContests.find(_.contestId == id) match {
-            case None                                                               => "not_member"
-            case Some(m) if !m.active                                               => "membership_inactive"
-            case Some(m) if m.contestRetired                                        => "contest_retired"
+            case None                                                                => "not_member"
+            case Some(m) if !m.active                                                => "membership_inactive"
+            case Some(m) if m.contestRetired                                         => "contest_retired"
             case Some(m) if required.nonEmpty && m.roles.intersect(required).isEmpty => "missing_role"
-            case Some(_) if !user.contestId.contains(id)                            => "resource_in_other_contest"
-            case Some(_)                                                            => "permission_check_failed"
+            case Some(_) if !user.contestId.contains(id)                             => "resource_in_other_contest"
+            case Some(_)                                                             => "permission_check_failed"
           }
         case None =>
           val active = user.userContests.filter(_.opens)
           if (active.isEmpty && !user.hasRole(User.ROOT_ROLE)) {
             if (user.userContests.nonEmpty) "membership_inactive" else "not_member"
-          }
-          else if (required.nonEmpty && !active.exists(_.roles.intersect(required).nonEmpty)) "missing_role"
+          } else if (required.nonEmpty && !active.exists(_.roles.intersect(required).nonEmpty)) "missing_role"
           else "permission_check_failed"
       }
     }
 
   /** The denial's log line: key-value fields, untrusted text quoted ([[logValue]]). */
   def denialLogLine(user: User, request: RequestHeader, denial: Denial, reference: String,
-                    fields: Seq[(String, String)] = Nil): String = {
+      fields: Seq[(String, String)] = Nil): String = {
     val targetMembership = denial.contestId.flatMap(id => user.userContests.find(_.contestId == id))
     val targetMembershipState = denial.contestId match {
       case None    => "not_applicable"
@@ -690,7 +698,7 @@ object Secured {
     def fromSession(key: String) = request.session.get(key).filter(_.nonEmpty).filter(_.forall(_.isDigit))
     user.flatMap(_.id) match {
       case Some(id) => s"accountId=$id contestId=${user.flatMap(_.contestId).getOrElse("-")} accountFrom=user"
-      case None =>
+      case None     =>
         val accountId = fromSession(AccountId)
         val contestId = fromSession(CurrentContestId)
         s"accountId=${accountId.getOrElse("-")} contestId=${contestId.getOrElse("-")} " +
@@ -707,13 +715,13 @@ object Secured {
   /** Escape untrusted text so log fields stay single-line and key-value parseable. */
   def logValue(value: String): String =
     "\"" + value.flatMap {
-      case '\\' => "\\\\"
-      case '"'  => "\\\""
-      case '\n' => "\\n"
-      case '\r' => "\\r"
-      case '\t' => "\\t"
+      case '\\'                           => "\\\\"
+      case '"'                            => "\\\""
+      case '\n'                           => "\\n"
+      case '\r'                           => "\\r"
+      case '\t'                           => "\\t"
       case c if Character.isISOControl(c) => "?"
-      case c => c.toString
+      case c                              => c.toString
     } + "\""
 
   /** A return location is accepted only as a local absolute path, never an authority or URL. */
@@ -760,7 +768,7 @@ object Secured {
     * when it has none: no default, so that no caller forgets them.
     */
   def sessionUser(userName: String, currentContestId: Option[String], authVersion: Option[String],
-                  accountId: Option[String]): Option[User] =
+      accountId: Option[String]): Option[User] =
     User.byUserName(normalizeUserName(userName))
       .filter(sessionMatches(_, authVersion, accountId))
       // an account an account join retires (J-2) is signed out from the join's start, not only
@@ -776,12 +784,13 @@ object Secured {
     */
   def forUser(user: User, permission: User => Boolean): User => Boolean = permission match {
     case p @ ContestPermission(_, None, _, _) => p.copy(contestId = user.contestId)
-    case AnyOf(permissions) =>
-      AnyOf(permissions.map(p => forUser(user, p) match {
-        case described: DescribedPermission => described
-        case _                              => p
-      }))
-    case other                                => other
+    case AnyOf(permissions)                   =>
+      AnyOf(permissions.map(p =>
+        forUser(user, p) match {
+          case described: DescribedPermission => described
+          case _                              => p
+        }))
+    case other => other
   }
 
   /** The user if `permission` lets them in, in the session's current contest; else in
@@ -865,7 +874,8 @@ object Secured {
       val withReach = real.copy(seriesContests = reach, seriesGranted = granted)
       currentContestId.flatMap(_.toLongOption)
         .filterNot(id => withReach.contestId.contains(id))
-        .filter(id => reach.exists(_.contestId == id) && !withReach.userContests.exists(m => m.contestId == id && m.opens))
+        .filter(id =>
+          reach.exists(_.contestId == id) && !withReach.userContests.exists(m => m.contestId == id && m.opens))
         .fold(withReach)(withReach.inSeriesContest)
     }
   }
@@ -874,7 +884,8 @@ object Secured {
     * a real membership that opens it, or (a session's) a contest their series grants reach.
     */
   def maySwitchTo(user: User, contestId: Long): Boolean =
-    user.userContests.exists(m => m.contestId == contestId && m.opens) || user.seriesContests.exists(_.contestId == contestId)
+    user.userContests.exists(m => m.contestId == contestId && m.opens) || user.seriesContests.exists(
+      _.contestId == contestId)
 
   /** A series admin's series page, where the start page sends a session with no real role in its
     * current contest (contest series plan §3.3, "Signing in"): the current contest's series if the

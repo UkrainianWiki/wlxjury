@@ -1,6 +1,7 @@
 import api.ApiFailure
 import controllers.Secured
 import db.scalikejdbc.User
+import modules.ResponseSecurityHeaders
 import play.api.http.DefaultHttpErrorHandler
 import play.api.http.Status.{BAD_REQUEST, NOT_FOUND, REQUEST_ENTITY_TOO_LARGE, SERVICE_UNAVAILABLE}
 import play.api.i18n._
@@ -8,8 +9,6 @@ import play.api.libs.json.Json
 import play.api.mvc.Results._
 import play.api.mvc._
 import play.api.{Configuration, Environment, Logging}
-
-import modules.ResponseSecurityHeaders
 
 import javax.inject.Inject
 import scala.concurrent._
@@ -58,10 +57,11 @@ class ErrorHandler @Inject() (
       case REQUEST_ENTITY_TOO_LARGE if roundForm => ErrorHandler.RoundFormTooLargeKey
       // its CSV file refused while others are read (controllers.FormFileParser.MaxInFlight): try again
       case SERVICE_UNAVAILABLE if roundForm => ErrorHandler.RoundFormBusyKey
-      case _           => "error.client"
+      case _                                => "error.client"
     }
     Future.successful(securityHeaders(request,
-      if (ApiFailure.isApiRequest(request)) Status(statusCode)(Json.obj("error" -> ApiFailure.clientErrorBody(statusCode).error))
+      if (ApiFailure.isApiRequest(request))
+        Status(statusCode)(Json.obj("error" -> ApiFailure.clientErrorBody(statusCode).error))
       else {
         // the round form's own refusals: a link back to the form it came from (review F43), named by its page
         val back = if (roundForm) ErrorHandler.formBack(request) else None
@@ -77,8 +77,10 @@ class ErrorHandler @Inject() (
     val reference = Secured.newReference()
     // the line first, from the signed session's ids: the user's lookup needs a connection, which
     // a server error (e.g. an exhausted pool) may make wait
-    logger.error(s"server_error ref=$reference method=${request.method} path=${Secured.logPath(request.path)} " +
-      Secured.accountFields(request, None), exception)
+    logger.error(
+      s"server_error ref=$reference method=${request.method} path=${Secured.logPath(request.path)} " +
+        Secured.accountFields(request, None),
+      exception)
     val user = sessionUser(request)
     Future.successful(securityHeaders(request,
       if (ApiFailure.isApiRequest(request))
@@ -86,7 +88,8 @@ class ErrorHandler @Inject() (
       else
         InternalServerError(
           views.html.errorPage(user, "error.title", "error.server", Seq(reference),
-            Some(reference), Some(Secured.referenceTime()))
+            Some(reference),
+            Some(Secured.referenceTime()))
         )
     ))
   }
@@ -116,6 +119,7 @@ object ErrorHandler {
     request.method == "POST" && SourcePreviewPath.matches(request.path)
 
   private val SourcePreviewPath = "/admin/rounds/[0-9]{1,18}/source/preview".r
+
   /** The round form's pages: a round's File rules, `…/rounds/<id>/rules`, and Add round, `…/rounds/new`. */
   private val RoundFormPath = "/admin/rounds/(?:[0-9]{1,18}/rules|new)".r
 
@@ -141,7 +145,6 @@ object ErrorHandler {
       .filter(u => Option(u.getRawPath).exists(formPath))
       .map(u => u.getRawPath + Option(u.getRawQuery).fold("")("?" + _))
   }
-
 
   /** `request`, with no cookies, session or flash where Play's server has none to give: a request
     * it can't parse (e.g. a malformed URI) reaches `onClientError` without them, and the page's

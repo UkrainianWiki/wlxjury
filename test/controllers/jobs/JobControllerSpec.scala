@@ -83,7 +83,8 @@ class JobControllerSpec extends AppDbSpec {
           (contentAsString(result) must not(contain("example"))) and
           (view must contain(reference)) and (view must not(contain("example"))) and
           (line.getFormattedMessage must contain(s"ref=$reference")) and
-          (line.getFormattedMessage must contain(s"job=${failed.id} kind=${Crashing.kind} contestId=${contest.getId} ")) and
+          (line.getFormattedMessage must contain(
+            s"job=${failed.id} kind=${Crashing.kind} contestId=${contest.getId} ")) and
           (line.getThrowableProxy.getMessage === Secret)
       }
     }
@@ -105,19 +106,23 @@ class JobControllerSpec extends AppDbSpec {
         val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
         val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
         val round = roundDao.create(db.scalikejdbc.Round(None, 3, Some("Final"), contest.getId))
-        def job(kind: String, subject: Option[Long], params: play.api.libs.json.JsObject): Long = DB.localTx { implicit s =>
-          sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state, created_by)
+        def job(kind: String, subject: Option[Long], params: play.api.libs.json.JsObject): Long = DB.localTx {
+          implicit s =>
+            sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state, created_by)
                 VALUES ($kind, ${contest.id}, ${subject.map(_ => "round")}, $subject, ${JobStatus.Failed},
                   ${Json.stringify(params)}, '{}', ${admin.getId})""".updateAndReturnGeneratedKey()
         }
-        val imported = job(services.imports.ImageImportHandler.Kind, None, Json.obj("contestId" -> contest.getId,
-          "mode" -> services.imports.ImageImportHandler.Mode.Import, "source" -> "Category:WLE 2024 images"))
-        val distributed = job(services.distribution.RoundDistributionHandler.Kind, round.id, Json.obj("roundId" -> round.getId))
+        val imported = job(services.imports.ImageImportHandler.Kind, None,
+          Json.obj("contestId" -> contest.getId,
+            "mode" -> services.imports.ImageImportHandler.Mode.Import, "source" -> "Category:WLE 2024 images"))
+        val distributed =
+          job(services.distribution.RoundDistributionHandler.Kind, round.id, Json.obj("roundId" -> round.getId))
         def title(id: Long) = {
           val result = route(app, statusRequest(id, admin)).get
           (status(result), (contentAsJson(result) \ "title").toOption)
         }
-        (title(imported) === (OK, Some(play.api.libs.json.JsString("Importing files from Category:WLE 2024 images")))) and
+        (title(imported) === (OK,
+          Some(play.api.libs.json.JsString("Importing files from Category:WLE 2024 images")))) and
           (title(distributed) === (OK, Some(play.api.libs.json.JsNull)))
       }
     }

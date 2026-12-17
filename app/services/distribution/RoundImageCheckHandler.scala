@@ -118,7 +118,7 @@ class RoundImageCheckHandler(windowRows: Int, orphanWindow: Int, orphanBatch: In
     implicit val session: DBSession = ctx.session
     val st = stateOf(job)
     st.phase match {
-      case Phase.Orphans => orphansStep(st)
+      case Phase.Orphans         => orphansStep(st)
       case _ if st.roundId == 0L =>
         nextRound(job, 0L).fold(afterRounds(job, st))(r => continue(st.copy(roundId = r, cursor = 0L)))
       case Phase.Sync     => syncStep(job, st, ctx)
@@ -153,7 +153,8 @@ class RoundImageCheckHandler(windowRows: Int, orphanWindow: Int, orphanBatch: In
         }.distinct
         if (pageIds.isEmpty) continue(st.copy(phase = Phase.Monument, cursor = 0L))
         else {
-          val fixed = RoundImageJdbc.sync(st.roundId, pageIds, RoundImageJdbc.Origin(RoundImageJdbc.AddedHow.Repair, Some(job.id)))
+          val fixed =
+            RoundImageJdbc.sync(st.roundId, pageIds, RoundImageJdbc.Origin(RoundImageJdbc.AddedHow.Repair, Some(job.id)))
           val roundId = st.roundId
           if (!fixed.isEmpty) ctx.afterCommit(RoundImageCounts.invalidate(roundId))
           continue(st.copy(cursor = pageIds.max, roundAdded = st.roundAdded + fixed.added,
@@ -170,7 +171,7 @@ class RoundImageCheckHandler(windowRows: Int, orphanWindow: Int, orphanBatch: In
                            AND page_id > ${st.cursor} ORDER BY page_id LIMIT $windowRows) w"""
           .map(_.longOpt(1)).single().flatten
         last match {
-          case None => roundDone(job, st, gone = false)
+          case None     => roundDone(job, st, gone = false)
           case Some(to) =>
             val window = sqls"ri.round_id = ${st.roundId} AND ri.page_id > ${st.cursor} AND ri.page_id <= $to"
             // the rows that differ, read plainly; then their images locked (shared, in page id
@@ -221,8 +222,9 @@ class RoundImageCheckHandler(windowRows: Int, orphanWindow: Int, orphanBatch: In
 
   /** The round is done: its drift recorded and logged, then the next round. */
   private def roundDone(job: Job, st: ImageCheckState, gone: Boolean)(implicit session: DBSession): StepResult = {
-    val drift = st.roundAdded + st.roundStatusFixed + st.roundRemoved + st.roundMonumentFixed + st.roundNotMarkedDeleted +
-      st.roundDqWithVotes
+    val drift =
+      st.roundAdded + st.roundStatusFixed + st.roundRemoved + st.roundMonumentFixed + st.roundNotMarkedDeleted +
+        st.roundDqWithVotes
     val line = s"round ${st.roundId}: ${st.roundAdded} added, ${st.roundStatusFixed} status fixed, " +
       s"${st.roundRemoved} removed, ${st.roundMonumentFixed} monument ids fixed, " +
       s"${st.roundNotMarkedDeleted} deleted but not marked deleted, ${st.roundDqWithVotes} disqualified with votes"
@@ -261,7 +263,7 @@ class RoundImageCheckHandler(windowRows: Int, orphanWindow: Int, orphanBatch: In
                      ORDER BY id LIMIT $orphanWindow) w"""
       .map(_.longOpt(1)).single().flatten
     to match {
-      case None => StepResult.Done(Json.toJsObject(st.copy(leftFrozen = reportLeftFrozen(None))), progress(st))
+      case None       => StepResult.Done(Json.toJsObject(st.copy(leftFrozen = reportLeftFrozen(None))), progress(st))
       case Some(last) =>
         val candidates = sql"""SELECT cr.id, cr.vote_id FROM criteria_rate cr
                                WHERE cr.id > ${st.cursor} AND cr.id <= $last
@@ -299,7 +301,8 @@ class RoundImageCheckHandler(windowRows: Int, orphanWindow: Int, orphanBatch: In
     */
   private def reportLeftFrozen(round: Option[Long])(implicit session: DBSession): Seq[Long] = {
     val left = RoundFreezes.allLeftFrozen().keys.toSeq.sorted.filter(id => round.forall(_ == id))
-    if (left.nonEmpty) logger.warn(s"round_image_check: rounds left frozen with no job holding them: ${left.mkString(", ")}")
+    if (left.nonEmpty)
+      logger.warn(s"round_image_check: rounds left frozen with no job holding them: ${left.mkString(", ")}")
     left
   }
 

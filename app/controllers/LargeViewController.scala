@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{ContestJuryJdbc, MonumentJdbc, Round, RoundCriterion, RoundUser, VoteJdbc, User}
+import db.scalikejdbc.{ContestJuryJdbc, MonumentJdbc, Round, RoundCriterion, RoundUser, User, VoteJdbc}
 import modules.RequestTiming
 import org.intracer.wmua._
 import play.api.Configuration
@@ -26,6 +26,7 @@ class LargeViewController @Inject() (
 
   implicit val voteWrites: OWrites[Vote] = Json.writes[Vote]
   implicit val imageWrites: OWrites[Image] = Json.writes[Image]
+
   /** The votes keep their JSON name, "selection", from before the rename to `votes`. */
   implicit val iwrWrites: OWrites[ImageWithRating] =
     Json.writes[ImageWithRating].transform { (o: JsObject) =>
@@ -67,86 +68,91 @@ class LargeViewController @Inject() (
     // dispatcher (modules.VoteExecutionContext): the vote's gate may wait (Round.VoteGateWaitSeconds at most) for a
     // structural writer of the round
     withAuthOn(votes)(Secured.VotePermission(roundId)) { user => implicit request =>
-    // a round open to its jurors, and the juror not stopped on it (P6): else as a stopped round,
-    // to the first page of the juror's list the vote was cast in (its tab, order and monument
-    // kept), whose page says the round is closed
-    val maybeRound = Round.findById(roundId)
-    maybeRound.filter(_.openToJurors).filterNot(_ => RoundUser.isStopped(roundId, user.getId)).fold(
-      Redirect(maybeRound.fold(routes.GalleryController.list(user.getId, 1, region, roundId).url)(round =>
-        RoundList.of(round, user, user.getId, region, GalleryView.of(request)).pageUrl(1)))
-    ) { round =>
-      // the rating the page showed (its vote form's field, large/main_large): None without the field, Some(None) for a
-      // value that is no rating
-      LargeViewController.pageRates(request).map(_.toOption.filter(Round.ratesById.contains)) match {
-      // no field: a page opened before the pages sent the rating, always refused, nothing stored (the maintainer's
-      // decision of 2026-12-05: no read of the round's change log on the vote path). The same file again, rendered by
-      // this build (its form has the field, its controls the round's rating now), saying that the page was out of
-      // date, not that the rating changed, which it may not have; before its rate is judged by the round's rating
-      case None =>
-        LargeViewController.outdated(RoundList.of(round, user, user.getId, region, GalleryView.of(request)), pageId)
-      // a value that is no rating, a bad request
-      case Some(None) =>
-        BadRequest(views.html.errorPage(Some(user), "error.title", "error.bad.request"))
-      // another rating than the round's now (its vote type or highest rate changed since the page): the same file
-      // again, with the new rating's controls, saying so; refused at once, before its rate is judged by the new rating.
-      // The check that counts is the gate's, under the round's lock (below)
-      case Some(Some(id)) if id != round.rates.id =>
-        LargeViewController.ratingChanged(RoundList.of(round, user, user.getId, region, GalleryView.of(request)), pageId)
-      // a rate the round doesn't take (the stars and keys give none), or a vote the round
-      // doesn't take: a criteria round's votes are per criterion (a vote of the file's own
-      // rate would overwrite the sum of its criteria), another round's are of the file: a page
-      // saying so
-      case Some(Some(_)) if !round.acceptsRate(select) || criteria.isDefined != round.hasCriteria =>
-        BadRequest(views.html.errorPage(Some(user), "error.title", "vote.error.invalid.rate"))
-      case Some(Some(shown)) =>
-        val list = RoundList.of(round, user, user.getId, region, GalleryView.of(request))
-        // the file's place, and where the vote goes on to, before the vote changes the list
-        val hood = list.around(pageId)
-
-        // the juror's own vote of the file in the round, or of one of the round's criteria; a
-        // file the juror has no vote for in the round, or a criterion the round hasn't,
-        // changes nothing and is a 404
-        // the number of the round's criteria voted in (read with the vote), 0 for a plain vote. The vote checks the
-        // round again in its own transaction, share-locked (the airtight pause, Round.voteGate): a round paused or
-        // closed since the check above is Left, nothing written
-        val gated: Either[Round.VoteGate, Option[Int]] = criteria match {
+      // a round open to its jurors, and the juror not stopped on it (P6): else as a stopped round,
+      // to the first page of the juror's list the vote was cast in (its tab, order and monument
+      // kept), whose page says the round is closed
+      val maybeRound = Round.findById(roundId)
+      maybeRound.filter(_.openToJurors).filterNot(_ => RoundUser.isStopped(roundId, user.getId)).fold(
+        Redirect(maybeRound.fold(routes.GalleryController.list(user.getId, 1, region, roundId).url)(round =>
+          RoundList.of(round, user, user.getId, region, GalleryView.of(request)).pageUrl(1)))
+      ) { round =>
+        // the rating the page showed (its vote form's field, large/main_large): None without the field, Some(None) for a
+        // value that is no rating
+        LargeViewController.pageRates(request).map(_.toOption.filter(Round.ratesById.contains)) match {
+          // no field: a page opened before the pages sent the rating, always refused, nothing stored (the maintainer's
+          // decision of 2026-12-05: no read of the round's change log on the vote path). The same file again, rendered by
+          // this build (its form has the field, its controls the round's rating now), saying that the page was out of
+          // date, not that the rating changed, which it may not have; before its rate is judged by the round's rating
           case None =>
-            VoteJdbc.rateIfOpen(pageId = pageId, juryId = user.getId, roundId = round.getId, rate = select, shown = shown)
-              .map(n => Option.when(n > 0)(0))
-          case Some(criterion) =>
-            VoteJdbc
-              .findBy(pageId, user.getId, round.getId)
-              .fold[Either[Round.VoteGate, Option[Int]]](Right(None))(vote =>
-                CriteriaRate.rateCriterionIfOpen(round.getId, vote.getId, criterion, rate = select, shown = shown))
-        }
-        val voted = gated.toOption.flatten
+            LargeViewController.outdated(RoundList.of(round, user, user.getId, region, GalleryView.of(request)), pageId)
+          // a value that is no rating, a bad request
+          case Some(None) =>
+            BadRequest(views.html.errorPage(Some(user), "error.title", "error.bad.request"))
+          // another rating than the round's now (its vote type or highest rate changed since the page): the same file
+          // again, with the new rating's controls, saying so; refused at once, before its rate is judged by the new rating.
+          // The check that counts is the gate's, under the round's lock (below)
+          case Some(Some(id)) if id != round.rates.id =>
+            LargeViewController.ratingChanged(RoundList.of(round, user, user.getId, region, GalleryView.of(request)),
+              pageId)
+          // a rate the round doesn't take (the stars and keys give none), or a vote the round
+          // doesn't take: a criteria round's votes are per criterion (a vote of the file's own
+          // rate would overwrite the sum of its criteria), another round's are of the file: a page
+          // saying so
+          case Some(Some(_)) if !round.acceptsRate(select) || criteria.isDefined != round.hasCriteria =>
+            BadRequest(views.html.errorPage(Some(user), "error.title", "vote.error.invalid.rate"))
+          case Some(Some(shown)) =>
+            val list = RoundList.of(round, user, user.getId, region, GalleryView.of(request))
+            // the file's place, and where the vote goes on to, before the vote changes the list
+            val hood = list.around(pageId)
 
-        // held longer than the gate waits (Busy): the same file again, to vote once more; paused or closed meanwhile,
-        // or the juror stopped on the round since the check above: the list's first page, whose page says so (as a
-        // closed round above)
-        if (gated == Left(Round.VoteGate.Busy)) Redirect(list.largeUrl(pageId)).flashing(LargeViewController.VoteBusy -> "1")
-        // the round's rating changed since the page, read under the round's lock: as the check above
-        else if (gated == Left(Round.VoteGate.RatingChanged)) LargeViewController.ratingChanged(list, pageId)
-        else if (gated.isLeft || (voted.isEmpty && RoundUser.isStopped(roundId, user.getId))) Redirect(list.pageUrl(1))
-        // a file not the juror's in the round (disqualified, reassigned or removed since the page was loaded, or never
-        // theirs: the same answer, nothing revealed): a 404 saying what the gallery's vote says, with the way back to
-        // their files of the round
-        else if (voted.isEmpty)
-          NotFound(views.html.errorPage(Some(user), "error.title", LargeViewController.NotAssignedKey,
-            back = Some(list.pageUrl(1)), backKey = LargeViewController.NotAssignedBackKey))
-        else {
-          // the file itself in a round of several criteria, voted for one by one; else, a
-          // round of one criterion too (its vote rates the file, as a rated round's), the next
-          // file, saying so if the vote moved the file out of the list; the list's first page
-          // if it has no other
-          val stays = voted.exists(_ > 1)
-          val next = hood.flatMap(h => if (stays) Some(h.file) else h.next)
-          val moved = hood.filter(_ => !stays).flatMap(h => list.voteMoved(pageId, h.position, select))
-          Redirect(next.fold(list.pageUrl(1))(file => list.largeUrl(file.pageId))).flashing(moved.map(_.flash).toSeq: _*)
+            // the juror's own vote of the file in the round, or of one of the round's criteria; a
+            // file the juror has no vote for in the round, or a criterion the round hasn't,
+            // changes nothing and is a 404
+            // the number of the round's criteria voted in (read with the vote), 0 for a plain vote. The vote checks the
+            // round again in its own transaction, share-locked (the airtight pause, Round.voteGate): a round paused or
+            // closed since the check above is Left, nothing written
+            val gated: Either[Round.VoteGate, Option[Int]] = criteria match {
+              case None =>
+                VoteJdbc.rateIfOpen(pageId = pageId, juryId = user.getId, roundId = round.getId, rate = select,
+                  shown = shown)
+                  .map(n => Option.when(n > 0)(0))
+              case Some(criterion) =>
+                VoteJdbc
+                  .findBy(pageId, user.getId, round.getId)
+                  .fold[Either[Round.VoteGate, Option[Int]]](Right(None))(vote =>
+                    CriteriaRate.rateCriterionIfOpen(round.getId, vote.getId, criterion, rate = select, shown = shown))
+            }
+            val voted = gated.toOption.flatten
+
+            // held longer than the gate waits (Busy): the same file again, to vote once more; paused or closed meanwhile,
+            // or the juror stopped on the round since the check above: the list's first page, whose page says so (as a
+            // closed round above)
+            if (gated == Left(Round.VoteGate.Busy))
+              Redirect(list.largeUrl(pageId)).flashing(LargeViewController.VoteBusy -> "1")
+            // the round's rating changed since the page, read under the round's lock: as the check above
+            else if (gated == Left(Round.VoteGate.RatingChanged)) LargeViewController.ratingChanged(list, pageId)
+            else if (gated.isLeft || (voted.isEmpty && RoundUser.isStopped(roundId, user.getId)))
+              Redirect(list.pageUrl(1))
+            // a file not the juror's in the round (disqualified, reassigned or removed since the page was loaded, or never
+            // theirs: the same answer, nothing revealed): a 404 saying what the gallery's vote says, with the way back to
+            // their files of the round
+            else if (voted.isEmpty)
+              NotFound(views.html.errorPage(Some(user), "error.title", LargeViewController.NotAssignedKey,
+                back = Some(list.pageUrl(1)), backKey = LargeViewController.NotAssignedBackKey))
+            else {
+              // the file itself in a round of several criteria, voted for one by one; else, a
+              // round of one criterion too (its vote rates the file, as a rated round's), the next
+              // file, saying so if the vote moved the file out of the list; the list's first page
+              // if it has no other
+              val stays = voted.exists(_ > 1)
+              val next = hood.flatMap(h => if (stays) Some(h.file) else h.next)
+              val moved = hood.filter(_ => !stays).flatMap(h => list.voteMoved(pageId, h.position, select))
+              Redirect(next.fold(list.pageUrl(1))(file => list.largeUrl(file.pageId))).flashing(
+                moved.map(_.flash).toSeq: _*)
+            }
         }
       }
     }
-  }
 
   /** The large view of a round's file, by the round gallery's rules: the round must exist
     * ([[GalleryController.listGeneric]]'s pages if not), the user may view it
@@ -190,7 +196,8 @@ class LargeViewController @Inject() (
       case Some(round) if galleryService.pausedFor(user, round) =>
         // its juror while a job moves the round's files: a state, not a denial (no authz line)
         render {
-          case Accepts.Html() => Ok(views.html.roundPaused(user, round, galleryService.viewerRounds(user, round), request.uri))
+          case Accepts.Html() =>
+            Ok(views.html.roundPaused(user, round, galleryService.viewerRounds(user, round), request.uri))
           case Accepts.Json() => Conflict(Json.obj("error" -> "round_paused"))
         }
       case Some(round) =>
@@ -202,7 +209,8 @@ class LargeViewController @Inject() (
               case Accepts.Json() => viewAsRefused(user, round, refusal, json = true)
             }
           case _ =>
-            showRound(pageId, user, RoundList.of(round, user, asUserId, region, GalleryView.of(request)).withCountsRead(countsRead))
+            showRound(pageId, user,
+              RoundList.of(round, user, asUserId, region, GalleryView.of(request)).withCountsRead(countsRead))
         }
     }
 
@@ -218,7 +226,7 @@ class LargeViewController @Inject() (
     val roundCriteria = if (viewed.round.hasCriteria) RoundCriterion.ofRound(viewed.round.getId) else Nil
     // a criteria round's results are drawn per criterion (Round.perCriterion)
     val list = if (roundCriteria.isEmpty) viewed
-      else viewed.withRound(viewed.round.copy(criteriaCount = roundCriteria.size, criterionIds = roundCriteria.map(_.id)))
+    else viewed.withRound(viewed.round.copy(criteriaCount = roundCriteria.size, criterionIds = roundCriteria.map(_.id)))
     val round = list.round
 
     // every juror's vote on the file: not for a juror of the round (the conflict-of-interest rule)
@@ -262,7 +270,8 @@ class LargeViewController @Inject() (
       if (otherRounds.isEmpty) Map.empty[Long, Round]
       else Round.findByIds(round.contestId, otherRounds).map(r => r.getId -> r).toMap
     // the comments of the files the strip shows, for their badges (one grouped query)
-    lazy val commentCounts = CommentJdbc.countsByRoom(round.contestId, hood.following.map(_.pageId), list.hiddenCommentRounds)
+    lazy val commentCounts =
+      CommentJdbc.countsByRoom(round.contestId, hood.following.map(_.pageId), list.hiddenCommentRounds)
 
     render {
       case Accepts.Html() =>

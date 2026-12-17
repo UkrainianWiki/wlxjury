@@ -34,7 +34,8 @@ class AverageRulePagesSpec extends AppDbSpec {
     val round = roundDao.create(Round(None, 1, Some("Rated"), contestId = contest.getId, rates = Round.ratesById(10),
       active = true))
     def user(name: String, role: String) =
-      userDao.create(User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = contest.id))
+      userDao.create(
+        User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = contest.id))
     val jurors = (1 to 3).map(i => user(s"Juror $i", "jury"))
     val organizer = user("Org", "organizer")
     round.addUsers(jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
@@ -47,13 +48,16 @@ class AverageRulePagesSpec extends AppDbSpec {
     Fixture(round, organizer, jurors)
   }
 
-  private def withRule(f: Fixture, rule: AverageRule): Unit = Round.updateRound(f.round.getId, f.round.copy(averageRule = rule))
+  private def withRule(f: Fixture, rule: AverageRule): Unit =
+    Round.updateRound(f.round.getId, f.round.copy(averageRule = rule))
 
   private def get(app: Application, viewer: User, path: String): Future[Result] =
-    route(app, FakeRequest(GET, path)
-      .withSession(Secured.UserName -> viewer.email, Secured.CurrentContestId -> viewer.contestId.fold("")(_.toString))
-      .withHeaders("Accept" -> "text/html")
-      .withCSRFToken).get
+    route(app,
+      FakeRequest(GET, path)
+        .withSession(Secured.UserName -> viewer.email, Secured.CurrentContestId -> viewer.contestId.fold("")(_.toString))
+        .withHeaders("Accept" -> "text/html")
+        .withCSRFToken)
+      .get
 
   /** What the views show: the by-rate gallery's files in order with their texts, the large view's
     * text for F1, the file list's rate column by title, the CSV's Overall by title.

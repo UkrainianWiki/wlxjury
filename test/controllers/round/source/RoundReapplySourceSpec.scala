@@ -38,7 +38,8 @@ class RoundReapplySourceSpec extends AppDbSpec {
   private val images = (1L to 3L).map(image)
 
   /** Commons: the contest's files 1-3 and file 101, outside the contest; the category Intake has 1 and 101. */
-  private def commons = new FakeCommonsSource((images :+ image(101L)).map(FakeFile(_)), members = Map(Intake -> Seq(1L, 101L)))
+  private def commons =
+    new FakeCommonsSource((images :+ image(101L)).map(FakeFile(_)), members = Map(Intake -> Seq(1L, 101L)))
 
   /** Commons that fails its lookups of a list while `down` (a list round's creation's fill fails). */
   private class FlakyCommons extends FakeCommonsSource((images :+ image(101L)).map(FakeFile(_))) {
@@ -56,7 +57,8 @@ class RoundReapplySourceSpec extends AppDbSpec {
   private def app[T](body: Application => T): T =
     testDbAppWith(bind[CommonsSource].toInstance(commons), bind[DistributeImages].toInstance(distributeImages))(body)
 
-  private def messages(implicit app: Application): Messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+  private def messages(
+      implicit app: Application): Messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
 
   "a re-apply posted without the source choice" should {
 
@@ -77,19 +79,21 @@ class RoundReapplySourceSpec extends AppDbSpec {
 
     "be refused for a list round whose creation's fill failed, given previous rounds, nothing saved" in {
       val flaky = new FlakyCommons
-      testDbAppWith(bind[CommonsSource].toInstance(flaky), bind[DistributeImages].toInstance(distributeImages)) { implicit app =>
-        val (contest, admin) = contestWithFiles()
-        val earlier = earlierRound(contest.getId)
-        flaky.down = true
-        status(postAs(admin, withSource(contest.getId, "list", "sourceFileList" -> "File:F1.jpg"))) must_== SEE_OTHER
-        flaky.down = false
-        val round = Round.findByContest(contest.getId).filterNot(_.id == earlier.id).head
-        val failed = RoundService.failedListCreation(round)
-        val before = state(round)
-        val refused = postAs(admin, crafted(round, "previousRound[0]" -> earlier.getId.toString))
-        (failed must beTrue) and (status(refused) === BAD_REQUEST) and
-          (Jsoup.parse(contentAsString(refused)).text must contain(messages.apply("round.source.previous.unused"))) and
-          (state(round) === before) and (before._2.map(_._2) must beSome("list"))
+      testDbAppWith(bind[CommonsSource].toInstance(flaky), bind[DistributeImages].toInstance(distributeImages)) {
+        implicit app =>
+          val (contest, admin) = contestWithFiles()
+          val earlier = earlierRound(contest.getId)
+          flaky.down = true
+          status(postAs(admin, withSource(contest.getId, "list", "sourceFileList" -> "File:F1.jpg"))) must_== SEE_OTHER
+          flaky.down = false
+          val round = Round.findByContest(contest.getId).filterNot(_.id == earlier.id).head
+          val failed = RoundService.failedListCreation(round)
+          val before = state(round)
+          val refused = postAs(admin, crafted(round, "previousRound[0]" -> earlier.getId.toString))
+          (failed must beTrue) and (status(refused) === BAD_REQUEST) and
+            (Jsoup.parse(contentAsString(refused)).text must contain(
+              messages.apply("round.source.previous.unused"))) and
+            (state(round) === before) and (before._2.map(_._2) must beSome("list"))
       }
     }
 
@@ -142,7 +146,8 @@ class RoundReapplySourceSpec extends AppDbSpec {
             .contains(messages.apply("round.source.all.category")))
         val withPrevious = postAs(admin, crafted(round, "previousRound[0]" -> earlier.getId.toString))
         (categoryRefused === ((BAD_REQUEST, true))) and (status(withPrevious) === BAD_REQUEST) and
-          (Jsoup.parse(contentAsString(withPrevious)).text must contain(messages.apply("round.source.previous.unused"))) and
+          (Jsoup.parse(contentAsString(withPrevious)).text must contain(
+            messages.apply("round.source.previous.unused"))) and
           (state(round) === before) and (before._2.map(_._2) must beSome("all"))
       }
     }
@@ -155,7 +160,8 @@ class RoundReapplySourceSpec extends AppDbSpec {
         val before = state(round)
         val removed = postAs(admin, crafted(round))
         val refused = (status(removed),
-          Jsoup.parse(contentAsString(removed)).text.contains(messages.apply("round.source.mode.required")), state(round) == before)
+          Jsoup.parse(contentAsString(removed)).text.contains(messages.apply("round.source.mode.required")),
+          state(round) == before)
         val kept = postAs(admin, crafted(round, "previousRound[0]" -> earlier.getId.toString, "minMpx" -> "1"))
         (refused === ((BAD_REQUEST, true, true))) and (status(kept) === SEE_OTHER) and
           (Round.findById(round.getId).flatMap(_.minMpx) must beSome(1)) and
@@ -201,7 +207,8 @@ class RoundReapplySourceSpec extends AppDbSpec {
         val round = saved(admin, withSource(contest.getId, "list", "sourceFileList" -> "File:F1.jpg"))
         val before = Round.findById(round.getId).map(r => (r.previous, r.minMpx))
         val source = DistributionSource.currentSource(round.getId)
-        val plain = crafted(round, "previousRound[0]" -> earlier.getId.toString, "minMpx" -> "1").filterNot(_._1 == "reapply")
+        val plain =
+          crafted(round, "previousRound[0]" -> earlier.getId.toString, "minMpx" -> "1").filterNot(_._1 == "reapply")
         val save = status(postAs(admin, plain))
         val distribute = status(postAs(admin, plain :+ ("newImages" -> "true")))
         (save === SEE_OTHER) and (distribute === SEE_OTHER) and
@@ -233,7 +240,8 @@ class RoundReapplySourceSpec extends AppDbSpec {
     */
   private def state(round: Round) = DB.readOnly { implicit s =>
     (Round.findById(round.getId), DistributionSource.currentSource(round.getId),
-      sql"SELECT id, status FROM job WHERE subject_id = ${round.getId} ORDER BY id".map(rs => rs.long(1) -> rs.string(2)).list(),
+      sql"SELECT id, status FROM job WHERE subject_id = ${round.getId} ORDER BY id".map(rs =>
+        rs.long(1) -> rs.string(2)).list(),
       sql"SELECT COUNT(*) FROM contest_change WHERE contest_id = ${round.contestId}".map(_.long(1)).single(),
       RoundImageJdbc.byRound(round.getId).map(_.pageId).toSet)
   }
@@ -265,6 +273,8 @@ class RoundReapplySourceSpec extends AppDbSpec {
   }
 
   private def postAs(user: User, fields: Seq[(String, String)])(implicit app: Application) =
-    route(app, FakeRequest(POST, "/admin/rounds/save").withFormUrlEncodedBody(fields: _*)
-      .withSession(Secured.UserName -> user.email).withCSRFToken).get
+    route(app,
+      FakeRequest(POST, "/admin/rounds/save").withFormUrlEncodedBody(fields: _*)
+        .withSession(Secured.UserName -> user.email).withCSRFToken)
+      .get
 }

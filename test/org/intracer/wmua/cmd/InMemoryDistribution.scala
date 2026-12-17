@@ -1,7 +1,7 @@
 package org.intracer.wmua.cmd
 
-import db.scalikejdbc.{RoundImageCounts, TestVoteWrites, WriteTx, User}
 import db.scalikejdbc.Round
+import db.scalikejdbc.{RoundImageCounts, TestVoteWrites, User, WriteTx}
 import org.intracer.wmua.Image
 
 /** The old in-memory distribution (W8 of docs/plans/2026-11-03-write-path-simplification.md:

@@ -41,13 +41,15 @@ class FilesCommentReturnSpec extends AppDbSpec with RoundPhaseFixtures {
   /** The page's comment form: its own action and hidden fields (the CSRF token aside, the request carries its own). */
   private def form(d: Document): Option[(String, Seq[(String, String)])] =
     Option(d.selectFirst("form#addComment")).map { f =>
-      (f.attr("action"), f.select("input[type=hidden]").asScala.toSeq.filter(_.attr("name") != "csrfToken")
-        .map(i => i.attr("name") -> i.attr("value")))
+      (f.attr("action"),
+        f.select("input[type=hidden]").asScala.toSeq.filter(_.attr("name") != "csrfToken")
+          .map(i => i.attr("name") -> i.attr("value")))
     }
 
   private def send(app: Application, user: User, contestId: Long, action: String, fields: Seq[(String, String)],
       text: String): Future[Result] =
-    route(app, signed(user, contestId, FakeRequest(POST, action).withFormUrlEncodedBody((fields :+ ("text" -> text)): _*))).get
+    route(app,
+      signed(user, contestId, FakeRequest(POST, action).withFormUrlEncodedBody((fields :+ ("text" -> text)): _*))).get
 
   private def written(contestId: Long, round: Long, pageId: Long, user: User, text: String): Boolean =
     CommentJdbc.findBySubjectAndContest(pageId, contestId)
@@ -58,7 +60,8 @@ class FilesCommentReturnSpec extends AppDbSpec with RoundPhaseFixtures {
     CommentJdbc.findBySubjectAndContest(pageId, contestId).count(_.roundId == round)
 
   /** The large view the redirect leads to, followed: its status and whether it shows the comment. */
-  private def followed(app: Application, user: User, contestId: Long, location: Option[String], text: String): (Int, Boolean) =
+  private def followed(app: Application, user: User, contestId: Long, location: Option[String], text: String)
+      : (Int, Boolean) =
     location.fold((0, false)) { l =>
       val res = view(app, user, contestId, l.takeWhile(_ != '#'))
       (status(res), contentAsString(res).contains(text))
@@ -68,17 +71,17 @@ class FilesCommentReturnSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "be saved and return to that large view (its tab, the Rounds filter, back=dq, #comments), for its admin and its organizer" in {
       testDbApp { app =>
-        val c     = phaseContest()
+        val c = phaseContest()
         val round = roundIn(c, Phase.Open)
-        val r     = round.getId
-        val p     = c.id * 1000 + 1
+        val r = round.getId
+        val p = c.id * 1000 + 1
         val seen = for {
           (who, user) <- Seq("admin" -> c.admin, "organizer" -> c.organizer)
-          back        <- Seq(false, true)
+          back <- Seq(false, true)
         } yield {
           val large = s"${files(r)}/file/$p?${if (back) "back=dq&" else ""}$q"
-          val text  = s"a note by the $who, back $back"
-          val got   = form(doc(app, user, c.id, large)).map { case (action, fields) =>
+          val text = s"a note by the $who, back $back"
+          val got = form(doc(app, user, c.id, large)).map { case (action, fields) =>
             val res = send(app, user, c.id, action, fields, text)
             (status(res), redirectLocation(res))
           }
@@ -93,10 +96,10 @@ class FilesCommentReturnSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "return to the large view in the region it was made in, from its tab" in {
       testDbApp { app =>
-        val c     = phaseContest()
+        val c = phaseContest()
         val round = roundIn(c, Phase.Open)
-        val r     = round.getId
-        val p     = c.id * 1000 + 2
+        val r = round.getId
+        val p = c.id * 1000 + 2
         val large = s"${files(r)}/file/$p?tab=in&region=80&$q"
         val got = form(doc(app, c.admin, c.id, large)).map { case (action, fields) =>
           val res = send(app, c.admin, c.id, action, fields, "a note in the region")
@@ -113,18 +116,18 @@ class FilesCommentReturnSpec extends AppDbSpec with RoundPhaseFixtures {
     // a blank text binds (the form's `text`) and is never saved (the maintainer, 2026-12-06): back to the same view
     "save nothing for an empty or a whitespace-only text, and return to the same large view; a text with inner spaces and newlines saved exactly as typed" in {
       testDbApp { app =>
-        val c     = phaseContest()
+        val c = phaseContest()
         val round = roundIn(c, Phase.Open)
-        val r     = round.getId
-        val p     = c.id * 1000 + 1
+        val r = round.getId
+        val p = c.id * 1000 + 1
         val (action, fields) = form(doc(app, c.admin, c.id, s"${files(r)}/file/$p?back=dq&$q")).get
         val blanks = Seq("", "   ", " \n\t ").map { text =>
           val res = send(app, c.admin, c.id, action, fields, text)
           (status(res), redirectLocation(res))
         }
         val afterBlanks = roundComments(c.id, r, p)
-        val typed       = "  two  spaces\nand a new line  "
-        val sent        = redirectLocation(send(app, c.admin, c.id, action, fields, typed))
+        val typed = "  two  spaces\nand a new line  "
+        val sent = redirectLocation(send(app, c.admin, c.id, action, fields, typed))
         (blanks === Seq.fill(3)((SEE_OTHER, Some(s"${files(r)}/file/$p?back=dq&$q#comments")))) and
           (afterBlanks === 0) and written(c.id, r, p, c.admin, typed) and (roundComments(c.id, r, p) === 1) and
           (sent must beSome(s"${files(r)}/file/$p?back=dq&$q#comments"))
@@ -133,13 +136,13 @@ class FilesCommentReturnSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "never echo a crafted back (a URL) or a crafted review (an unknown word) in the redirect" in {
       testDbApp { app =>
-        val c     = phaseContest()
+        val c = phaseContest()
         val round = roundIn(c, Phase.Open)
-        val r     = round.getId
-        val p     = c.id * 1000 + 1
+        val r = round.getId
+        val p = c.id * 1000 + 1
         val (action, fields) = form(doc(app, c.admin, c.id, s"${files(r)}/file/$p?back=dq&$q")).get
         def location(a: String) = redirectLocation(send(app, c.admin, c.id, a, fields, s"a note to $a")).getOrElse("")
-        val craftedBack   = location(action.replace("back=dq", "back=https%3A%2F%2Fevil.example"))
+        val craftedBack = location(action.replace("back=dq", "back=https%3A%2F%2Fevil.example"))
         val craftedReview = location(action.replace("review=in", "review=evil"))
         (action must contain("back=dq")) and (action must contain("review=in")) and
           (craftedBack must startWith(s"${files(r)}/file/$p?")) and
@@ -152,13 +155,13 @@ class FilesCommentReturnSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "offer the files' large view as the way back where a stopped round refuses it" in {
       testDbApp { app =>
-        val c     = phaseContest()
+        val c = phaseContest()
         val round = roundIn(c, Phase.Open)
-        val r     = round.getId
-        val p     = c.id * 1000 + 1
+        val r = round.getId
+        val p = c.id * 1000 + 1
         val (action, fields) = form(doc(app, c.admin, c.id, s"${files(r)}/file/$p?back=dq&$q")).get
         Round.setActive(r, active = false)
-        val res  = send(app, c.admin, c.id, action, fields, "too late")
+        val res = send(app, c.admin, c.id, action, fields, "too late")
         val back = Jsoup.parse(contentAsString(res)).select("a.btn.btn-primary").asScala.map(_.attr("href")).toSeq
         (status(res) === FORBIDDEN) and (written(c.id, r, p, c.admin, "too late") must beFalse) and
           (back must contain(s"${files(r)}/file/$p?back=dq&$q"))
@@ -170,20 +173,21 @@ class FilesCommentReturnSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "be saved and return to the voting large view, as before; with a crafted review=in too, never to Matching files" in {
       testDbApp { app =>
-        val c     = phaseContest()
+        val c = phaseContest()
         val round = roundIn(c, Phase.Open)
-        val r     = round.getId
+        val r = round.getId
         val juror = c.jurors.head
-        val j     = juror.getId
-        val p     = VoteJdbc.byRound(r).filter(_.juryId == j).map(_.pageId).min
+        val j = juror.getId
+        val p = VoteJdbc.byRound(r).filter(_.juryId == j).map(_.pageId).min
         val voting = s"/large/round/$r/user/$j/pageid/$p"
         val (action, fields) = form(doc(app, juror, c.id, voting)).get
         def post(a: String, text: String) = {
           val res = send(app, juror, c.id, a, fields, text)
           (status(res), redirectLocation(res).getOrElse(""))
         }
-        val plain   = post(action, "a note by the juror")
-        val crafted = post(action + (if (action.contains('?')) "&" else "?") + "review=in", "a crafted note by the juror")
+        val plain = post(action, "a note by the juror")
+        val crafted =
+          post(action + (if (action.contains('?')) "&" else "?") + "review=in", "a crafted note by the juror")
         (plain._1 === SEE_OTHER) and (plain._2 must startWith(voting)) and (plain._2 must endWith("#comments")) and
           written(c.id, r, p, juror, "a note by the juror") and
           (followed(app, juror, c.id, Some(plain._2), "a note by the juror") === ((OK, true))) and
@@ -195,12 +199,12 @@ class FilesCommentReturnSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "save nothing for an empty or a whitespace-only text and return to the voting large view; a text with inner spaces and newlines saved exactly as typed" in {
       testDbApp { app =>
-        val c     = phaseContest()
+        val c = phaseContest()
         val round = roundIn(c, Phase.Open)
-        val r     = round.getId
+        val r = round.getId
         val juror = c.jurors.head
-        val j     = juror.getId
-        val p     = VoteJdbc.byRound(r).filter(_.juryId == j).map(_.pageId).min
+        val j = juror.getId
+        val p = VoteJdbc.byRound(r).filter(_.juryId == j).map(_.pageId).min
         val voting = s"/large/round/$r/user/$j/pageid/$p"
         val (action, fields) = form(doc(app, juror, c.id, voting)).get
         val before = roundComments(c.id, r, p)
@@ -209,8 +213,8 @@ class FilesCommentReturnSpec extends AppDbSpec with RoundPhaseFixtures {
           (status(res), redirectLocation(res).getOrElse(""))
         }
         val afterBlanks = roundComments(c.id, r, p)
-        val typed       = "  a juror\n\nwith  inner  spaces  "
-        val sent        = redirectLocation(send(app, juror, c.id, action, fields, typed)).getOrElse("")
+        val typed = "  a juror\n\nwith  inner  spaces  "
+        val sent = redirectLocation(send(app, juror, c.id, action, fields, typed)).getOrElse("")
         (blanks.map(_._1) === Seq.fill(3)(SEE_OTHER)) and
           (blanks.filterNot { case (_, l) => l.startsWith(voting) && l.endsWith("#comments") } must beEmpty) and
           (before === 0) and (afterBlanks === 0) and

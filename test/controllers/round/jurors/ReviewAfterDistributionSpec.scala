@@ -33,7 +33,8 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** A contest with 8 files in its category, two jurors, an organizer and an admin; another contest's admin. */
   private def setUp(): ContestJury =
-    phaseContest(smallFiles = 0, plain = true, adminJuror = false, root = false, other = Some("WLE" -> "Ukraine")).contest
+    phaseContest(smallFiles = 0, plain = true, adminJuror = false, root = false,
+      other = Some("WLE" -> "Ukraine")).contest
 
   private def admin = User.findByEmail("admin@example.com").head
   private def jurorIds = Seq("juror1", "juror2").flatMap(j => User.findByEmail(s"$j@example.com").flatMap(_.id))
@@ -45,11 +46,14 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
   }
 
   /** A distribution job of `r` with `params` and `status` (queued: never run here). */
-  private def distributionJob(contest: ContestJury, r: Round, status: String, params: (String, Json.JsValueWrapper)*): Long =
+  private def distributionJob(contest: ContestJury, r: Round, status: String, params: (String, Json.JsValueWrapper)*)
+      : Long =
     scalikejdbc.DB.autoCommit { implicit s =>
-      val id = services.jobs.JobJdbc.insert(services.jobs.NewJob(RoundDistributionHandler.Kind, contest.id,
-        Some(RoundDistributionHandler.SubjectType), r.id, Some(RoundDistributionHandler.dedupeKey(r.getId)),
-        params = Json.obj(params: _*)), owner = None)
+      val id = services.jobs.JobJdbc.insert(
+        services.jobs.NewJob(RoundDistributionHandler.Kind, contest.id,
+          Some(RoundDistributionHandler.SubjectType), r.id, Some(RoundDistributionHandler.dedupeKey(r.getId)),
+          params = Json.obj(params: _*)),
+        owner = None)
       scalikejdbc.SQL("UPDATE job SET status = ? WHERE id = ?").bind(status, id).update()
       id
     }
@@ -67,9 +71,11 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
     Jsoup.parse(contentAsString(get(app, email, path)))
 
   private def distribute(app: Application, r: Round): Future[Result] =
-    route(app, request(POST, "admin@example.com", s"/admin/rounds/${r.getId}/distribute",
-      Seq("jurorsShown" -> "true", "jurors[0]" -> jurorIds.head.toString, "jurors[1]" -> jurorIds(1).toString,
-        "distribution" -> "0"))).get
+    route(app,
+      request(POST, "admin@example.com", s"/admin/rounds/${r.getId}/distribute",
+        Seq("jurorsShown" -> "true", "jurors[0]" -> jurorIds.head.toString, "jurors[1]" -> jurorIds(1).toString,
+          "distribution" -> "0")))
+      .get
 
   /** Its words as shown, without a help link's hidden words (views.HelpLinksCheck). */
   private def text(e: Element): String = views.HelpLinksCheck.visibleText(e)
@@ -88,7 +94,8 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
         val stat = page(app, "admin@example.com", location)
         (status(res) === SEE_OTHER) and (location must beMatching(s"/roundstat/$r[?]distributed=[0-9]+")) and
           (Round.findById(r).get.openToJurors must beTrue) and
-          (text(stat.selectFirst("#round-distributed-notice.alert-success")) === "Round “Final”: 8 files given out to 2 jurors.") and
+          (text(stat.selectFirst(
+            "#round-distributed-notice.alert-success")) === "Round “Final”: 8 files given out to 2 jurors.") and
           (stat.selectFirst("#round-distributed-notice").attr("role") === "status") and
           // the plain statistics, without the job: no notice
           (page(app, "admin@example.com", s"/roundstat/$r").select("#round-distributed-notice").size === 0) and
@@ -127,8 +134,10 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
         val r = round.getId
         val jobId = redirectLocation(distribute(app, round)).get.split("=").last.toLong
         def review(flashJob: Long) =
-          route(app, FakeRequest(GET, s"/admin/rounds/$r/files").withSession(Secured.UserName -> "admin@example.com")
-            .withFlash(RoundReviewController.DistributeFlash -> flashJob.toString).withCSRFToken).get
+          route(app,
+            FakeRequest(GET, s"/admin/rounds/$r/files").withSession(Secured.UserName -> "admin@example.com")
+              .withFlash(RoundReviewController.DistributeFlash -> flashJob.toString).withCSRFToken)
+            .get
         val other = inReview(contest, "Other")
         val otherJob = redirectLocation(distribute(app, other)).get.split("=").last.toLong
         (status(review(jobId)) === SEE_OTHER) and
@@ -144,8 +153,10 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
         val round = inReview(contest, "Final")
         val r = round.getId
         val running = distributionJob(contest, round, "queued", DistributeParams: _*)
-        val res = route(app, FakeRequest(GET, s"/admin/rounds/$r/files").withSession(Secured.UserName -> "admin@example.com")
-          .withFlash(RoundReviewController.DistributeFlash -> running.toString).withCSRFToken).get
+        val res = route(app,
+          FakeRequest(GET, s"/admin/rounds/$r/files").withSession(Secured.UserName -> "admin@example.com")
+            .withFlash(RoundReviewController.DistributeFlash -> running.toString).withCSRFToken)
+          .get
         val review = Jsoup.parse(contentAsString(res))
         (status(res) === OK) and
           (review.select(".job-status").attr("data-done-url") === s"/roundstat/$r?distributed=$running") and
@@ -162,7 +173,8 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
         DB.localTx { implicit s =>
           RoundWrites.lock(Seq(r))
           for (p <- 1L to 3L; j <- jurorIds) VoteJdbc.create(p, 0, j, r)
-          jurorIds.foreach(j => sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES ($j, $r, 'jury', TRUE)".update())
+          jurorIds.foreach(j =>
+            sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES ($j, $r, 'jury', TRUE)".update())
         }
         distributionJob(contest, round, "failed", DistributeParams: _*)
         // Distribute again, to the round's jurors: its job gives out the other 5
@@ -171,7 +183,8 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
         val jobId = location.split("=").last.toLongOption
         val stat = page(app, "admin@example.com", location)
         (location must beMatching(s"/roundstat/$r[?]distributed=[0-9]+")) and
-          (jobId.flatMap(services.jobs.JobJdbc.findById(_)).map(RoundDistributionHandler.imagesAdded) must beSome(5L)) and
+          (jobId.flatMap(services.jobs.JobJdbc.findById(_)).map(RoundDistributionHandler.imagesAdded) must beSome(
+            5L)) and
           (text(stat.selectFirst("#round-distributed-notice")) === "Round “Final”: 8 files given out to 2 jurors.")
       }
     }
@@ -188,7 +201,8 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
         val open = Round.findById(r).get
         val done = distributionJob(contest, open, "done", DistributeParams: _*)
         val failed = distributionJob(contest, open, "failed", DistributeParams: _*)
-        val topUp = distributionJob(contest, open, "done", "mode" -> RoundDistributionHandler.Mode.Distribute, "topUpWaiting" -> true)
+        val topUp = distributionJob(contest, open, "done", "mode" -> RoundDistributionHandler.Mode.Distribute,
+          "topUpWaiting" -> true)
         // a round of another contest, distributed, its done distribute
         val elsewhere = contestDao.create(None, "WLM", 2025, "Armenia")
         val otherRound = roundDao.create(Round(None, 0, Some("Elsewhere"), elsewhere.getId, active = true))
@@ -213,7 +227,8 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
         val running = distributionJob(contest, round, "queued", DistributeParams: _*)
         val review = page(app, "admin@example.com", s"/admin/rounds/$r/files")
         val reapplying = inReview(contest, "Reapply")
-        distributionJob(contest, reapplying, "queued", "mode" -> RoundDistributionHandler.Mode.Fill, "fromReview" -> true,
+        distributionJob(contest, reapplying, "queued", "mode" -> RoundDistributionHandler.Mode.Fill,
+          "fromReview" -> true,
           "reapply" -> true)
         val reapplyPage = page(app, "admin@example.com", s"/admin/rounds/${reapplying.getId}/files")
         (review.select("h1").asScala.map(_.text).toSeq === Seq("Round “Final”")) and
@@ -243,16 +258,20 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
           val stat = page(app, "admin@example.com", s"/roundstat/$r?distributed=$jobId")
           (Round.findById(r).get.inReview must beTrue) and
             // the header's step 3 (design D, step 3): its numbered tabs, no step bar of the page's own
-            (text(review.selectFirst("#round-header-state")) must startWith("Setting up – step 3 of 3: choose jurors")) and
-            (review.select("#round-header-menu [aria-current=step]").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
+            (text(review.selectFirst("#round-header-state")) must startWith(
+              "Setting up – step 3 of 3: choose jurors")) and
+            (review.select("#round-header-menu [aria-current=step]").asScala.map(_.id).toSeq === Seq(
+              "round-header-tab-files")) and
             (review.select(".wlx-setup-steps").size === 1) and
             (review.select("a#round-review-distribute-link").size === 1) and
             // the form: its header's File rules tab only (no Edit round N of the page's own)
-            (review.select("a[href$='/rules'], a[href*='/rules?']").asScala.map(_.id).toSeq === Seq("round-header-tab-rules")) and
+            (review.select("a[href$='/rules'], a[href*='/rules?']").asScala.map(_.id).toSeq === Seq(
+              "round-header-tab-rules")) and
             (review.select("#round-review-distributed, .job-status[data-done-url]").size === 0) and
             (stat.select("#round-distributed-notice").size === 0) and
             // its state in the statistics' header (design D, step 3)
-            (text(stat.selectFirst("#round-header-state")) must startWith("Setting up – step 3 of 3: choose jurors")) and
+            (text(stat.selectFirst("#round-header-state")) must startWith(
+              "Setting up – step 3 of 3: choose jurors")) and
             (stat.select("#round-setup-state").size === 0)
         }
       }
@@ -301,25 +320,33 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
         // the deleted-on-Commons tab: the same head
         val deletedTab = page(app, "admin@example.com", s"/admin/rounds/$r/files?tab=deleted")
         foreach(Seq(byAdmin, byOrganizer, deletedTab)) { review =>
-          (review.select("h1").asScala.map(h => h.id -> h.text).toSeq === Seq("round-header-name" -> "Round “Open”")) and
+          (review.select("h1").asScala.map(h => h.id -> h.text).toSeq === Seq(
+            "round-header-name" -> "Round “Open”")) and
             (review.title === "Matching files: round “Open”") and
-            (review.select("#round-header-menu [aria-current=page]").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
+            (review.select("#round-header-menu [aria-current=page]").asScala.map(_.id).toSeq === Seq(
+              "round-header-tab-files")) and
             // the sentence stays, without a link of its own: the statistics are the header's tab; the page's help is the
             // frame's help line's alone, not again beside the sentence (part D of
             // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md: one help mark)
-            (text(review.selectFirst("#round-review-distributed.alert-success #round-review-state")) === DistributedText) and
+            (text(
+              review.selectFirst(
+                "#round-review-distributed.alert-success #round-review-state")) === DistributedText) and
             (review.select("#round-review-distributed a[data-help-topic=review]").size === 0) and
-            (review.select("#round-frame a[data-help-topic=review]").asScala.map(_.parent.id).toSeq === Seq("round-tab-help")) and
+            (review.select("#round-frame a[data-help-topic=review]").asScala.map(_.parent.id).toSeq === Seq(
+              "round-tab-help")) and
             (review.select("#round-review-distributed a:not(.help-link)").size === 0) and
             // (and the top bar's Pages menu's Statistics, the round's own on its tabs: RoundMenuParitySpec)
-            (review.select(s"a[href^='/roundstat/$r']").asScala.map(_.id).toSeq === Seq("menu-statistics", "round-header-tab-stat")) and
+            (review.select(s"a[href^='/roundstat/$r']").asScala.map(_.id).toSeq === Seq("menu-statistics",
+              "round-header-tab-stat")) and
             // the notice first, under the header and the tab's help line (the round's frame, part A of
             // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): the first of the tab's content
             (review.selectFirst("#round-header").nextElementSibling().id === "round-tab-help") and
-            (review.selectFirst("#round-frame > .wlx-round-content #round-review").child(0).id === "round-review-distributed") and
+            (review.selectFirst("#round-frame > .wlx-round-content #round-review").child(
+              0).id === "round-review-distributed") and
             (review.select("#round-review-state").size === 1) and
             // the round form linked by the header's File rules tab only (an organizer's is Round info)
-            (review.select("a[href$='/rules']:not(#round-header-tab-rules), a[href*='/rules?']:not(#round-header-tab-rules), #round-next-step, #round-review-distribute-link").size === 0)
+            (review.select(
+              "a[href$='/rules']:not(#round-header-tab-rules), a[href*='/rules?']:not(#round-header-tab-rules), #round-next-step, #round-review-distribute-link").size === 0)
         } and
           // no "Edit source and filters…" of its own: File rules' Which files is the round's tab (D2, 2026-12-09)
           (byAdmin.select("a#round-review-source-edit, a[href*='#round-rules-files']").size === 0) and
@@ -338,8 +365,10 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
         (Round.findById(r).get.distributing must beFalse) and
           (review.select("h1").asScala.map(_.text).toSeq === Seq("Round “Direct”")) and
           (text(review.selectFirst("#round-review-distributed #round-review-state")) === DistributedText) and
-          (review.select(s"a[href^='/roundstat/$r']").asScala.map(_.id).toSeq === Seq("menu-statistics", "round-header-tab-stat")) and
-          (review.select("a[href$='/rules'], a[href*='/rules?']").asScala.map(_.id).toSeq === Seq("round-header-tab-rules"))
+          (review.select(s"a[href^='/roundstat/$r']").asScala.map(_.id).toSeq === Seq("menu-statistics",
+            "round-header-tab-stat")) and
+          (review.select("a[href$='/rules'], a[href*='/rules?']").asScala.map(_.id).toSeq === Seq(
+            "round-header-tab-rules"))
       }
     }
   }
@@ -355,14 +384,16 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
           // being set up: the form is the header's step 1, File rules, which comes back here (design D, step 3)
           (review.select("a[href$='/rules'], a[href*='/rules?']").asScala.map(a => a.id -> a.attr("href")).toSeq ===
             Seq("round-header-tab-rules" -> s"/admin/rounds/${round.getId}/rules")) and
-          (text(review.selectFirst("#round-header + #round-tab-help")) === "Check the matching files, then go on to the jurors") and
+          (text(review.selectFirst(
+            "#round-header + #round-tab-help")) === "Check the matching files, then go on to the jurors") and
           (review.select("#round-review-distribute-link").size === 1) and
           (review.select("#round-review-distributed").size === 0) and
           // the contest's Import and Authors buttons on a line of their own, under the header and its help line, above
           // the page's tabs of files (not between the tabs and the files)
           (review.select("#round-review > #round-review-contest-links #import-files").size === 1) and
           (review.select("#round-review > #round-review-contest-links ~ #round-review-tabs").size === 1) and
-          (review.select("#round-review-tabs ~ #round-review-contest-links, #round-review-tabs ~ * #round-review-contest-links").size === 0)
+          (review.select(
+            "#round-review-tabs ~ #round-review-contest-links, #round-review-tabs ~ * #round-review-contest-links").size === 0)
       }
     }
   }
@@ -373,7 +404,9 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { implicit app =>
         val api = app.injector.instanceOf[play.api.i18n.MessagesApi]
         def notice(lang: String, files: Long, jurors: Int) =
-          DistributedNotice(db.scalikejdbc.Round(None, 3, None, contestId = 1L), files, jurors).text(api.preferred(Seq(play.api.i18n.Lang(lang))))
+          DistributedNotice(db.scalikejdbc.Round(None, 3, None, contestId = 1L), files, jurors).text(
+            api.preferred(Seq(play.api.i18n.Lang(lang)))
+          )
         (notice("en", 1, 1) === "Round 3: 1 file given out to 1 juror.") and
           (notice("en", 120, 5) === "Round 3: 120 files given out to 5 jurors.") and
           (notice("ru", 21, 1) === "Раунд 3: роздано 21 файл 1 члену жюри.") and

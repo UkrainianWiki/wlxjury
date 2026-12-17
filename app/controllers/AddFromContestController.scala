@@ -17,7 +17,7 @@ import javax.inject.Inject
   * source contest the actor may not use, or an id that is not one of its members, is a 404. The
   * add is a form POST with the CSRF token.
   */
-class AddFromContestController @Inject()(cc: ControllerComponents, userService: UserService,
+class AddFromContestController @Inject() (cc: ControllerComponents, userService: UserService,
     blocking: BlockingExecutionContext, oauthSettings: services.oauth.OAuthSettings)
     extends Secured(cc)
     with I18nSupport {
@@ -31,17 +31,19 @@ class AddFromContestController @Inject()(cc: ControllerComponents, userService: 
   def page(contestId: Option[Long] = None, from: Option[Long] = None, role: Option[String] = None): EssentialAction =
     withAuthOn(blocking)(accountAdminPermission(contestId)) { user => implicit request =>
       contestId.orElse(user.contestId).flatMap(ContestJuryJdbc.findById) match {
-        case None => NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
+        case None          => NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
         case Some(contest) =>
           val shownRole = role.filter(AddFromContest.RoleFilters.contains)
           from.map(id => AddFromContest.source(user, contest.getId, id)) match {
             case Some(None) => NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
-            case picked =>
+            case picked     =>
               val source = picked.flatten
-              val rows = source.fold(Seq.empty[AddFromContest.Row])(AddFromContest.members(user, contest.getId, _, shownRole))
+              val rows =
+                source.fold(Seq.empty[AddFromContest.Row])(AddFromContest.members(user, contest.getId, _, shownRole))
               // email addresses: never kept by a cache
               Ok(views.html.addFromContest(user, contest, AddFromContest.sources(user, contest.getId), source, shownRole,
-                rows)).withHeaders(CACHE_CONTROL -> "no-store")
+                rows))
+                .withHeaders(CACHE_CONTROL -> "no-store")
           }
       }
     }
@@ -54,7 +56,7 @@ class AddFromContestController @Inject()(cc: ControllerComponents, userService: 
     withAuthOn(blocking)(accountAdminPermission(contestId)) { user => implicit request =>
       def badRequest = BadRequest(views.html.errorPage(Some(user), "error.title", "error.bad.request"))
       contestId.orElse(user.contestId).flatMap(ContestJuryJdbc.findById) match {
-        case None => NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
+        case None          => NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
         case Some(contest) =>
           val form = request.body.asFormUrlEncoded.getOrElse(Map.empty)
           def one(name: String) = form.get(name).flatMap(_.headOption).map(_.trim)

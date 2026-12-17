@@ -1,7 +1,7 @@
 package flow
 
-import org.specs2.mutable.Specification
 import Fixtures._
+import org.specs2.mutable.Specification
 
 class RulesSpec extends Specification {
 
@@ -34,17 +34,19 @@ class RulesSpec extends Specification {
     */
   private def b2Links(in: Seq[Link], back: Option[Shown], everyone: Boolean = false): Seq[Finding] = {
     val (src, dst) = (PageId("src"), PageId("dst"))
-    val viewers    = if (everyone) Viewer.all.toSet else Set[Viewer](Viewer.Admin, Viewer.Organizer)
+    val viewers = if (everyone) Viewer.all.toSet else Set[Viewer](Viewer.Admin, Viewer.Organizer)
     def page(id: PageId, name: String, controls: Seq[Control]) =
       if (everyone) Page(id, name, s"Rounds.${id.id}", viewers = viewers, phases = Phase.all.toSet, controls = controls)
       else Page(id, name, s"Rounds.${id.id}", viewers = viewers, controls = controls)
-    val pages = Seq(page(src, "list", in), page(dst, "files", back.toSeq.map(b => Link("to-src", Label("list"), src, shown = b))))
+    val pages =
+      Seq(page(src, "list", in), page(dst, "files", back.toSeq.map(b => Link("to-src", Label("list"), src, shown = b))))
     Rules.check(small.copy(pages = small.pages ++ pages), texts).filter(_.rule == "B2")
   }
 
   "the rules" should {
     "be the pilot's twelve, in its order, and the two of the buttons" in {
-      Rules.titles.map(_._1) must_== Seq("N1", "N2", "N3", "T1", "F1", "B1", "B2", "D1", "A1", "R1", "S1", "P1", "O1", "O2")
+      Rules.titles.map(_._1) must_== Seq("N1", "N2", "N3", "T1", "F1", "B1", "B2", "D1", "A1", "R1", "S1", "P1", "O1",
+        "O2")
     }
     "give on today's pages the pilot's findings, and the buttons the pages show where they would be refused" in {
       lines(models.AsBuilt.model) must_== expected("round-pages.findings.tsv")
@@ -89,8 +91,9 @@ class RulesSpec extends Specification {
       })) must_== Seq("list")
     }
     "B1: name a link into a page with a Back that doesn't say where from" in {
-      val form = onPage(Form)(p => p.copy(takesOrigin = true, defaultBack = Some(Files2),
-        controls = p.controls :+ Back("cancel", Label("back")))) _
+      val form = onPage(Form)(p =>
+        p.copy(takesOrigin = true, defaultBack = Some(Files2),
+          controls = p.controls :+ Back("cancel", Label("back")))) _
       broken("B1")(form) must_== Seq("list")
     }
     "B1: name a page that takes an origin and has no Back" in {
@@ -111,8 +114,8 @@ class RulesSpec extends Specification {
     "B2: name a page that takes an origin but has no Back, opened from a page it has no link back to" in {
       // the list, out of the top menu, opens the form, which takes an origin with no Back to use it and links no list
       // (and the files page, as above)
-      val form  = onPage(Form)(_.copy(takesOrigin = true, defaultBack = Some(Files2))) _
-      val list  = onPage(List)(_.copy(inTopMenu = false)) _
+      val form = onPage(Form)(_.copy(takesOrigin = true, defaultBack = Some(Files2))) _
+      val list = onPage(List)(_.copy(inTopMenu = false)) _
       val model = form andThen list
       broken("B2")(model) must_== Seq("files", "form")
     }
@@ -127,7 +130,8 @@ class RulesSpec extends Specification {
       b2(Shown(), Shown()) must beEmpty
     }
     "B2: name the phases left without a link back, where it is there in others" in {
-      val found = b2(Shown(phases = Some(Set[Phase](Phase.Ready, Phase.Open))), Shown(phases = Some(Set[Phase](Phase.Ready))))
+      val found =
+        b2(Shown(phases = Some(Set[Phase](Phase.Ready, Phase.Open))), Shown(phases = Some(Set[Phase](Phase.Ready))))
       found.map(_.text) must_==
         Seq("""opened from "Rounds" ("Round files"), it has no link back there (for admin, organizer while the round is open)""")
     }
@@ -149,7 +153,7 @@ class RulesSpec extends Specification {
       // two links from src to dst, one shown to an admin, one to an organizer, and no link back: one finding for both
       def link(id: String, viewer: Viewer, accept: Option[String]) =
         Link(id, Label("files"), PageId("dst"), shown = Shown(viewers = Some(Set(viewer)), accept = accept))
-      val one  = b2Links(Seq(link("x", Viewer.Admin, Some("why x")), link("y", Viewer.Organizer, None)), None)
+      val one = b2Links(Seq(link("x", Viewer.Admin, Some("why x")), link("y", Viewer.Organizer, None)), None)
       val both = b2Links(Seq(link("x", Viewer.Admin, Some("why x")), link("y", Viewer.Organizer, Some("why y"))), None)
       (one.map(_.page) must_== Seq("dst")) and (one.map(_.accepted) must_== Seq(None)) and
         (both.map(_.accepted) must_== Seq(Some("why x")))
@@ -157,7 +161,7 @@ class RulesSpec extends Specification {
     "B2: ask no link back for a viewer the link's own page is not open to [review of #344]" in {
       // src is open to an admin only; its link also names an organizer, who never sees src; dst links back for the admin
       val (src, dst) = (PageId("src"), PageId("dst"))
-      val both       = Set[Viewer](Viewer.Admin, Viewer.Organizer)
+      val both = Set[Viewer](Viewer.Admin, Viewer.Organizer)
       val pages = Seq(
         Page(src, "list", "Rounds.src", viewers = Set[Viewer](Viewer.Admin),
           controls = Seq(Link("to-dst", Label("files"), dst, shown = Shown(viewers = Some(both))))),
@@ -177,26 +181,31 @@ class RulesSpec extends Specification {
     }
     "R1: name a dead end" in {
       val end = Page(PageId("end"), "list", "Rounds.end", viewers = Set(Viewer.Admin))
-      val model = (m: FlowModel) => withControls(List)(_ :+ Link("to-end", Label("list", generic = true), PageId("end")))(
-        m.copy(pages = m.pages :+ end))
+      val model = (m: FlowModel) =>
+        withControls(List)(_ :+ Link("to-end", Label("list", generic = true), PageId("end")))(
+          m.copy(pages = m.pages :+ end))
       Rules.check(model(small), texts).filter(f => f.rule == "R1" && f.page == "end").map(_.text) must_==
         Seq("a dead end for admin while the round is matching or nofiles or unfinished or ready or open or stopped")
     }
     "R1: walk only the phases the model says its links are for" in {
       val wide = onPage(Form)(_.copy(phases = Phase.all.toSet)) _
       Rules.check(wide(small), texts).filter(_.rule == "R1") must beEmpty
-      Rules.check(wide(small).copy(walked = Phase.all.toSet), texts).filter(_.rule == "R1").map(_.page) must_== Seq("form")
+      Rules.check(wide(small).copy(walked = Phase.all.toSet), texts).filter(_.rule == "R1").map(_.page) must_== Seq(
+        "form")
     }
     "R1: walk only for the viewers the model says its links are for" in {
       val lonely = Page(PageId("lonely"), "list", "Rounds.lonely", viewers = Set(Viewer.Root))
-      val model  = small.copy(pages = small.pages :+ lonely)
+      val model = small.copy(pages = small.pages :+ lonely)
       Rules.check(model, texts).filter(_.rule == "R1") must beEmpty
-      Rules.check(model.copy(walkedBy = Viewer.all.toSet), texts).filter(_.rule == "R1").map(_.page) must_== Seq("lonely")
+      Rules.check(model.copy(walkedBy = Viewer.all.toSet), texts).filter(_.rule == "R1").map(_.page) must_== Seq(
+        "lonely")
     }
     "O1: name a button shown where its action would be refused, by whom, when and why" in {
       // a juror's pause on a page open in every phase, to everyone who opens it
-      val pause = Button("round-juror-pause", Label("save", generic = true), "Rounds.pause", Landing.On(Form), Landing.On(Form), Carries.Filter)
-      val everywhere = onPage(Form)(p => p.copy(viewers = Set(Viewer.Admin, Viewer.Root), phases = Phase.all.toSet, controls = Seq(pause))) _
+      val pause = Button("round-juror-pause", Label("save", generic = true), "Rounds.pause", Landing.On(Form),
+        Landing.On(Form), Carries.Filter)
+      val everywhere = onPage(Form)(p =>
+        p.copy(viewers = Set(Viewer.Admin, Viewer.Root), phases = Phase.all.toSet, controls = Seq(pause))) _
       val found = Rules.check(everywhere(small), texts).filter(_.rule == "O1")
       found.map(_.page).distinct must_== Seq("form")
       found.map(_.text) must contain(
@@ -204,21 +213,26 @@ class RulesSpec extends Specification {
       found.map(_.text).filter(_.contains("where it is not theirs, or there is nothing to do")) must haveSize(1)
     }
     "O1: find nothing for a button shown exactly where its action would be done, nor for one that is no round's action" in {
-      val free  = Set[Phase](Phase.Open, Phase.Stopped, Phase.FrozenForOther, Phase.LeftFrozen)
-      val pause = Button("round-juror-pause", Label("save", generic = true), "Rounds.pause", Landing.On(Form), Landing.On(Form), Carries.Filter,
+      val free = Set[Phase](Phase.Open, Phase.Stopped, Phase.FrozenForOther, Phase.LeftFrozen)
+      val pause = Button("round-juror-pause", Label("save", generic = true), "Rounds.pause", Landing.On(Form),
+        Landing.On(Form), Carries.Filter,
         shown = Shown(viewers = Some(Set(Viewer.Admin, Viewer.Root)), phases = Some(free)))
-      val wide = onPage(Form)(p => p.copy(viewers = Set(Viewer.Admin, Viewer.Root), phases = Phase.all.toSet, controls = Seq(pause))) _
+      val wide = onPage(Form)(p =>
+        p.copy(viewers = Set(Viewer.Admin, Viewer.Root), phases = Phase.all.toSet, controls = Seq(pause))) _
       Rules.check(wide(small), texts).filter(_.rule.startsWith("O")) must beEmpty
       Rules.check(small, texts).filter(_.rule.startsWith("O")) must beEmpty
     }
     "O1: take the reason a row accepts it with" in {
-      val pause = Button("round-juror-pause", Label("save", generic = true), "Rounds.pause", Landing.On(Form), Landing.On(Form), Carries.Filter,
+      val pause = Button("round-juror-pause", Label("save", generic = true), "Rounds.pause", Landing.On(Form),
+        Landing.On(Form), Carries.Filter,
         shown = Shown(accept = Some("the page says why above it")))
       val model = onPage(Form)(p => p.copy(phases = Phase.all.toSet, controls = Seq(pause))) _
-      Rules.check(model(small), texts).filter(_.rule == "O1").map(_.accepted).distinct must_== Seq(Some("the page says why above it"))
+      Rules.check(model(small), texts).filter(_.rule == "O1").map(_.accepted).distinct must_== Seq(
+        Some("the page says why above it"))
     }
     "O2: name an action that would be done where no page shows its button" in {
-      val pause = Button("round-juror-pause", Label("save", generic = true), "Rounds.pause", Landing.On(Form), Landing.On(Form), Carries.Filter,
+      val pause = Button("round-juror-pause", Label("save", generic = true), "Rounds.pause", Landing.On(Form),
+        Landing.On(Form), Carries.Filter,
         shown = Shown(phases = Some(Set[Phase](Phase.Open))))
       val model = onPage(Form)(p => p.copy(phases = Phase.all.toSet, controls = Seq(pause))) _
       val found = Rules.check(model(small), texts).filter(_.rule == "O2")

@@ -1,8 +1,9 @@
 package controllers
 
+import play.api.mvc.RequestHeader
+
 import java.nio.charset.StandardCharsets.UTF_8
 import java.util.UUID
-import play.api.mvc.RequestHeader
 
 /** The browser's tab owns the draft. This key scopes it to the signed-in actor and this form. */
 object RoundFormDraft {
@@ -27,7 +28,8 @@ object RoundFormDraft {
     * docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): a draft of its own, never another section's or the one
     * form's.
     */
-  def sectionKey(actor: Long, contest: Long, round: Long, section: String): String = of(actor, contest, s"round:$round:$section")
+  def sectionKey(actor: Long, contest: Long, round: Long, section: String): String =
+    of(actor, contest, s"round:$round:$section")
 
   private def of(actor: Long, contest: Long, form: String): String =
     UUID.nameUUIDFromBytes(s"$actor:$contest:$form".getBytes(UTF_8)).toString

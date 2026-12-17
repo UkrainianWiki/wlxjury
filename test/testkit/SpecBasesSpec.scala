@@ -57,7 +57,8 @@ class SpecBasesSpec extends Specification {
         src("test/b/OnBaseSpec.scala", "class OnBaseSpec extends DbSpec with JuryTestHelpers {}"),
         src("test/b/HelpersSpec.scala", "class HelpersSpec extends Specification with TestDbHelpers {}"),
         src("test/b/PlayDbSpec.scala", "class PlayDbSpec extends AppSpec with PlayTestDb {}"),
-        src("test/b/Commented.scala", "// class Old extends Specification with TestDb\nclass UnitSpec extends Specification {}"),
+        src("test/b/Commented.scala",
+          "// class Old extends Specification with TestDb\nclass UnitSpec extends Specification {}"),
         src("test/b/TwoSpecs.scala",
           """class UnitPartSpec extends Specification {
             |  "x" in { 1 === 1 }
@@ -88,7 +89,9 @@ class SpecBasesSpec extends Specification {
 
 object SpecBasesSpec {
 
-  private final case class Header(path: String, offset: Int, name: String, kind: String, parent: String, mixins: Seq[String], body: String) {
+  private final case class Header(path: String, offset: Int, name: String, kind: String, parent: String,
+      mixins: Seq[String], body: String) {
+
     /** A specs2 or Play specification itself, not one of the bases. */
     def raw: Boolean = kind == "class" && RawParents.contains(parent)
   }
@@ -114,7 +117,8 @@ object SpecBasesSpec {
   private val Mixin = ("""with\s+(""" + TypeName + """)""").r
 
   /** Where a top-level definition starts: a header's body runs to the next one. */
-  private val TopLevel = """(?m)^(?:(?:abstract|final|sealed|case|private|protected|implicit)\s+)*(?:class|trait|object)\b""".r
+  private val TopLevel =
+    """(?m)^(?:(?:abstract|final|sealed|case|private|protected|implicit)\s+)*(?:class|trait|object)\b""".r
 
   private val Truncation = """\btruncateAll\s*\(""".r
 
@@ -126,7 +130,8 @@ object SpecBasesSpec {
       HeaderPattern.findAllMatchIn(s.text).map { m =>
         val end = starts.find(_ > m.start).getOrElse(s.text.length)
         val mixins = Mixin.findAllMatchIn(m.group(4)).map(w => simple(w.group(1))).toList
-        Header(s.path, m.start, m.group(2), m.group(1), m.group(3).takeWhile(_ != '['), mixins, s.text.substring(m.start, end))
+        Header(s.path, m.start, m.group(2), m.group(1), m.group(3).takeWhile(_ != '['), mixins,
+          s.text.substring(m.start, end))
       }.toList
     }
 

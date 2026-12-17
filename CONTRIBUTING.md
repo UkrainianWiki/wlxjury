@@ -19,7 +19,8 @@ linked below; this page is the short version.
 
 Scala and sbt files are formatted by scalafmt with `.scalafmt.conf` (120 columns, your line breaks
 kept where they are legal, docstrings not rewrapped, imports sorted). `sbt fmt` formats every
-source and the build files, `sbt fmtCheck` checks them; run `sbt fmt` before committing.
+source and the build files, `sbt fmtCheck` checks them; run `sbt fmt` before committing. CI's
+`scalafmt` job (`format.yml`) runs `sbt fmtCheck` on every PR.
 
 - **IntelliJ:** Settings › Editor › Code Style › Scala › Formatter: *scalafmt* (it reads
   `.scalafmt.conf` and downloads its version); "Reformat on save" is optional. IntelliJ's own

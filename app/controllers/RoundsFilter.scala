@@ -55,8 +55,8 @@ final case class RoundsFilter(
     * first.
     */
   def sort(rounds: Seq[Round]): Seq[Round] = order match {
-    case Order.Oldest => rounds.sortBy(_.id.getOrElse(Long.MaxValue))
-    case Order.Newest => rounds.sortBy(_.id.getOrElse(Long.MaxValue))(Ordering[Long].reverse)
+    case Order.Oldest      => rounds.sortBy(_.id.getOrElse(Long.MaxValue))
+    case Order.Newest      => rounds.sortBy(_.id.getOrElse(Long.MaxValue))(Ordering[Long].reverse)
     case Order.ActiveFirst => rounds.sortBy(r => (!r.active, r.id.getOrElse(Long.MaxValue)))
   }
 
@@ -129,6 +129,7 @@ object RoundsFilter {
   }
 
   object Status {
+
     /** Active: open, as its Start/Stop button shows (`rounds.active`). */
     case object All extends Status("all", "rounds.filter.status.all") { def matches(r: Round) = true }
     case object Active extends Status("active", "rounds.filter.status.active") { def matches(r: Round) = r.active }

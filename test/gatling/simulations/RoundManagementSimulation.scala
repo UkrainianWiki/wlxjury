@@ -17,17 +17,18 @@ import scala.concurrent.duration._
   */
 class RoundManagementSimulation extends Simulation {
 
-  private val baseUrl   = GatlingTestFixture.baseUrl
-  private val cfg       = GatlingConfig.RoundMgmt
+  private val baseUrl = GatlingTestFixture.baseUrl
+  private val cfg = GatlingConfig.RoundMgmt
   private val contestId = GatlingTestFixture.contestId
-  private val jurorIds  = GatlingTestFixture.jurors.map(_._1)
+  private val jurorIds = GatlingTestFixture.jurors.map(_._1)
 
   /** A human think time of `sec` seconds, scaled by pauseScale. */
   private def t(sec: Int): FiniteDuration = (sec * cfg.pauseScale * 1000).round.millis
 
   // (id, number, name, ratesId): saving with the same values is idempotent
-  private val roundFeeder = Iterator.continually(GatlingTestFixture.managedRounds).flatten.map { case (id, n, name, rates) =>
-    Map("roundId" -> id, "roundNumber" -> n, "roundName" -> name, "rates" -> rates)
+  private val roundFeeder = Iterator.continually(GatlingTestFixture.managedRounds).flatten.map {
+    case (id, n, name, rates) =>
+      Map("roundId" -> id, "roundNumber" -> n, "roundName" -> name, "rates" -> rates)
   }
 
   private val organizerFeeder = Iterator.continually(GatlingTestFixture.organizers).flatten.map {

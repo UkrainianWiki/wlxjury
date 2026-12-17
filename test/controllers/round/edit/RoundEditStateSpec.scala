@@ -26,6 +26,7 @@ class RoundEditStateSpec extends Specification {
   /** A saved yes/no round, stopped after its distribution (no status: from its flags). */
   private val binary = new Round(id = Some(10L), contestId = 1L, number = 2L)
   private val rated = binary.copy(rates = Round.ratesById(5))
+
   /** Being set up: filled, held in review. */
   private val inReview = binary.copy(distributing = true, status = Some(Round.Status.Paused))
   private val open = binary.copy(active = true)
@@ -78,7 +79,8 @@ class RoundEditStateSpec extends Specification {
     }
 
     "say that a round given out, which the rule lets change, changes its rating on Jurors and voting, not on this form" in {
-      (saved(open).rates must_== Elsewhere(RoundEditState.RatesElsewhereKey)) and (saved(open).ratesEditable must beFalse) and
+      (saved(open).rates must_== Elsewhere(RoundEditState.RatesElsewhereKey)) and
+        (saved(open).ratesEditable must beFalse) and
         (saved(binary).rates must_== Elsewhere(RoundEditState.RatesElsewhereKey)) and
         (saved(open).voteType must_== Elsewhere(RoundEditState.RatesElsewhereKey))
     }
@@ -108,7 +110,8 @@ class RoundEditStateSpec extends Specification {
   "a distributed round's source and filters" should {
     "be locked in the setup's one form whatever the viewer may do: File rules' Which files is their own form (design D, step 5), its note beside the source saying why not" in {
       Seq(Some(SourceEditState.Offered), Some(SourceEditState.HalfApplied(job())), None)
-        .map(e => saved(open).copy(sourceEdit = e).filters) must contain(be_==(Locked(RoundEditState.FiltersLockedKey))).forall
+        .map(e => saved(open).copy(sourceEdit = e).filters) must contain(
+        be_==(Locked(RoundEditState.FiltersLockedKey))).forall
     }
   }
 
@@ -135,7 +138,8 @@ class RoundEditStateSpec extends Specification {
       val fresh = RoundEditState(criteriaOff = true)
       (own.criteria must_== Locked(RoundEditState.CriteriaOffKey)) and (own.lockedCriteria must beSome(Seq(3L, 4L))) and
         (own.criteriaHidden must beFalse) and
-        (started.criteria must_== Locked(RoundEditState.CriteriaOffKey)) and (started.lockedCriteria must beSome(Seq(3L))) and
+        (started.criteria must_== Locked(RoundEditState.CriteriaOffKey)) and
+        (started.lockedCriteria must beSome(Seq(3L))) and
         (without.criteriaHidden must beTrue) and (fresh.criteriaHidden must beTrue) and (fresh.lockedCriteria must beNone)
     }
 
@@ -147,7 +151,8 @@ class RoundEditStateSpec extends Specification {
         (state(setUp, Seq(3L), off = true).rates must_== Editable) and
         (state(setUp, Nil, off = true).voteType must_== Editable) and
         (state(setUp, Seq(3L), off = false).voteType must_== Editable) and
-        (state(rated, Seq(3L), off = true, reapply = false).voteType must_== state(rated, Seq(3L), off = true, reapply = false).rates) and
+        (state(rated, Seq(3L), off = true, reapply = false).voteType must_== state(rated, Seq(3L), off = true,
+          reapply = false).rates) and
         (RoundEditState.voteTypeHeld(setUp.copy(hasCriteria = true), criteriaEnabled = false) must beTrue) and
         (RoundEditState.voteTypeHeld(setUp.copy(hasCriteria = true), criteriaEnabled = true) must beFalse) and
         (RoundEditState.voteTypeHeld(binary.copy(hasCriteria = true), criteriaEnabled = false) must beFalse)
@@ -206,7 +211,8 @@ class RoundEditStateSpec extends Specification {
 
     "be locked, as the save refuses it, for a round with criteria, started or not" in {
       val notStarted = saved(rated).copy(criterionIds = OnDemand.now(Seq(3L)))
-      val started = saved(rated.copy(active = true)).copy(criterionIds = OnDemand.now(Seq(3L)), startedCriteria = Some(Seq(3L)))
+      val started =
+        saved(rated.copy(active = true)).copy(criterionIds = OnDemand.now(Seq(3L)), startedCriteria = Some(Seq(3L)))
       (notStarted.worstMark must_== Locked(RoundEditState.WorstMarkKey)) and
         (started.worstMark must_== Locked(RoundEditState.WorstMarkKey)) and
         (RoundEditState.WorstMarkKey === EditRound.WorstMarkRatedOnly)
@@ -231,7 +237,8 @@ class RoundEditStateSpec extends Specification {
       val formFacts = (s.unratedRound, s.lockedCriteria, s.coiHeld, s.distributed)
       val byForm = reads
       val asked = (s.hold.value, s.hold.value, s.scoreRule, s.worstMark)
-      (formLocks.size === 6) and (formFacts._1 must beFalse) and (byForm === 0) and (asked._1 must beSome(hold)) and (asked._3 must_== Editable) and (asked._4 must_== Editable) and
+      (formLocks.size === 6) and (formFacts._1 must beFalse) and (byForm === 0) and (asked._1 must beSome(
+        hold)) and (asked._3 must_== Editable) and (asked._4 must_== Editable) and
         (reads === 3)
     }
   }

@@ -126,7 +126,8 @@ final class FieldView(field: Field, args: Seq[(Symbol, Any)], baseClass: String)
     val extra = arg("class").toSeq
       .flatMap(_.toString.split("\\s+"))
       .filter(c => c.nonEmpty && !FieldView.BaseClasses(c))
-    ((baseClass +: extra) ++ Option.when(locked)(FieldView.LockedClass) ++ Option.when(hasErrors)("is-invalid")).distinct
+    ((baseClass +: extra) ++ Option.when(locked)(FieldView.LockedClass) ++ Option.when(hasErrors)(
+      "is-invalid")).distinct
       .mkString(" ")
   }
 
@@ -190,7 +191,7 @@ object FieldView {
       case ("constraint.max", Seq(p, _*))       => Some(Symbol("max") -> p.toString)
       case ("constraint.minLength", Seq(p, _*)) => Some(Symbol("minlength") -> p.toString)
       case ("constraint.maxLength", Seq(p, _*)) => Some(Symbol("maxlength") -> p.toString)
-      case ("constraint.pattern", Seq(p, _*)) =>
+      case ("constraint.pattern", Seq(p, _*))   =>
         p match {
           case regex: String       => Some(Symbol("pattern") -> regex)
           case regex: Function0[_] => Some(Symbol("pattern") -> regex().toString)

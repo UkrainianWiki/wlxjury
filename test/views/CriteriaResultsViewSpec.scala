@@ -20,6 +20,7 @@ import scala.jdk.CollectionConverters._
 class CriteriaResultsViewSpec extends AppSpec {
 
   private val juror = LargeViewRenders.juror
+
   /** 2 criteria of 10 stars. */
   private val round: Round = LargeViewRenders.ratedRound.copy(rates = Round.ratesById(10), hasCriteria = true,
     criteriaCount = 2)
@@ -28,7 +29,8 @@ class CriteriaResultsViewSpec extends AppSpec {
   private val hostile = Criterion(2, "criterion.custom.2", xss)
   private val criteria = Seq(quality, hostile)
 
-  private implicit val request: Request[AnyContentAsEmpty.type] = LargeViewRenders.request("/byrate/round/1/user/0/page/1")
+  private implicit val request: Request[AnyContentAsEmpty.type] =
+    LargeViewRenders.request("/byrate/round/1/user/0/page/1")
   private implicit val flash: Flash = Flash()
   private implicit val messages: Messages = LargeViewRenders.realMessages
 
@@ -36,7 +38,8 @@ class CriteriaResultsViewSpec extends AppSpec {
     * per juror, 7.25 per criterion; quality 7, the other 7.5. File 302 has no fully rated vote.
     */
   private val files: Seq[ImageWithRating] = Seq(
-    ImageWithRating(Image(301, "File:Image 301.jpg"), Seq(Vote(301, 0, 1, 29)), countFromDb = 2, approvalsFromDb = Some(2)),
+    ImageWithRating(Image(301, "File:Image 301.jpg"), Seq(Vote(301, 0, 1, 29)), countFromDb = 2,
+      approvalsFromDb = Some(2)),
     ImageWithRating(Image(302, "File:Image 302.jpg"), Seq(Vote(302, 0, 1, 0)), countFromDb = 2, approvalsFromDb = Some(0))
   )
   private val results = CriteriaResults(criteria, Map(301L -> Map(1L -> BigDecimal(7), 2L -> BigDecimal("7.5"))))
@@ -162,8 +165,10 @@ class CriteriaResultsViewSpec extends AppSpec {
 
   "a half-star criteria round (1-10, five stars; rates in half-star units)" should {
     val half = round.copy(halfStar = true)
+
     /** Two jurors' sums 14 and 12 (stored units): 13 per juror, 6.5 per criterion, 3.25 stars. */
-    val file = ImageWithRating(Image(301, "File:Image 301.jpg"), Seq(Vote(301, 0, 1, 26)), countFromDb = 2, approvalsFromDb = Some(2))
+    val file = ImageWithRating(Image(301, "File:Image 301.jpg"), Seq(Vote(301, 0, 1, 26)), countFromDb = 2,
+      approvalsFromDb = Some(2))
 
     "fill the by-rate stars to the nearest half star of the average, the number in stars, the sum in units" in {
       val doc = Jsoup.parse(contentAsString(views.html.galleryByRate(juror, RoundList(half, 0, view = GalleryView.ByRate),
@@ -202,8 +207,10 @@ class CriteriaResultsViewSpec extends AppSpec {
     "draw its stars and number as its sum" in {
       val one = round.copy(criteriaCount = 1)
       val own = ImageWithRating(Image(301, "File:Image 301.jpg"), Seq(Vote(301, juror.getId, 1, 7)))
-      val doc = Jsoup.parse(contentAsString(views.html.galleryByRate(juror, RoundList(one, juror.getId,
-        view = GalleryView.ByRate), Seq(own), Pager(1, 1), Nil, None, new RateDistribution(Map.empty), Seq("1"),
+      val doc = Jsoup.parse(contentAsString(views.html.galleryByRate(juror,
+        RoundList(one, juror.getId,
+          view = GalleryView.ByRate),
+        Seq(own), Pager(1, 1), Nil, None, new RateDistribution(Map.empty), Seq("1"),
         CriteriaResults(Seq(quality), Map(301L -> Map(1L -> BigDecimal(7)))))))
       val tile = doc.getElementById("301")
       tile.select(".rate-stars i.wlx-star").size === 10
@@ -217,9 +224,11 @@ class CriteriaResultsViewSpec extends AppSpec {
     // the maintainer's browser check of 26.11.13: the score was written twice, "14.50" then
     // "14.50 (29 / 2 jurors)"; under the bold number now only what it doesn't say
     val plain = round.copy(hasCriteria = false)
-    val one = ImageWithRating(Image(303, "File:Image 303.jpg"), Seq(Vote(303, 0, 1, 7)), countFromDb = 1, approvalsFromDb = Some(1))
+    val one = ImageWithRating(Image(303, "File:Image 303.jpg"), Seq(Vote(303, 0, 1, 7)), countFromDb = 1,
+      approvalsFromDb = Some(1))
     def render(r: Round, fs: Seq[ImageWithRating]) = Jsoup.parse(contentAsString(views.html.large.large(
-      juror.copy(roles = Set("organizer")), RoundList(r, 0, view = GalleryView.ByRate), Neighbourhood(fs, 0, 0), None, Nil, Nil, Nil)))
+      juror.copy(roles = Set("organizer")), RoundList(r, 0, view = GalleryView.ByRate), Neighbourhood(fs, 0, 0), None,
+      Nil, Nil, Nil)))
 
     "write the averaged score once, its denominator under it" in {
       val doc = render(plain, files)
@@ -229,7 +238,8 @@ class CriteriaResultsViewSpec extends AppSpec {
         (doc.select(".wlx-overall-rate").text() must not(startWith(number)))
     }
     "keep the whole sum in a round scored by the sum, the bold number its average" in {
-      render(plain.copy(averageRule = AverageRule.Sum), files).select(".wlx-overall-rate").text() === "29 (sum of 2 jurors)"
+      render(plain.copy(averageRule = AverageRule.Sum), files).select(
+        ".wlx-overall-rate").text() === "29 (sum of 2 jurors)"
     }
     "have no line under the number for a file of one juror" in {
       val doc = render(plain, Seq(one))

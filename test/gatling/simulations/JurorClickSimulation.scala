@@ -49,7 +49,8 @@ class JurorClickSimulation extends Simulation {
         exec(think)
           .exec { session =>
             val rated = session("roundId").as[Long] == GatlingTestFixture.roundRatingId
-            val rate = if (rated) Random.nextInt(GatlingTestFixture.ratedMaxRate) + 1 else if (Random.nextBoolean()) 1 else -1
+            val rate =
+              if (rated) Random.nextInt(GatlingTestFixture.ratedMaxRate) + 1 else if (Random.nextBoolean()) 1 else -1
             session.set("rate", rate).set("rates", GatlingTestFixture.ratesOf(session("roundId").as[Long]))
           }
           // the large view's vote form, with its field naming the rating the page shows (large/main_large)
@@ -64,8 +65,9 @@ class JurorClickSimulation extends Simulation {
           }
       }
       .exec(think)
-      .exec(get("back to gallery (pageid)", "/gallery/round/#{roundId}/user/#{userId}/region/all/pageid/#{pageId}?sort=file")
-        .check(status.is(303), header("Location").transform(_.takeWhile(_ != '#')).saveAs("back")))
+      .exec(
+        get("back to gallery (pageid)", "/gallery/round/#{roundId}/user/#{userId}/region/all/pageid/#{pageId}?sort=file")
+          .check(status.is(303), header("Location").transform(_.takeWhile(_ != '#')).saveAs("back")))
       .exec(get("gallery page at file", "#{back}").check(status.is(200)))
       .exec(think)
 

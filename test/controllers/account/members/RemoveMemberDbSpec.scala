@@ -1,13 +1,13 @@
 package controllers
 package account.members
 
+import RemoveMemberFixture.{admin, changes, invitation, liveLinks, placeholder, retired, role}
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.MembershipRemoval._
 import services.{MembershipRemoval, TestRoundServices}
 import testkit.{AccountTestSupport, DbSpec}
-import RemoveMemberFixture.{admin, changes, invitation, liveLinks, placeholder, retired, role}
 
 import java.util.concurrent.CountDownLatch
 import scala.concurrent.ExecutionContext.Implicits.global
@@ -75,7 +75,8 @@ class RemoveMemberDbSpec extends DbSpec with AccountTestSupport {
       }
       (removing === ("LOCK WAIT" -> Left(RoundJob))) and (role(p) must beSome("jury")) and (retired(p) must beFalse) and
         (liveLinks(p) === 1L) and (changes(p, AccountChangeJdbc.MembershipRemoved) must beEmpty) and
-        (log === Seq(s"membership_remove_refused accountId=${p.getId} byAccountId=${a.getId} contestId=10 reason=round_job"))
+        (log === Seq(
+          s"membership_remove_refused accountId=${p.getId} byAccountId=${a.getId} contestId=10 reason=round_job"))
     }
   }
 
@@ -83,7 +84,8 @@ class RemoveMemberDbSpec extends DbSpec with AccountTestSupport {
 
     def setUp(): (ContestJury, Seq[User], User, User) = {
       implicit val contest: ContestJury = createContests(10).head
-      val imgs = (1 to 4).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, monumentId = Some(s"12-345-$i")))
+      val imgs =
+        (1 to 4).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, monumentId = Some(s"12-345-$i")))
       imageDao.batchInsert(imgs)
       CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
       val js = createUsers("jury", 1 to 2).sortBy(_.getId)
@@ -138,7 +140,8 @@ class RemoveMemberDbSpec extends DbSpec with AccountTestSupport {
       val waited = LockWaits.lockWait(removing)
       release.countDown()
       Await.result(inserting, 30.seconds)
-      (waited === "LOCK WAIT") and (Await.result(removing, 30.seconds) === Left(Work)) and (role(extra) must beSome("jury"))
+      (waited === "LOCK WAIT") and (Await.result(removing, 30.seconds) === Left(Work)) and
+        (role(extra) must beSome("jury"))
     }
   }
 }

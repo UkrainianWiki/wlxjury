@@ -1,10 +1,10 @@
 package org.intracer.wmua.cmd
 
-import org.intracer.wmua.cmd.InMemoryDistribution._
 import db.ImageRepo
 import db.scalikejdbc.{Round, User}
 import org.intracer.wmua.Image
 import org.intracer.wmua.cmd.DistributeImagesSpec.{di, files, image, juror, round, video}
+import org.intracer.wmua.cmd.InMemoryDistribution._
 import org.specs2.mock.Mockito
 import org.specs2.mock.Mockito.{mock, theStubbed}
 import org.specs2.mutable.Specification

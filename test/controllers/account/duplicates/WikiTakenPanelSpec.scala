@@ -1,7 +1,6 @@
 package controllers
 package account.duplicates
 
-import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import db.scalikejdbc._
 import org.apache.pekko.stream.Materializer
 import org.intracer.wmua.{CommentJdbc, Image, Vote}
@@ -12,6 +11,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.UserService
+import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.SignIn.sessionFor
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
@@ -37,8 +37,9 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
   private def save(mail: RecordingMail, by: User, contestId: Long, fields: Seq[(String, String)])(implicit
       app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
-    call(userController(mail).saveUser(), FakeRequest(POST, "/users/save").withSession(sessionFor(by, Some(contestId)): _*)
-      .withFormUrlEncodedBody(fields: _*).withCSRFToken)
+    call(userController(mail).saveUser(),
+      FakeRequest(POST, "/users/save").withSession(sessionFor(by, Some(contestId)): _*)
+        .withFormUrlEncodedBody(fields: _*).withCSRFToken)
   }
 
   /** The panel's item of `account`. */
@@ -62,9 +63,12 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
     val round = roundDao.create(Round(None, 1, Some("R"), contestId, rates = Round.binaryRound, active = true))
     val images = rates.map { _ => nextPage += 1; Image(nextPage, s"File:Image$nextPage.jpg", None, None, 640, 480, None) }
     imageDao.batchInsert(images)
-    selectionDao.batchInsert(images.zip(rates).map { case (image, rate) => Vote(image.pageId, voter.getId, round.getId, rate) })
+    selectionDao.batchInsert(images.zip(rates).map { case (image, rate) =>
+      Vote(image.pageId, voter.getId, round.getId, rate)
+    })
     if (assigned) round.addUsers(Seq(RoundUser(round.getId, voter.getId, "jury", active = true)))
-    if (comment) CommentJdbc.create(voter.getId, voter.fullname, round.getId, Some(contestId), images.head.pageId, "a comment")
+    if (comment)
+      CommentJdbc.create(voter.getId, voter.fullname, round.getId, Some(contestId), images.head.pageId, "a comment")
     round
   }
 
@@ -85,8 +89,9 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
         val mail = new RecordingMail
 
         val (r, lines) = accountLog {
-          val r = save(mail, admin, 10, form(edited, 10, "organizer", "wikiAccount" -> " Shared Wiki ",
-            "fullname" -> "Edited Renamed"))
+          val r = save(mail, admin, 10,
+            form(edited, 10, "organizer", "wikiAccount" -> " Shared Wiki ",
+              "fullname" -> "Edited Renamed"))
           status(r)
           r
         }
@@ -119,7 +124,8 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
         add.attr("action") === routes.UserController.addExistingAccount(Some(10)).url
         add.select("input[name=accountId]").attr("value") === elsewhere.getId.toString
         add.selectFirst("select[name=role] option[selected]").attr("value") === "organizer"
-        add.select("input[type=checkbox]").asScala.map(_.attr("name")) === Seq("sendInvitation", "tellOwner", "retireAccountId")
+        add.select("input[type=checkbox]").asScala.map(_.attr("name")) === Seq("sendInvitation", "tellOwner",
+          "retireAccountId")
         add.select("input[type=checkbox][checked]").size === 0
         add.select("input[type=radio]").size === 0
 
@@ -160,9 +166,11 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
         other.text must contain("Contests: contest20 2020 in Andorra (Juror)")
         other.selectFirst(".wiki-taken-activity").text === "In all contests: votes 2, comments 0, rounds 1."
         // and the join's preview (J-2): root may join any two accounts
-        other.select("a").asScala.map(_.attr("href")) === Seq(routes.UserController.editUser(elsewhere.getId, Some(10)).url,
+        other.select("a").asScala.map(_.attr("href")) === Seq(
+          routes.UserController.editUser(elsewhere.getId, Some(10)).url,
           AccountJoinController.previewUrl(Some(10), Seq(edited.getId, elsewhere.getId)))
-        other.selectFirst("form.wiki-taken-add").attr("action") === routes.UserController.addExistingAccount(Some(10)).url
+        other.selectFirst("form.wiki-taken-add").attr("action") === routes.UserController.addExistingAccount(
+          Some(10)).url
         // Keep them separate puts the stored wiki account back
         Jsoup.parse(html).selectFirst("#wiki-taken-keep").attr("data-wiki-account") === "Own Name"
       }
@@ -181,7 +189,8 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
         status(r) === BAD_REQUEST
         val html = contentAsString(r)
         val panel = Jsoup.parse(html).selectFirst("#wiki-taken")
-        panel.select("li.wiki-taken-account").asScala.map(_.attr("data-account-id").toLong) === group.take(10).map(_.getId)
+        panel.select("li.wiki-taken-account").asScala.map(_.attr("data-account-id").toLong) === group.take(10).map(
+          _.getId)
         panel.select("form.wiki-taken-add").size === 10
         panel.select("input[type=checkbox][checked]").size === 0
         panel.selectFirst(".wiki-taken-not-shown").text === "Other accounts with this wiki account are not shown."
@@ -192,7 +201,8 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
         val few = person("Few Edited", "few@example.org", Some(10))
         val single = person("Single", "single@example.org", Some(20), wiki = Some("Root And One"))
         person("Root Two", "root2@example.com", None, wiki = Some("Root And One"), root = true)
-        val second = contentAsString(save(new RecordingMail, admin, 10, form(few, 10, "jury", "wikiAccount" -> "Root And One")))
+        val second =
+          contentAsString(save(new RecordingMail, admin, 10, form(few, 10, "jury", "wikiAccount" -> "Root And One")))
         Jsoup.parse(second).select("#wiki-taken li").asScala.map(_.attr("data-account-id").toLong) === Seq(single.getId)
         second must contain("Other accounts with this wiki account are not shown.")
         second must not(contain("Root Two"))
@@ -212,8 +222,9 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
         val fields = submitted(item(html, elsewhere).selectFirst("form.wiki-taken-add"))
         fields.map(_._1).toSet === Set("csrfToken", "accountId", "role")
 
-        val added = call(userController(mail).addExistingAccount(Some(10)), FakeRequest(POST, "/admin/users/add-existing")
-          .withSession(sessionFor(admin, Some(10)): _*).withFormUrlEncodedBody(fields: _*).withCSRFToken)
+        val added = call(userController(mail).addExistingAccount(Some(10)),
+          FakeRequest(POST, "/admin/users/add-existing")
+            .withSession(sessionFor(admin, Some(10)): _*).withFormUrlEncodedBody(fields: _*).withCSRFToken)
         status(added) === SEE_OTHER
         redirectLocation(added) must beSome(routes.UserController.users(Some(10)).url)
         flash(added).get("users-added") must beSome(contain("Its owner will see a notice in the tool when they sign in."))
@@ -278,16 +289,22 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
             .and(not(contain("e***@example.org")))
         }
         noPanel(route(app, FakeRequest(POST, "/users/save").withFormUrlEncodedBody(fields: _*)).get)
-        for (user <- Seq(juror, organizer, inactive)) noPanel(route(app, FakeRequest(POST, "/users/save")
-          .withSession(sessionFor(user, Some(10)): _*).withFormUrlEncodedBody(fields: _*)).get)
+        for (user <- Seq(juror, organizer, inactive)) noPanel(route(app,
+          FakeRequest(POST, "/users/save")
+            .withSession(sessionFor(user, Some(10)): _*).withFormUrlEncodedBody(fields: _*))
+          .get)
         // an admin of another contest, from its session's contest or this one's
-        for (current <- Seq(20L, 10L)) noPanel(route(app, FakeRequest(POST, "/users/save")
-          .withSession(sessionFor(otherAdmin, Some(current)): _*).withFormUrlEncodedBody(fields: _*)).get)
+        for (current <- Seq(20L, 10L)) noPanel(route(app,
+          FakeRequest(POST, "/users/save")
+            .withSession(sessionFor(otherAdmin, Some(current)): _*).withFormUrlEncodedBody(fields: _*))
+          .get)
         // nor its add, through the router
         for (user <- Seq(juror, organizer, inactive, otherAdmin)) {
-          val r = route(app, FakeRequest(POST, "/admin/users/add-existing?contestId=10")
-            .withSession(sessionFor(user, Some(10)): _*)
-            .withFormUrlEncodedBody("accountId" -> elsewhere.getId.toString, "role" -> "jury")).get
+          val r = route(app,
+            FakeRequest(POST, "/admin/users/add-existing?contestId=10")
+              .withSession(sessionFor(user, Some(10)): _*)
+              .withFormUrlEncodedBody("accountId" -> elsewhere.getId.toString, "role" -> "jury"))
+            .get
           status(r) === FORBIDDEN
         }
         UserContestJdbc.find(elsewhere.getId, 10) must beNone
@@ -319,10 +336,12 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
         add.select("input[name=csrfToken]").attr("value") must not(beEmpty)
 
         // the panel's add without the token: refused, nothing added
-        val addRefused = route(app, FakeRequest(POST, "/admin/users/add-existing?contestId=30")
-          .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
-          .withSession(Secured.UserName -> root.email, "csrfToken" -> sessionToken)
-          .withFormUrlEncodedBody("accountId" -> elsewhere.getId.toString, "role" -> "jury")).get
+        val addRefused = route(app,
+          FakeRequest(POST, "/admin/users/add-existing?contestId=30")
+            .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
+            .withSession(Secured.UserName -> root.email, "csrfToken" -> sessionToken)
+            .withFormUrlEncodedBody("accountId" -> elsewhere.getId.toString, "role" -> "jury"))
+          .get
         status(addRefused) === FORBIDDEN
         UserContestJdbc.findByUser(elsewhere.getId) must beEmpty
       }

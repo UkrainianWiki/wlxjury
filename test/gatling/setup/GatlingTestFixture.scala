@@ -2,9 +2,8 @@ package gatling.setup
 
 import com.dimafeng.testcontainers.MariaDBContainer
 import org.testcontainers.utility.DockerImageName
-import play.api.test.TestServer
 import play.api.inject.guice.GuiceApplicationBuilder
-
+import play.api.test.TestServer
 import scalikejdbc._
 
 import java.net.ServerSocket
@@ -55,13 +54,14 @@ object GatlingTestFixture {
   def uncountedRounds: Seq[GatlingDbSetup.UncountedRound] = loaded._2
 
   /** The fixture mode: a MariaDB testcontainer with the generated fixture, and the app in
-    * this JVM (TestServer); with the rounds [[uncountedRounds]] found. */
+    * this JVM (TestServer); with the rounds [[uncountedRounds]] found.
+    */
   private def init(): (GatlingFixtureData, Seq[GatlingDbSetup.UncountedRound]) = {
     val container = MariaDBContainer(
       dockerImageName = DockerImageName.parse(db.scalikejdbc.SharedTestDb.Image),
-      dbName          = "wlxjury",
-      dbUsername      = "WLXJURY_DB_USER",
-      dbPassword      = "WLXJURY_DB_PASSWORD"
+      dbName = "wlxjury",
+      dbUsername = "WLXJURY_DB_USER",
+      dbPassword = "WLXJURY_DB_PASSWORD"
     )
     // The fixture's vote table and indexes (~370 MB) don't fit the default
     // 128 MB buffer pool, so the smoke queries would read them from disk on every
@@ -80,27 +80,27 @@ object GatlingTestFixture {
     db.TestDocker.start("the Gatling fixture database", container)
 
     val port = freePort()
-    val app  = new GuiceApplicationBuilder()
+    val app = new GuiceApplicationBuilder()
       .configure(Map[String, Any](
-        "db.default.driver"   -> container.driverClassName,
+        "db.default.driver" -> container.driverClassName,
         "db.default.username" -> container.username,
         "db.default.password" -> container.password,
-        "db.default.url"      -> container.jdbcUrl,
-        "play.filters.disabled"              -> Seq.empty[String],
-        "play.http.session.secure"           -> false,
+        "db.default.url" -> container.jdbcUrl,
+        "play.filters.disabled" -> Seq.empty[String],
+        "play.http.session.secure" -> false,
         // the test config runs jobs inline; the benchmark runs them as production does
-        "jobs.mode"                              -> "background",
-        "jobs.workers"                           -> GatlingConfig.Jobs.workers,
-        "jobs.concurrency.round_distribution"    -> GatlingConfig.Jobs.distributionConcurrency,
-        "jobs.roundDistribution.chunkRows"       -> GatlingConfig.Jobs.chunkRows,
-        "jobs.pollInterval"                      -> "2 seconds",
+        "jobs.mode" -> "background",
+        "jobs.workers" -> GatlingConfig.Jobs.workers,
+        "jobs.concurrency.round_distribution" -> GatlingConfig.Jobs.distributionConcurrency,
+        "jobs.roundDistribution.chunkRows" -> GatlingConfig.Jobs.chunkRows,
+        "jobs.pollInterval" -> "2 seconds",
         // round_image's counts recounted in the background, as production does (P2a);
         // -Dgatling.roundCounts.mode=manual for a benchmark that runs the recompute itself
-        "roundCounts.mode"                       -> sys.props.getOrElse("gatling.roundCounts.mode", "background"),
+        "roundCounts.mode" -> sys.props.getOrElse("gatling.roundCounts.mode", "background"),
         // P2b: all the jurors' lists from round_image's counts (-Dgatling.roundImage.read=true)
-        "roundImage.read"                        -> sys.props.getOrElse("gatling.roundImage.read", "false").toBoolean,
+        "roundImage.read" -> sys.props.getOrElse("gatling.roundImage.read", "false").toBoolean,
         // region counts: the contest files page's cache, and the round galleries' counts
-        "regions.countCache"                     -> GatlingConfig.regionCountCache
+        "regions.countCache" -> GatlingConfig.regionCountCache
       ) ++ GatlingConfig.regionCounts.map("gallery.regionCounts" -> _) ++ timingConfig ++ csrfConfig ++ imagesConfig ++
         cspConfig ++ filtersConfig)
       .overrides(categoryStub.map(play.api.inject.guice.GuiceableModule.fromPlayBinding).toSeq: _*)
@@ -114,7 +114,8 @@ object GatlingTestFixture {
     // server and the container; once, from a spec (GatlingFixtureLifecycle) or at the JVM's exit
     GatlingFixtureLifecycle.register { () =>
       try scala.concurrent.Await.result(app.stop(), scala.concurrent.duration.Duration(60, "s"))
-      finally try server.stop() finally container.stop()
+      finally try server.stop()
+        finally container.stop()
     }
     Runtime.getRuntime.addShutdownHook(new Thread(() => GatlingFixtureLifecycle.stop()))
 
@@ -149,7 +150,8 @@ object GatlingTestFixture {
     */
   private def choosePool(app: _root_.play.api.Application): Unit = {
     val started = scalikejdbc.ConnectionPool.get().dataSource.getClass.getName
-    require(GatlingConfig.pool != "dbcp", "gatling.pool=dbcp is gone with commons-dbcp2: use small (HikariCP, 8 connections)")
+    require(GatlingConfig.pool != "dbcp",
+      "gatling.pool=dbcp is gone with commons-dbcp2: use small (HikariCP, 8 connections)")
     if (GatlingConfig.pool == "small") {
       val c = app.configuration
       scalikejdbc.ConnectionPool.singleton(_root_.db.scalikejdbc.HikariTestPool(c.get[String]("db.default.url"),
@@ -162,7 +164,8 @@ object GatlingTestFixture {
 
   /** The CSRF filter skips POSTs too, as the simulations send none of its tokens; with
     * -Dui.csrf=on (the browser tests, browser-test/fixture-server.mjs) it checks them as in
-    * production (Play's default whitelist: GET, HEAD, OPTIONS). Lazy, as cspMode. */
+    * production (Play's default whitelist: GET, HEAD, OPTIONS). Lazy, as cspMode.
+    */
   private lazy val csrfConfig: Map[String, Any] =
     if (sys.props.get("ui.csrf").contains("on")) { println("[csrf] POSTs checked"); Map.empty }
     else Map("play.filters.csrf.method.whiteList" -> Seq("GET", "HEAD", "OPTIONS", "POST"))
@@ -171,16 +174,19 @@ object GatlingTestFixture {
     * stub in this JVM, which answers every path with one placeholder PNG, instead of from
     * upload.wikimedia.org, and caches them under target/ui-shots/thumbs. The browser tests' Back
     * checks run without Playwright's routes (which turn the browser's cache off), so their
-    * thumbnails reach this server's proxy; with the stub it never fetches from Commons. */
+    * thumbnails reach this server's proxy; with the stub it never fetches from Commons.
+    */
   /** -Dui.images=docs (the user guides' screenshots only): the photos cached by
     * browser-test/docs-photos.py, which the stub serves instead of the grey placeholder once
-    * UiShotsServer has told them the fixture's files (DocsPhotos.Photos.setFixture). */
+    * UiShotsServer has told them the fixture's files (DocsPhotos.Photos.setFixture).
+    */
   lazy val docsPhotos: Option[DocsPhotos.Photos] =
     if (!sys.props.get("ui.images").contains("docs")) None
     else Some(DocsPhotos.load(new java.io.File("target/docs-photos"), DocsPhotos.lists(sys.props.get("ui.photos"))))
 
   /** The image proxy's cache of the docs photos' thumbnails: emptied on every docs-mode start, as
-    * which photo a file gets depends on the lists, their photos and the fixture. */
+    * which photo a file gets depends on the lists, their photos and the fixture.
+    */
   // lazy, as cspMode: `data` (above) reads it during initialisation
   private lazy val docsThumbs = new java.io.File("target/ui-shots/thumbs-docs")
 
@@ -211,24 +217,28 @@ object GatlingTestFixture {
         out.toByteArray
       }
       val stub = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0)
-      stub.createContext("/", exchange => {
-        // docs mode: 503 until the fixture's files are known, so nothing is cached unprotected
-        val (status, contentType, body) = docsPhotos match {
-          case None => (200, "image/png", png)
-          case Some(photos) =>
-            photos.photo(exchange.getRequestURI.getPath)
-              .fold((503, "text/plain", "docs photos not ready".getBytes(java.nio.charset.StandardCharsets.UTF_8)))(b => (200, "image/jpeg", b))
-        }
-        exchange.getResponseHeaders.set("Content-Type", contentType)
-        exchange.sendResponseHeaders(status, body.length.toLong)
-        try exchange.getResponseBody.write(body) finally exchange.close()
-      })
+      stub.createContext("/",
+        exchange => {
+          // docs mode: 503 until the fixture's files are known, so nothing is cached unprotected
+          val (status, contentType, body) = docsPhotos match {
+            case None         => (200, "image/png", png)
+            case Some(photos) =>
+              photos.photo(exchange.getRequestURI.getPath)
+                .fold((503, "text/plain", "docs photos not ready".getBytes(java.nio.charset.StandardCharsets.UTF_8)))(
+                  b => (200, "image/jpeg", b))
+          }
+          exchange.getResponseHeaders.set("Content-Type", contentType)
+          exchange.sendResponseHeaders(status, body.length.toLong)
+          try exchange.getResponseBody.write(body)
+          finally exchange.close()
+        })
       stub.start()
       val base = s"http://127.0.0.1:${stub.getAddress.getPort}"
       println(s"[images] thumbnails from the ${if (docs) "docs photos" else "stub"} at $base")
       Map(
         "wlxjury.thumbs.wiki-base-url" -> base,
-        "wlxjury.thumbs.local-path"    -> (if (docs) docsThumbs else new java.io.File("target/ui-shots/thumbs")).getAbsolutePath
+        "wlxjury.thumbs.local-path" -> (if (docs) docsThumbs
+                                        else new java.io.File("target/ui-shots/thumbs")).getAbsolutePath
       )
     }
 
@@ -236,7 +246,8 @@ object GatlingTestFixture {
     * policy (play.filters.csp from conf/application.conf, security.ProductionFilters), which the
     * tests' config doesn't include. With -Dui.csp=strict (--csp-strict), that policy with its
     * script-src replaced by this host's files only, without the inline scripts' hashes: the
-    * browser then reports each inline script as a violation, which lists them. */
+    * browser then reports each inline script as a violation, which lists them.
+    */
   // lazy: `data` (above) builds the app with filtersConfig, which reads it during initialisation
   private lazy val cspMode: Option[String] = sys.props.get("ui.csp").filter(Set("production", "strict"))
 
@@ -257,7 +268,8 @@ object GatlingTestFixture {
     * security policy's unless -Dui.csp is set, with the timing log
     * (modules.RequestTimingFilter) after the sessions' limits if enabled, and, in the browser fixture's server only
     * ([[UiShotsServer]], [[FixtureStyleFilter.Property]]), the browser tests' colour set ([[FixtureStyleFilter]], only
-    * for a request with its cookie) after them: the load tests' server runs the release's filters. */
+    * for a request with its cookie) after them: the load tests' server runs the release's filters.
+    */
   private def filtersConfig: Map[String, Any] = {
     import scala.jdk.CollectionConverters._
     val release = security.ProductionFilters.release.getStringList("play.filters.enabled").asScala.toSeq
@@ -290,23 +302,25 @@ object GatlingTestFixture {
 
   private def freePort(): Int = {
     val s = new ServerSocket(0)
-    try s.getLocalPort finally s.close()
+    try s.getLocalPort
+    finally s.close()
   }
 
-  val port: Int           = data.port
-  val baseUrl: String     = if (GatlingConfig.external) GatlingConfig.External.baseUrl else s"http://localhost:$port"
-  val contestId: Long     = data.contestId
+  val port: Int = data.port
+  val baseUrl: String = if (GatlingConfig.external) GatlingConfig.External.baseUrl else s"http://localhost:$port"
+  val contestId: Long = data.contestId
   val roundBinaryId: Long = data.roundBinaryId
   val roundRatingId: Long = data.roundRatingId
-  val jurors: Seq[(Long, String, String)]       = data.jurors
-  val organizer: (Long, String, String)         = data.organizer
-  val imagePageIds: Seq[Long]                   = data.imagePageIds
-  val regions: Seq[String]                      = data.regions
+  val jurors: Seq[(Long, String, String)] = data.jurors
+  val organizer: (Long, String, String) = data.organizer
+  val imagePageIds: Seq[Long] = data.imagePageIds
+  val regions: Seq[String] = data.regions
   val votingPairs: Seq[(Long, Long, Long, Int)] = data.votingPairs
 
   /** The fixture organizer first, then extra organizer accounts for concurrent sessions.
     * External target: the contest's own organizer accounts, repeated when the flows have
-    * more sessions than the contest has organizers (each session logs in on its own). */
+    * more sessions than the contest has organizers (each session logs in on its own).
+    */
   val organizers: Seq[(Long, String, String)] =
     if (GatlingConfig.external) {
       val all = organizer +: data.extraOrganizers
@@ -315,7 +329,8 @@ object GatlingTestFixture {
       organizer +: GatlingDbSetup.ensureExtraOrganizers(contestId, GatlingConfig.organizerAccounts - 1)
 
   /** (id, number, name, rates) of the binary and the rated round: saving a round with its
-    * own values (RoundManagement) changes nothing. */
+    * own values (RoundManagement) changes nothing.
+    */
   val managedRounds: Seq[(Long, Int, String, Int)] = {
     implicit val s: DBSession = AutoSession
     val ids = Seq(roundBinaryId, roundRatingId)
@@ -325,7 +340,8 @@ object GatlingTestFixture {
   }
 
   /** A round's rating (its rates id), which the pages send with each vote (tile-votes.js' `rates`, the large view's
-    * vote form's field `rates`): a vote without it is refused, as from a page opened before they sent it. */
+    * vote form's field `rates`): a vote without it is refused, as from a page opened before they sent it.
+    */
   def ratesOf(roundId: Long): Int = managedRounds.find(_._1 == roundId).map(_._4).getOrElse(
     sys.error(s"round $roundId is none of the fixture's"))
 
@@ -334,7 +350,8 @@ object GatlingTestFixture {
     managedRounds.find(_._1 == roundRatingId).map(_._4).getOrElse(GatlingConfig.maxRate)
 
   /** Per juror, the (page, round) pairs the juror has in the two rounds: a vote or a
-    * gallery view is of the juror's own images, as a real juror's. */
+    * gallery view is of the juror's own images, as a real juror's.
+    */
   private val votesByJuror: Map[Long, IndexedSeq[(Long, Long)]] =
     votingPairs.groupBy(_._1).map { case (j, ps) => j -> ps.map(p => (p._2, p._3)).toIndexedSeq }
 
@@ -347,10 +364,11 @@ object GatlingTestFixture {
     jurors.filter(j => round.fold(roundsOf(j._1).nonEmpty)(roundsOf(j._1).contains))
 
   /** A random vote of the juror (in `round` if given): (pageId, roundId, rate). The rate is
-    * random as the round allows: binary 1 or -1, rated 1 to its highest rate. */
+    * random as the round allows: binary 1 or -1, rated 1 to its highest rate.
+    */
   def nextVote(juryId: Long, round: Option[Long] = None): (Long, Long, Int) = {
     val own = votesByJuror.getOrElse(juryId, IndexedSeq.empty)
-    val ps  = round.fold(own)(r => own.filter(_._2 == r))
+    val ps = round.fold(own)(r => own.filter(_._2 == r))
     val (page, r) = ps(Random.nextInt(ps.size))
     val rate = if (r == roundRatingId) Random.nextInt(ratedMaxRate) + 1 else if (Random.nextBoolean()) 1 else -1
     (page, r, rate)

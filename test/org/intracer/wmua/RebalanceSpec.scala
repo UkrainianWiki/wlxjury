@@ -1,9 +1,9 @@
 package org.intracer.wmua
 
-import org.intracer.wmua.cmd.DistributeImages
-import org.specs2.mutable.Specification
 import db.scalikejdbc.{ImageJdbc, Round, User}
+import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.cmd.DistributeImages.{NoRebalance, Rebalance}
+import org.specs2.mutable.Specification
 
 class RebalanceSpec extends Specification {
 
@@ -11,7 +11,7 @@ class RebalanceSpec extends Specification {
   private val selection = Vote(1, 1, 1)
   private val juror = User("", "", Some(1))
   private val image = Image(1, "")
-  private lazy val di  = new DistributeImages(ImageJdbc)
+  private lazy val di = new DistributeImages(ImageJdbc)
 
   "Rebalance" should {
 

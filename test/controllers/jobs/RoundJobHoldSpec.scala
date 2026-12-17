@@ -36,7 +36,8 @@ class RoundJobHoldSpec extends AppDbSpec {
   private def reassignJob(f: Fixture, r: Round) =
     hold(f, r, RoundRebalanceHandler.Kind, Json.obj("from" -> f.juror.getId, "receivers" -> Seq(f.juror.getId)))
   private def quorumJob(f: Fixture, r: Round) =
-    hold(f, r, RoundRebalanceHandler.Kind, Json.obj("action" -> RoundRebalanceHandler.Action.Quorum, "from" -> 0, "to" -> 1))
+    hold(f, r, RoundRebalanceHandler.Kind,
+      Json.obj("action" -> RoundRebalanceHandler.Action.Quorum, "from" -> 0, "to" -> 1))
   private def conflictsJob(action: String)(f: Fixture, r: Round) =
     hold(f, r, services.distribution.RoundConflictsHandler.Kind, Json.obj("roundId" -> r.getId, "action" -> action))
 
@@ -59,9 +60,11 @@ class RoundJobHoldSpec extends AppDbSpec {
     }
 
   private def roundsPage(app: Application, f: Fixture): String = {
-    val result = route(app, FakeRequest(GET, s"/admin/rounds?contestId=${f.contest.getId}")
-      .withSession(Secured.UserName -> f.admin.email, Secured.CurrentContestId -> f.contest.getId.toString)
-      .withCSRFToken).get
+    val result = route(app,
+      FakeRequest(GET, s"/admin/rounds?contestId=${f.contest.getId}")
+        .withSession(Secured.UserName -> f.admin.email, Secured.CurrentContestId -> f.contest.getId.toString)
+        .withCSRFToken)
+      .get
     status(result) must_== OK
     contentAsString(result)
   }
@@ -69,8 +72,11 @@ class RoundJobHoldSpec extends AppDbSpec {
   private def setRound(app: Application, user: Option[User], f: Fixture, r: Round, active: Boolean): Future[Result] = {
     val request = FakeRequest(POST, "/admin/setround")
       .withFormUrlEncodedBody("currentId" -> r.getId.toString, "setActive" -> active.toString)
-    route(app, user.fold(request)(u => request.withSession(Secured.UserName -> u.email,
-      Secured.CurrentContestId -> f.contest.getId.toString)).withCSRFToken).get
+    route(app,
+      user.fold(request)(u =>
+        request.withSession(Secured.UserName -> u.email,
+          Secured.CurrentContestId -> f.contest.getId.toString)).withCSRFToken)
+      .get
   }
 
   private def row(html: String, r: Round): Element =
@@ -126,12 +132,15 @@ class RoundJobHoldSpec extends AppDbSpec {
             if (open) "paused" -> s"Paused while $what" else "stopped" -> s"Stopped – $what")) and
             // the button for its state: Stop if it opens again when the job ends, else Start
             (action(html, r) aka s"$kind open=$open" must beSome(!open)) and
-            (after(html, r) === (if (open) "Will be open to its jurors when the job ends." else "Will stay stopped when the job ends.")) and
+            (after(html, r) === (if (open) "Will be open to its jurors when the job ends."
+                                 else "Will stay stopped when the job ends.")) and
             // its name says it applies when the job ends, naming the round (2026-12-02)
             (row(html, r).select(s"#set-active-form-${r.getId} button").attr("title") ===
-              (if (open) s"Stop round ${label(r)} when its job ends" else s"Start round ${label(r)} when its job ends")) and
+              (if (open) s"Stop round ${label(r)} when its job ends"
+               else s"Start round ${label(r)} when its job ends")) and
             // under the state and what happens when the job ends, on a line of its own
-            (row(html, r).select(s".wlx-round-held ~ .wlx-round-held-after ~ .wlx-round-next-step #set-active-form-${r.getId}").size === 1) and
+            (row(html, r).select(
+              s".wlx-round-held ~ .wlx-round-held-after ~ .wlx-round-next-step #set-active-form-${r.getId}").size === 1) and
             (row(html, r).select(".wlx-start-stop-text").isEmpty must beTrue)
         }
       }
@@ -159,9 +168,11 @@ class RoundJobHoldSpec extends AppDbSpec {
         val f = fixture()
         val adding = round(f, 1, open = true)
         addJob(f, adding)
-        val html = contentAsString(route(app, FakeRequest(GET, s"/admin/rounds?contestId=${f.contest.getId}")
-          .withSession(Secured.UserName -> f.admin.email, Secured.CurrentContestId -> f.contest.getId.toString)
-          .withHeaders("Accept-Language" -> "uk").withCSRFToken).get)
+        val html = contentAsString(route(app,
+          FakeRequest(GET, s"/admin/rounds?contestId=${f.contest.getId}")
+            .withSession(Secured.UserName -> f.admin.email, Secured.CurrentContestId -> f.contest.getId.toString)
+            .withHeaders("Accept-Language" -> "uk").withCSRFToken)
+          .get)
         held(html, adding) must beSome("paused" -> "Призупинено, поки додається член журі")
       }
     }
@@ -187,10 +198,12 @@ class RoundJobHoldSpec extends AppDbSpec {
         finish(open, adding)
         finish(stopped, applying)
         (status(stop) === SEE_OTHER) and (redirectLocation(stop) === back) and
-          (flash(stop).get("success") must beSome("Round “Round 1” will be stopped when its job ends (a juror is being " +
-            "added). Its jurors see it stopped at once. The job finishes its change first.")) and
-          (flash(start).get("success") must beSome("Round “Round 2” will be started when its job ends (a change of its " +
-            "files is being applied). Its jurors can't vote until then.")) and
+          (flash(stop).get("success") must beSome(
+            "Round “Round 1” will be stopped when its job ends (a juror is being " +
+              "added). Its jurors see it stopped at once. The job finishes its change first.")) and
+          (flash(start).get("success") must beSome(
+            "Round “Round 2” will be started when its job ends (a change of its " +
+              "files is being applied). Its jurors can't vote until then.")) and
           (flash(stop).get("error") must beNone) and
           // saved for the job's end: still held, inactive
           (openSaved === ((false, 1, Some(false), Some(Round.Status.Paused)))) and
@@ -198,7 +211,8 @@ class RoundJobHoldSpec extends AppDbSpec {
           (logged(open) === Seq(RoundChanges.Path.StopDuringJob -> Some(true -> false))) and
           (logged(stopped) === Seq(RoundChanges.Path.StartDuringJob -> Some(false -> true))) and
           // the page shows the saved state, with the button to change it back
-          (held(html, open) must beSome("stopped" -> "Stopped – a juror is being added")) and (action(html, open) must beSome(true)) and
+          (held(html, open) must beSome("stopped" -> "Stopped – a juror is being added")) and
+          (action(html, open) must beSome(true)) and
           (after(html, open) === "Will be stopped when the job ends.") and
           (held(html, stopped) must beSome("paused" -> "Paused while a change of its files is being applied")) and
           (action(html, stopped) must beSome(false)) and
@@ -254,16 +268,19 @@ class RoundJobHoldSpec extends AppDbSpec {
         val f = fixture()
         val open = round(f, 1, open = true)
         // queued, never run here: no freeze yet
-        JobJdbc.insert(NewJob(RoundRebalanceHandler.Kind, contestId = f.contest.id,
-          subjectType = Some(RoundDistributionHandler.SubjectType), subjectId = open.id,
-          dedupeKey = Some(RoundDistributionHandler.dedupeKey(open.getId)),
-          params = Json.obj("from" -> f.juror.getId, "receivers" -> Seq(f.juror.getId))), owner = None)(AutoSession)
+        JobJdbc.insert(
+          NewJob(RoundRebalanceHandler.Kind, contestId = f.contest.id,
+            subjectType = Some(RoundDistributionHandler.SubjectType), subjectId = open.id,
+            dedupeKey = Some(RoundDistributionHandler.dedupeKey(open.getId)),
+            params = Json.obj("from" -> f.juror.getId, "receivers" -> Seq(f.juror.getId))),
+          owner = None)(AutoSession)
         val stop = setRound(app, Some(f.admin), f, open, active = false)
         status(stop)
         val start = setRound(app, Some(f.admin), f, open, active = true)
         status(start)
-        (flash(stop).get(RoundController.WarningFlash) must beSome("A job of round “Round 1” is waiting to run (a juror's files are " +
-          "being reassigned). If it needs a running round, it will be refused when it runs; retry it once the round is running.")) and
+        (flash(stop).get(RoundController.WarningFlash) must beSome(
+          "A job of round “Round 1” is waiting to run (a juror's files are " +
+            "being reassigned). If it needs a running round, it will be refused when it runs; retry it once the round is running.")) and
           (flash(stop).get("success") must beNone) and
           (logged(open) === Seq(RoundChanges.Path.Stop -> None, RoundChanges.Path.Start -> None)) and
           // a start says nothing of it
@@ -276,13 +293,16 @@ class RoundJobHoldSpec extends AppDbSpec {
         val f = fixture()
         val queued = Seq(
           Json.obj("add" -> f.juror.getId) -> RoundRebalanceHandler.Kind,
-          Json.obj("action" -> RoundRebalanceHandler.Action.Quorum, "from" -> 0, "to" -> 1) -> RoundRebalanceHandler.Kind,
+          Json.obj("action" -> RoundRebalanceHandler.Action.Quorum, "from" -> 0,
+            "to" -> 1) -> RoundRebalanceHandler.Kind,
           Json.obj() -> RoundMembershipHandler.Kind)
         foreach(queued.zipWithIndex) { case ((params, kind), i) =>
           val r = round(f, i + 1, open = true)
-          JobJdbc.insert(NewJob(kind, contestId = f.contest.id, subjectType = Some(RoundDistributionHandler.SubjectType),
-            subjectId = r.id, dedupeKey = Some(RoundDistributionHandler.dedupeKey(r.getId)),
-            params = params ++ Json.obj("roundId" -> r.getId)), owner = None)(AutoSession)
+          JobJdbc.insert(
+            NewJob(kind, contestId = f.contest.id, subjectType = Some(RoundDistributionHandler.SubjectType),
+              subjectId = r.id, dedupeKey = Some(RoundDistributionHandler.dedupeKey(r.getId)),
+              params = params ++ Json.obj("roundId" -> r.getId)),
+            owner = None)(AutoSession)
           val stop = setRound(app, Some(f.admin), f, r, active = false)
           (status(stop) === SEE_OTHER) and (flash(stop).get(RoundController.WarningFlash) aka kind must beNone) and
             (stored(r)._1 must beFalse)
@@ -312,7 +332,8 @@ class RoundJobHoldSpec extends AppDbSpec {
         status(stop)
         val saved = stored(previous)
         DB.localTx { implicit s => Round.lock(Seq(previous.getId)); Round.release(Seq(previous.getId), close = false) }
-        (status(stop) === SEE_OTHER) and (flash(stop).get("error") must beNone) and (flash(stop).get("success") must beNone) and
+        (status(stop) === SEE_OTHER) and (flash(stop).get("error") must beNone) and
+          (flash(stop).get("success") must beNone) and
           (saved === ((false, 1, Some(false), Some(Round.Status.Paused)))) and
           (logged(previous) === Seq(RoundChanges.Path.Stop -> None)) and (stored(previous)._1 must beFalse)
       }

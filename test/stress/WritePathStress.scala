@@ -120,7 +120,8 @@ object WritePathStress {
 
   private def userOf(path: String): String = s"s_$path".take(80)
 
-  private final class RoutingPool(url: String, fallbackUser: String, fallbackPassword: String, settings: ConnectionPoolSettings)
+  private final class RoutingPool(url: String, fallbackUser: String, fallbackPassword: String,
+      settings: ConnectionPoolSettings)
       extends ConnectionPool(url, fallbackUser, fallbackPassword, settings) {
     private val pools = new ConcurrentHashMap[String, ConnectionPool]()
     // one HikariCP pool per path (HikariTestPool, as the tests'), none kept idle as the
@@ -128,10 +129,11 @@ object WritePathStress {
     // server's default (SET GLOBAL) before the pool is registered. Of `settings` only maxSize
     // applies: a borrow waits Play's 30 s (HikariTestPool), not connectionTimeoutMillis (5 s)
     private def current: ConnectionPool =
-      pools.computeIfAbsent(tag.get, t =>
-        HikariTestPool(url, if (t == "harness") fallbackUser else userOf(t),
-          if (t == "harness") fallbackPassword else password, name = s"stress-$t",
-          minimumIdle = 0, maximumPoolSize = settings.maxSize, isolation = None))
+      pools.computeIfAbsent(tag.get,
+        t =>
+          HikariTestPool(url, if (t == "harness") fallbackUser else userOf(t),
+            if (t == "harness") fallbackPassword else password, name = s"stress-$t",
+            minimumIdle = 0, maximumPoolSize = settings.maxSize, isolation = None))
     override def borrow(): Connection = current.borrow()
     override def dataSource: DataSource = current.dataSource
     override def close(): Unit = pools.values().asScala.foreach(p => scala.util.Try(p.close()))
@@ -142,8 +144,11 @@ object WritePathStress {
   private def registerPool(): Unit = {
     val settings = ConnectionPoolSettings(maxSize = 12)
     val factory = new ConnectionPoolFactory {
-      override def apply(url: String, user: String, password: String, settings: ConnectionPoolSettings): ConnectionPool =
-        { val pool = new RoutingPool(url, user, password, settings); routing.foreach(_.close()); routing = Some(pool); pool }
+      override def apply(url: String, user: String, password: String, settings: ConnectionPoolSettings)
+          : ConnectionPool = {
+        val pool = new RoutingPool(url, user, password, settings); routing.foreach(_.close()); routing = Some(pool);
+        pool
+      }
     }
     ConnectionPool.add(ConnectionPool.DEFAULT_NAME, SharedTestDb.jdbcUrl, SharedTestDb.username, SharedTestDb.password,
       settings)(factory)
@@ -152,10 +157,15 @@ object WritePathStress {
   private def root[A](f: Connection => A): A = {
     val url = SharedTestDb.jdbcUrl.takeWhile(_ != '?')
     val c = DriverManager.getConnection(url, "root", SharedTestDb.password)
-    try f(c) finally c.close()
+    try f(c)
+    finally c.close()
   }
 
-  private def exec(c: Connection, sql: String): Unit = { val st = c.createStatement(); try st.execute(sql) finally st.close() }
+  private def exec(c: Connection, sql: String): Unit = {
+    val st = c.createStatement();
+    try st.execute(sql)
+    finally st.close()
+  }
 
   private def status(c: Connection, names: Seq[String]): Map[String, Long] = {
     val rs = c.createStatement().executeQuery(
@@ -169,6 +179,7 @@ object WritePathStress {
   // ── counting the scheduler's retried steps ─────────────────────────────────
 
   private val retriedSteps = new ConcurrentLinkedQueue[String]()
+
   /** HikariCP's clock warnings during the current variant (`WallTimeCheck`). */
   private val clockWarnings = new ConcurrentLinkedQueue[String]()
 
@@ -212,8 +223,9 @@ object WritePathStress {
     val Table = "stress_stripped"
 
     def create(c: Connection): Unit = {
-      exec(c, s"CREATE TABLE IF NOT EXISTS $Table (round_id BIGINT NOT NULL, page_id BIGINT NOT NULL, " +
-        "PRIMARY KEY (round_id, page_id)) ENGINE=InnoDB")
+      exec(c,
+        s"CREATE TABLE IF NOT EXISTS $Table (round_id BIGINT NOT NULL, page_id BIGINT NOT NULL, " +
+          "PRIMARY KEY (round_id, page_id)) ENGINE=InnoDB")
       exec(c, s"TRUNCATE TABLE $Table")
     }
 
@@ -232,12 +244,14 @@ object WritePathStress {
     /** Of the round's files `pageIds`, those with no mark. */
     def unmarked(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Seq[Long] =
       pageIds.grouped(2000).flatMap { chunk =>
-        val marked = sql"SELECT page_id FROM $table WHERE round_id = $roundId AND page_id IN ($chunk)".map(_.long(1)).list().toSet
+        val marked =
+          sql"SELECT page_id FROM $table WHERE round_id = $roundId AND page_id IN ($chunk)".map(_.long(1)).list().toSet
         chunk.filterNot(marked)
       }.toSeq
 
     /** The witness of the removal path `name`: none if it is to leave no mark. */
-    def witnessOf(name: String): TestVoteWrites.Witness = if (unmarkedPaths.matches(name)) TestVoteWrites.Witness.None else this
+    def witnessOf(name: String): TestVoteWrites.Witness =
+      if (unmarkedPaths.matches(name)) TestVoteWrites.Witness.None else this
   }
 
   /** A failed end check as its step saw it: the files left, and those of them with no mark. */
@@ -258,7 +272,8 @@ object WritePathStress {
     val endChecks = new ConcurrentHashMap[Long, EndCheck]()
     val passSkips = new ConcurrentLinkedQueue[String]()
 
-    override protected def afterInsert(round: Round, rows: Seq[org.intracer.wmua.Vote])(implicit session: DBSession): Unit =
+    override protected def afterInsert(round: Round, rows: Seq[org.intracer.wmua.Vote])(
+        implicit session: DBSession): Unit =
       Stripped.given(round.getId, rows.map(_.pageId).distinct)
 
     override def step(job: Job, ctx: services.jobs.StepContext): services.jobs.StepResult = {
@@ -272,7 +287,8 @@ object WritePathStress {
           if (after.phase == Phase.Assign && after.cursor > before.cursor) {
             val skipped = RoundImageJdbc.undistributedWindow(roundId, before.cursor, 50).filter(_ <= after.cursor)
             if (skipped.nonEmpty)
-              passSkips.add(s"job ${job.id} round $roundId, pages ${before.cursor + 1}..${after.cursor}: ${skipped.mkString(", ")}")
+              passSkips.add(
+                s"job ${job.id} round $roundId, pages ${before.cursor + 1}..${after.cursor}: ${skipped.mkString(", ")}")
           }
         case services.jobs.StepResult.Failed(error, _, _) if error.key == JobError.DistributeLeftKey =>
           val left = RoundImageJdbc.undistributedWindow(roundId, 0L, 1000000)
@@ -402,8 +418,9 @@ object WritePathStress {
     val base = Round(None, 1, Some("Binary"), contest.getId, distribution = perImage, active = true)
     val binary = round(1, base)
     val rated = round(2, base.copy(number = 2, name = Some("Rated"), rates = Round.ratesById(5)))
-    val criteria = round(3, base.copy(number = 3, name = Some("Criteria"), rates = Round.ratesById(10),
-      criterionIds = Seq(1L, 2L, 3L)))
+    val criteria = round(3,
+      base.copy(number = 3, name = Some("Criteria"), rates = Round.ratesById(10),
+        criterionIds = Seq(1L, 2L, 3L)))
     val toggled = round(4, base.copy(number = 4, name = Some("Toggled")))
     val target = Round.create(Round(None, 5, Some("Target"), contest.getId, active = false)).getId
     // given out, then stopped: every 40th file is a conflict of interest (juror 1's)
@@ -417,7 +434,9 @@ object WritePathStress {
 
   // ── the paths ──────────────────────────────────────────────────────────────
 
-  private final case class Path(name: String, threads: Int, thinkMs: Int, entry: String, run: (Fixture, Random) => Boolean) {
+  private final case class Path(name: String, threads: Int, thinkMs: Int, entry: String,
+      run: (Fixture, Random) => Boolean) {
+
     /** Retried by the caller in production: the import's steps, as JobScheduler retries a step (3 times). */
     def jobStep: Boolean = entry.startsWith("job: commons_image_import")
   }
@@ -431,9 +450,11 @@ object WritePathStress {
         val previous = tag.get
         tag.set("harness")
         try rows = DB.readOnly { implicit s =>
-          sql"SELECT id, page_id, jury_id FROM vote WHERE round_id = $roundId".map(r => (r.long(1), r.long(2), r.long(3)))
-            .list().toIndexedSeq
-        } finally tag.set(previous)
+            sql"SELECT id, page_id, jury_id FROM vote WHERE round_id = $roundId".map(r =>
+              (r.long(1), r.long(2), r.long(3)))
+              .list().toIndexedSeq
+          }
+        finally tag.set(previous)
         at = System.currentTimeMillis()
       }
       if (rows.isEmpty) None else Some(rows(rnd.nextInt(rows.size)))
@@ -465,47 +486,63 @@ object WritePathStress {
     // left stripped by a removal (counted by job at the end); with a file left that no removal had stripped, its
     // failure, with the files
     def distribution(roundId: Long)(run: => Boolean): Boolean =
-      try run catch { case NonFatal(e) if mentionsEndCheck(e) =>
-        newestFailedEndCheck(roundId).flatMap(job => Option(f.distribution.endChecks.get(job.id)).map(job -> _)) match {
-          case Some((_, check)) if check.explained => false
-          case Some((job, check)) => throw Visible(s"distribute ${job.id} of round $roundId: ${check.describe}")
-          case None => throw e
-        }
+      try run
+      catch {
+        case NonFatal(e) if mentionsEndCheck(e) =>
+          newestFailedEndCheck(roundId).flatMap(job => Option(f.distribution.endChecks.get(job.id)).map(job -> _)) match {
+            case Some((_, check)) if check.explained => false
+            case Some((job, check)) => throw Visible(s"distribute ${job.id} of round $roundId: ${check.describe}")
+            case None               => throw e
+          }
       }
     Seq(
       // juror votes (request threads): the gallery's and large view's
-      Path("vote_binary", voteThreads, voteThinkMs, "request: GalleryController.selectWS / LargeViewController.rateByPageId",
-        (_, rnd) => caches(f.binary).pick(rnd).exists { case (_, p, j) =>
-          VoteJdbc.rate(p, j, f.binary, rnd.nextInt(3) - 1) > 0 }),
+      Path("vote_binary", voteThreads, voteThinkMs,
+        "request: GalleryController.selectWS / LargeViewController.rateByPageId",
+        (_, rnd) =>
+          caches(f.binary).pick(rnd).exists { case (_, p, j) =>
+            VoteJdbc.rate(p, j, f.binary, rnd.nextInt(3) - 1) > 0
+          }),
       // the open conflicts round's votes through the gallery's gate (VoteJdbc.rateIfOpen): taken, or round_paused while
       // the conflicts job holds it (a no-op here)
-      Path("vote_coi_open", 1, voteThinkMs, "request: GalleryController.selectWS (VoteJdbc.rateIfOpen) on the open conflicts round",
-        (_, rnd) => caches(f.coiOpen).pick(rnd).exists { case (_, p, j) =>
-          VoteJdbc.rateIfOpen(p, j, f.coiOpen, rnd.nextInt(3) - 1, Round.binaryRound.id) match {
-            case Right(n) => n > 0
-            case Left(Round.VoteGate.Paused | Round.VoteGate.Busy) => coiOpenVotesPaused.incrementAndGet(); false
-            case Left(other) => throw Visible(s"a vote on the open conflicts round refused: $other")
-          } }),
+      Path("vote_coi_open", 1, voteThinkMs,
+        "request: GalleryController.selectWS (VoteJdbc.rateIfOpen) on the open conflicts round",
+        (_, rnd) =>
+          caches(f.coiOpen).pick(rnd).exists { case (_, p, j) =>
+            VoteJdbc.rateIfOpen(p, j, f.coiOpen, rnd.nextInt(3) - 1, Round.binaryRound.id) match {
+              case Right(n)                                          => n > 0
+              case Left(Round.VoteGate.Paused | Round.VoteGate.Busy) => coiOpenVotesPaused.incrementAndGet(); false
+              case Left(other) => throw Visible(s"a vote on the open conflicts round refused: $other")
+            }
+          }),
       Path("vote_rated", voteThreads, voteThinkMs, "request: VoteJdbc.rate on a rated round",
-        (_, rnd) => caches(f.rated).pick(rnd).exists { case (_, p, j) => VoteJdbc.rate(p, j, f.rated, rnd.nextInt(6)) > 0 }),
-      Path("vote_criteria", voteThreads, voteThinkMs, "request: CriteriaRate.updateRate (the pool's isolation, 3 attempts on a deadlock: WriteTx)",
-        (_, rnd) => caches(f.criteria).pick(rnd).exists { case (id, _, _) =>
-          val cs = criteriaOfRound
-          CriteriaRate.updateRate(id, cs(rnd.nextInt(cs.size)), 1 + rnd.nextInt(5)) }),
+        (_, rnd) =>
+          caches(f.rated).pick(rnd).exists { case (_, p, j) => VoteJdbc.rate(p, j, f.rated, rnd.nextInt(6)) > 0 }),
+      Path("vote_criteria", voteThreads, voteThinkMs,
+        "request: CriteriaRate.updateRate (the pool's isolation, 3 attempts on a deadlock: WriteTx)",
+        (_, rnd) =>
+          caches(f.criteria).pick(rnd).exists { case (id, _, _) =>
+            val cs = criteriaOfRound
+            CriteriaRate.updateRate(id, cs(rnd.nextInt(cs.size)), 1 + rnd.nextInt(5))
+          }),
       // round edits (request threads)
       // a started round's criteria are refused: a running one under the round's lock only, a stopped
       // one with a vote also under its votes' locks, as the request does
-      Path("criteria_change", 1, adminThinkMs * 4, "request: RoundController.saveRound -> RoundCriterion.update (retried once)",
+      Path("criteria_change", 1, adminThinkMs * 4,
+        "request: RoundController.saveRound -> RoundCriterion.update (retried once)",
         (_, _) => {
           val next = if (criteriaOfRound.last == 3L) Seq(1L, 2L, 4L) else Seq(1L, 2L, 3L)
           RoundCriterion.update(f.criteria, next) match {
-            case Right(changed)                           => criteriaOfRound = next; changed
-            case Left(RoundCriterion.Refusal.Started)     => false
-            case Left(refused)                            => throw Visible(s"criteria change refused: ${refused.messageKey}")
+            case Right(changed)                       => criteriaOfRound = next; changed
+            case Left(RoundCriterion.Refusal.Started) => false
+            case Left(refused) => throw Visible(s"criteria change refused: ${refused.messageKey}")
           }
         }),
       Path("round_edit", 1, adminThinkMs * 4, "request: Round.updateRound + setExcludeCoi (autocommit)",
-        (_, rnd) => { val r = f.distributed(rnd.nextInt(4)); Round.updateRound(r, Round(None, 0, Some(s"R ${rnd.nextInt(99)}"), 0)); true }),
+        (_, rnd) => {
+          val r = f.distributed(rnd.nextInt(4)); Round.updateRound(r, Round(None, 0, Some(s"R ${rnd.nextInt(99)}"), 0));
+          true
+        }),
       Path("activation", 1, adminThinkMs * 4, "request: RoundService.setCurrentRound -> Round.setActiveGuarded",
         (_, _) => {
           val active = Round.findById(f.toggled).exists(_.active)
@@ -522,46 +559,53 @@ object WritePathStress {
           val expected = Set("coi.action.busy", "coi.disqualify.frozen", "coi.disqualify.stale", "coi.requalify.stale")
           val open = rnd.nextBoolean()
           val roundId = if (open) f.coiOpen else f.coiRound
-          def finished(queued: Either[services.jobs.JobError, services.jobs.Job]): Option[services.jobs.Job] = queued match {
-            case Right(job) =>
-              val done = f.scheduler.await(job.id)
-              if (!done.isDone) throw Visible(s"coi job ${job.id} ended ${done.status}: ${done.failure.map(_.describe)}")
-              coiJobsDone.incrementAndGet()
-              if (open) {
-                coiOpenJobsDone.incrementAndGet()
-                // what holds on the open round now: released and taking votes again (active, not frozen, not being set
-                // up: no other path holds this round), and no row's voted_at inside this job's hold (TimedConflicts:
-                // what that check can and cannot see)
-                val flags = Round.findById(roundId).map(x => (x.active, x.freezeCount, x.distributing))
-                if (!flags.contains((true, 0, false))) throw Visible(s"coi job ${job.id}: the open round not open after it: $flags")
-                Option(f.conflicts.held.remove(job.id)).foreach { case (from, to) =>
-                  if (from == null || to == null) throw Visible(s"coi job ${job.id}: its hold not recorded")
-                  implicit val s: DBSession = AutoSession
-                  val written = sql"""SELECT (SELECT COUNT(*) FROM vote WHERE round_id = $roundId AND voted_at > $from AND voted_at < $to) +
+          def finished(queued: Either[services.jobs.JobError, services.jobs.Job]): Option[services.jobs.Job] =
+            queued match {
+              case Right(job) =>
+                val done = f.scheduler.await(job.id)
+                if (!done.isDone)
+                  throw Visible(s"coi job ${job.id} ended ${done.status}: ${done.failure.map(_.describe)}")
+                coiJobsDone.incrementAndGet()
+                if (open) {
+                  coiOpenJobsDone.incrementAndGet()
+                  // what holds on the open round now: released and taking votes again (active, not frozen, not being set
+                  // up: no other path holds this round), and no row's voted_at inside this job's hold (TimedConflicts:
+                  // what that check can and cannot see)
+                  val flags = Round.findById(roundId).map(x => (x.active, x.freezeCount, x.distributing))
+                  if (!flags.contains((true, 0, false)))
+                    throw Visible(s"coi job ${job.id}: the open round not open after it: $flags")
+                  Option(f.conflicts.held.remove(job.id)).foreach { case (from, to) =>
+                    if (from == null || to == null) throw Visible(s"coi job ${job.id}: its hold not recorded")
+                    implicit val s: DBSession = AutoSession
+                    val written =
+                      sql"""SELECT (SELECT COUNT(*) FROM vote WHERE round_id = $roundId AND voted_at > $from AND voted_at < $to) +
                                              (SELECT COUNT(*) FROM vote_aside WHERE round_id = $roundId AND voted_at > $from AND voted_at < $to)"""
-                    .map(_.long(1)).single().get
-                  if (written > 0) throw Visible(s"coi job ${job.id}: $written votes written while it held the open round")
+                        .map(_.long(1)).single().get
+                    if (written > 0)
+                      throw Visible(s"coi job ${job.id}: $written votes written while it held the open round")
+                  }
                 }
-              }
-              Some(done)
-            case Left(e) if expected(e.key) => None
-            case Left(e)                    => throw Visible(s"coi press refused unexpectedly: ${e.key}")
-          }
+                Some(done)
+              case Left(e) if expected(e.key) => None
+              case Left(e)                    => throw Visible(s"coi press refused unexpectedly: ${e.key}")
+            }
           val r = Round.findById(roundId).get
           val before = RoundImageJdbc.disqualified(r.getId).map(_.pageId).toSet
           finished(conflicts.queue(f.admin, r, H.Action.Disqualify, S.Selection.All, None, H.Source.Tab)) match {
-            case None => false
+            case None    => false
             case Some(_) =>
               val files = (RoundImageJdbc.disqualified(r.getId).map(_.pageId).toSet -- before).toSeq.sorted
               if (files.isEmpty) throw Visible("coi job done, no file disqualified")
               finished(conflicts.queue(f.admin, Round.findById(roundId).get, H.Action.Requalify, S.Selection.Pages(files),
-                Some(RoundConflicts.RequalifyReason.MistakenMatch), H.Source.Tab)).isDefined
+                Some(RoundConflicts.RequalifyReason.MistakenMatch), H.Source.Tab))
+                .isDefined
           }
         }),
       // distribution jobs (job steps, inline here: one step per transaction, retried 3x)
       Path("distribute_new", 1, adminThinkMs, "job: round_distribution (Distribute, Verify), \"Distribute new files\"",
         (_, rnd) => { val r = f.distributed(rnd.nextInt(4)); distribution(r)(f.service.distributeNewImages(r) >= 0) }),
-      Path("distribute_list", 1, adminThinkMs * 2, "job: round_distribution list phase (listOnly: lockRounds, insertIgnore, updateStored, insert)",
+      Path("distribute_list", 1, adminThinkMs * 2,
+        "job: round_distribution list phase (listOnly: lockRounds, insertIgnore, updateStored, insert)",
         (_, rnd) => {
           val r = f.distributed(rnd.nextInt(4))
           val titles = pages(rnd, 30).map(p => f.images((p - 1).toInt).title)
@@ -576,7 +620,9 @@ object WritePathStress {
         (_, rnd) => runJob(RoundImageCheckHandler.roundJob(f.all(rnd.nextInt(f.all.size)), f.contest.getId, f.admin))),
       // file removals and moves (test-only today; P3's D16a makes removeImage an admin action)
       Path("remove_image", 1, adminThinkMs, "test-only: VoteJdbc.removeImage (P3: an admin action)",
-        (_, rnd) => { TestVoteWrites.removeImage(page(rnd), f.distributed(rnd.nextInt(4)), Stripped.witnessOf("remove_image")); true }),
+        (_, rnd) => {
+          TestVoteWrites.removeImage(page(rnd), f.distributed(rnd.nextInt(4)), Stripped.witnessOf("remove_image")); true
+        }),
       Path("set_round", 1, adminThinkMs, "test-only: VoteJdbc.setRound (toggled round <-> target round)",
         (_, rnd) => {
           val p = page(rnd)
@@ -590,7 +636,8 @@ object WritePathStress {
       // Commons: the image import's page write (ImageImportHandler.writeImages: restore with the
       // changed files, then each changed file in the listing's order) and its monument-id mode
       // (writeMonumentIds: in page id order), and the file check (CommonsFileCheck.write)
-      Path("import_images", 1, adminThinkMs, "job: commons_image_import writeImages (restore, then updateIn per changed file, listing order)",
+      Path("import_images", 1, adminThinkMs,
+        "job: commons_image_import writeImages (restore, then updateIn per changed file, listing order)",
         (_, rnd) => {
           val back = deletedPool.asScala.take(2).map(_.longValue()).toSeq
           // a page of the listing: `importPage` stored files, `importChanged` of them changed
@@ -609,7 +656,8 @@ object WritePathStress {
           back.foreach(p => deletedPool.remove(p))
           true
         }),
-      Path("import_monuments", 1, adminThinkMs, "job: commons_image_import writeMonumentIds (updateMonumentIdIn, page id order)",
+      Path("import_monuments", 1, adminThinkMs,
+        "job: commons_image_import writeMonumentIds (updateMonumentIdIn, page id order)",
         (_, rnd) => {
           val changed = pages(rnd, 15).sorted.map(p => p -> monument(rnd, p))
           DB.localTx { implicit s =>
@@ -619,9 +667,11 @@ object WritePathStress {
           true
         }),
       // round_image's counts (P2a, V89): the background recompute, as modules.RoundCountsTask ticks
-      Path("recount", 1, recountThinkMs, "background: RoundCountsRecompute.runOnce (RoundCountsTask's tick, windows of 2,000)",
+      Path("recount", 1, recountThinkMs,
+        "background: RoundCountsRecompute.runOnce (RoundCountsTask's tick, windows of 2,000)",
         (_, _) => recompute.runOnce().windows > 0),
-      Path("file_check", 1, adminThinkMs * 2, "background: CommonsFileCheck.write (markDeleted + updateFileInfo, then settle)",
+      Path("file_check", 1, adminThinkMs * 2,
+        "background: CommonsFileCheck.write (markDeleted + updateFileInfo, then settle)",
         (_, rnd) => {
           val deleted = if (deletedPool.size < 20) pages(rnd, 2) else Nil
           val changed = pages(rnd, 3).filterNot(deleted.contains).map(changedImage(rnd, _))
@@ -664,19 +714,21 @@ object WritePathStress {
     retriedSteps.clear()
     clockWarnings.clear()
     val f = seedFixture()
-    val recompute = new services.counts.RoundCountsRecompute(services.counts.RoundCountsRecompute.Settings(background = false))
+    val recompute =
+      new services.counts.RoundCountsRecompute(services.counts.RoundCountsRecompute.Settings(background = false))
     val ps = paths(f, recompute)
-    root(c => ps.foreach { p =>
-      exec(c, s"CREATE USER IF NOT EXISTS '${userOf(p.name)}'@'%' IDENTIFIED BY '$password'")
-      exec(c, s"GRANT ALL PRIVILEGES ON *.* TO '${userOf(p.name)}'@'%'")
-    })
+    root(c =>
+      ps.foreach { p =>
+        exec(c, s"CREATE USER IF NOT EXISTS '${userOf(p.name)}'@'%' IDENTIFIED BY '$password'")
+        exec(c, s"GRANT ALL PRIVILEGES ON *.* TO '${userOf(p.name)}'@'%'")
+      })
     // every path's pool runs at the level just set (HikariTestPool sets none of its own)
     val expected = if (rc) "READ-COMMITTED" else "REPEATABLE-READ"
     ("harness" +: ps.map(_.name)).foreach { t =>
       val previous = tag.get
       tag.set(t)
       val seen = try DB.readOnly(implicit s => sql"SELECT @@tx_isolation".map(_.string(1)).single().get)
-                 finally tag.set(previous)
+      finally tag.set(previous)
       require(seen == expected, s"path $t runs at $seen, expected $expected")
     }
     println(s"[stress] $variant: every path's pool at $expected")
@@ -688,37 +740,42 @@ object WritePathStress {
     val t0 = System.nanoTime()
     val threads = ps.flatMap { p =>
       (0 until p.threads).map { i =>
-        val t = new Thread(() => {
-          tag.set(p.name)
-          val rnd = new Random(seed * 31 + p.name.hashCode + i)
-          val st = stats(p.name)
-          while (!stop.get()) {
-            val start = System.nanoTime()
-            var attempt = 0
-            var done = false
-            while (!done) {
-              try {
-                if (p.run(f, rnd)) st.ok.incrementAndGet() else st.noop.incrementAndGet()
-                done = true
-              } catch {
-                case e: Throwable if NonFatal(e) && DbErrors.isDeadlock(e) =>
-                  st.deadlocks.incrementAndGet()
-                  if ((retryAll || p.jobStep) && attempt < 3) { attempt += 1; st.retries.incrementAndGet(); Thread.sleep(20L * attempt) }
-                  else { st.failures.incrementAndGet(); st.sample(s"deadlock: ${e.getMessage}"); done = true }
-                case e: Throwable if NonFatal(e) && DbErrors.isLockWaitTimeout(e) =>
-                  st.lockWaits.incrementAndGet(); st.failures.incrementAndGet(); st.sample(s"lock wait: ${e.getMessage}")
+        val t = new Thread(
+          () => {
+            tag.set(p.name)
+            val rnd = new Random(seed * 31 + p.name.hashCode + i)
+            val st = stats(p.name)
+            while (!stop.get()) {
+              val start = System.nanoTime()
+              var attempt = 0
+              var done = false
+              while (!done) {
+                try {
+                  if (p.run(f, rnd)) st.ok.incrementAndGet() else st.noop.incrementAndGet()
                   done = true
-                case e: Throwable if NonFatal(e) =>
-                  st.failures.incrementAndGet()
-                  val causes = Iterator.iterate(e: Throwable)(_.getCause).takeWhile(_ != null).take(4).map(_.toString).mkString(" <- ")
-                  st.sample(causes)
-                  done = true
+                } catch {
+                  case e: Throwable if NonFatal(e) && DbErrors.isDeadlock(e) =>
+                    st.deadlocks.incrementAndGet()
+                    if ((retryAll || p.jobStep) && attempt < 3) {
+                      attempt += 1; st.retries.incrementAndGet(); Thread.sleep(20L * attempt)
+                    } else { st.failures.incrementAndGet(); st.sample(s"deadlock: ${e.getMessage}"); done = true }
+                  case e: Throwable if NonFatal(e) && DbErrors.isLockWaitTimeout(e) =>
+                    st.lockWaits.incrementAndGet(); st.failures.incrementAndGet();
+                    st.sample(s"lock wait: ${e.getMessage}")
+                    done = true
+                  case e: Throwable if NonFatal(e) =>
+                    st.failures.incrementAndGet()
+                    val causes = Iterator.iterate(e: Throwable)(_.getCause).takeWhile(_ != null).take(4).map(
+                      _.toString).mkString(" <- ")
+                    st.sample(causes)
+                    done = true
+                }
               }
+              st.latencies.add((System.nanoTime() - start) / 1e6)
+              if (p.thinkMs > 0) Thread.sleep(rnd.nextInt(p.thinkMs * 2 + 1).toLong)
             }
-            st.latencies.add((System.nanoTime() - start) / 1e6)
-            if (p.thinkMs > 0) Thread.sleep(rnd.nextInt(p.thinkMs * 2 + 1).toLong)
-          }
-        }, s"stress-${p.name}-$i")
+          },
+          s"stress-${p.name}-$i")
         t.setDaemon(true)
         t
       }
@@ -742,7 +799,8 @@ object WritePathStress {
     val finalRecount = {
       val previous = tag.get
       tag.set("harness")
-      try new services.counts.RoundCountsRecompute(services.counts.RoundCountsRecompute.Settings(background = false)).untilClean()
+      try new services.counts.RoundCountsRecompute(
+          services.counts.RoundCountsRecompute.Settings(background = false)).untilClean()
       finally tag.set(previous)
     }
     // the failed jobs: the distributes that failed their end check with every file left stripped by a removal, as
@@ -760,9 +818,10 @@ object WritePathStress {
               SELECT IF(COUNT(cr.id) = COUNT(rc.criterion_id) AND MIN(IFNULL(cr.rate, 0)) > 0, SUM(cr.rate), 0)
               FROM round_criterion rc LEFT JOIN criteria_rate cr ON cr.vote_id = v.id AND cr.criterion_id = rc.criterion_id
               WHERE rc.round_id = v.round_id)""".map(_.long(1)).single().get
-      val foreignRates = sql"""SELECT COUNT(*) FROM criteria_rate cr JOIN vote v ON v.id = cr.vote_id
+      val foreignRates =
+        sql"""SELECT COUNT(*) FROM criteria_rate cr JOIN vote v ON v.id = cr.vote_id
             WHERE NOT EXISTS (SELECT 1 FROM round_criterion rc WHERE rc.round_id = v.round_id AND rc.criterion_id = cr.criterion_id)"""
-        .map(_.long(1)).single().get
+          .map(_.long(1)).single().get
       val monumentCopies = Seq("vote", "vote_aside").map { t =>
         t -> sql"SELECT COUNT(*) FROM ${SQLSyntax.createUnsafely(t)} v JOIN images i ON i.page_id = v.page_id WHERE NOT (v.monument_id <=> i.monument_id)"
           .map(_.long(1)).single().get
@@ -773,8 +832,9 @@ object WritePathStress {
         sql"""SELECT v.round_id, v.page_id, v.jury_id, v.monument_id, i.monument_id
               FROM ${SQLSyntax.createUnsafely(t)} v JOIN images i ON i.page_id = v.page_id
               WHERE NOT (v.monument_id <=> i.monument_id) ORDER BY v.round_id, v.page_id, v.jury_id LIMIT 20"""
-          .map(r => s"$t round ${r.long(1)} page ${r.long(2)} juror ${r.long(3)} vote ${r.stringOpt(4).getOrElse("NULL")} " +
-            s"image ${r.stringOpt(5).getOrElse("NULL")}").list()
+          .map(r =>
+            s"$t round ${r.long(1)} page ${r.long(2)} juror ${r.long(3)} vote ${r.stringOpt(4).getOrElse("NULL")} " +
+              s"image ${r.stringOpt(5).getOrElse("NULL")}").list()
       }
       val rounds = sql"SELECT id, freeze_count, distributing FROM round WHERE freeze_count <> 0 OR distributing <> 0"
         .map(r => s"round ${r.long(1)} freeze ${r.int(2)} distributing ${r.boolean(3)}").list()
@@ -784,15 +844,17 @@ object WritePathStress {
       val counted = f.all ++ Seq(f.coiRound, f.coiOpen)
       val notClean = counted.filterNot(RoundCounts.isClean(_))
       // a round left not clean: its generation, the generation of its last recount, its files marked
-      val countsState = notClean.map(r => r.toString ->
-        RoundCounts.state(r).fold("gone")(st => s"gen ${st.gen} done ${st.genDone} dirty ${st.dirtyFiles}")).toMap
+      val countsState = notClean.map(r =>
+        r.toString ->
+          RoundCounts.state(r).fold("gone")(st => s"gen ${st.gen} done ${st.genDone} dirty ${st.dirtyFiles}")).toMap
       val countDrift = counted.map(r => r.toString -> RoundCounts.drift(r).size).filter(_._2 > 0).toMap
       Json.obj(
         "countsNotClean" -> notClean,
         "countsState" -> countsState,
         "countDrift" -> countDrift,
         "finalRecount" -> Json.obj("windows" -> finalRecount.windows, "files" -> finalRecount.files,
-          "changed" -> finalRecount.changed, "recounted" -> finalRecount.roundsRecounted, "skipped" -> finalRecount.skipped,
+          "changed" -> finalRecount.changed, "recounted" -> finalRecount.roundsRecounted,
+          "skipped" -> finalRecount.skipped,
           "busy" -> finalRecount.busy),
         "roundImageViolations" -> ri.groupBy(_.invariant).map { case (k, v) => k.toString -> v.size },
         "roundImageViolationSamples" -> ri.take(10).map(_.toString),
@@ -807,13 +869,15 @@ object WritePathStress {
         "roundConflictsJobsDone" -> coiJobsDone.get, "roundConflictsOpenJobsDone" -> coiOpenJobsDone.get,
         "coiOpenVotesPaused" -> coiOpenVotesPaused.get,
         "distributeEndChecksFailed" -> endChecks.size,
-        "distributeEndChecksFilesLeft" -> endChecks.flatMap(job => Option(f.distribution.endChecks.get(job.id))).map(_.left).sum,
+        "distributeEndChecksFilesLeft" -> endChecks.flatMap(job => Option(f.distribution.endChecks.get(job.id))).map(
+          _.left).sum,
         "otherFailedJobs" -> otherFailed.map(failed),
         "passSkips" -> passSkips
       )
     }
 
-    def pct(xs: Seq[Double], q: Double) = if (xs.isEmpty) 0.0 else xs.sorted.apply(math.min(xs.size - 1, (q * xs.size).toInt))
+    def pct(xs: Seq[Double], q: Double) =
+      if (xs.isEmpty) 0.0 else xs.sorted.apply(math.min(xs.size - 1, (q * xs.size).toInt))
     val perPath = ps.map { p =>
       val st = stats(p.name)
       val lat = st.latencies.asScala.map(_.doubleValue()).toSeq
@@ -840,18 +904,26 @@ object WritePathStress {
       "valid" -> invalid.isEmpty,
       "invalidReason" -> invalid,
       "clockWarnings" -> leaps,
-      "parameters" -> Json.obj("seconds" -> seconds, "elapsed" -> elapsed, "images" -> imageCount, "jurors" -> jurorCount,
-        "distribution" -> perImage, "chunkRows" -> chunkRows, "voteThreads" -> voteThreads, "adminThinkMs" -> adminThinkMs,
+      "parameters" -> Json.obj("seconds" -> seconds, "elapsed" -> elapsed, "images" -> imageCount,
+        "jurors" -> jurorCount,
+        "distribution" -> perImage, "chunkRows" -> chunkRows, "voteThreads" -> voteThreads,
+        "adminThinkMs" -> adminThinkMs,
         "voteThinkMs" -> voteThinkMs, "lockWaitTimeout" -> lockWaitTimeout, "seed" -> seed,
         "isolation" -> (if (rc) "READ COMMITTED" else "REPEATABLE READ"),
-        "importPage" -> importPage, "importChanged" -> importChanged, "retryAll" -> retryAll, "mariadb" -> SharedTestDb.Image),
+        "importPage" -> importPage, "importChanged" -> importChanged, "retryAll" -> retryAll,
+        "mariadb" -> SharedTestDb.Image),
       "server" -> Json.obj("deadlocks" -> (after("Innodb_deadlocks") - before("Innodb_deadlocks")),
         "rowLockWaits" -> (after("Innodb_row_lock_waits") - before("Innodb_row_lock_waits")),
         "rowLockTimeMs" -> (after("Innodb_row_lock_time") - before("Innodb_row_lock_time")),
         "rowLockTimeMaxMs" -> after("Innodb_row_lock_time_max")),
       "deadlockPairs" -> deadlocks.groupBy(_.pair).map { case (k, v) => k -> v.size }.toSeq.sortBy(-_._2)
-        .map { case (k, n) => Json.obj("pair" -> k, "count" -> n, "victim" -> deadlocks.filter(_.pair == k).groupBy(_.victim).map { case (v, xs) => v -> xs.size }) },
-      "deadlockLocks" -> deadlocks.groupBy(d => s"${d.pair}: ${d.locks}").map { case (k, v) => k -> v.size }.toSeq.sortBy(-_._2).take(30)
+        .map { case (k, n) =>
+          Json.obj("pair" -> k, "count" -> n,
+            "victim" -> deadlocks.filter(_.pair == k).groupBy(_.victim).map { case (v, xs) => v -> xs.size })
+        },
+      "deadlockLocks" -> deadlocks.groupBy(d => s"${d.pair}: ${d.locks}").map { case (k, v) =>
+        k -> v.size
+      }.toSeq.sortBy(-_._2).take(30)
         .map { case (k, n) => Json.obj("where" -> k, "count" -> n) },
       "stepRetries" -> retried.groupBy(_.takeWhile(_ != ':')).map { case (k, v) => k -> v.size },
       "stuckThreads" -> stuck,
@@ -885,14 +957,17 @@ object WritePathStress {
     passSkips.take(20).foreach(skip => text ++= s"  skipped: $skip\n")
     otherFailed.foreach(job => text ++= s"  failed: ${failed(job)}\n")
     text ++= s"invariants: ${Json.stringify(checks)}\n"
-    (checks \ "monumentCopyWrongRows").asOpt[Seq[String]].getOrElse(Nil).foreach(row => text ++= s"  stale monument copy: $row\n")
+    (checks \ "monumentCopyWrongRows").asOpt[Seq[String]].getOrElse(Nil).foreach(row =>
+      text ++= s"  stale monument copy: $row\n")
     if (stuck.nonEmpty) text ++= s"STUCK threads: ${stuck.mkString(", ")}\n"
     ps.foreach { p => stats(p.name).samples.asScala.foreach(s => text ++= s"  ${p.name}: $s\n") }
 
     val raw = new PrintWriter(new File(outDir, s"deadlocks-$variant.txt"), "UTF-8")
-    try deadlocks.foreach(d => raw.println(d.raw + "\n")) finally raw.close()
+    try deadlocks.foreach(d => raw.println(d.raw + "\n"))
+    finally raw.close()
     val serverLog = new PrintWriter(new File(outDir, s"server-log-$variant.txt"), "UTF-8")
-    try serverLog.print(log) finally serverLog.close()
+    try serverLog.print(log)
+    finally serverLog.close()
     Outcome(variant, json, text.toString)
   }
 
@@ -900,7 +975,8 @@ object WritePathStress {
     val status = try {
       outDir.mkdirs()
       GlobalSettings.loggingSQLAndTime = LoggingSQLAndTimeSettings(enabled = false)
-      val rootLogger = LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).asInstanceOf[ch.qos.logback.classic.Logger]
+      val rootLogger =
+        LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).asInstanceOf[ch.qos.logback.classic.Logger]
       StepRetries.setContext(rootLogger.getLoggerContext)
       StepRetries.start()
       rootLogger.addAppender(StepRetries)
@@ -908,14 +984,16 @@ object WritePathStress {
       val summary = new PrintWriter(new File(outDir, "summary.txt"), "UTF-8")
       val results = mutable.ListBuffer.empty[JsObject]
       try variants.foreach { v =>
-        val o = runVariant(v)
-        println(o.text)
-        summary.println(o.text)
-        summary.flush()
-        results += o.json
-        val w = new PrintWriter(new File(outDir, "results.json"), "UTF-8")
-        try w.println(Json.prettyPrint(Json.toJson(results.toSeq))) finally w.close()
-      } finally summary.close()
+          val o = runVariant(v)
+          println(o.text)
+          summary.println(o.text)
+          summary.flush()
+          results += o.json
+          val w = new PrintWriter(new File(outDir, "results.json"), "UTF-8")
+          try w.println(Json.prettyPrint(Json.toJson(results.toSeq)))
+          finally w.close()
+        }
+      finally summary.close()
       println(s"[stress] results in ${outDir.getPath}")
       0
     } catch { case e: Throwable => e.printStackTrace(); 1 }
@@ -981,12 +1059,16 @@ object DeadlockLog {
       val sections = text.split("\\*\\*\\* \\(\\d\\) TRANSACTION:").drop(1).toSeq
       val sides = sections.map { t =>
         val ls = t.linesIterator.toSeq
-        val user = ls.collectFirst { case l if User.findFirstMatchIn(l).isDefined => User.findFirstMatchIn(l).get.group(1) }
+        val user = ls.collectFirst {
+          case l if User.findFirstMatchIn(l).isDefined => User.findFirstMatchIn(l).get.group(1)
+        }
           .getOrElse("harness")
         val query = ls.dropWhile(l => User.findFirstMatchIn(l).isEmpty).drop(1).headOption.getOrElse("").trim
         val waiting = ls.dropWhile(!_.contains("WAITING FOR THIS LOCK TO BE GRANTED")).drop(1)
-          .collectFirst { case l if Lock.findFirstMatchIn(l).isDefined =>
-            val m = Lock.findFirstMatchIn(l).get; s"${m.group(2)}.${m.group(1)} ${m.group(3)}" }.getOrElse("?")
+          .collectFirst {
+            case l if Lock.findFirstMatchIn(l).isDefined =>
+              val m = Lock.findFirstMatchIn(l).get; s"${m.group(2)}.${m.group(1)} ${m.group(3)}"
+          }.getOrElse("?")
         (user, query, waiting)
       }
       val victimNo = """WE ROLL BACK TRANSACTION \((\d)\)""".r.findFirstMatchIn(text).map(_.group(1).toInt).getOrElse(0)

@@ -9,9 +9,9 @@ import play.api.inject.bind
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
-import services.{RoundService, TestRoundServices}
 import services.distribution.{DistributionSource, RoundDistributionHandler}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
+import services.{RoundService, TestRoundServices}
 import testkit.{AppDbSpec, RulesSection}
 
 import java.time.{Instant, LocalDate}
@@ -38,7 +38,8 @@ class RoundUploadDatesSpec extends AppDbSpec {
     * one; `down`: every request fails.
     */
   private class Commons(files: Seq[FakeFile]) extends FakeCommonsSource(files) {
-    @volatile var answers: Map[Long, Instant] = files.flatMap(f => f.firstUpload.flatMap(_.at).map(f.image.pageId -> _)).toMap
+    @volatile var answers: Map[Long, Instant] =
+      files.flatMap(f => f.firstUpload.flatMap(_.at).map(f.image.pageId -> _)).toMap
     @volatile var noTime: Set[Long] = Set.empty
     @volatile var down: Boolean = false
     @volatile var asked: Seq[Long] = Nil
@@ -46,9 +47,11 @@ class RoundUploadDatesSpec extends AppDbSpec {
       asked = asked ++ pageIds
       val distinct = pageIds.distinct
       val batches = distinct.grouped(CommonsSource.AuthorBatch).size
-      if (down) CommonsSource.FirstUploads(asked = distinct.size, batches = batches, failedBatches = batches, reference = Some("ref1"))
+      if (down) CommonsSource.FirstUploads(asked = distinct.size, batches = batches, failedBatches = batches,
+        reference = Some("ref1"))
       else CommonsSource.FirstUploads(
-        distinct.flatMap(id => answers.get(id).map(at => id -> CommonsSource.FirstUpload(Some(at), Some("Uploader")))).toMap ++
+        distinct.flatMap(id =>
+          answers.get(id).map(at => id -> CommonsSource.FirstUpload(Some(at), Some("Uploader")))).toMap ++
           distinct.filter(noTime).map(_ -> CommonsSource.FirstUpload(None, None)),
         asked = distinct.size, batches = batches)
     }
@@ -98,7 +101,8 @@ class RoundUploadDatesSpec extends AppDbSpec {
 
     "take only files first uploaded in its custom range, the end exclusive, counting early, late and unknown apart [A-34]" in {
       val images = (1L to 7L).map(file)
-      val recorded = Map(1L -> periodStart, 2L -> periodStart.minusMillis(1), 3L -> periodEnd.minusMillis(1), 4L -> periodEnd,
+      val recorded = Map(1L -> periodStart, 2L -> periodStart.minusMillis(1), 3L -> periodEnd.minusMillis(1),
+        4L -> periodEnd,
         // 7: overwritten after the contest; its first upload, the only one stored, is in time
         7L -> inside)
       // 5: unknown, and Commons doesn't answer; 6: unknown, Commons answers in the range
@@ -121,7 +125,8 @@ class RoundUploadDatesSpec extends AppDbSpec {
           (review.select("#round-review-upload-rule").text must contain("Custom upload range")) and
           (review.select("#round-review-upload-rule").text must contain("Europe/Kyiv")) and
           (review.select("#round-review-upload-counts").text must
-            contain("1 uploaded before, 1 uploaded after, 1 with the upload time not checked yet, 0 with no upload time on Commons")) and
+            contain(
+              "1 uploaded before, 1 uploaded after, 1 with the upload time not checked yet, 0 with no upload time on Commons")) and
           (review.select("#round-review-upload-unknown li").text === "File:Upload 5.jpg")
       }
     }
@@ -133,9 +138,12 @@ class RoundUploadDatesSpec extends AppDbSpec {
         val (contest, admin) = contestWithFiles(images, images.map(_.pageId -> inside).toMap)
         val juror = userDao.create(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
         // given out, open
-        val round = TestRoundServices.roundService().createNewRound(Round(None, 0, Some("Dated"), contest.getId,
-          active = true, uploadWindow = Some(UploadWindow.of(UploadWindow.Custom, LocalDate.of(2026, 5, 1),
-            LocalDate.of(2026, 5, 31), contest.zone))), Seq(juror.getId))
+        val round = TestRoundServices.roundService().createNewRound(
+          Round(None, 0, Some("Dated"), contest.getId,
+            active = true,
+            uploadWindow = Some(UploadWindow.of(UploadWindow.Custom, LocalDate.of(2026, 5, 1),
+              LocalDate.of(2026, 5, 31), contest.zone))),
+          Seq(juror.getId))
         val review = s"/admin/rounds/${round.getId}/files"
         val m = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
         val allChecked = Jsoup.parse(contentAsString(getAs(app, admin, review)))
@@ -144,15 +152,18 @@ class RoundUploadDatesSpec extends AppDbSpec {
           sql"UPDATE images SET first_upload_ms = NULL, first_upload_checked = FALSE WHERE page_id IN (1, 2)".update())
         var seen = 0
         val previous = GlobalSettings.queryCompletionListener
-        GlobalSettings.queryCompletionListener = (sql, params, ms) => { synchronized(seen += 1); previous(sql, params, ms) }
+        GlobalSettings.queryCompletionListener =
+          (sql, params, ms) => { synchronized(seen += 1); previous(sql, params, ms) }
         val kept = try Jsoup.parse(contentAsString(getAs(app, admin, review)))
-          finally GlobalSettings.queryCompletionListener = previous
+        finally GlobalSettings.queryCompletionListener = previous
         println(s"RoundUploadDatesSpec statements per GET of Matching files (a round given out with a rule, three files): $seen")
         // finalized: no change of its files can be previewed, so no line (and no statement for it)
         DB.localTx(implicit s => Round.setStatus(round.getId, Round.Status.Finalized, None))
         val finalized = Jsoup.parse(contentAsString(getAs(app, admin, review)))
-        (inRound(round.getId) === Set(1L, 2L, 3L)) and (allChecked.select("#round-review-upload-unchecked").size === 0) and
-          (kept.select("#round-review-upload #round-review-upload-unchecked").text === m("round.review.upload.unchecked", 2)) and
+        (inRound(round.getId) === Set(1L, 2L, 3L)) and (allChecked.select(
+          "#round-review-upload-unchecked").size === 0) and
+          (kept.select("#round-review-upload #round-review-upload-unchecked").text === m("round.review.upload.unchecked",
+            2)) and
           (finalized.select("#round-review-upload-rule").size === 1) and
           (finalized.select("#round-review-upload-unchecked").size === 0)
       }
@@ -189,9 +200,10 @@ class RoundUploadDatesSpec extends AppDbSpec {
         // new contest files: two in the range, two outside it, one unknown (15)
         imageDao.batchInsert(later)
         db.scalikejdbc.CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, later)
-        DB.autoCommit(implicit s => recorded.filter(_._1 > 10).foreach { case (id, at) =>
-          sql"UPDATE images SET first_upload_ms = ${at.toEpochMilli}, first_upload_checked = TRUE WHERE page_id = $id".update()
-        })
+        DB.autoCommit(implicit s =>
+          recorded.filter(_._1 > 10).foreach { case (id, at) =>
+            sql"UPDATE images SET first_upload_ms = ${at.toEpochMilli}, first_upload_checked = TRUE WHERE page_id = $id".update()
+          })
         val counted = app.injector.instanceOf[RoundDistributionHandler].countNew(round.getId)
         val reapplied = status(postAs(app, Some(admin), "/admin/rounds/save",
           reapplyFields(round, upload("custom", "2026-05-01", "2026-05-31"))))
@@ -208,17 +220,21 @@ class RoundUploadDatesSpec extends AppDbSpec {
       val commons = new Commons(images.map(FakeFile(_)))
       testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
         val (contest, admin) = contestWithFiles(images, Map(1L -> inside, 2L -> june))
-        ContestJuryJdbc.setUploadPeriod(contest.getId, Some(LocalDate.of(2026, 5, 1)), Some(LocalDate.of(2026, 5, 31)), "Europe/Kyiv")
-        status(postAs(app, Some(admin), "/admin/rounds/save", baseFields(contest.getId) ++ upload("contest"))) must_== SEE_OTHER
+        ContestJuryJdbc.setUploadPeriod(contest.getId, Some(LocalDate.of(2026, 5, 1)), Some(LocalDate.of(2026, 5, 31)),
+          "Europe/Kyiv")
+        status(postAs(app, Some(admin), "/admin/rounds/save",
+          baseFields(contest.getId) ++ upload("contest"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         val saved = round.uploadWindow
         val before = inRound(round.getId)
         // the contest's period moves to June, in another timezone
         status(postAs(app, Some(admin), s"/contest/${contest.getId}/upload-period",
-          Seq("uploadFirstDay" -> "2026-06-01", "uploadLastDay" -> "2026-06-30", "timezone" -> "Europe/Warsaw"))) must_== SEE_OTHER
+          Seq("uploadFirstDay" -> "2026-06-01", "uploadLastDay" -> "2026-06-30",
+            "timezone" -> "Europe/Warsaw"))) must_== SEE_OTHER
         val kept = Round.findById(round.getId).get.uploadWindow
         val form = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/rules")))
-        status(postAs(app, Some(admin), "/admin/rounds/save", reapplyFields(round, upload("contest")))) must_== SEE_OTHER
+        status(
+          postAs(app, Some(admin), "/admin/rounds/save", reapplyFields(round, upload("contest")))) must_== SEE_OTHER
         val reapplied = Round.findById(round.getId).get.uploadWindow
         (saved.map(_.startMs) must beSome(periodStart.toEpochMilli)) and (before === Set(1L)) and (kept === saved) and
           (form.select("#upload-contest-changed").size === 1) and
@@ -232,13 +248,17 @@ class RoundUploadDatesSpec extends AppDbSpec {
       val images = (1L to 2L).map(file)
       testDbAppWith(bind[CommonsSource].toInstance(new Commons(images.map(FakeFile(_))))) { implicit app =>
         val (contest, admin) = contestWithFiles(images, Map(1L -> inside, 2L -> inside))
-        val window = UploadWindow.of(UploadWindow.Custom, LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31), contest.zone)
-        val round = roundDao.create(Round(None, 1, Some("Open"), contest.getId, active = true, uploadWindow = Some(window)))
+        val window =
+          UploadWindow.of(UploadWindow.Custom, LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31), contest.zone)
+        val round =
+          roundDao.create(Round(None, 1, Some("Open"), contest.getId, active = true, uploadWindow = Some(window)))
         val form = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/rules")))
         // a forged choice on a section's save changes nothing: only the preview binds the rule
-        val saved = status(postAs(app, Some(admin), "/admin/rounds/save", RulesSection.withSection(
-          baseFields(contest.getId).filterNot(_._1 == "number") ++ Seq("id" -> round.getId.toString, "number" -> "1") ++
-            upload("none"))))
+        val saved = status(postAs(app, Some(admin), "/admin/rounds/save",
+          RulesSection.withSection(
+            baseFields(contest.getId).filterNot(_._1 == "number") ++ Seq("id" -> round.getId.toString,
+              "number" -> "1") ++
+              upload("none"))))
         // fields of Which files' own form, the saved rule chosen (design D, step 5, part 3: its change is previewed)
         val which = form.select("#round-rules-files form#round-form")
         (which.select("input[name=uploadRule][checked]").attr("value") === "custom") and
@@ -270,9 +290,11 @@ class RoundUploadDatesSpec extends AppDbSpec {
       testDbAppWith(bind[CommonsSource].toInstance(new Commons(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil, Map.empty)
         val none = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/new?contestId=${contest.getId}")))
-        ContestJuryJdbc.setUploadPeriod(contest.getId, Some(LocalDate.of(2026, 5, 1)), Some(LocalDate.of(2026, 5, 31)), "Europe/Kyiv")
+        ContestJuryJdbc.setUploadPeriod(contest.getId, Some(LocalDate.of(2026, 5, 1)), Some(LocalDate.of(2026, 5, 31)),
+          "Europe/Kyiv")
         val some = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/new?contestId=${contest.getId}")))
-        (none.select("#upload-rule-none[checked]").size === 1) and (none.select("#upload-rule-contest[disabled]").size === 1) and
+        (none.select("#upload-rule-none[checked]").size === 1) and (none.select(
+          "#upload-rule-contest[disabled]").size === 1) and
           (some.select("#upload-rule-contest[disabled]").size === 0) and
           (some.select("#upload-contest-period").text must contain("Europe/Kyiv")) and
           (some.select("a.help-link[data-help-topic=upload-dates]").size === 1)
@@ -285,12 +307,14 @@ class RoundUploadDatesSpec extends AppDbSpec {
       val images = (1L to 3L).map(file)
       val commons = new Commons(images.map(FakeFile(_)))
       testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
-        val (contest, admin) = contestWithFiles(images, Map(1L -> periodStart.minusSeconds(3600), 2L -> periodEnd.plusSeconds(3600)))
+        val (contest, admin) =
+          contestWithFiles(images, Map(1L -> periodStart.minusSeconds(3600), 2L -> periodEnd.plusSeconds(3600)))
         // a form without the choice (an older page), and one with no rule
         status(postAs(app, Some(admin), "/admin/rounds/save", baseFields(contest.getId))) must_== SEE_OTHER
-        status(postAs(app, Some(admin), "/admin/rounds/save", baseFields(contest.getId).map {
-          case ("name", _) => "name" -> "Second"; case p => p
-        } ++ upload("none"))) must_== SEE_OTHER
+        status(postAs(app, Some(admin), "/admin/rounds/save",
+          baseFields(contest.getId).map {
+            case ("name", _) => "name" -> "Second"; case p => p
+          } ++ upload("none"))) must_== SEE_OTHER
         val rounds = Round.findByContest(contest.getId)
         (rounds.map(_.uploadWindow) === Seq(None, None)) and
           (rounds.map(r => inRound(r.getId)) === Seq(Set(1L, 2L, 3L), Set(1L, 2L, 3L))) and
@@ -304,7 +328,8 @@ class RoundUploadDatesSpec extends AppDbSpec {
       val images = (101L to 104L).map(file)
       // 101 in the range, 102 before it, 103 after it, 104 unknown (Commons answers no history yet)
       val commons = new Commons(Seq(FakeFile(images(0), firstUpload = answer(inside)),
-        FakeFile(images(1), firstUpload = answer(periodStart.minusSeconds(1))), FakeFile(images(2), firstUpload = answer(periodEnd)),
+        FakeFile(images(1), firstUpload = answer(periodStart.minusSeconds(1))),
+        FakeFile(images(2), firstUpload = answer(periodEnd)),
         FakeFile(images(3))))
       testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil, Map.empty)
@@ -319,7 +344,8 @@ class RoundUploadDatesSpec extends AppDbSpec {
         val resolved = dispositions
         val taken = inRound(round.getId)
         // its lines on Matching files' lines tab (design D, step 4, part 3)
-        val page = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/files?tab=lines&version=$sourceId&show=ineligible")))
+        val page = Jsoup.parse(contentAsString(
+          getAs(app, admin, s"/admin/rounds/${round.getId}/files?tab=lines&version=$sourceId&show=ineligible")))
         val review = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/files")))
         commons.answers = commons.answers + (104L -> inside)
         app.injector.instanceOf[RoundService].distributeNewFiles(round.getId, admin.id)
@@ -328,7 +354,8 @@ class RoundUploadDatesSpec extends AppDbSpec {
           (page.text must contain("Not eligible: uploaded before the upload dates")) and
           (page.text must contain("Not eligible: uploaded after the upload dates")) and
           (page.text must contain("Upload time not checked yet")) and
-          (review.select("#round-review-upload-counts").text must contain("1 uploaded before, 1 uploaded after, 1 with the upload time not checked yet")) and
+          (review.select("#round-review-upload-counts").text must contain(
+            "1 uploaded before, 1 uploaded after, 1 with the upload time not checked yet")) and
           (dispositions === Seq(101L -> "eligible", 102L -> "early", 103L -> "late", 104L -> "eligible")) and
           (inRound(round.getId) === Set(101L, 104L))
       }
@@ -351,19 +378,24 @@ class RoundUploadDatesSpec extends AppDbSpec {
         val tally = fillState(app, round).pruned.uploads
         val review = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/files")))
         val askedForRound = commons.asked
-        status(postAs(app, Some(admin), "/admin/rounds/save", baseFields(contest.getId, "list").map {
-          case ("name", _) => "name" -> "Listed"; case p => p
-        } ++ Seq("sourceFileList" -> "File:Upload 101.jpg\nFile:Upload 102.jpg") ++ upload("custom", "2026-05-01", "2026-05-31"))) must_== SEE_OTHER
+        status(postAs(app, Some(admin), "/admin/rounds/save",
+          baseFields(contest.getId, "list").map {
+            case ("name", _) => "name" -> "Listed"; case p => p
+          } ++ Seq("sourceFileList" -> "File:Upload 101.jpg\nFile:Upload 102.jpg") ++ upload("custom", "2026-05-01",
+            "2026-05-31"))) must_== SEE_OTHER
         val listed = Round.findByContest(contest.getId).find(_.name.contains("Listed")).get
         val sourceId = DistributionSource.currentList(listed.getId).get
         val dispositions = DB.readOnly(implicit s =>
           sql"SELECT page_id, disposition FROM round_source_file WHERE source_id = $sourceId ORDER BY page_id"
             .map(rs => rs.long(1) -> rs.string(2)).list())
-        val page = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${listed.getId}/files?tab=lines&version=$sourceId&show=ineligible")))
+        val page = Jsoup.parse(contentAsString(
+          getAs(app, admin, s"/admin/rounds/${listed.getId}/files?tab=lines&version=$sourceId&show=ineligible")
+        ))
         (inRound(round.getId) === Set(1L)) and (tally.noTime === 1) and (tally.unknown === 1) and
           // 2 is never asked: Commons gave its history already; 3 (not checked) is
           (askedForRound.toSet === Set(3L)) and
-          (review.select("#round-review-upload-counts").text must contain("1 with the upload time not checked yet, 1 with no upload time on Commons")) and
+          (review.select("#round-review-upload-counts").text must contain(
+            "1 with the upload time not checked yet, 1 with no upload time on Commons")) and
           (dispositions === Seq(101L -> "no_time", 102L -> "eligible")) and (inRound(listed.getId) === Set(102L)) and
           (page.text must contain("No upload time on Commons"))
       }
@@ -382,7 +414,8 @@ class RoundUploadDatesSpec extends AppDbSpec {
           baseFields(contest.getId) ++ upload("custom", "2026-05-01", "2026-05-31"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         val job = app.injector.instanceOf[RoundService].distributionJob(round.getId).get
-        val failed = (job.status, RoundDistributionHandler.stateOf(job).phase, job.error.map(services.jobs.JobError.decode(_).key), inRound(round.getId))
+        val failed = (job.status, RoundDistributionHandler.stateOf(job).phase,
+          job.error.map(services.jobs.JobError.decode(_).key), inRound(round.getId))
         commons.down = false
         val retried = app.injector.instanceOf[services.jobs.JobScheduler].retry(job.id)
         (failed === ((services.jobs.JobStatus.Failed, RoundDistributionHandler.Phase.Uploads,
@@ -424,16 +457,24 @@ class RoundUploadDatesSpec extends AppDbSpec {
       testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
         // 1 and 3 in the range, 2 not checked yet, 4 late
         val (contest, admin) = contestWithFiles(images, Map(1L -> inside, 3L -> inside, 4L -> periodEnd))
-        val jurors = Seq("j1", "j2").map(j => userDao.create(User(j, s"$j@example.com", None, Set("jury"), contestId = contest.id)))
-        val prev = roundDao.create(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
+        val jurors =
+          Seq("j1", "j2").map(j => userDao.create(User(j, s"$j@example.com", None, Set("jury"), contestId = contest.id)))
+        val prev =
+          roundDao.create(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
         prev.addUsers(jurors.map(u => db.scalikejdbc.RoundUser(prev.getId, u.getId, "jury", active = true)))
-        for ((page, rate) <- Seq(1L -> 9, 2L -> 8, 3L -> 7, 4L -> 6); j <- jurors) db.scalikejdbc.VoteJdbc.create(page, rate, j.getId, prev.getId)
-        val fields = baseFields(contest.getId, "previous") ++ Seq("previousRound[0]" -> prev.getId.toString, "topImages" -> "1")
-        val list = route(app, FakeRequest(POST, "/admin/rounds/cut-list")
-          .withFormUrlEncodedBody((fields ++ upload("custom", "2026-05-01", "2026-05-31")): _*)
-          .withSession(Secured.UserName -> admin.email).withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken).get
+        for ((page, rate) <- Seq(1L -> 9, 2L -> 8, 3L -> 7, 4L -> 6); j <- jurors)
+          db.scalikejdbc.VoteJdbc.create(page, rate, j.getId, prev.getId)
+        val fields =
+          baseFields(contest.getId, "previous") ++ Seq("previousRound[0]" -> prev.getId.toString, "topImages" -> "1")
+        val list = route(app,
+          FakeRequest(POST, "/admin/rounds/cut-list")
+            .withFormUrlEncodedBody((fields ++ upload("custom", "2026-05-01", "2026-05-31")): _*)
+            .withSession(Secured.UserName -> admin.email).withHeaders(
+              "X-Requested-With" -> "XMLHttpRequest").withCSRFToken)
+          .get
         val box = Jsoup.parse(contentAsString(list))
-        val refused = postAs(app, Some(admin), "/admin/rounds/save", fields ++ upload("custom", "2026-05-01", "2026-05-31"))
+        val refused =
+          postAs(app, Some(admin), "/admin/rounds/save", fields ++ upload("custom", "2026-05-01", "2026-05-31"))
         val refusedPage = Jsoup.parse(contentAsString(refused))
         val refusedStatus = status(refused)
         val none = Round.findByContest(contest.getId).size
@@ -444,7 +485,8 @@ class RoundUploadDatesSpec extends AppDbSpec {
         val plain = status(postAs(app, Some(admin), "/admin/rounds/save", fields ++ upload("none")))
         (box.select("#top-n-unchecked").text must contain("1 of these files have no recorded upload time yet")) and
           (refusedStatus === BAD_REQUEST) and
-          (refusedPage.select("[id^=topImages_error]").text must contain("Ask the tool's administrators to check first uploads")) and
+          (refusedPage.select("[id^=topImages_error]").text must contain(
+            "Ask the tool's administrators to check first uploads")) and
           (refusedPage.select("[id^=topImages_error]").text must contain("File:Upload 2.jpg")) and
           (refusedPage.select("input#uploadSaveAnyway[type=checkbox]:not([checked])").size === 1) and
           (none === 1) and (anyway === SEE_OTHER) and (inRound(dated.getId) === Set(1L)) and
@@ -459,19 +501,24 @@ class RoundUploadDatesSpec extends AppDbSpec {
       testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
         // 1 and 3 in the range, 2 not checked yet: ranked without it, N = 2 is no tie; with it, 2 and 3 tie at 8
         val (contest, admin) = contestWithFiles(images, Map(1L -> inside, 3L -> inside))
-        val jurors = Seq("j1", "j2").map(j => userDao.create(User(j, s"$j@example.com", None, Set("jury"), contestId = contest.id)))
-        val prev = roundDao.create(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
+        val jurors =
+          Seq("j1", "j2").map(j => userDao.create(User(j, s"$j@example.com", None, Set("jury"), contestId = contest.id)))
+        val prev =
+          roundDao.create(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
         prev.addUsers(jurors.map(u => db.scalikejdbc.RoundUser(prev.getId, u.getId, "jury", active = true)))
-        for ((page, rate) <- Seq(1L -> 9, 2L -> 8, 3L -> 8); j <- jurors) db.scalikejdbc.VoteJdbc.create(page, rate, j.getId, prev.getId)
-        val fields = baseFields(contest.getId, "previous") ++ Seq("previousRound[0]" -> prev.getId.toString, "topImages" -> "2") ++
-          upload("custom", "2026-05-01", "2026-05-31")
+        for ((page, rate) <- Seq(1L -> 9, 2L -> 8, 3L -> 8); j <- jurors)
+          db.scalikejdbc.VoteJdbc.create(page, rate, j.getId, prev.getId)
+        val fields =
+          baseFields(contest.getId, "previous") ++ Seq("previousRound[0]" -> prev.getId.toString, "topImages" -> "2") ++
+            upload("custom", "2026-05-01", "2026-05-31")
         val refused = status(postAs(app, Some(admin), "/admin/rounds/save", fields))
         val saved = status(postAs(app, Some(admin), "/admin/rounds/save", fields ++ Seq("uploadSaveAnyway" -> "true")))
         val round = Round.findByContest(contest.getId).find(_.id != prev.id).get
         val job = app.injector.instanceOf[RoundService].distributionJob(round.getId).get
         val error = job.error.map(services.jobs.JobError.decode)
         (refused === BAD_REQUEST) and (saved === SEE_OTHER) and (job.status === services.jobs.JobStatus.Failed) and
-          (error.map(_.key) must beSome(beOneOf(services.TopNCandidates.InTieKey, services.TopNCandidates.InTieUpperKey))) and
+          (error.map(_.key) must beSome(
+            beOneOf(services.TopNCandidates.InTieKey, services.TopNCandidates.InTieUpperKey))) and
           (inRound(round.getId) must beEmpty)
       }
     }
@@ -491,10 +538,12 @@ class RoundUploadDatesSpec extends AppDbSpec {
         val inactive = user("Inactive", "admin", other)
         UserContestJdbc.createMembership(inactive.getId, contest.getId, User.NO_ROLE)
         val body = baseFields(contest.getId) ++ upload("custom", "2026-05-01", "2026-05-31")
-        val refused = Seq(adminB, organizer, juror, inactive).map(u => status(postAs(app, Some(u), "/admin/rounds/save", body)))
+        val refused =
+          Seq(adminB, organizer, juror, inactive).map(u => status(postAs(app, Some(u), "/admin/rounds/save", body)))
         val signedOut = postAs(app, None, "/admin/rounds/save", body)
         (refused === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN)) and (status(signedOut) === SEE_OTHER) and
-          (redirectLocation(signedOut) must beSome(startWith("/auth"))) and (Round.findByContest(contest.getId) must beEmpty)
+          (redirectLocation(signedOut) must beSome(startWith("/auth"))) and
+          (Round.findByContest(contest.getId) must beEmpty)
       }
     }
   }

@@ -111,7 +111,8 @@ object PlaceScheme {
       categoryId <- contest.categoryId.filter(_ => byCountries(contest))
     } yield {
       val prefixes = ContestCountries.prefixes(contest)
-      Countries(contest, db.scalikejdbc.CountryFilesCache.countries(categoryId, prefixes)(
-        ContestCountries.fileCountries(contest, ImageJdbc.categoryCountryLinks(categoryId, prefixes))))
+      Countries(contest,
+        db.scalikejdbc.CountryFilesCache.countries(categoryId, prefixes)(
+          ContestCountries.fileCountries(contest, ImageJdbc.categoryCountryLinks(categoryId, prefixes))))
     }
 }

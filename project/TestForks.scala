@@ -20,7 +20,7 @@ object TestForks {
   /** What `scripts/agent-check.py --lock` admitted the run as: the memory it reserved (`--run-gb`)
     * and whether it holds the whole lock (yes or no).
     */
-  val AdmittedGbVariable    = "AGENT_CHECK_ADMITTED_GB"
+  val AdmittedGbVariable = "AGENT_CHECK_ADMITTED_GB"
   val AdmittedAloneVariable = "AGENT_CHECK_ADMITTED_ALONE"
 
   /** What a run of forks takes: sbt's JVM once the build has given back the compile's heap
@@ -30,7 +30,7 @@ object TestForks {
     * 3-fork full run peaked at 6.6–7.0 GB at 768m, plan §12, "sbt's heap after the compile"; warm
     * ones at 384m at 5.9–6.1 GB, "The Gatling fixture in batches, the forks' heap in the build").
     */
-  val SbtGb     = 2.5
+  val SbtGb = 2.5
   val PerForkGb = 1.35
 
   /** Each test fork's heap in MB. The build sets it, so a plain `sbt test` is bounded too: without it
@@ -97,7 +97,7 @@ object TestForks {
     *    and the plain count.
     */
   def plan(property: Option[String], recycle: Option[String], cores: Int, admittedGb: Option[String] = None,
-           admittedAlone: Option[String] = None): Either[String, Plan] = {
+      admittedAlone: Option[String] = None): Either[String, Plan] = {
     val mode = recycle.map(_.trim.toLowerCase(java.util.Locale.ROOT)).filter(_.nonEmpty) match {
       case None | Some("auto") => Right(None)
       case Some("on")          => Right(Some(true))
@@ -116,7 +116,7 @@ object TestForks {
             .map(n => if (forced.contains(true)) recycled(n) else Plan(n, n))
         case None =>
           slot match {
-            case None => Right(if (forced.contains(true)) recycled(byCores) else Plan(byCores, byCores))
+            case None     => Right(if (forced.contains(true)) recycled(byCores) else Plan(byCores, byCores))
             case Some(gb) =>
               val plain = math.min(byCores, forksFor(gb))
               Right(
@@ -132,7 +132,8 @@ object TestForks {
     * name or by class name ([[secondsOf]]), and its entries no defined spec has.
     */
   def stale(specs: Seq[String], durations: Map[String, Double]): (Seq[String], Seq[String]) = {
-    val bySimpleName = durations.keys.groupBy(simpleName).collect { case (name, names) if names.size == 1 => name }.toSet
+    val bySimpleName =
+      durations.keys.groupBy(simpleName).collect { case (name, names) if names.size == 1 => name }.toSet
     val unknown = specs.distinct.filterNot(spec => durations.contains(spec) || bySimpleName(simpleName(spec)))
     val defined = specs.toSet
     (unknown, durations.keys.filterNot(defined).toSeq.sorted)
@@ -145,7 +146,8 @@ object TestForks {
     val (unknown, gone) = stale(specs, durations)
     if (unknown.size * 20 <= specs.distinct.size && gone.isEmpty) None
     else Some(s"$DurationsFile is out of date: ${unknown.size} of ${specs.distinct.size} specs have no time there" +
-      (if (gone.isEmpty) "" else s", and ${gone.size} of its entries no longer exist (e.g. ${gone.take(3).mkString(", ")})") +
+      (if (gone.isEmpty) ""
+       else s", and ${gone.size} of its entries no longer exist (e.g. ${gone.take(3).mkString(", ")})") +
       ". Refresh it: clear target/test-reports, run the full suite, then `sbt testDurations` (testing practices §8.5)")
   }
 
@@ -228,7 +230,7 @@ object TestForks {
     */
   def reportDuration(head: String): Option[(String, Double)] =
     for {
-      name    <- SuiteName.findFirstMatchIn(head).map(_.group(1))
+      name <- SuiteName.findFirstMatchIn(head).map(_.group(1))
       seconds <- SuiteTime.findFirstMatchIn(head).flatMap(m => scala.util.Try(m.group(1).toDouble).toOption)
     } yield name -> seconds
 

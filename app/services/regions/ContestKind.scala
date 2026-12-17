@@ -35,7 +35,7 @@ object ContestKind {
   private def resolve(k: Key): Option[Contest] =
     k.campaign match {
       case Some(campaign) => Contest.byCampaign(campaign)
-      case None =>
+      case None           =>
         for {
           contestType <- ContestType.all.find(_.name.equalsIgnoreCase(k.name))
           country <- country(k.country)
@@ -66,7 +66,8 @@ object ContestKind {
   def nominations(c: ContestJury): Seq[SpecialNomination] =
     nominationsByKey.getOrElseUpdate(
       key(c),
-      of(c).flatMap(_.config).filter(_.hasPath("nominations")).fold(Seq.empty[SpecialNomination])(SpecialNomination.fromConfig)
+      of(c).flatMap(_.config).filter(_.hasPath("nominations")).fold(Seq.empty[SpecialNomination])(
+        SpecialNomination.fromConfig)
     )
 
   /** Forgets the memoised kinds: for tests. */

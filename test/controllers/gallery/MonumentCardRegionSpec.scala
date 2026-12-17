@@ -46,7 +46,8 @@ class MonumentCardRegionSpec extends AppDbSpec {
     val juror = member("juror@example.com", "jury")
     member("admin@example.com", "admin")
     val review = TestRoundServices.roundService()
-      .submit(Round(None, 0, Some("R"), contestId, distribution = 1, active = true), Seq(juror.getId), None, review = true)
+      .submit(Round(None, 0, Some("R"), contestId, distribution = 1, active = true), Seq(juror.getId), None,
+        review = true)
       .round
     val open = roundDao.create(Round(None, 1, Some("Open"), contestId, active = true))
     open.addUsers(Seq(RoundUser(open.getId, juror.getId, "jury", active = true)))

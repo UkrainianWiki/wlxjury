@@ -33,24 +33,28 @@ class CommonsCategoryIntakeSpec extends DbSpec {
     * as a category page may still list), and its file count as `count` (else the members' number). First uploads: 1
     * and 100 in May, 2 in April, 101 none answered.
     */
-  private class Commons extends FakeCommonsSource(((1L to 6L) ++ Seq(100L, 101L, 102L)).map(i => FakeFile(image(i),
-      firstUpload = (if (i == 1 || i == 100) Some(InMay) else if (i == 2) Some(InApril) else None)
-        .map(at => CommonsSource.FirstUpload(Some(at), Some("Uploader")))))) {
+  private class Commons extends FakeCommonsSource(((1L to 6L) ++ Seq(100L, 101L, 102L)).map(i =>
+        FakeFile(image(i),
+          firstUpload = (if (i == 1 || i == 100) Some(InMay) else if (i == 2) Some(InApril) else None)
+            .map(at => CommonsSource.FirstUpload(Some(at), Some("Uploader")))))) {
     @volatile var members: Map[String, Seq[Long]] = Map.empty
     @volatile var count: Option[Long] = None
+
     /** Requests of the category listing, and the next ones to fail: counts, listings, the files' lookups. */
     val listings = new AtomicInteger()
     @volatile var failCounts = 0
     @volatile var failListings = 0
     @volatile var failLookups = 0
     def reset(): Unit = { listings.set(0); failCounts = 0; failListings = 0; failLookups = 0 }
-    override def listFileTitles(source: ImportSource, cursor: play.api.libs.json.JsObject, limit: Int): FileTitlePage = {
+    override def listFileTitles(source: ImportSource, cursor: play.api.libs.json.JsObject, limit: Int)
+        : FileTitlePage = {
       listings.incrementAndGet()
       if (failListings > 0) { failListings -= 1; throw new java.util.concurrent.TimeoutException("Commons timed out") }
       val ids = members.getOrElse(source.title, Nil)
       val from = (cursor \ "offset").asOpt[Int].getOrElse(0)
       val known = ((1L to 6L) ++ Seq(100L, 101L, 102L)).toSet
-      FileTitlePage(ids.slice(from, from + limit).map(id => id -> (if (known(id)) image(id).title else s"File:Gone $id.jpg")),
+      FileTitlePage(
+        ids.slice(from, from + limit).map(id => id -> (if (known(id)) image(id).title else s"File:Gone $id.jpg")),
         Option.when(from + limit < ids.size)(play.api.libs.json.Json.obj("offset" -> (from + limit))))
     }
     override def categoryFileCount(category: String): Option[Long] = {
@@ -77,7 +81,8 @@ class CommonsCategoryIntakeSpec extends DbSpec {
 
   private val Second = "Category:Second"
 
-  private val distribution = TestRoundServices.handler(chunkRows = 3, commons = commons, distributeImages = distributeImages)
+  private val distribution =
+    TestRoundServices.handler(chunkRows = 3, commons = commons, distributeImages = distributeImages)
   private val preview = new RoundSourcePreviewHandler(distribution)
   private val scheduler = TestRoundServices.inlineScheduler(distribution, preview)
   private val previews = new SourcePreviewService(scheduler)
@@ -169,15 +174,17 @@ class CommonsCategoryIntakeSpec extends DbSpec {
       val round = submit(categoryRound(contest), jurors, toContest = true)
       val job = fills(round.getId).head
       // the round's stored setting (V123), which the fill reads: its job's params carry nothing
-      (inRound(round.getId) === Set(1L, 2L, 100L, 101L)) and (Round.findById(round.getId).map(_.alsoToContest) must beSome(true)) and
+      (inRound(round.getId) === Set(1L, 2L, 100L, 101L)) and
+        (Round.findById(round.getId).map(_.alsoToContest) must beSome(true)) and
         (job.params \ RoundDistributionHandler.ListToContestParam).asOpt[Boolean].must(beNone) and
         (contestFiles(contest, Seq(100L, 101L, 102L)) === Set(100L, 101L))
     }
 
     "apply the round's upload-date rule as to a list: early, unknown and in-window files" in {
       val (contest, jurors) = setUp()
-      val may = UploadWindow.of(UploadWindow.Custom, java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 5, 31),
-        java.time.ZoneId.of("Europe/Kyiv"))
+      val may =
+        UploadWindow.of(UploadWindow.Custom, java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 5, 31),
+          java.time.ZoneId.of("Europe/Kyiv"))
       val round = submit(categoryRound(contest).copy(uploadWindow = Some(may)), jurors)
       val sourceId = DistributionSource.currentList(round.getId).get
       val summary = RoundSourceSnapshot.summaries(Seq(round.getId))(round.getId)
@@ -240,7 +247,8 @@ class CommonsCategoryIntakeSpec extends DbSpec {
       val (contest, jurors) = setUp()
       commons.members = Map(Intake -> Seq(1L, 100L), Second -> Seq(1L))
       commons.count = Some(RoundSourceSnapshot.MaxLines + 1L)
-      val round = submit(categoryRound(contest).copy(excludeCategory = Some(Second), categoryClause = Some("and")), jurors)
+      val round =
+        submit(categoryRound(contest).copy(excludeCategory = Some(Second), categoryClause = Some("and")), jurors)
       val job = fills(round.getId).head
       (job.status === JobStatus.Failed) and
         (job.failure.map(_.key) must beSome(RoundDistributionHandler.CategoryTooLargeKey)) and
@@ -252,9 +260,11 @@ class CommonsCategoryIntakeSpec extends DbSpec {
     "filter by \"in both\" with its second category alone, never reading the first one whole" in {
       val (contest, jurors) = setUp()
       commons.members = Map(Intake -> Seq(1L, 2L, 100L, 101L), Second -> Seq(1L, 100L, 5L))
-      val both = submit(categoryRound(contest, "Both").copy(excludeCategory = Some(Second), categoryClause = Some("and")), jurors)
-      val minus = submit(categoryRound(contest, "Minus").copy(excludeCategory = Some(Second), categoryClause = Some("minus")),
-        jurors)
+      val both =
+        submit(categoryRound(contest, "Both").copy(excludeCategory = Some(Second), categoryClause = Some("and")), jurors)
+      val minus =
+        submit(categoryRound(contest, "Minus").copy(excludeCategory = Some(Second), categoryClause = Some("minus")),
+          jurors)
       (inRound(both.getId) === Set(1L, 100L)) and (inRound(minus.getId) === Set(2L, 101L)) and
         (filtered.toSet === Set(Second))
     }
@@ -262,7 +272,8 @@ class CommonsCategoryIntakeSpec extends DbSpec {
     "take a file of both categories once with \"either category\", reading neither as a filter" in {
       val (contest, jurors) = setUp()
       commons.members = Map(Intake -> Seq(1L, 100L), Second -> Seq(100L, 2L, 101L))
-      val round = submit(categoryRound(contest).copy(excludeCategory = Some(Second), categoryClause = Some("or")), jurors)
+      val round =
+        submit(categoryRound(contest).copy(excludeCategory = Some(Second), categoryClause = Some("or")), jurors)
       val sourceId = DistributionSource.currentList(round.getId).get
       (lines(sourceId).map(_._3) === Seq(Some(1L), Some(100L), Some(2L), Some(101L))) and
         (inRound(round.getId) === Set(1L, 2L, 100L, 101L)) and (filtered must beEmpty)
@@ -309,7 +320,8 @@ class CommonsCategoryIntakeSpec extends DbSpec {
       def summary = RoundSourceSnapshot.summaries(Seq(failed.getId))(failed.getId)
       val failure = summary
       // its fill queued or running again (a Retry): under way; cancelled: not read
-      def setStatus(status: String) = DB.autoCommit(implicit s => sql"UPDATE job SET status = $status WHERE id = ${fill.id}".update())
+      def setStatus(status: String) =
+        DB.autoCommit(implicit s => sql"UPDATE job SET status = $status WHERE id = ${fill.id}".update())
       setStatus(JobStatus.Running)
       val underway = summary
       setStatus(JobStatus.Cancelled)
@@ -318,13 +330,15 @@ class CommonsCategoryIntakeSpec extends DbSpec {
       val other = submit(categoryRound(contest, "Other"), jurors)
       DB.localTx { implicit s =>
         RoundWrites.lock(Seq(other.getId))
-        RoundSourceSnapshot.write(other.getId, contest.getId, jurors.head.getId, RoundSourceSnapshot.CommonsCategory, None)
+        RoundSourceSnapshot.write(other.getId, contest.getId, jurors.head.getId, RoundSourceSnapshot.CommonsCategory,
+          None)
       }
       val noJob = RoundSourceSnapshot.summaries(Seq(other.getId))(other.getId)
       (failure.reading must beSome(Reading.Failed(
         services.jobs.JobError(RoundDistributionHandler.CategoryEmptyKey, Seq(Intake, "1")), fill.id))) and
         (failure.shownId must beNone) and (failure.eligible === 0) and
-        (underway.reading === Some(Reading.Underway: Reading)) and (cancelled.reading === Some(Reading.NotRead: Reading)) and
+        (underway.reading === Some(Reading.Underway: Reading)) and
+        (cancelled.reading === Some(Reading.NotRead: Reading)) and
         (noJob.reading === Some(Reading.NotRead: Reading))
     }
 
@@ -346,10 +360,12 @@ class CommonsCategoryIntakeSpec extends DbSpec {
         DB.autoCommit(implicit s => sql"UPDATE job SET status = ${JobStatus.Cancelled} WHERE id = ${failed.id}".update())
         service.distributeNewFiles(round.getId, createdBy = Some(jurors.head.getId))
       }
-      val kept = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_source WHERE id = $read".map(_.int(1)).single().get)
+      val kept =
+        DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_source WHERE id = $read".map(_.int(1)).single().get)
       (newest must be_>(read)) and (after.id must beSome(newest)) and (after.shownId must beSome(read)) and
         (after.eligible === before.eligible) and (after.notFound === before.notFound) and
-        (after.reading.collect { case Reading.Failed(e, _) => e.key } must beSome(RoundDistributionHandler.CategoryEmptyKey)) and
+        (after.reading.collect { case Reading.Failed(e, _) => e.key } must beSome(
+          RoundDistributionHandler.CategoryEmptyKey)) and
         (kept === 1) and (inRound(round.getId) === Set(1L, 2L, 100L, 101L))
     }
 
@@ -366,11 +382,16 @@ class CommonsCategoryIntakeSpec extends DbSpec {
 
     "link the round's files one bounded chunk a step, logging once with the total (review of #275)" in {
       val (contest, jurors) = setUp()
-      val small = TestRoundServices.handler(chunkRows = 3, commons = commons, distributeImages = distributeImages, linkChunk = 1)
-      val chunked = new RoundService(Round, TestRoundServices.inlineScheduler(small, new RoundSourcePreviewHandler(small)), small)
-      val round = chunked.submit(categoryRound(contest), jurors.map(_.getId), createdBy = Some(jurors.head.getId), review = true,
-        explicitSource = Some(RoundSourceSnapshot.CommonsCategory), toContest = RoundService.ToContest(list = true)).round
-      (fills(round.getId).head.status === JobStatus.Done) and (contestFiles(contest, Seq(100L, 101L)) === Set(100L, 101L)) and
+      val small =
+        TestRoundServices.handler(chunkRows = 3, commons = commons, distributeImages = distributeImages, linkChunk = 1)
+      val chunked =
+        new RoundService(Round, TestRoundServices.inlineScheduler(small, new RoundSourcePreviewHandler(small)), small)
+      val round = chunked.submit(categoryRound(contest), jurors.map(_.getId), createdBy = Some(jurors.head.getId),
+        review = true,
+        explicitSource = Some(RoundSourceSnapshot.CommonsCategory),
+        toContest = RoundService.ToContest(list = true)).round
+      (fills(round.getId).head.status === JobStatus.Done) and
+        (contestFiles(contest, Seq(100L, 101L)) === Set(100L, 101L)) and
         (toContestAdded(round.getId) === Seq(2L))
     }
 
@@ -385,13 +406,16 @@ class CommonsCategoryIntakeSpec extends DbSpec {
       }
       val job = fills(round.getId).head
       val state = DB.localTx(implicit s => distribution.onFailed(job, new services.jobs.StepContext(s)))
-      val again = DB.localTx(implicit s => distribution.onFailed(job.copy(state = state), new services.jobs.StepContext(s)))
-      (toContestAdded(round.getId) === Seq(1L)) and ((state \ "passes" \ "toContestLogged").asOpt[Long] must beSome(1L)) and
+      val again =
+        DB.localTx(implicit s => distribution.onFailed(job.copy(state = state), new services.jobs.StepContext(s)))
+      (toContestAdded(round.getId) === Seq(1L)) and
+        ((state \ "passes" \ "toContestLogged").asOpt[Long] must beSome(1L)) and
         ((again \ "passes" \ "toContestLogged").asOpt[Long] must beSome(1L))
     }
 
     "take a link chunk below 1 as 1, never a step that links nothing and loops (review of #275)" in {
-      (TestRoundServices.handler(linkChunk = 0).linkChunk === 1) and (TestRoundServices.handler(linkChunk = -5).linkChunk === 1) and
+      (TestRoundServices.handler(linkChunk = 0).linkChunk === 1) and
+        (TestRoundServices.handler(linkChunk = -5).linkChunk === 1) and
         (TestRoundServices.handler().linkChunk === RoundDistributionHandler.DefaultLinkChunk)
     }
 
@@ -407,7 +431,8 @@ class CommonsCategoryIntakeSpec extends DbSpec {
               WHERE id = ${job.id}""".update()
       }
       val retried = scheduler.retry(job.id)
-      (logged === Seq(2L)) and (retried must beRight) and (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Done)) and
+      (logged === Seq(2L)) and (retried must beRight) and
+        (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Done)) and
         (toContestAdded(round.getId) === Seq(2L)) and (contestFiles(contest, Seq(100L, 101L)) === Set(100L, 101L))
     }
 
@@ -432,29 +457,32 @@ class CommonsCategoryIntakeSpec extends DbSpec {
 
     "list and look the category up in its proposed version, adding what a re-apply on a twin round in review takes, " +
       "the round untouched" in {
-      val (contest, jurors) = setUp()
-      val a = service.createNewRound(Round(None, 0, Some("A"), contest.getId, active = true), jurors.map(_.getId)).getId
-      val b = service.submit(Round(None, 0, Some("B"), contest.getId, active = true), jurors.map(_.getId), review = true).round.getId
-      val before = (inRound(a), DistributionSource.currentSource(a))
-      val stored = roundDao.findById(a).get
-      val proposed = RoundService.withFilters(stored, categoryRound(contest).copy(id = stored.id))
-        .withFixedCategories.withCanonicalCategoryRule
-      val job = previews.start(proposed, RoundSourceSnapshot.CommonsCategory, Some(jurors.head.getId), None) match {
-        case SourcePreviewService.Started(j) => JobJdbc.findById(j.id).get
-        case other                           => throw new IllegalStateException(s"not started: $other")
+        val (contest, jurors) = setUp()
+        val a =
+          service.createNewRound(Round(None, 0, Some("A"), contest.getId, active = true), jurors.map(_.getId)).getId
+        val b = service.submit(Round(None, 0, Some("B"), contest.getId, active = true), jurors.map(_.getId),
+          review = true).round.getId
+        val before = (inRound(a), DistributionSource.currentSource(a))
+        val stored = roundDao.findById(a).get
+        val proposed = RoundService.withFilters(stored, categoryRound(contest).copy(id = stored.id))
+          .withFixedCategories.withCanonicalCategoryRule
+        val job = previews.start(proposed, RoundSourceSnapshot.CommonsCategory, Some(jurors.head.getId), None) match {
+          case SourcePreviewService.Started(j) => JobJdbc.findById(j.id).get
+          case other                           => throw new IllegalStateException(s"not started: $other")
+        }
+        val st = SourcePreview.stateOf(job)
+        val version = RoundSourceSnapshot.proposedOf(job.id).get
+        // the oracle: the same source re-applied on round B, in review
+        service.reapplyFilters(
+          RoundService.withFilters(roundDao.findById(b).get, categoryRound(contest).copy(id = Some(b))),
+          Some(jurors.head.getId), explicitSource = Some(RoundSourceSnapshot.CommonsCategory))
+        val unchanged = before._1 -- st.diff.ids(SourcePreview.Category.Unvoted).toSet
+        (job.status === JobStatus.Done) and (lines(version).size === 7) and
+          (dispositions(version).filter(_._2 == "eligible").keySet === Set(1L, 2L, 100L, 101L)) and
+          (st.diff.ids(SourcePreview.Category.Added).toSet === Set(100L, 101L)) and
+          (unchanged ++ st.diff.ids(SourcePreview.Category.Added) === inRound(b)) and
+          ((inRound(a), DistributionSource.currentSource(a)) === before)
       }
-      val st = SourcePreview.stateOf(job)
-      val version = RoundSourceSnapshot.proposedOf(job.id).get
-      // the oracle: the same source re-applied on round B, in review
-      service.reapplyFilters(RoundService.withFilters(roundDao.findById(b).get, categoryRound(contest).copy(id = Some(b))),
-        Some(jurors.head.getId), explicitSource = Some(RoundSourceSnapshot.CommonsCategory))
-      val unchanged = before._1 -- st.diff.ids(SourcePreview.Category.Unvoted).toSet
-      (job.status === JobStatus.Done) and (lines(version).size === 7) and
-        (dispositions(version).filter(_._2 == "eligible").keySet === Set(1L, 2L, 100L, 101L)) and
-        (st.diff.ids(SourcePreview.Category.Added).toSet === Set(100L, 101L)) and
-        (unchanged ++ st.diff.ids(SourcePreview.Category.Added) === inRound(b)) and
-        ((inRound(a), DistributionSource.currentSource(a)) === before)
-    }
 
     "read the new categories as a new version when a re-apply posts no source and changes them (review of #263)" in {
       val (contest, jurors) = setUp()
@@ -508,11 +536,14 @@ class CommonsCategoryIntakeSpec extends DbSpec {
       DB.localTx { implicit s =>
         RoundWrites.lock(Seq(round.getId))
         RoundSourceSnapshot.write(round.getId, contest.getId, jurors.head.getId, "list", Some("File:Image1.jpg"))
-        RoundSourceSnapshot.write(round.getId, contest.getId, jurors.head.getId, RoundSourceSnapshot.CommonsCategory, None)
-        RoundSourceSnapshot.write(round.getId, contest.getId, jurors.head.getId, RoundSourceSnapshot.CommonsCategory, None)
+        RoundSourceSnapshot.write(round.getId, contest.getId, jurors.head.getId, RoundSourceSnapshot.CommonsCategory,
+          None)
+        RoundSourceSnapshot.write(round.getId, contest.getId, jurors.head.getId, RoundSourceSnapshot.CommonsCategory,
+          None)
       }
       val summary = RoundSourceSnapshot.summaries(Seq(round.getId))(round.getId)
-      val kept = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_source WHERE id = $c1".map(_.int(1)).single().get)
+      val kept =
+        DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_source WHERE id = $c1".map(_.int(1)).single().get)
       (DB.readOnly(implicit s => RoundSourceSnapshot.lastRead(round.getId)) must beNone) and
         (summary.shownId must beNone) and (summary.unread must beTrue) and (summary.eligible === 0) and (kept === 0)
     }
@@ -523,7 +554,8 @@ class CommonsCategoryIntakeSpec extends DbSpec {
       commons.members = Map(long -> Seq(1L, 100L))
       val round = submit(categoryRound(contest).copy(category = Some(long)), jurors)
       (fills(round.getId).head.status === JobStatus.Done) and (inRound(round.getId) === Set(1L, 100L)) and
-        (services.imports.WikiTitle.isLegal(long) must beFalse) and (services.imports.WikiTitle.isLegalCategory(long) must beTrue)
+        (services.imports.WikiTitle.isLegal(long) must beFalse) and
+        (services.imports.WikiTitle.isLegalCategory(long) must beTrue)
     }
 
     "give a proposed version's reading state from its own preview job, not a fill (review of G3)" in {

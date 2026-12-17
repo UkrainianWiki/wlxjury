@@ -43,18 +43,25 @@ object RoundLineage {
   sealed abstract class Kind(val param: String)
 
   object Kind {
+
     /** Main: a merge of rounds of several tracks (rule 6), or the label "Main". */
     case object Main extends Kind("main")
+
     /** A manual label other than Main (decision 4). */
     case object Label extends Kind("label")
+
     /** A special nomination: the round's own (rule 1), by id prefix (rule 2), or inherited (rule 3). */
     case object Nomination extends Kind("nomination")
+
     /** A real subset of the contest's regions (rule 4): the region ids, sorted, comma-separated. */
     case object Region extends Kind("region")
+
     /** A root's category, less the contest's common prefix (rule 7). */
     case object Category extends Kind("category")
+
     /** A root's media type, without a category of its own (rule 7). */
     case object Media extends Kind("media")
+
     /** A root's name, with neither (rule 7). */
     case object Name extends Kind("name")
 
@@ -200,7 +207,8 @@ object RoundLineage {
     // the name tracks whose rounds are all first rounds (no previous round in the contest): one
     // round, or several unlinked rounds of one name (WLA Ghana 2026's two "ROUND 2")
     private lazy val selfNamedTracks: Set[Track] = trackOf.toSeq.groupMap(_._2)(_._1).collect {
-      case (t, ids) if t.kind == Kind.Name && ids.forall(id => rounds(id).previousIds.forall(p => !rounds.contains(p))) => t
+      case (t, ids)
+          if t.kind == Kind.Name && ids.forall(id => rounds(id).previousIds.forall(p => !rounds.contains(p))) => t
     }.toSet
 
     /** The track the pages call Main in a contest without one (no merge, rule 6, and no round
@@ -219,7 +227,8 @@ object RoundLineage {
         rounds.values.toSeq.sortBy(_.getId)
           .filter(_.previousIds.forall(p => !rounds.contains(p)))
           .flatMap(track).find(t => !selfNamedTrack(t))
-          .filter(t => t.kind == Kind.Name && !tracks.exists(o => o != t && MainNames.contains(o.name.trim.toLowerCase(Locale.ROOT))))
+          .filter(t =>
+            t.kind == Kind.Name && !tracks.exists(o => o != t && MainNames.contains(o.name.trim.toLowerCase(Locale.ROOT))))
 
     /** The round is alone on a track named after it ([[selfNamedTrack]]). */
     def selfNamed(round: Round): Boolean = this.track(round).exists(selfNamedTrack)
@@ -281,7 +290,8 @@ object RoundLineage {
     def isEmpty: Boolean = from.isEmpty && next.isEmpty
 
     /** Only the rounds `user` may see the organisers' pages of ([[db.scalikejdbc.User.canViewOrgInfo]]). */
-    def visibleTo(user: db.scalikejdbc.User): Links = Links(from.filter(user.canViewOrgInfo), next.filter(user.canViewOrgInfo))
+    def visibleTo(
+        user: db.scalikejdbc.User): Links = Links(from.filter(user.canViewOrgInfo), next.filter(user.canViewOrgInfo))
   }
 
   object Links {
@@ -337,7 +347,8 @@ object RoundLineage {
   }
 
   /** Words that name no track at a category name's ends, whatever the contest. */
-  private[services] val CommonWords: Set[String] = Set("images", "image", "from", "in", "the", "of", "for", "and", "commons")
+  private[services] val CommonWords: Set[String] =
+    Set("images", "image", "from", "in", "the", "of", "for", "and", "commons")
 
   /** A word of a category name: its text where it stands, and its letters and digits in lower case
     * ([[word]], empty for a separator: "-", "–", ":", "/").
@@ -407,7 +418,8 @@ object RoundLineage {
       c -> (if (pre > 0 || suf > 0) shared(c) else text(c, trimStart(trimStart(kept(c, 0, 0)).reverse).reverse))
     }
     def clashing(named: Seq[(String, String)]): Set[String] =
-      named.filter(_._2.nonEmpty).groupBy(_._2.toLowerCase(Locale.ROOT)).values.filter(_.sizeIs > 1).flatten.map(_._1).toSet
+      named.filter(_._2.nonEmpty).groupBy(_._2.toLowerCase(Locale.ROOT)).values.filter(_.sizeIs > 1).flatten.map(
+        _._1).toSet
     val clash = clashing(first)
     val second = first.map { case (c, n) => c -> (if (clash(c)) shared(c) else n) }
     // restoring full names can make a new clash ("Prefix Quality", "Prefix  Quality", "Prefix Prefix
@@ -543,7 +555,7 @@ object RoundLineage {
         .orElse(ownNomination(r))
         .orElse(from match {
           case Seq(t) if t.kind == Kind.Nomination => Some(t) // rule 3
-          case _                                    => None
+          case _                                   => None
         })
         .orElse(regionSubset(r))
         .orElse(from match {

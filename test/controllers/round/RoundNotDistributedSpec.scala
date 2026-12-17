@@ -70,13 +70,16 @@ class RoundNotDistributedSpec extends AppDbSpec with RoundPhaseFixtures {
         val r = round.getId
         val stat = page(app, "admin@example.com", s"/roundstat/$r")
         (stat.select("table.wlx-stat-table").size === 0) and
-          (text(stat.selectFirst("#round-not-distributed")) === "Not distributed to its jurors yet, so it has no votes.") and
+          (text(
+            stat.selectFirst(
+              "#round-not-distributed")) === "Not distributed to its jurors yet, so it has no votes.") and
           (stat.select("#round-not-distributed a").size === 0) and
           // the header says its step (design D, step 3); no setup line of the page's own
           (text(stat.selectFirst("#round-header-state")) === "Setting up – step 3 of 3: choose jurors") and
           (stat.select("#round-setup-state").size === 0) and
           // one link to the matching files: the header's tab (round flow plan D2)
-          (stat.select(s"a[href='/admin/rounds/$r/files']").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
+          (stat.select(s"a[href='/admin/rounds/$r/files']").asScala.map(_.id).toSeq === Seq(
+            "round-header-tab-files")) and
           (voteLinks(stat, r) === 0)
       }
     }
@@ -86,9 +89,11 @@ class RoundNotDistributedSpec extends AppDbSpec with RoundPhaseFixtures {
         val contest = setUp()
         val r = inReview(contest, "Semi").getId
         val stat = page(app, "organizer@example.com", s"/roundstat/$r")
-        (text(stat.selectFirst("#round-not-distributed")) === "Not distributed to its jurors yet, so it has no votes.") and
+        (text(
+          stat.selectFirst("#round-not-distributed")) === "Not distributed to its jurors yet, so it has no votes.") and
           (stat.select("#round-setup-state-link").size === 0) and
-          (stat.select(s"a[href='/admin/rounds/$r/files']").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
+          (stat.select(s"a[href='/admin/rounds/$r/files']").asScala.map(_.id).toSeq === Seq(
+            "round-header-tab-files")) and
           (stat.select("table.wlx-stat-table").size === 0) and
           (voteLinks(stat, r) === 0)
       }
@@ -101,7 +106,8 @@ class RoundNotDistributedSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { implicit app =>
         val contest = setUp()
         val r = inReview(contest, "Semi").getId
-        foreach(for (email <- Seq("admin@example.com", "organizer@example.com"); path <- voteViews(r)) yield email -> path) {
+        foreach(
+          for (email <- Seq("admin@example.com", "organizer@example.com"); path <- voteViews(r)) yield email -> path) {
           case (email, path) =>
             val result = get(app, email, path)
             (status(result) aka s"$email $path" must_== SEE_OTHER) and

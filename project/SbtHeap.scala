@@ -23,7 +23,7 @@ object SbtHeap {
 
   /** What a trim did, in MB and milliseconds, for the build's log line. */
   final case class Trim(committedBefore: Long, committedAfter: Long, usedAfter: Long, millis: Long,
-                        ratiosSet: Boolean) {
+      ratiosSet: Boolean) {
     def describe: String =
       s"sbt's heap after the compile: $committedBefore MB committed before a full GC, $committedAfter MB " +
         s"after it ($usedAfter MB in use), ${millis} ms" +

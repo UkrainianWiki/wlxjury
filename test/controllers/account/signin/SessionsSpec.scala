@@ -1,18 +1,18 @@
 package controllers
 package account.signin
 
-import testkit.CsrfTestApp.{token, withCsrfApp}
 import db.scalikejdbc.{ApiTokenJdbc, User}
 import play.api.Application
 import play.api.http.HeaderNames
 import play.api.mvc.{CookieHeaderEncoding, FlashCookieBaker, Result, SessionCookieBaker}
 import play.api.test.FakeRequest
 import services.ApiTokenService
+import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.Fixtures.verifiedRoot
 import testkit.{AccountTestSupport, AppDbSpec}
 
-import scala.concurrent.{Await, Future}
 import scala.concurrent.duration._
-import testkit.Fixtures.verifiedRoot
+import scala.concurrent.{Await, Future}
 
 /** Security batch S3 (O3, N2): sessions end on the server. Through the router and the filters,
   * the CSRF filter on, as in production: an account's session version ends every session of it
@@ -31,21 +31,24 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
     * `seenAgo` seconds ago.
     */
   private def signedIn(user: User, issuedAgo: Long = 0, seenAgo: Long = 0, keep: Boolean = false,
-                       version: Option[Int] = None): Seq[(String, String)] =
+      version: Option[Int] = None): Seq[(String, String)] =
     Seq(Secured.UserName -> user.email, Secured.AccountId -> user.getId.toString,
       Secured.AuthVersion -> version.getOrElse(user.authVersion).toString,
-      SessionLifetime.IssuedAt -> (nowSec - issuedAgo).toString, SessionLifetime.LastSeen -> (nowSec - seenAgo).toString) ++
+      SessionLifetime.IssuedAt -> (nowSec - issuedAgo).toString,
+      SessionLifetime.LastSeen -> (nowSec - seenAgo).toString) ++
       Option.when(keep)(SessionLifetime.Keep -> "1")
 
   /** A browser's request with `session` (and a session cookie, which makes the CSRF filter
     * check a POST); the form's CSRF token if `csrf`.
     */
   private def send(app: Application, method: String, path: String, session: Seq[(String, String)],
-                   csrf: Option[String] = None, body: Seq[(String, String)] = Nil): Future[Result] =
-    route(app, FakeRequest(method, path)
-      .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-      .withSession(session: _*)
-      .withFormUrlEncodedBody(body ++ csrf.map("csrfToken" -> _): _*)).get
+      csrf: Option[String] = None, body: Seq[(String, String)] = Nil): Future[Result] =
+    route(app,
+      FakeRequest(method, path)
+        .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+        .withSession(session: _*)
+        .withFormUrlEncodedBody(body ++ csrf.map("csrfToken" -> _): _*))
+      .get
 
   /** Whether `session` is signed in as `user`: their own profile opens. */
   private def signedInAs(app: Application, user: User, session: Seq[(String, String)]): Boolean = {
@@ -159,7 +162,9 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
         val rootSession = withToken(signedIn(root), csrf)
         signedInAs(app, juror, jurorSession) must beTrue
 
-        val (result, lines) = accountLog { val r = send(app, POST, s"/users/${juror.getId}/sessions/end", rootSession, Some(csrf)); status(r); r }
+        val (result, lines) = accountLog {
+          val r = send(app, POST, s"/users/${juror.getId}/sessions/end", rootSession, Some(csrf)); status(r); r
+        }
         status(result) === SEE_OTHER
         redirectLocation(result) === Some(routes.UserController.editUser(juror.getId).url)
         lines must contain(s"sessions_ended accountId=${juror.getId} byAccountId=${root.getId}")
@@ -210,7 +215,9 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
 
         val form = Seq("id" -> juror.getId.toString, "fullname" -> juror.fullname, "email" -> juror.email,
           "wikiAccount" -> "", "password" -> "new-password", "currentPassword" -> "old-password")
-        val (result, lines) = accountLog { val r = send(app, POST, "/users/save", here, Some(csrf), form); status(r); r }
+        val (result, lines) = accountLog {
+          val r = send(app, POST, "/users/save", here, Some(csrf), form); status(r); r
+        }
         status(result) === SEE_OTHER
         lines must contain(s"password_changed accountId=${juror.getId} by=self sessionsEnded=true")
 
@@ -273,9 +280,11 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
         // the sign-in page's token: every POST needs it, cookies or not (S7, N6)
         val csrf = token(app)
         def signIn(fields: (String, String)*) =
-          route(app, FakeRequest(POST, "/auth").withSession("csrfToken" -> csrf)
-            .withFormUrlEncodedBody(Seq("login" -> juror.email, "password" -> "secret",
-              "returnTo" -> s"/users/edit/${juror.getId}", "csrfToken" -> csrf) ++ fields: _*)).get
+          route(app,
+            FakeRequest(POST, "/auth").withSession("csrfToken" -> csrf)
+              .withFormUrlEncodedBody(Seq("login" -> juror.email, "password" -> "secret",
+                "returnTo" -> s"/users/edit/${juror.getId}", "csrfToken" -> csrf) ++ fields: _*))
+            .get
 
         val kept = signIn("remember" -> "true")
         status(kept) === SEE_OTHER
@@ -352,8 +361,9 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
         cookies(young).get("PLAY_SESSION").flatMap(_.maxAge).map(_.toLong) must beSome(beCloseTo(30 * day, 5L))
         sessionCookie(app, young).get(SessionLifetime.LastSeen).map(_.toLong) must beSome(beCloseTo(nowSec, 5L))
 
-        val old = send(app, GET, s"/users/edit/${juror.getId}", signedIn(juror, issuedAgo = 364 * day, seenAgo = 600,
-          keep = true))
+        val old = send(app, GET, s"/users/edit/${juror.getId}",
+          signedIn(juror, issuedAgo = 364 * day, seenAgo = 600,
+            keep = true))
         cookies(old).get("PLAY_SESSION").flatMap(_.maxAge).map(_.toLong) must beSome(beCloseTo(day, 5L))
       }
     }
@@ -446,8 +456,8 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
         createContests(10)
         val juror = contestMember("juror@example.com")
         @volatile var down = true
-        val window = new modules.SessionUpgradeWindow(
-          () => if (down) throw new java.sql.SQLTransientConnectionException("pool warming up") else Some(3600L))
+        val window = new modules.SessionUpgradeWindow(() =>
+          if (down) throw new java.sql.SQLTransientConnectionException("pool warming up") else Some(3600L))
         implicit val mat: org.apache.pekko.stream.Materializer = app.materializer
         import scala.concurrent.ExecutionContext.Implicits.global
         val filter = new modules.SessionLifetimeFilter(app.injector.instanceOf[SessionCookieBaker],
@@ -455,9 +465,9 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
         // the session the action sees, and whether it is signed in by Secured's rules
         val actions = app.injector.instanceOf[play.api.mvc.DefaultActionBuilder]
         val echo = filter(actions { request =>
-            play.api.mvc.Results.Ok(Seq(request.session.get(Secured.UserName).getOrElse("-"),
-              request.session.get(SessionLifetime.IssuedAt).fold("no-times")(_ => "times"),
-              Secured.sessionUserOf(request).fold("signed-out")(_ => "signed-in")).mkString(" "))
+          play.api.mvc.Results.Ok(Seq(request.session.get(Secured.UserName).getOrElse("-"),
+            request.session.get(SessionLifetime.IssuedAt).fold("no-times")(_ => "times"),
+            Secured.sessionUserOf(request).fold("signed-out")(_ => "signed-in")).mkString(" "))
         })
         val old = FakeRequest(GET, "/").withSession(Secured.UserName -> juror.email)
 
@@ -479,9 +489,11 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
         createContests(10)
         val juror = contestMember("juror@example.com")
         def script(session: Seq[(String, String)]) =
-          route(app, FakeRequest(GET, s"/users/edit/${juror.getId}")
-            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", "X-Requested-With" -> "XMLHttpRequest")
-            .withSession(session: _*)).get
+          route(app,
+            FakeRequest(GET, s"/users/edit/${juror.getId}")
+              .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", "X-Requested-With" -> "XMLHttpRequest")
+              .withSession(session: _*))
+            .get
 
         // the profile itself puts its form's nonce in the session: that write keeps last_seen as sent
         val staleSession = withToken(signedIn(juror, seenAgo = 600), token(app))

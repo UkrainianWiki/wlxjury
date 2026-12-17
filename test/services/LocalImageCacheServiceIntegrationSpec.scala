@@ -17,7 +17,7 @@ class LocalImageCacheServiceIntegrationSpec extends Specification with CommonsIm
   sequential
   skipAllUnless(sys.props.get("integration").contains("true"))
 
-  private implicit lazy val system: ActorSystem  = ActorSystem("LocalImageCacheIntegrationSpec")
+  private implicit lazy val system: ActorSystem = ActorSystem("LocalImageCacheIntegrationSpec")
   override implicit lazy val ec: ExecutionContext = system.dispatcher
 
   // ── helpers ────────────────────────────────────────────────────────────────
@@ -47,7 +47,7 @@ class LocalImageCacheServiceIntegrationSpec extends Specification with CommonsIm
 
     "download and resize all images from Category:Images from Wiki Loves Earth 2025 in Bolivia" in {
       val category = "Category:Images from Wiki Loves Earth 2025 in Bolivia"
-      val images   = fetchImagesFromCommons(category, limit = 5)
+      val images = fetchImagesFromCommons(category, limit = 5)
 
       images must not(beEmpty)
 
@@ -56,7 +56,8 @@ class LocalImageCacheServiceIntegrationSpec extends Specification with CommonsIm
       val elapsed = System.currentTimeMillis() - startMs
 
       val p = svc.progress(1L)
-      println(f"Integration test: ${p.done}/${images.size} images processed in ${elapsed / 1000.0}%.1fs (${p.ratePerSec}%.1f img/s)")
+      println(
+        f"Integration test: ${p.done}/${images.size} images processed in ${elapsed / 1000.0}%.1fs (${p.ratePerSec}%.1f img/s)")
 
       p.done mustEqual images.size
 

@@ -113,9 +113,11 @@ object ContestReuse {
         val id = contest.getId
         val own = rounds.filter(_.contestId == id)
         val typed = (contest.images.toSeq ++ sources.getOrElse(id, Nil)).map(_.trim).filter(_.nonEmpty).distinct
-        val other = typed.map(ContestIdentity.check(contest, _)).filter(_.mismatch).map(c => OtherSource(c.source, c.identity))
-        val roundSources = own.flatMap(r => r.category.map(ContestIdentity.check(contest, _)).filter(_.mismatch)
-          .map(c => RoundSource(r.id, c.source, c.identity)))
+        val other =
+          typed.map(ContestIdentity.check(contest, _)).filter(_.mismatch).map(c => OtherSource(c.source, c.identity))
+        val roundSources = own.flatMap(r =>
+          r.category.map(ContestIdentity.check(contest, _)).filter(_.mismatch)
+            .map(c => RoundSource(r.id, c.source, c.identity)))
         // per round drawn from the contest's files: files by the identity their categories name
         val named = roots.filter(_.contestId == id).map { r =>
           val byIdentity = byRound.getOrElse(r.id, Map.empty).toSeq
@@ -140,7 +142,8 @@ object ContestReuse {
           }
           (fromSources ++ fromFiles).distinct.sorted
         }
-        val several = Option.when(!ContestCountries.ofManyCountries(contest) && countries.size >= 2)(RoundCountries(countries))
+        val several =
+          Option.when(!ContestCountries.ofManyCountries(contest) && countries.size >= 2)(RoundCountries(countries))
         val span = own.map(_.id).minOption.zip(own.map(_.id).maxOption)
           .collect { case (first, last) if last - first > settings.roundIdSpan => RoundSpan(first, last) }
         val signs = other ++ roundSources ++ roundFilesSigns ++ several
@@ -165,8 +168,9 @@ object ContestReuse {
   private def roundsOf(contestIds: Seq[Long])(implicit session: DBSession): Seq[RoundRow] =
     sql"""SELECT id, contest_id, previous, category FROM round WHERE contest_id IN ($contestIds)
             AND (status IS NULL OR BINARY status <> 'cancelled')"""
-      .map(rs => RoundRow(rs.long(1), rs.long(2), Round.parseIds(rs.stringOpt(3)),
-        rs.stringOpt(4).map(_.trim).filter(_.nonEmpty)))
+      .map(rs =>
+        RoundRow(rs.long(1), rs.long(2), Round.parseIds(rs.stringOpt(3)),
+          rs.stringOpt(4).map(_.trim).filter(_.nonEmpty)))
       .list.apply()
 
   /** The read of [[roundFiles]]: in a fixed order, each step by a key (round and contest_jury by

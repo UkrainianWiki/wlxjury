@@ -22,9 +22,12 @@ class RoundsRowSpec extends AppDbSpec with RoundPhaseFixtures {
     * which [[modules.SessionLifetimeFilter]] upgrades, reading the account once more.
     */
   private def statements(app: Application, who: User, path: String, contestId: Option[Long] = None): Int = {
-    def get() = status(route(app, FakeRequest(GET, path)
-      .withSession(Secured.signedInSession(who, who.email, keep = false) ++
-        contestId.map(id => Secured.CurrentContestId -> id.toString): _*).withCSRFToken).get)
+    def get() = status(route(app,
+      FakeRequest(GET, path)
+        .withSession(Secured.signedInSession(who, who.email, keep = false) ++
+          contestId.map(id => Secured.CurrentContestId -> id.toString): _*)
+        .withCSRFToken)
+      .get)
     get()
     var seen = 0
     val previous = GlobalSettings.queryCompletionListener
@@ -43,7 +46,7 @@ class RoundsRowSpec extends AppDbSpec with RoundPhaseFixtures {
         Phase.all.foreach(roundIn(fifteen, _))
         val thirty = phaseContest()
         Seq(1, 2).foreach(_ => Phase.all.foreach(roundIn(thirty, _)))
-        val sizes  = Seq(fifteen, thirty).map(c => Round.findByContest(c.id).size)
+        val sizes = Seq(fifteen, thirty).map(c => Round.findByContest(c.id).size)
         val counts = Seq(fifteen, thirty).map(c => statements(app, c.admin, s"/admin/rounds?contestId=${c.id}"))
         println(s"RoundsRowSpec statements per GET of Rounds (an admin; ${sizes.mkString(" and ")} rounds): ${counts.mkString(" and ")}")
         // 15 for each, none per round (docs/db/practices.md §3.6): the account (User.byUserName), its retiring join
@@ -81,11 +84,11 @@ class RoundsRowSpec extends AppDbSpec with RoundPhaseFixtures {
         val withJob = statements(app, c.admin, path)
         def page(p: String) = org.jsoup.Jsoup.parse(contentAsString(route(app,
           FakeRequest(GET, p).withSession(Secured.UserName -> c.admin.email).withCSRFToken).get))
-        val row    = page(path).selectFirst(s"tbody tr.round-row[data-round=${r.getId}]")
+        val row = page(path).selectFirst(s"tbody tr.round-row[data-round=${r.getId}]")
         val jurors = page(s"/admin/rounds/${r.getId}/jurors")
         val stored = roundDao.findById(r.getId).get
-        val phase  = RoundPhases.read(stored)
-        val en     = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+        val phase = RoundPhases.read(stored)
+        val en = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
         val refused = services.TestRoundServices.roundService().distributeReviewed(r.getId, c.admin.id,
           jurors = Some(c.jurors.flatMap(_.id)))
         println(s"RoundsRowSpec statements per GET of Rounds, a round in review whose latest job is not its distribution's: $without, then $withJob")
@@ -108,11 +111,13 @@ class RoundsRowSpec extends AppDbSpec with RoundPhaseFixtures {
         Phase.all.foreach(roundIn(c, _))
         val rounds = Round.findByContest(c.id)
         // a failed source edit (round_membership) as each round's latest job
-        rounds.foreach(r => scalikejdbc.DB.localTx { implicit s =>
-          scalikejdbc.SQL("""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
+        rounds.foreach(r =>
+          scalikejdbc.DB.localTx { implicit s =>
+            scalikejdbc.SQL("""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
               VALUES (?, ?, ?, ?, 'failed', ?, '{}')""").bind(services.distribution.RoundMembershipHandler.Kind, c.id,
-            services.distribution.RoundDistributionHandler.SubjectType, r.getId, s"""{"roundId": ${r.getId}}""").update.apply()
-        })
+              services.distribution.RoundDistributionHandler.SubjectType, r.getId,
+              s"""{"roundId": ${r.getId}}""").update.apply()
+          })
         val counts = Seq(c.admin, c.adminJuror).map(statements(app, _, s"/admin/rounds?contestId=${c.id}"))
         println(s"RoundsRowSpec statements per GET of Rounds, ${rounds.size} rounds each with a failed source edit " +
           s"(its admin, the admin who judges): ${counts.mkString(" and ")}")
@@ -126,23 +131,32 @@ class RoundsRowSpec extends AppDbSpec with RoundPhaseFixtures {
         Phase.all.foreach(roundIn(c, _))
         val rounds = Round.findByContest(c.id)
         // a series admin whose live grant reaches the contest, without a real Admin row (RoundsJobManageSpec's)
-        val series = services.series.ContestSeries.createSeriesTx("Ukraine", Some("wlm"), Some("Ukraine"), None, c.root.getId)
-          .toOption.get
-        require(services.series.ContestSeries.setSeries(c.id, Some(series), c.root.getId, None).isRight, "the contest in the series")
-        val sa = User.create(User("series-admin@example.com", "series-admin@example.com", None, Set(User.ORG_COM_ROLES.head),
-          Some("hash"), c.contest.id))
-        require(services.series.SeriesAdmins.grant(c.root, series, sa.getId, Some(c.contest.year), None).isRight, "the grant")
+        val series =
+          services.series.ContestSeries.createSeriesTx("Ukraine", Some("wlm"), Some("Ukraine"), None, c.root.getId)
+            .toOption.get
+        require(services.series.ContestSeries.setSeries(c.id, Some(series), c.root.getId, None).isRight,
+          "the contest in the series")
+        val sa =
+          User.create(User("series-admin@example.com", "series-admin@example.com", None, Set(User.ORG_COM_ROLES.head),
+            Some("hash"), c.contest.id))
+        require(services.series.SeriesAdmins.grant(c.root, series, sa.getId, Some(c.contest.year), None).isRight,
+          "the grant")
         UserContestJdbc.delete(sa.getId, c.id)
         def failedEdit(r: Round): Unit = scalikejdbc.DB.localTx { implicit s =>
           scalikejdbc.SQL("""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
               VALUES (?, ?, ?, ?, 'failed', ?, '{}')""").bind(services.distribution.RoundMembershipHandler.Kind, c.id,
-            services.distribution.RoundDistributionHandler.SubjectType, r.getId, s"""{"roundId": ${r.getId}}""").update.apply()
+            services.distribution.RoundDistributionHandler.SubjectType, r.getId,
+            s"""{"roundId": ${r.getId}}""").update.apply()
         }
         val path = s"/admin/rounds?contestId=${c.id}"
         // the job column's Cancel and Retry forms as `who` gets them
-        def buttons(who: User) = org.jsoup.Jsoup.parse(contentAsString(route(app, FakeRequest(GET, path)
-          .withSession(Secured.signedInSession(who, who.email, keep = false) :+ (Secured.CurrentContestId -> c.id.toString): _*)
-          .withCSRFToken).get)).select("form[action*=/admin/jobs/]").asScala.map(_.attr("action")).toSeq.sorted
+        def buttons(who: User) = org.jsoup.Jsoup.parse(contentAsString(route(app,
+          FakeRequest(GET, path)
+            .withSession(
+              Secured.signedInSession(who, who.email, keep = false) :+ (Secured.CurrentContestId -> c.id.toString): _*)
+            .withCSRFToken)
+          .get))
+          .select("form[action*=/admin/jobs/]").asScala.map(_.attr("action")).toSeq.sorted
         // a failed source edit as the latest job of 2 rounds, then of every round
         // the statements of the series admin and of the contest's admin (whose real row reads nothing more), with the
         // buttons each gets

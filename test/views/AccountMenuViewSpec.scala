@@ -1,13 +1,12 @@
 package views
 
 import controllers.Secured
-
-import testkit.AccountTestSupport
 import db.scalikejdbc.User
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import testkit.AccountTestSupport
 import testkit.AppDbSpec
 
 /** The navbar's user menu says who is signed in (logged.scala.html): the account's own name,

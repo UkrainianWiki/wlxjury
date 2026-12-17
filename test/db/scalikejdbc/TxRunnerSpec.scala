@@ -22,7 +22,8 @@ class TxRunnerSpec extends DbSpec {
 
   private def deadlock = new SQLException("Deadlock found when trying to get lock", "40001", DbErrors.DeadlockErrorCode)
   private def lockWaitTimeout =
-    new java.sql.SQLTransactionRollbackException("Lock wait timeout exceeded", "40001", DbErrors.LockWaitTimeoutErrorCode)
+    new java.sql.SQLTransactionRollbackException("Lock wait timeout exceeded", "40001",
+      DbErrors.LockWaitTimeoutErrorCode)
 
   "write" should {
 
@@ -59,7 +60,9 @@ class TxRunnerSpec extends DbSpec {
 
     "be what WriteTx.write runs" in {
       var calls = 0
-      WriteTx.write { implicit s => calls += 1; add(s"attempt $calls"); if (calls == 1) throw deadlock } must not(throwA[Throwable])
+      WriteTx.write { implicit s => calls += 1; add(s"attempt $calls"); if (calls == 1) throw deadlock } must not(
+        throwA[Throwable]
+      )
       (calls === 2) and (titles() === Set("attempt 2")) and (WriteTx.Attempts === TxRunner.Attempts)
     }
   }
@@ -74,7 +77,9 @@ class TxRunnerSpec extends DbSpec {
     "roll back on an exception, and not retry a deadlock's victim" in {
       var calls = 0
       tx.localTx[Int] { implicit s => calls += 1; add("victim"); throw deadlock } must throwA[SQLException]
-      tx.localTx[Int] { implicit s => add("kept"); throw new IllegalStateException("refused") } must throwAn[IllegalStateException]
+      tx.localTx[Int] { implicit s => add("kept"); throw new IllegalStateException("refused") } must throwAn[
+        IllegalStateException
+      ]
       (calls === 1) and (titles() must beEmpty)
     }
   }

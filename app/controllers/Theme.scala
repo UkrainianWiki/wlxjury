@@ -17,8 +17,8 @@ sealed abstract class Theme(val value: String, val icon: String)
 
 object Theme {
   case object Light extends Theme("light", "sun-fill")
-  case object Dark  extends Theme("dark", "moon-stars-fill")
-  case object Auto  extends Theme("auto", "circle-half")
+  case object Dark extends Theme("dark", "moon-stars-fill")
+  case object Auto extends Theme("auto", "circle-half")
 
   /** In the switches' order. `icon`: its Bootstrap Icons name. */
   val All: Seq[Theme] = Seq(Light, Dark, Auto)

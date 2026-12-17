@@ -40,23 +40,29 @@ class RoundStatePageSpec extends AppDbSpec {
 
   private def get(app: Application, url: String, user: User, script: Boolean = false): Future[Result] = {
     val headers = if (script) Seq("X-Requested-With" -> "XMLHttpRequest") else Nil
-    route(app, FakeRequest(GET, url).withSession(Secured.UserName -> user.email).withHeaders(headers: _*).withCSRFToken).get
+    route(app,
+      FakeRequest(GET, url).withSession(Secured.UserName -> user.email).withHeaders(headers: _*).withCSRFToken).get
   }
 
   private def comment(app: Application, f: Fixture, user: User): Future[Result] =
-    route(app, FakeRequest(POST, s"/comment/region/all/pageid/$pageId?round=${f.round.getId}")
-      .withSession(Secured.UserName -> user.email).withFormUrlEncodedBody("id" -> "0", "text" -> "late")
-      .withCSRFToken).get
+    route(app,
+      FakeRequest(POST, s"/comment/region/all/pageid/$pageId?round=${f.round.getId}")
+        .withSession(Secured.UserName -> user.email).withFormUrlEncodedBody("id" -> "0", "text" -> "late")
+        .withCSRFToken)
+      .get
 
   /** An active round_distribution job that holds `round` frozen: one completing a creation, or
-    * one that doesn't ("Distribute new files"); queued, never run here. */
+    * one that doesn't ("Distribute new files"); queued, never run here.
+    */
   private def holdingJob(f: Fixture, round: Round, completingCreation: Boolean): Long = {
     import services.distribution.RoundDistributionHandler
     import services.jobs.{JobJdbc, NewJob}
     import play.api.libs.json.Json
-    JobJdbc.insert(NewJob(RoundDistributionHandler.Kind, contestId = Some(f.contestId), subjectType = Some("round"),
-      subjectId = f.open.id, params = Json.obj("completingCreation" -> completingCreation),
-      state = Json.obj("frozen" -> Seq(round.getId))), owner = None)(scalikejdbc.AutoSession)
+    JobJdbc.insert(
+      NewJob(RoundDistributionHandler.Kind, contestId = Some(f.contestId), subjectType = Some("round"),
+        subjectId = f.open.id, params = Json.obj("completingCreation" -> completingCreation),
+        state = Json.obj("frozen" -> Seq(round.getId))),
+      owner = None)(scalikejdbc.AutoSession)
   }
 
   private def galleryUrl(round: Round, user: User) = s"/gallery/round/${round.getId}/user/${user.getId}/page/1"
@@ -69,7 +75,8 @@ class RoundStatePageSpec extends AppDbSpec {
       val l = get(app, largeUrl(f.round, f.juror), f.juror)
       ((status(g), contentAsString(g)), (status(l), contentAsString(l)))
     }
-    val line = s"round_access_refused reason=$reason roundId=${f.round.getId} accountId=${f.juror.getId} contestId=${f.contestId}"
+    val line =
+      s"round_access_refused reason=$reason roundId=${f.round.getId} accountId=${f.juror.getId} contestId=${f.contestId}"
     forall(Seq(gallery, large)) { case (code, page) =>
       code === OK
       page must contain(s"""data-reason="$reason"""")
@@ -80,7 +87,7 @@ class RoundStatePageSpec extends AppDbSpec {
       page must contain("Open one")
     }
     logs("round.access") === Seq(line, line) // one per refusal
-    logs("security.authz") must beEmpty      // a state, not a denial
+    logs("security.authz") must beEmpty // a state, not a denial
   }
 
   "a juror's gallery and large view of a round not open to them (DG7) [J-10]" should {
@@ -159,7 +166,8 @@ class RoundStatePageSpec extends AppDbSpec {
         page._1 === OK
         page._2 must contain("data-reason=\"round_preparing\"")
         page._2 must contain("Your comment was not saved.")
-        page._2 must beMatching(s"(?s).*id=\"round-state-reload\" href=\"/large/round/${f.round.getId}/user/${f.juror.getId}/[^\"]*pageid/$pageId.*")
+        page._2 must beMatching(
+          s"(?s).*id=\"round-state-reload\" href=\"/large/round/${f.round.getId}/user/${f.juror.getId}/[^\"]*pageid/$pageId.*")
         logs("round.access") must haveSize(1)
         logs("security.authz") must beEmpty
         org.intracer.wmua.CommentJdbc.findAll() must beEmpty
@@ -175,8 +183,10 @@ class RoundStatePageSpec extends AppDbSpec {
           Seq(
             get(app, galleryUrl(f.round, f.juror), f.juror, script = true),
             // the large view asked for JSON
-            route(app, FakeRequest(GET, largeUrl(f.round, f.juror)).withSession(Secured.UserName -> f.juror.email)
-              .withHeaders("Accept" -> "application/json").withCSRFToken).get,
+            route(app,
+              FakeRequest(GET, largeUrl(f.round, f.juror)).withSession(Secured.UserName -> f.juror.email)
+                .withHeaders("Accept" -> "application/json").withCSRFToken)
+              .get,
             // the gallery's region menu
             get(app, s"/regions/round/${f.round.getId}/user/${f.juror.getId}/region/all", f.juror, script = true)
           ).map(r => (status(r), (contentAsJson(r) \ "error").as[String], (contentAsJson(r) \ "reason").as[String]))
@@ -191,9 +201,11 @@ class RoundStatePageSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture(c => Round(None, 2, Some("Stopped one"), contestId = c, active = false))
         val (result, logs) = LogCapture("round.access", "security.authz") {
-          val r = route(app, FakeRequest(POST, s"/comment/region/all/pageid/$pageId?round=${f.round.getId}")
-            .withSession(Secured.UserName -> f.juror.email).withFormUrlEncodedBody("id" -> "0", "text" -> "late")
-            .withCSRFToken).get
+          val r = route(app,
+            FakeRequest(POST, s"/comment/region/all/pageid/$pageId?round=${f.round.getId}")
+              .withSession(Secured.UserName -> f.juror.email).withFormUrlEncodedBody("id" -> "0", "text" -> "late")
+              .withCSRFToken)
+            .get
           (status(r), contentAsString(r))
         }
         result._1 === OK
@@ -227,10 +239,11 @@ class RoundStatePageSpec extends AppDbSpec {
         val elsewhere = contestDao.create(None, "WLM", 2024, "Poland")
         val foreign = userDao.create(User("Foreign", "foreign@example.com", None, Set("jury"), contestId = elsewhere.id))
         val (codes, logs) = LogCapture("round.access", "security.authz") {
-          Seq(stranger, foreign).flatMap(u => Seq(get(app, galleryUrl(f.round, u), u), get(app, largeUrl(f.round, u), u),
-            // the region menu and a comment, the paths the state reaches too
-            get(app, s"/regions/round/${f.round.getId}/user/${u.getId}/region/all", u, script = true),
-            comment(app, f, u)))
+          Seq(stranger, foreign).flatMap(u =>
+            Seq(get(app, galleryUrl(f.round, u), u), get(app, largeUrl(f.round, u), u),
+              // the region menu and a comment, the paths the state reaches too
+              get(app, s"/regions/round/${f.round.getId}/user/${u.getId}/region/all", u, script = true),
+              comment(app, f, u)))
             .map(r => (status(r), contentAsString(r)))
         }
         forall(codes) { case (code, page) =>
@@ -249,9 +262,11 @@ class RoundStatePageSpec extends AppDbSpec {
     "keep the vote's 409 round_closed on a stopped round and for a stopped juror [S-06]" in {
       testDbApp { implicit app =>
         val f = fixture(c => Round(None, 2, Some("Stopped one"), contestId = c, active = false))
-        def vote(round: Round) = route(app, FakeRequest(POST, s"/rate/round/${round.getId}/pageid/$pageId/select/1?rates=${round.rates.id}")
-          .withSession(Secured.UserName -> f.juror.email).withHeaders("X-Requested-With" -> "XMLHttpRequest")
-          .withCSRFToken).get
+        def vote(round: Round) = route(app,
+          FakeRequest(POST, s"/rate/round/${round.getId}/pageid/$pageId/select/1?rates=${round.rates.id}")
+            .withSession(Secured.UserName -> f.juror.email).withHeaders("X-Requested-With" -> "XMLHttpRequest")
+            .withCSRFToken)
+          .get
         val stopped = vote(f.round)
         status(stopped) === CONFLICT
         (contentAsJson(stopped) \ "error").as[String] === "round_closed"
@@ -271,16 +286,19 @@ class RoundStatePageSpec extends AppDbSpec {
     "refuse NULL in round_user.active, and show a stopped juror as stopped while refusing their vote" in {
       testDbApp { implicit app =>
         val f = fixture(c => Round(None, 2, Some("Old one"), contestId = c, active = true))
-        scala.util.Try(scalikejdbc.DB.autoCommit(implicit s => scalikejdbc.SQL(
-          "UPDATE round_user SET active = NULL WHERE round_id = ? AND user_id = ?")
-          .bind(f.round.getId, f.juror.getId).update.apply())) must beAFailedTry
+        scala.util.Try(scalikejdbc.DB.autoCommit(implicit s =>
+          scalikejdbc.SQL(
+            "UPDATE round_user SET active = NULL WHERE round_id = ? AND user_id = ?")
+            .bind(f.round.getId, f.juror.getId).update.apply())) must beAFailedTry
         RoundUser.setActive(f.round.getId, f.juror.getId, active = false)
         val gallery = get(app, galleryUrl(f.round, f.juror), f.juror)
         status(gallery) === OK
         contentAsString(gallery) must contain("data-reason=\"juror_stopped\"")
-        val vote = route(app, FakeRequest(POST, s"/rate/round/${f.round.getId}/pageid/$pageId/select/1?rates=${f.round.rates.id}")
-          .withSession(Secured.UserName -> f.juror.email).withHeaders("X-Requested-With" -> "XMLHttpRequest")
-          .withCSRFToken).get
+        val vote = route(app,
+          FakeRequest(POST, s"/rate/round/${f.round.getId}/pageid/$pageId/select/1?rates=${f.round.rates.id}")
+            .withSession(Secured.UserName -> f.juror.email).withHeaders("X-Requested-With" -> "XMLHttpRequest")
+            .withCSRFToken)
+          .get
         status(vote) === CONFLICT
         (contentAsJson(vote) \ "error").as[String] === "round_closed"
         VoteJdbc.findBy(pageId, f.juror.getId, f.round.getId).map(_.rate) === Some(0)

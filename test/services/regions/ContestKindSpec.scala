@@ -65,7 +65,8 @@ class ContestKindSpec extends Specification {
     }
 
     "be the admin's when there is one" in {
-      ContestKind.monumentIdTemplate(contest("Wiki Loves Earth", "Ukraine").copy(monumentIdTemplate = Some("Custom"))) must
+      ContestKind.monumentIdTemplate(
+        contest("Wiki Loves Earth", "Ukraine").copy(monumentIdTemplate = Some("Custom"))) must
         beSome("Custom")
     }
 

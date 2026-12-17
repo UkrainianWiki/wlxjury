@@ -1,7 +1,7 @@
 package views
 
 import org.specs2.mutable.Specification
-import play.api.i18n.Messages.{parse, UrlMessageSource}
+import play.api.i18n.Messages.{UrlMessageSource, parse}
 import play.api.i18n.{DefaultMessagesApi, Lang, MessagesImpl}
 import services.distribution.RoundQuorum
 import services.distribution.RoundQuorum.{Bucket, FileFacts}
@@ -35,7 +35,8 @@ class QuorumSummarySpec extends Specification {
   private val q02 = RoundQuorum.plan(
     Seq(8 -> 11L, 9 -> 169L, 10 -> 202L, 11 -> 101L, 12 -> 22L, 13 -> 2L).map { case (rated, n) =>
       Bucket(f(13, rated = rated, held = 8), n)
-    }, from = 0, to = 1, eligible = 8)
+    },
+    from = 0, to = 1, eligible = 8)
 
   private def ids(p: RoundQuorum.Plan) = QuorumSummary.lines(p).map(_.id)
 
@@ -59,7 +60,8 @@ class QuorumSummarySpec extends Specification {
       // 2 → 1: 5 files with one rated row (the open one goes), 3 with a departed juror's open row
       val p = RoundQuorum.plan(Seq(Bucket(f(2, rated = 1), 5), Bucket(f(2, departed = 1, held = 1), 3)), 2, 1, 3)
       (ids(p) === Seq("added", "removed", "votes", "at")) and
-        (texts(p)(1) === "8 unrated tasks are removed, from jurors who have not voted on those files (3 of them held by paused or former jurors).") and
+        (texts(p)(
+          1) === "8 unrated tasks are removed, from jurors who have not voted on those files (3 of them held by paused or former jurors).") and
         (texts(p)(3) === "After the change, 8 files have 1 juror.")
     }
 
@@ -83,10 +85,12 @@ class QuorumSummarySpec extends Specification {
 
     "say, to all jurors (0), that a file restored with its jurors' tasks still aside doesn't go to them (review of #295)" in {
       // 2 eligible jurors: 4 files with both rows, 1 restored file with no vote row and both rows only in vote_aside
-      val p = RoundQuorum.plan(Seq(Bucket(f(2), 4), Bucket(f(0, held = 2, aside = 2), 1)), from = 2, to = 0, eligible = 2)
+      val p =
+        RoundQuorum.plan(Seq(Bucket(f(2), 4), Bucket(f(0, held = 2, aside = 2), 1)), from = 2, to = 0, eligible = 2)
       (p.added === 0L) and (p.after === Map(2 -> 4L, 0 -> 1L)) and (p.heldAside === 1L) and
         (ids(p) === Seq("none", "all")) and
-        (texts(p).last === "Each file then goes to every juror who can take files, except its author and, for 1 file brought back with tasks still set aside, the jurors who hold those tasks.") and
+        (texts(
+          p).last === "Each file then goes to every juror who can take files, except its author and, for 1 file brought back with tasks still set aside, the jurors who hold those tasks.") and
         (texts(RoundQuorum.plan(Seq(Bucket(f(0, held = 2, aside = 2), 3)), 2, 0, 2)).last must
           contain("for 3 files brought back")) and
         // one juror aside, the other gets it: still named
@@ -107,14 +111,17 @@ class QuorumSummarySpec extends Specification {
     }
 
     "say 1 file, 1 task and 1 juror, not 1 files, in English and French" in {
-      val one = RoundQuorum.plan(Seq(Bucket(f(3, rated = 3), 1), Bucket(f(3, rated = 1, departed = 1, held = 2), 1)), 3, 2, 3)
+      val one =
+        RoundQuorum.plan(Seq(Bucket(f(3, rated = 3), 1), Bucket(f(3, rated = 1, departed = 1, held = 2), 1)), 3, 2, 3)
       val en = texts(one)
       val fr = texts(one, "fr")
       (ids(one) === Seq("added", "removed", "votes", "at", "above")) and
-        (en(1) === "1 unrated task is removed, from a juror who has not voted on that file (1 of them held by a paused or former juror).") and
+        (en(
+          1) === "1 unrated task is removed, from a juror who has not voted on that file (1 of them held by a paused or former juror).") and
         (en(3) === "After the change, 1 file has 2 jurors.") and
         (en(4) === "1 file keeps more than 2 jurors, because all its 3 jurors have voted on it.") and
-        (fr(1) === "1 tâche non notée est retirée, à un juré qui n'a pas noté ce fichier (dont 1 d'un juré en pause ou d'un ancien juré).") and
+        (fr(
+          1) === "1 tâche non notée est retirée, à un juré qui n'a pas noté ce fichier (dont 1 d'un juré en pause ou d'un ancien juré).") and
         (fr(4) === "1 fichier garde plus de 2 jurés, car ses 3 jurés l'ont tous noté.") and
         (texts(q02, "fr")(3) === "507 fichiers gardent plus d'un juré, car leurs 8–13 jurés les ont tous notés.")
     }
@@ -130,7 +137,8 @@ class QuorumSummarySpec extends Specification {
         foreach(plans.flatMap(texts(_, l))) { t =>
           (t aka l must not(beEmpty)) and (t must not(contain("{"))) and (t must not(contain("''")))
         }
-      } and ((texts(q02, "uk")(1) must beMatching("(?s).*1.561.*")) and (texts(q02, "ru")(3) must contain("8–13"))).toResult
+      } and ((texts(q02, "uk")(1) must beMatching("(?s).*1.561.*")) and
+        (texts(q02, "ru")(3) must contain("8–13"))).toResult
     }
   }
 
@@ -138,8 +146,10 @@ class QuorumSummarySpec extends Specification {
 
     "be the files of the after column above it, by their votes kept: the page needs no second table" in {
       val plans = Seq(q02,
-        RoundQuorum.plan(Seq(Bucket(f(4, rated = 3), 2), Bucket(f(4, rated = 1, departed = 2, held = 2), 5),
-          Bucket(f(1, held = 1), 4)), from = 4, to = 2, eligible = 4),
+        RoundQuorum.plan(
+          Seq(Bucket(f(4, rated = 3), 2), Bucket(f(4, rated = 1, departed = 2, held = 2), 5),
+            Bucket(f(1, held = 1), 4)),
+          from = 4, to = 2, eligible = 4),
         RoundQuorum.plan(Seq(Bucket(f(5, rated = 5), 1), Bucket(f(3, rated = 3), 7), Bucket(f(2), 3)), 5, 1, 5))
       foreach(plans) { p =>
         (p.above === p.after.filter(_._1 > p.to)) and

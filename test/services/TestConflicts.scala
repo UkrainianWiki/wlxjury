@@ -16,7 +16,8 @@ object TestConflicts {
 
   private val distribution = TestRoundServices.handler()
   private val handler = new RoundConflictsHandler(Configuration.empty)
-  private val scheduler = new JobScheduler(Seq(handler, distribution), JobScheduler.Settings(mode = JobScheduler.Mode.Inline))
+  private val scheduler =
+    new JobScheduler(Seq(handler, distribution), JobScheduler.Settings(mode = JobScheduler.Mode.Inline))
   private val service = new RoundConflictsService(scheduler)
 
   private def dq(roundId: Long): Set[Long] = RoundImageJdbc.disqualified(roundId).map(_.pageId).toSet
@@ -24,29 +25,35 @@ object TestConflicts {
   /** The round's conflicts (`only` those, if given) disqualified by `by`; with `excludeCoi`, as the round form's tick
     * ([[RoundConflictsService.leaveOutIn]]: the flag too).
     */
-  def disqualify(roundId: Long, by: User, only: Option[Set[Long]] = None, excludeCoi: Boolean = false): Either[String, Seq[Long]] =
-    run(roundId, by, (round, s) =>
-      if (excludeCoi) service.leaveOutIn(by, round)(s)
-      else service.queueIn(by, round, RoundConflictsHandler.Action.Disqualify,
-        only.fold[RoundConflictsService.Selection](RoundConflictsService.Selection.All)(ids =>
-          RoundConflictsService.Selection.Pages(ids.toSeq.sorted)), None, RoundConflictsHandler.Source.Tab)(s))(
+  def disqualify(roundId: Long, by: User, only: Option[Set[Long]] = None, excludeCoi: Boolean = false)
+      : Either[String, Seq[Long]] =
+    run(roundId, by,
+      (round, s) =>
+        if (excludeCoi) service.leaveOutIn(by, round)(s)
+        else service.queueIn(by, round, RoundConflictsHandler.Action.Disqualify,
+          only.fold[RoundConflictsService.Selection](RoundConflictsService.Selection.All)(ids =>
+            RoundConflictsService.Selection.Pages(ids.toSeq.sorted)),
+          None, RoundConflictsHandler.Source.Tab)(s))(
       (before, after) => (after -- before).toSeq.sorted)
 
   /** The round's disqualified files among `pageIds` requalified by `by` with `reason`. */
   def requalify(roundId: Long, pageIds: Seq[Long], by: User,
       reason: String = RoundConflicts.RequalifyReason.MistakenMatch): Either[String, Seq[Long]] =
-    run(roundId, by, (round, s) => service.queueIn(by, round, RoundConflictsHandler.Action.Requalify,
-      RoundConflictsService.Selection.Pages(pageIds), Some(reason), RoundConflictsHandler.Source.Tab)(s))(
+    run(roundId, by,
+      (round, s) =>
+        service.queueIn(by, round, RoundConflictsHandler.Action.Requalify,
+          RoundConflictsService.Selection.Pages(pageIds), Some(reason), RoundConflictsHandler.Source.Tab)(s))(
       (before, after) => (before -- after).toSeq.sorted)
 
-  private def run(roundId: Long, by: User, queue: (Round, scalikejdbc.DBSession) => Either[services.jobs.JobError, services.jobs.Job])(
+  private def run(roundId: Long, by: User,
+      queue: (Round, scalikejdbc.DBSession) => Either[services.jobs.JobError, services.jobs.Job])(
       files: (Set[Long], Set[Long]) => Seq[Long]): Either[String, Seq[Long]] =
     Round.findById(roundId) match {
-      case None => Left("error.round.not.found")
+      case None        => Left("error.round.not.found")
       case Some(round) =>
         val before = dq(roundId)
         WriteTx.write(s => queue(round, s)) match {
-          case Left(e) => Left(e.key)
+          case Left(e)    => Left(e.key)
           case Right(job) =>
             scheduler.started(job.id)
             val done = services.jobs.JobJdbc.findById(job.id).get

@@ -24,12 +24,13 @@ class ContestHealthController @Inject() (cc: ControllerComponents, blocking: Blo
   private val settings = ContestHealth.Settings(config)
 
   def page(contestId: Long): EssentialAction =
-    withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) { user => implicit request =>
-      ContestJuryJdbc.findById(contestId).fold[Result](
-        NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
-      ) { contest =>
-        Ok(views.html.contestHealth(user, ContestHealth.report(contest, user, settings)))
-          .withHeaders(CACHE_CONTROL -> "no-store")
-      }
+    withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) {
+      user => implicit request =>
+        ContestJuryJdbc.findById(contestId).fold[Result](
+          NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
+        ) { contest =>
+          Ok(views.html.contestHealth(user, ContestHealth.report(contest, user, settings)))
+            .withHeaders(CACHE_CONTROL -> "no-store")
+        }
     }
 }

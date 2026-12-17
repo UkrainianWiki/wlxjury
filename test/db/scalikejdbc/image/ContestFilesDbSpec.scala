@@ -27,7 +27,8 @@ class ContestFilesDbSpec extends RollbackDbSpec {
     */
   private def categoryFixture()(implicit session: DBSession): Long = {
     def region(id: Long) =
-      if (id == 11) Some("123-456-0001") else if (id == 12) None
+      if (id == 11) Some("123-456-0001")
+      else if (id == 12) None
       else Some(f"${if (id % 2 == 1) "07" else "14"}-101-$id%04d")
     imageDao.batchInsert((1L to 12L).map(id => image(id, region(id))) :+ image(13L, Some("07-101-0013")))
     val categoryId = sql"INSERT INTO category (title) VALUES ('Category:Files')".updateAndReturnGeneratedKey()
@@ -126,7 +127,8 @@ class ContestFilesDbSpec extends RollbackDbSpec {
       val categoryId = categoryFixture()
       val prefixes = Seq("Category:Images from Wiki Loves Earth 2026 in ", "Category:Wiki Loves Earth 2026 in ")
       // a Serbian contest's source category, named after the country's
-      val detail = sql"INSERT INTO category (title) VALUES (${prefixes.head + "Serbia - detail"})".updateAndReturnGeneratedKey()
+      val detail =
+        sql"INSERT INTO category (title) VALUES (${prefixes.head + "Serbia - detail"})".updateAndReturnGeneratedKey()
       sql"INSERT INTO category_members (category_id, page_id) VALUES ($detail, 1), ($detail, 2)".update()
       CategoryLinkJdbc.addCountries(Seq(1L -> (prefixes.head + "Serbia"), 3L -> (prefixes(1) + "Tanzania")))
 

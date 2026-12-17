@@ -75,7 +75,8 @@ class RoundImageCheckSpec extends DbSpec {
         (job.status === JobStatus.Done) and
         // 13, 14 added; 5 and 9 'deleted'... 9 was 'deleted' already, 5 now; 6, 7 kept (no votes:
         // a file filled and not distributed yet, P3-1); 8's monument id
-        ((d \ "added").as[Long] === 2L) and ((d \ "statusFixed").as[Long] === 1L) and ((d \ "removed").as[Long] === 0L) and
+        ((d \ "added").as[Long] === 2L) and ((d \ "statusFixed").as[Long] === 1L) and ((d \ "removed").as[
+          Long] === 0L) and
         ((d \ "monumentFixed").as[Long] === 1L) and ((d \ "notMarkedDeleted").as[Long] === 1L) and
         ((d \ "orphansArchived").as[Long] === 2L) and ((d \ "rounds").as[Long] === 2L) and
         ((d \ "drift").as[Seq[String]].size === 1) and
@@ -85,8 +86,9 @@ class RoundImageCheckSpec extends DbSpec {
         (RoundImageJdbc.find(r1, 5L).map(_.status) === Some("deleted")) and
         (Seq(6L, 7L).map(p => RoundImageJdbc.find(r1, p).map(_.status)) === Seq(Some("in"), Some("in"))) and
         (RoundImageJdbc.byRound(r2).size === 4) and
-        (DB.readOnly(implicit s => sql"SELECT vote_id, criteria, rate, reason FROM criteria_rate_orphan ORDER BY vote_id"
-          .map(rs => (rs.long(1), rs.long(2), rs.int(3), rs.string(4))).list()) ===
+        (DB.readOnly(implicit s =>
+          sql"SELECT vote_id, criteria, rate, reason FROM criteria_rate_orphan ORDER BY vote_id"
+            .map(rs => (rs.long(1), rs.long(2), rs.int(3), rs.string(4))).list()) ===
           List((99998L, 6L, 3, "orphan"), (99999L, 7L, 2, "orphan")))
     }
 
@@ -139,8 +141,10 @@ class RoundImageCheckSpec extends DbSpec {
       s.started(queued.id)
       val job = JobJdbc.findById(queued.id).get
       // the measure of the worst step, for the record (db practices §5.5b): never asserted
-      println(s"round_image_check: ${steps.count(_._1 > 0)} steps archived rates of no vote, at most ${steps.map(_._1).max} " +
-        s"a step; the slowest took ${steps.map(_._2).max} ms")
+      println(
+        s"round_image_check: ${steps.count(_._1 > 0)} steps archived rates of no vote, at most ${steps.map(_._1).max} " +
+          s"a step; the slowest took ${steps.map(_._2).max} ms"
+      )
       (job.status === JobStatus.Done) and ((bounded.details(job) \ "orphansArchived").as[Long] === 600L) and
         (steps.map(_._1).max === RoundImageCheckHandler.OrphanBatch.toLong) and
         (steps.map(_._1).filter(_ > 0).toSeq === Seq(250L, 250L, 100L)) and
@@ -150,9 +154,10 @@ class RoundImageCheckSpec extends DbSpec {
     "leave out a round whose distribution is queued or running" in {
       val (r1, r2) = setUp()
       drift(r1)
-      DB.localTx(implicit s => scheduler.enqueue(NewJob(kind = RoundDistributionHandler.Kind, contestId = Some(10L),
-        subjectType = Some("round"), subjectId = Some(r1), dedupeKey = Some(RoundDistributionHandler.dedupeKey(r1)),
-        params = Json.obj("roundId" -> r1))))
+      DB.localTx(implicit s =>
+        scheduler.enqueue(NewJob(kind = RoundDistributionHandler.Kind, contestId = Some(10L),
+          subjectType = Some("round"), subjectId = Some(r1), dedupeKey = Some(RoundDistributionHandler.dedupeKey(r1)),
+          params = Json.obj("roundId" -> r1))))
       val d = details(run(RoundImageCheckHandler.allJob(root)))
       ((d \ "skipped").as[Seq[Long]] === Seq(r1)) and ((d \ "rounds").as[Long] === 1L) and
         (RoundImageInvariants.violations(r1) must not(beEmpty)) and (RoundImageInvariants.violations(r2) must beEmpty)

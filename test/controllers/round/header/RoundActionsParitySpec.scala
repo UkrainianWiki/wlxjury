@@ -19,30 +19,35 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
 
   private val rebalance = new RoundRebalanceService(TestRoundServices.inlineScheduler())
 
-  private final case class Case(phase: Phase, account: String, session: User, round: Round, c: PhaseContest, candidate: User,
+  private final case class Case(phase: Phase, account: String, session: User, round: Round, c: PhaseContest,
+      candidate: User,
       viewer: Option[Viewer], facts: RoundFacts, answers: Map[String, Availability]) {
     def administers: Boolean = Secured.administersRound(session, round)
-    def keyActive: Boolean   = JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).isDefined
-    def distribution = JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(round.getId)).get(round.getId)
+    def keyActive: Boolean = JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).isDefined
+    def distribution = JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType,
+      Seq(round.getId)).get(round.getId)
   }
 
   /** A contest with a round of every phase, each seen by each account. */
   private def cases(): Seq[Case] = {
     val c = phaseContest()
     // a juror of the contest in none of its rounds: the one to add
-    val candidate = User.create(User("candidate@example.com", "candidate@example.com", None, Set("jury"), Some("hash"), c.contest.id))
+    val candidate =
+      User.create(User("candidate@example.com", "candidate@example.com", None, Set("jury"), Some("hash"), c.contest.id))
     casesOf(c, candidate, Phase.all.map(phase => phase -> roundIn(c, phase)))
   }
 
   /** Each of `rounds` (in its phase) seen by each account of `c`. */
   private def casesOf(c: PhaseContest, candidate: User, rounds: Seq[(Phase, Round)]): Seq[Case] = {
-    val accounts = Seq("root" -> c.root, "admin" -> c.admin, "admin who judges it" -> c.adminJuror, "organizer" -> c.organizer,
-      "juror" -> c.jurors.head)
+    val accounts =
+      Seq("root" -> c.root, "admin" -> c.admin, "admin who judges it" -> c.adminJuror, "organizer" -> c.organizer,
+        "juror" -> c.jurors.head)
     for ((phase, round) <- rounds; (account, user) <- accounts) yield {
       val session = sessionOf(user, c.id)
-      val viewer  = RoundViewers.of(session, round)
-      val facts   = RoundActionFacts.read(session, round)
-      val answers = viewer.fold(RoundActions.all.map(_ -> (Hidden: Availability)).toMap)(RoundActions.of(RoundPhases.read(round), _, facts))
+      val viewer = RoundViewers.of(session, round)
+      val facts = RoundActionFacts.read(session, round)
+      val answers = viewer.fold(RoundActions.all.map(_ -> (Hidden: Availability)).toMap)(
+        RoundActions.of(RoundPhases.read(round), _, facts))
       Case(phase, account, session, round, c, candidate, viewer, facts, answers)
     }
   }
@@ -64,8 +69,9 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
 
   /** A source edit of the round that failed after saving its change: half applied. */
   private def halfApplied(c: PhaseContest, r: Round): Unit = DB.localTx { implicit s =>
-    val state  = """{"phase": "remove", "committed": true, "sourceVersion": 999999}"""
-    val params = s"""{"roundId": ${r.getId}, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Why"}"""
+    val state = """{"phase": "remove", "committed": true, "sourceVersion": 999999}"""
+    val params =
+      s"""{"roundId": ${r.getId}, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Why"}"""
     sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
           VALUES (${RoundMembershipHandler.Kind}, ${c.id}, 'round', ${r.getId}, 'failed', $params, $state)""".update(): Unit
   }
@@ -76,8 +82,9 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
     */
   private def differences(action: String, of: Seq[Case] = cases())(application: Case => Availability): Seq[String] = {
     val said = of.map(c => c -> application(c))
-    said.collect { case (c, a) if c.answers(action) != a =>
-      s"${c.phase.id}, ${c.account}: $action is ${c.answers(action)}, the application says $a"
+    said.collect {
+      case (c, a) if c.answers(action) != a =>
+        s"${c.phase.id}, ${c.account}: $action is ${c.answers(action)}, the application says $a"
     } ++ Option.when(!said.exists(_._2 == Offered))(s"$action: the application offers it in no case")
   }
 
@@ -91,17 +98,19 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
     */
   private def refusal(c: Case): Availability = {
     val service = new services.distribution.RoundConflictsService(
-      new services.jobs.JobScheduler(Nil, services.jobs.JobScheduler.Settings(mode = services.jobs.JobScheduler.Mode.Inline)))
+      new services.jobs.JobScheduler(Nil,
+        services.jobs.JobScheduler.Settings(mode = services.jobs.JobScheduler.Mode.Inline)))
     DB.localTx { implicit s =>
       val answer = service.queueIn(c.session, Round.findById(c.round.getId).get,
-        services.distribution.RoundConflictsHandler.Action.Disqualify, services.distribution.RoundConflictsService.Selection.Pages(Nil),
+        services.distribution.RoundConflictsHandler.Action.Disqualify,
+        services.distribution.RoundConflictsService.Selection.Pages(Nil),
         None, services.distribution.RoundConflictsHandler.Source.Tab)
       s.connection.rollback()
       answer
     } match {
       case Left(e) if e.key == "coi.disqualify.stale" => Offered
-      case Left(e)                                   => Refused(e.key)
-      case Right(job)                                => sys.error(s"a job queued for no file: $job")
+      case Left(e)                                    => Refused(e.key)
+      case Right(job)                                 => sys.error(s"a job queued for no file: $job")
     }
   }
 
@@ -143,7 +152,8 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
 
     "say of the jurors per file what the round form shows (RoundQuorum.offered) and what the change answers each number (RoundQuorum.refusal, through the preview), for the admin who judges it too (2026-12-10), also of rounds where no juror can take files" in {
       val c = phaseContest()
-      val candidate = User.create(User("candidate@example.com", "candidate@example.com", None, Set("jury"), Some("hash"), c.contest.id))
+      val candidate =
+        User.create(User("candidate@example.com", "candidate@example.com", None, Set("jury"), Some("hash"), c.contest.id))
       def update(q: SQL[Nothing, NoExtractor]): Unit = DB.autoCommit(implicit s => q.update(): Unit)
       // an open and a stopped round whose jurors are all paused, each of whom would take files once resumed
       val paused = Seq(Phase.Open, Phase.Stopped).map { phase =>
@@ -159,7 +169,8 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
         Phase.Open -> Round.findById(r.getId).get
       }
       val all = casesOf(c, candidate, Phase.all.map(phase => phase -> roundIn(c, phase)) ++ paused :+ noTaker)
-      def answersOf(r: Round) = all.filter(cs => cs.round.getId == r.getId && cs.administers).map(_.answers("round-quorum-form")).distinct
+      def answersOf(r: Round) =
+        all.filter(cs => cs.round.getId == r.getId && cs.administers).map(_.answers("round-quorum-form")).distinct
       (paused.flatMap(p => answersOf(p._2)).distinct === Seq(Refused(RoundQuorum.NoneActivePausedKey))) and
         (answersOf(noTaker._2) === Seq(Refused(RoundQuorum.NoneActiveAddKey))) and
         (differences("round-quorum-form", all) { c =>
@@ -167,11 +178,11 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
             if (RoundQuorum.offered(c.round)) {
               // what the change itself answers every number from all jurors to one above the round's: offered if one
               // passes; refused, in its one reason, if none does
-              val answers = (0 to c.round.distribution + 1).map(n => RoundQuorum.preview(c.round, Some(n)).refusal.map(_.key))
+              val answers =
+                (0 to c.round.distribution + 1).map(n => RoundQuorum.preview(c.round, Some(n)).refusal.map(_.key))
               if (answers.contains(None)) Offered
               else Refused(answers.flatten.distinct.mkString(" | "))
-            }
-            else if (c.round.distributing) Hidden
+            } else if (c.round.distributing) Hidden
             else RoundQuorum.preview(c.round, Some(if (c.round.distribution == 1) 2 else 1)).refusal
               .fold[Availability](Hidden)(e => Refused(e.key))
           }
@@ -181,9 +192,9 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
     "say of a change of the files what the round form shows beside the source (sourceEditState), then a job on the key" in {
       def state(c: Case, busyKey: String, linked: => Option[String]): Availability =
         RoundSourcePreviewController.sourceEditState(c.session, c.round) match {
-          case None                                    => Hidden
-          case Some(h: SourceEditState.HalfApplied)    => Refused(RoundJobGate.keyOf(h.job))
-          case Some(SourceEditState.Offered)           =>
+          case None                                 => Hidden
+          case Some(h: SourceEditState.HalfApplied) => Refused(RoundJobGate.keyOf(h.job))
+          case Some(SourceEditState.Offered)        =>
             if (c.keyActive) Refused(busyKey) else linked.fold[Availability](Offered)(Refused(_))
         }
       // a round that takes this one's files, or leaves them out, has a job (RoundMembershipHandler.refusal)
@@ -195,16 +206,17 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
       }
       val all = cases()
       (differences("round-source-preview-submit", all)(state(_, RoundSourcePreviewController.BusyKey, None)) ++
-        differences("round-source-apply-submit", all)(c => state(c, RoundMembershipHandler.BusyKey, linkedBusy(c)))) must beEmpty
+        differences("round-source-apply-submit", all)(c =>
+          state(c, RoundMembershipHandler.BusyKey, linkedBusy(c)))) must beEmpty
     }
 
     "say of Distribute what the round's setup step says (RoundNextStep)" in {
       differences("round-jurors-form") { c =>
         acting(c) {
           RoundNextStep.of(c.round, c.distribution, RoundNextStep.inCount(c.round)) match {
-            case None                              => Hidden
+            case None                                 => Hidden
             case Some(step) if step.distributeAllowed => Offered
-            case Some(step)                        => Refused(step.state.reasonKey.get)
+            case Some(step)                           => Refused(step.state.reasonKey.get)
           }
         }
       } must beEmpty
@@ -214,14 +226,16 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
       differences("round-start-stop") { c =>
         acting(c) {
           RoundStartBlock.of(c.round).fold[Availability](Offered)(block =>
-            Refused(RoundStartBlock.refusedKey(block, User.findRoundJurors(c.round.getId).nonEmpty, RoundStartBlock.reviewFirst(c.distribution))))
+            Refused(RoundStartBlock.refusedKey(block, User.findRoundJurors(c.round.getId).nonEmpty,
+              RoundStartBlock.reviewFirst(c.distribution))))
         }
       } must beEmpty
     }
 
     "say of a start or a stop in a retired contest what Round.setActiveOutcome answers, for every round given out or held" in {
       val c = phaseContest()
-      val rounds = (Phase.givenOut ++ Phase.held).toSeq.sortBy(Phase.all.indexOf(_)).map(phase => phase -> roundIn(c, phase))
+      val rounds =
+        (Phase.givenOut ++ Phase.held).toSeq.sortBy(Phase.all.indexOf(_)).map(phase => phase -> roundIn(c, phase))
       DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}".update())
       val all = casesOf(c, c.jurors.head, rounds)
       // what the page posts (snippets/startStop): a Stop of a round open, or held to open again when its job ends
@@ -229,22 +243,26 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
       // Asked once per round, after every account's answer is read: a Stop done changes the round
       lazy val outcome: Map[Long, Round.StartStop] = rounds.map { case (_, r) =>
         val stored = Round.findById(r.getId).get
-        val open   = RoundJobHold.of(stored).fold(stored.active)(_.open)
+        val open = RoundJobHold.of(stored).fold(stored.active)(_.open)
         r.getId -> Round.setActiveOutcome(r.getId, active = !open, c.admin.id)
       }.toMap
       val diffs = differences("round-start-stop", all) { c =>
-        acting(c)(if (outcome(c.round.getId) == Round.StartStop.Refused) Refused("round.start.refused.retired") else Offered)
+        acting(c)(
+          if (outcome(c.round.getId) == Round.StartStop.Refused) Refused("round.start.refused.retired") else Offered)
       }
       // root: a retired contest's admins administer it no more (ContestPermission), so they have no Start or Stop
       val byPhase = all.filter(_.account == "root").map(c => c.phase -> c.answers("round-start-stop")).toMap
       (all.map(_.facts.contestRetired).distinct must_== Seq(true)) and (diffs must beEmpty) and
         (byPhase must_== Map[Phase, Availability](Phase.Open -> Offered, Phase.HeldOpen -> Offered,
-          Phase.Stopped -> Refused("round.start.refused.retired"), Phase.HeldStopped -> Refused("round.start.refused.retired"),
-          Phase.FrozenForOther -> Refused("round.start.refused.retired"), Phase.LeftFrozen -> Refused("round.start.refused.retired")))
+          Phase.Stopped -> Refused("round.start.refused.retired"),
+          Phase.HeldStopped -> Refused("round.start.refused.retired"),
+          Phase.FrozenForOther -> Refused("round.start.refused.retired"),
+          Phase.LeftFrozen -> Refused("round.start.refused.retired")))
     }
 
     "say of \"Find the matching files again\" what RoundStartBlock.mayFindFilesAgain says" in {
-      differences("round-find-again")(c => acting(c)(if (RoundStartBlock.mayFindFilesAgain(c.round)) Offered else Hidden)) must beEmpty
+      differences("round-find-again")(c =>
+        acting(c)(if (RoundStartBlock.mayFindFilesAgain(c.round)) Offered else Hidden)) must beEmpty
     }
 
     "say of a juror's pause what the POST answers (setJurorActive), where the jurors' table has the button" in {
@@ -267,13 +285,15 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
       // beside a round of every phase: a stopped round and an open one with a job on their key that does not hold them,
       // a stopped round with a change half applied
       val busyStopped = roundIn(c, Phase.Stopped)
-      val busyOpen    = roundIn(c, Phase.Open)
+      val busyOpen = roundIn(c, Phase.Open)
       Seq(busyStopped, busyOpen).foreach(r =>
-        job(c, r, RoundDistributionHandler.Kind, None, "roundId" -> r.getId, "mode" -> RoundDistributionHandler.Mode.Distribute))
+        job(c, r, RoundDistributionHandler.Kind, None, "roundId" -> r.getId,
+          "mode" -> RoundDistributionHandler.Mode.Distribute))
       val half = roundIn(c, Phase.Stopped)
       halfApplied(c, half)
       val rounds = Phase.all.map(phase => phase -> roundIn(c, phase)) ++
-        Seq(busyStopped, busyOpen, half).map(r => RoundPhases.read(Round.findById(r.getId).get) -> Round.findById(r.getId).get)
+        Seq(busyStopped, busyOpen, half).map(r =>
+          RoundPhases.read(Round.findById(r.getId).get) -> Round.findById(r.getId).get)
       val all = casesOf(c, c.jurors.head, rounds)
       // the tab's own reading (RoundReviewController.files): the header's phase and facts, with what the two actions need
       def tab(cs: Case, action: Int): Availability = {
@@ -287,7 +307,8 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
       def gate(cs: Case): Availability = acting(cs)(refusal(cs))
       val diffs = all.flatMap { cs =>
         val (d, r, g) = (tab(cs, 0), tab(cs, 1), gate(cs))
-        Option.when(d != g || r != g)(s"${cs.phase.id} (round ${cs.round.getId}), ${cs.account}: the tab says $d and $r, the gate $g")
+        Option.when(d != g || r != g)(
+          s"${cs.phase.id} (round ${cs.round.getId}), ${cs.account}: the tab says $d and $r, the gate $g")
       }
       val admin = all.filter(_.account == "admin").drop(Phase.all.size).map(gate)
       (diffs must beEmpty) and
@@ -297,7 +318,8 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
         (all.exists(cs => cs.phase == Phase.Stopped && gate(cs) == Offered) must beTrue) and
         // part 3: an open round offered as a stopped one, also to the admin who judges it (the maintainer, 2026-12-10)
         (all.filter(cs => cs.phase == Phase.Open && cs.round.getId == rounds.find(_._1 == Phase.Open).get._2.getId)
-          .map(cs => cs.account -> gate(cs)).toMap.view.filterKeys(Set("admin", "root", "admin who judges it")).toMap must_==
+          .map(cs => cs.account -> gate(cs)).toMap.view.filterKeys(
+            Set("admin", "root", "admin who judges it")).toMap must_==
           Map[String, Availability]("admin" -> Offered, "root" -> Offered, "admin who judges it" -> Offered))
     }
 
@@ -306,7 +328,8 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
       val all = cases()
       (differences("round-form-reapply", all)(c => acting(c)(if (reapplyable(c)) Offered else Hidden)) ++
         differences("round-form-save", all)(c => acting(c)(if (reapplyable(c)) Hidden else Offered)) ++
-        differences("round-cache-start", all)(c => acting(c)(if (reapplyable(c) || c.round.inReview) Hidden else Offered))) must beEmpty
+        differences("round-cache-start", all)(c =>
+          acting(c)(if (reapplyable(c) || c.round.inReview) Hidden else Offered))) must beEmpty
     }
 
     "say of the conflicts' own Save what RoundEditState.excludeCoi locks and the save refuses of the tick (RoundConflictsService.leaveOutIn, as the account, rolled back), for a round of every phase, its box off and on [task B5]" in {
@@ -322,23 +345,26 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
       halfApplied(c, half)
       val all = casesOf(c, c.jurors.head, off ++ on :+ (Phase.Stopped -> Round.findById(half.getId).get))
       val service = new services.distribution.RoundConflictsService(
-        new services.jobs.JobScheduler(Nil, services.jobs.JobScheduler.Settings(mode = services.jobs.JobScheduler.Mode.Inline)))
+        new services.jobs.JobScheduler(Nil,
+          services.jobs.JobScheduler.Settings(mode = services.jobs.JobScheduler.Mode.Inline)))
       def save(cs: Case): Availability = acting(cs) {
         val stored = Round.findById(cs.round.getId).get
         if (!RoundEditState.givenOut(stored)) Hidden
-        else RoundEditState.load(cs.session, stored, Round.findByContest(stored.contestId), criteriaEnabled = true).excludeCoi.reason match {
-          case Some((key, _)) => Refused(key)
+        else RoundEditState.load(cs.session, stored, Round.findByContest(stored.contestId),
+          criteriaEnabled = true).excludeCoi.reason match {
+          case Some((key, _))            => Refused(key)
           case None if stored.excludeCoi => Offered
-          case None =>
+          case None                      =>
             val outcome = DB.localTx { implicit s =>
               val o = service.leaveOutIn(cs.session, stored)
               s.connection.rollback()
               o
             }
             outcome match {
-              case Left(e) if e.key == "coi.action.busy" || e.key == "coi.action.setup" => Refused("coi.remove.distributing")
+              case Left(e) if e.key == "coi.action.busy" || e.key == "coi.action.setup" =>
+                Refused("coi.remove.distributing")
               case Left(e) if services.distribution.RoundConflictsService.FlagUnset(e.key) => Refused(e.key)
-              case _ => Offered
+              case _                                                                       => Offered
             }
         }
       }
@@ -349,7 +375,8 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
         (admin.count(_._2 == Refused("coi.remove.distributing")) === 2) and
         (admin.last._2 === Refused(RoundEditState.CoiLockedKey)) and
         // the admin who judges the open round is offered the box as the admin is (the maintainer, 2026-12-10)
-        (all.filter(cs => cs.account == "admin who judges it" && cs.phase == Phase.Open).map(_.answers("round-coi-save")) must
+        (all.filter(cs => cs.account == "admin who judges it" && cs.phase == Phase.Open).map(
+          _.answers("round-coi-save")) must
           contain(be_==(Offered: Availability)).forall)
     }
 
@@ -365,8 +392,9 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
       }
       val half = roundIn(c, Phase.Stopped)
       halfApplied(c, half)
-      val all = casesOf(c, c.jurors.head, Phase.all.map(phase => phase -> roundIn(c, phase)) :+
-        (Phase.Stopped -> Round.findById(bare.getId).get) :+ (Phase.Stopped -> Round.findById(half.getId).get))
+      val all = casesOf(c, c.jurors.head,
+        Phase.all.map(phase => phase -> roundIn(c, phase)) :+
+          (Phase.Stopped -> Round.findById(bare.getId).get) :+ (Phase.Stopped -> Round.findById(half.getId).get))
       // Refusals of distributeNewFiles no fixture round here reaches, each held by a spec of its own: a failed fill given
       // up after its attempts (GivenUp: RoundDistributionJobSpec), the previous rounds unreadable (previousRounds:
       // PreviousRoundsMergeSpec), a round it leaves out or one leaving it out being filled (excludedRounds,
@@ -374,9 +402,12 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
       // RoundEditPageSpec through the form), "Also give out the waiting files" alone on a round without such files (the
       // top-up's require: no spec refuses it; File rules shows that tick only where a round has them)
       // the save's own service on a scheduler that never runs a job: what it queues stays queued until taken out below
-      val service = new RoundService(Round, new services.jobs.JobScheduler(Seq(TestRoundServices.handler()),
-        services.jobs.JobScheduler.Settings(mode = services.jobs.JobScheduler.Mode.Background)), TestRoundServices.handler())
-      def lastId(table: SQLSyntax): Long = DB.readOnly(implicit s => sql"SELECT COALESCE(MAX(id), 0) FROM $table".map(_.long(1)).single().get)
+      val service = new RoundService(Round,
+        new services.jobs.JobScheduler(Seq(TestRoundServices.handler()),
+          services.jobs.JobScheduler.Settings(mode = services.jobs.JobScheduler.Mode.Background)),
+        TestRoundServices.handler())
+      def lastId(table: SQLSyntax): Long =
+        DB.readOnly(implicit s => sql"SELECT COALESCE(MAX(id), 0) FROM $table".map(_.long(1)).single().get)
       // the press as RoundController's save makes it ("Distribute new files" ticked, nothing listed), read as the page
       // reads an answer: a job queued or resumed, offered; any refusal by its key (a require's text by its own, so that a
       // refusal of another kind shows as a difference); the job and the change log's rows it wrote taken out, so that each
@@ -388,13 +419,15 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
           val (jobs, changes) = (lastId(sqls"job"), lastId(sqls"contest_change"))
           val answer: Availability =
             try service.distributeNewFiles(stored.getId, cs.session.id, newFiles = true) match {
-              case RoundService.AlreadyRunning(_)               => Refused("round.distribute.running")
-              case RoundService.GivenUp(_)                      => Refused("round.distribute.attempts")
-              case RoundService.Started(_) | RoundService.Resumed(_) => Offered
-            } catch {
+                case RoundService.AlreadyRunning(_)                    => Refused("round.distribute.running")
+                case RoundService.GivenUp(_)                           => Refused("round.distribute.attempts")
+                case RoundService.Started(_) | RoundService.Resumed(_) => Offered
+              }
+            catch {
               case e: RoundDistributionHandler.ExcludeRoundsRefused => Refused(e.refusal.key)
-              case e: IllegalArgumentException if User.findRoundJurors(stored.getId).isEmpty &&
-                  String.valueOf(e.getMessage).contains("empty jury") => Refused("round.new.files.locked")
+              case e: IllegalArgumentException
+                  if User.findRoundJurors(stored.getId).isEmpty &&
+                    String.valueOf(e.getMessage).contains("empty jury") => Refused("round.new.files.locked")
               case e: IllegalArgumentException => Refused(s"require: ${e.getMessage}")
             }
           DB.autoCommit { implicit s =>
@@ -440,22 +473,25 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
       }
       // a later round taking its files, of a round held in review and of one given out
       val takenReady = roundIn(c, Phase.Ready)
-      val takenOpen  = roundIn(c, Phase.Open)
+      val takenOpen = roundIn(c, Phase.Open)
       Seq(takenReady, takenOpen).foreach(r =>
         roundDao.create(Round(None, 0, Some(s"After ${r.getId}"), c.id, previous = Some(r.getId.toString))))
       // a job on its key that does not hold it (queued); a change half applied
       val busy = roundIn(c, Phase.Open)
-      job(c, busy, RoundDistributionHandler.Kind, None, "roundId" -> busy.getId, "mode" -> RoundDistributionHandler.Mode.Distribute)
+      job(c, busy, RoundDistributionHandler.Kind, None, "roundId" -> busy.getId,
+        "mode" -> RoundDistributionHandler.Mode.Distribute)
       val half = roundIn(c, Phase.Stopped)
       halfApplied(c, half)
       // and one with rows of rate 0 only, which offers it
       val free = roundIn(c, Phase.Stopped)
-      val all = casesOf(c, c.jurors.head, Seq(cast, marked, aside, takenReady, takenOpen, busy, half, free)
-        .map(r => RoundPhases.read(Round.findById(r.getId).get) -> Round.findById(r.getId).get))
+      val all = casesOf(c, c.jurors.head,
+        Seq(cast, marked, aside, takenReady, takenOpen, busy, half, free)
+          .map(r => RoundPhases.read(Round.findById(r.getId).get) -> Round.findById(r.getId).get))
       val keys = all.filter(_.account == "admin").map(_.answers("round-rating-save"))
       (differences("round-rating-save", all)(rating) must beEmpty) and
         (keys must_== Seq(RoundService.RatingVotedKey, RoundService.RatingVotedKey, RoundService.RatingVotedKey,
-          RoundService.RatingTakenKey, RoundService.RatingTakenKey, RoundService.RatingJobKey, RoundService.RatingHalfAppliedKey)
+          RoundService.RatingTakenKey, RoundService.RatingTakenKey, RoundService.RatingJobKey,
+          RoundService.RatingHalfAppliedKey)
           .map(Refused(_)) :+ Offered)
     }
 
@@ -472,9 +508,11 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
     }
 
     "name its refusals by the application's message keys" in {
-      val all  = RoundFacts(busy = true)
+      val all = RoundFacts(busy = true)
       def keys(action: String, facts: RoundFacts = RoundFacts()) =
-        (for (p <- Phase.all; v <- Viewer.all) yield RoundActions.of(p, v, facts)(action)).collect { case Refused(key) => key }.toSet
+        (for (p <- Phase.all; v <- Viewer.all) yield RoundActions.of(p, v, facts)(action)).collect {
+          case Refused(key) => key
+        }.toSet
       keys("round-juror-add-form") ++ keys("round-juror-add-form", all) must_== Set(RoundRebalanceHandler.BusyKey,
         RoundRebalanceHandler.FrozenKey, RoundRebalanceHandler.SettingUpKey)
       keys("round-juror-add-form", RoundFacts(contestRetired = true)) must contain(RoundRebalanceHandler.RetiredKey)
@@ -482,8 +520,10 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
       keys("round-juror-reassign-form") must_== Set(RoundRebalanceHandler.BusyKey, RoundRebalanceHandler.FrozenKey,
         RoundRebalanceHandler.ReassignNotRunningKey)
       keys("round-juror-reassign-form", RoundFacts(legacy = true)) must contain(RoundRebalanceHandler.ReassignLegacyKey)
-      keys("round-quorum-form") ++ keys("round-quorum-form", all) must_== Set(RoundQuorum.BusyKey, RoundRebalanceHandler.FrozenKey)
-      keys("round-quorum-form", RoundFacts(takers = false)) ++ keys("round-quorum-form", RoundFacts(takers = false, resumable = true)) must
+      keys("round-quorum-form") ++ keys("round-quorum-form", all) must_== Set(RoundQuorum.BusyKey,
+        RoundRebalanceHandler.FrozenKey)
+      keys("round-quorum-form", RoundFacts(takers = false)) ++ keys("round-quorum-form",
+        RoundFacts(takers = false, resumable = true)) must
         contain(allOf(RoundQuorum.NoneActiveAddKey, RoundQuorum.NoneActivePausedKey))
       keys("round-source-preview-submit", all) must_== Set(RoundSourcePreviewController.BusyKey)
       keys("round-source-apply-submit") ++ keys("round-source-apply-submit", all) must_==

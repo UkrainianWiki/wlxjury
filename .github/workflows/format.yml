@@ -1,0 +1,51 @@
+# Checks that the Scala and sbt files are formatted by scalafmt with .scalafmt.conf (`sbt fmtCheck`;
+# workflow practices §5.5; plan docs/plans/2026-12-17-scalafmt-check.md §7.2). A job of its own, so
+# a format failure never hides or delays the suite's result. It needs no database and no
+# scalawiki: formatting reads only the sources. Wikimedia access is anonymous (CLAUDE.md,
+# Testing): never pass COMMONS_* or SCALAWIKI_* credentials here. The job name is stable, so the
+# master ruleset can require it. Actions are pinned by commit SHA, the release as a comment
+# (dependencies practices §2.2).
+name: Format
+
+on:
+  # Any base branch: stacked PRs target the PR below them, not master.
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # PRs: one group per PR, and a new push cancels the PR's older run; pushes get a group per commit.
+  group: format-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('{0}-{1}', github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scalafmt:
+    name: scalafmt
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: 17
+          # Caches ~/.ivy2/cache, ~/.sbt and the Coursier cache (with the scalafmt core the plugin
+          # fetches), keyed on the build files
+          cache: sbt
+          cache-jdk: false
+
+      # sbt 1.x, without setup-sbt's sbt 2.x disk cache (as in ci.yml)
+      - uses: sbt/setup-sbt@ecad189dd245444b9ae0a0cd5922fd938b88906f # v1.5.12
+        with:
+          disk-cache: false
+
+      # The build files first, then every source set, Gatling's included (build.sbt's alias).
+      - name: sbt fmtCheck
+        run: python3 scripts/agent-check.py --timeout 600 -- sbt -Dfile.encoding=UTF-8 fmtCheck

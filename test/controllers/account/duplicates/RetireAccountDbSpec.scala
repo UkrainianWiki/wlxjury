@@ -1,6 +1,7 @@
 package controllers
 package account.duplicates
 
+import RetireAccountFixture.{image, invitation, retired, roundOf, stored}
 import db.scalikejdbc._
 import org.intracer.wmua.{CommentJdbc, ContestJury, Image, Vote}
 import play.api.Configuration
@@ -8,14 +9,13 @@ import scalikejdbc._
 import services.AccountRetirement._
 import services.distribution.{RoundRebalanceHandler, RoundRebalanceService}
 import services.{AccountRetirement, TestRoundServices}
+import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.{AccountTestSupport, DbSpec}
-import RetireAccountFixture.{image, invitation, retired, roundOf, stored}
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}
-import scala.concurrent.{Await, Future}
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.duration._
-import testkit.Fixtures.{adminContest, verifiedRoot}
+import scala.concurrent.{Await, Future}
 
 /** Retiring an account on the database alone, without the Play app ([[AccountRetirement]]): who may retire which
   * account, what makes an account not empty, the round job refusal (M4), and the races with `round_user` inserts
@@ -59,8 +59,9 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport {
       // refused: nothing written, logged by ids with the reason
       val (refused, lines) = accountLog(AccountRetirement.retire(admin10, adminTarget.getId, Some(10), None))
       refused === Left(AdminAccount)
-      lines === Seq(s"account_retire_refused accountId=${adminTarget.getId} byAccountId=${admin10.getId} contestId=10 " +
-        "reason=admin_account")
+      lines === Seq(
+        s"account_retire_refused accountId=${adminTarget.getId} byAccountId=${admin10.getId} contestId=10 " +
+          "reason=admin_account")
       AccountRetirement.retire(organizer, inTen.getId, Some(10), None) === Left(NotAllowed)
       AccountRetirement.retire(admin10, inBoth.getId, Some(10), None) === Left(NotAllowed)
       AccountRetirement.retire(root, otherRoot.getId, None, None) === Left(RootAccount)
@@ -176,7 +177,8 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport {
       */
     def setUp(): (ContestJury, Round, Seq[User], User, User) = {
       implicit val contest: ContestJury = createContests(10).head
-      val imgs = (1 to 4).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, monumentId = Some(s"12-345-$i")))
+      val imgs =
+        (1 to 4).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, monumentId = Some(s"12-345-$i")))
       imageDao.batchInsert(imgs)
       CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
       val js = createUsers("jury", 1 to 2).sortBy(_.getId)
@@ -266,9 +268,11 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport {
       retired(y) must beFalse
       // at once, from two threads: one retires, the other finds its kept account retired
       val (a, b) = (person("A", "a@example.org", Some(10)), person("B", "b@example.org", Some(10)))
-      val both = Await.result(Future.sequence(Seq(
-        Future(AccountRetirement.retire(admin, a.getId, Some(10), Some(b.getId))),
-        Future(AccountRetirement.retire(admin, b.getId, Some(10), Some(a.getId))))), 30.seconds)
+      val both = Await.result(
+        Future.sequence(Seq(
+          Future(AccountRetirement.retire(admin, a.getId, Some(10), Some(b.getId))),
+          Future(AccountRetirement.retire(admin, b.getId, Some(10), Some(a.getId))))),
+        30.seconds)
       both.count(_.isRight) === 1
       both.filter(_.isLeft) === Seq(Left(KeptGone))
       Seq(a, b).count(retired) === 1

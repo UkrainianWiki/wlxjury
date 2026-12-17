@@ -3,7 +3,7 @@ package views
 import org.jsoup.Jsoup
 import org.specs2.mutable.Specification
 import play.api.i18n.Messages
-import play.api.i18n.Messages.{parse, UrlMessageSource}
+import play.api.i18n.Messages.{UrlMessageSource, parse}
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path, Paths}
@@ -31,20 +31,23 @@ class HelpLinksSpec extends Specification {
   private val IdTag = """<a id="[^"]+"></a>""".r
 
   /** The guide's words for a topic: after its id (and any ids beside it, and a heading right after them), up to the
-    * next id or heading. */
+    * next id or heading.
+    */
   private def paragraph(page: String, anchor: String): String = {
     val text = read(userDocs.resolve(page))
     val tag = s"""<a id="$anchor"></a>"""
     val at = text.indexOf(tag)
-    if (at < 0) "" else {
+    if (at < 0) ""
+    else {
       val rest = text.substring(at + tag.length).replaceFirst("""^(?:\s*<a id="[^"]+"></a>)*\s*""", "")
       val lines = rest.linesIterator.toSeq
       val body = if (lines.headOption.exists(_.startsWith("#"))) lines.drop(1) else lines
       body.indexWhere(l => l.trim.startsWith("#") || IdTag.findFirstIn(l).isDefined) match {
         case -1 => body.mkString("\n")
-        case i =>
+        case i  =>
           val last = body(i)
-          val before = if (last.trim.startsWith("#")) "" else IdTag.findFirstMatchIn(last).fold(last)(m => last.substring(0, m.start))
+          val before = if (last.trim.startsWith("#")) ""
+          else IdTag.findFirstMatchIn(last).fold(last)(m => last.substring(0, m.start))
           (body.take(i) :+ before).mkString("\n")
       }
     }
@@ -58,7 +61,8 @@ class HelpLinksSpec extends Specification {
   }.toMap
 
   /** Every `helpLink("…")` / `helpSection("…")` key in the templates, and a field's help with its
-    * link (`withHelp(text, "…")`, editRound and imageFiltering), with its file. */
+    * link (`withHelp(text, "…")`, editRound and imageFiltering), with its file.
+    */
   private lazy val placed: Seq[(String, String)] = {
     val Call = """(?:help(?:Link|Section)\(|withHelp\([^
 ]*?,\s*|Symbol\("_helpTopic"\)\s*->\s*|helpTopic\s*=\s*Some\()"([^"]*)"(?:\))?""".r
@@ -72,7 +76,8 @@ class HelpLinksSpec extends Specification {
     "point at a page of docs/user and an explicit id in it" in {
       val problems = HelpLinks.topics.toSeq.sortBy(_._1).flatMap { case (key, t) =>
         if (!Files.isRegularFile(userDocs.resolve(t.page))) Seq(s"$key: no docs/user/${t.page}")
-        else if (t.anchor.nonEmpty && !ids(t.page).contains(t.anchor)) Seq(s"$key: no <a id=\"${t.anchor}\"> in ${t.page}")
+        else if (t.anchor.nonEmpty && !ids(t.page).contains(t.anchor))
+          Seq(s"$key: no <a id=\"${t.anchor}\"> in ${t.page}")
         else Nil
       }
       (HelpLinks.topics.size must be_>=(100)) and (problems must beEmpty)
@@ -85,7 +90,7 @@ class HelpLinksSpec extends Specification {
       val problems = HelpLinks.topics.toSeq.sortBy(_._1).flatMap { case (key, t) =>
         t.label.toSeq.flatMap { labelKey =>
           messages("en").get(labelKey) match {
-            case None => Seq(s"$key: no message $labelKey")
+            case None          => Seq(s"$key: no message $labelKey")
             case Some(pattern) =>
               val label = pattern.replace("''", "'").replaceAll("""\s*\(optional\)\s*$""", "")
               val words = paragraph(t.page, t.anchor).replaceAll("""\s+""", " ")
@@ -108,7 +113,8 @@ class HelpLinksSpec extends Specification {
 
     "give Jurors and voting, and its files for each juror, their own paragraphs of A round's jurors" in {
       (HelpLinks.topics.get("jurors-and-voting") must beSome(HelpTopic("round-jurors.md", "a-jurors-and-voting"))) and
-        (HelpLinks.topics.get("files-for-each-juror") must beSome(HelpTopic("round-jurors.md", "a-files-for-each-juror"))) and
+        (HelpLinks.topics.get("files-for-each-juror") must beSome(
+          HelpTopic("round-jurors.md", "a-files-for-each-juror"))) and
         // the page's name and the line's heading, as the tool shows them (round.tab.jurors, round.jurors.section.share)
         (paragraph("round-jurors.md", "a-jurors-and-voting") must contain("**Jurors and voting**")) and
         (paragraph("round-jurors.md", "a-files-for-each-juror") must contain("**Files for each juror**"))
@@ -158,7 +164,8 @@ class HelpLinksSpec extends Specification {
         (Guide.versionOf("""{"version":"26.12"}""") must beSome("26.12")) and
         (Guide.versionOf("""{"version":"26.11.18-SNAPSHOT"}""") must beNone) and
         (Guide.versionOf("{}") must beNone) and
-        (HelpLinks.url("statistics", Guide.versionOf("""{"version":"26.11.18-SNAPSHOT"}""").getOrElse(Guide.Fallback)) must
+        (HelpLinks.url("statistics",
+          Guide.versionOf("""{"version":"26.11.18-SNAPSHOT"}""").getOrElse(Guide.Fallback)) must
           beSome("https://github.com/UkrainianWiki/wlxjury/blob/master/docs/user/statistics.md#o-statistics"))
     }
   }
@@ -181,7 +188,8 @@ class HelpLinksSpec extends Specification {
         (a.text must not(contain("\u2060"))) and
         (a.previousElementSibling.is("span.wlx-help-joiner[aria-hidden=true]") must beTrue) and
         (a.previousElementSibling.text === "\u2060") and
-        (a.select(".visually-hidden .visually-hidden").asScala.map(_.text).toSeq === Seq("(guide in English)", "(opens in a new tab)"))
+        (a.select(".visually-hidden .visually-hidden").asScala.map(_.text).toSeq === Seq("(guide in English)",
+          "(opens in a new tab)"))
     }
 
     "start with its word joiner, no white space before it (a space there is where browsers break, 2026-12-03)" in {

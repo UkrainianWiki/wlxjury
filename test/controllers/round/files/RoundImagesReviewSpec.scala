@@ -1,7 +1,6 @@
 package controllers
 package round.files
 
-import testkit.CsrfTestApp.{token, withCsrfApp}
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
 import play.api.Application
@@ -10,6 +9,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
+import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.{AppDbSpec, AuthzCast, RoundFormSource}
 
@@ -51,8 +51,10 @@ class RoundImagesReviewSpec extends AppDbSpec {
     FakeRequest(method, path).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*).signedInTo(cast, email)
       .withCSRFToken
 
-  private def get(app: Application, email: String, path: String): Future[Result] = route(app, request(GET, Some(email), path)).get
-  private def post(app: Application, email: Option[String], path: String): Future[Result] = route(app, request(POST, email, path)).get
+  private def get(app: Application, email: String, path: String): Future[Result] =
+    route(app, request(GET, Some(email), path)).get
+  private def post(app: Application, email: Option[String], path: String): Future[Result] =
+    route(app, request(POST, email, path)).get
 
   private def review(r: Long) = s"/admin/rounds/$r/files"
   private def distribute(r: Long) = s"/admin/rounds/$r/distribute"
@@ -91,8 +93,10 @@ class RoundImagesReviewSpec extends AppDbSpec {
         val (round, other, _) = setUp()
         val r = round.getId
         val signedOut = route(app, FakeRequest(GET, review(r))).get
-        val signedOutScript = route(app, FakeRequest(GET, s"/admin/rounds/$r/files/regions")
-          .withHeaders("X-Requested-With" -> "XMLHttpRequest")).get
+        val signedOutScript = route(app,
+          FakeRequest(GET, s"/admin/rounds/$r/files/regions")
+            .withHeaders("X-Requested-With" -> "XMLHttpRequest"))
+          .get
         (status(get(app, "juror@example.com", review(r))) === FORBIDDEN) and
           (status(get(app, "juror@example.com", s"/admin/rounds/$r/files/file/2")) === FORBIDDEN) and
           (status(get(app, "other-admin@example.com", review(r))) === FORBIDDEN) and
@@ -100,7 +104,8 @@ class RoundImagesReviewSpec extends AppDbSpec {
           (status(get(app, "admin@example.com", review(other.getId))) === FORBIDDEN) and
           (status(get(app, "admin@example.com", review(99999L))) === NOT_FOUND) and
           (status(get(app, "admin@example.com", review(r) + "?tab=nope")) === NOT_FOUND) and
-          (status(signedOut) === SEE_OTHER) and (redirectLocation(signedOut) must beSome.which(_.contains("returnTo"))) and
+          (status(signedOut) === SEE_OTHER) and
+          (redirectLocation(signedOut) must beSome.which(_.contains("returnTo"))) and
           (status(signedOutScript) === UNAUTHORIZED)
       }
     }
@@ -109,7 +114,8 @@ class RoundImagesReviewSpec extends AppDbSpec {
       testDbApp { app =>
         val (round, _, _) = setUp()
         val r = round.getId
-        DB.autoCommit(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key, status, params, state)
+        DB.autoCommit(implicit s =>
+          sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key, status, params, state)
           VALUES ('round_distribution', $contestId, 'round', $r, ${services.distribution.RoundDistributionHandler.dedupeKey(r)},
             'failed', '{"mode": "distribute"}', '{}')""".update())
         val admin = contentAsString(get(app, "admin@example.com", review(r)))
@@ -125,7 +131,10 @@ class RoundImagesReviewSpec extends AppDbSpec {
         val (round, _, _) = setUp()
         val r = round.getId
         def script(email: String, path: String) =
-          route(app, FakeRequest(GET, path).withHeaders("X-Requested-With" -> "XMLHttpRequest").signedInTo(cast, Some(email))).get
+          route(app,
+            FakeRequest(GET, path).withHeaders("X-Requested-With" -> "XMLHttpRequest").signedInTo(cast,
+              Some(email)))
+            .get
         (status(script("juror@example.com", s"/admin/rounds/$r/files/regions")) === FORBIDDEN) and
           (status(script("other-admin@example.com", s"/admin/rounds/$r/files/regions")) === FORBIDDEN) and
           (status(script("admin@example.com", "/admin/rounds/99999/files/regions")) === NOT_FOUND) and
@@ -158,7 +167,8 @@ class RoundImagesReviewSpec extends AppDbSpec {
         val (round, _, _) = setUp()
         val r = round.getId
         val jobsBefore = jobs(r)
-        val signedOut = route(app, FakeRequest(POST, distribute(r)).withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken).get
+        val signedOut = route(app,
+          FakeRequest(POST, distribute(r)).withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken).get
         (status(post(app, Some("organizer@example.com"), distribute(r))) === FORBIDDEN) and
           (status(post(app, Some("juror@example.com"), distribute(r))) === FORBIDDEN) and
           (status(post(app, Some("other-admin@example.com"), distribute(r))) === FORBIDDEN) and
@@ -176,7 +186,8 @@ class RoundImagesReviewSpec extends AppDbSpec {
         val doneStatus = status(done)
         val again = post(app, Some("admin@example.com"), distribute(r))
         // its job ran inline: on to the round's statistics, with the notice (the maintainer's decision of 2026-12-01)
-        (doneStatus === SEE_OTHER) and (redirectLocation(done) must beSome(beMatching(s"/roundstat/$r[?]distributed=[0-9]+"))) and
+        (doneStatus === SEE_OTHER) and (redirectLocation(done) must beSome(
+          beMatching(s"/roundstat/$r[?]distributed=[0-9]+"))) and
           (Round.findById(r).get.openToJurors must beTrue) and (votes(r) === 4) and
           (status(again) === SEE_OTHER) and (flash(again).get("error") must beSome)
       }
@@ -198,11 +209,13 @@ class RoundImagesReviewSpec extends AppDbSpec {
         val r = round.getId
         val sessionToken = token(app)
         def send(body: (String, String)*) =
-          route(app, FakeRequest(POST, distribute(r))
-            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-            .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString,
-              "csrfToken" -> sessionToken)
-            .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)).get
+          route(app,
+            FakeRequest(POST, distribute(r))
+              .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+              .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString,
+                "csrfToken" -> sessionToken)
+              .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*))
+            .get
         (status(send()) === FORBIDDEN) and (Round.findById(r).get.inReview must beTrue) and
           (status(send("csrfToken" -> "forged")) === FORBIDDEN) and (Round.findById(r).get.inReview must beTrue) and
           (status(send("csrfToken" -> sessionToken)) === SEE_OTHER) and (Round.findById(r).get.openToJurors must beTrue)
@@ -220,9 +233,14 @@ class RoundImagesReviewSpec extends AppDbSpec {
         val gallery = get(app, "juror@example.com", s"/gallery/round/$r/user/$j/page/1")
         val large = get(app, "juror@example.com", s"/large/round/$r/user/$j/pageid/1")
         // each naming the page's rating, the round's (every vote names it)
-        val vote = route(app, request(POST, Some("juror@example.com"), s"/rate/round/$r/pageid/1/select/1?rate=0&rates=${round.rates.id}")).get
-        val largeVote = route(app, request(POST, Some("juror@example.com"), s"/large/round/$r/pageid/1/select/1",
-          Seq(LargeViewController.RatesField -> round.rates.id.toString))).get
+        val vote = route(app,
+          request(POST, Some("juror@example.com"),
+            s"/rate/round/$r/pageid/1/select/1?rate=0&rates=${round.rates.id}"))
+          .get
+        val largeVote = route(app,
+          request(POST, Some("juror@example.com"), s"/large/round/$r/pageid/1/select/1",
+            Seq(LargeViewController.RatesField -> round.rates.id.toString)))
+          .get
         // its juror gets the round's state page, without its files (DG7 of the support diagnostics plan)
         (status(gallery) === OK) and
           (contentAsString(gallery) must contain("data-reason=\"round_distributing\"")) and
@@ -244,16 +262,19 @@ class RoundImagesReviewSpec extends AppDbSpec {
         val (round, _, juror) = setUp()
         val r = round.getId
         DB.autoCommit(implicit s => sql"UPDATE round SET status = 'cancelled' WHERE id = $r".update())
-        def edit(email: String) = route(app, request(POST, Some(email), "/admin/rounds/save",
-          Seq("id" -> r.toString, "number" -> round.number.toString, "name" -> "R", "contest" -> contestId.toString,
-            "roles" -> "jury", "distribution" -> "1", "rates" -> "1", "minMpx" -> "No", "minSize" -> "No",
-            "mediaType" -> "all", "jurors[0]" -> juror.getId.toString, "newImages" -> "true"))).get
+        def edit(email: String) = route(app,
+          request(POST, Some(email), "/admin/rounds/save",
+            Seq("id" -> r.toString, "number" -> round.number.toString, "name" -> "R", "contest" -> contestId.toString,
+              "roles" -> "jury", "distribution" -> "1", "rates" -> "1", "minMpx" -> "No", "minSize" -> "No",
+              "mediaType" -> "all", "jurors[0]" -> juror.getId.toString, "newImages" -> "true")))
+          .get
         val refused = edit("organizer@example.com")
         val refusedStatus = (status(refused), Round.findById(r).flatMap(_.status))
         val done = edit("admin@example.com")
         val doneStatus = status(done) // waited for, before reading what it wrote
         val admin = User.findByEmail("admin@example.com").head.getId
-        val by = DB.readOnly(implicit s => sql"SELECT status_changed_by FROM round WHERE id = $r".map(_.longOpt(1)).single().flatten)
+        val by = DB.readOnly(implicit s =>
+          sql"SELECT status_changed_by FROM round WHERE id = $r".map(_.longOpt(1)).single().flatten)
         (refusedStatus === ((FORBIDDEN, Some("cancelled")))) and (doneStatus === SEE_OTHER) and
           (Round.findById(r).get.inReview must beTrue) and (by === Some(admin))
       }
@@ -265,10 +286,13 @@ class RoundImagesReviewSpec extends AppDbSpec {
     "create a round for review, an older page's \"Distribute as soon as the images are ready\" ignored" in {
       testDbApp { app =>
         val (_, _, juror) = setUp()
-        def create(name: String, extra: (String, String)*) = route(app, request(POST, Some("admin@example.com"),
-          "/admin/rounds/save", Seq("number" -> "2", "name" -> name, "contest" -> contestId.toString, "roles" -> "jury",
-            "distribution" -> "1", "rates" -> "1", "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all",
-            "jurors[0]" -> juror.getId.toString) ++ extra)).get
+        def create(name: String, extra: (String, String)*) = route(app,
+          request(POST, Some("admin@example.com"),
+            "/admin/rounds/save",
+            Seq("number" -> "2", "name" -> name, "contest" -> contestId.toString, "roles" -> "jury",
+              "distribution" -> "1", "rates" -> "1", "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all",
+              "jurors[0]" -> juror.getId.toString) ++ extra))
+          .get
         val form = contentAsString(get(app, "admin@example.com", s"/admin/rounds/new?contestId=$contestId"))
         val reviewed = create("Reviewed")
         val atOnce = create("At once", "distributeAfter" -> "true")

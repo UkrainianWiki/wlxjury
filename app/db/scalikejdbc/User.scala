@@ -1,16 +1,15 @@
 package db.scalikejdbc
 
-import javax.mail.internet.InternetAddress
 import org.intracer.wmua.{HasId, LoginText}
-import scalikejdbc.{DBSession, ResultName, WrappedResultSet, insert, select, sqls}
-
-import java.time.ZonedDateTime
-import play.api.data.validation.{Constraints, Invalid, Valid}
 import play.api.Logger
+import play.api.data.validation.{Constraints, Invalid, Valid}
 import scalikejdbc._
 import scalikejdbc.orm.CRUDMapper
+import scalikejdbc.{DBSession, ResultName, WrappedResultSet, insert, select, sqls}
 import services.PasswordHasher
 
+import java.time.ZonedDateTime
+import javax.mail.internet.InternetAddress
 import scala.util.Try
 import scala.util.control.NonFatal
 
@@ -211,16 +210,20 @@ case class User(
 object User extends CRUDMapper[User] {
   val JURY_ROLE = "jury"
   val JURY_ROLES = Set(JURY_ROLE)
+
   /** Who may vote in a round of their contest ([[User.mayVoteIn]]): its jurors only. */
   val VoterRoles: Set[String] = JURY_ROLES
   val ORG_COM_ROLES = Set("organizer")
   val ADMIN_ROLE = "admin"
   val ROOT_ROLE = "root"
   val ADMIN_ROLES = Set(ADMIN_ROLE, ROOT_ROLE)
+
   /** Who may see a round's conflicts of interest ([[User.canViewRoundConflicts]]): the links to Matching files'
-    * Disqualified tab, and the tab's old address (`RetiredRoundPages.conflicts`). */
+    * Disqualified tab, and the tab's old address (`RetiredRoundPages.conflicts`).
+    */
   val RoundConflictsRoles: Set[String] = ADMIN_ROLES ++ ORG_COM_ROLES
   val USER_ID_PREFIX = "USER_ID_"
+
   /** The edit form's "no role": a member of the contest without access to it. */
   val NO_ROLE = "no"
 
@@ -500,22 +503,22 @@ object User extends CRUDMapper[User] {
     * contest and the role in it come from user_contest ([[User.inContest]]).
     */
   override def extract(rs: WrappedResultSet, c: scalikejdbc.ResultName[User]): User = {
-    val id   = rs.long(c.id)
+    val id = rs.long(c.id)
     val root = rs.boolean(c.isRoot)
     User(
-      id          = Some(id),
-      fullname    = rs.string(c.fullname),
-      email       = rs.stringOpt(c.email).getOrElse(""),
-      roles       = Set(USER_ID_PREFIX + id) ++ (if (root) Set(ROOT_ROLE) else Set.empty),
-      isRoot      = root,
-      password    = rs.stringOpt(c.password),
-      lang        = rs.stringOpt(c.lang),
-      theme       = rs.stringOpt(c.theme),
-      style       = rs.stringOpt(c.style),
+      id = Some(id),
+      fullname = rs.string(c.fullname),
+      email = rs.stringOpt(c.email).getOrElse(""),
+      roles = Set(USER_ID_PREFIX + id) ++ (if (root) Set(ROOT_ROLE) else Set.empty),
+      isRoot = root,
+      password = rs.stringOpt(c.password),
+      lang = rs.stringOpt(c.lang),
+      theme = rs.stringOpt(c.theme),
+      style = rs.stringOpt(c.style),
       wikiAccount = rs.stringOpt(c.wikiAccount),
-      createdAt   = rs.timestampOpt(c.createdAt).map(_.toZonedDateTime),
-      deletedAt   = rs.timestampOpt(c.deletedAt).map(_.toZonedDateTime),
-      emailVerifiedAt       = rs.timestampOpt(c.emailVerifiedAt).map(_.toZonedDateTime),
+      createdAt = rs.timestampOpt(c.createdAt).map(_.toZonedDateTime),
+      deletedAt = rs.timestampOpt(c.deletedAt).map(_.toZonedDateTime),
+      emailVerifiedAt = rs.timestampOpt(c.emailVerifiedAt).map(_.toZonedDateTime),
       wikiAccountVerifiedAt = rs.timestampOpt(c.wikiAccountVerifiedAt).map(_.toZonedDateTime),
       authVersion = rs.int(c.authVersion)
     )
@@ -751,7 +754,7 @@ object User extends CRUDMapper[User] {
   private def withinActorSql(adminOf: Option[Seq[Long]]): SQLSyntax = adminOf match {
     case None                     => sqls"TRUE"
     case Some(ids) if ids.isEmpty => sqls"FALSE"
-    case Some(ids) =>
+    case Some(ids)                =>
       val contests = ids.distinct
       sqls"""(EXISTS (SELECT 1 FROM user_contest uc WHERE uc.user_id = ${u.id} AND uc.contest_id IN ($contests))
              OR EXISTS (SELECT 1 FROM account_token t WHERE t.user_id = ${u.id}
@@ -878,15 +881,15 @@ object User extends CRUDMapper[User] {
       insert
         .into(User)
         .namedValues(
-          column.fullname    -> user.fullname,
-          column.email       -> storedEmail(user.email),
+          column.fullname -> user.fullname,
+          column.email -> storedEmail(user.email),
           column.wikiAccount -> user.wikiAccount,
-          column.password    -> user.password,
-          column.isRoot      -> root,
-          column.lang        -> user.lang,
-          column.theme       -> user.theme.flatMap(controllers.Theme.find).map(_.value),
-          column.style       -> user.style.flatMap(controllers.Style.find).map(_.value),
-          column.createdAt   -> user.createdAt,
+          column.password -> user.password,
+          column.isRoot -> root,
+          column.lang -> user.lang,
+          column.theme -> user.theme.flatMap(controllers.Theme.find).map(_.value),
+          column.style -> user.style.flatMap(controllers.Style.find).map(_.value),
+          column.createdAt -> user.createdAt,
           column.emailVerifiedAt -> user.emailVerifiedAt,
           column.authVersion -> user.authVersion
         )
@@ -919,7 +922,7 @@ object User extends CRUDMapper[User] {
     updateById(id)
       .withAttributes(
         "fullname" -> fullname,
-        "lang"     -> lang
+        "lang" -> lang
       )
 
   /** A new account's auth version: random and non-zero, so that no session from before S2
@@ -1003,7 +1006,6 @@ object User extends CRUDMapper[User] {
     else Right(Some(normalized))
   }
 
-
   /** The user's colour mode ([[controllers.Theme]]): one of its three values only. */
   def updateTheme(id: Long, theme: controllers.Theme)(implicit session: DBSession = autoSession): Unit =
     updateById(id)
@@ -1035,16 +1037,17 @@ object User extends CRUDMapper[User] {
       val rows = sql"""SELECT id, is_root, deleted_at IS NULL AS active, password IS NOT NULL AS has_password,
                          email_verified_at IS NOT NULL AS verified
                        FROM users WHERE id IN ($actorId, $targetId) ORDER BY id FOR UPDATE"""
-        .map(rs => rs.long("id") -> ((rs.boolean("is_root"), rs.boolean("active"), rs.boolean("has_password"),
-          rs.boolean("verified"))))
+        .map(rs =>
+          rs.long("id") -> ((rs.boolean("is_root"), rs.boolean("active"), rs.boolean("has_password"),
+            rs.boolean("verified"))))
         .list()
         .toMap
       val actorActiveRoot = rows.get(actorId).exists { case (isRoot, active, _, _) => isRoot && active }
       rows.get(targetId) match {
-        case _ if actorId == targetId || !actorActiveRoot => Left("root.changed.meanwhile")
-        case None                                         => Left("root.changed.meanwhile")
-        case Some((isRoot, _, _, _)) if isRoot == root    => Right(false)
-        case Some((_, active, _, _)) if root && !active   => Left("root.changed.meanwhile")
+        case _ if actorId == targetId || !actorActiveRoot                            => Left("root.changed.meanwhile")
+        case None                                                                    => Left("root.changed.meanwhile")
+        case Some((isRoot, _, _, _)) if isRoot == root                               => Right(false)
+        case Some((_, active, _, _)) if root && !active                              => Left("root.changed.meanwhile")
         case Some((_, _, hasPassword, verified)) if root && hasPassword && !verified =>
           Left("root.needs.verified.email")
         case Some(_) =>
@@ -1110,8 +1113,9 @@ object User extends CRUDMapper[User] {
   def setVerifiedWikiAccount(id: Long, wikiAccount: String): Either[WikiAccountRefusal, Int] =
     DB.localTx { s =>
       implicit val session: DBSession = s
-      val current = sql"SELECT wiki_account FROM users WHERE id = $id FOR UPDATE".map(_.stringOpt(1)).single.apply().flatten
-        .map(_.trim).filter(_.nonEmpty)
+      val current =
+        sql"SELECT wiki_account FROM users WHERE id = $id FOR UPDATE".map(_.stringOpt(1)).single.apply().flatten
+          .map(_.trim).filter(_.nonEmpty)
       if (current.exists(c => normalizeWikiAccount(c).toOption.flatten.forall(_ != wikiAccount))) Left(WikiAccountOther)
       else if (sql"""SELECT EXISTS(SELECT 1 FROM users WHERE wiki_account = $wikiAccount AND id <> $id
                      AND deleted_at IS NULL)""".map(_.boolean(1)).single.apply().contains(true)) Left(WikiAccountTaken)
@@ -1219,7 +1223,8 @@ object User extends CRUDMapper[User] {
         else
           Some(create(User(fullname = "", email = email, password = Some(passwordHash), isRoot = true,
             createdAt = Some(ZonedDateTime.now), emailVerifiedAt = Some(ZonedDateTime.now),
-            authVersion = newAuthVersion()))(s))
+            authVersion = newAuthVersion()))(
+            s))
       } finally if (locked) sql"SELECT RELEASE_LOCK('wlxjury.setup')".map(_.intOpt(1)).single.apply()
     }
 
@@ -1239,8 +1244,7 @@ object User extends CRUDMapper[User] {
   def loadJurors(contestId: Long, jurorIds: Seq[Long]): Seq[User] =
     contestMembers(contestId, roles = Some(Seq(JURY_ROLE)), ids = Some(jurorIds))
 
-  def findByContestAndRoles(contestId: Long, roles: Seq[String])
-                           (implicit session: DBSession = autoSession): Seq[User] =
+  def findByContestAndRoles(contestId: Long, roles: Seq[String])(implicit session: DBSession = autoSession): Seq[User] =
     contestMembers(contestId, roles = Some(roles))
 
 }

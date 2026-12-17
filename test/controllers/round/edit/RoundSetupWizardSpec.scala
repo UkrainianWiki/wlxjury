@@ -61,7 +61,8 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
   private def inReview(contest: ContestJury): Round = {
     val r = Round(None, 0, Some("Semi"), contest.getId, active = true)
     roundDao.findById(TestRoundServices.roundService().submit(r, Nil, None, createdBy = user("admin@example.com").id,
-      review = true, explicitSource = Some("all")).round.getId).get
+      review = true, explicitSource = Some("all")).round.getId)
+      .get
   }
 
   /** A round open to its jurors: held in review, then distributed to both jurors. */
@@ -74,9 +75,10 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
   /** A re-apply of `r`'s filters running (its files being matched again), never run here. */
   private def matching(contest: ContestJury, r: Round): Long =
     DB.autoCommit { implicit s =>
-      services.jobs.JobJdbc.insert(services.jobs.NewJob(RoundDistributionHandler.Kind, contest.id,
-        Some(RoundDistributionHandler.SubjectType), r.id, Some(RoundDistributionHandler.dedupeKey(r.getId)),
-        params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "fromReview" -> true, "reapply" -> true)),
+      services.jobs.JobJdbc.insert(
+        services.jobs.NewJob(RoundDistributionHandler.Kind, contest.id,
+          Some(RoundDistributionHandler.SubjectType), r.id, Some(RoundDistributionHandler.dedupeKey(r.getId)),
+          params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "fromReview" -> true, "reapply" -> true)),
         owner = Some("spec"))
     }
 
@@ -103,20 +105,22 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
     * own).
     */
   private def posted(form: Element): Seq[(String, String)] =
-    form.select("input[name], select[name], textarea[name]").asScala.toSeq.filterNot(_.hasAttr("disabled")).flatMap { e =>
-      val name = e.attr("name")
-      e.tagName match {
-        case "select" =>
-          val selected = e.select("option[selected]").asScala.toSeq
-          (if (selected.isEmpty && !e.hasAttr("multiple")) Option(e.selectFirst("option")).toSeq else selected)
-            .map(o => name -> o.attr("value"))
-        case "textarea" => Seq(name -> e.`val`())
-        case _ => e.attr("type") match {
-          case "checkbox" | "radio" => if (e.hasAttr("checked")) Seq(name -> (if (e.hasAttr("value")) e.attr("value") else "on")) else Nil
-          case "file" | "submit" | "button" => Nil
-          case _ => Seq(name -> e.attr("value"))
+    form.select("input[name], select[name], textarea[name]").asScala.toSeq.filterNot(_.hasAttr("disabled")).flatMap {
+      e =>
+        val name = e.attr("name")
+        e.tagName match {
+          case "select" =>
+            val selected = e.select("option[selected]").asScala.toSeq
+            (if (selected.isEmpty && !e.hasAttr("multiple")) Option(e.selectFirst("option")).toSeq else selected)
+              .map(o => name -> o.attr("value"))
+          case "textarea" => Seq(name -> e.`val`())
+          case _          => e.attr("type") match {
+              case "checkbox" | "radio" =>
+                if (e.hasAttr("checked")) Seq(name -> (if (e.hasAttr("value")) e.attr("value") else "on")) else Nil
+              case "file" | "submit" | "button" => Nil
+              case _                            => Seq(name -> e.attr("value"))
+            }
         }
-      }
     }.filterNot(_._1 == "csrfToken")
 
   /** `body` with `changes` in place of the fields of the same names. */
@@ -167,7 +171,8 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
         val newForm = page(app, "admin@example.com", contest, formPath(contest, None))
         val form = page(app, "admin@example.com", contest, formPath(contest, Some(held)))
         def step1(doc: Document) =
-          Seq("input[name=name]", "input[name=trackLabel]", "[name=sourceMode]", "[name=excludeCoi]", "[name=uploadRule]",
+          Seq("input[name=name]", "input[name=trackLabel]", "[name=sourceMode]", "[name=excludeCoi]",
+            "[name=uploadRule]",
             "textarea[name=fileList]").filter(s => doc.select(s).isEmpty) must beEmpty
         step1(newForm) and step1(form) and absent(newForm, NotStep1) and absent(form, NotStep1 ++ NotPosted) and
           // the rating posted hidden, as stored (a save keeps it)
@@ -176,7 +181,8 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
           // step 3 linked, its Distribute allowed; no step bar
           (steps(form) === Seq(("1", true, true, None), ("2", false, true, Some(s"/admin/rounds/${held.getId}/files")),
             ("3", false, false, Some(jurorsPath(held))))) and
-          (form.select("#round-header-menu [aria-current]").size === 1) and (form.select("#round-setup-steps").size === 0) and
+          (form.select("#round-header-menu [aria-current]").size === 1) and
+          (form.select("#round-setup-steps").size === 0) and
           // what saving does, back at step 1 (D3); not on a new round's form
           (form.select("#round-setup-again").text ===
             "Saving finds the round’s files again; you then check them at step 2.") and
@@ -230,7 +236,8 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
     def withDates(contest: ContestJury): Unit = {
       ContestJuryJdbc.setUploadPeriod(contest.getId, Some(may._1), Some(may._2), "Europe/Kyiv")
       // every file first uploaded in the dates: no lookup on Commons (the tests are anonymous to it)
-      DB.autoCommit(implicit s => sql"""UPDATE images SET first_upload_ms = ${java.time.Instant.parse("2026-05-10T12:00:00Z").toEpochMilli},
+      DB.autoCommit(implicit s =>
+        sql"""UPDATE images SET first_upload_ms = ${java.time.Instant.parse("2026-05-10T12:00:00Z").toEpochMilli},
         first_upload_checked = TRUE""".update(): Unit)
     }
     def checked(doc: Document): Seq[String] =
@@ -262,8 +269,9 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
         }
         val none = refused("uploadRule" -> "none")
         val custom = refused("uploadRule" -> "custom", "uploadFirstDay" -> "2026-05-02", "uploadLastDay" -> "2026-05-03")
-        val saved = post(app, Some("admin@example.com"), contest.getId, form.attr("action"), replaced(posted(form),
-          "name" -> "From previous", "sourceMode" -> "previous", "previousRound[0]" -> previous.getId.toString))
+        val saved = post(app, Some("admin@example.com"), contest.getId, form.attr("action"),
+          replaced(posted(form),
+            "name" -> "From previous", "sourceMode" -> "previous", "previousRound[0]" -> previous.getId.toString))
         val code = status(saved)
         val round = Round.findByContest(contest.getId).find(_.name.contains("From previous"))
         (none === (BAD_REQUEST -> Seq("none"))) and (custom === (BAD_REQUEST -> Seq("custom"))) and
@@ -280,7 +288,8 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
         withDates(contest)
         (checked(page(app, "admin@example.com", contest, formPath(contest, Some(held)))) === Seq("none")) and
           (page(app, "admin@example.com", contest, formPath(contest, Some(given)))
-            .select("#round-rules-files form#round-form input[type=radio][name=uploadRule][checked]").asScala.map(_.attr("value")).toSeq ===
+            .select("#round-rules-files form#round-form input[type=radio][name=uploadRule][checked]").asScala.map(
+              _.attr("value")).toSeq ===
             Seq("none"))
       }
     }
@@ -294,10 +303,12 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
         val open = distributed(contest)
         val form = page(app, "admin@example.com", contest, formPath(contest, Some(open)))
         (Seq("[name=newImages]", "#round-cache-status").filter(s => form.select(s).isEmpty) must beEmpty) and
-          absent(form, Seq("#round-form-rating", "[name=distribution]", "#round-quorum-form-link", "#round-form-jurors-texts")) and
-          absent(form, Seq("#round-setup-steps", "#round-setup-again", "#round-next-step", "[name=directions]",
-            "[name=coordinatorNote]", "[name=deadline]", "[name=detailsShown]", "#round-stat-table", "#headingJurors",
-            "[name=averageRule]", "[name=voteType]", "[name=worstMarkShown]"))
+          absent(form,
+            Seq("#round-form-rating", "[name=distribution]", "#round-quorum-form-link", "#round-form-jurors-texts")) and
+          absent(form,
+            Seq("#round-setup-steps", "#round-setup-again", "#round-next-step", "[name=directions]",
+              "[name=coordinatorNote]", "[name=deadline]", "[name=detailsShown]", "#round-stat-table", "#headingJurors",
+              "[name=averageRule]", "[name=voteType]", "[name=worstMarkShown]"))
       }
     }
   }
@@ -333,14 +344,16 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
         val held = inReview(contest)
         val form = page(app, "admin@example.com", contest, jurorsPath(held)).selectFirst("#round-jurors-form")
         val result = post(app, Some("admin@example.com"), contest.getId, form.attr("action"),
-          replaced(posted(form), "directions" -> "Rate the photo,\r\nnot the monument.", "coordinatorNote" -> "Jury of two.",
+          replaced(posted(form), "directions" -> "Rate the photo,\r\nnot the monument.",
+            "coordinatorNote" -> "Jury of two.",
             "deadline" -> "2027-01-15"))
         val code = status(result)
         val after = roundDao.findById(held.getId).get
         val entry = entries(contest, held).find(e => (e.detail \ "path").asOpt[String].contains(RoundChanges.Path.Jurors))
         val changed = entry.flatMap(e => (e.detail \ "changed").asOpt[JsObject]).getOrElse(JsObject.empty)
         (flash(result).get("error") must beNone) and (code === SEE_OTHER) and (after.inReview must beFalse) and
-          (stored(held) === ((Some("Rate the photo,\nnot the monument."), Some("Jury of two."), Some(LocalDate.of(2027, 1, 15))))) and
+          (stored(held) === ((Some("Rate the photo,\nnot the monument."), Some("Jury of two."),
+            Some(LocalDate.of(2027, 1, 15))))) and
           (entry.map(_.actorId) must beSome(user("admin@example.com").getId)) and
           (changed.keys.toSet must containAllOf(Seq("directions", "coordinatorNote", "deadline"))) and
           ((changed \ "deadline" \ "to").as[String] === "2027-01-15") and
@@ -360,11 +373,14 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
         // every entry the Distribute wrote: one, of the jurors form's path, then its job's end (newest first)
         val written = entries(contest, held).filterNot(e => before(e.id))
         val lines = page(app, "admin@example.com", contest, s"/roundstat/${held.getId}")
-          .select("#round-setting-changes li.round-setting-change").eachText().asScala.map(_.replaceFirst("^.* UTC — ", ""))
+          .select("#round-setting-changes li.round-setting-change").eachText().asScala.map(
+            _.replaceFirst("^.* UTC — ", "")
+          )
         (flash(result).get("error") must beNone) and (code === SEE_OTHER) and
           (roundDao.findById(held.getId).get.rates.id === 20) and
           (written.map(e => (e.kind, (e.detail \ "path").asOpt[String], e.actorId)) ===
-            Seq((ContestChangeJdbc.RoundChanged, Some(RoundChanges.Path.DistributionEnd), user("admin@example.com").getId),
+            Seq(
+              (ContestChangeJdbc.RoundChanged, Some(RoundChanges.Path.DistributionEnd), user("admin@example.com").getId),
               (ContestChangeJdbc.RoundChanged, Some(RoundChanges.Path.Jurors), user("admin@example.com").getId))) and
           (lines.lift(1) must beSome(s"Round “Semi”: distribution to its jurors started by admin@example.com: " +
             "Jurors: 2; Jurors per file: All jurors; Rating type: 1-20 rating; " +
@@ -382,7 +398,9 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
         val code = status(result)
         val written = entries(contest, held).filterNot(e => before(e.id))
         val lines = page(app, "admin@example.com", contest, s"/roundstat/${held.getId}")
-          .select("#round-setting-changes li.round-setting-change").eachText().asScala.map(_.replaceFirst("^.* UTC — ", ""))
+          .select("#round-setting-changes li.round-setting-change").eachText().asScala.map(
+            _.replaceFirst("^.* UTC — ", "")
+          )
         (flash(result).get("error") must beNone) and (code === SEE_OTHER) and
           // its job's end, newest first, then the Distribute's line
           (written.map(e => (e.detail \ "path").asOpt[String]) ===
@@ -412,7 +430,8 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
           (status(late) === BAD_REQUEST) and
           (lateDoc.select("#deadline_field .invalid-feedback").text must contain("2000-01-01")) and
           (lateDoc.selectFirst("#deadline").attr("value") === "2100-01-01") and
-          (stored(held) === ((Some("Kept"), None, None))) and (roundDao.findById(held.getId).get.inReview must beTrue) and
+          (stored(held) === ((Some("Kept"), None, None))) and
+          (roundDao.findById(held.getId).get.inReview must beTrue) and
           (User.distributionJurors(held.getId) must beEmpty)
       }
     }
@@ -440,11 +459,13 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val contest = setUp()
         val held = inReview(contest)
-        val body = Seq("jurorsShown" -> "true", "distribution" -> "0", "directions" -> "Changed", "coordinatorNote" -> "Changed",
-          "deadline" -> "2026-12-24", "detailsShown" -> "true") ++
-          jurorIds.zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }
-        val refused = Seq("other-admin@example.com", "organizer@example.com", "juror1@example.com", "inactive@example.com")
-          .map(e => status(post(app, Some(e), contest.getId, distributePath(held), body)))
+        val body =
+          Seq("jurorsShown" -> "true", "distribution" -> "0", "directions" -> "Changed", "coordinatorNote" -> "Changed",
+            "deadline" -> "2026-12-24", "detailsShown" -> "true") ++
+            jurorIds.zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }
+        val refused =
+          Seq("other-admin@example.com", "organizer@example.com", "juror1@example.com", "inactive@example.com")
+            .map(e => status(post(app, Some(e), contest.getId, distributePath(held), body)))
         val other = status(post(app, Some("other-admin@example.com"), otherContest.get, distributePath(held), body))
         val signedOut = post(app, None, contest.getId, distributePath(held), body)
         (refused === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN)) and (other === FORBIDDEN) and
@@ -465,9 +486,11 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
         val open = distributed(contest)
         val openInfo = page(app, "admin@example.com", contest, s"/admin/rounds/${open.getId}/rules")
         val jurors = page(app, "admin@example.com", contest, jurorsPath(held))
-        (Seq("name_field", "sourceMode_field").map(id => Option(info.getElementById(id)).isDefined) === Seq(true, true)) and
+        (Seq("name_field", "sourceMode_field").map(id => Option(info.getElementById(id)).isDefined) === Seq(true,
+          true)) and
           (info.select("#round-info").size === 0) and
-          (Seq("directions_field", "voteType_field").map(id => Option(jurors.getElementById(id)).isDefined) === Seq(true, true)) and
+          (Seq("directions_field", "voteType_field").map(id => Option(jurors.getElementById(id)).isDefined) === Seq(true,
+            true)) and
           (openInfo.select("#round-form-texts-link").size === 0) and
           (page(app, "admin@example.com", contest, jurorsPath(open)).select("#round-jurors-texts").size === 1)
       }

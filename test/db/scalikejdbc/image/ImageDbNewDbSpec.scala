@@ -8,7 +8,7 @@ import testkit.RollbackDbSpec
 class ImageDbNewDbSpec extends RollbackDbSpec {
 
   // Fixed IDs chosen to avoid collision with other specs sharing the same container
-  private val userId  = 9001L
+  private val userId = 9001L
   private val roundId = 9002L
 
   private def img(pageId: Long, monumentId: String): Image =
@@ -16,7 +16,7 @@ class ImageDbNewDbSpec extends RollbackDbSpec {
 
   private def sel(pageId: Long, rate: Int, monumentId: String): Vote =
     Vote(pageId = pageId, juryId = userId, roundId = roundId, rate = rate,
-              monumentId = Some(monumentId))
+      monumentId = Some(monumentId))
 
   // "rate" (unqualified): in grouped queries refers to the sum(s.rate) alias;
   // in per-juror queries it unambiguously refers to s.rate.
@@ -36,7 +36,7 @@ class ImageDbNewDbSpec extends RollbackDbSpec {
       selectionDao.batchInsert(Seq(sel(1L, 1, "13-001"), sel(2L, 1, "13-002"), sel(3L, 0, "01-001")))
 
       val result = SelectionQuery(userId = Some(userId), roundId = Some(roundId),
-                                  order = galleryOrder).list()
+        order = galleryOrder).list()
 
       result.map(_.image.pageId) === Seq(1L, 2L, 3L)
     }
@@ -48,7 +48,7 @@ class ImageDbNewDbSpec extends RollbackDbSpec {
       selectionDao.batchInsert(Seq(sel(10L, 1, "13-001"), sel(11L, 1, "01-001")))
 
       val result = SelectionQuery(userId = Some(userId), roundId = Some(roundId),
-                                  order = galleryOrder).list()
+        order = galleryOrder).list()
 
       result.map(_.image.pageId) === Seq(11L, 10L)
     }
@@ -59,7 +59,7 @@ class ImageDbNewDbSpec extends RollbackDbSpec {
       selectionDao.batchInsert(Seq(sel(20L, 1, "13-001"), sel(21L, 1, "13-001")))
 
       val result = SelectionQuery(userId = Some(userId), roundId = Some(roundId),
-                                  order = galleryOrder).list()
+        order = galleryOrder).list()
 
       result.map(_.image.pageId) === Seq(20L, 21L)
     }
@@ -70,10 +70,10 @@ class ImageDbNewDbSpec extends RollbackDbSpec {
       selectionDao.batchInsert(images.map(i => sel(i.pageId, 1, i.monumentId.get)))
 
       val result = SelectionQuery(
-        userId  = Some(userId),
+        userId = Some(userId),
         roundId = Some(roundId),
-        order   = Seq("s.page_id" -> 1),
-        limit   = Some(Limit(pageSize = Some(3), offset = Some(0)))
+        order = Seq("s.page_id" -> 1),
+        limit = Some(Limit(pageSize = Some(3), offset = Some(0)))
       ).list()
 
       result.map(_.image.pageId) === Seq(30L, 31L, 32L)
@@ -140,7 +140,7 @@ class ImageDbNewDbSpec extends RollbackDbSpec {
       // Before fix: WHERE i.monument_id like 'uk'%' → SQL syntax error (exception)
       // After fix:  WHERE i.monument_id like ?      bind: ["uk'%"] → 0 results, no error
       SelectionQuery(
-        userId  = Some(userId),
+        userId = Some(userId),
         roundId = Some(roundId),
         regions = Set("uk'")
       ).list() === Nil
@@ -149,7 +149,7 @@ class ImageDbNewDbSpec extends RollbackDbSpec {
     "multi-region injection payload is treated as data, not executed SQL" in new AutoRollbackDb {
       val payload = "uk' UNION SELECT 1,2,3,4,5,6,7,8,9,10,11,12,13,14--"
       SelectionQuery(
-        userId  = Some(userId),
+        userId = Some(userId),
         roundId = Some(roundId),
         regions = Set(payload, "de")
       ).list() === Nil
@@ -284,7 +284,8 @@ class ImageDbNewDbSpec extends RollbackDbSpec {
     }
 
     def query(rate: Option[Int] = None, rated: Option[Boolean] = None) =
-      SelectionQuery(roundId = Some(round), rate = rate, rated = rated, grouped = true, filesByVotes = true, tally = true,
+      SelectionQuery(roundId = Some(round), rate = rate, rated = rated, grouped = true, filesByVotes = true,
+        tally = true,
         order = Seq("sum(s.rate > 0)" -> -1, "sum(s.rate < 0)" -> 1, "s.page_id" -> 1))
 
     "list the files with a matching vote, counted by all their votes" in new AutoRollbackDb {

@@ -54,7 +54,8 @@ trait FakeWikimedia {
 
   /** A Commons file whose url and title come from `name` (underscores in the url). */
   def commonsImage(id: Long, name: String): Image =
-    Image(id, s"File:${name.replace('_', ' ')}.jpg", Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/$name.jpg"),
+    Image(id, s"File:${name.replace('_', ' ')}.jpg",
+      Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/$name.jpg"),
       None, 800, 600, Some(s"07-101-000$id"))
 
   /** `image` renamed on Commons to `name`. */
@@ -90,5 +91,6 @@ object FakeWikimedia {
 
   /** The width of the thumbnail `url` (a path or a full url), if it is one; None for an original. */
   def thumbnailWidth(url: String): Option[Int] =
-    Option.when(url.contains("/thumb/"))(url.substring(url.lastIndexOf('/') + 1)).flatMap(LocalImageCacheService.thumbnailPx)
+    Option.when(url.contains("/thumb/"))(url.substring(url.lastIndexOf('/') + 1)).flatMap(
+      LocalImageCacheService.thumbnailPx)
 }

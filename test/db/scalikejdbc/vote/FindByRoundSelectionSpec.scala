@@ -25,7 +25,7 @@ class FindByRoundSelectionSpec extends DbSpec {
     "be empty for a round without selections" in {
       withCleanDb { implicit session =>
         val contest = ContestJuryJdbc.create(Some(10), "contest10", 2010, "country10")
-        val round   = roundDao.create(mkRound(contest.getId))
+        val round = roundDao.create(mkRound(contest.getId))
         User.findByRoundSelection(round.getId) must beEmpty
       }
     }
@@ -33,14 +33,16 @@ class FindByRoundSelectionSpec extends DbSpec {
     "return each juror with selections in the round once, ordered by id" in {
       withCleanDb { implicit session =>
         implicit val contest: ContestJury = ContestJuryJdbc.create(Some(20), "contest20", 2020, "country20")
-        val round  = roundDao.create(mkRound(contest.getId))
-        val other  = roundDao.create(mkRound(contest.getId, 2))
+        val round = roundDao.create(mkRound(contest.getId))
+        val other = roundDao.create(mkRound(contest.getId, 2))
         val jurors = createUsers("jury", 1, 2, 3, 4)
 
         // juror 3 and juror 1 rate several images; juror 2 only in another round;
         // juror 4 has no selections at all
-        Seq(10L, 11L, 12L).foreach(p => selectionDao.create(pageId = p, rate = 1, juryId = jurors(2).getId, roundId = round.getId))
-        Seq(10L, 11L).foreach(p => selectionDao.create(pageId = p, rate = 0, juryId = jurors(0).getId, roundId = round.getId))
+        Seq(10L, 11L, 12L).foreach(p =>
+          selectionDao.create(pageId = p, rate = 1, juryId = jurors(2).getId, roundId = round.getId))
+        Seq(10L, 11L).foreach(p =>
+          selectionDao.create(pageId = p, rate = 0, juryId = jurors(0).getId, roundId = round.getId))
         selectionDao.create(pageId = 10L, rate = 1, juryId = jurors(1).getId, roundId = other.getId)
 
         User.findByRoundSelection(round.getId) must_== Seq(jurors(0), jurors(2)).map(u => userDao.findById(u.getId).get)
@@ -94,7 +96,7 @@ class FindByRoundSelectionSpec extends DbSpec {
     "return the jurors with selections, not round_user, when there are selections" in {
       withCleanDb { implicit session =>
         implicit val contest: ContestJury = ContestJuryJdbc.create(Some(40), "contest40", 2040, "country40")
-        val round  = roundDao.create(mkRound(contest.getId))
+        val round = roundDao.create(mkRound(contest.getId))
         val jurors = createUsers("jury", 1, 2)
         selectionDao.create(pageId = 30L, rate = 0, juryId = jurors(1).getId, roundId = round.getId)
         round.addUsers(jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
@@ -106,7 +108,7 @@ class FindByRoundSelectionSpec extends DbSpec {
     "fall back to round_user for a round without selections" in {
       withCleanDb { implicit session =>
         implicit val contest: ContestJury = ContestJuryJdbc.create(Some(50), "contest50", 2050, "country50")
-        val round  = roundDao.create(mkRound(contest.getId))
+        val round = roundDao.create(mkRound(contest.getId))
         val jurors = createUsers("jury", 1, 2, 3)
         round.addUsers(Seq(jurors(2), jurors(0)).map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
 
@@ -120,7 +122,7 @@ class FindByRoundSelectionSpec extends DbSpec {
     "be the round's active jurors in round_user, also when it has selections" in {
       withCleanDb { implicit session =>
         implicit val contest: ContestJury = ContestJuryJdbc.create(Some(60), "contest60", 2060, "country60")
-        val round  = roundDao.create(mkRound(contest.getId))
+        val round = roundDao.create(mkRound(contest.getId))
         val jurors = createUsers("jury", 1, 2, 3)
         round.addUsers(jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
         selectionDao.create(pageId = 40L, rate = 0, juryId = jurors(1).getId, roundId = round.getId)
@@ -134,7 +136,7 @@ class FindByRoundSelectionSpec extends DbSpec {
     "fall back to the jurors with selections for a round without round_user rows" in {
       withCleanDb { implicit session =>
         implicit val contest: ContestJury = ContestJuryJdbc.create(Some(70), "contest70", 2070, "country70")
-        val round  = roundDao.create(mkRound(contest.getId))
+        val round = roundDao.create(mkRound(contest.getId))
         val jurors = createUsers("jury", 1, 2)
         selectionDao.create(pageId = 41L, rate = 0, juryId = jurors(1).getId, roundId = round.getId)
 
@@ -147,7 +149,7 @@ class FindByRoundSelectionSpec extends DbSpec {
     "leave out a stopped juror of a round without selections" in {
       withCleanDb { implicit session =>
         implicit val contest: ContestJury = ContestJuryJdbc.create(Some(80), "contest80", 2080, "country80")
-        val round  = roundDao.create(mkRound(contest.getId))
+        val round = roundDao.create(mkRound(contest.getId))
         val jurors = createUsers("jury", 1, 2)
         round.addUsers(jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
         RoundUser.setActive(round.getId, jurors(0).getId, active = false)

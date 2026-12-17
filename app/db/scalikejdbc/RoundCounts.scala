@@ -129,7 +129,8 @@ object RoundCounts {
 
   /** The round's counts are current: no full recount pending and no file marked. */
   def isClean(roundId: Long)(implicit session: DBSession = AutoSession): Boolean =
-    sql"SELECT counts_gen_done >= counts_gen FROM round WHERE id = $roundId".map(_.boolean(1)).single().getOrElse(true) &&
+    sql"SELECT counts_gen_done >= counts_gen FROM round WHERE id = $roundId".map(_.boolean(1)).single().getOrElse(
+      true) &&
       sql"SELECT 1 FROM round_image_dirty WHERE round_id = $roundId LIMIT 1".map(_ => ()).single().isEmpty
 
   /** The round's generation (`counts_gen`), if no full recount of it is pending
@@ -167,7 +168,6 @@ object RoundCounts {
   sealed trait Skip
   case object Busy extends Skip
   case object InDistribution extends Skip
-
 
   /** A window of the round's full recount. */
   sealed trait RecountStep
@@ -215,7 +215,8 @@ object RoundCounts {
       val row = sql"SELECT counts_gen, counts_gen_done, distributing FROM round WHERE id = $roundId $mode"
         .tags(SqlLogging.ExpectedFailureTag)
         .map(rs => LockHeld(rs.long(1), rs.long(2), rs.booleanOpt(3).getOrElse(false))).single()
-      row.foreach(_ => if (shared) RoundWrites.recordSharedRounds(Seq(roundId)) else RoundWrites.recordRounds(Seq(roundId)))
+      row.foreach(_ =>
+        if (shared) RoundWrites.recordSharedRounds(Seq(roundId)) else RoundWrites.recordRounds(Seq(roundId)))
       row.getOrElse(LockGone)
     } catch {
       case e: Throwable if DbErrors.isLockWaitTimeout(e) => LockBusy
@@ -225,7 +226,8 @@ object RoundCounts {
     * or running. Cheap and racy; the check under the lock stays authoritative.
     */
   private def inDistribution(roundId: Long, distribution: Option[String])(implicit session: DBSession): Boolean =
-    sql"SELECT distributing FROM round WHERE id = $roundId".map(_.booleanOpt(1).getOrElse(false)).single().getOrElse(false) ||
+    sql"SELECT distributing FROM round WHERE id = $roundId".map(_.booleanOpt(1).getOrElse(false)).single().getOrElse(
+      false) ||
       distribution.exists(key => distributionActive(key))
 
   private def distributionActive(key: String)(implicit session: DBSession): Boolean =
@@ -255,13 +257,16 @@ object RoundCounts {
       session: DBSession
   ): Int = {
     if (shared) RoundWrites.requireRoundsShared(Seq(roundId)) else RoundWrites.requireRounds(Seq(roundId))
-    val changed = rows.collect { case (pageId, was) if actual.getOrElse(pageId, Counts.Zero) != was =>
-      pageId -> actual.getOrElse(pageId, Counts.Zero)
+    val changed = rows.collect {
+      case (pageId, was) if actual.getOrElse(pageId, Counts.Zero) != was =>
+        pageId -> actual.getOrElse(pageId, Counts.Zero)
     }
     if (changed.nonEmpty)
       sql"""UPDATE round_image SET assigned = ?, voted = ?, approvals = ?, rejections = ?, rate_sum = ?
             WHERE round_id = ? AND page_id = ?"""
-        .batch(changed.map { case (p, c) => Seq(c.assigned, c.voted, c.approvals, c.rejections, c.rateSum, roundId, p) }: _*)
+        .batch(changed.map { case (p, c) =>
+          Seq(c.assigned, c.voted, c.approvals, c.rejections, c.rateSum, roundId, p)
+        }: _*)
         .apply()
     changed.size
   }
@@ -301,7 +306,7 @@ object RoundCounts {
                              WHERE round_id = $roundId AND page_id IN ($candidates) ORDER BY page_id FOR UPDATE"""
             .map(_.long(1)).list()
           val actual = if (rows.isEmpty) Map.empty[Long, Counts]
-                       else votedCounts(roundId, sqls"v.page_id IN (${rows.map(_._1)})")
+          else votedCounts(roundId, sqls"v.page_id IN (${rows.map(_._1)})")
           val changed = writeCounts(roundId, rows, actual, shared = true)
           val cleared = clear(roundId, locked)
           Window(rows.size, changed, cleared, Option.when(candidates.size >= limit)(candidates.last))
@@ -321,8 +326,8 @@ object RoundCounts {
       limit: Int = DefaultWindow)(implicit session: DBSession): RecountStep =
     if (inDistribution(roundId, Some(distribution))) RecountStep.Distributing
     else lockRound(roundId) match {
-      case LockBusy => RecountStep.Busy
-      case LockGone => RecountStep.Gone
+      case LockBusy                              => RecountStep.Busy
+      case LockGone                              => RecountStep.Gone
       case LockHeld(current, done, distributing) =>
         // a plain read under the round's lock: a distribution is queued, and ends, under it
         if (gen.isEmpty && done >= current) RecountStep.Clean
@@ -337,7 +342,7 @@ object RoundCounts {
           val locked = sql"""SELECT page_id FROM round_image_dirty WHERE round_id = $roundId AND page_id > $start $upTo
                              ORDER BY page_id FOR UPDATE""".map(_.long(1)).list()
           val actual = if (rows.isEmpty) Map.empty[Long, Counts]
-                       else votedCounts(roundId, sqls"v.page_id > $start AND v.page_id <= ${rows.last._1}")
+          else votedCounts(roundId, sqls"v.page_id > $start AND v.page_id <= ${rows.last._1}")
           val changed = writeCounts(roundId, rows, actual, shared = false)
           val cleared = clear(roundId, locked)
           if (last)
@@ -367,8 +372,9 @@ object RoundCounts {
             AND (ri.assigned, ri.voted, ri.approvals, ri.rejections, ri.rate_sum)
                 <> (COALESCE(v.a, 0), COALESCE(v.vt, 0), COALESCE(v.ap, 0), COALESCE(v.rj, 0), COALESCE(v.rs, 0))
           ORDER BY ri.page_id"""
-      .map(rs => Drift(rs.long(1), Counts(rs.int(2), rs.int(3), rs.int(4), rs.int(5), rs.int(6)),
-        Counts(rs.int(7), rs.int(8), rs.int(9), rs.int(10), rs.int(11))))
+      .map(rs =>
+        Drift(rs.long(1), Counts(rs.int(2), rs.int(3), rs.int(4), rs.int(5), rs.int(6)),
+          Counts(rs.int(7), rs.int(8), rs.int(9), rs.int(10), rs.int(11))))
       .list()
 
   /** The round's file's stored counts. */

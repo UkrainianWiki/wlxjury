@@ -70,7 +70,8 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
     def fetch(job: Job): Int = {
       gate.await(10, TimeUnit.SECONDS)
       val p = page(job)
-      if (failAtPage.containsKey(job.id) && failAtPage.get(job.id) == p) throw new RuntimeException(s"API down at page $p")
+      if (failAtPage.containsKey(job.id) && failAtPage.get(job.id) == p)
+        throw new RuntimeException(s"API down at page $p")
       fetches.add(p)
       p
     }
@@ -101,9 +102,10 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
 
   private def background(handlers: Seq[JobHandler], workers: Int = 3, limits: Map[String, Int] = Map.empty,
       lease: FiniteDuration = 60.seconds, maxAttempts: Int = 5): JobScheduler = {
-    val s = new JobScheduler(handlers, JobScheduler.Settings(
-      workers = workers, kindLimits = limits, defaultKindLimit = 3,
-      pollInterval = 50.millis, heartbeatInterval = 200.millis, lease = lease, maxAttempts = maxAttempts))
+    val s = new JobScheduler(handlers,
+      JobScheduler.Settings(
+        workers = workers, kindLimits = limits, defaultKindLimit = 3,
+        pollInterval = 50.millis, heartbeatInterval = 200.millis, lease = lease, maxAttempts = maxAttempts))
     schedulers += s
     s
   }
@@ -299,9 +301,11 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
       val job = JobJdbc.findById(queued.id).get
       (job.status === JobStatus.Failed) and (job.failure.map(_.key) must beSome("job.error.check")) and
         (job.failure.map(_.args) must beSome(Seq("1"))) and (job.failure.flatMap(_.reference) must beSome) and
-        ((job.state \ "done").as[Int] === 1) and (job.progressDone === Some(1L)) and (job.progressUnit === Some("steps")) and
+        ((job.state \ "done").as[Int] === 1) and (job.progressDone === Some(1L)) and
+        (job.progressUnit === Some("steps")) and
         (steps.get === 2) and (afterCommits.get === 0) and
-        (failedWith.asScala.toSeq.map(_.map(e => (e.key, e.reference.isDefined))) === Seq(Some(("job.error.check", true)))) and
+        (failedWith.asScala.toSeq.map(_.map(e => (e.key, e.reference.isDefined))) === Seq(
+          Some(("job.error.check", true)))) and
         (job.owner must beNone) and (job.attempts === math.max(queued.attempts - 1, 0))
     }
 
@@ -580,7 +584,8 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
   "isTransient" should {
     "recognize deadlocks and lock wait timeouts, also as causes" in {
       JobScheduler.isTransient(new java.sql.SQLTransactionRollbackException("x")) must beTrue
-      JobScheduler.isTransient(new RuntimeException(new java.sql.SQLException("Lock wait timeout exceeded"))) must beTrue
+      JobScheduler.isTransient(
+        new RuntimeException(new java.sql.SQLException("Lock wait timeout exceeded"))) must beTrue
       JobScheduler.isTransient(new RuntimeException("Duplicate entry")) must beFalse
     }
   }

@@ -111,7 +111,8 @@ object RequestTiming {
   * (`target/timing.jsonl` by default). Only for measurements.
   */
 @Singleton
-class RequestTimingFilter @Inject() (config: Configuration, lifecycle: ApplicationLifecycle)(implicit
+class RequestTimingFilter @Inject() (config: Configuration, lifecycle: ApplicationLifecycle)(
+    implicit
     val mat: Materializer,
     ec: ExecutionContext
 ) extends EssentialFilter {

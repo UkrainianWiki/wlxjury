@@ -26,11 +26,12 @@ class InlineScriptHashesSpec extends AppSpec {
   private val scriptSrc: Seq[String] = security.ProductionFilters.cspDirectives.getOrElse("script-src", Nil)
 
   private val Script = """(?is)<script\b([^>]*)>(.*?)</script>""".r
-  private val Src    = """(?i)(?<![\w-])src\s*=""".r
-  private val Json   = """(?i)(?<![\w-])type\s*=\s*["']application/json["']""".r
+  private val Src = """(?i)(?<![\w-])src\s*=""".r
+  private val Json = """(?i)(?<![\w-])type\s*=\s*["']application/json["']""".r
 
   /** The text of each script element in `html` that a browser runs from the page itself: no
-    * `src`, and not a JSON data block. */
+    * `src`, and not a JSON data block.
+    */
   private def inlineScripts(html: String): Seq[String] =
     Script.findAllMatchIn(html).toSeq
       .filter(m => Src.findFirstIn(m.group(1)).isEmpty && Json.findFirstIn(m.group(1)).isEmpty)
@@ -50,10 +51,10 @@ class InlineScriptHashesSpec extends AppSpec {
   }
 
   private lazy val pages: Seq[(String, String)] = Seq(
-    "layout"            -> layout,
-    "large (binary)"    -> LargeViewRenders.large(LargeViewRenders.binaryRound, LargeViewRenders.middle),
-    "large (rated)"     -> LargeViewRenders.large(LargeViewRenders.ratedRound, LargeViewRenders.middle),
-    "contest file"      -> LargeViewRenders.contestFile(LargeViewRenders.middle)
+    "layout" -> layout,
+    "large (binary)" -> LargeViewRenders.large(LargeViewRenders.binaryRound, LargeViewRenders.middle),
+    "large (rated)" -> LargeViewRenders.large(LargeViewRenders.ratedRound, LargeViewRenders.middle),
+    "contest file" -> LargeViewRenders.contestFile(LargeViewRenders.middle)
   )
 
   "the content security policy's script-src" should {
@@ -68,8 +69,9 @@ class InlineScriptHashesSpec extends AppSpec {
         scripts must not(beEmpty)
         forall(scripts) { script =>
           (scriptSrc must contain(hash(script)))
-            .updateMessage(_ => s"$name renders an inline script whose hash ${hash(script)} isn't in " +
-              s"conf/application.conf's script-src: ${script.trim.take(80)}")
+            .updateMessage(_ =>
+              s"$name renders an inline script whose hash ${hash(script)} isn't in " +
+                s"conf/application.conf's script-src: ${script.trim.take(80)}")
         }
       }
     }
@@ -80,9 +82,10 @@ class InlineScriptHashesSpec extends AppSpec {
     }
 
     "match each script to its page: the theme script on every page, the restore in both large views" in {
-      val theme   = inlineScripts(layout).map(hash)
+      val theme = inlineScripts(layout).map(hash)
       theme must haveSize(1)
-      val restore = inlineScripts(LargeViewRenders.contestFile(LargeViewRenders.middle)).map(hash).filterNot(theme.contains)
+      val restore =
+        inlineScripts(LargeViewRenders.contestFile(LargeViewRenders.middle)).map(hash).filterNot(theme.contains)
       restore must haveSize(1)
       forall(pages) { case (_, html) => inlineScripts(html).map(hash) must contain(theme.head) }
       forall(pages.filter(_._1 != "layout")) { case (_, html) => inlineScripts(html).map(hash) must contain(restore.head) }

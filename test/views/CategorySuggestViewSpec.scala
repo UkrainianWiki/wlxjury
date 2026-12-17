@@ -26,7 +26,8 @@ class CategorySuggestViewSpec extends AppSpec {
   private val script = "javascripts/category-suggest.js"
   // category-suggest.js makes each field a Tom Select control: without Tom Select it does nothing
   private val tomSelect = "tom-select/2.6.2/dist/js/tom-select.complete.min.js"
-  private val contest = ContestJury(Some(1), "Wiki Loves Earth", 2025, "Ukraine", Some("Category:Images from Wiki Loves Earth 2025 in Ukraine"))
+  private val contest = ContestJury(Some(1), "Wiki Loves Earth", 2025, "Ukraine",
+    Some("Category:Images from Wiki Loves Earth 2025 in Ukraine"))
   private val admin = User("Admin", "admin@example.org", id = Some(1), roles = Set("admin"), contestId = Some(1))
   private val root = User("Root", "root@example.org", id = Some(2), roles = Set(User.ROOT_ROLE))
 
@@ -36,7 +37,8 @@ class CategorySuggestViewSpec extends AppSpec {
 
   private def roundFilters(noEdit: Boolean): String =
     views.html.round.edit.imageFiltering(
-      EditRound.editRoundForm.fill(EditRound(Round(Some(1), 1, Some("Round 1"), 1, category = Some("Category:A, B")), Nil, None)),
+      EditRound.editRoundForm.fill(
+        EditRound(Round(Some(1), 1, Some("Round 1"), 1, category = Some("Category:A, B")), Nil, None)),
       Nil, Map.empty, admin, noEdit = noEdit).body
 
   "the round form" should {
@@ -101,7 +103,8 @@ class CategorySuggestViewSpec extends AppSpec {
         // each set link on its own line, named for its contest as the edit links are
         (links.filter(_.text == messages("files.source.set")).forall { a =>
           a.hasClass("d-block") && Set(noSource, blank).exists(c =>
-            a.attr("aria-label") == messages("files.source.set.of", c.fullName) && a.attr("title") == a.attr("aria-label"))
+            a.attr("aria-label") == messages("files.source.set.of", c.fullName) && a.attr("title") == a.attr(
+              "aria-label"))
         } must beTrue) and
         // the state is text on its own line, not part of the link
         (doc.select("tbody span.d-block").asScala.count(_.text == messages("files.source.none")) === 2) and
@@ -148,7 +151,7 @@ class CategorySuggestViewSpec extends AppSpec {
       val walk = Files.walk(Paths.get("app", "views"))
       val withField = try walk.iterator.asScala.map(_.toString.replace(java.io.File.separatorChar, '/'))
           .filter(p => p.endsWith(".scala.html") && source(p).contains("data-category-suggest")).toList.sorted
-        finally walk.close()
+      finally walk.close()
       // a partial's page: the round form's filters are in editRound
       val pageOf = Map("app/views/round/edit/imageFiltering.scala.html" -> "app/views/editRound.scala.html")
       withField must_== Seq("app/views/contest_images.scala.html", "app/views/contests.scala.html",

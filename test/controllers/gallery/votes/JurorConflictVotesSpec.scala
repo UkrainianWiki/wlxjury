@@ -43,7 +43,8 @@ class JurorConflictVotesSpec extends AppDbSpec {
     val orgJ = user("Org Juror", "organizer")
     val seriesJ = user("Series Juror", "organizer")
     val root = User.create(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
-    val rootJ = User.create(User("Root Juror", "rootjuror@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
+    val rootJ =
+      User.create(User("Root Juror", "rootjuror@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
     val s = ContestSeries.createSeriesTx("WLE in Ukraine", Some("wle"), Some("Ukraine"), None, root.getId).toOption.get
     ContestSeries.setSeries(c.getId, Some(s), root.getId, None) must beRight
     SeriesAdmins.grant(root, s, seriesJ.getId, None, None) must beRight
@@ -59,10 +60,12 @@ class JurorConflictVotesSpec extends AppDbSpec {
   }
 
   private def get(app: Application, viewer: User, path: String, json: Boolean = false): Future[Result] =
-    route(app, FakeRequest(GET, path)
-      .withSession(Secured.UserName -> viewer.email)
-      .withHeaders("Accept" -> (if (json) "application/json" else "text/html"))
-      .withCSRFToken).get
+    route(app,
+      FakeRequest(GET, path)
+        .withSession(Secured.UserName -> viewer.email)
+        .withHeaders("Accept" -> (if (json) "application/json" else "text/html"))
+        .withCSRFToken)
+      .get
 
   private def paths(round: Round, asUserId: Long, pageId: Long): Seq[String] = Seq(
     s"/gallery/round/${round.getId}/user/$asUserId/page/1",
@@ -76,7 +79,8 @@ class JurorConflictVotesSpec extends AppDbSpec {
     forall(paths(round, asUserId, pageId)) { path =>
       (viewer.fullname, path, status(get(app, viewer, path))) === ((viewer.fullname, path, expected))
     } and
-      ((viewer.fullname, status(get(app, viewer, s"/large/round/${round.getId}/user/$asUserId/pageid/$pageId", json = true))) ===
+      ((viewer.fullname,
+        status(get(app, viewer, s"/large/round/${round.getId}/user/$asUserId/pageid/$pageId", json = true))) ===
         ((viewer.fullname, expected)))
 
   "a juror of a round with another role" should {
@@ -105,7 +109,7 @@ class JurorConflictVotesSpec extends AppDbSpec {
         val theirs = Jsoup.parse(contentAsString(get(app, f.root, s"/roundstat/${f.round.getId}")))
         val otherRows = mine.select("tbody tr").eachText().asScala
         (otherRows.size must be_>=(3)) and
-        (mine.select("td.juror-selected").eachText().asScala.count(_ == "—") === otherRows.size - 1) and
+          (mine.select("td.juror-selected").eachText().asScala.count(_ == "—") === otherRows.size - 1) and
           (mine.select("th.round-total-rate").eachText().asScala.forall(_ == "—") must beTrue) and
           (mine.select(s"table a[href*=/user/${f.juror2.getId}/]").size === 0) and
           (mine.select("table a[href*=/user/0/]").size === 0) and
@@ -154,8 +158,11 @@ class JurorConflictVotesSpec extends AppDbSpec {
         val f = fixture()
         def roundLink(viewer: User) =
           Jsoup.parse(contentAsString(get(app, viewer, s"/gallery/round/${f.other.getId}/user/0/page/1")))
-            .select("#round-menu .dropdown-item").asScala.map(_.attr("href")).find(_.contains(s"/round/${f.round.getId}/"))
-        (roundLink(f.adminJ).exists(_.startsWith(s"/gallery/round/${f.round.getId}/user/${f.adminJ.getId}/")) must beTrue) and
+            .select("#round-menu .dropdown-item").asScala.map(_.attr("href")).find(
+              _.contains(s"/round/${f.round.getId}/")
+            )
+        (roundLink(f.adminJ).exists(
+          _.startsWith(s"/gallery/round/${f.round.getId}/user/${f.adminJ.getId}/")) must beTrue) and
           (roundLink(f.root).exists(_.startsWith(s"/gallery/round/${f.round.getId}/user/0/")) must beTrue) and
           (roundLink(f.adminJ).exists(href => status(get(app, f.adminJ, href)) == OK) must beTrue)
       }

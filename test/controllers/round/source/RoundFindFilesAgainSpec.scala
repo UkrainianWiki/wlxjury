@@ -12,11 +12,11 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.RoundDistributionHandler
 import services.jobs.{JobJdbc, NewJob}
-import testkit.{AppDbSpec, AuthzCast}
 import testkit.SignIn._
+import testkit.TestData.member
+import testkit.{AppDbSpec, AuthzCast}
 
 import scala.concurrent.Future
-import testkit.TestData.member
 
 /** "Find the matching files again" (issue #194): a round whose setup was cancelled or didn't finish,
   * meant to be reviewed first and with no jurors, is filled again and held in review; offered on the
@@ -49,10 +49,12 @@ class RoundFindFilesAgainSpec extends AppDbSpec {
     val round = roundDao.create(Round(None, number, Some(s"R$number"), contest, distribution = 0, active = false,
       distributing = true, status = Some(status)))
     for (st <- jobStatus) {
-      val id = JobJdbc.insert(NewJob(RoundDistributionHandler.Kind, Some(contest), Some(RoundDistributionHandler.SubjectType),
-        round.id, Some(RoundDistributionHandler.dedupeKey(round.getId)),
-        params = Json.obj("roundId" -> round.getId, "mode" -> RoundDistributionHandler.Mode.Fill,
-          "distributeAfter" -> distributeAfter, "completingCreation" -> true)), owner = None)
+      val id = JobJdbc.insert(
+        NewJob(RoundDistributionHandler.Kind, Some(contest), Some(RoundDistributionHandler.SubjectType),
+          round.id, Some(RoundDistributionHandler.dedupeKey(round.getId)),
+          params = Json.obj("roundId" -> round.getId, "mode" -> RoundDistributionHandler.Mode.Fill,
+            "distributeAfter" -> distributeAfter, "completingCreation" -> true)),
+        owner = None)
       sql"UPDATE job SET status = $st WHERE id = $id".update()
     }
     Round.findById(round.getId).get
@@ -68,7 +70,8 @@ class RoundFindFilesAgainSpec extends AppDbSpec {
     route(app, request(POST, email, s"/admin/rounds/${r.getId}/find-files-again")).get
 
   private def start(app: Application, r: Round): Future[Result] =
-    route(app, request(POST, "admin@example.com", "/admin/setround", "currentId" -> r.getId.toString, "setActive" -> "true")).get
+    route(app,
+      request(POST, "admin@example.com", "/admin/setround", "currentId" -> r.getId.toString, "setActive" -> "true")).get
 
   private def offered(html: String, r: Round): Boolean =
     !Jsoup.parse(html).select(s"tr.round-row[data-round=${r.getId}] form.round-find-again").isEmpty
@@ -77,7 +80,8 @@ class RoundFindFilesAgainSpec extends AppDbSpec {
     sql"SELECT COUNT(*) FROM round_image WHERE round_id = ${r.getId}".map(_.int(1)).single().getOrElse(0)
 
   private def jobs(r: Round): Int =
-    sql"SELECT COUNT(*) FROM job WHERE subject_id = ${r.getId} AND kind = ${RoundDistributionHandler.Kind}".map(_.int(1)).single().getOrElse(0)
+    sql"SELECT COUNT(*) FROM job WHERE subject_id = ${r.getId} AND kind = ${RoundDistributionHandler.Kind}".map(
+      _.int(1)).single().getOrElse(0)
 
   "a cancelled or unfinished setup meant for review, with no jurors" should {
 
@@ -107,7 +111,8 @@ class RoundFindFilesAgainSpec extends AppDbSpec {
             // in review now: its jurors form's Distribute, no Find again
             val after = roundsPage(app)
             (offered(after, cancelled) must beFalse) and (offered(after, unfinished) must beFalse) and
-              (Jsoup.parse(after).select(s"tr.round-row[data-round=${cancelled.getId}] a.round-start-distribute").isEmpty must beFalse)
+              (Jsoup.parse(after).select(
+                s"tr.round-row[data-round=${cancelled.getId}] a.round-start-distribute").isEmpty must beFalse)
           }
       }
     }
@@ -133,8 +138,9 @@ class RoundFindFilesAgainSpec extends AppDbSpec {
         }.reduce(_ and _)
         refusals and
           (flash(start(app, withJuror)).get("error") must beSome(contain("tick “Distribute new files”"))) and
-          (flash(start(app, distributeAfter)).get("error") must beSome(contain("its setup was cancelled before it had jurors, " +
-            "and it was meant to be distributed right after"))) and
+          (flash(start(app, distributeAfter)).get("error") must beSome(
+            contain("its setup was cancelled before it had jurors, " +
+              "and it was meant to be distributed right after"))) and
           (flash(start(app, distributeAfter)).get("error") must beSome(contain("Set up a new round instead")))
       }
     }
@@ -144,15 +150,18 @@ class RoundFindFilesAgainSpec extends AppDbSpec {
         setUp()
         val cancelled = settingUp(1, Round.Status.Cancelled, Some("cancelled"))
         // its fill queued (by the first press), never run here
-        JobJdbc.insert(NewJob(RoundDistributionHandler.Kind, Some(contestId), Some(RoundDistributionHandler.SubjectType),
-          cancelled.id, Some(RoundDistributionHandler.dedupeKey(cancelled.getId)),
-          params = Json.obj("roundId" -> cancelled.getId, "mode" -> RoundDistributionHandler.Mode.Fill,
-            "distributeAfter" -> false, "completingCreation" -> true)), owner = None)
+        JobJdbc.insert(
+          NewJob(RoundDistributionHandler.Kind, Some(contestId), Some(RoundDistributionHandler.SubjectType),
+            cancelled.id, Some(RoundDistributionHandler.dedupeKey(cancelled.getId)),
+            params = Json.obj("roundId" -> cancelled.getId, "mode" -> RoundDistributionHandler.Mode.Fill,
+              "distributeAfter" -> false, "completingCreation" -> true)),
+          owner = None)
         val jobsBefore = jobs(cancelled)
         val result = findAgain(app, "admin@example.com", cancelled)
         val code = status(result)
         (code === SEE_OTHER) and (flash(result).get("error") must beSome(contain("already has a job running"))) and
-          (jobs(cancelled) === jobsBefore) and (files(cancelled) === 0) and (offered(roundsPage(app), cancelled) must beFalse)
+          (jobs(cancelled) === jobsBefore) and (files(cancelled) === 0) and
+          (offered(roundsPage(app), cancelled) must beFalse)
       }
     }
 
@@ -192,12 +201,14 @@ class RoundFindFilesAgainSpec extends AppDbSpec {
         val root = User.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
         // series S (2019, last year, this year) and T (this year), each contest with 3 files in its category
         def series(name: String, years: Int*): (Long, Seq[Long]) = {
-          val id = services.series.ContestSeries.createSeriesTx(name, Some("wlm"), Some(name), None, root.getId).toOption.get
+          val id =
+            services.series.ContestSeries.createSeriesTx(name, Some("wlm"), Some(name), None, root.getId).toOption.get
           id -> years.map { y =>
             val c = ContestJuryJdbc.create(None, "Wiki Loves Monuments", y, name)
             services.series.ContestSeries.setSeries(c.getId, Some(id), root.getId, None)
             val category = TestDb.setSource(c.getId, Some(s"Images from ${c.name}"))
-            val imgs = (1L to 3L).map(i => Image(c.getId * 100 + i, s"File:C${c.getId}-$i.jpg", None, None, 640, 480, Some(s"12-345-$i")))
+            val imgs = (1L to 3L).map(i =>
+              Image(c.getId * 100 + i, s"File:C${c.getId}-$i.jpg", None, None, 640, 480, Some(s"12-345-$i")))
             imageDao.batchInsert(imgs)
             CategoryLinkJdbc.addToCategory(category, imgs)
             c.getId
@@ -215,8 +226,10 @@ class RoundFindFilesAgainSpec extends AppDbSpec {
         val now = settingUp(1, Round.Status.Cancelled, Some("cancelled"), contest = sNow)
         val old = settingUp(1, Round.Status.Cancelled, Some("cancelled"), contest = sOld)
         def as(user: User, method: String, path: String, contest: Long) =
-          route(app, FakeRequest(method, path).withSession(Secured.UserName -> user.email,
-            Secured.CurrentContestId -> contest.toString).withCSRFToken).get
+          route(app,
+            FakeRequest(method, path).withSession(Secured.UserName -> user.email,
+              Secured.CurrentContestId -> contest.toString).withCSRFToken)
+            .get
         def page(user: User, contest: Long) = as(user, GET, s"/admin/rounds?contestId=$contest", contest)
         def post(user: User, r: Round) = as(user, POST, s"/admin/rounds/${r.getId}/find-files-again", r.contestId)
 

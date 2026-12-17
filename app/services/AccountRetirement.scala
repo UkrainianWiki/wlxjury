@@ -54,14 +54,18 @@ object AccountRetirement {
     * retired:") and the log's reason. `offered`: the panel says why, rather than offering nothing.
     */
   sealed abstract class Refusal(val key: String, val reason: String, val offered: Boolean)
+
   /** The actor may not change the account (another contest's, or the actor is no admin). */
   case object NotAllowed extends Refusal("account.retire.refused.not.allowed", "not_allowed", offered = false)
   case object OwnAccount extends Refusal("account.retire.refused.own", "own_account", offered = false)
   case object RootAccount extends Refusal("account.retire.refused.root", "root_account", offered = false)
+
   /** No such account, or retired already. */
   case object Gone extends Refusal("account.retire.refused.gone", "gone", offered = false)
+
   /** The account added instead is gone (retired meanwhile, say by the same panel the other way round). */
   case object KeptGone extends Refusal("account.retire.refused.kept.gone", "kept_gone", offered = false)
+
   /** An admin (an active admin membership or a live admin invitation): root only. */
   case object AdminAccount extends Refusal("account.retire.refused.admin", "admin_account", offered = true)
   case object HasVotes extends Refusal("account.retire.refused.votes", "votes", offered = true)
@@ -69,6 +73,7 @@ object AccountRetirement {
   case object HasComments extends Refusal("account.retire.refused.comments", "comments", offered = true)
   case object HasIdentity extends Refusal("account.retire.refused.identity", "identity", offered = true)
   case object HasApiToken extends Refusal("account.retire.refused.api.token", "api_token", offered = true)
+
   /** A round job queued or running in one of the account's contests (M4). */
   case object RoundBusy extends Refusal("account.retire.refused.round.busy", "round_job", offered = true)
 
@@ -120,9 +125,9 @@ object AccountRetirement {
       if (!controllers.UserController.mayEditAccountNow(a, account) || !tiedTo(account.getId, contestId))
         Some(NotAllowed)
       else ShareLinkService.handOverRefusal(a, account) match {
-        case None                            => None
+        case None                              => None
         case Some(ShareLinkService.TargetRole) => Some(AdminAccount)
-        case Some(_)                         => Some(NotAllowed)
+        case Some(_)                           => Some(NotAllowed)
       }
     }
   }
@@ -173,8 +178,9 @@ object AccountRetirement {
             EXISTS(SELECT 1 FROM user_identity WHERE user_id = $accountId AND unlinked_at IS NULL),
             EXISTS(SELECT 1 FROM api_token WHERE user_id = $accountId AND revoked_at IS NULL
               AND (expires_at IS NULL OR expires_at > NOW(3)))"""
-      .map(rs => Seq(rs.boolean(1) -> HasVotes, rs.boolean(2) -> HasRounds, rs.boolean(3) -> HasComments,
-        rs.boolean(4) -> HasIdentity, rs.boolean(5) -> HasApiToken))
+      .map(rs =>
+        Seq(rs.boolean(1) -> HasVotes, rs.boolean(2) -> HasRounds, rs.boolean(3) -> HasComments,
+          rs.boolean(4) -> HasIdentity, rs.boolean(5) -> HasApiToken))
       .single.apply().getOrElse(Nil)
       .collectFirst { case (true, refusal) => refusal }
 
@@ -183,7 +189,8 @@ object AccountRetirement {
     * `keptAccountId`: the account added instead (its change log row, and the comments). Left, with
     * nothing written, if refused. Logged after the commit.
     */
-  def retire(actor: User, accountId: Long, contestId: Option[Long], keptAccountId: Option[Long]): Either[Refusal, Retired] = {
+  def retire(actor: User, accountId: Long, contestId: Option[Long], keptAccountId: Option[Long])
+      : Either[Refusal, Retired] = {
     val result =
       try Right(WriteTx.write(implicit session => retireIn(actor, accountId, contestId, keptAccountId)))
       catch { case r: Refused => Left(r.refusal) }

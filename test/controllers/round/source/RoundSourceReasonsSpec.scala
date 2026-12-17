@@ -38,84 +38,96 @@ class RoundSourceReasonsSpec extends AppDbSpec {
 
     "say why on Matching files' List lines tab and in the summaries, a conflict of interest to those who see the round's conflicts, " +
       "and stay hidden from everyone else" in {
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(files))) { implicit app =>
-        val contest = contestDao.create(None, "WLE", 2026, "Nepal")
-        val other = contestDao.create(None, "WLM", 2026, "Nepal")
-        TestDb.setSource(contest.getId, Some("Category:Contest"))
-        val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
-        val organizer = userDao.create(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
-        val root = User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash"),
-          isRoot = true))
-        // a series admin of the contest's series, with no membership of it: an admin there by a derived role
-        val seriesId = ContestSeries.createSeriesTx("WLE in Nepal", Some("wle"), Some("Nepal"), None, root.getId).toOption.get
-        ContestSeries.setSeries(contest.getId, Some(seriesId), root.getId, None) must beRight
-        val seriesAdmin = User.create(User("series@example.com", "series@example.com", None, Set("organizer"), Some("hash"),
-          contest.id))
-        SeriesAdmins.grant(root, seriesId, seriesAdmin.getId, None, None) must beRight
-        UserContestJdbc.delete(seriesAdmin.getId, contest.getId)
-        val juror = userDao.create(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
-        val outsider = userDao.create(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
-        val inactive = userDao.create(User("Former", "former@example.com", None, Set("admin"), contestId = other.id))
-        UserContestJdbc.createMembership(inactive.getId, contest.getId, User.NO_ROLE)
-        User.create(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
-          wikiAccount = Some("Board_member")))
-        val fields = Seq("number" -> "0", "name" -> "Final", "contest" -> contest.getId.toString, "roles" -> "jury",
-          "rates" -> "1", "minMpx" -> "1", "minSize" -> "No", "mediaType" -> "all", "sourceMode" -> "list",
-          "excludeCoi" -> "true", "sourceControlsShown" -> "true", "sourceFileList" -> files.map(_.image.title).mkString("\n"))
-        val saved = route(app, FakeRequest(POST, "/admin/rounds/save").withFormUrlEncodedBody(fields: _*)
-          .withSession(Secured.UserName -> admin.email).withCSRFToken).get
-        status(saved) must_== SEE_OTHER
-        val round = Round.findByContest(contest.getId).head
-        val sourceId = DistributionSource.currentList(round.getId).get
-        // as a version written before V124: no reason
-        DB.autoCommit(implicit s => sql"UPDATE round_source_file SET reason = NULL WHERE page_id = 104".update())
-        val m = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
-        // Matching files' lines tab (design D, step 4, part 3; the page /admin/rounds/source/{id} before), the version named
-        val link = s"/admin/rounds/${round.getId}/files?tab=lines&version=$sourceId"
-        // its line report keeps its own address
-        val reportPath = s"/admin/rounds/source/$sourceId/report"
-        def page(user: User) = Jsoup.parse(contentAsString(getAs(app, user, link, Some(contest.getId))))
-        def statuses(user: User): Map[String, String] = page(user).select("#round-source-lines tbody tr").asScala
-          .map(tr => tr.select("td").get(3).text -> tr.select("td").get(2).text).toMap
-        def review(user: User) = Jsoup.parse(contentAsString(getAs(app, user, s"/admin/rounds/${round.getId}/files",
-          Some(contest.getId))))
-        // the line report's status text: the same reason as the page
-        def report(user: User): Map[String, String] = CsvRows(contentAsString(getAs(app, user, reportPath, Some(contest.getId)))(defaultAwaitTimeout, app.materializer))
-          .drop(1).collect { case row if row.size >= 7 => row(6) -> row(5) }.toMap
-        val shown = Map(
-          "File:One.jpg" -> m("round.source.status.eligible"),
-          "File:Small.jpg" -> m("round.source.status.ineligible.mpx"),
-          "File:Three.jpg" -> m("round.source.status.ineligible.coi"),
-          "File:Old.jpg" -> m("round.source.status.ineligible"))
-        val breakdown = m("round.source.reasons", Seq(
-          m("round.source.reasons.part", m("round.source.reason.coi"), 1),
-          m("round.source.reasons.part", m("round.source.reason.mpx"), 1),
-          m("round.source.reasons.part", m("round.source.reason.none"), 1)).mkString(", "))
-        def browse(user: Option[User], current: Long) = {
-          val request = FakeRequest(GET, link)
-          route(app, user.fold(request)(u => request.withSession(Secured.UserName -> u.email,
-            Secured.CurrentContestId -> current.toString))).get
+        testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(files))) { implicit app =>
+          val contest = contestDao.create(None, "WLE", 2026, "Nepal")
+          val other = contestDao.create(None, "WLM", 2026, "Nepal")
+          TestDb.setSource(contest.getId, Some("Category:Contest"))
+          val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
+          val organizer = userDao.create(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
+          val root = User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash"),
+            isRoot = true))
+          // a series admin of the contest's series, with no membership of it: an admin there by a derived role
+          val seriesId =
+            ContestSeries.createSeriesTx("WLE in Nepal", Some("wle"), Some("Nepal"), None, root.getId).toOption.get
+          ContestSeries.setSeries(contest.getId, Some(seriesId), root.getId, None) must beRight
+          val seriesAdmin =
+            User.create(User("series@example.com", "series@example.com", None, Set("organizer"), Some("hash"),
+              contest.id))
+          SeriesAdmins.grant(root, seriesId, seriesAdmin.getId, None, None) must beRight
+          UserContestJdbc.delete(seriesAdmin.getId, contest.getId)
+          val juror = userDao.create(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
+          val outsider = userDao.create(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
+          val inactive = userDao.create(User("Former", "former@example.com", None, Set("admin"), contestId = other.id))
+          UserContestJdbc.createMembership(inactive.getId, contest.getId, User.NO_ROLE)
+          User.create(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
+            wikiAccount = Some("Board_member")))
+          val fields = Seq("number" -> "0", "name" -> "Final", "contest" -> contest.getId.toString, "roles" -> "jury",
+            "rates" -> "1", "minMpx" -> "1", "minSize" -> "No", "mediaType" -> "all", "sourceMode" -> "list",
+            "excludeCoi" -> "true", "sourceControlsShown" -> "true",
+            "sourceFileList" -> files.map(_.image.title).mkString("\n"))
+          val saved = route(app,
+            FakeRequest(POST, "/admin/rounds/save").withFormUrlEncodedBody(fields: _*)
+              .withSession(Secured.UserName -> admin.email).withCSRFToken)
+            .get
+          status(saved) must_== SEE_OTHER
+          val round = Round.findByContest(contest.getId).head
+          val sourceId = DistributionSource.currentList(round.getId).get
+          // as a version written before V124: no reason
+          DB.autoCommit(implicit s => sql"UPDATE round_source_file SET reason = NULL WHERE page_id = 104".update())
+          val m = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+          // Matching files' lines tab (design D, step 4, part 3; the page /admin/rounds/source/{id} before), the version named
+          val link = s"/admin/rounds/${round.getId}/files?tab=lines&version=$sourceId"
+          // its line report keeps its own address
+          val reportPath = s"/admin/rounds/source/$sourceId/report"
+          def page(user: User) = Jsoup.parse(contentAsString(getAs(app, user, link, Some(contest.getId))))
+          def statuses(user: User): Map[String, String] = page(user).select("#round-source-lines tbody tr").asScala
+            .map(tr => tr.select("td").get(3).text -> tr.select("td").get(2).text).toMap
+          def review(user: User) = Jsoup.parse(contentAsString(getAs(app, user, s"/admin/rounds/${round.getId}/files",
+            Some(contest.getId))))
+          // the line report's status text: the same reason as the page
+          def report(user: User): Map[String, String] = CsvRows(
+            contentAsString(getAs(app, user, reportPath, Some(contest.getId)))(defaultAwaitTimeout, app.materializer))
+            .drop(1).collect { case row if row.size >= 7 => row(6) -> row(5) }.toMap
+          val shown = Map(
+            "File:One.jpg" -> m("round.source.status.eligible"),
+            "File:Small.jpg" -> m("round.source.status.ineligible.mpx"),
+            "File:Three.jpg" -> m("round.source.status.ineligible.coi"),
+            "File:Old.jpg" -> m("round.source.status.ineligible"))
+          val breakdown = m("round.source.reasons",
+            Seq(
+              m("round.source.reasons.part", m("round.source.reason.coi"), 1),
+              m("round.source.reasons.part", m("round.source.reason.mpx"), 1),
+              m("round.source.reasons.part", m("round.source.reason.none"), 1)).mkString(", "))
+          def browse(user: Option[User], current: Long) = {
+            val request = FakeRequest(GET, link)
+            route(app,
+              user.fold(request)(u =>
+                request.withSession(Secured.UserName -> u.email,
+                  Secured.CurrentContestId -> current.toString)))
+              .get
+          }
+          val signedOut = browse(None, contest.getId)
+          // each kind of viewer the page admits sees the round's conflicts (the review page's roles are the conflicts
+          // page's): the reason in full, and the not-eligible count by reason, here and on the review page
+          Seq(admin, organizer, root, seriesAdmin).map { user =>
+            (statuses(user) aka user.email must_== shown) and (report(user) aka user.email must_== shown) and
+              (page(user).select("#round-source-reasons").text === breakdown) and
+              (review(user).select("#round-review-source-reasons").text === breakdown)
+          }.reduce(_ and _) and
+            // the reason names no member of the contest
+            (page(admin).text must not(contain("Board"))) and
+            (m("round.source.status.ineligible.coi") must not(contain("{"))) and
+            // the "Not eligible" filter stays one filter: its lines whatever their reason
+            (Jsoup.parse(contentAsString(getAs(app, admin, s"$link&show=ineligible"))).select(
+              "#round-source-lines tbody tr")
+              .size === 3) and
+            // anyone else gets no page: the page's refusal, as on its other tabs (the old address's 404s: RoundFilesLinesSpec)
+            (status(browse(Some(juror), contest.getId)) === FORBIDDEN) and
+            (status(browse(Some(outsider), other.getId)) === FORBIDDEN) and
+            (status(browse(Some(inactive), other.getId)) === FORBIDDEN) and
+            (status(signedOut) === SEE_OTHER) and (redirectLocation(signedOut) must beSome(startWith("/auth")))
         }
-        val signedOut = browse(None, contest.getId)
-        // each kind of viewer the page admits sees the round's conflicts (the review page's roles are the conflicts
-        // page's): the reason in full, and the not-eligible count by reason, here and on the review page
-        Seq(admin, organizer, root, seriesAdmin).map { user =>
-          (statuses(user) aka user.email must_== shown) and (report(user) aka user.email must_== shown) and
-            (page(user).select("#round-source-reasons").text === breakdown) and
-            (review(user).select("#round-review-source-reasons").text === breakdown)
-        }.reduce(_ and _) and
-          // the reason names no member of the contest
-          (page(admin).text must not(contain("Board"))) and (m("round.source.status.ineligible.coi") must not(contain("{"))) and
-          // the "Not eligible" filter stays one filter: its lines whatever their reason
-          (Jsoup.parse(contentAsString(getAs(app, admin, s"$link&show=ineligible"))).select("#round-source-lines tbody tr")
-            .size === 3) and
-          // anyone else gets no page: the page's refusal, as on its other tabs (the old address's 404s: RoundFilesLinesSpec)
-          (status(browse(Some(juror), contest.getId)) === FORBIDDEN) and
-          (status(browse(Some(outsider), other.getId)) === FORBIDDEN) and
-          (status(browse(Some(inactive), other.getId)) === FORBIDDEN) and
-          (status(signedOut) === SEE_OTHER) and (redirectLocation(signedOut) must beSome(startWith("/auth")))
       }
-    }
   }
 
   "a viewer who may not see the round's conflicts" should {
@@ -123,7 +135,8 @@ class RoundSourceReasonsSpec extends AppDbSpec {
     "be shown \"Not eligible\" for a conflict of interest, and no conflict in the count by reason" in {
       import services.distribution.RoundSourceSnapshot
       def line(reason: Option[String], disposition: String = "ineligible") = RoundSourceSnapshot.Line(1, "File:A.jpg",
-        "found", Some(RoundSourceSnapshot.File(1L, "File:A.jpg", disposition, Image(1L, "File:A.jpg"), localDifferent = false,
+        "found",
+        Some(RoundSourceSnapshot.File(1L, "File:A.jpg", disposition, Image(1L, "File:A.jpg"), localDifferent = false,
           reason)))
       val counts = Map(("ineligible", Some("coi")) -> 2, ("ineligible", Some("mpx")) -> 3, ("ineligible", None) -> 1,
         ("deleted", None) -> 1)
@@ -132,7 +145,8 @@ class RoundSourceReasonsSpec extends AppDbSpec {
         (line(Some("mpx")).statusKeyFor(showCoi = false) === "round.source.status.ineligible.mpx") and
         (line(None).statusKeyFor(showCoi = true) === "round.source.status.ineligible") and
         (line(None, "deleted").statusKeyFor(showCoi = true) === "round.source.status.deleted") and
-        (RoundSourceSnapshot.breakdown(counts, showCoi = true) === Seq("coi" -> 2, "mpx" -> 3, "deleted" -> 1, "none" -> 1)) and
+        (RoundSourceSnapshot.breakdown(counts, showCoi = true) === Seq("coi" -> 2, "mpx" -> 3, "deleted" -> 1,
+          "none" -> 1)) and
         (RoundSourceSnapshot.breakdown(counts, showCoi = false) === Seq("mpx" -> 3, "deleted" -> 1, "none" -> 3)) and
         // nothing more than the count: no line
         (RoundSourceSnapshot.breakdown(Map(("ineligible", None) -> 4), showCoi = true) must beEmpty) and
@@ -141,6 +155,8 @@ class RoundSourceReasonsSpec extends AppDbSpec {
   }
 
   private def getAs(app: Application, user: User, path: String, current: Option[Long] = None) =
-    route(app, FakeRequest(GET, path).withSession(
-      ((Secured.UserName -> user.email) +: current.toSeq.map(Secured.CurrentContestId -> _.toString)): _*)).get
+    route(app,
+      FakeRequest(GET, path).withSession(
+        ((Secured.UserName -> user.email) +: current.toSeq.map(Secured.CurrentContestId -> _.toString)): _*))
+      .get
 }

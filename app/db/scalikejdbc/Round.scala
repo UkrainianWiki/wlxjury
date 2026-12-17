@@ -643,7 +643,7 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     sqls"""($table.freeze_count > 0 AND $table.distributing = 0
             AND EXISTS (SELECT 1 FROM job pj
                         WHERE pj.active_dedupe_key = CONCAT(${services.distribution.RoundDistributionHandler.Kind + ":" +
-      services.distribution.RoundDistributionHandler.SubjectType + ":"}, $table.id)
+        services.distribution.RoundDistributionHandler.SubjectType + ":"}, $table.id)
                           AND pj.kind IN (${services.distribution.RoundRebalanceHandler.PausingKinds})))"""
 
   /** Whether the round is held by a job of its own ([[heldCond]]), a plain read. */
@@ -684,17 +684,22 @@ object Round extends RoundRepo with CRUDMapper[Round] {
   /** Whether a juror's vote may be written now, read first in the vote's own transaction ([[voteGate]]). */
   sealed trait VoteGate
   object VoteGate {
+
     /** Active and not being created: the vote goes on, the round row share-locked until it commits. */
     case object Open extends VoteGate
+
     /** Frozen by a job that moves its files ([[pausedCond]]): `round_paused`, reload shortly. */
     case object Paused extends VoteGate
+
     /** Stopped, being created, frozen as a distribution's previous round, or gone: `round_closed`. */
     case object Closed extends VoteGate
+
     /** Held for update longer than the gate waits ([[VoteGateWaitSeconds]]: an import's step, say): answered as
       * paused (`round_paused`: the gallery's script alerts "being updated, reload the page shortly"; the large view
       * shows the same file again, saying the vote wasn't saved); never a server error. Nothing retries it by itself.
       */
     case object Busy extends VoteGate
+
     /** Open, but the round's rating is not the one the vote's page showed (its rates id, [[voteGate]]'s `shown`): its
       * vote type or highest rate changed since (on "Jurors and voting", before any vote: `RoundService.saveRating`).
       * Nothing is written; the juror is told that the rating changed and to reload (`round_rating_changed`). A request
@@ -738,7 +743,8 @@ object Round extends RoundRepo with CRUDMapper[Round] {
       // takes no bound value); a timeout (1205) rolls back this statement only
       sql"""SET STATEMENT innodb_lock_wait_timeout = $GateWait FOR
             SELECT COALESCE(active, 0) = 1 AND COALESCE(distributing, 0) = 0, rates FROM round WHERE id = $roundId
-            LOCK IN SHARE MODE""".tags(SqlLogging.ExpectedFailureTag).map(rs => (rs.boolean(1), rs.int(2))).single() match {
+            LOCK IN SHARE MODE""".tags(SqlLogging.ExpectedFailureTag).map(rs =>
+        (rs.boolean(1), rs.int(2))).single() match {
         case Some((true, rates)) => if (rates != shown) VoteGate.RatingChanged else VoteGate.Open
         case Some((false, _))    => if (isPaused(roundId)) VoteGate.Paused else VoteGate.Closed
         case None                => VoteGate.Closed
@@ -885,12 +891,15 @@ object Round extends RoundRepo with CRUDMapper[Round] {
   /** What a start or stop did ([[setActiveOutcome]]). */
   sealed trait StartStop
   object StartStop {
+
     /** Done now (or, on a round frozen only by a distribution reading it, saved for its end, as before F11). */
     case object Done extends StartStop
+
     /** Saved for the end of the job of the round's own that holds it ([[heldCond]], F11): `active_before_freeze`,
       * which [[release]] applies.
       */
     case object SavedForJob extends StartStop
+
     /** Not started: being created, or its contest retired. */
     case object Refused extends StartStop
   }
@@ -933,7 +942,8 @@ object Round extends RoundRepo with CRUDMapper[Round] {
   /** [[setActiveOutcome]]'s writes, with the round locked (`wasOpen`: [[isOpen]] read before; `heldOpen`: held by a
     * job of its own, with the state it was to take when the job ends).
     */
-  private def startOrStop(id: Long, active: Boolean, by: Option[Long], wasOpen: Boolean, heldOpen: Option[Boolean])(implicit
+  private def startOrStop(id: Long, active: Boolean, by: Option[Long], wasOpen: Boolean, heldOpen: Option[Boolean])(
+      implicit
       session: DBSession): (Boolean, Seq[RoundJurorChanges.Entry]) = {
     // the settings before, under the round's lock (isOpen), for the change log below
     val before = by.flatMap(_ => RoundChanges.snapshot(id))
@@ -1001,7 +1011,8 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     */
   def openIds(ids: Seq[Long])(implicit session: DBSession = AutoSession): Set[Long] =
     if (ids.isEmpty) Set.empty
-    else sql"SELECT id FROM round WHERE id IN (${ids.distinct}) AND ${openCond(sqls"round")}".map(_.long(1)).list().toSet
+    else
+      sql"SELECT id FROM round WHERE id IN (${ids.distinct}) AND ${openCond(sqls"round")}".map(_.long(1)).list().toSet
 
   /** Whether the round is open ([[openCond]]), read as committed and locked for update. */
   def isOpen(id: Long)(implicit session: DBSession): Boolean = {

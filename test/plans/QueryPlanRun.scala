@@ -32,8 +32,10 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
   var snapshot: StatsSnapshot = _
   val injections: mutable.ArrayBuffer[(String, Injected)] = mutable.ArrayBuffer.empty
   var scenarios: Seq[String] = Nil
+
   /** The vote moves' scenarios run (PlanScenarios.voteMoves). */
   var moveScenarios: Seq[String] = Nil
+
   /** Shape id -> its plan, per stage: "v100", "canary-real", "canary", "distribution", "moves-real", "moves". */
   val plans: mutable.Map[String, mutable.LinkedHashMap[String, Plan]] = mutable.LinkedHashMap.empty
   var shapes: Seq[Shape] = Nil
@@ -43,7 +45,8 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
 
   private def timed[T](what: String)(body: => T): T = {
     val t0 = System.nanoTime()
-    try body finally seconds(what) = (System.nanoTime() - t0) / 1e9
+    try body
+    finally seconds(what) = (System.nanoTime() - t0) / 1e9
   }
 
   def named: Seq[Named] = rules.named
@@ -70,7 +73,8 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
     PlanSeed.analyze(c)
     val injected = StatsSnapshot.inject(c, snapshot)
     injections += stage -> injected
-    require(injected.ok, s"the statistics read back differ from the snapshot ($stage):\n" + injected.readBack.mkString("\n"))
+    require(injected.ok,
+      s"the statistics read back differ from the snapshot ($stage):\n" + injected.readBack.mkString("\n"))
     injected
   }
 
@@ -206,8 +210,9 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
         PlanCheck.voteRows(p, voteIndexes).filter(PlanCheck.constantBound(p, _)).map(p -> _))
       if (checked.isEmpty) Seq(s"${n.group}: no constant-bound single-table vote access in ${ps.size} shape(s): " +
         ps.map(_.summary).mkString("; "))
-      else checked.collect { case (p, r) if !r.keys.forall(expected.contains) =>
-        s"${p.shape.id}: key ${Option(r.key).getOrElse("none")} (${r.accessType}), expected ${expected.mkString(" or ")}"
+      else checked.collect {
+        case (p, r) if !r.keys.forall(expected.contains) =>
+          s"${p.shape.id}: key ${Option(r.key).getOrElse("none")} (${r.accessType}), expected ${expected.mkString(" or ")}"
       }
     }
   }
@@ -279,7 +284,8 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
       case Seq(k) if k == FileFirst(table) => None
       // one round's entries of the files, also in a restore (the sync of each round's rows); not the round alone
       case Seq(k) if k == RoundFirst(table) =>
-        Option.when(r.keyBytes < RoundAndFile)(s"$k with ${r.keyBytes} bytes of its key bound, the round alone: every row of the round")
+        Option.when(r.keyBytes < RoundAndFile)(
+          s"$k with ${r.keyBytes} bytes of its key bound, the round alone: every row of the round")
       case other => Some(s"key ${other.mkString(",")}, not ${if (byRound) RoundFirst(table) else FileFirst(table)}")
     }
   }
@@ -291,7 +297,8 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
       scenario <- moveScenarios
       p <- movePlans(stageName, scenario)
     } yield s"[$stageName] $scenario: ${p.sql.take(110)}\n" + p.error.fold(
-      p.rows.map("      " + _.line).mkString("\n"))(e => s"      error: $e")
+      p.rows.map("      " + _.line).mkString("\n")
+    )(e => s"      error: $e")
 
   /** Each statement of the vote moves reads `vote` and `vote_aside` by the move's own key, never another round's rows
     * and never by a scan ([[moveRowFailure]]), and `criteria_rate` by the votes' ids through its unique key; with the
@@ -311,16 +318,20 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
         val onTables = ps.count(p => Seq("vote", "vote_aside").exists(rowsOn(p, _).nonEmpty))
         // the move's own function: its plans on the two tables, apart from the sync's and the rates' read
         val ofMove = PlanScenarios.MoveGroupOf.get(scenario).filterNot(group =>
-          ps.exists(p => p.shape.group == group && p.error.isEmpty && Seq("vote", "vote_aside").exists(rowsOn(p, _).nonEmpty)))
+          ps.exists(p =>
+            p.shape.group == group && p.error.isEmpty && Seq("vote", "vote_aside").exists(rowsOn(p, _).nonEmpty)))
         Option.when(onTables < 4)(s"only $onTables statements on vote or vote_aside captured").toSeq ++
-          ofMove.map(group => s"no plan of $group on vote or vote_aside: its statements were not captured, or not EXPLAINed") ++
+          ofMove.map(group =>
+            s"no plan of $group on vote or vote_aside: its statements were not captured, or not EXPLAINed") ++
           ps.flatMap { p =>
             p.error.map(e => s"not EXPLAINed ($e) [${p.sql.take(110)}]").toSeq ++
               Option.when(p.unbound)(s"no rows for its values: ${p.summary} [${p.sql.take(110)}]") ++
-              Seq("vote", "vote_aside").flatMap(t => rowsOn(p, t).flatMap(r => moveRowFailure(t, r, byRound).map(_ -> r))).map {
+              Seq("vote", "vote_aside").flatMap(t =>
+                rowsOn(p, t).flatMap(r => moveRowFailure(t, r, byRound).map(_ -> r))).map {
                 case (why, r) => s"$why: ${r.line} [${p.sql.take(110)}]"
               } ++
-              rowsOn(p, "criteria_rate").filterNot(r => r.keys == Seq(RateOfVote) && Set("ref", "eq_ref", "range")(r.accessType)).map(r =>
+              rowsOn(p, "criteria_rate").filterNot(r =>
+                r.keys == Seq(RateOfVote) && Set("ref", "eq_ref", "range")(r.accessType)).map(r =>
                 s"criteria_rate not by its votes' ids ($RateOfVote): ${r.line} [${p.sql.take(110)}]")
           }
       }
@@ -353,7 +364,8 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
       scenario <- handlerScenarios
       shape <- StatementCapture.all if HandlerGroups.exists(_._1 == shape.group)
       (sql, values) <- shape.samples.get(scenario)
-    } handlerPlansBy.getOrElseUpdate(stage, mutable.LinkedHashMap.empty)(shape.id) = PlanCheck.explainAsRun(shape, sql, values)
+    } handlerPlansBy.getOrElseUpdate(stage, mutable.LinkedHashMap.empty)(shape.id) =
+      PlanCheck.explainAsRun(shape, sql, values)
 
   /** A statement by one id whose id has no row: the server answers from the id key alone ("Impossible WHERE noticed
     * after reading const tables"), which is the one lookup the rule asks for; its plan has no row of the table.
@@ -363,7 +375,8 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
 
   /** Whether the plan is one of `table`: a row of it, or a [[constMiss]] of a statement that reads it. */
   private def planOn(p: Plan, table: String): Boolean =
-    rowsOn(p, table).nonEmpty || (constMiss(p) && PlanCheck.aliasesOf(p.sql, table).nonEmpty && p.sql.contains(s"FROM $table WHERE"))
+    rowsOn(p, table).nonEmpty || (constMiss(p) && PlanCheck.aliasesOf(p.sql, table).nonEmpty && p.sql.contains(
+      s"FROM $table WHERE"))
 
   /** Why a row of a handler's statement is not one lookup of its own row, if it isn't. `vote` and `vote_aside` as a
     * vote move's by round and file ([[moveRowFailure]]: the round's index with round and file bound, or one row by the
@@ -383,11 +396,12 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
         moveRowFailure(table, r, byRound = true).orElse(
           Option.when(!lookup)(s"$table as ${r.accessType}, not a lookup for each file or id: a list as the access"))
       case "criteria_rate" => r.keys match {
-        case Seq(RateOfVote) if lookup || (r.accessType == "range" && group == "VoteJdbc.votedByCriteria") => None
-        // a statement by one id: `const`, and a single-table delete's `range` of one row
-        case Seq("PRIMARY") if oneRow || (r.accessType == "range" && r.rows == "1" && group == "VoteJdbc.archiveOrphanRates") => None
-        case _ => not(s"by its votes' ids ($RateOfVote, a lookup for each) or one row by its id")
-      }
+          case Seq(RateOfVote) if lookup || (r.accessType == "range" && group == "VoteJdbc.votedByCriteria") => None
+          // a statement by one id: `const`, and a single-table delete's `range` of one row
+          case Seq("PRIMARY")
+              if oneRow || (r.accessType == "range" && r.rows == "1" && group == "VoteJdbc.archiveOrphanRates") => None
+          case _ => not(s"by its votes' ids ($RateOfVote, a lookup for each) or one row by its id")
+        }
       case "images" =>
         if (r.keys == Seq("PRIMARY") && oneRow && r.keyBytes == 8) None else not("one file's row by its primary key")
       case "round_image" =>
@@ -403,7 +417,8 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
       stageName <- Seq(MovesReal, MovesInjected)
       p <- handlerPlansBy.get(stageName).toSeq.flatMap(_.values)
     } yield s"[$stageName] ${p.shape.group}: ${p.sql.take(110)}\n" + p.error.fold(
-      p.rows.map("      " + _.line).mkString("\n"))(e => s"      error: $e")
+      p.rows.map("      " + _.line).mkString("\n")
+    )(e => s"      error: $e")
 
   /** Each locking statement of the jobs that move or remove votes by their ids reads `images`, `vote`, `vote_aside`,
     * `criteria_rate` and `round_image` by one lookup of its own row ([[handlerRowFailure]]): no scan, no list of ids
@@ -423,7 +438,8 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
         val locking = p.sql.contains("FOR UPDATE") || p.sql.contains("LOCK IN SHARE MODE")
         p.error.map(e => s"not EXPLAINed ($e) [${p.sql.take(110)}]").toSeq ++
           Option.when(p.unbound && !constMiss(p))(s"no rows for its values: ${p.summary} [${p.sql.take(110)}]") ++
-          tables.flatMap(t => rowsOn(p, t).flatMap(r => handlerRowFailure(p.shape.group, t, r, locking).map(_ -> r))).map {
+          tables.flatMap(t =>
+            rowsOn(p, t).flatMap(r => handlerRowFailure(p.shape.group, t, r, locking).map(_ -> r))).map {
             case (why, r) => s"${p.shape.group}: $why: ${r.line} [${p.sql.take(110)}]"
           }
       }
@@ -431,5 +447,6 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
 
   /** The canary with the real statistics (no injection): the seed size's measure (decision 2). */
   def canaryReal: Map[String, Boolean] =
-    named.filter(_.canary).map(n => n.group -> shapesOf(n.group, "canary-real").exists(p => intersects(p).nonEmpty)).toMap
+    named.filter(_.canary).map(n =>
+      n.group -> shapesOf(n.group, "canary-real").exists(p => intersects(p).nonEmpty)).toMap
 }

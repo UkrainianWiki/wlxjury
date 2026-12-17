@@ -19,7 +19,8 @@ class LargeImageSpec extends AppDbSpec {
   private var user: User = _
   private val email = "email@1.com"
   private lazy val galleryService = new GalleryService
-  private def controller = new LargeViewController(Helpers.stubControllerComponents(), galleryService, TestBlocking.votes)
+  private def controller =
+    new LargeViewController(Helpers.stubControllerComponents(), galleryService, TestBlocking.votes)
 
   private def contestImage(id: Long): Image =
     Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
@@ -42,9 +43,9 @@ class LargeImageSpec extends AppDbSpec {
   }
 
   private def createSelection(images: Seq[Image],
-                      rate: Int = 0,
-                      user: User = user,
-                      round: Round = round) = {
+      rate: Int = 0,
+      user: User = user,
+      round: Round = round) = {
     val selections = images.zipWithIndex.map { case (image, i) =>
       Vote(image, user, round, rate)
     }
@@ -255,7 +256,8 @@ class LargeImageSpec extends AppDbSpec {
         voteRequest(s"/large/round/${round.id.get}/pageid/${images.head.pageId}/select/5?rate=0"))
 
       status(result) mustEqual SEE_OTHER
-      redirectLocation(result) must beSome.which(_ === s"/gallery/round/${round.id.get}/user/${user.id.get}/page/1?filter=unrated&sort=file")
+      redirectLocation(result) must beSome.which(
+        _ === s"/gallery/round/${round.id.get}/user/${user.id.get}/page/1?filter=unrated&sort=file")
     }
   }
 
@@ -272,7 +274,8 @@ class LargeImageSpec extends AppDbSpec {
         voteRequest(s"/large/round/${round.id.get}/pageid/${images.head.pageId}/select/0"))
 
       status(result) mustEqual SEE_OTHER
-      redirectLocation(result) must beSome.which(_ === s"/gallery/round/${round.id.get}/user/${user.id.get}/page/1?sort=file")
+      redirectLocation(result) must beSome.which(
+        _ === s"/gallery/round/${round.id.get}/user/${user.id.get}/page/1?sort=file")
     }
   }
 
@@ -292,7 +295,8 @@ class LargeImageSpec extends AppDbSpec {
         voteRequest(s"/large/round/${round.id.get}/pageid/$first/select/0"))
 
       (status(undone) mustEqual SEE_OTHER) and
-        (redirectLocation(undone) must beSome(s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images(1).pageId}?sort=file")) and
+        (redirectLocation(undone) must beSome(
+          s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images(1).pageId}?sort=file")) and
         (VoteJdbc.findBy(first, user.id.get, round.id.get).map(_.rate) must beSome(0))
     }
   }
@@ -310,7 +314,8 @@ class LargeImageSpec extends AppDbSpec {
         voteRequest(s"/large/round/${round.id.get}/pageid/${images.head.pageId}/select/0?module=byrate"))
 
       status(result) mustEqual SEE_OTHER
-      redirectLocation(result) must beSome.which(_ === s"/byrate/round/${round.id.get}/user/${user.id.get}/page/1?sort=rate")
+      redirectLocation(result) must beSome.which(
+        _ === s"/byrate/round/${round.id.get}/user/${user.id.get}/page/1?sort=rate")
     }
   }
 
@@ -328,7 +333,8 @@ class LargeImageSpec extends AppDbSpec {
         voteRequest(s"/large/round/${round.id.get}/pageid/${images.head.pageId}/select/0?module=byrate"))
 
       status(result) mustEqual SEE_OTHER
-      redirectLocation(result) must beSome.which(_ === s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.last.pageId}?module=byrate&sort=rate")
+      redirectLocation(result) must beSome.which(
+        _ === s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.last.pageId}?module=byrate&sort=rate")
     }
   }
 
@@ -346,7 +352,8 @@ class LargeImageSpec extends AppDbSpec {
         voteRequest(s"/large/round/${round.id.get}/pageid/${images.last.pageId}/select/0?module=byrate"))
 
       status(result) mustEqual SEE_OTHER
-      redirectLocation(result) must beSome.which(_ === s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.head.pageId}?module=byrate&sort=rate")
+      redirectLocation(result) must beSome.which(
+        _ === s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.head.pageId}?module=byrate&sort=rate")
     }
   }
 
@@ -364,7 +371,8 @@ class LargeImageSpec extends AppDbSpec {
         voteRequest(s"/large/round/${round.id.get}/pageid/${images.head.pageId}/select/5?rate=0"))
 
       status(result) mustEqual SEE_OTHER
-      redirectLocation(result) must beSome.which(_ === s"/gallery/round/${round.id.get}/user/${user.id.get}/page/1?filter=unrated&sort=file")
+      redirectLocation(result) must beSome.which(
+        _ === s"/gallery/round/${round.id.get}/user/${user.id.get}/page/1?filter=unrated&sort=file")
     }
   }
 
@@ -382,7 +390,8 @@ class LargeImageSpec extends AppDbSpec {
         voteRequest(s"/large/round/${round.id.get}/pageid/${images.last.pageId}/select/5?rate=0"))
 
       status(result) mustEqual SEE_OTHER
-      redirectLocation(result) must beSome.which(_ === s"/gallery/round/${round.id.get}/user/${user.id.get}/page/1?filter=unrated&sort=file")
+      redirectLocation(result) must beSome.which(
+        _ === s"/gallery/round/${round.id.get}/user/${user.id.get}/page/1?filter=unrated&sort=file")
     }
   }
 
@@ -399,7 +408,8 @@ class LargeImageSpec extends AppDbSpec {
         voteRequest(s"/large/round/${round.id.get}/pageid/${images.head.pageId}/select/5?rate=0"))
 
       status(result) mustEqual SEE_OTHER
-      redirectLocation(result) must beSome.which(_ === s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.last.pageId}?filter=unrated&sort=file")
+      redirectLocation(result) must beSome.which(
+        _ === s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.last.pageId}?filter=unrated&sort=file")
     }
   }
 
@@ -416,7 +426,8 @@ class LargeImageSpec extends AppDbSpec {
         voteRequest(s"/large/round/${round.id.get}/pageid/${images.last.pageId}/select/5?rate=0"))
 
       status(result) mustEqual SEE_OTHER
-      redirectLocation(result) must beSome.which(_ === s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.head.pageId}?filter=unrated&sort=file")
+      redirectLocation(result) must beSome.which(
+        _ === s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.head.pageId}?filter=unrated&sort=file")
     }
   }
 
@@ -436,7 +447,8 @@ class LargeImageSpec extends AppDbSpec {
         voteRequest(s"/large/round/${round.id.get}/pageid/$pageId/select/5?rate=0"))
 
       status(result) mustEqual SEE_OTHER
-      redirectLocation(result) must beSome.which(_ === s"/large/round/${round.id.get}/user/${user.id.get}/pageid/$nextPageId?filter=unrated&sort=file")
+      redirectLocation(result) must beSome.which(
+        _ === s"/large/round/${round.id.get}/user/${user.id.get}/pageid/$nextPageId?filter=unrated&sort=file")
     }
   }
 
@@ -474,8 +486,9 @@ class LargeImageSpec extends AppDbSpec {
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val (mine, _, _) = setUpCriteria()
-        val appController = new LargeViewController(app.injector.instanceOf[play.api.mvc.ControllerComponents], galleryService,
-          TestBlocking.votes)
+        val appController =
+          new LargeViewController(app.injector.instanceOf[play.api.mvc.ControllerComponents], galleryService,
+            TestBlocking.votes)
 
         forall(Seq(0L, round.getId)) { roundId =>
           val result = call(appController.large(user.getId, mine.pageId, "all", roundId),
@@ -499,9 +512,11 @@ class LargeImageSpec extends AppDbSpec {
         }
         // the file's rate, the sum of its criteria's: 3 + 4
         CriteriaRate.updateRate(VoteJdbc.findBy(mine.pageId, user.getId, round.getId).get.getId, 1, 3)
-        val page = route(app, FakeRequest(GET, s"/byrate/round/${round.getId}/user/${user.getId}/page/1")
-          .withHeaders(ACCEPT -> "text/html")
-          .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.getId.toString)).get
+        val page = route(app,
+          FakeRequest(GET, s"/byrate/round/${round.getId}/user/${user.getId}/page/1")
+            .withHeaders(ACCEPT -> "text/html")
+            .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.getId.toString))
+          .get
         status(page) === OK
         val tile = org.jsoup.Jsoup.parse(contentAsString(page)).getElementById(mine.pageId.toString)
         tile.select(".rate-stars i.wlx-star").size === 10
@@ -517,8 +532,9 @@ class LargeImageSpec extends AppDbSpec {
         implicit val materializer: Materializer = app.materializer
         val (mine, _, _) = setUpCriteria()
         DB.autoCommit { implicit s => sql"DELETE FROM criteria_rate".update() }
-        val appController = new LargeViewController(app.injector.instanceOf[play.api.mvc.ControllerComponents], galleryService,
-          TestBlocking.votes)
+        val appController =
+          new LargeViewController(app.injector.instanceOf[play.api.mvc.ControllerComponents], galleryService,
+            TestBlocking.votes)
 
         val result = call(appController.large(user.getId, mine.pageId, "all", 0L),
           viewRequest(0L, mine.pageId))
@@ -542,11 +558,13 @@ class LargeImageSpec extends AppDbSpec {
         }
         val vote = VoteJdbc.findBy(mine.pageId, user.getId, round.getId).get
         CriteriaRate.updateRate(vote.getId, custom.id, 8) must beTrue
-        val appController = new LargeViewController(app.injector.instanceOf[play.api.mvc.ControllerComponents], galleryService,
-          TestBlocking.votes)
+        val appController =
+          new LargeViewController(app.injector.instanceOf[play.api.mvc.ControllerComponents], galleryService,
+            TestBlocking.votes)
 
         def page(lang: String) = {
-          val result = call(appController.large(user.getId, mine.pageId, "all", round.getId), viewRequest(round.getId, mine.pageId, lang))
+          val result = call(appController.large(user.getId, mine.pageId, "all", round.getId),
+            viewRequest(round.getId, mine.pageId, lang))
           status(result) === OK
           org.jsoup.Jsoup.parse(contentAsString(result))
         }
@@ -638,8 +656,10 @@ class LargeImageSpec extends AppDbSpec {
     def setUpContests() = {
       val a = contestDao.create(None, "WLE", 2024, "Ukraine")
       val b = contestDao.create(None, "WLM", 2024, "Poland")
-      val roundA = roundDao.create(Round(None, 1, Some("A round"), contestId = a.getId, rates = Round.ratesById(5), active = true))
-      val roundB = roundDao.create(Round(None, 1, Some("B round"), contestId = b.getId, rates = Round.ratesById(5), active = true))
+      val roundA =
+        roundDao.create(Round(None, 1, Some("A round"), contestId = a.getId, rates = Round.ratesById(5), active = true))
+      val roundB =
+        roundDao.create(Round(None, 1, Some("B round"), contestId = b.getId, rates = Round.ratesById(5), active = true))
       val juror1 = userDao.create(User("Juror 1", "juror1@example.com", None, Set("jury"), contestId = a.id))
       val juror2 = userDao.create(User("Juror 2", "juror2@example.com", None, Set("jury"), contestId = a.id))
       val jurorB = userDao.create(User("Juror B", "jurorb@example.com", None, Set("jury"), contestId = b.id))
@@ -656,7 +676,8 @@ class LargeImageSpec extends AppDbSpec {
       (roundA, roundB, juror1, juror2, jurorB, former, organizer, admin, root, images)
     }
 
-    def large(app: play.api.Application, email: String, roundId: Long, asUserId: Long, pageId: Long, json: Boolean = false) = {
+    def large(app: play.api.Application, email: String, roundId: Long, asUserId: Long, pageId: Long,
+        json: Boolean = false) = {
       implicit val materializer: Materializer = app.materializer
       val req = FakeRequest(GET, s"/large/round/$roundId/user/$asUserId/pageid/$pageId")
         .withSession(Secured.UserName -> email)
@@ -668,7 +689,7 @@ class LargeImageSpec extends AppDbSpec {
     // the app's components, for the pages' messages
     def appController(app: play.api.Application) =
       new LargeViewController(app.injector.instanceOf[play.api.mvc.ControllerComponents], galleryService,
-          TestBlocking.votes)
+        TestBlocking.votes)
 
     "be refused to a juror of another contest, as a page and as JSON" in {
       testDbApp { app =>
@@ -747,7 +768,8 @@ class LargeImageSpec extends AppDbSpec {
           val json = large(app, viewer.email, roundA.getId, juror1.getId, images.head.pageId, json = true)
           status(json) === OK
           jsonImages(json).map(f => (f \ "author").asOpt[String]) === images.map(_ => Some("Photographer Name"))
-          jsonImages(json).map(f => (f \ "description").asOpt[String]) === images.map(_ => Some("Taken by Photographer Name"))
+          jsonImages(json).map(f => (f \ "description").asOpt[String]) === images.map(_ =>
+            Some("Taken by Photographer Name"))
           contentAsString(large(app, viewer.email, roundA.getId, juror1.getId, images.head.pageId)) must
             contain("Photographer Name")
         }
@@ -865,11 +887,13 @@ class LargeImageSpec extends AppDbSpec {
       token = app.injector.instanceOf[play.filters.csrf.CSRF.TokenProvider].generateToken
     }
     def send(app: play.api.Application, method: String, body: (String, String)*) =
-      route(app, FakeRequest(method, s"/large/round/${round.getId}/pageid/${images.head.pageId}/select/5?rate=0")
-        .withHeaders(COOKIE -> "PLAY_SESSION=signed-in")
-        .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.getId.toString,
-          "csrfToken" -> token)
-        .withFormUrlEncodedBody(body :+ pageRates: _*)).get
+      route(app,
+        FakeRequest(method, s"/large/round/${round.getId}/pageid/${images.head.pageId}/select/5?rate=0")
+          .withHeaders(COOKIE -> "PLAY_SESSION=signed-in")
+          .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.getId.toString,
+            "csrfToken" -> token)
+          .withFormUrlEncodedBody(body :+ pageRates: _*))
+        .get
     // the vote form's field naming the page's rating, the round's (every vote names it)
     def pageRates = LargeViewController.RatesField -> round.rates.id.toString
     def rate() = VoteJdbc.findBy(images.head.pageId, user.getId, round.getId).map(_.rate)
@@ -903,11 +927,13 @@ class LargeImageSpec extends AppDbSpec {
           sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (${vote.getId}, 1, 0)".update()
         }
         def sendCriterion(body: (String, String)*) =
-          route(app, FakeRequest(POST, s"/large/round/${round.getId}/pageid/${images.head.pageId}/select/5?criteria=1")
-            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in")
-            .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.getId.toString,
-              "csrfToken" -> token)
-            .withFormUrlEncodedBody(body :+ pageRates: _*)).get
+          route(app,
+            FakeRequest(POST, s"/large/round/${round.getId}/pageid/${images.head.pageId}/select/5?criteria=1")
+              .withHeaders(COOKIE -> "PLAY_SESSION=signed-in")
+              .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.getId.toString,
+                "csrfToken" -> token)
+              .withFormUrlEncodedBody(body :+ pageRates: _*))
+            .get
         def criterion() = CriteriaRate.getRates(vote.getId).map(_.rate)
 
         status(sendCriterion()) === FORBIDDEN
@@ -933,9 +959,11 @@ class LargeImageSpec extends AppDbSpec {
         page must not(contain(routes.LoginController.login().url + "\""))
 
         // signed out: the session (and its token) is gone, the form is the old page's
-        val signedOut = route(app, FakeRequest(POST, s"/large/round/${round.getId}/pageid/${images.head.pageId}/select/5?rate=0")
-          .withHeaders(COOKIE -> "PLAY_SESSION=expired")
-          .withFormUrlEncodedBody("csrfToken" -> token, pageRates)).get
+        val signedOut = route(app,
+          FakeRequest(POST, s"/large/round/${round.getId}/pageid/${images.head.pageId}/select/5?rate=0")
+            .withHeaders(COOKIE -> "PLAY_SESSION=expired")
+            .withFormUrlEncodedBody("csrfToken" -> token, pageRates))
+          .get
         status(signedOut) === FORBIDDEN
         contentAsString(signedOut) must contain("This page has expired or you were signed out.")
         contentAsString(signedOut) must contain("href=\"" + routes.LoginController.login().url + "\"")
@@ -961,7 +989,8 @@ class LargeImageSpec extends AppDbSpec {
 
         val result = send(app, POST, "csrfToken" -> token)
         status(result) === SEE_OTHER
-        redirectLocation(result) === Some(s"/large/round/${round.getId}/user/${user.getId}/pageid/${images.last.pageId}?filter=unrated&sort=file")
+        redirectLocation(result) === Some(
+          s"/large/round/${round.getId}/user/${user.getId}/pageid/${images.last.pageId}?filter=unrated&sort=file")
         rate() === Some(5)
       }
     }
@@ -978,10 +1007,12 @@ class LargeImageSpec extends AppDbSpec {
     }
     def vote(app: play.api.Application, sessionToken: String, headers: (String, String)*) =
       // the page's rating in the query, as tile-votes.js sends it (every vote names it)
-      route(app, FakeRequest(POST, s"/rate/round/${round.getId}/pageid/${image.pageId}/select/1?rates=${round.rates.id}")
-        .withHeaders(Seq(COOKIE -> "PLAY_SESSION=signed-in", "X-Requested-With" -> "XMLHttpRequest") ++ headers: _*)
-        .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.getId.toString,
-          "csrfToken" -> sessionToken)).get
+      route(app,
+        FakeRequest(POST, s"/rate/round/${round.getId}/pageid/${image.pageId}/select/1?rates=${round.rates.id}")
+          .withHeaders(Seq(COOKIE -> "PLAY_SESSION=signed-in", "X-Requested-With" -> "XMLHttpRequest") ++ headers: _*)
+          .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.getId.toString,
+            "csrfToken" -> sessionToken))
+        .get
     def rate() = VoteJdbc.findBy(image.pageId, user.getId, round.getId).map(_.rate)
 
     "be refused without the CSRF token, or with a forged one" in {
@@ -1016,10 +1047,12 @@ class LargeImageSpec extends AppDbSpec {
         (contentAsJson(closed) \ "error").as[String] === "round_closed"
 
         // the session has its token, but no user: signed out elsewhere
-        val signedOut = route(app, FakeRequest(POST, s"/rate/round/${round.getId}/pageid/${image.pageId}/select/1?rates=${round.rates.id}")
-          .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", "X-Requested-With" -> "XMLHttpRequest",
-            "Csrf-Token" -> sessionToken)
-          .withSession("csrfToken" -> sessionToken)).get
+        val signedOut = route(app,
+          FakeRequest(POST, s"/rate/round/${round.getId}/pageid/${image.pageId}/select/1?rates=${round.rates.id}")
+            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", "X-Requested-With" -> "XMLHttpRequest",
+              "Csrf-Token" -> sessionToken)
+            .withSession("csrfToken" -> sessionToken))
+          .get
         status(signedOut) === UNAUTHORIZED
         (contentAsJson(signedOut) \ "error").as[String] === "unauthenticated"
         rate() === Some(0)
@@ -1047,9 +1080,11 @@ class LargeImageSpec extends AppDbSpec {
       withCsrfApp { app =>
         setUpTile()
         val path = s"/gallery/round/${round.getId}/user/${user.getId}/page/1?rate=0"
-        val page = route(app, FakeRequest(GET, path)
-          .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html", ACCEPT_LANGUAGE -> "fr")
-          .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.getId.toString)).get
+        val page = route(app,
+          FakeRequest(GET, path)
+            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html", ACCEPT_LANGUAGE -> "fr")
+            .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.getId.toString))
+          .get
         status(page) === OK
         val html = contentAsString(page)
         html must contain("data-vote-expired=\"Cette page a expiré. Rechargez-la et votez à nouveau.\"")
@@ -1066,9 +1101,11 @@ class LargeImageSpec extends AppDbSpec {
       withCsrfApp { app =>
         setUpTile()
         // the juror's gallery, as the browser opens it: the filter gives the session a token
-        val page = route(app, FakeRequest(GET, s"/gallery/round/${round.getId}/user/${user.getId}/page/1?rate=0")
-          .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-          .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.getId.toString)).get
+        val page = route(app,
+          FakeRequest(GET, s"/gallery/round/${round.getId}/user/${user.getId}/page/1?rate=0")
+            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+            .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.getId.toString))
+          .get
         status(page) === OK
         val rendered = """data-csrf-token="([^"]+)"""".r.findFirstMatchIn(contentAsString(page)).map(_.group(1))
         rendered must beSome
@@ -1102,8 +1139,10 @@ class LargeImageSpec extends AppDbSpec {
         createSelection(createImages(20))
         val order = RoundList(round, user.getId).query.list().map(_.pageId)
 
-        redirectLocation(back(app, order(14))) === Some(s"/gallery/round/${round.getId}/user/${user.getId}/page/1?sort=file#file-${order(14)}")
-        redirectLocation(back(app, order(15))) === Some(s"/gallery/round/${round.getId}/user/${user.getId}/page/2?sort=file#file-${order(15)}")
+        redirectLocation(back(app, order(14))) === Some(
+          s"/gallery/round/${round.getId}/user/${user.getId}/page/1?sort=file#file-${order(14)}")
+        redirectLocation(back(app, order(15))) === Some(
+          s"/gallery/round/${round.getId}/user/${user.getId}/page/2?sort=file#file-${order(15)}")
       }
     }
 
@@ -1128,7 +1167,8 @@ class LargeImageSpec extends AppDbSpec {
 
         redirectLocation(back(app, order(16), "?rate=0")) ===
           Some(s"/gallery/round/${round.getId}/user/${user.getId}/page/2?filter=unrated&sort=file#file-${order(16)}")
-        redirectLocation(back(app, 99999L)) === Some(s"/gallery/round/${round.getId}/user/${user.getId}/page/1?sort=file")
+        redirectLocation(back(app, 99999L)) === Some(
+          s"/gallery/round/${round.getId}/user/${user.getId}/page/1?sort=file")
       }
     }
   }

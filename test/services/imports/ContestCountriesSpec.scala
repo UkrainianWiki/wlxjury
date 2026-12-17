@@ -23,13 +23,16 @@ class ContestCountriesSpec extends Specification {
     }
 
     "not take a name for another's part only because it starts with it" in {
-      ContestCountries.candidates(contest, Seq(images + "Niger", images + "Nigeria", images + "Guinea-Bissau",
-        images + "Guinea")).map(_._1) === Seq("Guinea", "Guinea-Bissau", "Niger", "Nigeria")
+      ContestCountries.candidates(contest,
+        Seq(images + "Niger", images + "Nigeria", images + "Guinea-Bissau",
+          images + "Guinea"))
+        .map(_._1) === Seq("Guinea", "Guinea-Bissau", "Niger", "Nigeria")
     }
 
     "take the other prefix, the upload campaigns' first for the same name" in {
       ContestCountries.candidates(contest, Seq(plain + "Tanzania")) === Seq("Tanzania" -> (plain + "Tanzania"))
-      ContestCountries.candidates(contest, Seq(plain + "Serbia", images + "Serbia")) === Seq("Serbia" -> (images + "Serbia"))
+      ContestCountries.candidates(contest, Seq(plain + "Serbia", images + "Serbia")) === Seq(
+        "Serbia" -> (images + "Serbia"))
       ContestCountries.candidates(contest, Seq("Category:Images from Wiki Loves Earth 2025 in Serbia")) must beEmpty
     }
   }

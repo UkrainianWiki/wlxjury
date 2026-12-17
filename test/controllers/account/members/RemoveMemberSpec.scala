@@ -1,7 +1,7 @@
 package controllers
 package account.members
 
-import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
+import RemoveMemberFixture.{admin, changes, invitation, liveLinks, placeholder, retired, role}
 import db.scalikejdbc._
 import org.apache.pekko.stream.Materializer
 import org.intracer.wmua.{CommentJdbc, ContestJury, Image, Vote}
@@ -11,14 +11,14 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
-import services.series.{ContestSeries, SeriesAdmins}
 import services.AccountNotices
+import services.series.{ContestSeries, SeriesAdmins}
+import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
+import testkit.Fixtures.verifiedRoot
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
-import RemoveMemberFixture.{admin, changes, invitation, liveLinks, placeholder, retired, role}
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
-import testkit.Fixtures.verifiedRoot
 
 /** Removing a person from a contest (docs/plans/2026-12-10-remove-contest-member.md, step 2; D1-D8): who may remove
   * whom (root, an admin of the contest, a series admin by its reach; never another contest's admin, an organizer, a
@@ -37,7 +37,8 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
   private def request(method: String, by: User, sessionContest: Long, id: Long, contestId: Long,
       signedIn: Boolean) = {
     val r = FakeRequest(method, s"/users/$id/remove?contestId=$contestId")
-    if (signedIn) r.withSession(Secured.UserName -> by.email, Secured.CurrentContestId -> sessionContest.toString) else r
+    if (signedIn) r.withSession(Secured.UserName -> by.email, Secured.CurrentContestId -> sessionContest.toString)
+    else r
   }
 
   private def post(by: User, id: Long, contestId: Long = 10, sessionContest: Long = 10, signedIn: Boolean = true)(
@@ -88,15 +89,17 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         val notices = AccountNotices.pending(j.getId, 0L)
         (result.header.status === SEE_OTHER) and
           (result.header.headers.get(LOCATION) must beSome(routes.UserController.users(Some(10)).url)) and
-          (result.newFlash.flatMap(_.get(UserController.MemberRemovedFlash)) must beSome("j@example.org was removed from this contest.")) and
+          (result.newFlash.flatMap(_.get(UserController.MemberRemovedFlash)) must beSome(
+            "j@example.org was removed from this contest.")) and
           (role(j) must beNone) and (role(j, 20) must beSome("organizer")) and (retired(j) must beFalse) and
           // contest 20's invitation stays; contest 10's invitation and password link go
           (liveLinks(j) === 1L) and
           (changes(j, AccountChangeJdbc.MembershipRemoved).map(c => (c.actorId, c.contestId, c.oldValue)) ===
             Seq((a.getId, Some(10L), Some("jury")))) and
           (changes(j, AccountChangeJdbc.InvitationCancelled).map(_.contestId) === Seq(Some(10L))) and
-          (log === Seq(s"membership_removed accountId=${j.getId} byAccountId=${a.getId} contestId=10 role=jury links=2 " +
-            "retired=false")) and
+          (log === Seq(
+            s"membership_removed accountId=${j.getId} byAccountId=${a.getId} contestId=10 role=jury links=2 " +
+              "retired=false")) and
           (notices.map(n => (n.removed, n.contestId, n.role)) === Seq((true, Some(10L), "jury")))
       }
     }
@@ -125,9 +128,11 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         val r = verifiedRoot()
         val a = admin("a@example.com")
         val holder = member("holder@example.com", "organizer")
-        SeriesAdmins.grant(r, series(r, 10), holder.getId, Some(contest.year), None, thisYear = contest.year) must beRight
+        SeriesAdmins.grant(r, series(r, 10), holder.getId, Some(contest.year), None,
+          thisYear = contest.year) must beRight
         val self = Await.result(post(a, a.getId), 30.seconds)
-        (self.header.status === SEE_OTHER) and (self.header.headers.get(LOCATION) must beSome(routes.LoginController.index.url)) and
+        (self.header.status === SEE_OTHER) and
+          (self.header.headers.get(LOCATION) must beSome(routes.LoginController.index.url)) and
           (role(a) must beNone)
       }
     }
@@ -142,7 +147,8 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         }
         val statuses = people.map { case (_, u) => status(post(a, u.getId)) }
         (coiLines === Seq("board" -> true, "auditor" -> true, "staff" -> true, "no" -> false)) and
-          (statuses === Seq(SEE_OTHER, SEE_OTHER, SEE_OTHER, SEE_OTHER)) and (people.flatMap(p => role(p._2)) must beEmpty)
+          (statuses === Seq(SEE_OTHER, SEE_OTHER, SEE_OTHER, SEE_OTHER)) and (people.flatMap(p =>
+            role(p._2)) must beEmpty)
       }
     }
 
@@ -156,7 +162,8 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         UserContestJdbc.createMembership(otherRoot.getId, 10, "jury")
         UserContestJdbc.createMembership(r.getId, 10, "jury")
         val plain = member("plain@example.org", "organizer")
-        SeriesAdmins.grant(r, series(r, 10), holder.getId, Some(contest.year), None, thisYear = contest.year) must beRight
+        SeriesAdmins.grant(r, series(r, 10), holder.getId, Some(contest.year), None,
+          thisYear = contest.year) must beRight
         def shown(u: User) = {
           val doc = Jsoup.parse(contentAsString(page(r, u.getId)))
           (doc.selectFirst("#member-remove-what").text(), doc.select("#member-remove-coi").size)
@@ -164,8 +171,10 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         val kept = "As a root user or a series admin of this contest’s series, they can still open this contest."
         (shown(holder)._1 must endWith(kept)) and (shown(holder)._2 === 0) and
           (shown(otherRoot)._1 must endWith(kept)) and (shown(otherRoot)._2 === 0) and
-          (shown(r)._1 === "As a root user or a series admin of this contest’s series, you can still open this contest.") and
-          (shown(plain)._1 must startWith("They will no longer be able to open this contest.")) and (shown(plain)._2 === 1)
+          (shown(
+            r)._1 === "As a root user or a series admin of this contest’s series, you can still open this contest.") and
+          (shown(plain)._1 must startWith("They will no longer be able to open this contest.")) and
+          (shown(plain)._2 === 1)
       }
     }
 
@@ -179,7 +188,8 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         // awaited inside the capture: the refusal's line is written when the action runs
         val (lastResult, log) = accountLog(Await.result(post(a, a.getId), 30.seconds))
         val last = Future.successful(lastResult)
-        (other.header.status === SEE_OTHER) and (selfPage must contain("You will no longer be able to open this contest.")) and
+        (other.header.status === SEE_OTHER) and (selfPage must contain(
+          "You will no longer be able to open this contest.")) and
           (self.header.status === SEE_OTHER) and
           (self.header.headers.get(LOCATION) must beSome(routes.LoginController.index.url)) and
           (status(last) === CONFLICT) and (reason(last) === "last_admin") and
@@ -286,7 +296,8 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         sql"UPDATE users SET deleted_at = NOW(3) WHERE id = ${gone.getId}".update()
         val invited = page(a, invitee.getId)
         val invitedPost = post(a, invitee.getId)
-        (status(invited) === OK) and (contentAsString(invited) must contain("has only an invitation into this contest")) and
+        (status(invited) === OK) and (contentAsString(invited) must contain(
+          "has only an invitation into this contest")) and
           (Jsoup.parse(contentAsString(invited)).select("form#member-remove").size === 0) and
           (status(invitedPost) === CONFLICT) and (liveLinks(invitee) === 1L) and
           (Seq(stranger.getId, gone.getId, 999999L).map(id => (status(page(a, id)), status(post(a, id)))) ===
@@ -313,7 +324,8 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         val posts = outcomes((u, s, in) => post(u, target.getId, sessionContest = s, signedIn = in))
         val pages = outcomes((u, s, in) => page(u, target.getId, sessionContest = s, signedIn = in))
         (posts === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN, SEE_OTHER)) and
-          (pages === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN, SEE_OTHER)) and (role(target) must beSome("jury")) and
+          (pages === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN, SEE_OTHER)) and
+          (role(target) must beSome("jury")) and
           (changes(target, AccountChangeJdbc.MembershipRemoved) must beEmpty)
       }
     }
@@ -356,15 +368,18 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         val target = member("t@example.org")
         val sessionToken = csrfToken(app)
         def through(method: String, body: Seq[(String, String)]) =
-          route(app, FakeRequest(method, s"/users/${target.getId}/remove?contestId=10")
-            .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
-            .withSession(Secured.UserName -> a.email, Secured.CurrentContestId -> "10", "csrfToken" -> sessionToken)
-            .withFormUrlEncodedBody(body: _*)).get
+          route(app,
+            FakeRequest(method, s"/users/${target.getId}/remove?contestId=10")
+              .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
+              .withSession(Secured.UserName -> a.email, Secured.CurrentContestId -> "10", "csrfToken" -> sessionToken)
+              .withFormUrlEncodedBody(body: _*))
+            .get
         val shown = through(GET, Nil)
         val html = contentAsString(shown)
         val withoutToken = through(POST, Nil)
         (status(shown) === OK) and (html must contain(s"Remove t@example.org from")) and
-          (html must contain("They will no longer be able to open this contest.")) and (role(target) must beSome("jury")) and
+          (html must contain("They will no longer be able to open this contest.")) and
+          (role(target) must beSome("jury")) and
           (status(withoutToken) === FORBIDDEN) and (role(target) must beSome("jury")) and
           (status(through(POST, Seq("csrfToken" -> sessionToken))) === SEE_OTHER) and (role(target) must beNone)
       }
@@ -404,8 +419,9 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
           (done.header.status === SEE_OTHER) and (retired(alone) must beTrue) and
           (changes(alone, AccountChangeJdbc.AccountRetired).size === 1) and
           (changes(alone, AccountChangeJdbc.MembershipRemoved).map(_.oldValue) === Seq(Some("jury"))) and
-          (log === Seq(s"membership_removed accountId=${alone.getId} byAccountId=${a.getId} contestId=10 role=jury " +
-            "links=0 retired=true",
+          (log === Seq(
+            s"membership_removed accountId=${alone.getId} byAccountId=${a.getId} contestId=10 role=jury " +
+              "links=0 retired=true",
             s"account_retired accountId=${alone.getId} byAccountId=${a.getId} contestId=10 via=membership_removed")) and
           (status(post(a, elsewhere.getId)) === SEE_OTHER) and (retired(elsewhere) must beFalse) and
           (role(elsewhere, 20) must beSome("jury"))
@@ -423,7 +439,8 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         val elsewhere = roundDao.create(Round(None, 1, Some("R"), 20, rates = Round.binaryRound, active = true))
         selectionDao.batchInsert(Seq(Vote(image().pageId, p.getId, elsewhere.getId, 1)))
         val shown = contentAsString(page(a, p.getId))
-        (shown must not(contain("closed too"))) and (status(post(a, p.getId)) === SEE_OTHER) and (role(p) must beNone) and
+        (shown must not(contain("closed too"))) and (status(post(a, p.getId)) === SEE_OTHER) and
+          (role(p) must beNone) and
           (retired(p) must beFalse)
       }
     }

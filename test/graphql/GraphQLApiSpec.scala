@@ -1,6 +1,5 @@
 package graphql
 
-import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import controllers.Secured
 import db.scalikejdbc.{ApiTokenScope, Round, RoundUser, User, UserContestJdbc}
 import play.api.Application
@@ -10,6 +9,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.ApiTokenService
 import testkit.AppDbSpec
+import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future, Promise, TimeoutException}
@@ -63,7 +63,8 @@ class GraphQLApiSpec extends AppDbSpec {
       val r = Round.create(Round(None, number, Some(s"round $number of $contest"), contest, active = !distributing,
         distributing = distributing))
       r.addUsers(jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
-      if (distributing) DB.autoCommit(implicit s => sql"UPDATE round SET distributing = 1 WHERE id = ${r.getId}".update.apply())
+      if (distributing) DB.autoCommit(implicit s =>
+        sql"UPDATE round SET distributing = 1 WHERE id = ${r.getId}".update.apply())
       r.getId
     }
     Rounds(
@@ -87,17 +88,20 @@ class GraphQLApiSpec extends AppDbSpec {
 
   /** A POST of `body` (JSON) to `/api/graphql`, with the headers, session and cookies. */
   private def postJson(app: Application, body: JsValue, headers: Seq[(String, String)] = Nil,
-                       session: Seq[(String, String)] = Nil, cookies: Seq[Cookie] = Nil): Future[Result] =
-    route(app, FakeRequest(POST, "/api/graphql").withHeaders(headers: _*).withSession(session: _*)
-      .withCookies(cookies: _*).withJsonBody(body)).get
+      session: Seq[(String, String)] = Nil, cookies: Seq[Cookie] = Nil): Future[Result] =
+    route(app,
+      FakeRequest(POST, "/api/graphql").withHeaders(headers: _*).withSession(session: _*)
+        .withCookies(cookies: _*).withJsonBody(body))
+      .get
 
   private def gql(app: Application, query: String, as: Option[String] = None, headers: Seq[(String, String)] = Nil,
-                  variables: JsObject = Json.obj()): Future[Result] =
+      variables: JsObject = Json.obj()): Future[Result] =
     postJson(app, Json.obj("query" -> query, "variables" -> variables), headers, as.toSeq.flatMap(signedIn(_)))
 
   private def json(result: Future[Result]): JsValue = contentAsJson(result)
 
-  private def errors(result: Future[Result]): Seq[JsValue] = (json(result) \ "errors").asOpt[JsArray].fold(Seq.empty[JsValue])(_.value.toSeq)
+  private def errors(result: Future[Result]): Seq[JsValue] =
+    (json(result) \ "errors").asOpt[JsArray].fold(Seq.empty[JsValue])(_.value.toSeq)
 
   private def codes(result: Future[Result]): Seq[String] = errors(result).map(e => (e \ "extensions" \ "code").as[String])
 
@@ -159,7 +163,8 @@ class GraphQLApiSpec extends AppDbSpec {
           userId(rootEmail))
         status(gql(app, meQuery, headers = Seq(bearer(token)))) === UNAUTHORIZED
         val expired = tokenOf(jurorEmail)
-        DB.autoCommit(implicit s => sql"UPDATE api_token SET expires_at = NOW(3) - INTERVAL 1 DAY WHERE user_id = ${userId(jurorEmail)}".update.apply())
+        DB.autoCommit(implicit s =>
+          sql"UPDATE api_token SET expires_at = NOW(3) - INTERVAL 1 DAY WHERE user_id = ${userId(jurorEmail)}".update.apply())
         status(gql(app, meQuery, headers = Seq(bearer(expired)))) === UNAUTHORIZED
         // a refused token is refused even with a signed-in session: the header alone decides
         status(gql(app, meQuery, as = Some(rootEmail), headers = Seq(bearer(token)))) === UNAUTHORIZED
@@ -172,8 +177,10 @@ class GraphQLApiSpec extends AppDbSpec {
       testDbApp { app =>
         setUp()
         forall(Seq(GET, PUT, DELETE)) { method =>
-          val result = route(app, FakeRequest(method, "/api/graphql?query=%7Bme%7Bid%7D%7D")
-            .withSession(signedIn(rootEmail): _*)).get
+          val result = route(app,
+            FakeRequest(method, "/api/graphql?query=%7Bme%7Bid%7D%7D")
+              .withSession(signedIn(rootEmail): _*))
+            .get
           status(result) === METHOD_NOT_ALLOWED
           header("Allow", result) === Some("POST")
           (json(result) \ "data").toOption must beNone
@@ -202,8 +209,10 @@ class GraphQLApiSpec extends AppDbSpec {
         (json(batch) \ "error").as[String] === "bad_request"
         messages(batch) === Seq("batch_not_supported")
 
-        val two = postJson(app, Json.obj("query" -> "query A { me { id } } query B { me { isRoot } }",
-          "operationName" -> "A"), session = signedIn(rootEmail))
+        val two = postJson(app,
+          Json.obj("query" -> "query A { me { id } } query B { me { isRoot } }",
+            "operationName" -> "A"),
+          session = signedIn(rootEmail))
         status(two) === OK
         messages(two) === Seq("one_operation_only")
         (json(two) \ "data").toOption must beNone
@@ -213,14 +222,19 @@ class GraphQLApiSpec extends AppDbSpec {
     "refuse another content type (415) and a body over the limit (413)" in {
       testDbApp { app =>
         setUp()
-        val text = route(app, FakeRequest(POST, "/api/graphql").withSession(signedIn(rootEmail): _*)
-          .withTextBody(Json.obj("query" -> meQuery).toString)).get
+        val text = route(app,
+          FakeRequest(POST, "/api/graphql").withSession(signedIn(rootEmail): _*)
+            .withTextBody(Json.obj("query" -> meQuery).toString))
+          .get
         status(text) === UNSUPPORTED_MEDIA_TYPE
-        forall(Seq("application/graphql", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x")) { ct =>
-          val result = route(app, FakeRequest(POST, "/api/graphql").withSession(signedIn(rootEmail): _*)
-            .withHeaders(CONTENT_TYPE -> ct).withBody(org.apache.pekko.util.ByteString(meQuery))).get
-          status(result) === UNSUPPORTED_MEDIA_TYPE
-          codes(result) === Seq("BAD_INPUT")
+        forall(Seq("application/graphql", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x")) {
+          ct =>
+            val result = route(app,
+              FakeRequest(POST, "/api/graphql").withSession(signedIn(rootEmail): _*)
+                .withHeaders(CONTENT_TYPE -> ct).withBody(org.apache.pekko.util.ByteString(meQuery)))
+              .get
+            status(result) === UNSUPPORTED_MEDIA_TYPE
+            codes(result) === Seq("BAD_INPUT")
         }
 
         val oversized = postJson(app, Json.obj("query" -> ("{ me { id } }" + " " * 70000)), session = signedIn(rootEmail))
@@ -305,7 +319,8 @@ class GraphQLApiSpec extends AppDbSpec {
   "contest(id)" should {
     val query = "query C($id: ID!) { contest(id: $id) { id name rounds { id number title status kind inReview } } }"
 
-    def ask(app: Application, email: String, id: String) = gql(app, query, as = Some(email), variables = Json.obj("id" -> id))
+    def ask(app: Application, email: String, id: String) =
+      gql(app, query, as = Some(email), variables = Json.obj("id" -> id))
 
     "answer a contest the caller is not in as a missing one, logging the denial with the error's reference" in {
       testDbApp { app =>
@@ -395,8 +410,9 @@ class GraphQLApiSpec extends AppDbSpec {
         val references = errors(result).map(e => (e \ "extensions" \ "reference").as[String]).distinct
         references must haveSize(1)
         lines.filter(_.contains("authorization_denied ")) must haveSize(1)
-        lines.filter(_.contains("authorization_denied_repeated")) === Seq(s"WARN authorization_denied_repeated ref=${references.head} " +
-          "more=2 resource=\"api:graphql\" auth=session")
+        lines.filter(_.contains("authorization_denied_repeated")) === Seq(
+          s"WARN authorization_denied_repeated ref=${references.head} " +
+            "more=2 resource=\"api:graphql\" auth=session")
       }
     }
 
@@ -444,7 +460,8 @@ class GraphQLApiSpec extends AppDbSpec {
         val me = json(gql(app, meQuery, headers = Seq(bearer(tokenOf(jurorEmail))))) \ "data" \ "me"
         (me \ "id").as[String] === userId(jurorEmail).toString
         (me \ "authMethod").as[String] === "TOKEN"
-        contestIds(gql(app, "{ contests { items { id } } }", headers = Seq(bearer(tokenOf(rootEmail))))) === Seq(30, 20, 10)
+        contestIds(gql(app, "{ contests { items { id } } }", headers = Seq(bearer(tokenOf(rootEmail))))) === Seq(30, 20,
+          10)
       }
     }
 
@@ -452,15 +469,17 @@ class GraphQLApiSpec extends AppDbSpec {
       testDbApp { app =>
         setUp()
         val token = tokenOf(rootEmail)
-        forall(Seq("mutation { me { id } }", "subscription { me { id } }", "mutation M { deleteContest(id: 10) }")) { query =>
-          val (result, lines) = withAuthzLog(done(gql(app, query, headers = Seq(bearer(token)))))
-          status(result) === FORBIDDEN
-          (json(result) \ "error").as[String] === "forbidden"
-          codes(result) === Seq("FORBIDDEN")
-          val reference = (json(result) \ "reference").as[String]
-          (errors(result).head \ "extensions" \ "reference").as[String] === reference
-          lines.find(_.contains(s"ref=$reference")).get must (startWith("WARN") and contain("reason=token_query_only") and
-            contain("auth=token") and contain("resource=\"api:graphql\""))
+        forall(Seq("mutation { me { id } }", "subscription { me { id } }", "mutation M { deleteContest(id: 10) }")) {
+          query =>
+            val (result, lines) = withAuthzLog(done(gql(app, query, headers = Seq(bearer(token)))))
+            status(result) === FORBIDDEN
+            (json(result) \ "error").as[String] === "forbidden"
+            codes(result) === Seq("FORBIDDEN")
+            val reference = (json(result) \ "reference").as[String]
+            (errors(result).head \ "extensions" \ "reference").as[String] === reference
+            lines.find(_.contains(s"ref=$reference")).get must (startWith("WARN") and contain(
+              "reason=token_query_only") and
+              contain("auth=token") and contain("resource=\"api:graphql\""))
         }
       }
     }
@@ -474,14 +493,16 @@ class GraphQLApiSpec extends AppDbSpec {
         (me \ "id").as[String] === userId(jurorEmail).toString
         val mutation = gql(app, "mutation { me { id } }", as = Some(rootEmail), headers = Seq(bearer(tokenOf(rootEmail))))
         status(mutation) === FORBIDDEN
-        contestIds(gql(app, "{ contests { items { id } } }", as = Some(rootEmail), headers = Seq(bearer(token)))) === Seq(10)
+        contestIds(
+          gql(app, "{ contests { items { id } } }", as = Some(rootEmail), headers = Seq(bearer(token)))) === Seq(10)
       }
     }
 
     "be refused when read-only and server-only, as on the REST API's writes" in {
       testDbApp { app =>
         setUp()
-        val (result, lines) = withAuthzLog(done(gql(app, meQuery, headers = Seq(bearer(tokenOf(rootEmail, ApiTokenScope.LocalRead))))))
+        val (result, lines) =
+          withAuthzLog(done(gql(app, meQuery, headers = Seq(bearer(tokenOf(rootEmail, ApiTokenScope.LocalRead))))))
         status(result) === FORBIDDEN
         val reference = (json(result) \ "reference").as[String]
         lines.find(_.contains(s"ref=$reference")).get must contain("reason=token_read_only")
@@ -521,8 +542,9 @@ class GraphQLApiSpec extends AppDbSpec {
         messages(deep) === Seq("query_too_deep")
         val aliases = gql(app, (1 to 31).map(i => s"a$i: me { id }").mkString("{ ", " ", " }"), as = Some(rootEmail))
         messages(aliases) === Seq("too_many_aliases")
-        val introspection = gql(app, "{ __type(name: \"Query\") { fields { type { fields { type { fields { name } } } } } } }",
-          as = Some(jurorEmail))
+        val introspection =
+          gql(app, "{ __type(name: \"Query\") { fields { type { fields { type { fields { name } } } } } } }",
+            as = Some(jurorEmail))
         messages(introspection) === Seq("introspection_too_deep")
         // 200 contests, each with 20 rounds of 5 fields: over the budget of 5000
         val complex = gql(app, "{ contests(limit: 200) { items { id rounds { id number title status kind } } } }",
@@ -563,7 +585,8 @@ class GraphQLApiSpec extends AppDbSpec {
         val bomb = (0 until 40).map(i => s"fragment F$i on Query { ...F${i + 1} ...F${i + 1} }").mkString(" ") +
           " fragment F40 on Query { me { id } } query { ...F0 }"
         messages(gql(app, bomb, as = Some(jurorEmail))) === Seq("query_too_large")
-        val byVariable = gql(app, "query Q($n: Int) { contests(limit: $n) { items { id rounds { id number title status kind } } } }",
+        val byVariable = gql(app,
+          "query Q($n: Int) { contests(limit: $n) { items { id rounds { id number title status kind } } } }",
           as = Some(rootEmail), variables = Json.obj("n" -> 200))
         messages(byVariable) === Seq("query_too_complex")
       }
@@ -576,8 +599,9 @@ class GraphQLApiSpec extends AppDbSpec {
           variables = Json.obj("id" -> Json.obj("x" -> "secret-text")))
         codes(coercion) === Seq("BAD_INPUT")
         contentAsString(coercion) must not(contain("secret-text"))
-        val unknownOperation = postJson(app, Json.obj("query" -> "query Q { me { id } }", "operationName" -> "secret-name"),
-          session = signedIn(jurorEmail))
+        val unknownOperation =
+          postJson(app, Json.obj("query" -> "query Q { me { id } }", "operationName" -> "secret-name"),
+            session = signedIn(jurorEmail))
         codes(unknownOperation) === Seq("BAD_INPUT")
         contentAsString(unknownOperation) must not(contain("secret-name"))
       }
@@ -636,7 +660,8 @@ class GraphQLApiSpec extends AppDbSpec {
         status(withCookie) === FORBIDDEN
         (json(withCookie) \ "error").as[String] === "csrf"
         forall(Seq("not-a-signed-session", "")) { value =>
-          val result = postJson(app, Json.obj("query" -> meQuery), Seq(bearer(token)), cookies = Seq(Cookie("PLAY_SESSION", value)))
+          val result =
+            postJson(app, Json.obj("query" -> meQuery), Seq(bearer(token)), cookies = Seq(Cookie("PLAY_SESSION", value)))
           status(result) === FORBIDDEN
         }
         val tool = postJson(app, Json.obj("query" -> meQuery), Seq(bearer(token)))
@@ -659,7 +684,8 @@ class GraphQLApiSpec extends AppDbSpec {
     "answer a Host not of the deployment with the REST API's 400" in {
       withCsrfApp { app =>
         setUp()
-        val result = postJson(app, Json.obj("query" -> meQuery), Seq(HOST -> "evil.example.com", bearer(tokenOf(rootEmail))))
+        val result =
+          postJson(app, Json.obj("query" -> meQuery), Seq(HOST -> "evil.example.com", bearer(tokenOf(rootEmail))))
         status(result) === BAD_REQUEST
         (json(result) \ "error").as[String] === "bad_request"
       }
@@ -717,8 +743,9 @@ class GraphQLApiSpec extends AppDbSpec {
     }
 
     def asSession(app: Application, user: User, contestId: Long, query: String) =
-      postJson(app, Json.obj("query" -> query), session = Seq(Secured.UserName -> user.email,
-        Secured.CurrentContestId -> contestId.toString))
+      postJson(app, Json.obj("query" -> query),
+        session = Seq(Secured.UserName -> user.email,
+          Secured.CurrentContestId -> contestId.toString))
 
     def asToken(app: Application, user: User, query: String) =
       postJson(app, Json.obj("query" -> query), headers = Seq(bearer(ApiTokenService.create(user.getId, "cli", Some(90)))))
@@ -749,12 +776,14 @@ class GraphQLApiSpec extends AppDbSpec {
           f.coiNow -> (Some("ACTIVE") -> false), f.closedNow -> (Some("ACTIVE") -> true),
           f.stoppedJurorNow -> (Some("STOPPED") -> false), f.freeNow -> (None -> true))
         // CA7: a juror in prev, the series ignored: their round only, own votes only
-        rounds(asSession(app, f.seriesAdmin, f.now, roundsQuery(f.prev))) === Map(f.mineInPrev -> (Some("ACTIVE") -> false))
+        rounds(asSession(app, f.seriesAdmin, f.now, roundsQuery(f.prev))) === Map(
+          f.mineInPrev -> (Some("ACTIVE") -> false))
         // derived Organizer (below the start year): every round, read-only roles
         rounds(asSession(app, f.seriesAdmin, f.now, roundsQuery(f.old))) === Map(f.inOld -> (None -> true))
         // the same answers whatever the session's current contest
         rolesOf(asSession(app, f.seriesAdmin, f.prev, contestsQuery)).map(_._1) === Seq(f.now, f.prev, f.old)
-        ((json(asSession(app, f.seriesAdmin, f.now, meQuery)) \ "data" \ "me") \ "email").as[String] === f.seriesAdmin.email
+        ((json(asSession(app, f.seriesAdmin, f.now, meQuery)) \ "data" \ "me") \ "email").as[
+          String] === f.seriesAdmin.email
       }
     }
 

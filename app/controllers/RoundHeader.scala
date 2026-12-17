@@ -66,14 +66,16 @@ final case class RoundHeader(
     * the Pages menu's Statistics opens on the round's pages, and the header's filter ([[views.PageTitle]]).
     */
   def title(implicit messages: play.api.i18n.Messages): views.PageTitle =
-    round.fold(views.PageTitle("add.round"))(r => views.PageTitle(RoundHeader.labelKey(here), Some(pageTitle), Some(r), filter))
+    round.fold(views.PageTitle("add.round"))(r =>
+      views.PageTitle(RoundHeader.labelKey(here), Some(pageTitle), Some(r), filter))
 
   /** The title of a page of a tab that is not the tab's own (Round info, ...): the navbar names it
     * by its own name, `nameKey`, the browser by that name and the round ("Round info: round 3"), as [[pageTitle]].
     */
   def titleOf(nameKey: String)(implicit messages: play.api.i18n.Messages): views.PageTitle =
     round.fold(views.PageTitle(nameKey))(r =>
-      views.PageTitle(nameKey, Some(messages(RoundHeader.TitleKey, messages(nameKey), views.RoundLabel.of(r))), Some(r), filter))
+      views.PageTitle(nameKey, Some(messages(RoundHeader.TitleKey, messages(nameKey), views.RoundLabel.of(r))), Some(r),
+        filter))
 }
 
 object RoundHeader {
@@ -98,7 +100,8 @@ object RoundHeader {
     * happens next, if the state says so, and for a round frozen whose state says who holds it, not whether it is open,
     * Active or Inactive (`badgeKey`, Round info's line before design D's step 5, task B3).
     */
-  final case class State(key: String, args: Seq[Any] = Nil, afterKey: Option[String] = None, badgeKey: Option[String] = None)
+  final case class State(key: String, args: Seq[Any] = Nil, afterKey: Option[String] = None,
+      badgeKey: Option[String] = None)
 
   /** An argument of a [[State]] that is itself a message key. */
   final case class Said(key: String)
@@ -176,21 +179,22 @@ object RoundHeader {
   def stateOf(phase: Phase, round: Round, reapplyCancelled: Boolean, hold: Option[RoundJobHold]): State = phase match {
     case Phase.Matching | Phase.NoFiles => State("round.setup.state.2")
     case Phase.Ready                    => State("round.setup.state.3")
-    case Phase.Unfinished =>
+    case Phase.Unfinished               =>
       State((if (reapplyCancelled) RoundStartBlock.ReapplyCancelled else RoundStartBlock.ReapplyFailed).stateKey)
-    case Phase.Distributing       => State(RoundStartBlock.Distributing.stateKey)
-    case Phase.CreationFailed     => State(RoundStartBlock.Failed.stateKey)
-    case Phase.CreationCancelled  => State(RoundStartBlock.Cancelled.stateKey)
-    case Phase.CreationIncomplete => State(RoundStartBlock.Incomplete.stateKey)
-    case Phase.Open               => State("round.badge.active")
-    case Phase.Stopped            => State("round.badge.inactive")
+    case Phase.Distributing                 => State(RoundStartBlock.Distributing.stateKey)
+    case Phase.CreationFailed               => State(RoundStartBlock.Failed.stateKey)
+    case Phase.CreationCancelled            => State(RoundStartBlock.Cancelled.stateKey)
+    case Phase.CreationIncomplete           => State(RoundStartBlock.Incomplete.stateKey)
+    case Phase.Open                         => State("round.badge.active")
+    case Phase.Stopped                      => State("round.badge.inactive")
     case Phase.HeldOpen | Phase.HeldStopped =>
       hold match {
         case Some(h) => State(h.stateKey, Seq(Said(h.whatKey)), Some(h.afterKey))
         // its job ended since the phase was read: said in general
         case None if phase == Phase.HeldOpen =>
           State(RoundJobHold.PausedKey, Seq(Said(RoundJobHold.OtherKey)), Some(RoundJobHold.AfterOpenKey))
-        case None => State(RoundJobHold.StoppedKey, Seq(Said(RoundJobHold.OtherKey)), Some(RoundJobHold.AfterStaysStoppedKey))
+        case None =>
+          State(RoundJobHold.StoppedKey, Seq(Said(RoundJobHold.OtherKey)), Some(RoundJobHold.AfterStaysStoppedKey))
       }
     case Phase.FrozenForOther => State(FrozenForOtherKey, badgeKey = Some(badge(round)))
     case Phase.LeftFrozen     => State("round.freeze.left", Seq(TheRound), badgeKey = Some(badge(round)))
@@ -262,17 +266,19 @@ object RoundHeader {
       origin: Option[RoundOrigin], filter: RoundsFilter, tab: Option[String] = None,
       version: Option[Long] = None): Option[RoundHeader] =
     RoundMenuRule.of(reading.phase, viewer).map { menu =>
-      val phase       = reading.phase
+      val phase = reading.phase
       val administers = viewer == Viewer.Admin || viewer == Viewer.Root
       // without the facts (not needed: factsNeeded), or on a page no origin names (a button could not land back on
       // it), every button hidden
-      val actions     = facts.filter(_ => origin.isDefined).fold(Map.empty[String, Availability])(RoundActions.of(phase, viewer, _))
+      val actions =
+        facts.filter(_ => origin.isDefined).fold(Map.empty[String, Availability])(RoundActions.of(phase, viewer, _))
       def action(id: String) = actions.getOrElse(id, Availability.Hidden)
       // a re-apply that did not finish was cancelled, not failed: what the facts' reapplyCancelled reads, from the
       // reading's latest distribution job, as the phase (RoundActionFacts.read)
-      val reapplyCancelled = RoundStartBlock.of(round, reading.latestDistribution).contains(RoundStartBlock.ReapplyCancelled)
+      val reapplyCancelled =
+        RoundStartBlock.of(round, reading.latestDistribution).contains(RoundStartBlock.ReapplyCancelled)
       // the job of its own holding it, as the phase was read: only a round held (the phase's own reading)
-      val hold    = reading.hold.filter(_ => phase == Phase.HeldOpen || phase == Phase.HeldStopped)
+      val hold = reading.hold.filter(_ => phase == Phase.HeldOpen || phase == Phase.HeldStopped)
       val abandon = action("round-job-abandon")
       RoundHeader(
         round = Some(round),
@@ -301,7 +307,8 @@ object RoundHeader {
     */
   def load(round: Round, user: User, here: MenuTab, origin: Option[RoundOrigin], filter: RoundsFilter)(implicit
       session: DBSession = AutoSession): Option[RoundHeader] =
-    RoundViewers.of(user, round).flatMap(viewer => loadFor(round, viewer, RoundPhases.reading(round), here, origin, filter))
+    RoundViewers.of(user, round).flatMap(viewer =>
+      loadFor(round, viewer, RoundPhases.reading(round), here, origin, filter))
 
   /** [[load]], with the phase's reading as the page read it already (the round form's latest distribution job is the
     * reading's).
@@ -334,7 +341,8 @@ object RoundHeader {
   def row(round: Round, phase: Phase, viewer: Viewer, filter: RoundsFilter): Option[Row] =
     RoundMenuRule.of(phase, viewer).map { menu =>
       val tabs = tabsOf(round, phase, menu, viewer == Viewer.Admin || viewer == Viewer.Root, None, filter, None)
-      Row(phase, tabs, RoundMenuRule.nameTab(phase, viewer).flatMap(t => tabs.find(tab => tab.tab == t && tab.url.isDefined)))
+      Row(phase, tabs,
+        RoundMenuRule.nameTab(phase, viewer).flatMap(t => tabs.find(tab => tab.tab == t && tab.url.isDefined)))
     }
 
   /** The header of the new-round form: the three steps of the setup, the first current, none a link (no round exists
@@ -345,7 +353,8 @@ object RoundHeader {
       round = None,
       here = MenuTab.Rules,
       tabs = Seq(MenuTab.Rules, MenuTab.Files, MenuTab.Jurors).zipWithIndex.map { case (tab, i) =>
-        Tab(tab, labelKey(tab), url = None, current = tab == MenuTab.Rules, step = Some(i + 1), done = false, notYetKey = None,
+        Tab(tab, labelKey(tab), url = None, current = tab == MenuTab.Rules, step = Some(i + 1), done = false,
+          notYetKey = None,
           own = tab == MenuTab.Rules)
       },
       state = None,

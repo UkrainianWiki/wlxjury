@@ -14,7 +14,8 @@ class TrailingSlashSpec extends AppDbSpec {
 
   private def send(app: Application, method: String, path: String) = {
     val request = FakeRequest(method, path).withHeaders(ACCEPT -> "text/html")
-    (if (method == POST) route(app, request.withFormUrlEncodedBody().withCSRFToken) else route(app, request.withCSRFToken))
+    (if (method == POST) route(app, request.withFormUrlEncodedBody().withCSRFToken)
+     else route(app, request.withCSRFToken))
       .getOrElse(throw new IllegalStateException(s"no handler for $method $path"))
   }
 

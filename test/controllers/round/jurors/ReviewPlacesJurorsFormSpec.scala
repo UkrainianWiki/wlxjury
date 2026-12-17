@@ -1,7 +1,6 @@
 package controllers
 package round.jurors
 
-import testkit.CsrfTestApp.{token, withCsrfApp}
 import controllers.round.jurors.ReviewPlacesJurorsFormFixture.{cast, contestId, setUp}
 import db.scalikejdbc._
 import org.intracer.wmua.CommentJdbc
@@ -13,6 +12,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
 import services.places.PlaceScheme
+import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.{AppDbSpec, RoundFormSource}
 
@@ -38,18 +38,23 @@ class ReviewPlacesJurorsFormSpec extends AppDbSpec {
     FakeRequest(method, path).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
       .signedInTo(cast, Some(email)).withCSRFToken
 
-  private def get(app: Application, email: String, path: String): Future[Result] = route(app, request(GET, email, path)).get
+  private def get(app: Application, email: String, path: String): Future[Result] =
+    route(app, request(GET, email, path)).get
   private def post(app: Application, email: String, path: String, body: (String, String)*): Future[Result] =
     route(app, request(POST, email, path, body)).get
   private def script(app: Application, email: String, path: String): Future[Result] =
-    route(app, FakeRequest(GET, path).withHeaders("X-Requested-With" -> "XMLHttpRequest", ACCEPT -> "application/json")
-      .signedInTo(cast, Some(email))).get
+    route(app,
+      FakeRequest(GET, path).withHeaders("X-Requested-With" -> "XMLHttpRequest", ACCEPT -> "application/json")
+        .signedInTo(cast,
+          Some(email)))
+      .get
 
   /** A place menu's JSON as (name, count) pairs. */
   private def places(json: JsValue): Seq[(String, Option[Int])] =
     (json \ "regions").as[Seq[JsValue]].map(p => (p \ "name").as[String] -> (p \ "count").asOpt[Int])
 
-  private def tiles(html: String): Set[Long] = "data-page(?:Id|-id)=\"(\\d+)\"".r.findAllMatchIn(html).map(_.group(1).toLong).toSet
+  private def tiles(html: String): Set[Long] =
+    "data-page(?:Id|-id)=\"(\\d+)\"".r.findAllMatchIn(html).map(_.group(1).toLong).toSet
 
   private def review(r: Long) = s"/admin/rounds/$r/files"
   private def jurorsForm(r: Long) = s"/admin/rounds/$r/jurors"
@@ -57,8 +62,9 @@ class ReviewPlacesJurorsFormSpec extends AppDbSpec {
 
   /** Distributes the round to `jurors`, each file to all of them, from its jurors form. */
   private def distributeTo(app: Application, r: Long, jurors: Seq[User]): Future[Result] =
-    post(app, "admin@example.com", distribute(r), Seq("jurorsShown" -> "true", "distribution" -> "0") ++
-      jurors.zipWithIndex.map { case (u, i) => s"jurors[$i]" -> u.getId.toString }: _*)
+    post(app, "admin@example.com", distribute(r),
+      Seq("jurorsShown" -> "true", "distribution" -> "0") ++
+        jurors.zipWithIndex.map { case (u, i) => s"jurors[$i]" -> u.getId.toString }: _*)
 
   "an international round" should {
 
@@ -74,7 +80,8 @@ class ReviewPlacesJurorsFormSpec extends AppDbSpec {
         val form = contentAsString(get(app, "admin@example.com", jurorsForm(r)))
         val distributed = status(distributeTo(app, r, f.jurors))
         val gallery = places(contentAsJson(script(app, "admin@example.com", s"/countries/round/$r/user/0/region/all")))
-        val galleryArmenia = contentAsString(get(app, "admin@example.com", s"/gallery/round/$r/user/0/page/1?country=Armenia"))
+        val galleryArmenia =
+          contentAsString(get(app, "admin@example.com", s"/gallery/round/$r/user/0/page/1?country=Armenia"))
         (contestFiles === expected) and (reviewPlaces === expected) and (gallery === expected) and
           (reviewPage must contain("id=\"countrymenu\"")) and (reviewPage must not(contain("id=\"regionmenu\""))) and
           (tiles(armenia) === Set(1L, 2L, 3L)) and (armenia must contain(s"/admin/rounds/$r/files/file/1?")) and
@@ -102,7 +109,8 @@ class ReviewPlacesJurorsFormSpec extends AppDbSpec {
         val r = f.round.getId
         status(distributeTo(app, r, f.jurors))
         val j = f.jurors.head.getId
-        val jurorGallery = contentAsString(get(app, "juror1@example.com", s"/gallery/round/$r/user/$j/page/1?country=Armenia"))
+        val jurorGallery =
+          contentAsString(get(app, "juror1@example.com", s"/gallery/round/$r/user/$j/page/1?country=Armenia"))
         val organizerGallery = contentAsString(get(app, "organizer@example.com", s"/gallery/round/$r/user/0/page/1"))
         (Round.findById(r).get.openToJurors must beTrue) and
           (jurorGallery must not(contain("countrymenu"))) and (tiles(jurorGallery) === (1L to 6L).toSet) and
@@ -127,9 +135,11 @@ class ReviewPlacesJurorsFormSpec extends AppDbSpec {
         (admin must contain("id=\"round-jurors-form\"")) and (admin must contain("name=\"jurorsShown\"")) and
           (admin must contain("name=\"jury\" value=\"|\"")) and (admin must contain("id=\"jurors\"")) and
           (admin must contain(s"""<option value="${f.jurors.head.getId}" selected>""")) and
-          (admin must contain("""id="round-jurors-images">Files that passed the filters<span class="wlx-count"> 6</span>""")) and
+          (admin must contain(
+            """id="round-jurors-images">Files that passed the filters<span class="wlx-count"> 6</span>""")) and
           (admin must contain("javascripts/round-form.js")) and
-          (reviewAdmin must contain(s"""href="${jurorsForm(r)}"""")) and (reviewAdmin must not(contain("id=\"jurors\""))) and
+          (reviewAdmin must contain(s"""href="${jurorsForm(r)}"""")) and (reviewAdmin must not(
+            contain("id=\"jurors\""))) and
           (reviewOrganizer must not(contain(jurorsForm(r)))) and
           (status(get(app, "organizer@example.com", jurorsForm(r))) === FORBIDDEN) and
           (status(get(app, "juror1@example.com", jurorsForm(r))) === FORBIDDEN) and
@@ -183,7 +193,8 @@ class ReviewPlacesJurorsFormSpec extends AppDbSpec {
         val form = contentAsString(get(app, "admin@example.com", jurorsForm(r)))
         val refused = post(app, "admin@example.com", distribute(r))
         (form must contain("id=\"round-jurors-fixed\"")) and (form must not(contain("name=\"jurorsShown\""))) and
-          (redirectLocation(refused) must beSome(jurorsForm(r))) and (flash(refused).get("error") must beSome(contain("has no jurors")))
+          (redirectLocation(refused) must beSome(jurorsForm(r))) and
+          (flash(refused).get("error") must beSome(contain("has no jurors")))
       }
     }
 
@@ -199,7 +210,8 @@ class ReviewPlacesJurorsFormSpec extends AppDbSpec {
         // a link from before, with its reload count: the same page
         val old = contentAsString(get(app, "admin@example.com", jurorsForm(r) + "?waited=3"))
         (page must contain("id=\"round-jurors-state\"")) and (page must contain("data-state=\"incomplete\"")) and
-          (page must not(contain("id=\"round-jurors-filling\""))) and (page must not(contain("http-equiv=\"refresh\""))) and
+          (page must not(contain("id=\"round-jurors-filling\""))) and
+          (page must not(contain("http-equiv=\"refresh\""))) and
           (page must not(contain("id=\"round-jurors-form\""))) and (page must contain("id=\"round-header-menu\"")) and
           (old must contain("data-state=\"incomplete\""))
       }
@@ -240,7 +252,8 @@ class ReviewPlacesJurorsFormSpec extends AppDbSpec {
         // a form from before the one button posting "Choose jurors next": the review page all the same
         val next = create("Next", "next" -> "jurors")
         // an older page's D4 box and jurors: the round waits in review all the same, without them
-        val old = create("Old", "distributeAfter" -> "true", "jurors[0]" -> f.jurors.head.getId.toString, "distribution" -> "1")
+        val old =
+          create("Old", "distributeAfter" -> "true", "jurors[0]" -> f.jurors.head.getId.toString, "distribution" -> "1")
         def named(n: String) = Round.findByContest(contestId).find(_.name.contains(n)).get
         (form must contain("id=\"round-form-save-find\"")) and (form must contain("Save and find matching files")) and
           (form must not(contain("round-form-review-first"))) and (form must not(contain("round-form-jurors-next"))) and
@@ -263,7 +276,8 @@ class ReviewPlacesJurorsFormSpec extends AppDbSpec {
         val r = f.round.getId
         // each answered before the next request (status and location read at once)
         def comment(email: String, pageId: Long, text: String): (Int, Option[String]) = {
-          val res = post(app, email, s"/comment/region/all/pageid/$pageId?round=$r&review=in&country=Armenia", "id" -> "0", "text" -> text)
+          val res = post(app, email, s"/comment/region/all/pageid/$pageId?round=$r&review=in&country=Armenia",
+            "id" -> "0", "text" -> text)
           (status(res), redirectLocation(res))
         }
         val byAdmin = comment("admin@example.com", 1L, "Check the licence")
@@ -291,12 +305,15 @@ class ReviewPlacesJurorsFormSpec extends AppDbSpec {
         // another round, open to juror2, with the same files
         val open = TestRoundServices.roundService()
           .submit(Round(None, 0, Some("Open"), contestId, active = true), Seq(juror2.getId), None, review = false).round
-        status(post(app, "admin@example.com", s"/comment/region/all/pageid/1?round=$r&review=in", "id" -> "0", "text" -> "Review note"))
+        status(post(app, "admin@example.com", s"/comment/region/all/pageid/1?round=$r&review=in", "id" -> "0",
+          "text" -> "Review note"))
         val stored = CommentJdbc.findBySubjectAndContest(1L, contestId).map(_.body)
-        val beforeOther = contentAsString(get(app, "juror2@example.com", s"/large/round/${open.getId}/user/${juror2.getId}/pageid/1"))
+        val beforeOther =
+          contentAsString(get(app, "juror2@example.com", s"/large/round/${open.getId}/user/${juror2.getId}/pageid/1"))
         val beforeOwn = status(get(app, "juror1@example.com", s"/large/round/$r/user/${juror1.getId}/pageid/1"))
         val distributed = status(distributeTo(app, r, Seq(juror1)))
-        val afterOther = contentAsString(get(app, "juror2@example.com", s"/large/round/${open.getId}/user/${juror2.getId}/pageid/1"))
+        val afterOther =
+          contentAsString(get(app, "juror2@example.com", s"/large/round/${open.getId}/user/${juror2.getId}/pageid/1"))
         val afterOwn = contentAsString(get(app, "juror1@example.com", s"/large/round/$r/user/${juror1.getId}/pageid/1"))
         (stored === Seq("Review note")) and (Round.findById(open.getId).get.openToJurors must beTrue) and
           (beforeOther must contain("data-nav")) and (beforeOther must not(contain("Review note"))) and
@@ -314,7 +331,8 @@ class ReviewPlacesJurorsFormSpec extends AppDbSpec {
         val open = TestRoundServices.roundService()
           .submit(Round(None, 0, Some("Open"), contestId, active = true), Seq(j2), None, review = false).round
         val o = open.getId
-        status(post(app, "admin@example.com", s"/comment/region/all/pageid/1?round=$r&review=in", "id" -> "0", "text" -> "Review note"))
+        status(post(app, "admin@example.com", s"/comment/region/all/pageid/1?round=$r&review=in", "id" -> "0",
+          "text" -> "Review note"))
         // what juror2 sees in their open round: the comments report, the gallery's badges, "only with comments"
         def seen() = {
           val report = contentAsString(get(app, "juror2@example.com", s"/comments/round/$o/user/$j2/page/1"))
@@ -323,7 +341,8 @@ class ReviewPlacesJurorsFormSpec extends AppDbSpec {
           (report.contains("Review note"), "data-comments=\"(\\d+)\"".r.findFirstIn(gallery).isDefined, tiles(commented))
         }
         val before = seen()
-        val organizerReport = contentAsString(get(app, "organizer@example.com", s"/comments/round/$o/user/0/page/1?scope=contest"))
+        val organizerReport =
+          contentAsString(get(app, "organizer@example.com", s"/comments/round/$o/user/0/page/1?scope=contest"))
         val distributed = status(distributeTo(app, r, Seq(f.jurors.head)))
         val after = seen()
         (Round.findById(o).get.openToJurors must beTrue) and
@@ -340,11 +359,13 @@ class ReviewPlacesJurorsFormSpec extends AppDbSpec {
         val r = f.round.getId
         val sessionToken = token(app)
         def send(body: (String, String)*) =
-          route(app, FakeRequest(POST, s"/comment/region/all/pageid/1?round=$r&review=in")
-            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-            .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString,
-              "csrfToken" -> sessionToken)
-            .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)).get
+          route(app,
+            FakeRequest(POST, s"/comment/region/all/pageid/1?round=$r&review=in")
+              .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+              .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString,
+                "csrfToken" -> sessionToken)
+              .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*))
+            .get
         (status(send("id" -> "0", "text" -> "a")) === FORBIDDEN) and
           (status(send("id" -> "0", "text" -> "b", "csrfToken" -> "forged")) === FORBIDDEN) and
           (CommentJdbc.findBySubjectAndContest(1L, contestId) must beEmpty) and

@@ -21,6 +21,7 @@ object PlanSeed {
   val Images = 40000
   val PastRounds = 4
   val PastRoundFiles = 15000
+
   /** The corner round's files: page ids above `Images - CornerFiles`. */
   val CornerFiles = 20000
   val FillerJurors = 7
@@ -45,8 +46,10 @@ object PlanSeed {
   val TailAuthors = 200
 
   sealed abstract class Mode(val name: String)
+
   /** Insert with every index in place. */
   case object IndexesBefore extends Mode("indexes-before")
+
   /** Insert with only the primary and the unique key (the foreign key's), then build the other
     * secondary indexes (a sorted build).
     */
@@ -54,7 +57,7 @@ object PlanSeed {
 
   val SeedMode: Mode = sys.props.get("queryPlans.seedMode") match {
     case Some(IndexesBefore.name) => IndexesBefore
-    case _ => IndexesAfter
+    case _                        => IndexesAfter
   }
 
   def voteRows(fillerRounds: Int = FillerRounds): Long =
@@ -66,18 +69,22 @@ object PlanSeed {
 
   /** V100's four single-column indexes: the canary adds them back. */
   val CanaryIndexes: Seq[(String, String)] =
-    Seq("vote_rate_idx" -> "rate", "vote_round_idx" -> "round_id", "vote_jury_id_idx" -> "jury_id", "vote_page_id_idx" -> "page_id")
+    Seq("vote_rate_idx" -> "rate", "vote_round_idx" -> "round_id", "vote_jury_id_idx" -> "jury_id",
+      "vote_page_id_idx" -> "page_id")
 
   final case class Corner(contestId: Long, juror: User, round: Round, pastRounds: Seq[Long], fillerRounds: Seq[Long]) {
     def jurorId: Long = juror.getId
     def roundId: Long = round.getId
+
     /** A file of the corner round, in its middle (rebinding's page_id). */
     def pageId: Long = Images - CornerFiles / 2
+
     /** For rebinding: an IN list's page ids are the corner round's files in page order. A list
       * longer than the round's [[CornerFiles]] files wraps around and repeats them (the
       * application's lists are a page or a chunk, far shorter): still bound, fewer distinct values.
       */
-    def ids: PlanCheck.Ids = PlanCheck.Ids(jurorId, roundId, pageId, contestId, k => Images - CornerFiles + 1 + (k % CornerFiles))
+    def ids: PlanCheck.Ids =
+      PlanCheck.Ids(jurorId, roundId, pageId, contestId, k => Images - CornerFiles + 1 + (k % CornerFiles))
   }
 
   final case class Timings(rows: Long, insertSeconds: Double, indexSeconds: Double, analyzeSeconds: Double) {
@@ -94,7 +101,8 @@ object PlanSeed {
 
     val juror = User.create(User("Corner juror", "corner-juror@plans.test", None, Set("jury"), contestId = contest.id))
     val fillerJurors = (1 to FillerJurors).map(i =>
-      User.create(User(s"Filler juror $i", s"filler-juror-$i@plans.test", None, Set("jury"), contestId = fillerContest.id)))
+      User.create(
+        User(s"Filler juror $i", s"filler-juror-$i@plans.test", None, Set("jury"), contestId = fillerContest.id)))
 
     def round(contestId: Long, number: Int, name: String, active: Boolean, jurors: Seq[User]): Round = {
       val r = Round.create(Round(None, number, Some(name), contestId, rates = Round.ratesById(5), active = active))
@@ -106,7 +114,8 @@ object PlanSeed {
     val filler = (0 until fillerRounds).map(k =>
       round(fillerContest.getId, k + 1, s"Filler round ${k + 1}", active = false, Seq(fillerJurors(k % FillerJurors))))
 
-    execute(c, s"""INSERT INTO images (page_id, contest, title, width, height, size, mime, media_type, monument_id, author)
+    execute(c,
+      s"""INSERT INTO images (page_id, contest, title, width, height, size, mime, media_type, monument_id, author)
       SELECT seq, ${contest.getId}, CONCAT('File:Query plan ', seq, '.jpg'), 4000, 3000, 2000000, 'image/jpeg', 'image',
         CONCAT(LPAD(seq % 27 + 1, 2, '0'), '-101-', LPAD(seq, 5, '0')),
         CASE WHEN (seq <= ${Images - CornerFiles} AND seq % 40 < 9) OR (seq > ${Images - CornerFiles} AND seq % 40 < 6)
@@ -124,7 +133,8 @@ object PlanSeed {
 
     // a rated vote's time: one per page, in May 2026
     def votes(jurorId: Long, roundId: Long, pages: String, rate: String): Unit =
-      execute(c, s"""INSERT INTO vote (jury_id, round_id, page_id, rate, monument_id, created_at, voted_at)
+      execute(c,
+        s"""INSERT INTO vote (jury_id, round_id, page_id, rate, monument_id, created_at, voted_at)
         SELECT $jurorId, $roundId, i.page_id, $rate, i.monument_id, '2026-05-01 00:00:00',
           IF($rate = 0, NULL, TIMESTAMP '2026-05-01 00:00:00' + INTERVAL i.page_id SECOND)
         FROM images i WHERE $pages ORDER BY i.page_id""")
@@ -132,13 +142,15 @@ object PlanSeed {
     val t0 = System.nanoTime()
     past.foreach(r => votes(juror.getId, r.getId, s"i.page_id <= $PastRoundFiles", "i.page_id % 6"))
     // the corner round: one file in ten rated, so its tabs and orders have both
-    votes(juror.getId, corner.getId, s"i.page_id > ${Images - CornerFiles}", "IF(i.page_id % 10 = 0, i.page_id % 5 + 1, 0)")
+    votes(juror.getId, corner.getId, s"i.page_id > ${Images - CornerFiles}",
+      "IF(i.page_id % 10 = 0, i.page_id % 5 + 1, 0)")
     filler.zipWithIndex.foreach { case (r, k) =>
       votes(fillerJurors(k % FillerJurors).getId, r.getId, s"i.page_id <= $FillerRoundFiles", "i.page_id % 3")
     }
     // comments on one corner file in a hundred, in the corner's contest (the gallery's comment
     // toggle and badges, stack/128)
-    execute(c, s"""INSERT INTO comment (user_id, username, round_id, contest_id, room, body, created_at)
+    execute(c,
+      s"""INSERT INTO comment (user_id, username, round_id, contest_id, room, body, created_at)
       SELECT ${juror.getId}, 'Corner juror', ${corner.getId}, ${contest.getId}, seq, 'A comment', '2026-05-01T00:00:00+02:00'
       FROM seq_${Images - CornerFiles + 100}_to_${Images}_step_100""")
     val inserted = seconds(t0)
@@ -147,7 +159,8 @@ object PlanSeed {
     if (mode == IndexesAfter) {
       execute(c, "ALTER TABLE vote " + definitions.filterNot(d => keep(d._1)).map("ADD " + _._2).mkString(", "))
       val rebuilt = secondaryIndexes(c)
-      require(rebuilt == definitions, s"vote's indexes after the seed differ from the migrated ones: $rebuilt vs $definitions")
+      require(rebuilt == definitions,
+        s"vote's indexes after the seed differ from the migrated ones: $rebuilt vs $definitions")
     }
     val indexed = seconds(t1)
 
@@ -158,8 +171,11 @@ object PlanSeed {
     val rowsNow = long(c, "SELECT COUNT(*) FROM vote")
     require(rowsNow == voteRows(fillerRounds), s"seeded $rowsNow vote rows, expected ${voteRows(fillerRounds)}")
     val jurorWithRole = User.findById(juror.getId).get
-    (Corner(contest.getId, jurorWithRole.copy(roles = Set("jury"), contestId = contest.id), Round.findById(corner.getId).get,
-      past.map(_.getId), filler.map(_.getId)), Timings(rowsNow, inserted, indexed, analyzed))
+    (
+      Corner(contest.getId, jurorWithRole.copy(roles = Set("jury"), contestId = contest.id),
+        Round.findById(corner.getId).get,
+        past.map(_.getId), filler.map(_.getId)),
+      Timings(rowsNow, inserted, indexed, analyzed))
   }
 
   def analyze(c: Connection): Unit = rows(c, "ANALYZE TABLE vote")(_ => ())
@@ -210,7 +226,8 @@ object PlanSeed {
       r.addUsers(jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
       r.getId
     }
-    val (a, b, c, d) = (round(1, active = false), round(2, active = true), round(3, active = false), round(4, active = true))
+    val (a, b, c, d) =
+      (round(1, active = false), round(2, active = true), round(3, active = false), round(4, active = true))
     val (nAside, nBack, nArchive, nRestore) = MoveWindows
     val files = (1 to nAside + nBack + nArchive + nRestore).map(i => (Images + i).toLong)
     ImageJdbc.batchInsert(files.map(id => Image(id, s"File:Query plan move $id.jpg", None, None, 4000, 3000, None)))
@@ -241,7 +258,8 @@ object PlanSeed {
       import scalikejdbc._
       sql"""INSERT INTO criteria_rate (vote_id, criterion_id, rate)
             SELECT id, 1, 0 FROM vote WHERE round_id = $a AND page_id = ${archive.head}""".update()
-      (0 to 2).foreach(i => sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (${AbsentVotes + i}, 1, 0)".update())
+      (0 to 2).foreach(i =>
+        sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (${AbsentVotes + i}, 1, 0)".update())
     }
     Moves(a, b, c, d, jurors.map(_.getId), aside, back, archive, restore)
   }
@@ -270,7 +288,7 @@ object PlanSeed {
       case (acc, (name, unique, col, sub, collation)) =>
         acc.lastOption match {
           case Some((`name`, cols)) => acc.init :+ (name -> (cols :+ ((unique, col, sub, collation))))
-          case _ => acc :+ (name -> Vector((unique, col, sub, collation)))
+          case _                    => acc :+ (name -> Vector((unique, col, sub, collation)))
         }
     }.map { case (name, cols) =>
       val columns = cols.map { case (_, col, sub, collation) =>
@@ -281,13 +299,15 @@ object PlanSeed {
 
   /** vote's index names, PRIMARY included. */
   def voteIndexes(c: Connection): Set[String] =
-    rows(c, "SELECT DISTINCT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'vote'")(
+    rows(c,
+      "SELECT DISTINCT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'vote'")(
       _.getString(1)).toSet
 
   /** The canary: V100's four indexes back (as V100's undo builds them), those not there already. */
   def addCanaryIndexes(c: Connection): Unit =
-    execute(c, "ALTER TABLE vote " + CanaryIndexes.map { case (i, col) => s"ADD INDEX IF NOT EXISTS $i ($col)" }.mkString(", ") +
-      ", ALGORITHM = INPLACE, LOCK = NONE")
+    execute(c,
+      "ALTER TABLE vote " + CanaryIndexes.map { case (i, col) => s"ADD INDEX IF NOT EXISTS $i ($col)" }.mkString(", ") +
+        ", ALGORITHM = INPLACE, LOCK = NONE")
 
   /** V100 itself, which drops them again. */
   def runV100(c: Connection): Unit = { db.migrations.MigrationScript.run(c, "V100__Vote_drop_single_column_indexes.sql"); () }

@@ -17,26 +17,27 @@ class AuthorNormalizeSpec extends DbSpec {
 
   private def root: User = User("root", "root@example.com", id = Some(1L))
 
-  private def image(id: Long, author: Option[String]) = Image(id, s"File:Image $id.jpg", None, None, 640, 480, author = author)
+  private def image(id: Long, author: Option[String]) =
+    Image(id, s"File:Image $id.jpg", None, None, 640, 480, author = author)
 
   /** Stored authors, as older imports and today's left them, by page id. */
   private val stored: Seq[(Long, Option[String])] = Seq(
-    1L -> Some("[[User:AbC|x]]"),                    // these two are equal in utf8mb4_general_ci
+    1L -> Some("[[User:AbC|x]]"), // these two are equal in utf8mb4_general_ci
     2L -> Some("[[User:ABC|x]]"),
-    3L -> Some("Plain Name"),                        // as an import stores it today
-    4L -> Some("[[User:Петро_Грушко|Петро]]"),        // the target, not the label; `_` a space
-    5L -> Some("{{SergiyBobokPhotos}}"),             // a credit template that links to a user
+    3L -> Some("Plain Name"), // as an import stores it today
+    4L -> Some("[[User:Петро_Грушко|Петро]]"), // the target, not the label; `_` a space
+    5L -> Some("{{SergiyBobokPhotos}}"), // a credit template that links to a user
     6L -> None,
-    7L -> Some("{{MO}}"),                            // links to nobody: the original uploader
-    8L -> Some("{{MO}}"),                            // and deleted on Commons: none
-    9L -> Some("{{unknown|author}}"),                // nobody
-    10L -> Some("{{own}} by [[w:Museum]]"),          // no user: the uploader, a bot here: none
+    7L -> Some("{{MO}}"), // links to nobody: the original uploader
+    8L -> Some("{{MO}}"), // and deleted on Commons: none
+    9L -> Some("{{unknown|author}}"), // nobody
+    10L -> Some("{{own}} by [[w:Museum]]"), // no user: the uploader, a bot here: none
     11L -> Some("[[User:Liliia2022|Liliia2022]]"),
     12L -> Some("Liliia2022"),
     13L -> Some("[[User:???????? ????????|Петро]]"), // an encoding loss: read again from Commons
-    14L -> Some("[[User:???? ????|x]]"),             // the same, deleted on Commons: left as it is
-    15L -> Some("[[User:?????|x]]"),                 // its page names no author: the uploader
-    16L -> Some("[HTTPS://example.com Site]")        // not markup ([http is): not read
+    14L -> Some("[[User:???? ????|x]]"), // the same, deleted on Commons: left as it is
+    15L -> Some("[[User:?????|x]]"), // its page names no author: the uploader
+    16L -> Some("[HTTPS://example.com Site]") // not markup ([http is): not read
   )
 
   private val expected: Map[Long, Option[String]] = Map(
@@ -66,13 +67,15 @@ class AuthorNormalizeSpec extends DbSpec {
           FakeFile(image(7L, None), uploaders = Seq("Retoucher", "Original Uploader")),
           FakeFile(image(10L, None), uploaders = Seq("MuseumUploadBot")),
           FakeFile(image(13L, None), text = Some("{{Information|description=d|author=[[User:Real_Name|Real]]}}")),
-          FakeFile(image(15L, None), text = Some("{{Information|description=d}}"), uploaders = Seq("Uploader15"))
+          FakeFile(image(15L, None), text = Some("{{Information|description=d}}"),
+            uploaders = Seq("Uploader15"))
         ),
         templates = Map(
           "SergiyBobokPhotos" -> "Photo by [[User:Sergiy Bobok|Sergiy Bobok]]",
           "MO" -> "A photographer of the museum"
         )
       ) {
+
     /** Fails the n-th call of [[creditTemplateUsers]] (from 1), once. */
     @volatile var failTemplateCall: Int = 0
     private val templateCalls = new AtomicInteger()
@@ -157,10 +160,13 @@ class AuthorNormalizeSpec extends DbSpec {
 
     "leave an author an import wrote between the fetch and the write" in {
       setUp()
-      val handler = new Handler(new Commons, beforeWrite = n =>
-        if (n == 1) DB.autoCommit(implicit s => sql"UPDATE images SET author = 'Reimported' WHERE page_id = 1".update(): Unit))
+      val handler = new Handler(new Commons,
+        beforeWrite = n =>
+          if (n == 1)
+            DB.autoCommit(implicit s => sql"UPDATE images SET author = 'Reimported' WHERE page_id = 1".update(): Unit))
       val st = AuthorNormalizeHandler.stateOf(run(scheduler(handler)))
-      (authors === expected.updated(1L, Some("Reimported"))) and (st.skipped === 1L) and (st.changed === 10L) and (st.unchanged === 0L)
+      (authors === expected.updated(1L,
+        Some("Reimported"))) and (st.skipped === 1L) and (st.changed === 10L) and (st.unchanged === 0L)
     }
 
     "resume where it failed on Retry, and finish" in {
@@ -181,13 +187,15 @@ class AuthorNormalizeSpec extends DbSpec {
     "stop when cancelled, keeping what its steps wrote; a new run finishes" in {
       setUp()
       val commons = new Commons
-      lazy val s: JobScheduler = scheduler(new Handler(commons, beforeWrite = n =>
-        if (n == 2) JobJdbc.activeByDedupeKey(AuthorNormalizeHandler.DedupeKey).foreach(j => s.cancel(j.id))))
+      lazy val s: JobScheduler = scheduler(new Handler(commons,
+        beforeWrite = n =>
+          if (n == 2) JobJdbc.activeByDedupeKey(AuthorNormalizeHandler.DedupeKey).foreach(j => s.cancel(j.id))))
       val cancelled = JobJdbc.findById(run(s).id).get
       val partly = authors
       val next = run(scheduler(new Handler(commons)))
       (cancelled.status === JobStatus.Cancelled) and
-        (partly(1L) === Some("AbC")) and (partly(2L) === Some("ABC")) and (partly(11L) === Some("[[User:Liliia2022|Liliia2022]]")) and
+        (partly(1L) === Some("AbC")) and (partly(2L) === Some("ABC")) and
+        (partly(11L) === Some("[[User:Liliia2022|Liliia2022]]")) and
         (next.status === JobStatus.Done) and (authors === expected)
     }
 

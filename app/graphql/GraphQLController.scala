@@ -126,7 +126,7 @@ class GraphQLController @Inject() (
     else
       scopeRefusal(caller, request) match {
         case Some(result) => Accumulator.done(result)
-        case None =>
+        case None         =>
           if (!request.contentType.exists(_.equalsIgnoreCase("application/json")))
             Accumulator.done(failure(Results.UnsupportedMediaType, "unsupported_media_type", "unsupported_media_type",
               Code.BadInput))
@@ -155,11 +155,12 @@ class GraphQLController @Inject() (
   /** Steps 4 to 6: the body read here; the rest on the blocking pool, within the timeout. */
   private def handle(caller: ApiAuth.Caller, request: RequestHeader, body: ByteString): Future[Result] =
     parseBody(body) match {
-      case Left(key) => Future.successful(failure(Results.BadRequest, "bad_request", key, Code.BadInput))
+      case Left(key)             => Future.successful(failure(Results.BadRequest, "bad_request", key, Code.BadInput))
       case Right(graphQLRequest) =>
         val account = caller.user.getId
         if (!inFlight.tryAcquire(account))
-          Future.successful(failure(Results.TooManyRequests, "too_many_requests", "too_many_requests", Code.TooManyRequests))
+          Future.successful(
+            failure(Results.TooManyRequests, "too_many_requests", "too_many_requests", Code.TooManyRequests))
         else {
           val ctx = GraphQLContext(caller, request, settings.timeout.fromNow)
           val work = blockingFuture {
@@ -181,13 +182,14 @@ class GraphQLController @Inject() (
     val GraphQLRequest(query, operationName, variables) = graphQLRequest
     val checked: Either[Result, ast.Document] =
       try {
-        if (QueryLimits.nestingExceeds(query, QueryLimits.MaxNesting)) Left(errorsOnly(error("query_too_deep", Code.BadInput)))
+        if (QueryLimits.nestingExceeds(query, QueryLimits.MaxNesting))
+          Left(errorsOnly(error("query_too_deep", Code.BadInput)))
         else
           QueryParser.parse(query) match {
             case Failure(e: SyntaxError) =>
               val position = e.originalError.position
               Left(errorsOnly(error("query_syntax", Code.BadInput, locations = Seq(position.line -> position.column))))
-            case Failure(_) => Left(errorsOnly(error("query_syntax", Code.BadInput)))
+            case Failure(_)        => Left(errorsOnly(error("query_syntax", Code.BadInput)))
             case Success(document) =>
               val operations = document.definitions.collect { case op: ast.OperationDefinition => op }
               if (operations.sizeIs > 1) Left(errorsOnly(error("one_operation_only", Code.BadInput)))
@@ -200,8 +202,9 @@ class GraphQLController @Inject() (
               } else
                 QueryLimits.check(document, settings.limits) match {
                   case Some(key) => Left(errorsOnly(error(key, Code.BadInput)))
-                  case None =>
-                    val violations = QueryValidator.default.validateQuery(GraphQLSchema.schema, document, Some(MaxViolations))
+                  case None      =>
+                    val violations =
+                      QueryValidator.default.validateQuery(GraphQLSchema.schema, document, Some(MaxViolations))
                     if (violations.nonEmpty) Left(errorsOnly(violations.map(violationError): _*)) else Right(document)
                 }
           }
@@ -211,7 +214,7 @@ class GraphQLController @Inject() (
         case _: StackOverflowError => Left(errorsOnly(error("query_too_deep", Code.BadInput)))
       }
     checked match {
-      case Left(result) => Future.successful(result)
+      case Left(result)    => Future.successful(result)
       case Right(document) =>
         Executor.execute(
           GraphQLSchema.schema,
@@ -230,15 +233,16 @@ class GraphQLController @Inject() (
           }
           .recover {
             case e: QueryReducingError if e.cause == TooComplex => errorsOnly(error("query_too_complex", Code.BadInput))
-            case e: WithViolations                              => errorsOnly(e.violations.take(MaxViolations).map(violationError): _*)
-            case _: QueryAnalysisError                          => errorsOnly(error("invalid_query", Code.BadInput))
+            case e: WithViolations     => errorsOnly(e.violations.take(MaxViolations).map(violationError): _*)
+            case _: QueryAnalysisError => errorsOnly(error("invalid_query", Code.BadInput))
           }
     }
   }
 
   private def timedOut(ctx: GraphQLContext): Result = {
     val reference = Secured.newReference()
-    logger.warn(s"graphql_timeout ref=$reference timeout=${settings.timeout} ${Secured.accountFields(ctx.request, Some(ctx.user))}")
+    logger.warn(
+      s"graphql_timeout ref=$reference timeout=${settings.timeout} ${Secured.accountFields(ctx.request, Some(ctx.user))}")
     errorsOnly(error("timeout", Code.InternalError, reference = Some(reference)))
   }
 
@@ -276,7 +280,7 @@ object GraphQLController {
     */
   def parseBody(body: ByteString): Either[String, GraphQLRequest] =
     Try(Json.parse(body.toArrayUnsafe())).toOption match {
-      case Some(_: JsArray) => Left("batch_not_supported")
+      case Some(_: JsArray)  => Left("batch_not_supported")
       case Some(o: JsObject) =>
         val query = (o \ "query").toOption
         val operationName = (o \ "operationName").toOption
@@ -306,11 +310,14 @@ object GraphQLController {
 
   /** One GraphQL error: the key, `extensions.code`, the reference, the locations (line, column). */
   def error(message: String, code: String, reference: Option[String] = None,
-            locations: Seq[(Int, Int)] = Nil): JsObject =
-    Json.obj("message" -> message, "extensions" -> (Json.obj("code" -> code) ++
-      reference.fold(Json.obj())(r => Json.obj("reference" -> r)))) ++
+      locations: Seq[(Int, Int)] = Nil): JsObject =
+    Json.obj("message" -> message,
+      "extensions" -> (Json.obj("code" -> code) ++
+        reference.fold(Json.obj())(r => Json.obj("reference" -> r)))) ++
       (if (locations.isEmpty) Json.obj()
-       else Json.obj("locations" -> locations.map { case (line, column) => Json.obj("line" -> line, "column" -> column) }))
+       else Json.obj("locations" -> locations.map { case (line, column) =>
+         Json.obj("line" -> line, "column" -> column)
+       }))
 
   /** A validation error: `invalid_query`, the rule broken (the violation's class, e.g.
     * `UndefinedField`) and its locations; never the violation's text, which repeats the query's.
@@ -330,7 +337,7 @@ object GraphQLController {
 
   /** An HTTP failure: the REST API's `error` field (and `reference`) with GraphQL's `errors`. */
   def failure(status: Results.Status, restError: String, message: String, code: String,
-              reference: Option[String] = None): Result =
+      reference: Option[String] = None): Result =
     status(Json.obj("error" -> restError) ++ reference.fold(Json.obj())(r => Json.obj("reference" -> r)) ++
       Json.obj("errors" -> Seq(error(message, code, reference))))
 
@@ -392,10 +399,12 @@ final class InFlightLimiter(max: Int) {
   /** Takes a slot for the account, if it has one free. */
   def tryAcquire(account: Long): Boolean = {
     var taken = false
-    running.compute(account, (_, n) => {
-      val now = if (n == null) 0 else n.intValue
-      if (now < max) { taken = true; Integer.valueOf(now + 1) } else n
-    })
+    running.compute(account,
+      (_, n) => {
+        val now = if (n == null) 0 else n.intValue
+        if (now < max) { taken = true; Integer.valueOf(now + 1) }
+        else n
+      })
     taken
   }
 

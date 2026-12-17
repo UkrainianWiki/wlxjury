@@ -7,7 +7,7 @@ import db.scalikejdbc.{Round, User}
 import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
-import play.api.i18n.Messages.{parse, UrlMessageSource}
+import play.api.i18n.Messages.{UrlMessageSource, parse}
 import play.api.i18n.{DefaultMessagesApi, Lang, Messages, MessagesImpl}
 import play.api.mvc.{Flash, Request}
 import testkit.AppSpec
@@ -66,7 +66,9 @@ class AuthorsViewSpec extends AppSpec {
   /** The rows: author -> its cells' texts from the files' count on. */
   private def rows(doc: Document): Seq[(String, Seq[String])] =
     doc.select("#authors-table tbody tr").asScala.toSeq.map { tr =>
-      val cells = tr.select("td").asScala.toSeq.map { td => val c = td.clone(); c.select("a.author-commons").remove(); c.text.trim }
+      val cells = tr.select("td").asScala.toSeq.map { td =>
+        val c = td.clone(); c.select("a.author-commons").remove(); c.text.trim
+      }
       (cells(1), cells.drop(2))
     }
 
@@ -92,7 +94,8 @@ class AuthorsViewSpec extends AppSpec {
         (doc.selectFirst("th[aria-sort]").attr("aria-sort") === "ascending") and
         (heads(render(page(binaryRows, Some(binary)))) ===
           Seq("N", "Author", "Files", "Approved", "Rejected by all", "Not voted yet", "Approval rate")) and
-        (heads(render(page(ratedRows, Some(rated)))) === Seq("N", "Author", "Files", "Rated", "✗ (worst mark)", "Average")) and
+        (heads(render(page(ratedRows, Some(rated)))) === Seq("N", "Author", "Files", "Rated", "✗ (worst mark)",
+          "Average")) and
         (heads(render(page(ratedRows.map(_.copy(worst = 0)), Some(rated)))) ===
           Seq("N", "Author", "Files", "Rated", "Average"))
     }
@@ -103,7 +106,8 @@ class AuthorsViewSpec extends AppSpec {
         "Ivan" -> Seq("1", "1 (100.0%)", "0 (0.0%)", "0 (0.0%)", "33.3%"),
         "ivan" -> Seq("1", "0 (0.0%)", "1 (100.0%)", "0 (0.0%)", "0.0%"),
         "Iván" -> Seq("1", "0 (0.0%)", "0 (0.0%)", "1 (100.0%)", "—"))) and
-        (doc.selectFirst("#authors-summary").text === "Round “Yes-no”: 3 authors, 3 files; most by one author: 1 (33.3%)") and
+        (doc.selectFirst(
+          "#authors-summary").text === "Round “Yes-no”: 3 authors, 3 files; most by one author: 1 (33.3%)") and
         (doc.select("#authors-votes-note").size === 1) and (doc.select("#authors-rated-note").size === 0)
     }
 
@@ -118,7 +122,8 @@ class AuthorsViewSpec extends AppSpec {
 
     "write shares and rates in the language's number format" in {
       val uk = render(page(binaryRows, Some(binary)), "uk")
-      (render(page(contestRows, withoutAuthor = 1), "uk").selectFirst("#authors-summary").text must endWith("2 (28,6%)")) and
+      (render(page(contestRows, withoutAuthor = 1), "uk").selectFirst("#authors-summary").text must endWith(
+        "2 (28,6%)")) and
         (rows(uk).head._2 === Seq("1", "1 (100,0%)", "0 (0,0%)", "0 (0,0%)", "33,3%"))
     }
 
@@ -132,16 +137,20 @@ class AuthorsViewSpec extends AppSpec {
     }
 
     "name a value still stored as wiki markup as it shows, linking its files as stored; a credit template without a Commons link" in {
-      val doc = render(page(Seq(Row(Some("Ivan"), 2), Row(Some("[[User:Ivan|Ivan K]]"), 1),
-        Row(Some("{{SergiyBobokPhotos}}"), 1)), withoutAuthor = 2))
+      val doc = render(page(
+        Seq(Row(Some("Ivan"), 2), Row(Some("[[User:Ivan|Ivan K]]"), 1),
+          Row(Some("{{SergiyBobokPhotos}}"), 1)),
+        withoutAuthor = 2))
       val links = authorLinks(doc)
       (doc.selectFirst("#authors-summary").text === "Contest: 2 authors, 6 files; most by one author: 2 (33.3%)") and
-        (links must contain(("Ivan", filesUrl("[[User:Ivan|Ivan K]]"), "https://commons.wikimedia.org/wiki/User:Ivan"))) and
+        (links must contain(
+          ("Ivan", filesUrl("[[User:Ivan|Ivan K]]"), "https://commons.wikimedia.org/wiki/User:Ivan"))) and
         (links must contain(("SergiyBobokPhotos", filesUrl("{{SergiyBobokPhotos}}"), "")))
     }
 
     "link a round's author to the round's list with them, a round still being distributed to the contest files page" in {
-      def nameLinks(round: Round) = render(page(binaryRows, Some(round))).select(".author-links").asScala.toSeq.map { e =>
+      def nameLinks(
+          round: Round) = render(page(binaryRows, Some(round))).select(".author-links").asScala.toSeq.map { e =>
         val name = e.selectFirst("a.author-round-files, a.author-files")
         (name.text, name.className, name.attr("href"))
       }

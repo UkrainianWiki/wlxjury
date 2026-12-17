@@ -32,9 +32,11 @@ class PlanCheckSpec extends Specification {
 
   "the vote moves' check" should {
 
-    val syncVote = "SELECT DISTINCT f.page_id FROM JSON_TABLE(?, '$[*]' COLUMNS (page_id BIGINT PATH '$')) f STRAIGHT_JOIN vote s " +
-      "FORCE INDEX (vote_round_page_rate_idx) ON s.round_id = ? AND s.page_id = f.page_id LOCK IN SHARE MODE"
-    val syncAside = syncVote.replace("vote s FORCE INDEX (vote_round_page_rate_idx)", "vote_aside s FORCE INDEX (vote_aside_round_page_rate_idx)")
+    val syncVote =
+      "SELECT DISTINCT f.page_id FROM JSON_TABLE(?, '$[*]' COLUMNS (page_id BIGINT PATH '$')) f STRAIGHT_JOIN vote s " +
+        "FORCE INDEX (vote_round_page_rate_idx) ON s.round_id = ? AND s.page_id = f.page_id LOCK IN SHARE MODE"
+    val syncAside = syncVote.replace("vote s FORCE INDEX (vote_round_page_rate_idx)",
+      "vote_aside s FORCE INDEX (vote_aside_round_page_rate_idx)")
     val move = "DELETE s FROM JSON_TABLE(?, '$[*]' COLUMNS (page_id BIGINT PATH '$')) f STRAIGHT_JOIN vote s " +
       "FORCE INDEX (vote_round_page_rate_idx) ON s.round_id = ? AND s.page_id = f.page_id"
 
@@ -44,7 +46,9 @@ class PlanCheckSpec extends Specification {
       run.moveScenarios = plansOf.keys.toSeq
       for (stage <- Seq(run.MovesReal, run.MovesInjected); (scenario, ps) <- plansOf) {
         val byShape = mutable.LinkedHashMap.empty[String, Plan]
-        ps.foreach { case (group, sql, r) => val s = shape(group, sql, scenario); byShape(s.id) = Plan(s, sql, Seq(r), None) }
+        ps.foreach { case (group, sql, r) =>
+          val s = shape(group, sql, scenario); byShape(s.id) = Plan(s, sql, Seq(r), None)
+        }
         run.movePlansBy((stage, scenario)) = byShape
       }
       run
@@ -59,7 +63,8 @@ class PlanCheckSpec extends Specification {
     "name a scenario in which the move's own function left no plan, though the sync's are there" in {
       val failures = runWith(Map(
         PlanScenarios.MoveAsideInRound -> (sync :+ (("ImageJdbc.moveVotesAside", move, byRound))),
-        PlanScenarios.MoveArchive -> sync)).voteMoveFailures
+        PlanScenarios.MoveArchive -> sync))
+        .voteMoveFailures
       val ofArchive = failures.filter(_.contains(PlanScenarios.MoveArchive))
       (failures.filter(_.contains(PlanScenarios.MoveAsideInRound)) must beEmpty) and (ofArchive.size === 2) and
         (ofArchive.forall(_.contains("no plan of ImageJdbc.moveVotesAside")) must beTrue)
@@ -68,7 +73,8 @@ class PlanCheckSpec extends Specification {
     "refuse the round's index with the round alone bound, and accept it with round and file" in {
       val alone = row("s", "ref", "vote_round_page_rate_idx", "5", "const")
       val failures = runWith(Map(
-        PlanScenarios.MoveAsideInRound -> (sync :+ (("ImageJdbc.moveVotesAside", move, alone))))).voteMoveFailures
+        PlanScenarios.MoveAsideInRound -> (sync :+ (("ImageJdbc.moveVotesAside", move, alone)))))
+        .voteMoveFailures
       (failures.size === 2) and (failures.forall(_.contains("the round alone")) must beTrue)
     }
   }

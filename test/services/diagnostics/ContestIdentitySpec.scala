@@ -2,7 +2,7 @@ package services.diagnostics
 
 import org.intracer.wmua.ContestJury
 import org.specs2.mutable.Specification
-import services.diagnostics.ContestIdentity.{check, parse, OtherCountry, OtherKind, OtherYear}
+import services.diagnostics.ContestIdentity.{OtherCountry, OtherKind, OtherYear, check, parse}
 
 /** H1's reading of a contest and a source (support diagnostics plan, D-1a, DG10): only a "Wiki Loves
   * <type> <year> in <country>" or "WL<x> <year>" phrase names a contest; parts both name and that
@@ -71,7 +71,8 @@ class ContestIdentitySpec extends Specification {
 
     "describe both sides for the import form's warning (DG10), the source in its own casing" in {
       ContestIdentity.describe(contest("Wiki Loves Earth", 2020, "")) === "Wiki Loves Earth 2020"
-      ContestIdentity.describe(contest("Wiki Loves Monuments", 2026, "Ukraine")) === "Wiki Loves Monuments 2026 in Ukraine"
+      ContestIdentity.describe(
+        contest("Wiki Loves Monuments", 2026, "Ukraine")) === "Wiki Loves Monuments 2026 in Ukraine"
       parse("Category:Images from Wiki Loves Monuments 2026 in Nepal").describe === "Wiki Loves Monuments 2026 in Nepal"
       parse("Category:Images_from_Wiki_Loves_Earth_2021_in_the_United_Kingdom").describe ===
         "Wiki Loves Earth 2021 in the United Kingdom"

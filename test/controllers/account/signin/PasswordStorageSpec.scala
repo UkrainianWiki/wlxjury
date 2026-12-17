@@ -52,13 +52,15 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
     request.withSession(Seq(Secured.UserName -> user.email) ++ contestId.map(Secured.CurrentContestId -> _.toString): _*)
 
   /** The own profile with a new password, and the current one (N2: needed for it). */
-  private def saveProfile(user: User, password: String, current: String = "strong")(implicit app: Application): Future[Result] = {
+  private def saveProfile(user: User, password: String, current: String = "strong")(
+      implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     call(userController.saveUser(),
       as(user)(FakeRequest(POST, "/users/save")).withFormUrlEncodedBody(
         "id" -> user.getId.toString,
         // an invited account has no name yet; the form needs one
-        "fullname" -> Some(user.fullname).filter(_.nonEmpty).getOrElse("Name"), "email" -> user.email, "password" -> password,
+        "fullname" -> Some(user.fullname).filter(_.nonEmpty).getOrElse("Name"), "email" -> user.email,
+        "password" -> password,
         "currentPassword" -> current
       ).withCSRFToken)
   }
@@ -66,7 +68,8 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
   /** Accepts an invitation (or a password link: the same form) for the account with `password`. */
   private def acceptLink(user: User, password: String)(implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
-    val (_, token) = services.AccountTokenService.create(user.getId, db.scalikejdbc.AccountTokenJdbc.Invitation, user.email)
+    val (_, token) =
+      services.AccountTokenService.create(user.getId, db.scalikejdbc.AccountTokenJdbc.Invitation, user.email)
     call(loginController.acceptInvitation(),
       FakeRequest(POST, "/invitation").withFormUrlEncodedBody(
         "token" -> token, "password" -> password, "repeat.password" -> password).withCSRFToken)
@@ -171,8 +174,8 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
           stored(user.getId) === Some(legacy("strong"))
           signedIn(signIn(user.email, "strong")) must beTrue
         } finally DB.autoCommit { implicit s =>
-          sql"INSERT INTO legacy_password_retirement (id, retire_at) VALUES (1, ${saved.get})".update.apply()
-        }
+            sql"INSERT INTO legacy_password_retirement (id, retire_at) VALUES (1, ${saved.get})".update.apply()
+          }
       }
     }
 
@@ -180,15 +183,16 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
       testDbApp { implicit app =>
         val user = root(hash = legacy("strong"))
         withGraceEnd(-1) {
-          DB.autoCommit(implicit s => sql"RENAME TABLE legacy_password_retirement TO legacy_password_retirement_saved".update.apply())
+          DB.autoCommit(implicit s =>
+            sql"RENAME TABLE legacy_password_retirement TO legacy_password_retirement_saved".update.apply())
           try {
             db.scalikejdbc.LegacyPasswordRetirementJdbc.over() must beFalse
             retireNow() === 0
             stored(user.getId) === Some(legacy("strong"))
             signedIn(signIn(user.email, "strong")) must beTrue
           } finally DB.autoCommit { implicit s =>
-            sql"RENAME TABLE legacy_password_retirement_saved TO legacy_password_retirement".update.apply()
-          }
+              sql"RENAME TABLE legacy_password_retirement_saved TO legacy_password_retirement".update.apply()
+            }
         }
       }
     }
@@ -206,7 +210,8 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
 
     "report the hashes replaced before a chunk failed" in {
       val task = new modules.LegacyPasswordRetirement(
-        () => throw new db.scalikejdbc.LegacyPasswordRetirementJdbc.RetireFailed(500, new java.sql.SQLTransientException("x")),
+        () =>
+          throw new db.scalikejdbc.LegacyPasswordRetirementJdbc.RetireFailed(500, new java.sql.SQLTransientException("x")),
         () => Some(-1L))
       val (replaced, log) = withPasswordLog(task.runOnce())
       replaced === 500
@@ -273,7 +278,8 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
         val user = root(hash = legacy("strong"))
         withGraceEnd(-1) {
           retireNow() === 1
-          val (_, token) = services.AccountTokenService.create(user.getId, db.scalikejdbc.AccountTokenJdbc.PasswordReset, user.email)
+          val (_, token) =
+            services.AccountTokenService.create(user.getId, db.scalikejdbc.AccountTokenJdbc.PasswordReset, user.email)
           val accepted = call(loginController.acceptInvitation(),
             FakeRequest(POST, "/invitation").withFormUrlEncodedBody(
               "token" -> token, "password" -> "new password", "repeat.password" -> "new password").withCSRFToken)
@@ -464,7 +470,8 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
         val (imported, reset) = withEveryTurnTaken {
           val i = call(userController.importUsers(Some(10L)),
             as(admin, Some(10L))(FakeRequest(POST, "/admin/importusers?contestId=10"))
-              .withFormUrlEncodedBody("userstoimport" -> "a1@example.com\na2@example.com\na3@example.com", "role" -> "jury")
+              .withFormUrlEncodedBody("userstoimport" -> "a1@example.com\na2@example.com\na3@example.com",
+                "role" -> "jury")
               .withCSRFToken)
           status(i)
           val r = call(userController.resetPassword(juror.getId),
@@ -491,7 +498,8 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
 
         // an organizer's new user: no password until the invitation is accepted, whatever the form said
         val givenUser = userService.createUser(first,
-          User("Given", "given@example.com", roles = Set("jury"), password = Some("given-password")), Some(contest))(messages)
+          User("Given", "given@example.com", roles = Set("jury"), password = Some("given-password")), Some(contest))(
+          messages)
         stored(givenUser.getId) must beNone
         User.login("given@example.com", "given-password") must beNone
         status(acceptLink(givenUser, "accepted-password")) === SEE_OTHER

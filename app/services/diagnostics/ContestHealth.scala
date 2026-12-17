@@ -91,7 +91,8 @@ object ContestHealth {
     def apply(config: Configuration): Settings = {
       val d = Settings()
       def int(key: String, default: Int) = config.getOptional[Int](s"diagnostics.health.$key").getOrElse(default)
-      def double(key: String, default: Double) = config.getOptional[Double](s"diagnostics.health.$key").getOrElse(default)
+      def double(key: String, default: Double) =
+        config.getOptional[Double](s"diagnostics.health.$key").getOrElse(default)
       Settings(int("recentDays", d.recentDays), int("distributingMinutes", d.distributingMinutes),
         double("tinyRoundShare", d.tinyRoundShare), int("tinyRoundFiles", d.tinyRoundFiles),
         double("noCountryShare", d.noCountryShare),
@@ -259,7 +260,8 @@ object ContestHealth {
     "health.filter.mediaType", "health.filter.excludeCategory")
 
   /** The report on the contest for `viewer` (root, or one of its admins: the controller checks). */
-  def report(contest: ContestJury, viewer: User, settings: Settings = Settings(), now: Instant = Instant.now()): Report = {
+  def report(contest: ContestJury, viewer: User, settings: Settings = Settings(), now: Instant = Instant.now())
+      : Report = {
     val contestId = contest.getId
     val files = ImageJdbc.countByContest(contest)
     val identity = ContestIdentity.of(contest)
@@ -286,25 +288,28 @@ object ContestHealth {
 
     // ── files by country (H2) ─────────────────────────────────────────────
     // the files imports recording countries brought: every done one's of the contest, not only those listed
-    val recordedFiles = importJobs(contestId, 1000).filter(j => j.isDone && !j.createdAt.isBefore(settings.countriesRecordedSince))
-      .map(j => j -> ImageImportHandler.paramsOf(j)).filter(_._2.mode == ImageImportHandler.Mode.Import)
-      .map { case (j, _) => val st = ImageImportHandler.stateOf(j); st.inserted + st.linked }.sum
+    val recordedFiles =
+      importJobs(contestId, 1000).filter(j => j.isDone && !j.createdAt.isBefore(settings.countriesRecordedSince))
+        .map(j => j -> ImageImportHandler.paramsOf(j)).filter(_._2.mode == ImageImportHandler.Mode.Import)
+        .map { case (j, _) => val st = ImageImportHandler.stateOf(j); st.inserted + st.linked }.sum
     val countryCounts = countries(contest, files, recordedFiles)
-    val h2 = Check("H2", countryCounts match {
-      case None                       => Seq(Hint(Info, "health.h2.national"))
-      case Some(_) if files == 0      => Seq(Hint(Info, "health.h2.nofiles"))
-      // countries not recorded (imports from before they were): no file is "in none" for that
-      case Some(c) if !c.recorded     => Seq(Hint(Info, "health.h2.unrecorded"))
-      case Some(c) =>
-        val n = c.noneRecorded
-        val counted =
-          if (n >= settings.noCountryMin && n >= files * settings.noCountryShare) Seq(Hint(Warn, "health.h2.warn", Seq(n, files)))
-          else if (n > 0) Seq(Hint(Info, "health.h2.few", Seq(n, files)))
-          else Nil
-        // files in none that older imports may have brought: not counted
-        val older = Option.when(c.none > n)(Hint(Info, "health.h2.partly", Seq(c.none - n)))
-        if (counted.isEmpty && older.isEmpty) Seq(Hint(Pass, "health.h2.pass")) else counted ++ older
-    })
+    val h2 = Check("H2",
+      countryCounts match {
+        case None                  => Seq(Hint(Info, "health.h2.national"))
+        case Some(_) if files == 0 => Seq(Hint(Info, "health.h2.nofiles"))
+        // countries not recorded (imports from before they were): no file is "in none" for that
+        case Some(c) if !c.recorded => Seq(Hint(Info, "health.h2.unrecorded"))
+        case Some(c)                =>
+          val n = c.noneRecorded
+          val counted =
+            if (n >= settings.noCountryMin && n >= files * settings.noCountryShare)
+              Seq(Hint(Warn, "health.h2.warn", Seq(n, files)))
+            else if (n > 0) Seq(Hint(Info, "health.h2.few", Seq(n, files)))
+            else Nil
+          // files in none that older imports may have brought: not counted
+          val older = Option.when(c.none > n)(Hint(Info, "health.h2.partly", Seq(c.none - n)))
+          if (counted.isEmpty && older.isEmpty) Seq(Hint(Pass, "health.h2.pass")) else counted ++ older
+      })
 
     val h4 = Check("H4",
       if (imports.isEmpty) Seq(Hint(Info, "health.h4.none"))
@@ -344,7 +349,8 @@ object ContestHealth {
     // uncached: the report shows the stored counts now
     val counts = RoundImageJdbc.countsIn(roundIds).map { case (k, v) => k -> v.toLong }
     val jurors = RoundUser.activeCounts(roundIds)
-    val distributions = JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, roundIds)
+    val distributions =
+      JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, roundIds)
     val frozen = RoundFreezes.leftFrozen(rounds)
     val recentRounds = recentlyChanged(contestId, settings.recentDays)
     val mixed = h1.outcome == Warn || h2.outcome == Warn
@@ -409,12 +415,14 @@ object ContestHealth {
       else Seq(Hint(Pass, "health.h12.pass"))
     }
 
-    def orPass(code: String, hints: Seq[Hint]) = Check(code, if (hints.isEmpty) Seq(Hint(Pass, s"health.${code.toLowerCase}.pass")) else hints)
+    def orPass(code: String, hints: Seq[Hint]) =
+      Check(code, if (hints.isEmpty) Seq(Hint(Pass, s"health.${code.toLowerCase}.pass")) else hints)
     val roundChecks = Seq(orPass("H7", h7), orPass("H8", h8), orPass("H9", h9), orPass("H10", h10), Check("H12", h12))
 
     // each round with the checks that name it (their first argument is its number)
     val flaggedFacts = facts.map { f =>
-      val codes = roundChecks.filter(c => c.hints.exists(h => h.outcome.rank >= Warn.rank && h.args.headOption.contains(f.round.number)))
+      val codes = roundChecks.filter(c =>
+        c.hints.exists(h => h.outcome.rank >= Warn.rank && h.args.headOption.contains(f.round.number)))
         .map(_.code)
       f.copy(flagged = codes)
     }
@@ -450,7 +458,8 @@ object ContestHealth {
   /** The contest's rounds by whether their status changed (or, with no change recorded, they were
     * created) in the last `days`.
     */
-  private def recentlyChanged(contestId: Long, days: Int)(implicit session: DBSession = AutoSession): Map[Long, Boolean] =
+  private def recentlyChanged(contestId: Long, days: Int)(implicit session: DBSession =
+        AutoSession): Map[Long, Boolean] =
     sql"""SELECT id, COALESCE(status_changed_at, created_at) >= NOW() - INTERVAL $days DAY FROM round
           WHERE contest_id = $contestId""".map(rs => rs.long(1) -> rs.boolean(2)).list().toMap.withDefaultValue(false)
 
@@ -462,8 +471,9 @@ object ContestHealth {
     else {
       val distinct = ids.distinct
       val members = User.contestMembers(contestId, ids = Some(distinct)).flatMap(u => u.id.map(_ -> u)).toMap
-      val others = if (viewer.isRoot) User.findByIds(distinct.filterNot(members.contains)).flatMap(u => u.id.map(_ -> u)).toMap
-                   else Map.empty[Long, User]
+      val others = if (viewer.isRoot)
+        User.findByIds(distinct.filterNot(members.contains)).flatMap(u => u.id.map(_ -> u)).toMap
+      else Map.empty[Long, User]
       distinct.map { id =>
         id -> members.get(id).map(u => Creator(Some(services.AccountSearch.maskEmailsIn(u.fullname)), member = true))
           .orElse(others.get(id).map(u => Creator(Some(services.AccountSearch.maskEmailsIn(u.fullname)), member = false)))

@@ -3,7 +3,6 @@ package services.jobs
 import db.scalikejdbc.SqlLogging
 import play.api.{Configuration, Logging}
 import scalikejdbc.DB
-
 import services.jobs.FetchingJobHandler.Step
 
 import java.util.concurrent._
@@ -66,7 +65,8 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
   /** What the job does (its handler's title, e.g. "Distributing images to round {0}"), or its kind: a message key,
     * made a text by `views.JobTitleText`.
     */
-  def title(job: Job): JobTitle = handler(job.kind).fold[JobTitle](JobTitle.Plain(JobTitle.KindKey, Seq(job.kind)))(_.title(job))
+  def title(job: Job): JobTitle =
+    handler(job.kind).fold[JobTitle](JobTitle.Plain(JobTitle.KindKey, Seq(job.kind)))(_.title(job))
 
   private def inline: Boolean = settings.mode == Mode.Inline
 
@@ -74,14 +74,17 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
 
   private final class Held(val id: Long, val kind: String, val contestId: Option[Long], var vtime: Long) {
     var inFlight = false
+
     /** On the fetch lane now. */
     var fetching = false
+
     /** What a fetch got, as the step that writes it: the step may run. */
     var fetched: Option[Step] = None
   }
 
   private val lock = new Object
   private val held = mutable.LinkedHashMap.empty[Long, Held]
+
   /** Step time (ns) per contest with held jobs: the contests' virtual time. */
   private val contestTime = mutable.Map.empty[Option[Long], Long]
   private val inFlightByKind = mutable.Map.empty[String, Int].withDefaultValue(0)
@@ -323,7 +326,9 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
             ctx
           }
         })
-      catch { case refusal: JobScheduler.CancelRefusal => Left(JobScheduler.CancelRefused(refusal.messageKey, refusal.args: _*)) }
+      catch {
+        case refusal: JobScheduler.CancelRefusal => Left(JobScheduler.CancelRefused(refusal.messageKey, refusal.args: _*))
+      }
     ctx.map { c =>
       c.foreach(runAfterCommit)
       handlers.values.foreach(_.forget(jobId))
@@ -344,13 +349,14 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
       try
         DB.localTx { implicit s =>
           JobJdbc.lock(jobId) match {
-            case None                    => Left(JobScheduler.RetryRefused("job.retry.missing"))
-            case Some(j) if !j.isFailed  => Left(JobScheduler.RetryRefused("job.retry.not.failed", j.status))
+            case None                   => Left(JobScheduler.RetryRefused("job.retry.missing"))
+            case Some(j) if !j.isFailed => Left(JobScheduler.RetryRefused("job.retry.not.failed", j.status))
             case Some(j) if !explicit && j.failure.exists(_.key == JobError.AttemptsKey) =>
-              Left(JobScheduler.RetryRefused(JobScheduler.AttemptsRefusedKey, j.failure.flatMap(_.reference).getOrElse("")))
+              Left(
+                JobScheduler.RetryRefused(JobScheduler.AttemptsRefusedKey, j.failure.flatMap(_.reference).getOrElse("")))
             case Some(j) =>
               handlers.get(j.kind) match {
-                case None => Left(JobScheduler.RetryRefused("job.retry.no.handler", j.kind))
+                case None    => Left(JobScheduler.RetryRefused("job.retry.no.handler", j.kind))
                 case Some(h) =>
                   val ctx = new StepContext(s, by)
                   JobJdbc.requeue(jobId, h.onRetry(j, ctx), Option.when(inline)(instanceId), resetAttempts = explicit)
@@ -401,7 +407,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
       case _ => handlers.values.foreach(_.forget(jobId)); return None
     }
     handlers.get(job.kind) match {
-      case None => None
+      case None    => None
       case Some(h) =>
         try
           h match {
@@ -449,7 +455,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
             val result = step(j, ctx)
             result match {
               case StepResult.Continue(state, p) => JobJdbc.update(jobId, JobStatus.Running, state, p, None)
-              case done: StepResult.Done =>
+              case done: StepResult.Done         =>
                 JobJdbc.update(jobId, JobStatus.Done, done.state, done.progress, None)
                 // queued once this job is done, in its transaction: the dedupe key is free now
                 done.followUp.foreach { next =>
@@ -477,8 +483,9 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
             runAfterCommit(ctx)
             result match {
               case _: StepResult.Continue => return true
-              case f: StepResult.Failed =>
-                logger.warn(s"job_failed ${JobScheduler.jobFields(job)} error=${controllers.Secured.logValue(f.error.describe)}")
+              case f: StepResult.Failed   =>
+                logger.warn(
+                  s"job_failed ${JobScheduler.jobFields(job)} error=${controllers.Secured.logValue(f.error.describe)}")
                 h.forget(jobId)
                 return false
               case _ =>
@@ -490,7 +497,8 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
       } catch {
         case NonFatal(e) if isTransient(e) && attempt < settings.transientRetries =>
           attempt += 1
-          logger.warn(s"Job $jobId (${job.kind}): transient error, retrying the step ($attempt): ${SqlLogging.describe(e)}")
+          logger.warn(
+            s"Job $jobId (${job.kind}): transient error, retrying the step ($attempt): ${SqlLogging.describe(e)}")
           Thread.sleep(100L * attempt)
         // a step's own check failed after its writes: thrown, so that the writes and the job's state roll back together;
         // the job fails with the check's key and the reference of this line, which has what it found (ids and counts)
@@ -525,7 +533,8 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
       }
       ctx.foreach(runAfterCommit)
     } catch {
-      case NonFatal(e) => logger.error(s"Job $jobId: could not record its failure (${controllers.Secured.logValue(error.describe)})", e)
+      case NonFatal(e) =>
+        logger.error(s"Job $jobId: could not record its failure (${controllers.Secured.logValue(error.describe)})", e)
     }
 
   /** Fails a running job whose lease expired after `maxAttempts` claims instead of claiming
@@ -542,7 +551,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
           val ctx = new StepContext(s)
           val error = JobError.attemptsExhausted(j.attempts, reference)
           val state = if (cleanup) handlers.get(j.kind).fold(j.state)(_.onFailed(j.copy(error = Some(error.encode)), ctx))
-            else j.state
+          else j.state
           JobJdbc.update(jobId, JobStatus.Failed, state, progressOf(j), Some(error.encode))
           (j, ctx)
         }

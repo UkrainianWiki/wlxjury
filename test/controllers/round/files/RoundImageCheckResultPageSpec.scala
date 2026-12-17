@@ -34,8 +34,10 @@ class RoundImageCheckResultPageSpec extends AppDbSpec {
   }
 
   private def page(app: play.api.Application, email: String, path: String): String =
-    contentAsString(route(app, FakeRequest(GET, path)
-      .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString).withCSRFToken).get)
+    contentAsString(route(app,
+      FakeRequest(GET, path)
+        .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString).withCSRFToken)
+      .get)
 
   /** A page's text, as shown (entities decoded). */
   private def plain(html: String): String = org.jsoup.Jsoup.parse(html).text()
@@ -55,7 +57,8 @@ class RoundImageCheckResultPageSpec extends AppDbSpec {
         val running = jobWith(RoundImageCheckHandler.allJob(root), JobStatus.Running, ImageCheckState(rounds = 40L))
         val runningText = page(app, "root@example.com", s"/admin/rounds?contestId=$contestId")
         (plain(doneText) must contain(s"Repair of every round's file list (job $done, ")) and
-          (doneText must contain("1,823 rounds checked, 5 rows added, 2 statuses fixed, 1 round skipped (distribution running)")) and
+          (doneText must contain(
+            "1,823 rounds checked, 5 rows added, 2 statuses fixed, 1 round skipped (distribution running)")) and
           (plain(cleanText) must contain(s"Repair of every round's file list (job $clean, ")) and
           (cleanText must contain("1,823 rounds checked, no mismatches")) and
           (runningText must contain(s"""data-src="/admin/jobs/$running"""")) and

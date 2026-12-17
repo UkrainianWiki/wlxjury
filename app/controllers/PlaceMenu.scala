@@ -39,7 +39,7 @@ object RegionMenu {
       messages: Messages
   ): RegionMenu =
     scheme match {
-      case r: PlaceScheme.Regions   => regions(current.map(r.scheme.region(_, None).name), allUrl, currentUrl, optionsUrl)
+      case r: PlaceScheme.Regions => regions(current.map(r.scheme.region(_, None).name), allUrl, currentUrl, optionsUrl)
       case _: PlaceScheme.Countries => countries(current, allUrl, currentUrl, optionsUrl)
     }
 }
@@ -61,7 +61,8 @@ object PlaceMenu {
     Json.obj(
       "current" -> current,
       "all" -> Json.obj("name" -> allName, "url" -> allUrl),
-      "regions" -> places.map(p => Json.obj("id" -> p.id, "name" -> p.name, "count" -> p.count, "kind" -> p.kind,
-        "url" -> url(p.id)))
+      "regions" -> places.map(p =>
+        Json.obj("id" -> p.id, "name" -> p.name, "count" -> p.count, "kind" -> p.kind,
+          "url" -> url(p.id)))
     )
 }

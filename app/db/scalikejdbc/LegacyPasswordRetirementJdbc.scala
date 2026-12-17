@@ -52,14 +52,15 @@ object LegacyPasswordRetirementJdbc {
         sql"SELECT id FROM users WHERE password REGEXP $LegacyPattern".map(_.long(1)).list.apply())
       ids.grouped(500).foldLeft(0) { (done, chunk) =>
         done + (try User.quietTx { implicit session =>
-          val replaced = sql"""UPDATE users SET password = ${PasswordHasher.RetiredLegacy}
+            val replaced = sql"""UPDATE users SET password = ${PasswordHasher.RetiredLegacy}
                                 WHERE id IN ($chunk) AND password REGEXP $LegacyPattern""".update.apply()
-          if (replaced > 0)
-            sql"""INSERT IGNORE INTO legacy_password_retired (user_id, retired_at)
+            if (replaced > 0)
+              sql"""INSERT IGNORE INTO legacy_password_retired (user_id, retired_at)
                   SELECT id, NOW(3) FROM users WHERE id IN ($chunk) AND password = ${PasswordHasher.RetiredLegacy}"""
-              .update.apply()
-          replaced
-        } catch { case NonFatal(e) => throw new RetireFailed(done, e) })
+                .update.apply()
+            replaced
+          }
+        catch { case NonFatal(e) => throw new RetireFailed(done, e) })
       }
     }
 

@@ -106,7 +106,8 @@ object WikiTakenPanel {
     * only to root: the refusal is shown to an admin, as are emptiness and a round job); None for
     * an account being created, one's own, root's, or one the actor may not change.
     */
-  private def retireOffer(actor: User, edited: User, wikiAccount: String, contestId: Option[Long]): Option[RetireOffer] =
+  private def retireOffer(actor: User, edited: User, wikiAccount: String, contestId: Option[Long])
+      : Option[RetireOffer] =
     edited.id.filter(_ != 0).flatMap(User.findById(_)).flatMap { stored =>
       // the add's contest, where the retirement is done from (None: no add, so no retire)
       val refusal = AccountRetirement.refusal(actor, stored, contestId)

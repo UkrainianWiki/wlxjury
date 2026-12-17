@@ -22,7 +22,8 @@ import scala.util.Try
   * account is signed in (303, [[controllers.LoginController.signedInPage]]).
   * Logged at WARN with the reference the page shows.
   */
-class CsrfErrorHandler @Inject() (val messagesApi: MessagesApi) extends CSRF.ErrorHandler with I18nSupport with Logging {
+class CsrfErrorHandler @Inject() (val messagesApi: MessagesApi) extends CSRF.ErrorHandler with I18nSupport
+    with Logging {
 
   def handle(request: RequestHeader, msg: String): Future[Result] = {
     implicit val impReq: RequestHeader = request
@@ -67,7 +68,8 @@ object CsrfErrorHandler {
     request.method == "POST" && request.path == controllers.routes.LoginController.auth().url
 
   /** What an API caller refused here should send: a tool without the session, its token; a
-    * signed-in browser, the session's CSRF token. */
+    * signed-in browser, the session's CSRF token.
+    */
   val ApiHint: String =
     "Send a personal API token (Authorization: Bearer <token>), or with the session cookie the Csrf-Token header."
 }

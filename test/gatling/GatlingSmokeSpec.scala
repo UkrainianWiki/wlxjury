@@ -10,14 +10,14 @@ import java.net.http.{HttpClient, HttpRequest}
 import java.net.{CookieManager, CookiePolicy, URI}
 
 /** Single-request smoke test for each Gatling scenario.
- *  Verifies that one representative endpoint per simulation responds in < 1s
- *  against the full 38k-image fixture.
- *
- *  Run: sbt "testOnly gatling.GatlinSmokeSpec"
- *
- *  NOTE: First run triggers GatlingTestFixture initialisation (Docker + data load),
- *  which takes several minutes. Subsequent runs in the same JVM are instant.
- */
+  *  Verifies that one representative endpoint per simulation responds in < 1s
+  *  against the full 38k-image fixture.
+  *
+  *  Run: sbt "testOnly gatling.GatlinSmokeSpec"
+  *
+  *  NOTE: First run triggers GatlingTestFixture initialisation (Docker + data load),
+  *  which takes several minutes. Subsequent runs in the same JVM are instant.
+  */
 class GatlingSmokeSpec extends Specification with AfterAll {
   sequential
 
@@ -33,9 +33,9 @@ class GatlingSmokeSpec extends Specification with AfterAll {
     try gatling.setup.GatlingFixtureLifecycle.stop()
     finally if (db.scalikejdbc.SharedTestDb.isStarted) db.scalikejdbc.SharedTestDb.reregisterDefault()
 
-  private val MaxMs     = 1000L
+  private val MaxMs = 1000L
   private lazy val base = s"http://localhost:${GatlingTestFixture.port}"
-  private val f         = GatlingTestFixture
+  private val f = GatlingTestFixture
 
   // ── HTTP helpers ──────────────────────────────────────────────────────────
 
@@ -54,7 +54,7 @@ class GatlingSmokeSpec extends Specification with AfterAll {
 
   private def doGet(cl: HttpClient, path: String): Resp = {
     val t0 = System.currentTimeMillis()
-    val r  = cl.send(
+    val r = cl.send(
       HttpRequest.newBuilder().uri(URI.create(s"$base$path")).GET().build(),
       BodyHandlers.discarding()
     )
@@ -62,8 +62,9 @@ class GatlingSmokeSpec extends Specification with AfterAll {
   }
 
   /** Times a GET of `path` after one untimed GET of it: the first request to a route
-   *  pays one-off costs (class loading, template and JIT warm-up) that say nothing
-   *  about the endpoint's latency on the fixture. */
+    *  pays one-off costs (class loading, template and JIT warm-up) that say nothing
+    *  about the endpoint's latency on the fixture.
+    */
   private def warmGet(cl: HttpClient, path: String): Resp = {
     doGet(cl, path)
     doGet(cl, path)
@@ -71,7 +72,7 @@ class GatlingSmokeSpec extends Specification with AfterAll {
 
   private def doPost(cl: HttpClient, path: String, body: String): Resp = {
     val t0 = System.currentTimeMillis()
-    val r  = cl.send(
+    val r = cl.send(
       HttpRequest.newBuilder()
         .uri(URI.create(s"$base$path"))
         .header("Content-Type", "application/x-www-form-urlencoded")
@@ -126,12 +127,12 @@ class GatlingSmokeSpec extends Specification with AfterAll {
     // it actually returns region data (body contains a known region code).
     val (cl, jurorId) = jurorClient()
     doGet(cl, s"/gallery/round/${f.roundBinaryId}/user/$jurorId/page/1") // warm-up, see warmGet
-    val t0  = System.currentTimeMillis()
+    val t0 = System.currentTimeMillis()
     val req = HttpRequest.newBuilder()
       .uri(URI.create(s"$base/gallery/round/${f.roundBinaryId}/user/$jurorId/page/1"))
       .GET().build()
     val resp = cl.send(req, BodyHandlers.ofString())
-    val ms   = System.currentTimeMillis() - t0
+    val ms = System.currentTimeMillis() - t0
     resp.statusCode() must_== 200
     ms must be_<=(MaxMs)
     resp.body() must contain(f.regions.head)
@@ -139,21 +140,21 @@ class GatlingSmokeSpec extends Specification with AfterAll {
 
   "AggregatedRatings smoke" in {
     val cl = organizerClient()
-    val r  = warmGet(cl, s"/roundstat/${f.roundRatingId}")
+    val r = warmGet(cl, s"/roundstat/${f.roundRatingId}")
     r.status must_== 200
     r.ms must be_<=(MaxMs)
   }
 
   "RoundManagement smoke" in {
     val cl = organizerClient()
-    val r  = warmGet(cl, s"/admin/rounds?contestId=${f.contestId}")
+    val r = warmGet(cl, s"/admin/rounds?contestId=${f.contestId}")
     r.status must_== 200
     r.ms must be_<=(MaxMs)
   }
 
   "Round edit page smoke" in {
     val cl = organizerClient()
-    val r  = warmGet(cl, s"/admin/rounds/${f.roundBinaryId}/rules")
+    val r = warmGet(cl, s"/admin/rounds/${f.roundBinaryId}/rules")
     r.status must_== 200
     r.ms must be_<=(MaxMs)
   }

@@ -4,15 +4,25 @@ import org.scalawiki.MwBot
 import org.scalawiki.dto.cmd.Action
 import org.scalawiki.dto.cmd.query.list.ListArgs
 import org.scalawiki.dto.cmd.query.prop.iiprop.{IiProp, IiPropArgs, Timestamp => IiTimestamp, User => IiUser}
-import org.scalawiki.dto.cmd.query.prop.rvprop.{RvProp, Content => RvContent}
-import org.scalawiki.dto.cmd.query.prop.{Categories, CategoryInfo, ClLimit, IiLimit, ImageInfo, Prop, PropArg, Revisions, RvPropArgs}
+import org.scalawiki.dto.cmd.query.prop.rvprop.{Content => RvContent, RvProp}
+import org.scalawiki.dto.cmd.query.prop.{
+  Categories,
+  CategoryInfo,
+  ClLimit,
+  IiLimit,
+  ImageInfo,
+  Prop,
+  PropArg,
+  Revisions,
+  RvPropArgs
+}
 import org.scalawiki.dto.cmd.query.{Generator, PageIdsParam, Query, QueryParam, RedirectsParam, TitlesParam}
 import org.scalawiki.dto.{MwException, Namespace, Page}
 import play.api.Logging
 import play.api.libs.json.{JsObject, Json}
 
-import javax.inject.{Inject, Singleton}
 import java.time.Instant
+import javax.inject.{Inject, Singleton}
 import scala.concurrent.Await
 import scala.concurrent.duration._
 import scala.util.control.NonFatal
@@ -86,7 +96,8 @@ object SourceName {
   /** The title's page on Commons, for the admin to look at. */
   def commonsUrl(title: String): String =
     "https://commons.wikimedia.org/wiki/" +
-      java.net.URLEncoder.encode(title.trim.replace(' ', '_'), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20")
+      java.net.URLEncoder.encode(title.trim.replace(' ', '_'), java.nio.charset.StandardCharsets.UTF_8).replace("+",
+        "%20")
 }
 
 /** What Commons has under a prefix-less name ([[SourceName]]): a page of that title, a
@@ -352,10 +363,11 @@ class MwCommonsSource @Inject() (bot: MwBot, login: CommonsLogin) extends Common
         // Not detectable here (round editing parity plan, R3 checkpoint): scalawiki drops one part's
         // image info it can't parse and merges the rest without saying so, so a history whose oldest
         // part failed to parse would give a later version as the first upload
-        Right(pages.flatMap(page => for {
-          id <- page.id.filter(asked)
-          oldest <- page.images.lastOption
-        } yield id -> CommonsSource.FirstUpload(oldest.date.map(_.toInstant), oldest.uploader.flatMap(_.login))).toMap)
+        Right(pages.flatMap(page =>
+          for {
+            id <- page.id.filter(asked)
+            oldest <- page.images.lastOption
+          } yield id -> CommonsSource.FirstUpload(oldest.date.map(_.toInstant), oldest.uploader.flatMap(_.login))).toMap)
       } catch {
         case NonFatal(e) =>
           val reference = controllers.Secured.newReference()
@@ -363,10 +375,11 @@ class MwCommonsSource @Inject() (bot: MwBot, login: CommonsLogin) extends Common
           // parse failure comes as an MwException whose "code" is the parser's message (with the body)
           val code = e match {
             case mw: MwException if MwCommonsSource.ApiCode.matches(String.valueOf(mw.code)) => mw.code
-            case _: MwException => "unparsed"
-            case other          => other.getClass.getSimpleName
+            case _: MwException                                                              => "unparsed"
+            case other => other.getClass.getSimpleName
           }
-          logger.warn(s"first_upload_lookup_failed files=${ids.size} code=${controllers.Secured.logValue(code)} ref=$reference")
+          logger.warn(
+            s"first_upload_lookup_failed files=${ids.size} code=${controllers.Secured.logValue(code)} ref=$reference")
           Left(reference)
       }
     }
@@ -399,16 +412,19 @@ class MwCommonsSource @Inject() (bot: MwBot, login: CommonsLogin) extends Common
       def query(params: (String, String)*): JsObject = {
         val left = deadline.timeLeft
         if (left <= Duration.Zero) throw new java.util.concurrent.TimeoutException(s"name check over $timeout")
-        val body = Await.result(bot.post((params ++ Seq("action" -> "query", "format" -> "json",
-          "formatversion" -> "2", "utf8" -> "")).toMap), left)
+        val body = Await.result(
+          bot.post((params ++ Seq("action" -> "query", "format" -> "json",
+            "formatversion" -> "2", "utf8" -> "")).toMap),
+          left)
         val json = Json.parse(body).as[JsObject]
         (json \ "error" \ "code").asOpt[String].foreach(code => throw MwException(code, code))
         json
       }
       def present(p: JsObject) = !p.keys.contains("missing") && !p.keys.contains("invalid")
       val categoryTitle = SourceName.category(title)
-      val pages = (query("titles" -> s"$title|$categoryTitle", "prop" -> "categoryinfo", "redirects" -> "") \ "query" \ "pages")
-        .asOpt[Seq[JsObject]].getOrElse(Nil)
+      val pages =
+        (query("titles" -> s"$title|$categoryTitle", "prop" -> "categoryinfo", "redirects" -> "") \ "query" \ "pages")
+          .asOpt[Seq[JsObject]].getOrElse(Nil)
       val (categories, others) = pages.partition(p => (p \ "ns").asOpt[Int].contains(Namespace.CATEGORY))
       val categoryFiles = categories.flatMap(p => (p \ "categoryinfo" \ "files").asOpt[Long]).headOption.getOrElse(0L)
       // a category with members but no page of its own is a category all the same

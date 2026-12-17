@@ -54,12 +54,14 @@ class RoundConflictsController @Inject() (
           {
             case (people, all, pageIds) if pageIds.nonEmpty || (all && people.nonEmpty) =>
               back(round).flashing("error" -> messages("error.invalid"))
-            case (Nil, false, _) => back(round).flashing("error" -> messages("coi.people.none.selected"))
+            case (Nil, false, _)  => back(round).flashing("error" -> messages("coi.people.none.selected"))
             case (people, all, _) =>
               val selection =
                 if (all) RoundConflictsService.Selection.All else RoundConflictsService.Selection.People(people.distinct)
-              answer(round, conflicts.queue(user, round, RoundConflictsHandler.Action.Disqualify, selection, None,
-                RoundConflictsHandler.Source.Tab), "coi.disqualified")(messages)
+              answer(round,
+                conflicts.queue(user, round, RoundConflictsHandler.Action.Disqualify, selection, None,
+                  RoundConflictsHandler.Source.Tab),
+                "coi.disqualified")(messages)
           }
         )
       }
@@ -75,8 +77,10 @@ class RoundConflictsController @Inject() (
       withRound(sessionUser, id, User.ADMIN_ROLES, mayEdit) { (user, round) =>
         val messages = messagesApi.preferred(request)
         def queue(selection: RoundConflictsService.Selection, reason: String) =
-          answer(round, conflicts.queue(user, round, RoundConflictsHandler.Action.Requalify, selection, Some(reason),
-            RoundConflictsHandler.Source.Tab), "coi.requalified")(messages)
+          answer(round,
+            conflicts.queue(user, round, RoundConflictsHandler.Action.Requalify, selection, Some(reason),
+              RoundConflictsHandler.Source.Tab),
+            "coi.requalified")(messages)
         requalifyForm.bindFromRequest().fold(
           errors => {
             val reason = errors.errors("reason").nonEmpty && errors.errors("pageId").isEmpty
@@ -84,7 +88,8 @@ class RoundConflictsController @Inject() (
           },
           {
             case (pageIds, true, _) if pageIds.nonEmpty => back(round).flashing("error" -> messages("error.invalid"))
-            case (_, true, _)          => queue(RoundConflictsService.Selection.Ended, RoundConflicts.RequalifyReason.ConflictEnded)
+            case (_, true, _)                           =>
+              queue(RoundConflictsService.Selection.Ended, RoundConflicts.RequalifyReason.ConflictEnded)
             case (Nil, _, _)           => back(round).flashing("error" -> messages("coi.none.selected"))
             case (_, _, None)          => back(round).flashing("error" -> messages("coi.requalify.reason.missing"))
             case (pageIds, _, Some(r)) => queue(RoundConflictsService.Selection.Pages(pageIds.distinct), r)
@@ -99,8 +104,9 @@ class RoundConflictsController @Inject() (
   private def answer(round: Round, queued: Either[JobError, Job], queuedKey: String)(messages: Messages)(implicit
       request: Request[AnyContent]): Result =
     queued match {
-      case Right(job)  => back(round).flashing("success" -> (messages(queuedKey, RoundConflictsHandler.askedOf(job), views.RoundLabel.of(round)(messages)) +
-        RoundConflictsService.pausedNote(round)(messages)))
+      case Right(job) => back(round).flashing(
+          "success" -> (messages(queuedKey, RoundConflictsHandler.askedOf(job), views.RoundLabel.of(round)(messages)) +
+            RoundConflictsService.pausedNote(round)(messages)))
       case Left(error) => back(round).flashing("error" -> views.RoundLabel.message(error, Seq(round))(messages))
     }
 
@@ -111,7 +117,8 @@ class RoundConflictsController @Inject() (
       f: (User, Round) => Result)(implicit request: Request[AnyContent]): Result =
     Round.findById(id) match {
       case None =>
-        NotFound(views.html.errorPage(Some(user), "error.title", "error.round.not.found")(messagesApi.preferred(request), request))
+        NotFound(views.html.errorPage(Some(user), "error.title", "error.round.not.found")(messagesApi.preferred(request),
+          request))
       case Some(round) =>
         val inRound = Secured.inContest(user, round.contestId)
         if (allowed(inRound, round)) f(inRound, round)
@@ -122,15 +129,16 @@ class RoundConflictsController @Inject() (
     * forms posted (hidden fields: [[DisqualifiedTab.TabPages]], the filter); no origin (the tab takes none).
     */
   private def back(round: Round)(implicit request: Request[AnyContent]): Result =
-    Redirect(DisqualifiedTab.urlOf(round, RoundOrigin.filterOf(request), DisqualifiedTab.TabPages.of(name =>
-      DisqualifiedTab.TabPages.form(name).bindFromRequest().fold(_ => None, identity))))
+    Redirect(DisqualifiedTab.urlOf(round, RoundOrigin.filterOf(request),
+      DisqualifiedTab.TabPages.of(name =>
+        DisqualifiedTab.TabPages.form(name).bindFromRequest().fold(_ => None, identity))))
 
   /** Disqualify's rule, as typed form fields (secure-coding §1): the people ticked (`person[]`, account ids) or `all`;
     * a file's id (`pageId[]`) only to refuse it.
     */
   private val disqualifyForm: Form[(Seq[Long], Boolean, Seq[Long])] = Form(tuple(
     "person" -> seq(longNumber),
-    "all"    -> boolean,
+    "all" -> boolean,
     "pageId" -> seq(longNumber)
   ))
 
@@ -139,7 +147,7 @@ class RoundConflictsController @Inject() (
     */
   private val requalifyForm: Form[(Seq[Long], Boolean, Option[String])] = Form(tuple(
     "pageId" -> seq(longNumber).verifying("error.invalid", _.size <= RoundConflicts.PageSize),
-    "ended"  -> boolean,
+    "ended" -> boolean,
     "reason" -> optional(text.verifying("coi.requalify.reason.missing", RoundConflicts.RequalifyReason.All.contains _))
   ))
 }

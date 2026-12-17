@@ -1,8 +1,6 @@
 package api
 
 import controllers.Secured
-
-import testkit.LogCapture
 import db.scalikejdbc.{ApiTokenScope, Round, User}
 import play.api.Application
 import play.api.libs.json.{JsArray, JsValue}
@@ -15,9 +13,10 @@ import services.diagnostics.HealthFixtures
 import services.jobs.JobScheduler
 import services.series.ReuseScanHandler
 import testkit.AppDbSpec
+import testkit.LogCapture
+import testkit.TestData.createRoot
 
 import scala.concurrent.Future
-import testkit.TestData.createRoot
 
 /** The reuse dry-run report's endpoints (contest series plan §4.3, CY-0) for `wlxjury-diag reuse`:
   * `GET /api/diagnostics/reuse` (the latest scan's totals and contests) and
@@ -30,8 +29,9 @@ class ReuseApiSpec extends AppDbSpec {
   private def get(app: Application, path: String, as: Option[User] = None, token: Option[String] = None,
       headers: Seq[(String, String)] = Nil, from: Option[RemoteConnection] = None): Future[Result] = {
     val base = FakeRequest(GET, path).withHeaders(headers: _*)
-    val signedIn = as.fold(base)(u => base.withSession(Seq(Secured.UserName -> u.email) ++
-      u.contestId.map(Secured.CurrentContestId -> _.toString): _*))
+    val signedIn = as.fold(base)(u =>
+      base.withSession(Seq(Secured.UserName -> u.email) ++
+        u.contestId.map(Secured.CurrentContestId -> _.toString): _*))
     val withToken = token.fold(signedIn)(t => signedIn.withHeaders(AUTHORIZATION -> s"Bearer $t"))
     val result = route(app, from.fold(withToken)(withToken.withConnection)).get
     scala.concurrent.Await.ready(result, scala.concurrent.duration.Duration(30, "seconds"))
@@ -49,8 +49,9 @@ class ReuseApiSpec extends AppDbSpec {
         HealthFixtures.inCountries("Category:Images from Wiki Loves Earth 2021 in ", "Nepal" -> (101L to 110L))
         val juror = User.create(User("Secret Juror", "secret.juror@example.org"))
         HealthFixtures.round(c, 1, "2020", status = Round.Status.Paused, files = 1L to 10L)
-        val r2021 = HealthFixtures.round(c, 2, "2021", category = Some("Category:Images from Wiki Loves Earth 2021 in Nepal"),
-          files = 101L to 110L, jurors = Seq(juror))
+        val r2021 =
+          HealthFixtures.round(c, 2, "2021", category = Some("Category:Images from Wiki Loves Earth 2021 in Nepal"),
+            files = 101L to 110L, jurors = Seq(juror))
         val rootUser = createRoot()
 
         val none = json(get(app, "/api/diagnostics/reuse", as = Some(rootUser)))
@@ -77,7 +78,8 @@ class ReuseApiSpec extends AppDbSpec {
         val one = get(app, s"/api/diagnostics/reuse/${c.getId}", as = Some(rootUser))
         status(one) === OK
         val clusters = (json(one) \ "clusters").as[JsArray].value.toSeq
-        clusters.map(x => ((x \ "kind").as[String], (x \ "action").as[String])) === Seq(("unknown", "stay"), ("r1", "move"))
+        clusters.map(x => ((x \ "kind").as[String], (x \ "action").as[String])) === Seq(("unknown", "stay"),
+          ("r1", "move"))
         (clusters(1) \ "target" \ "seriesName").as[String] === "Wiki Loves Earth in Nepal"
         (clusters(1) \ "target" \ "year").as[Int] === 2021
         (clusters(1) \ "jurors" \ "total").as[Int] === 1
@@ -112,9 +114,10 @@ class ReuseApiSpec extends AppDbSpec {
         val token = ApiTokenService.create(createRoot().getId, "diag", Some(90), scope = ApiTokenScope.LocalRead)
         val remote = RemoteConnection("203.0.113.9", secure = false, clientCertificateChain = None)
         val (refused, lines) = LogCapture("security.authz") {
-          paths.flatMap(p => Seq(
-            status(get(app, p, token = Some(token), from = Some(remote))),
-            status(get(app, p, token = Some(token), headers = Seq("X-Forwarded-For" -> "127.0.0.1")))))
+          paths.flatMap(p =>
+            Seq(
+              status(get(app, p, token = Some(token), from = Some(remote))),
+              status(get(app, p, token = Some(token), headers = Seq("X-Forwarded-For" -> "127.0.0.1")))))
         }
         refused.distinct === Seq(FORBIDDEN)
         lines("security.authz").count(_.contains("reason=token_not_local")) === 4

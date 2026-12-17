@@ -45,7 +45,8 @@ object RoundImageBenchmark {
   private val problems = ListBuffer.empty[String]
 
   def main(args: Array[String]): Unit = {
-    val status = try { body(); if (problems.isEmpty) 0 else 2 } catch { case e: Throwable => e.printStackTrace(); 1 }
+    val status = try { body(); if (problems.isEmpty) 0 else 2 }
+    catch { case e: Throwable => e.printStackTrace(); 1 }
     sys.exit(status)
   }
 
@@ -64,7 +65,8 @@ object RoundImageBenchmark {
 
   private val v84: Seq[String] = {
     val text = new String(Files.readAllBytes(Paths.get("conf/db/migration/default/V84__Round_image.sql")), "UTF-8")
-    text.linesIterator.filterNot(_.trim.startsWith("--")).mkString("\n").split(";\\s*\n").map(_.trim).filter(_.nonEmpty).toSeq
+    text.linesIterator.filterNot(_.trim.startsWith("--")).mkString("\n").split(";\\s*\n").map(_.trim).filter(
+      _.nonEmpty).toSeq
   }
 
   private def body(): Unit = {
@@ -109,37 +111,47 @@ object RoundImageBenchmark {
         n -> windows
       }
       val cases: Seq[(String, () => Any, () => Any)] = Seq(
-        ("imageCountByRounds", () =>
-          sql"""SELECT s.round_id, COUNT(DISTINCT s.page_id) FROM vote s WHERE s.round_id IN ($rounds)
+        ("imageCountByRounds",
+          () =>
+            sql"""SELECT s.round_id, COUNT(DISTINCT s.page_id) FROM vote s WHERE s.round_id IN ($rounds)
                 GROUP BY s.round_id""".map(rs => rs.long(1) -> rs.int(2)).list().toMap,
           () => RoundImageJdbc.countsIn(rounds)),
-        ("count check (rated)", () =>
-          sql"SELECT COUNT(DISTINCT page_id) FROM vote WHERE round_id = ${f.roundRatingId}".map(_.long(1)).single().get +
-            sql"""SELECT COUNT(DISTINCT d.page_id) FROM vote_aside d WHERE d.round_id = ${f.roundRatingId}
+        ("count check (rated)",
+          () =>
+            sql"SELECT COUNT(DISTINCT page_id) FROM vote WHERE round_id = ${f.roundRatingId}".map(
+              _.long(1)).single().get +
+              sql"""SELECT COUNT(DISTINCT d.page_id) FROM vote_aside d WHERE d.round_id = ${f.roundRatingId}
                   AND NOT EXISTS (SELECT 1 FROM vote s WHERE s.round_id = ${f.roundRatingId} AND s.page_id = d.page_id)"""
-              .map(_.long(1)).single().get,
+                .map(_.long(1)).single().get,
           () => RoundImageJdbc.countAll(f.roundRatingId)),
-        ("byRegionStat whole round (rated)", () =>
-          sql"""SELECT DISTINCT NULLIF(LEFT(SUBSTRING_INDEX(s.monument_id, '-', 1), 3), '') r FROM vote s
+        ("byRegionStat whole round (rated)",
+          () =>
+            sql"""SELECT DISTINCT NULLIF(LEFT(SUBSTRING_INDEX(s.monument_id, '-', 1), 3), '') r FROM vote s
                 WHERE s.round_id = ${f.roundRatingId} HAVING r IS NOT NULL""".map(_.string(1)).list().toSet,
           () => SelectionQuery(roundId = Some(f.roundRatingId)).byRegionStat().keySet),
-        ("byRegionStat whole round, sub-regions (rated)", () =>
-          sql"""SELECT DISTINCT m.adm1 FROM vote s JOIN monument m ON m.id = s.monument_id
+        ("byRegionStat whole round, sub-regions (rated)",
+          () =>
+            sql"""SELECT DISTINCT m.adm1 FROM vote s JOIN monument m ON m.id = s.monument_id
                 WHERE m.adm1 IS NOT NULL AND s.round_id = ${f.roundRatingId}""".map(_.string(1)).list().toSet,
           () => SelectionQuery(roundId = Some(f.roundRatingId), subRegions = true).byRegionStat().keySet),
-        ("previous-round windows, a full walk (rated)", () =>
-          walk((c, n) => sql"""SELECT COUNT(*), MAX(page_id) FROM (SELECT DISTINCT s.page_id FROM vote s
+        ("previous-round windows, a full walk (rated)",
+          () =>
+            walk((c, n) =>
+              sql"""SELECT COUNT(*), MAX(page_id) FROM (SELECT DISTINCT s.page_id FROM vote s
                                 WHERE s.round_id IN ($prev) AND s.page_id > $c ORDER BY s.page_id LIMIT $n) w"""
-            .map(rs => rs.int(1) -> rs.longOpt(2).getOrElse(c)).single().get),
-          () => walk((c, n) => { val w = DistributionSource.previousWindow(prev, PrevVotes(), c, n, Nil); w.size -> w.last })),
-        ("open rounds of 200 files (DeletedFiles)", () => {
-          val ps = Seq.fill(200)(allPages(random.nextInt(allPages.size))).distinct
-          sql"SELECT DISTINCT round_id FROM vote WHERE page_id IN ($ps)".map(_.long(1)).list().toSet
-        }, () => {
-          val ps = Seq.fill(200)(allPages(random.nextInt(allPages.size))).distinct
-          sql"""SELECT DISTINCT round_id FROM round_image WHERE page_id IN ($ps) AND status = 'in'"""
-            .map(_.long(1)).list().toSet
-        })
+                .map(rs => rs.int(1) -> rs.longOpt(2).getOrElse(c)).single().get),
+          () =>
+            walk((c, n) => { val w = DistributionSource.previousWindow(prev, PrevVotes(), c, n, Nil); w.size -> w.last })),
+        ("open rounds of 200 files (DeletedFiles)",
+          () => {
+            val ps = Seq.fill(200)(allPages(random.nextInt(allPages.size))).distinct
+            sql"SELECT DISTINCT round_id FROM vote WHERE page_id IN ($ps)".map(_.long(1)).list().toSet
+          },
+          () => {
+            val ps = Seq.fill(200)(allPages(random.nextInt(allPages.size))).distinct
+            sql"""SELECT DISTINCT round_id FROM round_image WHERE page_id IN ($ps) AND status = 'in'"""
+              .map(_.long(1)).list().toSet
+          })
       )
       say("case | n | A (vote) median ms (min-max) | B (round_image) median ms (min-max) | paired B-A median ms (min..max) | B faster")
       cases.foreach { case (label, a, b) =>

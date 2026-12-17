@@ -116,7 +116,9 @@ object ReuseReport {
     if (ids.isEmpty || ids.max - ids.min > settings.reuse.roundIdSpan) None
     else {
       val sizes = roundSizes(ids)
-      val page = sizes.toSeq.sortBy { case (id, n) => (-n, id) }.headOption.filter(_._2 > 0).flatMap { case (id, n) => medianPage(id, n) }
+      val page = sizes.toSeq.sortBy { case (id, n) => (-n, id) }.headOption.filter(_._2 > 0).flatMap { case (id, n) =>
+        medianPage(id, n)
+      }
       Some(EraSample(contest.getId, contest.year, page, ids.sorted.apply(ids.size / 2)))
     }
   }
@@ -126,12 +128,16 @@ object ReuseReport {
   /** A cluster's kind, by its identity against the host's (§4.1). */
   object Kind {
     val Own = "own"
+
     /** R1: the host's type and country, another year. */
     val OtherYear = "r1"
+
     /** R2: another type. */
     val OtherType = "r2"
+
     /** R4: the host's type, another country (a national host). */
     val OtherCountry = "r4"
+
     /** No signal names an identity: taken as the host's. */
     val Unknown = "unknown"
     val All: Seq[String] = Seq(Own, OtherYear, OtherType, OtherCountry, Unknown)
@@ -213,8 +219,8 @@ object ReuseReport {
       else if (root) Some("protected")
       else targetRole match {
         case Some(role) if role == db.scalikejdbc.User.JURY_ROLE => Some("already")
-        case Some(_)                                            => Some("conflict")
-        case None                                               => None
+        case Some(_)                                             => Some("conflict")
+        case None                                                => None
       }
   }
 
@@ -247,6 +253,7 @@ object ReuseReport {
     def votes: Long = rounds.map(_.votes).sum
     def comments: Long = rounds.map(_.comments).sum
     def jobs: Long = rounds.map(_.jobs).sum
+
     /** A move's key: its target's series and year (clusters of one key are one move). */
     def moveKey: Option[(String, String, Int)] = target.map(t => (t.seriesType.code, t.place.key, t.year))
   }
@@ -305,7 +312,7 @@ object ReuseReport {
     val international = !national && (contest.country.trim.isEmpty || isInternational(Some(contest.country)))
     val host = ContestIdentity.of(contest) match {
       case h if !international && h.country.isEmpty => h.copy(country = Some(contest.country.trim).filter(_.nonEmpty))
-      case h                                  => h
+      case h                                        => h
     }
     val signs = ContestReuse.check(contest, settings.reuse, Some(known.contests))
     val rounds = roundsOf(contestId)
@@ -342,12 +349,14 @@ object ReuseReport {
       val named = byCategory(i).toSeq.flatMap { case (category, n) => identities.get(category).map(_ -> n) }
         .groupMapReduce(_._1)(_._2)(math.max).toSeq.sortBy { case (id, n) => (-n, id.describe) }
       val total = if (lines.count(_.files > 0) > 1) distinctFiles(group.map(_.id)) else files
-      val namedBy = byCategory(i).toSeq.flatMap { case (category, n) => identities.get(category).map(id => (category, id, n)) }
+      val namedBy = byCategory(i).toSeq.flatMap { case (category, n) =>
+        identities.get(category).map(id => (category, id, n))
+      }
       val (s2Identity, many) = dominant(namedBy, total, settings, cats => distinctFiles(group.map(_.id), cats))
       // S1: the file era of its largest round's median file
       val s1 = if (eras.isEmpty) None
-        else lines.filter(_.files > 0).sortBy(l => (-l.files, l.id)).headOption
-          .flatMap(l => medianPage(l.id, l.files)).flatMap(eras.yearOfPage)
+      else lines.filter(_.files > 0).sortBy(l => (-l.files, l.id)).headOption
+        .flatMap(l => medianPage(l.id, l.files)).flatMap(eras.yearOfPage)
       val s3 = if (eras.isEmpty) None else eras.yearOfRound(group.map(_.id).min)
       val s4 = {
         val years = group.flatMap(r => votes.get(r.id).toSeq.flatMap(v => v.firstYear.toSeq ++ v.lastYear.toSeq))
@@ -360,36 +369,40 @@ object ReuseReport {
       (index, group, lines, files, s5r, named, many, s1, s3, s4, s6, identity, strong, disagreements)
     }
 
-    val clusters = drafts.map { case (index, group, lines, files, s5r, named, many, s1, s3, s4, s6, named0, strong,
-          disagreements0) =>
-      val kind = kindOf(host, national, named0, strong)
-      // a contest not of one known country (international, or "Africa") holding another year's or
-      // type's rounds of one country: that country's national contest's, or a country round of a
-      // contest of many? Never sent to a national series automatically: proposed as of many
-      // countries, and root's choice. A country written as the host's own ("Wales" in a Wales
-      // contest whose country doesn't resolve) is the host's: not this case
-      def hostsOwn(c: String) = !international && normalized(c) == normalized(contest.country)
-      val (identity, disagreements) =
-        if (!national && kind != Kind.Own && kind != Kind.Unknown &&
-            named0.country.exists(c => !isInternational(Some(c)) && !hostsOwn(c)))
-          (named0.copy(country = Some(SeriesIdentity.InternationalText)),
-            disagreements0 :+ Disagreement(if (s5r.headOption.exists(_._3.country.isDefined)) "s5r" else "s2", "international"))
-        else (named0, disagreements0)
-      val (matchIds, classifiedIds) = classify(identities.filter { case (c, _) => byCategory(index - 1).contains(c) }, identity)
-      val buckets = bucketsOf(group.map(_.id), matchIds, classifiedIds, files)
-      val empty = buckets.total == 0
-      val mixed = buckets.foreign >= settings.reuse.foreignMin && buckets.foreign > buckets.classified * settings.reuse.foreignShare
-      val action =
-        if (empty) { if (kind == Kind.Own || kind == Kind.Unknown) Action.Stay else Action.Leave }
-        else if (disagreements.nonEmpty) Action.Choose
-        else if (kind == Kind.Own || kind == Kind.Unknown) Action.Stay
-        else if (mixed) Action.Leave
-        else Action.Move
-      val target = Option.when(kind != Kind.Own && kind != Kind.Unknown || action == Action.Choose)(
-        targetOf(contest, identity, allContests, allSeries)).flatten
-      val s5 = sources.filter(s => matches(ContestIdentity.parse(s), identity))
-      val signals = Signals(s1, named.take(MaxNamed), many, s3, s4, s5, s5r, s6)
-      Cluster(index, lines, identity, kind, action, mixed, empty, disagreements, signals, buckets, target, Nil, Nil)
+    val clusters = drafts.map {
+      case (index, group, lines, files, s5r, named, many, s1, s3, s4, s6, named0, strong,
+            disagreements0) =>
+        val kind = kindOf(host, national, named0, strong)
+        // a contest not of one known country (international, or "Africa") holding another year's or
+        // type's rounds of one country: that country's national contest's, or a country round of a
+        // contest of many? Never sent to a national series automatically: proposed as of many
+        // countries, and root's choice. A country written as the host's own ("Wales" in a Wales
+        // contest whose country doesn't resolve) is the host's: not this case
+        def hostsOwn(c: String) = !international && normalized(c) == normalized(contest.country)
+        val (identity, disagreements) =
+          if (!national && kind != Kind.Own && kind != Kind.Unknown &&
+              named0.country.exists(c => !isInternational(Some(c)) && !hostsOwn(c)))
+            (named0.copy(country = Some(SeriesIdentity.InternationalText)),
+              disagreements0 :+ Disagreement(if (s5r.headOption.exists(_._3.country.isDefined)) "s5r" else "s2",
+                "international"))
+          else (named0, disagreements0)
+        val (matchIds, classifiedIds) =
+          classify(identities.filter { case (c, _) => byCategory(index - 1).contains(c) }, identity)
+        val buckets = bucketsOf(group.map(_.id), matchIds, classifiedIds, files)
+        val empty = buckets.total == 0
+        val mixed =
+          buckets.foreign >= settings.reuse.foreignMin && buckets.foreign > buckets.classified * settings.reuse.foreignShare
+        val action =
+          if (empty) { if (kind == Kind.Own || kind == Kind.Unknown) Action.Stay else Action.Leave }
+          else if (disagreements.nonEmpty) Action.Choose
+          else if (kind == Kind.Own || kind == Kind.Unknown) Action.Stay
+          else if (mixed) Action.Leave
+          else Action.Move
+        val target = Option.when(kind != Kind.Own && kind != Kind.Unknown || action == Action.Choose)(
+          targetOf(contest, identity, allContests, allSeries)).flatten
+        val s5 = sources.filter(s => matches(ContestIdentity.parse(s), identity))
+        val signals = Signals(s1, named.take(MaxNamed), many, s3, s4, s5, s5r, s6)
+        Cluster(index, lines, identity, kind, action, mixed, empty, disagreements, signals, buckets, target, Nil, Nil)
     }
 
     // the people: jurors, and those who ran the rounds
@@ -399,19 +412,23 @@ object ReuseReport {
     val memberships = membershipsOf(people.keys.toSeq, contestId +: targetIds)
     val withPeople = clusters.map { c =>
       val target = c.target.flatMap(_.contests.headOption)
-      val jurors = jurorsOf(c.index - 1).toSeq.flatMap(people.get).sortBy(a => (a.name.toLowerCase(Locale.ROOT), a.id)).map { a =>
-        Juror(a.id, a.name, a.deleted, a.root, memberships.get((a.id, contestId)), target.flatMap(t => memberships.get((a.id, t))),
-          jurorsOf.zipWithIndex.collect { case (other, j) if j != c.index - 1 && other(a.id) => j + 1 })
-      }
-      val runIds = c.roundIds.flatMap(id => rounds.find(_.id == id).toSeq.flatMap(_.statusChangedBy) ++
-        jobs.get(id).toSeq.flatMap(_._2)).distinct
+      val jurors =
+        jurorsOf(c.index - 1).toSeq.flatMap(people.get).sortBy(a => (a.name.toLowerCase(Locale.ROOT), a.id)).map { a =>
+          Juror(a.id, a.name, a.deleted, a.root, memberships.get((a.id, contestId)),
+            target.flatMap(t => memberships.get((a.id, t))),
+            jurorsOf.zipWithIndex.collect { case (other, j) if j != c.index - 1 && other(a.id) => j + 1 })
+        }
+      val runIds = c.roundIds.flatMap(id =>
+        rounds.find(_.id == id).toSeq.flatMap(_.statusChangedBy) ++
+          jobs.get(id).toSeq.flatMap(_._2)).distinct
       val runners = runIds.flatMap(people.get).sortBy(a => (a.name.toLowerCase(Locale.ROOT), a.id))
         .map(a => Runner(a.id, a.name, a.root, memberships.get((a.id, contestId))))
       c.copy(jurors = jurors, runners = runners)
     }
 
     val moving = withPeople.filter(_.action == Action.Move)
-    val unused = unusedInSource(moving.flatMap(_.roundIds), withPeople.filterNot(_.action == Action.Move).flatMap(_.roundIds))
+    val unused =
+      unusedInSource(moving.flatMap(_.roundIds), withPeople.filterNot(_.action == Action.Move).flatMap(_.roundIds))
     Report(contest, host, national, signs, withPeople, !eras.isEmpty, unused)
   }
 
@@ -437,7 +454,7 @@ object ReuseReport {
     dated.groupBy(e => key(e._2)).toSeq.filter { case (_, es) => enough(es.map(_._3).sum) }
       .map { case (k, es) => (k, es, files(es)) }
       .sortBy { case (k, _, n) => (-n, k.toString) }.headOption.filter(k => enough(k._3)) match {
-      case None => (None, false)
+      case None             => (None, false)
       case Some((_, es, _)) =>
         val first = es.maxBy { case (_, id, n) => (n, id.describe) }._2
         val byCountry = es.flatMap { case e @ (_, id, _) => id.country.flatMap(countryCodeOf).map(_ -> e) }
@@ -448,7 +465,7 @@ object ReuseReport {
         }
         counted.sortBy(c => (-c._3, c._1)).headOption match {
           case Some((_, id, n)) if enough(n) => (Some(first.copy(country = id.country.map(clean))), false)
-          case _ => (Some(first.copy(country = None)), byCountry.size >= 2)
+          case _                             => (Some(first.copy(country = None)), byCountry.size >= 2)
         }
     }
   }
@@ -473,7 +490,8 @@ object ReuseReport {
     for { x <- a; y <- b; cx <- countryCodeOf(x); cy <- countryCodeOf(y) } yield cx == cy
 
   /** The cluster's identity, whether its signals name one (S5r or S2), and where they disagree. */
-  private def identityOf(host: ContestIdentity, international: Boolean, s5r: Seq[ContestIdentity], s2: Option[ContestIdentity],
+  private def identityOf(host: ContestIdentity, international: Boolean, s5r: Seq[ContestIdentity],
+      s2: Option[ContestIdentity],
       many: Boolean, s1: Option[Int]): (ContestIdentity, Boolean, Seq[Disagreement]) = {
     val first = s5r.headOption
     def differences(signal: String, a: ContestIdentity, b: ContestIdentity): Seq[Disagreement] = Seq(
@@ -511,7 +529,8 @@ object ReuseReport {
   private def kindOf(host: ContestIdentity, national: Boolean, identity: ContestIdentity, strong: Boolean): String = {
     val typeDiffers = lower(host.kind).zip(lower(identity.kind)).exists { case (a, b) => a != b }
     val yearDiffers = host.year.zip(identity.year).exists { case (a, b) => a != b }
-    val countryDiffers = national && (isInternational(identity.country) || sameCountry(host.country, identity.country).contains(false))
+    val countryDiffers =
+      national && (isInternational(identity.country) || sameCountry(host.country, identity.country).contains(false))
     if (typeDiffers) Kind.OtherType
     else if (countryDiffers) Kind.OtherCountry
     else if (yearDiffers) Kind.OtherYear
@@ -523,7 +542,8 @@ object ReuseReport {
     * international target, any country, or none).
     */
   private def matches(named: ContestIdentity, target: ContestIdentity): Boolean =
-    lower(named.kind).isDefined && lower(named.kind) == lower(target.kind) && named.year.isDefined && named.year == target.year &&
+    lower(named.kind).isDefined && lower(named.kind) == lower(
+      target.kind) && named.year.isDefined && named.year == target.year &&
       (isInternational(target.country) || sameCountry(named.country, target.country).contains(true))
 
   /** Whether a category's identity differs from the target's in a part both name. */
@@ -555,16 +575,19 @@ object ReuseReport {
         if (isInternational(identity.country)) SeriesIdentity.International
         else identity.country.map { c =>
           ContestIdentity.countryCode(ContestIdentity(None, None, Some(c)))
-            .fold[SeriesIdentity.Place](SeriesIdentity.Unusual(c))(code => SeriesIdentity.Code(code.toLowerCase(Locale.ROOT)))
+            .fold[SeriesIdentity.Place](SeriesIdentity.Unusual(c))(code =>
+              SeriesIdentity.Code(code.toLowerCase(Locale.ROOT)))
         }.getOrElse(SeriesIdentity.International)
       val existing = series.find(s => SeriesIdentity.seriesOf(s, seriesType, place))
       val candidates = contests.filter { c =>
         !c.retired && !c.id.contains(host.getId) && c.year == year && (existing match {
           case Some(s) if c.seriesId.contains(s.id) => true
-          case _ => c.seriesId.isEmpty && SeriesIdentity.typeOf(c).exists(_.code == seriesType.code) && SeriesIdentity.placeOf(c) == place
+          case _                                    => c.seriesId.isEmpty && SeriesIdentity.typeOf(c).exists(
+              _.code == seriesType.code) && SeriesIdentity.placeOf(c) == place
         })
       }.sortBy(c => (!existing.exists(s => c.seriesId.contains(s.id)), c.getId)).flatMap(_.id)
-      Target(identity, seriesType, place, existing.map(_.id), existing.fold(SeriesIdentity.suggestedName(seriesType, place))(_.name),
+      Target(identity, seriesType, place, existing.map(_.id),
+        existing.fold(SeriesIdentity.suggestedName(seriesType, place))(_.name),
         year, candidates)
     }
 
@@ -581,9 +604,11 @@ object ReuseReport {
     sql"""SELECT id, number, name, previous, category, status, active, distributing, status_changed_by FROM round
           WHERE contest_id = $contestId AND (status IS NULL OR BINARY status <> 'cancelled') ORDER BY id"""
       // `active` is NULL in some old rounds (26 on the production copy, 2026-11-20)
-      .map(rs => RoundRow(rs.long(1), rs.longOpt(2).getOrElse(0L), rs.stringOpt(3).map(_.trim).filter(_.nonEmpty),
-        Round.parseIds(rs.stringOpt(4)), rs.stringOpt(5).map(_.trim).filter(_.nonEmpty), rs.stringOpt(6), rs.booleanOpt(7).getOrElse(false),
-        rs.booleanOpt(8).getOrElse(false), rs.longOpt(9)))
+      .map(rs =>
+        RoundRow(rs.long(1), rs.longOpt(2).getOrElse(0L), rs.stringOpt(3).map(_.trim).filter(_.nonEmpty),
+          Round.parseIds(rs.stringOpt(4)), rs.stringOpt(5).map(_.trim).filter(_.nonEmpty), rs.stringOpt(6),
+          rs.booleanOpt(7).getOrElse(false),
+          rs.booleanOpt(8).getOrElse(false), rs.longOpt(9)))
       .list.apply()
 
   /** The rounds in clusters: connected under `previous` within the contest, each by id, the
@@ -608,7 +633,8 @@ object ReuseReport {
 
   /** The rounds' files, each once (by `round_image`'s key). */
   private def distinctFiles(roundIds: Seq[Long])(implicit session: DBSession): Long =
-    sql"SELECT COUNT(DISTINCT page_id) FROM round_image WHERE round_id IN ($roundIds)".map(_.long(1)).single.apply().getOrElse(0L)
+    sql"SELECT COUNT(DISTINCT page_id) FROM round_image WHERE round_id IN ($roundIds)".map(
+      _.long(1)).single.apply().getOrElse(0L)
 
   /** The rounds' files in any of the categories, each once (the keys of [[categoryCountsQuery]]). */
   private def distinctFiles(roundIds: Seq[Long], categoryIds: Seq[Long])(implicit session: DBSession): Long =
@@ -711,7 +737,8 @@ object ReuseReport {
         .map(a => a.id -> a).toMap
 
   /** The accounts' roles in the contests, by (account, contest). */
-  private def membershipsOf(ids: Seq[Long], contestIds: Seq[Long])(implicit session: DBSession): Map[(Long, Long), String] =
+  private def membershipsOf(ids: Seq[Long], contestIds: Seq[Long])(
+      implicit session: DBSession): Map[(Long, Long), String] =
     if (ids.isEmpty || contestIds.isEmpty) Map.empty
     else
       sql"SELECT user_id, contest_id, role FROM user_contest WHERE contest_id IN ($contestIds) AND user_id IN ($ids)"
