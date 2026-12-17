@@ -318,7 +318,11 @@ error, with the build's own exception. A spec that mixes reads and writes splits
 - **Pages loaded once:** where a spec's examples load the same pages (the same address, session
   and headers), its fixture keeps a `testkit.PageLoads` and they GET through it: the first load
   routes the request and keeps its whole answer, and the same GET again, in that example or
-  another, gets that answer. The write check keeps it true; a fixture built again starts with
+  another, gets that answer. The key is the address, the session and the headers only, so it
+  refuses what it can't tell apart (`PageLoadsSpec`): a flash or cookies (Play's `withFlash` and
+  `withCookies` set the request's attributes), a second app, and a load under `readAppFaking`
+  (load those with `route`). A kept page carries its first load's CSRF token, harmless as no kept
+  page is posted from. The write check keeps the answers true; a fixture built again starts with
   none. A spec whose examples each load other pages gains nothing from it. Example:
   `RoundMenuParitySpec`, whose examples load the tabs of the same 14 rounds for the same ten
   accounts: 2,439 page loads before, 1,023 after.
