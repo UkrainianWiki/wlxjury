@@ -3,6 +3,7 @@ package gallery
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image, Vote}
+import org.specs2.specification.AfterAll
 import play.api.Application
 import play.api.libs.json.JsObject
 import play.api.test.CSRFTokenHelper._
@@ -15,9 +16,17 @@ import java.net.URLEncoder
 /** A round's gallery's regions (its region menu, read when opened: GalleryController.regions):
   * named by the contest's kind, and each region's link listing the files the region has.
   */
-class GalleryRegionsSpec extends AppDbSpec {
+class GalleryRegionsSpec extends AppDbSpec with AfterAll {
 
   private case class Fixture(contest: ContestJury, admin: User, juror: User, round: Round)
+
+  /** An app of each gallery.regionCounts mode, that the examples share (testing practices §2.6). */
+  private val regionCountsApps: Map[String, OwnDbApp] =
+    Seq("juror", "all", "off").map(mode => mode -> new OwnDbApp(Map("gallery.regionCounts" -> mode))).toMap
+
+  private def withRegionCounts[T](mode: String)(body: Application => T): T = regionCountsApps(mode)(body)
+
+  override def afterAll(): Unit = regionCountsApps.values.foreach(_.stop())
 
   /** A contest with a binary round whose juror has a file of each of `monumentIds`, page ids 1, 2, ... */
   private def fixture(name: String, country: String, year: Int, template: Option[String], monumentIds: Seq[String])
@@ -89,9 +98,7 @@ class GalleryRegionsSpec extends AppDbSpec {
     }
 
     "show a juror's regions' counts with gallery.regionCounts on, for the rate filter" in {
-      implicit val cfg: Map[String, String] = Map("gallery.regionCounts" -> "juror")
-      testDbApp { implicit app =>
-        SharedTestDb.truncateAll() // a per-test app doesn't
+      withRegionCounts("juror") { implicit app =>
         val f = fixture("Wiki Loves Monuments", "Ukraine", 2025, None, Seq("07-101-0001", "07-101-0002", "14-101-0001"))
         regionNames(gallery(f), f.admin) === List("Volyn O. (2)", "Donetsk O. (1)")
         DB.autoCommit { implicit s =>
@@ -102,9 +109,7 @@ class GalleryRegionsSpec extends AppDbSpec {
     }
 
     "count each organiser file once with all enabled, including the active rate filter" in {
-      implicit val cfg: Map[String, String] = Map("gallery.regionCounts" -> "all")
-      testDbApp { implicit app =>
-        SharedTestDb.truncateAll()
+      withRegionCounts("all") { implicit app =>
         val f = fixture("Wiki Loves Monuments", "Ukraine", 2025, None,
           Seq("07-101-0001", "07-101-0002", "14-101-0001"))
         val second = userDao.create(User("Second", "second@example.com", None, Set("jury"), contestId = f.contest.id))
@@ -118,9 +123,7 @@ class GalleryRegionsSpec extends AppDbSpec {
     }
 
     "list as many files as an organiser region count, each counted by all its votes" in {
-      implicit val cfg: Map[String, String] = Map("gallery.regionCounts" -> "all")
-      testDbApp { implicit app =>
-        SharedTestDb.truncateAll()
+      withRegionCounts("all") { implicit app =>
         val f = fixture("Wiki Loves Monuments", "Ukraine", 2025, None,
           Seq("07-101-0001", "07-101-0002", "14-101-0001"))
         val second = userDao.create(User("Second", "second@example.com", None, Set("jury"), contestId = f.contest.id))
@@ -152,18 +155,14 @@ class GalleryRegionsSpec extends AppDbSpec {
     }
 
     "leave organiser counts off in juror mode" in {
-      implicit val cfg: Map[String, String] = Map("gallery.regionCounts" -> "juror")
-      testDbApp { implicit app =>
-        SharedTestDb.truncateAll()
+      withRegionCounts("juror") { implicit app =>
         val f = fixture("Wiki Loves Monuments", "Ukraine", 2025, None, Seq("07-101-0001", "14-101-0001"))
         regionNames(s"/byrate/round/${f.round.getId}/user/0/page/1", f.admin) === List("Volyn O.", "Donetsk O.")
       }
     }
 
     "show no counts with gallery.regionCounts off" in {
-      implicit val cfg: Map[String, String] = Map("gallery.regionCounts" -> "off")
-      testDbApp { implicit app =>
-        SharedTestDb.truncateAll()
+      withRegionCounts("off") { implicit app =>
         val f = fixture("Wiki Loves Monuments", "Ukraine", 2025, None, Seq("07-101-0001", "14-101-0001"))
         regionNames(gallery(f), f.admin) === List("Volyn O.", "Donetsk O.")
       }

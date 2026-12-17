@@ -5,13 +5,13 @@ import db.scalikejdbc.{ContestJuryJdbc, Round, RoundImageJdbc, TestDb, User, Use
 import org.intracer.wmua.{ContestJury, Image, UploadWindow}
 import org.jsoup.Jsoup
 import play.api.Application
-import play.api.inject.bind
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.{DistributionSource, RoundDistributionHandler}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.{RoundService, TestRoundServices}
+import testkit.SharedWikimedia.Fakes
 import testkit.{AppDbSpec, RulesSection}
 
 import java.time.{Instant, LocalDate}
@@ -107,7 +107,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
         7L -> inside)
       // 5: unknown, and Commons doesn't answer; 6: unknown, Commons answers in the range
       val commons = new Commons(images.map(i => FakeFile(i, firstUpload = if (i.pageId == 6L) answer(inside) else None)))
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+      testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val (contest, admin) = contestWithFiles(images, recorded)
         val saved = postAs(app, Some(admin), "/admin/rounds/save",
           baseFields(contest.getId) ++ upload("custom", "2026-05-01", "2026-05-31"))
@@ -134,7 +134,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
     "say on Matching files how many of the round's files have no checked upload time, which a preview looks up, while a change of its files can be previewed (P7b, P10)" in {
       val images = (1L to 3L).map(file)
       val commons = new Commons(images.map(FakeFile(_)))
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+      testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val (contest, admin) = contestWithFiles(images, images.map(_.pageId -> inside).toMap)
         val juror = userDao.create(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
         // given out, open
@@ -172,7 +172,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
     "look an unknown first upload up again on a later fill, taking the file once Commons answers in the range [A-34]" in {
       val images = (1L to 2L).map(file)
       val commons = new Commons(images.map(FakeFile(_)))
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+      testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val (contest, admin) = contestWithFiles(images, Map(1L -> inside))
         status(postAs(app, Some(admin), "/admin/rounds/save",
           baseFields(contest.getId) ++ upload("custom", "2026-05-01", "2026-05-31"))) must_== SEE_OTHER
@@ -191,7 +191,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
       val recorded = Map(1L -> inside, 2L -> periodStart.minusSeconds(60), 3L -> periodEnd,
         11L -> inside, 12L -> periodStart, 13L -> periodEnd.plusSeconds(1), 14L -> periodStart.minusMillis(1))
       val commons = new Commons((first ++ later).map(FakeFile(_)))
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+      testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val (contest, admin) = contestWithFiles(first, recorded.filter(_._1 < 10))
         status(postAs(app, Some(admin), "/admin/rounds/save",
           baseFields(contest.getId) ++ upload("custom", "2026-05-01", "2026-05-31"))) must_== SEE_OTHER
@@ -218,7 +218,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
       val images = (1L to 2L).map(file)
       val june = Instant.parse("2026-06-15T12:00:00Z")
       val commons = new Commons(images.map(FakeFile(_)))
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+      testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val (contest, admin) = contestWithFiles(images, Map(1L -> inside, 2L -> june))
         ContestJuryJdbc.setUploadPeriod(contest.getId, Some(LocalDate.of(2026, 5, 1)), Some(LocalDate.of(2026, 5, 31)),
           "Europe/Kyiv")
@@ -246,7 +246,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
 
     "show a distributed round's rule in Which files' form, which posts to the preview; a section's save keeping it [A-34]" in {
       val images = (1L to 2L).map(file)
-      testDbAppWith(bind[CommonsSource].toInstance(new Commons(images.map(FakeFile(_))))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new Commons(images.map(FakeFile(_))))) { implicit app =>
         val (contest, admin) = contestWithFiles(images, Map(1L -> inside, 2L -> inside))
         val window =
           UploadWindow.of(UploadWindow.Custom, LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31), contest.zone)
@@ -270,7 +270,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
     }
 
     "refuse the contest's dates while it has none, an incomplete or reversed custom range, saving nothing [A-34]" in {
-      testDbAppWith(bind[CommonsSource].toInstance(new Commons(Nil))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new Commons(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil, Map.empty)
         def refused(extra: Seq[(String, String)], field: String) = {
           val result = postAs(app, Some(admin), "/admin/rounds/save", baseFields(contest.getId) ++ extra)
@@ -287,7 +287,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
     }
 
     "show the choice on a new round's form, the contest's dates disabled while it has none [A-34]" in {
-      testDbAppWith(bind[CommonsSource].toInstance(new Commons(Nil))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new Commons(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil, Map.empty)
         val none = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/new?contestId=${contest.getId}")))
         ContestJuryJdbc.setUploadPeriod(contest.getId, Some(LocalDate.of(2026, 5, 1)), Some(LocalDate.of(2026, 5, 31)),
@@ -306,7 +306,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
     "be filled as before, whatever its files' first uploads, asking Commons nothing [A-34]" in {
       val images = (1L to 3L).map(file)
       val commons = new Commons(images.map(FakeFile(_)))
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+      testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val (contest, admin) =
           contestWithFiles(images, Map(1L -> periodStart.minusSeconds(3600), 2L -> periodEnd.plusSeconds(3600)))
         // a form without the choice (an older page), and one with no rule
@@ -331,7 +331,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
         FakeFile(images(1), firstUpload = answer(periodStart.minusSeconds(1))),
         FakeFile(images(2), firstUpload = answer(periodEnd)),
         FakeFile(images(3))))
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+      testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil, Map.empty)
         status(postAs(app, Some(admin), "/admin/rounds/save",
           baseFields(contest.getId, "list") ++ Seq("sourceFileList" -> images.map(_.title).mkString("\n")) ++
@@ -369,7 +369,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
       // 2: checked before, no time on Commons; 101 (listed): Commons answers its history with no time
       commons.noTime = Set(101L)
       commons.answers = Map(102L -> inside)
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+      testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val (contest, admin) = contestWithFiles(images.take(3), Map(1L -> inside))
         DB.autoCommit(implicit s => sql"UPDATE images SET first_upload_checked = TRUE WHERE page_id = 2".update())
         status(postAs(app, Some(admin), "/admin/rounds/save",
@@ -408,7 +408,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
       val commons = new Commons(images.map(FakeFile(_)))
       commons.answers = Map(2L -> inside)
       commons.down = true
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+      testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val (contest, admin) = contestWithFiles(images, Map(1L -> inside))
         status(postAs(app, Some(admin), "/admin/rounds/save",
           baseFields(contest.getId) ++ upload("custom", "2026-05-01", "2026-05-31"))) must_== SEE_OTHER
@@ -432,7 +432,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
       val commons = new Commons((first ++ later).map(FakeFile(_)))
       // 11 is not checked yet; Commons answers it in the range
       commons.answers = Map(11L -> inside)
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+      testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val (contest, admin) = contestWithFiles(first, Map(1L -> inside))
         status(postAs(app, Some(admin), "/admin/rounds/save",
           baseFields(contest.getId) ++ upload("custom", "2026-05-01", "2026-05-31"))) must_== SEE_OTHER
@@ -454,7 +454,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
       val images = (1L to 4L).map(file)
       val commons = new Commons(images.map(FakeFile(_)))
       commons.answers = Map(2L -> inside)
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+      testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         // 1 and 3 in the range, 2 not checked yet, 4 late
         val (contest, admin) = contestWithFiles(images, Map(1L -> inside, 3L -> inside, 4L -> periodEnd))
         val jurors =
@@ -498,7 +498,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
       val images = (1L to 3L).map(file)
       val commons = new Commons(images.map(FakeFile(_)))
       commons.answers = Map(2L -> inside)
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+      testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         // 1 and 3 in the range, 2 not checked yet: ranked without it, N = 2 is no tie; with it, 2 and 3 tie at 8
         val (contest, admin) = contestWithFiles(images, Map(1L -> inside, 3L -> inside))
         val jurors =
@@ -527,7 +527,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
   "the round form's upload dates" should {
     "be refused, saving nothing, to another contest's admin, an organizer, a juror, an inactive membership and the signed out [A-34]" in {
       val images = Seq(file(1L))
-      testDbAppWith(bind[CommonsSource].toInstance(new Commons(images.map(FakeFile(_))))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new Commons(images.map(FakeFile(_))))) { implicit app =>
         val (contest, _) = contestWithFiles(images, Map(1L -> inside))
         val other = contestDao.create(None, "WLE", 2026, "Nepal")
         def user(name: String, role: String, c: ContestJury) =

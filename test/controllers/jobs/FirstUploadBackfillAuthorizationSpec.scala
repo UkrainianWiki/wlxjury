@@ -4,7 +4,6 @@ package jobs
 import db.scalikejdbc._
 import org.intracer.wmua.Image
 import play.api.Application
-import play.api.inject.bind
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
@@ -12,6 +11,7 @@ import scalikejdbc._
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile, FirstUploadBackfillHandler}
 import services.jobs.{JobJdbc, JobStatus}
 import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.SharedWikimedia.Fakes
 import testkit.{AppDbSpec, AuthzCast}
 
 import scala.concurrent.Future
@@ -62,7 +62,7 @@ class FirstUploadBackfillAuthorizationSpec extends AppDbSpec {
   "the first upload check" should {
 
     "be started by root and run, back to a local returnTo only" in {
-      testDbAppWith(bind[CommonsSource].toInstance(commons())) { app =>
+      testDbAppFaking(Fakes.commons(commons())) { app =>
         setUp()
         val started = start(app, Some("root@example.com"))
         val startedStatus = status(started)
@@ -79,7 +79,7 @@ class FirstUploadBackfillAuthorizationSpec extends AppDbSpec {
     }
 
     "be refused to another contest's admin, an admin, organizer, juror and inactive member, and the signed out" in {
-      testDbAppWith(bind[CommonsSource].toInstance(commons())) { app =>
+      testDbAppFaking(Fakes.commons(commons())) { app =>
         setUp()
         val signedOut = start(app, None)
         (status(start(app, Some("other-admin@example.com"))) === FORBIDDEN) and
@@ -93,7 +93,7 @@ class FirstUploadBackfillAuthorizationSpec extends AppDbSpec {
     }
 
     "show its job's status, Retry and Cancel to root only" in {
-      testDbAppWith(bind[CommonsSource].toInstance(commons(failFirst = true))) { app =>
+      testDbAppFaking(Fakes.commons(commons(failFirst = true))) { app =>
         setUp()
         status(start(app, Some("root@example.com")))
         val Seq((id, failed)) = jobs()
@@ -128,7 +128,7 @@ class FirstUploadBackfillAuthorizationSpec extends AppDbSpec {
     }
 
     "show the button, its help link and the latest run's card on the rounds page to root only" in {
-      testDbAppWith(bind[CommonsSource].toInstance(commons())) { app =>
+      testDbAppFaking(Fakes.commons(commons())) { app =>
         setUp()
         def page(email: String) = contentAsString(route(app,
           signedIn(FakeRequest(GET, s"/admin/rounds?contestId=$contestId"),

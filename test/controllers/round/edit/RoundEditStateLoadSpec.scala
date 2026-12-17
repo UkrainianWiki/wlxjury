@@ -7,12 +7,12 @@ import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import org.scalawiki.dto.Page
 import play.api.Application
-import play.api.inject.bind
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.RoundService
-import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
+import services.imports.{FakeCommonsSource, FakeFile}
 import testkit.AppDbSpec
+import testkit.SharedWikimedia.Fakes
 
 /** [[RoundEditState.load]] on the database: the facts it reads and the locks they give, and the rating type's rules
   * (RoundEditState.rates: the form's, also under the save's lock since I2, and the jurors form's), so that a change of
@@ -59,7 +59,7 @@ class RoundEditStateLoadSpec extends AppDbSpec {
 
     "be editable on the round form, taken by its re-apply and by a save without `reapply`, not offered by the jurors form" in {
       val commons = new FlakyCommons(Seq(FakeFile(Image(101L, "File:One.jpg", None, None, 1000, 800))))
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+      testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val contest = contestDao.create(None, "Wiki Loves Earth", 2026, "Nepal")
         TestDb.setSource(contest.getId, Some("Category:Contest"))
         val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))

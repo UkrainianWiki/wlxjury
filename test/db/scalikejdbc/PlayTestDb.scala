@@ -70,16 +70,24 @@ trait PlayTestDb extends TestDb {
   private def perTestApp[T](additionalConfig: Map[String, String], overrides: Seq[GuiceableModule])(
       body: Application => T
   ): T = {
-    val perTestApp = SharedDbApp.builder()
+    val perTestApp = PlayTestDb.build(additionalConfig, overrides)
+    try body(perTestApp)
+    finally PlayTestDb.stop(perTestApp)
+  }
+}
+
+object PlayTestDb {
+
+  /** An app of its own on [[SharedTestDb]]'s container, with `additionalConfig` and `overrides`. */
+  private[scalikejdbc] def build(additionalConfig: Map[String, String], overrides: Seq[GuiceableModule]): Application =
+    SharedDbApp.builder()
       .configure(additionalConfig)
       .overrides(SharedMessages.overrides(additionalConfig.keys, overrides): _*)
       .build()
-    try {
-      body(perTestApp)
-    } finally {
-      Await.result(perTestApp.stop(), 30.seconds)
-      // the app left the shared pool the default: a no-op unless `body` registered a pool
-      SharedTestDb.reregisterDefault()
-    }
-  }
+
+  /** Stops an app of [[build]]. */
+  private[scalikejdbc] def stop(app: Application): Unit =
+    try Await.result(app.stop(), 30.seconds)
+    // the app left the shared pool the default: a no-op unless the app's user registered a pool
+    finally SharedTestDb.reregisterDefault()
 }

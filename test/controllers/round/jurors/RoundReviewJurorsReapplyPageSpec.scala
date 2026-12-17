@@ -105,7 +105,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
     }
 
     "choose the rating and file score on the jurors step and save them with distribution" in {
-      testDbAppWith() { app =>
+      testDbApp { app =>
         val (round, jurors) = setUp()
         val edit =
           org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/new?contestId=$contestId")))
@@ -127,11 +127,11 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
           (page.select("label[for=maxRate]").text === "Highest rate") and
           (resultStatus === SEE_OTHER) and (redirectLocation(result) must beSome(startWith("/roundstat/"))) and
           (saved.rates.id === 5) and (saved.averageRule.param === "sum")
-      }(Map("jobs.mode" -> "inline"))
+      }
     }
 
     "configure criteria with the rating on the jurors step" in {
-      testDbAppWith() { app =>
+      testDbApp { app =>
         val (round, jurors) = setUp()
         val page =
           org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
@@ -141,11 +141,11 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         (page.select("#round-criteria select").size > 0 must beTrue) and
           (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(startWith("/roundstat/"))) and
           (RoundCriterion.idsOf(round.getId) === Seq(1L))
-      }(Map("jobs.mode" -> "inline"))
+      }
     }
 
     "clear criteria when the selected rating becomes yes or no" in {
-      testDbAppWith() { app =>
+      testDbApp { app =>
         val (round, jurors) = setUp()
         DB.localTx { implicit session =>
           Round.updateRates(round.getId, Round.ratesById(5))
@@ -155,22 +155,22 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
           "jurors[0]" -> jurors.head.getId.toString, "rates" -> "1", "criteriaShown" -> "true")
         (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(startWith("/roundstat/"))) and
           (Round.findById(round.getId).get.rates.id === 1) and (RoundCriterion.idsOf(round.getId) must beEmpty)
-      }(Map("jobs.mode" -> "inline"))
+      }
     }
 
     "preserve legacy criteria when an unrated type stays unchanged" in {
-      testDbAppWith() { app =>
+      testDbApp { app =>
         val (round, jurors) = setUp()
         DB.localTx { implicit session => RoundCriterion.updateIn(round.getId, Seq(1L)) }
         val result = post(app, "admin@example.com", distribute(round.getId), "jurorsShown" -> "true",
           "jurors[0]" -> jurors.head.getId.toString, "rates" -> "1", "criteriaShown" -> "true")
         (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(startWith("/roundstat/"))) and
           (RoundCriterion.idsOf(round.getId) === Seq(1L))
-      }(Map("jobs.mode" -> "inline"))
+      }
     }
 
     "allow a settings-free post for a legacy criteria round with an inert worst mark" in {
-      testDbAppWith() { app =>
+      testDbApp { app =>
         val (round, jurors) = setUp()
         DB.localTx { implicit session =>
           Round.updateRates(round.getId, Round.ratesById(5))
@@ -181,11 +181,11 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
           "jurors[0]" -> jurors.head.getId.toString)
         (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(startWith("/roundstat/"))) and
           (RoundCriterion.idsOf(round.getId) === Seq(1L)) and (Round.findById(round.getId).get.worstMark must beTrue)
-      }(Map("jobs.mode" -> "inline"))
+      }
     }
 
     "retain an inert worst mark when unchanged criteria are submitted" in {
-      testDbAppWith() { app =>
+      testDbApp { app =>
         val (round, jurors) = setUp()
         DB.localTx { implicit session =>
           Round.updateRates(round.getId, Round.ratesById(5))
@@ -196,11 +196,11 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
           "jurors[0]" -> jurors.head.getId.toString, "rates" -> "5", "criteriaShown" -> "true", "criteria[0]" -> "1")
         (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(startWith("/roundstat/"))) and
           (Round.findById(round.getId).get.worstMark must beTrue)
-      }(Map("jobs.mode" -> "inline"))
+      }
     }
 
     "clear a posted worst mark when switching to an unrated type" in {
-      testDbAppWith() { app =>
+      testDbApp { app =>
         val (round, jurors) = setUp()
         DB.localTx { implicit session =>
           Round.updateRates(round.getId, Round.ratesById(5))
@@ -210,11 +210,11 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
           "jurors[0]" -> jurors.head.getId.toString, "rates" -> "1", "worstMarkShown" -> "true", "worstMark" -> "true")
         (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(startWith("/roundstat/"))) and
           (Round.findById(round.getId).get.worstMark must beFalse)
-      }(Map("jobs.mode" -> "inline"))
+      }
     }
 
     "warn about changing the score rule after a star vote" in {
-      testDbAppWith() { app =>
+      testDbApp { app =>
         val (round, jurors) = setUp()
         DB.localTx { implicit session =>
           Round.updateRates(round.getId, Round.ratesById(5))
@@ -224,11 +224,11 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
           org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
         (page.select("#averageRule_warning").size === 1) and
           (page.select("#averageRule").attr("aria-describedby") must contain("averageRule_warning"))
-      }(Map("jobs.mode" -> "inline"))
+      }
     }
 
     "refuse a stale jurors page after rating settings changed" in {
-      testDbAppWith() { app =>
+      testDbApp { app =>
         val (round, jurors) = setUp()
         val signature = services.RoundService.ratingSignature(round, RoundCriterion.idsOf(round.getId))
         DB.localTx { implicit session => Round.updateRates(round.getId, Round.ratesById(5)) }
@@ -236,11 +236,11 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
           "jurors[0]" -> jurors.head.getId.toString, "rates" -> "1", "ratingSignature" -> signature)
         (status(result) === SEE_OTHER) and (flash(result).get("error") must beSome) and
           (Round.findById(round.getId).get.rates.id === 5) and (roundUsers(round.getId) must beEmpty)
-      }(Map("jobs.mode" -> "inline"))
+      }
     }
 
     "refuse a rating without a maximum or outside 3 to 20: the form again, said at the box, the round unchanged (2026-12-01)" in {
-      testDbAppWith() { app =>
+      testDbApp { app =>
         val (round, jurors) = setUp()
         forall(Seq(Seq.empty[(String, String)], Seq("maxRate" -> "21"), Seq("maxRate" -> "2"))) { max =>
           val result = post(app, "admin@example.com", distribute(round.getId),
@@ -267,11 +267,11 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
             (saved.rates === round.rates) and (saved.averageRule === round.averageRule) and
             (roundUsers(round.getId) must beEmpty) and (saved.inReview must beTrue)
         }
-      }(Map("jobs.mode" -> "inline"))
+      }
     }
 
     "save each vote type and maximum on the jurors form (2026-12-01)" in {
-      testDbAppWith() { app =>
+      testDbApp { app =>
         forall(Seq(Seq("voteType" -> "comments") -> 0, Seq("voteType" -> "binary", "maxRate" -> "9") -> 1,
           Seq("voteType" -> "rated", "maxRate" -> "3") -> 3, Seq("voteType" -> "rated", "maxRate" -> "20") -> 20)) {
           case (fields, rates) =>
@@ -282,7 +282,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
             (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(startWith("/roundstat/"))) and
               (Round.findById(round.getId).get.rates.id === rates)
         }
-      }(Map("jobs.mode" -> "inline"))
+      }
     }
 
     "show a locked rating read only on the jurors form, its stored values posted (2026-12-01)" in {
@@ -326,7 +326,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
     }
 
     "save a new rating with Distribute for a round in review whose only vote rows are of rate 0, logged, its criteria dropped for yes/no (2026-12-04)" in {
-      testDbAppWith() { app =>
+      testDbApp { app =>
         val (round, jurors) = setUp()
         val Seq(a, b) = CriterionJdbc.all().take(2).map(_.id)
         DB.localTx { implicit s =>
@@ -344,11 +344,11 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         (code === SEE_OTHER) and (flash(result).get("error") must beNone) and
           (Round.findById(round.getId).get.rates.id === 1) and (RoundCriterion.idsOf(round.getId) must beEmpty) and
           (logged must beTrue)
-      }(Map("jobs.mode" -> "inline"))
+      }
     }
 
     "say why the rating is locked, and refuse a change with that reason: a later round, a cast vote, not rows of rate 0 (2026-12-04)" in {
-      testDbAppWith() { app =>
+      testDbApp { app =>
         def page(r: Round) =
           org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${r.getId}/jurors")))
         def refused(r: Round, juror: User) = post(app, "admin@example.com", distribute(r.getId), "jurorsShown" -> "true",
@@ -387,11 +387,11 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
           (votedPage.select("#voteType_help").text === voted) and
           (votedFlash must beSome(s"$voted Nothing was saved.")) and
           (Round.findById(given.getId).get.rates === given.rates)
-      }(Map("jobs.mode" -> "inline"))
+      }
     }
 
     "refuse a bad rating with a flash, not the form again, once the rating is locked (2026-12-01)" in {
-      testDbAppWith() { app =>
+      testDbApp { app =>
         val (round, jurors) = setUp()
         roundDao.create(Round(None, 2, Some("Later"), contestId, previous = Some(round.getId.toString)))
         val result = post(app, "admin@example.com", distribute(round.getId), "jurorsShown" -> "true",
@@ -400,7 +400,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
           (redirectLocation(result) must beSome(startWith(s"/admin/rounds/${round.getId}/jurors"))) and
           (flash(result).get("error") must beSome) and (Round.findById(round.getId).get.rates === round.rates) and
           (roundUsers(round.getId) must beEmpty)
-      }(Map("jobs.mode" -> "inline"))
+      }
     }
 
     "refuse a bad rating to an organizer, a juror, another contest's admin, an inactive member and the signed out first (2026-12-01)" in {
@@ -426,7 +426,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
     }
 
     "reject invalid rating settings and leave the round unchanged" in {
-      testDbAppWith() { app =>
+      testDbApp { app =>
         val (round, jurors) = setUp()
         val result = post(app, "admin@example.com", distribute(round.getId), "jurorsShown" -> "true",
           "jurors[0]" -> jurors.head.getId.toString, "rates" -> "2", "averageRule" -> "sum")
@@ -435,11 +435,11 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         (resultStatus === SEE_OTHER) and (flash(result).get("error") must beSome) and
           (saved.rates === round.rates) and (saved.averageRule === round.averageRule) and
           (roundUsers(round.getId) must beEmpty) and (saved.inReview must beTrue)
-      }(Map("jobs.mode" -> "inline"))
+      }
     }
 
     "roll back the jury and rating when criteria or worst mark are invalid" in {
-      testDbAppWith() { app =>
+      testDbApp { app =>
         val (round, jurors) = setUp()
         val body = Seq("jurorsShown" -> "true", "jurors[0]" -> jurors.head.getId.toString,
           "rates" -> "5", "criteriaShown" -> "true", "criteria[0]" -> "1", "criteria[1]" -> "1")
@@ -450,7 +450,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         (duplicateError must beSome) and (flash(conflict).get("error") must beSome) and
           (Round.findById(round.getId).get.rates === round.rates) and
           (RoundCriterion.idsOf(round.getId) must beEmpty) and (roundUsers(round.getId) must beEmpty)
-      }(Map("jobs.mode" -> "inline"))
+      }
     }
 
     "refuse Distribute with no juror picked, and distribute to those picked" in {

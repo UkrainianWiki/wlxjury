@@ -4,22 +4,14 @@ package contest.imports
 import db.scalikejdbc.User
 import org.intracer.wmua.{ContestJury, Image}
 import play.api.Application
-import play.api.inject.bind
 import play.api.libs.json.{JsNull, JsString}
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import services.imports.{
-  CommonsSource,
-  FakeCommonsSource,
-  FakeFile,
-  FakeMonumentListSource,
-  ImageImportHandler,
-  MonumentListSource,
-  NameProbe
-}
+import services.imports.{FakeCommonsSource, FakeFile, FakeMonumentListSource, ImageImportHandler, NameProbe}
 import services.jobs.JobJdbc
 import testkit.AppDbSpec
+import testkit.SharedWikimedia.Fakes
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets.UTF_8
@@ -40,10 +32,11 @@ class ImportIdentityWarningSpec extends AppDbSpec {
   private val file = FakeFile(Image(9101L, "File:Nepal temple.jpg", None, None, 640, 480, None))
 
   private def withCommons[T](body: Application => T): T =
-    testDbAppWith(
-      bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(file),
-        names = Map(nepalName -> NameProbe(page = true, category = true, categoryFiles = 12, pageFiles = Some(3))))),
-      bind[MonumentListSource].toInstance(new FakeMonumentListSource()))(body)
+    testDbAppFaking(
+      Fakes.commons(new FakeCommonsSource(Seq(file),
+        names = Map(nepalName -> NameProbe(page = true, category = true, categoryFiles = 12, pageFiles = Some(3)))))
+        .withMonumentLists(new FakeMonumentListSource())
+    )(body)
 
   /** An old international WLE 2020 contest (the Nepal case), with its admin. */
   private def fixture(source: Option[String] = None, email: String = "admin@example.com"): (ContestJury, User) = {

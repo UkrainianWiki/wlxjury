@@ -14,6 +14,7 @@ import scalikejdbc._
 import security.ProductionFilters
 import services.distribution.{DistributionSource, RoundDistributionHandler, RoundListCsv, RoundSourceSnapshot}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
+import testkit.SharedWikimedia.Fakes
 import testkit.{AppDbSpec, CsrfTestApp, LogCapture}
 
 import java.nio.charset.StandardCharsets
@@ -34,7 +35,7 @@ class RoundListCsvSpec extends AppDbSpec {
         FakeFile(Image(102L, "File:New two.jpg", None, None, 1000, 800)),
         FakeFile(Image(103L, "File:Three.jpg", None, None, 1000, 800)))
       val commons = new FakeCommonsSource(files, renamed = Map("File:Old two.jpg" -> "File:New two.jpg"))
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+      testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val csv = "filename;file_id;note\r\nOne.jpg;101;a\r\nOld two.jpg;102;b\r\nOne.jpg;;c\r\nMissing.jpg;;d\r\n" +
           "Three.jpg;999;e\r\nFour.jpg;1.2E+5;f\r\nThree.jpg;103;g\r\n"
@@ -53,7 +54,7 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "be refused by its key, the form kept, nothing saved: a file not UTF-8, a typed list besides it, no filename column" in {
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         def refusedWith(typed: String, bytes: Array[Byte], key: String, args: Any*) = {
@@ -74,7 +75,7 @@ class RoundListCsvSpec extends AppDbSpec {
     "take a list of 100,000 rows through the round's job, its saved list kept off the form, and refuse 100,001 [A-35]" in {
       val listed = (1 to 3).map(i => Image(100000L + i, s"File:Real $i.jpg", None, None, 1000, 800))
       // Commons answers 5,000 titles a step: 20 lookup steps for the list
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(listed.map(FakeFile(_)), 5000))) {
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(listed.map(FakeFile(_)), 5000))) {
         implicit app =>
           val (contest, admin) = contestWithFiles(Nil)
           val rows =
@@ -113,7 +114,7 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "refuse a signed-out multipart body before reading it, and more files at once than MaxInFlight with a 503 (#258)" in {
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
         None, 1000, 800)))))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
@@ -152,7 +153,7 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "ask for the file again, never show a saved list as kept, when a refused form had a new file instead (#258)" in {
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
         None, 1000, 800)))))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         status(postAs(app, admin, listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
@@ -180,7 +181,7 @@ class RoundListCsvSpec extends AppDbSpec {
 
     "ignore a posted field named as the parser's conversion, url-encoded or multipart (#258)" in {
       val commons = new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None, None, 1000, 800))))
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+      testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         // no file: a posted "list" is not a list, and a posted "refusal" refuses nothing
         val forgedList = status(postAs(app, admin,
@@ -200,7 +201,7 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "log a repost of a new round's form with the same file as the same form, not a changed one (#258)" in {
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
         None, 1000, 800)))))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val fields = listFields(contest.getId, "") :+ ("submitToken" -> java.util.UUID.randomUUID().toString)
@@ -218,7 +219,7 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "keep a saved list kept, not asked for again, when a re-apply is refused after its fields bound (#258)" in {
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
         None, 1000, 800)))))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         status(postAs(app, admin, listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
@@ -243,7 +244,7 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "refuse lines typed into a kept saved list's box, the list kept, its box read only (review F40)" in {
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
         None, 1000, 800)))))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         status(postAs(app, admin, listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
@@ -267,7 +268,7 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "take a permit for a body with no usable length or a Transfer-Encoding; refuse one larger than declared (#269)" in {
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
         None, 1000, 800)))))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val max = RoundSourceController.MaxFormBytes
@@ -293,7 +294,7 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "count a line whose marker is in another case as an ordinary one, in the summary and the filters (#269)" in {
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         status(postAs(app, admin, listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
@@ -313,7 +314,7 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "say a body over about 12 MB is a file too large, not a typed list (review of #269)" in {
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val huge = postMultipart(app, admin, listFields(contest.getId, ""),
@@ -325,7 +326,7 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "show its rows in the list box when another field refuses the form" in {
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val fields = listFields(contest.getId, "").map { case ("sourceMode", _) => "sourceMode" -> "all"; case p => p }
         val response = postMultipart(app, admin, fields, Some("filename\nA.jpg\n".getBytes(StandardCharsets.UTF_8)))
@@ -366,7 +367,7 @@ class RoundListCsvSpec extends AppDbSpec {
 
     "download its lines as CSV for the contest's admins and organizers, 404 for anyone else [A-35]" in {
       val files = Seq(FakeFile(Image(101L, "File:=SUM(A1).jpg", None, None, 1000, 800)))
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(files))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(files))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val other = contestDao.create(None, "WLM", 2026, "Nepal")
         val organizer = userDao.create(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
@@ -408,7 +409,7 @@ class RoundListCsvSpec extends AppDbSpec {
       val images =
         Seq(Image(1L, "File:-minus.jpg", None, None, 1000, 800), Image(2L, "File:Two.jpg", None, None, 1000, 800),
           Image(3L, "File:Three.jpg", None, None, 1000, 800))
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(images.map(FakeFile(_))))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(images.map(FakeFile(_))))) { implicit app =>
         val (contest, admin) = contestWithFiles(images)
         val organizer = userDao.create(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
         val juror = userDao.create(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
@@ -466,7 +467,7 @@ class RoundListCsvSpec extends AppDbSpec {
       val images =
         Seq(Image(1L, "File:'@Beach.jpg", None, None, 1000, 800), Image(2L, "File:'=x.jpg", None, None, 1000, 800),
           Image(3L, "File:=x.jpg", None, None, 1000, 800))
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(images.map(FakeFile(_))))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(images.map(FakeFile(_))))) { implicit app =>
         val (contest, admin) = contestWithFiles(images)
         status(postAs(app, admin, listFields(contest.getId, images.map(_.title).mkString("\n")))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
@@ -490,7 +491,7 @@ class RoundListCsvSpec extends AppDbSpec {
     "link a list's outside files into the contest's files when ticked, so an all-files round counts them [A-36]" in {
       val inContest = Image(1L, "File:In.jpg", None, None, 1000, 800)
       val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(inContest, outside).map(FakeFile(_))))) {
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(inContest, outside).map(FakeFile(_))))) {
         implicit app =>
           val (contest, admin) = contestWithFiles(Seq(inContest))
           val all = listFields(contest.getId, "").map { case ("sourceMode", _) => "sourceMode" -> "all"; case p => p }
@@ -533,7 +534,7 @@ class RoundListCsvSpec extends AppDbSpec {
 
     "be refused without “Yes, add them” when ticked, nothing saved, the form saying so at the box (Q9)" in {
       val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(FakeFile(outside))))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(outside))))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val response = postAs(app, admin, listFields(contest.getId, "File:Outside.jpg") :+ ("listToContest" -> "true"))
@@ -556,7 +557,7 @@ class RoundListCsvSpec extends AppDbSpec {
     "leave a list's files the round's only when unticked, as before" in {
       val inContest = Image(1L, "File:In.jpg", None, None, 1000, 800)
       val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(inContest, outside).map(FakeFile(_))))) {
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(inContest, outside).map(FakeFile(_))))) {
         implicit app =>
           val (contest, admin) = contestWithFiles(Seq(inContest))
           val categoryBefore = contestDao.findById(contest.getId).get.categoryId
@@ -571,7 +572,7 @@ class RoundListCsvSpec extends AppDbSpec {
     "link the extra files (Add files) when ticked beside them" in {
       val inContest = Image(1L, "File:In.jpg", None, None, 1000, 800)
       val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(inContest, outside).map(FakeFile(_))))) {
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(inContest, outside).map(FakeFile(_))))) {
         implicit app =>
           val (contest, admin) = contestWithFiles(Seq(inContest))
           val fields = listFields(contest.getId, "").map {
@@ -592,7 +593,7 @@ class RoundListCsvSpec extends AppDbSpec {
     "log an edit's Add files choice with the job that links them, and only then (#258)" in {
       val inContest = Image(1L, "File:In.jpg", None, None, 1000, 800)
       val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(inContest, outside).map(FakeFile(_))))) {
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(inContest, outside).map(FakeFile(_))))) {
         implicit app =>
           val (contest, admin) = contestWithFiles(Seq(inContest))
           val all = listFields(contest.getId, "").map { case ("sourceMode", _) => "sourceMode" -> "all"; case p => p }
@@ -615,7 +616,7 @@ class RoundListCsvSpec extends AppDbSpec {
     "turned on by a re-apply, link the files already in the round, log the setting and the count added (F44, Q7a, Q7b)" in {
       val inContest = Image(1L, "File:In.jpg", None, None, 1000, 800)
       val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(inContest, outside).map(FakeFile(_))))) {
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(inContest, outside).map(FakeFile(_))))) {
         implicit app =>
           val (contest, admin) = contestWithFiles(Seq(inContest))
           status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg"))) must_== SEE_OTHER
@@ -647,7 +648,7 @@ class RoundListCsvSpec extends AppDbSpec {
 
     "refuse a forged re-apply turning it on without the source controls' flag or Yes, add them; nothing written (review of #275)" in {
       val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(FakeFile(outside))))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(outside))))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
@@ -669,7 +670,7 @@ class RoundListCsvSpec extends AppDbSpec {
       val inContest = Image(1L, "File:In.jpg", None, None, 1000, 800)
       val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
       val extra = Image(102L, "File:Extra.jpg", None, None, 1000, 800)
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(inContest, outside, extra).map(FakeFile(_))))) {
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(inContest, outside, extra).map(FakeFile(_))))) {
         implicit app =>
           val (contest, admin) = contestWithFiles(Seq(inContest))
           status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg") ++ Confirmed)) must_== SEE_OTHER
@@ -688,7 +689,7 @@ class RoundListCsvSpec extends AppDbSpec {
 
     "count only the links it adds, as its inserts count them (#258)" in {
       val images = (1L to 3L).map(id => Image(id, s"File:F$id.jpg", None, None, 1000, 800))
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
         contestWithFiles(images)
         val counted = DB.localTx { implicit s =>
           val category = db.scalikejdbc.CategoryJdbc.findOrInsert("Category:Counted")
@@ -702,7 +703,7 @@ class RoundListCsvSpec extends AppDbSpec {
     "switch a contest whose files are a category of its own name to its own category first, its files copied" in {
       val inContest = Image(1L, "File:In.jpg", None, None, 1000, 800)
       val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(inContest, outside).map(FakeFile(_))))) {
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(inContest, outside).map(FakeFile(_))))) {
         implicit app =>
           val (contest, admin) = contestWithFiles(Seq(inContest))
           val legacy = DB.autoCommit { implicit s =>
@@ -733,7 +734,7 @@ class RoundListCsvSpec extends AppDbSpec {
     "never link into a category another contest has too: none linked, said on the review page" in {
       val inContest = Image(1L, "File:In.jpg", None, None, 1000, 800)
       val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(inContest, outside).map(FakeFile(_))))) {
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(inContest, outside).map(FakeFile(_))))) {
         implicit app =>
           val (contest, admin) = contestWithFiles(Seq(inContest))
           // the contest's files are a category another contest has too (from before contests had their own)
@@ -761,7 +762,7 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "be refused with the form for an organizer, a juror and another contest's admin" in {
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, _) = contestWithFiles(Nil)
         val other = contestDao.create(None, "WLM", 2026, "Nepal")
         val organizer = userDao.create(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))

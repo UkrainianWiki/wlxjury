@@ -6,10 +6,10 @@ import org.intracer.wmua.ContestJury
 import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import services.NoLiveWikimedia
 import services.imports.ImageImportHandler
 import services.jobs.JobJdbc
 import testkit.AppDbSpec
+import testkit.SharedWikimedia.Fakes
 
 /** A contest's monument id template: the admin's, else its campaign config's, read when it
   * is used, never written for it.
@@ -88,7 +88,7 @@ class ContestTemplateSpec extends AppDbSpec {
 
     "be the campaign config's in an import's params" in {
       // the import job runs inline: over a fake Commons, never the live one (testing §5.3)
-      testDbAppWith(NoLiveWikimedia.bindings: _*) { implicit app =>
+      testDbAppFaking(Fakes.offline) { implicit app =>
         val wlm = contestDao.create(None, "Wiki Loves Monuments", 2025, "Ukraine")
         val result = route(app,
           FakeRequest(POST, s"/contest/${wlm.getId}/importimages")

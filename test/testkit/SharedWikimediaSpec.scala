@@ -1,6 +1,6 @@
 package testkit
 
-import db.scalikejdbc.{Round, SharedTestDb}
+import db.scalikejdbc.{OwnDbApp, Round, SharedTestDb}
 import org.intracer.wmua.Image
 import org.intracer.wmua.cmd.DistributeImages
 import play.api.Application
@@ -23,7 +23,8 @@ import scala.concurrent.duration._
 
 /** The shared app's Commons as each example sets it (testing practices §2.6): the shared app's sources
   * are [[SharedWikimedia]]'s, the app's services answer from the example's fakes, and the cleanup before
-  * each example resets them and the app's caches of their answers.
+  * each example resets them and the app's caches of their answers. The apps of their own (`testDbAppWith`,
+  * [[db.scalikejdbc.OwnDbApp]]) keep the app's sources.
   */
 class SharedWikimediaSpec extends AppDbSpec {
 
@@ -136,6 +137,21 @@ class SharedWikimediaSpec extends AppDbSpec {
       } and testDbAppWith() { implicit app =>
         commonsOf(app) must beAnInstanceOf[MwCommonsSource]
       }
+    }
+
+    "not reach a spec's own app of a config, which its calls share, truncated before each, until stopped" in {
+      val own = new OwnDbApp(Map("gallery.regionCounts" -> "off"))
+      val (first, checked) =
+        try {
+          val first = own { app => TestData.createContest(); app }
+          (first,
+            own { app =>
+              (app must be(first)) and (contestDao.findAll() must beEmpty) and
+                (app.configuration.getOptional[String]("gallery.regionCounts") must beSome("off")) and
+                (commonsOf(app) must beAnInstanceOf[MwCommonsSource])
+            })
+        } finally own.stop()
+      checked and (first.actorSystem.whenTerminated.isCompleted must beTrue)
     }
   }
 }

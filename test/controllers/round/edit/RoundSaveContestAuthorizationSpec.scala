@@ -8,14 +8,14 @@ import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, FormElement}
 import play.api.Application
-import play.api.inject.bind
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.{DistributionSource, RoundSourceSnapshot}
-import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
+import services.imports.{FakeCommonsSource, FakeFile}
 import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.SharedWikimedia.Fakes
 import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures}
 
 import scala.concurrent.Future
@@ -287,7 +287,7 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
     "save an uploaded CSV list (multipart) of a new round of their contest as with the session there" in {
       val listed = Seq(FakeFile(Image(900001L, "File:Listed one.jpg", None, None, 1000, 800)),
         FakeFile(Image(900002L, "File:Listed two.jpg", None, None, 1000, 800)))
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(listed))) { app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(listed))) { app =>
         val a = phaseContest()
         val b = phaseContest("WLE", "Nepal")
         val both = twoContests(a, b, User.ADMIN_ROLE)

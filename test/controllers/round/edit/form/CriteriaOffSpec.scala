@@ -5,6 +5,7 @@ import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, CriteriaRate, Image}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import org.specs2.specification.AfterAll
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
@@ -22,10 +23,15 @@ import scala.jdk.CollectionConverters._
   * the catalogue answers 404 to its admins (the others refused as before). A round that has criteria keeps them: its
   * forms and its Round info page list them read only, its saves keep them, and its jurors still vote per criterion.
   */
-class CriteriaOffSpec extends AppDbSpec {
+class CriteriaOffSpec extends AppDbSpec with AfterAll {
 
   /** Production's default: criteria off (the tests' config turns them on). */
   private val off: Map[String, String] = Map(services.CriteriaSwitch.Key -> "false")
+
+  /** The app with criteria off, that the examples share (testing practices §2.6). */
+  private val offApp = new OwnDbApp(off)
+
+  override def afterAll(): Unit = offApp.stop()
 
   private val OffNote = "Criteria are turned off for now: no round's criteria can be chosen or changed. " +
     "This round keeps its criteria."
@@ -116,7 +122,7 @@ class CriteriaOffSpec extends AppDbSpec {
   "with criteria turned off, the round form" should {
 
     "offer a new round no criteria and no catalogue link, not even after a criteria round" in {
-      testDbAppWith() { app =>
+      offApp { app =>
         val (a, _) = fixture()
         val fresh = criteriaOf(page(app, "admin@example.com", a.getId, s"/admin/rounds/new?contestId=${a.getId}"))
         // the contest's latest round has criteria: a new round is not prefilled with them
@@ -124,11 +130,11 @@ class CriteriaOffSpec extends AppDbSpec {
         val after = page(app, "admin@example.com", a.getId, s"/admin/rounds/new?contestId=${a.getId}")
         (fresh === noCriteria) and (criteriaOf(after) === noCriteria) and
           (after.select("input[name=halfStar]").asScala.map(_.attr("value")).toSeq === Seq("false"))
-      }(off)
+      }
     }
 
     "ignore criteria posted for a new round: created without them" in {
-      testDbAppWith() { app =>
+      offApp { app =>
         val (a, _) = fixture()
         val result = post(app, "admin@example.com", a.getId, "/admin/rounds/save",
           RoundFormSource.withSource(Seq(
@@ -140,11 +146,11 @@ class CriteriaOffSpec extends AppDbSpec {
         (code === SEE_OTHER) and (round.map(_.rates.id) must beSome(10)) and
           (round.map(stored) must beSome(beEmpty[Seq[Long]])) and
           (round.map(_.hasCriteria) must beSome(false))
-      }(off)
+      }
     }
 
     "list a round's own criteria read only, with why, and keep them when the section posts others" in {
-      testDbAppWith() { app =>
+      offApp { app =>
         val (a, _) = fixture()
         val round = distributed(a, Seq(6L, 7L))
         val doc = page(app, "admin@example.com", a.getId, jurorsPath(round))
@@ -155,11 +161,11 @@ class CriteriaOffSpec extends AppDbSpec {
           (listed === Seq("Technical quality", "Usefulness for Wikipedia")) and
           (doc.select("#round-criteria-locked").text === OffNote) and
           (status(result) === SEE_OTHER) and (stored(round) === Seq(6L, 7L))
-      }(off)
+      }
     }
 
     "ignore criteria posted with a re-apply: a round's own kept, a round without them given none" in {
-      testDbAppWith() { app =>
+      offApp { app =>
         val (a, _) = fixture()
         val own = inReview(a, Seq(6L, 7L))
         val without = inReview(a, Nil)
@@ -168,11 +174,11 @@ class CriteriaOffSpec extends AppDbSpec {
             "reapply" -> "true", "criteriaShown" -> "true", "criteria[0]" -> "8", "criteria[1]" -> "1"): _*))
         val codes = Seq(reapply(own), reapply(without))
         (codes === Seq(SEE_OTHER, SEE_OTHER)) and (stored(own) === Seq(6L, 7L)) and (stored(without) must beEmpty)
-      }(off)
+      }
     }
 
     "still list a round's own criteria when its save is refused and the section shown again" in {
-      testDbAppWith() { app =>
+      offApp { app =>
         val (a, _) = fixture()
         val round = distributed(a, Seq(6L, 7L))
         // a highest rate out of range: the section's own error, the page shown again with the posted values
@@ -182,23 +188,23 @@ class CriteriaOffSpec extends AppDbSpec {
         val (section, selects, hidden, links, listed) = criteriaOf(Jsoup.parse(contentAsString(result)))
         (code === BAD_REQUEST) and (section === 1) and (selects === 0) and (hidden === 0) and (links === 0) and
           (listed === Seq("Technical quality", "Usefulness for Wikipedia")) and (stored(round) === Seq(6L, 7L))
-      }(off)
+      }
     }
 
     "leave a rated round without criteria with no criteria section, its worst mark offered" in {
-      testDbAppWith() { app =>
+      offApp { app =>
         val (a, _) = fixture()
         val round = distributed(a, Nil)
         val doc = page(app, "admin@example.com", a.getId, jurorsPath(round))
         (criteriaOf(doc) === noCriteria) and (doc.select("#round-worst-mark input[name=worstMark]").size === 1)
-      }(off)
+      }
     }
   }
 
   "with criteria turned off, the jurors form" should {
 
     "offer no criteria and no catalogue link, and Distribute ignore posted criteria" in {
-      testDbAppWith() { app =>
+      offApp { app =>
         val (a, jurors) = fixture()
         val round = inReview(a, Nil)
         val doc = page(app, "admin@example.com", a.getId, s"/admin/rounds/${round.getId}/jurors")
@@ -208,11 +214,11 @@ class CriteriaOffSpec extends AppDbSpec {
         (doc.select("#round-jurors-form select#voteType").size === 1) and (criteriaOf(doc) === noCriteria) and
           (status(result) === SEE_OTHER) and (stored(round) must beEmpty) and
           (Round.findById(round.getId).map(_.rates.id) must beSome(5))
-      }(off)
+      }
     }
 
     "list a round's own criteria while a later round takes its files (its rating locked)" in {
-      testDbAppWith() { app =>
+      offApp { app =>
         val (a, _) = fixture()
         val round = inReview(a, Seq(1L, 4L))
         roundDao.create(Round(None, round.number + 1, Some("Later"), a.getId, previous = Some(round.getId.toString)))
@@ -221,11 +227,11 @@ class CriteriaOffSpec extends AppDbSpec {
         (doc.select("select#voteType[disabled]").size === 1) and (section === 1) and (selects === 0) and
           (hidden === 0) and (links === 0) and (listed === Seq("Scientific value", "Aesthetics")) and
           (doc.select("#round-criteria-locked").text === OffNote)
-      }(off)
+      }
     }
 
     "list a round's own criteria read only, and Distribute keep them" in {
-      testDbAppWith() { app =>
+      offApp { app =>
         val (a, jurors) = fixture()
         val round = inReview(a, Seq(1L, 4L))
         val doc = page(app, "admin@example.com", a.getId, s"/admin/rounds/${round.getId}/jurors")
@@ -237,7 +243,7 @@ class CriteriaOffSpec extends AppDbSpec {
           (listed === Seq("Scientific value", "Aesthetics")) and
           (doc.select("#round-criteria-locked").text === OffNote) and
           (status(result) === SEE_OTHER) and (stored(round) === Seq(1L, 4L))
-      }(off)
+      }
     }
   }
 
@@ -252,7 +258,7 @@ class CriteriaOffSpec extends AppDbSpec {
       (doc.select("select#voteType[disabled]").size == 1, doc.select("input#maxRate[readonly]").size == 1)
 
     "keep its list on the jurors form when a refused rating shows the form again" in {
-      testDbAppWith() { app =>
+      offApp { app =>
         val (a, jurors) = fixture()
         val round = inReview(a, Seq(1L, 4L))
         val result = post(app, "admin@example.com", a.getId, s"/admin/rounds/${round.getId}/distribute",
@@ -263,11 +269,11 @@ class CriteriaOffSpec extends AppDbSpec {
         (code === BAD_REQUEST) and (criteriaOf(doc)._5 === Seq("Scientific value", "Aesthetics")) and
           (doc.select("#round-worst-mark").size === 1) and (controls(doc) === ((true, false))) and
           (stored(round) === Seq(1L, 4L)) and (Round.findById(round.getId).map(_.rates.id) must beSome(5))
-      }(off)
+      }
     }
 
     "hold Rating on the jurors form, saying why, ignoring another vote type and taking a highest rate" in {
-      testDbAppWith() { app =>
+      offApp { app =>
         val (a, jurors) = fixture()
         val binary = inReview(a, Seq(1L, 4L))
         val doc = page(app, "admin@example.com", a.getId, s"/admin/rounds/${binary.getId}/jurors")
@@ -282,11 +288,11 @@ class CriteriaOffSpec extends AppDbSpec {
         (controls(doc) === ((true, false))) and (doc.text must contain(VoteTypeHeld)) and
           (toBinary === SEE_OTHER) and (rates(binary) must beSome(5)) and (stored(binary) === Seq(1L, 4L)) and
           (toTen === SEE_OTHER) and (rates(tenStars) must beSome(10)) and (stored(tenStars) === Seq(6L))
-      }(off)
+      }
     }
 
     "hold Rating in a round form's save and its re-apply (an older page's), ignoring another vote type, taking a highest rate" in {
-      testDbAppWith() { app =>
+      offApp { app =>
         val (a, _) = fixture()
         val saved = inReview(a, Seq(6L, 7L))
         val reapplied = inReview(a, Seq(6L, 7L))
@@ -304,11 +310,11 @@ class CriteriaOffSpec extends AppDbSpec {
           (codes === Seq(SEE_OTHER, SEE_OTHER, SEE_OTHER)) and
           (Seq(saved, reapplied, stars).map(rates) === Seq(Some(5), Some(5), Some(7))) and
           forall(Seq(saved, reapplied, stars))(r => stored(r) === Seq(6L, 7L))
-      }(off)
+      }
     }
 
     "leave a rated round without criteria free to change its vote type" in {
-      testDbAppWith() { app =>
+      offApp { app =>
         val (a, _) = fixture()
         val round = inReview(a, Nil)
         val doc = page(app, "admin@example.com", a.getId, s"/admin/rounds/${round.getId}/jurors")
@@ -316,14 +322,14 @@ class CriteriaOffSpec extends AppDbSpec {
           status(post(app, "admin@example.com", a.getId, "/admin/rounds/save", edit(round, "voteType" -> "binary"): _*))
         (controls(doc) === ((false, false))) and (doc.text must not(contain(VoteTypeHeld))) and (code === SEE_OTHER) and
           (Round.findById(round.getId).map(_.rates.id) must beSome(1))
-      }(off)
+      }
     }
   }
 
   "with criteria turned off, the catalogue" should {
 
     "answer 404 to an admin and root, adding nothing" in {
-      testDbAppWith() { app =>
+      offApp { app =>
         val (a, _) = fixture()
         val before = CriterionJdbc.all()
         val answers = Seq("admin@example.com", "root@example.com").map { email =>
@@ -331,11 +337,11 @@ class CriteriaOffSpec extends AppDbSpec {
             status(post(app, email, a.getId, "/admin/criteria", "name" -> "Composition")))
         }
         (answers === Seq((NOT_FOUND, NOT_FOUND), (NOT_FOUND, NOT_FOUND))) and (CriterionJdbc.all() === before)
-      }(off)
+      }
     }
 
     "refuse as before a juror, an organizer, an inactive member, another contest's admin (403) and a signed-out visitor (to sign in)" in {
-      testDbAppWith() { app =>
+      offApp { app =>
         val (a, _) = fixture()
         val before = CriterionJdbc.all()
         val refused = Seq("juror1@example.com", "organizer@example.com", "inactive@example.com").map { email =>
@@ -349,14 +355,14 @@ class CriteriaOffSpec extends AppDbSpec {
           .get
         (refused === Seq.fill(3)((FORBIDDEN, FORBIDDEN))) and (otherContest === FORBIDDEN) and
           (status(signedOut) === SEE_OTHER) and (CriterionJdbc.all() === before)
-      }(off)
+      }
     }
   }
 
   "with criteria turned off, the Round info page" should {
 
     "have no criteria row for a rated round without criteria" in {
-      testDbAppWith() { app =>
+      offApp { app =>
         val (a, _) = fixture()
         val round = inReview(a, Nil)
         // Round info's rating: an organizer's on Statistics since design D's step 5 (question B5): the file score and the
@@ -364,7 +370,7 @@ class CriteriaOffSpec extends AppDbSpec {
         val info = page(app, "organizer@example.com", a.getId, s"/roundstat/${round.getId}")
         (info.select("#round-average-rule").size === 1) and (info.select("#round-stat-rating").size === 1) and
           (info.select("#round-stat-rating [data-field=criteria]").size === 0)
-      }(off)
+      }
     }
   }
 
@@ -380,7 +386,7 @@ class CriteriaOffSpec extends AppDbSpec {
     }
 
     "still be voted per criterion in the large view, and show its criteria to its juror" in {
-      testDbAppWith() { app =>
+      offApp { app =>
         val (a, jurors) = fixture()
         val round = running(a, jurors)
         val juror = jurors.head
@@ -392,11 +398,11 @@ class CriteriaOffSpec extends AppDbSpec {
         (view.select(".large-side .wlx-criterion-name").asScala.map(_.text).toSeq ===
           Seq("Scientific value", "Aesthetics")) and
           (vote === SEE_OTHER) and (stored must beSome(Seq(7)))
-      }(off)
+      }
     }
 
     "be voted per criterion in its juror's gallery (selectWS)" in {
-      testDbAppWith() { app =>
+      offApp { app =>
         val (a, jurors) = fixture()
         val round = running(a, jurors)
         val juror = jurors.head
@@ -407,11 +413,11 @@ class CriteriaOffSpec extends AppDbSpec {
           .get)
         val rates = VoteJdbc.findBy(2L, juror.getId, round.getId).map(v => CriteriaRate.getRates(v.getId).map(_.rate))
         (vote === OK) and (rates must beSome(Seq(8)))
-      }(off)
+      }
     }
 
     "show its results and criteria on the file list, on Jurors and voting with the note that criteria are turned off, and on Statistics' rating line, read only" in {
-      testDbAppWith() { app =>
+      offApp { app =>
         val (a, jurors) = fixture()
         val round = running(a, jurors)
         val list = page(app, "organizer@example.com", a.getId, s"/filelist/round/${round.getId}/user/0/page/1")
@@ -428,7 +434,7 @@ class CriteriaOffSpec extends AppDbSpec {
           (info.text must not(contain(OffNote))) and
           (form.select("#round-jurors-rating").text must contain(OffNote)) and
           (info.select("select[name^=criteria], a[href^='/admin/criteria']").size === 0)
-      }(off)
+      }
     }
   }
 }

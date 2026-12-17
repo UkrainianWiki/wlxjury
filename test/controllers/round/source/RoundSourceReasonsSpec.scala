@@ -6,13 +6,13 @@ import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.i18n.{Lang, MessagesApi}
-import play.api.inject.bind
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.DistributionSource
-import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
+import services.imports.{FakeCommonsSource, FakeFile}
 import services.series.{ContestSeries, SeriesAdmins}
+import testkit.SharedWikimedia.Fakes
 import testkit.{AppDbSpec, CsvRows}
 
 import scala.jdk.CollectionConverters._
@@ -38,7 +38,7 @@ class RoundSourceReasonsSpec extends AppDbSpec {
 
     "say why on Matching files' List lines tab and in the summaries, a conflict of interest to those who see the round's conflicts, " +
       "and stay hidden from everyone else" in {
-        testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(files))) { implicit app =>
+        testDbAppFaking(Fakes.commons(new FakeCommonsSource(files))) { implicit app =>
           val contest = contestDao.create(None, "WLE", 2026, "Nepal")
           val other = contestDao.create(None, "WLM", 2026, "Nepal")
           TestDb.setSource(contest.getId, Some("Category:Contest"))
