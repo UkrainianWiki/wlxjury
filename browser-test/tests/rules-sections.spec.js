@@ -10,6 +10,10 @@
 // are saved as they are, "Give out the files" is pressed with nothing ticked (refused), and the typed list is never
 // given out.
 import { test, expect } from '../lib/fixtures.js';
+import { openCollapse } from '../lib/actions.js';
+
+/** Opens New and extra files' "Add extra files", its opening ended (`openCollapse`). */
+const openExtraFiles = (newFiles) => openCollapse(newFiles.getByRole('button', { name: 'Add extra files' }));
 
 test.describe('an admin', () => {
   test.use({ role: 'admin' });
@@ -28,7 +32,7 @@ test.describe('an admin', () => {
       page.on('dialog', (dialog) => { dialogs.push(dialog.type()); dialog.accept(); });
 
       // typed in New and extra files (its list opened first)
-      await newFiles.getByRole('button', { name: 'Add extra files' }).click();
+      await openExtraFiles(newFiles);
       const list = newFiles.locator('textarea[name="fileList"]');
       await list.click();
       await list.fill('File:Typed for the draft.jpg');
@@ -144,7 +148,7 @@ test.describe('an admin', () => {
       await files.getByRole('radio', { name: /^File list/ }).check();
       await files.locator('input[name="listToContest"]').check();
       // New and extra files: a list and its own box ticked: its confirmation shown and required
-      await newFiles.getByRole('button', { name: 'Add extra files' }).click();
+      await openExtraFiles(newFiles);
       await newFiles.locator('textarea[name="fileList"]').fill('File:Typed for the confirmation.jpg');
       await newFiles.locator('input[name="extrasToContest"]').check();
       await expect(confirm).toBeVisible();

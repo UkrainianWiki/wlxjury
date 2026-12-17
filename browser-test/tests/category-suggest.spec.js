@@ -4,6 +4,7 @@
 // contest files page's import source (UiShotsServer's Nepal case, its source saved) and on the
 // round form's first category, a value chosen there. Commons' suggestions are answered here (none).
 import { test, expect } from '../lib/fixtures.js';
+import { openCollapse } from '../lib/actions.js';
 import { formPosts } from '../lib/form-posts.js';
 
 /** Commons' suggestions: none (a page's route goes before the guard's). */
@@ -167,7 +168,7 @@ test('the round form sent from its focused category field sends the text typed',
     await noSuggestions(page);
     const sent = await formPosts(page, '**/admin/rounds/save**');
     await page.goto(`/admin/rounds/new?contestId=${fixture.contestId}`);
-    await page.locator('a[href="#collapseImageFiltering"]').click();
+    await openCollapse(page.locator('a[href="#collapseImageFiltering"]'));
     const control = page.locator('#source-ts-control');
     await control.focus();
     await page.keyboard.type('Category:Lakes of Ukraine');
@@ -196,7 +197,7 @@ test('the round form\'s category is selected on a click and edited by typing', {
     const page = await context.newPage();
     await noSuggestions(page);
     await page.goto(`/admin/rounds/new?contestId=${fixture.contestId}`);
-    await page.locator('a[href="#collapseImageFiltering"]').click();
+    await openCollapse(page.locator('a[href="#collapseImageFiltering"]'));
     const wrapper = page.locator('#category-first .ts-wrapper');
     const input = page.locator('#source');
     // a category chosen (typed, then the field left) is an item, as one the form comes with

@@ -1076,9 +1076,12 @@ elements by role and accessible name, label or text (`getByRole`, `getByLabel`, 
 an id or `data-*` attribute where the page has no name, as raty's stars), and asserts that an
 element exists before asserting on it (`one()` in `lib/actions.js`, §6.2). Waits are Playwright's
 auto-waiting `expect`s, `waitForURL`, and `waitForRequest`/`waitForResponse` on a named request,
-never `waitForTimeout` or `networkidle`. Never assert inside an `if` on whether an element is
-there (it passes when the element is missing, §6.2), never select by CSS class (§6.1), and take
-the base URL from `server.json`. A check of what the browser keeps between pages (Back, caches)
+never `waitForTimeout` or `networkidle`. A click or `check()` inside a collapsible waits for its
+opening to end (`openCollapse` in `lib/actions.js`, `show` on the panel): while it opens, the panel
+clips and scrolls its content, which moves between the press and the release (A-42's "did not
+change its state"). Never assert inside an `if` on whether an element is there (it passes when
+the element is missing, §6.2), never select by CSS class (§6.1), and take the base URL from
+`server.json`. A check of what the browser keeps between pages (Back, caches)
 uses `routelessAs` (§10.3). Keep it to what only a browser shows: a template's output belongs in
 a view spec, a script's logic in Jest (§1.1). A test of a flow in [stories.md](stories.md)
 carries its story tag (`{ tag: '@J-21' }`, §9.4); a new user-visible flow gets a story first. A

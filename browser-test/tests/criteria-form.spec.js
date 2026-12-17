@@ -4,7 +4,7 @@
 // the server here runs the tests' configuration, which turns them on, so these test the feature
 // as it works once turned back on (the off state: controllers.round.edit.form.CriteriaOffSpec).
 import { test, expect } from '../lib/fixtures.js';
-import { signIn } from '../lib/actions.js';
+import { openCollapse, signIn } from '../lib/actions.js';
 
 test.describe(() => {
   test.use({ role: 'admin' });
@@ -30,9 +30,7 @@ test.describe(() => {
     await openJurors(page, fixture);
     await page.getByLabel('Vote type').selectOption('rated');
     await page.getByLabel('Highest rate').fill('10');
-    const heading = page.locator('#headingCriteria a.wlx-card-toggle');
-    if ((await heading.getAttribute('aria-expanded')) !== 'true') await heading.click();
-    await expect(page.locator('#collapseCriteria')).toHaveClass(/\bshow\b/);
+    await openCollapse(page.locator('#headingCriteria a.wlx-card-toggle'));
   }
 
   test('opening the criteria catalogue keeps the chosen rating and criterion', { tag: '@A-01' }, async ({ page, fixture }) => {
