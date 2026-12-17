@@ -736,7 +736,7 @@ heap" and "The Gatling fixture in batches, the forks' heap in the build"):
   + 1.35 × 5 = 9.25; `TestForks.AloneForks`), else the cores' number; a run alone doesn't wait for
   memory, so `agent-check.py` admits it as no more than the memory available then
   (`alone_room`; Linux), and with less than 10 GB it falls back to the cores' number. 5 forks took
-  a quiet full run about 50 s under 3 forks' 307 s, at a peak of 7.0–7.3 GB; 6 forks no more than 5
+  a quiet full run 35–50 s (13–17 %) under 3 forks', at a peak of 6.7–7.3 GB; 6 forks no faster
   (plan §12, "Run levers (2026-12-17)" and "5 forks alone on the lock"). A run without the script
   (CI) gets the cores' number. The full suite in one JVM grew to about 1.75 GB at 768m, so in one fork it takes
   about 4.5 GB after its compile (sbt, the fork, its container and the Gatling fixture's): the

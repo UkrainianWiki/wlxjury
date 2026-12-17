@@ -18,8 +18,8 @@ object TestForks {
 
   /** The forks of a run admitted alone on the lock (`agent-check.py --lock --exclusive`) whose
     * figure has room for them ([[forksFor]]: `--run-gb 10`, 2.5 + 1.35 × 5 = 9.25), on a host of
-    * [[AloneMinCores]] cores or more. 5 forks took a quiet full run about 50 s under 3 forks' 307 s,
-    * 6 forks no more than 5 (plan §12, "Run levers (2026-12-17)", `fork-cap` = `alone-five`).
+    * [[AloneMinCores]] cores or more. 5 forks took a quiet full run 35–50 s (13–17 %) under 3 forks',
+    * 6 forks no faster (plan §12, "Run levers (2026-12-17)" and "5 forks alone on the lock").
     */
   val AloneForks = 5
   val AloneMinCores = 12
