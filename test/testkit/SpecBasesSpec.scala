@@ -5,7 +5,7 @@ import security.SourceScan
 import security.SourceScan.Source
 
 /** A spec on the shared test database extends a base of `testkit` ([[DbSpec]], [[RollbackDbSpec]],
-  * [[AppDbSpec]], or [[AppSpec]] with `PlayTestDb`), not the raw `Specification` or
+  * [[AppDbSpec]], [[ReadOnlyFixtureSpec]], or [[AppSpec]] with `PlayTestDb`), not the raw `Specification` or
   * `PlaySpecification` with the database's traits mixed in (testing practices §1.4). The scan
   * reads every class header under `test/`, line breaks and all, and flags a raw spec that mixes
   * in `TestDb`, `PlayTestDb` or a trait of the tests' own built on them, or that truncates the
@@ -97,7 +97,8 @@ object SpecBasesSpec {
   }
 
   private final case class Hit(path: String, line: Int, name: String, why: String) {
-    override def toString: String = s"$path:$line: $name $why: extend testkit's DbSpec, RollbackDbSpec or AppDbSpec"
+    override def toString: String =
+      s"$path:$line: $name $why: extend testkit's DbSpec, RollbackDbSpec, AppDbSpec or ReadOnlyFixtureSpec"
   }
 
   private val RawParents = Set(

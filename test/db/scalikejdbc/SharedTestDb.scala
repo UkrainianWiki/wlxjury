@@ -91,6 +91,7 @@ object SharedTestDb {
 
   /** [[truncateAll]] without its check that this object was initialised: SharedPlayApp's. */
   private[scalikejdbc] def cleanTables(): Unit = {
+    cleanupsRefused.foreach(why => throw new IllegalStateException(why))
     // never under a lock spec's operation that may still write (HeldRoundLock)
     HeldRoundLock.requireNoStuckOperation()
     val s = _schema
@@ -116,6 +117,27 @@ object SharedTestDb {
         "the test tables are not clean after the cleanup (table: rows; a kept table's count from the migrations in brackets): " +
           left.map { case (t, n) => s"$t: $n" + s.kept.get(t).fold("")(k => s" [$k]") }.mkString(", "))
     }
+    resetCaches()
+  }
+
+  @volatile private var cleanupsRefused: Option[String] = None
+
+  /** `body` with every cleanup refused, `why` its error: [[truncateAll]], `SharedPlayApp`'s and the
+    * production-filter apps' (`ProductionFilters.withSharedApp`, `withApp`, so `withCsrfApp`). A
+    * [[testkit.ReadOnlyFixtureSpec]]'s example runs under it, since a cleanup would take its fixture
+    * away. One flag for the JVM: a fork runs its specs one at a time, and such a spec's examples
+    * one after another.
+    */
+  def refusingCleanups[T](why: String)(body: => T): T = {
+    cleanupsRefused = Some(why)
+    try body
+    finally cleanupsRefused = None
+  }
+
+  /** What a cleanup resets beside the tables: the caches keyed by ids, and the shared app's
+    * Wikimedia. [[testkit.ReadOnlyFixtureSpec]] calls it before each example, whose tables stay.
+    */
+  def resetCaches(): Unit = {
     // ids a spec chooses (contest 10) come again: drop what the caches hold for them
     RoundImageCounts.clear()
     RegionCountCache.clear()

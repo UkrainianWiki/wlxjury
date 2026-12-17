@@ -70,6 +70,7 @@ load does one of these, or builds its own `GuiceApplicationBuilder`. *Why:* pars
 | `org.specs2.mutable.Specification` | specs2's own | a unit spec: no database, no Play helpers |
 | `testkit.AppSpec` | `PlaySpecification` | Play's test helpers (`FakeRequest`, `status`, `contentAsString`) without a database; with `PlayTestDb`, a Play-app spec that isn't sequential |
 | `testkit.AppDbSpec` | `AppSpec` with `PlayTestDb`, `sequential` | a spec through the Play app: `testDbApp { implicit app => }` (§2.1) |
+| `testkit.ReadOnlyFixtureSpec[F]` | `AppDbSpec` with `BeforeAll` (one cleanup, `buildFixture` once) and `AroundEach` (the write check) | a spec through the Play app whose examples only read: `readApp { app => }` on `fixture` (§2.1b) |
 | `testkit.DbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `BeforeEach` (`SharedTestDb.truncateAll()`), `sequential` | a spec through services or `autoSession` without the app, or one whose examples commit their data (§2.1) |
 | `testkit.RollbackDbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`); no truncation, not `sequential` | a DAO spec whose examples roll back (`new AutoRollbackDb { }`) or read only the schema (§2.1) |
 
@@ -234,6 +235,7 @@ transaction is invisible to it (`Secured.userFromRequest`, `GalleryService`, `Ro
 | Pure DAO tests (session explicitly threaded) | extend `testkit.RollbackDbSpec`, `new AutoRollbackDb { }` (specs2); or `dbTest { session => }` (`AutoRollbackMunitDb`) |
 | Service/controller tests (`autoSession` internally) | extend `testkit.DbSpec`: `BeforeAll` + `BeforeEach(SharedTestDb.truncateAll())` |
 | Tests needing a running Play app | extend `testkit.AppDbSpec` (`PlayTestDb`), call `testDbApp { implicit app => }` |
+| Tests through the Play app whose examples only read | extend `testkit.ReadOnlyFixtureSpec[F]`: the fixture built once (`buildFixture`), `readApp { app => }` (§2.1b) |
 | Tests needing custom Play config | add `implicit val cfg: Map[String, String] = Map(...)` before `testDbApp` call — starts a fresh per-test app; for examples that share the config, `private val own = new OwnDbApp(cfg)`, `own { app => }`, stopped in `afterAll` (`own.stop()`; several: `OwnDbApp.stopAll`): one app per spec, truncated per call (§2.6) |
 | Tests through the release's filters (CSP, allowed hosts, CSRF on) | `ProductionFilters.withSharedApp { app => }` (or `CsrfTestApp.withCsrfApp`): one JVM-wide app, truncated per call, never stopped by a spec (no `running`, no `TestServer`); an example that moves app-level state (the pre-S3 upgrade window), binds modules or serves the app uses `ProductionFilters.withApp` / `withAppWith`; one config shared by a spec's examples: `ProductionFilters.OwnApp`, stopped in `afterAll` |
 
@@ -260,6 +262,64 @@ it too; when nothing was committed, it is that one count.
 *Why:* a `TRUNCATE` re-creates the table's file, 0.7–1.5 ms even on an empty table; the 33
 `TRUNCATE`s of every call were 11 % of a one-fork run, and the hand list had missed `vote_orphan`,
 which the app writes ([plan](../plans/2026-11-30-test-framework-evaluation.md) §12).
+
+**2.1b A spec whose examples only read builds its fixture once.** `testkit.ReadOnlyFixtureSpec[F]`
+cleans the tables once and calls the spec's `buildFixture(app)` once, before the first example
+(`beforeAll`); the examples read `fixture` and run on the shared app as it left it
+(`readApp { app => … }`, or `readAppFaking(fakes)` for §2.6's fakes), each with the caches a cleanup resets reset
+(`SharedTestDb.resetCaches`: the id-keyed caches and the app's Wikimedia). `testDbApp` and its
+variants clean the tables, so there they refuse, and so does every cleanup inside an example
+(`SharedTestDb.truncateAll`, `SharedPlayApp.truncateAll`, `ProductionFilters.withSharedApp` and
+`withApp`, so `withCsrfApp`: `SharedTestDb.refusingCleanups`). A failed build is every example's
+error, with the build's own exception. A spec that mixes reads and writes splits in two:
+`<Name>ReadSpec` with the examples that only read on the common fixture, the rest in `<Name>Spec`
+(an `AppDbSpec`).
+- **The write check** (`testkit.WriteCheck`, before and after every example, on a connection of
+  its own as root, `testkit.DbWrites`): the database's state against its baseline after the
+  build. The state is every table's checksum (`CHECKSUM TABLE`; for `job` and `round_image`, whose
+  generated column made it come out different for the same rows now and then, a query's count and
+  sum of each row's MD5 over their other columns: no order, and no two rows changed alike cancel,
+  as in an XOR of CRC32s) and every table's definition (its `SHOW CREATE TABLE` without
+  `AUTO_INCREMENT`: columns, generated expressions, collations, indexes, foreign keys, checks; the
+  tables listed when read, so one created or dropped counts). A row inserted, updated or deleted,
+  a `TRUNCATE` and an `ALTER` fail the example: "the database was written in this example (tables
+  changed: api_token; Handler_update +1, …)". So does a transaction of another
+  connection left open with rows written (`INNODB_TRX`, which needs root; it is a cache, filled
+  again at most every 100 ms, so the baseline waits for a fresh read and an example's check may
+  miss one opened in the last 100 ms; its commit is then seen at the next check). The fixture is
+  then built again, so the next example starts from it; a change between two examples (a thread
+  left running) fails the next one, before it runs. A write rolled back changes nothing and passes.
+  A rebuild restores rows, not a schema: after an example changed a definition or created or
+  dropped a table, the spec's remaining examples are errors naming the change and the example.
+- **The counters only gate it.** MariaDB's global counters (`Handler_write`, `Handler_update`,
+  `Handler_delete`; `Com_commit`, `Com_rollback` and the XA ones; `Com_truncate`, `Com_alter_table`
+  and the other DDL; InnoDB's redo log, `Innodb_lsn_current`) are read at each check. No committed
+  row and no definition changes without the redo log moving: the change itself writes it, and so
+  does the end of the transaction that made it, an implicit end too (`SET autocommit=1`, which no
+  `Com_commit` counts). So with none moved the state isn't read (about 1 ms a check), and with no
+  DDL its definitions aren't (a checksum read about 5 ms; the baseline with its definitions, a
+  `SHOW CREATE TABLE` a table, 14–40 ms a build). Moved, they decide nothing: a read moves the
+  handler counters too (a window function, `ROW_NUMBER() OVER`, counts about one `Handler_update`
+  a row: the large view's `RoundImageQuery.imageRank`), InnoDB's background work (purge, statistics)
+  the redo log, about once a spec in the converted ones, and a `TRUNCATE` or DDL moves no handler
+  counter. In the message they are detail.
+- **Why the whole server:** a fork's specs run one at a time on its own container, and the tests'
+  config starts no timer that writes (jobs inline, `roundCounts.mode = manual`, the legacy password
+  retirement off), so what the check sees is the running spec's: the app's pool, the shared pool
+  and the test's own code alike, with the app unchanged. A SELECT-only account for the app (the
+  GET audit's `GetReadOnlySpec` design) would need the shared pool, which the fixtures and the app
+  share, swapped per spec (100 ms a registration, §2.4) and would turn a write into a 500 or into
+  nothing where the app swallows the error, instead of a failure naming it. The check's own reads
+  move no counter (`WriteCheckSpec`).
+- **What writes:** page GETs write nothing (the contest switch and `last_seen` are the cookie); a
+  Bearer request touches `api_token.last_used_at`, an OAuth sign-in its `user_identity`, and the
+  image proxy's 404 path stores Commons' answer ([GET audit](../plans/2026-12-16-get-writes-audit.md)).
+  A refused POST that writes nothing is a read here.
+
+*Why:* the cleanup costs about 5 ms since §2.1a, but a spec's fixture costs 20–230 ms an example;
+built once, the examples that share it skip it. Sized by a one-fork run (test-levels
+[plan](../plans/2026-12-15-test-levels.md), `fixture-once-per-spec`): about 12 s of a 710 s run over
+all such specs; the ten converted first went from 36.3 s to 33.5 s in one fork.
 
 The DAOs are available in specs as `contestDao`, `imageDao`, `roundDao`, `selectionDao`
 (`VoteJdbc`) and `userDao` (`TestDb`). The set-up registers no ORM association: a spec's finders run the
@@ -1151,6 +1211,7 @@ accumulate until `target/browser-test/` is deleted.
 |---|---|---|
 | 1.4 a spec on the database extends a `testkit` base | `testkit.SpecBasesSpec` (a scan of `test/`'s class headers, with its self-test and an allowance per file with a reason, empty) | enforced |
 | 1.4a a spec's own members private; none unused | `testkit.SpecMembersSpec` (with its self-test); `-Wunused:privates` as an error in Test (`build.sbt`) | enforced |
+| 2.1b a `ReadOnlyFixtureSpec`'s examples write nothing and clean nothing | its write check before and after each example (`testkit.WriteCheck`) and `SharedTestDb.refusingCleanups`, with `WriteCheckSpec`'s self-test | enforced per spec |
 | 2.4 the pool belongs to Play's app; the tests' own pool is HikariCP | `ConnectionPoolConfigSpec` | enforced |
 | 3.1 lock specs fail without the lock | each lock spec's own "without the lock" check (db §7.6) | enforced per spec |
 | 3.2 `round_image` invariants | `RoundImageInvariants` in the write specs | enforced |
