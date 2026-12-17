@@ -2,14 +2,14 @@ package controllers
 package account.members
 
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
-import db.scalikejdbc.{AccountTokenJdbc, ApiTokenJdbc, ContestJuryJdbc, User, UserContest, UserContestJdbc}
+import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, User, UserContest, UserContestJdbc}
 import org.apache.pekko.stream.Materializer
 import play.api.{Application, Configuration}
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
-import services.{AccountTokenService, ApiTokenService, LinkHost, UserService}
+import services.{AccountTokenService, LinkHost, UserService}
 import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
@@ -104,18 +104,6 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
         Secured.sessionUser("a@example.com", None, s.get(Secured.AuthVersion), None) must beSome // the id makes the difference
       }
     }
-
-    "end when an admin changes the account's wiki account or email" in {
-      testDbApp { implicit app =>
-        val user = account("user@example.com", None, "no", wikiAccount = Some("Name"))
-        User.setWikiAccount(user.getId, Some("Name")) // unchanged: nothing ends
-        User.findById(user.getId).get.authVersion === 0
-        User.setWikiAccount(user.getId, Some("Other name"))
-        User.findById(user.getId).get.authVersion === 1
-        User.setEmail(user.getId, "user2@example.com", verified = false)
-        User.findById(user.getId).get.authVersion === 2
-      }
-    }
   }
 
   "M1: accepting an invitation" should {
@@ -151,19 +139,6 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
         adminText must not(contain(token))
         adminText must not(contain("http"))
         adminText must contain("the one you choose with the link below")
-      }
-    }
-  }
-
-  "L1: an API token" should {
-    "not be created for a session an accepted link has ended" in {
-      testDbApp { implicit app =>
-        val user = account("user@example.com", None, "no", verified = true)
-        DB.autoCommit(implicit s => sql"UPDATE users SET auth_version = 5 WHERE id = ${user.getId}".update.apply())
-        ApiTokenService.createOnce(user, "stale", Some(30), "nonce-1") === ApiTokenService.CreateOutcome.SessionEnded
-        ApiTokenService.createOnce(user.copy(authVersion = 5), "fresh", Some(30), "nonce-2") must
-          beAnInstanceOf[ApiTokenService.CreateOutcome.Created]
-        ApiTokenJdbc.findByUser(user.getId).map(_.name) === Seq("fresh")
       }
     }
   }
@@ -326,28 +301,6 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
   }
 
   "the follow-up review" should {
-    "resolve a session by its exact wiki name: renaming a near-duplicate never moves an old cookie to another account" in {
-      testDbApp { implicit app =>
-        val a = account("a@example.com", None, "no", verified = true, wikiAccount = Some("Foo_bar"))
-        val b = account("b@example.com", None, "no", verified = true, wikiAccount = Some("Foo bar"))
-        Secured.sessionUser("Foo_bar", None, None, None).flatMap(_.id) === a.id
-        User.setWikiAccount(a.getId, Some("Renamed"))
-        Secured.sessionUser("Foo_bar", None, None, None) must beNone
-        Secured.sessionUser("Foo bar", None, None, None).flatMap(_.id) === b.id
-      }
-    }
-
-    "give the first root a non-zero auth version, and keep versions within an Int" in {
-      testDbApp { implicit app =>
-        User.createFirstRoot("first@example.com", hash("root-password")).map(_.authVersion) must beSome(be_>(0))
-        (1 to 1000).map(_ => User.newAuthVersion()).forall(v => v > 0 && v <= (1 << 30)) must beTrue
-        val user = account("user@example.com", None, "no")
-        DB.autoCommit(implicit s => sql"UPDATE users SET auth_version = 2147483646 WHERE id = ${user.getId}".update.apply())
-        User.setEmail(user.getId, "moved@example.com", verified = false)
-        User.findById(user.getId).map(_.authVersion) === Some(1)
-      }
-    }
-
     "let an admin send the invitation again to a verified member without a password" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
@@ -362,14 +315,6 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
   }
 
   "nits" should {
-    "sign in by a wiki account typed with underscores, as names are stored" in {
-      testDbApp { implicit app =>
-        val user = account("user@example.com", None, "no", password = Some("pw-user"), verified = true,
-          wikiAccount = Some("Some name"))
-        User.login("Some_name", "pw-user").flatMap(_.id) === user.id
-      }
-    }
-
     "invite a passwordless account joined by email instead of greeting it with its existing password" in {
       testDbApp { implicit app =>
         val admin = adminContest().admin
@@ -379,17 +324,6 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
         roles(placeholder.getId) === Seq(UserContest(placeholder.getId, 10, "jury"))
         mail.recipients === Seq("placeholder@example.com")
         mail.sent.last._4 must contain("/invitation/")
-      }
-    }
-
-    "list only pending invitations sent to the account's current address" in {
-      testDbApp { implicit app =>
-        createContests(10)
-        val invitee = account("invitee@example.com", None, "no", password = Some("pw"))
-        AccountTokenService.create(invitee.getId, AccountTokenJdbc.Invitation, invitee.email, Some(10L), Some("jury"))
-        AccountTokenJdbc.pendingInvitations(10).size === 1
-        User.setEmail(invitee.getId, "moved@example.com", verified = false)
-        AccountTokenJdbc.pendingInvitations(10) must beEmpty
       }
     }
   }

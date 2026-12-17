@@ -177,7 +177,8 @@ A spec opens with chained clauses, `package controllers` and then `package round
 the members of `controllers` (also `private[controllers]` ones) stay visible without imports. A new
 spec goes beside the specs of the feature it tests, in the row of the table that names it; one goes
 in `controllers` itself only when it spans features. The helpers specs share (`CsrfTestApp`, `AccountTestSupport` with `RecordingMail` and `OfflineWikiAccounts`,
-`Fixtures`, `RoundPhaseFixtures`, `AuthzCast`, `RoundFormSource`, `LogCapture`, `NavMenus`, `CsvRows`, `TestBlocking`) are
+`Fixtures`, `RoundPhaseFixtures`, `AuthzCast`, `RoundFormSource`, `LogCapture`, `NavMenus`, `CsvRows`, `TestBlocking`,
+`SharedWikimedia`) are
 in `test/testkit/` beside the bases, imported as `testkit.CsrfTestApp`. *Why:* a sub-package
 `controllers.testkit` would hide the root `testkit` from every spec in `controllers`; a package of
 about 12 specs is read at a glance, one of 25 is not.
@@ -319,6 +320,37 @@ production's tests a pool that never runs.
 ids start at 1,000,000, §2.1a) or on rows another spec left; `AutoRollbackDb` empties the database before each example (`a65e165c`). A
 spec's raw `INSERT INTO vote` adds its `round_image` row too, or calls `RoundImageJdbc.sync`
 ([db](../db/practices.md) §3.7).
+
+**2.6 Commons answers on the shared app.** The shared app binds `CommonsSource`,
+`MonumentListSource` and `DistributeImages`' category files (`categoryFileIds`) to swappable classes
+(`testkit.SharedWikimedia`): each answers from the example's fake, else from the app's own live,
+anonymous source (§5.3). A spec sets its fakes with
+`testDbAppFaking(SharedWikimedia.Fakes.commons(fake)) { implicit app => }`, adding
+`.withMonumentLists(lists)` and `.withCategoryFiles(category => ids)` as needed; `Fakes.offline` is
+`services.NoLiveWikimedia`'s empty Wikimedia.
+- **When they hold:** `testDbAppFaking` truncates first (`SharedPlayApp.truncateAll`, as
+  `testDbApp` does), then sets the fakes for its body, and resets them when the body ends, also on a
+  failure: nothing outlives its example, so a spec that uses `SharedPlayApp.app` without a truncate
+  (`ReadinessDatabaseSpec`) still gets the app's own sources.
+- **The reset:** every cleanup (`SharedTestDb.cleanTables`, under `SharedPlayApp.truncateAll`,
+  `SharedTestDb.truncateAll`, `DbSpec`'s and `AutoRollbackDb`'s) resets them too, and clears what the
+  shared app's singletons keep of their answers: the category files that the cut picker and "Count
+  new files" cache (`RoundDistributionHandler.forgetCategoryIds`), and the file checks' answers and
+  the checks still waiting for their batch (`CommonsFileCheck.forget`). So one example's answers
+  never reach the next. A truncate inside a faked body (`SharedTestDb.truncateAll()` or a nested
+  `testDbApp`) resets the fakes as well: set them again after it (`SharedWikimedia.set`).
+- **Sequential specs only:** the setting is JVM-wide, so `testDbAppFaking` is for a `sequential`
+  spec (`AppDbSpec` is); a fork runs its specs one after another, and each fork has its own shared
+  app.
+- **Only the shared app:** a per-test app and `ProductionFilters`' apps keep the app's own sources or
+  their overrides. A spec that needs another config key, or binds something else, keeps
+  `testDbAppWith(bind[CommonsSource].toInstance(fake), …)` and its own app.
+
+`testkit.SharedWikimediaSpec` checks the binding, the answers through the app's services, and the
+reset.
+*Why:* an app built only to swap Commons cost about 0.2 s, and the suite built 235 of them
+([plan](../plans/2026-11-30-test-framework-evaluation.md) §12, "For `swappable-commons-source`").
+On the shared app the examples cost what a `testDbApp` example does.
 
 ## 3. Concurrency: lock, invariant and stress tests
 
@@ -481,10 +513,11 @@ logins on its account (CI plan, "Anonymous Wikimedia access").
 `generate.baseline`, `import.latencyMs`, `import.pageSize` and `wlxjury.test.mariadb-image`; the
 Gatling flags (`gatling.*`, the stress flags of performance §1.3) go through
 `Gatling / javaOptions`. Everything else uses fakes: `FakeCommonsSource`, `FakeWikimedia`,
-`FakeMonumentListSource`, mock servers. The shared app (`testDbApp`) has the live bindings: a spec
-whose request runs an import or a distribution job (jobs run inline) or asks Commons on the
-request's thread takes `testDbAppWith(services.NoLiveWikimedia.bindings: _*)` (an empty Commons, no
-monument lists, empty categories); the users page's wiki-account look-up (`Global.commons`) is
+`FakeMonumentListSource`, mock servers. The shared app (`testDbApp`) has the live bindings unless
+the example sets fakes (§2.6): a spec whose request runs an import or a distribution job (jobs run
+inline) or asks Commons on the request's thread takes
+`testDbAppFaking(SharedWikimedia.Fakes.offline)` or `testDbAppWith(services.NoLiveWikimedia.bindings: _*)`
+(an empty Commons, no monument lists, empty categories); the users page's wiki-account look-up (`Global.commons`) is
 answered by the account specs' `OfflineWikiAccounts`. A sweep: the suite under
 `strace -f -e trace=connect`; a test JVM's `connect()` to a non-loopback address is a leak (`jsTest`'s
 `npm ci` reaches the npm registry, which is not a spec). *Why:* no network
@@ -542,7 +575,7 @@ the awaited code completes (`ProvidersSpec`'s slow endpoint, `CommonsFileCheckSp
 request), `eventually` on the state (a job's committed step, `JobScheduler.heldJobs`), a lock wait
 (`LockWaits`, §3.1), a job awaited to its end (the job specs' voters vote until it is done), a
 direct call of the poll it would wait for (`JobScheduler.poll`), or a timestamp written back by SQL
-for an order by time (`CommentsFilterSpec`). That nothing happened is shown once the work that
+for an order by time (`CommentsFilterDbSpec`). That nothing happened is shown once the work that
 could do it is done: the service's tasks run out (`LocalImageCacheServiceSpec`'s `TrackingEc`),
 the scheduler let the job go. A lease or a lock timeout that runs on the database's clock (the job
 lease's `NOW(3)`, the vote gate's `innodb_lock_wait_timeout`) is backdated by SQL where the example
@@ -626,7 +659,8 @@ master pushes and weekly), about 10 minutes with the cold compile (16 in one for
 manual runs, `release/*` PRs and PRs labelled `query-plans` (§4.5), never in `coverage.yml`; `deployment.yml`: the Python tests and the release
 tests; `coverage.yml`: the same suite instrumented (§9); `integration.yml`: the live group
 weekly. The check to require on `master` is `CI / sbt test (mariadb:10.6.22)` (CI plan, U8);
-coverage is never required.
+coverage is never required. Planned with the one-off reformat: `format.yml`'s `scalafmt` job,
+`sbt fmtCheck` alone, without a database (workflow §5.5).
 
 **8.4 Read results by totals and exit code.** A failure-path test may log `[error]`; the totals and
 the process's exit code decide. Full logs stay under `target/checks/`.
@@ -1083,6 +1117,7 @@ accumulate until `target/browser-test/` is deleted.
 | 6.1 no CSS-class assertions | review | planned: a scan of `test/` and `javascript-test/` for class selectors, with an allowlist of classes that are the behaviour (`is-invalid`, `active`; Jest's `show`, `collapsed`, `tomselected`, `loading`) |
 | 6.2 no assertion on a missing element | review; `one()` in `browser-test/lib/actions.js` | review; the browser tests' helper requires exactly one match |
 | 6.4 messages in all four files | `views.MessagesCompletenessSpec` | enforced |
+| 8.3 formatted sources (workflow §5.5) | `sbt fmtCheck`; CI's `scalafmt` job | planned with the one-off reformat |
 | 9 coverage | `coverage.yml` (report only) | enforced as a report; no minimum (planned after a stable baseline) |
 | 9.5 the PR comment reads its artifact as validated data, never the PR's code | `scripts/test_coverage_reports.py` (a step of `coverage.yml`); review of `coverage-comment.yml` | enforced for the parser; the workflow by review |
 | 9.4 story IDs known, guide anchors exist | `scripts/story-coverage.py` in `ci.yml` (with its `--self-test`); the `storyLabels` fixture in each browser test | enforced |
@@ -1112,7 +1147,7 @@ Ids continue the dependencies doc's T1–T4.
   (`Round.VoteGateWaitSeconds`, a constant in the statement): only a setting for the gate's wait
   would shorten them. `SourcePreviewSpec`'s two fill-signal examples sleep 5 ms four times so that
   a fill's, a Retry's and a preview's `NOW(3)` fall in different milliseconds; fix: their
-  timestamps set back by SQL, as `RoundJobHoldSpec` does for a contest change.
+  timestamps set back by SQL, as `RoundJobHoldDbSpec` does for a contest change.
 - **T8 (4.2):** `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec` and `ExportsSpec` have no
   self-test that their scan still matches anything.
 - **T9 (10.4):** tests that work on the fixture contest's Rounds page after its load, which a

@@ -21,6 +21,8 @@ For every change with tests, and every change that should have them. Each line p
   app truncates (§2.1).
 - [ ] `running(app)` is followed by `SharedTestDb.reregisterDefault()` in a `finally` (§2.4).
 - [ ] The spec seeds what it reads; a raw `INSERT INTO vote` keeps `round_image` (§2.5).
+- [ ] A new example that fakes only Commons, the monument lists or a category's files does it on
+  the shared app (`testDbAppFaking`), not on an app of its own (§2.6).
 - [ ] The spec is fork-safe: no fixed path another spec reads, no fixed port, nothing another spec
   must have done first in its JVM. It sets up the state it needs itself (a group of its own is
   another JVM and doesn't help) and takes unique resources; a spec that must have a shared
@@ -76,6 +78,8 @@ For every change with tests, and every change that should have them. Each line p
 
 ## Before merge
 
+- [ ] The PR's Scala and sbt files are formatted (`sbt fmtCheck`); a change to `.scalafmt.conf`
+  comes with its reformat ([workflow](../workflow/practices.md) §5.5).
 - [ ] Every review thread (CodeRabbit's or a person's) has a reply on the thread (the fixing
   commit, or a reply per [workflow](../workflow/practices.md) §3.1) and is resolved; the `master`
   ruleset blocks the merge otherwise. No CodeRabbit review (rate limit) is no reason to wait

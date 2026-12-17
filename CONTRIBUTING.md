@@ -13,6 +13,24 @@ linked below; this page is the short version.
   and empties the target of a link.
 - Enable the repository's git hooks once per clone: `git config core.hooksPath .githooks`
   (see [Private strings](#private-strings); worktrees share the setting).
+- Set your IDE to format Scala with scalafmt: see [Formatting](#formatting).
+
+## Formatting
+
+Scala and sbt files are formatted by scalafmt with `.scalafmt.conf` (120 columns, your line breaks
+kept where they are legal, docstrings not rewrapped, imports sorted). `sbt fmt` formats every
+source and the build files, `sbt fmtCheck` checks them; run `sbt fmt` before committing.
+
+- **IntelliJ:** Settings › Editor › Code Style › Scala › Formatter: *scalafmt* (it reads
+  `.scalafmt.conf` and downloads its version); "Reformat on save" is optional. IntelliJ's own
+  formatter formats differently.
+- **Metals / VS Code:** formats with `.scalafmt.conf` by default.
+- **The hook (optional):** with a native `scalafmt` of the config's version on your `PATH`, the
+  `pre-commit` hook also refuses staged Scala and sbt files that scalafmt would change; without
+  one it skips that part. Install it with coursier (`cs install scalafmt:<version>`) or from the
+  scalafmt release's binary, checked against its SHA-256
+  ([dependencies practices](docs/dependencies/practices.md) §4.3).
+- A change to `.scalafmt.conf` comes with its reformat (`sbt fmt`) in the same PR.
 
 ## Branches, PRs and merging
 

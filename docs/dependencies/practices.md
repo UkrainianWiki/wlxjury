@@ -112,6 +112,14 @@ days or more before 2026-11-04; `caniuse-lite` is the data that `.browserslistrc
 read from, so updating it moves the range); Python tools at exact versions where installed
 (`playwright==1.48.0`). *Why:* the same commit must build the same thing next month.
 
+**2.1a The formatter is pinned in two places.** `project/plugins.sbt` pins the `sbt-scalafmt`
+plugin (2.5.6, released 2025-10-30), and `version` in `.scalafmt.conf` pins scalafmt itself
+(3.11.5, released 2026-07-27), which the plugin fetches from Maven Central through coursier;
+IntelliJ and Metals read the same `version`. sbt-scalafmt 2.6.x refuses to run on sbt below
+1.12.9 (the build is on 1.9.6), so the plugin moves with an sbt update. A new scalafmt version
+reformats code: its PR runs `sbt fmt` and carries the reformat (workflow §5.5). *Why:* the
+formatter's output is part of what CI checks; an unpinned formatter would fail unchanged code.
+
 **2.2 Actions by commit SHA.** A workflow `uses:` a third-party action by its full commit SHA, with
 the tag as a comment: `sbt/setup-sbt@ecad189dd245444b9ae0a0cd5922fd938b88906f # v1.5.12`.
 *Why:* a tag can be moved to other code; a SHA can't. First-party `actions/*` follow the same
@@ -216,6 +224,13 @@ step fails on a mismatch. A git fetch by full commit SHA (the scalawiki action) 
 
 **4.2 Prefer a pinned image or action** to a download in a `run:` step.
 
+**4.3 The native scalafmt for the optional hook** (CONTRIBUTING.md, "Formatting") is installed by
+each person, not by a script: with coursier (`cs install scalafmt:3.11.5`, from Maven Central),
+or as the scalafmt release's binary, checked against the SHA-256 that GitHub lists for the asset
+(3.11.5's `scalafmt-linux-glibc`:
+`4a29c3651f64fbaf9adcca01c6ac2ba0e8281a3d20e08c12b152582139fae290`). The hook runs it only when
+its version is `.scalafmt.conf`'s.
+
 ## 5. Updates
 
 **5.1 One update, one PR.** An update PR changes one library or one coherent group (Play and its
@@ -250,7 +265,8 @@ The compatibility lint's tools are MIT; `caniuse-lite`'s data is CC-BY-4.0 (attr
 tooling only, not shipped). `allure`, `allure-playwright` and `allure-js-commons` are Apache-2.0;
 their transitive packages are MIT, Apache-2.0, ISC, BSD, BlueOak-1.0.0 (`glob`, `minimatch` …),
 PSF-2.0 (`argparse`) and `dompurify`'s MPL-2.0 or Apache-2.0: all permissive or with a permissive
-choice, and test tooling only.
+choice, and test tooling only. `sbt-scalafmt` and scalafmt are Apache-2.0 (build tools,
+never packaged).
 
 **6.2 Vendored files keep their notice.** A copied file keeps its upstream copyright and license
 header (`jquery.raty.js`: MIT; `jquery.hotkeys.js`: dual MIT or GPL v2); a file without

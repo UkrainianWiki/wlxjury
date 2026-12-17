@@ -51,7 +51,7 @@ sbt "testOnly db.scalikejdbc.*"                       # Run all DB tests
 
 Run checks through `python scripts/agent-check.py -- COMMAND`: it saves full output under `target/checks/`, prints a bounded summary, preserves the exit code, stops a stalled run after `--timeout` (default 1200 s, exit 124) and takes a slot of the sbt lock with `--lock` (the whole lock, for a run that must be alone, with `--lock --exclusive`). Run a check longer than the Bash tool's 600 s foreground limit with `run_in_background`. Details (the lock's slots and their `owner` files, time limits, waits, models and effort): [workflow](docs/workflow/practices.md) §4.2 and §9, [testing](docs/testing/practices.md) §8.1a.
 
-Compile changed Scala/tests before a costly run. Where `python` isn't installed (current Linux distributions), run the scripts with `python3`. On Linux and macOS run sbt itself:
+Format Scala with `sbt fmt` (`sbt fmtCheck` checks; `.scalafmt.conf`, workflow §5.5), in the same locked sbt run as the compile. Compile changed Scala/tests before a costly run. Where `python` isn't installed (current Linux distributions), run the scripts with `python3`. On Linux and macOS run sbt itself:
 
 ```bash
 python3 scripts/agent-check.py --lock -- env -u COMMONS_USER -u COMMONS_PASSWORD -u SCALAWIKI_LOGIN -u SCALAWIKI_PASSWORD sbt -J-Xmx3g -J-Dfile.encoding=UTF-8 'set Test / javaOptions ++= Seq("-Dfile.encoding=UTF-8")' 'Test/compile' 'testOnly controllers.contest.ContestFilesPageSpec'

@@ -574,3 +574,11 @@ addCommandAlias(
     ";Gatling/testOnly gatling.simulations.RoundManagementSimulation" +
     ";Gatling/testOnly gatling.simulations.AggregatedRatingsSimulation"
 )
+
+// scalafmt: `Test`'s sources leave out the simulations (above), so the Gatling configuration gets
+// the plugin's settings of its own, which `scalafmtAll` and `scalafmtCheckAll` then include. `fmt`
+// formats the build files and every source, `fmtCheck` checks them, the build files first (a failed
+// check stops the alias) (docs/plans/2026-12-17-scalafmt-check.md §7.1; workflow practices §5.5).
+org.scalafmt.sbt.ScalafmtPlugin.scalafmtConfigSettings(Gatling)
+addCommandAlias("fmt", "; scalafmtSbt; scalafmtAll")
+addCommandAlias("fmtCheck", "; scalafmtSbtCheck; scalafmtCheckAll")
