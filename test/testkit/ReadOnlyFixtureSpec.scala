@@ -1,10 +1,13 @@
 package testkit
 
 import db.scalikejdbc.{SharedPlayApp, SharedTestDb}
-import org.specs2.execute.{AsResult, Failure, Result}
+import org.specs2.execute.{AsResult, Error, Failure, Result}
 import org.specs2.specification.{AroundEach, BeforeAll}
 import play.api.Application
 import play.api.inject.guice.GuiceableModule
+
+import scala.annotation.tailrec
+import scala.util.Try
 
 /** The base of a spec through the shared Play app whose examples only read (testing practices
   * §2.1b): the tables cleaned once and the fixture (`F`) built once, before the first example
@@ -12,15 +15,18 @@ import play.api.inject.guice.GuiceableModule
   * as the fixture left it ([[readApp]]), each with the caches a cleanup resets reset
   * (`SharedTestDb.resetCaches`), and read the fixture as [[fixture]].
   *
-  * Each example runs under the [[WriteCheck]]: a row written, updated or deleted by anything (the
-  * app's request, the test's own code, a thread left running) fails the example, naming MariaDB's
-  * counters and the tables that changed, and the fixture is built again before the next example, so
-  * that a writing example fails alone. An example that writes belongs in a spec that cleans per
-  * example ([[AppDbSpec]]): a spec that mixes the two splits in two. Page GETs write nothing (the
-  * contest switch and `last_seen` are the cookie); a Bearer request (`api_token.last_used_at`) or an
-  * OAuth sign-in writes.
+  * Each example runs under the [[WriteCheck]]: a table whose rows or definition differ from the
+  * fixture's after the example (a row written, a `TRUNCATE`, an `ALTER`, by the app's request, the
+  * test's own code or a thread left running) fails it, naming the tables, and the fixture is built
+  * again before the next example, so that a writing example fails alone. An example that writes
+  * belongs in a spec that cleans per example ([[AppDbSpec]]): a spec that mixes the two splits in
+  * two. Page GETs write nothing (the contest switch and `last_seen` are the cookie); a Bearer request
+  * (`api_token.last_used_at`) or an OAuth sign-in writes.
   *
-  * `testDbApp` and its variants clean the tables, so here they refuse.
+  * `testDbApp` and its variants clean the tables, so here they refuse, and so does every cleanup in
+  * an example (`SharedTestDb.truncateAll`, `withCsrfApp`, `ProductionFilters.withSharedApp`): they
+  * end in `SharedTestDb.refusingCleanups`'s error. A failed build is every example's error, with its
+  * own cause.
   */
 abstract class ReadOnlyFixtureSpec[F] extends AppDbSpec with BeforeAll with AroundEach {
 
@@ -29,19 +35,27 @@ abstract class ReadOnlyFixtureSpec[F] extends AppDbSpec with BeforeAll with Arou
 
   @volatile private var built: Option[F] = None
 
+  /** Why the last build failed, if it did: each example's error until a build succeeds. */
+  @volatile private var buildError: Option[Throwable] = None
+
   private val check = new WriteCheck(() => setUp())
 
   /** The fixture [[buildFixture]] built. */
   protected final def fixture: F =
     built.getOrElse(throw new IllegalStateException("the fixture is built in beforeAll, before the first example"))
 
-  override def beforeAll(): Unit = setUp()
+  override def beforeAll(): Unit = { val _ = setUp() }
 
-  private def setUp(): Unit = {
-    SharedPlayApp.init()
-    SharedPlayApp.truncateAll()
-    built = Some(buildFixture(SharedPlayApp.app))
-    check.reset()
+  /** The cleanup, the build and the write check's baseline; the error that stopped them, if one did. */
+  private def setUp(): Option[Throwable] = {
+    built = None
+    buildError = Try {
+      SharedPlayApp.init()
+      SharedPlayApp.truncateAll()
+      built = Some(buildFixture(SharedPlayApp.app))
+      check.reset()
+    }.failed.toOption
+    buildError
   }
 
   /** `body` with the shared app, its tables as the fixture left them. */
@@ -70,50 +84,108 @@ abstract class ReadOnlyFixtureSpec[F] extends AppDbSpec with BeforeAll with Arou
       additionalConfig: Map[String, String]
   ): T = refuse("testDbAppWith")
 
-  override protected def around[R: AsResult](r: => R): Result = check { SharedTestDb.resetCaches(); r }
+  override protected def around[R: AsResult](r: => R): Result = buildError match {
+    case Some(e) => ReadOnlyFixtureSpec.buildFailed(e)
+    case None    =>
+      check {
+        SharedTestDb.resetCaches()
+        SharedTestDb.refusingCleanups(
+          "a cleanup in a ReadOnlyFixtureSpec's example would take the fixture away (truncateAll, withCsrfApp, " +
+            "withSharedApp): an example that needs one goes to a spec that cleans per example (testing practices §2.1b)"
+        )(r)
+      }
+  }
 }
 
-/** [[ReadOnlyFixtureSpec]]'s write check: MariaDB's global write counters ([[DbWrites]]) read before
-  * and after each example, and the tables' checksums to name what changed. A write since the last
-  * check (between examples: a thread left running) or in the example fails the example, and
-  * `rebuild` runs (the cleanup and the fixture again, which ends in [[reset]]): before the example
-  * for a write before it, after it for one in it.
+private[testkit] object ReadOnlyFixtureSpec {
+
+  /** An example's error when the fixture's build failed: the build's own exception and message. */
+  def buildFailed(e: Throwable): Result = Error(s"the fixture's build failed: $e", e)
+}
+
+/** [[ReadOnlyFixtureSpec]]'s write check: the database's state ([[DbWrites.State]], the tables'
+  * checksums and definitions) after each example against its baseline, taken after the fixture's
+  * build, and before each example, for a write between two (a thread left running). A table that
+  * differs fails the example, naming it, and so does a transaction of another connection left open
+  * with rows written ([[DbWrites.openWrites]], waited for a moment first; `INNODB_TRX`'s cache, so
+  * one opened within 100 ms may not show), whose rows would show or go when it ends. The state is
+  * read only when MariaDB's counters ([[DbWrites.Counters]]) moved since the last check, its
+  * definitions only when DDL ran: without, nothing could have changed. The counters decide nothing
+  * else (a read can move them) and are detail in the message. On a failure `rebuild` runs (the
+  * cleanup and the fixture again, which ends in [[reset]], or the error that stopped it): before the
+  * example for a change before it, after it for one in it.
   */
-final class WriteCheck(rebuild: () => Unit) {
+final class WriteCheck(rebuild: () => Option[Throwable]) {
+  import WriteCheck._
 
-  @volatile private var last: DbWrites.Counters = _
-  @volatile private var sums: Map[String, Long] = Map.empty
+  @volatile private var base: DbWrites.State = _
+  @volatile private var counters: DbWrites.Counters = _
 
-  /** The counters and checksums now are the baseline: after the fixture's build. */
+  /** The state now is the baseline: after the fixture's build. Taken when nothing writes: no other
+    * connection's transaction open with rows written (one the build left would commit or roll back
+    * later; read fresh, up to 100 ms after the last read), and the counters the same before and
+    * after the state is read. Taken again while either holds, up to [[Tries]] times, then refused
+    * (the build's error, every example's).
+    */
   def reset(): Unit = {
-    sums = DbWrites.checksums()
-    last = DbWrites.counters()
+    @tailrec def take(left: Int): Unit = {
+      val c0 = DbWrites.counters()
+      val open = DbWrites.openWrites(fresh = true)
+      val s = DbWrites.state()
+      val c1 = DbWrites.counters()
+      if (c1 == c0 && open.isEmpty) { base = s; counters = c1 }
+      else if (left > 1) { Thread.sleep(PauseMs); take(left - 1) }
+      else throw new IllegalStateException(
+        "the database was still written while the write check took its baseline after the fixture's build (" +
+          (Option.when(c1 != c0)((c1 - c0).toString) ++ Option.when(open.nonEmpty)(
+            open.mkString("transactions open: ", ", ", ""))).mkString("; ") +
+          "): something the build started still writes")
+    }
+    take(Tries)
   }
 
   def apply[R: AsResult](r: => R): Result = {
-    require(last != null, "the write check's baseline is taken after the fixture's build (reset)")
-    val before = writes("since the last check, before this example")
-    before.foreach(_ => rebuild())
-    val result = AsResult(r)
-    val during = writes("in this example")
-    during.foreach(_ => rebuild())
-    val found = before.toSeq ++ during
-    if (found.isEmpty) result
-    else Failure(((if (result.isSuccess) Nil else Seq(result.message)) ++ found).mkString("; "))
+    if (base == null) return Error("the write check has no baseline: the fixture's build ends in reset()")
+    val before = changes("since the last check, before this example")
+    before.flatMap(_ => rebuild()) match {
+      case Some(e) => Error(s"${before.getOrElse("")}; the fixture's build again failed: $e", e)
+      case None    =>
+        val result = AsResult(r)
+        val during = changes("in this example")
+        during.foreach(_ => rebuild())
+        val found = before.toSeq ++ during
+        if (found.isEmpty) result
+        else Failure(((if (result.isSuccess) Nil else Seq(result.message)) ++ found).mkString("; "))
+    }
   }
 
-  /** A failure's message if the counters moved since `last` (then the baseline moves on). */
-  private def writes(when: String): Option[String] = {
+  /** A failure's message if a table differs from the baseline or a transaction is left open with
+    * rows written; the counters' baseline moves on.
+    */
+  private def changes(when: String): Option[String] = {
+    @tailrec def open(left: Int): Seq[String] = {
+      val o = DbWrites.openWrites(fresh = false)
+      if (o.isEmpty || left <= 1) o else { Thread.sleep(PauseMs); open(left - 1) }
+    }
+    val left = open(Tries)
     val now = DbWrites.counters()
-    val moved = now - last
-    last = now
-    Option.when(!moved.isZero) {
-      val tables = DbWrites.changed(sums)
-      val where =
-        if (tables.isEmpty) "no table's checksum changed: a write rolled back or undone"
-        else s"tables changed: ${tables.mkString(", ")}"
-      s"the database was written $when ($moved; $where): a ReadOnlyFixtureSpec's examples only read, " +
+    val moved = now - counters
+    counters = now
+    val tables =
+      if (moved.isZero) Nil
+      else DbWrites.state(Option.when(moved.ddl == 0)(base)).changedSince(base)
+    val found = Option.when(tables.nonEmpty)(s"tables changed: ${tables.mkString(", ")}; $moved").toSeq ++
+      Option.when(left.nonEmpty)(left.mkString("a transaction left open with rows written: ", ", ", ""))
+    Option.when(found.nonEmpty) {
+      s"the database was written $when (${found.mkString("; ")}): a ReadOnlyFixtureSpec's examples only read, " +
         "an example that writes goes to a spec that cleans per example (testing practices §2.1b)"
     }
   }
+}
+
+object WriteCheck {
+
+  /** How often the check looks again while something still writes, and its pause between. */
+  val Tries = 5
+  val PauseMs = 50L
 }

@@ -1,26 +1,32 @@
 package testkit
 
 import controllers.Secured
-import db.scalikejdbc.{ApiTokenJdbc, User}
+import db.scalikejdbc.{ApiTokenJdbc, ContestJuryJdbc, SharedPlayApp, SharedTestDb, User}
 import org.specs2.execute.{AsResult, Result}
 import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import scalikejdbc.DB
+import scalikejdbc._
+import security.ProductionFilters
 import testkit.TestData._
 
-/** The write check of [[ReadOnlyFixtureSpec]] ([[WriteCheck]], testing practices §2.1b) on writes and
-  * reads: an insert, an update (`ApiTokenJdbc.touch`, which a row count would miss), a delete and a
-  * rolled-back write each fail the example, naming the counter and the table, and have the fixture
-  * built again; a write between examples fails the next before it runs; page GETs and DAO reads pass;
-  * the check's own reads move nothing. Each example cleans first (an [[AppDbSpec]]), since these write.
+import scala.util.Try
+
+/** The write check of [[ReadOnlyFixtureSpec]] ([[WriteCheck]], testing practices §2.1b): what a
+  * write changes fails the example, naming the tables, and has the fixture built again (an insert,
+  * an update a row count would miss, a delete, a `TRUNCATE`, an index added, a table created; a write
+  * between examples fails the next before it runs); what changes nothing passes (page GETs, DAO
+  * reads, a window function's read, which moves `Handler_update`, a write rolled back), and the
+  * check's own reads move no counter. The base itself, through [[ReadOnlyFixtureProbe]]: a cleanup in
+  * an example refused, a failed build every example's error with its own cause. Each example cleans
+  * first (an [[AppDbSpec]]), since these write.
   */
 class WriteCheckSpec extends AppDbSpec {
 
   /** `body` under a check whose baseline is taken now, and how often it asked for the fixture again. */
   private def checked[R: AsResult](body: => R): (Result, Int) = {
     var rebuilt = 0
-    val check = new WriteCheck(() => rebuilt += 1)
+    val check = new WriteCheck(() => { rebuilt += 1; None })
     check.reset()
     (check(body), rebuilt)
   }
@@ -31,22 +37,32 @@ class WriteCheckSpec extends AppDbSpec {
     play.api.test.Helpers.status(play.api.test.Helpers.route(app,
       FakeRequest(play.api.test.Helpers.GET, path).withSession(Secured.UserName -> viewer.email).withCSRFToken).get)
 
+  private def execute(statement: SQL[Nothing, NoExtractor]): Unit =
+    DB.autoCommit { implicit s => statement.execute.apply(); () }
+
+  /** A probe of the base whose fixture is one contest. */
+  private def probe(): ReadOnlyFixtureProbe[Unit] = new ReadOnlyFixtureProbe[Unit] {
+    override protected def buildFixture(app: Application): Unit = { val _ = createContest() }
+  }
+
   "the write check" should {
 
-    "read its counters and the checksums without moving the counters" in testDbApp { _ =>
+    "read the state and the open transactions without moving the counters" in testDbApp { _ =>
       createContest()
       val before = DbWrites.counters()
-      DbWrites.changed(DbWrites.checksums())
+      DbWrites.openWrites(fresh = false)
+      DbWrites.state()
+      DbWrites.state().changedSince(DbWrites.state())
       (DbWrites.counters() - before).isZero must beTrue
     }
 
-    "fail an insert, naming Handler_write and the table, and have the fixture built again" in testDbApp { _ =>
+    "fail an insert, naming the table and Handler_write, and have the fixture built again" in testDbApp { _ =>
       val user = createUser("Juror", "jury", None)
       val (result, rebuilt) = checked { token(user); ok }
       (result.isFailure must beTrue) and
         (result.message must contain("written in this example")) and
+        (result.message must contain("tables changed: api_token;")) and
         (result.message must contain("Handler_write +1")) and
-        (result.message must contain("tables changed: api_token")) and
         (rebuilt === 1)
     }
 
@@ -54,43 +70,100 @@ class WriteCheckSpec extends AppDbSpec {
       val id = token(createUser("Juror", "jury", None))
       val (result, rebuilt) = checked { ApiTokenJdbc.touch(id); ok }
       (result.isFailure must beTrue) and
+        (result.message must contain("tables changed: api_token;")) and
         (result.message must contain("Handler_update +1")) and
         (result.message must not(contain("Handler_write"))) and
-        (result.message must contain("tables changed: api_token")) and
         (rebuilt === 1)
     }
 
-    "fail a delete, naming Handler_delete and the table" in testDbApp { _ =>
+    "fail a delete, naming the table and Handler_delete" in testDbApp { _ =>
       val contest = createContest()
       val juror = createUser("Juror", "jury", contest.id)
       val round = createRound(contest, 1, "Round 1")
       addJurors(round, juror)
       val (result, rebuilt) = checked { round.deleteUser(juror); ok }
       (result.isFailure must beTrue) and
+        (result.message must contain("tables changed: round_user;")) and
         (result.message must contain("Handler_delete +1")) and
-        (result.message must contain("tables changed: round_user")) and
         (rebuilt === 1)
     }
 
-    "fail a write rolled back, though no table changed" in testDbApp { _ =>
+    "fail a TRUNCATE, which moves no handler counter, only DDL's" in testDbApp { _ =>
+      token(createUser("Juror", "jury", None))
+      val (result, rebuilt) = checked { execute(sql"TRUNCATE TABLE api_token"); ok }
+      (result.isFailure must beTrue) and
+        (result.message must contain("tables changed: api_token; DDL statements +1")) and
+        (rebuilt === 1)
+    }
+
+    "fail an index added, which changes no row" in testDbApp { _ =>
+      createContest()
+      try {
+        val (result, rebuilt) = checked { execute(sql"ALTER TABLE api_token ADD INDEX write_check_probe (name)"); ok }
+        (result.isFailure must beTrue) and
+          (result.message must contain("tables changed: api_token (its definition)")) and
+          (rebuilt === 1)
+      } finally execute(sql"ALTER TABLE api_token DROP INDEX IF EXISTS write_check_probe")
+    }
+
+    "fail a table created, and one dropped" in testDbApp { _ =>
+      createContest()
+      try {
+        val (created, _) = checked { execute(sql"CREATE TABLE write_check_probe (id INT PRIMARY KEY)"); ok }
+        val (dropped, _) = checked { execute(sql"DROP TABLE write_check_probe"); ok }
+        (created.message must contain("tables changed: write_check_probe (created)")) and
+          (dropped.message must contain("tables changed: write_check_probe (dropped)"))
+      } finally execute(sql"DROP TABLE IF EXISTS write_check_probe")
+    }
+
+    "pass a window function's read, though it moves Handler_update" in testDbApp { _ =>
+      val contest = createContest()
+      (1 to 6).foreach(i => createUser(s"Juror $i", "jury", contest.id))
+      val before = DbWrites.counters()
+      val (result, rebuilt) = checked {
+        DB.readOnly { implicit s =>
+          sql"SELECT id, ROW_NUMBER() OVER (ORDER BY fullname DESC) FROM users".map(_.long(2)).list.apply()
+        } must haveSize(6)
+      }
+      (result.isSuccess must beTrue) and (rebuilt === 0) and
+        ((DbWrites.counters() - before).update must beGreaterThan(0L))
+    }
+
+    "pass a write rolled back: the tables as they were" in testDbApp { _ =>
       val user = createUser("Juror", "jury", None)
-      val (result, _) = checked {
-        scala.util.Try(DB.localTx { implicit s =>
+      val (result, rebuilt) = checked {
+        Try(DB.localTx { implicit s =>
           ApiTokenJdbc.create(user.getId, "t", "hash-t", "pt", None)
           throw new IllegalStateException("undo")
-        })
-        ok
+        }).isFailure must beTrue
       }
-      (result.isFailure must beTrue) and
-        (result.message must contain("Handler_write +1")) and
-        (result.message must contain("no table's checksum changed"))
+      (result.isSuccess must beTrue) and (rebuilt === 0)
+    }
+
+    "fail a transaction left open with rows written, and refuse a baseline while one is open" in testDbApp { _ =>
+      val user = createUser("Juror", "jury", None)
+      lazy val check: WriteCheck = new WriteCheck(() => None)
+      check.reset()
+      val db = DB(ConnectionPool.borrow())
+      try {
+        db.begin()
+        db.withinTx { implicit s => ApiTokenJdbc.create(user.getId, "t", "hash-t", "pt", None) }
+        Thread.sleep(110) // INNODB_TRX's cache, filled again 100 ms after the check's last read
+        val result = check(ok)
+        (result.isFailure must beTrue) and
+          (result.message must contain("a transaction left open with rows written: connection ")) and
+          (Try(check.reset()).failed.toOption.map(_.getMessage) must beSome(contain("transactions open: connection ")))
+      } finally {
+        db.rollbackIfActive()
+        db.close()
+      }
     }
 
     "fail a write before the example (a thread left running), with the fixture built again before it runs" in
       testDbApp { _ =>
         val user = createUser("Juror", "jury", None)
         var rebuilt = 0
-        val check = new WriteCheck(() => rebuilt += 1)
+        lazy val check: WriteCheck = new WriteCheck(() => { rebuilt += 1; check.reset(); None })
         check.reset()
         token(user)
         var rebuiltBefore = -1
@@ -103,7 +176,7 @@ class WriteCheckSpec extends AppDbSpec {
     "keep the example's own failure beside the write" in testDbApp { _ =>
       val user = createUser("Juror", "jury", None)
       val (result, _) = checked { token(user); ko("the example's own") }
-      (result.message must contain("the example's own")) and (result.message must contain("Handler_write +1"))
+      (result.message must contain("the example's own")) and (result.message must contain("api_token"))
     }
 
     "pass page GETs and DAO reads, asking for no new fixture" in testDbApp { app =>
@@ -121,4 +194,39 @@ class WriteCheckSpec extends AppDbSpec {
       (result.isSuccess must beTrue) and (rebuilt === 0)
     }
   }
+
+  "a ReadOnlyFixtureSpec's example" should {
+
+    "refuse a cleanup (SharedTestDb's, SharedPlayApp's, a production-filter app's), the fixture kept" in
+      testDbApp { _ =>
+        val p = probe()
+        p.beforeAll()
+        def refused(cleanup: => Any) =
+          Try(cleanup).failed.toOption.map(_.getMessage) must beSome(contain("would take the fixture away"))
+        val result = p.example {
+          refused(SharedTestDb.truncateAll()) and refused(SharedPlayApp.truncateAll()) and
+            refused(ProductionFilters.withApp(_ => ()))
+        }
+        (result.isSuccess must beTrue) and (ContestJuryJdbc.findAll() must haveSize(1)) and
+          (SharedTestDb.truncateAll() must not(throwAn[Exception]))
+      }
+
+    "report a failed build as each example's error, with the build's own cause" in testDbApp { _ =>
+      val p = new ReadOnlyFixtureProbe[Unit] {
+        override protected def buildFixture(app: Application): Unit =
+          throw new IllegalStateException("the build's own cause")
+      }
+      p.beforeAll()
+      forall(Seq(p.example(ok), p.example(ok))) { r =>
+        (r.isError must beTrue) and (r.message must contain("the build's own cause"))
+      }
+    }
+  }
+}
+
+/** [[ReadOnlyFixtureSpec]] with its examples' wrapping (`around`) callable from [[WriteCheckSpec]]:
+  * abstract, so that no runner finds it as a spec; an instance is an anonymous class.
+  */
+abstract class ReadOnlyFixtureProbe[F] extends ReadOnlyFixtureSpec[F] {
+  def example[R: AsResult](r: => R): Result = around(r)
 }
