@@ -9,9 +9,10 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
-import services.{AccountTokenService, LastAdminGuard}
+import services.LastAdminGuard
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
+import LastAdminGuardFixture.{admin, dropped, invitation, role}
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.concurrent.ExecutionContext.Implicits.global
@@ -46,11 +47,6 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
   private def form(u: User, contestId: Long, role: String, extra: (String, String)*): Seq[(String, String)] =
     Seq("id" -> u.getId.toString, "fullname" -> u.fullname, "email" -> u.email, "emailWas" -> u.email, "roles" -> role,
       "contest" -> contestId.toString, "lang" -> "en") ++ extra
-
-  private def admin(email: String, contestId: Long = 10, verified: Boolean = true): User =
-    account(email, Some(contestId), User.ADMIN_ROLE, verified = verified)
-
-  private def role(u: User, contestId: Long = 10): Option[String] = UserContestJdbc.find(u.getId, contestId).map(_.role)
 
   private def invitations(u: User): Long =
     sql"SELECT COUNT(*) FROM account_token WHERE user_id = ${u.getId} AND purpose = ${AccountTokenJdbc.Invitation}"
@@ -197,20 +193,12 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
 
   "an invitation's role" should {
 
-    /** A pending invitation of `u` into contest 10 with the role, sent by `by`: its token. */
-    def invitation(u: User, role: String, by: User, contestId: Long = 10): String =
-      AccountTokenService.create(u.getId, AccountTokenJdbc.Invitation, u.email, Some(contestId), Some(role), by.id)._2
-
     def accept(token: String)(implicit app: Application): Result = {
       implicit val mat: Materializer = app.materializer
       Await.result(call(loginController(new RecordingMail).acceptInvitation(),
         FakeRequest(POST, "/invitation").withFormUrlEncodedBody("token" -> token, "password" -> "a new secret 1",
           "repeat.password" -> "a new secret 1").withCSRFToken), 30.seconds)
     }
-
-    def dropped(log: Seq[String], u: User, contestId: Long = 10): Boolean =
-      log.exists(l => l.startsWith("invitation_role_dropped reason=last_admin") && l.contains(s"accountId=${u.getId}") &&
-        l.contains(s"contestId=$contestId"))
 
     "not demote the contest's last admin when accepted (an invitation a fellow admin, or they, sent): dropped, logged" in {
       testDbApp { implicit app =>
@@ -258,28 +246,6 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
         val (accepted, log) = accountLog(accept(token))
         (accepted.header.status must beLessThan(400)) and (role(b, 10) === Some("admin")) and (role(b, 20) === Some("admin")) and
           (dropped(log, b, 10) must beTrue) and (dropped(log, b, 20) must beTrue)
-      }
-    }
-
-    "not demote the last admin through a Google or Wikimedia acceptance (acceptByProvider)" in {
-      testDbApp { implicit app =>
-        createContests(10)
-        // no password: the provider's verified address accepts the link
-        val b = account("b@example.com", Some(10), User.ADMIN_ROLE, password = None)
-        invitation(b, "jury", b)
-        val (accepted, log) = accountLog(AccountTokenService.acceptByProvider[String](b.getId, b.email)((_, _) => Right(())))
-        (accepted must beRight) and (role(b) === Some(User.ADMIN_ROLE)) and (dropped(log, b) must beTrue)
-      }
-    }
-
-    "not demote the last admin when root sets their password with the invitation pending (setPasswordByAdmin)" in {
-      testDbApp { implicit app =>
-        createContests(10)
-        val b = admin("b@example.com", verified = false)
-        invitation(b, "jury", b)
-        val (set, log) = accountLog(AccountTokenService.setPasswordByAdmin(verifiedRoot(), b.getId, Some(10),
-          hash("a new secret 1"), wikimediaSignIn = false))
-        (set must beRight) and (role(b) === Some(User.ADMIN_ROLE)) and (dropped(log, b) must beTrue)
       }
     }
   }

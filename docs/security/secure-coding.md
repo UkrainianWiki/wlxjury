@@ -377,8 +377,8 @@ any write;
 `UserContest.roles` ignores any other stored value (the membership is inactive).
 
 **Guards.** `security.RoleValuesSpec` (G1: no split of a role value; role form fields
-allowlisted; the allowlist is exact), `RoleAssignmentSpec`, `UserContestSpec` (the DAO's writers;
-"the role constraint", V76's `CHECK`), `UserContestRolesSpec`, `LastAdminGuardSpec` (the last admin),
+allowlisted; the allowlist is exact), `RoleAssignmentSpec` and `RoleAssignmentDbSpec`, `UserContestSpec` (the DAO's writers;
+"the role constraint", V76's `CHECK`), `UserContestRolesSpec`, `LastAdminGuardSpec` and `LastAdminGuardDbSpec` (the last admin),
 `services.JurorRecheckSpec` (a juror set to "No role" while a page is open).
 
 The round form's hidden `"roles"` (always `jury`, `editRound.scala.html`; `round.roles` is
@@ -648,9 +648,10 @@ the same 404 page (N7). The first root of an empty database comes from `/setup` 
 `wlxjury.setup.token` (P20).
 
 **Guards.** `AccountInvitationSpec`, `ShareLinkSpec`, `AdminSetPasswordSpec`, `OwnAccountSpec`,
-`AccountReviewFixesSpec`, `SetupSpec`, `db.scalikejdbc.user.AccountTokenJdbcSpec`, `MultiContestUserSpec`,
+`OwnAccountDbSpec`, `AccountReviewFixesSpec`, `AccountReviewFixesDbSpec`, `SetupSpec`, `db.scalikejdbc.user.AccountTokenJdbcSpec`, `MultiContestUserSpec`,
 `UserControllerSpec`, `AccountSearchSpec`, `WikiTakenPanelSpec`, `RetireAccountSpec`,
-`DuplicateAccountsSpec`, `AccountJoinSpec`, `WikiConfirmSpec`, `PasswordLinksListSpec`, `RemoveMemberSpec`.
+`RetireAccountDbSpec`, `DuplicateAccountsSpec`, `DuplicateAccountsDbSpec`, `AccountJoinSpec`, `WikiConfirmSpec`,
+`PasswordLinksListSpec`, `RemoveMemberSpec`, `RemoveMemberDbSpec`.
 
 **Exceptions.** N5 (postponed): the greeting and invitation are sent "From" the inviter. Duplicate
 wiki accounts are refused at sign-in, not merged; root or an admin joins them after the preview.
@@ -688,7 +689,7 @@ the new version), accepted links and email changes. API tokens survive one's own
 change; `POST /users/tokens/revoke-all` revokes them. Rotating `PLAY_HTTP_SECRET_KEY` ends every
 session ([deployment.md](../deployment.md)).
 
-**Guards.** `SecuredSpec`, `AccountReviewFixesSpec` (H2: old cookies, re-addressed accounts),
+**Guards.** `SecuredSpec`, `AccountReviewFixesSpec` and `AccountReviewFixesDbSpec` (H2: old cookies, re-addressed accounts),
 `PasswordStorageSpec`, `ApiTokenPageSpec`. Planned: G7 `SessionConfigSpec` (S3: `maxAge` set,
 `httpOnly`, production `secure`).
 

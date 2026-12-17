@@ -1,12 +1,12 @@
 package controllers
 package jobs
 
+import controllers.jobs.RoundJobHoldFixture.{Fixture, fixture, hold, round, sourceJob}
 import db.scalikejdbc._
-import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import play.api.Application
-import play.api.libs.json.{JsObject, Json}
+import play.api.libs.json.Json
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
@@ -25,55 +25,18 @@ import scala.concurrent.Future
   * in a message, and logged as requested during the job; the job's release applies it. A round frozen only as a
   * distribution's previous round isn't held: its stop is taken as before. The POST stays its contest's admins':
   * refused, unchanged, to another contest's admin, an organizer, a juror, an inactive membership and the signed out.
+  * The examples without the Play app are in [[RoundJobHoldDbSpec]].
   */
 class RoundJobHoldSpec extends AppDbSpec {
 
-  private case class Fixture(contest: ContestJury, admin: User, organizer: User, juror: User, adminB: User,
-      inactive: User)
-
   /** How the page names a round (views.RoundLabel): its name in quotes, or its number. */
   private def label(r: Round): String = r.name.map(_.trim).filter(_.nonEmpty).fold(r.number.toString)(n => s"“$n”")
-
-  private def fixture(): Fixture = {
-    val contest = contestDao.create(None, "Wiki Loves Earth", 2026, "Ukraine")
-    val other = contestDao.create(None, "Wiki Loves Earth", 2026, "Nepal")
-    def user(name: String, role: String, c: ContestJury) =
-      userDao.create(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = c.id))
-    val admin = user("Admin", "admin", contest)
-    val organizer = user("Org", "organizer", contest)
-    val juror = user("Juror", "jury", contest)
-    val adminB = user("AdminB", "admin", other)
-    // an admin of the other contest whose membership in this one is inactive (no role)
-    val inactive = user("Inactive", "admin", other)
-    UserContestJdbc.createMembership(inactive.getId, contest.getId, User.NO_ROLE)
-    Fixture(contest, admin, organizer, juror, adminB, inactive)
-  }
-
-  /** A distributed round, open or stopped, with the fixture's juror. */
-  private def round(f: Fixture, number: Int, open: Boolean): Round = {
-    val r = roundDao.create(Round(None, number, Some(s"Round $number"), f.contest.getId, active = open,
-      status = Some(if (open) Round.Status.Active else Round.Status.Paused)))
-    r.addUsers(Seq(RoundUser(r.getId, f.juror.getId, "jury", active = true)))
-    r
-  }
-
-  /** A queued job of `kind` holding the round's key (never run here), and the round frozen by it, as its first
-    * step leaves it.
-    */
-  private def hold(f: Fixture, r: Round, kind: String, params: JsObject): Long = {
-    val id = JobJdbc.insert(NewJob(kind, contestId = f.contest.id, subjectType = Some(RoundDistributionHandler.SubjectType),
-      subjectId = r.id, dedupeKey = Some(RoundDistributionHandler.dedupeKey(r.getId)), params = params,
-      createdBy = f.admin.id), owner = None)(AutoSession)
-    DB.localTx { implicit s => Round.lock(Seq(r.getId)); Round.freeze(Seq(r.getId)) }
-    id
-  }
 
   private def addJob(f: Fixture, r: Round) = hold(f, r, RoundRebalanceHandler.Kind, Json.obj("add" -> f.juror.getId))
   private def reassignJob(f: Fixture, r: Round) =
     hold(f, r, RoundRebalanceHandler.Kind, Json.obj("from" -> f.juror.getId, "receivers" -> Seq(f.juror.getId)))
   private def quorumJob(f: Fixture, r: Round) =
     hold(f, r, RoundRebalanceHandler.Kind, Json.obj("action" -> RoundRebalanceHandler.Action.Quorum, "from" -> 0, "to" -> 1))
-  private def sourceJob(f: Fixture, r: Round) = hold(f, r, RoundMembershipHandler.Kind, Json.obj("roundId" -> r.getId))
   private def conflictsJob(action: String)(f: Fixture, r: Round) =
     hold(f, r, services.distribution.RoundConflictsHandler.Kind, Json.obj("roundId" -> r.getId, "action" -> action))
 
@@ -337,35 +300,6 @@ class RoundJobHoldSpec extends AppDbSpec {
         val html = roundsPage(app, f)
         (logged(stopped) must beEmpty) and (stored(stopped) === before) and
           (after(html, stopped) === "Will stay stopped when the job ends.")
-      }
-    }
-
-    "read a stop saved during the job only from the contest's newest entries since the job was created" in {
-      testDbApp { implicit app =>
-        val f = fixture()
-        val stopped = round(f, 1, open = false)
-        val paths = Seq(RoundChanges.Path.StartDuringJob, RoundChanges.Path.StopDuringJob)
-        def entry(path: String) = DB.localTx { implicit s =>
-          ContestChangeJdbc.create(f.contest.id, None, f.admin.getId, ContestChangeJdbc.RoundChanged,
-            detail = Json.obj("round" -> stopped.getId, "number" -> 1, "path" -> path))
-        }
-        // before the job: not read
-        val early = entry(RoundChanges.Path.StopDuringJob)
-        // the job created after it: its time a second back, rather than waiting for another millisecond
-        DB.autoCommit { implicit s =>
-          sql"UPDATE contest_change SET created_at = created_at - INTERVAL 1 SECOND WHERE id = $early".update()
-        } === 1
-        val job = sourceJob(f, stopped)
-        def latest = ContestChangeJdbc.latestRoundPathsSinceJobs(f.contest.getId, Seq(stopped.getId -> job), paths).get(stopped.getId)
-        val none = latest
-        entry(RoundChanges.Path.StopDuringJob)
-        val found = latest
-        // then more of the contest's entries than it reads: its stop beyond them
-        DB.localTx { implicit s =>
-          (1 to ContestChangeJdbc.RecentEntries).foreach(_ => ContestChangeJdbc.create(f.contest.id, None, f.admin.getId,
-            ContestChangeJdbc.RoundChanged, detail = Json.obj("round" -> 99, "number" -> 9, "path" -> RoundChanges.Path.Edit)))
-        }
-        (none must beNone) and (found must beSome(RoundChanges.Path.StopDuringJob)) and (latest must beNone)
       }
     }
 

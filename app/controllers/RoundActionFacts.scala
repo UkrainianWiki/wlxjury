@@ -22,7 +22,7 @@ object RoundActionFacts {
     * given out or held, [[RoundHeader.StartStopPhases]]): Start or Stop, its contest retired (`contestRetired`); root's
     * abandon, the round's latest job one that may be abandoned (`abandonable`, read with the phase); root's release, no
     * fact. Every other fact keeps its default: the header's answers are [[read]]'s for those three
-    * (`RoundHeaderSpec` holds them so), for one statement instead of about twenty.
+    * (`RoundHeaderDbSpec` holds them so), for one statement instead of about twenty.
     */
   def forHeader(round: Round, latestJob: Option[services.jobs.Job])(implicit session: DBSession): RoundFacts =
     ContestJuryJdbc.findById(round.contestId).fold(RoundFacts(abandonable = latestJob.exists(RoundJobGate.abandonOffered)))(
