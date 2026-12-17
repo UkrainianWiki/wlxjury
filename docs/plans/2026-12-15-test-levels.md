@@ -66,7 +66,7 @@ decided.
 | `db-only-out-of-app` | Database-only examples moved to `DbSpec`s. *Done 2026-12-17 in #441: 86 examples of 22 specs (also unused `implicit app` blocks), no measurable time saved* | 29 examples in 5 specs | small | S |
 | `trim-repeats` | Drop app-level repeats of pure specs | `CategoryClauseSpec` (18 truth-table cases through round creation; `CategoryRuleSpec` covers them), `GraphQLApiSpec` (limits, page size), region naming in 4 specs (`RegionSchemeSpec`), `RoundCountsVoteSpec`'s counts (`RoundCountsSpec`) | 5–10 s | S |
 | `round-hold-once` | One spec of the round hold over the pausing job kinds (Start or Stop while a job holds the round, takeover, Abandon versus Retry) with a minimal handler, one integration example per handler | `RoundMembershipHandlerSpec`, `RoundQuorumJobSpec`, `RoundRebalanceJobSpec`, `RoundReassignJobSpec`, partly `RoundConflictsHandlerSpec` | 10–20 s | M |
-| `phase-pages-once` | The 14-phase round fixture and its page loads built once and shared by the specs that read them; next, on `fixture-once-per-spec`'s read-only fixture (one mechanism) | `RoundActionsPagesSpec`, `RoundMenuParitySpec`, `RoundHeadingsSpec`, `RoundLabelPagesSpec`, `RoundRulesPageSpec`, `RoundJurorsPageSpec` | overlaps `round-header-view` | M |
+| `phase-pages-once` | The 14-phase round fixture and its page loads built once and shared by the specs that read them; next, on `fixture-once-per-spec`'s read-only fixture (one mechanism). **Done 2026-12-17 in #454:** page loads, not fixture building, were the cost; `RoundMenuParitySpec` read-only with each page loaded once (`testkit.PageLoads`), `RoundActionsPagesSpec` split, 8 of its 13 examples to `RoundActionsPagesReadSpec`; in one fork the two specs 39.0–57.7 s → 28.6–29.0 s; the rest recorded below | `RoundActionsPagesSpec`, `RoundMenuParitySpec`, `RoundHeadingsSpec`, `RoundLabelPagesSpec`, `RoundRulesPageSpec`, `RoundJurorsPageSpec` | overlaps `round-header-view` | M |
 | `shared-fixtures` | Named fixtures in `testkit` for the scenarios specs rebuild inline (found 2026-12-16 by a second read-only pass): an authorization cast (contests 10 and 20; juror, organizer, admin, inactive, the other contest's admin and juror, root; the `other-*` request helper), a contest with its admin (`adminContest`), the viewers of a phase contest; and the existing `LogCapture`, `TestData.createFiles`/`addToContestCategory` adopted where specs copy them. Deliberate differences (four kinds of "inactive", which contest is "the other", verified or not) are parameters, never hidden; a scenario that is the example's point stays inline | the cast: 24 specs (14 copy the request helper); `adminContest`: about 150 examples in 20 account specs (`AccountJoinSpec` 23, `RoleAssignmentSpec` 21, `AccountSearchSpec` 19); the viewers: 4 round specs and parts of 2; log capture 24 specs; files in a category 57 specs | clarity: about 950 lines of setup; little time | M (one PR per fixture) |
 | `fixture-once-per-spec` | A spec whose examples only read builds its fixture once (one cleanup before it, none per example), with a write check before and after each example so any write fails it: the tables' checksums and definitions against the baseline after the build, read when MariaDB's counters (handler, commit, DDL) moved; a spec that mixes reads and writes splits in two (testing practices §2.1b). Page GETs write nothing to the database (the contest switch and `last_seen` are the cookie); Bearer requests and OAuth sign-in touch their rows | about 40 specs, about 335 truncations: `CommentsReportSpec`, `RoundsFilterSpec`, `CommentsFilterSpec`, `NavbarMenusSpec`, `RoundFrameSpec`, `OwnVotesSpec`, `RoundInfoPageSpec`, … | about 9 s of truncation plus the skipped per-example builds (57–186 ms an example in these specs); sized below. *Top ten done in #453; the rest recorded below, not planned for speed alone (the maintainer, 2026-12-17)* | M |
 
@@ -107,7 +107,7 @@ specs of the sizing, with their estimated saving in seconds (one fork, before #4
   `RoundActionsPagesSpec` and `RoundHeaderSpec`): `RoundActionsPagesSpec` 0.67, `RoundMenuParitySpec`
   0.32, `RoundRulesPageSpec` 0.27, `RoundInfoPageSpec` 0.19, `RoundJurorsPageSpec` 0.17,
   `RoundHeaderSpec` 0.05, `RoundSetupStepsSpec` 0.03; `RoundLabelPagesSpec` and `RoundHeadingsSpec`
-  0 (one example on the fixture each).
+  0 (one example on the fixture each). Re-sized and done, or recorded, under `phase-pages-once` below.
 - *Small savings, 0.1–0.23 each* (about 4.1 s together): `RoundFormRefusalSpec` 0.23,
   `RoundListCsvSpec` 0.19, `RoundTrackSpec` 0.19, `CriteriaResultsPageSpec` 0.18,
   `RoundStatCountsSpec` 0.18, `RoundImagesReviewSpec` 0.17, `RoundJurorsAuthorizationSpec` 0.17,
@@ -124,6 +124,53 @@ specs of the sizing, with their estimated saving in seconds (one fork, before #4
   (about 0.85 s together).
 - *No saving by this mechanism:* `RoundsRowSpec` (its two read-only examples build different
   fixtures) and `RoundPhasesBatchSpec` (two examples, two fixtures).
+
+**`phase-pages-once`, re-sized (2026-12-17, on #452 and #453).** A one-fork run with a scratch
+filter (not committed) logged every request with its time. Page loads, not fixture building, are
+these specs' cost: `RoundActionsPagesSpec` made 1,125 requests (12.8 s of its 19.1 s in that run)
+and `RoundMenuParitySpec` 2,439 (28.7 s of its 35.6 s), against 0.67 s and 0.32 s of fixture building
+(#453's sizing); `RoundRulesPageSpec` 498, `RoundJurorsPageSpec` 339, `RoundHeadingsSpec` 256,
+`RoundLabelPagesSpec` 116, `RoundInfoPageSpec` 66, `RoundSetupStepsSpec` 61. The lever is the
+pages that several examples of a spec load with the same request: `RoundMenuParitySpec`'s
+examples load the tabs, the lines tab and the preview of the same 14 rounds for the same ten
+accounts, and the statistics' and File rules' examples of `RoundActionsPagesSpec` the same pages
+(File rules' organizer example also follows the frame's links, its own page among them). Loading
+each page once (`testkit.PageLoads` in the read-only fixture, testing practices §2.1b) is the
+saving; building the fixture once is a small part of it.
+
+**`phase-pages-once`, done (2026-12-17, in #454).** `RoundMenuParitySpec`'s six examples only read
+(their list versions and previews now made in the fixture): a `ReadOnlyFixtureSpec` with its
+pages loaded once, 2,439 → 1,023 page loads. `RoundActionsPagesSpec` 13 → 5 examples (the buttons'
+matrix, whose rounds are made rated with a disqualified file and a conflict of interest; the
+Pause reason under a job; root on a retired contest; a Start pressed; the wiring for root, a
+series admin and an admin who judges, whose series grant and failed change would change the shared
+rounds' headers); the other 8 (the statistics' Pause/Resume, its header and its messages, File
+rules', Matching files', Jurors and voting's and the preview's headers, the new-round form) are
+`RoundActionsPagesReadSpec`'s, 1,125 → 860 page loads between the two. Each read-only round has a
+list version and a queued preview, as the examples that needed them made them (its phase
+unchanged); `RoundMenuParitySpec`'s Open round is one of 15 rounds where two examples had it alone.
+Every assertion kept. In one fork (three alternating runs, each after a warm-up spec in a fresh
+JVM; the host shared): `RoundActionsPagesSpec` 29.0 / 24.2 / 18.7 s before, 10.3 / 10.4 / 9.9 s
+plus the read spec's 6.0 / 5.4 / 5.5 s after; `RoundMenuParitySpec` 28.6 / 26.1 / 20.3 s before,
+13.7 / 12.8 / 13.5 s after; the two together 57.7 / 50.4 / 39.0 → 29.0 / 28.6 / 28.8 s (10–29 s,
+about 21 s by the medians).
+
+Planned for this step and not covered, with the estimated saving in one fork and why:
+
+- `RoundRulesPageSpec`, about 0.5 s: five read-only examples over the phases, but on different
+  requests (with or without `Accept-Language`, with or without the session's contest), so they
+  share about 14 page loads; their fixtures differ (a series grant, another contest's viewers),
+  and a sixth example adds jurors to the rounds being created.
+- `RoundJurorsPageSpec`, about 0.6 s: three examples over the phases share about 18 loads of the
+  admin's page; their fixtures differ (a candidate juror, a rated round of each phase given out).
+- `RoundHeadingsSpec`, about 1.3 s only if merged into `RoundActionsPagesReadSpec`, whose pages
+  are about 112 of its 252 loads (an admin's and an organizer's statistics, File rules, Jurors and
+  voting and Disqualified tab); on a fixture of its own it saves one build. Not merged: the outline
+  and the buttons are two subjects.
+- `RoundLabelPagesSpec`, 0: its phase example renames its rounds, one example on its fixture.
+- `RoundInfoPageSpec` (0.19), `RoundHeaderSpec` (0.05), `RoundSetupStepsSpec` (0.03): no read-only
+  example over the phases; their read-only examples are #453's list above (not converted for speed
+  alone).
 
 Smaller findings, done alongside the specs they touch: HTML read by regex where Jsoup is used
 elsewhere (`LayoutSpec`, `GalleryRegionsSpec`), view specs selecting by CSS class, an app started
