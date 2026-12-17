@@ -10,14 +10,10 @@
 // are saved as they are, "Give out the files" is pressed with nothing ticked (refused), and the typed list is never
 // given out.
 import { test, expect } from '../lib/fixtures.js';
+import { openCollapse } from '../lib/actions.js';
 
-/** Opens New and extra files' "Add extra files" and waits for its opening to end (Bootstrap's `show`, the transition
-  * done): while it opens the panel clips its content and Playwright scrolls inside it, so the panel's growth moves a box
-  * between the press and the release, and a `check()` then fails with "did not change its state" (A-42's flake). */
-const openExtraFiles = async (newFiles) => {
-  await newFiles.getByRole('button', { name: 'Add extra files' }).click();
-  await expect(newFiles.locator('#collapseAddFiles')).toHaveClass(/\bshow\b/);
-};
+/** Opens New and extra files' "Add extra files", its opening ended (`openCollapse`). */
+const openExtraFiles = (newFiles) => openCollapse(newFiles.getByRole('button', { name: 'Add extra files' }));
 
 test.describe('an admin', () => {
   test.use({ role: 'admin' });

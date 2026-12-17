@@ -6,6 +6,7 @@
 // are answered here too (none).
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from '../lib/fixtures.js';
+import { openCollapse } from '../lib/actions.js';
 import { formPosts } from '../lib/form-posts.js';
 
 /** Commons' suggestions: none (a page's route goes before the guard's). */
@@ -35,7 +36,7 @@ test.describe('the new-round form', () => {
       // no category yet: the section starts closed
       const toggle = page.locator('a[href="#collapseImageFiltering"]');
       await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-      await toggle.click();
+      await openCollapse(toggle);
 
       const only = page.getByRole('combobox', { name: 'Only files in category' });
       const second = page.getByRole('combobox', { name: 'Leave out files in category' });
@@ -89,7 +90,7 @@ test.describe('the new-round form', () => {
       diagnostics.expectStatus(400); // the refused form, shown again
       await noSuggestions(page);
       await page.goto(`/admin/rounds/new?contestId=${fixture.contestId}`);
-      await page.locator('a[href="#collapseImageFiltering"]').click();
+      await openCollapse(page.locator('a[href="#collapseImageFiltering"]'));
       await typeCategory(page, 'source', 'Category:Lakes of Ukraine');
       await page.getByText('More category options').click();
       await page.getByRole('radio', { name: 'Files may be in either category' }).check();
