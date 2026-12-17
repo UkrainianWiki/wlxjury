@@ -542,7 +542,7 @@ the awaited code completes (`ProvidersSpec`'s slow endpoint, `CommonsFileCheckSp
 request), `eventually` on the state (a job's committed step, `JobScheduler.heldJobs`), a lock wait
 (`LockWaits`, §3.1), a job awaited to its end (the job specs' voters vote until it is done), a
 direct call of the poll it would wait for (`JobScheduler.poll`), or a timestamp written back by SQL
-for an order by time (`CommentsFilterSpec`). That nothing happened is shown once the work that
+for an order by time (`CommentsFilterDbSpec`). That nothing happened is shown once the work that
 could do it is done: the service's tasks run out (`LocalImageCacheServiceSpec`'s `TrackingEc`),
 the scheduler let the job go. A lease or a lock timeout that runs on the database's clock (the job
 lease's `NOW(3)`, the vote gate's `innodb_lock_wait_timeout`) is backdated by SQL where the example
@@ -1112,7 +1112,7 @@ Ids continue the dependencies doc's T1–T4.
   (`Round.VoteGateWaitSeconds`, a constant in the statement): only a setting for the gate's wait
   would shorten them. `SourcePreviewSpec`'s two fill-signal examples sleep 5 ms four times so that
   a fill's, a Retry's and a preview's `NOW(3)` fall in different milliseconds; fix: their
-  timestamps set back by SQL, as `RoundJobHoldSpec` does for a contest change.
+  timestamps set back by SQL, as `RoundJobHoldDbSpec` does for a contest change.
 - **T8 (4.2):** `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec` and `ExportsSpec` have no
   self-test that their scan still matches anything.
 - **T9 (10.4):** tests that work on the fixture contest's Rounds page after its load, which a

@@ -8,7 +8,7 @@ import org.slf4j.LoggerFactory
 import play.api.inject.guice.GuiceApplicationBuilder
 import scalikejdbc._
 import services.PasswordHasher
-import testkit.AppDbSpec
+import testkit.DbSpec
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.MessageDigest
@@ -18,7 +18,7 @@ import scala.util.Try
 /** How [[User]] stores password hashes: only in place of the hash it read, never logged, and
   * a failed rehash never fails a sign-in.
   */
-class UserPasswordSpec extends AppDbSpec {
+class UserPasswordSpec extends DbSpec {
 
   private def legacy(password: String): String =
     MessageDigest.getInstance("SHA-1").digest(password.getBytes(UTF_8)).map(b => f"${b & 0xff}%02x").mkString
@@ -42,35 +42,31 @@ class UserPasswordSpec extends AppDbSpec {
 
   "the rehash on sign-in" should {
     "replace only the hash it read: a password changed meanwhile is kept" in {
-      testDbApp { _ =>
-        val user = User.create(User("A", "a@example.com", password = Some(legacy("old"))))
-        val read = stored(user.getId).get
-        User.setPassword(user.getId, "new")
-        val changed = stored(user.getId)
+      val user = User.create(User("A", "a@example.com", password = Some(legacy("old"))))
+      val read = stored(user.getId).get
+      User.setPassword(user.getId, "new")
+      val changed = stored(user.getId)
 
-        User.replaceHash(user.getId, read, PasswordHasher.default.hash("old")) must beFalse
-        stored(user.getId) === changed
+      User.replaceHash(user.getId, read, PasswordHasher.default.hash("old")) must beFalse
+      stored(user.getId) === changed
 
-        val upgraded = PasswordHasher.default.hash("new")
-        User.replaceHash(user.getId, changed.get, upgraded) must beTrue
-        stored(user.getId) === Some(upgraded)
-      }
+      val upgraded = PasswordHasher.default.hash("new")
+      User.replaceHash(user.getId, changed.get, upgraded) must beTrue
+      stored(user.getId) === Some(upgraded)
     }
 
     "not fail the sign-in when the hash can't be stored, logging the account id only" in {
-      testDbApp { _ =>
-        val user = User.create(User("A", "a@example.com", password = Some(legacy("old")))).copy(password = Some(legacy("old")))
-        val newHash = PasswordHasher.default.hash("old")
-        val (signedIn, lines) = logged {
-          User.upgradeHash(user, legacy("old"), newHash)((_, _, _) => throw new java.sql.SQLException(s"lock wait $newHash"))
-        }
-        signedIn.id === user.id
-        signedIn.password === Some(legacy("old"))
-        lines.filter(_.contains("password hash not upgraded")) must haveSize(1)
-        lines.filter(_.contains(s"accountId=${user.getId}")) must haveSize(1)
-        lines.filter(_.contains(newHash)) must beEmpty
-        stored(user.getId) === Some(legacy("old"))
+      val user = User.create(User("A", "a@example.com", password = Some(legacy("old")))).copy(password = Some(legacy("old")))
+      val newHash = PasswordHasher.default.hash("old")
+      val (signedIn, lines) = logged {
+        User.upgradeHash(user, legacy("old"), newHash)((_, _, _) => throw new java.sql.SQLException(s"lock wait $newHash"))
       }
+      signedIn.id === user.id
+      signedIn.password === Some(legacy("old"))
+      lines.filter(_.contains("password hash not upgraded")) must haveSize(1)
+      lines.filter(_.contains(s"accountId=${user.getId}")) must haveSize(1)
+      lines.filter(_.contains(newHash)) must beEmpty
+      stored(user.getId) === Some(legacy("old"))
     }
   }
 
@@ -79,60 +75,56 @@ class UserPasswordSpec extends AppDbSpec {
     val marker = "MARKER-" + "x" * 300
 
     "log neither the statement nor its failure, with the hash in it" in {
-      testDbApp { _ =>
-        val user = User.create(User("A", "a@example.com", password = Some("hash")))
+      val user = User.create(User("A", "a@example.com", password = Some("hash")))
 
-        // the check itself: with ScalikeJDBC's error logging on (S5 turns it off in the app's
-        // config), an ordinary statement that fails logs the value
-        val (control, controlLines) = logged {
-          val before = GlobalSettings.loggingSQLErrors
-          GlobalSettings.loggingSQLErrors = true
-          try Try(sql"UPDATE users SET password = $marker WHERE id = ${user.getId}".update.apply()(AutoSession))
-          finally GlobalSettings.loggingSQLErrors = before
-        }
-        control.isFailure must beTrue
-        controlLines.exists(_.contains("MARKER-")) must beTrue
-
-        val (failed, lines) = logged(Try(User.setPasswordHash(user.getId, marker)))
-        failed.isFailure must beTrue
-        failed.failed.get.getMessage must not(contain("MARKER-"))
-        lines.filter(_.contains("MARKER-")) must beEmpty
-
-        val (replaced, replaceLines) = logged(Try(User.replaceHash(user.getId, "hash", marker)))
-        replaced.isFailure must beTrue
-        replaceLines.filter(_.contains("MARKER-")) must beEmpty
-
-        val (created, createLines) = logged(Try(User.create(User("B", "b@example.com", password = Some(marker)))))
-        created.isFailure must beTrue
-        createLines.filter(_.contains("MARKER-")) must beEmpty
-
-        stored(user.getId) === Some("hash")
+      // the check itself: with ScalikeJDBC's error logging on (S5 turns it off in the app's
+      // config), an ordinary statement that fails logs the value
+      val (control, controlLines) = logged {
+        val before = GlobalSettings.loggingSQLErrors
+        GlobalSettings.loggingSQLErrors = true
+        try Try(sql"UPDATE users SET password = $marker WHERE id = ${user.getId}".update.apply()(AutoSession))
+        finally GlobalSettings.loggingSQLErrors = before
       }
+      control.isFailure must beTrue
+      controlLines.exists(_.contains("MARKER-")) must beTrue
+
+      val (failed, lines) = logged(Try(User.setPasswordHash(user.getId, marker)))
+      failed.isFailure must beTrue
+      failed.failed.get.getMessage must not(contain("MARKER-"))
+      lines.filter(_.contains("MARKER-")) must beEmpty
+
+      val (replaced, replaceLines) = logged(Try(User.replaceHash(user.getId, "hash", marker)))
+      replaced.isFailure must beTrue
+      replaceLines.filter(_.contains("MARKER-")) must beEmpty
+
+      val (created, createLines) = logged(Try(User.create(User("B", "b@example.com", password = Some(marker)))))
+      created.isFailure must beTrue
+      createLines.filter(_.contains("MARKER-")) must beEmpty
+
+      stored(user.getId) === Some("hash")
     }
   }
 
   "the pre-release checks of stored values" should {
     "count, case-sensitively, the values that never match and the legacy hashes, on MariaDB" in {
-      testDbApp { _ =>
-        val bcrypt = PasswordHasher.default.hash("pw")
-        val values = Seq(legacy("a"), legacy("b").toUpperCase, bcrypt, bcrypt.replace("$2b$", "$2B$"),
-          "$2y$04$" + bcrypt.drop(7), "hash", "")
-        values.zipWithIndex.foreach { case (p, i) => User.create(User(s"U$i", s"u$i@example.com", password = Some(p))) }
-        User.create(User("None", "none@example.com"))
+      val bcrypt = PasswordHasher.default.hash("pw")
+      val values = Seq(legacy("a"), legacy("b").toUpperCase, bcrypt, bcrypt.replace("$2b$", "$2B$"),
+        "$2y$04$" + bcrypt.drop(7), "hash", "")
+      values.zipWithIndex.foreach { case (p, i) => User.create(User(s"U$i", s"u$i@example.com", password = Some(p))) }
+      User.create(User("None", "none@example.com"))
 
-        // the queries in the B4 results (98a8a79e:docs/plans/2026-11-01-open-followups.md)
-        val neverMatch = DB.readOnly { implicit s =>
-          SQL("""SELECT COUNT(*) FROM users WHERE password IS NOT NULL AND password NOT REGEXP BINARY '^([0-9a-f]{40}|\\$2[ab]\\$[0-9]{2}\\$[./A-Za-z0-9]{53})$'""")
-            .map(_.long(1)).single.apply()
-        }
-        val legacyCount = DB.readOnly { implicit s =>
-          SQL("""SELECT COUNT(*) FROM users WHERE password REGEXP BINARY '^[0-9a-f]{40}$'""").map(_.long(1)).single.apply()
-        }
-        // uppercase hex, $2B$, $2y$, "hash" and ""
-        neverMatch === Some(5L)
-        legacyCount === Some(1L)
-        values.count(v => PasswordHasher.default.check(Some(v), "a") != PasswordHasher.Rejected) === 1
+      // the queries in the B4 results (98a8a79e:docs/plans/2026-11-01-open-followups.md)
+      val neverMatch = DB.readOnly { implicit s =>
+        SQL("""SELECT COUNT(*) FROM users WHERE password IS NOT NULL AND password NOT REGEXP BINARY '^([0-9a-f]{40}|\\$2[ab]\\$[0-9]{2}\\$[./A-Za-z0-9]{53})$'""")
+          .map(_.long(1)).single.apply()
       }
+      val legacyCount = DB.readOnly { implicit s =>
+        SQL("""SELECT COUNT(*) FROM users WHERE password REGEXP BINARY '^[0-9a-f]{40}$'""").map(_.long(1)).single.apply()
+      }
+      // uppercase hex, $2B$, $2y$, "hash" and ""
+      neverMatch === Some(5L)
+      legacyCount === Some(1L)
+      values.count(v => PasswordHasher.default.check(Some(v), "a") != PasswordHasher.Rejected) === 1
     }
   }
 

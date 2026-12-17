@@ -11,10 +11,10 @@ import play.api.i18n.{Lang, MessagesImpl}
 import play.api.mvc.{ControllerComponents, EssentialAction, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
-import scalikejdbc._
 import services.{SMTPOrWikiMail, UserService}
 import testkit.AppDbSpec
 import testkit.Fixtures.adminContest
+import RoleAssignmentFixture.{member, root, setRootRaw, state}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -44,16 +44,6 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
     "USER_ID_1", "superuser", "jury1", "Jury", "jury ", "admin "
   )
 
-  private def member(email: String, memberships: (Long, String)*): User = {
-    // verified: a role is saved directly (an unverified account's goes through an invitation, S2)
-    val created = User.create(User(email, email, None, Set.empty, Some("hash"),
-      emailVerifiedAt = Some(java.time.ZonedDateTime.now)))
-    memberships.foreach { case (contest, role) => UserContestJdbc.createMembership(created.getId, contest, role) }
-    created
-  }
-
-  private def root(email: String): User = User.create(User(email, email, None, Set(User.ROOT_ROLE), Some("hash")))
-
   private def save(as: User, contestId: Long, fields: (String, String)*)(implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     call(
@@ -80,22 +70,8 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
       .withSession(Secured.UserName -> as.email, Secured.CurrentContestId -> "10").withCSRFToken)
   }
 
-  /** Another root's change of the account, as committed meanwhile (root is written only through
-    * User.setRootLocked in the app).
-    */
-  private def setRootRaw(id: Long, root: Boolean): Unit =
-    DB.autoCommit(implicit s => sql"UPDATE users SET is_root = $root WHERE id = $id".update.apply())
-
   private def editPage(as: User, id: Long, contestId: Long)(implicit app: Application): String =
     contentAsString(page(as, controller.editUser(id, Some(contestId)), s"/users/edit/$id?contestId=$contestId"))
-
-  /** Every membership and every account's root flag: what a refused save must not change. */
-  private def state(): (List[(Long, Long, String)], List[(Long, Boolean)]) =
-    DB.readOnly { implicit session =>
-      (sql"SELECT user_id, contest_id, role FROM user_contest ORDER BY user_id, contest_id"
-         .map(rs => (rs.long(1), rs.long(2), rs.string(3))).list(),
-       sql"SELECT id, is_root FROM users ORDER BY id".map(rs => (rs.long(1), rs.boolean(2))).list())
-    }
 
   /** Each bad role, saved by `as`: a 400 each time and nothing changed. */
   private def refused(as: User, contestId: Long, fields: String => Seq[(String, String)])(implicit app: Application) = {
@@ -375,60 +351,6 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
         (statuses.filterNot(_ == FORBIDDEN) === Nil) and
           (status(save(admin, 10, form(0, "new@example.com", 10, "jury") ++ rootTicked: _*)) === BAD_REQUEST) and
           (state() === before) and (User.findByEmail("new@example.com") === Nil)
-      }
-    }
-  }
-
-  "User.setRootLocked (root written under the rows' locks)" should {
-    "leave a root when two roots take each other's root (the second one's is refused)" in {
-      testDbApp { implicit app =>
-        val boss = root("boss@example.com")
-        val chief = root("chief@example.com")
-        // both forms checked; chief's write commits first, then boss's finds boss no longer root
-        (User.setRootLocked(chief.getId, boss.getId, root = false) === Right(true)) and
-          (User.setRootLocked(boss.getId, chief.getId, root = false) === Left("root.changed.meanwhile")) and
-          (User.findById(chief.getId).map(_.isRoot) === Some(true)) and
-          (User.findById(boss.getId).map(_.isRoot) === Some(false))
-      }
-    }
-
-    "refuse an actor no longer root, and root's own change" in {
-      testDbApp { implicit app =>
-        val boss = root("boss@example.com")
-        val chief = root("chief@example.com")
-        val third = root("third@example.com")
-        setRootRaw(boss.getId, root = false)
-        (User.setRootLocked(boss.getId, chief.getId, root = false) === Left("root.changed.meanwhile")) and
-          (User.setRootLocked(chief.getId, chief.getId, root = false) === Left("root.changed.meanwhile")) and
-          (User.findById(chief.getId).map(_.isRoot) === Some(true)) and
-          (User.findById(third.getId).map(_.isRoot) === Some(true))
-      }
-    }
-
-    "grant root only where L2 holds when written: not after a password set unverified the email" in {
-      testDbApp { implicit app =>
-        val boss = root("boss@example.com")
-        val verified = member("verified@example.com")
-        val invitee = User.create(User("invitee@example.com", "invitee@example.com", None, Set.empty, None))
-        val unverified = member("set@example.com")
-        // as an admin's set password does, after the form's check
-        DB.autoCommit(implicit s => sql"UPDATE users SET email_verified_at = NULL WHERE id = ${unverified.getId}".update.apply())
-        (User.setRootLocked(boss.getId, unverified.getId, root = true) === Left("root.needs.verified.email")) and
-          (User.findById(unverified.getId).map(_.isRoot) === Some(false)) and
-          (User.setRootLocked(boss.getId, verified.getId, root = true) === Right(true)) and
-          (User.setRootLocked(boss.getId, invitee.getId, root = true) === Right(true)) and
-          // already as asked: nothing written
-          (User.setRootLocked(boss.getId, verified.getId, root = true) === Right(false))
-      }
-    }
-
-    "grant no root to a deleted account" in {
-      testDbApp { implicit app =>
-        val boss = root("boss@example.com")
-        val gone = member("gone@example.com")
-        DB.autoCommit(implicit s => sql"UPDATE users SET deleted_at = NOW() WHERE id = ${gone.getId}".update.apply())
-        (User.setRootLocked(boss.getId, gone.getId, root = true) === Left("root.changed.meanwhile")) and
-          (state()._2.find(_._1 == gone.getId) === Some(gone.getId -> false))
       }
     }
   }

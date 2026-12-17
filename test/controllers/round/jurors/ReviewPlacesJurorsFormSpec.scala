@@ -2,19 +2,19 @@ package controllers
 package round.jurors
 
 import testkit.CsrfTestApp.{token, withCsrfApp}
+import controllers.round.jurors.ReviewPlacesJurorsFormFixture.{cast, contestId, setUp}
 import db.scalikejdbc._
-import org.intracer.wmua.{CommentJdbc, ContestJury, Image}
+import org.intracer.wmua.CommentJdbc
 import play.api.Application
-import play.api.libs.json.{JsValue, Json}
+import play.api.libs.json.JsValue
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
-import services.imports.ContestCountries
 import services.places.PlaceScheme
 import testkit.SignIn._
-import testkit.{AppDbSpec, AuthzCast, RoundFormSource}
+import testkit.{AppDbSpec, RoundFormSource}
 
 import scala.concurrent.Future
 
@@ -29,40 +29,10 @@ import scala.concurrent.Future
   *     "Save and find matching files" (step 1 of the round's setup), then the round's review page.
   *  3. Staff comments on a round in review: ordinary round comments, which jurors see once it is
   *     distributed, not before.
+  *
+  * The examples without the Play app are in [[ReviewPlacesJurorsFormDbSpec]].
   */
 class ReviewPlacesJurorsFormSpec extends AppDbSpec {
-
-  private val contestId = 10L
-  private val nationalId = 30L
-
-  private val cast = AuthzCast(contestId, other = 20, jurors = Seq("juror1", "juror2"), root = false)
-
-  private final case class Fixture(round: Round, jurors: Seq[User], contest: ContestJury)
-
-  /** Contest 10, international (WLE 2026, no monument ids): files 1-3 in Armenia, 4-5 in Bénin, 6
-    * of no country, all in its category; two jurors, an organizer, an admin; a round in review
-    * with all six files and no juror. Contest 20 with its own admin.
-    */
-  private def setUp(): Fixture = {
-    createContests(contestId, 20)
-    DB.autoCommit { implicit s =>
-      sql"""UPDATE contest_jury SET name = 'Wiki Loves Earth', country = 'international', year = 2026,
-            monument_id_template = NULL WHERE id = $contestId""".update()
-    }
-    val contest = contestDao.findById(contestId).get
-    val imgs = (1L to 6L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, None))
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contest.categoryId.get, imgs)
-    val prefix = ContestCountries.prefixes(contest).head
-    DB.autoCommit { implicit s =>
-      CategoryLinkJdbc.addCountries(Seq(1L, 2L, 3L).map(_ -> (prefix + "Armenia")) ++
-        Seq(4L, 5L).map(_ -> (prefix + "Bénin")))
-    }
-    val jurors = cast.create().jurors
-    val round = TestRoundServices.roundService()
-      .submit(Round(None, 0, Some("R"), contestId, active = true), Nil, None, review = true).round
-    Fixture(roundDao.findById(round.getId).get, jurors, contest)
-  }
 
   private def request(method: String, email: String, path: String, body: Seq[(String, String)] = Nil) =
     FakeRequest(method, path).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
@@ -89,27 +59,6 @@ class ReviewPlacesJurorsFormSpec extends AppDbSpec {
   private def distributeTo(app: Application, r: Long, jurors: Seq[User]): Future[Result] =
     post(app, "admin@example.com", distribute(r), Seq("jurorsShown" -> "true", "distribution" -> "0") ++
       jurors.zipWithIndex.map { case (u, i) => s"jurors[$i]" -> u.getId.toString }: _*)
-
-  "the shared place scheme" should {
-
-    "be countries for an international contest and regions for a national one, counted one way" in {
-      testDbApp { _ =>
-        val f = setUp()
-        createContests(nationalId)
-        DB.autoCommit(implicit s =>
-          sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = $nationalId".update())
-        val national = contestDao.findById(nationalId).get
-        val countries = PlaceScheme.of(f.contest)
-        (countries must beSome(beAnInstanceOf[PlaceScheme.Countries])) and
-          (PlaceScheme.of(national) must beSome(beAnInstanceOf[PlaceScheme.Regions])) and
-          (PlaceScheme.byRegions(national) must beTrue) and (PlaceScheme.byCountries(national) must beFalse) and
-          (PlaceScheme.byCountries(f.contest) must beTrue) and
-          (countries.collect { case c: PlaceScheme.Countries => c.counts(Seq(1L, 2L, 4L, 6L)) } must
-            beSome(Map("Armenia" -> 2, "Bénin" -> 1))) and
-          (countries.collect { case c: PlaceScheme.Countries => c.filesOf("Bénin") } must beSome(Seq(4L, 5L)))
-      }
-    }
-  }
 
   "an international round" should {
 
